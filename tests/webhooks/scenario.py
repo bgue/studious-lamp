@@ -410,8 +410,6 @@ MODULE_STREAMS = (
             "Inspection.Cancelled",
         ),
     ),
-    # qr (P2-QR): scan codes
-    ("qr.ScanCode", "ScanCode.Issued", ("ScanCode.Revoked",)),
     # forms (P2-FORMS): templates, submissions, intake codes and intake items
     (
         "forms.Template",
@@ -472,6 +470,8 @@ PROJECTABLE = {
     # the catalog's samples of these two name an id of 27 characters (not a ULID)
     "MTOLine.Defined": {"mto_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PA"},
     "MTOLine.Assigned": {"work_package_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PB"},
+    # the catalog's sample of this one holds a date-time for a field that is a date
+    "Inspection.Verified": {"verified_on": "2026-12-07"},
 }
 
 
