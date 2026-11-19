@@ -86,6 +86,11 @@ _LINKS_SQL = text(
 )
 
 
+#: A draft's events are recorded but never delivered by webhook, to anyone (owner decision D44).
+#: Named here, not imported from the forms module; the stream type is `confidentiality.DRAFT_TYPE`.
+DRAFT_EVENT_TYPES = frozenset({"Submission.DraftSaved", "Submission.DraftDiscarded"})
+
+
 @dataclass(frozen=True)
 class SubscriptionRow:
     """``cur_webhook_subscription`` as delivery uses it."""
@@ -129,12 +134,16 @@ class SubscriptionRow:
         """Whether ``row`` falls inside this subscription's window, scope and expiry.
 
         Account events (ADR-0009) and the configuration and bookkeeping events of the integration
-        layer (ADR-0017) are internal and never delivered, whatever the filter says. Of a thread's
-        events only a posted message and a dispatch are delivered (brief 21.5).
+        layer (ADR-0017) are internal and never delivered, whatever the filter says. So are a
+        form submission's draft events (D44): the author-only draft rule is judged at dispatch
+        time, so a late or replayed dispatch would send them to every reader of the submission.
+        Of a thread's events only a posted message and a dispatch are delivered (brief 21.5).
         """
         if row.stream_type == ACCOUNT_STREAM_TYPE:
             return False
         if row.event_type in INTEGRATION_INTERNAL_EVENT_TYPES:
+            return False
+        if row.stream_type == confidentiality.DRAFT_TYPE and row.event_type in DRAFT_EVENT_TYPES:
             return False
         if (
             row.stream_type == THREAD_STREAM_TYPE

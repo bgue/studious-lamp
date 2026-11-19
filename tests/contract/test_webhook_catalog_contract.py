@@ -17,6 +17,7 @@ from scenario import run_scenario
 from tl_core.auth.projector import ACCOUNT_EVENT_TYPES, STREAM_BUMP_EVENT_TYPES
 from tl_core.integration.streams import INTEGRATION_INTERNAL_EVENT_TYPES
 from tl_core.threads.contract import THREAD_EVENT_TYPES, THREAD_WEBHOOK_EVENT_TYPES
+from tl_core.webhooks.dispatch import DRAFT_EVENT_TYPES
 from tl_core.webhooks.signing import SigningSecret, verify
 from tl_schema import catalog
 from world import World
@@ -25,13 +26,14 @@ from world import World
 #: but internal: the dispatcher never delivers them (ADR-0009).
 #: So are the configuration and bookkeeping events of the integration layer (P1-I7, ADR-0017), and a
 #: thread's edits and retractions, which are in the catalog but not delivered (brief 21.5).
-#: Draft events are delivered here: the scenario's subscription owner is the author of its drafts (a
-#: draft is read by its author alone, ADR-0032 decision 6), so every forms type is in the set.
+#: A submission's draft events are recorded but never delivered (owner decision D44): a draft is
+#: read by its author alone (ADR-0032 decision 6) and dispatch cannot judge that after a submit.
 DELIVERABLE = (
     set(catalog.event_types())
     - ACCOUNT_EVENT_TYPES
     - STREAM_BUMP_EVENT_TYPES
     - INTEGRATION_INTERNAL_EVENT_TYPES
+    - DRAFT_EVENT_TYPES
     - (set(THREAD_EVENT_TYPES) - set(THREAD_WEBHOOK_EVENT_TYPES))
 )
 
