@@ -1,0 +1,40 @@
+# builder<TAB>rule<TAB>reason<TAB>owner  (owner: the P2-UX1 unit that fixes it, or none = U7)
+awp_text.cwp_page	all-empty-section	a section that shows only em dashes and says nothing	none
+commercial_text.commercial_page	all-empty-section	a section that shows only em dashes and says nothing	none
+constraint_text.constraint_page	empty-value	a label shows a blank, None or bare dash instead of an em dash	none
+constraint_text.constraint_page	identity-first	identity or state line missing when the record has blank fields	none
+constraint_text.constraint_page	repeated-value	the same value under two labels	none
+correspondence_text.clock_page	empty-value	a label shows a blank, None or bare dash instead of an em dash	none
+correspondence_text.clock_page	identity-first	identity or state line missing when the record has blank fields	none
+correspondence_text.item_page	all-empty-section	a section that shows only em dashes and says nothing	none
+correspondence_text.item_page	empty-value	a label shows a blank, None or bare dash instead of an em dash	none
+correspondence_text.item_page	repeated-value	the same value under two labels	none
+cwa_text.cwa_page	all-empty-section	a section that shows only em dashes and says nothing	none
+evidence_text.node_page	colour-only-state	a state shown by colour with no word	none
+form_runner_text.submission_page	all-empty-section	a section that shows only em dashes and says nothing	none
+form_runner_text.template_page	all-empty-section	a section that shows only em dashes and says nothing	none
+inspection_text.inspection_page	all-empty-section	a section that shows only em dashes and says nothing	U3b
+intake_text.intake_page	all-empty-section	a section that shows only em dashes and says nothing	none
+intake_text.intake_page	empty-value	a label shows a blank, None or bare dash instead of an em dash	none
+materials_text.lot_page	all-empty-section	a section that shows only em dashes and says nothing	none
+materials_text.lot_page	identity-first	identity or state line missing when the record has blank fields	none
+mto_text.mto_page	all-empty-section	a section that shows only em dashes and says nothing	none
+mto_text.mto_page	identity-first	identity or state line missing when the record has blank fields	none
+package_text.package_page	all-empty-section	a section that shows only em dashes and says nothing	none
+package_text.package_page	colour-only-state	a state shown by colour with no word	none
+path_text.path_page	identity-first	identity or state line missing when the record has blank fields	none
+permit_text.permit_page	all-empty-section	a section that shows only em dashes and says nothing	U3a
+permit_text.permit_page	technical-token	a UTC time or id in plain mode	U3a
+punch_text.punch_page	all-empty-section	a section that shows only em dashes and says nothing	U3a
+punch_text.punch_page	identity-first	identity or state line missing when the record has blank fields	U3a
+rfi_text.rfi_page	repeated-value	the same value under two labels	none
+scaffold_text.detail_page	all-empty-section	a section that shows only em dashes and says nothing	none
+schema_text.package_page	all-empty-section	a section that shows only em dashes and says nothing	none
+schema_text.package_page	identity-first	identity or state line missing when the record has blank fields	none
+tag_text.tag_page	all-empty-section	a section that shows only em dashes and says nothing	none
+tag_text.tag_page	empty-value	a label shows a blank, None or bare dash instead of an em dash	none
+tag_text.tag_page	identity-first	identity or state line missing when the record has blank fields	none
+tag_text.tag_page	repeated-value	the same value under two labels	none
+work_order_text.wo_page	all-empty-section	a section that shows only em dashes and says nothing	none
+work_order_text.wo_page	empty-value	a label shows a blank, None or bare dash instead of an em dash	none
+work_order_text.wo_page	identity-first	identity or state line missing when the record has blank fields	none
