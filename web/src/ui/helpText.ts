@@ -4355,7 +4355,7 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
   'Top bar/Add to selection': h(
     'The button turns Add mode on or off. In Add mode a click picks or drops an element.',
     'On: each click on a part flips that part and keeps the parts you already picked. A click on empty space changes nothing. Off: a click picks only the part you click.',
-    'Click the button. Click parts one by one. Press Shift+A for the same action. Press Esc to leave the mode.',
+    'Click the button. Click the parts you want. Press Shift+A for the same action. Press Esc to leave the mode.',
     'Report: Appendix I, Presets and keyboard',
   ),
   'Top bar/Solid': h(
