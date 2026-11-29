@@ -58,6 +58,10 @@ gate *args:
 gate-pg *args:
     bash dev/gate.sh --postgres {{args}}
 
+# Merge train: merge unit branches into an integration branch in the order given, in a clean worktree (dev/merge-train.sh; `--dry-run` changes nothing)
+train *args:
+    bash dev/merge-train.sh {{args}}
+
 # Fast gate for the changed files: ruff, pyright, commit check, the touched tests (dev/gate-changed.sh; `--dry-run` prints the plan)
 gate-changed *args:
     bash dev/gate-changed.sh {{args}}

@@ -95,6 +95,17 @@ Wall-clock from first dispatch to demo green; handoffs (dispatches + re-dispatch
 workflow usage lines; late surprises (a defect found after its unit merged); lines of spec and report per line
 of code. Compared with P2-PTW (24 tickets, 4 demo dispatches).
 
+## 5. Restart rules (P2-TOOLS-T7)
+
+A box or session restart loses at most one green step.
+
+1. **Push after every green step.** A builder pushes its `p2/*` branch after each green step: `git push origin <branch>`.
+   The orchestrator pushes to trunk and to the integration branch; a builder never does.
+2. **The verdict file grows.** A reviewer writes `docs/reports/<INC>/<unit>-review.md` incrementally: the header first,
+   one finding per append, the `verdict:` line last. A restart resumes from the file.
+3. **Read before acting.** A restarted agent reads its report, its branch log (`git log <base>..<branch>`) and
+   `STATE.md` before it acts on anything else.
+
 ## Plan check
 
 Planner-tier pass 2026-11-17, 12 findings; answers:
