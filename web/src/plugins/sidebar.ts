@@ -141,6 +141,15 @@ export function openCriteriaSetEditor(query: string, name: string): boolean {
   return true;
 }
 
+/** Put a block at the top of the Model tab (the Models list). Null when the page has no sidebar. */
+export function addModelPaneBlock(node: HTMLElement): boolean {
+  const u = ui;
+  const pane = u?.panes['model'];
+  if (!u || !pane) return false;
+  pane.insertBefore(node, pane.firstChild);
+  return true;
+}
+
 /** Collapse the sidebar to its rail (a phone: a bottom sheet takes over). No-op when it is collapsed or absent. */
 export function collapseSidebar(): void {
   const u = ui;

@@ -12,6 +12,9 @@ import type { EdgesOption, IfcInput, IfcProgress, StageTimings } from '../model/
 import { IfcUnreadable, friendlyIfcError } from '../model/ifcErrors';
 import { duplicatesOf, makeSource, sourcesOf } from '../ifcsave/source';
 import type { IfcSource } from '../ifcsave/source';
+import { alignmentLine, viewerDelta } from '../model/modelSet';
+import type { StateSnapshot, Vec3 } from '../model/modelSet';
+import { alignmentOf, captureAppState, checkAlignment, factsOf, hiddenSources, restoreAppState, shiftSavedViews } from '../model/modelSetApp';
 import { registerTool } from '../tools/registry';
 import { note, section } from '../tools/ui';
 import { el } from '../ui/dom';
@@ -233,11 +236,40 @@ const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}
 
 const LARGE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 3 6.5l7 3.5 7-3.5z"/><path d="M3 10l7 3.5 7-3.5"/><path d="M3 13.5l7 3.5 7-3.5"/></svg>';
 
+/** What the Models list calls. Set by the plugin's install(). */
+export interface FileLoaderApi {
+  add(files: File[]): Promise<void>;
+  pickAdd(): void;
+  remove(name: string): Promise<void>;
+  busy(): boolean;
+}
+export let fileLoaderApi: FileLoaderApi | null = null;
+
+/** "Add to the open model?" card for IFC files dropped on an open IFC model: Add, Replace, or Cancel (Escape). */
+function askPrompt(count: number, choose: (what: 'add' | 'open' | null) => void): () => void {
+  const box = el('div', 'xray-add-prompt', { role: 'alertdialog', 'aria-label': 'Add to the open model?', 'data-role': 'add-prompt' });
+  box.style.cssText = 'position:fixed;left:50%;bottom:48px;transform:translateX(-50%);z-index:70;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;max-width:calc(100vw - 32px);padding:10px 14px;border-radius:10px;background:rgba(14,22,36,0.94);color:#eaf2ff;font:13px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,0.4)';
+  const done = (v: 'add' | 'open' | null): void => { cleanup(); choose(v); };
+  const btn = (label: string, v: 'add' | 'open' | null, role: string): HTMLButtonElement => {
+    const b = el('button', 'btn', { type: 'button', 'data-act': role }, label);
+    b.addEventListener('click', () => done(v));
+    return b;
+  };
+  const addB = btn('Add', 'add', 'add');
+  box.append(el('span', undefined, undefined, `Add ${count === 1 ? 'this file' : `these ${count} files`} to the open model?`), addB, btn('Replace it', 'open', 'replace'), btn('Cancel', null, 'cancel'));
+  const onKey = (ev: KeyboardEvent): void => { if (ev.key === 'Escape') { ev.preventDefault(); done(null); } };
+  const cleanup = (): void => { document.removeEventListener('keydown', onKey, true); box.remove(); };
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(box);
+  addB.focus();
+  return cleanup;
+}
+
 export const fileLoaderPlugin: AppPlugin = (() => {
   let app: ViewerApp | null = null;
   let loading = false;
   let abort: AbortController | null = null;
-  const ui = { open: (): void => undefined, cancel: (): void => undefined, status: 'Ready. Drop .ifc or .glb files on the viewer', stats: 'No model yet' };
+  const ui = { open: (): void => undefined, add: (): void => undefined, cancel: (): void => undefined, status: 'Ready. Drop .ifc or .glb files on the viewer', stats: 'No model yet' };
   /** Applied to the next IFC file opened. */
   const large: LargeModelOptions = { edges: 'auto', properties: 'common' };
   let info: ModelInfo | null = null;
@@ -255,6 +287,7 @@ export const fileLoaderPlugin: AppPlugin = (() => {
   let cancelCtl: { disable(d?: boolean): unknown } | null = null;
   let messageTimer: ReturnType<typeof setTimeout> | null = null;
   let input: HTMLInputElement | null = null;
+  let addInput: HTMLInputElement | null = null;
 
   const setStatus = (text: string): void => {
     ui.status = text;
@@ -290,6 +323,12 @@ export const fileLoaderPlugin: AppPlugin = (() => {
     for (let i = 2; ; i++) if (!taken.has(`${name} (${i})`)) return `${name} (${i})`;
   };
 
+  let promptOff: (() => void) | null = null;
+  const askAdd = (files: File[]): void => {
+    promptOff?.();
+    promptOff = askPrompt(files.length, (what) => { promptOff = null; if (what) void openFiles(files, what); });
+  };
+
   /** An .xer or a .4d.json dropped or picked: the schedule workflow of the 4D tab reads it. */
   async function openSchedule(files: File[]): Promise<void> {
     const api = window.__xray4dSchedule;
@@ -306,7 +345,10 @@ export const fileLoaderPlugin: AppPlugin = (() => {
     }
   }
 
-  async function openFiles(files: File[]): Promise<void> {
+  /** How a load relates to the open model: a plain open replaces it; add and remove re-federate its sources and keep the user's state. */
+  type LoadMode = 'open' | 'add' | 'remove';
+
+  async function openFiles(files: File[], mode: LoadMode = 'open'): Promise<void> {
     if (!app) return;
     // a P6 schedule (.xer) and a 4D configuration (.4d.json) go to the 4D tab; the other files open as a model
     const sched = files.filter((f) => /\.xer$/i.test(f.name) || /\.4d\.json$/i.test(f.name));
@@ -324,6 +366,29 @@ export const fileLoaderPlugin: AppPlugin = (() => {
       fail(plan.message);
       return;
     }
+    let existing: IfcSource[] | undefined;
+    if (mode === 'add') {
+      const cur = app.loaded ? sourcesOf.get(app.loaded) : undefined;
+      if (plan.kind !== 'ifc') { fail('Add model takes IFC files; a glb opens on its own'); return; }
+      if (cur && cur.length > 0) existing = cur;
+    }
+    await runLoad(plan, existing);
+  }
+
+  /** Re-federate the open sources without the one called `name` (the Models list). */
+  async function removeSource(name: string): Promise<void> {
+    if (!app || !app.loaded) return;
+    if (loading) { setStatus('Still loading; press Cancel load first'); return; }
+    const cur = sourcesOf.get(app.loaded);
+    const keep = (cur ?? []).filter((s) => s.fileName !== name);
+    if (!cur || keep.length === cur.length) { fail(`${name} is not one of the open files`); return; }
+    if (keep.length === 0) { fail('The last file cannot be removed; open another model instead'); return; }
+    const total = keep.reduce((a, s) => a + s.blob.size, 0);
+    await runLoad({ kind: 'ifc', ifc: [], ignored: [], name: app.modelName, totalBytes: total }, keep, `Removed ${name}`);
+  }
+
+  async function runLoad(plan: Exclude<OpenPlan<File>, { kind: 'error' }>, existing?: IfcSource[], doneNote?: string): Promise<void> {
+    if (!app) return;
     const t0 = performance.now();
     let readMs = 0;
     let importTimings: Partial<StageTimings> = {};
@@ -356,13 +421,18 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         if (!IFC_READER_AVAILABLE) throw new IfcReaderUnavailable();
         const inputs: IfcInput[] = [];
         const blobs: Blob[] = [];
-        const fileNames = uniqueFileNames(plan.ifc.map((f) => f.name));
-        for (const [fi, f] of plan.ifc.entries()) {
+        // the files already open come first (their elements keep their GlobalIds in a federation), then the new ones
+        const items: Array<{ name: string; size: number; blob: Blob }> = [
+          ...(existing ?? []).map((s) => ({ name: s.fileName, size: s.blob.size, blob: s.blob })),
+          ...plan.ifc.map((f) => ({ name: f.name, size: f.size, blob: f as Blob })),
+        ];
+        const fileNames = uniqueFileNames(items.map((f) => f.name));
+        for (const [fi, f] of items.entries()) {
           if (signal.aborted) throw new ImportCancelled();
           setStatus(`${warn}Reading ${f.name}, ${mb(f.size)}`);
-          let bytes: Uint8Array = new Uint8Array(await f.arrayBuffer());
+          let bytes: Uint8Array = new Uint8Array(await f.blob.arrayBuffer());
           let name = fileNames[fi]!;
-          let blob: Blob = f; // the user's File: a disk-backed handle that costs no memory
+          let blob: Blob = f.blob; // the user's File: a disk-backed handle that costs no memory
           if (isZip(bytes)) {
             try {
               const z = await unzipIfc(bytes);
@@ -397,6 +467,10 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         // keep the source files for Save IFC (design 1.3); names match ElementRecord.file
         const sources: IfcSource[] = res.raws.map((r, i) => makeSource(inputs[i]?.name ?? r.fileName, blobs[i]!, r.schema, r.saveInfo));
         sourcesOf.set(loaded, sources);
+        factsOf.set(loaded, res.raws.map((r, i) => ({
+          fileName: inputs[i]?.name ?? r.fileName, schema: r.schema, elements: r.elements,
+          ...(r.lengthUnit !== undefined ? { lengthUnit: r.lengthUnit } : {}), ...(r.mapConversion ? { mapConversion: r.mapConversion } : {}),
+        })));
         if (res.report.duplicatesSkipped > 0) duplicatesOf.set(loaded, res.report.duplicatesSkipped);
         importTimings = res.timings;
         importInfo = { edgesSkipped: res.stats.edgesSkipped, bvh: res.stats.bvh, edgeSegments: res.stats.edgeSegments };
@@ -410,14 +484,25 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         }
       }
       if (signal.aborted) throw new ImportCancelled();
-      const name = uniqueName(plan.name);
+      // a re-federation keeps the model's name: sets, views, class styles and decisions are stored under it
+      const name = existing || doneNote ? app.modelName : uniqueName(plan.name);
+      const keep = !!(existing || doneNote) && plan.kind === 'ifc';
       if (plan.kind === 'ifc') {
         setStatus(progressText({ phase: 'upload', elements: loaded.model.elements.length }));
         await new Promise((r) => setTimeout(r, 0)); // let the text paint before the geometry is handed to the renderer
         if (signal.aborted) throw new ImportCancelled();
       }
       const tUp = performance.now();
+      let snap: StateSnapshot | null = null;
+      let lost = 0;
+      if (keep) {
+        snap = captureAppState(app);
+        shiftSavedViews(app.modelName, viewerDelta(snap.originShift, loaded.model.originShift as Vec3));
+      } else hiddenSources.clear();
       app.openLoaded(loaded, name);
+      if (snap) lost = restoreAppState(app, snap).lost;
+      const aligned = plan.kind === 'ifc' ? alignmentLine(checkAlignment(app)) : '';
+      window.dispatchEvent(new Event('xray-model-set'));
       const secs = (performance.now() - t0) / 1000;
       const base = infoFromLoaded(loaded, name);
       const next: ModelInfo = {
@@ -433,7 +518,11 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         for (const l of infoListeners) l();
       }));
       const ignored = plan.ignored.length > 0 ? `; ignored ${plural(plan.ignored.length, 'unsupported file')}` : '';
-      setStatus(`Loaded ${loaded.model.elements.length} elements in ${secs.toFixed(1)} s${ignored}`);
+      const files = sourcesOf.get(loaded)?.length ?? 1;
+      const head = keep
+        ? `${doneNote ?? `Added ${plural(plan.ifc.length, 'file')}`}: ${files} files, ${loaded.model.elements.length} elements in ${secs.toFixed(1)} s${lost > 0 ? `; ${plural(lost, 'selected, hidden or pinned element')} left with the removed file` : ''}`
+        : `Loaded ${loaded.model.elements.length} elements in ${secs.toFixed(1)} s${ignored}`;
+      setStatus(aligned ? `${head}. ${aligned}` : head);
       banner(null);
     } catch (e) {
       if (e instanceof ImportCancelled || signal.aborted) setStatus('Load cancelled');
@@ -517,6 +606,18 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         if (files.length > 0) void openFiles(files);
       });
       document.body.appendChild(input);
+      addInput = document.createElement('input');
+      addInput.type = 'file';
+      addInput.id = 'xray-add-file-input';
+      addInput.multiple = true;
+      addInput.accept = '.ifc,.ifczip';
+      addInput.style.display = 'none';
+      addInput.addEventListener('change', () => {
+        const files = addInput ? Array.from(addInput.files ?? []) : [];
+        if (addInput) addInput.value = '';
+        if (files.length > 0) void openFiles(files, 'add');
+      });
+      document.body.appendChild(addInput);
 
       const folder = gui.addFolder('Open model');
       ui.open = () => {
@@ -524,7 +625,12 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         input?.click();
       };
       ui.cancel = () => abort?.abort();
+      ui.add = () => {
+        prewarmIfcReader();
+        addInput?.click();
+      };
       folder.add(ui, 'open').name('Open IFC or glb file');
+      folder.add(ui, 'add').name('Add IFC model...');
       const cancel = folder.add(ui, 'cancel').name('Cancel load');
       cancel.disable(true);
       cancelCtl = cancel;
@@ -545,7 +651,23 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         icon: LARGE_ICON, order: 95, drawerWidth: 340, panel: (box) => largePanel(box),
       });
 
-      installDropZone({ text: 'Drop IFC or glb files to open', onFiles: (files) => void openFiles(files), onDragStart: prewarmIfcReader });
+      fileLoaderApi = {
+        add: (files) => openFiles(files, 'add'),
+        pickAdd: () => ui.add(),
+        remove: (name) => removeSource(name),
+        busy: () => loading,
+      };
+      installDropZone({
+        text: 'Drop IFC or glb files to open (Shift: add to the open model)',
+        onFiles: (files, e) => {
+          const ifcOnly = files.length > 0 && files.every((f) => /\.(ifc|ifczip)$/i.test(f.name));
+          const open = a.loaded ? sourcesOf.get(a.loaded) : undefined;
+          if (!ifcOnly || !open || open.length === 0) void openFiles(files);
+          else if (e?.shiftKey) void openFiles(files, 'add');
+          else askAdd(files);
+        },
+        onDragStart: prewarmIfcReader,
+      });
     },
   };
 })();

@@ -54,6 +54,8 @@ import { collectClassInfos } from '../ui/classTreePanel';
 import type { ClassSource } from '../ui/classTreePanel';
 import { NOT_CLASSIFIED, legendRows } from '../classify/classTree';
 import type { LegendRow } from '../classify/classTree';
+import { cssRgb, sourceColour } from '../model/modelSet';
+import { fileOrder } from '../model/modelSetApp';
 import { FACET_IDS } from '../classify/facets/defs';
 import { openCriteriaSetEditor } from './sidebar';
 import { ReviewWalk } from './classifyReview';
@@ -138,7 +140,7 @@ export interface ClassifyApi {
   selectNeedsReview(): number;
   colourByDiscipline(on?: boolean): boolean;
   /** Colour the elements by Discipline or a facet (Trade, Placement, Material, Phase, Orientation); 'Off' restores. Returns the mode. */
-  colourBy(mode?: 'Off' | 'Discipline' | 'Trade' | 'Placement' | 'Material' | 'Phase' | 'Orientation' | 'ClassRepair'): string;
+  colourBy(mode?: 'Off' | 'Discipline' | 'Source file' | 'Trade' | 'Placement' | 'Material' | 'Phase' | 'Orientation' | 'ClassRepair'): string;
   /** Draw the elements that need review washed out. Returns the state. */
   confidenceShading(on?: boolean): boolean;
   /** The temperatures in use, the mode and the numbers of the last fit. */
@@ -252,7 +254,7 @@ const fmt2 = (n: number): string => (Math.round(n * 100) / 100).toFixed(2);
 // ---------------------------------------------------------------- colour by discipline
 
 /** What "Colour by" can show: Off, the discipline, or a facet. */
-export type ColourBy = 'Off' | 'Discipline' | (typeof FACET_IDS)[number];
+export type ColourBy = 'Off' | 'Discipline' | 'Source file' | (typeof FACET_IDS)[number];
 
 /** Pull a colour towards grey and light: an element that needs review looks washed out. */
 export function washOut(c: readonly [number, number, number]): [number, number, number] {
@@ -287,17 +289,21 @@ class Tint {
     const saved = new Map<number, [number, number, number]>();
     const disc = new Map(this.svc.results().map((r) => [r.id, r] as const));
     const facets = this.svc.facetResults();
+    const bySource = this.mode === 'Source file';
+    const files = bySource ? new Map(fileOrder(this.app).map((f, i) => [f, i] as const)) : null;
     for (const e of m.elements) {
       const d = disc.get(e.globalId);
       const fs = facets.get(e.globalId);
       let code: string | undefined;
-      if (this.mode === 'Discipline') code = d?.discipline.code;
-      else if (this.mode !== 'Off') code = fs?.[this.mode]?.code;
+      let rgb: [number, number, number] | undefined;
+      if (files) { const si = files.get(e.file ?? ''); if (si !== undefined) rgb = sourceColour(si); }
+      else if (this.mode === 'Discipline') code = d?.discipline.code;
+      else if (this.mode !== 'Off' && this.mode !== 'Source file') code = fs?.[this.mode]?.code;
       const review = this.shade && (d?.needsReview === true || (fs !== undefined && Object.values(fs).some((r) => r?.needsReview)));
-      if (code === undefined && !review) continue;
+      if (code === undefined && rgb === undefined && !review) continue;
       const o = e.id * 3;
       saved.set(e.id, [color[o]!, color[o + 1]!, color[o + 2]!]);
-      let c: [number, number, number] = code !== undefined ? disciplineRgb(code) : [color[o]!, color[o + 1]!, color[o + 2]!];
+      let c: [number, number, number] = code !== undefined ? disciplineRgb(code) : rgb ?? [color[o]!, color[o + 1]!, color[o + 2]!];
       if (review) c = washOut(c);
       color[o] = c[0];
       color[o + 1] = c[1];
@@ -1072,7 +1078,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   // ---- output
   box.appendChild(section('Output'));
   const legend = el('div', 'xc-legend', { 'data-role': 'colour-legend' });
-  const colourOptions = ['Off', 'Discipline', ...FACET_IDS.filter((f) => f !== 'ClassRepair')] as ColourBy[];
+  const colourOptions = ['Off', 'Discipline', 'Source file', ...FACET_IDS.filter((f) => f !== 'ClassRepair')] as ColourBy[];
   const colour = add(select<ColourBy>('Colour by', colourOptions, () => tint.mode, (v) => { tint.setMode(v); isolated = null; renderLegend(); }));
   const shading = add(check('Confidence shading', () => tint.shade, (v) => { tint.setShade(v); }));
   let isolated: string | null = null;
@@ -1087,6 +1093,18 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     legend.replaceChildren();
     const m = svc.model;
     if (!tint.on || !m) return;
+    if (tint.mode === 'Source file') {
+      const counts = new Map<string, number>();
+      for (const e of m.elements) counts.set(e.file ?? '', (counts.get(e.file ?? '') ?? 0) + 1);
+      fileOrder(app).forEach((f, i) => {
+        const line = el('div', 'xc-lg', { 'data-role': 'legend-row', 'data-code': f });
+        const dot = el('span', 'xt-dot');
+        dot.style.background = cssRgb(sourceColour(i));
+        line.append(dot, el('span', 'xc-lg-name', undefined, f), el('span', 'xc-lg-cnt', undefined, String(counts.get(f) ?? 0)));
+        legend.appendChild(line);
+      });
+      return;
+    }
     const level = tint.mode;
     const rows = legendRows(collectClassInfos(m, classSource()), level, { columns: legendQueryColumns() });
     const hides = userHides();

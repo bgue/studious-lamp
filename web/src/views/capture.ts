@@ -15,6 +15,8 @@ import {
   roundVec,
 } from './model';
 import type { SavedView, Vec3, ViewCamera } from './model';
+import { sourceNames } from '../model/modelSet';
+import { sourceFileNames } from '../model/modelSetApp';
 
 interface Vec3Like {
   x: number;
@@ -100,6 +102,8 @@ export function captureView(app: ViewsApp, name: string, opts: CaptureOptions = 
     selection: toGids([...app.controller.selection].sort((a, b) => a - b)),
     params: currentViewParams(app, opts.paramsEnv),
   };
+  const names = sourceFileNames(app as { loaded?: object | null });
+  if (names.length) v.sources = sourceNames(names);
   const hidden = toGids([...ov.userHides].sort((a, b) => a - b));
   const hides = compactHides(hidden, els.map((e) => e.globalId));
   if (hides) v.hides = hides;

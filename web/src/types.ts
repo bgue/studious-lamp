@@ -201,6 +201,8 @@ export interface SightlineResult {
 export interface OverrideSettings {
   userPins: Set<ElementId>;
   userHides: Set<ElementId>;
+  /** Elements hidden by their source file (Models list). Kept apart from userHides: Show all does not touch it. */
+  layerHides?: Set<ElementId>;
   userPinFloor: number;
   /** ifcClass -> floor */
   categoryFloors: Record<string, number>;

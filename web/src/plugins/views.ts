@@ -18,6 +18,8 @@ import { getAction, registerAction } from '../input/actions';
 import { VIEW_MOVE_MS, isPseudoOrtho, navSettings } from '../input/navigation';
 import { turnTo } from '../gizmo/camera';
 import { bootConfig } from '../tools/registry';
+import { setNote } from '../model/modelSet';
+import { sourceFileNames } from '../model/modelSetApp';
 import { copyText } from '../ui/dom';
 import { registerParamSection } from '../ui/params';
 import type { ParamsApp } from '../ui/params';
@@ -495,13 +497,16 @@ class ViewsController {
 
     const res: RestoreResult = { name: view.name, missing: plan.missing, skipped, applied: Object.keys(plan.params) };
     this.lastRestore = res;
+    // the view records the IFC files it was made for: say so when this set is another one
+    const setMsg = setNote(view.sources, sourceFileNames(app));
     if (plan.missing.length > 0) {
       const shown = plan.missing.slice(0, MAX_MISSING_LISTED).join(', ');
       const more = plan.missing.length > MAX_MISSING_LISTED ? ` and ${plan.missing.length - MAX_MISSING_LISTED} more` : '';
-      this.note(`View "${view.name}": ${plan.missing.length} element${plan.missing.length === 1 ? '' : 's'} not in this model (${shown}${more}).`, true, 8000);
+      this.note(`View "${view.name}": ${plan.missing.length} element${plan.missing.length === 1 ? '' : 's'} not in this model (${shown}${more}).${setMsg ? ` ${setMsg}.` : ''}`, true, 8000);
     } else if (skipped.length > 0) {
-      this.note(`View "${view.name}" restored; not applied: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ', ...' : ''}.`, true, 6000);
-    } else this.panel?.say(`Restored "${view.name}".`);
+      this.note(`View "${view.name}" restored; not applied: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ', ...' : ''}.${setMsg ? ` ${setMsg}.` : ''}`, true, 6000);
+    } else if (setMsg) this.note(`View "${view.name}" restored. ${setMsg}.`, true, 6000);
+    else this.panel?.say(`Restored "${view.name}".`);
     return res;
   }
 

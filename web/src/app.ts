@@ -255,6 +255,7 @@ export class ViewerApp {
     // Same settings object across models, so the GUI stays bound.
     this.settings.overrides.userPins.clear();
     this.settings.overrides.userHides.clear();
+    this.settings.overrides.layerHides = new Set();
     this.controller = new XrayController(loaded.model, this.geometry, this.renderer.state, this.settings);
     this.renderer.setEdgeAlpha(this.display.edgeAlpha);
     this.renderer.setGhostDesaturate(this.display.ghostDesaturate);

@@ -823,6 +823,7 @@ async function extractModel(
   return {
     fileName,
     schema,
+    lengthUnit: scale,
     origin: frame.origin ?? [0, 0, 0],
     elements,
     storeys,

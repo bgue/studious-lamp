@@ -4,7 +4,7 @@
 export interface DropZoneOptions {
   /** Text in the overlay, e.g. "Drop IFC or glb files to open". */
   text: string;
-  onFiles(files: File[]): void;
+  onFiles(files: File[], e?: DragEvent): void;
   /** Called when a drag carrying files enters the page (once per drag), e.g. to warm something up. */
   onDragStart?(): void;
   /** Where to listen; default document. */
@@ -71,7 +71,7 @@ export function installDropZone(opts: DropZoneOptions): DropZone {
     depth = 0;
     show(false);
     const files = e.dataTransfer ? Array.from(e.dataTransfer.files) : [];
-    if (files.length > 0) opts.onFiles(files);
+    if (files.length > 0) opts.onFiles(files, e);
   };
   const hide = (): void => {
     depth = 0;
