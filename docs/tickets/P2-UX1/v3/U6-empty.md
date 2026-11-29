@@ -13,5 +13,7 @@ Hidden looks like missing: the text for a log where every record is hidden is ex
 ## Rules
 Only `messages.py`, `log_screen.py` (empty branch only; U2 and U5 own the rest, merge after them if conflicting), the two tab widgets and their tests. No other wording changes. Pins that break because an empty text changed are updated and listed.
 
+Hidden-empty is also pinned for the filter case (all hidden records and a filter text: the same string as no records).
+
 ## Gate
 `just check`; `just gate packages/tl-tui/tests`. Report `docs/reports/P2-UX1/U6.md` at most 10 lines. Subject `P2-UX1-U6:`.

@@ -1,5 +1,5 @@
 # P2-UX1-U5 · Small terminals: 80x24, foldable panel, one-line filter
-kind: piece · review: full · branch `p2/ux1-u5-small` · worktree `/home/user/wt/ux/u5` · base `p2/ux1` (U2, U3 merged)
+kind: piece · review: full · branch `p2/ux1-u5-small` · worktree `/home/user/wt/ux/u5` · base `p2/ux1` (U2, U3a, U3b merged)
 Process: `docs/build-spec/process-v3.md` section 2. Files: `widgets/log_screen.py`, `filter_bar.py`, `context_panel.py`, `record_page.py`, `layout.py` (`DROP_FIRST`, `SHORTENABLE`).
 
 ## Goal
