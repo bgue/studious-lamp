@@ -6,6 +6,7 @@
 //
 // releasePlugin() is used by vite.config.ts, bench/vite.smoke.config.mjs and vite.single.config.ts. It defines the
 // constant __XRAY_RELEASE__ for src/whatsnew/ and writes <meta name="xray-release" content="N"> into index.html.
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,9 +32,15 @@ export function releaseNumber(env = process.env) {
 /** Vite plugin: the constant and the meta tag. */
 export function releasePlugin() {
   const n = releaseNumber();
+  let commit = null;
+  try {
+    commit = execFileSync('git', ['-C', repoRoot, 'rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch {
+    /* not a git checkout (a source zip): no commit */
+  }
   return {
     name: 'xray-release',
-    config: () => ({ define: { __XRAY_RELEASE__: n === null ? 'null' : String(n) } }),
+    config: () => ({ define: { __XRAY_RELEASE__: n === null ? 'null' : String(n), __XRAY_COMMIT__: JSON.stringify(commit) } }),
     transformIndexHtml: () => (n === null ? [] : [{ tag: 'meta', attrs: { name: 'xray-release', content: String(n) }, injectTo: 'head-prepend' }]),
   };
 }

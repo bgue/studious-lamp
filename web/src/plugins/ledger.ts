@@ -9,6 +9,7 @@
 // parameter panel (coalesced settings.change, selection set saves) and the manifest (event count and head hash).
 
 import type { AppPlugin, ViewerApp } from '../app';
+import { BUILD_COMMIT, RELEASE } from '../whatsnew/release';
 import type { ClassifyService } from '../classify/service';
 import { sourcesOf } from '../ifcsave/source';
 import { sameStem } from '../revision/snapshot';
@@ -274,7 +275,7 @@ export const ledgerPlugin: AppPlugin = (() => {
       app = a;
       ledger = new Ledger({
         storage: createIdbLedgerStorage(),
-        viewer: { version: VIEWER_VERSION, release: null, commit: null },
+        viewer: { version: VIEWER_VERSION, release: RELEASE, commit: BUILD_COMMIT },
         settings: () => {
           let p: Record<string, unknown> = {};
           try { p = settingsParams(params()?.collect() ?? {}); } catch { /* the settings are left out */ }
