@@ -111,6 +111,7 @@ const schemaHashOf = (schema: ClassificationSchema): string => {
 export function elementProps(e: ElementSave, schema: ClassificationSchema, family: SchemaFamily, o: SaveOptions): ElementProps {
   const out: ElementProps = { classification: [], review: [], cleanup: [], fourD: [], facets: new Map() };
   if (e.facets && o.includeFacets) out.facets = facetSets(e.facets);
+  if (e.typedSets && o.includeIdentity) for (const [set, ps] of Object.entries(e.typedSets)) if (ps.length) out.facets.set(set, [...ps]);
   const r = e.result;
   if (r) {
     const n = propertyNames(schema);

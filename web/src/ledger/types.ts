@@ -11,7 +11,7 @@ export const LEDGER_KINDS = [
   'cleanup.apply', 'cleanup.revert',
   'selection.set.save', 'issue.create', 'issue.update', 'view.save',
   'fourd.link', 'fourd.plan',
-  'save.ifc', 'export.cleaned-ifc', 'export.manifest',
+  'save.ifc', 'export.cleaned-ifc', 'export.manifest', 'export.concrete', 'import.rebar-mapping',
   'replay',
 ] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];

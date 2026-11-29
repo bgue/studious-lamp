@@ -459,6 +459,8 @@ export async function extractIfc(api: IfcAPI, data: Uint8Array, fileName: string
   try {
     const raw = await extractModel(api, model, fileName, progress, check, hooks.props ?? 'common');
     raw.saveInfo = saveInfoOf(api, model, tailBlockBase(data));
+    if (raw.aggregateList && raw.aggregateList.length) raw.saveInfo.aggregates = raw.aggregateList;
+    delete raw.aggregateList;
     return raw;
   } finally {
     try { api.CloseModel(model); } catch { /* already closed */ }
@@ -820,10 +822,22 @@ async function extractModel(
     for (const m of members) if (!list.includes(m)) list.push(m);
   }
 
+  // elements that are decomposed (an assembly, a stair with flights): `[parent GlobalId, child GlobalIds]`, for the element ids of the export
+  const aggregateList: Array<[string, string[]]> = [];
+  for (const [p, kids] of childrenOf) {
+    let isElement = false;
+    try { isElement = api.IsIfcElement(api.GetLineType(model, p)); } catch { /* unknown type */ }
+    if (!isElement) continue;
+    const pg = str(line(p)?.GlobalId);
+    const kg = kids.map((k) => str(line(k)?.GlobalId)).filter((g) => g !== '');
+    if (pg && kg.length) aggregateList.push([pg, kg]);
+  }
+
   return {
     fileName,
     schema,
     lengthUnit: scale,
+    ...(aggregateList.length ? { aggregateList } : {}),
     origin: frame.origin ?? [0, 0, 0],
     elements,
     storeys,

@@ -466,7 +466,7 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         }
         loaded = res.loaded;
         // keep the source files for Save IFC (design 1.3); names match ElementRecord.file
-        const sources: IfcSource[] = res.raws.map((r, i) => makeSource(inputs[i]?.name ?? r.fileName, blobs[i]!, r.schema, r.saveInfo));
+        const sources: IfcSource[] = res.raws.map((r, i) => makeSource(inputs[i]?.name ?? r.fileName, blobs[i]!, r.schema, r.saveInfo, r.lengthUnit));
         sourcesOf.set(loaded, sources);
         // a source that was open before keeps its hash; the others are streamed after the model is up (the ledger waits for them)
         if (existing) for (const old of existing) { const same = sources.find((x) => x.fileName === old.fileName && x.blob === old.blob); if (same && old.sha256) same.sha256 = old.sha256; }

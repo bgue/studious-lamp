@@ -14,6 +14,10 @@ export interface IfcSource extends IfcSourceInfo {
   blob: Blob;
   /** sha256 of the file's bytes (the unzipped bytes of an .ifczip), set once `ledger/files.ts` has streamed the file. */
   sha256?: string;
+  /** Metres per length unit of the file, as the importer read it (1 when unknown). */
+  unitToMetre?: number;
+  /** Decomposed elements of the file: [parent GlobalId, child GlobalIds]. */
+  aggregates?: Array<[string, string[]]>;
 }
 
 /** Sources of the model on screen, set by fileLoader after the import (or by an attach). */
@@ -22,7 +26,7 @@ export const sourcesOf = new WeakMap<LoadedModel, IfcSource[]>();
 /** Duplicate elements the federation dropped (they exist only in the first file): their twin in a later file gets no data. */
 export const duplicatesOf = new WeakMap<LoadedModel, number>();
 
-export function makeSource(fileName: string, blob: Blob, schema: string, info: SaveInfo | undefined): IfcSource {
+export function makeSource(fileName: string, blob: Blob, schema: string, info: SaveInfo | undefined, unitToMetre?: number): IfcSource {
   return {
     fileName,
     blob,
@@ -31,6 +35,8 @@ export function makeSource(fileName: string, blob: Blob, schema: string, info: S
     ownerHistoryId: info?.ownerHistoryId ?? null,
     classifications: info?.classifications ?? [],
     blockBase: info?.blockBase ?? null,
+    ...(unitToMetre !== undefined ? { unitToMetre } : {}),
+    ...(info?.aggregates ? { aggregates: info.aggregates } : {}),
   };
 }
 

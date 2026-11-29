@@ -12,6 +12,9 @@
 import { record } from '../ledger/recorder';
 import { sha256Blob } from '../ledger/sha256';
 import { facetSetProperties } from '../classify/facets/write';
+import { concreteSetProperties } from '../classify/concrete/write';
+import type { ConcreteSet } from '../classify/concrete/defs';
+import type { PropSpec } from '../ifcsave/families';
 import type { AppPlugin, ViewerApp } from '../app';
 import { defaultSchema } from '../classify/schema';
 import type { ClassificationSchema, ClassifyResult } from '../classify/types';
@@ -49,6 +52,8 @@ export interface SaveRequest {
   includeFourD?: boolean;
   /** Write the classification facet sets (XR_Trade, XR_Placement, ...). Default: true when there are facet results. */
   includeFacets?: boolean;
+  /** Write XR_Identity (the element ids of the concrete elements). Default: true when there are concrete elements. */
+  includeIdentity?: boolean;
   scope?: 'all' | 'reviewed';
   /** Default `download`. `none` keeps the outputs for `lastOutputs()` and writes nothing (tests, measurements). */
   target?: 'download' | 'none';
@@ -148,6 +153,7 @@ interface DirHandleLike { getFileHandle(name: string, o: { create: boolean }): P
 interface ClassifyLike {
   results(): ClassifyResult[];
   facets?: { results(): Record<string, import('../classify/facets/defs').FacetSet> };
+  concrete?: { results(): Record<string, Record<string, unknown>> };
   schema(): unknown;
   review?: { history(): Array<import('../classify/reviewLog').ReviewCommit> };
 }
@@ -252,9 +258,16 @@ export const ifcSavePlugin: AppPlugin = (() => {
       const flat = facetSetProperties(set) as Record<string, string | number | boolean>;
       if (Object.keys(flat).length) out.set(gid, flat);
     }
+    // the concrete sets (XR_ConcreteElement, XR_ConcreteSpec, ...) travel with the facets
+    for (const [gid, set] of Object.entries(classify()?.concrete?.results() ?? {})) {
+      const flat = concreteSetProperties(set as unknown as ConcreteSet) as Record<string, string | number | boolean>;
+      if (Object.keys(flat).length) out.set(gid, { ...(out.get(gid) ?? {}), ...flat });
+    }
     return out;
   };
   const facetCount = (): number => facetMap().size;
+  const identityApi = (): { concreteCount(): number; typedSets(): Promise<{ sets: Map<string, Record<string, PropSpec[]>>; count: number }> } | undefined => (window as unknown as { __xrayIdentity?: { concreteCount(): number; typedSets(): Promise<{ sets: Map<string, Record<string, PropSpec[]>>; count: number }> } }).__xrayIdentity;
+  const identityCount = (): number => { try { return identityApi()?.concreteCount() ?? 0; } catch { return 0; } };
 
   const options = (r: SaveRequest = {}): SaveOptions => ({
     ...DEFAULT_SAVE_OPTIONS,
@@ -262,6 +275,7 @@ export const ifcSavePlugin: AppPlugin = (() => {
     includeCleanupMarks: r.includeCleanupMarks ?? ownedCleanup().size > 0,
     includeFourD: r.includeFourD ?? fourDCount() > 0,
     includeFacets: r.includeFacets ?? facetCount() > 0,
+    includeIdentity: r.includeIdentity ?? identityCount() > 0,
     scope: r.scope ?? 'all',
     toolVersion: 'xray-viewer',
   });
@@ -272,7 +286,7 @@ export const ifcSavePlugin: AppPlugin = (() => {
   const revisionStates = (): SaveExtra['revision'] => revisionHook()?.saveStates?.();
   const refreshRevision = async (): Promise<void> => { try { await revisionHook()?.refreshSaveStates?.(); } catch { /* no stored session */ } };
 
-  const buildPlans = (o: SaveOptions): FileSavePlan[] => {
+  const buildPlans = (o: SaveOptions, typedSets?: ReadonlyMap<string, Record<string, PropSpec[]>>): FileSavePlan[] => {
     const model = app?.loaded?.model;
     if (!model) return [];
     const c = classify();
@@ -283,6 +297,7 @@ export const ifcSavePlugin: AppPlugin = (() => {
       revision: revisionStates(),
       fourD: o.includeFourD ? fourDMap() : undefined,
       facets: o.includeFacets ? facetMap() : undefined,
+      ...(o.includeIdentity && typedSets ? { typedSets } : {}),
     });
     // With 4D included, each file also gets the IfcWorkSchedule of the 4D tab's accepted links (the entities `xray-4d link
     // --write-ifc` writes), so a viewer save carries the schedule too and never drops one written earlier.
@@ -364,7 +379,9 @@ export const ifcSavePlugin: AppPlugin = (() => {
     if (running) throw new Error('A save is already running');
     await refreshRevision();
     const o = options(req);
-    const plans = buildPlans(o);
+    // the element ids are measured first (in slices, so the page stays alive); a model without concrete elements has none
+    const ids = o.includeIdentity && identityCount() > 0 ? (await identityApi()!.typedSets()).sets : undefined;
+    const plans = buildPlans(o, ids);
     const srcs = sources();
     if (plans.length === 0) throw new Error('This model has no source IFC. Attach the source IFC first.');
     const jobs = plans.map((plan) => {
@@ -378,7 +395,7 @@ export const ifcSavePlugin: AppPlugin = (() => {
     try {
       const { files, mode } = await run.promise;
       const written = await write(files, target);
-      await ledgerOutputs('save.ifc', written, { includeReviewers: o.includeReviewers, includeCleanupMarks: o.includeCleanupMarks, includeFourD: o.includeFourD, includeFacets: o.includeFacets, scope: o.scope });
+      await ledgerOutputs('save.ifc', written, { includeReviewers: o.includeReviewers, includeCleanupMarks: o.includeCleanupMarks, includeFourD: o.includeFourD, includeFacets: o.includeFacets, includeIdentity: o.includeIdentity === true, scope: o.scope });
       return {
         files: files.map((f) => ({ name: f.outName, source: f.fileName, bytes: f.bytes, lines: f.lines, elements: f.elements, replaced: f.replaced })),
         mode, target: target.kind, ms: performance.now() - t0,
@@ -767,7 +784,7 @@ export const ifcSavePlugin: AppPlugin = (() => {
     private readonly back = el('div', 'xis-back', { hidden: '' });
     private readonly box = el('div', 'xis-box', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'xis-title' });
     private body = el('div');
-    private opts: { includeReviewers: boolean; includeCleanupMarks: boolean; includeFourD: boolean; includeFacets: boolean; scope: 'all' | 'reviewed' } = { includeReviewers: false, includeCleanupMarks: true, includeFourD: false, includeFacets: false, scope: 'all' };
+    private opts: { includeReviewers: boolean; includeCleanupMarks: boolean; includeFourD: boolean; includeFacets: boolean; includeIdentity: boolean; scope: 'all' | 'reviewed' } = { includeReviewers: false, includeCleanupMarks: true, includeFourD: false, includeFacets: false, includeIdentity: false, scope: 'all' };
     private message = '';
     private progress: { text: string; frac: number } | null = null;
     private readonly onKey = (ev: KeyboardEvent): void => {
@@ -790,7 +807,7 @@ export const ifcSavePlugin: AppPlugin = (() => {
     show(): void {
       // every opening starts with the safe choices: the reviewer box is never remembered
       const owned = ownedCleanup().size;
-      this.opts = { includeReviewers: false, includeCleanupMarks: owned > 0, includeFourD: fourDCount() > 0, includeFacets: facetCount() > 0, scope: 'all' };
+      this.opts = { includeReviewers: false, includeCleanupMarks: owned > 0, includeFourD: fourDCount() > 0, includeFacets: facetCount() > 0, includeIdentity: identityCount() > 0, scope: 'all' };
       this.message = '';
       this.progress = null;
       this.back.hidden = false;
@@ -873,6 +890,10 @@ export const ifcSavePlugin: AppPlugin = (() => {
       const facetBox = checkBox('Include classification facets', nf > 0 ? `${plural(nf, 'element')} with facet results get their XR_ sets (XR_Trade, XR_Placement, XR_Material, XR_Phase, XR_Orientation, XR_ClassRepair and others). Off: none are written.` : 'No facet results yet: run Classify with facets on first.',
         this.opts.includeFacets && nf > 0, (v) => { this.opts.includeFacets = v; }, nf === 0);
       facetBox.setAttribute('data-help-key', 'Save IFC/Include classification facets');
+      const ni = identityCount();
+      const idBox = checkBox('Include element ids', ni > 0 ? `${plural(ni, 'concrete element')} get the property set XR_Identity: a spatial id (Uid), its scheme and box, and a shape key. The id comes from the shape at ${(window as unknown as { __xrayIdentity?: { resolution(): number } }).__xrayIdentity?.resolution() ?? 10} mm. Off: no id is written.` : 'No element has a concrete role yet: classify with the Concrete switch on first.',
+        this.opts.includeIdentity && ni > 0, (v) => { this.opts.includeIdentity = v; }, ni === 0);
+      idBox.setAttribute('data-help-key', 'Save IFC/Include element ids');
       body.append(
         checkBox('Include reviewer names and comments', 'Off: no name or comment is written. On: the name of who confirmed a label and the review comments go into the file.',
           this.opts.includeReviewers, (v) => { this.opts.includeReviewers = v; }),
@@ -880,6 +901,7 @@ export const ifcSavePlugin: AppPlugin = (() => {
           this.opts.includeCleanupMarks && owned > 0, (v) => { this.opts.includeCleanupMarks = v; }, owned === 0),
         fourDBox,
         facetBox,
+        idBox,
       );
       const pset = schema().psetName;
       if (pset.startsWith('Pset_')) body.append(el('p', 'xis-warn', undefined, `The property set name ${pset} starts with Pset_, which buildingSMART reserves; some checkers will flag it. It is written as given.`));
