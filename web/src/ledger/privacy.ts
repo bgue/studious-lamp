@@ -5,7 +5,7 @@
 /** Same pattern as classify/settings.ts SECRET_NAME. Kept here so the ledger does not import the classifier. */
 export const SECRET_NAME = /key|token|secret|password|authorization|bearer|credential/i;
 /** Fields that carry a picture or a person. */
-const PICTURE_NAME = /^(snapshot|thumb|thumbnail|image|picture|png|jpeg|dataurl)/i;
+const PICTURE_NAME = /^(snapshots?|thumbs?|thumbnails?|image|pictures?|png|jpeg|dataurl|imagedata)$/i;
 const PERSON_NAME = /^(reviewer|author|reviewedby|confirmedby|modifiedauthor|assignedto)$/i;
 
 export interface ScrubOptions {

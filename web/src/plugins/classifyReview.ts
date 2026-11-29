@@ -22,6 +22,7 @@ import type { ReviewVia } from '../classify/reviewLog';
 import { reasonsText } from '../classify/decisionSig';
 import type { StaleDecision } from '../classify/reviewService';
 import { buildManifestPanel } from './classifyManifest';
+import { buildLedgerExportPanel, windowLedgerUi } from '../ledger/ui';
 import { divisionTitle, findDiscipline, findSub } from '../classify/schema';
 import { buildWalk, classCandidates, runnerUp, walkElementsOf, walkProgress, walkScope, WALK_ORDER_LABEL, WALK_ORDERS } from '../classify/reviewWalk';
 import type { FacetRef, RunnerUp, WalkElement, WalkItem, WalkOrder } from '../classify/reviewWalk';
@@ -180,6 +181,7 @@ export class ReviewWalk {
   private hintTimer: ReturnType<typeof setTimeout> | null = null;
   private spacesCache: { model: unknown; list: SpaceBox[] } | null = null;
   private manifestOpen = false;
+  private ledgerOpen = false;
   private filters = { needsReview: false, unconfirmed: false, discipline: '', unsure: false, onlySkipped: false };
   private unsure = false;
   private scope: 'all' | 'one' = 'all';
@@ -1151,7 +1153,14 @@ export class ReviewWalk {
       this.btn('Export review log', 'export-log', () => this.exportLog(), { title: 'Save the commits of this model as an xray-classification-review/1 file' }),
       this.btn('Export manifest…', 'export-manifest', () => { this.manifestOpen = !this.manifestOpen; this.render(); }, { title: 'Save a summary of the classification and the review as an xray-classification-manifest/1 file, or as Markdown' }),
       this.btn('Import review log', 'import-log', () => this.importFile?.click(), { title: 'Replay the commits of a review log file. Commits that are in the log already are skipped.' }),
+      this.btn('Export ledger…', 'export-ledger', () => { this.ledgerOpen = !this.ledgerOpen; this.render(); }, { title: 'Save what was done to this model set, in order, as an xray-activity-ledger/1 file: the whole session or the classification events only' }),
     ));
+    if (this.ledgerOpen) {
+      b.appendChild(buildLedgerExportPanel(windowLedgerUi, {
+        cls: { box: 'xrw-box', btn: 'xrw-btn', primary: 'xrw-btn primary', row: 'xrw-row' },
+        done: (r) => { this.ledgerOpen = false; this.message = r?.error ? { text: r.error, error: true } : r?.message ? { text: r.message, error: false } : null; this.render(); },
+      }));
+    }
     if (this.manifestOpen) {
       b.appendChild(buildManifestPanel(this.svc, {
         cls: { box: 'xrw-box', btn: 'xrw-btn', primary: 'xrw-btn primary', row: 'xrw-row' },

@@ -117,6 +117,8 @@ export interface ClassificationManifest {
   corrections?: CorrectionRow[];
   /** Present only with the reviewer-names option. */
   reviewerNames?: string[];
+  /** The activity ledger of the session when the manifest was made: its format, event count and the sha256 of its last line (the head of the hash chain). Absent without a ledger. */
+  ledger?: { schema: string; events: number; head: string; modelSetId: string };
   options: { perElement: boolean; reviewerNames: boolean; topN: number };
 }
 
@@ -320,6 +322,7 @@ export function manifestMarkdown(m: ClassificationManifest): string {
     out.push('', '### Facet corrections, from to', '', '| Facet | From | To | Count |', '| --- | --- | --- | ---: |');
     for (const c of m.review.matrix.facets.slice(0, 20)) out.push(`| ${c.facet} | ${c.from} | ${c.to} | ${c.count} |`);
   }
+  if (m.ledger) out.push('', `Activity ledger \`${m.ledger.schema}\`: ${m.ledger.events} events, head \`${m.ledger.head}\`, model set \`${m.ledger.modelSetId.slice(0, 16)}\`.`);
   if (m.corrections) out.push('', `The JSON file also lists ${m.corrections.length} corrections element by element.`);
   out.push('');
   return out.join('\n');

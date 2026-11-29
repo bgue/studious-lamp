@@ -116,7 +116,11 @@ export class Ledger {
   onEvent(cb: (e: StoredEvent) => void): () => void { this.listeners.add(cb); return () => this.listeners.delete(cb); }
 
   /** Add an event. The data is scrubbed (no key-like fields, no data URLs, no pictures, no reviewer names without the opt-in). */
+  /** Called with every input before it is stored (the plugin adds the decisions digest to saves). */
+  decorate: ((i: EventInput) => void) | null = null;
+
   record(i: EventInput): StoredEvent {
+    this.decorate?.(i);
     const e = toStored(i, () => this.now());
     if (e.data) e.data = scrub(e.data, { includeReviewers: this.env.includeReviewers?.() === true });
     this.list.push(e);
