@@ -5,7 +5,10 @@ import type { ViewerApp } from '../app';
 import type { LoadedModel } from './loader';
 import { sourcesOf } from '../ifcsave/source';
 import { loadViews, saveViews } from '../views/model';
-import { alignmentCheck, alignmentLine, resolveState, shiftPose, shiftViewFrame, snapshotState, sourceStats, viewerDelta } from './modelSet';
+import { flyStorageKey, parseFlyDoc, serializeFlyDoc } from '../anim/flythrough';
+import { identityKey, loadedIdentity } from '../markup/scope';
+import { modelIdentity } from '../markup/model';
+import { addVec, alignmentCheck, alignmentLine, resolveState, shiftPose, shiftViewFrame, snapshotState, sourceStats, viewerDelta } from './modelSet';
 import type { Alignment, SourceFacts, SourceStat, StateSnapshot, Vec3 } from './modelSet';
 
 /** What the reader said about each file (length unit, map conversion), kept next to the sources of a loaded model. */
@@ -69,13 +72,36 @@ export function captureAppState(app: ViewerApp): StateSnapshot {
   const r = app.renderer;
   const ov = app.controller.settings.overrides;
   const classify = (window as unknown as { __xrayClassify?: { colourBy(): string } }).__xrayClassify;
-  return snapshotState(app.controller.model, { selection: app.controller.selection, hides: ov.userHides, pins: ov.userPins }, {
+  const sec = (window as unknown as { __xraySection?: { config: { box: { min: Vec3 | null; max: Vec3 | null } } } }).__xraySection?.config.box;
+  const snap = snapshotState(app.controller.model, { selection: app.controller.selection, hides: ov.userHides, pins: ov.userPins }, {
     hiddenSources, originShift: app.controller.model.originShift as Vec3, colourBy: classify?.colourBy() ?? 'Off',
     camera: {
       position: [r.camera.position.x, r.camera.position.y, r.camera.position.z], target: [r.controls.target.x, r.controls.target.y, r.controls.target.z],
       up: [r.camera.up.x, r.camera.up.y, r.camera.up.z], fov: r.camera.fov,
     },
   });
+  if (sec?.min && sec.max) snap.section = { min: [...sec.min] as Vec3, max: [...sec.max] as Vec3 };
+  return snap;
+}
+
+/**
+ * Fly-throughs are stored under the model's identity key, which a re-federation changes (new element set). Copy the stored document of the
+ * open model to the key the new model will have, the keyframes moved by `delta` like saved views. Call before the new model installs.
+ */
+export function carryFlythroughs(app: ViewerApp, loaded: LoadedModel, name: string, delta: Vec3): void {
+  try {
+    const s = window.localStorage;
+    const old = loadedIdentity(app as never);
+    if (!old) return;
+    const els = loaded.model.elements;
+    const next = modelIdentity(name, els.length, els.map((e) => e.globalId).filter((g): g is string => !!g));
+    const from = flyStorageKey(identityKey(old)), to = flyStorageKey(identityKey(next));
+    if (from === to) return;
+    const doc = parseFlyDoc(s.getItem(from));
+    if (!doc || doc.flythroughs.length === 0) return;
+    for (const f of doc.flythroughs) for (const k of f.keyframes) k.view = shiftViewFrame(k.view, delta);
+    s.setItem(to, serializeFlyDoc(doc));
+  } catch { /* storage unavailable or full: the fly-throughs were not kept either */ }
 }
 
 /** Views are stored in the viewer frame, which a new origin shift moves: rewrite the stored views of `modelName` before the model installs. */
@@ -115,6 +141,15 @@ export function restoreAppState(app: ViewerApp, snap: StateSnapshot): { lost: nu
     r.camera.updateProjectionMatrix();
     r.controls.update();
     r.markDirty();
+  }
+  if (snap.section) {
+    const api = (window as unknown as { __xraySection?: { config: { box: { min: Vec3 | null; max: Vec3 | null } }; set(p: unknown): string[] } }).__xraySection;
+    if (api) {
+      const d = viewerDelta(snap.originShift, app.controller.model.originShift as Vec3);
+      api.config.box.min = addVec(snap.section.min, d);
+      api.config.box.max = addVec(snap.section.max, d);
+      api.set({});
+    }
   }
   const classify = (window as unknown as { __xrayClassify?: { colourBy(m?: string): string } }).__xrayClassify;
   if (classify && snap.colourBy !== 'Off') classify.colourBy(snap.colourBy);

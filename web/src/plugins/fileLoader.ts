@@ -14,7 +14,7 @@ import { duplicatesOf, makeSource, sourcesOf } from '../ifcsave/source';
 import type { IfcSource } from '../ifcsave/source';
 import { alignmentLine, viewerDelta } from '../model/modelSet';
 import type { StateSnapshot, Vec3 } from '../model/modelSet';
-import { alignmentOf, captureAppState, checkAlignment, factsOf, hiddenSources, restoreAppState, shiftSavedViews } from '../model/modelSetApp';
+import { alignmentOf, captureAppState, carryFlythroughs, checkAlignment, factsOf, hiddenSources, restoreAppState, shiftSavedViews } from '../model/modelSetApp';
 import { hashSources } from '../ledger/files';
 import { registerTool } from '../tools/registry';
 import { note, section } from '../tools/ui';
@@ -500,7 +500,9 @@ export const fileLoaderPlugin: AppPlugin = (() => {
       let lost = 0;
       if (keep) {
         snap = captureAppState(app);
-        shiftSavedViews(app.modelName, viewerDelta(snap.originShift, loaded.model.originShift as Vec3));
+        const delta = viewerDelta(snap.originShift, loaded.model.originShift as Vec3);
+        shiftSavedViews(app.modelName, delta);
+        carryFlythroughs(app, loaded, name, delta);
       } else hiddenSources.clear();
       const prevNames = (app.loaded ? sourcesOf.get(app.loaded) : undefined)?.map((s) => s.fileName) ?? [];
       app.openLoaded(loaded, name);
