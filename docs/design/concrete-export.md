@@ -25,15 +25,20 @@ Export an IFC in which every concrete element has a unique, stable id, so that a
 structural drawings in another tool. Model and drawings do not match one to one: a drawing beam is several model segments, a model
 slab is several drawing panels, columns are split per storey but scheduled as stacks, some drawing elements are missing.
 
-## 2. Ids (all three reviews agree)
+> Sections 2–6 are review notes from before the decision. Where they say `XR_ConcreteIdentity.ElementId`, read
+> `XR_Identity.Uid` (section 0). The Uid is spatial: it names a place at the chosen resolution, so it **changes when the element
+> moves or resizes** and does not change when the shape changes inside the same box. No id here "never changes". The exact
+> scheme, the shape key that drives "stale", and matching through the manifest are in `docs/design/concrete-v2.md`.
 
-- **Our own persistent id per concrete element**: `XR_ConcreteIdentity.ElementId` (short, sortable: `C-000123`). It never
-  changes. On a new revision the revision matcher carries it to the matched element; the rebar mapping hangs off it, never off the
-  GlobalId.
+## 2. Ids (review notes; superseded by section 0)
+
+- **Our own id per concrete element**: `XR_Identity.Uid` (section 0). It is stable while the element's box stays in the same
+  cells. On a new revision a moved element gets a new Uid with `PreviousUid` pointing back; the rebar mapping hangs off the Uid,
+  never off the GlobalId.
 - **GlobalId stays untouched**, a per-file locator: the key in our store is (source file, GlobalId), as for review decisions.
   Duplicate GlobalIds across federated files are recorded, not "fixed".
-- **Split and merge are lineage, not reuse**: a split retires the parent id and mints children with `SupersedesElementId`; a
-  merge mints one id superseding several. Mappings inherited this way go to "review again".
+- **Split and merge**: the parts have new boxes, so new Uids; `PreviousUid` records the parent where the matcher finds it.
+  Mappings inherited this way go to "review again".
 - **The drawing mark is a label, not a key**: `Mark` (type mark as on the drawing, e.g. B12, repeated) and the instance id are
   separate fields; the mark also goes to `IfcElement.Tag` on elements we create.
 
@@ -58,23 +63,23 @@ because drawing and model marks often disagree.
 
 - Standard first: `Pset_ConcreteElementGeneral` (ConstructionMethod in IFC4, StrengthClass, ExposureClass, ConcreteCover),
   `Pset_*Common` (Reference, LoadBearing, IsExternal), the IfcMaterial grade.
-- `XR_ConcreteIdentity` (only what the standard lacks): ElementId, MemberId, Mark, Role, Location (suggested from grids and
+- `XR_Identity` (section 0) for the id; beside it (only what the standard lacks, set name open): MemberId, Mark, Role, Location (suggested from grids and
   levels, e.g. `L3 / B / 2–5`), LevelConvention (supports / sits on), TopLevel, SectionSize (b × D or thickness), Direction (start
-  grid → end grid, reference face), PourId (optional), SupersedesElementId, IsPlaceholder, SourceFile, SourceGlobalId, ExportId.
+  grid → end grid, reference face), PourId (deferred with pours), IsPlaceholder, SourceFile, SourceGlobalId, ExportId.
 - No derived quantities, no viewer state, no custom set with a `Pset_` prefix.
 
 ## 5. The sidecar manifest (the authority)
 
 Other tools drop or rewrite custom property sets on re-export, so every export also writes `<name>.xray-concrete.json`
 (`xray-concrete-export/1`): export id and time, source file hashes, classification scheme version, ledger head hash, and per
-element and member: ElementId, MemberId, GlobalId, source file, signature, mark, location. The export and the later import are
+element: Uid, GlobalId, source file, the exact box, shape key, signature, mark, location (fields: `concrete-v2.md` 2.6). The export and the later import are
 ledger events.
 
 ## 6. Coming back: coverage
 
-Read back only the pairs (ElementId or MemberId → rebar detail reference), from the returned IFC or a CSV, stamped with the export
-id they were mapped against. Each element gets one status with a reason: mapped, unmapped, stale (its signature changed since the
-export), conflict (two details), orphan (unknown or retired id), intentionally none. Reports in this order: unmapped by level and
+Read back only the pairs (Uid → rebar detail reference), from the returned IFC or a CSV, stamped with the export
+id they were mapped against. Each element gets one status with a reason: mapped, unmapped, stale (its shape key or signature changed since the
+export), conflict (two details), orphan (a Uid not in that export's manifest), intentionally none. Reports in this order: unmapped by level and
 role; stale; orphans; duplicates; partially mapped members; later, plausibility against the facets (cover, exposure, precast).
 A checklist per level and role with counts to tick against schedule rows; isolate by level in a plan view oriented like the GA.
 
