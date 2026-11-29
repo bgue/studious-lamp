@@ -1,5 +1,5 @@
 # V3-FH report (D45: draft events stay with their author)
-Resume: done; only review and merge remain.
+Resume: FH2 code, tests, ADR committed (see log); gate parts, mutants, demo, check, report close-out remain.
 Deviations: also edited `insights/activity.py`, `integration/visibility.py`; `dispatch.py` now takes `DRAFT_EVENT_TYPES` from `confidentiality` (one definition).
 Rule: `confidentiality.hidden_draft_event_ids`, called from `hidden_event_ids` (so `filter_events`, `hidden_row_ids`), the activity `_visible`, and `event_hidden`. Author = `cur_forms_submission.author == viewer.account`, as the draft rule has it; an agent or no-account viewer is nobody's author (so never reads them); `system` reads all.
 Reads checked: `record_history` applies; `GET /events` applies; SSE and feed (`feed.py`) apply; CLI `tl events` applies; idempotency replay applies; record activity (API, TUI, web) applies; lake sync applies (LOWEST); integration and webhook delivery apply (webhooks never delivered drafts, D44); correspondence clocks apply (not form streams); changefeed, bus, archive, sealer, job and projector reads system-only.
@@ -8,3 +8,13 @@ Known limit: seq and stream_version gaps stay visible (D41, ADR-0016); the lake 
 Tests: `tests/confidentiality/test_forms_draft_history.py` 20 (probe story, five readers plus system; byte-equal to the same stream minus drafts; activity, lake rows, automation). A two-ledger comparison is not possible: a direct submit differs by `Record.Updated`.
 Gate: tests/confidentiality, tl-core, forms, tl-api tests: 4872 passed, 4 xfailed. Postgres on tests/confidentiality: 408 passed, 0 failed, then `test_twin_walk[postgres-amy]` stalls (pre-existing, CR1 Q5), run killed there. `TL_DEMO_BACKENDS=sqlite just demo P2-FORMS`: clauses 1 to 11 passed.
 Mutation: sentinel killed; rule dropped in hidden_event_ids killed; dropped in activity killed; author inverted killed; no-class path (M4) survived: unreachable with forms installed, left as harmless.
+
+## V3-FH2 (D46 working draft apart, D47 draft_saves, D48 known limits)
+Schema: one nullable column `draft_answers_json` (`draft_answers` in `submission.yaml`, approver D46); no `draft_class` (the answer class is pinned at the first save and a draft keeps it). `just gen`: 4 DDL files.
+Projector: `DraftSaved` on a stream with `submitted_on` set fills `draft_answers_json` only (also leaves subject and template columns alone); `Submitted` copies into `answers_json` and clears it; `DraftDiscarded` clears it. A never-submitted draft is unchanged.
+Views: `submission_detail` returns the working draft to the author (`viewer.account == author`, not system, not an agent) and `answers_json` to all else; `draft_saves` is 0 for non-authors in list and detail; `version` stays (D41).
+Readers of submission answers (all through `views.submission_detail`, so one rule): API GET /forms/submissions/{key} "sent answers" (author: "author draft"); MCP `get_form_submission` same; TUI form runner and forms log, web fill page, CLI `tl forms` show/resume: "author draft" for the author, "sent answers" for others; `report_rows` rows hold no answers (draft_saves not in them); intake views never touch this table; search and exports: no read of the table; lake: no forms silver table, so the column is not copied ("system-only", absent); projector rebuild and handlers read the table raw ("system-only").
+Limit found: `DiscardFormDraft` takes a Draft-state form only, so a returned form's working draft cannot be discarded by command; the discard rule is pinned by appending the event in the test. Whether to allow discard on Returned is an owner question.
+Demo ledger: no returned-then-redrafted form (seed returns are not redrafted); rebuild needs no data fix.
+D48: written into ADR-0016 Known limits.
+Tests: `tests/confidentiality/test_forms_working_draft.py` 17 (five strangers byte-equal to a once-submitted form, author resume, system, second save, resubmit for all, discard event, never-submitted).

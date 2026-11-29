@@ -128,9 +128,14 @@ def test_resubmit_makes_the_draft_the_sent_answers_for_all(world: World, who: st
     assert [a["value"] for a in got.answers] == ["SECRET-DRAFT"]
     assert got.row.state == "Submitted"
     with open_uow(world.db, readonly=True) as uow:
-        cell = uow.conn().execute(
-            text("SELECT draft_answers_json FROM cur_forms_submission WHERE id = :i"), {"i": sub}
-        ).scalar_one()
+        cell = (
+            uow.conn()
+            .execute(
+                text("SELECT draft_answers_json FROM cur_forms_submission WHERE id = :i"),
+                {"i": sub},
+            )
+            .scalar_one()
+        )
     assert cell is None
 
 

@@ -123,7 +123,7 @@ def filed(world: World, tpl: str, who: str = "dora", **more: Any) -> str:
 
 
 def everything(world: World) -> list[dict[str, Any]]:
-    return world.rows("SELECT event_id, stream_id, stream_type, payload FROM events")
+    return world.rows("SELECT event_id, stream_id, stream_type, event_type, payload FROM events")
 
 
 # --- the rows -----------------------------------------------------------------------------------

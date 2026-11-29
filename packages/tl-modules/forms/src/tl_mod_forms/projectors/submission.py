@@ -5,8 +5,8 @@ with ``Submission.DraftSaved`` (a saved draft) or ``Submission.Submitted`` (a fo
 draft before it), so both insert the row when no row exists. ``draft_saves`` is ``save_no`` of the
 last ``DraftSaved``. A ``DraftSaved`` on a form already submitted (a returned one) fills
 ``draft_answers_json`` and leaves the sent answers alone; ``Submitted`` copies it over them and
-clears it, ``DraftDiscarded`` clears it (owner D46). A review or a void is a system act: the actor and the day it was recorded are
-the fact (ADR-0026).
+clears it, ``DraftDiscarded`` clears it (owner D46). A review or a void is a system act: the actor
+and the day it was recorded are the fact (ADR-0026).
 """
 
 from __future__ import annotations

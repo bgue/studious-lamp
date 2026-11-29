@@ -746,7 +746,7 @@ def hidden_row_ids(
     conn: Connection, rows: Sequence[Mapping[str, Any]], viewer: Viewer | None = None
 ) -> set[str]:
     """Like ``hidden_event_ids`` for ledger rows (mappings with ``event_id``, ``stream_id``,
-    ``stream_type`` and ``payload``; the payload may be the stored JSON text)."""
+    ``stream_type``, ``event_type`` and ``payload``; the payload may be the stored JSON text)."""
 
     class _Row:
         def __init__(self, row: Mapping[str, Any]) -> None:

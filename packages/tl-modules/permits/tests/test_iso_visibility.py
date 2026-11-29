@@ -108,7 +108,9 @@ def test_a_restricted_isolation_and_gas_test_are_hidden_for_five_readers(
         rows = [
             dict(r)
             for r in uow.conn()
-            .execute(text("SELECT event_id, stream_id, stream_type, payload FROM events"))
+            .execute(
+                text("SELECT event_id, stream_id, stream_type, event_type, payload FROM events")
+            )
             .mappings()
         ]
     own = {r["event_id"] for r in rows if r["stream_id"] in (seen.hid_iso, seen.hid_gas)}
