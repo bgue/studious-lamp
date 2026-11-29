@@ -1,12 +1,12 @@
 # P2-TOOLS STATE  r=2 base=9e5473c3 C=C0 ck=- gate=n/a wt=/home/user/wt/tools-plan
 Plan: README.md (plan check answered). Specs: v3/T1..T7. Integration branch p2/tools (cut from p2/v3-forms @9e5473c3 at wave 1).
 ## BOARD  unit wave state review commit note
-T1 1 todo f  - gate parts, whole-tree ok-keys, shared heavy slots, demo skeleton
-T7 1 todo f  - process text + merge-train.sh; merge needs owner APPROVALS (Q4)
-T6 1 todo f  - layout.lint + sweep; report assigns every lint_known entry
+T1 1 disp f  - gate parts, whole-tree ok-keys, shared heavy slots, demo skeleton
+T7 1 mrg f 7688ad14 pass; F1 LO inc name from into-branch accepted
+T6 1 disp f  - layout.lint + sweep; report assigns every lint_known entry
 T3 2 todo f+sec - merges alone; needs Q1 APPROVALS; baseline from orchestrator
 T4 2 todo f+sec - needs T1 only; walk set by glob
-T5 2 todo f  - committed manifest; guard on added lines
+T5 2 todo f  - manifest; guard added lines; +base-red wheels 27 vs 21
 T2 3 todo f  - after T1, T3; postgres per shard
 ## DEC
 D1 2026-11-29 owner "Proceed": tooling wave first, screen fixes (P2-UX1) after; recorded here
