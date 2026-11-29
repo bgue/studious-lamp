@@ -200,8 +200,8 @@ name the step, such as "Undo zoom" or "Undo selection".
 
 Four kinds of change are on one stack:
 
-- **Camera.** A whole wheel gesture, an orbit, a click on the cube or a jump to a view is one step. The camera is
-  recorded when it has been still for 0.4 s.
+- **Camera.** A whole wheel gesture, an orbit, a click on the cube, a jump to a view or the fly-to that selecting an
+  element starts is one step. The camera is recorded when it has been still for 0.4 s.
 - **Section.** Moving a cut plane (a drag of a handle is one step), or switching a cut on or off.
 - **Selection.** Each change of the selected set.
 - **Settings.** Each change of a control in the Parameters tab. A slider drag is one step. A preset or a mode button
@@ -212,7 +212,8 @@ is cleared when a model loads. It holds 100 steps. A new change throws away the 
 own history. Settings that live outside the Parameters tab (some tool-strip toggles) are not recorded. The keys are not
 taken while you type in a text box.
 
-**Try it.** Orbit, select a wall, change a slider. Press `Ctrl+Z` three times and watch each go back.
+**Try it.** Orbit, select a wall, change a slider. Press `Ctrl+Z` four times and watch each go back: the slider, the camera
+flight that selecting the wall started, the selection, then the orbit.
 
 ## 3.5 On a phone
 
