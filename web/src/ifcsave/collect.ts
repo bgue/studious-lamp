@@ -51,6 +51,8 @@ export interface PlanInputs {
   fourD?: SaveExtra['fourD'];
   /** Facet properties by GlobalId (flat XR_<Facet>.<Field>). Written only when `options.includeFacets` is on. */
   facets?: SaveExtra['facets'];
+  /** Typed property sets by GlobalId (`XR_Identity`). Written only when `options.includeIdentity` is on. */
+  typedSets?: SaveExtra['typedSets'];
 }
 
 /** The plan of one save: one entry per source. Comments are read only when the reviewer box is ticked. */
@@ -62,6 +64,7 @@ export function planOf(i: PlanInputs): FileSavePlan[] {
     ...(i.revision ? { revision: i.revision } : {}),
     ...(i.options.includeFourD && i.fourD ? { fourD: i.fourD } : {}),
     ...(i.options.includeFacets && i.facets ? { facets: i.facets } : {}),
+    ...(i.options.includeIdentity && i.typedSets ? { typedSets: i.typedSets } : {}),
   };
   return planSave(i.model, results, i.schema, i.sources, i.options, extra);
 }

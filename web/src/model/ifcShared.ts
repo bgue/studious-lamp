@@ -46,6 +46,8 @@ export interface SaveInfo {
   classifications: Array<{ id: number; name: string; edition: string | null }>;
   /** `base=` of the file's XRAY-BEGIN marker, when it has one: new ids start after it. */
   blockBase: number | null;
+  /** Decomposed elements (IfcRelAggregates, IfcRelNests): [parent GlobalId, child GlobalIds]. The element ids skip the parents. */
+  aggregates?: Array<[string, string[]]>;
 }
 
 /** What `extract` produces for one IFC file. Relations are keyed by express ids of that file. */
@@ -78,6 +80,8 @@ export interface RawModel {
   systems: Array<{ name: string; elements: number[] }>;
   /** Facts for Save IFC; plain numbers, no cost. */
   saveInfo?: SaveInfo;
+  /** Transient: decomposed elements as [parent GlobalId, child GlobalIds]; `extractIfc` moves it into `saveInfo.aggregates`. */
+  aggregateList?: Array<[string, string[]]>;
   /** Counts for status messages and tests. */
   stats?: { products: number; skippedClass: number; noGeometry: number; markers: number };
 }

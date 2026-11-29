@@ -4,7 +4,7 @@
 import type { ClassificationSchema, ClassifyResult } from '../classify/types';
 import type { SceneModel } from '../types';
 import { familyOf } from './families';
-import type { SchemaFamily } from './families';
+import type { PropSpec, SchemaFamily } from './families';
 import type { WorkScheduleSave } from './workSchedule';
 
 export type { SchemaFamily };
@@ -36,6 +36,8 @@ export interface SaveOptions {
   /** Write the classification facet sets (XR_Trade, XR_Placement, XR_Material, XR_Phase, XR_Orientation, XR_ClassRepair, and any
    *  other XR_<Facet> set the facet engine produces) for the elements that have facet results. Default false. */
   includeFacets?: boolean;
+  /** Write `XR_Identity` (Uid, Scheme, Bbox, ShapeKey, PreviousUid, DuplicateOf, ExportId) for the elements that have an id. Default false. */
+  includeIdentity?: boolean;
   scope: 'all' | 'reviewed';
   /** Goes into the block comment. Default "dev". */
   toolVersion?: string;
@@ -73,6 +75,8 @@ export interface ElementSave {
   fourD?: FourDValues;
   /** Facet properties as flat `XR_<Facet>.<Field>` names (`facetSetProperties`), only with `includeFacets`. */
   facets?: Readonly<Record<string, string | number | boolean>>;
+  /** Typed property sets by set name (`XR_Identity`), only with `includeIdentity`. Written like the facet sets, with the types as given. */
+  typedSets?: Readonly<Record<string, readonly PropSpec[]>>;
 }
 
 export interface FileSavePlan {
@@ -97,6 +101,8 @@ export interface SaveExtra {
   fourD?: ReadonlyMap<string, FourDValues>;
   /** Facet properties by GlobalId, flat `XR_<Facet>.<Field>` names (used only when `includeFacets` is on). */
   facets?: ReadonlyMap<string, Readonly<Record<string, string | number | boolean>>>;
+  /** Typed property sets by GlobalId (used only when `includeIdentity` is on). */
+  typedSets?: ReadonlyMap<string, Readonly<Record<string, readonly PropSpec[]>>>;
 }
 
 export class UnsupportedSchemaError extends Error {
@@ -139,8 +145,10 @@ export function planSave(
     const fourD = fd && (fd.location || fd.trade || fd.zone || fd.activityIds) ? fd : undefined;
     const fc = o.includeFacets ? extra.facets?.get(e.globalId) : undefined;
     const facets = fc && Object.keys(fc).length ? fc : undefined;
+    const ts = o.includeIdentity ? extra.typedSets?.get(e.globalId) : undefined;
+    const typedSets = ts && Object.keys(ts).length ? ts : undefined;
     // Revision state belongs to the review set, which exists only for an element with a result.
-    if (!result && !cleanup && !fourD && !facets) continue;
+    if (!result && !cleanup && !fourD && !facets && !typedSets) continue;
     seen.add(key);
     const comment = extra.comments?.get(e.globalId);
     plan.elements.push({
@@ -152,6 +160,7 @@ export function planSave(
       ...(cleanup ? { cleanup } : {}),
       ...(fourD ? { fourD } : {}),
       ...(facets ? { facets } : {}),
+      ...(typedSets ? { typedSets } : {}),
     });
   }
   for (const p of plans) p.elements.sort((a, b) => a.expressId - b.expressId);
