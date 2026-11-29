@@ -96,7 +96,9 @@ async function run(browser) {
     const src = await page.evaluate((g) => g.map((x) => window.__xrayClassify.results().find((r) => r.id === x)?.source), gids);
     check(`${tag} after a reload the three decisions are found and applied (source confirmed)`, d.events >= 3 && d.found === 3 && d.stale === 0 && src.every((s) => s === 'confirmed'), JSON.stringify({ d, src }));
 
-    // ---- an element that changed since is stale
+    // ---- an element that changed since is stale (classify first: the walk visits classified elements)
+    await page.evaluate(() => window.__xrayClassify.configure({ provider: 'off' }));
+    await page.evaluate(() => window.__xrayClassify.classify('all'));
     const target = gids[0];
     await page.evaluate((g) => { const m = window.__xray.app.controller.model; m.elements[m.byGlobalId.get(g)].name = 'Renamed after the review'; window.__xrayClassify.review.recheck(); }, target);
     d = await page.evaluate(() => window.__xrayClassify.review.decisions());

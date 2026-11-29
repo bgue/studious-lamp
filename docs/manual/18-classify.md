@@ -164,6 +164,38 @@ needs review, and is left out of **Calibrate on confirmed**.
 Your reviewer name is kept in this browser and written in the review log and the exports you choose to make. It is personal
 data. It is never in a share link, saved view, preset, parameters file, packed page or the element properties.
 
+### Decisions stay with the element
+
+A decision belongs to the **element**, not to the model it was made in. Each commit also puts one **decision event** per element into a
+store in this browser (IndexedDB, local storage as the fallback). The event holds the time, the action (confirm, correct, candidate,
+unsure or revert), the element's GlobalId and **source file** (its file name), a **signature** of the element as it was, the codes
+before and after, the schema and its version, and your note. Your name is not in an event unless a save or export asks for it.
+
+So you never review an element twice. Open the structural model alone, review it, then open the federated set (the same file plus
+others), a subset, or the model with one element added: the elements you decided come back as *confirmed* or *corrected*, and the walk
+skips them. An element is found by GlobalId (a "~1" that a federation adds to a clash is ignored) and the name of its file. A copy of a
+file under another name is found too when the first and last 64 KB and the size of the two files are the same. A file with another name
+and other content does not find the decision, even when the GlobalId is the same: it is another element. The History tab still lists
+only the commits of the exact model on screen. Decisions from other loads count, but belong to no commit here.
+
+A decision applies **only while the element is unchanged**. The signature uses the same comparison as the revision walk (chapter 20):
+class, type, name, tag, description, material and systems; the common property sets and base quantities (not `Xray_` or `XR_`
+properties); the storey; and, once the viewer has measured the shapes, the size, shape and position of the element within the same
+tolerances. If the element changed, the decision is **stale**. The walk shows "Stale: review again" on the card with the earlier codes,
+the day and what changed, counts the stale elements in the header, and the result is the run's result again. A stale decision is never
+applied and never deleted: confirm or correct the element again, and the new decision replaces it. Elements without loaded properties
+or measured shapes are compared on what both sides have.
+
+**Read back from the file.** Save IFC (19.3) writes the `XR_Classification` set, the `XR_<Facet>` sets and `Xray_Review`. When you open
+that file again, every element whose classification has the source *confirmed* or *corrected*, and every facet with the source *human*,
+is a certified decision with source **file**. The time is the `ReviewedAt` of the element when the file has it. The walk says "12
+decisions read from the file." A decision of this browser that is **newer** than the file's wins, and so does one when the file has no
+time. A decision read from a file is not copied into the store: the file stays its source, and the signature is the element as it was
+opened.
+
+**Older logs.** A review log from before this version is kept as it is. The first time its model opens, its commits are also added to
+the store, so they work for the other loads too. Export and import of the log did not change (appendix C).
+
 ### Choices and settings
 
 - **Review walk** order, filters, **Show** and **Review zoom**, above.
@@ -190,8 +222,14 @@ a token or an endpoint. The log does not keep skips and undone items, so the man
 
 - The log is kept per model, in the browser's database (IndexedDB), with local storage as the fallback. If both fail the walk
   still works, and the History tab says "Not saved on this device". Export the log to keep it.
-- The log belongs to one model and one schema. A different schema or a changed set of element ids gives a new fingerprint, and
-  the old commits do not apply. For a new version of the same model, use the revision walk (chapter 20).
+- The log (the commit history) belongs to one model and one schema: a changed set of element ids gives a new fingerprint and an empty
+  History. The decisions themselves follow the element (see "Decisions stay with the element"), as long as the schema's id and version
+  are the same and its codes still exist. For a new version of the same model, use the revision walk (chapter 20).
+- The store is per browser. Clearing the site data clears it. Saving the IFC with the box for classification results ticked keeps the
+  decisions in the file; the facet sets also need **Include classification facets**. The loader reads at most 200 of these properties
+  per element, so a very large facet set is read in part.
+- "Stale" cannot tell a real change from a different loader setting for properties it does not compare. Only the common property sets
+  and base quantities are compared, because every property mode reads them.
 - Changing a code in the table does not edit the IFC file. To write results into a file, see 19.3.
 
 ## 18.3 Code lists: the default schema, your own, export

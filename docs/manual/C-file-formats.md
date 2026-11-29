@@ -116,6 +116,27 @@ were added without a new version, and a reader that does not know them skips the
   action, comment?, unsure?, via? }`. `facet` is `Trade`, `Placement`, `Material`, `Phase`, `Orientation`, `ClassRepair` or one of
   the five concrete sets. `before` and `after` hold `code`, `source` and `confidence`; a decided facet has `after.source` `human`.
 
+The review log did not change in this version: no field was added to a commit. Each commit is also turned into **decision events** for
+the per-element store, which the browser keeps (and a later activity ledger will replay). A list of events is
+`{ schema: "xray-classification-decisions/1", exportedAt, events }`; there is no button for it yet. Each event is
+`{ id, time, action, element, gid, file, facet?, signature?, before, after, schema, note?, reviewer?, commitId?, unsure?, via?, migrated? }`:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `<commit id>/<GlobalId>` or `<commit id>/<GlobalId>/<facet>`; the same commit gives the same ids |
+| `action` | `confirm`, `correct`, `candidate` (a runner-up or numbered candidate), `unsure` or `revert` |
+| `element`, `gid`, `file` | `<GlobalId>\|<file name in lower case>`; the GlobalId; `{ name, hash? }` (`hash` is the size and first and last 64 KB of the file) |
+| `facet` | absent for the classification; `Trade`, `Placement`... for a facet decision |
+| `signature` | `{ v, a, p, st, g? }`: hashes of the attributes and the common properties, the storey, and 11 numbers of size, shape and position |
+| `before`, `after` | as in a change (`discipline`, `subDiscipline`, `division`, `source`, `confidence`), or `code`, `source`, `confidence` for a facet |
+| `schema` | `{ id, version, hash? }` of the classification schema |
+| `reviewer` | only when the export asks for names; never otherwise |
+| `migrated` | `true` for an event made from a log that was kept before the store existed |
+
+A saved IFC is read back as decisions: `XR_Classification.Source` of *confirmed*, *corrected* or *human*, and `XR_<Facet>.Source` of *human*,
+with `Xray_Review.ReviewedAt` as the time. The loader reads the `XR_` sets and `Xray_Review` in every property mode except none, and they do
+not count toward the 24 properties of the hover info.
+
 The manifest `xray-classification-manifest/1` is a summary and is not read back. Its fields:
 
 | Field | Holds |

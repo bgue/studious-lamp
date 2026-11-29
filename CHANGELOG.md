@@ -5,6 +5,14 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- Classification decisions stay with the element: each commit also writes decision events (time, action, GlobalId and file, element
+  signature, codes before and after, schema) into a per-element store, so the structural model alone, a subset, one with an element added
+  or the federated set find the earlier decisions and the walk skips them. The review log format is unchanged and old logs join the store
+  when their model opens.
+- A decision applies only while the element is unchanged (same comparison as the revision walk). A changed element's decision is "stale:
+  review again" on the walk card and in the header count; it is never applied and never dropped.
+- A saved IFC reopens with its `XR_Classification` and `XR_<Facet>` decisions recognised as certified (source file, saved time); a newer
+  decision in this browser wins. The walk says "N decisions read from the file."
 - Classification review walk: a **Review zoom** setting (Close, With surroundings as the default, Room, Storey; `Z` cycles it, `F` frames the
   current item again) keeps a small fitting in view with what it is fixed to. The card numbers the top candidates and `1` to `9` take one
   (`2` stays the runner-up); in Correct, typing filters the code list. `Esc` is safer: it leaves Correct or brings the focus back to the
