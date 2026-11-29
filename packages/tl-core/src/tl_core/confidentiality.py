@@ -211,6 +211,11 @@ OWN_CLASS_TYPES: Final = frozenset({"forms.Submission"})
 #: rebuilds read drafts; no reader serves a person through it.
 DRAFT_TYPE: Final = "forms.Submission"
 _DRAFT_TABLE: Final = "cur_forms_submission"
+#: A draft's own events (owner D44, D45): ``Submission.DraftSaved`` and ``Submission.DraftDiscarded``
+#: carry the draft answers in clear. Of a ``forms.Submission`` stream they are read by the
+#: submission's author alone, before and after submit; to everyone else but the ``system`` viewer
+#: they look as if never recorded. Webhooks never deliver them to anyone.
+DRAFT_EVENT_TYPES: Final = frozenset({"Submission.DraftSaved", "Submission.DraftDiscarded"})
 #: The template table: its ``answer_class`` is what a proposed submission's answers will be.
 _TEMPLATE_TABLE: Final = "cur_forms_template"
 _TEMPLATE_ID: Final = "id"
@@ -676,6 +681,33 @@ def names_hidden_record(
     return stream_type == "core.Proposal" and bool(hidden_answer_templates(conn, ids, viewer))
 
 
+def hidden_draft_event_ids(
+    conn: Connection, events: Iterable[Any], viewer: Viewer | None = None
+) -> set[str]:
+    """The ``event_id`` of each draft event (any object with ``event_id``, ``stream_id``,
+    ``stream_type`` and ``event_type``) the viewer did not write (owner D45). A viewer with no
+    account (the default, an agent) is nobody's author; a draft with no author is nobody's."""
+    who = viewer if viewer is not None else current_viewer()
+    drafts = [
+        e for e in events if e.stream_type == DRAFT_TYPE and e.event_type in DRAFT_EVENT_TYPES
+    ]
+    if who.system or not drafts or not is_module_record_type(DRAFT_TYPE):
+        return set()
+    own: set[str] = set()
+    if who.account:
+        ids = sorted({e.stream_id for e in drafts})
+        for start in range(0, len(ids), 500):
+            statement = text(
+                f"SELECT d.id FROM {_DRAFT_TABLE} d WHERE d.id IN :_cf_ids "
+                f"AND d.author = :{ACTOR_PARAM}"
+            ).bindparams(bindparam("_cf_ids", expanding=True))
+            rows = conn.execute(
+                statement, {"_cf_ids": ids[start : start + 500], ACTOR_PARAM: who.account}
+            )
+            own.update(str(r[0]) for r in rows)
+    return {e.event_id for e in drafts if e.stream_id not in own}
+
+
 def hidden_event_ids(
     conn: Connection, events: Iterable[Any], viewer: Viewer | None = None
 ) -> set[str]:
@@ -684,10 +716,13 @@ def hidden_event_ids(
     of a scanned stream type and names a hidden record."""
     who = viewer if viewer is not None else current_viewer()
     items = list(events)
-    if who.system or not items or hidden_sql(who) is None:
+    if who.system or not items:
         return set()
+    drafts = hidden_draft_event_ids(conn, items, who)
+    if hidden_sql(who) is None:
+        return drafts
     streams = hidden_event_streams(conn, [(e.stream_id, e.stream_type) for e in items], who)
-    hidden = {e.event_id for e in items if e.stream_id in streams}
+    hidden = {e.event_id for e in items if e.stream_id in streams} | drafts
     for e in items:
         if e.event_id not in hidden and names_hidden_record(conn, e.stream_type, e.payload, who):
             hidden.add(e.event_id)
@@ -718,6 +753,7 @@ def hidden_row_ids(
             self.event_id = str(row["event_id"])
             self.stream_id = str(row["stream_id"])
             self.stream_type = str(row["stream_type"])
+            self.event_type = str(row.get("event_type", ""))
             self.payload = row["payload"]
 
     return hidden_event_ids(conn, [_Row(r) for r in rows], viewer)
