@@ -12,13 +12,10 @@ T2 3 todo f  - after T1, T3; postgres per shard
 D1 2026-11-29 owner "Proceed": tooling wave first, screen fixes (P2-UX1) after; recorded here
 D2 2026-11-29 plan check F1-F17 answered in README; T4 to W2, T2 to W3; UX1 W1 in TOOLS W3 free slots
 D3 2026-11-29 orchestrator runs `just gate --fresh` after T1 merge: durations baseline + T1 proof
+D4 2026-11-29 owner "All good": Q1 yes (pytest-xdist + pytest-timeout, test-only; APPROVALS line), Q2 yes (CI shards on pushes of p2/v3-forms, p2/tools, p2/ux1), Q3 yes (own import-graph picker, no dependency), Q4 yes (restart rules into process text; APPROVALS line)
 ## SEC
 (none yet; T3 and T4 rows in README; one wave review at DONE, range 9e5473c3..p2/tools head)
 ## OPEN
-Q1 May we add two test-only tools, pytest-xdist and pytest-timeout, to speed up and bound the suite? Default: yes. needs owner raised r1
-Q2 May CI run the sharded suite when p2/v3-forms, p2/tools and p2/ux1 are pushed (not every p2 branch; main unchanged)? Default: yes. needs owner raised r1
-Q3 Build our own small import-graph picker for "which tests does this diff touch" rather than adding a tool? Default: yes, no new dependency. needs owner raised r1
-Q4 May the restart rules (agents push after each green step, reviewers write verdicts as they go) go into the process text? Default: yes. needs owner raised r2
 Q5 Memory cap: systemd cgroup 6G per part when available, else none. needs builder (T1)
 Q6 Merge train run by the orchestrator, merges only, stops on first conflict. needs orch
 ## NEXT

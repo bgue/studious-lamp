@@ -12,13 +12,11 @@ U7 3 todo f  - only if T6 report leaves unowned lint entries
 ## DEC
 D1 2026-11-29 owner "Proceed": tooling wave (P2-TOOLS) first, then these screen fixes
 D2 2026-11-29 plan check: U3 split into U3a/U3b (F13); U2 one command per screen (F14); U7 conditional (F15)
+D3 2026-11-29 owner: Q1 name source is CONFIGURABLE (a setting choosing A admin list / B project members' names / C name on each readable record), default B; U1 builds the setting and B, security review + APPROVALS; A and C behind the setting, C may be a later unit if large (U1 says)
+D4 2026-11-29 owner "All good": Q2 empty texts yes; Q3 `p` folds panel, `/` one-line filter yes; Q4 date shortcuts `t` today, `y` yesterday (as put to the owner), `+N`, `mon`..`sun` yes
 ## SEC
 (none yet; U3a, U3b and U1 rows in README; one wave review at DONE, range p2/ux1 base..head)
 ## OPEN
-Q1 Where should screens get people's names? Pick one: (A) only from the admin accounts list: admins see names, everyone else sees "someone" (no new read; ships now); (B) a new narrow read of names for people on the viewer's own projects: project members see names, others see "someone" (new read, security review, APPROVALS); (C) the server puts the name on each record or event the viewer may already read: names appear wherever the record does, others see "someone" (touches API read views). Under all three a person the viewer cannot see looks exactly like one who does not exist. Default: A now, B as a later unit if wanted. needs owner raised r1
-Q2 Empty screens: say "No <things> yet. Press n to add one." for an empty log, `Nothing matches "<text>". Esc clears the filter.` for a filter, and "No files." / "No links." for tabs? Default: yes. needs owner raised r1
-Q3 Small screens: `p` folds the side panel (folded by default under 100 columns) and `/` opens a one-line filter, `Esc` clears it? Default: yes. needs owner raised r1
-Q4 Date fields in forms: accept `t` today, `y` tomorrow, `+N` days, `mon` to `sun` next weekday? Default: yes. needs owner raised r1
 Q5 Branch p2/ux1 is cut from p2/tools once the layout lint (T6) is merged. needs orch
 ## NEXT
 1. when P2-TOOLS wave 3 has free slots (T6 merged): cut p2/ux1; dispatch U2, U6 (U1 once Q1 answered)
