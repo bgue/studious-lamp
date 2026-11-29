@@ -292,4 +292,36 @@ describe('stale: the element changed since it was decided', () => {
     cs.svc.setGeometrySignatures(sigs(shifted, (i, a) => { a[i * 11 + 2] = a[i * 11 + 2]! - 100; }));
     expect(cs.svc.review.staleCount()).toBe(0);
   });
+
+  it('a decision made on a signed shape waits as "checking" until the geometry signatures exist; it is never applied unchecked', async () => {
+    const first0 = derive(sidecarModel('fzk-haus'), { file: FILE });
+    const c1 = await open(first0, 'chk');
+    await c1.svc.classify('all');
+    c1.svc.setGeometrySignatures(sigs(first0));
+    c1.svc.review.setReviewer('Rita');
+    const door = pick(first0, 'IfcDoor')[0]!;
+    const doorIx = first0.byGlobalId.get(door)!;
+    c1.svc.review.propose([door], { action: 'confirm', item: 'd' });
+    c1.svc.review.commit();
+    // the model reopens: the decision is found, but the shape is not signed yet
+    const m = derive(first0, { file: FILE });
+    const c = await open(m, 'chk', { dp: c1.dp });
+    expect(c.svc.review.checkingCount()).toBe(1);
+    expect(c.svc.review.checkingDecisions()[0]!.globalId).toBe(door);
+    expect(c.svc.review.decision(door)).not.toBe('confirmed');
+    expect(c.svc.store.get(door)?.source).not.toBe('confirmed');
+    expect(c.svc.review.staleCount()).toBe(0);
+    // the signatures arrive and the shape is the same: the decision applies
+    c.svc.setGeometrySignatures(sigs(m));
+    expect(c.svc.review.checkingCount()).toBe(0);
+    expect(c.svc.store.get(door)?.source).toBe('confirmed');
+    // another reopen where the shape changed: checking first, then stale, never applied
+    const m2 = derive(first0, { file: FILE });
+    const c2 = await open(m2, 'chk', { dp: c1.dp });
+    expect(c2.svc.review.checkingCount()).toBe(1);
+    c2.svc.setGeometrySignatures(sigs(m2, (i, a) => { if (i === doorIx) a[i * 11] = a[i * 11]! * 1.2; }));
+    expect(c2.svc.review.checkingCount()).toBe(0);
+    expect(c2.svc.review.staleFor(door)?.reasons).toEqual(['geometry']);
+    expect(c2.svc.store.get(door)?.source).not.toBe('confirmed');
+  });
 });

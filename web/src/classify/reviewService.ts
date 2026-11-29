@@ -8,7 +8,7 @@
 import type { KeyValueStorage } from './cache';
 import { committedResultOf, createReviewPersistence, HUMAN_FACET_SOURCE, isCommittedSource, modelFingerprint, ReviewLog, REVIEW_LOG_SCHEMA, REVIEWER_STORAGE_KEY, sameState, schemaEditionOf, stateOf, UNSURE_CONFIDENCE } from './reviewLog';
 import type { EffectiveFacet, ImportOutcome, ReviewAction, ReviewChange, ReviewCommit, ReviewFacetChange, ReviewFacetState, ReviewPersistence, ReviewState, ReviewVia } from './reviewLog';
-import { compareSignatures, SignatureContext } from './decisionSig';
+import { checkSignature, SignatureContext } from './decisionSig';
 import type { ChangeReason, ElementSignature } from './decisionSig';
 import { createDecisionPersistence, DecisionStore, eventsOfCommit, isCommittedEvent } from './decisionStore';
 import type { DecisionEvent, DecisionPersistence, FileIdentity, SchemaRef } from './decisionStore';
@@ -102,6 +102,8 @@ export class ReviewManager {
   private fileFacetsByGid = new Map<string, FileFacet[]>();
   private fileInForce = 0;
   private staleMap = new Map<string, StaleDecision>();
+  /** Decisions whose element shape cannot be checked yet (the geometry signatures are not computed): applied nowhere until they are. */
+  private checkingMap = new Map<string, StaleDecision>();
   private foundCount = 0;
   private sourceHashes = new Map<string, string>();
   private sigCache: { model: SceneModel; sig: Float32Array | null; ctx: SignatureContext } | null = null;
@@ -216,6 +218,13 @@ export class ReviewManager {
   staleCount(): number {
     return this.staleMap.size;
   }
+  /** Decisions that wait for the geometry signatures: not applied, not stale, not dropped. They apply when the check passes. */
+  checkingDecisions(): StaleDecision[] {
+    return [...this.checkingMap.values()];
+  }
+  checkingCount(): number {
+    return this.checkingMap.size;
+  }
 
   private fileOf(e: ElementRecord): FileIdentity {
     const name = e.file ?? '';
@@ -271,7 +280,7 @@ export class ReviewManager {
   /**
    * Put the decisions in force into the store (and the model properties). A decision is found by element (GlobalId and source file), not by
    * model: the stored events of every earlier load count, and so do decisions read from the IFC file (source "file") unless this browser
-   * holds a newer one. A decision applies only while the element still has the signature it was made on; a changed element's decision is
+   * holds a newer one. A decision made on a signed shape waits (`checkingDecisions`) until the geometry signatures exist; it is never applied unchecked. A decision applies only while the element still has the signature it was made on; a changed element's decision is
    * stale (`staleDecisions`), applied nowhere and not dropped.
    */
   apply(): void {
@@ -282,6 +291,7 @@ export class ReviewManager {
     const next = new Map<string, ClassifyResult>();
     const facetEff = new Map<string, EffectiveFacet>();
     const stale = new Map<string, StaleDecision>();
+    const checking = new Map<string, StaleDecision>();
     let fileN = 0;
     let foundN = 0;
     if (model) {
@@ -295,6 +305,12 @@ export class ReviewManager {
         cur.facets.push(ev.facet ?? '');
         stale.set(e.globalId, cur);
       };
+      const markChecking = (e: ElementRecord, ev: DecisionEvent): void => {
+        const cur = checking.get(e.globalId) ?? { globalId: e.globalId, event: ev, reasons: [], facets: [] };
+        if (!ev.facet && cur.event.facet) cur.event = ev;
+        cur.facets.push(ev.facet ?? '');
+        checking.set(e.globalId, cur);
+      };
       for (const e of model.elements) {
         const gid = e.globalId;
         if (!gid) continue;
@@ -303,12 +319,13 @@ export class ReviewManager {
         const fc = this.fileDecisions.classification.get(gid);
         if (evs.size === 0 && !fc && !ffs) continue;
         let sig: ElementSignature | undefined;
-        const changed = (ev: DecisionEvent): ChangeReason[] => (ev.signature ? compareSignatures(ev.signature, (sig ??= sc.of(e))) : []);
+        const check = (ev: DecisionEvent) => checkSignature(ev.signature, () => (sig ??= sc.of(e)), sc.hasGeometry);
         const ev = evs.get('');
         if (ev && okSchema(ev) && !(fc && fc.time > ev.time)) {
           if (isCommittedEvent(ev)) {
-            const reasons = changed(ev);
-            if (reasons.length) markStale(e, ev, reasons);
+            const c = check(ev);
+            if (c.state === 'checking') markChecking(e, ev);
+            else if (c.state === 'changed') markStale(e, ev, c.reasons);
             else {
               try {
                 next.set(gid, committedResultOf(schema, { globalId: gid, after: ev.after as ReviewState, unsure: ev.unsure === true, author: this.authorOf(ev), time: ev.time, commitId: ev.commitId }, store.get(gid)));
@@ -330,8 +347,9 @@ export class ReviewManager {
           const key = `${gid}|${facet}`;
           if (fev && okSchema(fev) && !(ff && ff.time > fev.time)) {
             if (!isCommittedEvent(fev)) continue;
-            const reasons = changed(fev);
-            if (reasons.length) { markStale(e, fev, reasons); continue; }
+            const c = check(fev);
+            if (c.state === 'checking') { markChecking(e, fev); continue; }
+            if (c.state === 'changed') { markStale(e, fev, c.reasons); continue; }
             facetEff.set(key, { change: { globalId: gid, facet, before: fev.before as ReviewFacetState, after: fev.after as ReviewFacetState, action: fev.after.source === fev.before.source && (fev.after as ReviewFacetState).code === (fev.before as ReviewFacetState).code ? 'confirm' : 'correct', ...(fev.note ? { comment: fev.note } : {}), ...(fev.unsure ? { unsure: true as const } : {}), ...(fev.via ? { via: fev.via } : {}) }, commit: this.stubCommit(fev.commitId ?? fev.id, this.authorOf(fev) ?? '', fev.time) });
             foundN++;
           } else if (ff) {
@@ -342,6 +360,7 @@ export class ReviewManager {
       }
     }
     this.staleMap = stale;
+    this.checkingMap = checking;
     this.fileInForce = fileN;
     this.foundCount = foundN;
     this.facetEff = facetEff;

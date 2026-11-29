@@ -121,3 +121,20 @@ export function reasonsText(r: readonly ChangeReason[]): string {
   const t = r.map((x) => REASON_TEXT[x]);
   return t.length < 2 ? (t[0] ?? '') : `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}`;
 }
+
+/**
+ * Whether a stored decision may be applied now. `checking`: the decision was made on an element whose shape was signed (`g`), and the
+ * geometry signatures of this load are not computed yet, so the shape cannot be compared: the decision must not apply as certified
+ * until they exist. `changed`: the comparison found reasons (or the shape was signed then and the element has no geometry numbers now,
+ * although the signatures are computed). `ok`: the decision applies.
+ */
+export type SignatureCheck = { state: 'ok' } | { state: 'checking' } | { state: 'changed'; reasons: ChangeReason[] };
+
+export function checkSignature(then: ElementSignature | undefined, now: () => ElementSignature, geometryReady: boolean, o: RevisionOptions = DEFAULT_REVISION_OPTIONS): SignatureCheck {
+  if (!then) return { state: 'ok' };
+  if (then.g && !geometryReady) return { state: 'checking' };
+  const cur = now();
+  const reasons = compareSignatures(then, cur, o);
+  if (then.g && !cur.g && !reasons.includes('geometry')) reasons.push('geometry');
+  return reasons.length ? { state: 'changed', reasons } : { state: 'ok' };
+}

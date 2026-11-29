@@ -20,7 +20,7 @@ import { isDoubleClick, pivotDepth, retargetAtDepth } from '../input/walk';
 import { boxModeOf, pickInRect, rectOf } from '../input/boxSelect';
 import type { BoxMode, PixelRect } from '../input/boxSelect';
 import { configureControls, loadPointerMode, savePointerMode } from '../input/pointerMode';
-import { isAddMode, selectHowFor } from '../input/addMode';
+import { boxHowFor, isAddMode } from '../input/addMode';
 import type { PointerMode, SelectHow } from '../input/pointerMode';
 import { FLAG_FOCUS, FLAG_HIDDEN } from '../types';
 
@@ -271,7 +271,7 @@ export const pointerModePlugin: AppPlugin = {
       box.style.display = 'none';
       if (e.type !== 'pointerup' || d.dead || !d.active || mode !== 'arrow') return;
       const [x, y] = local(e);
-      api.boxSelect(rectOf(d.x, d.y, x, y), boxModeOf(d.x, x), selectHowFor(e, isAddMode()));
+      api.boxSelect(rectOf(d.x, d.y, x, y), boxModeOf(d.x, x), boxHowFor(e, isAddMode()));
     };
     canvas.addEventListener('pointerup', finish);
     canvas.addEventListener('pointercancel', finish);

@@ -32,6 +32,12 @@ export function selectHowFor(e: { shiftKey?: boolean; ctrlKey?: boolean; metaKey
   return add ? 'toggle' : 'replace';
 }
 
+/** How a selection box combines with the selection: in Add mode a plain box adds (it never drops); Ctrl or Cmd still toggles. */
+export function boxHowFor(e: { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }, add: boolean): SelectHow {
+  if (e.ctrlKey || e.metaKey) return 'toggle';
+  return e.shiftKey || add ? 'add' : 'replace';
+}
+
 /** What a canvas click does: an empty click clears only when it would replace (not in Add mode, not with a modifier). */
 export function clickAction(how: SelectHow, pickedId: number | null): 'clear' | 'select' | 'none' {
   if (pickedId !== null) return 'select';
