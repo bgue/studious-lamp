@@ -14,6 +14,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "dev" / "gate-changed.sh"
+MAP = REPO / "dev" / "tools" / "test_map.py"
 ENV = {
     **os.environ,
     "GIT_AUTHOR_NAME": "fixture",
@@ -37,6 +38,7 @@ BASE_FILES = {
     "justfile": "gate:\n    true\n",
 }
 WALK = [
+    "tests/confidentiality/test_core.py",
     "tests/confidentiality/test_hidden_sql_equal_old.py",
     "tests/confidentiality/test_paths_equal_old.py",
     "tests/confidentiality/test_twin_walk.py",
@@ -74,6 +76,10 @@ def _fixture(tmp_path: Path, change: dict[str, str]) -> tuple[Path, str]:
     (repo / "dev").mkdir()
     script = repo / "dev" / "gate-changed.sh"
     script.write_text(SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
+    (repo / "dev" / "tools").mkdir()
+    (repo / "dev" / "tools" / "test_map.py").write_text(
+        MAP.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     _write(repo, BASE_FILES)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "V3-P2: base")
@@ -95,7 +101,8 @@ def _dry_run(repo: Path, *args: str) -> list[str]:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert not (repo / ".gate").exists()
-    return result.stdout.splitlines()
+    # the indented lines are the test map's reasons (dev/tests/test_test_map.py pins them)
+    return [x for x in result.stdout.splitlines() if not x.startswith("  ")]
 
 
 HEAVY = "heavy (slots tl-heavy.lock, tl-heavy.2.lock)"
@@ -134,7 +141,9 @@ def test_module_file_plan(tmp_path: Path) -> None:
         "changed: 1 files, 1 .py",
         f"plan ruff: ruff check, ruff format --check {src}",
         f"plan pyright: {src}",
-        f"plan tests: {HEAVY} bash dev/gate.sh packages/tl-modules/awp/tests " + " ".join(WALK),
+        f"plan tests: {HEAVY} bash dev/gate.sh "
+        + " ".join(WALK)
+        + " packages/tl-modules/awp/tests",
         "plan gate-pg: skip (no adapter, confidentiality or projector path)",
     )
 
@@ -148,7 +157,7 @@ def test_core_confidentiality_plan(tmp_path: Path) -> None:
         "changed: 1 files, 1 .py",
         f"plan ruff: ruff check, ruff format --check {src}",
         f"plan pyright: {src}",
-        f"plan tests: {HEAVY} bash dev/gate.sh packages/tl-core/tests " + " ".join(WALK),
+        f"plan tests: {HEAVY} bash dev/gate.sh " + " ".join(WALK) + " packages/tl-core/tests",
         f"plan gate-pg: {HEAVY} bash dev/gate.sh --postgres tests/confidentiality",
     )
 
@@ -222,7 +231,7 @@ def test_top_level_tests_file_runs_all_of_tests(tmp_path: Path) -> None:
         "changed: 1 files, 1 .py",
         "plan ruff: ruff check, ruff format --check tests/conftest.py",
         "plan pyright: tests/conftest.py",
-        f"plan tests: {HEAVY} bash dev/gate.sh tests",
+        f"plan tests: {HEAVY} bash dev/gate.sh " + " ".join(WALK) + " tests",
         "plan gate-pg: skip (no adapter, confidentiality or projector path)",
     )
 
@@ -265,7 +274,7 @@ def _real_fixture(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
-    for name in ("gate-changed.sh", "commit-check.sh", "lib/heavy.sh"):
+    for name in ("gate-changed.sh", "commit-check.sh", "lib/heavy.sh", "tools/test_map.py"):
         target = repo / "dev" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text((REPO / "dev" / name).read_text(encoding="utf-8"), encoding="utf-8")
@@ -333,3 +342,16 @@ def test_real_run_test_step_red_is_last_gate_fail(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert any(line.startswith("tests: FAIL exit 1") for line in lines)
     assert lines[-1] == "gate: FAIL"
+
+
+def test_dry_run_prints_the_reasons(tmp_path: Path) -> None:
+    repo, base = _fixture(tmp_path, {"docs/README.md": "changed\n"})
+    result = subprocess.run(
+        ["bash", "dev/gate-changed.sh", "--dry-run", base],
+        cwd=repo,
+        env=ENV,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "      tests/confidentiality/test_twin_walk.py  [always]" in result.stdout.splitlines()
