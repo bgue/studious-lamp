@@ -94,6 +94,7 @@ Roll 90 degrees and turn 90 degrees (the view cube buttons) have actions with no
 | Action | Keys |
 | --- | --- |
 | Clear the selection (closes open overlays first) | `Escape` |
+| Add to selection (sticky: a click toggles, an empty click keeps; `Escape` leaves it first) | `Shift+a` |
 | Select all visible | `Ctrl+a` |
 | Invert the selection | `Ctrl+i` |
 | Select all of the same class | `Alt+s` |
