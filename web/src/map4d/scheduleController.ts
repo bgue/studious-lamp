@@ -4,6 +4,8 @@
 // draws this; plugins/map4d.ts installs it and exposes window.__xray4dSchedule. The links, config and schedule persist per model
 // (scheduleStore.ts).
 
+import { record } from '../ledger/recorder';
+import { digestLines } from '../ledger/digest';
 import type { ViewerApp } from '../app';
 import { registerPlan } from '../anim/fourd/plans';
 import { makeFourDScore } from '../anim/fourd/api';
@@ -275,7 +277,9 @@ export class ScheduleController {
     this.plan = null;
     this.refreshReport();
     this.changed();
-    return this.linkSummary()!;
+    const ls = this.linkSummary()!;
+    record({ kind: 'fourd.link', data: { scheduleSha256: schedule.sourceHash, file: this.fileName, accepted: ls.accepted, proposed: ls.proposed, rejected: ls.rejected, elementsLinked: ls.elements.linked, activities: ls.activities as unknown as Record<string, unknown>, rulesDigest: digestLines([JSON.stringify(this.config)]) } });
+    return ls;
   }
 
   private refreshReport(): void {
@@ -419,6 +423,7 @@ export class ScheduleController {
     registerPlan(planName(this.app.modelName), plan);
     this.plan = plan;
     this.playDur = Math.max(0.5, mapSpan(plan));
+    record({ kind: 'fourd.plan', data: { scheduleSha256: schedule.sourceHash, file: this.fileName, links: this.links?.links?.filter((l) => l.status === 'accepted').length ?? 0, digest: digestLines([JSON.stringify(this.config.style)]) } });
     this.emit();
     return plan;
   }

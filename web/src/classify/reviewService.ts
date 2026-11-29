@@ -244,9 +244,9 @@ export class ReviewManager {
   }
 
   /** Make events of commits that the store does not have yet, add them and keep them. Commits are atomic: a known first event id skips the commit. */
-  private syncEvents(commits: readonly ReviewCommit[], migrated = false): void {
+  private syncEvents(commits: readonly ReviewCommit[], migrated = false): DecisionEvent[] {
     const model = this.host.model();
-    if (!model || commits.length === 0) return;
+    if (!model || commits.length === 0) return [];
     const sc = this.sigContext(model);
     const ref = this.schemaRef();
     const fresh: DecisionEvent[] = [];
@@ -262,6 +262,31 @@ export class ReviewManager {
     }
     const added = this.decisions.add(fresh);
     if (added.length) void this.persistEvents(added);
+    return added;
+  }
+
+  /** Called after commits were made, reverted, imported or carried (and applied): the activity ledger records them. Not called for migrated events. */
+  onDecisions: ((info: { origin: 'commit' | 'revert' | 'import' | 'carried'; commits: readonly ReviewCommit[]; events: readonly DecisionEvent[] }) => void) | null = null;
+
+  private told(origin: 'commit' | 'revert' | 'import' | 'carried', commits: readonly ReviewCommit[], events: readonly DecisionEvent[]): void {
+    if (!this.onDecisions || commits.length === 0) return;
+    try { this.onDecisions({ origin, commits, events }); } catch { /* the ledger never breaks a review */ }
+  }
+
+  /**
+   * Is the element still the one a decision was made on? Compares the signature of then with the element now (the revision comparison of
+   * decisionSig.ts). 'gone': no element with this GlobalId. Waits up to `waitMs` for the geometry signatures when the old signature has a shape.
+   */
+  async signatureCheck(globalId: string, then: ElementSignature | undefined, waitMs = 30000): Promise<'ok' | 'changed' | 'gone'> {
+    const model = this.host.model();
+    const idx = model?.byGlobalId.get(globalId);
+    const e = model && idx !== undefined ? model.elements[idx] : undefined;
+    if (!model || !e) return 'gone';
+    if (!then) return 'ok';
+    const t0 = Date.now();
+    while (then.g && !this.host.geometrySignatures?.() && Date.now() - t0 < waitMs) await new Promise((r) => setTimeout(r, 200));
+    const c = checkSignature(then, () => this.sigContext(model).of(e), this.sigContext(model).hasGeometry);
+    return c.state === 'ok' ? 'ok' : 'changed';
   }
 
   private async persistEvents(events: readonly DecisionEvent[]): Promise<void> {
@@ -547,9 +572,10 @@ export class ReviewManager {
     this.pendingMap.clear();
     this.pendingFacetMap.clear();
     this.pendingOrder = [];
-    this.syncEvents([c]);
+    const added = this.syncEvents([c]);
     this.apply();
     void this.persist();
+    this.told('commit', [c], added);
     return c;
   }
 
@@ -558,9 +584,10 @@ export class ReviewManager {
     const log = this.log;
     if (!log) throw new Error('Load a model first.');
     const r = log.revert(commitId, { author: this.reviewerName, ...(note ? { note } : {}) });
-    this.syncEvents([r.commit]);
+    const added = this.syncEvents([r.commit]);
     this.apply();
     void this.persist();
+    this.told('revert', [r.commit], added);
     return r;
   }
 
@@ -579,9 +606,11 @@ export class ReviewManager {
     if (!this.log) return { ok: false, error: 'Load a model first.', added: [], duplicates: [] };
     const r = this.log.importDoc(text);
     if (r.ok && r.added.length) {
-      this.syncEvents(this.log.commits.filter((c) => r.added.includes(c.id)));
+      const commits = this.log.commits.filter((c) => r.added.includes(c.id));
+      const added = this.syncEvents(commits);
       this.apply();
       void this.persist();
+      this.told('import', commits, added);
     }
     return r;
   }
@@ -596,9 +625,11 @@ export class ReviewManager {
     if (!log) return { ok: false, error: 'Load a model first.', added: [], duplicates: [] };
     const r = log.importDoc({ schema: REVIEW_LOG_SCHEMA, ...log.info, exportedAt: new Date().toISOString(), commits });
     if (r.ok && r.added.length) {
-      this.syncEvents(log.commits.filter((c) => r.added.includes(c.id)));
+      const commits = log.commits.filter((c) => r.added.includes(c.id));
+      const added = this.syncEvents(commits);
       this.apply();
       await this.persist();
+      this.told('carried', commits, added);
     }
     return r;
   }

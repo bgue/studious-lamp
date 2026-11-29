@@ -4,6 +4,8 @@
 //
 //   window.__xrayCleanup = { analyse(rules?), preview(), hide(), restore(), lastReport }
 
+import { record } from '../ledger/recorder';
+import { digestLines } from '../ledger/digest';
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
@@ -397,6 +399,9 @@ class CleanupController {
     for (const m of report.matches) this.hideReasons.set(m.id, m.rules.slice());
     this.lastOwned = this.hides.owned.size;
     this.setStatus(`${report.summary}; hid ${n} (${ids.length - n} already hidden by you)`);
+    const els = this.app.controller.model.elements;
+    const gids = ids.map((id) => els[id]?.globalId ?? '').filter(Boolean);
+    record({ kind: 'cleanup.apply', data: { rules: JSON.parse(JSON.stringify(this.rules)) as unknown, elements: gids.length, hidden: n, digest: digestLines(gids) } });
     return report;
   }
 
@@ -415,6 +420,7 @@ class CleanupController {
     app.renderer.markDirty();
     this.lastOwned = 0;
     this.setStatus(`Restored ${shown.length} elements hidden by cleanup`);
+    record({ kind: 'cleanup.revert', data: { elements: shown.length } });
     return shown.length;
   }
 

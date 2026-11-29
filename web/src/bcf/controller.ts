@@ -4,6 +4,7 @@
 // (CleanupHides). `clearViewpoint` removes only those, so elements the user hid by hand stay hidden. Colours are temporary
 // renderer.state.color overrides restored on clear; clipping goes through renderer.setClipPlanes when the renderer has it.
 
+import { record } from '../ledger/recorder';
 import type { ViewerApp } from '../app';
 import { CleanupHides } from '../cleanup/hides';
 import { parseBcf } from './parse';
@@ -795,7 +796,15 @@ export class BcfController {
     this.dirty = true;
     this.selectedTopic = topic.guid;
     this.setStatus(`Issue created: ${topic.title}`);
+    this.recordIssue('issue.create', topic);
     return topic;
+  }
+
+  /** The activity ledger: the topic's title, type, status and element GlobalIds. No author, no snapshot. */
+  private recordIssue(kind: 'issue.create' | 'issue.update', t: BcfTopic, what?: Record<string, unknown>): void {
+    const vp = t.viewpoints[0] as { selection?: Array<{ ifcGuid?: string }> } | undefined;
+    const elements = [...new Set([...(vp?.selection ?? []).map((c) => c.ifcGuid ?? ''), t.pin?.elementGuid ?? ''].filter(Boolean))].slice(0, 200);
+    record({ kind, data: { guid: t.guid, title: t.title, ...(t.topicType ? { type: t.topicType } : {}), status: t.topicStatus, ...(t.priority ? { priority: t.priority } : {}), ...(elements.length ? { elements } : {}), ...what } });
   }
 
   /**
@@ -947,6 +956,7 @@ export class BcfController {
     topic.modifiedDate = c.date;
     topic.modifiedAuthor = author;
     this.dirty = true;
+    this.recordIssue('issue.update', topic, { change: 'comment' });
     this.setStatus(`Comment added to ${topic.title}`);
     return c;
   }
@@ -958,6 +968,7 @@ export class BcfController {
     t.modifiedDate = nowIso();
     t.modifiedAuthor = this.authorOf();
     this.dirty = true;
+    this.recordIssue('issue.update', t, { change: 'status' });
     this.emit();
   }
 
@@ -977,6 +988,7 @@ export class BcfController {
     t.modifiedDate = nowIso();
     t.modifiedAuthor = this.authorOf();
     this.dirty = true;
+    this.recordIssue('issue.update', t, { change: 'fields' });
     this.emit();
     return true;
   }
