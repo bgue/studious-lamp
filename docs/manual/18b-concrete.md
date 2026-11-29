@@ -88,8 +88,88 @@ a table by role (for example 175 for beams, 215 for columns). It is an estimate,
 
 - Face contacts are sampled, so areas carry about 1 % noise.
 - A model with closed meshes gives exact volumes. Open meshes give a bounding-box volume, and the element is flagged.
-- The rebar matcher, a concrete tree preset, concrete colouring and a quantity summary are planned, not built.
+- The rebar matcher itself is downstream (18B.2): the viewer exports ids and reads the mapping back. A concrete tree preset, concrete colouring
+  and a quantity summary are planned, not built.
 - Strength, cover and fire resistance are never asked of the decision model. If your IFC has none, they are `UNKNOWN` or suggested.
+
+## 18B.2 Element ids and the rebar mapping round trip
+
+### The idea
+
+Rebar is detailed in another program, by people who work from the structural drawings. That program needs to say "this detail belongs to
+that element" and the viewer needs to hear it back. Both sides need a name for each concrete element that survives a trip through other
+software. A GlobalId is a per-file locator that tools rewrite. So the viewer gives each concrete element a **spatial id**: a hash of the
+place the element occupies.
+
+The id, `XR_Identity.Uid`, looks like `XR1-D7J3X33X3Y6TV`. It is made like this:
+
+1. The element's own body is taken in IFC project coordinates, in metres, in 64-bit numbers. The viewer's origin shift and the camera are
+   not used, so moving the view or the load order of files changes nothing. No map conversion is applied.
+2. Its axis-aligned box is rounded to micrometres, then cut into cells of the **id resolution**, 10 mm by default. The cell grid is offset by
+   0.37 mm, so no value that anybody models in millimetres or inches falls on a cell edge.
+3. The six cell numbers are hashed (SHA-256, 64 bits, base 32) with the prefix `XR1-`. The class, the role and the GlobalId are not in it.
+
+"Openings subtracted" means this: the mesh is the one the IFC reader tessellated with the openings of `IfcRelVoidsElement` already cut out
+of it. The box and the shape key are measured on that cut mesh. Where the reader could not cut an opening, the element keeps its uncut body.
+The viewer stores the mesh in 32-bit numbers; that is good to about 1 micrometre at 10 m from the origin shift and never reaches the 0.13 mm
+that the cell phase leaves free.
+
+Three rules follow from "the id names a place":
+
+- **It changes when the element moves or grows by a cell.** It does not change when the shape changes inside the same box (a new opening,
+  a chamfer). For that, every element also has a **ShapeKey** (`S1-PB00QP5H`), a hash of closed or open, volume, area, centroid and the
+  signs of the surface covariances. A changed ShapeKey with the same Uid is **stale (shape)**.
+- **Elements that share a box** (a round and a square column, two crossing diagonals) all get `<Uid>-<D>`, where `D` is the first 4
+  characters of the ShapeKey. Adding a third element never changes the first two. Only true duplicates (same box and same shape) are numbered
+  `-2`, `-3`, in GlobalId order, with `DuplicateOf` set, and the export asks you to confirm them.
+- **Only leaf elements with their own body** get an id. An assembly, a stair with flights, or a wall made of parts has none; the manifest
+  lists it under `aggregates` with the ids of its parts. A concrete element with no geometry gets no id and is left out of the counts.
+
+Changing **Id resolution (mm)** (Classification tab, next to the Concrete switch; 1 to 1000, whole numbers) changes every id, and the viewer
+says so. It is saved in the parameters document as `identity.resolution`. An earlier manifest keeps the exact box of every element, so ids
+can be re-derived at another resolution without the model.
+
+### Try it
+
+1. Classify with **Concrete** on. Open the Classification tab, folder **Facets**, block **Concrete element ids**.
+2. Press **Export for rebar mapping…**. The dialog measures the elements and lists the pre-export checks: elements with no geometry, parents
+   without an id, duplicates, open meshes, classes that do not fit the shape (a vertical slab, a thin tall beam, a member or proxy standing in
+   for concrete) and slivers. Duplicates and class mismatches need a tick before **Export**. To carry the ids of an earlier export forward,
+   pick its `.xray-concrete.json` in the dialog: moved elements get `PreviousUid`.
+3. You get `<name>.xray.ifc` (your file plus one block: `XR_Identity` and the concrete sets) and `<name>.xray-concrete.json`, the manifest.
+   Give both to the rebar tool. Keep the manifest: it is the authority.
+4. When the detailed model comes back, press **Import rebar mapping…** and pick it. A returned IFC is read for `XR_Identity.Uid` and a rebar
+   reference (a property named `Reference`, `RebarDetail` or `XR_Rebar.Detail`; change the names in the dialog) or for `IfcReinforcingBar`
+   and `IfcReinforcingMesh` aggregated under, nested in or assigned to an element. A CSV needs the columns `Uid`, `DetailRef` and `ExportId`.
+   A `Reference` that the element already had when it was exported does not count as a mapping.
+5. The **Coverage** panel shows the counts by status, a table by level and role, and the lists. **Select** picks elements in the model,
+   **Colour by mapping status** paints them. Mark unmapped elements that need no rebar as **intentionally none**, with a reason.
+
+| Status | Meaning |
+| --- | --- |
+| Mapped | One rebar detail came back for the id, and the element is as exported. |
+| Unmapped | No detail came back, or the element is new since the export. |
+| Stale | A detail came back, but the shape (`shape`) or the classification data (`data`) changed since the export, or the element moved (new id, `PreviousUid` set): look again. |
+| Conflict | Two different details on one id, an id that belongs to elements of two files, or the bare id of a group of elements that share a box. |
+| Orphan | An id that the export never issued, or a mapped element that is gone or moved too far to follow. |
+| Intentionally none | Marked by you, with a reason. |
+
+A shape difference against a manifest made by another reader version is shown as **recheck**, not as stale: another tessellation changes
+the shape key.
+
+Matching is an exact lookup of the id in the manifest of that export id. A file with a wrong or missing `ExportId` is refused and nothing is
+changed. If the tool dropped `XR_Identity`, the element is found by GlobalId and file through the manifest. On a new revision, a moved element
+is followed through the manifest's exact boxes within the match tolerance (the resolution): a single close box gives a new id with
+`PreviousUid`, none or several give an orphan and an unmapped element. Save IFC has a box **Include element ids** that writes `XR_Identity`
+without the export.
+
+### Limits and gotchas
+
+- The box comes from the viewer's tessellation. Another program may tessellate arcs differently, so it must never recompute an id: read it.
+- A rotated building has inflated boxes, and two files modelled at their own origins are not aligned: an id is unique per source file.
+  A recorded frame is planned for a later scheme (`xr-uid/2`).
+- Pours, host groups and drawing members are not exported: the rebar tool groups.
+- The mapping is held in this session. The ledger records the export and every import, with counts.
 
 ## See also
 

@@ -47,6 +47,7 @@ import { animScriptPlugin } from './animScript';
 import { map4dPlugin } from './map4d';
 import { whatsNewPlugin } from './whatsNew';
 import { ledgerPlugin } from './ledger';
+import { identityPlugin } from './identity';
 
 // animScript before help (its tab controls carry help keys) and anywhere before rightSidebar: tabs added early are queued.
 // work (the saved sketches and issues of each model) right after sheets: it waits for the sheets store and joins the controllers.
@@ -65,4 +66,4 @@ import { ledgerPlugin } from './ledger';
 // help runs after every panel-building plugin so it can see all controls; rightSidebar last so it wraps the finished panel.
 // topBar first: it creates the bar and the #xray-topbar-search host that the awesomeBar plugin mounts into, and its onModel
 // takes the factory settings hash before any other plugin changes the state.
-export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, ledgerPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, viewsPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, animScriptPlugin, map4dPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, undoPlugin];
+export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, identityPlugin, ledgerPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, viewsPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, animScriptPlugin, map4dPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, undoPlugin];

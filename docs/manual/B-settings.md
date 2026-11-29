@@ -89,7 +89,9 @@ These choices are not in the generated settings file. They live in the tabs and,
 | Classification > Output | **Colour by** | Off, Discipline, Trade, Placement, Material, Phase, Orientation | 18A.3 |
 | Classification > Output | **Confidence shading** | on, off | 18A.3 |
 | Model > By classification | **Group by** | Construction, Ownership, Envelope, Standard (UniFormat II), Custom | 18A.2 |
+| Classification > Facets > Concrete element ids | **Id resolution (mm)**, saved as `identity.resolution` in the parameters document | whole millimetres, 1 to 1000 (default 10); a change gives every element a new id | 18B.2 |
 | Save IFC dialog | **Include classification facets** | on when there are facet results | 19.3 |
+| Save IFC dialog | **Include element ids** | on when there are concrete elements | 18B.2 |
 | 4D > Film > Style | **Explode**, **Fade in (s)**, **Issues and drawings in the film**, **Camera per floor**, **Finale**, **Legend**, **Strip** | see 27.2 | 27 |
 | 4D > Film > Temporary works | rules, and **Show in the film** | on, off | 27A.1 |
 | Script tab | **Parameters** form for `param` lines | your values, this browser only | 23A.5 |

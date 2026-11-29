@@ -1,6 +1,6 @@
 # Concrete identity and export: acceptance checklist
 
-Status: 2026-11-29. Tests the design in `concrete-v2.md` (scheme `xr-uid/1`, `xr-shape/1`) and `concrete-export.md` section 0.
+Status: 2026-11-29, implemented for the id, export and import scope (web/tests/identity/, bench/smoke-concrete-export.mjs); groups C (classification quality) and G2 (100,000 elements in the browser) are not covered by automated tests yet. Tests the design in `concrete-v2.md` (scheme `xr-uid/1`, `xr-shape/1`) and `concrete-export.md` section 0.
 Each item: input → expected result. MUST blocks the release; SHOULD is reported. `R` = `identity.resolution` in mm.
 
 ## A. Id determinism and stability

@@ -1,6 +1,6 @@
 # Concrete identity and export, v2: critique and design
 
-Status: review, 2026-11-29. Reviews `concrete-export.md` (section 0 decided, nothing built), `concrete-classification.md` and
+Status: built 2026-11-29 (web/src/identity/, tests/identity/; manual 18B.2). Reviews `concrete-export.md` (section 0 decided), `concrete-classification.md` and
 manual 18B. Acceptance tests: `concrete-acceptance.md`. Constraints kept: rebar mapping is downstream; the id is a hash of a
 spatial aspect at a configurable resolution; it extends to all elements; it lives in `XR_`; pour planning is 4D-side and deferred.
 

@@ -8,6 +8,7 @@ import type { ClassifyService } from '../classify/service';
 import { CONCRETE_FACET_IDS, METHOD_CODES, REINFORCEMENT_CODES, ROLE_CODES } from '../classify/concrete/defs';
 import type { ConcreteCode, ConcreteFacetId } from '../classify/concrete/defs';
 import { button, check, row } from '../tools/ui';
+import { buildIdentityBlock } from './identity';
 import { el } from '../ui/dom';
 
 const HINT: Record<FacetId, string> = {
@@ -47,7 +48,7 @@ export function buildFacetsFolder(app: ViewerApp, svc: ClassifyService): FacetsF
     button('Facets: selection', () => run('selection'), { title: 'Work out the facets of the selected elements' }),
     button('Facets: all', () => run('all'), { title: 'Work out the facets of every element' }),
   );
-  root.append(switches, runRow, msg, sel);
+  root.append(switches, runRow, msg, buildIdentityBlock(), sel);
 
   const run = (target: 'selection' | 'all'): void => {
     msg.textContent = '';

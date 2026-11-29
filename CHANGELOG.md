@@ -5,6 +5,15 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Element ids and the rebar mapping round trip.** Every concrete element can now carry a spatial id, `XR_Identity.Uid` (`XR1-...`): a hash
+  of its box in IFC project coordinates, rounded to a setting you choose (**Id resolution (mm)**, default 10, saved as `identity.resolution`;
+  changing it changes every id and the viewer says so). A shape key tells "same place, different shape" (stale). Elements that share a box get
+  `-<shape>` after the id; true duplicates are numbered and flagged. Save IFC has **Include element ids** (and now also writes the concrete sets
+  with the facets). **Export for rebar mapping…** (Classification tab, Facets) writes the IFC with ids and the concrete sets plus
+  `<name>.xray-concrete.json`, after pre-export checks. **Import rebar mapping…** reads a returned IFC (a `Reference` property or rebar members) or a
+  `Uid,DetailRef,ExportId` CSV and shows coverage: mapped, unmapped, stale, conflict, orphan, intentionally none, by level and role, with
+  select and colour. Export and import are ledger events. See manual 18B.2.
+
 ## v34 - 2026-11-29
 
 - **Activity ledger.** The viewer now keeps a diary of what was done to the open model set: the files (each with its sha256, shown in

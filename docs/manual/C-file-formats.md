@@ -172,7 +172,7 @@ the first event, of the header line). A reader checks `seq` and `prev` line by l
 Kinds: `model.load`, `model.add`, `model.remove`, `settings.change`, `classify.run`, `facets.run`, `review.confirm`, `review.correct`,
 `review.candidate`, `review.unsure`, `review.revert`, `review.commit`, `review.import`, `cleanup.apply`, `cleanup.revert`,
 `selection.set.save`, `issue.create`, `issue.update`, `view.save`, `fourd.link`, `fourd.plan`, `save.ifc`, `export.cleaned-ifc`,
-`export.manifest`, `replay`. A `classify.run` holds `results` as rows `[gid, discipline, confidence, sub, confidence, division,
+`export.manifest`, `export.concrete`, `import.rebar-mapping`, `replay`. A `classify.run` holds `results` as rows `[gid, discipline, confidence, sub, confidence, division,
 confidence, buildingElement, source, needsReview, unsure, rationale, model, section]` unless there are more than 20,000 (then `resultsStored`
 is `false`). The manifest's `ledger` field has `schema`, `events`, `head` and `modelSetId`.
 
@@ -180,6 +180,31 @@ Source groups: *rule* is the rules, a measurement or an IFC value; *model* is th
 confirmation, a correction or a manual choice. Counts of actions cover decisions that stand: a reverted commit and its reversal are
 left out. Skips and undone items are not in the log, so `skippedThisSession` and `undoneThisSession` count the session that made the
 export. The manifest never holds an API key, a token or an endpoint, and no names unless you tick the box.
+
+## Element ids and the rebar manifest
+
+`XR_Identity` is a property set written by Save IFC (**Include element ids**) and by **Export for rebar mapping…**. It is an identity set, not a
+facet: it has no `Code`, `Confidence` or `NeedsReview`, and its name does not start with `Pset_`. Properties, all `IfcIdentifier` except where
+noted: `Uid` (`XR1-` and 13 characters, with `-<4 characters>` when elements share a box, and `-2`, `-3` for true duplicates), `Scheme` (`IfcLabel`,
+`xr-uid/1 bbox 10 mm`), `Bbox` (`IfcLabel`, the six cells), `ShapeKey` (`S1-` and 8 characters), `PreviousUid`, `DuplicateOf`, `ExportId` (the rebar
+export only). Empty values are left out. The rules (`um`, `cell`, the 370 micrometre phase, the hash input `xr-uid/1|R|x0|y0|z0|x1|y1|z1`, SHA-256,
+64 bits, Crockford base 32) are fixed forever for the scheme string `xr-uid/1`; `xr-shape/1` is the same for the shape key. The golden vectors are in
+`docs/design/concrete-acceptance.md`.
+
+The manifest `<name>.xray-concrete.json` has the format `xray-concrete-export/1`:
+
+| Field | Content |
+| --- | --- |
+| `format`, `exportId`, `exportedAt`, `classificationScheme`, `ledgerHead` | Head. `exportId` is `XE1-` and 13 characters from the time and the ids. `ledgerHead` is the sha256 of the last ledger line. |
+| `identity` | `scheme` (`xr-uid/1`), `resolutionMm`, `phaseUm` (370), `frame` (`ifc-project`), `shapeScheme`, `kernel` (`name`, `version` of the IFC reader) |
+| `sources[]` | `file` (base name only), `sha256`, `schema`, `unitToMetre` |
+| `elements[]` | `uid`, `baseUid`, `source` (index), `globalId`, `ifcClass`, `cells` (6 integers), `boxUm` (the exact box, 6 integers in micrometres), `shapeKey`, `signature`, `mark`, `role`, `duplicateOf`, `previousUid`; optional `level` and `reference` |
+| `aggregates[]` | `globalId`, `source`, `children` (ids of the parts) |
+| `warnings[]` | the pre-export findings that were confirmed |
+
+The key of an element is (source file sha256, `uid`). No user name, machine name or absolute path is in the file. The returned CSV has the
+header `Uid,DetailRef,ExportId` (more columns are ignored; `;` also separates). The parameters document has a section `identity` with
+`resolution`.
 
 ## What no file ever holds
 

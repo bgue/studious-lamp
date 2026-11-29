@@ -56,25 +56,30 @@ export function matchPrevious(records: readonly IdentityRecord[], prev: Concrete
   // box tolerance among the manifest entries that nothing claimed yet
   const free = prev.elements.filter((e) => !used.has(e) && !nowUids.has(e.uid));
   const cellOf = (v: number): number => Math.floor(v / Math.max(1, tol));
-  const key = (x: number, y: number, z: number): string => `${x},${y},${z}`;
-  const grid = new Map<string, ManifestElement[]>();
-  for (const e of free) {
-    const k = key(cellOf(e.boxUm[0]!), cellOf(e.boxUm[1]!), cellOf(e.boxUm[2]!));
-    (grid.get(k) ?? grid.set(k, []).get(k)!).push(e);
+  // a numeric bucket key (a collision only adds candidates: every candidate is checked against the box itself)
+  const key = (x: number, y: number, z: number): number => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
+  const grid = new Map<number, number[]>();
+  for (let f = 0; f < free.length; f++) {
+    const b = free[f]!.boxUm;
+    const k = key(cellOf(b[0]!), cellOf(b[1]!), cellOf(b[2]!));
+    const l = grid.get(k);
+    if (l) l.push(f); else grid.set(k, [f]);
   }
-  const claim = new Map<ManifestElement, number[]>();
-  const pick: Array<ManifestElement | null> = new Array(records.length).fill(null);
+  const claim = new Map<number, number[]>();
   for (const i of open) {
     const b = records[i]!.boxUm;
     const cx = cellOf(b[0]), cy = cellOf(b[1]), cz = cellOf(b[2]);
-    const hits: ManifestElement[] = [];
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
-      for (const e of grid.get(key(cx + dx, cy + dy, cz + dz)) ?? []) if (within(b, e.boxUm, tol)) hits.push(e);
+    let hit = -1, n = 0;
+    for (let dx = -1; dx <= 1 && n < 2; dx++) for (let dy = -1; dy <= 1 && n < 2; dy++) for (let dz = -1; dz <= 1 && n < 2; dz++) {
+      const l = grid.get(key(cx + dx, cy + dy, cz + dz));
+      if (!l) continue;
+      for (const f of l) if (within(b, free[f]!.boxUm, tol) && f !== hit) { hit = f; n++; }
     }
-    if (hits.length === 1) { pick[i] = hits[0]!; (claim.get(hits[0]!) ?? claim.set(hits[0]!, []).get(hits[0]!)!).push(i); }
+    if (n === 1) { const c = claim.get(hit); if (c) c.push(i); else claim.set(hit, [i]); }
   }
-  for (const [e, who] of claim) {
+  for (const [f, who] of claim) {
     if (who.length !== 1) continue; // two new elements want one old entry: no carry for either
+    const e = free[f]!;
     out[who[0]!] = e.uid;
     how[who[0]!] = 'box';
     used.add(e);

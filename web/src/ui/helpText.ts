@@ -4478,6 +4478,24 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Tick or untick the box, then classify. Exposure classes are only suggestions and always need review.',
     'Report: Limitations and extensions, classification',
   ),
+  'Classify drawer/Element id resolution (mm)': h(
+    'Sets the cell size in millimetres of the spatial id that each concrete part gets.',
+    'A smaller size splits parts that sit close together. A small move then gives a part a new id. Every id changes when you change the size.',
+    'Type a whole number from 1 to 1000. Keep 10 unless a tool needs another size.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Export for rebar mapping…': h(
+    'Writes the IFC with an id on each concrete part. A sidecar file lists every id with its exact box.',
+    'The detailing tool gets parts it can tell apart. Your own file stays as it is, and one block goes in at the end. No data leaves your computer.',
+    'Click the button. Read the checks in the dialog, confirm any problem, then press Export.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Import rebar mapping…': h(
+    'Reads the rebar details that the other tool returned, from an IFC or a CSV. Shows how much of the model they cover.',
+    'Each part shows as done, missing, changed since the export, in conflict or unknown. You can pick these parts in the model and colour them.',
+    'Click the button, pick the returned file and read the counts in the panel.',
+    'Report: Limitations and extensions, classification',
+  ),
   'Classify drawer/Facets: selection': h(
     'Works out the facets of the selected elements without running the discipline again.',
     'The viewer fills in the extra answers for the selected elements and shows them in the panel.',
@@ -5455,6 +5473,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'The box adds the facet property sets to the saved IFC file: XR_Trade, XR_Placement, XR_Material, XR_Phase, XR_Orientation and XR_ClassRepair.',
     'Other tools read who builds each element, where it sits, its material and its direction. Off: the file gets none of these sets.',
     'Run Classify with facets on, then tick the box.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Save IFC/Include element ids': h(
+    'The box adds the property set XR_Identity to each concrete part. It holds a spatial id, the box and a shape key.',
+    'Other tools can name each part by its place. A part that moves gets a new name. Off: the file carries no such name.',
+    'Classify with the Concrete switch on, then tick the box.',
     'Report: Limitations and extensions, classification',
   ),
   '4D tab/Section Schedule': h(

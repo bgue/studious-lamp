@@ -1,7 +1,7 @@
 # Concrete export for rebar mapping
 
-Status: decided 2026-11-29; the exact id rules (rounding, phase, discriminator, ShapeKey, manifest, import matching) are in
-`concrete-v2.md`, which rules over section 0 where they differ. Sections 0 and 9 rule over the review notes below. Built in the next round. Related:
+Status: built 2026-11-29 for sections 0 and 9 (ids, export, import, coverage; web/src/identity/, manual 18B.2); the rest stays background. Decided 2026-11-29; the exact id rules (rounding, phase, discriminator, ShapeKey, manifest, import matching) are in
+`concrete-v2.md`, which rules over section 0 where they differ. Sections 0 and 9 rule over the review notes below. Related:
 `docs/design/concrete-classification.md`, `docs/design/activity-ledger.md`, `docs/design/classification-offline.md`.
 
 ## 0. Decisions
