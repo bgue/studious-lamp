@@ -1,6 +1,7 @@
 # Concrete export for rebar mapping
 
-Status: decided 2026-11-29 (sections 0 and 9 rule where they differ from the review notes below). Built in the next round. Related:
+Status: decided 2026-11-29; the exact id rules (rounding, phase, discriminator, ShapeKey, manifest, import matching) are in
+`concrete-v2.md`, which rules over section 0 where they differ. Sections 0 and 9 rule over the review notes below. Built in the next round. Related:
 `docs/design/concrete-classification.md`, `docs/design/activity-ledger.md`, `docs/design/classification-offline.md`.
 
 ## 0. Decisions
@@ -15,9 +16,11 @@ Status: decided 2026-11-29 (sections 0 and 9 rule where they differ from the rev
   base32, prefixed `XR1-`. Spatial only: class and role are not in the hash.
 - **Namespace**: one set for all elements (concrete first, everything later): `XR_Identity` with `Uid`, `Scheme`
   (`xr-uid/1 bbox <res> mm`), `Bbox` (the rounded box, readable), `PreviousUid` (set when the revision matcher finds a moved
-  element), `DuplicateOf` (identical rounded boxes get `-2`, `-3` suffixes in a stable order and are flagged).
+  element), `DuplicateOf`; elements sharing a rounded box are told apart by their ShapeKey (`<Uid>-<4 ShapeKey characters>`), and
+  only true duplicates get `-2`, `-3` (by GlobalId) and are flagged; see `concrete-v2.md`.
 - Ids made with different resolutions never match; a changed resolution changes every id, and the viewer says so.
-- Import tolerates rounding flutter by also accepting the neighbouring cells.
+- Import matches exactly by (source file hash, Uid), then by the manifest's exact box within a tolerance; no neighbour-cell
+  hashes. `ShapeKey` decides "stale".
 
 ## 1. The job
 
@@ -95,9 +98,9 @@ member.
   mapping); many viewers hide IfcGroup. Test one real round trip with the actual tool before fixing the format.
 - IFC2x3 and IFC4 differ in the reinforcement psets and some entities; appended entities need fresh STEP ids and an owner history.
 
-## 9. First version (proposed)
+## 9. First version
 
-Build: persistent ids carried across revisions, suggested members (beam runs, column stacks) with manual edit, location names from
-grids and levels, the export (IFC + sidecar), pre-export checks, the import of id → detail pairs, coverage reports 1–3 (unmapped,
-stale, orphans), ledger events. Defer: slab panels by bay, automatic split/merge inheritance (flag instead), plausibility checks,
+Build: the spatial `XR_Identity` (xr-uid/1 as in `concrete-v2.md`) on concrete elements, `PreviousUid` through the revision
+matcher, location names from grids and levels, the export (IFC + sidecar manifest), pre-export checks, the import of id → detail
+pairs, coverage reports 1–3 (unmapped, stale, orphans), ledger events. No drawing members: the downstream tool groups. Defer: slab panels by bay, automatic split/merge inheritance (flag instead), plausibility checks,
 drawing sheet and revision references per mapping, BCF issues, multi-user merges.
