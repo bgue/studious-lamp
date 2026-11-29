@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -245,7 +246,7 @@ def sweep() -> tuple[dict[tuple[str, str, str], list[str]], list[str]]:
 
 
 def unexpected(
-    seen: dict[tuple[str, str, str], list[str]], known: dict[tuple[str, str, str], object]
+    seen: dict[tuple[str, str, str], list[str]], known: Mapping[tuple[str, str, str], object]
 ) -> list[str]:
     """New findings and listed entries that are gone, as messages."""
     message = [
