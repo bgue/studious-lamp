@@ -14,6 +14,8 @@ import type { CalibrationStatus } from './calibrationStatus';
 import { collectSamples, confirmedTruths, fitFromSamples, pickTruths, ruleTruths, toStoredFit } from './calibrateRules';
 import type { RuleTruth } from './calibrateRules';
 import { ReviewManager } from './reviewService';
+import type { DecisionPersistence } from './decisionStore';
+import { readFileDecisions } from './decisionReadBack';
 import type { ReviewPersistence } from './reviewLog';
 import type { CalibrationReport } from './calibrateRules';
 import { FitStore } from './calibrationStore';
@@ -104,6 +106,8 @@ export interface ServiceEnv {
   d3Gpu?: () => Promise<GpuProbe>;
   /** Where the review log is kept (tests inject a fake). Default: IndexedDB, then `storage`. */
   reviewPersistence?: ReviewPersistence;
+  /** Where the per-element decision events are kept (tests inject a fake). Default: IndexedDB, then `storage`. */
+  decisionPersistence?: DecisionPersistence;
   /** The geometry that the measured facets (Orientation, the geometric part of Placement) read. Absent: those facets are not measured. */
   facetGeometry?: FacetGeometryEnv;
 }
@@ -209,6 +213,8 @@ export class ClassifyService {
 
   /** The review walk's state: pending changes, the commit log, the committed results. */
   readonly review: ReviewManager;
+  /** Geometry signatures of the model on screen (revision/geomSig.ts), for the stale check of stored decisions. Null until they are computed. */
+  private geometrySigs: Float32Array | null = null;
 
   constructor(private readonly env: ServiceEnv) {
     this.review = new ReviewManager(
@@ -227,9 +233,11 @@ export class ClassifyService {
         facetResult: (gid, ref) => (ref.family === 'facet' ? this.facetStore.get(gid)?.[ref.id as FacetId] : this.concreteStore.get(gid)?.[ref.id as ConcreteFacetId]),
         facetCodes: (ref) => this.facetCodesOf(ref),
         applyFacets: (eff) => this.overlayHuman(eff),
+        geometrySignatures: () => this.geometrySigs,
       },
       env.storage,
       env.reviewPersistence,
+      env.decisionPersistence,
     );
     this.keys = new ApiKeyStore(env.keyStorages);
     this.hfToken = new ApiKeyStore(env.keyStorages, HF_TOKEN_STORAGE_NAME);
@@ -544,9 +552,18 @@ export class ClassifyService {
 
   // ------------------------------------------------------------ model, cache
 
+  /** The geometry signatures of the model on screen came in: a stored decision now also notices a change of shape or position. */
+  setGeometrySignatures(sig: Float32Array | null): void {
+    this.geometrySigs = sig;
+    this.review.geometryChanged();
+  }
+
   setModel(model: SceneModel, name: string): void {
     this.model = model;
     this.modelName = name;
+    this.geometrySigs = null;
+    // decisions that a saved IFC carries (XR_ sets of our save), read before the classifier writes anything into the properties
+    this.review.setFileDecisions(readFileDecisions(model, this.schema));
     this.written.clear();
     this.writtenFacets.clear();
     this.writtenConcrete.clear();

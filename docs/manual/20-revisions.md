@@ -53,6 +53,11 @@ What happens to each kind of element:
 
 A different classification schema carries nothing over. You still get the differences and the report.
 
+Decisions are also kept per element (18.2, "Decisions stay with the element"). When version 2 has the same file name as version 1, the
+decisions of the elements that did not change are found as soon as it opens, before you click **Review changes**; an element that
+changed shows as stale in the review walk. **Review changes** still carries the unchanged decisions as commits into the new model's log
+(that is what a new file name needs), and offers the changed ones as suggestions. Nothing in the carry itself changed.
+
 ### Limits and gotchas
 
 - The comparison sees only what the viewer loaded. A property the file has but the loader left out is invisible to it.

@@ -19,6 +19,8 @@ import type { ReviewZoom, SpaceBox } from '../classify/reviewZoom';
 import { escAction, filterCodes, walkKeyAction, ESC_CLOSE_MS } from '../classify/walkKeys';
 import type { EscFocus } from '../classify/walkKeys';
 import type { ReviewVia } from '../classify/reviewLog';
+import { reasonsText } from '../classify/decisionSig';
+import type { StaleDecision } from '../classify/reviewService';
 import { buildManifestPanel } from './classifyManifest';
 import { divisionTitle, findDiscipline, findSub } from '../classify/schema';
 import { buildWalk, classCandidates, runnerUp, walkElementsOf, walkProgress, walkScope, WALK_ORDER_LABEL, WALK_ORDERS } from '../classify/reviewWalk';
@@ -158,6 +160,9 @@ export interface WalkState {
   unsure: boolean;
   /** Elements skipped in this session. */
   skipped: number;
+  /** Elements whose decision is stale (the element changed since), and decisions read from the IFC file that are in force. */
+  stale: number;
+  fromFile: number;
 }
 
 export class ReviewWalk {
@@ -287,6 +292,8 @@ export class ReviewWalk {
       editing: this.editing !== null,
       unsure: this.unsure,
       skipped: this.svc.review.skips.size,
+      stale: this.svc.review.staleCount(),
+      fromFile: this.svc.review.fileDecisionCount(),
     };
   }
 
@@ -793,7 +800,7 @@ export class ReviewWalk {
     const p = this.progress();
     this.head.replaceChildren(
       el('div', 'xrw-title', undefined, 'Review walk'),
-      el('div', 'xrw-prog', { 'data-role': 'progress', 'aria-live': 'polite' }, `${p.confirmed} confirmed, ${p.corrected} corrected, ${p.remaining} remaining`),
+      el('div', 'xrw-prog', { 'data-role': 'progress', 'aria-live': 'polite' }, `${p.confirmed} confirmed, ${p.corrected} corrected, ${p.remaining} remaining${this.svc.review.staleCount() ? `, ${this.svc.review.staleCount()} stale` : ''}`),
     );
     const n = this.svc.review.skips.size;
     const sk = el('button', 'xrw-skipped', { type: 'button', 'data-role': 'skipped-count', 'aria-pressed': String(this.filters.onlySkipped), title: this.filters.onlySkipped ? 'Showing only the skipped elements: click to show all again' : n ? 'Revisit the elements that you skipped in this session (only skipped)' : 'Nothing was skipped yet' }, `Skipped (${n})`);
@@ -841,6 +848,8 @@ export class ReviewWalk {
     const discs = this.svc.schema.disciplines;
     bar.append(this.select('Discipline', this.filters.discipline, [['', 'All'], ...discs.map((d): [string, string] => [d.code, `${d.code} ${d.label}`])], (v) => { this.filters.discipline = v; this.rebuild(false); this.render(); this.focus(); }, 'discipline'));
     b.appendChild(bar);
+    const notes = this.decisionNotes();
+    if (notes) b.appendChild(notes);
 
     if (this.kind !== 'facets' && this.elements().filter((e) => this.svc.store.get(e.globalId)).length === 0 && !(this.kind === 'both' && this.items.length > 0)) {
       b.append(el('div', 'xrw-warn', undefined, 'There are no results to review yet. The walk visits classified elements.'), this.btn('Classify all', 'classify', () => { void this.svc.classify('all').then(() => { this.rebuild(false); this.render(); this.focus(); }, (e: unknown) => { this.message = { text: e instanceof Error ? e.message : String(e), error: true }; this.render(); }); }, { primary: true }));
@@ -943,6 +952,25 @@ export class ReviewWalk {
     this.renderDock();
   }
 
+  /** Where decisions came from: read from the IFC file, found from earlier loads, and the stale ones that need a second look. */
+  private decisionNotes(): HTMLElement | null {
+    const r = this.svc.review;
+    const file = r.fileDecisionCount();
+    const stale = r.staleCount();
+    if (!file && !stale) return null;
+    const box = el('div', 'xrw-meta', { 'data-role': 'decision-notes' });
+    if (file) box.appendChild(el('div', 'xrw-ok', { 'data-role': 'file-decisions' }, `${file} decision${file === 1 ? '' : 's'} read from the file.`));
+    if (stale) box.appendChild(el('div', 'xrw-warn', { 'data-role': 'stale-count' }, `${stale} element${stale === 1 ? '' : 's'} changed since ${stale === 1 ? 'its' : 'their'} decision: stale, review again.`));
+    return box;
+  }
+
+  private staleLine(sd: StaleDecision): HTMLElement {
+    const e = sd.event;
+    const what = e.facet ? `${e.facet} ${(e.after as { code: string }).code}` : (() => { const a = e.after as { discipline: string; subDiscipline: string | null; division: string | null }; return `${a.discipline}${a.subDiscipline ? `/${a.subDiscipline}` : ''}${a.division ? `/${a.division}` : ''}`; })();
+    const why = reasonsText(sd.reasons);
+    return el('div', 'xrw-warn', { 'data-role': 'stale-state' }, `Stale: review again. ${what} was decided on ${when(e.time)}, but ${why || 'the element'} changed since, so that decision is not applied.`);
+  }
+
   /** The proposal of a classification item: codes, confidence and source, the runner-up and the candidates, and the states. */
   private renderClassCard(b: HTMLElement, el0: WalkElement, r: ClassifyResult): void {
     // the proposal
@@ -968,6 +996,8 @@ export class ReviewWalk {
     if (r.needsReview) b.appendChild(el('div', 'xrw-warn', undefined, `Needs review (overall confidence ${pct(overallConfidence(r))}).`));
     if (r.unsure) b.appendChild(el('div', 'xrw-warn', { 'data-role': 'unsure-state' }, `Committed as unsure (a guess, confidence ${pct(r.discipline.confidence)}). It still needs review.`));
     if (this.svc.review.skips.has(el0.globalId)) b.appendChild(el('div', 'xrw-dim', { 'data-role': 'skipped-state' }, 'You skipped this element earlier in this session.'));
+    const sd = this.svc.review.staleFor(el0.globalId);
+    if (sd && sd.facets.includes('')) b.appendChild(this.staleLine(sd));
     const dis = this.svc.review.disagreements().get(el0.globalId);
     if (dis) b.appendChild(el('div', 'xrw-warn', { 'data-role': 'disagree' }, `The model now disagrees: ${dis.discipline.code}${dis.subDiscipline ? `/${dis.subDiscipline.code}` : ''}${dis.masterformat ? `/${dis.masterformat.division}` : ''} (${dis.source === 'rules' ? 'rule' : dis.model ?? dis.source}), the committed value is ${r.discipline.code}${r.subDiscipline ? `/${r.subDiscipline.code}` : ''}${r.masterformat ? `/${r.masterformat.division}` : ''}.`));
     const pend = this.svc.review.pendingFor(el0.globalId);
@@ -1006,6 +1036,8 @@ export class ReviewWalk {
     if (!this.svc.facetCodesOf(f.ref)) b.appendChild(el('div', 'xrw-dim', { 'data-role': 'no-codes' }, 'This set has no code list: confirm it or skip it.'));
     if (r.needsReview) b.appendChild(el('div', 'xrw-warn', undefined, `Needs review (confidence ${pct(r.confidence)}).`));
     if (this.svc.review.skips.has(el0.globalId)) b.appendChild(el('div', 'xrw-dim', { 'data-role': 'skipped-state' }, 'You skipped this element earlier in this session.'));
+    const sdf = this.svc.review.staleFor(el0.globalId);
+    if (sdf && sdf.facets.includes(f.ref.id)) b.appendChild(this.staleLine({ ...sdf, event: this.svc.review.decisions.forElement(el0.globalId, { name: this.svc.model?.elements[this.svc.model.byGlobalId.get(el0.globalId) ?? -1]?.file ?? '' }).get(f.ref.id) ?? sdf.event }));
     const pend = this.svc.review.pendingFacetFor(el0.globalId, f.ref.id);
     if (pend) b.appendChild(el('div', 'xrw-ok', { 'data-role': 'pending-state' }, `Pending: ${pend.action === 'confirm' ? 'confirmed' : `corrected to ${pend.after.code}`}${pend.unsure ? ' (unsure)' : ''}. It is written when you commit.`));
   }
