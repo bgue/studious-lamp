@@ -1,7 +1,23 @@
 # Concrete export for rebar mapping
 
-Status: proposal, 2026-11-29, from three reviews (IFC modelling, detailing practice, workflow). Not built. Related:
+Status: decided 2026-11-29 (sections 0 and 9 rule where they differ from the review notes below). Built in the next round. Related:
 `docs/design/concrete-classification.md`, `docs/design/activity-ledger.md`, `docs/design/classification-offline.md`.
+
+## 0. Decisions
+
+- **Mapping happens downstream**, in the specialised rebar tool. The viewer does not build drawing members (section 3 is
+  background for that tool, not work for us); it exports concrete elements with a unique id, a sidecar manifest, and reads the
+  mapping back for coverage.
+- **The id is spatial**: `XR_Identity.Uid` is a hash of the element's axis-aligned bounding box in IFC project coordinates
+  (metres, before the viewer's origin shift and before any map conversion), rounded to a **configurable resolution** (default
+  1 cm; setting `identity.resolution`, later the `identity` section of `xray-config/2`). Hash input:
+  `xr-uid/1|<resolution in mm>|x0|y0|z0|x1|y1|z1` (integers in resolution units); id: sha-256 truncated to 64 bits, Crockford
+  base32, prefixed `XR1-`. Spatial only: class and role are not in the hash.
+- **Namespace**: one set for all elements (concrete first, everything later): `XR_Identity` with `Uid`, `Scheme`
+  (`xr-uid/1 bbox <res> mm`), `Bbox` (the rounded box, readable), `PreviousUid` (set when the revision matcher finds a moved
+  element), `DuplicateOf` (identical rounded boxes get `-2`, `-3` suffixes in a stable order and are flagged).
+- Ids made with different resolutions never match; a changed resolution changes every id, and the viewer says so.
+- Import tolerates rounding flutter by also accepting the neighbouring cells.
 
 ## 1. The job
 
