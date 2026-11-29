@@ -4352,6 +4352,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Turn the switch off for a clean picture. Press Shift+T for the same action.',
     'Report: Appendix I, Presets and keyboard',
   ),
+  'Top bar/Add to selection': h(
+    'The button turns Add mode on or off. In Add mode a click picks or drops an element.',
+    'On: each click on a part flips that part and keeps the parts you already picked. A click on empty space changes nothing. Off: a click picks only the part you click.',
+    'Click the button. Click the parts you want. Press Shift+A for the same action. Press Esc to leave the mode.',
+    'Report: Appendix I, Presets and keyboard',
+  ),
   'Top bar/Solid': h(
     'The button applies the Solid preset. Every element is drawn opaque. X-ray, view modes, imaging, glow and auto orbit turn off. Section cuts and clearance stay.',
     'The whole model shows with no see-through parts, except real glass. A cut you made stays cut.',

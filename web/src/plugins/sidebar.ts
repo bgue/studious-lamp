@@ -13,6 +13,7 @@
 
 import type { AppPlugin, ViewerApp } from '../app';
 import type { ElementId } from '../types';
+import { isAddMode } from '../input/addMode';
 import { MemoryStorage } from '../selectionSets';
 import type { StorageLike } from '../selectionSets';
 import { unionBounds } from '../selectionSets';
@@ -258,6 +259,7 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
     bucketOf: (id) => app.controller.bucketOf(id),
     hidden: () => app.controller.settings.overrides.userHides,
     select: (ids, additive) => selectFromUi(ui!, ids, additive),
+    addMode: isAddMode,
     setHidden: (ids, hide) => setHidden(app, ids, hide),
     hover: (id) => {
       app.hoverId = id;

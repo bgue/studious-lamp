@@ -27,6 +27,11 @@ export interface ModeDef {
 const svg = (body: string): string =>
   `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 
+export const ADD_LABEL = 'Add to selection';
+export const ADD_KEY = 'Shift+a';
+export const ADD_KEY_LABEL = 'Shift+A';
+const ADD_ICON = svg('<rect x="3" y="3" width="10" height="10" rx="2"/><path d="M13 13h4M15 11v4" stroke-width="1.8"/>');
+
 export const MODES: readonly ModeDef[] = [
   {
     id: 'solid',
@@ -127,10 +132,16 @@ const CSS = `
 #${TOPBAR_ID} .tb-mode[aria-pressed=true]{background:var(--sb-sel,#1f4a7a);color:#fff;box-shadow:inset 0 -2px 0 var(--sb-accent,#3b9cff)}
 #${TOPBAR_ID} .tb-mode:focus-visible{outline:2px solid var(--sb-accent,#3b9cff);outline-offset:-2px}
 #${TOPBAR_ID} .tb-mode svg{flex:0 0 auto}
+#${TOPBAR_ID} .tb-add{flex:0 0 auto;display:flex;align-items:center;gap:5px;height:24px;padding:0 10px;margin:0;background:#1b2230;color:#b9c4d2;border:1px solid #2d3748;border-radius:5px;
+  font:inherit;cursor:pointer;white-space:nowrap}
+#${TOPBAR_ID} .tb-add:hover{background:#243049;color:#fff}
+#${TOPBAR_ID} .tb-add[aria-pressed=true]{background:var(--sb-sel,#1f4a7a);color:#fff;box-shadow:inset 0 -2px 0 var(--sb-accent,#3b9cff)}
+#${TOPBAR_ID} .tb-add:focus-visible{outline:2px solid var(--sb-accent,#3b9cff);outline-offset:-2px}
 #${SEARCH_HOST_ID}{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;position:relative}
 @media (max-width:700px){
   #${TOPBAR_ID}{gap:6px;padding:0 6px}
   #${TOPBAR_ID} .tb-mode{padding:0;width:30px;justify-content:center}
+  #${TOPBAR_ID} .tb-add{padding:0;width:30px;justify-content:center}
   #${TOPBAR_ID} .tb-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   #${SEARCH_HOST_ID}{min-width:60px}
 }
@@ -143,12 +154,15 @@ const CSS = `
 export interface TopBarHandlers {
   /** A mode button was clicked. */
   click(id: ModeId): void;
+  /** The "Add to selection" button was clicked. */
+  toggleAdd?(): void;
 }
 
 export class TopBarView {
   readonly root: HTMLDivElement;
   readonly searchHost: HTMLDivElement;
   private readonly buttons = new Map<ModeId, HTMLButtonElement>();
+  readonly addButton: HTMLButtonElement;
   private shown = true;
 
   constructor(parent: HTMLElement, handlers: TopBarHandlers) {
@@ -182,10 +196,26 @@ export class TopBarView {
     }
     const host = document.createElement('div');
     host.id = SEARCH_HOST_ID;
-    root.append(group, host);
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'tb-add';
+    add.setAttribute('aria-pressed', 'false');
+    add.setAttribute('aria-label', `${ADD_LABEL} (${ADD_KEY_LABEL})`);
+    add.title = `${ADD_LABEL} (${ADD_KEY_LABEL}): a click toggles an element, an empty click keeps the selection`;
+    add.setAttribute('data-help-key', 'Top bar/Add to selection');
+    add.setAttribute('data-help-title', ADD_LABEL);
+    add.innerHTML = `${ADD_ICON}<span class="tb-label">${ADD_LABEL}</span>`;
+    add.addEventListener('click', () => handlers.toggleAdd?.());
+    this.addButton = add;
+    root.append(group, add, host);
     parent.appendChild(root);
     this.root = root;
     this.searchHost = host;
+  }
+
+  /** Show the state of Add mode on its button. */
+  setAdd(on: boolean): void {
+    if (this.addButton.getAttribute('aria-pressed') !== String(on)) this.addButton.setAttribute('aria-pressed', String(on));
   }
 
   /** Highlight a mode (null: none). */

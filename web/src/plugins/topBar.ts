@@ -12,12 +12,13 @@
 
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
+import { isAddMode, onAddModeChange, setAddMode } from '../input/addMode';
 import { settingsHash } from '../presets/engine';
 import { bootConfig } from '../tools/registry';
 import { getOverlay } from '../ui/overlay';
 import { registerParamSection } from '../ui/params';
 import type { ParamsApp } from '../ui/params';
-import { MODES, TOPBAR_H, TopBarView, barVisible, clickPlan, modeForPreset } from '../ui/topBar';
+import { ADD_KEY, MODES, TOPBAR_H, TopBarView, barVisible, clickPlan, modeForPreset } from '../ui/topBar';
 import type { ModeId } from '../ui/topBar';
 
 export interface TopBarApi {
@@ -141,7 +142,9 @@ export const topBarPlugin: AppPlugin = {
   install(app: ViewerApp): void {
     const stage = app.canvas.parentElement ?? document.body;
     state.visible = readStored() ?? true;
-    view = new TopBarView(stage, { click: applyMode });
+    view = new TopBarView(stage, { click: applyMode, toggleAdd: () => setAddMode(!isAddMode()) });
+    view.setAdd(isAddMode());
+    onAddModeChange(() => view?.setAdd(isAddMode()));
     api.host = view.searchHost;
     window.__xrayTopBar = api;
     view.setVisible(shownNow());
@@ -176,6 +179,14 @@ export const topBarPlugin: AppPlugin = {
         run: () => void applyMode(m.id),
       });
     }
+    registerAction({
+      id: 'select.addMode',
+      label: 'Add to selection (sticky)',
+      group: 'Selection',
+      keys: [ADD_KEY],
+      description: 'While on, a click or a tap toggles an element in the selection, an empty click keeps it, and a box adds. Esc leaves the mode first.',
+      run: () => void setAddMode(!isAddMode()),
+    });
     registerAction({
       id: 'topbar.toggle',
       label: 'Show or hide the top bar',

@@ -5,6 +5,13 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Add to selection** (top bar button, `Shift+A`, command palette): a sticky mode for picking many elements. While it is on, a click or
+  a tap toggles the element, a click on empty space keeps the selection, a selection box adds, and a click on a Model tree row or a
+  search result toggles. `Shift`- and `Ctrl`-click work as before. A chip "Add · N selected · Clear · Done" shows under the top bar;
+  `Esc` leaves the mode first. The mode is per session: off at start, not saved, not in share links.
+- A stored decision that was made on a measured shape now waits ("checking") until the geometry signatures of the model exist, instead
+  of applying first; it is never applied unchecked. Once they exist it applies, or is stale if the shape changed.
+
 - Classification decisions stay with the element: each commit also writes decision events (time, action, GlobalId and file, element
   signature, codes before and after, schema) into a per-element store, so the structural model alone, a subset, one with an element added
   or the federated set find the earlier decisions and the walk skips them. The review log format is unchanged and old logs join the store

@@ -8,6 +8,7 @@ What the left mouse button does in the viewport. A two-button toggle under the v
 | Left drag | Orbit | Draw a selection box |
 | Click, no drag | Select | Select |
 | Shift | Shift-click adds, Shift-drag pans | Shift-click or Shift-box adds |
+| Add mode (`Shift+a`, top bar) | A plain click or tap toggles, an empty click keeps, a box adds | A plain click or tap toggles, an empty click keeps, a box adds |
 | Ctrl or Cmd | Ctrl-click or Cmd-click toggles | Ctrl-click, Cmd-click or a Ctrl or Cmd box toggles |
 | Right drag | Pan | Pan |
 | Middle drag | Pan | Pan |

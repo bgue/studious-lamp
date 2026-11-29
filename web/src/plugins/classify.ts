@@ -1558,7 +1558,7 @@ export const classifyPlugin: AppPlugin = {
         disagreements: () => [...service.review.disagreements().keys()],
         storage: () => ({ where: service.review.storage.where, error: service.review.storage.error }),
         skipped: () => service.review.skips.ids(),
-        decisions: () => ({ events: service.review.decisions.size, found: service.review.storedDecisionCount(), fromFile: service.review.fileDecisionCount(), stale: service.review.staleCount(), staleIds: service.review.staleDecisions().map((d) => d.globalId) }),
+        decisions: () => ({ events: service.review.decisions.size, found: service.review.storedDecisionCount(), fromFile: service.review.fileDecisionCount(), stale: service.review.staleCount(), checking: service.review.checkingCount(), staleIds: service.review.staleDecisions().map((d) => d.globalId) }),
         recheck: () => service.review.apply(),
       },
       setD3Key: (key, remember) => service.d3Key.set(key, remember === true),

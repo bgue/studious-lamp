@@ -15,7 +15,7 @@ keyboard, so you never have to hunt for a button.
 From top to bottom and left to right:
 
 - **Top bar.** A thin strip along the top of the canvas. On the left, five buttons: **Solid**, **Ghost**, **Radiograph**,
-  **Glow**, **Cutaway** (the modes, see 4.4). To the right, the search bar (chapter 7). `Shift+T` shows or hides the bar.
+  **Glow**, **Cutaway** (the modes, see 4.4), then the **Add to selection** toggle (see 3.3). To the right, the search bar (chapter 7). `Shift+T` shows or hides the bar.
 - **Left sidebar.** Four tabs: **Model** (the tree of elements), **Sets**, **Views** and **Issues**. `[` folds it.
 - **Tool strip.** A column of icons at the left edge of the canvas, with one button per tool: Open model, X-ray, View
   modes, Measure, Clearance, Penetrations, Cleanup and others. A tool with settings opens a *drawer* beside the strip.
@@ -159,6 +159,13 @@ There is no true orthographic camera. The view cube has no compass letters, beca
 
 Click an element to select it. `Shift`-click adds another, and `Ctrl`-click (`Cmd` on a Mac) toggles one. Press `Esc` to
 clear the selection. `Alt+S` selects every element of the same class. `Ctrl+A` selects everything visible.
+
+**Add mode (sticky).** To pick many elements without a key held down, press `Shift+A` or click **Add to selection** in the top
+bar. While the mode is on, a click or a tap toggles the element, a click on empty space keeps the selection, and a selection box
+adds what it picks. `Shift`-click and `Ctrl`-click work as before. A clicked row in the Model tree and a search result toggle
+too. A chip "Add · N selected · Clear · Done" shows under the top bar: **Clear** empties the selection, **Done** leaves the mode.
+`Esc` leaves the mode first and keeps the selection; the next `Esc` clears it. The mode is for this session only. It is off at
+start and is not saved, not in a share link and not in a saved view.
 
 **Two things surprise people.**
 

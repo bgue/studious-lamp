@@ -75,7 +75,8 @@ cheat sheet still work (the cheat sheet labels them "(Walk mode)").
 | Action | Keys |
 | --- | --- |
 | Show or hide the view cube and section strip | `v` |
-| Clear selection (leaves Walk mode and closes overlays first) | `Escape` |
+| Clear selection (leaves Add mode and Walk mode, and closes overlays, first) | `Escape` |
+| Add to selection, sticky mode (action `select.addMode`): a click or tap toggles, an empty click keeps, a box adds | `Shift+a` |
 | Select all visible | `Ctrl+a` |
 | Invert selection | `Ctrl+i` |
 | Select all of the same class | `Alt+s` |
