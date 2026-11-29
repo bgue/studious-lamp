@@ -12,25 +12,32 @@ over 2 h.
    only when named). `packages/tl-api/tests` and `packages/tl-cli/tests` split into file chunks of about equal
    file count (4 and 5 chunks; chunk names `tl-api-1`..). `--list-parts` prints one part name per line; `--part
    <name>` runs exactly that part (T2 and T4 use both; keep PATHS behaviour unchanged).
-2. Ok-keys: a green part writes `.gate/ok/<part>` holding `<git tree hash of HEAD plus the working-tree diff
-   hash>:<sha256 of uv.lock>`. A rerun skips a part whose file matches and prints `part <n>: skip (ok)`. Any
-   uncommitted change or new commit changes the key (whole-tree key: simple and safe; per-part narrowing is not
-   asked). `--fresh` clears `.gate/ok`. A red part writes no key and its log stays in `.gate/<part>.log`.
-3. Lock: one global `flock` (`/tmp/claude-0/tl-gate.lock`, `TL_GATE_LOCK` to override) around each heavy part, so
-   two worktrees queue; keep the two-slot scheme of `dev/gate-changed.sh` working (it calls gate.sh, so gate.sh
-   must not re-take a slot gate-changed already holds: pass `TL_GATE_LOCKED=1`).
-4. Memory cap per part: `systemd-run --user --scope -p MemoryMax=6G` when it works, else `ulimit -v`; the cap is a
-   variable `TL_GATE_MEM` (default 6G). A part killed by the cap prints `part n: exit 137 (memory cap)` and the
-   summary says `ge` (environment), not a test failure.
+2. Ok-keys: a green part writes `.gate/ok/<mode>/<part>` (`<mode>` = `sqlite`, `postgres` or `perf`) holding a sha256 of: the
+   tree hash of the working tree INCLUDING untracked files (temporary index: `GIT_INDEX_FILE=$tmp git add -A && git write-tree`;
+   `.gitignore` is respected, so `.gate/` is out), the mode, the part's full pytest argument list (xdist `-n`, `--durations`, any
+   extra args), and an env allowlist: `TL_TEST_ADAPTERS`, `TL_PERF`, `TL_REQUIRE_POSTGRES`, and a hash of `TL_PG_URL` (never the
+   URL). A rerun skips a part whose file matches and prints `part <n>: skip (ok)`. Any edit, new file or commit changes every
+   key (whole-tree key: simple and safe; per-part narrowing is not asked). `--fresh` clears `.gate/ok`. A red part writes no
+   key and its log stays in `.gate/<part>.log`. `--postgres` runs never reuse a sqlite key and the reverse.
+3. Lock: reuse the existing heavy slots of `dev/gate-changed.sh` (`/tmp/claude-0/tl-heavy.lock`, `tl-heavy.2.lock`, dir
+   `TL_HEAVY_LOCK_DIR`), the same fd-lock `run_heavy` logic (factor it into a sourced `dev/lib/heavy.sh` that both scripts use; no
+   third lock file, so at most 2 heavy runs on the box). `gate.sh` run by `gate-changed.sh` gets `TL_GATE_LOCKED=1` and takes no slot.
+4. Memory cap per part: `systemd-run --user --scope -p MemoryMax=${TL_GATE_MEM:-6G}` when it works (a cgroup caps the whole part,
+   xdist workers together). No `ulimit -v` fallback (it is per process and shows as `MemoryError`, not exit 137). Without
+   systemd-run the part runs uncapped. A part that exits 137 or whose log shows `MemoryError` or `Killed` prints
+   `part n: exit 137 (memory)` and the summary says `ge` (environment), not a test failure.
 5. Drop `-p no:cacheprovider` (so `--lf` works; set `--cache-dir=.gate/pytest-cache`); add `--durations=30`
    and copy the durations block of each part to `.gate/durations/<part>.txt`. The summary stays at most 40
    FAILED/ERROR lines, last line `gate: PASS|FAIL`.
-6. Tests: `dev/tests/test_gate_parts.py` on a fixture repo in `tmp_path` with three tiny test dirs: skip on rerun,
-   a changed file invalidates, `--list-parts` output pinned, a failing part leaves no key, `--fresh`.
+6. Tests: `dev/tests/test_gate_parts.py` on a fixture repo in `tmp_path` with three tiny test dirs: skip on rerun, a changed
+   tracked file invalidates, a NEW UNTRACKED file invalidates, a changed `TL_TEST_ADAPTERS`/`--postgres`/extra pytest arg
+   invalidates, `--list-parts` output pinned, a failing part leaves no key, `--fresh`, a held heavy slot makes a second run wait.
+7. Demo skeleton: T1 creates `dev/demos/P2-TOOLS.sh` (clause runner, wall-time print, `PASS clause N`) with clauses 1-2; T3-T7 and
+   T2 only append their own clause function.
 
 ## Rules
-May edit `dev/gate.sh`, `justfile` (one recipe line), `dev/tests/`, `.gitignore` (`.gate/`). No change to
-`dev/gate-changed.sh` beyond the lock variable. No new dependency. Never delete `/tmp/pytest-of-root`.
+May edit `dev/gate.sh`, `dev/lib/heavy.sh`, `justfile` (one recipe line), `dev/tests/`, `dev/demos/P2-TOOLS.sh`, `.gitignore` (`.gate/`). No change to
+`dev/gate-changed.sh` beyond sourcing `dev/lib/heavy.sh` in place of its own `run_heavy`. No new dependency. Never delete `/tmp/pytest-of-root`.
 
 ## Gate
 `just check`; `just gate dev/tests`. Do not run the whole suite (the owner's run holds the box); show demo clauses

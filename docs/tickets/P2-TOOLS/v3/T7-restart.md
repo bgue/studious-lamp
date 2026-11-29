@@ -12,7 +12,7 @@ Process: `docs/build-spec/process-v3.md` rules 7 and 9. Loses at most one green 
 3. Test `dev/tests/test_merge_train.py`: fixture repo with two clean branches and one conflicting; pin outputs of dry-run, a full train, a stop, and each refusal.
 
 ## Rules
-Edits `docs/build-spec/process-v3.md`, `dev/merge-train.sh`, `dev/tests/`, `justfile` (`train` recipe). The orchestrator runs the train (rule 7); it is not given to builders.
+Edits `docs/build-spec/process-v3.md`, `dev/merge-train.sh`, `dev/tests/`, `justfile` (`train` recipe). The orchestrator runs the train (rule 7); it is not given to builders. The process text change needs an owner APPROVALS line (README Q6) BEFORE this unit merges; the orchestrator writes it only on the owner's answer. Demo clause 7 is appended to `dev/demos/P2-TOOLS.sh` (T1 owns the file).
 
 ## Gate
 `just check`; `just gate dev/tests`. Report `docs/reports/P2-TOOLS/T7.md` at most 15 lines. Subject `P2-TOOLS-T7:`.
