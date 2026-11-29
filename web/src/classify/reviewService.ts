@@ -162,7 +162,7 @@ export class ReviewManager {
     this.ready = Promise.all([logLoad, this.loadDecisions()]).then(
       ([commits]) => {
         if (token !== this.token) return;
-        this.log = new ReviewLog(info, commits ?? []);
+        this.log = new ReviewLog(info, [...(commits ?? []), ...(this.log?.commits ?? [])]); // a commit made while the stored log was loading stays
         this.syncEvents(this.log.commits, true); // an old per-fingerprint log joins the store the first time its model opens
         this.apply();
       },

@@ -172,6 +172,10 @@ export interface ClassifyApi {
     storage(): { where: string; error: string };
     /** The GlobalIds skipped in this session (not changes, not in the log). */
     skipped(): string[];
+    /** The per-element decision store: events kept, decisions found from earlier loads, read from the IFC file, and stale ones (the element changed). */
+    decisions(): { events: number; found: number; fromFile: number; stale: number; staleIds: string[] };
+    /** Apply the stored decisions to the model again (after the model's properties changed). */
+    recheck(): void;
   };
   /** The API key of a d3 endpoint (its own entry; never in params, links, views or packed pages). */
   setD3Key(key: string, remember?: boolean): void;
@@ -1554,6 +1558,8 @@ export const classifyPlugin: AppPlugin = {
         disagreements: () => [...service.review.disagreements().keys()],
         storage: () => ({ where: service.review.storage.where, error: service.review.storage.error }),
         skipped: () => service.review.skips.ids(),
+        decisions: () => ({ events: service.review.decisions.size, found: service.review.storedDecisionCount(), fromFile: service.review.fileDecisionCount(), stale: service.review.staleCount(), staleIds: service.review.staleDecisions().map((d) => d.globalId) }),
+        recheck: () => service.review.apply(),
       },
       setD3Key: (key, remember) => service.d3Key.set(key, remember === true),
       d3KeyState: () => ({ set: !!service.d3Key.get(), remembered: service.d3Key.remembered(), mask: service.d3Key.mask() }),
