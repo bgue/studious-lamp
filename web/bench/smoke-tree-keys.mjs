@@ -62,7 +62,8 @@ const activeLabel = (page) => page.evaluate(() => document.querySelector('.tr.ac
 const activeIdx = (page) => page.evaluate(() => { const r = document.querySelector('.tr.act'); return r ? Number(r.dataset.i) : -1; });
 async function type(page, text) { await page.keyboard.type(text, { delay: 40 }); }
 async function settle(page) {
-  await page.waitForFunction(() => !(window.__keymapMoving && window.__keymapMoving()), null, { timeout: 15000 }).catch(() => {});
+  // keyboard moves and the fly-to of a new selection (a flight still running would take the camera back from an orbit)
+  await page.waitForFunction(() => !(window.__keymapMoving && window.__keymapMoving()) && !window.__cinematic?.flying, null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(300);
 }
 

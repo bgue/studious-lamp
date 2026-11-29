@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v34 - 2026-11-29
 
 - **Activity ledger.** The viewer now keeps a diary of what was done to the open model set: the files (each with its sha256, shown in
   the tooltip of the Models list), settings changes, classification and facet runs, every decision of the review walk, cleanup, issues,
