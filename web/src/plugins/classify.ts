@@ -68,6 +68,9 @@ import type { WalkOrder } from '../classify/reviewWalk';
 import type { WalkKind } from '../classify/facetWalk';
 import type { ClassificationManifest } from '../classify/manifest';
 import { buildManifestPanel } from './classifyManifest';
+import { contentSketch } from '../classify/decisionStore';
+import { signaturesOf } from '../revision/capture';
+import { sourcesOf } from '../ifcsave/source';
 
 declare global {
   interface Window {
@@ -1412,6 +1415,22 @@ let tab: { walkBox: HTMLElement; setWalking(on: boolean): void } | null = null;
 /** The classify service of this page (the revision plugin reads results and the review log through it). Null before install. */
 export const classifyService = (): ClassifyService | null => svc;
 
+/**
+ * Two inputs of the per-element decision store that arrive after the model: a content sketch of each source file (finds a renamed copy of
+ * a file) and the geometry signatures (so a stored decision notices a change of shape or position). Both are best effort and late: the
+ * decisions are applied at once from the file name, GlobalId and attributes, and again when these come in.
+ */
+function watchDecisionInputs(service: ClassifyService, app: ViewerApp): void {
+  const loaded = app.loaded;
+  if (!loaded) return;
+  const same = (): boolean => app.loaded === loaded && service.model === loaded.model;
+  const sources = sourcesOf.get(loaded) ?? [];
+  if (sources.length) {
+    void Promise.all(sources.map(async (s) => [s.fileName, await contentSketch(s.blob)] as const)).then((pairs) => { if (same()) service.review.setSourceHashes(new Map(pairs)); }, () => undefined);
+  }
+  void signaturesOf(loaded).then((sig) => { if (sig && same()) service.setGeometrySignatures(sig); }, () => undefined);
+}
+
 export const classifyPlugin: AppPlugin = {
   name: 'classify',
   install(app) {
@@ -1644,6 +1663,7 @@ export const classifyPlugin: AppPlugin = {
     if (tint) { tint.mode = 'Off'; tint.shade = false; }
     disposeThumbRenderer();
     service.setModel(app.controller.model, app.modelName); // notifies the drawer
+    watchDecisionInputs(service, app);
     lastSelKey = '';
     const url = service.settings().schemaUrl;
     if (url && !service.customSchema) void service.loadSchemaUrl(url);

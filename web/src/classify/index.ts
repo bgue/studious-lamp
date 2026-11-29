@@ -44,3 +44,8 @@ export type { WalkKind } from './facetWalk';
 export { ClassifyService, SCHEMA_STORAGE_KEY } from './service';
 export type { RunOptions, ServiceEnv, Target } from './service';
 export * from './types';
+export { DecisionStore, DECISION_SCHEMA, createDecisionPersistence, eventsOfCommit, elementKey, parseDecisionEvents, contentSketch } from './decisionStore';
+export type { DecisionEvent, DecisionAction, DecisionPersistence, FileIdentity } from './decisionStore';
+export { compareSignatures, SignatureContext } from './decisionSig';
+export type { ElementSignature } from './decisionSig';
+export { readFileDecisions } from './decisionReadBack';

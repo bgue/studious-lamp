@@ -6,8 +6,14 @@
 // now disagrees.
 
 import type { KeyValueStorage } from './cache';
-import { committedResult, createReviewPersistence, HUMAN_FACET_SOURCE, isCommittedSource, modelFingerprint, ReviewLog, REVIEW_LOG_SCHEMA, REVIEWER_STORAGE_KEY, sameState, schemaEditionOf, stateOf, UNSURE_CONFIDENCE } from './reviewLog';
-import type { EffectiveFacet, ImportOutcome, ReviewAction, ReviewChange, ReviewCommit, ReviewFacetChange, ReviewPersistence, ReviewState, ReviewVia } from './reviewLog';
+import { committedResultOf, createReviewPersistence, HUMAN_FACET_SOURCE, isCommittedSource, modelFingerprint, ReviewLog, REVIEW_LOG_SCHEMA, REVIEWER_STORAGE_KEY, sameState, schemaEditionOf, stateOf, UNSURE_CONFIDENCE } from './reviewLog';
+import type { EffectiveFacet, ImportOutcome, ReviewAction, ReviewChange, ReviewCommit, ReviewFacetChange, ReviewFacetState, ReviewPersistence, ReviewState, ReviewVia } from './reviewLog';
+import { compareSignatures, SignatureContext } from './decisionSig';
+import type { ChangeReason, ElementSignature } from './decisionSig';
+import { createDecisionPersistence, DecisionStore, eventsOfCommit, isCommittedEvent } from './decisionStore';
+import type { DecisionEvent, DecisionPersistence, FileIdentity, SchemaRef } from './decisionStore';
+import { emptyFileDecisions } from './decisionReadBack';
+import type { FileDecisions, FileFacet } from './decisionReadBack';
 import type { FacetLike } from './facetWalk';
 import type { FacetRef } from './reviewWalk';
 import { makeManual } from './results';
@@ -15,7 +21,7 @@ import type { ManualPartial } from './results';
 import type { ResultStore } from './results';
 import { SkipList } from './reviewWalk';
 import type { ClassificationSchema, ClassifyResult } from './types';
-import type { SceneModel } from '../types';
+import type { ElementRecord, SceneModel } from '../types';
 
 /** What the review needs from the service. */
 export interface ReviewHost {
@@ -33,6 +39,21 @@ export interface ReviewHost {
   facetCodes?(ref: FacetRef): ReadonlyArray<{ code: string; label: string }> | null;
   /** The decided facet values of the log changed: put them into the facet results (and the model properties). */
   applyFacets?(effective: ReadonlyMap<string, EffectiveFacet>): void;
+  /** The geometry signatures of the model (11 floats per element, revision/geomSig.ts), when they are computed. Without them only attributes, properties and storey tell a change. */
+  geometrySignatures?(): Float32Array | null;
+  /** The existing opt-in (includeReviewers): put the reviewer's name into the decision events. Default false. */
+  includeReviewers?(): boolean;
+}
+
+/** A stored decision that does not apply any more because the element changed since: the walk shows "stale: review again". */
+export interface StaleDecision {
+  globalId: string;
+  /** The decision that was made, with the time and codes. */
+  event: DecisionEvent;
+  /** What changed since (the same comparison as the revision walk). */
+  reasons: ChangeReason[];
+  /** The facets whose decisions are stale too. */
+  facets: string[];
 }
 
 /** The session's review activity that the log does not hold (for the manifest): skips and undone pending items. */
@@ -70,9 +91,24 @@ export class ReviewManager {
   private token = 0;
   private reviewerName = '';
   private persistence: ReviewPersistence;
+  /** Every decision event of this browser (all models), the per-element layer under the log. See decisionStore.ts. */
+  readonly decisions = new DecisionStore();
+  private decisionPersistence: DecisionPersistence;
+  private decisionsLoaded: Promise<void> | null = null;
+  /** Where the last save of events went. */
+  decisionStorage: { where: 'indexeddb' | 'localstorage' | 'session' | 'none'; error: string } = { where: 'none', error: '' };
+  /** Decisions read from the loaded IFC file (XR_ sets of our save), set before `reload`. */
+  private fileDecisions: FileDecisions = emptyFileDecisions();
+  private fileFacetsByGid = new Map<string, FileFacet[]>();
+  private fileInForce = 0;
+  private staleMap = new Map<string, StaleDecision>();
+  private foundCount = 0;
+  private sourceHashes = new Map<string, string>();
+  private sigCache: { model: SceneModel; sig: Float32Array | null; ctx: SignatureContext } | null = null;
 
-  constructor(private readonly host: ReviewHost, private readonly local: KeyValueStorage | null, persistence?: ReviewPersistence) {
+  constructor(private readonly host: ReviewHost, private readonly local: KeyValueStorage | null, persistence?: ReviewPersistence, decisionPersistence?: DecisionPersistence) {
     this.persistence = persistence ?? createReviewPersistence({ local });
+    this.decisionPersistence = decisionPersistence ?? createDecisionPersistence({ local });
     try {
       this.reviewerName = local?.getItem(REVIEWER_STORAGE_KEY) ?? '';
     } catch {
@@ -122,39 +158,203 @@ export class ReviewManager {
     const info = { modelName: this.host.modelName(), modelFingerprint: fp, schemaEdition: schemaEditionOf(this.host.schema()) };
     this.log = new ReviewLog(info);
     this.storage = { where: 'none', error: '' };
-    this.ready = this.persistence.load(fp).then(
-      (commits) => {
+    const logLoad = this.persistence.load(fp).then((c) => c, () => null);
+    this.ready = Promise.all([logLoad, this.loadDecisions()]).then(
+      ([commits]) => {
         if (token !== this.token) return;
-        this.log = new ReviewLog(info, commits);
+        this.log = new ReviewLog(info, commits ?? []);
+        this.syncEvents(this.log.commits, true); // an old per-fingerprint log joins the store the first time its model opens
         this.apply();
       },
       () => undefined,
     );
   }
 
-  /** Put the committed results of the log into the store (and the model properties). */
+  private loadDecisions(): Promise<void> {
+    this.decisionsLoaded ??= this.decisionPersistence.loadAll().then((events) => { this.decisions.add(events); }, () => undefined);
+    return this.decisionsLoaded;
+  }
+
+  // ------------------------------------------------------------ decisions per element
+
+  /** The decisions that the loaded file holds (decisionReadBack.ts). Call before `reload`; the walk says how many are in force. */
+  setFileDecisions(d: FileDecisions): void {
+    this.fileDecisions = d;
+    this.fileFacetsByGid = new Map();
+    for (const f of d.facets.values()) (this.fileFacetsByGid.get(f.globalId) ?? this.fileFacetsByGid.set(f.globalId, []).get(f.globalId)!).push(f);
+  }
+
+  /** Content sketches of the source files by file name (decisionStore.ts `contentSketch`): a renamed copy of a file finds its decisions by them. */
+  setSourceHashes(hashes: ReadonlyMap<string, string>): void {
+    const next = new Map([...hashes].map(([k, v]) => [k.toLowerCase(), v] as const));
+    if (next.size === this.sourceHashes.size && [...next].every(([k, v]) => this.sourceHashes.get(k) === v)) return;
+    this.sourceHashes = next;
+    this.apply();
+  }
+
+  /** The geometry signatures came in (or changed): the stale check can now see shape and position. */
+  geometryChanged(): void {
+    this.sigCache = null;
+    this.apply();
+  }
+
+  /** Decisions read from the file that are in force (not overridden by a newer decision of this browser). */
+  fileDecisionCount(): number {
+    return this.fileInForce;
+  }
+  /** Elements found in the store from earlier loads (any model) that are in force. */
+  storedDecisionCount(): number {
+    return this.foundCount;
+  }
+  /** Stale decisions: the element changed since it was decided. */
+  staleDecisions(): StaleDecision[] {
+    return [...this.staleMap.values()];
+  }
+  staleFor(globalId: string): StaleDecision | undefined {
+    return this.staleMap.get(globalId);
+  }
+  staleCount(): number {
+    return this.staleMap.size;
+  }
+
+  private fileOf(e: ElementRecord): FileIdentity {
+    const name = e.file ?? '';
+    const hash = this.sourceHashes.get(name.toLowerCase());
+    return hash ? { name, hash } : { name };
+  }
+
+  private sigContext(model: SceneModel): SignatureContext {
+    const sig = this.host.geometrySignatures?.() ?? null;
+    if (!this.sigCache || this.sigCache.model !== model || this.sigCache.sig !== sig) this.sigCache = { model, sig, ctx: new SignatureContext(model, sig) };
+    return this.sigCache.ctx;
+  }
+
+  private schemaRef(): SchemaRef {
+    const s = this.host.schema();
+    return { id: s.codeList ?? s.title, version: schemaEditionOf(s), hash: this.host.schemaHash() };
+  }
+
+  /** Make events of commits that the store does not have yet, add them and keep them. Commits are atomic: a known first event id skips the commit. */
+  private syncEvents(commits: readonly ReviewCommit[], migrated = false): void {
+    const model = this.host.model();
+    if (!model || commits.length === 0) return;
+    const sc = this.sigContext(model);
+    const ref = this.schemaRef();
+    const fresh: DecisionEvent[] = [];
+    for (const c of commits) {
+      const first = c.changes[0] ? `${c.id}/${c.changes[0].globalId}` : c.facetChanges?.[0] ? `${c.id}/${c.facetChanges[0].globalId}/${c.facetChanges[0].facet}` : '';
+      if (!first || this.decisions.has(first)) continue;
+      const elOf = (gid: string): ElementRecord | undefined => model.elements[model.byGlobalId.get(gid) ?? -1];
+      fresh.push(...eventsOfCommit(c, {
+        file: (gid) => { const e = elOf(gid); return e ? this.fileOf(e) : { name: '' }; },
+        signature: (gid) => { const e = elOf(gid); return e ? sc.of(e) : undefined; },
+        schema: ref, includeReviewers: this.host.includeReviewers?.() === true, migrated,
+      }));
+    }
+    const added = this.decisions.add(fresh);
+    if (added.length) void this.persistEvents(added);
+  }
+
+  private async persistEvents(events: readonly DecisionEvent[]): Promise<void> {
+    try {
+      const r = await this.decisionPersistence.append(events);
+      this.decisionStorage = { where: r.where, error: '' };
+    } catch (e) {
+      this.decisionStorage = { where: 'session', error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  private authorOf(ev: DecisionEvent): string | undefined {
+    return ev.reviewer ?? (ev.commitId ? this.log?.get(ev.commitId)?.author : undefined);
+  }
+
+  /**
+   * Put the decisions in force into the store (and the model properties). A decision is found by element (GlobalId and source file), not by
+   * model: the stored events of every earlier load count, and so do decisions read from the IFC file (source "file") unless this browser
+   * holds a newer one. A decision applies only while the element still has the signature it was made on; a changed element's decision is
+   * stale (`staleDecisions`), applied nowhere and not dropped.
+   */
   apply(): void {
-    const log = this.log;
     const store = this.host.store();
     const schema = this.host.schema();
+    const model = this.host.model();
     const before = new Set(store.committed.keys());
     const next = new Map<string, ClassifyResult>();
-    if (log) {
-      for (const [gid, e] of log.effective()) {
-        try {
-          next.set(gid, committedResult(schema, e, store.get(gid)));
-        } catch {
-          /* a code that the schema does not have: the element has no committed result */
+    const facetEff = new Map<string, EffectiveFacet>();
+    const stale = new Map<string, StaleDecision>();
+    let fileN = 0;
+    let foundN = 0;
+    if (model) {
+      const sc = this.sigContext(model);
+      const ref = this.schemaRef();
+      const okSchema = (ev: DecisionEvent): boolean => ev.schema.id === ref.id && ev.schema.version === ref.version;
+      const markStale = (e: ElementRecord, ev: DecisionEvent, reasons: ChangeReason[]): void => {
+        const cur = stale.get(e.globalId) ?? { globalId: e.globalId, event: ev, reasons: [], facets: [] };
+        if (!ev.facet && cur.event.facet) cur.event = ev;
+        for (const r of reasons) if (!cur.reasons.includes(r)) cur.reasons.push(r);
+        cur.facets.push(ev.facet ?? '');
+        stale.set(e.globalId, cur);
+      };
+      for (const e of model.elements) {
+        const gid = e.globalId;
+        if (!gid) continue;
+        const evs = this.decisions.forElement(gid, this.fileOf(e));
+        const ffs = this.fileFacetsByGid.get(gid);
+        const fc = this.fileDecisions.classification.get(gid);
+        if (evs.size === 0 && !fc && !ffs) continue;
+        let sig: ElementSignature | undefined;
+        const changed = (ev: DecisionEvent): ChangeReason[] => (ev.signature ? compareSignatures(ev.signature, (sig ??= sc.of(e))) : []);
+        const ev = evs.get('');
+        if (ev && okSchema(ev) && !(fc && fc.time > ev.time)) {
+          if (isCommittedEvent(ev)) {
+            const reasons = changed(ev);
+            if (reasons.length) markStale(e, ev, reasons);
+            else {
+              try {
+                next.set(gid, committedResultOf(schema, { globalId: gid, after: ev.after as ReviewState, unsure: ev.unsure === true, author: this.authorOf(ev), time: ev.time, commitId: ev.commitId }, store.get(gid)));
+                foundN++;
+              } catch { /* a code that the schema does not have: the element has no committed result */ }
+            }
+          }
+        } else if (fc) {
+          try {
+            next.set(gid, committedResultOf(schema, { globalId: gid, after: fc.state, unsure: fc.unsure, time: fc.time, origin: 'file' }, store.get(gid)));
+            fileN++;
+          } catch { /* a code that the schema does not have */ }
+        }
+        const facets = new Set<string>([...evs.keys()].filter((f) => f !== ''));
+        for (const f of ffs ?? []) facets.add(f.facet);
+        for (const facet of facets) {
+          const fev = evs.get(facet);
+          const ff = this.fileDecisions.facets.get(`${gid}|${facet}`);
+          const key = `${gid}|${facet}`;
+          if (fev && okSchema(fev) && !(ff && ff.time > fev.time)) {
+            if (!isCommittedEvent(fev)) continue;
+            const reasons = changed(fev);
+            if (reasons.length) { markStale(e, fev, reasons); continue; }
+            facetEff.set(key, { change: { globalId: gid, facet, before: fev.before as ReviewFacetState, after: fev.after as ReviewFacetState, action: fev.after.source === fev.before.source && (fev.after as ReviewFacetState).code === (fev.before as ReviewFacetState).code ? 'confirm' : 'correct', ...(fev.note ? { comment: fev.note } : {}), ...(fev.unsure ? { unsure: true as const } : {}), ...(fev.via ? { via: fev.via } : {}) }, commit: this.stubCommit(fev.commitId ?? fev.id, this.authorOf(fev) ?? '', fev.time) });
+            foundN++;
+          } else if (ff) {
+            facetEff.set(key, { change: { globalId: gid, facet, before: { ...ff.state }, after: { ...ff.state }, action: 'confirm', ...(ff.unsure ? { unsure: true as const } : {}) }, commit: this.stubCommit(`file:${gid}:${facet}`, '', ff.time) });
+            fileN++;
+          }
         }
       }
     }
-    this.facetEff = log ? log.effectiveFacets() : new Map();
+    this.staleMap = stale;
+    this.fileInForce = fileN;
+    this.foundCount = foundN;
+    this.facetEff = facetEff;
     this.host.applyFacets?.(this.facetEff);
     store.setCommitted(next);
     const gone = [...before].filter((id) => !next.has(id));
     const back = gone.map((id) => store.get(id)).filter((r): r is ClassifyResult => !!r);
     this.host.write([...next.values(), ...back], gone.filter((id) => !store.get(id)));
     this.host.emit();
+  }
+
+  private stubCommit(id: string, author: string, time: string): ReviewCommit {
+    return { id, author, time, note: '', modelName: '', modelFingerprint: '', schemaEdition: '', changes: [] };
   }
 
   private async persist(): Promise<void> {
@@ -328,6 +528,7 @@ export class ReviewManager {
     this.pendingMap.clear();
     this.pendingFacetMap.clear();
     this.pendingOrder = [];
+    this.syncEvents([c]);
     this.apply();
     void this.persist();
     return c;
@@ -338,6 +539,7 @@ export class ReviewManager {
     const log = this.log;
     if (!log) throw new Error('Load a model first.');
     const r = log.revert(commitId, { author: this.reviewerName, ...(note ? { note } : {}) });
+    this.syncEvents([r.commit]);
     this.apply();
     void this.persist();
     return r;
@@ -358,6 +560,7 @@ export class ReviewManager {
     if (!this.log) return { ok: false, error: 'Load a model first.', added: [], duplicates: [] };
     const r = this.log.importDoc(text);
     if (r.ok && r.added.length) {
+      this.syncEvents(this.log.commits.filter((c) => r.added.includes(c.id)));
       this.apply();
       void this.persist();
     }
@@ -374,6 +577,7 @@ export class ReviewManager {
     if (!log) return { ok: false, error: 'Load a model first.', added: [], duplicates: [] };
     const r = log.importDoc({ schema: REVIEW_LOG_SCHEMA, ...log.info, exportedAt: new Date().toISOString(), commits });
     if (r.ok && r.added.length) {
+      this.syncEvents(log.commits.filter((c) => r.added.includes(c.id)));
       this.apply();
       await this.persist();
     }

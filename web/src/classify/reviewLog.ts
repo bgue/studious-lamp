@@ -422,12 +422,24 @@ export function parseReviewLog(input: unknown): { doc: ReviewLogDoc | null; erro
 
 // ---------------------------------------------------------------- committed results
 
-/** The result that a committed change gives its element. Throws a plain Error when a code is not in the schema. */
-export function committedResult(schema: ClassificationSchema, e: Effective, prior?: ClassifyResult): ClassifyResult {
-  const a = e.change.after;
-  const base = makeManual(schema, e.change.globalId, { discipline: a.discipline, subDiscipline: a.subDiscipline, masterformat: a.division });
+/** What a result needs to know about a committed decision (a log change, a stored event, or a decision read from a file). */
+export interface CommittedDecision {
+  globalId: string;
+  after: ReviewState;
+  unsure: boolean;
+  author?: string | undefined;
+  time: string;
+  commitId?: string | undefined;
+  /** Where the decision comes from, for the rationale: the review walk of this browser (default), or a file that was read. */
+  origin?: 'browser' | 'file';
+}
+
+/** The result that a committed decision gives its element. Throws a plain Error when a code is not in the schema. */
+export function committedResultOf(schema: ClassificationSchema, d: CommittedDecision, prior?: ClassifyResult): ClassifyResult {
+  const a = d.after;
+  const base = makeManual(schema, d.globalId, { discipline: a.discipline, subDiscipline: a.subDiscipline, masterformat: a.division });
   const src: ResultSource = a.source === 'corrected' ? 'corrected' : 'confirmed';
-  const unsure = e.change.unsure === true;
+  const unsure = d.unsure;
   if (unsure) {
     for (const c of [base.discipline, base.subDiscipline, base.masterformat]) {
       if (!c) continue;
@@ -441,12 +453,17 @@ export function committedResult(schema: ClassificationSchema, e: Effective, prio
     buildingElement: prior?.buildingElement ?? base.buildingElement,
     source: src,
     needsReview: unsure,
-    rationale: `${src === 'corrected' ? 'corrected' : 'confirmed'} in the review walk${unsure ? ' (unsure)' : ''}`,
-    confirmedBy: e.commit.author,
-    confirmedAt: e.commit.time,
-    commitId: e.commit.id,
+    rationale: `${src === 'corrected' ? 'corrected' : 'confirmed'} ${d.origin === 'file' ? 'in an earlier review (read from the file)' : 'in the review walk'}${unsure ? ' (unsure)' : ''}`,
+    ...(d.author !== undefined ? { confirmedBy: d.author } : {}),
+    ...(d.time ? { confirmedAt: d.time } : {}),
+    ...(d.commitId !== undefined ? { commitId: d.commitId } : {}),
     ...(unsure ? { unsure: true } : {}),
   };
+}
+
+/** The result that a committed change gives its element. Throws a plain Error when a code is not in the schema. */
+export function committedResult(schema: ClassificationSchema, e: Effective, prior?: ClassifyResult): ClassifyResult {
+  return committedResultOf(schema, { globalId: e.change.globalId, after: e.change.after, unsure: e.change.unsure === true, author: e.commit.author, time: e.commit.time, commitId: e.commit.id }, prior);
 }
 
 // ---------------------------------------------------------------- storage

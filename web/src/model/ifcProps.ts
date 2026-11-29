@@ -27,6 +27,12 @@ export const GROUP_ATTR = 0;
 export const GROUP_COMMON = 1;
 export const GROUP_QTY = 2;
 export const GROUP_OTHER = 3;
+/** The sets of our own review save (`XR_Classification`, `XR_<Facet>`, `Xray_Review`): read in every mode except none, and not counted against the cap. */
+export const GROUP_DECISION = 4;
+export const DECISION_PROPS_CAP = 200;
+
+/** Is the set one that our review save wrote (classification, facets, review state)? Read back as decisions (src/classify/decisionReadBack.ts). Web reader only. */
+export const isDecisionPset = (name: string): boolean => name === 'Xray_Review' || /^XR_[A-Za-z0-9]+$/.test(name);
 
 /** The property set the 4D mapping tool writes (src/ifcsave/plan.ts `psetFourD`); read in every props mode except none. */
 export const FOURD_PSET = 'Xray_4D';
@@ -41,6 +47,7 @@ export function propertyGroup(setName: string, mode: PropsMode): number | null {
   if (mode === 'none') return null;
   // The 4D mapping tool's Location, Trade and Zone: always read, so a saved model reopens mapped.
   if (setName === FOURD_PSET) return GROUP_ATTR;
+  if (isDecisionPset(setName)) return GROUP_DECISION;
   if (isCommonPset(setName)) return GROUP_COMMON;
   return mode === 'all' ? GROUP_OTHER : null;
 }
@@ -93,13 +100,20 @@ export function finalizeProps(entries: PropEntry[], cap = PROPS_CAP): Record<str
   const sorted = entries.map((e, i) => ({ e, i })).sort((a, b) => a.e.group - b.e.group || a.i - b.i);
   const out: Record<string, PropValue> = {};
   let n = 0;
+  let nd = 0;
   for (const { e } of sorted) {
-    if (n >= cap) break;
+    if (e.group === GROUP_DECISION) {
+      if (nd >= DECISION_PROPS_CAP || Object.prototype.hasOwnProperty.call(out, e.key)) continue;
+      out[e.key] = typeof e.value === 'string' ? clipString(e.value) : e.value;
+      nd++;
+      continue;
+    }
+    if (n >= cap) continue;
     if (Object.prototype.hasOwnProperty.call(out, e.key)) continue;
     out[e.key] = typeof e.value === 'string' ? clipString(e.value) : e.value;
     n++;
   }
-  return n > 0 ? out : undefined;
+  return n + nd > 0 ? out : undefined;
 }
 
 /** The four attributes as entries (empty strings and NOTDEFINED are dropped). */
