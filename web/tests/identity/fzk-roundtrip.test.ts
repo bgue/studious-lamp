@@ -1,5 +1,9 @@
 // FZK-Haus end to end: ids from the real mesh, the export (IFC and manifest), the round trip with an edited returned copy, and the
 // import statuses (acceptance B, D and E).
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { IfcAPI } from 'web-ifc';
 import { defaultSchema } from '../../src/classify/schema';
@@ -65,6 +69,28 @@ beforeAll(async () => {
   });
 }, 180000);
 
+// IfcOpenShell (when python3 has it): schema validation adds no error against the source, and XR_Identity reads back (B2, B3).
+const PY = `
+import sys, json
+import ifcopenshell, ifcopenshell.validate, ifcopenshell.util.element as ue
+def check(path):
+    f = ifcopenshell.open(path)
+    lg = ifcopenshell.validate.json_logger()
+    ifcopenshell.validate.validate(f, lg)
+    return f, sorted({str(s.get("level")) + "|" + str(s.get("message")) for s in lg.statements})
+_, before = check(sys.argv[1])
+f, after = check(sys.argv[2])
+uids = {}
+for e in f.by_type("IfcElement"):
+    p = ue.get_psets(e).get("XR_Identity")
+    if p: uids[e.GlobalId] = p.get("Uid")
+print(json.dumps({"new": [x for x in after if x not in before], "uids": uids}))
+`;
+const HAVE_IOS = (() => {
+  try { execFileSync('python3', ['-I', '-c', 'import ifcopenshell, ifcopenshell.validate'], { stdio: 'ignore' }); return true; } catch { return false; }
+})();
+if (!HAVE_IOS) console.warn('identity fzk-roundtrip: python3 with ifcopenshell not found, B2 and B3 in IfcOpenShell skipped');
+
 describe('ids of the FZK-Haus mesh', () => {
   it('every wall, slab, column, beam and stair gets an id, unique within the file', () => {
     expect(computed.records.length).toBeGreaterThan(20);
@@ -127,6 +153,15 @@ describe('the export', () => {
     expect(block).toContain("'xr-uid/1 bbox 10 mm'");
     expect(out.files[0]!.elements).toBe(computed.records.length);
   });
+  it.skipIf(!HAVE_IOS)('IfcOpenShell: validation adds no error and reads XR_Identity.Uid equal to the manifest (B2, B3)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'xr-ids-'));
+    const saved = join(dir, 'saved.ifc');
+    writeFileSync(saved, new Uint8Array(await new Blob(out.files[0]!.parts).arrayBuffer()));
+    const r = JSON.parse(new TextDecoder().decode(execFileSync('python3', ['-I', '-c', PY, modelIfc(NAME), saved], { maxBuffer: 1 << 28, timeout: 170000 }))) as { new: string[]; uids: Record<string, string> };
+    expect(r.new).toEqual([]);
+    for (const e of out.manifest.elements) expect(r.uids[e.globalId]).toBe(e.uid);
+  });
+
   it('web-ifc reads XR_Identity.Uid back equal to the manifest for every element (B3)', async () => {
     const bytes = new Uint8Array(await new Blob(out.files[0]!.parts).arrayBuffer());
     const m = api.OpenModel(bytes);
