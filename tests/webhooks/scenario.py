@@ -410,8 +410,6 @@ MODULE_STREAMS = (
             "Inspection.Cancelled",
         ),
     ),
-    # qr (P2-QR): scan codes
-    ("qr.ScanCode", "ScanCode.Issued", ("ScanCode.Revoked",)),
     # forms (P2-FORMS): templates, submissions, intake codes and intake items
     (
         "forms.Template",

@@ -86,6 +86,22 @@ _LINKS_SQL = text(
 )
 
 
+#: A draft's events are recorded but never delivered by webhook, to anyone (owner decision D44).
+#: Named here, not imported from the forms module; the stream type is `confidentiality.DRAFT_TYPE`.
+DRAFT_EVENT_TYPES = frozenset({"Submission.DraftSaved", "Submission.DraftDiscarded"})
+
+
+def never_delivered(row: OutboxRow) -> bool:
+    """Events no webhook ever carries, by any path (dispatch or replay): account events
+    (ADR-0009), the integration layer's internal events (ADR-0017) and a submission's draft
+    events (D44)."""
+    return (
+        row.stream_type == ACCOUNT_STREAM_TYPE
+        or row.event_type in INTEGRATION_INTERNAL_EVENT_TYPES
+        or (row.stream_type == confidentiality.DRAFT_TYPE and row.event_type in DRAFT_EVENT_TYPES)
+    )
+
+
 @dataclass(frozen=True)
 class SubscriptionRow:
     """``cur_webhook_subscription`` as delivery uses it."""
@@ -129,12 +145,12 @@ class SubscriptionRow:
         """Whether ``row`` falls inside this subscription's window, scope and expiry.
 
         Account events (ADR-0009) and the configuration and bookkeeping events of the integration
-        layer (ADR-0017) are internal and never delivered, whatever the filter says. Of a thread's
-        events only a posted message and a dispatch are delivered (brief 21.5).
+        layer (ADR-0017) are internal and never delivered, whatever the filter says. So are a
+        form submission's draft events (D44): the author-only draft rule is judged at dispatch
+        time, so a late or replayed dispatch would send them to every reader of the submission.
+        Of a thread's events only a posted message and a dispatch are delivered (brief 21.5).
         """
-        if row.stream_type == ACCOUNT_STREAM_TYPE:
-            return False
-        if row.event_type in INTEGRATION_INTERNAL_EVENT_TYPES:
+        if never_delivered(row):
             return False
         if (
             row.stream_type == THREAD_STREAM_TYPE
@@ -342,7 +358,7 @@ class Dispatcher:
                     return created
                 for row in page:
                     in_scope = sub.scope == "company" or sub.scope == row.scope
-                    if in_scope and self._matches(uow, sub, row):
+                    if not never_delivered(row) and in_scope and self._matches(uow, sub, row):
                         key = f"{row.seq}:replay:{new_ulid()}"
                         if self._enqueue(uow, sub, row, key, "replay", now):
                             created += 1

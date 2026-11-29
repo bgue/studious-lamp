@@ -9,6 +9,8 @@ Rules of the root `AGENTS.md` apply. Local rules:
 - `IntakeItem.Received` carries no typed text. No payload slot is named `code`, `token`, `url`, `body` or `salt`.
 - Events are immutable; a withdrawn form is a `Submission.Voided` event, never an edit.
 - A draft submission takes no number until it is submitted (D6): the first save has `key: null`; `SubmitForm` allocates.
+- `Submission.DraftSaved` and `Submission.DraftDiscarded` are recorded but never delivered by webhook, to anyone (owner
+  decision D44; the dispatcher filter in `tl_core.webhooks.dispatch`).
 - Answers are confidential text: never put them in a log line, an error text, a feed card or a webhook body. Only
   `Submission.DraftSaved` and `Submission.Submitted` hold them. A problem text names field ids, never a value (and
   `handlers/submission._safe` drops an id or key an answer made up).
