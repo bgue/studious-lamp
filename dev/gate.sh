@@ -1,38 +1,135 @@
 #!/usr/bin/env bash
-# Deterministic test gate. Runs the suite in sequential parts (one pytest session at a time, never in
-# parallel), writes each part's full output to .gate/<part>.log, and prints a compact summary.
+# Deterministic, resumable test gate. Runs the suite as sequential parts (one pytest session at a time),
+# writes each part's output to .gate/<part>.log, records each green part in .gate/ok/<mode>/<part>, and
+# prints a compact summary. A rerun skips the parts whose ok-key still matches (P2-TOOLS-T1).
 #
-# Usage: dev/gate.sh [--postgres] [--parts N] [PATHS...]
-#   no PATHS    the whole suite, split into N parts (default 4) of roughly equal test-directory count
-#   PATHS       only those test paths (relative to the repo root), run as one part
-#   --postgres  also run the parity suite on Postgres (--adapters sqlite,postgres); exits 3 if not ready
-# Exit 0 only if every part exits 0 (pytest exit 5, no tests collected, counts as a pass).
+# Usage: dev/gate.sh [--postgres] [--fresh] [--list-parts] [--part NAME] [PATHS...]
+#   no PATHS      the whole suite, one part per test directory (tl-api and tl-cli split into file chunks)
+#   PATHS         only those test paths (relative to the repo root), run as one part; no ok-keys
+#   --part NAME   exactly that part (names from --list-parts; `tests-perf` too, mode perf)
+#   --list-parts  print one part name per line and exit
+#   --fresh       clear .gate/ok first
+#   --postgres    also run the parity suite on Postgres (--adapters sqlite,postgres); exits 3 if not ready
+# Environment: TL_GATE_PYTEST_ARGS extra pytest arguments (word-split; part of the ok-key),
+#   TL_GATE_MEM memory cap per part when systemd-run works (default 6G),
+#   TL_GATE_LOCKED=1 the caller holds a heavy slot (dev/gate-changed.sh), TL_HEAVY_LOCK_DIR the slot directory.
+# Ok-key: sha256 of the working-tree hash (untracked files in, ignored out), the mode (sqlite, postgres, perf),
+#   the part's pytest arguments and TL_TEST_ADAPTERS, TL_PERF, TL_REQUIRE_POSTGRES, a hash of TL_PG_URL.
+# Exit 0 only if every part is green (pytest exit 5, no tests collected, counts as a pass). Exit 1 on a test
+# failure, 4 when a part died of memory (exit 137, MemoryError, Killed: an environment error, `ge`), none red.
 set -u
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 
 usage() {
-  echo "usage: dev/gate.sh [--postgres] [--parts N] [PATHS...]" >&2
+  echo "usage: dev/gate.sh [--postgres] [--fresh] [--list-parts] [--part NAME] [PATHS...]" >&2
   exit 2
 }
 
+orig_args=("$@")
 postgres=0
-parts=4
+fresh=0
+list=0
+only=""
 paths=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --postgres) postgres=1; shift ;;
-    --parts) [ $# -ge 2 ] || usage; parts="$2"; shift 2 ;;
-    --parts=*) parts="${1#--parts=}"; shift ;;
+    --fresh) fresh=1; shift ;;
+    --list-parts) list=1; shift ;;
+    --part) [ $# -ge 2 ] || usage; only="$2"; shift 2 ;;
+    --part=*) only="${1#--part=}"; shift ;;
+    --parts) [ $# -ge 2 ] || usage; shift 2 ;; # kept for old callers: parts are per directory now
+    --parts=*) shift ;;
     -h|--help) usage ;;
     --) shift; paths+=("$@"); break ;;
     -*) echo "gate: unknown option: $1" >&2; usage ;;
     *) paths+=("$1"); shift ;;
   esac
 done
-case "$parts" in
-  ''|*[!0-9]*|0) echo "gate: --parts needs a positive integer, got '$parts'" >&2; exit 2 ;;
-esac
+[ -z "$only" ] || [ ${#paths[@]} -eq 0 ] || { echo "gate: --part and PATHS are exclusive" >&2; usage; }
+
+# --- the parts: name, mode and pytest targets -------------------------------------------------------------
+chunks_of() { # chunks_of <dir> <n>: names of the chunks
+  local i; for ((i = 1; i <= $2; i++)); do echo "$(part_name "$1")-$i"; done
+}
+part_name() { # part_name <dir>
+  case "$1" in
+    packages/tl-modules/*/tests) local m="${1#packages/tl-modules/}"; echo "mod-${m%/tests}" ;;
+    packages/*/tests) local p="${1#packages/}"; echo "${p%/tests}" ;;
+    tests/*) echo "tests-${1#tests/}" ;;
+    *) echo "${1//\//-}" ;;
+  esac
+}
+chunk_count() { # chunk_count <dir>: 0 when the directory is not split
+  case "$1" in
+    packages/tl-api/tests) echo 4 ;;
+    packages/tl-cli/tests) echo 5 ;;
+    *) echo 0 ;;
+  esac
+}
+
+# tests/perf runs only when named
+mapfile -t dirs < <(ls -d packages/*/tests packages/tl-modules/*/tests tests/*/ 2>/dev/null | sed 's:/*$::' | grep -v '^tests/perf$')
+if [ ${#dirs[@]} -eq 0 ] && [ ${#paths[@]} -eq 0 ] && [ "$list" -eq 0 ]; then
+  echo "gate: no test directories found" >&2
+  exit 2
+fi
+all_names=()
+declare -A part_dir part_chunk
+for d in "${dirs[@]}"; do
+  n="$(chunk_count "$d")"
+  if [ "$n" -gt 0 ]; then
+    for ((i = 1; i <= n; i++)); do
+      nm="$(part_name "$d")-$i"
+      all_names+=("$nm"); part_dir[$nm]="$d"; part_chunk[$nm]="$i/$n"
+    done
+  else
+    nm="$(part_name "$d")"
+    all_names+=("$nm"); part_dir[$nm]="$d"; part_chunk[$nm]=""
+  fi
+done
+
+if [ "$list" -eq 1 ]; then
+  printf '%s\n' "${all_names[@]}"
+  exit 0
+fi
+
+# part_targets <name>: the pytest paths of a part (file chunks: about equal file counts, in name order)
+part_targets() {
+  local nm="$1" d="${part_dir[$1]}" c="${part_chunk[$1]}"
+  if [ -z "$c" ]; then echo "$d"; return; fi
+  local k="${c%/*}" n="${c#*/}" files total start end
+  mapfile -t files < <(ls "$d"/test_*.py 2>/dev/null | sort)
+  total=${#files[@]}
+  start=$(( (k - 1) * total / n )); end=$(( k * total / n ))
+  printf '%s\n' "${files[@]:start:end-start}"
+}
+
+queue=()   # entries: name, or "paths"
+if [ -n "$only" ]; then
+  if [ "$only" = "tests-perf" ] && [ -d tests/perf ]; then
+    part_dir[tests-perf]="tests/perf"; part_chunk[tests-perf]=""
+  fi
+  if [ -z "${part_dir[$only]:-}" ]; then
+    echo "gate: unknown part: $only (see --list-parts)" >&2
+    exit 2
+  fi
+  queue=("$only")
+elif [ ${#paths[@]} -gt 0 ]; then
+  queue=("paths")
+else
+  queue=("${all_names[@]}")
+fi
+
+# --- the heavy slot ----------------------------------------------------------------------------------------
+if [ -z "${TL_GATE_LOCKED:-}" ]; then
+  # shellcheck source=lib/heavy.sh
+  . dev/lib/heavy.sh
+  export TL_GATE_LOCKED=1
+  run_heavy bash "${BASH_SOURCE[0]}" ${orig_args[@]+"${orig_args[@]}"}
+  exit $?
+fi
 
 if [ "$postgres" -eq 1 ]; then
   if ! pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
@@ -43,80 +140,123 @@ if [ "$postgres" -eq 1 ]; then
   export TL_PG_URL=postgresql://postgres:postgres@localhost:5432/tl_test
 fi
 
-if [ ${#paths[@]} -gt 0 ]; then
-  targets=("${paths[@]}")
-  parts=1
-else
-  # tests/perf builds a four-minute ledger: it runs when named (`just gate tests/perf`), not here
-  mapfile -t targets < <(ls -d packages/*/tests packages/tl-modules/*/tests tests/*/ 2>/dev/null | sed 's:/*$::' | grep -v '^tests/perf$')
-  if [ ${#targets[@]} -eq 0 ]; then
-    echo "gate: no test directories found" >&2
-    exit 2
-  fi
-  if [ "$parts" -gt "${#targets[@]}" ]; then
-    parts=${#targets[@]}
-  fi
+mkdir -p .gate
+[ "$fresh" -eq 0 ] || rm -rf .gate/ok
+
+# --- the ok-key --------------------------------------------------------------------------------------------
+tree_hash() { # the working tree including untracked files, ignored files out, through a temporary index
+  local tmp rc=0
+  tmp="$(mktemp -u "${TMPDIR:-/tmp}/tl-gate-index.XXXXXX")"
+  cp "$(git rev-parse --git-path index)" "$tmp" 2>/dev/null || true
+  GIT_INDEX_FILE="$tmp" git add -A >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] && GIT_INDEX_FILE="$tmp" git write-tree 2>/dev/null || rc=$?
+  rm -f -- "$tmp"
+  return "$rc"
+}
+sha() { sha256sum | cut -d' ' -f1; }
+env_line() {
+  local pg="unset"
+  [ -z "${TL_PG_URL:-}" ] || pg="$(printf '%s' "$TL_PG_URL" | sha)"
+  printf 'TL_TEST_ADAPTERS=%s\nTL_PERF=%s\nTL_REQUIRE_POSTGRES=%s\nTL_PG_URL_SHA=%s\n' \
+    "${TL_TEST_ADAPTERS-unset}" "${TL_PERF-unset}" "${TL_REQUIRE_POSTGRES-unset}" "$pg"
+}
+
+# memory cap: a cgroup scope caps the part with its xdist workers together; no per-process fallback
+cap=()
+if systemd-run --user --scope -q -p "MemoryMax=${TL_GATE_MEM:-6G}" true >/dev/null 2>&1; then
+  cap=(systemd-run --user --scope -q -p "MemoryMax=${TL_GATE_MEM:-6G}")
 fi
 
-total=${#targets[@]}
-mkdir -p .gate
-part_rc=()
-part_summary=()
-failures=()
-verdict=0
+read -r -a user_args <<<"${TL_GATE_PYTEST_ARGS:-}"
+extra=()
+[ "$postgres" -eq 0 ] || extra=(--adapters sqlite,postgres)
 
-for ((k = 1; k <= parts; k++)); do
-  start=$(( (k - 1) * total / parts ))
-  end=$(( k * total / parts ))
-  part_targets=("${targets[@]:start:end-start}")
-  name="part-$k"
-  log=".gate/$name.log"
-  bt="/tmp/pt-gate-$$-$name"
-  extra=()
-  if [ "$postgres" -eq 1 ]; then
-    extra=(--adapters sqlite,postgres)
+part_rc=(); part_label=(); part_summary=(); failures=(); verdict=0; memory=0
+
+for nm in "${queue[@]}"; do
+  if [ "$nm" = "paths" ]; then
+    targets=("${paths[@]}"); label="1"; log=".gate/part-1.log"; mode=""
+  else
+    mapfile -t targets < <(part_targets "$nm")
+    if [ "$nm" = "tests-perf" ]; then targets=(tests/perf); fi
+    label="$nm"; log=".gate/$nm.log"
+    mode=sqlite; [ "$postgres" -eq 0 ] || mode=postgres
+    [ "$nm" != "tests-perf" ] || mode=perf
+  fi
+  bt="/tmp/pt-gate-$$-$nm"
+  args=(-q -o cache_dir=.gate/pytest-cache --tb=line -rfE --durations=30 --basetemp="$bt"
+    ${extra[@]+"${extra[@]}"} ${user_args[@]+"${user_args[@]}"} "${targets[@]}")
+
+  keyfile=""
+  if [ -n "$mode" ]; then
+    th="$(tree_hash)" || th="no-tree-$$-$RANDOM"
+    key="$({ printf 'tree=%s\nmode=%s\nargs=%s\n' "$th" "$mode" "${args[*]/--basetemp=*/}"; env_line; } | sha)"
+    keyfile=".gate/ok/$mode/$nm"
+    if [ -f "$keyfile" ] && [ "$(cat "$keyfile")" = "$key" ]; then
+      echo "part $nm: skip (ok)"
+      part_rc+=(0); part_label+=("$nm"); part_summary+=("skip (ok)")
+      continue
+    fi
+    rm -f -- "$keyfile"
   fi
 
-  uv run pytest -q -p no:cacheprovider --tb=line -rfE --basetemp="$bt" \
-    ${extra[@]+"${extra[@]}"} "${part_targets[@]}" >"$log" 2>&1
+  rm -rf -- "$bt"
+  "${cap[@]+"${cap[@]}"}" uv run pytest "${args[@]}" >"$log" 2>&1
   rc=$?
   rm -rf -- "$bt"
 
   summary="$(grep -E '^(=+ )?([0-9]+ [a-z]|no tests ran)[^=]* in [0-9.]+s' "$log" | tail -n 1 \
     | sed -E 's/^=+ *//; s/ *=+ *$//')"
-  if [ -z "$summary" ]; then
-    summary="no pytest summary line (see $log)"
+  [ -n "$summary" ] || summary="no pytest summary line (see $log)"
+
+  mkdir -p .gate/durations
+  dn="$nm"; [ "$nm" != "paths" ] || dn="part-1"
+  sed -n '/slowest [0-9]* durations/,/^$/p' "$log" | sed '/^$/d' >".gate/durations/$dn.txt"
+
+  mem=0
+  if [ "$rc" -eq 137 ] || { [ "$rc" -ne 0 ] && grep -qE 'MemoryError|^Killed|Killed$' "$log"; }; then
+    mem=1
+  fi
+  if [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]; then
+    [ -z "$keyfile" ] || { mkdir -p "$(dirname "$keyfile")"; printf '%s\n' "$key" >"$keyfile"; }
+  elif [ "$mem" -eq 1 ]; then
+    memory=1
+  else
+    verdict=1
   fi
 
-  part_rc+=("$rc")
-  part_summary+=("$summary")
+  part_rc+=("$rc"); part_label+=("$label"); part_summary+=("$summary")
+  [ "$mem" -eq 0 ] || part_summary[${#part_summary[@]}-1]="(memory) $summary"
   while IFS= read -r line; do
     failures+=("$(printf '%s' "$line" | cut -c1-160)")
   done < <(grep -E '^(FAILED|ERROR) ' "$log")
-  if [ "$rc" -ne 0 ] && [ "$rc" -ne 5 ]; then
-    verdict=1
-  fi
 done
 
-for ((k = 1; k <= parts; k++)); do
-  echo "part $k: exit ${part_rc[k-1]}, ${part_summary[k-1]}"
+for ((k = 0; k < ${#part_label[@]}; k++)); do
+  if [ "${part_summary[k]}" = "skip (ok)" ]; then
+    continue # printed when skipped
+  fi
+  case "${part_summary[k]}" in
+    "(memory) "*) echo "part ${part_label[k]}: exit ${part_rc[k]} (memory)" ;;
+    *) echo "part ${part_label[k]}: exit ${part_rc[k]}, ${part_summary[k]}" ;;
+  esac
 done
 
 nfail=${#failures[@]}
 if [ "$nfail" -gt 40 ]; then
-  for ((i = 0; i < 39; i++)); do
-    echo "${failures[i]}"
-  done
+  for ((i = 0; i < 39; i++)); do echo "${failures[i]}"; done
   echo "... $((nfail - 39)) more FAILED/ERROR lines in .gate/*.log"
 else
-  for ((i = 0; i < nfail; i++)); do
-    echo "${failures[i]}"
-  done
+  for ((i = 0; i < nfail; i++)); do echo "${failures[i]}"; done
 fi
 
-if [ "$verdict" -eq 0 ]; then
+if [ "$memory" -eq 1 ]; then
+  echo "ge: a part died of memory (environment, not a test failure); rerun resumes at it, or raise TL_GATE_MEM"
+fi
+if [ "$verdict" -eq 0 ] && [ "$memory" -eq 0 ]; then
   echo "gate: PASS"
   exit 0
 fi
 echo "gate: FAIL"
+if [ "$verdict" -eq 0 ]; then exit 4; fi
 exit 1
