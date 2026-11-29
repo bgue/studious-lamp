@@ -46,6 +46,7 @@ import { mapPlugin } from './map';
 import { animScriptPlugin } from './animScript';
 import { map4dPlugin } from './map4d';
 import { whatsNewPlugin } from './whatsNew';
+import { ledgerPlugin } from './ledger';
 
 // animScript before help (its tab controls carry help keys) and anywhere before rightSidebar: tabs added early are queued.
 // work (the saved sketches and issues of each model) right after sheets: it waits for the sheets store and joins the controllers.
@@ -57,10 +58,11 @@ import { whatsNewPlugin } from './whatsNew';
 // walk right after keymap: it adds `navigation style` to the Keyboard folder that the keymap plugin builds.
 // pointerMode before gizmo (its toggle lives there); undo last: its onModel runs after boot has applied the link, preset and camera,
 // so what boot changed is the starting state, not history.
+// ledger right after revision: it hooks the classify service and the review manager, and reads the params of exportParams when it polls.
 // revision right after classify: it reads the classify service and its onModel runs after the classifier took the new model.
 // map4d (the 4D tab) before help and rightSidebar: its tab controls carry help keys; it reads the classifier, so it follows classify.
 // whatsNew after boot (its card is for the normal viewer: it checks window.__xrayBoot itself) and before undo.
 // help runs after every panel-building plugin so it can see all controls; rightSidebar last so it wraps the finished panel.
 // topBar first: it creates the bar and the #xray-topbar-search host that the awesomeBar plugin mounts into, and its onModel
 // takes the factory settings hash before any other plugin changes the state.
-export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, viewsPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, animScriptPlugin, map4dPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, undoPlugin];
+export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, ledgerPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, viewsPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, animScriptPlugin, map4dPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, undoPlugin];

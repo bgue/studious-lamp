@@ -1492,6 +1492,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click a swatch to colour the model by file. Click it again to see the model colours.',
     'Report: Limitations and extensions, classification',
   ),
+  'Sidebar/Models menu': h(
+    'The menu holds actions for all the open files together. You can save the diary of your session or replay a saved diary.',
+    'Export saves your steps on these files, in order. Replay applies a saved diary to the files you have open.',
+    'Click the dots, then choose Export ledger or Replay ledger.',
+    'Report: Limitations and extensions, classification',
+  ),
   'Sidebar/Remove model': h(
     'The button removes a source file from the open model. The viewer reads the other files again together.',
     'Click and the parts of this file leave the picture. Your view, selection and hidden parts stay for the parts that remain.',
@@ -4524,6 +4530,18 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'The button saves a summary of the classification and of the review as a manifest file. It can also write a short Markdown summary.',
     'You get a small file with counts and a table of corrections. It holds no keys and, by default, no names.',
     'Click the button and choose the format. Tick a box only when you want the list of corrections or the names of the reviewers.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Export ledger': h(
+    'The button saves a diary of what was done to the open files, in order. It can hold the whole session or only the classification steps.',
+    'You get a file that lets someone repeat your session on the same files. It holds no keys and, by default, no names.',
+    'Click the button and choose the scope. Tick the box for names only when you want them in the file.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Replay ledger': h(
+    'The button reads a diary file and applies its settings, runs and decisions to the open files.',
+    'The model takes the same results and decisions as the diary. A report lists what it applied, what it skipped and why.',
+    'Click the button and choose a diary file. When a file has changed, answer the question about a revision.',
     'Report: Limitations and extensions, classification',
   ),
   'Classify drawer/Import review log': h(

@@ -15,6 +15,7 @@ import type { IfcSource } from '../ifcsave/source';
 import { alignmentLine, viewerDelta } from '../model/modelSet';
 import type { StateSnapshot, Vec3 } from '../model/modelSet';
 import { alignmentOf, captureAppState, checkAlignment, factsOf, hiddenSources, restoreAppState, shiftSavedViews } from '../model/modelSetApp';
+import { hashSources } from '../ledger/files';
 import { registerTool } from '../tools/registry';
 import { note, section } from '../tools/ui';
 import { el } from '../ui/dom';
@@ -467,6 +468,8 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         // keep the source files for Save IFC (design 1.3); names match ElementRecord.file
         const sources: IfcSource[] = res.raws.map((r, i) => makeSource(inputs[i]?.name ?? r.fileName, blobs[i]!, r.schema, r.saveInfo));
         sourcesOf.set(loaded, sources);
+        // a source that was open before keeps its hash; the others are streamed after the model is up (the ledger waits for them)
+        if (existing) for (const old of existing) { const same = sources.find((x) => x.fileName === old.fileName && x.blob === old.blob); if (same && old.sha256) same.sha256 = old.sha256; }
         factsOf.set(loaded, res.raws.map((r, i) => ({
           fileName: inputs[i]?.name ?? r.fileName, schema: r.schema, elements: r.elements,
           ...(r.lengthUnit !== undefined ? { lengthUnit: r.lengthUnit } : {}), ...(r.mapConversion ? { mapConversion: r.mapConversion } : {}),
@@ -499,10 +502,21 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         snap = captureAppState(app);
         shiftSavedViews(app.modelName, viewerDelta(snap.originShift, loaded.model.originShift as Vec3));
       } else hiddenSources.clear();
+      const prevNames = (app.loaded ? sourcesOf.get(app.loaded) : undefined)?.map((s) => s.fileName) ?? [];
       app.openLoaded(loaded, name);
       if (snap) lost = restoreAppState(app, snap).lost;
       const aligned = plan.kind === 'ifc' ? alignmentLine(checkAlignment(app)) : '';
       window.dispatchEvent(new Event('xray-model-set'));
+      if (plan.kind === 'ifc') {
+        // the ledger: hash the files (streamed), then it records model.load / model.add / model.remove
+        const srcs = sourcesOf.get(loaded) ?? [];
+        const before = new Set(prevNames);
+        const mode: 'open' | 'add' | 'remove' = doneNote ? 'remove' : existing ? 'add' : 'open';
+        void hashSources(srcs).then(() => {
+          window.dispatchEvent(new Event('xray-model-set'));
+          window.dispatchEvent(new CustomEvent('xray-ledger-model', { detail: { mode, added: srcs.filter((s) => !before.has(s.fileName)).map((s) => s.fileName), removed: [...before].filter((n) => !srcs.some((s) => s.fileName === n)), loaded } }));
+        }, (e) => console.info('[ledger] could not hash the sources:', e instanceof Error ? e.message : String(e)));
+      }
       const secs = (performance.now() - t0) / 1000;
       const base = infoFromLoaded(loaded, name);
       const next: ModelInfo = {

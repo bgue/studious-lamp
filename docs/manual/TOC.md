@@ -153,6 +153,10 @@ Sources: `wd/classify.md` (Facets, Classification tree and colours), `wd/classif
 Sources: `wd/classify.md` (Concrete), `docs/design/concrete-classification.md`
 - 18B.1 Why concrete is special; the five `XR_Concrete*` sets (geometry, role and mark, method, spec, reinforcement intent); how they prepare rebar matching.
 
+### 18C. The activity ledger
+Sources: `docs/design/activity-ledger.md`
+- 18C.1 What the ledger records, **Export ledger…** (whole session or classification events, reviewer names opt-in), **Replay ledger…** (re-apply; a changed file as a revision; the report and the final digest); hash chain; limits (re-derive and `xray-replay` later).
+
 ### 19. Parameters, properties and saving
 Sources: `wd/ifc-save.md`, `docs/design/ifc-save-and-revision.md`, `README.md` (Settings and tooltips), `docs/SETTINGS.md`
 - 19.1 Export and import parameters (`xray-params/1`).

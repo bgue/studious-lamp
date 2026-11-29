@@ -142,6 +142,19 @@ export interface ModelTest {
 }
 
 export type Target = readonly (string | number)[] | 'selection' | 'all';
+
+/** What `ClassifyService.onRun` tells: one run of the classifier or of the facets. */
+export interface RunNotice {
+  kind: 'classify' | 'facets';
+  scope: 'all' | 'selection' | 'list';
+  inputs: number;
+  results?: readonly ClassifyResult[];
+  facetResults?: ReadonlyMap<string, FacetSet>;
+  concreteResults?: ReadonlyMap<string, ConcreteSet>;
+  stats: ClassifyStats | FacetStats;
+  settings: ClassifySettings;
+  rules: boolean;
+}
 export interface RunOptions {
   /** false: skip the rules for this run (every element goes to the cache and the model). Default: the `rulesMode` setting. */
   rules?: boolean;
@@ -889,7 +902,22 @@ export class ClassifyService {
   // ------------------------------------------------------------ run
 
   async classify(target: Target, o: RunOptions = {}): Promise<ClassifyResult[]> {
+    this.runScope = target === 'all' || target === 'selection' ? { kind: target } : { kind: 'list' };
     return this.classifyInputs(this.inputsFor(target), o);
+  }
+
+  /** What the last `classify` call was asked to do (for the activity ledger). Direct `classifyInputs` calls are a list. */
+  private runScope: { kind: 'all' | 'selection' | 'list' } | null = null;
+  private readonly runListeners = new Set<(r: RunNotice) => void>();
+  /** Tell the activity ledger about runs: a classification run (with its results) or a facet run (with its counts). */
+  onRun(cb: (r: RunNotice) => void): () => void {
+    this.runListeners.add(cb);
+    return () => this.runListeners.delete(cb);
+  }
+  private noteRun(r: RunNotice): void {
+    for (const l of this.runListeners) {
+      try { l(r); } catch { /* the ledger never breaks a run */ }
+    }
   }
 
   async classifyInputs(inputs: readonly ClassifyInput[], o: RunOptions = {}): Promise<ClassifyResult[]> {
@@ -907,6 +935,8 @@ export class ClassifyService {
       const run = await classifyInputs(inputs, this.runOptions(s, this.provider(), this.ctl.signal, { sub, ...(o.rules === false ? { rules: false } : {}) }));
       this.store.merge(run.results);
       this.lastStats = run.stats;
+      this.noteRun({ kind: 'classify', scope: this.runScope?.kind ?? 'list', inputs: inputs.length, results: run.results, stats: run.stats, settings: s, rules: o.rules !== false });
+      this.runScope = null;
       if (s.writePset) this.writeToModel(run.results.map((r) => this.store.get(r.id) ?? r)); // a committed result is not overwritten
       // The facets come after the discipline: Trade and Phase read it. A failure here never fails the run.
       if (this.anyFacetOn() && !this.ctl?.signal.aborted) {
@@ -975,6 +1005,18 @@ export class ClassifyService {
     if (this.draft.writePset) this.writeToModel(results.map((r) => this.store.get(r.id) ?? r));
     this.emit();
     return results.length;
+  }
+
+  /**
+   * Take facet and concrete results into the stores without a run (the activity ledger's re-apply). A human decision stays on top, like after
+   * a run. Written to the model when `writePset` is on.
+   */
+  adoptFacetResults(facets: ReadonlyMap<string, FacetSet>, concrete: ReadonlyMap<string, ConcreteSet>): void {
+    for (const [gid, set] of facets) { if (Object.keys(set).length) this.facetStore.set(gid, set); else this.facetStore.delete(gid); }
+    for (const [gid, set] of concrete) this.concreteStore.set(gid, set);
+    if (this.draft.writePset) { if (facets.size) this.writeFacetsToModel([...facets.keys()]); if (concrete.size) this.writeConcreteToModel([...concrete.keys()]); }
+    this.overlayHuman(this.review.facetEffective());
+    this.emit();
   }
 
   /** Remove a manual override. The element has no result until it is classified again. */
@@ -1335,6 +1377,7 @@ export class ClassifyService {
           }
         } catch (e) { run?.stats.errors.push(`Concrete: ${e instanceof Error ? e.message : String(e)}`); }
       }
+      if (run) this.noteRun({ kind: 'facets', scope: 'list', inputs: inputs.length, facetResults: run.results, concreteResults: new Map(this.concreteStore), stats: run.stats, settings: this.settings(), rules: true });
       return run;
     } finally {
       this.facetsRunning = false;

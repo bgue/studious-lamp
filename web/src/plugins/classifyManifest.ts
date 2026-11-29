@@ -3,6 +3,8 @@
 
 import type { ClassifyService } from '../classify/service';
 import { manifestJson, manifestMarkdown } from '../classify/manifest';
+import { record } from '../ledger/recorder';
+import { sha256Hex } from '../ledger/sha256';
 import { downloadText } from '../tools/csv';
 import { el } from '../ui/dom';
 
@@ -39,16 +41,23 @@ export function buildManifestPanel(svc: ClassifyService, o: ManifestPanelOptions
   const names = mk('manifest-reviewer-names', 'Include reviewer names', 'Adds the names or initials of the reviewers. A name is personal data. Off by default.');
   const save = el('button', o.cls.primary, { type: 'button', 'data-act': 'manifest-save' }, 'Save manifest');
   save.addEventListener('click', () => {
-    try {
-      const asMd = (md.querySelector('input') as HTMLInputElement).checked;
-      const m = svc.manifest({ perElement: per.i.checked && !asMd, reviewerNames: names.i.checked });
-      const base = `classification-manifest-${o.modelName || 'model'}`;
-      if (asMd) downloadText(`${base}.md`, manifestMarkdown(m), 'text/markdown;charset=utf-8');
-      else downloadText(`${base}.json`, manifestJson(m), 'application/json');
-      o.done({ message: `Saved the manifest (${asMd ? 'Markdown' : 'JSON'}).` });
-    } catch (e) {
-      o.done({ error: e instanceof Error ? e.message : String(e) });
-    }
+    void (async () => {
+      try {
+        const asMd = (md.querySelector('input') as HTMLInputElement).checked;
+        const m = svc.manifest({ perElement: per.i.checked && !asMd, reviewerNames: names.i.checked });
+        // the activity ledger's event count and head hash, so the manifest and a ledger exported later can be tied together
+        const led = await window.__xrayLedger?.summary().catch(() => null);
+        if (led && led.events > 0) m.ledger = led;
+        const base = `classification-manifest-${o.modelName || 'model'}`;
+        const text = asMd ? manifestMarkdown(m) : manifestJson(m);
+        if (asMd) downloadText(`${base}.md`, text, 'text/markdown;charset=utf-8');
+        else downloadText(`${base}.json`, text, 'application/json');
+        record({ kind: 'export.manifest', data: { format: asMd ? 'md' : 'json', perElement: per.i.checked && !asMd, reviewerNames: names.i.checked, bytes: new TextEncoder().encode(text).length, sha256: await sha256Hex(text) } });
+        o.done({ message: `Saved the manifest (${asMd ? 'Markdown' : 'JSON'}).` });
+      } catch (e) {
+        o.done({ error: e instanceof Error ? e.message : String(e) });
+      }
+    })();
   });
   const cancel = el('button', o.cls.btn, { type: 'button', 'data-act': 'manifest-cancel' }, 'Cancel');
   cancel.addEventListener('click', () => o.done(null));

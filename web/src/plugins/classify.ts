@@ -70,6 +70,7 @@ import type { WalkOrder } from '../classify/reviewWalk';
 import type { WalkKind } from '../classify/facetWalk';
 import type { ClassificationManifest } from '../classify/manifest';
 import { buildManifestPanel } from './classifyManifest';
+import { buildLedgerExportPanel, windowLedgerUi } from '../ledger/ui';
 import { contentSketch } from '../classify/decisionStore';
 import { signaturesOf } from '../revision/capture';
 import { sourcesOf } from '../ifcsave/source';
@@ -1052,6 +1053,14 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       done: (r) => { manifestHost.hidden = true; manifestHost.replaceChildren(); if (r?.error) runMsg = r.error; else if (r?.message) infoMsg = r.message; svc.notify(); },
     }));
   };
+  const ledgerHost = el('div', undefined, { 'data-role': 'ledger-host' });
+  ledgerHost.hidden = true;
+  const paintLedger = (): void => {
+    ledgerHost.replaceChildren(buildLedgerExportPanel(windowLedgerUi, {
+      cls: { box: 'xt-note', btn: 'xt-btn', primary: 'xt-btn primary', row: 'xt-row' },
+      done: (r) => { ledgerHost.hidden = true; ledgerHost.replaceChildren(); if (r?.error) runMsg = r.error; else if (r?.message) infoMsg = r.message; svc.notify(); },
+    }));
+  };
   const bWalk = button('Review walk', () => api.walk.open(), { primary: true, title: 'Walk the classified elements in a logical order, confirm or correct each, and commit the changes to the review log (Shift+R)' });
   const zoomPick = add(pick('Review zoom', REVIEW_ZOOMS.map((v) => ({ value: v, text: REVIEW_ZOOM_LABEL[v] })), () => d().reviewZoom, (v) => svc.setReviewZoom(v)));
   zoomPick.root.title = 'How far the review walk frames the element in view: Close, With surroundings (default), Room or Storey. Z changes it in the walk.';
@@ -1065,6 +1074,11 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       button('Import review log', () => reviewFile.click(), { title: 'Replay the commits of a review log file for this model. Commits that are in the log already are skipped.' }),
     ),
     manifestHost,
+    row(
+      button('Export ledger…', () => { ledgerHost.hidden = !ledgerHost.hidden; if (!ledgerHost.hidden) paintLedger(); else ledgerHost.replaceChildren(); }, { title: 'Save what was done to this model set, in order, as an xray-activity-ledger/1 file: the whole session or the classification events only' }),
+      button('Replay ledger…', () => windowLedgerUi.replayPicked(), { title: 'Apply the settings, runs and decisions of a ledger file to the open model (re-apply mode). The files are checked by sha256; a changed file can be replayed as a revision.' }),
+    ),
+    ledgerHost,
     reviewFile,
   );
   const paintReview = (): void => {

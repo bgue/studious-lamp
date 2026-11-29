@@ -92,6 +92,7 @@ text. The viewer carries it inside the page, shows the newest release once (3.6)
 | Classification schema | `xray-classification-schema/1` | By hand | The list of allowed disciplines. |
 | Classification review log | `xray-classification-review/1` | Classification tab | Who confirmed what. Contains reviewer names. |
 | Classification manifest | `xray-classification-manifest/1` (JSON), or Markdown | Classification tab and review walk, **Export manifest...** | Counts and review actions of one model. No names unless you tick the box. |
+| Activity ledger | `xray-activity-ledger/1` (JSON Lines, `*.xray-ledger.jsonl`) | **Export ledger…** (review walk History, Classification tab, Models ⋯ menu) | What was done to a model set, in order, with a sha256 hash chain. Replayable (chapter 18C). No names unless you tick the box. |
 | Field AR site | `xray-xr-site/1` | **Export site** | Point pairs and the registration (chapter 31). |
 | Field AR notes | `xray-xr-notes/1` | **Download notes** | Snapshots with head poses. |
 | Cleanup report | `xray-cleanup/1` | **Export report** | Elements the cleanup found and why. |
@@ -152,6 +153,28 @@ The manifest `xray-classification-manifest/1` is a summary and is not read back.
 | `options` | What was switched on: `perElement`, `reviewerNames`, `topN` |
 | `corrections` | Only with **List the corrections element by element**: one row for each human correction and changed part |
 | `reviewerNames` | Only with **Include reviewer names**; the rows then also carry `reviewer` |
+| `ledger` | When an activity ledger exists: `schema`, `events` (its event count), `head` (sha256 of its last line), `modelSetId` |
+
+The ledger `xray-activity-ledger/1` is JSON Lines: line 1 is the header, every other line is one event, oldest first. It is read back by
+**Replay ledger…**. Header fields:
+
+| Field | Holds |
+| --- | --- |
+| `schema`, `created`, `viewer` | The format id, the time, and `version`, `release`, `commit` of the viewer (`release` and `commit` are `null` when the build does not know them) |
+| `modelSet`, `modelSetId` | Per file: `file`, `sha256`, `bytes`, `schema`, `elements`. The id is the sha256 of the sorted file hashes |
+| `settings` | `params` (the parameters document without camera, keys and the user's hides and pins) and `classify` (the classifier settings, no keys, URLs without credentials) |
+| `configHash` | `null` until the configuration work lands |
+| `filter` | Only on a partial export: `kind` (`classification` or `range`), `from`, `to`, `dropped` (events left out) |
+
+Event fields: `seq` (from 1), `t` (ISO time), `kind`, `target` (`gid`, `file` = sha256 of the source file), `sig` (the element signature:
+`a:<hash>|p:<hash or ->|s:<storey>@<elevation or ->|g:<11 numbers>`), `data` (depends on the kind) and `prev` (sha256 of the previous line; for
+the first event, of the header line). A reader checks `seq` and `prev` line by line; the first line that does not fit is the first bad line.
+Kinds: `model.load`, `model.add`, `model.remove`, `settings.change`, `classify.run`, `facets.run`, `review.confirm`, `review.correct`,
+`review.candidate`, `review.unsure`, `review.revert`, `review.commit`, `review.import`, `cleanup.apply`, `cleanup.revert`,
+`selection.set.save`, `issue.create`, `issue.update`, `view.save`, `fourd.link`, `fourd.plan`, `save.ifc`, `export.cleaned-ifc`,
+`export.manifest`, `replay`. A `classify.run` holds `results` as rows `[gid, discipline, confidence, sub, confidence, division,
+confidence, buildingElement, source, needsReview, unsure, rationale, model, section]` unless there are more than 20,000 (then `resultsStored`
+is `false`). The manifest's `ledger` field has `schema`, `events`, `head` and `modelSetId`.
 
 Source groups: *rule* is the rules, a measurement or an IFC value; *model* is the decision model and its cache; *human* is a
 confirmation, a correction or a manual choice. Counts of actions cover decisions that stand: a reverted commit and its reversal are

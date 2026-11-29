@@ -12,6 +12,7 @@
 //   - Packed pages: window.__xrayBoot.views is merged in on the first model; boot.openView is opened by plugins/boot.ts.
 //   - window.__xrayViews for scripts and smoke tests.
 
+import { record } from '../ledger/recorder';
 import { Vector3 } from 'three';
 import type { AppPlugin, ViewerApp } from '../app';
 import { getAction, registerAction } from '../input/actions';
@@ -420,6 +421,7 @@ class ViewsController {
       thumb: captureThumb(app) ?? null,
       takenIds: new Set(this.views.map((x) => x.id)),
     });
+    record({ kind: 'view.save', data: { name: keep ? keep.name : name, id: keep ? keep.id : v.id, update: !!keep, preset, section: sectionOn, exploded: w().__cinematic?.exploded === true } });
     if (keep) {
       v.id = keep.id;
       v.name = keep.name;

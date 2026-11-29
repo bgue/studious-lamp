@@ -12,6 +12,8 @@ export type { SaveInfo };
 export interface IfcSource extends IfcSourceInfo {
   /** The user's File, or a Blob of the unzipped / embedded bytes. */
   blob: Blob;
+  /** sha256 of the file's bytes (the unzipped bytes of an .ifczip), set once `ledger/files.ts` has streamed the file. */
+  sha256?: string;
 }
 
 /** Sources of the model on screen, set by fileLoader after the import (or by an attach). */

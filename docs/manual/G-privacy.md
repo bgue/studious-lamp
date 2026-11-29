@@ -66,6 +66,7 @@ parameters file or packed page (see below).
 | `xray-4d-schedule` | 4D configuration, links with review state, and the `.xer` as it was read (not stored above 24 MB) |
 | `xray-revisions` | Snapshots of earlier model versions (3 per file name, 300 MB in all), review sessions, ghost shapes (up to 64 MB) |
 | `xray-classification-review` | The classification review log, per model fingerprint |
+| `xray-activity-ledger` | The activity ledger of each model set (chapter 18C): files with sha256, settings, runs, decisions, saves. No keys, no pictures, no reviewer names |
 | `xray-map` | A place you set by hand for the map, per model |
 
 Without IndexedDB (a private window) none of this is kept, and the session works as before. A test scans the code to make sure

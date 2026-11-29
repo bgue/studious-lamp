@@ -9,6 +9,8 @@
 // Reviewer names and comments leave the viewer only when the box "Include reviewer names and comments" is ticked in the dialog
 // (or `includeReviewers: true` is passed to save()). The box is not remembered, not a setting and not in the params document.
 
+import { record } from '../ledger/recorder';
+import { sha256Blob } from '../ledger/sha256';
 import { facetSetProperties } from '../classify/facets/write';
 import type { AppPlugin, ViewerApp } from '../app';
 import { defaultSchema } from '../classify/schema';
@@ -323,8 +325,19 @@ export const ifcSavePlugin: AppPlugin = (() => {
     return { kind: 'download' };
   }
 
-  async function write(saved: SavedFile[], target: Target): Promise<void> {
-    await writeBlobs(saved.map((f) => ({ name: f.outName, blob: new Blob(f.parts, { type: 'application/octet-stream' }) })), target);
+  async function write(saved: SavedFile[], target: Target): Promise<Array<{ name: string; blob: Blob }>> {
+    const blobs = saved.map((f) => ({ name: f.outName, blob: new Blob(f.parts, { type: 'application/octet-stream' }) }));
+    await writeBlobs(blobs, target);
+    return blobs;
+  }
+
+  /** The activity ledger: what was written (name, size, sha256 streamed from the output) and with which options. Never throws. */
+  async function ledgerOutputs(kind: 'save.ifc' | 'export.cleaned-ifc', blobs: ReadonlyArray<{ name: string; blob: Blob }>, options: Record<string, unknown>): Promise<void> {
+    try {
+      const outputs: Array<{ name: string; bytes: number; sha256: string }> = [];
+      for (const b of blobs) outputs.push({ name: b.name, bytes: b.blob.size, sha256: await sha256Blob(b.blob) });
+      record({ kind, data: { options, outputs } });
+    } catch (e) { console.info('[ledger] could not record the output:', e instanceof Error ? e.message : String(e)); }
   }
 
   async function writeBlobs(blobs: Array<{ name: string; blob: Blob }>, target: Target): Promise<void> {
@@ -364,7 +377,8 @@ export const ifcSavePlugin: AppPlugin = (() => {
     running = run;
     try {
       const { files, mode } = await run.promise;
-      await write(files, target);
+      const written = await write(files, target);
+      await ledgerOutputs('save.ifc', written, { includeReviewers: o.includeReviewers, includeCleanupMarks: o.includeCleanupMarks, includeFourD: o.includeFourD, includeFacets: o.includeFacets, scope: o.scope });
       return {
         files: files.map((f) => ({ name: f.outName, source: f.fileName, bytes: f.bytes, lines: f.lines, elements: f.elements, replaced: f.replaced })),
         mode, target: target.kind, ms: performance.now() - t0,
@@ -522,7 +536,9 @@ export const ifcSavePlugin: AppPlugin = (() => {
           ({ files, mode } = await again.promise);
         }
       }
-      await writeBlobs(files.map((f) => ({ name: f.report.outName, blob: f.blob! })), target);
+      const outBlobs = files.map((f) => ({ name: f.report.outName, blob: f.blob! }));
+      await writeBlobs(outBlobs, target);
+      await ledgerOutputs('export.cleaned-ifc', outBlobs, { withClassification: req.withClassification !== false, includeHandHidden: req.includeHandHidden === true, withSimplified: req.withSimplified === true });
       const geo = files.filter((f) => f.report.geometry);
       return {
         ...(geo.length ? { geometry: {
