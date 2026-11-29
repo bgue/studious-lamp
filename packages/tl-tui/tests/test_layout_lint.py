@@ -1,10 +1,11 @@
 """Layout lint (P2-TOOLS-T6): unit tests per rule, and the sweep over every page builder.
 
-The sweep calls each ``*_page`` builder in ``tl_tui/*_text.py`` with fake arguments
-(fixtures/lint.py: full, minimal, empty and hidden rows, in plain and technical display) and
-lints the page. A finding must be listed in ``lint_known.txt``
-(``builder<TAB>rule<TAB>reason<TAB>owner``, a P2-UX1 unit as owner or ``none``); a listed entry that
-no longer occurs fails too, so the file only shrinks.
+The sweep calls each page builder (every ``*_page`` in ``tl_tui/*_text.py`` and the ones listed
+in fixtures/lint.py ``OUTSIDE``) with fake arguments: full, minimal, empty and hidden rows, in plain
+and technical display. A finding must be listed in ``lint_known.txt`` (tab-separated: builder,
+rule, where as ``section/label``, reason, owner; the owner is a P2-UX1 unit or ``none``). A second
+finding of a listed rule in another section or label is new. A listed entry that no longer occurs
+fails too, so the file only shrinks.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from tl_tui import layout
 from tl_tui.layout import (
     LINT_RULES,
     Cell,
+    Finding,
     Note,
     Page,
     Prop,
@@ -193,27 +195,37 @@ def test_utc_time_needs_a_local_form() -> None:
 # --- the sweep ------------------------------------------------------------------------------
 
 
-def load_known() -> dict[tuple[str, str], tuple[str, str]]:
-    known: dict[tuple[str, str], tuple[str, str]] = {}
+def load_known() -> dict[tuple[str, str, str], tuple[str, str]]:
+    known: dict[tuple[str, str, str], tuple[str, str]] = {}
     for number, raw in enumerate(KNOWN_FILE.read_text(encoding="utf-8").splitlines(), 1):
         if not raw.strip() or raw.startswith("#"):
             continue
         parts = raw.split("\t")
-        assert len(parts) == 4, f"lint_known.txt line {number}: builder, rule, reason, owner"
-        builder, rule, reason, owner = parts
+        assert len(parts) == 5, f"lint_known.txt line {number}: builder, rule, where, reason, owner"
+        builder, rule, where, reason, owner = parts
         assert rule in LINT_RULES, f"line {number}: unknown rule {rule}"
         assert owner in OWNERS, f"line {number}: owner {owner} is not one of {sorted(OWNERS)}"
         assert reason.strip(), f"line {number}: a reason is needed"
-        assert (builder, rule) not in known, f"line {number}: {builder} {rule} listed twice"
-        known[builder, rule] = (reason, owner)
+        key = (builder, rule, where)
+        assert key not in known, f"line {number}: {key} listed twice"
+        known[key] = (reason, owner)
     return known
 
 
-def sweep() -> tuple[dict[tuple[str, str], list[str]], list[str]]:
-    """(builder, rule) -> where it occurred, and the builders whose fixtures failed."""
-    seen: dict[tuple[str, str], list[str]] = {}
+def where_of(finding: Finding) -> str:
+    """``section/label`` of a finding: the label for the rules that name one line, else just the
+    section, so a second finding of a listed rule in another place is new."""
+    label = ""
+    if finding.rule in ("empty-value", "repeated-value", "long-label"):
+        label = finding.line.split(":")[0]
+    return f"{finding.section}/{label}"
+
+
+def sweep() -> tuple[dict[tuple[str, str, str], list[str]], list[str]]:
+    """(builder, rule, where) -> occurrences, and the builders whose fixtures failed."""
+    seen: dict[tuple[str, str, str], list[str]] = {}
     broken: list[str] = []
-    for name in fx.discover():
+    for name in [*fx.discover(), *fx.OUTSIDE]:
         if name in fx.EXCLUDED:
             continue
         try:
@@ -226,10 +238,40 @@ def sweep() -> tuple[dict[tuple[str, str], list[str]], list[str]]:
             if label.startswith("hidden"):
                 continue  # a record with nothing visible is checked for not crashing only
             for finding in lint(page, mode="technical" if tech else "plain"):
-                seen.setdefault((name, finding.rule), []).append(
-                    f"{label} [{finding.section}] {finding.line}"
+                seen.setdefault((name, finding.rule, where_of(finding)), []).append(
+                    f"{label} {finding.line}"
                 )
     return seen, broken
+
+
+def unexpected(
+    seen: dict[tuple[str, str, str], list[str]], known: dict[tuple[str, str, str], object]
+) -> list[str]:
+    """New findings and listed entries that are gone, as messages."""
+    message = [
+        f"new finding {key}: {where[0]}" for key, where in sorted(seen.items()) if key not in known
+    ]
+    message += [
+        f"listed but gone (delete the line) {key}" for key in sorted(known) if key not in seen
+    ]
+    return message
+
+
+def test_a_second_finding_of_a_listed_rule_is_new() -> None:
+    known = {("b.page", "empty-value", "Facts/Owner"): ("r", "none")}
+    assert unexpected({("b.page", "empty-value", "Facts/Owner"): ["x"]}, known) == []
+    other_label = {("b.page", "empty-value", "Facts/Type"): ["x"]}
+    assert any("new finding" in m for m in unexpected(other_label, known))
+    other_section = {("b.page", "empty-value", "Dates/Owner"): ["x"]}
+    assert any("new finding" in m for m in unexpected(other_section, known))
+    assert any("listed but gone" in m for m in unexpected({}, known))
+
+
+def test_outside_page_builders_are_swept_or_excluded() -> None:
+    covered = set(fx.OUTSIDE) | set(fx.OUTSIDE_EXCLUDED)
+    missing = [name for name in fx.discover_outside() if name not in covered]
+    assert missing == [], f"Page builders outside *_text.py: sweep (OUTSIDE) or exclude: {missing}"
+    assert set(fx.OUTSIDE_EXCLUDED) <= set(fx.discover_outside())
 
 
 def test_sweep_discovers_the_builders() -> None:
@@ -248,17 +290,13 @@ def test_every_builder_has_a_working_fixture() -> None:
 
 def test_sweep_findings_match_lint_known() -> None:
     seen, _ = sweep()
-    known = load_known()
-    new = {key: where[0] for key, where in seen.items() if key not in known}
-    stale = sorted(key for key in known if key not in seen)
-    message = [f"new finding {b} {r}: {w}" for (b, r), w in sorted(new.items())]
-    message += [f"listed but gone (delete the line) {b} {r}" for b, r in stale]
+    message = unexpected(seen, load_known())
     assert not message, "\n".join(message)
 
 
 def test_known_entries_name_a_real_builder() -> None:
-    names = set(fx.discover())
-    assert {b for b, _ in load_known()} <= names
+    names = {*fx.discover(), *fx.OUTSIDE}
+    assert {b for b, _, _ in load_known()} <= names
 
 
 def test_same_label_twice_with_one_value_is_not_a_repeat() -> None:

@@ -8,7 +8,7 @@ one of four kinds that stand for the row shapes a screen meets:
 - ``empty``: identity fields (number, title, name) kept, other texts blank, numbers zero, optional
   fields none, lists empty;
 - ``hidden``: what the viewer's class filter leaves of a record: every text blank (the sweep
-  expects no crash and no layout finding but a missing identity line).
+  checks that the builder does not crash; it does not lint the page).
 
 ``builder_calls(name)`` makes the calls the sweep runs for one page builder (``module.function``):
 each of the four kinds, in plain and in technical display. Arguments come from the builder's own
@@ -176,6 +176,70 @@ def _integration_calls() -> list[tuple[str, bool, Callable[[], Any]]]:
 
 
 CUSTOM["integration_text.detail_page"] = _integration_calls
+
+
+def _typed_calls(
+    make: Callable[[str, bool], Any],
+) -> Callable[[], list[tuple[str, bool, Callable[[], Any]]]]:
+    def calls() -> list[tuple[str, bool, Callable[[], Any]]]:
+        return [
+            (
+                f"{kind}/{'technical' if technical else 'plain'}",
+                technical,
+                lambda kind=kind, technical=technical: make(kind, technical),
+            )
+            for technical in (False, True)
+            for kind in KINDS
+        ]
+
+    return calls
+
+
+def _rows_page(kind: str, technical: bool) -> Any:
+    from tl_tui.details import DetailRow, rows_page
+
+    rows = [fake(DetailRow, kind) for _ in range(2 if kind == "full" else 1)]
+    return rows_page(rows, identity="P123-X-0001 · Title", state="Open", technical=technical)
+
+
+def _source_page(kind: str, technical: bool) -> Any:
+    from tl_mod_correspondence.views import RegisterLineView
+    from tl_tui.widgets.correspondence_screen import CorrespondenceScreen
+
+    return CorrespondenceScreen._source_page(fake(RegisterLineView, kind))  # noqa: SLF001
+
+
+# Page builders outside ``*_text.py``, swept by name.
+OUTSIDE: dict[str, Callable[[], list[tuple[str, bool, Callable[[], Any]]]]] = {
+    "details.rows_page": _typed_calls(_rows_page),
+    "correspondence_screen._source_page": _typed_calls(_source_page),
+}
+CUSTOM.update(OUTSIDE)
+
+# Functions outside ``*_text.py`` that return a Page or a panel and are not swept, with the reason.
+OUTSIDE_EXCLUDED: dict[str, str] = {
+    "work_order_backlog._read": "widget method that only calls wo_page",
+    "iwp_register._read": "widget method that only calls iwp_page",
+    "item_library._projects_unread": "wraps item_page's page with a note, no text of its own",
+}
+
+
+def discover_outside() -> list[str]:
+    """Every function or method outside ``*_text.py`` annotated ``-> Page`` (``module.name``).
+    ``panel_text`` widget methods (one per log screen) are not listed: each calls a builder swept
+    above, except movement's, which is recorded in the report."""
+    found: list[str] = []
+    for path in sorted(SRC.rglob("*.py")):
+        if path.name.endswith("_text.py"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        module = path.parent.name if path.name == "__init__.py" else path.stem
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            if node.returns is not None and ast.unparse(node.returns) == "Page":
+                found.append(f"{module}.{node.name}")
+    return sorted(set(found))
 
 
 def discover() -> list[str]:
