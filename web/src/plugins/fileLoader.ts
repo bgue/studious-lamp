@@ -658,7 +658,7 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         busy: () => loading,
       };
       installDropZone({
-        text: 'Drop IFC or glb files to open (Shift: add to the open model)',
+        text: 'Drop IFC or glb files to open',
         onFiles: (files, e) => {
           const ifcOnly = files.length > 0 && files.every((f) => /\.(ifc|ifczip)$/i.test(f.name));
           const open = a.loaded ? sourcesOf.get(a.loaded) : undefined;
