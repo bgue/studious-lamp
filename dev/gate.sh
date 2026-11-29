@@ -14,9 +14,9 @@
 #   TL_GATE_MEM memory cap per part when systemd-run works (default 6G),
 #   TL_GATE_LOCKED=1 the caller holds a heavy slot (dev/gate-changed.sh), TL_HEAVY_LOCK_DIR the slot directory.
 # Ok-key: sha256 of the working-tree hash (untracked files in, ignored out), the mode (sqlite, postgres, perf),
-#   the part's pytest arguments and TL_TEST_ADAPTERS, TL_PERF, TL_REQUIRE_POSTGRES, a hash of TL_PG_URL.
+#   the part's pytest arguments and every TL_* variable (values of *URL*, *SECRET*, *TOKEN*, *KEY*, *PASSWORD* hashed).
 # Exit 0 only if every part is green (pytest exit 5, no tests collected, counts as a pass). Exit 1 on a test
-# failure, 4 when a part died of memory (exit 137, MemoryError, Killed: an environment error, `ge`), none red.
+# failure, 4 when a part died of memory (exit 137 or a crashed xdist worker: an environment error, `ge`), none red.
 set -u
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
@@ -154,17 +154,22 @@ tree_hash() { # the working tree including untracked files, ignored files out, t
   return "$rc"
 }
 sha() { sha256sum | cut -d' ' -f1; }
-env_line() {
-  local pg="unset"
-  [ -z "${TL_PG_URL:-}" ] || pg="$(printf '%s' "$TL_PG_URL" | sha)"
-  printf 'TL_TEST_ADAPTERS=%s\nTL_PERF=%s\nTL_REQUIRE_POSTGRES=%s\nTL_PG_URL_SHA=%s\n' \
-    "${TL_TEST_ADAPTERS-unset}" "${TL_PERF-unset}" "${TL_REQUIRE_POSTGRES-unset}" "$pg"
+env_line() { # every TL_* variable, sorted; values of secret-looking names hashed; the gate's own knobs left out
+  local name val
+  while IFS= read -r name; do
+    case "$name" in TL_GATE_LOCKED|TL_GATE_MEM|TL_HEAVY_LOCK_DIR) continue ;; esac
+    val="${!name}"
+    case "$name" in *URL*|*SECRET*|*TOKEN*|*KEY*|*PASSWORD*) val="sha:$(printf '%s' "$val" | sha)" ;; esac
+    printf '%s=%s\n' "$name" "$val"
+  done < <(compgen -e | grep '^TL_' | LC_ALL=C sort)
 }
 
 # memory cap: a cgroup scope caps the part with its xdist workers together; no per-process fallback
-cap=()
+cap=(); nocap=0
 if systemd-run --user --scope -q -p "MemoryMax=${TL_GATE_MEM:-6G}" true >/dev/null 2>&1; then
   cap=(systemd-run --user --scope -q -p "MemoryMax=${TL_GATE_MEM:-6G}")
+else
+  nocap=1
 fi
 
 read -r -a user_args <<<"${TL_GATE_PYTEST_ARGS:-}"
@@ -214,7 +219,9 @@ for nm in "${queue[@]}"; do
   sed -n '/slowest [0-9]* durations/,/^$/p' "$log" | sed '/^$/d' >".gate/durations/$dn.txt"
 
   mem=0
-  if [ "$rc" -eq 137 ] || { [ "$rc" -ne 0 ] && grep -qE 'MemoryError|^Killed|Killed$' "$log"; }; then
+  # only exit 137 (SIGKILL: the OOM killer or the cgroup) or a crashed xdist worker is `ge`; a test that
+  # itself raises MemoryError stays a test failure
+  if [ "$rc" -eq 137 ] || { [ "$rc" -ne 0 ] && grep -qE "worker '?gw[0-9]+'? crashed|node down: Not properly terminated" "$log"; }; then
     mem=1
   fi
   if [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]; then
@@ -253,6 +260,7 @@ fi
 if [ "$memory" -eq 1 ]; then
   echo "ge: a part died of memory (environment, not a test failure); rerun resumes at it, or raise TL_GATE_MEM"
 fi
+[ "$nocap" -eq 0 ] || echo "gate: no memory cap (systemd-run unavailable)"
 if [ "$verdict" -eq 0 ] && [ "$memory" -eq 0 ]; then
   echo "gate: PASS"
   exit 0

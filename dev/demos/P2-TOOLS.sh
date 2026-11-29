@@ -32,8 +32,8 @@ fixture() {
   cp dev/gate.sh "$repo/dev/"; cp dev/lib/heavy.sh "$repo/dev/lib/"
   printf '.gate/\n__pycache__/\n' >"$repo/.gitignore"
   for f in packages/tl-a/tests/test_a.py packages/tl-b/tests/test_b.py; do echo 'def test_ok(): pass' >"$repo/$f"; done
-  # part 3 hangs until TL_DEMO_GO is set (not part of any ok-key): the run is killed there
-  printf 'import os, time\n\ndef test_c():\n    if not os.environ.get("TL_DEMO_GO"):\n        time.sleep(300)\n' >"$repo/tests/c/test_c.py"
+  # part 3 hangs until $work/go exists (a file outside the tree): the run is killed there
+  printf 'import os, time\n\ndef test_c():\n    if not os.path.exists("%s/go"):\n        time.sleep(300)\n' "$work" >"$repo/tests/c/test_c.py"
   (cd "$repo" && git init -q && git add -A && git -c user.name=d -c user.email=d@x.invalid commit -q -m base)
 }
 gate() { (cd "$repo" && bash dev/gate.sh "$@" 2>&1); }
@@ -51,7 +51,7 @@ clause_1() {
   wait "$pid" 2>/dev/null || true
   [ ! -f "$repo/.gate/ok/sqlite/tests-c" ] || fail "killed part left a key"
   echo "killed in part 3; keys kept: $(ls "$repo/.gate/ok/sqlite" | tr '\n' ' ')"
-  out="$(TL_DEMO_GO=1 gate)"
+  out="$(touch "$work/go"; gate)"
   echo "$out"
   expect "$out" "part tl-a: skip (ok)"
   expect "$out" "part tl-b: skip (ok)"
@@ -64,7 +64,7 @@ clause_1() {
 clause_2() {
   step "clause 2: an untracked file, then a tracked edit: every key goes stale"
   fixture
-  export TL_DEMO_GO=1
+  touch "$work/go"
   gate >/dev/null
   out="$(gate)"
   expect "$out" "part tests-c: skip (ok)"

@@ -53,6 +53,8 @@ class Fixture:
         bin_dir.mkdir()
         (bin_dir / "uv").write_text(UV_STUB, encoding="utf-8")
         (bin_dir / "uv").chmod(0o755)
+        (bin_dir / "systemd-run").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+        (bin_dir / "systemd-run").chmod(0o755)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("TL_", "GIT_"))}
         env["PATH"] = os.pathsep.join([str(bin_dir), str(Path(sys.executable).parent), env["PATH"]])
         env["TL_HEAVY_LOCK_DIR"] = str(self.locks)
@@ -240,11 +242,13 @@ def test_paths_run_writes_no_key(tmp_path: Path) -> None:
 def test_memory_kill_is_environment_not_failure(tmp_path: Path) -> None:
     fx = Fixture(tmp_path)
     _write(
-        fx.repo, "packages/tl-a/tests/test_a.py", "def test_m() -> None:\n    raise MemoryError\n"
+        fx.repo,
+        "packages/tl-a/tests/test_a.py",
+        "def test_m() -> None:\n    import os\n    os.kill(os.getpid(), 9)\n",
     )
     rc, lines = fx.run("--part", "tl-a")
     assert rc == 4
-    assert "part tl-a: exit 1 (memory)" in lines
+    assert "part tl-a: exit 137 (memory)" in lines
     assert any(ln.startswith("ge:") for ln in lines)
     assert lines[-1] == "gate: FAIL"
     assert not (fx.repo / ".gate" / "ok" / "sqlite" / "tl-a").exists()
@@ -287,3 +291,38 @@ def test_locked_caller_takes_no_slot(tmp_path: Path) -> None:
     rc, _ = fx.run("--part", "tl-a", TL_GATE_LOCKED="1")
     assert rc == 0
     assert not fx.locks.exists()
+
+
+def test_any_tl_variable_invalidates(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    assert fx.run("--part", "tl-a")[0] == 0
+    assert _skipped(fx.run("--part", "tl-a")[1]) == ["tl-a"]
+    assert _skipped(fx.run("--part", "tl-a", TL_PAYLOAD_VALIDATION="off")[1]) == []
+    assert _skipped(fx.run("--part", "tl-a", TL_PAYLOAD_VALIDATION="off")[1]) == ["tl-a"]
+    assert (
+        _skipped(fx.run("--part", "tl-a", TL_PAYLOAD_VALIDATION="off", TL_S3_SECRET="a")[1]) == []
+    )
+    assert (
+        _skipped(fx.run("--part", "tl-a", TL_PAYLOAD_VALIDATION="off", TL_S3_SECRET="b")[1]) == []
+    )
+    # the gate's own knobs are not part of the key
+    run = fx.run("--part", "tl-a", TL_PAYLOAD_VALIDATION="off", TL_S3_SECRET="b", TL_GATE_MEM="3G")
+    assert _skipped(run[1]) == ["tl-a"]
+
+
+def test_no_memory_cap_is_loud(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _, lines = fx.run("--part", "tl-a")
+    assert (
+        lines.count("gate: no memory cap (systemd-run unavailable)") == 2
+    )  # at the start and in the summary
+
+
+def test_test_raising_memory_error_is_a_test_failure(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _write(
+        fx.repo, "packages/tl-a/tests/test_a.py", "def test_m() -> None:\n    raise MemoryError\n"
+    )
+    rc, lines = fx.run("--part", "tl-a")
+    assert rc == 1
+    assert not any(ln.startswith("ge:") for ln in lines)
