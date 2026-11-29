@@ -1,2 +1,10 @@
-# V3-FH report
-Resume: code and tests green on sqlite (20 tests); next mutations, gate runs, gate-pg, demo, then finish this report.
+# V3-FH report (D45: draft events stay with their author)
+Resume: done; only review and merge remain.
+Deviations: also edited `insights/activity.py`, `integration/visibility.py`; `dispatch.py` now takes `DRAFT_EVENT_TYPES` from `confidentiality` (one definition).
+Rule: `confidentiality.hidden_draft_event_ids`, called from `hidden_event_ids` (so `filter_events`, `hidden_row_ids`), the activity `_visible`, and `event_hidden`. Author = `cur_forms_submission.author == viewer.account`, as the draft rule has it; an agent or no-account viewer is nobody's author (so never reads them); `system` reads all.
+Reads checked: `record_history` applies; `GET /events` applies; SSE and feed (`feed.py`) apply; CLI `tl events` applies; idempotency replay applies; record activity (API, TUI, web) applies; lake sync applies (LOWEST); integration and webhook delivery apply (webhooks never delivered drafts, D44); correspondence clocks apply (not form streams); changefeed, bus, archive, sealer, job and projector reads system-only.
+SQL paging: activity fetches candidates by SQL and filters per round until the page is full (a page of 2 holds 2 visible events; tested).
+Known limit: seq and stream_version gaps stay visible (D41, ADR-0016); the lake keeps its hidden-row placeholders by its existing design.
+Tests: `tests/confidentiality/test_forms_draft_history.py` 20 (probe story, five readers plus system; byte-equal to the same stream minus drafts; activity, lake rows, automation). A two-ledger comparison is not possible: a direct submit differs by `Record.Updated`.
+Gate: tests/confidentiality, tl-core, forms, tl-api tests: 4872 passed, 4 xfailed. Postgres on tests/confidentiality: 408 passed, 0 failed, then `test_twin_walk[postgres-amy]` stalls (pre-existing, CR1 Q5), run killed there. `TL_DEMO_BACKENDS=sqlite just demo P2-FORMS`: clauses 1 to 11 passed.
+Mutation: sentinel killed; rule dropped in hidden_event_ids killed; dropped in activity killed; author inverted killed; no-class path (M4) survived: unreachable with forms installed, left as harmless.
