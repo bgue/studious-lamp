@@ -211,7 +211,7 @@ OWN_CLASS_TYPES: Final = frozenset({"forms.Submission"})
 #: rebuilds read drafts; no reader serves a person through it.
 DRAFT_TYPE: Final = "forms.Submission"
 _DRAFT_TABLE: Final = "cur_forms_submission"
-#: A draft's own events (owner D44, D45): ``Submission.DraftSaved`` and ``Submission.DraftDiscarded``
+#: A draft's own events (owner D44, D45), ``Submission.DraftSaved`` and ``DraftDiscarded``,
 #: carry the draft answers in clear. Of a ``forms.Submission`` stream they are read by the
 #: submission's author alone, before and after submit; to everyone else but the ``system`` viewer
 #: they look as if never recorded. Webhooks never deliver them to anyone.
