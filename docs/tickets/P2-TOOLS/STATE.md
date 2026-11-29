@@ -5,7 +5,7 @@ T1 1 mrg f 2829bf39 pass after F1-F4 fx d2a31be4; mem cap untested (no systemd b
 T7 1 mrg f 7688ad14 pass; F1 LO inc name from into-branch accepted
 T6 1 mrg f 2de23940 pass after F1-F2 fx 10da6d3a; tl-tui 2356 P + lint 28 P; 48 unowned -> U7
 T3 2 todo f+sec - merges alone; needs Q1 APPROVALS; baseline from orchestrator
-T4 2 todo f+sec - needs T1 only; walk set by glob
+T4 2 mrg f+s 32ba26b6 pass after F1 HI fx 2806f196; always-set 96 paths by glob+content
 T5 2 todo f  - manifest; guard added lines; +base-red wheels 27 vs 21
 T2 3 todo f  - after T1, T3; postgres per shard
 ## DEC
@@ -26,4 +26,5 @@ Q6 Merge train run by the orchestrator, merges only, stops on first conflict. ne
 ## REFS
 Prototype /home/user/wt/tools/chunk-gate.sh. Existing: dev/gate.sh, dev/gate-changed.sh (heavy slots tl-heavy.lock, tl-heavy.2.lock), dev/commit-check.sh, tests/perf.
 ## TRAPS
+bcfb83ed is the orchestrator pyright fix for test_layout_lint.py (Mapping); its subject repeats the T6 board line by mistake
 whole-suite run in progress on this box (16 GB): planning rounds ran no tests; builders queue behind the heavy slots
