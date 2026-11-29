@@ -160,9 +160,10 @@ def statements(h: Harness, record: str, **kw: Any) -> tuple[list[str], int]:
 #: Measured on the data below: the record row (1), the three id lookups (constraints, links to the
 #: record, proposals), the far-end read (5 so far); then one round: the own candidates, the ledger
 #: read, the viewer filter (2 lookups of streams and threads, 5 of links, files, feed tags,
-#: enrichment values and action targets, 1 of the ids the payloads name: 15). A record with linked
-#: records adds the far end's candidate read (16).
-STATEMENTS = 15
+#: enrichment values and action targets, 1 of the ids the payloads name, and 1 for the form
+#: templates a proposal names (P2-FORMS CR1, one per own-class source): 16). The count is fixed,
+#: whatever the number of rows or links.
+STATEMENTS = 16
 
 
 def test_a_call_issues_a_fixed_number_of_selects_however_many_rows_it_returns(
