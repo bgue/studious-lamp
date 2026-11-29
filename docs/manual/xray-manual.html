@@ -4387,7 +4387,10 @@ derived, and the name says so.</p>
     you tick.</li>
 <li><strong>Include classification facets</strong>: on when Classify has facet results. Every classified element gets its <code>XR_</code> property sets, each
     with <code>Code</code>, <code>Label</code>, <code>Confidence</code>, <code>Source</code>, <code>Model</code>, <code>NeedsReview</code> and its own fields. Numbers are written as real numbers.
-    <code>XR_ClassRepair</code> is only a suggestion: the element's IFC class is not changed.</li>
+    <code>XR_ClassRepair</code> is only a suggestion: the element's IFC class is not changed. The concrete sets (<code>XR_ConcreteElement</code> and the others,
+    18B) are written with the facets.</li>
+<li><strong>Include element ids</strong>: on when concrete elements exist. Each gets <code>XR_Identity</code> with a spatial id, its box and a shape key (<a href="#s-18B-2">18B.2</a>). The
+    resolution is the setting <strong>Element id resolution (mm)</strong>. For the sidecar manifest and the rebar round trip use <strong>Export for rebar mapping…</strong>.</li>
 <li><strong>Mark cleanup matches</strong>: marks what cleanup hid. Elements you hid by hand are not marked.</li>
 <li><strong>Also write the classification</strong> and <strong>Remove walls even if a door or window stays</strong>, on the cleaned copy.</li>
 </ul>
