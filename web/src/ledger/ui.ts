@@ -93,6 +93,7 @@ export function showReport(r: ReplayReport, onSave: () => void): void {
   } else {
     d.box.append(p(`${r.applied} of ${r.total} events applied, ${r.noted} noted${r.skipped.length ? `, ${r.skipped.reduce((a, s) => a + s.count, 0)} skipped` : ''}, ${r.commits} commit${r.commits === 1 ? '' : 's'} made.`, 'ledger-counts'));
     for (const f of r.files) d.box.append(p(`${f.file}: ${f.status === 'same' ? 'same file (sha256 matches)' : f.status === 'revision' ? `a revision (open file ${f.openFile})` : 'not in the open model'}`, 'ledger-file'));
+    if (r.rematched.length) d.box.append(p(`${r.rematched.length} element${r.rematched.length === 1 ? '' : 's'} with a new GlobalId found again by their signature; their decisions were applied.`, 'ledger-rematched'));
     for (const s of r.skipped) d.box.append(p(`Skipped ${s.count}: ${s.reason}`, 'ledger-skip'));
     for (const x of r.differing) d.box.append(p(`Differs (event ${x.seq}, ${x.kind}): ${x.what}`, 'ledger-diff'));
     if (r.settings.problems.length) d.box.append(p(`Settings not applied: ${r.settings.problems.slice(0, 3).join('; ')}`, 'ledger-settings'));

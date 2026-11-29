@@ -9,6 +9,7 @@
 //
 // The engine works against a `ReplayHost` (the viewer implements it in plugins/ledger.ts; tests use a plain object). No DOM.
 
+import { sameStem } from '../revision/snapshot';
 import { verifyLedger, readLedger } from './jsonl';
 import { decodeSig } from './sig';
 import type { ElementSignature } from '../classify/decisionSig';
@@ -35,18 +36,22 @@ export interface ReplayHost {
   hasElement(gid: string): boolean;
   /** Is the element still the one the decision was made on? 'gone' when the element is not in the model. */
   checkSignature(gid: string, sig: ElementSignature | undefined): Promise<SigCheck>;
+  /** The element of the open model that an element with this signature became when its GlobalId is gone (a revision that re-keyed it); null when there is none or it is not unique. */
+  rematch?(gid: string, sig: ElementSignature | undefined): Promise<string | null>;
   /** Apply the header's settings. Returns the messages of the parts that could not be applied. */
   applySettings(settings: LedgerHeader['settings']): Promise<string[]>;
   /** Apply a settings change event: `path` and the new value (dotted path of the params document). Returns a problem text or null. */
   applySettingChange(path: string, value: unknown): Promise<string | null>;
   /** Put the stored rows of a run in as results. Returns how many were taken and the problems. */
   adoptRun(rows: readonly unknown[]): Promise<{ taken: number; problems: string[] }>;
+  /** Put the stored facet and concrete results of a run in. Returns how many elements were taken. */
+  adoptFacets(rows: readonly unknown[], concrete: readonly unknown[]): Promise<number>;
   /** Propose a decision (pending). Returns a problem text, or null when it is pending now. */
   propose(d: DecisionStep): Promise<string | null>;
-  /** Commit what is pending. Returns the new commit id, or a problem text. */
-  commit(note: string): Promise<{ id: string } | { problem: string }>;
-  /** Revert a commit made by this replay. */
-  revert(commitId: string): Promise<string | null>;
+  /** Commit what is pending, with the id and time the ledger recorded (so the replayed state is the same, down to the commit ids). Returns the new commit id, or a problem text. */
+  commit(note: string, as: { id: string; time: string }): Promise<{ id: string } | { problem: string }>;
+  /** Revert a commit made by this replay (the reversal gets the recorded id and time). */
+  revert(commitId: string, as: { id: string; time: string }): Promise<string | null>;
   cleanupApply(rules: unknown): Promise<{ digest: string; elements: number } | { problem: string }>;
   cleanupRevert(): Promise<string | null>;
   /** The digest of the decisions in force now (decisionDigest). */
@@ -89,6 +94,8 @@ export interface ReplayReport {
   settings: { applied: number; problems: string[] };
   differing: Array<{ seq: number; kind: string; what: string }>;
   commits: number;
+  /** Decisions on elements whose GlobalId changed in the revision and that were found again by signature: old GlobalId, new one. */
+  rematched: Array<{ seq: number; from: string; to: string }>;
   /** The decisions digest of the final state, and the digest the ledger ends with (its last review.commit or save.ifc). */
   digest: { final: string; recorded: string | null; match: boolean | null; source: 'review.commit' | 'save.ifc' | null };
 }
@@ -96,17 +103,29 @@ export interface ReplayReport {
 const gidOf = (e: LedgerEvent): string | undefined => e.target?.gid;
 const isDecision = (k: string): boolean => k === 'review.confirm' || k === 'review.correct' || k === 'review.candidate' || k === 'review.unsure';
 
-/** Which files of the ledger are in the open model: same hash, a file of the same name with another hash (a revision), or nothing. */
+/**
+ * Which files of the ledger are in the open model: same hash; else a file of the same name or the same name stem (revision/snapshot.ts, "v2",
+ * "rev B" and dates left out) with another hash, which is a revision; else, when exactly one file of the ledger and one open file are left
+ * over, those two (a revision under a new name); else nothing.
+ */
 export function checkFiles(set: readonly ModelSetEntry[], open: ReadonlyArray<{ name: string; sha256: string }>): FileCheck[] {
   const byHash = new Map(open.map((f) => [f.sha256, f]));
-  const byName = new Map(open.map((f) => [f.name.toLowerCase(), f]));
-  return set.map((m) => {
+  const used = new Set<string>();
+  const out: FileCheck[] = set.map((m) => {
     const same = byHash.get(m.sha256);
-    if (same) return { file: m.file, sha256: m.sha256, status: 'same' as const, openFile: same.name, openSha256: same.sha256 };
-    const named = byName.get(m.file.toLowerCase());
-    if (named) return { file: m.file, sha256: m.sha256, status: 'revision' as const, openFile: named.name, openSha256: named.sha256 };
+    if (same) { used.add(same.name); return { file: m.file, sha256: m.sha256, status: 'same' as const, openFile: same.name, openSha256: same.sha256 }; }
     return { file: m.file, sha256: m.sha256, status: 'missing' as const };
   });
+  const free = (): Array<{ name: string; sha256: string }> => open.filter((f) => !used.has(f.name));
+  const pair = (c: FileCheck, f: { name: string; sha256: string }): void => { used.add(f.name); c.status = 'revision'; c.openFile = f.name; c.openSha256 = f.sha256; };
+  for (const c of out) {
+    if (c.status !== 'missing') continue;
+    const f = free().find((x) => x.name.toLowerCase() === c.file.toLowerCase()) ?? free().find((x) => sameStem(x.name, c.file));
+    if (f) pair(c, f);
+  }
+  const left = out.filter((c) => c.status === 'missing');
+  if (left.length === 1 && free().length === 1) pair(left[0]!, free()[0]!);
+  return out;
 }
 
 /** Set a value in a nested object by dotted path (`a.b.c`); arrays are replaced whole. */
@@ -120,7 +139,7 @@ export function nest(path: string, value: unknown): Record<string, unknown> {
 
 export async function replayLedger(text: string, host: ReplayHost, o: ReplayOptions = {}): Promise<ReplayReport> {
   const empty = (refused: string, chain: ReplayReport['chain'], files: FileCheck[] = []): ReplayReport => ({
-    ok: false, refused, chain, files, total: 0, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0,
+    ok: false, refused, chain, files, total: 0, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, rematched: [],
     digest: { final: host.digest(), recorded: null, match: null, source: null },
   });
   const v = await verifyLedger(text);
@@ -139,7 +158,7 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
   const missingHashes = new Set(missing.map((f) => f.sha256));
 
   const report: ReplayReport = {
-    ok: true, chain, files, total: events.length, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0,
+    ok: true, chain, files, total: events.length, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, rematched: [],
     digest: { final: '', recorded: null, match: null, source: null },
   };
   const skipReasons = new Map<string, number>();
@@ -153,6 +172,8 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
   report.settings.applied += sp.length ? 0 : 1;
 
   const commitMap = new Map<string, string>();
+  /** The latest stored result row of each element, to give a re-matched element the result its decision was made on. */
+  const runRows = new Map<string, unknown[]>();
   let pending = 0;
   const pendingEvents: LedgerEvent[] = [];
   let done = 0;
@@ -172,6 +193,7 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
       case k === 'classify.run': {
         const rows = d['results'];
         if (!Array.isArray(rows)) { skip(e, 'results of the run were not stored (too many elements)'); break; }
+        for (const row of rows) if (Array.isArray(row)) runRows.set(String(row[0]), row);
         const r = await host.adoptRun(rows);
         report.applied++;
         if (r.problems.length) report.differing.push({ seq: e.seq, kind: k, what: `${r.problems.length} result rows could not be put in: ${r.problems.slice(0, 2).join('; ')}` });
@@ -179,9 +201,16 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
         break;
       }
       case isDecision(k): {
-        const gid = gidOf(e)!;
-        if (!host.hasElement(gid)) { skip(e, 'element gone'); break; }
-        if (fileHash && status.get(fileHash) === 'revision') {
+        let gid = gidOf(e)!;
+        const asRevision = !!fileHash && status.get(fileHash) === 'revision';
+        if (!host.hasElement(gid)) {
+          const to = asRevision && host.rematch ? await host.rematch(gid, decodeSig(e.sig)) : null;
+          if (!to) { skip(e, 'element gone'); break; }
+          report.rematched.push({ seq: e.seq, from: gid, to });
+          const row = runRows.get(gid);
+          if (row) await host.adoptRun([[to, ...row.slice(1)]]);
+          gid = to;
+        } else if (asRevision) {
           const c = await host.checkSignature(gid, decodeSig(e.sig));
           if (c === 'gone') { skip(e, 'element gone'); break; }
           if (c === 'changed') { skip(e, 'element changed'); break; }
@@ -209,14 +238,14 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
         if (reverts) {
           const target = commitMap.get(reverts);
           if (!target) { for (const g of group) skip(g, 'the reverted commit was not replayed'); skip(e, 'the reverted commit was not replayed'); break; }
-          const p = await host.revert(target);
+          const p = await host.revert(target, { id: oldId, time: String(d['time'] ?? '') });
           if (p) { for (const g of group) skip(g, p); skip(e, p); break; }
           report.applied += group.length + 1;
           report.commits++;
           break;
         }
         if (pending === 0) { skip(e, 'no decision of this commit could be applied'); break; }
-        const r = await host.commit(typeof d['note'] === 'string' ? d['note'] : '');
+        const r = await host.commit(typeof d['note'] === 'string' ? d['note'] : '', { id: oldId, time: String(d['time'] ?? '') });
         pending = 0;
         if ('problem' in r) { for (const g of group) skip(g, r.problem); skip(e, r.problem); break; }
         commitMap.set(oldId, r.id);
@@ -236,7 +265,14 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
         if (p) skip(e, p); else report.applied++;
         break;
       }
-      case k === 'facets.run': skip(e, 'facet results are not stored; they need re-derive mode'); break;
+      case k === 'facets.run': {
+        const rows = d['results'];
+        if (!Array.isArray(rows)) { skip(e, 'facet results of the run were not stored (too many elements)'); break; }
+        const taken = await host.adoptFacets(rows, Array.isArray(d['concrete']) ? d['concrete'] : []);
+        report.applied++;
+        if (taken < rows.length) report.differing.push({ seq: e.seq, kind: k, what: `${rows.length - taken} of ${rows.length} facet results are for elements that are not in the model` });
+        break;
+      }
       case k === 'review.import': report.noted++; break;
       default: skip(e, 'recorded for the audit, not re-applied yet'); break;
     }

@@ -202,7 +202,12 @@ describe('digests and rows', () => {
     expect(back.needsReview).toBe(true);
     expect(back.rationale).toBe('because');
     expect(back.buildingElement).toBe(0.9);
-    expect(() => unpackResult(['G', 'NOPE', 1, '', 0, '', 0, 1, 'rules', 0, 0, '', ''], schema)).toThrow(/not in the schema/);
+    expect(() => unpackResult(['G', 'NOPE', 1, '', 0, '', 0, 1, 'rules', 0, 0, '', '', ''], schema)).toThrow(/not in the schema/);
+  });
+  it('rows keep the division section of a rules result', () => {
+    const div = schema.masterformat.divisions[0]!;
+    const r = { ...mk('G2'), masterformat: { division: div.division, title: div.title, confidence: 0.6, probabilities: {}, section: '03 30 00' } };
+    expect(unpackResult(packResult(r), schema).masterformat).toMatchObject({ division: div.division, confidence: 0.6, section: '03 30 00' });
   });
   it('digests do not depend on order, and change with a code or a source', () => {
     expect(resultsDigest([mk('A'), mk('B')])).toBe(resultsDigest([mk('B'), mk('A')]));
@@ -230,6 +235,7 @@ class FakeHost implements ReplayHost {
   async applySettings() { this.log.push('settings'); return []; }
   async applySettingChange(path: string) { this.log.push(`set:${path}`); return null; }
   async adoptRun(rows: readonly unknown[]) { this.log.push(`run:${rows.length}`); return { taken: rows.length, problems: [] }; }
+  async adoptFacets(rows: readonly unknown[]) { this.log.push(`facets:${rows.length}`); return rows.length; }
   async propose(d: { gid: string; after: Record<string, unknown> }) { this.staged.push(`${d.gid}=${String(d.after['discipline'])}`); this.pendingN++; return null; }
   async commit() { this.commits++; for (const s of this.staged) { const [g, c] = s.split('='); this.decisions.set(g!, c!); } this.staged = []; this.pendingN = 0; return { id: `n${this.commits}` }; }
   async revert(id: string) { this.log.push(`revert:${id}`); return null; }
@@ -250,16 +256,16 @@ describe('replay (re-apply)', () => {
     const recordedDigest = 'G1:ARC,G2:STR';
     const text = await ledgerText(null, [
       ev('model.load', 0), ev('settings.change', 1, { data: { path: 'display.edgeAlpha', before: 0.8, after: 0.5 } }), ev('classify.run', 2, { data: { results: [['G1'], ['G2']] } }),
-      dec('G1', 'ARC', 3), dec('G2', 'STR', 4), ev('review.commit', 5, { data: { commitId: 'c1', digest: recordedDigest } }), ev('facets.run', 6), ev('view.save', 7),
+      dec('G1', 'ARC', 3), dec('G2', 'STR', 4), ev('review.commit', 5, { data: { commitId: 'c1', digest: recordedDigest } }), ev('facets.run', 6, { data: { results: [['G1', {}]] } }), ev('facets.run', 6, { data: { resultsStored: false } }), ev('view.save', 7),
     ]);
     const host = new FakeHost([{ name: 'a.ifc', sha256: FILE_A }]);
     const r = await replayLedger(text, host);
     expect(r.ok).toBe(true);
-    expect(host.log).toEqual(['settings', 'set:display.edgeAlpha', 'run:2']);
-    expect(r.applied).toBe(5);
+    expect(host.log).toEqual(['settings', 'set:display.edgeAlpha', 'run:2', 'facets:1']);
+    expect(r.applied).toBe(6);
     expect(r.noted).toBe(1);
     expect(r.commits).toBe(1);
-    expect(r.skipped.map((s) => s.reason).sort()).toEqual(['facet results are not stored; they need re-derive mode', 'recorded for the audit, not re-applied yet']);
+    expect(r.skipped.map((s) => s.reason).sort()).toEqual(['facet results of the run were not stored (too many elements)', 'recorded for the audit, not re-applied yet']);
     expect(r.digest).toMatchObject({ final: recordedDigest, recorded: recordedDigest, match: true, source: 'review.commit' });
   });
 
@@ -311,6 +317,10 @@ describe('replay (re-apply)', () => {
   it('checks files by hash, then by name, and nests a dotted path', () => {
     const set = [{ file: 'a.ifc', sha256: 'h1', bytes: 1, schema: '', elements: 1 }, { file: 'b.ifc', sha256: 'h2', bytes: 1, schema: '', elements: 1 }, { file: 'c.ifc', sha256: 'h3', bytes: 1, schema: '', elements: 1 }];
     expect(checkFiles(set, [{ name: 'renamed.ifc', sha256: 'h1' }, { name: 'B.IFC', sha256: 'zz' }]).map((f) => f.status)).toEqual(['same', 'revision', 'missing']);
+    // a revision under a new name: the same stem, or the one file left over on each side
+    expect(checkFiles([set[0]!], [{ name: 'a v2.ifc', sha256: 'q' }]).map((f) => `${f.status}:${f.openFile}`)).toEqual(['revision:a v2.ifc']);
+    expect(checkFiles([set[0]!], [{ name: 'fzk-v2.ifc', sha256: 'q' }]).map((f) => f.status)).toEqual(['revision']);
+    expect(checkFiles([set[0]!, set[1]!], [{ name: 'x.ifc', sha256: 'q' }]).map((f) => f.status)).toEqual(['missing', 'missing']);
     expect(nest('a.b.c', 3)).toEqual({ a: { b: { c: 3 } } });
   });
 });

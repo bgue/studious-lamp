@@ -61,6 +61,9 @@ export function providerInfo(svc: ClassifyService): Record<string, unknown> {
   return { provider: c.provider, modelIds: c.modelIds, revision: rev, decisionMode: c.decisionMode, rulesMode: s.rulesMode, minConfidence: svc.minConfidence(), calibration: s.calibration, seed: null };
 }
 
+/** The id and time of the recorded commit, when they are usable. */
+const commitAs = (as: { id: string; time: string }): { id?: string; now?: Date } => ({ ...(as.id ? { id: as.id } : {}), ...(as.time && !Number.isNaN(Date.parse(as.time)) ? { now: new Date(as.time) } : {}) });
+
 const CONCRETE = new Set(['ConcreteElement', 'ConcreteMethod', 'ConcreteReinforcement']);
 
 export interface ParamsApi {
@@ -77,6 +80,7 @@ export function createReplayHost(app: ViewerApp, svc: ClassifyService, params: (
     files: () => (app.loaded ? sourcesOf.get(app.loaded) ?? [] : []).map((s) => ({ name: s.fileName, sha256: s.sha256 ?? '' })),
     hasElement: (gid) => !!svc.model && svc.model.byGlobalId.has(gid),
     checkSignature: (gid, sig) => svc.review.signatureCheck(gid, sig),
+    rematch: (_gid, sig) => svc.review.findBySignature(sig),
     async applySettings(settings: LedgerHeader['settings']): Promise<string[]> {
       const problems: string[] = [];
       const p = params();
@@ -110,6 +114,14 @@ export function createReplayHost(app: ViewerApp, svc: ClassifyService, params: (
       if (results.length) svc.adoptResults(results);
       return { taken: results.length, problems };
     },
+    async adoptFacets(rows, concrete) {
+      const f = new Map<string, unknown>();
+      const c = new Map<string, unknown>();
+      for (const r of rows) { const [gid, set] = r as [string, unknown]; if (svc.model?.byGlobalId.has(gid)) f.set(gid, set); }
+      for (const r of concrete) { const [gid, set] = r as [string, unknown]; if (svc.model?.byGlobalId.has(gid)) c.set(gid, set); }
+      svc.adoptFacetResults(f as never, c as never);
+      return f.size;
+    },
     async propose(d: DecisionStep) {
       try {
         const after = d.after as { discipline?: string; subDiscipline?: string | null; division?: string | null; code?: string };
@@ -125,12 +137,12 @@ export function createReplayHost(app: ViewerApp, svc: ClassifyService, params: (
         return null;
       } catch (e) { return e instanceof Error ? e.message : String(e); }
     },
-    async commit(note) {
+    async commit(note, as) {
       if (svc.review.pendingCount() === 0) return { problem: 'the decisions were in force already' };
-      try { return withReviewer(() => ({ id: svc.review.commit(note).id })); } catch (e) { return { problem: e instanceof Error ? e.message : String(e) }; }
+      try { return withReviewer(() => ({ id: svc.review.commit(note, commitAs(as)).id })); } catch (e) { return { problem: e instanceof Error ? e.message : String(e) }; }
     },
-    async revert(commitId) {
-      try { withReviewer(() => svc.review.revert(commitId)); return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
+    async revert(commitId, as) {
+      try { withReviewer(() => svc.review.revert(commitId, undefined, commitAs(as))); return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
     },
     async cleanupApply(rules) {
       const c = cleanup();

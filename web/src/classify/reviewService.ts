@@ -273,6 +273,28 @@ export class ReviewManager {
     try { this.onDecisions({ origin, commits, events }); } catch { /* the ledger never breaks a review */ }
   }
 
+  private rematchIndex: { model: SceneModel; byA: Map<string, ElementRecord[]> } | null = null;
+
+  /**
+   * The element of the model now that a decision of an element with this signature belongs to, when the GlobalId is gone (a revision that
+   * re-keyed it): the one element whose attributes hash is the same and whose signature compares as unchanged (decisionSig.ts, the revision
+   * comparison). Null when there is none or more than one. Waits up to `waitMs` for the geometry signatures when the old one has a shape.
+   */
+  async findBySignature(then: ElementSignature | undefined, waitMs = 30000): Promise<string | null> {
+    const model = this.host.model();
+    if (!model || !then) return null;
+    const t0 = Date.now();
+    while (then.g && !this.host.geometrySignatures?.() && Date.now() - t0 < waitMs) await new Promise((r) => setTimeout(r, 200));
+    const sc = this.sigContext(model);
+    if (!this.rematchIndex || this.rematchIndex.model !== model) {
+      const byA = new Map<string, ElementRecord[]>();
+      for (const e of model.elements) { const a = sc.of(e).a; (byA.get(a) ?? byA.set(a, []).get(a)!).push(e); }
+      this.rematchIndex = { model, byA };
+    }
+    const found = (this.rematchIndex.byA.get(then.a) ?? []).filter((e) => checkSignature(then, () => sc.of(e), sc.hasGeometry).state === 'ok');
+    return found.length === 1 ? found[0]!.globalId : null;
+  }
+
   /**
    * Is the element still the one a decision was made on? Compares the signature of then with the element now (the revision comparison of
    * decisionSig.ts). 'gone': no element with this GlobalId. Waits up to `waitMs` for the geometry signatures when the old signature has a shape.
@@ -562,13 +584,13 @@ export class ReviewManager {
   // ------------------------------------------------------------ commit, revert
 
   /** Write the pending changes as one commit. Throws a plain Error when there is no reviewer, no log or nothing pending. */
-  commit(note = ''): ReviewCommit {
+  commit(note = '', o: { id?: string; now?: Date } = {}): ReviewCommit {
     const log = this.log;
     if (!log) throw new Error('Load a model first.');
     const changes = this.pending();
     const facetChanges = this.pendingFacets();
     if (changes.length === 0 && facetChanges.length === 0) throw new Error('There are no pending changes to commit.');
-    const c = log.commit({ author: this.reviewerName, note, changes: changes.map(({ item: _i, ...ch }) => ch), facetChanges: facetChanges.map(({ item: _i, ...ch }) => ch) });
+    const c = log.commit({ author: this.reviewerName, note, ...(o.id ? { id: o.id } : {}), ...(o.now ? { now: o.now } : {}), changes: changes.map(({ item: _i, ...ch }) => ch), facetChanges: facetChanges.map(({ item: _i, ...ch }) => ch) });
     this.pendingMap.clear();
     this.pendingFacetMap.clear();
     this.pendingOrder = [];
@@ -580,10 +602,10 @@ export class ReviewManager {
   }
 
   /** Append a commit that reverses an earlier one. Returns it and the elements that were left alone. */
-  revert(commitId: string, note?: string): { commit: ReviewCommit; skipped: string[] } {
+  revert(commitId: string, note?: string, o: { id?: string; now?: Date } = {}): { commit: ReviewCommit; skipped: string[] } {
     const log = this.log;
     if (!log) throw new Error('Load a model first.');
-    const r = log.revert(commitId, { author: this.reviewerName, ...(note ? { note } : {}) });
+    const r = log.revert(commitId, { author: this.reviewerName, ...(note ? { note } : {}), ...(o.id ? { id: o.id } : {}), ...(o.now ? { now: o.now } : {}) });
     const added = this.syncEvents([r.commit]);
     this.apply();
     void this.persist();

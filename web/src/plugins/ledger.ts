@@ -106,7 +106,16 @@ export const ledgerPlugin: AppPlugin = (() => {
         const per: Record<string, number> = {};
         for (const [gid, set] of n.facetResults ?? []) for (const [f, r] of Object.entries(set)) { const x = r as { code: string; source: string }; lines.push(`${gid}|${f}|${x.code}|${x.source}`); per[f] = (per[f] ?? 0) + 1; }
         const stats = n.stats as { calls?: number; models?: Record<string, number> };
-        ledger.record({ kind: 'facets.run', data: { facets: Object.keys(per), modelIds: Object.keys(stats.models ?? {}), counts: { elements: n.facetResults?.size ?? 0, byFacet: per, calls: stats.calls ?? 0 }, digest: digestLines(lines) } });
+        const stored = (n.facetResults?.size ?? 0) <= MAX_STORED_RESULTS;
+        const concrete = [...(n.concreteResults ?? [])];
+        for (const [gid, set] of concrete) for (const [f, r] of Object.entries(set)) lines.push(`${gid}|${f}|${(r as { code?: string }).code ?? ''}`);
+        ledger.record({
+          kind: 'facets.run',
+          data: {
+            ...info, facets: Object.keys(per), modelIds: Object.keys(stats.models ?? {}), counts: { elements: n.facetResults?.size ?? 0, byFacet: per, concrete: concrete.length, calls: stats.calls ?? 0 }, digest: digestLines(lines),
+            resultsStored: stored, ...(stored ? { results: [...(n.facetResults ?? [])], concrete } : {}),
+          },
+        });
       }
     });
     s.review.onDecisions = ({ origin, commits, events }) => {
@@ -127,7 +136,7 @@ export const ledgerPlugin: AppPlugin = (() => {
         ledger.record({
           kind: 'review.commit',
           data: {
-            commitId: c.id, ...(c.note ? { note: c.note } : {}), changes: c.changes.length, facetChanges: c.facetChanges?.length ?? 0, origin,
+            commitId: c.id, time: c.time, ...(c.note ? { note: c.note } : {}), changes: c.changes.length, facetChanges: c.facetChanges?.length ?? 0, origin,
             ...(c.reverts ? { reverts: c.reverts } : {}), ...(c.carriedFrom ? { carriedFrom: c.carriedFrom } : {}), digest: currentDigest(s),
           },
         });
@@ -231,7 +240,7 @@ export const ledgerPlugin: AppPlugin = (() => {
       if (app?.loaded) { const s = sourcesOf.get(app.loaded); if (s) await hashSources(s); }
       const v = await verifyLedger(text);
       const { header } = readLedger(text);
-      if (!v.ok || !header) { showReport({ ok: false, refused: `The ledger does not verify: line ${v.badLine}: ${v.problem}`, chain: { ok: false, events: v.events, head: v.head }, files: [], total: 0, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, digest: { final: '', recorded: null, match: null, source: null } }, () => undefined); return; }
+      if (!v.ok || !header) { showReport({ ok: false, refused: `The ledger does not verify: line ${v.badLine}: ${v.problem}`, chain: { ok: false, events: v.events, head: v.head }, files: [], total: 0, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, rematched: [], digest: { final: '', recorded: null, match: null, source: null } }, () => undefined); return; }
       const files = checkFiles(header.modelSet, (app?.loaded ? sourcesOf.get(app.loaded) ?? [] : []).map((s) => ({ name: s.fileName, sha256: s.sha256 ?? '' })));
       const revs = files.filter((x) => x.status === 'revision');
       let accept: 'all' | undefined;

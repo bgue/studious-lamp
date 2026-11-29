@@ -41,19 +41,19 @@ export function decisionDigest(committed: Iterable<ClassifyResult>, facets: Iter
   return digestLines(lines);
 }
 
-/** [gid, discipline, conf, sub, conf, division, conf, buildingElement, source, needsReview, unsure, rationale, model] */
-export type ResultRow = [string, string, number, string, number, string, number, number, string, 0 | 1, 0 | 1, string, string];
+/** [gid, discipline, conf, sub, conf, division, conf, buildingElement, source, needsReview, unsure, rationale, model, section] */
+export type ResultRow = [string, string, number, string, number, string, number, number, string, 0 | 1, 0 | 1, string, string, string];
 
 export function packResult(r: ClassifyResult): ResultRow {
   return [
     r.id, r.discipline.code, r.discipline.confidence, r.subDiscipline?.code ?? '', r.subDiscipline?.confidence ?? 0, r.masterformat?.division ?? '',
-    r.masterformat?.confidence ?? 0, r.buildingElement, r.source, r.needsReview ? 1 : 0, r.unsure ? 1 : 0, r.rationale ?? '', r.model ?? '',
+    r.masterformat?.confidence ?? 0, r.buildingElement, r.source, r.needsReview ? 1 : 0, r.unsure ? 1 : 0, r.rationale ?? '', r.model ?? '', r.masterformat?.section ?? '',
   ];
 }
 
 /** A result from a row, with the labels of `schema`. Throws a plain Error for a code the schema does not have. */
 export function unpackResult(row: readonly unknown[], schema: ClassificationSchema): ClassifyResult {
-  const [gid, disc, dc, sub, sc, div, mc, be, source, nr, un, why, model] = row as ResultRow;
+  const [gid, disc, dc, sub, sc, div, mc, be, source, nr, un, why, model, section] = row as ResultRow;
   const d = findDiscipline(schema, disc);
   if (!d) throw new Error(`The discipline "${disc}" is not in the schema.`);
   let subR: ClassifyResult['subDiscipline'] = null;
@@ -66,7 +66,7 @@ export function unpackResult(row: readonly unknown[], schema: ClassificationSche
   if (div) {
     const title = divisionTitle(schema, div);
     if (!title) throw new Error(`The division "${div}" is not in the schema.`);
-    mf = { division: div, title, confidence: mc, probabilities: { [div]: mc } };
+    mf = { division: div, title, confidence: mc, probabilities: { [div]: mc }, ...(section ? { section } : {}) };
   }
   return {
     id: gid, discipline: { code: d.code, label: d.label, confidence: dc, probabilities: { [d.code]: dc } }, subDiscipline: subR, masterformat: mf,

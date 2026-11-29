@@ -150,6 +150,7 @@ export interface RunNotice {
   inputs: number;
   results?: readonly ClassifyResult[];
   facetResults?: ReadonlyMap<string, FacetSet>;
+  concreteResults?: ReadonlyMap<string, ConcreteSet>;
   stats: ClassifyStats | FacetStats;
   settings: ClassifySettings;
   rules: boolean;
@@ -1006,6 +1007,18 @@ export class ClassifyService {
     return results.length;
   }
 
+  /**
+   * Take facet and concrete results into the stores without a run (the activity ledger's re-apply). A human decision stays on top, like after
+   * a run. Written to the model when `writePset` is on.
+   */
+  adoptFacetResults(facets: ReadonlyMap<string, FacetSet>, concrete: ReadonlyMap<string, ConcreteSet>): void {
+    for (const [gid, set] of facets) { if (Object.keys(set).length) this.facetStore.set(gid, set); else this.facetStore.delete(gid); }
+    for (const [gid, set] of concrete) this.concreteStore.set(gid, set);
+    if (this.draft.writePset) { if (facets.size) this.writeFacetsToModel([...facets.keys()]); if (concrete.size) this.writeConcreteToModel([...concrete.keys()]); }
+    this.overlayHuman(this.review.facetEffective());
+    this.emit();
+  }
+
   /** Remove a manual override. The element has no result until it is classified again. */
   removeOverride(id: string): void {
     this.store.removeManual(id);
@@ -1347,7 +1360,6 @@ export class ClassifyService {
           else this.facetStore.delete(gid);
         }
         this.lastFacetStats = run.stats;
-        this.noteRun({ kind: 'facets', scope: 'list', inputs: inputs.length, facetResults: run.results, stats: run.stats, settings: this.settings(), rules: true });
         if (this.draft.writePset) this.writeFacetsToModel([...run.results.keys()]);
         this.overlayHuman(this.review.facetEffective()); // the run rebuilt these results: what a person decided stays
       }
@@ -1365,6 +1377,7 @@ export class ClassifyService {
           }
         } catch (e) { run?.stats.errors.push(`Concrete: ${e instanceof Error ? e.message : String(e)}`); }
       }
+      if (run) this.noteRun({ kind: 'facets', scope: 'list', inputs: inputs.length, facetResults: run.results, concreteResults: new Map(this.concreteStore), stats: run.stats, settings: this.settings(), rules: true });
       return run;
     } finally {
       this.facetsRunning = false;
