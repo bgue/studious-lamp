@@ -35,17 +35,20 @@ CACHE_NAME = ".gate/testmap.json"
 CACHE_VERSION = 2
 WHOLE = "*"
 
+ALWAYS_NAMES = ("walk", "confidential", "five_reader", "hidden", "redact", "leak")
 ALWAYS_GLOBS = (
-    "packages/*/tests/*walk*",
-    "packages/*/tests/*confidential*",
-    "packages/tl-modules/*/tests/*walk*",
-    "packages/tl-modules/*/tests/*confidential*",
+    *(f"packages/**/tests/**/*{n}*" for n in ALWAYS_NAMES),
+    *(f"tests/**/*{n}*" for n in ALWAYS_NAMES),
+    "tests/confidentiality/test_*.py",
     "packages/tl-core/tests/test_hidden_sql_size.py",
-    "tests/confidentiality/test_*walk*.py",
-    "tests/confidentiality/test_hidden_sql_equal_old.py",
-    "tests/confidentiality/test_paths_equal_old.py",
 )
-TWIN_HELPER = "twin_channels"
+# A test file whose text uses a five-reader harness joins the set, whatever its name: the harness
+# names are the reader tables (READERS, VIEWERS), the twin channels, and "five readers".
+WALK_TEXT = re.compile(
+    r"twin_channels|\bREADERS\b|\bVIEWERS\b|five[ _-]?(?:kinds[ _]of[ _])?readers?",
+    re.IGNORECASE,
+)
+FIVE_SURFACES = ("tl-api", "tl-mcp", "tl-web", "tl-cli", "tl-tui")
 ROOT_WHOLE = ("conftest.py", "pyproject.toml", "uv.lock")
 
 _TL_STRING = re.compile(
@@ -305,7 +308,7 @@ def always_set(root: Path) -> list[str]:
         found.update(
             p.relative_to(root).as_posix()
             for p in root.glob(pattern)
-            if p.is_file() and p.suffix == ".py"
+            if p.is_file() and p.suffix == ".py" and ".venv" not in p.parts
         )
     for sub in ("tests", "packages"):
         base = root / sub
@@ -313,7 +316,7 @@ def always_set(root: Path) -> list[str]:
             continue
         for p in base.rglob("test_*.py"):
             try:
-                if TWIN_HELPER in p.read_text(encoding="utf-8", errors="replace"):
+                if WALK_TEXT.search(p.read_text(encoding="utf-8", errors="replace")):
                     found.add(p.relative_to(root).as_posix())
             except OSError:
                 continue
@@ -364,14 +367,34 @@ def plan(root: Path, changed: list[str], cache_write: bool = True) -> Plan:
             out.whole = True
             out.whole_why = f"fallback: root {rel} changed, whole suite"
             continue
+        if rel.startswith("schema/fixtures/"):
+            out.whole = True
+            out.whole_why = f"fallback: {rel} (read at runtime), whole suite"
+            continue
         if rel.startswith("schema/"):
             for d in ("packages/tl-schema/tests", "tests/schema"):
                 if (root / d).is_dir():
                     out.add(d, f"fallback: {rel} (schema)")
             continue
+        if rel.startswith("dev/seed/") or rel.startswith("dev/tour/"):
+            d = "tests/tools" if rel.startswith("dev/seed/") else "packages/tl-tui/tests"
+            if (root / d).is_dir():
+                out.add(d, f"fallback: {rel} (run by those tests)")
+            continue
+        pkg0 = package_of(rel)
+        if pkg0 and (
+            rel == f"{pkg0}/pyproject.toml"
+            or (rel.startswith(f"{pkg0}/src/") and not rel.endswith((".py", ".md")))
+        ):
+            out.whole = True
+            out.whole_why = f"fallback: {rel} (data or package metadata), whole suite"
+            continue
         in_graph = rel in graph.sources or rel in graph.tests
         if rel.endswith(".py") and not exists and not in_graph:
-            if package_of(rel):
+            if package_of(rel) and "/src/" in rel:
+                out.whole = True
+                out.whole_why = f"fallback: {rel} deleted or not in the map, whole suite"
+            elif package_of(rel):
                 pkg_dir(rel, f"{rel} deleted or not in the map")
             elif rel.startswith("tests/"):
                 parts = rel.split("/")
@@ -403,6 +426,10 @@ def plan(root: Path, changed: list[str], cache_write: bool = True) -> Plan:
             reached = {t: v for t, v in graph.closure(rel).items() if graph.is_test_file(t)}
             for t, via in sorted(reached.items()):
                 out.add(t, f"imports {via} ({rel})")
+            if rel in graph.weak:
+                for sp in FIVE_SURFACES:
+                    if (root / "packages" / sp / "tests").is_dir():
+                        out.add(f"packages/{sp}/tests", f"fallback: {rel} is an entry-point target")
             if "/generated/" in rel:
                 pkg_dir(rel, f"{rel} is generated")
             elif not reached:
@@ -452,6 +479,9 @@ def main(argv: list[str]) -> int:
     files: list[str] = []
     it = iter(argv)
     for a in it:
+        if a == "--":
+            files.extend(it)
+            break
         if a == "--root":
             root = Path(next(it)).resolve()
         elif a == "--dry-run":
@@ -465,6 +495,9 @@ def main(argv: list[str]) -> int:
             return 2
         else:
             files.append(a)
+    if not (root / "packages").is_dir():
+        print(f"test_map: no packages/ under {root}", file=sys.stderr)
+        return 2
     p = plan(root, sorted(set(files)), cache_write=cache_write)
     if paths_only:
         print("\n".join(p.paths()))

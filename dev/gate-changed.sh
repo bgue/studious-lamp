@@ -99,7 +99,7 @@ fi
 # always-set first; the single line `*` means the whole suite (no PATHS). tests/perf has its own step.
 map_args=(--no-cache-write)
 if [ "$dry" -eq 0 ]; then map_args=(); fi
-map_out="$(python3 -I dev/tools/test_map.py "${map_args[@]}" --paths ${files[@]+"${files[@]}"})" || {
+map_out="$(python3 -I dev/tools/test_map.py "${map_args[@]}" --paths -- ${files[@]+"${files[@]}"})" || {
   echo "gate-changed: test_map failed" >&2
   exit 2
 }
@@ -137,7 +137,7 @@ if [ "$dry" -eq 1 ]; then
   else
     echo "plan tests: skip (no test paths)"
   fi
-  python3 -I dev/tools/test_map.py --no-cache-write ${files[@]+"${files[@]}"} | sed 's/^/  /'
+  python3 -I dev/tools/test_map.py --no-cache-write -- ${files[@]+"${files[@]}"} | sed 's/^/  /'
 
   if [ "$pg" -eq 1 ]; then
     echo "plan gate-pg: $heavy_note bash dev/gate.sh --postgres tests/confidentiality"

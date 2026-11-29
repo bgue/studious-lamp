@@ -17,7 +17,6 @@ CHAIN = 12
 
 PASS = "def test_x() -> None:\n    pass\n"
 LAZY_TEST = 'import importlib\n\nimportlib.import_module("tl_core.lazy")\n' + PASS
-LAZY_TEST = 'import importlib\n\nimportlib.import_module("tl_core.lazy")\n' + PASS
 FILES: dict[str, str] = {
     "conftest.py": "",
     "pyproject.toml": "[project]\nname = 'x'\n",
@@ -42,6 +41,11 @@ FILES: dict[str, str] = {
     "packages/tl-lake/src/tl_lake/__init__.py": "",
     "packages/tl-lake/src/tl_lake/marts.py": "M = 1\n",
     "packages/tl-lake/tests/test_marts_confidential.py": PASS,
+    "packages/tl-core/tests/sub/test_deep_walk.py": PASS,
+    "packages/tl-lake/tests/test_api_punch.py": "READERS = ('a', 'b')\n" + PASS,
+    "packages/tl-api/tests/test_api_x.py": PASS,
+    "packages/tl-api/src/tl_api/__init__.py": "",
+    "schema/fixtures/co.yaml": "a: 1\n",
     "packages/tl-lake/tests/test_uses_twin.py": "from twin_channels import LEAKS\n" + PASS,
     "packages/tl-lake/tests/test_marts.py": "from tl_lake import marts\n" + PASS,
     "packages/tl-modules/awp/pyproject.toml": (
@@ -67,7 +71,9 @@ FILES["packages/tl-chain/src/tl_chain/__init__.py"] = ""
 FILES["packages/tl-chain/tests/test_chain.py"] = "from tl_chain import c0\n" + PASS
 
 ALWAYS = [
+    "packages/tl-core/tests/sub/test_deep_walk.py",
     "packages/tl-core/tests/test_hidden_sql_size.py",
+    "packages/tl-lake/tests/test_api_punch.py",
     "packages/tl-lake/tests/test_marts_confidential.py",
     "packages/tl-lake/tests/test_uses_twin.py",
     "packages/tl-modules/awp/tests/test_awp_walk.py",
@@ -162,10 +168,6 @@ def test_generated_schema_unparseable_and_unmapped_fall_back(tmp_path: Path) -> 
     assert "packages/tl-schema/tests" not in schema  # absent here
     assert "tests/schema" in schema
     assert "packages/tl-core/tests" in _paths(repo, "packages/tl-core/src/tl_core/broken.py")
-    assert "packages/tl-core/tests" in _paths(repo, "packages/tl-core/data/table.sql")
-    assert "packages/tl-core/tests" in _paths(
-        repo, "packages/tl-core/src/tl_core/gone.py"
-    )  # deleted
 
 
 def test_package_without_mapped_test_selects_its_directory(tmp_path: Path) -> None:
@@ -264,3 +266,42 @@ def test_dry_run_groups_by_directory_with_reasons(tmp_path: Path) -> None:
     assert "  packages/tl-core/tests/" in lines
     reason = "imports tl_core.b (packages/tl-core/src/tl_core/b.py)"
     assert f"    packages/tl-core/tests/test_b.py  [{reason}]" in lines
+
+
+def test_nested_walk_and_content_detected_walk_are_always_selected(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    paths = _paths(repo, "docs/README.md")
+    assert "packages/tl-core/tests/sub/test_deep_walk.py" in paths  # nested, by name
+    assert "packages/tl-lake/tests/test_api_punch.py" in paths  # by its READERS table
+    new = repo / "packages/tl-lake/tests/test_new_feature.py"
+    new.write_text('"""The five kinds of reader."""\n' + PASS, encoding="utf-8")
+    assert "packages/tl-lake/tests/test_new_feature.py" in _paths(repo, "docs/README.md")
+
+
+def test_entry_point_target_selects_the_five_surfaces(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    paths = _paths(repo, "packages/tl-modules/awp/src/tl_mod_awp/module.py")
+    assert "packages/tl-api/tests" in paths
+
+
+def test_data_metadata_and_deleted_sources_select_the_whole_suite(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    for rel in (
+        "schema/fixtures/co.yaml",
+        "packages/tl-core/pyproject.toml",
+        "packages/tl-core/src/tl_core/schema.sql",
+        "packages/tl-core/src/tl_core/gone.py",
+    ):
+        assert _paths(repo, rel) == ["*"], rel
+
+
+def test_double_dash_and_root_without_packages(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    assert "docs/--root" not in _paths(repo, "--", "--root")
+    result = subprocess.run(
+        [sys.executable, "-I", str(MAP), "--root", str(tmp_path / "none"), "--paths"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2

@@ -38,6 +38,7 @@ BASE_FILES = {
     "justfile": "gate:\n    true\n",
 }
 WALK = [
+    "tests/confidentiality/test_core.py",
     "tests/confidentiality/test_hidden_sql_equal_old.py",
     "tests/confidentiality/test_paths_equal_old.py",
     "tests/confidentiality/test_twin_walk.py",
