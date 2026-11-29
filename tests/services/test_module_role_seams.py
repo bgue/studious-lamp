@@ -38,7 +38,7 @@ from tl_core.modules import ModuleSpec, load_modules, require_generic, use_modul
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services import proposals
 from tl_core.services.commands import Command, CommandResult
-from tl_core.services.errors import ProposalAccessError
+from tl_core.services.errors import ProposalAccessError, ServiceError
 from tl_core.services.records import create_module_record
 from tl_mod_correspondence.commands import API_COMMANDS as CORRESPONDENCE
 from tl_mod_correspondence.handlers.triage import ConfirmTriage
@@ -491,7 +491,7 @@ def test_require_generic_needs_the_user_word_on_the_records_own_scope(
             require_generic(conn, record_type, command, ids[P1], actor="user:ada")  # admin
         except ForbiddenError:
             raise AssertionError(f"{module}: ada holds user on P1") from None
-        except Exception:  # noqa: BLE001, S110 - the module's own state guard, not the word
+        except ServiceError:  # the module's own state guard, not the word
             pass
         # a viewer on P2 holds no `user` word there
         with pytest.raises(ForbiddenError, match=f"user access word for {module} on {P2}"):
@@ -501,7 +501,7 @@ def test_require_generic_needs_the_user_word_on_the_records_own_scope(
             require_generic(conn, record_type, command, ids[P1], actor="user:pia")
         except ForbiddenError:
             raise AssertionError(f"{module}: pia holds user on P1") from None
-        except Exception:  # noqa: BLE001, S110 - the module's own state guard, not the word
+        except ServiceError:  # the module's own state guard, not the word
             pass
         # an agent, and an actor with no account off the dev ledger, hold nothing
         with pytest.raises(ForbiddenError):

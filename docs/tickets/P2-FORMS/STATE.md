@@ -20,7 +20,7 @@ F5  5 mrg  l     b50ce7a4 runbook, README, tour 2 shots 20-22,24, highlights 19-
 awp proposable exclusions fixed by F1a | wheel count 27 vs 21 (DEFERRED)
 activities report `activity_id` column broke test_no_internal_id_is_a_column (P0c); renamed `activity` c4da8d5a
 tl-api: 4 tests red on fc02817a too (settings 34 vs 53 keys x3, activity select 16 vs 15); permits error table fixed by FX
-FG  5 disp f+s   d466c221 DONE gate fixes (walk import, role seams, webhook scenario, SchemaView OOM) + D44
+FG  5 mrg  f+s   17d73e47 whole suite 19505 P; F1 HI replay fixed c7942257; D44
 ## WAVE-REVIEW done 2026-11-18: F1 MD (N1) fixed by FN1; F2 LO moot; F3 LO fixed; bound.record, reports, seams P
 N1 privileged Submission that is itself a subject: its own answer class not checked on that hop (P0c sec) | F1s bound.record hardening (scope, use_viewer) before F1b/F3 call it
 ## OPEN
