@@ -6,6 +6,7 @@ import { sidebarPlugin } from './sidebar';
 import { cinematicPlugin } from './cinematic';
 import { oitPlugin } from './oit';
 import { fileLoaderPlugin } from './fileLoader';
+import { modelSetPlugin } from './modelSet';
 import { viewModesPlugin } from './viewModes';
 import { imagingPlugin } from './imaging';
 import { sectionPlugin } from './section';
@@ -62,4 +63,4 @@ import { whatsNewPlugin } from './whatsNew';
 // help runs after every panel-building plugin so it can see all controls; rightSidebar last so it wraps the finished panel.
 // topBar first: it creates the bar and the #xray-topbar-search host that the awesomeBar plugin mounts into, and its onModel
 // takes the factory settings hash before any other plugin changes the state.
-export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, viewsPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, animScriptPlugin, map4dPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, undoPlugin];
+export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, viewsPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, animScriptPlugin, map4dPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, undoPlugin];

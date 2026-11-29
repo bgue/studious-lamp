@@ -133,16 +133,16 @@ try {
       hasFolder: !!folder,
       isFirst: !!folder && first === folder.domElement,
       names: folder ? folder.controllers.map((c) => c._name) : [],
-      cancelDisabled: folder ? folder.controllers[1]._disabled : null,
-      statusDisabled: folder ? folder.controllers[2]._disabled : null,
-      statusIsText: folder ? folder.controllers[2].domElement.querySelector('input[type=text]') !== null : null,
+      cancelDisabled: folder ? folder.controllers[2]._disabled : null,
+      statusDisabled: folder ? folder.controllers[3]._disabled : null,
+      statusIsText: folder ? folder.controllers[3].domElement.querySelector('input[type=text]') !== null : null,
       accept: document.getElementById('xray-open-file-input')?.accept,
       multiple: document.getElementById('xray-open-file-input')?.multiple,
     };
   });
   console.log('panel:', JSON.stringify(layout));
   check(layout.hasFolder && layout.isFirst, "folder 'Open model' is the first thing in the panel");
-  check(JSON.stringify(layout.names) === JSON.stringify(['Open IFC or glb file', 'Cancel load', 'Load status', 'edges', 'properties', 'Model stats', 'Save IFC']), 'control names (open, cancel, status, then the large-model options and stats)');
+  check(JSON.stringify(layout.names) === JSON.stringify(['Open IFC or glb file', 'Add IFC model...', 'Cancel load', 'Load status', 'edges', 'properties', 'Model stats', 'Save IFC']), 'control names (open, cancel, status, then the large-model options and stats)');
   check(layout.cancelDisabled && layout.statusDisabled && layout.statusIsText, 'Cancel disabled at rest, status is a disabled text field');
   check(layout.accept === '.ifc,.ifczip,.glb,.json' && layout.multiple === true, 'input accept/multiple');
 
@@ -331,6 +331,9 @@ try {
       check(overlay.display === 'flex' && overlay.text === 'Drop IFC or glb files to open', 'drop overlay appears on dragenter');
       if (shots) await page.screenshot({ path: resolve(here, 'open-file-dropzone.png') });
       await page.evaluate(() => document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: window.__dropDt, bubbles: true, cancelable: true })));
+      // an IFC dropped on an open IFC model asks first: Replace it opens it on its own (Add is covered by smoke-model-set)
+      await page.waitForSelector('[data-role=add-prompt] [data-act=replace]', { timeout: 5000 });
+      await page.click('[data-role=add-prompt] [data-act=replace]');
       const dropped = await waitDone();
       record('(j) drag and drop Dropped-Hvac.ifc', { ...dropped, secs: 0 });
       const ovAfter = await page.evaluate(() => document.getElementById('xray-drop-overlay').style.display);

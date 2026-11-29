@@ -80,6 +80,8 @@ export interface PropsData {
   name: string;
   storey: string;
   material: string;
+  /** Source file; empty (row hidden) unless the model is a federation of several files. */
+  file?: string;
   bucket: string;
   proximityWeight: number;
   occlusion: number;
@@ -97,6 +99,7 @@ const FIELDS: Array<[keyof PropsData, string]> = [
   ['name', 'Name'],
   ['storey', 'Storey'],
   ['material', 'Material'],
+  ['file', 'File'],
   ['bucket', 'Bucket'],
   ['proximityWeight', 'Proximity weight'],
   ['occlusion', 'Occlusion'],
@@ -210,6 +213,7 @@ export class PropsView {
       const dd = this.values.get(key)!;
       const t = this.texts.get(key)!;
       const text = fmtVal(d[key]);
+      if (key === 'file') for (const n of Array.from(this.grid.querySelectorAll<HTMLElement>('[data-field="file"]'))) n.style.display = text === '-' ? 'none' : '';
       if (t.textContent !== text) {
         t.textContent = text;
         dd.title = text;

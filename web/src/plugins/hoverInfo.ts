@@ -9,6 +9,7 @@
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
 import { copyText } from '../ui/dom';
+import { fileOrder } from '../model/modelSetApp';
 import { DEFAULT_PROPERTY_FILTER, HoverCard, cardRows, parsePatterns, subtitleOf } from '../ui/hoverCard';
 import type { CardContent } from '../ui/hoverCard';
 import { registerParamSection } from '../ui/params';
@@ -62,11 +63,19 @@ function contentFor(app: ViewerApp, id: number): CardContent | null {
   };
 }
 
+/** The source file, when the model is a federation of several files (a single file is the model itself). */
+function fileOf(app: ViewerApp, id: number): string {
+  const f = app.controller.model.elements[id]?.file;
+  return f && fileOrder(app).length > 1 ? `file: ${f}` : '';
+}
+
 function footerFor(app: ViewerApp, id: number): string {
-  if (!hoverInfoSettings.showXrayState || !app.settings.xray) return '';
+  const file = fileOf(app, id);
+  if (!hoverInfoSettings.showXrayState || !app.settings.xray) return file;
   const info = app.controller.describe(id);
-  if (!info) return '';
-  return `x-ray: ${info.bucket === 'none' ? 'not classified' : info.bucket} · alpha ${info.alpha.toFixed(2)}`;
+  if (!info) return file;
+  const x = `x-ray: ${info.bucket === 'none' ? 'not classified' : info.bucket} · alpha ${info.alpha.toFixed(2)}`;
+  return file ? `${file} · ${x}` : x;
 }
 
 export const hoverInfoPlugin: AppPlugin = (() => {

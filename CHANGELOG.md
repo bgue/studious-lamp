@@ -5,6 +5,13 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Add model and the Models list.** Add IFC files to the open model (button at the top of the Model tab, **Add IFC model...** in the
+  Open model folder, `Shift`-drop, or the "Add to the open model?" card). The open files and the new ones are joined again; camera,
+  selection, hides and pins, sets, views, issues, review decisions and x-ray settings stay. The Model tab lists each file with its
+  element count and schema, an eye (a hide layer apart from your hides), a colour swatch and Remove. **Colour by: Source file** is new;
+  the hover card and Properties name the file. A warning names a file that is far from the others or has another length unit or map
+  conversion (nothing is moved). Saved views and share links record the file names and say when the set differs.
+
 - **Add to selection** (top bar button, `Shift+A`, command palette): a sticky mode for picking many elements. While it is on, a click or
   a tap toggles the element, a click on empty space keeps the selection, a selection box adds, and a click on a Model tree row or a
   search result toggles. `Shift`- and `Ctrl`-click work as before. A chip "Add · N selected · Clear · Done" shows under the top bar;

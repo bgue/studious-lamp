@@ -11,6 +11,7 @@
 // open: opening one closes the other. The sheet is registered with the overlay (`ov.reserve`) so labels, markers, the gizmo and
 // the drawing toolbar keep clear of it.
 
+import { fileOrder } from '../model/modelSetApp';
 import type { AppPlugin, ViewerApp } from '../app';
 import { MemoryStorage } from '../selectionSets';
 import type { StorageLike } from '../selectionSets';
@@ -78,6 +79,7 @@ function propsData(app: ViewerApp): PropsData | null {
     storey: storey ? storey.name : 'No storey',
     storeyName: storey ? storey.name : null,
     material: e.material ?? '',
+    file: e.file && fileOrder(app).length > 1 ? e.file : '',
     bucket: info.bucket,
     proximityWeight: info.proximityWeight,
     occlusion: info.occlusion,

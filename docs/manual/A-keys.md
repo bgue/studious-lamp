@@ -94,6 +94,7 @@ Roll 90 degrees and turn 90 degrees (the view cube buttons) have actions with no
 | Action | Keys |
 | --- | --- |
 | Clear the selection (closes open overlays first) | `Escape` |
+| Add dropped IFC files to the open model instead of replacing it (a drop, not a key) | `Shift` while dropping |
 | Add to selection (sticky: a click toggles, an empty click keeps; `Escape` leaves it first) | `Shift+a` |
 | Select all visible | `Ctrl+a` |
 | Invert the selection | `Ctrl+i` |

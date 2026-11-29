@@ -34,7 +34,7 @@ export function computeFloors(
 ): Map<ElementId, number> {
   const floors = new Map<ElementId, number>();
   for (const id of occluders) {
-    if (overrides.userHides.has(id)) {
+    if (overrides.userHides.has(id) || overrides.layerHides?.has(id)) {
       floors.set(id, HIDDEN);
       continue;
     }

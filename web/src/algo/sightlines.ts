@@ -278,7 +278,7 @@ export function applyRenderState(
   state: RenderState,
   classification: Pick<Classification, 'focus' | 'far'>,
   alphas: ReadonlyMap<ElementId, number>,
-  overrides: Pick<OverrideSettings, 'userHides' | 'userPins' | 'projectPins'>,
+  overrides: Pick<OverrideSettings, 'userHides' | 'userPins' | 'projectPins'> & { layerHides?: Set<ElementId> },
   farMode: FarMode,
 ): void {
   const n = state.alpha.length;
@@ -296,6 +296,9 @@ export function applyRenderState(
     state.flags[id] = (state.flags[id] ?? 0) | FLAG_FOCUS;
   }
   for (const id of overrides.userHides) {
+    if (id >= 0 && id < n) state.flags[id] = (state.flags[id] ?? 0) | FLAG_HIDDEN;
+  }
+  if (overrides.layerHides) for (const id of overrides.layerHides) {
     if (id >= 0 && id < n) state.flags[id] = (state.flags[id] ?? 0) | FLAG_HIDDEN;
   }
   const pin = (id: number): void => {

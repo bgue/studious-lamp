@@ -62,6 +62,32 @@ joins them into one model, called *federated*:
 
 You cannot mix IFC and glb files in one load, and you cannot load several glb files at once.
 
+**Add a model to the open one.** Press **Add model...** (at the top of the Model tab, or **Add IFC model...** in the Open model
+folder), or drop IFC files on the viewer while it shows an IFC model: hold `Shift` to add, or answer **Add** on the card "Add to
+the open model?" (**Replace it** opens them on their own). The viewer keeps the files you opened and reads them again together
+with the new ones. The result is the same federation as opening all files at once, with the open files first. A glb stays a
+single file: adding works for IFC only. The model keeps its name, so your sets, views, class styles and review decisions stay
+with it.
+
+What stays after an add or a remove: the camera (it keeps looking at the same place), the selection, your hides and pins (found
+again by GlobalId), the x-ray settings, selection sets, saved views, issues, review decisions, the hidden files of the list and the
+Colour by choice. What does not: measurements, the penetration results, staged cleanup hides, the section box, the undo history,
+a running fly-through, the open review walk and the filter text. Issues and markups show as made on a "revised model", because the
+element set changed. Fly-through keyframes belong to the earlier element set and are not shown.
+
+**The Models list.** The top of the Model tab has one row per IFC file: the colour swatch, an eye, the file name, the number of
+elements, the IFC schema, and **Remove**. The eye hides all elements of the file. It is a layer of its own: your hides stay as they
+are, and **Show all** does not bring the file back. The swatch is the colour of the file in **Colour by: Source file** (Classify
+drawer); a click on it turns that colouring on or off. **Remove** reads the other files again without that file; the last file
+cannot be removed. The hover card and the Properties tab name the source file of an element when the model has several files.
+
+**The alignment warning.** After files are joined, the status line warns when a file does not overlap the others and its centre
+is more than 100 m away, when its IFC length unit differs, or when its map conversion differs. The line names the file and says
+`Nothing was moved`: the viewer never moves a file. Fix the file in its source tool, or remove it.
+
+**Saved views and share links** record the names of the IFC files they were made for (names only: no paths, no contents). Opening a
+view on another set of files shows a short note that says which files are missing or new.
+
 **Read a load error.** Wrong input gives one line in **Load status** and in the red segment of the status bar at the
 bottom. The model you had stays on screen. The cases are: IFC mixed with glb, several glb files, a lone `.json`, an
 unsupported file type, an empty file and a corrupt file. An IFC file that the reader cannot read gives `This IFC file could

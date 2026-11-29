@@ -30,6 +30,9 @@ export interface ExtractSummary {
   fileName: string;
   schema: string;
   elements: number;
+  /** Metres per project length unit, and the map conversion of the file, for the alignment check. */
+  lengthUnit?: number;
+  mapConversion?: RawModel['mapConversion'];
   stats?: RawModel['stats'];
   /** Plain facts for Save IFC. */
   saveInfo?: SaveInfo;
@@ -114,7 +117,7 @@ ctx.onmessage = async (ev) => {
       post({
         type: 'extracted', id: msg.id,
         summary: {
-          fileName: raw.fileName, schema: raw.schema, elements: raw.elements.length, stats: raw.stats, saveInfo: raw.saveInfo,
+          fileName: raw.fileName, schema: raw.schema, elements: raw.elements.length, lengthUnit: raw.lengthUnit, mapConversion: raw.mapConversion, stats: raw.stats, saveInfo: raw.saveInfo,
           openMs: (tMesh || t1) - tOpen, meshMs: (tRel || t1) - (tMesh || t1), relationsMs: t1 - (tRel || t1),
         },
       });

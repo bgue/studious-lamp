@@ -53,6 +53,8 @@ export interface RawModel {
   fileName: string;
   /** IFC2X3, IFC4, IFC4X3_ADD2, ... */
   schema: string;
+  /** Metres per project length unit of the file (1 for metres, 0.001 for millimetres). */
+  lengthUnit?: number;
   /** Added to every position to get world IFC coordinates (keeps Float32 precise far from the origin). Default 0. */
   origin?: [number, number, number];
   elements: RawElement[];

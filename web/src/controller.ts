@@ -81,6 +81,7 @@ export function defaultSettings(): ControllerSettings {
     overrides: {
       userPins: new Set(DEFAULT_OVERRIDES.userPins),
       userHides: new Set(DEFAULT_OVERRIDES.userHides),
+      layerHides: new Set<ElementId>(),
       userPinFloor: DEFAULT_OVERRIDES.userPinFloor,
       categoryFloors: { ...DEFAULT_OVERRIDES.categoryFloors },
       projectPins: { ...DEFAULT_OVERRIDES.projectPins },

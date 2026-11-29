@@ -12,6 +12,8 @@
 // A share link carries one view: `#view=<base64url of JSON { schema: "xray-view/1", model, view }>`, with the params
 // reduced to the leaves that differ from the factory state and no thumbnail.
 
+import { sourceNames } from '../model/modelSet';
+
 export const VIEWS_SCHEMA = 'xray-views/1';
 export const VIEW_SHARE_SCHEMA = 'xray-view/1';
 export const VIEWS_KEY_PREFIX = 'xray.views.';
@@ -62,6 +64,11 @@ export interface SavedView {
    * naming a set that is not there (deleted, another model): a plain view. Not part of a share link or of the params.
    */
   drawings?: string;
+  /**
+   * Names of the IFC files that were open when the view was made (names only: no paths, no contents). It says which set the view is for;
+   * loading it on another set shows a short note. Absent for a model that is not made of IFC files, and in older views.
+   */
+  sources?: string[];
 }
 
 export interface ViewsDocument {
@@ -280,6 +287,8 @@ export function sanitizeView(raw: unknown, now = new Date()): SavedView | string
   if (thumb && /^data:image\/(jpeg|png|webp);base64,/.test(thumb)) v.thumb = thumb;
   const drawings = str(raw['drawings']);
   if (drawings && drawings.length <= 64) v.drawings = drawings;
+  const sources = strList(raw['sources']);
+  if (sources && sources.length) v.sources = sourceNames(sources);
   return v;
 }
 
