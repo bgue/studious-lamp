@@ -5,10 +5,11 @@
 #   pyright   pyright on the changed .py files
 #   commit    dev/commit-check.sh <base> (model names outside trailers, and in docs/reports)
 #   devtests  bash dev/gate.sh dev/tests, when any file under dev/ changed (light: no heavy lock)
-#   tests     bash dev/gate.sh <paths>: the tests dir of each touched package (packages/<p>/tests,
-#             packages/tl-modules/<m>/tests), each touched tests/<x> dir, and the confidentiality walk set
-#             (the tests that use twin_channels, tests/confidentiality/test_*walk*.py, test_hidden_sql_equal_old.py,
-#             test_paths_equal_old.py)
+#   tests     bash dev/gate.sh <paths>: the test FILES the diff can affect (dev/tools/test_map.py: import graph,
+#             full transitive closure; fallbacks to a package tests dir, a subtree, or the whole suite for a changed
+#             root conftest.py, pyproject.toml or uv.lock), after the always-set (the confidentiality walks, globbed
+#             on every run: packages/*/tests/*walk*, *confidential*, test_hidden_sql_size.py, tests/confidentiality
+#             walks, twin_channels users, the two equal_old files). --dry-run prints the reason for each file.
 #   gate-pg   bash dev/gate.sh --postgres tests/confidentiality, only when the diff touches packages/tl-adapters/,
 #             packages/tl-core/src/tl_core/confidentiality.py or a projectors/ path
 #   perf      bash dev/gate.sh tests/perf, when tests/perf exists
@@ -20,8 +21,7 @@
 #   BASE        a ref or sha (default: git merge-base HEAD p2/v3-forms, else origin/claude/wizardly-allen-m2v96s)
 #   --dry-run   print the plan (steps and paths) and run nothing
 # Changed files: committed and uncommitted changes since the merge-base of BASE and HEAD, plus untracked files
-# that are not ignored. A changed top-level tests/<file> (conftest, helpers) runs all of tests/; a changed
-# justfile, pyproject.toml, uv.lock or dev/gate.sh is reported as mapping to no tests.
+# that are not ignored. A changed justfile or dev/gate.sh is reported as mapping to no tests.
 # Last line: gate: PASS, gate: FAIL, or gate: DRY-RUN. Exit 0 only on PASS.
 set -euo pipefail
 
@@ -67,7 +67,6 @@ mapfile -t files < <({ git diff --name-only --no-renames "$fork"; git ls-files -
   | sed '/^$/d' | sort -u)
 
 py=()
-dirs=()
 warns=()
 pg=0
 dev_changed=0
@@ -76,31 +75,11 @@ for f in "${files[@]}"; do
     *.py) if [ -f "$f" ]; then py+=("$f"); fi ;;
   esac
   case "$f" in
-    justfile|pyproject.toml|uv.lock|dev/gate.sh) warns+=("warn: $f maps to no tests") ;;
+    justfile|dev/gate.sh) warns+=("warn: $f maps to no tests") ;;
   esac
   case "$f" in
     dev/*) dev_changed=1 ;;
   esac
-  if [[ "$f" == tests/* && "$f" != tests/*/* ]]; then
-    d="tests"
-    if [ -d "$d" ]; then dirs+=("$d"); fi
-    continue
-  fi
-  if [[ "$f" == packages/tl-modules/* ]]; then
-    rest="${f#packages/tl-modules/}"
-    d="packages/tl-modules/${rest%%/*}/tests"
-  elif [[ "$f" == packages/* ]]; then
-    rest="${f#packages/}"
-    d="packages/${rest%%/*}/tests"
-  elif [[ "$f" == tests/*/* ]]; then
-    rest="${f#tests/}"
-    d="tests/${rest%%/*}"
-  else
-    d=""
-  fi
-  if [ -n "$d" ] && [ -d "$d" ]; then
-    dirs+=("$d")
-  fi
   case "$f" in
     packages/tl-adapters/*|packages/tl-core/src/tl_core/confidentiality.py|*projectors/*) pg=1 ;;
   esac
@@ -115,36 +94,21 @@ if [ "$dev_changed" -eq 1 ] && [ -d dev/tests ]; then
   devtests=1
 fi
 
-# The confidentiality walk set: every test file that uses twin_channels, plus the named files.
-walk=()
+# Test selection: dev/tools/test_map.py (file level, import graph; the always-set of confidentiality walks
+# is globbed there on every run and no option here can remove it). `--paths` prints one path per line,
+# always-set first; the single line `*` means the whole suite (no PATHS). tests/perf has its own step.
+map_args=(--no-cache-write)
+if [ "$dry" -eq 0 ]; then map_args=(); fi
+map_out="$(python3 -I dev/tools/test_map.py "${map_args[@]}" --paths ${files[@]+"${files[@]}"})" || {
+  echo "gate-changed: test_map failed" >&2
+  exit 2
+}
+whole=0
+test_paths=()
 while IFS= read -r t; do
-  walk+=("$t")
-done < <(grep -rlE --include='test_*.py' 'twin_channels' tests packages 2>/dev/null | sort || true)
-for t in tests/confidentiality/test_*walk*.py tests/confidentiality/test_hidden_sql_equal_old.py \
-    tests/confidentiality/test_paths_equal_old.py; do
-  if [ -f "$t" ]; then
-    walk+=("$t")
-  fi
-done
-
-# Test targets: the dirs, then the walk files not already inside one of them (sorted, unique).
-targets=()
-mapfile -t all_targets < <({ printf '%s\n' "${dirs[@]}"; printf '%s\n' "${walk[@]}"; } \
-  | sed '/^$/d' | sort -u)
-for t in "${all_targets[@]}"; do
-  covered=0
-  for d in "${dirs[@]}"; do
-    if [ "$t" = "$d" ] || [[ "$t" == "$d"/* ]]; then
-      covered=1
-      break
-    fi
-  done
-  if [ "$covered" -eq 0 ]; then
-    targets+=("$t")
-  fi
-done
-mapfile -t test_paths < <({ printf '%s\n' "${dirs[@]}"; printf '%s\n' "${targets[@]}"; } \
-  | sed '/^$/d' | sort -u)
+  if [ "$t" = "*" ]; then whole=1; continue; fi
+  if [ -n "$t" ] && [ "$t" != "tests/perf" ]; then test_paths+=("$t"); fi
+done <<<"$map_out"
 
 heavy_note="heavy (slots tl-heavy.lock, tl-heavy.2.lock)"
 heavy_dir="${TL_HEAVY_LOCK_DIR:-/tmp/claude-0}"
@@ -166,11 +130,15 @@ if [ "$dry" -eq 1 ]; then
   else
     echo "plan devtests: skip (no dev/ change)"
   fi
-  if [ ${#test_paths[@]} -gt 0 ]; then
+  if [ "$whole" -eq 1 ]; then
+    echo "plan tests: $heavy_note bash dev/gate.sh"
+  elif [ ${#test_paths[@]} -gt 0 ]; then
     echo "plan tests: $heavy_note bash dev/gate.sh ${test_paths[*]}"
   else
     echo "plan tests: skip (no test paths)"
   fi
+  python3 -I dev/tools/test_map.py --no-cache-write ${files[@]+"${files[@]}"} | sed 's/^/  /'
+
   if [ "$pg" -eq 1 ]; then
     echo "plan gate-pg: $heavy_note bash dev/gate.sh --postgres tests/confidentiality"
   else
@@ -246,7 +214,9 @@ else
   echo "devtests: SKIP no dev/ change"
 fi
 
-if [ ${#test_paths[@]} -gt 0 ]; then
+if [ "$whole" -eq 1 ]; then
+  run_gate tests 1
+elif [ ${#test_paths[@]} -gt 0 ]; then
   run_gate tests 1 "${test_paths[@]}"
 else
   echo "tests: SKIP no test paths"
