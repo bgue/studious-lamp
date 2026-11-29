@@ -155,15 +155,16 @@ export function parseReturnedIfc(text: string, o: ReturnedIfcOptions = {}): Pars
     const uid = props?.get('XR_Identity.Uid') ?? '';
     const exportId = props?.get('XR_Identity.ExportId') ?? '';
     if (uid) hadIdentity = true;
-    let detail = '';
+    const found: string[] = [];
     if (props) {
       for (const [k, v] of props) {
         const dot = k.indexOf('.');
-        if (v && wantProp(k.slice(0, dot), k.slice(dot + 1))) { detail = v; break; }
+        if (v && wantProp(k.slice(0, dot), k.slice(dot + 1)) && !found.includes(v)) found.push(v);
       }
     }
-    if (detail) viaProps++;
-    if (!detail) {
+    if (found.length) viaProps++;
+    let detail = found[0] ?? '';
+    if (!found.length) {
       const kids = (members.get(id) ?? []).filter((k) => rebar.has(k));
       if (kids.length) {
         const tags = [...new Set(kids.map((k) => rebar.get(k)!.tag).filter(Boolean))].sort();
@@ -173,13 +174,15 @@ export function parseReturnedIfc(text: string, o: ReturnedIfcOptions = {}): Pars
       }
     }
     if (!detail) continue;
-    const row: MappingRow = { detail };
-    if (uid) row.uid = uid;
-    if (exportId) row.exportId = exportId;
     const g = guid.get(id);
-    if (g) row.globalId = g;
-    if (o.source) row.source = o.source;
-    if (uid || g) rows.push(row);
+    for (const d of found.length ? found : [detail]) {
+      const row: MappingRow = { detail: d };
+      if (uid) row.uid = uid;
+      if (exportId) row.exportId = exportId;
+      if (g) row.globalId = g;
+      if (o.source) row.source = o.source;
+      if (uid || g) rows.push(row);
+    }
   }
   if (rows.length === 0) notes.push(`No element carries a rebar reference (${names.join(', ')}) or rebar members.`);
   else notes.push(`${viaProps} elements with a reference property, ${viaMembers} with rebar members.`);

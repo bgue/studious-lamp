@@ -144,6 +144,7 @@ export function applyReturn(manifest: ConcreteManifest, ret: ParsedReturn, o: Ap
       if (e === 'many' || e === null) { orphans.push({ uid: '', detail: r.detail, reason: 'GlobalId not in the manifest', globalId: r.globalId }); continue; }
     }
     if (!e || typeof e === 'string') continue;
+    if (e.reference && r.detail === e.reference) continue; // the value the element already had at export is not a mapping
     let s = details.get(key(e));
     if (!s) details.set(key(e), (s = new Set()));
     s.add(r.detail);

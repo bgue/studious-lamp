@@ -65,7 +65,7 @@ describe('shape key vectors (A3)', () => {
 
 describe('the independent Python check (A4)', () => {
   it('uid_vectors.py agrees with the viewer', () => {
-    const r = spawnSync('python3', ['-I', resolve(here, 'uid_vectors.py')], { encoding: 'utf8' });
+    const r = spawnSync('python3', ['-I', resolve(here, 'uid_vectors.py')], { encoding: 'utf8' }) as { error?: unknown; stdout: string; status: number | null };
     if (r.error) return; // no python on this machine: the TypeScript vectors above still hold
     expect(r.stdout).toContain('all vectors match');
     expect(r.status).toBe(0);

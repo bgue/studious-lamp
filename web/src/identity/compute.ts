@@ -94,3 +94,17 @@ export function dataSignature(ifcClass: string, flat: Readonly<Record<string, st
   const lines = Object.keys(flat).filter((k) => k.startsWith('XR_Concrete') && !k.startsWith('XR_ConcreteGeometry.') && !skip.test(k)).sort().map((k) => `${k}=${String(flat[k])}`);
   return crockford(sha256HexSync(`xr-data/1|${ifcClass}|${lines.join('|')}`), 5);
 }
+
+/** The rebar reference an element already carries in the model (hover properties `<Set>.<Property>`): the first non-empty match of `names`. */
+export function referenceOf(props: Readonly<Record<string, string | number | boolean>> | undefined, names: readonly string[]): string {
+  if (!props) return '';
+  for (const n of names) {
+    const want = n.toLowerCase();
+    for (const [k, v] of Object.entries(props)) {
+      if (v === '' || v === undefined) continue;
+      const kl = k.toLowerCase();
+      if (n.includes('.') ? kl === want : kl.endsWith(`.${want}`) || kl === want) return String(v);
+    }
+  }
+  return '';
+}
