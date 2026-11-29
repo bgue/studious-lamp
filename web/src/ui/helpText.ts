@@ -910,6 +910,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button. Choose a model file from your computer. Read the status line for the result.',
     'Report: Appendix B, WebGL',
   ),
+  'Open model/Add IFC model...': h(
+    'The button adds IFC files to the open model. The viewer reads the open files again together with the new files and joins them into a single model.',
+    'Click and a window lets you pick more building files. They join the one you see, and your view, selection and hidden parts stay.',
+    'Click the button. Choose IFC files. Read the status line for the result and for any warning about a misplaced file.',
+    'Report: Appendix B, WebGL',
+  ),
   'Open model/Cancel load': h(
     'The button stops a load in progress. The viewer keeps the current model.',
     'Click while a new building is coming in and it stops. The building you see now stays on screen.',
@@ -1467,6 +1473,30 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click and the left side lists the parts of the building, grouped by level and kind.',
     'Click the tab to browse the model. Open a group to see its objects.',
     'Report: Onboarding checklist',
+  ),
+  'Sidebar/Add model': h(
+    'The button adds IFC files to the open model. The files join the model and each file gets a row in the list.',
+    'Click and a window lets you pick more building files. They appear in the picture next to the ones you already see.',
+    'Click the button. Choose IFC files. You can also hold Shift when you drop files on the viewer.',
+    'Report: Appendix B, WebGL',
+  ),
+  'Sidebar/Source visibility': h(
+    'The button hides or shows all objects of a source file. It does not change your own hides.',
+    'Click and every part that came from this file disappears from the picture. Click again and the parts return.',
+    'Click the button to look at the other files alone. Click it again to show the file.',
+    'Report: Appendix C, pin sources',
+  ),
+  'Sidebar/Source swatch': h(
+    'The swatch shows the colour of the file in the colour by source file mode. A click turns that mode on or off.',
+    'Click and each file gets its own colour, so you can tell which part came from which file. Click again for the first look.',
+    'Click a swatch to colour the model by file. Click it again to see the model colours.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Sidebar/Remove model': h(
+    'The button removes a source file from the open model. The viewer reads the other files again together.',
+    'Click and the parts of this file leave the picture. Your view, selection and hidden parts stay for the parts that remain.',
+    'Click the button next to a file. Add the file again to bring it back. The last file has no button.',
+    'Report: Appendix B, WebGL',
   ),
   'Sidebar/Sets tab': h(
     'The tab shows the saved selection sets of this model.',
@@ -4935,9 +4965,9 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Report: Limitations and extensions, classification',
   ),
   'Classify drawer/Colour by': h(
-    'The list tints each element by an answer of the classifier. The legend lists the colours and counts.',
+    'The list tints each element by an answer of the classifier, or by its source file. The legend lists the colours and counts.',
     'The picture shows each answer as a hue, so the trades or the places stand out at a glance. Off brings back the first look.',
-    'Pick Trade or another answer after a run. Pick Off to see the model colours.',
+    'Pick Trade or another answer after a run. Pick Source file to tell the files of a joined model apart. Pick Off to see the model colours.',
     'Report: Limitations and extensions, classification',
   ),
   'Classify drawer/Confidence shading': h(

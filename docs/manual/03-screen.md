@@ -220,6 +220,7 @@ On a screen 700 px wide or less, the layout changes.
 
 - The model tree on the left becomes an overlay, and the right sidebar becomes a **bottom sheet** that rises from the
   bottom edge, at most 58 % of the height. The right sidebar starts folded, as a thin rail.
+- The Model tab starts with the Models list when the model comes from IFC files: one row per file with swatch, eye, name, element count, schema and **Remove**, and **Add model...** above it (chapter 2). On a phone each row wraps and the counts sit under the name.
 - The left sidebar, the Issues sheet and the bottom sheet are never open together. Opening one folds the others.
 - The five top-bar modes become small icon buttons. Their labels stay as the accessible names.
 - The view cube starts collapsed as a small cube button. Tap it to open it. The Arrow and Hand toggle and the undo and

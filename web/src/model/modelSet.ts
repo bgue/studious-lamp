@@ -87,22 +87,32 @@ export interface Alignment {
 export function alignmentCheck(stats: readonly SourceStat[]): Alignment[] {
   const out: Alignment[] = [];
   if (stats.length < 2) return out;
-  for (const s of stats) {
+  // The reference of a property is the value most files share (a tie goes to the earlier file), so a lone odd file is the one named.
+  const reference = <T,>(key: (s: SourceStat) => T | undefined): T | undefined => {
+    const counts = new Map<T, number>();
+    for (const s of stats) { const k = key(s); if (k !== undefined) counts.set(k, (counts.get(k) ?? 0) + 1); }
+    let best: T | undefined;
+    let n = 0;
+    for (const [k, c] of counts) if (c > n) { best = k; n = c; }
+    return best;
+  };
+  const unitKey = (s: SourceStat): number | undefined => (s.lengthUnit === undefined ? undefined : Math.round(s.lengthUnit * 1e9));
+  const refUnit = reference(unitKey);
+  const refMap = reference((s) => mapKey(s.mapConversion));
+  for (const [i, s] of stats.entries()) {
     const others = stats.filter((o) => o !== s);
-    const ob = others.map((o) => o.bounds).filter((b): b is Box => !!b);
-    const rest = unionOf(ob);
-    if (s.bounds && rest && !overlaps(s.bounds, rest)) {
+    const rest = unionOf(others.map((o) => o.bounds).filter((b): b is Box => !!b));
+    // two files that do not touch are each other's outlier: the one added later is the one named
+    if (s.bounds && rest && !overlaps(s.bounds, rest) && (stats.length > 2 || i > 0)) {
       const a = centre(s.bounds), c = centre(rest);
       const d = Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
       if (d > FAR_METRES) out.push({ file: s.name, kind: 'far', text: `${s.name} is about ${Math.round(d).toLocaleString('en-US')} m from the other files and does not overlap them` });
     }
-    const u = s.lengthUnit;
-    const otherUnits = others.map((o) => o.lengthUnit).filter((x): x is number => x !== undefined);
-    if (u !== undefined && otherUnits.length > 0 && otherUnits.some((x) => Math.abs(x - u) > Math.min(x, u) * 1e-6)) {
-      out.push({ file: s.name, kind: 'unit', text: `${s.name} uses ${unitName(u)} as its length unit, the other files do not` });
+    const u = unitKey(s);
+    if (u !== undefined && refUnit !== undefined && u !== refUnit) {
+      out.push({ file: s.name, kind: 'unit', text: `${s.name} uses ${unitName(s.lengthUnit!)} as its length unit, the other files do not` });
     }
-    const mk = mapKey(s.mapConversion);
-    if (others.some((o) => mapKey(o.mapConversion) !== mk)) {
+    if (mapKey(s.mapConversion) !== refMap) {
       out.push({ file: s.name, kind: 'map', text: `${s.name} has ${s.mapConversion ? 'a different' : 'no'} map conversion from the other files` });
     }
   }
