@@ -3,7 +3,9 @@
 ``Record.Created`` makes the envelope row (``RecordProjector``). A submission's own stream starts
 with ``Submission.DraftSaved`` (a saved draft) or ``Submission.Submitted`` (a form submitted with no
 draft before it), so both insert the row when no row exists. ``draft_saves`` is ``save_no`` of the
-last ``DraftSaved``. A review or a void is a system act: the actor and the day it was recorded are
+last ``DraftSaved``. A ``DraftSaved`` on a form already submitted (a returned one) fills
+``draft_answers_json`` and leaves the sent answers alone; ``Submitted`` copies it over them and
+clears it, ``DraftDiscarded`` clears it (owner D46). A review or a void is a system act: the actor and the day it was recorded are
 the fact (ADR-0026).
 """
 
@@ -33,7 +35,7 @@ from tl_mod_forms.projectors._common import (
     touch_record,
 )
 
-_EXISTS = text(f"SELECT 1 FROM {SUBMISSION_TABLE} WHERE id = :id")
+_EXISTS = text(f"SELECT submitted_on FROM {SUBMISSION_TABLE} WHERE id = :id")
 _INSERT = text(
     f"INSERT INTO {SUBMISSION_TABLE} (id, scope, template_id, template_version, template_hash, "
     "subject_id, answers_json, answer_class, draft_saves, author, submitted_on, last_seq) "
@@ -46,11 +48,18 @@ _SAVE = text(
     "answers_json = :answers_json, answer_class = :answer_class, draft_saves = :draft_saves, "
     "last_seq = :last_seq WHERE id = :id"
 )
+_SAVE_SENT = text(  # a draft on a submitted form: the sent answers stay as they are (D46)
+    f"UPDATE {SUBMISSION_TABLE} SET draft_answers_json = :answers_json, "
+    "draft_saves = :draft_saves, last_seq = :last_seq WHERE id = :id"
+)
 _SUBMIT = text(
     f"UPDATE {SUBMISSION_TABLE} SET template_id = :template_id, template_version = "
     ":template_version, template_hash = :template_hash, subject_id = :subject_id, "
     "answers_json = :answers_json, answer_class = :answer_class, submitted_on = :submitted_on, "
-    "last_seq = :last_seq WHERE id = :id"
+    "draft_answers_json = NULL, last_seq = :last_seq WHERE id = :id"
+)
+_DISCARD = text(
+    f"UPDATE {SUBMISSION_TABLE} SET draft_answers_json = NULL, last_seq = :last_seq WHERE id = :id"
 )
 _REVIEW = text(
     f"UPDATE {SUBMISSION_TABLE} SET reviewed_by = :by, reviewed_on = :on, review_note = :note, "
@@ -59,7 +68,6 @@ _REVIEW = text(
 _VOID = text(
     f"UPDATE {SUBMISSION_TABLE} SET void_reason = :reason, last_seq = :last_seq WHERE id = :id"
 )
-_TOUCH = text(f"UPDATE {SUBMISSION_TABLE} SET last_seq = :last_seq WHERE id = :id")
 
 
 def _content(event: Event) -> dict[str, Any]:
@@ -86,7 +94,9 @@ class SubmissionProjector:
         base: dict[str, Any] = {"id": event.stream_id, "last_seq": event.seq}
         payload: dict[str, Any] = event.payload
         if kind in (SUBMISSION_DRAFT_SAVED, SUBMISSION_SUBMITTED):
-            exists = conn.execute(_EXISTS, {"id": event.stream_id}).first() is not None
+            found = conn.execute(_EXISTS, {"id": event.stream_id}).first()
+            exists = found is not None
+            sent = found is not None and found[0] is not None
             saved = kind == SUBMISSION_DRAFT_SAVED
             if not exists:
                 conn.execute(
@@ -99,6 +109,11 @@ class SubmissionProjector:
                         "author": event.actor,
                         "submitted_on": None if saved else payload["submitted_on"],
                     },
+                )
+            elif saved and sent:
+                conn.execute(
+                    _SAVE_SENT,
+                    {**base, **_content(event), "draft_saves": payload["save_no"]},
                 )
             elif saved:
                 conn.execute(_SAVE, {**base, **_content(event), "draft_saves": payload["save_no"]})
@@ -120,7 +135,7 @@ class SubmissionProjector:
         if kind == SUBMISSION_VOIDED:
             return conn.execute(_VOID, {**base, "reason": payload["reason"]}).rowcount
         if kind == SUBMISSION_DRAFT_DISCARDED:
-            return conn.execute(_TOUCH, base).rowcount
+            return conn.execute(_DISCARD, base).rowcount
         raise ValueError(f"SubmissionProjector cannot apply event type: {kind}")
 
     def reset(self, conn: Connection) -> None:
