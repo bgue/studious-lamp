@@ -33,6 +33,9 @@ D43 2026-11-18 owner signed off the web fill page (F3); merged 687193ed; APPROVA
 D44 2026-11-19 owner: Submission.DraftSaved/DraftDiscarded are never delivered by webhook (found by V3-FG: after submit, late dispatch sent draft events to every reader); APPROVALS line
 D42 2026-11-18 owner: F1s (form sources) accepted on its full + security reviews (APPROVALS line); the web fill page (F3) needs the owner's own sign-off before merge
 D45 2026-11-29 owner ("all good" on recommendation 1): DraftSaved/DraftDiscarded read by the author alone, before and after submit, on every person/agent read; unit V3-FH; APPROVALS line
+D46 2026-11-29 owner (A1): a submitted form's working draft is kept apart (additive column); non-authors read the last sent answers; unit V3-FH2; APPROVALS line
+D47 2026-11-29 owner (B1): draft_saves reads 0 for all but the author; version stays (D41)
+D48 2026-11-29 owner (C1): lake Internal.Redacted placeholders for draft events (seq+day) and Record.Created time of the first draft accepted as known limits (ADR-0016)
 ## METRICS (for V3-PILOT.md)
 merged demo 2026-11-18 @6530ebb7: sq PASS 1-11 (c7 175 s, c8 106 s, c9 47 s, c10 81 s) | pg @a894b1d0 PASS 1-11, list reads median <= 0.137 s | start 2026-11-17 wave 1 dispatched; handoffs 19 (5 dispatch, 9 resume, 5 reviews+rechecks beyond the first); rulings 7 (+P0 view word, P0 Q10 to owner, P1 alias rename); late surprises 0; wave 1 wall clock ~6 h (gate queueing ~2 h, disk full once)
 lessons: one heavy lock serialised light runs (fixed in P2: 2 slots, dev/tests unlocked); P0 walk tests slow on the pre-P1 base
