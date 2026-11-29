@@ -13,6 +13,7 @@ import { checkFiles, nest, replayLedger } from '../src/ledger/replay';
 import type { ReplayHost } from '../src/ledger/replay';
 import { Sha256Stream, sha256Blob, sha256Hex, sha256HexSync } from '../src/ledger/sha256';
 import { decodeSig, encodeSig } from '../src/ledger/sig';
+import { sameStem } from '../src/revision/snapshot';
 import { LEDGER_SCHEMA } from '../src/ledger/types';
 import type { LedgerHeader } from '../src/ledger/types';
 import { defaultSchema } from '../src/classify/schema';
@@ -318,7 +319,7 @@ describe('replay (re-apply)', () => {
     const set = [{ file: 'a.ifc', sha256: 'h1', bytes: 1, schema: '', elements: 1 }, { file: 'b.ifc', sha256: 'h2', bytes: 1, schema: '', elements: 1 }, { file: 'c.ifc', sha256: 'h3', bytes: 1, schema: '', elements: 1 }];
     expect(checkFiles(set, [{ name: 'renamed.ifc', sha256: 'h1' }, { name: 'B.IFC', sha256: 'zz' }]).map((f) => f.status)).toEqual(['same', 'revision', 'missing']);
     // a revision under a new name: the same stem, or the one file left over on each side
-    expect(checkFiles([set[0]!], [{ name: 'a v2.ifc', sha256: 'q' }]).map((f) => `${f.status}:${f.openFile}`)).toEqual(['revision:a v2.ifc']);
+    expect(checkFiles([set[0]!], [{ name: 'a v2.ifc', sha256: 'q' }], sameStem).map((f) => `${f.status}:${f.openFile}`)).toEqual(['revision:a v2.ifc']);
     expect(checkFiles([set[0]!], [{ name: 'fzk-v2.ifc', sha256: 'q' }]).map((f) => f.status)).toEqual(['revision']);
     expect(checkFiles([set[0]!, set[1]!], [{ name: 'x.ifc', sha256: 'q' }]).map((f) => f.status)).toEqual(['missing', 'missing']);
     expect(nest('a.b.c', 3)).toEqual({ a: { b: { c: 3 } } });

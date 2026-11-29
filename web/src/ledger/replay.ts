@@ -9,7 +9,6 @@
 //
 // The engine works against a `ReplayHost` (the viewer implements it in plugins/ledger.ts; tests use a plain object). No DOM.
 
-import { sameStem } from '../revision/snapshot';
 import { verifyLedger, readLedger } from './jsonl';
 import { decodeSig } from './sig';
 import type { ElementSignature } from '../classify/decisionSig';
@@ -32,6 +31,8 @@ export type SigCheck = 'ok' | 'changed' | 'gone';
 export interface ReplayHost {
   /** The files of the open model. */
   files(): Array<{ name: string; sha256: string }>;
+  /** Do two file names belong to one model (the revision walk's name stem rule)? Without it only the same name and the one file left over count. */
+  sameStem?(a: string, b: string): boolean;
   /** Does the open model have an element with this GlobalId (federation suffix aside)? */
   hasElement(gid: string): boolean;
   /** Is the element still the one the decision was made on? 'gone' when the element is not in the model. */
@@ -108,7 +109,7 @@ const isDecision = (k: string): boolean => k === 'review.confirm' || k === 'revi
  * "rev B" and dates left out) with another hash, which is a revision; else, when exactly one file of the ledger and one open file are left
  * over, those two (a revision under a new name); else nothing.
  */
-export function checkFiles(set: readonly ModelSetEntry[], open: ReadonlyArray<{ name: string; sha256: string }>): FileCheck[] {
+export function checkFiles(set: readonly ModelSetEntry[], open: ReadonlyArray<{ name: string; sha256: string }>, sameStem: (a: string, b: string) => boolean = () => false): FileCheck[] {
   const byHash = new Map(open.map((f) => [f.sha256, f]));
   const used = new Set<string>();
   const out: FileCheck[] = set.map((m) => {
@@ -149,7 +150,7 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
   const { header, events } = readLedger(text);
   if (!header) return empty('The file has no ledger header.', chain);
 
-  const files = checkFiles(header.modelSet, host.files());
+  const files = checkFiles(header.modelSet, host.files(), host.sameStem);
   const accept = (f: FileCheck): boolean => o.acceptRevisions === 'all' || (o.acceptRevisions ?? []).includes(f.file);
   const missing = files.filter((f) => f.status === 'missing');
   const unaccepted = files.filter((f) => f.status === 'revision' && !accept(f));

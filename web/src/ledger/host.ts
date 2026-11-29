@@ -70,13 +70,14 @@ export interface ParamsApi {
   apply(params: unknown): string[];
 }
 
-export function createReplayHost(app: ViewerApp, svc: ClassifyService, params: () => ParamsApi | undefined, cleanup: () => Window['__xrayCleanup']): ReplayHost {
+export function createReplayHost(app: ViewerApp, svc: ClassifyService, params: () => ParamsApi | undefined, cleanup: () => Window['__xrayCleanup'], sameStem?: (a: string, b: string) => boolean): ReplayHost {
   let reviewerWas: string | null = null;
   const withReviewer = <T,>(f: () => T): T => {
     if (svc.review.reviewer().trim() === '') { reviewerWas = ''; svc.review.setReviewer('ledger replay'); }
     try { return f(); } finally { if (reviewerWas !== null) { svc.review.setReviewer(reviewerWas); reviewerWas = null; } }
   };
   return {
+    ...(sameStem ? { sameStem } : {}),
     files: () => (app.loaded ? sourcesOf.get(app.loaded) ?? [] : []).map((s) => ({ name: s.fileName, sha256: s.sha256 ?? '' })),
     hasElement: (gid) => !!svc.model && svc.model.byGlobalId.has(gid),
     checkSignature: (gid, sig) => svc.review.signatureCheck(gid, sig),

@@ -4,11 +4,13 @@
 
 import { findDiscipline, findSub, divisionTitle } from '../classify/schema';
 import type { ClassificationSchema, ClassifyResult, ResultSource } from '../classify/types';
-import { stripFederation } from '../revision/snapshot';
 import { sha256HexSync } from './sha256';
 
 /** Runs with more results than this keep their digest and counts but not the rows (re-apply cannot put such a run back). */
 export const MAX_STORED_RESULTS = 20000;
+
+/** The GlobalId without the federation suffix (`~2`). Same rule as revision/snapshot.ts; the revision core is imported by plugins and classify only. */
+const stripFederation = (gid: string): string => (gid.indexOf('~') < 0 ? gid : gid.replace(/~\d+$/, ''));
 
 const num = (x: number | undefined | null): string => (x === undefined || x === null || !Number.isFinite(x) ? '' : String(x));
 

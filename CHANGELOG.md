@@ -5,6 +5,16 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Activity ledger.** The viewer now keeps a diary of what was done to the open model set: the files (each with its sha256, shown in
+  the tooltip of the Models list), settings changes, classification and facet runs, every decision of the review walk, cleanup, issues,
+  views, 4D links and plans, Save IFC and the cleaned copy. **Export ledger…** (review walk History tab, Classification tab, the new **⋯**
+  menu of the Models list) saves it as `*.xray-ledger.jsonl` (`xray-activity-ledger/1`), the whole session or the classification events
+  only; each line carries the sha256 of the line before, so an edited or removed line is found with its line number. Reviewer names
+  only with the box ticked; never keys, tokens, pictures or `data:` URLs. **Replay ledger…** applies a ledger to the open files
+  (re-apply mode): files are checked by sha256, a changed file can be replayed as a revision (changed and gone elements are reported
+  and not applied, re-keyed ones are found again by signature), and the report compares the final decisions with the ledger's last commit
+  or save. On the same files a replay and Save IFC give the same file. The manifest now carries the ledger's event count and head hash.
+  Re-derive mode and the `xray-replay` command line are not built yet. See chapter 18C.
 - **Add model and the Models list.** Add IFC files to the open model (button at the top of the Model tab, **Add IFC model...** in the
   Open model folder, `Shift`-drop, or the "Add to the open model?" card). The open files and the new ones are joined again; camera,
   selection, hides and pins, sets, views, issues, review decisions and x-ray settings stay. The Model tab lists each file with its

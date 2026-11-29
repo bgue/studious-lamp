@@ -11,6 +11,7 @@
 import type { AppPlugin, ViewerApp } from '../app';
 import type { ClassifyService } from '../classify/service';
 import { sourcesOf } from '../ifcsave/source';
+import { sameStem } from '../revision/snapshot';
 import { createReplayHost, classifySettingsOf, currentDigest, facetDecisions, modelSetOf, providerInfo, settingsParams } from '../ledger/host';
 import { MAX_STORED_RESULTS, packResult, resultsDigest, digestLines } from '../ledger/digest';
 import { hashSources } from '../ledger/files';
@@ -227,7 +228,7 @@ export const ledgerPlugin: AppPlugin = (() => {
   async function replay(text: string, o: { acceptRevisions?: readonly string[] | 'all' } = {}): Promise<ReplayReport> {
     if (!app || !svc) throw new Error('The viewer is not ready.');
     if (app.loaded) { const s = sourcesOf.get(app.loaded); if (s) await hashSources(s); }
-    const host = createReplayHost(app, svc, () => params(), () => window.__xrayCleanup);
+    const host = createReplayHost(app, svc, () => params(), () => window.__xrayCleanup, sameStem);
     const r = await replayLedger(text, host, { mode: 'reapply', ...o });
     lastReport = r;
     ledger?.record({ kind: 'replay', data: { ok: r.ok, applied: r.applied, events: r.total, skipped: r.skipped.reduce((a, s) => a + s.count, 0), commits: r.commits, digest: r.digest.final, match: r.digest.match, ...(r.refused ? { refused: r.refused } : {}) } });
@@ -241,7 +242,7 @@ export const ledgerPlugin: AppPlugin = (() => {
       const v = await verifyLedger(text);
       const { header } = readLedger(text);
       if (!v.ok || !header) { showReport({ ok: false, refused: `The ledger does not verify: line ${v.badLine}: ${v.problem}`, chain: { ok: false, events: v.events, head: v.head }, files: [], total: 0, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, rematched: [], digest: { final: '', recorded: null, match: null, source: null } }, () => undefined); return; }
-      const files = checkFiles(header.modelSet, (app?.loaded ? sourcesOf.get(app.loaded) ?? [] : []).map((s) => ({ name: s.fileName, sha256: s.sha256 ?? '' })));
+      const files = checkFiles(header.modelSet, (app?.loaded ? sourcesOf.get(app.loaded) ?? [] : []).map((s) => ({ name: s.fileName, sha256: s.sha256 ?? '' })), sameStem);
       const revs = files.filter((x) => x.status === 'revision');
       let accept: 'all' | undefined;
       if (revs.length) { if (!(await askRevision(revs))) return; accept = 'all'; }

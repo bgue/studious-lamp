@@ -169,6 +169,8 @@ async function run(browser) {
     check(`${tag} 8 decisions are in force (5 confirmed, 3 corrected)`, decA.filter((x) => x.endsWith('confirmed')).length === 5 && decA.filter((x) => x.endsWith('corrected')).length === 3, decA.length + ' decisions');
     const ks = await kinds(a);
     for (const k of ['model.load', 'classify.run', 'review.confirm', 'review.correct', 'review.commit', 'settings.change', 'save.ifc']) check(`${tag} the session records ${k}`, ks.includes(k), `${ks.filter((x) => x === k).length}`);
+    const setPaths = await a.evaluate(() => window.__xrayLedger.events().filter((e) => e.kind === 'settings.change').map((e) => e.data.path));
+    check(`${tag} settings.change events name the changed paths (coalesced, one per path)`, setPaths.includes('display.edgeAlpha') && new Set(setPaths).size === setPaths.length, setPaths.join(', '));
     const saveEv = await a.evaluate(() => window.__xrayLedger.events().filter((e) => e.kind === 'save.ifc').pop());
     check(`${tag} save.ifc has the sha256 of the output`, saveEv?.data?.outputs?.[0] && hashA[0].endsWith(saveEv.data.outputs[0].sha256), JSON.stringify(saveEv?.data?.outputs?.[0]?.sha256?.slice(0, 12)));
 
