@@ -1,7 +1,7 @@
 # P2-TOOLS STATE  r=2 base=9e5473c3 C=C0 ck=- gate=n/a wt=/home/user/wt/tools-plan
 Plan: README.md (plan check answered). Specs: v3/T1..T7. Integration branch p2/tools (cut from p2/v3-forms @9e5473c3 at wave 1).
 ## BOARD  unit wave state review commit note
-T1 1 disp f  - gate parts, whole-tree ok-keys, shared heavy slots, demo skeleton
+T1 1 mrg f 2829bf39 pass after F1-F4 fx d2a31be4; mem cap untested (no systemd bus)
 T7 1 mrg f 7688ad14 pass; F1 LO inc name from into-branch accepted
 T6 1 disp f  - layout.lint + sweep; report assigns every lint_known entry
 T3 2 todo f+sec - merges alone; needs Q1 APPROVALS; baseline from orchestrator
