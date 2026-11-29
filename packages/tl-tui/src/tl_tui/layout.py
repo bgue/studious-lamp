@@ -27,6 +27,8 @@ from rich.cells import cell_len
 from rich.console import Console, ConsoleOptions, RenderResult
 from rich.text import Text
 
+from tl_tui.display import find_technical
+
 EMPTY = "—"
 LABEL_CAP = 24  # the widest label column; a longer label puts its value on the next line
 GAP = 2  # cells between the label column and the values
@@ -571,3 +573,132 @@ def group_rows(rows: Iterable[tuple[str, str, str]]) -> tuple[Section, ...]:
     return group_items(
         (heading, Prop(label, value) if label else value) for heading, label, value in rows
     )
+
+
+# --- lint (P2-TOOLS-T6) ----------------------------------------------------------------------
+# Pure text checks for the layout defects people reported by eye. A builder's page goes in, the
+# findings come out; the sweep test (tests/test_layout_lint.py) runs it over every page builder.
+
+LINT_RULES: tuple[str, ...] = (
+    "identity-first",  # 1: identity line first, then the state line
+    "empty-value",  # 2: None, null, a bare "-" or nothing after a label
+    "repeated-value",  # 3: one value under two labels
+    "all-empty-section",  # 4: a section of nothing but "—" and no note
+    "long-label",  # 5: a label over LABEL_CAP characters
+    "colour-only-state",  # 6: a state colour on text with no word in it
+    "technical-token",  # 7: an id, hash or UTC time in plain mode
+)
+_BARE_EMPTY = frozenset({"", "none", "null", "-"})
+_LABELLED_EMPTY = re.compile(r"^[A-Z][^:\n]{0,40}:\s*(None|null|-)?\s*$")
+_UTC_TIME = re.compile(r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s?(?:UTC|Z)\b")
+_LOCAL_TIME = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?(?!\d|:|\s?(?:UTC|Z)\b)")
+_REPEAT_EXEMPT = re.compile(r"^(?:\d.*|yes|no|true|false)$", re.I)  # numbers, dates, quantities
+_COLOURS = frozenset({DONE_STYLE, WAITING_STYLE, BAD_STYLE})
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One layout defect: the rule (a ``LINT_RULES`` name), the section heading it is in (``""``
+    for the identity and state lines) and the offending line's text."""
+
+    rule: str
+    section: str
+    line: str
+
+
+def _has_word(text: str) -> bool:
+    return any(char.isalpha() for char in text)
+
+
+def _lint_head(page: Page) -> list[Finding]:
+    lines = plain_lines(page)
+    if not page.identity.strip():
+        return [Finding("identity-first", "", lines[0] if lines else "")]
+    found: list[Finding] = []
+    if lines[0] != page.identity:
+        found.append(Finding("identity-first", "", lines[0]))
+    if not page.state.strip():
+        found.append(Finding("identity-first", "", "(no state line)"))
+    elif len(lines) < 2 or lines[1] != page.state:
+        found.append(Finding("identity-first", "", lines[1] if len(lines) > 1 else ""))
+    elif not _has_word(page.state):
+        found.append(Finding("colour-only-state", "", page.state))
+    return found
+
+
+def _lint_section(section: Section) -> list[Finding]:
+    heading = section.heading
+    found: list[Finding] = []
+    props = [item for item in section.items if isinstance(item, Prop)]
+    for item in section.items:
+        if isinstance(item, Prop):
+            if item.value.strip().lower() in _BARE_EMPTY:
+                found.append(Finding("empty-value", heading, f"{item.label}: {item.value!r}"))
+            if len(item.label) > LABEL_CAP:
+                found.append(Finding("long-label", heading, item.label))
+        elif isinstance(item, Note):
+            if item.style in _COLOURS and not _has_word(item.text):
+                found.append(Finding("colour-only-state", heading, item.text))
+        elif isinstance(item, TableRow):
+            for cell in item.cells:
+                if isinstance(cell, Cell) and cell.style in _COLOURS and not _has_word(cell.text):
+                    found.append(Finding("colour-only-state", heading, cell.text))
+        elif _LABELLED_EMPTY.match(item):
+            found.append(Finding("empty-value", heading, item))
+    if props and len(props) == len(section.items) and all(p.value == EMPTY for p in props):
+        found.append(Finding("all-empty-section", heading, ", ".join(p.label for p in props)))
+    return found
+
+
+def _lint_repeats(page: Page) -> list[Finding]:
+    """The same value under two different labels anywhere in the page (rule 3). Numbers and
+    yes/no answers, dates and quantities (a value that starts with a digit) repeat on their own and
+    are left out."""
+    seen: dict[str, tuple[str, str]] = {}
+    found: list[Finding] = []
+    for section in page.sections:
+        for item in section.items:
+            if not isinstance(item, Prop):
+                continue
+            value = item.value.strip()
+            if not value or value == EMPTY or _REPEAT_EXEMPT.match(value):
+                continue
+            if value in seen and seen[value][0] != item.label:
+                found.append(Finding("repeated-value", section.heading, f"{item.label}: {value}"))
+            seen.setdefault(value, (item.label, section.heading))
+    return found
+
+
+def _lint_technical(page: Page) -> list[Finding]:
+    """Rule 7 (plain mode): a token ``find_technical`` reports, or a UTC time with no local form."""
+    found: list[Finding] = []
+    heading = ""
+    for line in plain_lines(page):
+        if not line:
+            continue
+        for section in page.sections:
+            if section.heading and line == section.heading:
+                heading = section.heading
+        for token in find_technical(line):
+            found.append(Finding("technical-token", heading, token))
+        if _UTC_TIME.search(line) and not _LOCAL_TIME.search(_UTC_TIME.sub("", line)):
+            found.append(Finding("technical-token", heading, line.strip()))
+    return found
+
+
+def lint(page: Page, *, mode: str = "plain") -> list[Finding]:
+    """The layout defects in ``page`` (see ``LINT_RULES``), in page order; none for a good page.
+
+    ``mode`` is ``"plain"`` or ``"technical"``; technical mode allows ids, hashes and UTC times
+    (rule 7), every other rule holds in both. Pure text: the page is rendered once to plain lines
+    and its structure is read for the labelled values.
+    """
+    if mode not in ("plain", "technical"):
+        raise ValueError(f"mode must be 'plain' or 'technical', not {mode!r}")
+    found = _lint_head(page)
+    for section in page.sections:
+        found.extend(_lint_section(section))
+    found.extend(_lint_repeats(page))
+    if mode == "plain":
+        found.extend(_lint_technical(page))
+    return found
