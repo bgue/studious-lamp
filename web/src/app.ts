@@ -16,7 +16,8 @@ import type { Classification, ElementId } from './types';
 import { PLUGINS } from './plugins';
 import { registerAction } from './input/actions';
 import { getKeymap } from './input/keymap';
-import { combineSelection, selectHowOf } from './input/pointerMode';
+import { clickAction, escapeStep, isAddMode, selectHowFor, setAddMode, toggleGroup } from './input/addMode';
+import { combineSelection } from './input/pointerMode';
 import type { SelectHow } from './input/pointerMode';
 import { bootConfig } from './tools/registry';
 import { StatusBar } from './ui/statusBar';
@@ -295,6 +296,11 @@ export class ViewerApp {
     else this.selectIds(ids);
   }
 
+  /** Toggle a group of ids (a tree node, a search hit) in the selection: all selected leaves, otherwise they join. */
+  toggleIds(ids: ElementId[]): void {
+    this.selectIds(toggleGroup(this.controller.selection, ids));
+  }
+
   clearSelection(): void {
     this.controller.clearSelection();
     this.afterStatic();
@@ -459,13 +465,12 @@ export class ViewerApp {
       down = null;
       if (moved > 5) return;
       // A click selects in both pointer modes (src/input/pointerMode.ts): Shift adds, Ctrl or Cmd toggles.
-      const how = selectHowOf(e);
+      // Add mode (input/addMode.ts) makes a plain click toggle and an empty click keep the selection.
+      const how = selectHowFor(e, isAddMode());
       const id = this.pickAt(e.clientX, e.clientY);
-      if (id === null) {
-        if (how === 'replace') this.clearSelection();
-      } else {
-        this.selectWith([id], how);
-      }
+      const act = clickAction(how, id);
+      if (act === 'clear') this.clearSelection();
+      else if (act === 'select') this.selectWith([id!], how);
     });
     let lastHover = 0;
     canvas.addEventListener('pointermove', (e) => {
@@ -490,6 +495,10 @@ export class ViewerApp {
       keys: ['Escape'],
       run: (app) => {
         if (getKeymap()?.closeOverlays()) return;
+        if (escapeStep(isAddMode()) === 'leave-add') {
+          setAddMode(false);
+          return;
+        }
         app.clearSelection();
       },
     });

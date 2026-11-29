@@ -3,6 +3,7 @@
 
 import type { ViewerApp } from '../app';
 import { getAction, runAction } from '../input/actions';
+import { isAddMode } from '../input/addMode';
 import { getKeymap } from '../input/keymap';
 import { moveToBox } from '../input/navigation';
 import { lookupHelp, controllerKey } from '../ui/help';
@@ -54,6 +55,11 @@ export interface Toaster {
 /** Select element ids and frame them (not when `add` is set: the camera stays). */
 export function selectAndFrame(app: ViewerApp, ids: ElementId[], add: boolean): void {
   if (ids.length === 0) return;
+  // Add mode: a plain pick toggles and the camera stays (like Shift).
+  if (!add && isAddMode()) {
+    app.toggleIds(ids);
+    return;
+  }
   app.selectIds(ids, add);
   if (add) return;
   const model = app.controller.model;

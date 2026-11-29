@@ -16,6 +16,8 @@ export interface TreeHost {
   bucketOf(id: ElementId): string;
   hidden(): ReadonlySet<ElementId>;
   select(ids: ElementId[], additive: boolean): void;
+  /** True while Add mode is on: a plain click on a row toggles it. */
+  addMode?(): boolean;
   setHidden(ids: ElementId[], hide: boolean): void;
   hover(id: ElementId | null): void;
   /** Classification tree: "Save as set" on a group row. */
@@ -493,6 +495,8 @@ export class TreeView {
       const allHidden = n.ids.length > 0 && n.ids.every((id) => hidden.has(id));
       this.host.setHidden(n.ids, !allHidden);
       this.render(true);
+    } else if (!e.shiftKey && this.host.addMode?.()) {
+      this.selectRow(this.rows.indexOf(row), 'toggle');
     } else {
       this.host.select(n.ids, e.shiftKey);
     }
