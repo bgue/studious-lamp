@@ -190,3 +190,31 @@ def test_an_automation_does_not_see_the_draft_events(world: World) -> None:
             for name, viewer in STRANGERS.items():
                 assert event_hidden(uow.conn(), row, viewer) == (row.event_type in DRAFTS), name
             assert not event_hidden(uow.conn(), row, SYSTEM)
+
+
+@pytest.mark.parametrize("name", list(STRANGERS))
+def test_a_discarded_draft_leaves_no_event_for_anyone_but_its_author(
+    world: World, name: str
+) -> None:
+    tpl = world.template()
+    gone = str(world.save("uma", tpl, answers=[answer("topic", "EARLY-X")]).stream_id)
+    world.call("uma", "DiscardFormDraft", submission_id=gone)
+    every = stream(world, gone)
+    assert "Submission.DraftDiscarded" in kinds(every)
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        mine = cf.filter_events(conn, every, AUTHOR)
+        assert kinds(mine) == kinds(every)
+        assert not {e.event_type for e in cf.filter_events(conn, every, STRANGERS[name])} & DRAFTS
+        rows = [
+            {
+                "event_id": e.event_id,
+                "stream_id": e.stream_id,
+                "stream_type": e.stream_type,
+                "event_type": e.event_type,
+                "payload": e.payload,
+            }
+            for e in every
+        ]
+        hidden = cf.hidden_row_ids(conn, rows, STRANGERS[name])
+        assert {e.event_id for e in every if e.event_type in DRAFTS} <= hidden

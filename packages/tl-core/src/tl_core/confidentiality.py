@@ -753,7 +753,7 @@ def hidden_row_ids(
             self.event_id = str(row["event_id"])
             self.stream_id = str(row["stream_id"])
             self.stream_type = str(row["stream_type"])
-            self.event_type = str(row.get("event_type", ""))
+            self.event_type = str(row["event_type"])
             self.payload = row["payload"]
 
     return hidden_event_ids(conn, [_Row(r) for r in rows], viewer)
