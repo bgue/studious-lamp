@@ -265,9 +265,9 @@ def _real_fixture(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
-    for name in ("gate-changed.sh", "commit-check.sh"):
+    for name in ("gate-changed.sh", "commit-check.sh", "lib/heavy.sh"):
         target = repo / "dev" / name
-        target.parent.mkdir(exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text((REPO / "dev" / name).read_text(encoding="utf-8"), encoding="utf-8")
     (repo / "dev" / "gate.sh").write_text(GATE_STUB, encoding="utf-8")
     bin_dir = tmp_path / "bin"

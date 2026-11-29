@@ -197,24 +197,9 @@ step_fail() {
   exit 1
 }
 
-# run_heavy <command...>: runs the command in the first free heavy slot. Each slot is an fd lock held by this
-# shell; the command runs with that fd closed (9>&-), so it cannot keep the slot or misread a busy slot.
-run_heavy() {
-  local slot rc=0
-  for slot in tl-heavy.lock tl-heavy.2.lock; do
-    exec 9>"$heavy_dir/$slot"
-    if flock -n 9; then
-      "$@" 9>&- || rc=$?
-      exec 9>&-
-      return "$rc"
-    fi
-  done
-  exec 9>"$heavy_dir/tl-heavy.lock"
-  flock 9
-  "$@" 9>&- || rc=$?
-  exec 9>&-
-  return "$rc"
-}
+# run_heavy comes from dev/lib/heavy.sh (the same two slots dev/gate.sh uses).
+# shellcheck source=lib/heavy.sh
+. dev/lib/heavy.sh
 
 if [ ${#py[@]} -gt 0 ]; then
   if ruff_do "${py[@]}" >".gate/changed-ruff.log" 2>&1; then
@@ -244,9 +229,9 @@ run_gate() {
   local name="$1" heavy="$2"; shift 2
   local rc=0
   if [ "$heavy" -eq 1 ]; then
-    run_heavy bash dev/gate.sh "$@" >".gate/changed-$name.log" 2>&1 || rc=$?
+    TL_GATE_LOCKED=1 run_heavy bash dev/gate.sh "$@" >".gate/changed-$name.log" 2>&1 || rc=$?
   else
-    bash dev/gate.sh "$@" >".gate/changed-$name.log" 2>&1 || rc=$?
+    TL_GATE_LOCKED=1 bash dev/gate.sh "$@" >".gate/changed-$name.log" 2>&1 || rc=$?
   fi
   if [ "$rc" -eq 0 ]; then
     echo "$name: PASS $(grep -E '^part ' ".gate/changed-$name.log" | tail -n 1 | cut -c1-120 || true)"
