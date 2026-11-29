@@ -14,7 +14,7 @@ if [ -z "$base" ]; then
 fi
 [ -n "$base" ] || base="HEAD"
 allow="$repo/tests/pins/allow.txt"
-pattern='len\([^)]*(setting|registry|select|choice|option|wheel|member|command|event|definition|key|kind)[^)]*\)[[:space:]]*==[[:space:]]*[0-9]{2,}'
+pattern='len\([^=]*(setting|registry|select|choice|option|wheel|member|command|event|definition|key|kind)[^=]*\)[[:space:]]*==[[:space:]]*[0-9]{2,}'
 bad=0
 untracked="$(git ls-files --others --exclude-standard)"
 added_lines() { # all lines of an untracked file, else the `+` lines against the base

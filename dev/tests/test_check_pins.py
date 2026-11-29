@@ -92,3 +92,17 @@ def test_the_allow_list_admits_a_listed_line(repo: Path) -> None:
         "assert " + pin_expr("registry", 54) + "  # fixture file of 54 rows\n",
     )
     assert run(repo).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["assert len(definitions()) " + "== 54\n", "assert len(list(settings.keys())) " + "== 54\n"],
+)
+def test_a_call_form_pin_is_refused(repo: Path, text: str) -> None:
+    write(repo, "t/test_new.py", text)
+    assert run(repo).returncode == 1
+
+
+def test_a_status_code_line_still_passes(repo: Path) -> None:
+    write(repo, "t/test_new.py", "assert response.status_code " + "== 200\n")
+    assert run(repo).returncode == 0
