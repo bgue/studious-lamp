@@ -313,9 +313,7 @@ def test_any_tl_variable_invalidates(tmp_path: Path) -> None:
 def test_no_memory_cap_is_loud(tmp_path: Path) -> None:
     fx = Fixture(tmp_path)
     _, lines = fx.run("--part", "tl-a")
-    assert (
-        lines.count("gate: no memory cap (systemd-run unavailable)") == 2
-    )  # at the start and in the summary
+    assert lines[-2:] == ["gate: no memory cap (systemd-run unavailable)", "gate: PASS"]
 
 
 def test_test_raising_memory_error_is_a_test_failure(tmp_path: Path) -> None:
