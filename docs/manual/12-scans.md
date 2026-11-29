@@ -99,7 +99,7 @@ probably drifted: a long phone walk bends slowly. A rigid fit cannot fix that. T
 
 1. With the sample scan aligned to the **Building** model, leave `tolerance (m)` at 0.02 (2 cm) and `deviation scope` at `all elements`. Press **Compute deviation**.
 2. The points colour: green within 2 cm, amber from 2 to 4 cm, red from 4 to 10 cm, grey beyond 10 cm. A legend appears
-   at the bottom right of the view, and the status line gives the share within tolerance, the median and the 95th percentile.
+   at the bottom right of the view, and the status line gives the share within tolerance, the mean and the 95th percentile.
 3. Look for the duct. In the sample scan it was displaced on purpose by 80 mm. Its points are red, and the walls are
    mostly green.
 4. Select the duct. Set `deviation scope` to `focus only` and compute again. Now every point is measured against the duct
