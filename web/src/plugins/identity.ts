@@ -71,7 +71,7 @@ const CSS = `
 .xid-btn{padding:5px 12px;border-radius:5px;border:1px solid #5a606a;background:#2b3038;color:inherit;cursor:pointer}
 .xid-btn.primary{background:#2f6fd0;border-color:#2f6fd0;color:#fff}.xid-btn:disabled{opacity:.5;cursor:default}
 .xid-btn:focus-visible,.xid-box input:focus-visible,.xid-box summary:focus-visible{outline:2px solid #3b9cff;outline-offset:1px}
-.xid-cov table{border-collapse:collapse;width:100%;font-size:12px}.xid-cov td,.xid-cov th{padding:2px 4px;text-align:right;border-bottom:1px solid #3a3f47}
+.xid-cov table{border-collapse:collapse;width:100%;font-size:11px;table-layout:fixed}.xid-cov td:first-child,.xid-cov th:first-child{width:24%}.xid-cov td:nth-child(2),.xid-cov th:nth-child(2){width:26%}.xid-cov td,.xid-cov th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xid-cov td,.xid-cov th{padding:2px 4px;text-align:right;border-bottom:1px solid #3a3f47}
 .xid-cov td:first-child,.xid-cov th:first-child,.xid-cov td:nth-child(2),.xid-cov th:nth-child(2){text-align:left}
 .xid-chip{display:inline-block;padding:1px 7px;border-radius:9px;margin:1px 3px 1px 0;font-size:11px;color:#111}
 .xid-list{max-height:180px;overflow:auto;font-size:12px}.xid-item{display:flex;gap:6px;align-items:center;padding:1px 0}
@@ -304,18 +304,19 @@ export const identityPlugin: AppPlugin = (() => {
   // ------------------------------------------------------------ the block in the Classification drawer
   const block = { root: null as HTMLElement | null };
   function buildBlock(): HTMLElement {
+    ensureStyle();
     const root = el('details', 'xc-identity', { 'data-testid': 'classify-identity' }) as HTMLDetailsElement;
     root.open = true;
     root.append(el('summary', undefined, undefined, 'Concrete element ids'));
     const msg = el('div', 'xt-note', { role: 'status', 'data-role': 'identity-message' });
     const resLabel = el('label', 'xt-slider', { 'data-help-key': 'Classify drawer/Element id resolution (mm)' });
-    const input = el('input', undefined, { type: 'number', min: '1', max: '1000', step: '1', 'aria-label': 'Element id resolution in millimetres', 'data-role': 'identity-resolution' }) as HTMLInputElement;
+    const input = el('input', 'xt-num', { type: 'number', min: '1', max: '1000', step: '1', 'aria-label': 'Element id resolution in millimetres', 'data-role': 'identity-resolution' }) as HTMLInputElement;
     input.value = String(identityResolution());
     input.style.width = '5em';
     input.addEventListener('change', () => {
-      try { setIdentityResolution(input.value); msg.textContent = ''; } catch (e) { msg.textContent = e instanceof Error ? e.message : String(e); input.value = String(identityResolution()); }
+      try { msg.textContent = ''; setIdentityResolution(input.value); } catch (e) { msg.textContent = e instanceof Error ? e.message : String(e); input.value = String(identityResolution()); }
     });
-    resLabel.append(el('span', 'xt-lbl', undefined, 'Id resolution (mm)'), input);
+    resLabel.append(el('span', 'xt-lbl', undefined, 'Element id resolution (mm)'), input);
     const exp = button('Export for rebar mapping…', openExport, { title: 'Write the IFC with element ids and the concrete sets, and the sidecar manifest' });
     const imp = button('Import rebar mapping…', openImport, { title: 'Read the rebar details that came back (IFC or CSV) and show the coverage' });
     exp.setAttribute('data-testid', 'identity-export');
@@ -345,7 +346,7 @@ export const identityPlugin: AppPlugin = (() => {
       cov.append(tintBox.root);
       const table = el('table', undefined, { 'data-role': 'coverage-table' });
       const head = el('tr');
-      head.append(el('th', undefined, undefined, 'Level'), el('th', undefined, undefined, 'Role'), ...STATUSES.map((st) => el('th', undefined, undefined, STATUS_LABEL[st].split(' ')[0]!)));
+      head.append(el('th', undefined, undefined, 'Level'), el('th', undefined, undefined, 'Role'), ...STATUSES.map((st) => el('th', undefined, { title: STATUS_LABEL[st] }, ({ mapped: 'Map', unmapped: 'Unm', stale: 'Stale', conflict: 'Cnf', orphan: 'Orp', none: 'None' } as const)[st])));
       table.append(head);
       for (const [lv, roles] of [...c.byLevelRole].sort((a, b) => a[0].localeCompare(b[0], 'en'))) {
         for (const [role, k] of [...roles].sort((a, b) => a[0].localeCompare(b[0], 'en'))) {
@@ -365,7 +366,7 @@ export const identityPlugin: AppPlugin = (() => {
         if (items.length > 300) box.append(el('div', 'xt-note', undefined, `${items.length - 300} more not shown. Use Select to pick them all.`));
         d.append(box);
         if (st === 'unmapped') {
-          const reason = el('input', undefined, { type: 'text', placeholder: 'Reason, for example precast, detailed elsewhere', 'aria-label': 'Reason for no rebar', size: '34', 'data-role': 'none-reason' }) as HTMLInputElement;
+          const reason = el('input', 'xt-num', { type: 'text', placeholder: 'Reason, for example precast, detailed elsewhere', 'aria-label': 'Reason for no rebar', size: '34', 'data-role': 'none-reason' }) as HTMLInputElement;
           d.append(reason, button('Mark selected as intentionally none', () => {
             const sel = new Set(app?.selection ?? []);
             const uids = c.items.filter((i) => i.status === 'unmapped' && i.index !== undefined && sel.has(i.index)).map((i) => i.uid);

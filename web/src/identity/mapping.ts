@@ -73,6 +73,8 @@ export interface Coverage {
   counts: Record<MapStatus, number> & { recheck: number };
   /** level -> role -> counts by status. */
   byLevelRole: Map<string, Map<string, Record<MapStatus, number>>>;
+  /** Rows for elements that are not in the export at all and carry no id (not counted anywhere). */
+  ignoredRows: number;
 }
 
 export interface ApplyOptions {
@@ -125,6 +127,7 @@ export function applyReturn(manifest: ConcreteManifest, ret: ParsedReturn, o: Ap
   const details = new Map<string, Set<string>>();
   const conflictRows = new Map<string, string>(); // manifest key -> reason
   const orphans: CoverageOrphan[] = [];
+  let ignored = 0;
   const bareConflicts: Array<{ uid: string; detail: string; entries: ManifestElement[] }> = [];
   for (const r of ret.rows) {
     if (!r.detail) continue;
@@ -141,7 +144,8 @@ export function applyReturn(manifest: ConcreteManifest, ret: ParsedReturn, o: Ap
       if (e === 'many') { for (const x of list) conflictRows.set(key(x), 'The id belongs to elements of more than one file; the row does not say which'); continue; }
     } else if (r.globalId) {
       e = pick(byGid.get(r.globalId), r.source);
-      if (e === 'many' || e === null) { orphans.push({ uid: '', detail: r.detail, reason: 'GlobalId not in the manifest', globalId: r.globalId }); continue; }
+      // a reference on an element that was never exported (a window with a `Reference` of its own) is none of our business
+      if (e === 'many' || e === null) { ignored++; continue; }
     }
     if (!e || typeof e === 'string') continue;
     if (e.reference && r.detail === e.reference) continue; // the value the element already had at export is not a mapping
@@ -207,5 +211,5 @@ export function applyReturn(manifest: ConcreteManifest, ret: ParsedReturn, o: Ap
     if (!c) m.set(rl, (c = emptyCounts()));
     c[it.status]++;
   }
-  return { exportId: manifest.exportId, items, orphans, counts, byLevelRole };
+  return { exportId: manifest.exportId, items, orphans, counts, byLevelRole, ignoredRows: ignored };
 }

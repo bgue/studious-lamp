@@ -118,17 +118,21 @@ const defaultYield = (): Promise<void> => new Promise((res) => setTimeout(res, 0
 export async function measureAll(s: MeshSource, shift: readonly [number, number, number], o: MeasureOptions = {}): Promise<Array<Measured | null>> {
   const n = s.ranges.length;
   const out: Array<Measured | null> = new Array(n).fill(null);
-  const closed = closedFlagsOf(s);
   const list = o.only ? [...o.only] : Array.from({ length: n }, (_, i) => i);
   const slice = o.sliceMs ?? 30;
+  const BLOCK = 128; // the closed test runs per block of elements, so one call never takes long
   let t0 = performance.now();
-  for (let k = 0; k < list.length; k++) {
-    const e = list[k]!;
-    out[e] = measureElement(s, e, shift, closed[e] === 1);
-    if (performance.now() - t0 > slice) {
-      o.onProgress?.(k + 1, list.length);
-      await (o.yieldNow ?? defaultYield)();
-      t0 = performance.now();
+  for (let k0 = 0; k0 < list.length; k0 += BLOCK) {
+    const block = list.slice(k0, k0 + BLOCK);
+    const closed = computeClosedFlags(s.position, s.index, block.map((e) => s.ranges[e]!), block.map((e) => s.vertexRanges[e]!));
+    for (let b = 0; b < block.length; b++) {
+      const e = block[b]!;
+      out[e] = measureElement(s, e, shift, closed[b] === 1);
+      if (performance.now() - t0 > slice) {
+        o.onProgress?.(k0 + b + 1, list.length);
+        await (o.yieldNow ?? defaultYield)();
+        t0 = performance.now();
+      }
     }
   }
   o.onProgress?.(list.length, list.length);
