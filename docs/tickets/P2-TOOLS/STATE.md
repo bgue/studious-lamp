@@ -3,7 +3,7 @@ Plan: README.md (plan check answered). Specs: v3/T1..T7. Integration branch p2/t
 ## BOARD  unit wave state review commit note
 T1 1 mrg f 2829bf39 pass after F1-F4 fx d2a31be4; mem cap untested (no systemd bus)
 T7 1 mrg f 7688ad14 pass; F1 LO inc name from into-branch accepted
-T6 1 disp f  - layout.lint + sweep; report assigns every lint_known entry
+T6 1 mrg f 2de23940 pass after F1-F2 fx 10da6d3a; tl-tui 2356 P + lint 28 P; 48 unowned -> U7
 T3 2 todo f+sec - merges alone; needs Q1 APPROVALS; baseline from orchestrator
 T4 2 todo f+sec - needs T1 only; walk set by glob
 T5 2 todo f  - manifest; guard added lines; +base-red wheels 27 vs 21
