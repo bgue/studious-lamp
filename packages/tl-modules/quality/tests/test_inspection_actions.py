@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 from insp_world import InspWorld, answers
+from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core.actions import Level, allowed_actions
 from tl_core.auth.module_roles import normalise_word
@@ -97,7 +98,17 @@ def test_the_screen_state_table_is_inside_the_offers(insp: InspWorld) -> None:
             assert name in offers(insp, states[state], READERS["all"]), (name, state)
 
 
-def test_the_hook_offers_nothing_for_another_type_or_no_record(insp: InspWorld) -> None:
+def test_the_hook_offers_nothing_for_another_type_a_voided_one_or_no_record(
+    insp: InspWorld,
+) -> None:
+    voided = insp.plan()
+    assert offers(insp, voided, READERS["all"]) != []
+    with open_uow(insp.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_core_record SET voided = :yes WHERE id = :id"),
+            {"yes": True, "id": voided},
+        )
+    assert offers(insp, voided, READERS["all"]) == []
     punch = insp.raise_item()
     with open_uow(insp.db, readonly=True) as uow:
         assert inspection_actions(uow.conn(), punch, lambda lv: True) == []

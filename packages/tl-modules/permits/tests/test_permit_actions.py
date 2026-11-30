@@ -12,7 +12,7 @@ from datetime import timedelta
 
 import pytest
 from permit_world import World
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 from tl_adapters.db import open_uow
 from tl_core.actions import Level, allowed_actions
 from tl_core.auth.module_roles import normalise_word
@@ -72,6 +72,12 @@ def at_state(world: World) -> dict[str, str]:
     return found
 
 
+def test_active_and_lapsed_take_the_same_commands() -> None:
+    """The hook reads the stored state; that is the shown state's twin for every command."""
+    for name, states in NEEDS.items():
+        assert ("Active" in states) == ("Lapsed" in states), name
+
+
 def test_the_hook_is_registered_and_every_level_is_the_table_word() -> None:
     assert set(spec().actions) == {"permits.Permit"}
     for rule in RULES:
@@ -122,7 +128,17 @@ def test_the_screen_state_table_is_inside_the_offers(world: World) -> None:
             assert command in offers(world, permits[state], READERS["all"]), (command, state)
 
 
-def test_the_hook_offers_nothing_for_another_type_or_no_record(world: World) -> None:
+def test_the_hook_offers_nothing_for_another_type_a_voided_permit_or_no_record(
+    world: World,
+) -> None:
+    voided = world.request()
+    assert offers(world, voided, READERS["all"]) != []
+    with open_uow(world.db) as uow:
+        uow.conn().execute(
+            text("UPDATE cur_core_record SET voided = :yes WHERE id = :id"),
+            {"yes": True, "id": voided},
+        )
+    assert offers(world, voided, READERS["all"]) == []
     other = world.hidden_record()
     with open_uow(world.db, readonly=True) as uow:
         conn = uow.conn()

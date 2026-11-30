@@ -3,8 +3,9 @@
 ``RULES`` gives each permit command its label and its access level (a test holds every level equal
 to the table word of the command's access word) and takes the states in which it applies from
 ``guards.NEEDS``, the one table the handlers use, so the two cannot drift. The state is the one the
-handlers see: ``rules.effective_state`` at the clock, so an Active permit past its ``valid_until``
-is Lapsed. ``permit_actions`` is the hook the module gives ``ModuleSpec.actions``. An offer is
+handlers see, with one difference that changes nothing here: the stored state is read, so a permit
+shown Lapsed is Active, and every command that takes Active takes Lapsed (``guards.NEEDS``; a test
+pins it). ``permit_actions`` is the hook the module gives ``ModuleSpec.actions``. An offer is
 advice: the handler still checks who may act (the requester does not approve or issue their own
 permit; the holder or a controller revalidates or hands back) and the access word when the command
 runs.
@@ -18,15 +19,10 @@ from dataclasses import dataclass
 from sqlalchemy import Connection, text
 from tl_core.actions import ActionOffer, Holds, Level
 
-from tl_mod_permits import rules
-from tl_mod_permits.guards import NEEDS, as_time
-from tl_mod_permits.handlers import common
+from tl_mod_permits.guards import NEEDS
 from tl_mod_permits.names import PERMIT, REQUESTED
 
-_STATE_SQL = text(
-    "SELECT r.type, r.status, r.voided, p.valid_until FROM cur_core_record r "
-    "LEFT JOIN cur_permits_permit p ON p.id = r.id WHERE r.id = :id"
-)
+_STATE_SQL = text("SELECT type, status, voided FROM cur_core_record WHERE id = :id")
 
 
 @dataclass(frozen=True)
@@ -56,9 +52,7 @@ def permit_actions(conn: Connection, record_id: str, holds: Holds) -> list[Actio
     row = conn.execute(_STATE_SQL, {"id": record_id}).first()
     if row is None or row.type != PERMIT or bool(row.voided):
         return []
-    until = None if row.valid_until is None else as_time(row.valid_until)
-    stored = REQUESTED if row.status is None else str(row.status)
-    state = rules.effective_state(stored, until, common.now())
+    state = REQUESTED if row.status is None else str(row.status)
     return [
         ActionOffer(command=rule.command, label=rule.label)
         for rule in RULES
