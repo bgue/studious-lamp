@@ -39,6 +39,7 @@ DOCUMENT_TOOLS = {
     "get_document_diff",
     "list_stale_links",
     "list_overdue_reviews",
+    "list_project_people",
     "list_transmittals",
     "get_transmittal",
 }
