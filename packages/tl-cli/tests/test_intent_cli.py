@@ -48,6 +48,13 @@ def events_with_intent(env: dict[str, str]) -> list[tuple[str, str | None]]:
         return [(row.stream_id, row.intent) for row in rows]
 
 
+def settled_count(env: dict[str, str]) -> int:
+    """The event count once the first command has run: on Postgres the test sign-in (tests'
+    conftest) writes the ``dev`` account's event on the first command, which is not the subject."""
+    run(env, "record", "show", "NO-SUCH-1", *P)  # a read that finds nothing; the result is not the subject
+    return event_count(env)
+
+
 def event_count(env: dict[str, str]) -> int:
     with open_uow(as_target(env["TL_DB"]), readonly=True) as uow:
         return int(uow.conn().execute(text("SELECT COUNT(*) FROM events")).scalar_one())
@@ -125,7 +132,7 @@ def test_link_add_why_is_carried_on_the_link_event(env: dict[str, str]) -> None:
 
 
 def test_a_too_long_why_is_refused_before_any_event(env: dict[str, str]) -> None:
-    before = event_count(env)
+    before = settled_count(env)
     result = run(env, "record", "create", *P, "--title", "Long", "--why", "x" * 501)
     assert result.exit_code == 1
     assert result.stderr == "error: intent why is longer than 500 characters\n"
@@ -142,7 +149,7 @@ def test_retract_takes_the_options(env: dict[str, str]) -> None:
 
 
 def test_a_malformed_next_is_an_error_with_nothing_appended(env: dict[str, str]) -> None:
-    before = event_count(env)
+    before = settled_count(env)
     result = run(env, "record", "create", *P, "--title", "N", "--next", "nocolon")
     assert result.exit_code == 1
     assert result.stderr == ("error: --next 'nocolon': expected command:target or text:<words>\n")
