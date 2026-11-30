@@ -25,7 +25,7 @@ export interface ResolveOptions {
   /** Highest layer: command-line flags, or changes made after loading. `null` removes a key. */
   overrides?: Record<string, unknown>;
   reader?: ConfigReader;
-  /** Paths (dotted) whose content is exempt from the secret guard, e.g. `viewer.keymap`. */
+  /** Extra paths exempt from the secret guard, added to those the sections declare. */
   guard?: GuardOptions;
 }
 
@@ -210,7 +210,8 @@ class Loader {
 
 // ---------- resolve ----------
 
-export async function resolveConfig(opts: ResolveOptions): Promise<ResolvedConfig> {
+export async function resolveConfig(opts0: ResolveOptions): Promise<ResolvedConfig> {
+  const opts: ResolveOptions = { ...opts0, guard: { allowPaths: [...opts0.registry.secretAllowPaths(), ...(opts0.guard?.allowPaths ?? [])] } };
   const loader = new Loader(opts);
   const layers: Loaded[] = [];
   for (const f of opts.files ?? []) layers.push(...await loader.file(f, []));

@@ -1,6 +1,6 @@
 // Read and write configuration text, JSON or YAML. Saving never writes a secret.
 
-import { isPlainObject } from './registry';
+import { type SectionRegistry, isPlainObject } from './registry';
 import { type GuardOptions, stripSecrets } from './secrets';
 import { parseYaml } from './yaml';
 import { stringifyYaml } from './yaml';
@@ -29,10 +29,10 @@ export function parseConfigText(text: string, name?: string): unknown {
   return data;
 }
 
-export interface StringifyOptions extends GuardOptions { format?: ConfigFormat }
+export interface StringifyOptions extends GuardOptions { format?: ConfigFormat; /** Its sections' secret-guard exemptions are added. */ registry?: SectionRegistry }
 
 /** Text of a configuration, secrets removed. JSON is indented with 2 spaces and ends with a newline. */
 export function stringifyConfig(config: unknown, opts: StringifyOptions = {}): string {
-  const safe = stripSecrets(config, opts);
+  const safe = stripSecrets(config, { allowPaths: [...(opts.registry?.secretAllowPaths() ?? []), ...(opts.allowPaths ?? [])] });
   return opts.format === 'yaml' ? stringifyYaml(safe) : JSON.stringify(safe, null, 2) + '\n';
 }

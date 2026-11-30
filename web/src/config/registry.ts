@@ -24,6 +24,8 @@ export interface ConfigSection<T = unknown> {
   readonly collect?: () => T;
   /** Push resolved, validated section content into the feature. */
   readonly apply?: (value: T) => void;
+  /** Full dotted paths whose content is exempt from the secret guard (for example `viewer.keymap`, whose `key` fields are key names). */
+  readonly secretAllowPaths?: readonly string[];
   /** Optional JSON Schema of the section, for documentation and external tools. The core does not interpret it. */
   readonly schema?: Readonly<Record<string, unknown>>;
 }
@@ -34,6 +36,8 @@ export interface SectionRegistry {
   get(name: string): ConfigSection<any> | undefined;
   sections(): readonly ConfigSection<any>[];
   /** Live settings of every section that has `collect`, keyed by section name. */
+  /** Secret-guard exemptions declared by all sections. */
+  secretAllowPaths(): string[];
   collect(): Record<string, unknown>;
   /** Apply every section present in a resolved config that has `apply`. A throwing apply becomes an error issue. */
   apply(config: Record<string, unknown>): ConfigIssue[];
@@ -53,6 +57,7 @@ export function createRegistry(): SectionRegistry {
     },
     get: (name) => map.get(name),
     sections: () => [...map.values()],
+    secretAllowPaths: () => [...map.values()].flatMap((s) => s.secretAllowPaths ?? []),
     collect() {
       const out: Record<string, unknown> = {};
       for (const s of map.values()) if (s.collect) out[s.name] = s.collect();

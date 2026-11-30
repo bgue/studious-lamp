@@ -36,3 +36,15 @@ describe('secrets never appear', () => {
     expect(stringifyConfig(cfg, { allowPaths: ['viewer.keymap'] })).toContain('XRAY_JEV_KEY');
   });
 });
+
+describe('sections declare their own exemptions', () => {
+  it('resolver and writer take them from the registry', async () => {
+    const reg = createRegistry();
+    reg.register({ name: 'viewer', version: 1, defaults: () => ({}), validate: () => [], secretAllowPaths: ['viewer.keymap'] });
+    const text = '{"viewer":{"keymap":{"b":[{"key":"a"}]}}}';
+    const r = await resolveConfig({ registry: reg, files: [{ name: 'k.json', text }] });
+    expect(r.ok).toBe(true);
+    expect(stringifyConfig(r.config, { registry: reg })).toContain('"key": "a"');
+    expect(stringifyConfig(r.config)).not.toContain('"key": "a"');
+  });
+});
