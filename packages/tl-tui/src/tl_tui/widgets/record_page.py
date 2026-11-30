@@ -41,6 +41,7 @@ from tl_core.services.commands import Command
 from tl_core.services.errors import RecordNotFoundError
 
 from tl_tui.action_ui import FormField
+from tl_tui.busy_text import Phase
 from tl_tui.client import ClientInterface
 from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
@@ -103,6 +104,7 @@ class RecordPage[Record](ModalScreen[None]):
         self.record: Record | None = None  # as last read
         self.offers: tuple[ActionOffer, ...] = ()  # what the person may do, as last read
         self._gen = 0
+        self._read_error = False  # the status line shows this screen's own failed-read note
 
     # --- the subclass fills these in -----------------------------------------------------
 
@@ -161,6 +163,9 @@ class RecordPage[Record](ModalScreen[None]):
         if gen == self._gen and self.is_attached:
             self.record, self.offers = record, tuple(offers)
             self._show(self.page(record, technical), "")
+            if self._read_error and busy_of(self.app).phase is Phase.IDLE:
+                self.say("")  # a good read clears its own failure note, never a Working or Done
+            self._read_error = False
 
     def _show(self, page: Page | None, error: str) -> None:
         body: Adaptive | str = render(page) if page is not None else NOT_READ
@@ -169,6 +174,7 @@ class RecordPage[Record](ModalScreen[None]):
         self.query_one("#rp-actions", Static).update(action_bar(self.offers, self.KEYS))
         self.query_one("#rp-keys", Static).update(key_bar())
         if error:
+            self._read_error = not busy_of(self.app).working
             self._note(error, error=True)
 
     def _show_crumb(self) -> None:

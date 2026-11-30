@@ -429,3 +429,38 @@ def test_cancel_goes_through_the_busy_line_too() -> None:
 
 def test_the_one_not_found_text_is_the_shared_constant() -> None:
     assert NOT_READ == "This record could not be read."
+
+
+def test_a_good_read_clears_the_note_of_a_failed_read_but_not_a_held_done() -> None:
+    from tl_core.services.errors import ServiceError  # noqa: PLC0415
+
+    seen: dict[str, Any] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp, client: FakeClient) -> None:
+        real = client.get_punch_item
+        fail = {"on": True}
+
+        def flaky(project: str, key: str) -> Any:
+            if fail["on"]:
+                raise ServiceError("server unreachable")
+            return real(project, key)
+
+        client.get_punch_item = flaky  # type: ignore[method-assign]
+        app.push_screen(PunchScreen(app.client, "P123", PUNCH_OPEN))
+        await settle(pilot)
+        seen["error"] = static_of(app.screen, "#rp-status")
+        fail["on"] = False
+        await pilot.press("f5")
+        await settle(pilot)
+        seen["cleared"] = static_of(app.screen, "#rp-status")
+        await pilot.press("c")
+        await settle(pilot)
+        await pilot.press(*"x")
+        await pilot.press("enter")
+        await settle(pilot)  # the command ends with Done, then the page reads again
+        seen["done"] = static_of(app.screen, "#rp-status")
+
+    run(steps)
+    assert seen["error"] == "! server unreachable"
+    assert seen["cleared"] == ""
+    assert seen["done"] == "Done: Clear P123-PUN-0001"
