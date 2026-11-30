@@ -215,8 +215,12 @@ class DocumentsWorld:
         from tl_core.auth import accounts
         from tl_core.auth.password import prepare_password
 
+        from tl_core.auth.queries import find_account
+
         for name in usernames:
             with open_uow(self.db) as uow:
+                if find_account(uow.conn(), username=name) is not None:
+                    continue  # made already (``ensure_actor`` makes the BASE actor on a server)
                 accounts.create_account(
                     uow,
                     username=name,
