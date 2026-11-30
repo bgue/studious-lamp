@@ -139,6 +139,8 @@ export class ViewerApp {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.renderer = new XrayRenderer(canvas);
+    // The frame loop draws only when the picture can differ (renderer.needsDraw); ?render=always draws every frame as before.
+    this.renderer.alwaysRender = new URLSearchParams(location.search).get('render') === 'always';
     // Inside #stage, so the bar follows the sidebar, the dock and the phone layout (index.html). A page without #stage
     // (a test harness) gets it on the body.
     const stage = document.getElementById('stage') ?? canvas.parentElement ?? document.body;
@@ -330,6 +332,11 @@ export class ViewerApp {
     this.gui?.controllersRecursive().forEach((c) => c.updateDisplay());
   }
 
+  /** Draw a fresh frame at the next loop turn even if nothing seems to have changed (for pixel reads and screenshots). */
+  requestRender(): void {
+    this.renderer.requestRender();
+  }
+
   frameAll(): void {
     this.renderer.frameAll();
     this.runSightlinesNow();
@@ -408,7 +415,7 @@ export class ViewerApp {
     let dirty = this.controller.tick();
     for (const p of this.plugins) if (p.onFrame?.(this, now, dt)) dirty = true;
     if (dirty) this.renderer.markDirty();
-    if (!this.renderPaused) this.renderer.render();
+    if (!this.renderPaused && this.renderer.needsDraw()) this.renderer.render();
     for (const p of this.plugins) p.afterFrame?.(this, now);
     const cpu = performance.now() - t0;
 
