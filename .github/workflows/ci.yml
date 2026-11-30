@@ -90,6 +90,7 @@ jobs:
       TL_PG_URL: postgresql://postgres:postgres@localhost:5432/tl_test
       TL_REQUIRE_POSTGRES: "1"
       SHARD_PARTS: ${{ matrix.shard.parts }}
+      PLAYWRIGHT_VERSION: "1.63.0" # the version the developer box runs
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -98,6 +99,26 @@ jobs:
           cache-dependency-glob: uv.lock
       - uses: extractions/setup-just@v2
       - run: uv sync --all-packages --locked
+      # The tl-web `test_the_screenshot*` tests drive Chromium through node + playwright (run 46492942345:
+      # CalledProcessError on require('playwright')). Pinned, cached; only the shards that run tl-web. T2e.
+      - if: contains(matrix.shard.parts, 'tl-web')
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.12.0"
+      - if: contains(matrix.shard.parts, 'tl-web')
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ${{ runner.temp }}/node-tools
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - if: contains(matrix.shard.parts, 'tl-web')
+        run: |
+          npm install --prefix "$RUNNER_TEMP/node-tools" "playwright@$PLAYWRIGHT_VERSION"
+          # the browser is cached; its system libraries are not, so they are installed every time
+          "$RUNNER_TEMP/node-tools/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/node-tools/node_modules" >>"$GITHUB_ENV"
       - name: ${{ matrix.shard.id }}
         # Shorter than the job (50): a stuck shard fails this step, so the steps below still run and the logs
         # and durations are kept; a job-level timeout cancels everything and loses them (run 46465488188: three

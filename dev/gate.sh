@@ -207,8 +207,12 @@ for nm in "${queue[@]}"; do
     [ "$nm" != "tests-perf" ] || mode=perf
   fi
   bt="/tmp/pt-gate-$$-$nm"
+  # a chunk runs only some of a directory's snapshot tests, so syrupy would fail it on the others' "unused"
+  # snapshots (tl-tui, P2-TOOLS-T2e): chunked parts only warn; an unchunked run still fails on unused ones
+  warn_unused=()
+  if [ "$nm" != "paths" ] && [ -n "${part_chunk[$nm]:-}" ]; then warn_unused=(--snapshot-warn-unused); fi
   args=(-q -o cache_dir=.gate/pytest-cache --tb=line -rfE --durations=30 --basetemp="$bt"
-    ${extra[@]+"${extra[@]}"} ${user_args[@]+"${user_args[@]}"} "${targets[@]}")
+    ${warn_unused[@]+"${warn_unused[@]}"} ${extra[@]+"${extra[@]}"} ${user_args[@]+"${user_args[@]}"} "${targets[@]}")
 
   keyfile=""
   if [ -n "$mode" ]; then
