@@ -3,9 +3,10 @@
 // Change points call the module-level `record()`; it does nothing until the plugin has installed a recorder, so a unit test of, say, the
 // classify service never needs a ledger. No DOM.
 
+import { configHash, hashInput } from '../config/canonical';
 import { scrub } from './privacy';
 import { sha256HexSync } from './sha256';
-import { KEEP_KINDS, LEDGER_SCHEMA } from './types';
+import { CONFIG_KINDS, KEEP_KINDS, LEDGER_SCHEMA } from './types';
 import type { EventInput, LedgerHeader, ModelSetEntry } from './types';
 import { toStored } from './jsonl';
 import type { StoredEvent } from './jsonl';
@@ -38,6 +39,7 @@ export interface StoredLedger {
   created: string;
   events: StoredEvent[];
   settings: LedgerHeader['settings'];
+  config?: Record<string, unknown>;
 }
 
 export interface LedgerStorage {
@@ -93,6 +95,8 @@ export interface RecorderEnv {
   settings?: () => LedgerHeader['settings'];
   viewer?: LedgerHeader['viewer'];
   includeReviewers?: () => boolean;
+  /** The resolved configuration now (the viewer passes `configRegistry.collect()`). Its hash goes into the header and into every event of `CONFIG_KINDS`. */
+  config?: () => Record<string, unknown>;
   cap?: number;
 }
 
@@ -102,6 +106,7 @@ export class Ledger {
   modelSetId = '';
   created = '';
   private startSettings: LedgerHeader['settings'] | null = null;
+  private startConfig: Record<string, unknown> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Set<(e: StoredEvent) => void>();
   private loading: Promise<void> = Promise.resolve();
@@ -121,6 +126,10 @@ export class Ledger {
 
   record(i: EventInput): StoredEvent {
     this.decorate?.(i);
+    if (CONFIG_KINDS.has(i.kind) && i.data?.['configHash'] === undefined) {
+      const h = this.configNow()?.hash;
+      if (h) i.data = { ...(i.data ?? {}), configHash: h };
+    }
     const e = toStored(i, () => this.now());
     if (e.data) e.data = scrub(e.data, { includeReviewers: this.env.includeReviewers?.() === true });
     this.list.push(e);
@@ -128,6 +137,16 @@ export class Ledger {
     for (const l of this.listeners) l(e);
     this.schedule();
     return e;
+  }
+
+  /** The configuration now and its hash; null without a config source or when it cannot be hashed (it never throws into a recording). */
+  private configNow(): { config: Record<string, unknown>; hash: string } | null {
+    try {
+      const c = this.env.config?.();
+      if (!c) return null;
+      const config = hashInput(JSON.parse(JSON.stringify(c)) as Record<string, unknown>);
+      return { config, hash: configHash(config) };
+    } catch { return null; }
   }
 
   /** The settings the session started with (header). Taken once per session unless `restart`. */
@@ -152,9 +171,11 @@ export class Ledger {
         this.list = [...stored.events, ...fresh];
         this.created = stored.created;
         this.startSettings = stored.settings;
+        this.startConfig = stored.config ?? null;
       } else {
         this.created = this.now().toISOString();
         this.startSettings = this.settingsNow();
+        this.startConfig = this.configNow()?.config ?? null;
       }
       this.schedule();
     };
@@ -169,6 +190,7 @@ export class Ledger {
     this.modelSetId = '';
     this.created = '';
     this.startSettings = null;
+    this.startConfig = null;
   }
 
   ready(): Promise<void> { return this.loading; }
@@ -176,10 +198,11 @@ export class Ledger {
   /** The header of an export now. */
   header(): LedgerHeader {
     const v = this.env.viewer ?? { version: '', release: null, commit: null };
+    const cfg = this.startConfig ?? this.configNow()?.config ?? null;
     return {
       schema: LEDGER_SCHEMA, created: this.created || this.now().toISOString(), viewer: v,
       modelSet: this.modelSet, modelSetId: this.modelSetId,
-      settings: this.startSettings ?? this.settingsNow(), configHash: null,
+      settings: this.startSettings ?? this.settingsNow(), configHash: cfg ? configHash(cfg) : null, ...(cfg ? { config: cfg } : {}),
     };
   }
 
@@ -193,7 +216,7 @@ export class Ledger {
   async flush(): Promise<void> {
     if (!this.env.storage || !this.modelSetId) return;
     this.list = capEvents(this.list, this.env.cap ?? LEDGER_CAP);
-    await this.env.storage.save({ modelSetId: this.modelSetId, modelSet: this.modelSet, created: this.created, events: this.list, settings: this.startSettings ?? this.settingsNow() });
+    await this.env.storage.save({ modelSetId: this.modelSetId, modelSet: this.modelSet, created: this.created, events: this.list, settings: this.startSettings ?? this.settingsNow(), ...(this.startConfig ? { config: this.startConfig } : {}) });
   }
 }
 

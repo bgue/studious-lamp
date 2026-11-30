@@ -9,12 +9,14 @@
 // parameter panel (coalesced settings.change, selection set saves) and the manifest (event count and head hash).
 
 import type { AppPlugin, ViewerApp } from '../app';
+import { configRegistry } from '../config/sections';
 import { BUILD_COMMIT, RELEASE } from '../whatsnew/release';
 import type { ClassifyService } from '../classify/service';
 import { sourcesOf } from '../ifcsave/source';
 import { sameStem } from '../revision/snapshot';
 import { createReplayHost, classifySettingsOf, currentDigest, facetDecisions, modelSetOf, providerInfo, settingsParams } from '../ledger/host';
 import { MAX_STORED_RESULTS, packResult, resultsDigest, digestLines } from '../ledger/digest';
+import { identityEventData } from '../ledger/derive';
 import { hashSources } from '../ledger/files';
 import { readLedger, verifyLedger, writeLedger } from '../ledger/jsonl';
 import type { StoredEvent, WriteOptions } from '../ledger/jsonl';
@@ -276,6 +278,7 @@ export const ledgerPlugin: AppPlugin = (() => {
       ledger = new Ledger({
         storage: createIdbLedgerStorage(),
         viewer: { version: VIEWER_VERSION, release: RELEASE, commit: BUILD_COMMIT },
+        config: () => configRegistry.collect(),
         settings: () => {
           let p: Record<string, unknown> = {};
           try { p = settingsParams(params()?.collect() ?? {}); } catch { /* the settings are left out */ }
@@ -283,7 +286,14 @@ export const ledgerPlugin: AppPlugin = (() => {
         },
       });
       installLedger(ledger);
-      ledger.decorate = (i) => { if (i.kind === 'save.ifc' && svc) i.data = { ...(i.data ?? {}), digest: currentDigest(svc) }; };
+      ledger.decorate = (i) => {
+        if (i.kind === 'save.ifc' && svc) i.data = { ...(i.data ?? {}), digest: currentDigest(svc) };
+        // an id export: its ids, so that re-derive can compute them again and compare
+        if (i.kind === 'export.concrete') {
+          const m = window.__xrayIdentity?.runtime?.().lastExport;
+          if (m && m.exportId === i.data?.['exportId']) i.data = { ...(i.data ?? {}), identity: identityEventData(m) };
+        }
+      };
       window.addEventListener('xray-ledger-model', (ev) => { void onModelEvent((ev as CustomEvent).detail); });
       window.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
       for (const ev of ['pointerup', 'pointercancel'] as const) window.addEventListener(ev, () => { pointerHeld = false; }, true);

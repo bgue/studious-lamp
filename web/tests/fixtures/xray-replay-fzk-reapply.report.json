@@ -1,0 +1,45 @@
+{
+ "schema": "xray-replay-report/1",
+ "mode": "reapply",
+ "ledger": {
+  "file": "fzk.xray-ledger.jsonl",
+  "created": "2026-11-30T09:00:00.000Z",
+  "events": 7,
+  "head": "581e2a8bc8b66e4ee8da8529ef63f8edb959814e6677552bc9b1b841b8c0109e",
+  "modelSetId": "b8f4c0652e72a0ef4359e6c50fc56dafbf7a7708d9ded0cb4ffa68ecc23bffee",
+  "configHash": "32125368f7cda13081e7e9b2d66359628be32b510132024ef3b273dc57a4c9b5"
+ },
+ "ok": true,
+ "chain": {
+  "ok": true,
+  "events": 7,
+  "head": "581e2a8bc8b66e4ee8da8529ef63f8edb959814e6677552bc9b1b841b8c0109e"
+ },
+ "files": [
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "sha256": "ea6f04eaf92fac4d7ad0038bc3d2dfea4c094dd3f516ecc33c50bf1835ca108d",
+   "status": "same",
+   "openFile": "AC20-FZK-Haus.ifc",
+   "openSha256": "ea6f04eaf92fac4d7ad0038bc3d2dfea4c094dd3f516ecc33c50bf1835ca108d"
+  }
+ ],
+ "total": 7,
+ "applied": 5,
+ "noted": 2,
+ "skipped": [],
+ "skippedList": [],
+ "settings": {
+  "applied": 1,
+  "problems": []
+ },
+ "differing": [],
+ "commits": 1,
+ "rematched": [],
+ "digest": {
+  "final": "8b43a895d7999450ed582163137c0e0bf2b9768e18df5d85f11ce80a014256a8",
+  "recorded": "8b43a895d7999450ed582163137c0e0bf2b9768e18df5d85f11ce80a014256a8",
+  "match": true,
+  "source": "review.commit"
+ }
+}

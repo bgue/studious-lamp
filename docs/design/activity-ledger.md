@@ -5,9 +5,10 @@ sha256 hash chain, per-model-set IndexedDB store, privacy scrub, digests, re-app
 load (Models list tooltip), every event kind of section 3 that has a change point (not recorded: a manual code override typed in the drawer,
 `export.*` other than the manifest and the cleaned IFC), **Export ledger…** (review walk History, Classification tab, Models ⋯ menu), the manifest's
 event count and head hash, **Replay ledger…** in re-apply mode with revisions (signature comparison and re-matching of re-keyed elements by
-`revision/` code; no base snapshot is needed). Not built: re-derive mode and `xray-replay` (they wait for the held offline and configuration
-work; `ReplayOptions.mode` and the host-based engine in `ledger/replay.ts` are the hooks), `configHash`, selection sets, issues, views and 4D
-are recorded but not re-applied. Chapter 18C of the manual and `C-file-formats.md` describe the file. Built after per-element decisions, sticky selection and the model set (Models list); uses the decision
+`revision/` code; no base snapshot is needed). Built (second round, 2026-11-30): `configHash` and the resolved configuration in the header and `data.configHash` on runs, saves, exports and imports
+(`CONFIG_KINDS`); **re-derive** mode (`ledger/derive.ts`, `rederiveLedger`): classification runs (rules, mock) and id exports are computed again from the
+model files and the recorded configuration, each reported same, differs or cannot re-derive (model-backed providers, facets, saved files);
+`tools/xray-replay.mjs` (`--mode reapply|rederive`, hash chain first, JSON report). Not built: selection sets, issues, views and 4D are recorded but not re-applied. Chapter 18C of the manual and `C-file-formats.md` describe the file. Built after per-element decisions, sticky selection and the model set (Models list); uses the decision
 events of `web/src/classify/decisionStore.ts`. Related: `docs/design/configuration.md` (held), `docs/design/classification-offline.md`
 (held), `docs/design/classification-facets.md`, `docs/design/ifc-save-and-revision.md`.
 

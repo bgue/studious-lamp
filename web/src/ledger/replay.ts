@@ -1,15 +1,17 @@
 // Replay of a ledger, RE-APPLY mode: the recorded outcomes are applied as recorded (settings, classification runs from their stored rows,
 // decisions as made); nothing is run again, no model is downloaded, no provider is contacted, no key is written.
 //
-// TODO(re-derive): the second mode of the spec (section 4) runs the recorded runs again with the recorded settings and pinned models, then
-// applies the decisions and lists the differences (element, before, after). It needs the offline classifier and the configuration work
-// (docs/design/classification-offline.md, docs/design/configuration.md, both held). The hook is `ReplayOptions.mode`: only 'reapply' runs;
-// 'rederive' is refused with a plain message. The same engine is meant for `xray-replay <ledger> <files...>` (CLI): it takes a `ReplayHost`,
-// and nothing here touches the DOM.
+// RE-DERIVE mode (`rederiveLedger`, pieces in derive.ts) computes the results again from the model files and the recorded configuration,
+// instead of putting recorded results in, and reports each derived event as same, differs (short diff) or cannot re-derive (reason). It
+// takes a `DeriveEnv` (models, optional configuration to derive with) and no `ReplayHost`: human decisions are inputs there, not results.
+// The same engine runs `xray-replay <ledger> <files...> --mode reapply|rederive` on the command line (tools/xray-replay.mjs).
 //
 // The engine works against a `ReplayHost` (the viewer implements it in plugins/ledger.ts; tests use a plain object). No DOM.
 
+import { configHash } from '../config/canonical';
 import { verifyLedger, readLedger } from './jsonl';
+import { DERIVED_KINDS, OUTPUT_KINDS, deriveClassify, deriveIdentity } from './derive';
+import type { DeriveEntry, DeriveEnv, DerivedInput } from './derive';
 import { decodeSig } from './sig';
 import type { ElementSignature } from '../classify/decisionSig';
 import type { LedgerEvent, LedgerHeader, ModelSetEntry } from './types';
@@ -72,6 +74,8 @@ export interface DecisionStep {
 
 export interface ReplayOptions {
   mode?: 'reapply' | 'rederive';
+  /** Re-derive mode: the models and the configuration to derive with. Without it the mode is refused (the viewer has no such environment yet). */
+  derive?: DeriveEnv;
   /** The differing files that the person accepted as revisions (by ledger file name). 'all': every one of them. */
   acceptRevisions?: readonly string[] | 'all';
   onProgress?(done: number, total: number): void;
@@ -79,7 +83,18 @@ export interface ReplayOptions {
 
 export interface SkipReason { reason: string; count: number }
 
+/** The result of re-derive mode. */
+export interface RederiveReport {
+  /** The configuration of the ledger (its header) and the one derived with; `same` is false when their hashes differ. */
+  config: { recorded: string | null; used: string | null; same: boolean };
+  counts: { same: number; differs: number; cannot: number; inputs: number };
+  /** The derived events, in order (classification runs, id exports, and the events that cannot be derived). */
+  events: DeriveEntry[];
+}
+
 export interface ReplayReport {
+  mode?: 'reapply' | 'rederive';
+  rederive?: RederiveReport;
   ok: boolean;
   /** Set when nothing was applied: the chain is broken, the mode is not available, a file is missing and not accepted. */
   refused?: string;
@@ -146,7 +161,10 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
   const v = await verifyLedger(text);
   const chain = { ok: v.ok, events: v.events, head: v.head, ...(v.badLine ? { badLine: v.badLine } : {}), ...(v.problem ? { problem: v.problem } : {}) };
   if (!v.ok) return empty(`The ledger does not verify: line ${v.badLine}: ${v.problem}`, chain);
-  if (o.mode === 'rederive') return empty('Re-derive mode is not built yet. It needs the offline classifier and the configuration work. Use re-apply.', chain);
+  if (o.mode === 'rederive') {
+    if (!o.derive) return empty('Re-derive needs the model files and a classifier core, which this viewer session does not offer. Use re-apply here, or xray-replay --mode rederive on the command line.', chain);
+    return rederiveFrom(text, o.derive, o, chain);
+  }
   const { header, events } = readLedger(text);
   if (!header) return empty('The file has no ledger header.', chain);
 
@@ -159,7 +177,7 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
   const missingHashes = new Set(missing.map((f) => f.sha256));
 
   const report: ReplayReport = {
-    ok: true, chain, files, total: events.length, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, rematched: [],
+    mode: 'reapply', ok: true, chain, files, total: events.length, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, rematched: [],
     digest: { final: '', recorded: null, match: null, source: null },
   };
   const skipReasons = new Map<string, number>();
@@ -275,6 +293,8 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
         break;
       }
       case k === 'review.import': report.noted++; break;
+      // outputs and their inputs of the audit: the files were written, the mapping was read; re-apply puts no file back
+      case k === 'save.ifc' || k.startsWith('export.') || k.startsWith('import.'): report.noted++; break;
       default: skip(e, 'recorded for the audit, not re-applied yet'); break;
     }
   }
@@ -292,4 +312,93 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
   }
   report.digest.match = report.digest.recorded === null ? null : report.digest.recorded === report.digest.final;
   return report;
+}
+
+/**
+ * Re-derive mode: the classification runs and the id exports of the ledger are computed again from `env.models` and the configuration (the
+ * header's, or `env.config`), and each is reported as same, differs or cannot re-derive. Never applies anything, never contacts a provider.
+ */
+export async function rederiveLedger(text: string, env: DeriveEnv, o: ReplayOptions = {}): Promise<ReplayReport> {
+  const v = await verifyLedger(text);
+  const chain = { ok: v.ok, events: v.events, head: v.head, ...(v.badLine ? { badLine: v.badLine } : {}), ...(v.problem ? { problem: v.problem } : {}) };
+  const none = (refused: string, files: FileCheck[] = []): ReplayReport => ({
+    mode: 'rederive', ok: false, refused, chain, files, total: 0, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, rematched: [],
+    digest: { final: '', recorded: null, match: null, source: null },
+  });
+  if (!v.ok) return none(`The ledger does not verify: line ${v.badLine}: ${v.problem}`);
+  return rederiveFrom(text, env, o, chain);
+}
+
+async function rederiveFrom(text: string, env: DeriveEnv, o: ReplayOptions, chain: ReplayReport['chain']): Promise<ReplayReport> {
+  const { header, events } = readLedger(text);
+  const base = (over: Partial<ReplayReport>): ReplayReport => ({
+    mode: 'rederive', ok: false, chain, files: [], total: events.length, applied: 0, noted: 0, skipped: [], skippedList: [], settings: { applied: 0, problems: [] }, differing: [], commits: 0, rematched: [],
+    digest: { final: '', recorded: null, match: null, source: null }, ...over,
+  });
+  if (!header) return base({ refused: 'The file has no ledger header.' });
+  const files = checkFiles(header.modelSet, env.models.map((m) => ({ name: m.name, sha256: m.sha256 })));
+  const accept = (f: FileCheck): boolean => o.acceptRevisions === 'all' || (o.acceptRevisions ?? []).includes(f.file);
+  const unaccepted = files.filter((f) => f.status === 'revision' && !accept(f));
+  if (unaccepted.length) return base({ files, refused: `${unaccepted.map((f) => f.file).join(', ')} differ${unaccepted.length === 1 ? 's' : ''} from the file given. Accept it as a revision to derive on it.` });
+
+  // models by the ledger's file hash (a revision stands in for its file)
+  const byName = new Map(env.models.map((m) => [m.name, m]));
+  const cache = new Map<string, Promise<DerivedInput>>();
+  const input = (m: { name: string; load(): Promise<DerivedInput> }): Promise<DerivedInput> => { let p = cache.get(m.name); if (!p) { p = m.load(); cache.set(m.name, p); } return p; };
+  const byHash = new Map<string, { name: string; input: () => Promise<DerivedInput> }>();
+  const missing: string[] = [];
+  for (const f of files) {
+    const m = f.openFile ? byName.get(f.openFile) : undefined;
+    if (m) byHash.set(f.sha256, { name: m.name, input: () => input(m) }); else missing.push(f.file);
+  }
+
+  // configuration: the header's, unless one is given
+  const recorded = header.configHash ?? (header.config ? configHash(header.config) : null);
+  const config = env.config ?? header.config;
+  const used = config ? configHash(config) : null;
+  const sameConfig = recorded === used;
+  const cfg: RederiveReport['config'] = { recorded, used, same: sameConfig };
+
+  const entries: DeriveEntry[] = [];
+  const counts = { same: 0, differs: 0, cannot: 0, inputs: 0 };
+  let done = 0;
+  for (const e of events) {
+    o.onProgress?.(done++, events.length);
+    const d = (e.data ?? {}) as Record<string, unknown>;
+    const isDerived = (DERIVED_KINDS as readonly string[]).includes(e.kind);
+    if (!isDerived && !OUTPUT_KINDS.has(e.kind)) { counts.inputs++; continue; }
+    const entry: DeriveEntry = { seq: e.seq, kind: e.kind, status: 'cannot' };
+    const evHash = typeof d['configHash'] === 'string' ? d['configHash'] : null;
+    try {
+      if (OUTPUT_KINDS.has(e.kind)) {
+        entry.reason = 'the bytes of a saved or exported file come from the save pipeline, which a Node run does not repeat';
+      } else if (missing.length) {
+        entry.reason = `the model file ${missing[0]} was not given`;
+      } else if (e.kind === 'facets.run') {
+        entry.reason = 'facets and concrete results need the viewer\'s ray casting and geometry service, which Node does not have here';
+      } else {
+        const r = e.kind === 'classify.run'
+          ? await deriveClassify(e, header, await Promise.all([...byHash.values()].map((m) => m.input())), env)
+          : await deriveIdentity(e, byHash, config);
+        Object.assign(entry, r);
+      }
+    } catch (err) {
+      entry.status = 'cannot';
+      entry.reason = `could not be derived: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    if (evHash && used && evHash !== used) {
+      entry.configHash = { recorded: evHash, used };
+      if (entry.status === 'differs') entry.diff = [`configuration hash ${evHash.slice(0, 12)} -> ${used.slice(0, 12)}`, ...(entry.diff ?? [])];
+    }
+    counts[entry.status]++;
+    entries.push(entry);
+  }
+  const differing: ReplayReport['differing'] = entries.filter((x) => x.status === 'differs').map((x) => ({ seq: x.seq, kind: x.kind, what: (x.diff ?? []).join('; ') }));
+  if (!sameConfig) differing.unshift({ seq: 0, kind: 'config', what: `the configuration differs: recorded hash ${recorded ? recorded.slice(0, 12) : 'none'}, derived with ${used ? used.slice(0, 12) : 'none'}` });
+  return base({
+    ok: true, files, applied: counts.same, noted: counts.inputs, differing,
+    skipped: counts.cannot ? [{ reason: 'cannot re-derive', count: counts.cannot }] : [],
+    skippedList: entries.filter((x) => x.status === 'cannot').slice(0, 200).map((x) => ({ seq: x.seq, kind: x.kind, reason: x.reason ?? '' })),
+    rederive: { config: cfg, counts, events: entries },
+  });
 }
