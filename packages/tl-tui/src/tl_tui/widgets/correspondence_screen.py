@@ -72,6 +72,7 @@ LOG_NAMES = {
     "inbox": "Triage inbox",
     "clocks": "Response clocks",
 }
+THINGS_BY_MODE = {"register": "items", "inbox": "items", "clocks": "response clocks"}
 OWN_KEYS = frozenset({"1", "2", "3", "m", "s"})  # keys the screen binds: no action takes them
 
 
@@ -79,6 +80,7 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
     """The correspondence of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = LOG_NAMES["register"]
+    THINGS: ClassVar[str] = "items"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -117,6 +119,7 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
         self.is_controller = is_controller  # an admin or a document controller (ADR-0013)
         self.mode = mode if mode in MODES else "register"
         self.LOG_NAME = LOG_NAMES[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
+        self.THINGS = THINGS_BY_MODE[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
         self.closed_too = False
         self.lines: list[RegisterLineView] = []  # the register or the inbox, as listed
         self.clocks: list[ClockView] = []
@@ -181,12 +184,18 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
             found = self._items[row.id] = (item, suggestion)
         return found
 
+    def empty_line(self) -> str:
+        """Per mode: the triage inbox says what it is waiting for, the others name their rows."""
+        if self.mode == "inbox" and not self.filter_text.strip():
+            return "Nothing is waiting for triage."
+        return super().empty_line()
+
     def panel_text(self, row: RegisterLineView | ClockView | None) -> Panel:
         """The highlighted row in full (one read per row until the rows are read again)."""
         self.suggestion = None
         technical = mode_of(self.app).technical
         if row is None:
-            return "Nothing here." if self.mode != "inbox" else "Nothing is waiting for triage."
+            return self.empty_line()
         if isinstance(row, ClockView):
             return render(clock_page(row, self.labels, technical=technical))
         if row.kind != "item":
@@ -271,6 +280,7 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
         if mode in MODES and mode != self.mode:
             self.mode = mode
             self.LOG_NAME = LOG_NAMES[mode]  # pyright: ignore[reportAttributeAccessIssue]
+            self.THINGS = THINGS_BY_MODE[mode]  # pyright: ignore[reportAttributeAccessIssue]
             self.rows = []  # the rows of the other view are not rows of this one
             self._new_columns()
             self._fill(None)

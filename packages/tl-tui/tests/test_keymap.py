@@ -19,6 +19,7 @@ from tl_tui.widgets.edit_form import EditForm
 from tl_tui.widgets.feed_pane import FeedPane
 from tl_tui.widgets.file_panel import FilePanel
 from tl_tui.widgets.footer import DEFAULT_HINTS
+from tl_tui.widgets.forms_log import FormRunnerScreen
 from tl_tui.widgets.grid import RecordGrid
 from tl_tui.widgets.help_screen import HelpScreen
 from tl_tui.widgets.insights_tab import InsightsTab
@@ -54,6 +55,7 @@ OWNERS: dict[str, Any] = {
     "AccountForm": AccountForm,
     "ActivityTab": ActivityTab,
     "InsightsTab": InsightsTab,
+    "FormRunnerScreen": FormRunnerScreen,
 }
 
 
@@ -90,6 +92,7 @@ def test_every_context_has_entries_and_every_entry_has_a_known_context() -> None
         "Feed pane",
         "Composer",
         "Forms",
+        "Form runner",
         "About:config",
         "Accounts",
     )

@@ -135,7 +135,7 @@ def test_a_person_below_a_controller_gets_an_empty_register_and_is_told_why() ->
         await settle(pilot)
         assert numbers(screen) == []
         assert "for document controllers and admins" in status(screen)
-        assert "Nothing here." in screen_text(app)
+        assert "No commercial items yet." in screen_text(app)
 
     scenario(world(controller=False), steps)
 

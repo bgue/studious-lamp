@@ -165,9 +165,9 @@ def test_an_unlinked_record_shows_the_hint() -> None:
         await pilot.press("3")
         await pilot.pause()
         tab = app.query_one(LinksTab)
-        assert tab.text == "No links yet. Press l to link this record."
+        assert tab.text == "No links."
         text = screen_text(app)
-        assert "No links yet. Press l to link this record." in text
+        assert "No links." in text
         assert "! expected but missing: data sheet" in text
         assert tab.highlighted_other() is None
 

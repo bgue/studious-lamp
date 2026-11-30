@@ -29,6 +29,7 @@ MAKERS = {
     "deliveries": rows.delivery,
     "enrichments": rows.enrichment,
 }
+PEOPLE = Labels(people={"user:bob": "Bob Day", "user:boss": "The Boss"})
 SERVICE_LABELS = Labels(services={"svc:inbound-acme-nde.results": "Acme NDE inbound"})
 
 
@@ -54,8 +55,11 @@ def test_plain_columns_and_cells_drop_ids_versions_and_code_versions() -> None:
         "doc_classifier", "✓ on", "user", "doc_type,discipline",
     )  # fmt: skip
     assert cells("invocations", rows.invocation(), technical=False) == (
-        "✓ Completed", "send_to_nde", "bob", "2026-10-11 12:15",
+        "✓ Completed", "send_to_nde", "someone", "2026-10-11 12:15",
     )  # fmt: skip
+    # a person the labels name reads by name; technical mode keeps the id
+    assert cells("invocations", rows.invocation(), labels=PEOPLE, technical=False)[2] == "Bob Day"
+    assert cells("invocations", rows.invocation(), labels=PEOPLE, technical=True)[3] == "user:bob"
     assert columns("deliveries", technical=False) == ("State", "Endpoint", "Received", "Error")
     assert cells("deliveries", rows.delivery(), NAMES, technical=False) == (
         "! Failed", "acme-nde/results", "2026-10-11 12:15", "Mapping failed",
@@ -66,16 +70,18 @@ def test_plain_columns_and_cells_drop_ids_versions_and_code_versions() -> None:
 def test_plain_detail_lines_name_services_and_hide_ids() -> None:
     endpoint = detail_lines("endpoints", rows.endpoint(), labels=SERVICE_LABELS, technical=False)
     assert value_of(endpoint, "Acts as") == "Acme NDE inbound"
-    assert value_of(endpoint, "Owner") == "boss"
+    assert value_of(endpoint, "Owner") == "someone"
     assert value_of(endpoint, "Allowed") == "Set pset values, Add link"
     unknown = detail_lines("rules", rows.rule(), technical=False)
     assert value_of(unknown, "Acts as") == "a service"
     assert value_of(unknown, "Steps") == "Post to feed"
     action = detail_lines("actions", rows.action(), labels=SERVICE_LABELS, technical=False)
-    assert value_of(action, "Owner") == "boss"
+    assert value_of(action, "Owner") == "someone"
+    named = detail_lines("actions", rows.action(), labels=PEOPLE, technical=False)
+    assert value_of(named, "Owner") == "The Boss"
     invocation = detail_lines("invocations", rows.invocation(), technical=False)
     assert value_of(invocation, "Action") == "send_to_nde"
-    assert value_of(invocation, "By") == "bob"
+    assert value_of(invocation, "By") == "someone"
     delivery = detail_lines("deliveries", rows.delivery(), NAMES, technical=False)
     assert value_of(delivery, "Endpoint") == "acme-nde/results"
     assert value_of(delivery, "Error") == "Mapping failed: no weld in the payload"

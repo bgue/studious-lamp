@@ -344,10 +344,13 @@ class EmbeddedAuthenticator:
     def __call__(self, username: str, password: str) -> SignedIn:
         provider = PasswordIdentityProvider(lambda readonly=False: self._uow(readonly))
         principal = provider.authenticate_password(username, password)
+        with self._uow(True) as uow:
+            found = account_queries.find_account(uow.conn(), account_id=principal.account_id)
         return SignedIn(
             actor=principal.actor,
             username=principal.actor.partition(":")[2],
             roles=tuple(principal.roles),
+            display_name="" if found is None else found.display_name,
         )
 
     def demo_hint(self) -> str | None:

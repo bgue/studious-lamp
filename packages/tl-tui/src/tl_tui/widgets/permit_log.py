@@ -54,6 +54,7 @@ from tl_tui.permit_text import (
     permit_summary,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.record_page import Ask, RecordPage
 
 APPROVE = "ApprovePermit"
@@ -79,10 +80,11 @@ def permit_types() -> tuple[str, ...]:
     return tuple(load_types())
 
 
-class PermitLogScreen(LogScreen[PermitRow]):
+class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
     """The permits of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Permits to work"
+    THINGS: ClassVar[str] = "permits"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = "/ filter  s state  t type  a area  m mine  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = (
@@ -131,6 +133,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
     def load_rows(self) -> Sequence[PermitRow]:
         """The filters go to the list (state, type, area, holder); the summary counts the rows.
         The area names come from the unfiltered rows only, so the area key keeps its cycle."""
+        self.warm_people()
         page = self.client.list_permits(
             self.project,
             state=self.state_filter,
@@ -153,7 +156,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
         return row.key
 
     def row_cells(self, row: PermitRow) -> Sequence[str]:
-        return permit_cells(row)
+        return permit_cells(row, labels=self.people_labels)
 
     def row_record(self, row: PermitRow) -> tuple[str, str]:
         return (row.key, row.subject)
@@ -161,7 +164,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
     def panel_text(self, row: PermitRow | None) -> Panel:
         """The highlighted permit in full: one ``get_permit`` read and its gas tests."""
         if row is None:
-            return "No permit matches."
+            return self.empty_line()
         try:
             detail = self.client.get_permit(self.project, row.key)
             gas = self.client.list_gas_tests(self.project, row.key)
@@ -169,7 +172,9 @@ class PermitLogScreen(LogScreen[PermitRow]):
             self.say(describe_error(exc), error=True)
             return "This permit could not be read."
         technical = mode_of(self.app).technical
-        return render(permit_page(detail, gas, technical=technical, panel=True))
+        return render(
+            permit_page(detail, gas, technical=technical, panel=True, labels=self.people_labels)
+        )
 
     def actions_for(self, row: PermitRow) -> Sequence[LogAction]:
         """No action on the log's rows: the commands are on the permit's screen."""
@@ -194,6 +199,19 @@ class PermitLogScreen(LogScreen[PermitRow]):
         if self.mine:
             named.append("mine")
         return ", ".join([f"{len(self.shown)} of {permit_count(self.total)}", *named])
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.type_filter is not None:
+            found.append(("t", f"type {self.type_filter}"))
+        if self.area_filter is not None:
+            found.append(("a", f"area {self.area_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
 
     def open_row(self, row: PermitRow) -> None:
         """Enter on a row opens the permit's screen."""
@@ -235,7 +253,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
         return str(getattr(self.app, "actor", "user:dev"))
 
 
-class PermitScreen(RecordPage[tuple[PermitDetail, list[GasRow]]]):
+class PermitScreen(RecordPage[tuple[PermitDetail, list[GasRow]]], PeopleLabelled):
     """One permit in full (``RecordPage``). Esc closes it, F5 reads it again; a command key is
     offered only when the read of the permit offers the command to the signed-in person (the
     server's check, ``permit_actions``). An offer can still be refused for a party reason (the
@@ -257,12 +275,13 @@ class PermitScreen(RecordPage[tuple[PermitDetail, list[GasRow]]]):
 
     def read(self) -> tuple[tuple[PermitDetail, list[GasRow]], list[ActionOffer]]:
         """The permit with its offers, then its gas tests: one read off the UI thread."""
+        self.warm_people()  # the labels, off the UI thread
         detail = self.client.get_permit(self.project, self.key)
         gas = self.client.list_gas_tests(self.project, self.key)
         return (detail, gas), list(detail.actions or [])
 
     def page(self, record: tuple[PermitDetail, list[GasRow]], technical: bool) -> Page:
-        return permit_page(record[0], record[1], technical=technical)
+        return permit_page(record[0], record[1], technical=technical, labels=self.people_labels)
 
     def number_title(self, record: tuple[PermitDetail, list[GasRow]]) -> tuple[str, str]:
         return (record[0].row.key, record[0].row.subject)

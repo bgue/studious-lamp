@@ -41,6 +41,7 @@ from tl_tui.punch_text import (
     punch_summary,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.record_page import Ask, RecordPage
 
 CLEAR = "ClearPunchItem"
@@ -55,10 +56,11 @@ def _next_value(current: str | None, values: Iterable[str]) -> str | None:
     return options[(index + 1) % len(options)]
 
 
-class PunchLogScreen(LogScreen[PunchRow]):
+class PunchLogScreen(LogScreen[PunchRow], PeopleLabelled):
     """The punch items of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Punch list"
+    THINGS: ClassVar[str] = "punch items"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = (
         "/ filter  s state  c category  o overdue  m mine  F5 reload  Esc back"
@@ -107,6 +109,7 @@ class PunchLogScreen(LogScreen[PunchRow]):
 
     def load_rows(self) -> Sequence[PunchRow]:
         """The filters go to the list (state, category, overdue, assignee); the counts follow."""
+        self.warm_people()
         page = self.client.list_punch_items(
             self.project,
             state=self.state_filter,
@@ -121,7 +124,7 @@ class PunchLogScreen(LogScreen[PunchRow]):
         return row.key
 
     def row_cells(self, row: PunchRow) -> Sequence[str]:
-        return punch_cells(row)
+        return punch_cells(row, labels=self.people_labels)
 
     def row_record(self, row: PunchRow) -> tuple[str, str]:
         return (row.key, row.subject)
@@ -129,14 +132,16 @@ class PunchLogScreen(LogScreen[PunchRow]):
     def panel_text(self, row: PunchRow | None) -> Panel:
         """The highlighted item in full: one ``get_punch_item`` read for it."""
         if row is None:
-            return "No punch item matches."
+            return self.empty_line()
         try:
             detail = self.client.get_punch_item(self.project, row.key)
         except CLIENT_ERRORS as exc:
             self.say(describe_error(exc), error=True)
             return "This punch item could not be read."
         technical = mode_of(self.app).technical
-        return render(punch_page(detail, technical=technical, panel=True))
+        return render(
+            punch_page(detail, technical=technical, panel=True, labels=self.people_labels)
+        )
 
     def actions_for(self, row: PunchRow) -> Sequence[LogAction]:
         """No action on the log's rows: the commands are on the item's screen."""
@@ -158,6 +163,19 @@ class PunchLogScreen(LogScreen[PunchRow]):
         if self.mine:
             named.append("mine")
         return ", ".join([f"{len(self.shown)} of {punch_count(total)}", *named])
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The server-side chips set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.category_filter is not None:
+            found.append(("c", f"category {self.category_filter}"))
+        if self.overdue:
+            found.append(("o", "overdue"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
 
     def open_row(self, row: PunchRow) -> None:
         """Enter on a row opens the item's screen."""
@@ -199,7 +217,7 @@ class PunchLogScreen(LogScreen[PunchRow]):
         return str(getattr(self.app, "actor", "user:dev"))
 
 
-class PunchScreen(RecordPage[PunchDetail]):
+class PunchScreen(RecordPage[PunchDetail], PeopleLabelled):
     """One punch item in full (``RecordPage``). Esc closes it, F5 reads it again; ``c``, ``v`` and
     ``o`` are offered only when the item's read offers the command to the signed-in person. The
     other offers (edit, void) are named on the bar as CLI-only."""
@@ -210,11 +228,12 @@ class PunchScreen(RecordPage[PunchDetail]):
 
     def read(self) -> tuple[PunchDetail, list[ActionOffer]]:
         """The item and its offers, in one read off the UI thread."""
+        self.warm_people()  # the labels, off the UI thread
         detail = self.client.get_punch_item(self.project, self.key)
         return detail, self.client.allowed_actions(detail.row.id).actions
 
     def page(self, record: PunchDetail, technical: bool) -> Page:
-        return punch_page(record, technical=technical)
+        return punch_page(record, technical=technical, labels=self.people_labels)
 
     def number_title(self, record: PunchDetail) -> tuple[str, str]:
         return (record.row.key, record.row.subject)

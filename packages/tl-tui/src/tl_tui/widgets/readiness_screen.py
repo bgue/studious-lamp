@@ -29,6 +29,7 @@ from tl_tui.readiness_text import (
     readiness_summary,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.record_screen import open_record
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ class ReadinessLine:
     record_id: str | None
 
 
-class ReadinessScreen(LogScreen[ReadinessLine]):
+class ReadinessScreen(LogScreen[ReadinessLine], PeopleLabelled):
     """The checks of IWP ``number`` of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Readiness"
@@ -73,6 +74,7 @@ class ReadinessScreen(LogScreen[ReadinessLine]):
         return READINESS_DROP
 
     def load_rows(self) -> Sequence[ReadinessLine]:
+        self.warm_people()
         try:
             self.view = self.client.get_iwp_readiness(self.project, self.number)
         except RecordNotFoundError:  # missing, hidden or never evaluated: one answer
@@ -80,7 +82,9 @@ class ReadinessScreen(LogScreen[ReadinessLine]):
             return []
         return [
             ReadinessLine(position, cells, record_id)
-            for position, (cells, record_id) in enumerate(readiness_rows(self.view))
+            for position, (cells, record_id) in enumerate(
+                readiness_rows(self.view, labels=self.people_labels)
+            )
         ]
 
     def row_key(self, row: ReadinessLine) -> str:
@@ -97,7 +101,9 @@ class ReadinessScreen(LogScreen[ReadinessLine]):
         if self.view is None:
             return not_evaluated_text(self.number)
         technical = mode_of(self.app).technical
-        page = readiness_page(self.number, self.view, technical=technical, panel=True)
+        page = readiness_page(
+            self.number, self.view, technical=technical, panel=True, labels=self.people_labels
+        )
         if row is not None and row.record_id is None:
             detail = row.cells[DETAIL_COLUMN]
             page = replace(page, sections=(*page.sections, Section(DETAIL_SECTION, (detail,))))

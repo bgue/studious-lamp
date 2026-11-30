@@ -22,7 +22,7 @@ from tl_mod_schemareg.handlers.adoption import AdoptSchemaSet
 
 from tl_tui.client import ClientInterface
 from tl_tui.details import details_for, rows_page
-from tl_tui.display import Labels, mode_of
+from tl_tui.display import Labels, actor_label, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.labels_load import forget_labels, load_labels
 from tl_tui.layout import render, state_style
@@ -268,14 +268,18 @@ class RecordView(Vertical, can_focus=True):
         text.append(parts.rest)
         header.update(text)
 
-    def note_remote_update(self, actor: str, version: int, when: datetime | None = None) -> None:
+    def note_remote_update(
+        self, actor: str, version: int, when: datetime | None = None, labels: Labels | None = None
+    ) -> None:
         """Show "! Updated by <actor> (now v<n>)" under the header (someone else changed it).
 
         With ``when`` the line also says at what time. A later call replaces the line.
         """
         at = f" at {when:%H:%M:%S}" if when is not None else ""
         banner = self.query_one("#rv-banner", Static)
-        banner.update(f"! Updated by {actor}{at} (now v{version})")
+        technical = mode_of(self.app).technical
+        who = actor_label(labels or Labels(), actor, technical=technical)
+        banner.update(f"! Updated by {who}{at} (now v{version})")
         banner.display = True
 
     def clear_remote_update(self) -> None:

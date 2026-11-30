@@ -221,7 +221,8 @@ def test_breadcrumb_follows_the_highlighted_row() -> None:
 def test_breadcrumb_is_the_log_alone_with_no_rows() -> None:
     async def steps(pilot: Pilot[Any], screen: Host, probe: Probe) -> None:
         assert crumb(screen) == "P123 › RFI Log"
-        assert text_of(screen, "#log-panel-text") == "Nothing selected."
+        assert text_of(screen, "#log-panel-text") == ""
+        assert text_of(screen, "#log-empty") == "No records yet."  # where the rows would be
         assert bar(screen) == ""
 
     drive(steps, Probe(items=[]))

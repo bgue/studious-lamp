@@ -17,6 +17,8 @@ from tl_tui.widgets.setting_form import SettingForm
 from tl_tui.widgets.setting_history import SettingHistory
 from tl_tui.widgets.settings_screen import SettingsScreen
 
+from tests.pins import pin
+
 KEY = "feed.reactions.enabled"
 
 
@@ -53,7 +55,7 @@ def test_f9_lists_the_settings_with_their_origin_and_closes_with_escape() -> Non
         assert "about:config for P123: changes go to the project" in text
         assert "ai.agents.daily_proposals" in text and "default" in text
         table = app.screen.query_one("#settings-table", DataTable)
-        assert table.row_count == 53
+        assert table.row_count == pin("settings_keys")
         assert "key ai.agents.daily_proposals" in text  # the detail of the first row
         await pilot.press("escape")
         await pilot.pause()
@@ -69,7 +71,10 @@ def test_the_filter_narrows_by_name_or_description() -> None:
         assert table.row_count == 2
         assert "lake.sync.interval" not in screen_text(app)
         await filter_to(pilot, app, "nothing like this")
-        assert table.row_count == 0 and "No setting matches." in screen_text(app)
+        assert (
+            table.row_count == 0
+            and 'Nothing matches "nothing like this". Esc clears the filter.' in screen_text(app)
+        )
 
     scenario(FakeClient(), steps)
 
@@ -271,7 +276,7 @@ def test_modified_only_lists_what_is_set_at_the_layer() -> None:
         assert table.row_count == 1 and "(modified only)" in screen_text(app)
         await pilot.press("m")
         await pilot.pause()
-        assert table.row_count == 53
+        assert table.row_count == pin("settings_keys")
 
     scenario(client, steps)
 
@@ -330,8 +335,9 @@ def test_history_and_undo_through_the_real_embedded_client(tmp_path: Path) -> No
         await pilot.pause()
         assert isinstance(app.screen, SettingHistory)
         text = screen_text(app)
-        # plain mode names the person by name, and has no change numbers (test_admin_plain)
-        assert "kim" in text and "user:kim" not in text
+        # plain mode names the signed-in person (here without a name: "you"), never the username,
+        # and has no change numbers (test_admin_plain)
+        assert "you" in text and "kim" not in text
         assert "null -> [a]" in text and "[a] -> [b]" in text
         await pilot.press("up", "u")
         await pilot.pause()

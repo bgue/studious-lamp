@@ -31,6 +31,7 @@ from tl_tui.backlog_text import (
     sizing_summary,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 if TYPE_CHECKING:
     from tl_mod_awp.iwp_views import IwpRow
@@ -46,7 +47,7 @@ SIZING = "sizing"
 BacklogLine = BacklogRow | SizedIwpRow
 
 
-class BacklogScreen(LogScreen[BacklogLine]):
+class BacklogScreen(LogScreen[BacklogLine], PeopleLabelled):
     """The backlog of ``project``: the IWPs of the project, in the view the key chose."""
 
     LOG_NAME: ClassVar[str] = "Backlog"
@@ -85,6 +86,7 @@ class BacklogScreen(LogScreen[BacklogLine]):
 
     def load_rows(self) -> Sequence[BacklogLine]:
         """Read the settings once, then the IWPs (off the UI thread)."""
+        self.warm_people()
         target = self.client.get_setting(TARGET_SETTING, project=self.project).effective.value
         low, high = self.client.get_setting(SIZE_SETTING, project=self.project).effective.value
         self.target = int(target)
@@ -99,8 +101,8 @@ class BacklogScreen(LogScreen[BacklogLine]):
 
     def row_cells(self, row: BacklogLine) -> Sequence[str]:
         if isinstance(row, SizedIwpRow):
-            return sizing_cells(row, None)
-        return backlog_cells(row, None)
+            return sizing_cells(row, self.people_labels)
+        return backlog_cells(row, self.people_labels)
 
     def row_record(self, row: BacklogLine) -> tuple[str, str]:
         if isinstance(row, SizedIwpRow):
@@ -146,7 +148,7 @@ class BacklogScreen(LogScreen[BacklogLine]):
         if self.view == SIZING:
             low, high = self.bounds
             return list(sizing_rows(self.iwps, low, high))
-        return list(backlog_rows(self.iwps, self.target))
+        return list(backlog_rows(self.iwps, self.target, labels=self.people_labels))
 
     def _switch(self, view: str) -> None:
         if isinstance(self.focused, Input):

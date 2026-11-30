@@ -73,7 +73,7 @@ def test_the_panel_describes_the_highlighted_job() -> None:
         await pilot.pause()
         text = screen_text(app)
         assert "attempt 1 of 3" in text and "error timeout: extractor timed out" in text
-        assert "by user:alice" in text
+        assert "by someone" in text and "user:alice" not in text  # nobody names alice here
 
     scenario(world(), steps)
 

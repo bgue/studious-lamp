@@ -171,7 +171,7 @@ def test_the_version_below_has_no_diff_and_says_why() -> None:
 def test_an_empty_registry_says_so() -> None:
     async def steps(pilot: Pilot[Any], app: TlApp, screen: SchemaWorkbenchScreen) -> None:
         text = screen_text(app)
-        assert "Schema packages (0)" in text and "No package versions." in text
+        assert "Schema packages (0)" in text and "No package versions yet." in text
         await pilot.press("v", "2", "3")  # nothing highlighted: nothing happens, nothing breaks
         await settle(pilot)
         assert isinstance(app.screen, SchemaWorkbenchScreen)

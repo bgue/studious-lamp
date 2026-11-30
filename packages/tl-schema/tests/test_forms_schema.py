@@ -68,6 +68,7 @@ COLUMNS = {
         "subject_id",
         "answers_json",
         "answer_class",
+        "draft_answers_json",
         "draft_saves",
         "author",
         "submitted_on",

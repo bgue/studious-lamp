@@ -56,6 +56,7 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
     """The IWPs of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "IWPs"
+    THINGS: ClassVar[str] = "IWPs"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -125,7 +126,7 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
     def panel_text(self, row: IwpRow | None) -> Panel:
         """The highlighted IWP in full: one ``get_iwp`` and one scope read for it."""
         if row is None:
-            return "No IWP matches."
+            return self.empty_line()
         try:
             full = self.client.get_iwp(self.project, row.number)
             scope = self.client.list_iwp_scope(self.project, row.number)
@@ -154,7 +155,19 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
             foreman=foreman,
             discipline=discipline,
             text=text,
+            labels=self.labels,
         )
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.discipline_filter is not None:
+            found.append(("d", f"discipline {self.discipline_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
 
     def open_row(self, row: IwpRow) -> None:
         """Enter on a row opens the IWP screen for it."""

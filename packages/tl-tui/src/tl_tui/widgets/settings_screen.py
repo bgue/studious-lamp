@@ -25,6 +25,7 @@ from tl_core.settings.views import SettingView
 from tl_tui.client import ClientInterface
 from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.messages import empty_text
 from tl_tui.settings_text import (
     Preference,
     detail_lines,
@@ -158,11 +159,19 @@ class SettingsScreen(ModalScreen[None]):
     def target(self, view: SettingView) -> str | None:
         return target_layer(view.definition, self.prefer, self.project, self.user)
 
+    def _empty(self) -> str:
+        """What the detail says with no row: the one text of ``messages.empty_text``."""
+        if self.text.strip():
+            return empty_text("filter", "settings", filter_text=self.text)
+        if self.modified_only:
+            return empty_text("chips", "settings", chips=[("m", "modified only")])
+        return empty_text("none", "settings")
+
     def _describe(self) -> None:
         view = self.current()
         detail = self.query_one("#settings-detail", Static)
         if view is None:
-            detail.update("No setting matches.")
+            detail.update(self._empty())
             return
         technical = mode_of(self.app).technical
         detail.update("\n".join(detail_lines(view, self.target(view), technical=technical)))

@@ -80,6 +80,7 @@ from tl_tui.weekly_text import (
 )
 from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 if TYPE_CHECKING:
     from tl_api.routes.awp_progress import IwpProgress
@@ -160,6 +161,8 @@ class WeeklyScreen[Row](LogScreen[Row]):
 class LookAheadScreen(WeeklyScreen[LookAheadLine]):
     """Step 1: the activities of the next weeks, each with its IWPs and their readiness."""
 
+    THINGS: ClassVar[str] = "activities"
+
     KEY_HINTS: ClassVar[str] = "/ filter  1 to 5 steps  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "2 constraints", "3 release")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (("1 to 5", "Show that step"),)
@@ -202,7 +205,7 @@ class LookAheadScreen(WeeklyScreen[LookAheadLine]):
 
     def panel_text(self, row: LookAheadLine | None) -> str:
         if row is None:
-            return "No activity matches."
+            return self.empty_line()
         return look_ahead_panel(row)
 
     def actions_for(self, row: LookAheadLine) -> Sequence[LogAction]:
@@ -215,9 +218,11 @@ class LookAheadScreen(WeeklyScreen[LookAheadLine]):
         return look_ahead_summary(self.view)
 
 
-class ConstraintReviewScreen(WeeklyScreen["ConstraintRow"]):
+class ConstraintReviewScreen(WeeklyScreen["ConstraintRow"], PeopleLabelled):
     """Step 2: the open blocking constraints (Open, Assigned) and the waived ones (Cleared, so a
     waived row shows ``waived``); ``x`` waives a check-raised open one."""
+
+    THINGS: ClassVar[str] = "constraints"
 
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "x waive", "1 look-ahead", "3 release")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -232,6 +237,7 @@ class ConstraintReviewScreen(WeeklyScreen["ConstraintRow"]):
         return ("Source", "Phase", "Owner")
 
     def load_rows(self) -> Sequence[ConstraintRow]:
+        self.warm_people()
         opened = self.client.list_constraints(self.project, blocking=True, state="Open")
         assigned = self.client.list_constraints(self.project, blocking=True, state="Assigned")
         cleared = self.client.list_constraints(self.project, blocking=True, state="Cleared")
@@ -242,15 +248,15 @@ class ConstraintReviewScreen(WeeklyScreen["ConstraintRow"]):
         return row.key
 
     def row_cells(self, row: ConstraintRow) -> Sequence[str]:
-        return constraint_cells(row)
+        return constraint_cells(row, labels=self.people_labels)
 
     def row_record(self, row: ConstraintRow) -> tuple[str, str]:
         return (row.key, row.description or row.subject_key)
 
     def panel_text(self, row: ConstraintRow | None) -> str:
         if row is None:
-            return "No constraint matches."
-        return constraint_panel(row)
+            return self.empty_line()
+        return constraint_panel(row, labels=self.people_labels)
 
     def actions_for(self, row: ConstraintRow) -> Sequence[LogAction]:
         if not waivable(row):
@@ -282,7 +288,7 @@ class ConstraintReviewScreen(WeeklyScreen["ConstraintRow"]):
         self.client.constraint_command("ClearConstraint", cmd)
 
 
-class ReleaseScreen(WeeklyScreen["IwpRow"]):
+class ReleaseScreen(WeeklyScreen["IwpRow"], PeopleLabelled):
     """Step 3: the Ready IWPs; ``s`` signs one off, ``i`` issues it to its foreman."""
 
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "s sign off", "i issue", "2 constraints")
@@ -304,6 +310,7 @@ class ReleaseScreen(WeeklyScreen["IwpRow"]):
         return ("Foreman",)
 
     def load_rows(self) -> Sequence[IwpRow]:
+        self.warm_people()
         self.counts = {row.number: row for row in self.client.list_iwp_counts(self.project)}
         return self.client.list_iwps(self.project, state="Ready")
 
@@ -311,7 +318,7 @@ class ReleaseScreen(WeeklyScreen["IwpRow"]):
         return row.number
 
     def row_cells(self, row: IwpRow) -> Sequence[str]:
-        return release_cells(row, self.counts.get(row.number))
+        return release_cells(row, self.counts.get(row.number), labels=self.people_labels)
 
     def row_record(self, row: IwpRow) -> tuple[str, str]:
         return (row.number, row.title)
@@ -368,7 +375,7 @@ class ReleaseScreen(WeeklyScreen["IwpRow"]):
         self.client.awp_command("IssueIwp", cmd)
 
 
-class CommitmentsScreen(WeeklyScreen["PlanLine"]):
+class CommitmentsScreen(WeeklyScreen["PlanLine"], PeopleLabelled):
     """Step 4: the open week (the latest week, read-only, when none is open) and its commitments.
 
     ``c`` commits an Issued or In progress IWP to the week; ``d`` and ``m`` record a commitment done
@@ -399,6 +406,7 @@ class CommitmentsScreen(WeeklyScreen["PlanLine"]):
         return ("Reason", "Foreman")
 
     def load_rows(self) -> Sequence[PlanLine]:
+        self.warm_people()
         weeks = self.client.list_weekly_plans(self.project)  # the latest week first
         pick = next((w for w in weeks if w.state != CLOSED_WEEK), weeks[0] if weeks else None)
         self.plan = None if pick is None else self.client.get_weekly_plan(self.project, pick.week)
@@ -419,7 +427,7 @@ class CommitmentsScreen(WeeklyScreen["PlanLine"]):
         if row is None or self.plan is None:
             return NO_OPEN_WEEK
         if row.commitment is not None:
-            return commitment_panel(row.commitment)
+            return commitment_panel(row.commitment, labels=self.people_labels)
         if self._is_open():
             return plan_panel(row.plan)
         return f"{plan_panel(row.plan)}\n{NO_OPEN_WEEK}"

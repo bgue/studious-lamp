@@ -35,6 +35,7 @@ from tl_tui.client import ClientInterface
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.file_text import file_kind, file_pages, human_size
 from tl_tui.layout import Adaptive, TableRow, table_text
+from tl_tui.messages import empty_text
 from tl_tui.preview import cache, render
 from tl_tui.preview.temp import PrivateTemp
 from tl_tui.preview.terminal import image_protocol
@@ -45,7 +46,7 @@ if TYPE_CHECKING:
     from textual.worker import Worker
 
 NOT_AVAILABLE = "File not available."
-NO_FILES = "No files."
+NO_FILES = empty_text("tab", "files")
 THUMB_COLUMNS = 30  # the picture is about this wide (cells)
 THUMB_MAX_ROWS = 20  # and at most this tall (two pixels per row)
 PDF_KIND = "PDF document"

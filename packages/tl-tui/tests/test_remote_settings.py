@@ -27,6 +27,8 @@ from tl_tui.widgets.setting_form import SettingForm
 from tl_tui.widgets.setting_history import SettingHistory
 from tl_tui.widgets.settings_screen import SettingsScreen
 
+from tests.pins import pin
+
 KEY = "feed.reactions.enabled"
 TAGS = "feed.signal_tags"
 
@@ -34,7 +36,7 @@ TAGS = "feed.signal_tags"
 def test_the_seven_calls_round_trip_with_the_embedded_error_classes(harness: Harness) -> None:
     with restartable(harness) as server:
         client = RemoteClient.connect(server.base_url, server.token, timeout=LIVE_TIMEOUT_S)
-        assert len(client.list_settings()) == 53
+        assert len(client.list_settings()) == pin("settings_keys")
         done = client.set_setting(KEY, layer="project:P123", value=False)
         assert done.effective.value is False and done.effective.modified_here
         assert client.get_setting(KEY).effective.value is True
@@ -74,7 +76,7 @@ def test_the_screen_edits_and_undoes_through_the_server(harness: Harness) -> Non
             await pilot.pause()
             screen = app.screen
             assert isinstance(screen, SettingsScreen)
-            assert screen.query_one("#settings-table", DataTable).row_count == 53
+            assert screen.query_one("#settings-table", DataTable).row_count == pin("settings_keys")
             await pilot.press("slash")
             screen.query_one("#settings-filter", Input).value = KEY
             await pilot.pause()
@@ -95,7 +97,7 @@ def test_the_screen_edits_and_undoes_through_the_server(harness: Harness) -> Non
             await pilot.pause()
             assert isinstance(app.screen, SettingHistory)
             text = screen_text(app)
-            assert "alice" in text and "user:alice" not in text
+            assert "you" in text and "alice" not in text  # the signed-in person, no name known
             await pilot.press("u")
             await pilot.pause()
             await pilot.press("ctrl+s")

@@ -106,7 +106,7 @@ def test_keys_change_the_row_count() -> None:
             await pilot.press("m")
             await settle(pilot)
             need(row_count(screen) == 3, f"m (raised by uma): {row_count(screen)} rows")
-            need("requester uma" in screen_text(app), "the summary does not name the requester")
+            need("requester you" in screen_text(app), "the summary does not name the requester")
             await pilot.press("m")
             await settle(pilot)
             need(row_count(screen) == 5, f"m (all again): {row_count(screen)} rows")

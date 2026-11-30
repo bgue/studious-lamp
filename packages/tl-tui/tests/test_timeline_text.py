@@ -7,7 +7,7 @@ from tl_mod_correspondence.names import COMMERCIAL
 from tl_tui.display import Labels, find_technical
 from tl_tui.timeline_text import TimelineRow, person, timeline_lines, timeline_rows
 
-PLAIN = Labels()
+PLAIN = Labels(people={"user:amy": "Amy", "user:ben": "Ben", "user:cy": "Cy"})
 
 
 def whats(rows: list[TimelineRow]) -> list[str]:
@@ -27,7 +27,9 @@ def test_a_tie_on_the_moment_goes_by_the_sequence() -> None:
         update={"effective_at": first.effective_at}
     )
     rows = timeline_rows([first, second], [], PLAIN, technical=False)
-    assert [row.who for row in rows] == ["amy", "ben"]
+    assert [row.who for row in rows] == ["Amy", "Ben"]
+    nobody = timeline_rows([first, second], [], Labels(), technical=False)
+    assert [row.who for row in nobody] == ["someone", "someone"]  # a viewer who cannot name them
 
 
 def test_the_whole_walk_reads_as_the_states_it_went_through() -> None:
@@ -42,11 +44,11 @@ def test_reject_then_reissue_then_accept_is_three_rows_with_who_and_note() -> No
     rows = timeline_rows(answered_history(), [], PLAIN, technical=False)
     by_what = {row.what: row for row in rows}
     assert by_what["Answer rejected"] == TimelineRow(
-        "2026-10-09", "amy", "Answer rejected", "does not answer the clash"
+        "2026-10-09", "Amy", "Answer rejected", "does not answer the clash"
     )
     assert by_what["Reissued"].note == "names both beams"
     assert by_what["Answer accepted"].note == ""
-    assert by_what["Answered"].who == "cy"
+    assert by_what["Answered"].who == "Cy"
 
 
 def test_property_edits_and_automatic_steps_are_not_rows() -> None:
@@ -128,7 +130,7 @@ def test_an_escalation_is_a_row_from_the_first_event_of_the_item_raised_from_it(
         stream_id="ID-EW", stream_type=COMMERCIAL,
     )  # fmt: skip
     rows = timeline_rows(answered_history(), [], PLAIN, technical=False, escalations=[raised])
-    assert rows[-1] == TimelineRow("2026-10-14", "ben", "Escalated", "to P123-EW-0001")
+    assert rows[-1] == TimelineRow("2026-10-14", "Ben", "Escalated", "to P123-EW-0001")
     assert not any(
         row.what == "Escalated"
         for row in timeline_rows(answered_history(), [], PLAIN, technical=False)

@@ -41,6 +41,7 @@ from tl_tui.scaffold_text import (
     scaffold_cells,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 UNREADABLE = "This scaffold could not be read."
 #: The state filter's values in the order ``s`` shows them: all, then each state.
@@ -63,10 +64,11 @@ def _next_state(current: str | None) -> str | None:
     return options[(index + 1) % len(options)]
 
 
-class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
+class ScaffoldLogScreen(LogScreen[ScaffoldRow], PeopleLabelled):
     """The scaffolds of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Scaffold register"
+    THINGS: ClassVar[str] = "scaffolds"
     KEY_HINTS: ClassVar[str] = (
         "/ filter  s state  o overdue  x export  X export JSONL  F5 reload  Esc back"
     )
@@ -106,10 +108,13 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
 
     def load_rows(self) -> Sequence[ScaffoldRow]:
         """The filters go to the list (state, overdue); the summary follows the rows read."""
+        self.warm_people()
         page = self.client.list_scaffolds(
             self.project, state=self.state_filter, overdue=self.overdue
         )
-        _, self.summary = register_page(page.rows, page.total, today=date.today().isoformat())
+        _, self.summary = register_page(
+            page.rows, page.total, today=date.today().isoformat(), labels=self.people_labels
+        )
         return page.rows
 
     def row_key(self, row: ScaffoldRow) -> str:
@@ -124,7 +129,7 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
     def panel_text(self, row: ScaffoldRow | None) -> Panel:
         """The highlighted scaffold in full: one ``get_scaffold`` read for it."""
         if row is None:
-            return "No scaffold matches."
+            return self.empty_line()
         try:
             detail = self.client.get_scaffold(self.project, row.key)
         except RecordNotFoundError:
@@ -133,7 +138,7 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
         except CLIENT_ERRORS as exc:
             self.say(describe_error(exc), error=True)
             return UNREADABLE
-        return render(detail_page(detail))
+        return render(detail_page(detail, labels=self.people_labels))
 
     def actions_for(self, row: ScaffoldRow) -> Sequence[LogAction]:
         """No action on the register's rows: the register only reads."""
@@ -147,6 +152,15 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
         if self.overdue:
             named.append("overdue only")
         return ", ".join([self.summary, *named]) if named else self.summary
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.overdue:
+            found.append(("o", "overdue"))
+        return found
 
     def open_row(self, row: ScaffoldRow) -> None:
         """Enter on a row opens the scaffold's record."""
@@ -197,7 +211,7 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
         self.say(f"Wrote ./{name}")
 
 
-class ScaffoldScreen(ModalScreen[None]):
+class ScaffoldScreen(ModalScreen[None], PeopleLabelled):
     """One scaffold in full, with its inspections. Esc closes it, F5 reads it again."""
 
     KEY_HINTS: ClassVar[str] = "Esc back  F5 reload"
@@ -242,6 +256,7 @@ class ScaffoldScreen(ModalScreen[None]):
         self.run_worker(self._load(self._gen), group="scaffold", exclusive=True)
 
     async def _load(self, gen: int) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             detail = await asyncio.to_thread(self.client.get_scaffold, self.project, self.key)
         except RecordNotFoundError:
@@ -256,7 +271,7 @@ class ScaffoldScreen(ModalScreen[None]):
             return
         if gen == self._gen and self.is_attached:
             self.detail = detail
-            self._show(detail_page(detail), "")
+            self._show(detail_page(detail, labels=self.people_labels), "")
 
     def _show(self, page: Page | None, error: str, *, body: str = "") -> None:
         body_text: Any = render(page) if page is not None else (body or UNREADABLE)

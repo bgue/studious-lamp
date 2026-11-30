@@ -30,12 +30,14 @@ from tl_tui.receipt_text import (
     summary_line,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 
-class ReceiptLogScreen(LogScreen[ReceiptView]):
+class ReceiptLogScreen(LogScreen[ReceiptView], PeopleLabelled):
     """The receipts of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Receipts"
+    THINGS: ClassVar[str] = "receipts"
     KEY_HINTS: ClassVar[str] = KEYS  # every key the log has, in one text (walking tests read it)
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("o open only", "m missing MTR", "/ filter")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -76,6 +78,7 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
         return RECEIPT_DROP
 
     def load_rows(self) -> Sequence[ReceiptView]:
+        self.warm_people()
         return self.client.list_materials_receipts(
             self.project,
             open_only=self.open_only,
@@ -87,7 +90,7 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
         return row.number
 
     def row_cells(self, row: ReceiptView) -> Sequence[str]:
-        return row_cells(row, self.columns())
+        return row_cells(row, self.columns(), labels=self.people_labels)
 
     def row_record(self, row: ReceiptView) -> tuple[str, str]:
         return (row.number, row.title)
@@ -95,14 +98,14 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
     def panel_text(self, row: ReceiptView | None) -> Panel:
         """The highlighted receipt: its lines, delivery, inspection and files (one call each)."""
         if row is None:
-            return "No receipt matches."
+            return self.empty_line()
         try:
             detail = self.client.get_materials_receipt(self.project, row.number)
         except CLIENT_ERRORS as exc:
             self.say(describe_error(exc), error=True)
             return ""
         technical = mode_of(self.app).technical
-        return render(receipt_page(detail, technical=technical))
+        return render(receipt_page(detail, technical=technical, labels=self.people_labels))
 
     def actions_for(self, row: ReceiptView) -> Sequence[LogAction]:
         return []  # read only
@@ -115,6 +118,15 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
             missing_mtr=self.missing_mtr,
             text=self.filter_text,
         )
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.open_only:
+            found.append(("o", "open only"))
+        if self.missing_mtr:
+            found.append(("m", "missing MTR"))
+        return found
 
     def open_row(self, row: ReceiptView) -> None:
         """Enter on a row does nothing yet: the receipt's record screen comes with the web twin."""

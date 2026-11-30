@@ -6,7 +6,8 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    # main keeps its jobs as before; the three integration branches also run the sharded suite (P2-TOOLS-T2)
+    branches: [main, p2/v3-forms, p2/tools, p2/ux1]
   schedule:
     - cron: "17 3 * * *" # nightly: the gates that are path-conditional on a PR run unconditionally
 
@@ -15,7 +16,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # the three integration branches are never cancelled: a merge train must not cancel running shards
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/p2/v3-forms","refs/heads/p2/tools","refs/heads/p2/ux1"]'), github.ref) }}
 
 env:
   TL_ENV: dev # the dev object-store secret is public; never set this to anything real in CI
@@ -31,11 +33,82 @@ jobs:
       - uses: extractions/setup-just@v2
       - run: uv sync --all-packages --locked
       - run: just check
-      - run: just test
+      # On the integration branches the `suite` shards replace this run.
+      - if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+        run: just test
+
+  # The shard matrix, from dev/ci-shards.sh (which groups `dev/gate.sh --list-parts`; no second list).
+  plan:
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: echo "shards=$(bash dev/ci-shards.sh 11)" >>"$GITHUB_OUTPUT"
+
+  # The whole suite as parallel shards, one `dev/gate.sh --postgres --part NAME` per part (the mode of
+  # `just gate-pg`), with Postgres up and TL_REQUIRE_POSTGRES=1 so a pg_db walk fails instead of skipping.
+  suite:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Own group, never cancelled: a merge train pushing the integration branch must not cancel a running suite.
+    concurrency:
+      group: suite-${{ github.ref }}-${{ matrix.shard.id }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TL_PG_URL: postgresql://postgres:postgres@localhost:5432/tl_test
+      TL_REQUIRE_POSTGRES: "1"
+      SHARD_PARTS: ${{ matrix.shard.parts }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - uses: extractions/setup-just@v2
+      - run: uv sync --all-packages --locked
+      - name: ${{ matrix.shard.id }}
+        run: |
+          echo "gate: hosted runner, no systemd cgroup: gate.sh takes its no-memory-cap branch (logged by gate.sh)"
+          rc=0
+          for part in $SHARD_PARTS; do
+            bash dev/gate.sh --postgres --part "$part" || rc=1
+          done
+          exit "$rc"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-${{ matrix.shard.id }}
+          path: |
+            .gate/*.log
+            .gate/durations/
+          if-no-files-found: ignore
 
   # SQLite and Postgres run the same tests. Required when packages/tl-adapters or tl_core/ledger
   # changed (a PR cannot skip it by path, so it always runs); budget from L-P0-I5-A9.
   parity:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -62,6 +135,7 @@ jobs:
 
   # TUI widget and snapshot tests (gate "TUI snapshots").
   test-tui:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -73,6 +147,7 @@ jobs:
 
   # Gate "Projection determinism": replay twice gives identical projections.
   projection-determinism:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -84,6 +159,7 @@ jobs:
 
   # Gate "Contract tests": API, MCP and webhooks against the event catalog.
   contract:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -96,6 +172,7 @@ jobs:
   # Gate "Security scan": a secret tripwire over tracked files and a dependency audit. The licence
   # check (GPL/LGPL/AGPL, missing licence) is part of `just check`.
   security:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

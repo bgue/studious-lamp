@@ -12,13 +12,18 @@ import types
 from collections.abc import Iterator
 
 import pytest
-import test_confidentiality_walk as walk
 from fastapi import APIRouter, Depends
 from harness import Harness
-from test_confidentiality_walk import Seed, harness, seeded, week_seeded  # noqa: F401
 from tl_api.app import create_app
 from tl_api.auth import guard
 from tl_api.tokens import TokenStore
+from tl_api_walk import (  # noqa: F401  # pyright: ignore[reportMissingImports]
+    Seed,
+    harness,
+    seeded,
+    walk,
+    week_seeded,
+)
 from tl_core.modules import ModuleSpec, load_modules, use_modules
 
 UNFILLABLE = "/0x4walk/{mystery}"

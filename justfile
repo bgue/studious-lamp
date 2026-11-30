@@ -11,6 +11,7 @@ default:
 # Run every generator from schema/ into packages/tl-schema/src/tl_schema/generated/
 gen:
     uv run python -m tl_schema.generate
+    uv run python dev/tools/gen_pin_manifest.py
 
 # Refresh the event-schema compat baseline; refuses when a change is not additive (P2-GUARD)
 compat-update:
@@ -26,6 +27,8 @@ check:
     uv run ruff format --check .
     uv run pyright
     uv run python -m tl_schema.generate --check
+    uv run python dev/tools/gen_pin_manifest.py --check
+    bash dev/check-pins.sh
     uv run python -m tl_schema.compat --check
     uv run python -m tl_api.openapi --check
     uv run python -m tl_api.openapi --compat

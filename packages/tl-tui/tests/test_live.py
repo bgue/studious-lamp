@@ -87,7 +87,8 @@ def test_latest_by_record_and_the_status_line() -> None:
     ]
     assert latest_by_record(events)["R1"].seq == 2
     assert "L1" not in latest_by_record(events)
-    assert describe_changes(events[:1]) == "Record changed by user:bob"
+    assert describe_changes(events[:1]) == "Record changed by someone"  # no name known
+    assert describe_changes(events[:1], technical=True) == "Record changed by user:bob"
     assert describe_changes(events) == "3 records changed by 2 users"
 
 

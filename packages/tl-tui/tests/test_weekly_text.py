@@ -10,6 +10,7 @@ from tl_mod_awp.kpis import KpiTile
 from tl_mod_awp.look_ahead_view import LookAheadItem, LookAheadIwp, LookAheadView
 from tl_mod_awp.week_views import CommitmentRow, WeekRow
 from tl_mod_schedule.lookahead import LookAheadRow
+from tl_tui.display import Labels
 from tl_tui.layout import EMPTY
 from tl_tui.weekly_text import (
     COMMITMENT_COLUMNS,
@@ -24,6 +25,8 @@ from tl_tui.weekly_text import (
     look_ahead_summary,
     week_cells,
 )
+
+PEOPLE = Labels().with_people({"user:uma": "Uma Patel", "user:mokafor": "Maya Okafor"})
 
 
 def activity(activity_id: str, phase: str = "starting", start: str | None = "2026-11-09") -> Any:
@@ -138,15 +141,16 @@ def test_week_and_commitment_cells() -> None:
         update={"outcome": None, "miss_reason": None, "committed_hours": "1200.0"}
     )
     assert len(COMMITMENT_COLUMNS) == 6
-    assert commitment_cells(missed) == (
+    assert commitment_cells(missed, PEOPLE) == (
         "P123-IWP-0003",
         "Issued",
         "12.5",
-        "uma",
+        "Uma Patel",
         "Missed",
         "Weather",
     )
-    assert commitment_cells(open_)[2:] == ("1 200", "uma", EMPTY, EMPTY)
+    assert commitment_cells(open_, PEOPLE)[2:] == ("1 200", "Uma Patel", EMPTY, EMPTY)
+    assert commitment_cells(open_)[3] == "someone"  # a viewer who cannot name her
 
 
 def test_kpi_lines() -> None:
@@ -170,10 +174,11 @@ def test_a_waived_constraint_panel_names_who_waived_it_and_why() -> None:
         cleared_by="user:mokafor",
         clear_reason="Materials coordinator confirmed the reservation by phone",
     )
-    assert constraint_panel(waived) == (  # type: ignore[arg-type]
+    assert constraint_panel(waived, PEOPLE) == (  # type: ignore[arg-type]
         "readiness check materials_reserved is blocked\n"
-        "waived by mokafor: Materials coordinator confirmed the reservation by phone"
+        "waived by Maya Okafor: Materials coordinator confirmed the reservation by phone"
     )
+    assert "waived by someone:" in constraint_panel(waived)  # type: ignore[arg-type]
     open_row = SimpleNamespace(description="Crane booked", waived=False)
     assert constraint_panel(open_row) == "Crane booked"  # type: ignore[arg-type]
     no_text = SimpleNamespace(description=None, waived=False)

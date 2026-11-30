@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from fakes_forms import fld, submission, template
 from tl_core.forms import runner
 from tl_tui import form_runner_text as t
+from tl_tui.display import Labels
 from tl_tui.layout import plain_lines
+
+PEOPLE = Labels().with_people(
+    {"user:rob": "Rob Lee", "user:ada": "Ada Admin", "user:kim": "Kim Ito"}
+)
 
 TPL, FIELDS = template(
     1,
@@ -104,8 +110,10 @@ def test_the_review_lists_answers_and_names_what_is_missing() -> None:
 
 def test_log_cells_use_words_and_dashes() -> None:
     sub = submission(7, TPL, "Accepted", "user:rob", [])
-    cells = t.submission_cells(sub.row, {TPL.id: "Toolbox talk"})
-    assert cells == ("P123-FRM-0007", "Toolbox talk", "Accepted", "rob", "2026-11-10")
+    cells = t.submission_cells(sub.row, {TPL.id: "Toolbox talk"}, PEOPLE)
+    assert cells == ("P123-FRM-0007", "Toolbox talk", "Accepted", "Rob Lee", "2026-11-10")
+    # a person the labels cannot name reads someone, never the username
+    assert t.submission_cells(sub.row, {TPL.id: "Toolbox talk"})[3] == "someone"
     draft = submission(8, TPL, "Draft", "user:kim", [])
     assert t.submission_cells(draft.row, {})[0] == t.DRAFT_NUMBER
     assert t.submission_cells(draft.row, {})[1] == "—"
@@ -125,11 +133,11 @@ def test_the_record_page_shows_questions_by_their_words() -> None:
     sub = submission(
         2, TPL, "Accepted", "user:rob", [{"q": "topic", "value": "Drill", "note": "serviced"}]
     )
-    lines = plain_lines(t.submission_page(sub, TPL, FIELDS))
+    lines = plain_lines(t.submission_page(sub, TPL, FIELDS, PEOPLE))
     assert lines[0] == "P123-FRM-0002 · Toolbox talk"
     assert lines[1] == "Accepted"
     assert any(ln.startswith("Question topic") and "Drill (serviced)" in ln for ln in lines)
-    assert any(ln.startswith("Reviewed by") and "ada" in ln for ln in lines)
+    assert any(ln.startswith("Reviewed by") and "Ada Admin" in ln for ln in lines)
     assert any(ln.startswith("Note") and "Checked and filed." in ln for ln in lines)
     panel = plain_lines(t.submission_page(sub, TPL, FIELDS, panel=True))
     assert not any("Question topic" in ln for ln in panel)  # answers are for the record screen
@@ -138,3 +146,89 @@ def test_the_record_page_shows_questions_by_their_words() -> None:
 def test_a_list_answer_reads_joined_and_none_is_a_dash() -> None:
     assert t.answer_text(["Falls", "Lifting"]) == "Falls, Lifting"
     assert t.answer_text(None) == "—" and t.answer_text([]) == "—"
+
+
+# --- U4: date shortcuts, leaving, partial answers ---------------------------------------------
+
+MON = date(2026, 11, 30)  # a Monday
+DATE_STEP = runner.Step(
+    id="d",
+    text="When",
+    kind="date",
+    required=True,
+    section=None,
+    help=None,
+    unit=None,
+    min=None,
+    max=None,
+    choices=(),
+    value=None,
+    note=None,
+    number=1,
+    total=1,
+)
+
+
+def test_date_shortcuts_table() -> None:
+    table = {
+        "t": "2026-11-30",
+        "y": "2026-11-29",  # YESTERDAY (owner D4), not tomorrow
+        "+0": "2026-11-30",
+        "+1": "2026-12-01",
+        "+30": "2026-12-30",
+        "+3650": "2036-11-27",
+        "tue": "2026-12-01",
+        "fri": "2026-12-04",
+        "sun": "2026-12-06",
+        "mon": "2026-12-07",  # typed on a Monday: next week, not today
+        "Monday": "2026-12-07",
+        " FRI ": "2026-12-04",
+    }
+    for raw, want in table.items():
+        found = t.resolve_date(raw, MON)
+        assert found is not None and found.isoformat() == want, raw
+    for raw in ("", "+", "+3651", "-1", "+ 5", "+1d", "fr", "2026-12-04", "tomorrow", "yy"):
+        assert t.resolve_date(raw, MON) is None, raw
+
+
+def test_weekdays_across_a_month_end() -> None:
+    friday = date(2026, 10, 30)
+    assert t.resolve_date("mon", friday) == date(2026, 11, 2)
+    assert t.resolve_date("thu", friday) == date(2026, 11, 5)
+    assert t.resolve_date("fri", friday) == date(2026, 11, 6)  # the next Friday, not today
+    assert t.resolve_date("+3", friday) == date(2026, 11, 2)
+    assert t.resolve_date("t", date(2026, 12, 31)) == date(2026, 12, 31)
+    assert t.resolve_date("+1", date(2026, 12, 31)) == date(2027, 1, 1)
+    assert t.resolve_date("y", date(2026, 3, 1)) == date(2026, 2, 28)
+
+
+def test_the_echo_names_the_day() -> None:
+    assert t.date_echo("fri", MON) == "fri -> 2026-12-04 (Fri)"
+    assert t.date_echo("Mon", MON) == "mon -> 2026-12-07 (Mon)"
+    assert t.date_echo("2026-12-04", MON) == "" and t.date_echo("", MON) == ""
+
+
+def test_a_date_answer_takes_a_shortcut_only_with_a_today() -> None:
+    assert t.parse_answer(DATE_STEP, "fri", MON) == "2026-12-04"
+    assert t.parse_answer(DATE_STEP, "2026-12-04", MON) == "2026-12-04"
+    assert t.parse_answer(DATE_STEP, "someday", MON) == "someday"  # the rules refuse it
+    assert t.parse_answer(DATE_STEP, "fri") == "fri"
+    assert t.parse_answer(step_of("topic"), "t", MON) == "t"  # not a date question
+
+
+def test_leaving_asks_only_when_dirty_and_a_second_esc_keeps() -> None:
+    assert t.leave_choice(False) == "leave" and t.leave_choice(True) == "ask"
+    assert t.leave_answer("s") == "save" and t.leave_answer("d") == "discard"
+    assert t.leave_answer("k") == "keep" and t.leave_answer("escape") == "keep"
+    assert t.leave_answer("x") is None and t.leave_answer("enter") is None
+    assert t.KEY_FILL == "Enter answer  Up back  Ctrl+S save draft  Esc leave"
+    assert t.draft_saved_text("14:32") == "Draft saved 14:32"
+
+
+def test_partial_answers_are_the_entered_ones_in_field_order() -> None:
+    state = runner.start(FIELDS)
+    state, _ = runner.answer(state, FIELDS, "Ladders")
+    state, _ = runner.answer(state, FIELDS, 4, note="four")
+    got = t.partial_answers(runner.review(state, FIELDS), fmt=2)
+    assert got == [{"q": "topic", "value": "Ladders"}, {"q": "count", "value": 4, "note": "four"}]
+    assert t.partial_answers(runner.review(runner.start(FIELDS), FIELDS), fmt=2) == []

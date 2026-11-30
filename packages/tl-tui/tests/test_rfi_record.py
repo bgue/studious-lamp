@@ -38,9 +38,13 @@ KEY_FACTS = [
 ]  # fmt: skip
 
 
+#: Who the viewer can name; a person outside it reads ``someone`` (see ``test_people_labels``).
+PEOPLE = Labels().with_people({"user:amy": "Amy", "user:ben": "Ben", "user:cy": "Cy"})
+
+
 def rows_of(client: Any, record_type: str, key: str, mode: DisplayMode | None = None) -> list[Any]:
     record = {"type": record_type, "key": key, "scope": f"project:{PROJECT}", "version": 1}
-    return details_for(client, PROJECT, record, Labels(), mode or DisplayMode())
+    return details_for(client, PROJECT, record, PEOPLE, mode or DisplayMode())
 
 
 def labels_of(rows: list[DetailRow]) -> list[str]:
@@ -89,7 +93,7 @@ def test_the_answer_row_names_who_answered_and_when() -> None:
     rows = rows_of(rfi_world(), RFI, "P123-RFI-0001")
     assert text_of(rows, "Answer") == "Re-route above the beam."
     answer = props_of(rows, "Answer")
-    assert answer["Answered by"] == "cy on 2026-10-12"  # the latest answer's author and its day
+    assert answer["Answered by"] == "Cy on 2026-10-12"  # the latest answer's author and its day
     assert "Answered on" not in answer
     assert answer["Review"] == "Accepted on 2026-10-13"
     facts = props_of(rows, "Key facts")
@@ -118,16 +122,16 @@ def test_the_timeline_rows_are_dated_oldest_first_with_who_and_note() -> None:
     timeline = timeline_of(rows_of(rfi_world(), RFI, "P123-RFI-0001"))
     assert [day for day, _ in timeline] == sorted(day for day, _ in timeline)
     assert [v for _, v in timeline][:3] == [
-        "amy: Raised",
-        "amy: Submitted",
-        "ben: Issued",
+        "Amy: Raised",
+        "Amy: Submitted",
+        "Ben: Issued",
     ]
     values = [v for _, v in timeline]
-    assert "amy: Answer rejected - does not answer the clash" in values
-    assert "amy: Reissued - names both beams" in values
-    assert values[-1] == "amy: Answer accepted"
+    assert "Amy: Answer rejected - does not answer the clash" in values
+    assert "Amy: Reissued - names both beams" in values
+    assert values[-1] == "Amy: Answer accepted"
     assert values.index("System: Answer required clock met - Answered") > values.index(
-        "cy: Answered"
+        "Cy: Answered"
     )
     assert not any("edited" in v or "Technical" in v or "Workflow" in v for v in values)
 
@@ -136,7 +140,7 @@ def test_a_draft_rfi_has_no_answer_and_a_one_row_timeline() -> None:
     rows = rows_of(rfi_world(), RFI, "P123-RFI-0003")
     assert "Answer" not in sections_of(rows)
     assert not {"Answered by", "Answered on", "Review"} & set(labels_of(rows))
-    assert timeline_of(rows) == [("2026-10-05", "amy: Raised")]
+    assert timeline_of(rows) == [("2026-10-05", "Amy: Raised")]
 
 
 def test_plain_mode_shows_no_time_no_stored_actor_and_nothing_technical() -> None:
@@ -162,7 +166,7 @@ def test_technical_mode_adds_the_times_in_one_hanging_block() -> None:
 
 
 def test_a_heading_row_has_no_trailing_space() -> None:
-    lines = details_lines([DetailRow("Timeline", ""), DetailRow("2026-10-05", "amy: Raised")])
+    lines = details_lines([DetailRow("Timeline", ""), DetailRow("2026-10-05", "Amy: Raised")])
     assert lines.splitlines()[0] == "Timeline"
 
 
@@ -173,7 +177,7 @@ def test_an_item_with_only_a_body_shows_the_narrative_and_one_row() -> None:
     rows = rows_of(rfi_world(), ITEM, "P123-COR-0001")
     assert sections_of(rows)[0] == "Message"
     assert text_of(rows, "Message") == "Please find the revised programme attached."
-    assert timeline_of(rows) == [("2026-10-05", "amy: Received")]
+    assert timeline_of(rows) == [("2026-10-05", "Amy: Received")]
 
 
 def test_an_item_with_no_body_or_history_has_a_dash_for_the_message_and_no_timeline() -> None:
@@ -256,7 +260,7 @@ def test_the_real_walk_reads_as_its_steps_oldest_first(walk: Walk) -> None:
         "Raised", "Submitted", "Issued", "Answered", "Answer rejected", "Reissued",
         "Issued", "Answered", "Answer accepted", "Closed",
     ]  # fmt: skip
-    assert "amy: Answer rejected - no" in values and "amy: Reissued - names both beams" in values
+    assert "Amy: Answer rejected - no" in values and "Amy: Reissued - names both beams" in values
     assert [v for v in values if v.startswith("System")] == [
         "System: Answer required clock met - Answered"
     ] * 2
@@ -264,7 +268,7 @@ def test_the_real_walk_reads_as_its_steps_oldest_first(walk: Walk) -> None:
 
 def test_the_real_walk_names_the_answerer_and_the_day(walk: Walk) -> None:
     rows = real_rows(walk, "user:kim")
-    assert props_of(rows, "Answer")["Answered by"] == "cy on 2026-10-26"
+    assert props_of(rows, "Answer")["Answered by"] == "Cy on 2026-10-26"
     assert text_of(rows, "Answer") == "Re-route."
     assert text_of(rows, "Proposed solution") == "Move the beam."
 
@@ -285,7 +289,7 @@ def test_the_escalation_is_in_the_timeline_only_for_a_reader_of_the_new_item(wal
     controller = real_rows(walk, "user:dora")
     assert [r.value for r in controller if r.label == "Escalated to"] == ["P123-EW-0001 (Draft)"]
     escalated = [v for _, v in timeline_of(controller) if "Escalated" in v]
-    assert escalated == ["ben: Escalated - to P123-EW-0001"]
+    assert escalated == ["Ben: Escalated - to P123-EW-0001"]
 
 
 def test_the_real_walk_in_technical_mode_adds_times_and_stored_actors(walk: Walk) -> None:

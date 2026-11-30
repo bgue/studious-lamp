@@ -45,6 +45,7 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
     """The explicit module role grants of ``project`` (``project:<id>`` or ``company``)."""
 
     LOG_NAME: ClassVar[str] = "Module roles"
+    THINGS: ClassVar[str] = "module role grants"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "n new grant  / filter  F5 reload  Esc back"
@@ -69,6 +70,13 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
         self._flash = ""  # a note for the status line that the reload would replace
 
     # --- the log's hooks -----------------------------------------------------------------
+
+    def create_key(self) -> str | None:
+        return "n"
+
+    def can_create(self) -> bool:
+        """Admins grant roles: the role word of the signed-in person, no read of any record."""
+        return bool(getattr(self.app, "is_admin", False))
 
     def log_project(self) -> str:
         return project_of_scope(self.project) or "Company"
@@ -108,7 +116,7 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
 
     def panel_text(self, row: ModuleRoleGrantView | None) -> Panel:
         if row is None:
-            return "No module roles are granted here."
+            return self.empty_line()
         return render(
             effective_page(
                 self.names.get(row.username, row.username), self.effective.get(row.account_id, [])

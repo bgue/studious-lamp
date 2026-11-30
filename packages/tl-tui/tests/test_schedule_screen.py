@@ -236,7 +236,7 @@ def test_the_filter_box_narrows_the_schedules_and_the_letters_are_text_there() -
         await settle(pilot)
         assert screen.filter_text == "clop" and screen.shown == []
         assert "0 of 1 schedules" in status(screen) and 'filter "clop"' in status(screen)
-        assert "No schedule matches." in screen_text(app)
+        assert 'Nothing matches "clop". Esc clears the filter.' in screen_text(app)
         assert client.schedule_commands == [] and screen.panel == "snapshot"
         await pilot.press("escape")  # the first Escape clears the box
         await settle(pilot)
@@ -265,7 +265,7 @@ def test_a_client_failure_is_shown_and_does_not_crash_the_screen() -> None:
 
 def test_a_project_with_no_schedule_says_so_and_offers_no_action() -> None:
     async def steps(pilot: Pilot[None], app: TlApp, screen: ScheduleScreen) -> None:
-        assert "0 of 0 schedules" in status(screen) and "No schedule matches." in screen_text(app)
+        assert "0 of 0 schedules" in status(screen) and "No schedules yet." in screen_text(app)
         assert str(screen.query_one("#log-actions", Static).render()) == ""  # nothing to act on
         for key in ("c", "a", "p"):  # so the keys do nothing
             await pilot.press(key)
