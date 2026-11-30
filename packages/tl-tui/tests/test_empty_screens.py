@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from fakes import SCOPE, FakeClient
@@ -129,3 +130,35 @@ def grants_run(*, admin: bool) -> str:
 def test_only_the_module_roles_log_names_a_key_and_only_to_an_admin() -> None:
     assert grants_run(admin=True) == "No module role grants yet. Press n to add one."
     assert grants_run(admin=False) == "No module role grants yet."
+
+
+def test_nothing_is_said_before_the_rows_are_read() -> None:
+    gate = threading.Event()
+    client = FakeClient()
+    real = client.list_punch_items
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        gate.wait(10)
+        return real(*args, **kwargs)
+
+    client.list_punch_items = slow  # type: ignore[method-assign]
+    app = TlApp(client, scope=SCOPE, actor="user:kim")
+    seen: list[tuple[str, bool]] = []
+
+    async def go(pilot: Pilot[Any]) -> None:
+        await settle_short(pilot)
+        app.action_punch()
+        await pilot.pause()
+        box = app.screen.query_one("#log-empty")
+        seen.append((empty_of(app.screen), box.display))  # still reading
+        gate.set()
+        await settle(pilot)
+        seen.append((empty_of(app.screen), box.display))
+
+    run_pilot(app, go, size=(100, 40))
+    assert seen[0] == ("", False)
+    assert seen[1] == ("No punch items yet.", True)
+
+
+async def settle_short(pilot: Pilot[Any]) -> None:
+    await pilot.pause()

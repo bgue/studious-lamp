@@ -268,7 +268,6 @@ class LogScreen[Row](ModalScreen[None]):
         self._in_table = 0  # the first rows of ``shown`` that the table holds
         self._row_due = False  # a deferred panel and bar are waiting for the list to be drawn
         self._row_force = False
-        self._loaded = False  # the rows were read once: an empty list is then a fact
         self._planned_names: list[str] = []
         self._planned_cells: list[list[str]] = []
         self._handled = False  # a command was started (or refused) during the key being run
@@ -293,6 +292,7 @@ class LogScreen[Row](ModalScreen[None]):
         table.fill_all = self._fill_all
         table.fill_more = self._fill_more
         table.add_columns(*self.columns())
+        self.query_one("#log-empty", Static).display = False  # until the rows are read
         self._set_layout(self.size.width)
         self._show_keys()
         self._show_row()
@@ -352,7 +352,6 @@ class LogScreen[Row](ModalScreen[None]):
         if gen != self._rows_gen or not self._alive():  # superseded, or the screen was closed
             return
         self.rows = list(rows)
-        self._loaded = True
         self._cells.clear()
         self._fill(self._key(), reread=True)
 
@@ -383,9 +382,10 @@ class LogScreen[Row](ModalScreen[None]):
         self._show_row(force=reread, defer=True)
 
     def _show_empty(self) -> None:
-        """The empty text, under the filter box, only when the list is read and shows no row."""
+        """The empty text, under the filter box, when the list (read at least once: ``_fill`` is only
+        called with rows) shows no row."""
         box = self.query_one("#log-empty", Static)
-        empty = self._loaded and not self.shown
+        empty = not self.shown
         box.update(self.empty_line() if empty else "")
         box.display = empty
 
