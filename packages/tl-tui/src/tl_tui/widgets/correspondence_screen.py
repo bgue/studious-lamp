@@ -79,6 +79,7 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
     """The correspondence of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = LOG_NAMES["register"]
+    THINGS: ClassVar[str] = "items"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -186,7 +187,7 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
         self.suggestion = None
         technical = mode_of(self.app).technical
         if row is None:
-            return "Nothing here." if self.mode != "inbox" else "Nothing is waiting for triage."
+            return self.empty_line()
         if isinstance(row, ClockView):
             return render(clock_page(row, self.labels, technical=technical))
         if row.kind != "item":

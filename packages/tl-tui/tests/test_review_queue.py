@@ -89,7 +89,7 @@ def test_s_switches_between_the_waiting_values_and_all_of_them() -> None:
 
 def test_an_empty_queue_says_so() -> None:
     async def steps(pilot: Pilot[Any], app: TlApp, screen: ReviewQueueScreen) -> None:
-        assert "Nothing is waiting for review." in screen_text(app)
+        assert "No values to review yet." in screen_text(app)
         await pilot.press("a")  # nothing to accept: no command, no crash
         await settle(pilot)
 

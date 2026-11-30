@@ -67,6 +67,7 @@ class DomainScreen(LogScreen[Row]):
     """The Technical and Commercial domains of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = MODE_TITLES["rfi"]
+    THINGS: ClassVar[str] = "items"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -220,7 +221,7 @@ class DomainScreen(LogScreen[Row]):
         if isinstance(row, EvidenceNode):
             return render(node_page(row, self.labels, technical=technical))
         if row is None:
-            return "Nothing here."
+            return self.empty_line()
         found = self._panels.get((row.id, technical))
         if found is not None:
             return found
