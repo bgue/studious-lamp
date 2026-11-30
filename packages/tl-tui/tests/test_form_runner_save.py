@@ -355,6 +355,8 @@ def test_the_author_resumes_a_returned_forms_working_draft_and_resends() -> None
         await pilot.press("ctrl+s")
         await settle(pilot)
         client.form_viewer = "user:rob"  # a non-author reads the sent answers, never the draft
+        # fake only: the fake's viewer switch stands in for the server, which decides what a
+        # non-author reads (tests/confidentiality/test_forms_working_draft.py proves that)
         seen["stranger"] = client.get_form_submission(PROJECT, "P123-FRM-0007").answers
         client.form_viewer = "user:uma"
         seen["author"] = client.get_form_submission(PROJECT, "P123-FRM-0007").answers

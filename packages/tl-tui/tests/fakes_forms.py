@@ -23,6 +23,8 @@ from tl_mod_forms.commands import SaveFormDraft, SubmitForm
 from tl_mod_forms.routes import MSG_SUBMISSION, MSG_TEMPLATE
 
 PROJECT = "P123"
+DRAFT_SAVES_MAX = 50  # the platform default of forms.draft_saves_max
+MSG_DRAFT_SAVES = "the draft was saved as often as it may be; submit it or discard it"
 
 
 def fld(fid: str, kind: str = "text", **more: Any) -> dict[str, Any]:
@@ -150,15 +152,21 @@ class FakeFormsSupport:
                 raise RecordNotFoundError(MSG_SUBMISSION)
             if cmd.expected_version not in (None, old.row.version):
                 raise ServiceError("the record changed since it was read")
+            if old.row.author != cmd.actor:  # a draft is its author's alone: another's is missing
+                raise RecordNotFoundError(MSG_SUBMISSION)
             template_id = old.row.template_id
         found = next((r for r, _ in self._form_templates if r.id == template_id), None)
         if found is None:
             raise RecordNotFoundError(MSG_TEMPLATE)
+        if old is not None and (old.row.draft_saves or 0) >= DRAFT_SAVES_MAX:
+            raise ServiceError(MSG_DRAFT_SAVES)
         self.form_commands.append(cmd)
         if old is not None and old.row.state == "Returned":
             # the working draft is kept apart; the sent answers and the state stay
             self._working[old.row.id] = list(cmd.answers)
-            bumped = replace(old.row, version=old.row.version + 1)
+            bumped = replace(
+                old.row, version=old.row.version + 1, draft_saves=(old.row.draft_saves or 0) + 1
+            )
             held[held.index(old)] = replace(old, row=bumped)
             return CommandResult(
                 stream_id=bumped.id, key=bumped.key, version=bumped.version, events=[]
