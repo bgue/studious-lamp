@@ -25,6 +25,8 @@ from tl_core.settings.views import SettingView
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
 
+from tests.pins import pin
+
 KEY = "feed.reactions.enabled"
 TAGS = "feed.signal_tags"
 
@@ -46,7 +48,7 @@ def test_it_satisfies_the_client_interface_for_settings(client: EmbeddedClient) 
 def test_list_and_get_return_views_sorted_by_key(client: EmbeddedClient) -> None:
     rows = client.list_settings()
     keys = [row.effective.key for row in rows]
-    assert keys == sorted(keys) and len(keys) == 53
+    assert keys == sorted(keys) and len(keys) == pin("settings_keys")
     assert all(isinstance(row, SettingView) for row in rows)
     one = client.get_setting(KEY)
     assert one.definition.type == "bool" and one.effective.value is True

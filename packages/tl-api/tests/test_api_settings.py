@@ -12,6 +12,8 @@ from tl_core.proposals.types import ProposalView
 from tl_core.services import proposals
 from tl_core.services.settings import ChangeSetting
 
+from tests.pins import pin
+
 AGENT = "agent:triage"
 KEY = "feed.reactions.enabled"
 
@@ -35,7 +37,7 @@ def test_the_list_has_every_platform_key_with_its_definition_and_state(harness: 
     assert got.status_code == 200
     rows = got.json()
     keys = [r["effective"]["key"] for r in rows]
-    assert keys == sorted(keys) and len(keys) == 53
+    assert keys == sorted(keys) and len(keys) == pin("settings_keys")
     first = next(r for r in rows if r["effective"]["key"] == KEY)
     assert first["definition"]["type"] == "bool" and first["definition"]["default"] is True
     assert first["effective"] == {

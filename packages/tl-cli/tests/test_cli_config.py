@@ -21,6 +21,8 @@ from tl_core.settings.views import SettingView
 from typer.testing import CliRunner
 from typer.testing import Result as RunResult
 
+from tests.pins import pin
+
 runner = CliRunner()
 DOT = "●"
 
@@ -159,7 +161,11 @@ def test_history_line() -> None:
 def test_ls_lists_every_key_sorted_with_its_origin(env: dict[str, str]) -> None:
     lines = ok(env, "ls").splitlines()
     keys = [line.split("  ")[0] for line in lines]
-    assert keys == sorted(keys) and "feed.reactions.enabled" in keys and len(keys) == 53
+    assert (
+        keys == sorted(keys)
+        and "feed.reactions.enabled" in keys
+        and len(keys) == pin("settings_keys")
+    )
     assert "feed.reactions.enabled  true  bool  default  -" in lines
     assert "lake.sync.interval  5m  duration  default  -" in lines
 
