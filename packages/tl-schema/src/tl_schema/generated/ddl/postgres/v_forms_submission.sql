@@ -19,6 +19,7 @@ SELECT
   t.subject_id AS subject_id,
   t.answers_json AS answers_json,
   t.answer_class AS answer_class,
+  t.draft_answers_json AS draft_answers_json,
   t.draft_saves AS draft_saves,
   t.author AS author,
   t.submitted_on AS submitted_on,

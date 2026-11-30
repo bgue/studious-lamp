@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS cur_forms_submission (
   subject_id TEXT COLLATE "C",
   answers_json JSONB NOT NULL DEFAULT '[]',
   answer_class TEXT COLLATE "C",
+  draft_answers_json JSONB,
   draft_saves BIGINT NOT NULL DEFAULT 0,
   author TEXT COLLATE "C",
   submitted_on TEXT COLLATE "C",

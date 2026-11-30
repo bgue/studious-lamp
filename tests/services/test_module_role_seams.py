@@ -38,7 +38,7 @@ from tl_core.modules import ModuleSpec, load_modules, require_generic, use_modul
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services import proposals
 from tl_core.services.commands import Command, CommandResult
-from tl_core.services.errors import ProposalAccessError
+from tl_core.services.errors import ProposalAccessError, ServiceError
 from tl_core.services.records import create_module_record
 from tl_mod_correspondence.commands import API_COMMANDS as CORRESPONDENCE
 from tl_mod_correspondence.handlers.triage import ConfirmTriage
@@ -47,8 +47,11 @@ from tl_mod_cost.handlers.snapshots import ImportCostSnapshot as ImportCostSnaps
 from tl_mod_documents.commands import API_COMMANDS as DOCUMENTS
 from tl_mod_documents.derivation.publish import PublishDerivedDocuments
 from tl_mod_engineering.commands import API_COMMANDS as ENGINEERING
+from tl_mod_forms.module import FORMS_COMMANDS as FORMS
 from tl_mod_materials.commands import MATERIALS_COMMANDS as MATERIALS
-from tl_mod_quality.module import PUNCH_COMMANDS as QUALITY
+from tl_mod_permits.module import COMMANDS as PERMITS
+from tl_mod_qr.module import COMMANDS as QR
+from tl_mod_quality.module import QUALITY_COMMANDS as QUALITY
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS as SCAFFOLD
 from tl_mod_schedule.commands import API_COMMANDS as SCHEDULE
 from tl_mod_schedule.handlers.publish import PublishScheduleSnapshot
@@ -63,7 +66,10 @@ API_COMMANDS_OF = {
     "cost": COST,
     "documents": DOCUMENTS,
     "engineering": ENGINEERING,
+    "forms": FORMS,
     "materials": MATERIALS,
+    "permits": PERMITS,
+    "qr": QR,
     "quality": QUALITY,
     "scaffold": SCAFFOLD,
     "schedule": SCHEDULE,
@@ -453,6 +459,7 @@ def test_every_module_with_a_record_type_is_walked_by_the_require_generic_test()
         "cost",
         "documents",
         "engineering",
+        "forms",
         "materials",
         "quality",
         "requisitions",
@@ -480,7 +487,12 @@ def test_require_generic_needs_the_user_word_on_the_records_own_scope(
         ids[project] = made.stream_id
     with open_uow(seams.db, readonly=True) as uow, system_view():
         conn = uow.conn()
-        require_generic(conn, record_type, command, ids[P1], actor="user:ada")  # admin
+        try:
+            require_generic(conn, record_type, command, ids[P1], actor="user:ada")  # admin
+        except ForbiddenError:
+            raise AssertionError(f"{module}: ada holds user on P1") from None
+        except ServiceError:  # the module's own state guard, not the word
+            pass
         # a viewer on P2 holds no `user` word there
         with pytest.raises(ForbiddenError, match=f"user access word for {module} on {P2}"):
             require_generic(conn, record_type, command, ids[P2], actor="user:pia")
@@ -489,7 +501,7 @@ def test_require_generic_needs_the_user_word_on_the_records_own_scope(
             require_generic(conn, record_type, command, ids[P1], actor="user:pia")
         except ForbiddenError:
             raise AssertionError(f"{module}: pia holds user on P1") from None
-        except Exception:  # noqa: BLE001, S110 - the module's own state guard, not the word
+        except ServiceError:  # the module's own state guard, not the word
             pass
         # an agent, and an actor with no account off the dev ledger, hold nothing
         with pytest.raises(ForbiddenError):

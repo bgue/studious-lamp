@@ -12,6 +12,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from linkml_runtime.utils.schemaview import SchemaView  # pyright: ignore[reportMissingTypeStubs]
+
 from tl_schema.generators import catalog, ddl, jsonschema_gen, offline, pydantic_gen, type_labels
 from tl_schema.resources import schema_root
 
@@ -33,6 +35,19 @@ def _normalise(text: str) -> str:
     return text.rstrip("\n") + "\n"
 
 
+def release_schema_views() -> None:
+    """Drop what ``SchemaView`` keeps of every view it has built.
+
+    Its methods are ``lru_cache(None)`` on the class, so each cache entry holds its view and the
+    whole parsed schema alive: about 500 MB left behind by each run of the generators, 8 GB for the
+    tests of this package. A view is never reused across runs.
+    """
+    for member in vars(SchemaView).values():
+        clear = getattr(member, "cache_clear", None)
+        if callable(clear):
+            clear()
+
+
 def outputs(schema_dir: Path = SCHEMA_DIR) -> dict[str, str]:
     """Run every generator. Keys are posix paths relative to generated/, sorted.
 
@@ -41,8 +56,11 @@ def outputs(schema_dir: Path = SCHEMA_DIR) -> dict[str, str]:
     Every value is normalised to end with exactly one newline.
     """
     collected: dict[str, str] = {"__init__.py": INIT_TEXT}
-    for generator in GENERATORS:
-        collected.update(generator(schema_dir))
+    try:
+        for generator in GENERATORS:
+            collected.update(generator(schema_dir))
+    finally:
+        release_schema_views()
     return {path: _normalise(collected[path]) for path in sorted(collected)}
 
 
