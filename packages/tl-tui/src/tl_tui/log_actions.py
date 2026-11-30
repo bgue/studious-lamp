@@ -5,7 +5,7 @@ This module only presents those offers: ``ACTION_UI`` maps a command name to a k
 to ask first and how to build the command from the answers. An offer whose command has no entry is
 not shown (it is logged once); the screen never invents an action and never decides who may do
 what. The command still checks the state and the access when it runs, and a refusal goes to the
-status line (``LogScreen.attempt``).
+status line (``LogScreen.command``, off the UI thread; ``LogScreen.attempt`` for the rest).
 
 A command is built with a placeholder envelope (``ENVELOPE``); ``stamp`` puts the real actor and
 scope on it just before it is sent. The table and those helpers live in ``tl_tui.action_ui`` (no
@@ -125,20 +125,21 @@ def screen_runner(
     screen: LogScreen[Any], client: ClientInterface, *, actor: str, scope: str
 ) -> Runner:
     """The runner of a log: asks through ``ActionFormScreen`` when the action asks anything, then
-    sends the stamped command inside ``screen.attempt`` so a refusal reaches the status line."""
+    sends the stamped command through ``screen.command`` so a refusal reaches the status line."""
 
-    def send(prepare: Prepare, values: dict[str, str]) -> None:
-        name, cmd = prepare(values)
-        run_module_command(client, name, stamp(cmd, actor=actor, scope=scope))
+    def send(label: str, prepare: Prepare, values: dict[str, str]) -> None:
+        name, cmd = prepare(values)  # built on the UI thread; only the client call goes off it
+        stamped = stamp(cmd, actor=actor, scope=scope)
+        screen.command(label, lambda: run_module_command(client, name, stamped))
 
     def run(label: str, entry: ActionUi, prepare: Prepare) -> None:
         if not entry.fields and entry.confirm is None:
-            send(prepare, {})  # runs inside the attempt that pressed the key
+            send(label, prepare, {})  # runs inside the attempt that pressed the key
             return
 
         def answered(values: dict[str, str] | None) -> None:
             if values is not None:
-                screen.attempt(lambda: send(prepare, values))
+                screen.attempt(lambda: send(label, prepare, values))
 
         screen.app.push_screen(
             ActionFormScreen(label, entry.fields, confirm=entry.confirm), answered
@@ -161,7 +162,7 @@ def add_property_actions(
 ) -> list[LogAction]:
     """``[+] Add property`` for the record ``offers`` is about, unless the viewer cannot write it:
     an agent only proposes, and a voided record changes no more. The form sends nothing; its
-    command goes through ``screen.attempt``, so a refusal reaches the status line."""
+    command goes through ``screen.command``, so a refusal reaches the status line."""
     if actor.startswith("agent:") or offers.state == "Void":
         return []
 
@@ -173,7 +174,7 @@ def add_property_actions(
             client.set_pset_values(cmd)
 
         def send(cmd: SetPsetValues) -> None:
-            screen.attempt(lambda: write(cmd))
+            screen.command("Add property", lambda: write(cmd))
 
         def workbench(package: str) -> None:
             screen.app.push_screen(SchemaWorkbenchScreen(client, scope, actor, package=package))

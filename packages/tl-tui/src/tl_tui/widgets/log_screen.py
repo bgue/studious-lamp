@@ -40,6 +40,7 @@ from tl_tui.log_text import (
     plan_columns,
     table_width,
 )
+from tl_tui.widgets.busy import busy_of, run_command
 
 STATE_COLUMNS = frozenset(
     {"State", "Status", "Timing", "Bar", "Conformance", "Number check"}
@@ -239,6 +240,7 @@ class LogScreen[Row](ModalScreen[None]):
         self._row_force = False
         self._planned_names: list[str] = []
         self._planned_cells: list[list[str]] = []
+        self._handled = False  # a command was started (or refused) during the key being run
 
     # --- layout ---------------------------------------------------------------------------
 
@@ -313,7 +315,7 @@ class LogScreen[Row](ModalScreen[None]):
             rows = await asyncio.to_thread(self.load_rows)
         except CLIENT_ERRORS as exc:
             if gen == self._rows_gen and self._alive():
-                self.say(describe_error(exc), error=True)
+                self._note(describe_error(exc), error=True)
             return
         if gen != self._rows_gen or not self._alive():  # superseded, or the screen was closed
             return
@@ -343,7 +345,7 @@ class LogScreen[Row](ModalScreen[None]):
         needle = self.filter_text.strip().lower()
         self.shown = [row for row in self.rows if not needle or needle in self._cached(row)[1]]
         self._draw_table(keep)
-        self.say(self.summary_text())
+        self.say(busy_of(self.app).line or self.summary_text())  # Working and Done stay on the line
         self._show_row(force=reread, defer=True)
 
     def _draw_table(self, keep: str | None) -> None:
@@ -492,7 +494,7 @@ class LogScreen[Row](ModalScreen[None]):
             ):  # an answer for a row no longer highlighted is dropped
                 self.offered = []
                 self._draw_actions(failed=True)
-                self.say(describe_error(exc), error=True)
+                self._note(describe_error(exc), error=True)
             return
         if gen != self._actions_gen or not self._alive():
             return
@@ -542,7 +544,11 @@ class LogScreen[Row](ModalScreen[None]):
         self.query_one("#log-table", DataTable).focus()
 
     def on_key(self, event: events.Key) -> None:
-        """A key an offered action uses runs that action (never while a box takes the text)."""
+        """A key an offered action uses runs that action (never while a box takes the text).
+
+        Any key first lets go of a held Done or failure (``Working`` stays until it ends)."""
+        if busy_of(self.app).release():
+            self.status_released()
         if isinstance(self.focused, Input):
             return
         for action in self.offered:
@@ -558,17 +564,42 @@ class LogScreen[Row](ModalScreen[None]):
         """Write the status line; an error is marked ``! ``."""
         self.query_one("#log-status", Static).update(("! " if error else "") + text)
 
-    def attempt(self, run: Callable[[], None]) -> bool:
-        """Run a command; a refusal goes to the status line. On success read the rows again.
+    def _note(self, text: str, *, error: bool = False) -> None:
+        """A message of the screen itself (a failed read): never over a live ``Working`` line."""
+        if not busy_of(self.app).working:
+            self.say(text, error=error)
 
-        An action that opens a form calls this from the form's callback with the command.
+    def status_released(self) -> None:
+        """A held Done or failure ended: the status line is the summary again."""
+        if self._alive():
+            self.say(self.summary_text())
+
+    def command(self, label: str, call: Callable[[], object], *, record: bool = True) -> bool:
+        """Send a command off the UI thread (``run_command``): ``Working`` at once, the list keeps
+        its focus, ``Done`` after, and the rows are read again. ``label`` gets the highlighted
+        record's number (``Verify`` -> ``Verify PL-0042``) unless ``record`` is false. One at a
+        time for the whole app; a second answers ``Still working``."""
+        self._handled = True  # the press that led here must not also reload at once
+        row = self.current() if record else None
+        number = self.row_record(row)[0] if row is not None else ""
+        return run_command(self, f"{label} {number}".strip(), call, self.reload)
+
+    def attempt(self, run: Callable[[], None]) -> bool:
+        """Run a command on the UI thread; a refusal goes to the status line. On success read the
+        rows again (unless ``run`` handed its command to ``command``, which reads them itself).
+
+        An action that opens a form calls ``command`` from the form's callback; ``attempt`` stays
+        for the callers that need the answer at once (it returns whether it succeeded).
         """
+        self._handled = False
         try:
             run()
         except CLIENT_ERRORS as exc:
             self.say(describe_error(exc), error=True)
             return False
-        self.reload()  # the rows and the bar follow what the command changed
+        if not self._handled:
+            self.reload()  # the rows and the bar follow what the command changed
+        self._handled = False
         return True
 
     def refresh_for_display_mode(self) -> None:
