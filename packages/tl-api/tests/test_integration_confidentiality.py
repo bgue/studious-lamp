@@ -718,7 +718,7 @@ def test_a_thread_reader_is_not_shown_the_id_of_a_record_a_message_tags(
 def thread_event_rows(uow: Any, secret: str) -> list[dict[str, Any]]:
     found = uow.conn().execute(
         text(
-            "SELECT event_id, stream_id, stream_type, payload FROM events "
+            "SELECT event_id, stream_id, stream_type, event_type, payload FROM events "
             "WHERE stream_type = 'core.Thread'"
         )
     )

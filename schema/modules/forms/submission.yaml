@@ -26,7 +26,7 @@ classes:
       Offline class `draft_only`: a form is filled and saved offline (`SaveFormDraft`, `SubmitForm`); accept,
       return and void are central. `answers` holds a JSON list of `{q, value, note}`, one per answered field.
       `subject_id` is the confidentiality subject (the record the form is about); null when none. `answer_class` is
-      copied from the template at the first save. `draft_saves` counts the draft saves.
+      copied from the template at the first save. `draft_saves` counts the draft saves (served to the author alone, owner D47).
     annotations:
       tl:current_state: true
       tl:record_types: "forms.Submission"
@@ -67,6 +67,15 @@ classes:
       answer_class:
         range: AnswerClass
         description: "Confidentiality class of the answers, copied from the template at the first save."
+      draft_answers:
+        range: Any
+        annotations:
+          tl:json: true
+        description: >-
+          Author-only (owner D46). The author's working draft saved on a submitted form (Returned): JSON list of
+          `{q, value, note}`; null when none. `answers` keeps the last submitted answers for everyone else. Filled
+          by `DraftSaved` on a submitted stream, cleared by `Submitted` (which copies it into `answers`) and
+          `DraftDiscarded`. Column `draft_answers_json`. System-only: never served to a viewer but the author.
       draft_saves:
         range: integer
         required: true

@@ -33,3 +33,7 @@ Seed = _WALK.Seed
 seed = _WALK.seed
 hidden_markers = _WALK.hidden_markers
 _person = _WALK._person  # pyright: ignore[reportPrivateUsage]
+walk = _WALK
+harness = _WALK.harness
+seeded = _WALK.seeded
+week_seeded = _WALK.week_seeded
