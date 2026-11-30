@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # Group the gate parts (dev/gate.sh --list-parts) into N CI shards by test-file count; print a JSON array
 # [{"id":"shard-1","parts":"tl-core tests-api ...","files":N}, ...] for the workflow matrix (P2-TOOLS-T2).
-# Usage: dev/ci-shards.sh [N]   (default 11). Greedy: heaviest part to the lightest shard. No second part list.
+# Usage: dev/ci-shards.sh [N|auto]   (default auto: fewest shards within the budget). N: greedy, heaviest part to the lightest shard; auto: first-fit decreasing within the budget. No second part list.
 # Weights: recorded seconds per part from $TL_CI_DURATIONS (default docs/reports/P2-TOOLS/durations-baseline.txt,
 # lines `<part> <seconds>`, `#` comments) when the file names every part; else test-file counts. Each shard
 # prints "files" and, with durations, "seconds" (its estimate).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-n="${1:-11}"
-[[ "$n" =~ ^[1-9][0-9]*$ ]] || { echo "usage: dev/ci-shards.sh [N]" >&2; exit 2; }
+n="${1:-auto}"
+[[ "$n" == auto || "$n" =~ ^[1-9][0-9]*$ ]] || { echo "usage: dev/ci-shards.sh [N|auto]" >&2; exit 2; }
+# Hosted-runner estimate = ceil(SCALE * baseline seconds) + OVERHEAD per part. SCALE 3.4 is the ratio measured on
+# run 46363967792 (tl-core 565 s there vs 165 s in the baseline); OVERHEAD 60 s is the per-part start-up.
+# `auto` picks the fewest shards whose estimate stays within BUDGET seconds (default 1500, 25 min).
+scale_x10="${TL_CI_SCALE_X10:-34}"; overhead="${TL_CI_OVERHEAD:-60}"; budget="${TL_CI_BUDGET:-1500}"
 
 mapfile -t parts < <(bash dev/gate.sh --list-parts)
 [ ${#parts[@]} -gt 0 ] || { echo "ci-shards: no parts" >&2; exit 1; }
@@ -35,24 +39,64 @@ use_dur=0
 if [ -f "$dur_file" ]; then
   while read -r name secs _; do
     case "$name" in ''|'#'*) continue ;; esac
-    [[ "$secs" =~ ^[0-9]+$ ]] && dur[$name]="$secs"
+    [[ "$secs" =~ ^[0-9]+(\.[0-9]+)?$ ]] && dur[$name]="${secs%.*}"
   done <"$dur_file"
+  # a directory re-chunked since the baseline (tl-api 4 -> 8): its baseline chunks' seconds, shared evenly
+  declare -A old_n old_sum
+  for name in "${!dur[@]}"; do
+    if [[ "$name" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${siblings[${BASH_REMATCH[1]}]:-}" ]; then
+      old_n[${BASH_REMATCH[1]}]=$(( ${old_n[${BASH_REMATCH[1]}]:-0} + 1 ))
+      old_sum[${BASH_REMATCH[1]}]=$(( ${old_sum[${BASH_REMATCH[1]}]:-0} + ${dur[$name]} ))
+    fi
+  done
+  for b in "${!old_n[@]}"; do
+    if [ "${old_n[$b]}" -ne "${siblings[$b]}" ]; then
+      for p in "${parts[@]}"; do
+        [[ "$p" =~ ^$b-[0-9]+$ ]] && dur[$p]=$(( ${old_sum[$b]} / ${siblings[$b]} ))
+      done
+    fi
+  done
+  # a part split into file chunks since the baseline (tl-tui-1..4): the whole part's seconds shared evenly
+  for p in "${parts[@]}"; do
+    if [ -z "${dur[$p]:-}" ] && [[ "$p" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${dur[${BASH_REMATCH[1]}]:-}" ]; then
+      dur[$p]=$(( ${dur[${BASH_REMATCH[1]}]} / ${siblings[${BASH_REMATCH[1]}]} ))
+    fi
+  done
   use_dur=1
   for p in "${parts[@]}"; do [ -n "${dur[$p]:-}" ] || { use_dur=0; break; }; done
 fi
 declare -A fcount
 for p in "${parts[@]}"; do fcount[$p]="$(weight_of "$p")"; done
 for p in "${parts[@]}"; do
-  if [ "$use_dur" -eq 1 ]; then printf '%s %s\n' "$(( ${dur[$p]} > 0 ? ${dur[$p]} : 1 ))" "$p"; else printf '%s %s\n' "${fcount[$p]}" "$p"; fi
+  if [ "$use_dur" -eq 1 ]; then printf '%s %s\n' "$(( (${dur[$p]} * scale_x10 + 9) / 10 + overhead ))" "$p"; else printf '%s %s\n' "${fcount[$p]}" "$p"; fi
 done | sort -k1,1nr -k2,2 >"${TMPDIR:-/tmp}/ci-shards.$$"
 trap 'rm -f "${TMPDIR:-/tmp}/ci-shards.$$"' EXIT
 declare -a load plist nfiles
-for ((i = 0; i < n; i++)); do load[i]=0; nfiles[i]=0; plist[i]=""; done
-while read -r w p; do
-  best=0
-  for ((i = 1; i < n; i++)); do [ "${load[i]}" -ge "${load[best]}" ] || best=$i; done
-  load[best]=$(( load[best] + w )); nfiles[best]=$(( nfiles[best] + fcount[$p] )); plist[best]+="${plist[best]:+ }$p"
-done <"${TMPDIR:-/tmp}/ci-shards.$$"
+auto=0
+if [ "$n" = auto ]; then
+  auto=1
+  # first-fit decreasing into shards of at most BUDGET seconds (a part above the budget gets a shard of its own);
+  # without durations (file counts) fall back to 11 shards
+  if [ "$use_dur" -eq 1 ]; then
+    n=0
+    while read -r w p; do
+      placed=0
+      for ((i = 0; i < n; i++)); do
+        if [ $(( load[i] + w )) -le "$budget" ]; then placed=1; break; fi
+      done
+      if [ "$placed" -eq 0 ]; then i=$n; n=$(( n + 1 )); load[i]=0; nfiles[i]=0; plist[i]=""; fi
+      load[i]=$(( load[i] + w )); nfiles[i]=$(( nfiles[i] + fcount[$p] )); plist[i]+="${plist[i]:+ }$p"
+    done <"${TMPDIR:-/tmp}/ci-shards.$$"
+  else n=11; fi
+fi
+if [ "$auto" -eq 0 ] || [ "$use_dur" -eq 0 ]; then
+  for ((i = 0; i < n; i++)); do load[i]=0; nfiles[i]=0; plist[i]=""; done
+  while read -r w p; do
+    best=0
+    for ((i = 1; i < n; i++)); do [ "${load[i]}" -ge "${load[best]}" ] || best=$i; done
+    load[best]=$(( load[best] + w )); nfiles[best]=$(( nfiles[best] + fcount[$p] )); plist[best]+="${plist[best]:+ }$p"
+  done <"${TMPDIR:-/tmp}/ci-shards.$$"
+fi
 
 out=""
 for ((i = 0; i < n; i++)); do

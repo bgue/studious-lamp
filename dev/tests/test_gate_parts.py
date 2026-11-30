@@ -100,19 +100,19 @@ def test_list_parts_pinned(tmp_path: Path) -> None:
 
 def test_api_and_cli_split_into_file_chunks(tmp_path: Path) -> None:
     fx = Fixture(tmp_path)
-    for i in range(1, 10):
+    for i in range(1, 17):
         _write(fx.repo, f"packages/tl-api/tests/test_f{i}.py", PASS_TEST)
         _write(fx.repo, f"packages/tl-cli/tests/test_f{i}.py", PASS_TEST)
     rc, lines = fx.run("--list-parts")
     assert rc == 0
     assert lines == [
-        "tl-a", "tl-api-1", "tl-api-2", "tl-api-3", "tl-api-4",
-        "tl-b", "tl-cli-1", "tl-cli-2", "tl-cli-3", "tl-cli-4", "tl-cli-5", "tests-c",
+        "tl-a", *[f"tl-api-{i}" for i in range(1, 9)],
+        "tl-b", *[f"tl-cli-{i}" for i in range(1, 9)], "tests-c",
     ]  # fmt: skip
     rc, lines = fx.run("--part", "tl-api-1", "--fresh")
     assert rc == 0
     log = (fx.repo / ".gate" / "tl-api-1.log").read_text(encoding="utf-8")
-    assert "2 passed" in log  # 9 files in 4 chunks: 2, 2, 2, 3
+    assert "2 passed" in log  # 16 files in 8 chunks: 2 each
 
 
 def test_skip_on_rerun(tmp_path: Path) -> None:
