@@ -22,6 +22,8 @@ import type { ClassifyLike } from '../identity/runtime';
 import { IDENTITY_SECTION, identityResolution, onIdentityResolution, paramSection, resolutionWarning, setIdentityResolution } from '../identity/settings';
 import { validateManifest } from '../identity/manifest';
 import { DEFAULT_REFERENCE_NAMES } from '../identity/returned';
+import { createMappingPersistence } from '../identity/mappingStore';
+import type { ImportRecord } from '../identity/mappingStore';
 import { startSave } from '../ifcsave/client';
 import type { ExportOutput } from '../identity/export';
 
@@ -282,7 +284,7 @@ export const identityPlugin: AppPlugin = (() => {
         if (!f || !runtime) return;
         runtime.referenceNames = ri.value.split(',').map((x) => x.trim()).filter(Boolean);
         this.busy = true; this.err = ''; this.msg = ''; this.render();
-        void readText(f).then((t) => runtime!.importMapping({ name: f.name, text: t }, this.manifest ?? undefined)).then((cov) => {
+        void runtime!.importMapping({ name: f.name, blob: f }, this.manifest ?? undefined).then((cov) => {
           this.msg = `${f.name}: ${STATUSES.map((st) => `${cov.counts[st]} ${STATUS_LABEL[st].toLowerCase()}`).join(', ')}.`;
           changed();
         }).catch((e) => { this.err = e instanceof ImportRefused ? e.message : `Could not read the file: ${e instanceof Error ? e.message : String(e)}`; }).finally(() => { this.busy = false; this.render(); });
@@ -401,6 +403,34 @@ export const identityPlugin: AppPlugin = (() => {
     return root;
   }
 
+  const localOrNull = (): Storage | null => {
+    try {
+      return typeof localStorage !== 'undefined' ? localStorage : null;
+    } catch {
+      return null; // blocked storage
+    }
+  };
+  const mappingStore = createMappingPersistence({ indexedDB: typeof indexedDB !== 'undefined' ? indexedDB : null, local: localOrNull() });
+
+  /** After a model loads, bring back the saved status of the latest import that still matches it (stale where it no longer does). */
+  async function restoreLatest(): Promise<void> {
+    const r = runtime;
+    const store = mappingStore;
+    if (!r) return;
+    try {
+      const imports = (await store.loadAll()).filter((x): x is ImportRecord => x.kind === 'import').sort((x, y) => (x.savedAt < y.savedAt ? 1 : -1));
+      for (const imp of imports) {
+        if (r.coverage) return; // an import happened meanwhile
+        if (await r.restoreMapping(imp.exportId)) {
+          changed();
+          return;
+        }
+      }
+    } catch {
+      /* nothing saved, or storage is blocked: start without */
+    }
+  }
+
   return {
     name: 'identity',
     install(a: ViewerApp): void {
@@ -417,6 +447,8 @@ export const identityPlugin: AppPlugin = (() => {
         },
         ledgerHead: async () => (await (window as unknown as { __xrayLedger?: { summary(): Promise<{ head: string } | null> } }).__xrayLedger?.summary())?.head ?? '',
         save: (jobs, schema, o) => startSave(jobs, schema, o).promise.then((r) => r.files),
+        // The mapping status is kept per element (GlobalId and file) with the review decisions, so it survives a reload.
+        mappings: mappingStore,
       });
       registerParamSection(IDENTITY_SECTION, paramSection);
       registerAction({ id: 'identity.export', label: 'Concrete: export for rebar mapping…', group: 'Tools', keys: [], enabled: () => !!a.loaded && (runtime?.concreteCount() ?? 0) > 0, run: openExport });
@@ -453,6 +485,7 @@ export const identityPlugin: AppPlugin = (() => {
       runtime.coverage = null;
       runtime.lastExport = null;
       changed();
+      void restoreLatest();
     },
   };
 })();
