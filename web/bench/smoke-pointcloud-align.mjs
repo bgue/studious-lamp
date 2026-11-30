@@ -215,8 +215,10 @@ try {
   });
   check('4 pairs picked by clicks, residuals listed', pairs.n === 4 && pairs.residuals?.length === 4 && /RMS/.test(pairs.list ?? ''), `RMS ${(pairs.rms * 100).toFixed(1)} cm, residuals ${pairs.residuals?.map((r) => (r * 100).toFixed(1)).join(' / ')} cm`);
   console.log(`  drawer: ${pairs.list}`);
-  await page.waitForTimeout(300);
-  check('numbered markers in two colours drawn', pairs.markers === 8, `${pairs.markers} markers`);
+  // the markers are drawn by the overlay on the next frame: wait for them, then count again
+  await page.waitForFunction(() => document.querySelectorAll('[data-pair-cloud]').length + document.querySelectorAll('[data-pair-model]').length === 8, null, { timeout: 10000 }).catch(() => {});
+  const markers = await page.evaluate(() => document.querySelectorAll('[data-pair-cloud]').length + document.querySelectorAll('[data-pair-model]').length);
+  check('numbered markers in two colours drawn', markers === 8, `${markers} markers`);
   await page.screenshot({ path: resolve(here, 'pointcloud-align-pairs.png') });
   await page.locator('#pointcloud-drawer .xt-btn', { hasText: 'Apply alignment' }).click();
   const m3 = await page.evaluate(() => ({ m: window.__xrayPointCloud.matrix, s: { ...window.__xrayPointCloud.settings }, status: window.__xrayPointCloud.status }));

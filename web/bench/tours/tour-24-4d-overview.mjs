@@ -19,7 +19,7 @@ await tour.step('24.3 Try it steps 1-2: Parameters, Sample Projects, choose FZK-
   const list = await (await ui.control(page, 'Model')).locator('option').allInnerTexts();
   tour.check('step 1: the Sample Projects folder has a Model list with "FZK-Haus 4D"', list.includes('FZK-Haus 4D'), list.join(' | '));
   await ui.set(page, 'Model', 'FZK-Haus 4D');
-  await page.waitForFunction(() => window.__xray4dSchedule?.summary()?.project === 'FZK-HAUS' && window.__xray4dSchedule.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.summary()?.project === 'FZK-HAUS' && window.__xray4dSchedule.links()?.links.length > 0, null, { timeout: 240000 });
   await ui.settle(page, 800);
   tour.check('step 2: "The viewer loads the house, then the schedule and its configuration, links ... and opens the 4D tab on the Film step"', (await pane(page).isVisible()) && (await stepBtn(page, 'Film').getAttribute('aria-selected')) === 'true', '');
   const bar = pane(page).locator('[data-x4=film-bar]');
@@ -38,7 +38,7 @@ await tour.step('24.3 Try it steps 1-2: Parameters, Sample Projects, choose FZK-
 
 await tour.step('24.1 Proposed and accepted; 24.5 the sample marks 25 activities Not modelled', async () => {
   const page = await open('model=fzk-haus-4d');
-  await page.waitForFunction(() => window.__xray4dSchedule?.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.links()?.links.length > 0, null, { timeout: 240000 });
   const lk = await page.evaluate(() => window.__xray4dSchedule.links());
   const statuses = [...new Set(lk.links.map((l) => l.status))];
   tour.check('"Every label and every link has a status": the sample links are accepted (a deterministic rule made them)', statuses.every((s) => ['proposed', 'accepted', 'rejected', 'superseded'].includes(s)) && statuses.includes('accepted'), statuses.join());
@@ -58,7 +58,7 @@ await tour.step('24.1 Proposed and accepted; 24.5 the sample marks 25 activities
 
 await tour.step('24.3 Try it steps 3-6: Play, scrub the date slider, 19 May 2027, Play again; picture 4d-midfilm', async () => {
   const page = await open('model=fzk-haus-4d');
-  await page.waitForFunction(() => window.__xray4dSchedule?.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.links()?.links.length > 0, null, { timeout: 240000 });
   await ui.settle(page, 800);
   const before = await page.evaluate(() => window.__xray4d.live?.() ?? null);
   await pane(page).getByRole('button', { name: 'Play', exact: true }).click();
@@ -113,7 +113,7 @@ await tour.step('24.3 Try it steps 3-6: Play, scrub the date slider, 19 May 2027
 
 await tour.step('24.3 Try it step 6: the four things the sample shows (scaffold, props and formwork, storeys apart, finale)', async () => {
   const page = await open('model=fzk-haus-4d');
-  await page.waitForFunction(() => window.__xray4dSchedule?.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.links()?.links.length > 0, null, { timeout: 240000 });
   const cfg = await page.evaluate(() => window.__xray4dSchedule.config());
   const kinds = [...new Set((cfg.temporaryWorks?.rules ?? []).map((r) => r.kind))];
   tour.check('"Scaffold goes up along the outer walls ... Props stand under the first-floor slab and formwork around the ground slab"', ['scaffold', 'falsework', 'formwork'].every((k) => kinds.includes(k)), kinds.join());

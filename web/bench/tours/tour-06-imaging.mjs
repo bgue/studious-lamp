@@ -16,7 +16,7 @@ await tour.step('6.1 Try it steps 1-6: window, Radiograph, orbit, M, palette, M'
   const win = await ui.clickElement(page, { cls: 'IfcWindow' });
   tour.check('step 1: "Open FZK-Haus. Click a window."', !!win, JSON.stringify(win));
   await page.keyboard.press('f');
-  await page.waitForTimeout(1500); await ui.settle(page, 800);
+  await ui.waitStill(page); // the glide of f is over: the ground spot below is empty only at the final framing
   await ui.park(page);
   const bgStd = await ground(page);
   await ui.mode(page, 'Radiograph');

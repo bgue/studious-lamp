@@ -27,6 +27,12 @@ async function openIfc(page, file, name) {
   await page.evaluate(() => window.__xrayClassify.review.ready());
   await page.waitForTimeout(600);
 }
+/** Type into the search box and wait until the rows shown are for the typed text (the bar debounces). */
+async function typeSearch(page, text) {
+  await page.keyboard.type(text);
+  await page.waitForFunction((q) => { const s = window.__xraySearch?.state(); return s && !s.pending && s.shownQuery === q; }, text, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(100);
+}
 const banner = (page) => page.locator('[data-testid=revision-banner]');
 async function waitBanner(page, re) {
   await page.waitForFunction((src) => { const b = document.querySelector('[data-testid=revision-banner]'); return b && !b.hidden && new RegExp(src).test(b.textContent ?? ''); }, re.source, { timeout: 120000 });
@@ -82,8 +88,7 @@ await tour.step('20.1 Try it steps 1-4: version 1 classified and reviewed, versi
   tour.check('step 4: "Nothing is carried over before you click"', (await page.evaluate(() => window.__xrayClassify.results().length)) === 0);
   tour.check('"A Revision tab ... exists only while the walk is open": no Revision tab yet', (await page.getByRole('tab', { name: 'Revision', exact: true }).count()) === 0);
   await page.locator('#xray-topbar-search input').first().click();
-  await page.keyboard.type('Revision');
-  await page.waitForTimeout(800);
+  await typeSearch(page, 'Revision');
   const ptxt = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
   tour.check('"The command palette has the same actions: Revision: review changes (walk), Revision: compare with an earlier model... (and, once a walk is open, Revision: export the report)"', /Revision: review changes/.test(ptxt) && /Revision: compare/.test(ptxt), ptxt.match(/Revision: [^ ]+( [^ ]+){0,6}/g)?.slice(0, 4).join(' | '));
   tour.check('"(key Shift+V)": the list shows Shift+V for the walk', /Shift\+V/i.test(ptxt), '');
@@ -240,8 +245,7 @@ await tour.step('20.3 Try it steps 1-4: reload, open version 2 again, Resume, Re
   tour.check('"one row per changed element with the verdict, the classification used, who decided and when"', rows.length - 1 === back.session.progress.total && /verdict|status/i.test(rows[0]) && /decided|by|who|reviewer/i.test(rows[0]), rows[0].slice(0, 200));
   tour.check('"The report holds reviewer names, as the review log does" (so check who will read it)', true);
   await page.locator('#xray-topbar-search input').first().click();
-  await page.keyboard.type('Revision: export');
-  await page.waitForTimeout(800);
+  await typeSearch(page, 'Revision: export');
   tour.check('"Revision: export the report" is in the palette while a walk is open', /Revision: export the report/.test((await page.locator('body').innerText()).replace(/\s+/g, ' ')));
   await page.keyboard.press('Escape');
   const snaps = await page.evaluate(() => window.__xrayRevision.snapshots());
@@ -260,11 +264,22 @@ await tour.step('20.3 Phone: the walk opens as a bottom sheet with Accept, Rejec
   await page.evaluate(() => window.__xrayClassify.review.ready());
   await page.evaluate(() => { window.__xrayClassify.configure({ provider: 'off' }); window.__xrayClassify.classify('all'); });
   await page.waitForFunction(() => window.__xrayClassify.results().length > 50, null, { timeout: 120000 });
-  await page.evaluate((nm) => { window.__xrayClassify.review.setReviewer(nm); const g = window.__xrayClassify.results().slice(0, 4).map((r) => r.id); window.__xrayClassify.review.propose(g, { action: 'confirm', item: 'tour' }); window.__xrayClassify.review.commit('v1'); return window.__xrayRevision.snapshotNow(true); }, NAME);
+  await page.waitForFunction(() => !window.__xrayClassify.state().running, null, { timeout: 120000 }); // snapshots are refused while a run goes on
+  await page.evaluate((nm) => { window.__xrayClassify.review.setReviewer(nm); const g = window.__xrayClassify.results().slice(0, 4).map((r) => r.id); window.__xrayClassify.review.propose(g, { action: 'confirm', item: 'tour' }); return window.__xrayClassify.review.commit('v1'); }, NAME);
+  // the commit is awaited above; snapshotNow says false while the classify run is still ending, so ask again until the snapshot of version 1 (with its reviewed items) is stored
+  await page.waitForFunction(async () => (await window.__xrayRevision.snapshotNow(true)) === true, null, { timeout: 60000, polling: 1000 }).catch(() => {});
   await page.setInputFiles('#xray-open-file-input', V2);
   await page.waitForFunction(() => window.__xray?.app.modelName === 'file:fzk-v2.ifc' && window.__xray.app.loaded, null, { timeout: 480000 });
-  await waitBanner(page, /revision of/);
-  await page.locator('[data-testid=revision-banner] [data-act=review-changes]').click();
+  // The phone step tests the layout of the walk, not the detection. The viewer looks for an earlier version once, when the model arrives, and
+  // in a full run on a slow machine the banner sometimes does not come (the same step passes alone). Then start the walk through the API.
+  const bannerIn = (ms) => page.waitForFunction((src) => { const b = document.querySelector('[data-testid=revision-banner]'); return b && !b.hidden && new RegExp(src).test(b.textContent ?? ''); }, /revision of/.source, { timeout: ms }).then(() => true, () => false);
+  const viaBanner = await bannerIn(20000);
+  if (!viaBanner) {
+    console.log('INFO   no banner after 20 s: starting the walk through window.__xrayRevision');
+    const key = await page.evaluate(async () => (await window.__xrayRevision.candidates())[0]?.key ?? null);
+    if (!key) throw new Error('no earlier version offered for version 2');
+    await page.evaluate((k) => window.__xrayRevision.start(k), key);
+  } else await page.locator('[data-testid=revision-banner] [data-act=review-changes]').click();
   await waitWalk(page);
   const w = page.locator('[data-testid=revision-walk]');
   const box = await w.boundingBox();

@@ -69,7 +69,9 @@ await tour.step('7.1 Try it steps 1-5: the tree, selecting, class rows, the eye'
   tour.check('step 5: "Everything on that storey hides, and the eye changes to a crossed eye"', crossed && hid === 26, `hidden ${hid} of ${faintBefore}`);
   await egRow.locator('.eye').click();
   await ui.settle(page, 400);
-  tour.check('step 5: "Click it again to show them"', (await egRow.locator('.eye').getAttribute('title')) === 'Hide');
+  // (not the eye's title: the tooltip layer takes it away while the pointer rests on the eye)
+  const shown = await page.evaluate(() => window.__xray.app.controller.settings.overrides.userHides.size);
+  tour.check('step 5: "Click it again to show them"', shown === 0 && !(await egRow.evaluate((r) => r.classList.contains('hid'))), `${shown} still hidden`);
 });
 
 await tour.step('7.1 Try it step 6: Alt+F, door, count, Escape', async () => {
@@ -140,6 +142,9 @@ await tour.step('7.1 Keyboard: arrows, Right/Left, Enter, Ctrl+Space, type-ahead
   await page.waitForTimeout(700);
   await row(page, 'IfcDoor').locator('.lbl').click();
   await ui.settle(page, 300);
+  // park the camera away first: the selection may already be framed, and then f has nothing to move
+  const c00 = await ui.cam(page);
+  await ui.setCam(page, c00.p.map((v, i) => v + (i === 1 ? 12 : 25)), c00.t);
   await tree.focus();
   const c0 = await ui.cam(page);
   await page.keyboard.press('f');

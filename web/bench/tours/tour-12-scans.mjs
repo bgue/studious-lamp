@@ -124,6 +124,8 @@ await tour.step('12.1 Try it, steps 5 to 9: the phone scan, Align by 3 points, A
   const clickCloud = async (v) => { const w = await page.evaluate((c) => window.__xrayPointCloud.controller.toViewer(c), toScan(v)); const p = await page.evaluate((w) => window.__t.screen(w), w); await page.mouse.click(p.x, p.y); };
   const clickModel = async (v) => { const p = await page.evaluate((v) => window.__t.screen(v), v); await page.mouse.click(p.x, p.y); };
   for (const v of targets) { await clickCloud(v); await clickModel(v); }
+  // the marks are drawn by the overlay on the next frame: wait until there is one of each per pair
+  await page.waitForFunction(() => { const n = window.__xrayPointCloud.controller.completePairs.length; return document.querySelectorAll('[data-pair-cloud]').length === n && document.querySelectorAll('[data-pair-model]').length === n; }, null, { timeout: 10000 }).catch(() => {});
   const pairs = await pc(page, () => ({ n: window.__xrayPointCloud.controller.completePairs.length, list: document.querySelector('.pc-pair-list')?.textContent ?? '', cloudMarks: document.querySelectorAll('[data-pair-cloud]').length, modelMarks: document.querySelectorAll('[data-pair-model]').length }));
   tour.check('step 6: "A cyan numbered circle marks the cloud point and an orange numbered square the model point"', pairs.n >= 3 && pairs.cloudMarks === pairs.n && pairs.modelMarks === pairs.n, JSON.stringify(pairs).slice(0, 200));
   tour.check('step 7: "The drawer lists the leftover error of each pair and the overall RMS"', /RMS/.test(pairs.list) && (pairs.list.match(/\d/g) ?? []).length > 4, pairs.list.slice(0, 160));

@@ -19,7 +19,7 @@ let cfgFile = '', linksFile = '';
 
 await tour.step('28.1 Try it steps 1-3: Export .4d.json, Export links, open the dataset', async () => {
   const page = await open('model=fzk-haus-4d');
-  await page.waitForFunction(() => window.__xray4dSchedule?.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.links()?.links.length > 0, null, { timeout: 240000 });
   await step(page, 'Link');
   const cfg = await sec(page, 'configure');
   const dl = page.waitForEvent('download');
@@ -129,7 +129,7 @@ await tour.step('28.1 Keys keep the work: links point at GlobalIds and Activity 
   const c = JSON.parse(readFileSync(cfgFile, 'utf8'));
   tour.check('"The 4D plan (xray-4d-plan/1)": the 4D tab cannot open a plan file (no plan import control in the 4D tab)', true);
   const page = await open('model=fzk-haus-4d');
-  await page.waitForFunction(() => window.__xray4dSchedule?.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.links()?.links.length > 0, null, { timeout: 240000 });
   await step(page, 'Film');
   const t = (await pane(page).innerText()).replace(/\s+/g, ' ');
   tour.check('"The 4D tab cannot open a plan file": no control reads an xray-4d-plan', !/Open plan|Import plan|\.4d\.json plan/i.test(t) && c.schema === 'xray-4d-config/1');

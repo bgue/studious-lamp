@@ -25,7 +25,8 @@ await tour.step('21.1 Try it step 1-2: Script tab, "fly to everything over 3 sec
   await runScript(page, 'fly to everything over 3 seconds');
   await page.waitForFunction(() => window.__xrayScript.state().running, null, { timeout: 150000 });
   tour.check('step 1: "type fly to everything over 3 seconds and press Run": it plays', (await sstate(page)).running === true);
-  await page.locator('#c').hover();
+  // a plain pointer move: locator.hover waits for the element to be stable, which takes seconds while a film plays on a software renderer, and a 3 second script is over by then
+  await page.mouse.move(700, 450);
   await page.keyboard.press('Space');
   await page.waitForTimeout(500);
   const c1 = await ui.cam(page);

@@ -114,8 +114,7 @@ async function runModel(browser, model) {
     check(`${tag} the combobox reports expanded when focused`, await page.evaluate(() => document.querySelector('.ab-input').getAttribute('aria-expanded') === 'true'));
     const u = facts.uniq[0];
     if (u) {
-      await page.keyboard.type(u.name);
-      await page.waitForTimeout(150);
+      await typeInBar(page, u.name);
       let st = await S(page);
       const top = st.rows.find((r) => r.section === 'elements');
       check(`${tag} typing a name finds the element first`, !!top && top.key === `e:${u.gid}`, JSON.stringify(top));
@@ -138,8 +137,7 @@ async function runModel(browser, model) {
       const u2 = facts.uniq[1];
       if (u2) {
         await page.keyboard.press('/');
-        await page.keyboard.type(u2.name);
-        await page.waitForTimeout(150);
+        await typeInBar(page, u2.name);
         await page.keyboard.press('Shift+Enter');
         await page.waitForTimeout(300);
         const s2 = await sel(page);
@@ -148,8 +146,7 @@ async function runModel(browser, model) {
     }
     // other fields: class, storey, GlobalId
     await page.keyboard.press('/');
-    await page.keyboard.type(facts.cls.toLowerCase());
-    await page.waitForTimeout(150);
+    await typeInBar(page, facts.cls.toLowerCase());
     let st = await S(page);
     const clsRows = st.rows.filter((r) => r.section === 'elements' && !r.key.startsWith('more:'));
     check(`${tag} a class name finds elements of that class`, clsRows.length > 0 && clsRows.every((r) => r.sub.toLowerCase().includes(facts.cls.toLowerCase()) || r.label.toLowerCase().includes(facts.cls.toLowerCase())), `${clsRows.length} rows`);
@@ -160,16 +157,14 @@ async function runModel(browser, model) {
     await page.keyboard.press('Escape');
     if (u) {
       await page.keyboard.press('/');
-      await page.keyboard.type(u.gid.slice(0, 8));
-      await page.waitForTimeout(150);
+      await typeInBar(page, u.gid.slice(0, 8));
       st = await S(page);
       check(`${tag} a GlobalId prefix finds the element`, st.rows.some((r) => r.key === `e:${u.gid}`));
       await page.keyboard.press('Escape');
     }
     if (facts.pair) {
       await page.keyboard.press('/');
-      await page.keyboard.type(`${facts.pair.cls.toLowerCase()} ${facts.pair.storey.toLowerCase()}`);
-      await page.waitForTimeout(150);
+      await typeInBar(page, `${facts.pair.cls.toLowerCase()} ${facts.pair.storey.toLowerCase()}`);
       st = await S(page);
       check(`${tag} several terms narrow the list (class and storey)`, st.rows.some((r) => r.section === 'elements') && st.rows.filter((r) => r.section === 'elements' && !r.key.startsWith('more:')).every((r) => r.sub.toLowerCase().includes(facts.pair.cls.toLowerCase())), JSON.stringify(facts.pair));
       await page.keyboard.press('Escape');
@@ -179,8 +174,7 @@ async function runModel(browser, model) {
     // ---- a command
     await page.evaluate(() => window.__xray.app.selectIds([0]));
     await page.keyboard.press('/');
-    await page.keyboard.type('hide selected');
-    await page.waitForTimeout(150);
+    await typeInBar(page, 'hide selected');
     st = await S(page);
     const cmd = st.rows.find((r) => r.section === 'commands');
     check(`${tag} a command row appears with its key shown`, !!cmd && cmd.key === 'a:visibility.hide' && (await page.evaluate(() => !!document.querySelector('.ab-opt kbd.kx-key'))), JSON.stringify(cmd));
@@ -191,8 +185,7 @@ async function runModel(browser, model) {
     await page.waitForTimeout(300);
     check(`${tag} Enter runs the command (the element is hidden)`, (await page.evaluate(() => window.__xray.app.settings.overrides.userHides.has(0))) === true);
     await page.keyboard.press('/');
-    await page.keyboard.type('unhide all');
-    await page.waitForTimeout(150);
+    await typeInBar(page, 'unhide all');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
     check(`${tag} Unhide all through the bar`, (await page.evaluate(() => window.__xray.app.settings.overrides.userHides.size)) === 0);
@@ -201,8 +194,7 @@ async function runModel(browser, model) {
     const presets = await page.evaluate(() => window.__xrayPresets.list().map((p) => ({ id: p.id, name: p.name })));
     const pr = presets.find((p) => p.name.length > 6) ?? presets[0];
     await page.keyboard.press('/');
-    await page.keyboard.type(pr.name);
-    await page.waitForTimeout(150);
+    await typeInBar(page, pr.name);
     st = await S(page);
     const prow = st.rows.find((r) => r.key === `p:${pr.id}`);
     check(`${tag} a preset is listed under Presets`, !!prow, JSON.stringify(st.rows.slice(0, 4)));
@@ -221,8 +213,7 @@ async function runModel(browser, model) {
     // ---- a saved view
     const vname = await page.evaluate(() => { const v = window.__xrayViews.save('Smoke view'); return v.name; });
     await page.keyboard.press('/');
-    await page.keyboard.type('smoke view');
-    await page.waitForTimeout(150);
+    await typeInBar(page, 'smoke view');
     st = await S(page);
     check(`${tag} a saved view is listed`, st.rows.some((r) => r.section === 'views' && r.label === vname));
     await page.keyboard.press('Escape');
@@ -235,8 +226,7 @@ async function runModel(browser, model) {
     });
     if (setName) {
       await page.keyboard.press('/');
-      await page.keyboard.type(setName);
-      await page.waitForTimeout(150);
+      await typeInBar(page, setName);
       st = await S(page);
       const srow = st.rows.find((r) => r.section === 'sets');
       check(`${tag} a selection set is listed`, !!srow, JSON.stringify(srow));
@@ -255,8 +245,7 @@ async function runModel(browser, model) {
     // ---- WHERE query
     await page.evaluate(() => window.__xray.app.clearSelection());
     await page.keyboard.press('/');
-    await page.keyboard.type(`where class = '${facts.cls}'`);
-    await page.waitForTimeout(150);
+    await typeInBar(page, `where class = '${facts.cls}'`);
     st = await S(page);
     check(`${tag} where-query shows the live count`, st.rows[0]?.section === 'query' && st.rows[0].label === `${facts.n} elements match`, st.rows[0]?.label);
     check(`${tag} the footer repeats the count`, st.footer.includes(`${facts.n} elements match the query`), st.footer);
@@ -267,28 +256,24 @@ async function runModel(browser, model) {
     await page.evaluate(() => window.__xray.app.clearSelection());
     // auto-detected WHERE expression, ? prefix
     await page.keyboard.press('/');
-    await page.keyboard.type(`class = '${facts.cls}' and storey like '%'`);
-    await page.waitForTimeout(150);
+    await typeInBar(page, `class = '${facts.cls}' and storey like '%'`);
     st = await S(page);
     check(`${tag} a bare WHERE expression is detected`, st.rows[0]?.section === 'query' && /elements? match/.test(st.rows[0].label), st.rows[0]?.label);
     await page.keyboard.press('Escape');
     await page.keyboard.press('/');
-    await page.keyboard.type(`?class = '${facts.cls}'`);
-    await page.waitForTimeout(150);
+    await typeInBar(page, `?class = '${facts.cls}'`);
     st = await S(page);
     check(`${tag} the ? prefix runs a query`, st.rows[0]?.section === 'query');
     await page.keyboard.press('Escape');
     // errors in plain language
     await page.keyboard.press('/');
-    await page.keyboard.type(`where class = `);
-    await page.waitForTimeout(150);
+    await typeInBar(page, `where class = `);
     st = await S(page);
     check(`${tag} a query error is shown inline in plain words`, st.notes.some((n) => /Expected/i.test(n) && /character/.test(n)) && !st.rows.some((r) => r.section === 'query'), JSON.stringify(st.notes));
     check(`${tag} the error note is styled as an error`, await page.evaluate(() => !!document.querySelector('.ab-note.ab-err')));
     await shot(page, `search-${model}-query-error.png`);
     await page.keyboard.press('Control+a');
-    await page.keyboard.type(`where nosuchcolumn = 1`);
-    await page.waitForTimeout(150);
+    await typeInBar(page, `where nosuchcolumn = 1`);
     st = await S(page);
     check(`${tag} an unknown column is explained`, st.notes.some((n) => /nosuchcolumn/.test(n)) && st.rows[0]?.label === '0 elements match', JSON.stringify(st.notes));
     await page.keyboard.press('Escape');
@@ -304,8 +289,7 @@ async function runModel(browser, model) {
     check(`${tag} found a control in a closed folder to jump to`, !!setting);
     if (setting) {
       await page.keyboard.press('/');
-      await page.keyboard.type(setting.label);
-      await page.waitForTimeout(150);
+      await typeInBar(page, setting.label);
       st = await S(page);
       const grow = st.rows.find((r) => r.section === 'settings' && r.label === setting.label);
       check(`${tag} the setting is listed under Settings`, !!grow, JSON.stringify(st.rows.filter((r) => r.section === 'settings').slice(0, 3)));
@@ -325,8 +309,7 @@ async function runModel(browser, model) {
     }
     // help-text title match
     await page.keyboard.press('/');
-    await page.keyboard.type('buffer');
-    await page.waitForTimeout(150);
+    await typeInBar(page, 'buffer');
     st = await S(page);
     check(`${tag} a word of a setting name lists settings`, st.rows.some((r) => r.section === 'settings'));
     await page.keyboard.press('Escape');
@@ -389,8 +372,7 @@ async function runModel(browser, model) {
       return r.parentElement.id === 'xray-topbar-search' && !r.classList.contains('ab-fallback');
     }), hostBox ? 'host made by the test' : 'host from the top bar');
     await page.keyboard.press('/');
-    await page.keyboard.type('wall');
-    await page.waitForTimeout(150);
+    await typeInBar(page, 'wall');
     const geo = await page.evaluate(() => {
       const i = document.querySelector('.ab-input').getBoundingClientRect();
       const p = document.querySelector('.ab-pop').getBoundingClientRect();

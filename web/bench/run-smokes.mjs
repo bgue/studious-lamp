@@ -18,7 +18,7 @@
 //   --list     print what would run, with the time limit and the expected seconds, and stop
 //
 // Summary line:  <name> rc=<exit code> pass=<n> fail=<n> <seconds>s   (rc=124: the time limit hit; the smoke is killed by process group)
-// pass and fail count the lines that start with PASS and FAIL (a tour also prints KNOWN lines for suspected product bugs; they are shown as known=n and are not failures), or the "N/M checks passed" line of the smokes that print one.
+// pass and fail count the lines that start with PASS (or ok) and FAIL (a tour also prints KNOWN lines for suspected product bugs; they are shown as known=n and are not failures), or the "N/M checks passed" line of the smokes that print one.
 // After each smoke the runner kills whatever still listens on the port, by process id (lsof), so a crashed smoke does not leave
 // its vite server behind. Exit code 0 only when every smoke exited 0 with no failed check.
 import { spawn, spawnSync } from 'node:child_process';
@@ -139,15 +139,17 @@ function freePort() {
   }
 }
 
-function count(text) {
-  const m = [...text.matchAll(/(\d+)\s*\/\s*(\d+)\s+checks passed/g)].pop();
+function count(text, rc = 1) {
+  const m = [...text.matchAll(/(\d+)\s*(?:\/|of)\s*(\d+)\s+checks passed/g)].pop();
   if (m) return { pass: Number(m[1]), fail: Number(m[2]) - Number(m[1]) };
   let pass = 0, fail = 0, known = 0;
   for (const line of text.split('\n')) {
-    if (/^\s*PASS\b/.test(line)) pass++;
+    if (/^\s*(PASS|ok)\b/.test(line)) pass++;
     else if (/^\s*FAIL\b/.test(line)) fail++;
     else if (/^\s*KNOWN\b/.test(line)) known++;
   }
+  // a smoke that prints no per-check lines (image comparisons) is judged by its exit code alone: one pass
+  if (!pass && !fail && rc === 0) pass = 1;
   return { pass, fail, known };
 }
 
@@ -176,7 +178,7 @@ function runOne(name) {
       log.end();
       try { process.kill(-child.pid, 'SIGKILL'); } catch { /* group already gone */ }
       freePort();
-      const { pass, fail, known } = count(out);
+      const { pass, fail, known } = count(out, timedOut ? 124 : rc ?? 1);
       done({ name, rc: timedOut ? 124 : rc ?? 1, pass, fail, known, seconds: Math.round((Date.now() - t0) / 1000) });
     };
     child.on('error', () => finish(1));
