@@ -140,6 +140,15 @@ class CwpRegisterScreen(LogScreen[CwpRow]):
         head = f"{shown} of {_count(total)}" if narrowed else _count(shown)
         return " · ".join([head, *named])
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.discipline_filter is not None:
+            found.append(("d", f"discipline {self.discipline_filter}"))
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        return found
+
     def open_row(self, row: CwpRow) -> None:
         """Enter on a row opens its full record; Esc on that screen returns to this row."""
         actor = str(getattr(self.app, "actor", "user:dev"))

@@ -126,6 +126,15 @@ class WorkOrderBacklogScreen(LogScreen[WorkOrderRow]):
             assigned_to=self._actor() if self.mine else None,
         )
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
+
     def open_row(self, row: WorkOrderRow) -> None:
         """Enter on a row opens the work order screen for it."""
         self.app.push_screen(WorkOrderScreen(self.client, self.project, row.key))

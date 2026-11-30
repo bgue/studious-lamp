@@ -207,6 +207,15 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
             else line
         )
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state is not None:
+            found.append(("s", f"state {self.state}"))
+        if self.doc_type is not None:
+            found.append(("y", f"type {self.doc_type}"))
+        return found
+
     def open_row(self, row: DocumentView) -> None:
         open_record(self, self.client, f"project:{self.project}", self.project, self.actor, row.id)
 

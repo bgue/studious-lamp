@@ -9,6 +9,7 @@ from fakes import SCOPE, FakeClient
 from fakes_punch import seed_punch
 from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
+from tl_core.services.errors import ServiceError
 from tl_tui.app import TlApp
 from tl_tui.widgets.admin_screen import AdminScreen
 from tl_tui.widgets.module_roles_log import ModuleRolesLog
@@ -191,3 +192,75 @@ def test_the_other_logs_name_their_chips_with_the_key_that_changes_each() -> Non
     package = object.__new__(PackageLogScreen)
     package.kind, package.constraints_only = "EWP", True
     assert PackageLogScreen.chips(package) == [("t", "type EWP"), ("c", "constraint sources")]
+
+
+def test_a_failed_read_never_says_no_x_yet() -> None:
+    client = FakeClient()
+    seed_punch(client)
+    real = client.list_punch_items
+    fail = {"on": True}
+
+    def maybe(*args: Any, **kwargs: Any) -> Any:
+        if fail["on"]:
+            raise ServiceError("down")
+        return real(*args, **kwargs)
+
+    client.list_punch_items = maybe  # type: ignore[method-assign]
+    app = TlApp(client, scope=SCOPE, actor="user:kim")
+    seen: list[str] = []
+
+    async def go(pilot: Pilot[Any]) -> None:
+        await settle(pilot)
+        app.action_punch()
+        await settle(pilot)
+        seen.append(empty_of(app.screen))
+        await pilot.press("slash", *"ab")  # a filter key refills the list: still not "empty"
+        await settle(pilot)
+        await pilot.press("escape")
+        await settle(pilot)
+        await pilot.press("ctrl+d")  # the display mode refills it too
+        await settle(pilot)
+        seen.append(empty_of(app.screen))
+        seen.append(screen_text(app))
+        fail["on"] = False
+        await pilot.press("f5")
+        await settle(pilot)
+        seen.append(empty_of(app.screen))
+        fail["on"] = True  # a reload failing after a good read says so too
+        await pilot.press("f5")
+        await settle(pilot)
+        seen.append(empty_of(app.screen))
+
+    run_pilot(app, go, size=(100, 40))
+    assert seen[0] == seen[1] == "Could not read punch items. F5 retries."
+    assert "No punch items yet" not in seen[2]
+    assert seen[3] == ""
+    assert seen[4] == "Could not read punch items. F5 retries."
+
+
+def test_review_queue_chip_and_log_chips_are_named() -> None:
+    from tl_tui.widgets.cwp_register import CwpRegisterScreen
+    from tl_tui.widgets.receipt_log import ReceiptLogScreen
+    from tl_tui.widgets.review_queue import ReviewQueueScreen
+    from tl_tui.widgets.scaffold_register import ScaffoldLogScreen
+    from tl_tui.widgets.tag_register import TagRegisterScreen
+    from tl_tui.widgets.work_order_backlog import WorkOrderBacklogScreen
+
+    wo = object.__new__(WorkOrderBacklogScreen)
+    wo.state_filter, wo.mine = "Open", True
+    assert WorkOrderBacklogScreen.chips(wo) == [("s", "state Open"), ("m", "mine")]
+    sc = object.__new__(ScaffoldLogScreen)
+    sc.state_filter, sc.overdue = None, True
+    assert ScaffoldLogScreen.chips(sc) == [("o", "overdue")]
+    cwp = object.__new__(CwpRegisterScreen)
+    cwp.discipline_filter, cwp.state_filter = "Civil", None
+    assert CwpRegisterScreen.chips(cwp) == [("d", "discipline Civil")]
+    tag = object.__new__(TagRegisterScreen)
+    tag.class_code, tag.violations_only = None, True
+    assert TagRegisterScreen.chips(tag) == [("v", "violations only")]
+    rec = object.__new__(ReceiptLogScreen)
+    rec.open_only, rec.missing_mtr = True, True
+    assert ReceiptLogScreen.chips(rec) == [("o", "open only"), ("m", "missing MTR")]
+    rq = object.__new__(ReviewQueueScreen)
+    rq.show_all = False
+    assert ReviewQueueScreen.chips(rq) == [("s", "waiting for review")]

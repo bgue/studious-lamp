@@ -141,6 +141,15 @@ class TagRegisterScreen(LogScreen[TagView]):
             labels=self.labels,
         )
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.class_code is not None:
+            found.append(("c", f"class {self.class_code}"))
+        if self.violations_only:
+            found.append(("v", "violations only"))
+        return found
+
     def open_row(self, row: TagView) -> None:
         """Enter on a row opens its full record; Esc on that screen returns to this row."""
         actor = str(getattr(self.app, "actor", "user:dev"))

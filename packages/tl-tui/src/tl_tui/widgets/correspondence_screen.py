@@ -72,6 +72,7 @@ LOG_NAMES = {
     "inbox": "Triage inbox",
     "clocks": "Response clocks",
 }
+THINGS_BY_MODE = {"register": "items", "inbox": "items", "clocks": "response clocks"}
 OWN_KEYS = frozenset({"1", "2", "3", "m", "s"})  # keys the screen binds: no action takes them
 
 
@@ -181,6 +182,13 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
                 suggestion = self.client.get_correspondence_suggestion(self.project, row.number)
             found = self._items[row.id] = (item, suggestion)
         return found
+
+    def empty_line(self) -> str:
+        """Per mode: the triage inbox says what it is waiting for, the others name their rows."""
+        if self.mode == "inbox" and not self.filter_text.strip():
+            return "Nothing is waiting for triage."
+        self.THINGS = THINGS_BY_MODE[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
+        return super().empty_line()
 
     def panel_text(self, row: RegisterLineView | ClockView | None) -> Panel:
         """The highlighted row in full (one read per row until the rows are read again)."""

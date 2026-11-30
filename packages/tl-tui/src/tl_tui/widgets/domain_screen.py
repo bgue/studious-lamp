@@ -56,6 +56,7 @@ from tl_tui.widgets.record_screen import open_record
 
 MODES = ("rfi", "commercial", "evidence")
 MODE_TITLES = {"rfi": "RFI log", "commercial": "Commercial register", "evidence": "Evidence"}
+THINGS_BY_MODE = {"rfi": "RFIs", "commercial": "commercial items", "evidence": "evidence events"}
 MAX_LINES = 500
 NO_COMMERCIAL = "Commercial items are for document controllers and admins; none is listed for you."
 OWN_KEYS = frozenset({"1", "2", "3", "o", "v", "i", "t", "0"})  # keys the screen binds itself
@@ -214,6 +215,10 @@ class DomainScreen(LogScreen[Row]):
         if isinstance(row, EvidenceNode):
             return (row.key or "", row.title)
         return (row.number, row.subject)
+
+    def empty_line(self) -> str:
+        self.THINGS = THINGS_BY_MODE[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
+        return super().empty_line()
 
     def panel_text(self, row: Row | None) -> Panel:
         """The highlighted row in full (one read per row until the rows are read again)."""

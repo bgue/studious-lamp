@@ -268,6 +268,7 @@ class LogScreen[Row](ModalScreen[None]):
         self._in_table = 0  # the first rows of ``shown`` that the table holds
         self._row_due = False  # a deferred panel and bar are waiting for the list to be drawn
         self._row_force = False
+        self._read_ok: bool | None = None  # None: not read yet; False: the last read failed
         self._planned_names: list[str] = []
         self._planned_cells: list[list[str]] = []
         self._handled = False  # a command was started (or refused) during the key being run
@@ -347,11 +348,14 @@ class LogScreen[Row](ModalScreen[None]):
             rows = await asyncio.to_thread(self.load_rows)
         except CLIENT_ERRORS as exc:
             if gen == self._rows_gen and self._alive():
+                self._read_ok = False
+                self._show_empty()
                 self._note(describe_error(exc), error=True)
             return
         if gen != self._rows_gen or not self._alive():  # superseded, or the screen was closed
             return
         self.rows = list(rows)
+        self._read_ok = True
         self._cells.clear()
         self._fill(self._key(), reread=True)
 
@@ -382,12 +386,18 @@ class LogScreen[Row](ModalScreen[None]):
         self._show_row(force=reread, defer=True)
 
     def _show_empty(self) -> None:
-        """The empty text, under the filter box, when the list shows no row (``_fill`` runs only
-        after a read)."""
+        """Under the filter box: nothing before the first read; after a failed read ``Could not
+        read <things>. F5 retries.`` (never "No X yet", which would claim an empty list); after a
+        good read the empty text when no row shows."""
         box = self.query_one("#log-empty", Static)
-        empty = not self.shown
-        box.update(self.empty_line() if empty else "")
-        box.display = empty
+        if self._read_ok is False:
+            line = f"Could not read {self.THINGS}. F5 retries."
+        elif self._read_ok and not self.shown:
+            line = self.empty_line()
+        else:
+            line = ""
+        box.update(line)
+        box.display = bool(line)
 
     def _draw_table(self, keep: str | None) -> None:
         """Fill the table from ``self.shown``: the columns that vary (``keep_columns`` always),

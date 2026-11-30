@@ -117,6 +117,15 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
             text=self.filter_text,
         )
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.open_only:
+            found.append(("o", "open only"))
+        if self.missing_mtr:
+            found.append(("m", "missing MTR"))
+        return found
+
     def open_row(self, row: ReceiptView) -> None:
         """Enter on a row does nothing yet: the receipt's record screen comes with the web twin."""
 

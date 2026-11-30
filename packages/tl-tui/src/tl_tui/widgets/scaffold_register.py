@@ -149,6 +149,15 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
             named.append("overdue only")
         return ", ".join([self.summary, *named]) if named else self.summary
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.overdue:
+            found.append(("o", "overdue"))
+        return found
+
     def open_row(self, row: ScaffoldRow) -> None:
         """Enter on a row opens the scaffold's record."""
         self.app.push_screen(ScaffoldScreen(self.client, self.project, row.key))
