@@ -168,7 +168,8 @@ try {
   await waitCard(true);
   const c3 = await card();
   check(c3.visible, 'pressing i again turns it back on');
-  await page.keyboard.press('Shift+ArrowUp').catch(() => {});
+  // A key with no binding: Shift+ArrowUp pans, and on a slow machine the pan ran on and the next click missed the wall.
+  await page.keyboard.press('Shift+F9').catch(() => {});
   await sleep(100);
   check(!(await card()).visible, 'a key press hides the card');
 
