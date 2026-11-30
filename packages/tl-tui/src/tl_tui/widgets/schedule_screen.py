@@ -52,6 +52,7 @@ class ScheduleScreen(LogScreen[ScheduleView]):
     """The schedules of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Schedules"
+    THINGS: ClassVar[str] = "schedules"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -204,7 +205,7 @@ class ScheduleScreen(LogScreen[ScheduleView]):
             return failed
         detail = self.detail
         if detail is None:
-            return "No schedule matches."
+            return self.empty_line()
         snap = self.current_snapshot()
         technical = mode_of(self.app).technical
         extra: list[Section] = []

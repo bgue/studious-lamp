@@ -41,6 +41,7 @@ class TagRegisterScreen(LogScreen[TagView]):
     """The tags of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Tags"
+    THINGS: ClassVar[str] = "tags"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -109,7 +110,7 @@ class TagRegisterScreen(LogScreen[TagView]):
         """The highlighted tag with what it lacks (one ``get_tag`` call per tag)."""
         if row is None:
             self.detail = None  # nothing is highlighted, so nothing is described
-            return "No tag matches."
+            return self.empty_line()
         try:
             full = self.client.get_tag(self.project, row.number)
         except CLIENT_ERRORS as exc:
@@ -139,6 +140,15 @@ class TagRegisterScreen(LogScreen[TagView]):
             text=self.filter_text,
             labels=self.labels,
         )
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.class_code is not None:
+            found.append(("c", f"class {self.class_code}"))
+        if self.violations_only:
+            found.append(("v", "violations only"))
+        return found
 
     def open_row(self, row: TagView) -> None:
         """Enter on a row opens its full record; Esc on that screen returns to this row."""

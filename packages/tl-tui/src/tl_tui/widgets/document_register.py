@@ -60,6 +60,7 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
     """The documents of ``project`` (the id, not the scope)."""
 
     LOG_NAME = "Documents"
+    THINGS: ClassVar[str] = "documents"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -206,6 +207,15 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
             else line
         )
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state is not None:
+            found.append(("s", f"state {self.state}"))
+        if self.doc_type is not None:
+            found.append(("y", f"type {self.doc_type}"))
+        return found
+
     def open_row(self, row: DocumentView) -> None:
         open_record(self, self.client, f"project:{self.project}", self.project, self.actor, row.id)
 
@@ -224,7 +234,7 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
             self.detail = None  # nothing is highlighted, so nothing is described
             self._show_files(None)
             self._show_links(None)
-            return "No document matches."
+            return self.empty_line()
         try:
             full = self.full(row)
         except CLIENT_ERRORS as exc:

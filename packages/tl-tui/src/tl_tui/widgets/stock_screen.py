@@ -36,6 +36,7 @@ class StockScreen(LogScreen[StockRowView]):
     """The stock of ``project``, optionally of one location (``location``, a location code)."""
 
     LOG_NAME: ClassVar[str] = "Stock"
+    THINGS: ClassVar[str] = "stock lots"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = STOCK_KEYS
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "l lot", "i item", "h heat", "z subtree")
@@ -110,7 +111,7 @@ class StockScreen(LogScreen[StockRowView]):
     def panel_text(self, row: StockRowView | None) -> Panel:
         """The lot of the highlighted row (one ``get_materials_lot`` call per row)."""
         if row is None:
-            return "No stock on hand"
+            return self.empty_line()
         try:
             detail = self.client.get_materials_lot(self.project, row.lot)
         except CLIENT_ERRORS as exc:

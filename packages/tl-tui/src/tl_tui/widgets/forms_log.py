@@ -45,6 +45,7 @@ class FormsLogScreen(LogScreen[Row]):
     """The forms of ``project`` (the id, not the scope): submissions, or published templates."""
 
     LOG_NAME: ClassVar[str] = text.VIEW_TITLES[text.SUBMISSIONS]
+    THINGS: ClassVar[str] = "forms"
     KEY_HINTS: ClassVar[str] = (
         "1 submissions  2 templates  Tab next view  / filter  F5 reload  Esc back"
     )
@@ -127,7 +128,7 @@ class FormsLogScreen(LogScreen[Row]):
 
     def panel_text(self, row: Row | None) -> Panel:
         if row is None:
-            return "No form matches."
+            return self.empty_line()
         technical = mode_of(self.app).technical
         if isinstance(row, TemplateRow):
             return render(text.template_page(row, technical=technical, panel=True))

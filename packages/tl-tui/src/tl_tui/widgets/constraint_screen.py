@@ -92,6 +92,7 @@ class ConstraintScreen(LogScreen[ConstraintRow]):
     """The constraints of ``project``, or those of the record ``subject_key`` (its key)."""
 
     LOG_NAME: ClassVar[str] = "Constraints"
+    THINGS: ClassVar[str] = "constraints"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -165,7 +166,7 @@ class ConstraintScreen(LogScreen[ConstraintRow]):
     def panel_text(self, row: ConstraintRow | None) -> Panel:
         """The highlighted constraint's page, from the row the list holds (no read)."""
         if row is None:
-            return "No constraint matches."
+            return self.empty_line()
         technical = mode_of(self.app).technical
         return render(constraint_page(row, technical=technical, panel=True))
 

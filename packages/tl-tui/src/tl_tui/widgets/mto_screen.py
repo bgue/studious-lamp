@@ -37,6 +37,7 @@ class MtoLinesScreen(LogScreen[MtoLineView]):
     """The take-off lines of ``project``, or of one work package when ``work_package`` is named."""
 
     LOG_NAME: ClassVar[str] = "MTO lines"
+    THINGS: ClassVar[str] = "take-off lines"
     KEY_HINTS: ClassVar[str] = KEYS  # every key the log has, in one text
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("1 all lines", "2 short only", "/ filter")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -94,7 +95,7 @@ class MtoLinesScreen(LogScreen[MtoLineView]):
     def panel_text(self, row: MtoLineView | None) -> Panel:
         """The highlighted line with its reservations and open receipts (one call per line)."""
         if row is None:
-            return "No take-off line matches."
+            return self.empty_line()
         try:
             detail = self.client.get_materials_mto_line(self.project, row.key)
         except CLIENT_ERRORS as exc:

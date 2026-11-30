@@ -64,6 +64,7 @@ class InspectionLogScreen(LogScreen[InspectionRow]):
     """The inspections of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Inspections"
+    THINGS: ClassVar[str] = "inspections"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = "/ filter  s state  p point  m mine  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "s state", "p point", "m mine")
@@ -122,7 +123,7 @@ class InspectionLogScreen(LogScreen[InspectionRow]):
     def panel_text(self, row: InspectionRow | None) -> Panel:
         """The highlighted inspection in full: one ``get_inspection`` read for it."""
         if row is None:
-            return "No inspection matches."
+            return self.empty_line()
         try:
             detail = self.client.get_inspection(self.project, row.key)
         except CLIENT_ERRORS as exc:
@@ -151,6 +152,17 @@ class InspectionLogScreen(LogScreen[InspectionRow]):
             named.append(f"point {self.point_filter}")
         named.append("mine")
         return ", ".join([f"{len(self.shown)} of {inspection_count(self.total)}", *named])
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The server-side chips set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {humanize(self.state_filter)}"))
+        if self.point_filter is not None:
+            found.append(("p", f"point {self.point_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
 
     def open_row(self, row: InspectionRow) -> None:
         """Enter on a row opens the inspection's screen."""

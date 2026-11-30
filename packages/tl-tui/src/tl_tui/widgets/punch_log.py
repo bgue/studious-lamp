@@ -61,6 +61,7 @@ class PunchLogScreen(LogScreen[PunchRow]):
     """The punch items of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Punch list"
+    THINGS: ClassVar[str] = "punch items"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = (
         "/ filter  s state  c category  o overdue  m mine  F5 reload  Esc back"
@@ -131,7 +132,7 @@ class PunchLogScreen(LogScreen[PunchRow]):
     def panel_text(self, row: PunchRow | None) -> Panel:
         """The highlighted item in full: one ``get_punch_item`` read for it."""
         if row is None:
-            return "No punch item matches."
+            return self.empty_line()
         try:
             detail = self.client.get_punch_item(self.project, row.key)
         except CLIENT_ERRORS as exc:
@@ -160,6 +161,19 @@ class PunchLogScreen(LogScreen[PunchRow]):
         if self.mine:
             named.append("mine")
         return ", ".join([f"{len(self.shown)} of {punch_count(total)}", *named])
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The server-side chips set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.category_filter is not None:
+            found.append(("c", f"category {self.category_filter}"))
+        if self.overdue:
+            found.append(("o", "overdue"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
 
     def open_row(self, row: PunchRow) -> None:
         """Enter on a row opens the item's screen."""

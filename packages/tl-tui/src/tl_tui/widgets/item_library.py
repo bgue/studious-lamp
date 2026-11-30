@@ -41,6 +41,7 @@ class ItemLibraryScreen(LogScreen[MaterialItemView]):
     """The company item library, or the items one project adopted when ``project`` is named."""
 
     LOG_NAME: ClassVar[str] = "Items"
+    THINGS: ClassVar[str] = "items"
     KEY_HINTS: ClassVar[str] = ITEM_KEYS  # every key the log has, in one text
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("r state", "/ filter")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -91,7 +92,7 @@ class ItemLibraryScreen(LogScreen[MaterialItemView]):
     def panel_text(self, row: MaterialItemView | None) -> Panel:
         """The highlighted item with the projects that use it (one call per item)."""
         if row is None:
-            return "No item matches."
+            return self.empty_line()
         technical = mode_of(self.app).technical
         try:
             projects = self.client.list_materials_item_projects(row.code)

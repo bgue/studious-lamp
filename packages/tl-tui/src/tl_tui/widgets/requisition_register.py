@@ -45,6 +45,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
     """The requisitions of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Requisitions"
+    THINGS: ClassVar[str] = "requisitions"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "/ filter  k kind  s state  m mine  F5 reload  Esc back"
@@ -97,7 +98,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
     def panel_text(self, row: RequisitionRow | None) -> Panel:
         """The highlighted requisition in full: one ``get_requisition`` for it."""
         if row is None:
-            return "No requisition matches."
+            return self.empty_line()
         try:
             detail = self.client.get_requisition(self.project, row.key)
         except CLIENT_ERRORS as exc:
@@ -120,6 +121,17 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
         if self.filter_text.strip():
             head += f" · filter {self.filter_text.strip()!r}"
         return head
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.kind_filter is not None:
+            found.append(("k", f"kind {self.kind_filter}"))
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
 
     def open_row(self, row: RequisitionRow) -> None:
         """Enter on a row opens the requisition screen for it."""

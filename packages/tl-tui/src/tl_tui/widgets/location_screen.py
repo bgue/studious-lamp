@@ -37,6 +37,7 @@ class LocationScreen(LogScreen[LocationView]):
     """The storage locations of ``project``, in tree order."""
 
     LOG_NAME: ClassVar[str] = "Locations"
+    THINGS: ClassVar[str] = "locations"
     KEY_HINTS: ClassVar[str] = LOCATION_KEYS  # every key the log has, in one text
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("s stock here", "/ filter")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -83,7 +84,7 @@ class LocationScreen(LogScreen[LocationView]):
     def panel_text(self, row: LocationView | None) -> Panel:
         """The highlighted location with the stock held there (one stock call per location)."""
         if row is None:
-            return "No location matches."
+            return self.empty_line()
         try:
             stock = self.client.list_materials_stock(
                 self.project, location=row.code, limit=MAX_VIEW_ROWS

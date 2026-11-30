@@ -6,6 +6,7 @@ DOM, and `TlApp` (or the nearest interested ancestor) handles it with `on_<snake
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from textual.message import Message
@@ -13,6 +14,47 @@ from tl_core.ledger import Event
 
 Severity = Literal["info", "warning", "error"]
 ConnectionState = Literal["live", "reconnecting", "unreachable"]
+EmptyKind = Literal["none", "filter", "tab", "chips"]
+
+
+def _keys_text(keys: Sequence[str]) -> str:
+    """``s``, ``s or m``, ``s, c or m``."""
+    if len(keys) <= 1:
+        return "".join(keys)
+    return f"{', '.join(keys[:-1])} or {keys[-1]}"
+
+
+def empty_text(
+    kind: EmptyKind,
+    noun: str,
+    can_create: bool = False,
+    create_key: str | None = None,
+    filter_text: str | None = None,
+    chips: Sequence[tuple[str, str]] | None = None,
+) -> str:
+    """The one wording of an empty log or tab, shown where the rows would be.
+
+    * ``none``: no records. ``No <noun> yet.``; ` Press <key> to add one.` only when ``can_create``
+      (a role word, never a read of a record) and the log has a real ``create_key``.
+    * ``filter``: a typed filter matches nothing.
+      ``Nothing matches "<text>". Esc clears the filter.``
+    * ``tab``: a record tab with nothing in it. ``No <noun>.``
+    * ``chips``: server-side chips ``(key, label)`` match nothing; Esc does not clear them.
+      ``Nothing matches <label, label>. <key or key> changes it.``
+
+    Nothing here depends on whether hidden records exist: the same arguments, the same text.
+    """
+    if kind == "tab":
+        return f"No {noun}."
+    if kind == "filter":
+        return f'Nothing matches "{(filter_text or "").strip()}". Esc clears the filter.'
+    if kind == "chips" and chips:
+        named = ", ".join(label for _, label in chips)
+        return f"Nothing matches {named}. {_keys_text([key for key, _ in chips])} changes it."
+    text = f"No {noun} yet."
+    if can_create and create_key:
+        text += f" Press {create_key} to add one."
+    return text
 
 
 class OpenRecord(Message):

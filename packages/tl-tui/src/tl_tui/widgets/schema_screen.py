@@ -42,6 +42,7 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
     """The package versions for ``scope``; ``tab`` is the one shown first."""
 
     LOG_NAME: ClassVar[str] = "Schema packages"
+    THINGS: ClassVar[str] = "package versions"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "[ ] or 1-3 tab  / filter  F5 reload  Esc close"
@@ -143,7 +144,7 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
         )
         technical = mode_of(self.app).technical
         if row is None:
-            return "No package versions."
+            return self.empty_line()
         detail = self.details.get(row.id)
         if detail is None:
             try:

@@ -81,6 +81,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
     """The permits of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Permits to work"
+    THINGS: ClassVar[str] = "permits"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = "/ filter  s state  t type  a area  m mine  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = (
@@ -159,7 +160,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
     def panel_text(self, row: PermitRow | None) -> Panel:
         """The highlighted permit in full: one ``get_permit`` read and its gas tests."""
         if row is None:
-            return "No permit matches."
+            return self.empty_line()
         try:
             detail = self.client.get_permit(self.project, row.key)
             gas = self.client.list_gas_tests(self.project, row.key)
@@ -192,6 +193,19 @@ class PermitLogScreen(LogScreen[PermitRow]):
         if self.mine:
             named.append("mine")
         return ", ".join([f"{len(self.shown)} of {permit_count(self.total)}", *named])
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.type_filter is not None:
+            found.append(("t", f"type {self.type_filter}"))
+        if self.area_filter is not None:
+            found.append(("a", f"area {self.area_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
 
     def open_row(self, row: PermitRow) -> None:
         """Enter on a row opens the permit's screen."""

@@ -152,7 +152,7 @@ def empty_stock_at(size: tuple[int, int]) -> None:
         screen = app.screen
         check(isinstance(screen, StockScreen), f"empty stock {w}: top screen", "")
         check(len(screen.rows) == 0, f"empty stock {w}: no rows", str(len(screen.rows)))
-        check("No stock on hand" in panel_of(screen), f"empty stock {w}: panel says so", "")
+        check("No stock lots yet." in screen_text(app), f"empty stock {w}: the list says so", "")
         text = screen_text(app)
         check(re.search(r"\bNone\b", text) is None, f"empty stock {w}: no None", "")
         check(re.search(r"(?<!\S)-(?!\S)", text) is None, f"empty stock {w}: no bare dash", "")

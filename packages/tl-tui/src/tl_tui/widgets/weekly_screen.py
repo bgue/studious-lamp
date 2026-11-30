@@ -160,6 +160,8 @@ class WeeklyScreen[Row](LogScreen[Row]):
 class LookAheadScreen(WeeklyScreen[LookAheadLine]):
     """Step 1: the activities of the next weeks, each with its IWPs and their readiness."""
 
+    THINGS: ClassVar[str] = "activities"
+
     KEY_HINTS: ClassVar[str] = "/ filter  1 to 5 steps  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "2 constraints", "3 release")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (("1 to 5", "Show that step"),)
@@ -202,7 +204,7 @@ class LookAheadScreen(WeeklyScreen[LookAheadLine]):
 
     def panel_text(self, row: LookAheadLine | None) -> str:
         if row is None:
-            return "No activity matches."
+            return self.empty_line()
         return look_ahead_panel(row)
 
     def actions_for(self, row: LookAheadLine) -> Sequence[LogAction]:
@@ -218,6 +220,8 @@ class LookAheadScreen(WeeklyScreen[LookAheadLine]):
 class ConstraintReviewScreen(WeeklyScreen["ConstraintRow"]):
     """Step 2: the open blocking constraints (Open, Assigned) and the waived ones (Cleared, so a
     waived row shows ``waived``); ``x`` waives a check-raised open one."""
+
+    THINGS: ClassVar[str] = "constraints"
 
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "x waive", "1 look-ahead", "3 release")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -249,7 +253,7 @@ class ConstraintReviewScreen(WeeklyScreen["ConstraintRow"]):
 
     def panel_text(self, row: ConstraintRow | None) -> str:
         if row is None:
-            return "No constraint matches."
+            return self.empty_line()
         return constraint_panel(row)
 
     def actions_for(self, row: ConstraintRow) -> Sequence[LogAction]:

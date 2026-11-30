@@ -43,7 +43,6 @@ LOCATION = "Location"
 CWPS = "CWPs"
 PATH_POSITION = "Path position"
 NO_CWPS = "No CWPs in this area"
-NO_CWA = "No CWA matches."
 
 
 @dataclass(frozen=True)

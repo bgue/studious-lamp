@@ -36,6 +36,7 @@ class WbsScreen(LogScreen[WbsRow]):
     """The WBS tree of ``project`` (the id)."""
 
     LOG_NAME: ClassVar[str] = "WBS tree"
+    THINGS: ClassVar[str] = "nodes"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "/ filter  1-8 depth  0 all  u unallocated  F5 reload  Esc back"
@@ -97,7 +98,7 @@ class WbsScreen(LogScreen[WbsRow]):
     def panel_text(self, row: WbsRow | None) -> Panel:
         """The highlighted node as ``get_wbs_node`` reads it; the listing's copy when that fails."""
         if row is None:
-            return "No node matches."
+            return self.empty_line()
         try:
             full = self.client.get_wbs_node(self.project, row.code)
         except CLIENT_ERRORS as exc:
