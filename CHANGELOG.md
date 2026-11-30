@@ -10,6 +10,12 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   the same bytes, and the results equal the viewer's. `xray-classify apply` applies decisions files (`.xrd.json`) to a package or an IFC and
   reports applied, stale and unknown; `inspect` and `stats` summarise a package. In the viewer the Classification drawer can **Open review
   package…** (the proposals go through the review walk) and **Export decisions**. Reviewer names go into a decisions file only when you opt in.
+- **Settings → Configuration.** Load a config file (or a folder, or drop it), save the current settings as JSON or YAML, reset to the defaults,
+  and see the loaded name, short hash and whether anything changed since. Loading applies classification, review, cleanup, 4D, keymap, ids and
+  the viewer's look, and lists what it skipped. Load and save are also in the command palette.
+- **Terminal review.** `xray-classify review results.xrc.json -o decisions.xrd.json` walks the proposals one per screen in plain text (works over
+  SSH): `y` accept, `1`-`3` an alternative, `e` type a code, `u` unsure, `a` accept all like this, `s` skip, `b` back, `o` a viewer link, `q` quit.
+  The decisions file is written after every answer, so you can stop and resume.
 - **Config files.** One file, JSON or YAML, for classification, concrete, review, IFC save, 4D, cleanup, viewer and ids, layered over the defaults
   and hashed, so a run can say exactly which settings made it. Keys and tokens are refused, never saved. `xray-config` checks, prints (with where
   each value came from), hashes, diffs and converts them.
