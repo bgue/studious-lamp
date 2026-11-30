@@ -248,7 +248,7 @@ function commitChanges(app: ViewerApp, t: number): void {
 }
 
 function settleFor(app: ViewerApp): number {
-  return Math.min(SETTLE_MAX_MS, Math.max(SETTLE_MS, app.stats.frameMs * 2.5));
+  return Math.min(SETTLE_MAX_MS, Math.max(SETTLE_MS, Math.max(app.stats.frameMs, app.stats.drawMs) * 2.5));
 }
 
 /** See what moved since the last look: the camera, and the clip planes of the renderer. */

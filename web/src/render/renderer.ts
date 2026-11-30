@@ -7,6 +7,8 @@ import {
   BufferAttribute,
   BufferGeometry,
   CustomBlending,
+  InstancedMesh,
+  Material,
   GLSL3,
   HalfFloatType,
   LinearFilter,
@@ -253,6 +255,8 @@ export class XrayRenderer {
   private imgAutoPending = false;
   private imgAutoGen = 0;
   private imgAutoFailure = '';
+  /** True while the measured exposure still changes by more than a visible step (the loop keeps drawing until it settles). */
+  private imgAutoMoving = false;
   private readonly imgAutoBuf = new Float32Array(64 * 64 * 4);
   private readonly imgAutoSamples = new Float32Array(64 * 64);
   /** Counters for tests: how many exposure measurements were taken. */
@@ -725,6 +729,7 @@ export class XrayRenderer {
 
   markDirty(): void {
     this.dirty = true;
+    this.drawRequested = true;
   }
 
   setInFront(b: boolean): void {
@@ -809,6 +814,218 @@ export class XrayRenderer {
     this.dirty = false;
   }
 
+  // ------------------------------------------------------------------ draw on demand
+
+  /**
+   * True: needsDraw() always answers yes (the old draw-every-frame loop). `?render=always` in the URL sets it.
+   */
+  alwaysRender = false;
+  /** Number of render() calls so far (tests and the frame-cost measurements). */
+  drawCount = 0;
+  private drawRequested = true;
+  private controlsUpdated = false;
+  private readonly keepDrawingFns: Array<() => boolean> = [];
+  private readonly drawStateFns: Array<() => string> = [];
+  private sigPrev = new Float64Array(0);
+  private sigPrevN = -1;
+  private sigCur = new Float64Array(4096);
+  private sigN = 0;
+  private sigStrPrev = '';
+
+  /** Ask for a fresh draw at the next frame (a script or a smoke that needs the canvas up to date). */
+  requestRender(): void {
+    this.drawRequested = true;
+  }
+
+  /** A pass that keeps changing the picture without any scene change (temporal accumulation): the frame loop draws while fn() is true. Returns the remover. */
+  addKeepDrawing(fn: () => boolean): () => void {
+    this.keepDrawingFns.push(fn);
+    return () => {
+      const i = this.keepDrawingFns.indexOf(fn);
+      if (i >= 0) this.keepDrawingFns.splice(i, 1);
+    };
+  }
+
+  /** State outside the scene graph that changes the picture (post settings): a string compared from frame to frame. */
+  addDrawState(fn: () => string): () => void {
+    this.drawStateFns.push(fn);
+    return () => {
+      const i = this.drawStateFns.indexOf(fn);
+      if (i >= 0) this.drawStateFns.splice(i, 1);
+    };
+  }
+
+  /**
+   * Whether the next frame must be drawn. The rule: yes when something asked (markDirty, requestRender, a pending state
+   * upload), when the orbit controls moved the camera (damping included), when a registered pass is still converging, or when
+   * the picture's inputs differ from those of the last check: camera, lights, background, every scene object's transform,
+   * visibility, geometry versions, material and uniform values (this catches the setters that never call markDirty), and the
+   * imaging, peel and view-mode settings. XR presents on its own clock and always draws.
+   */
+  needsDraw(): boolean {
+    if (this.alwaysRender || this.xrPresenting) return true;
+    let need = this.drawRequested || this.dirty || this.offsetsDirty;
+    if (this.controls.update()) need = true;
+    this.controlsUpdated = true;
+    if (this.sigChanged()) need = true;
+    if (!need) for (const f of this.keepDrawingFns) if (f()) { need = true; break; }
+    if (!need && this.imaging?.autoExposure && this.imaging.style === 'radiograph' && !this.imgAutoFailure && (this.imgAutoE === null || this.imgAutoPending || this.imgAutoMoving)) need = true;
+    return need;
+  }
+
+  private sigPush(x: number): void {
+    if (this.sigN === this.sigCur.length) {
+      const g = new Float64Array(this.sigCur.length * 2);
+      g.set(this.sigCur);
+      this.sigCur = g;
+    }
+    this.sigCur[this.sigN++] = x;
+  }
+
+  private sigValue(v: unknown, depth = 0): void {
+    switch (typeof v) {
+      case 'number':
+        this.sigPush(v);
+        return;
+      case 'boolean':
+        this.sigPush(v ? 1 : 0);
+        return;
+      case 'object':
+        break;
+      default:
+        this.sigPush(-7777);
+        return;
+    }
+    if (v === null) {
+      this.sigPush(-7778);
+      return;
+    }
+    if (depth > 3) return;
+    const o = v as Record<string, unknown>;
+    if (o.isTexture) {
+      this.sigPush(o.id as number);
+      this.sigPush(o.version as number);
+      return;
+    }
+    if (Array.isArray(v) || ArrayBuffer.isView(v)) {
+      const a = v as ArrayLike<unknown>;
+      const n = Math.min(a.length, 64);
+      this.sigPush(a.length);
+      for (let i = 0; i < n; i++) this.sigValue(a[i], depth + 1);
+      return;
+    }
+    if (Array.isArray(o.elements) || ArrayBuffer.isView(o.elements)) {
+      const el = o.elements as ArrayLike<number>;
+      for (let i = 0; i < el.length; i++) this.sigPush(el[i]!);
+      return;
+    }
+    if (o.isColor) {
+      this.sigPush(o.r as number);
+      this.sigPush(o.g as number);
+      this.sigPush(o.b as number);
+      return;
+    }
+    if (typeof o.x === 'number') {
+      this.sigPush(o.x);
+      if (typeof o.y === 'number') this.sigPush(o.y);
+      if (typeof o.z === 'number') this.sigPush(o.z);
+      if (typeof o.w === 'number') this.sigPush(o.w);
+    }
+  }
+
+  private sigMaterial(m: Material): void {
+    const mm = m as Material & { uniforms?: Record<string, { value: unknown }>; color?: Color };
+    this.sigPush(m.id);
+    this.sigPush(m.version);
+    this.sigPush(m.opacity);
+    this.sigPush(m.visible ? 1 : 0);
+    if (mm.color && mm.color.isColor) this.sigValue(mm.color);
+    if (mm.uniforms) for (const k in mm.uniforms) this.sigValue(mm.uniforms[k]!.value);
+  }
+
+  /** Fill the signature of the picture's inputs and report whether it differs from the previous one. */
+  private sigChanged(): boolean {
+    this.sigN = 0;
+    const cam = this.camera;
+    for (let o: Object3D | null = cam; o; o = o.parent) {
+      this.sigValue(o.position);
+      this.sigValue(o.quaternion);
+      this.sigValue(o.scale);
+    }
+    this.sigValue(cam.projectionMatrix);
+    this.sigValue(this.renderer.getDrawingBufferSize(this.tmpSize));
+    for (const l of [this.hemi, this.sun]) {
+      this.sigValue(l.color);
+      this.sigPush(l.intensity);
+    }
+    this.sigValue(this.hemi.groundColor);
+    this.sigValue(this.sun.position);
+    this.sigValue(this.sun.target.position);
+    this.sigValue(this.renderer.getClearColor(this.tmpColor));
+    this.sigPush(this.renderer.getClearAlpha());
+    this.sigValue(this.scene.background);
+    this.sigPush(this.inFront ? 1 : 0);
+    this.sigPush(this.oitOn ? 1 : 0);
+    this.sigPush(this.post ? 1 : 0);
+    this.sigPush(this.clipVersion);
+    this.sigPush(this.focusOnlyStash ? 1 : 0);
+    this.scene.traverse((obj) => {
+      this.sigPush(obj.id);
+      this.sigPush(obj.visible ? 1 : 0);
+      this.sigPush(obj.renderOrder);
+      this.sigPush(obj.layers.mask);
+      this.sigValue(obj.position);
+      this.sigValue(obj.quaternion);
+      this.sigValue(obj.scale);
+      const g = (obj as Mesh).geometry as BufferGeometry | undefined;
+      if (g && g.isBufferGeometry) {
+        this.sigPush(g.id);
+        this.sigPush(g.drawRange.start);
+        this.sigPush(g.drawRange.count);
+        const idx = g.index;
+        if (idx) this.sigPush(idx.version);
+        for (const k in g.attributes) {
+          const a = g.attributes[k]!;
+          this.sigPush((a as BufferAttribute).version ?? (a as { data?: { version: number } }).data?.version ?? 0);
+          this.sigPush(a.count);
+        }
+      }
+      const im = obj as InstancedMesh;
+      if (im.isInstancedMesh) {
+        this.sigPush(im.count);
+        this.sigPush(im.instanceMatrix.version);
+      }
+      const mat = (obj as Mesh).material as Material | Material[] | undefined;
+      if (mat) {
+        if (Array.isArray(mat)) for (const m of mat) this.sigMaterial(m);
+        else this.sigMaterial(mat);
+      }
+    });
+    let str = JSON.stringify([this.imaging, this.peel, this.behind, this.peelPath]);
+    for (const f of this.drawStateFns) str += '|' + f();
+    let changed = str !== this.sigStrPrev || this.sigN !== this.sigPrevN;
+    if (!changed) {
+      const a = this.sigCur;
+      const b = this.sigPrev;
+      for (let i = 0; i < this.sigN; i++) {
+        const x = a[i]!;
+        const y = b[i]!;
+        if (x !== y && !(x !== x && y !== y)) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) {
+      this.sigStrPrev = str;
+      this.sigPrevN = this.sigN;
+      const t = this.sigPrev;
+      this.sigPrev = this.sigCur;
+      this.sigCur = t.length >= 4096 ? t : new Float64Array(4096);
+    }
+    return changed;
+  }
+
   // ------------------------------------------------------------------ frame
 
   private syncLights(): void {
@@ -869,7 +1086,10 @@ export class XrayRenderer {
 
   render(): void {
     const xr = this.xrPresenting;
-    if (!xr) this.controls.update();
+    if (!xr && !this.controlsUpdated) this.controls.update();
+    this.controlsUpdated = false;
+    this.drawRequested = false;
+    this.drawCount++;
     this.upload();
     if (this.offsetsDirty) {
       this.texC.needsUpdate = true;
@@ -1621,6 +1841,7 @@ export class XrayRenderer {
     this.imgGlow = [];
     this.imgSize = '';
     this.imgAutoE = null;
+    this.imgAutoMoving = false;
     this.imgAutoFrame = 0;
     this.imgAutoPending = false;
     this.imgAutoGen++;
@@ -1747,7 +1968,11 @@ export class XrayRenderer {
       for (let i = 0; i < samples.length; i++) samples[i] = buf[i * 4]!;
       this.imagingAutoMeasures++;
       const e = autoExposureFor(samples);
-      if (e !== null) this.imgAutoE = smoothExposure(this.imgAutoE, e);
+      if (e !== null) {
+        const prev = this.imgAutoE;
+        this.imgAutoE = smoothExposure(prev, e);
+        this.imgAutoMoving = prev === null || Math.abs(this.imgAutoE / prev - 1) > 0.003;
+      }
       else if (this.imgAutoE === null) this.imgAutoE = 1; // an empty frame: no factor yet, but stop asking synchronously
     };
     this.imgAutoPending = true;

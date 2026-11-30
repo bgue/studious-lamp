@@ -207,6 +207,9 @@ export class PostFx {
 
   constructor(private readonly r: XrayRenderer, private readonly bloom: SelectiveBloom, private readonly hooks: PostHooks) {
     bloom.onChange = () => this.sync();
+    // Motion blur accumulates over frames while an animation plays; everything else is a function of the settings.
+    r.addKeepDrawing(() => this.stages.motion && this.routed);
+    r.addDrawState(() => JSON.stringify([this.settings, this.playing, this.bloom.enabled, this.bloom.settings]));
   }
 
   setPlaying(on: boolean): void {
