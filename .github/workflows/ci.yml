@@ -63,7 +63,7 @@ jobs:
   suite:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: ${{ matrix.shard.timeout }}
     # Own group, never cancelled: a merge train pushing the integration branch must not cancel a running suite.
     concurrency:
       group: suite-${{ github.ref }}-${{ matrix.shard.id }}
@@ -102,7 +102,7 @@ jobs:
         # Shorter than the job (50): a stuck shard fails this step, so the steps below still run and the logs
         # and durations are kept; a job-level timeout cancels everything and loses them (run 46465488188: three
         # shards ended without any text). T2d.
-        timeout-minutes: 42
+        timeout-minutes: ${{ matrix.shard.step_timeout }}
         run: |
           echo "gate: hosted runner, no systemd cgroup: gate.sh takes its no-memory-cap branch (logged by gate.sh)"
           rc=0

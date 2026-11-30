@@ -98,7 +98,7 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     jobs = _workflow()["jobs"]
     suite = jobs["suite"]
     assert suite["needs"] == "plan"
-    assert suite["timeout-minutes"] == 50
+    assert suite["timeout-minutes"] == "${{ matrix.shard.timeout }}"
     assert suite["strategy"]["fail-fast"] is False
     assert suite["strategy"]["max-parallel"] == 16
     assert "fromJSON(needs.plan.outputs.shards)" in suite["strategy"]["matrix"]["shard"]
@@ -121,7 +121,9 @@ def test_a_stuck_shard_fails_its_step_before_the_job_times_out_and_keeps_its_tex
     suite = _workflow()["jobs"]["suite"]
     steps = suite["steps"]
     gate = next(st for st in steps if "dev/gate.sh" in str(st.get("run", "")))
-    assert gate["timeout-minutes"] < suite["timeout-minutes"]
+    assert gate["timeout-minutes"] == "${{ matrix.shard.step_timeout }}"
+    for shard in _shards():  # the step always stops before the job
+        assert shard["step_timeout"] < shard["timeout"]
     shown = next(st for st in steps if ".gate/durations" in str(st.get("run", "")))
     assert shown["if"] == "always()"
     assert steps.index(shown) > steps.index(gate)
@@ -192,3 +194,33 @@ def test_other_jobs_skip_integration_branch_pushes_and_runs_are_not_cancelled() 
     for b in ("p2/v3-forms", "p2/tools", "p2/ux1"):
         assert f"refs/heads/{b}" in cancel
     assert cancel.startswith("${{ !contains(")
+
+
+def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> None:
+    """test_paths_equal_old.py (85 cases, about 20 s each on Postgres) outran 50 min in a chunk."""
+    shards = _shards()
+    own = [sh for sh in shards if "tests-confidentiality-paths" in sh["parts"].split()]
+    assert len(own) == 1 and own[0]["parts"] == "tests-confidentiality-paths"
+    assert own[0]["timeout"] == 100 and own[0]["step_timeout"] == 92
+    assert all(sh["timeout"] == 50 for sh in shards if sh is not own[0])
+
+
+def _targets(part: str) -> list[str]:
+    out = subprocess.run(
+        ["bash", "dev/gate.sh", "--list-targets", "--part", part],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return [Path(line).name for line in out.stdout.split()]
+
+
+def test_every_confidentiality_file_runs_in_exactly_one_part() -> None:
+    files = sorted(p.name for p in (REPO / "tests" / "confidentiality").glob("test_*.py"))
+    seen: list[str] = []
+    for part in _parts():
+        if part.startswith("tests-confidentiality-"):
+            seen += _targets(part)
+    assert sorted(seen) == files
+    assert _targets("tests-confidentiality-paths") == ["test_paths_equal_old.py"]
