@@ -1,0 +1,35 @@
+schema: xray-config/2
+meta:
+  name: Process plant
+  version: 3
+extends:
+  - base.xray.yaml
+identity:
+  resolution: 25
+classify:
+  provider: jev
+  models:
+    jev:
+      id: jev-1.13.0
+      endpoint: "https://jev.example.org/v1"
+      auth:
+        env: XRAY_JEV_KEY
+  facets:
+    Trade:
+      on: true
+      reviewBelow: 0.7
+concrete:
+  coverTable:
+    ref: ./cover.json
+review:
+  zoom: null
+ifcSave:
+  includeFourD: false
+viewer:
+  classStyles:
+    Steel:
+      alphaMax: 0.8
+  keymap:
+    bindings:
+      view.top:
+        - Ctrl+K

@@ -1,0 +1,27 @@
+xray-config: check, resolve, hash, diff, create and convert configurations (xray-config/2, JSON or YAML)
+
+Usage:
+  xray-config validate FILE [FILE...]     errors and warnings with paths; exit 1 on errors (alias: check)
+  xray-config resolve [FILE...]           the effective configuration (alias: print)
+  xray-config hash [FILE...]              the config hash (sha256 of the canonical JSON of the resolved configuration)
+  xray-config diff A B                    keys that differ after resolving
+  xray-config default                     a configuration with the built-in defaults of every section (alias: init)
+  xray-config convert FILE --to json|yaml the same configuration in the other format (comments are not kept)
+  xray-config migrate FILE [FILE...]      wrap old files (xray-config/1, xray-4d-config/1, xray-cleanup/1, xray-keymap/1,
+                                          xray-params/1, xray-presets/1, a classification schema) into one configuration
+  xray-config sections                    the sections this build knows, with their content version
+
+Options:
+  -o FILE                 write the result there instead of standard output (a name ending .yaml or .yml selects YAML)
+  --format json|yaml      output format of resolve and default (default: json)
+  --to json|yaml          target format of convert
+  --origins               resolve: also list where every value came from (default, file:<path> or override)
+  --canonical             hash: print the canonical JSON that is hashed, then the hash
+  --section A,B           default: only these sections
+  --set PATH=VALUE        a command-line override, e.g. --set identity.resolution=25 (VALUE is JSON, else text; repeatable)
+  --json                  validate: the result as JSON
+  --exit-code             diff: exit 1 when the configurations differ
+  --inline                accepted for resolve; references are always inlined in its output
+
+Several files are layered, later files win; "extends" and refs resolve relative to the file that names them.
+Exit codes: 0 done; 1 bad input (usage, unreadable file, a configuration with errors).

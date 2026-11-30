@@ -1,0 +1,33 @@
+{
+  "ok": false,
+  "errors": 4,
+  "warnings": 1,
+  "issues": [
+    {
+      "severity": "error",
+      "path": "classify.provider",
+      "message": "must be one of off, decision, d3, webllm, jev, mock"
+    },
+    {
+      "severity": "error",
+      "path": "classify.facets.Trde",
+      "message": "unknown key, did you mean Trade?"
+    },
+    {
+      "severity": "error",
+      "path": "concrete.standard",
+      "message": "must be one of EN206, ACI318"
+    },
+    {
+      "severity": "error",
+      "path": "ifcSave.includeReviewers",
+      "message": "is a per-save choice and cannot be a default"
+    },
+    {
+      "severity": "warning",
+      "path": "unknownSection",
+      "message": "unknown section, kept (a newer tool may know it)"
+    }
+  ],
+  "hash": null
+}
