@@ -11,7 +11,7 @@ const pane = (page) => page.locator('#dk-pane-4d');
 const stepBtn = (page, n) => pane(page).locator('.x4-steps button', { hasText: n }).first();
 const cfgStyle = (page) => page.evaluate(() => window.__xray4dSchedule.config().style);
 async function open4d(page) {
-  await page.waitForFunction(() => window.__xray4dSchedule?.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.links()?.links.length > 0, null, { timeout: 240000 });
   await ui.settle(page, 800);
 }
 const style = async (page) => { const d = pane(page).locator('details[data-sec=style]'); if (!(await d.evaluate((n) => n.open))) await d.locator(':scope > summary').click(); return d; };
