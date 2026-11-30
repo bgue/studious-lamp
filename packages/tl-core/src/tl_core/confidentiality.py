@@ -228,13 +228,12 @@ class _Chain:
     whose rows are the records under test (alias ``hr``; the other aliases of the chain are
     ``_cf_``-prefixed, so an outer alias of the same name is never captured); ``subj`` is the id
     of the governing record, ``rid`` and ``rtype`` that record's id and type (NULL when it is no
-    record). ``prefix`` is the WITH clause the source needs, if any."""
+    record)."""
 
     source: str
     subj: str
     rid: str
     rtype: str
-    prefix: str = ""
 
 
 def _chain_sql() -> tuple[str, str]:
@@ -258,20 +257,15 @@ def _chain_sql() -> tuple[str, str]:
     return joins, f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
 
 
-def _subject_chain(shared: bool) -> _Chain:
-    """The chain a part reads. ``shared`` (the whole-ledger form): every part reads one ``WITH``
-    table, computed once, instead of its own copy of the chain. Otherwise (``only`` names the
-    records asked about) the chain is inline and the database follows it for those records."""
+def _subject_chain() -> _Chain:
+    """The chain every part reads: ``cur_core_record hr`` with the subject chain joined once (a
+    lookup by primary key at each hop) and the governing record ``_cf_rr``. It is always inline,
+    never a ``WITH`` table: SQLite 3.54 refuses ("VIEWs and/or subqueries nested too deep") a
+    statement that embeds three copies of a ``WITH`` table of this chain read by every part, so the
+    whole-ledger form joins the chain once, as the per-record form does."""
     joins, final = _chain_sql()
     rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
-    if not shared:
-        return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
-    table = (
-        f"_cf_chain AS (SELECT hr.id AS id, {final} AS subj, _cf_rr.id AS rid, "
-        f"_cf_rr.type AS rtype "
-        f"FROM cur_core_record hr{joins}{rr})"
-    )
-    return _Chain("_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ")
+    return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
 
 
 def _of_types(chain: _Chain, types: frozenset[str]) -> str:
@@ -286,10 +280,10 @@ def _own_draft(viewer: Viewer) -> str:
     return f"hr.id IN (SELECT d.id FROM {_DRAFT_TABLE} d WHERE d.author = :{ACTOR_PARAM})"
 
 
-# A part is the condition that makes ``hr`` hidden, and whether it reads the subject chain. Where a
+# A part is the condition that makes ``hr`` hidden. Where a
 # part names the governing record it uses ``chain.rid``: every part tests the governing record's
 # type first, so ``rid`` is then the subject itself, and the text stays short.
-_Part = tuple[str, bool]
+_Part = str
 
 
 def _source_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> _Part:
@@ -301,8 +295,7 @@ def _source_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) ->
     return (
         f"{_of_types(chain, source.record_types)}{exempt} "
         f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = {chain.rid} "
-        f"AND ({_allowed(source, viewer)}))",
-        True,
+        f"AND ({_allowed(source, viewer)}))"
     )
 
 
@@ -321,8 +314,7 @@ def _child_hidden(
         f"{_of_types(chain, child.record_types)} "
         f"AND NOT EXISTS (SELECT 1 FROM {child.table} ch{via} "
         f"JOIN {source.table} s ON s.{source.id_column} = {root_key} "
-        f"WHERE ch.{child.id_column} = {chain.rid} AND ({_allowed(source, viewer)}))",
-        True,
+        f"WHERE ch.{child.id_column} = {chain.rid} AND ({_allowed(source, viewer)}))"
     )
 
 
@@ -333,8 +325,7 @@ def _own_hidden(source: ConfidentialSource, viewer: Viewer) -> _Part:
     return (
         f"hr.type IN ({_types(types)}) AND NOT {_own_draft(viewer)} "
         f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = hr.id "
-        f"AND ({_allowed(source, viewer)}))",
-        False,
+        f"AND ({_allowed(source, viewer)}))"
     )
 
 
@@ -355,7 +346,7 @@ def _draft_parts(viewer: Viewer, chain: _Chain) -> list[_Part]:
         f"AND EXISTS (SELECT 1 FROM {_DRAFT_TABLE} d "
         f"WHERE d.id = {chain.rid} AND d.submitted_on IS NULL AND {other})"
     )
-    return [(own, False), (governed, True)]
+    return [own, governed]
 
 
 def _source_parts(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> list[_Part]:
@@ -380,30 +371,23 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     answer is then the hidden records that also meet it, the same ids as the whole set would
     hold, but the database looks at those records and not at every confidential record.
 
-    Without ``only`` the text starts with one ``WITH _cf_chain AS (...)`` that every part reads,
-    so the subject chain of the ledger is computed once, not once for each part (P2-IP-PERF1).
-    With ``only`` the text is one ``SELECT`` over the records asked about: the subject chain is
-    joined once (a lookup by primary key at each hop) and the parts are the alternatives of one
-    ``WHERE``, each led by a test of type, so a record is read once, not once for each part
-    (V3-P1).
+    The text is one ``SELECT`` over ``cur_core_record``: the subject chain is joined once (a lookup
+    by primary key at each hop) and the parts are the alternatives of one ``WHERE``, each led by a
+    test of type, so a record is read once, not once for each part (V3-P1). Without ``only`` it is
+    the whole ledger. It has no ``WITH`` and no ``UNION``, so a statement can embed it many times
+    within SQLite 3.54's limit (P2-TOOLS-CF1).
     """
     who = viewer if viewer is not None else current_viewer()
     if who.system:
         return None
-    chain = _subject_chain(shared=only is None)
+    chain = _subject_chain()
     parts: list[_Part] = []
     for source in confidential_sources():
         parts.extend(_source_parts(source, who, chain))
     parts.extend(_draft_parts(who, chain))
     if not parts:
         return None
-    if only is None:
-        selects = [
-            f"SELECT hr.id FROM {chain.source if uses else 'cur_core_record hr'} WHERE {cond}"
-            for cond, uses in parts
-        ]
-        return chain.prefix + " UNION ALL ".join(selects)
-    alternatives = " OR ".join(f"({cond})" for cond, _ in parts)
+    alternatives = " OR ".join(f"({cond})" for cond in parts)
     return f"SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
 
 
