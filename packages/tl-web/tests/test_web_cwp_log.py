@@ -28,7 +28,10 @@ from tl_web.reads import WebReadClient
 REPO = Path(__file__).resolve().parents[3]
 PAGE = "/web/p/P123/cwps"
 SCOPE = "project:P123"
-SHOTS = Path("/home/user/wt/p2-web1/.accept/shots")  # one place for every worktree
+# TL_ACCEPT_SHOTS shares one place across worktrees; default is the ignored repo-root .accept
+SHOTS = Path(
+    os.environ.get("TL_ACCEPT_SHOTS") or Path(__file__).resolve().parents[3] / ".accept" / "shots"
+)
 
 
 def load_fake() -> Any:  # 3 CWPs, 2 CWAs (A2 retired), WBS 1 / 1.1 / 1.2, path v1 v2, EWP, PWP

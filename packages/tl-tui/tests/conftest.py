@@ -7,9 +7,13 @@ pyright resolves the same import from the file's own directory.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
+# Textual renders monochrome when NO_COLOR is set (and removes it from the environment as the first
+# App starts), so the committed snapshots would differ; pin the colour they were taken in.
+os.environ.pop("NO_COLOR", None)
 _HERE = str(Path(__file__).parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)

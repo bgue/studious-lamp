@@ -115,12 +115,24 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     assert upload["with"]["include-hidden-files"] is True  # .gate/ is hidden; v4 skips it otherwise
 
 
+def test_a_stuck_shard_fails_its_step_before_the_job_times_out_and_keeps_its_text() -> None:
+    """Run 46465488188: three shards hit the job timeout and kept nothing. The gate step times out
+    first, and the steps after it (durations printed into the log, artifact upload) still run."""
+    suite = _workflow()["jobs"]["suite"]
+    steps = suite["steps"]
+    gate = next(st for st in steps if "dev/gate.sh" in str(st.get("run", "")))
+    assert gate["timeout-minutes"] < suite["timeout-minutes"]
+    shown = next(st for st in steps if ".gate/durations" in str(st.get("run", "")))
+    assert shown["if"] == "always()"
+    assert steps.index(shown) > steps.index(gate)
+
+
 def test_the_workflow_pins_the_runner_environment_the_suite_was_written_for() -> None:
     """Run 46401452909: typer forced colour on GITHUB_ACTIONS and the runner's newer interpreter
     shipped SQLite 3.54.1, which refuses the confidential list queries. Both are pinned."""
     env = _workflow()["env"]
     assert env["_TYPER_FORCE_DISABLE_TERMINAL"] == "1"
-    assert env["NO_COLOR"] == "1"
+    assert "NO_COLOR" not in env  # Textual would render every tl-tui snapshot monochrome
     assert env["UV_PYTHON"] == "3.12.13"  # SQLite 3.53.1; 3.12.16 ships 3.54.1
     assert (REPO / ".python-version").read_text().strip() == "3.12.13"  # a fresh setup too
 
