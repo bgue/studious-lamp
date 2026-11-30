@@ -102,6 +102,7 @@ class InspectionLogScreen(LogScreen[InspectionRow], PeopleLabelled):
 
     def load_rows(self) -> Sequence[InspectionRow]:
         """The filters go to the list (state, point, inspector); the summary counts the rows."""
+        self.warm_people()
         page = self.client.list_inspections(
             self.project,
             state=self.state_filter,
@@ -243,6 +244,7 @@ class InspectionScreen(ModalScreen[None], PeopleLabelled):
         )
 
     async def _load(self, gen: int, technical: bool) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             detail = await asyncio.to_thread(self.client.get_inspection, self.project, self.key)
         except CLIENT_ERRORS as exc:

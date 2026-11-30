@@ -74,6 +74,7 @@ class ItemLibraryScreen(LogScreen[MaterialItemView], PeopleLabelled):
         return ("Number", "Subject", "State")
 
     def load_rows(self) -> Sequence[MaterialItemView]:
+        self.warm_people()
         self.views = self.client.list_materials_items(project=self.project, limit=MAX_VIEW_ROWS)
         if self.state_filter is None:
             return self.views

@@ -110,6 +110,7 @@ class PunchLogScreen(LogScreen[PunchRow], PeopleLabelled):
 
     def load_rows(self) -> Sequence[PunchRow]:
         """The filters go to the list (state, category, overdue, assignee); the counts follow."""
+        self.warm_people()
         page = self.client.list_punch_items(
             self.project,
             state=self.state_filter,
@@ -255,6 +256,7 @@ class PunchScreen(ModalScreen[None], PeopleLabelled):
         )
 
     async def _load(self, gen: int, technical: bool) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             detail = await asyncio.to_thread(self.client.get_punch_item, self.project, self.key)
         except CLIENT_ERRORS as exc:

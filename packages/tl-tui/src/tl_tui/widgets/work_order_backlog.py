@@ -90,6 +90,7 @@ class WorkOrderBacklogScreen(LogScreen[WorkOrderRow], PeopleLabelled):
 
     def load_rows(self) -> Sequence[WorkOrderRow]:
         """Read the work orders once (off the UI thread); the filters keep the rows held."""
+        self.warm_people()
         self.views = list(self.client.list_work_orders(self.project).rows)
         return self._filtered()
 
@@ -215,6 +216,7 @@ class WorkOrderScreen(ModalScreen[None], PeopleLabelled):
         )
 
     async def _load(self, gen: int, technical: bool) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             page = await asyncio.to_thread(self._read, technical)
         except CLIENT_ERRORS as exc:

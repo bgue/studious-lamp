@@ -86,6 +86,7 @@ class BacklogScreen(LogScreen[BacklogLine], PeopleLabelled):
 
     def load_rows(self) -> Sequence[BacklogLine]:
         """Read the settings once, then the IWPs (off the UI thread)."""
+        self.warm_people()
         target = self.client.get_setting(TARGET_SETTING, project=self.project).effective.value
         low, high = self.client.get_setting(SIZE_SETTING, project=self.project).effective.value
         self.target = int(target)

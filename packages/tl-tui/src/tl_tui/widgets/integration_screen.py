@@ -107,6 +107,7 @@ class IntegrationScreen(LogScreen[dict[str, Any]], PeopleLabelled):
         return bool(view.effective.value)
 
     def load_rows(self) -> Sequence[dict[str, Any]]:
+        self.warm_people()
         if not self._labelled:
             self.labels = load_labels(self.client, self.scope, ())
             self._labelled = True

@@ -130,6 +130,7 @@ class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
     def load_rows(self) -> Sequence[PermitRow]:
         """The filters go to the list (state, type, area, holder); the summary counts the rows.
         The area names come from the unfiltered rows only, so the area key keeps its cycle."""
+        self.warm_people()
         page = self.client.list_permits(
             self.project,
             state=self.state_filter,
@@ -295,6 +296,7 @@ class PermitScreen(ModalScreen[None], PeopleLabelled):
         )
 
     async def _load(self, gen: int, technical: bool) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             detail, gas = await asyncio.to_thread(self._read)
         except CLIENT_ERRORS as exc:

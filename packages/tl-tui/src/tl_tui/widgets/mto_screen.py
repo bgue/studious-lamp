@@ -75,6 +75,7 @@ class MtoLinesScreen(LogScreen[MtoLineView], PeopleLabelled):
         return ("Number", "Subject")
 
     def load_rows(self) -> Sequence[MtoLineView]:
+        self.warm_people()
         self.views = self.client.list_materials_mto_lines(
             self.project,
             work_package=self.work_package,

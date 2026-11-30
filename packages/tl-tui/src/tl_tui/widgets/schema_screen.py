@@ -109,6 +109,7 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary], PeopleLabelled):
         return COLUMNS
 
     def load_rows(self) -> Sequence[PackageSummary]:
+        self.warm_people()
         found = self.client.list_schema_packages()
         self.details = {}
         self._tree_for = None  # the cells are worked out again for the rows just read

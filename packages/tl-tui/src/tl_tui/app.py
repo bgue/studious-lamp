@@ -23,7 +23,7 @@ from tl_tui.client import ClientInterface
 from tl_tui.commands import command_by_id
 from tl_tui.display import DisplayMode
 from tl_tui.extension_columns import columns_for_type, form_for_type, type_warning
-from tl_tui.labels_load import ensure_signed_in, signed_in_name
+from tl_tui.labels_load import ensure_signed_in, peek_labels, signed_in_name
 from tl_tui.live import (
     ChangeFeed,
     LiveUpdates,
@@ -1055,7 +1055,12 @@ class TlApp(App[None]):
         elsewhere = [e for e in foreign if record_id in touched_record_ids([e])]
         if elsewhere and view.record is not None:  # someone else did it: say who and when
             last = elsewhere[-1]
-            view.note_remote_update(last.actor, int(view.record["version"]), last.recorded_at)
+            view.note_remote_update(
+                last.actor,
+                int(view.record["version"]),
+                last.recorded_at,
+                peek_labels(self.client, self.scope),
+            )
 
     def _refresh_feed_pane(self, events: Sequence[Event]) -> None:
         """An open feed shows a post or a card made by anyone, as it happens (brief 21.1).
@@ -1076,13 +1081,22 @@ class TlApp(App[None]):
             return
         newer = detect_conflict(str(form.record["id"]), form.opened_version, foreign)
         if newer is not None:
-            form.mark_conflict(newer.actor, newer.stream_version)
+            form.mark_conflict(
+                newer.actor, newer.stream_version, peek_labels(self.client, self.scope)
+            )
 
     def _mark_foreign(self, events: list[Event]) -> None:
         ids = touched_record_ids(events)
         if ids:
             self.query_one("#grid", RecordGrid).refresh_live(ids)
-            self._say(describe_changes(events), "info")
+            self._say(
+                describe_changes(
+                    events,
+                    peek_labels(self.client, self.scope),
+                    self.display_mode.technical,
+                ),
+                "info",
+            )
 
     def _release_held(self) -> None:
         """Classify the held events again: own ones are dropped, the rest are someone else's.

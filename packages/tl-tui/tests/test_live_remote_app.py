@@ -72,7 +72,7 @@ def test_remote_a_write_by_another_client_marks_the_row_within_two_seconds(
             created = writer.create("R-2", "Brand new")
             await until(pilot, lambda: row(grid, "R-2") is not None, 5, "the new row")
             assert grid.is_marked(created.stream_id)
-            assert "•" in screen_text(app) and "changed by user:bob" in screen_text(app)
+            assert "•" in screen_text(app) and "changed by someone" in screen_text(app)
 
         try:
             run_pilot(app, scenario)

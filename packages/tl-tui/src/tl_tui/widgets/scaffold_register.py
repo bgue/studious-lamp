@@ -107,6 +107,7 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow], PeopleLabelled):
 
     def load_rows(self) -> Sequence[ScaffoldRow]:
         """The filters go to the list (state, overdue); the summary follows the rows read."""
+        self.warm_people()
         page = self.client.list_scaffolds(
             self.project, state=self.state_filter, overdue=self.overdue
         )
@@ -245,6 +246,7 @@ class ScaffoldScreen(ModalScreen[None], PeopleLabelled):
         self.run_worker(self._load(self._gen), group="scaffold", exclusive=True)
 
     async def _load(self, gen: int) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             detail = await asyncio.to_thread(self.client.get_scaffold, self.project, self.key)
         except RecordNotFoundError:

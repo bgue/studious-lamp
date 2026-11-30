@@ -176,6 +176,19 @@ def _read_labels(client: ClientInterface, scope: str, record_types: Iterable[str
     ).with_people(people, self_id=self_id, self_name=self_name)
 
 
+def peek_labels(client: ClientInterface, scope: str, record_types: Iterable[str] = ()) -> Labels:
+    """The labels kept for ``scope`` when fresh, else bare labels that still know the signed-in
+    person. Makes no read: for code on the UI thread (a live event, a banner)."""
+    self_id, self_name = _signed_in(client)
+    try:
+        found = _KEPT.get(client, {}).get((scope, tuple(record_types)))
+    except TypeError:
+        found = None
+    if found is not None and time.monotonic() - found[0] < LABELS_TTL_S:
+        return found[1]
+    return Labels(self_id=self_id, self_name=self_name)
+
+
 def signed_in_name(client: ClientInterface) -> str:
     """The signed-in person's name from the session on ``client``; empty when not known."""
     return _signed_in(client)[1]

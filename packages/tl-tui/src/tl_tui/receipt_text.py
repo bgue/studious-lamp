@@ -150,7 +150,7 @@ def receipt_page(
         sections=(
             _lines_section(detail),
             _delivery_section(detail, labels, technical=technical),
-            _inspection_section(detail, labels),
+            _inspection_section(detail, labels, technical),
             _files_section(detail),
         ),
         summary=f"PO {_shown(detail.po_line)} · {detail.lines} lines · {_shown(detail.location)}",
@@ -208,18 +208,20 @@ def _delivery_section(
         prop("PO line", detail.po_line),
         prop("Delivery ref", detail.delivery_ref),
         prop("Received on", day(detail.received_on)),
-        prop("Received by", who(labels, detail.received_by)),
+        prop("Received by", who(labels, detail.received_by, technical)),
     ]
     if technical:
         items.append(prop("Id", detail.id))
     return Section("Delivery", tuple(items))
 
 
-def _inspection_section(detail: ReceiptDetailView, labels: Labels | None) -> Section:
+def _inspection_section(
+    detail: ReceiptDetailView, labels: Labels | None, technical: bool = False
+) -> Section:
     items: list[Item] = [
-        prop("Inspected by", who(labels, detail.inspected_by)),
+        prop("Inspected by", who(labels, detail.inspected_by, technical)),
         prop("Inspected on", day(detail.inspected_on)),
-        prop("Decided by", who(labels, detail.decided_by)),
+        prop("Decided by", who(labels, detail.decided_by, technical)),
         prop("Decided on", day(detail.decided_on)),
     ]
     if detail.state == REJECTED:

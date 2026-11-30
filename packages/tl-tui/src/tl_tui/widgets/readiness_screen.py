@@ -74,6 +74,7 @@ class ReadinessScreen(LogScreen[ReadinessLine], PeopleLabelled):
         return READINESS_DROP
 
     def load_rows(self) -> Sequence[ReadinessLine]:
+        self.warm_people()
         try:
             self.view = self.client.get_iwp_readiness(self.project, self.number)
         except RecordNotFoundError:  # missing, hidden or never evaluated: one answer

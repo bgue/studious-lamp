@@ -78,6 +78,7 @@ class ReviewQueueScreen(LogScreen[dict[str, Any]], PeopleLabelled):
         return columns("enrichments", technical=mode_of(self.app).technical)
 
     def load_rows(self) -> Sequence[dict[str, Any]]:
+        self.warm_people()
         return self.client.list_integration("enrichments", state=None if self.show_all else WAITING)
 
     def row_key(self, row: dict[str, Any]) -> str:

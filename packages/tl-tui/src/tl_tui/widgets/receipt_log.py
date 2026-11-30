@@ -77,6 +77,7 @@ class ReceiptLogScreen(LogScreen[ReceiptView], PeopleLabelled):
         return RECEIPT_DROP
 
     def load_rows(self) -> Sequence[ReceiptView]:
+        self.warm_people()
         return self.client.list_materials_receipts(
             self.project,
             open_only=self.open_only,

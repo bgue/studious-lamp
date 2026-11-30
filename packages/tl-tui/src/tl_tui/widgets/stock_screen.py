@@ -18,7 +18,7 @@ from tl_mod_materials.limits import MAX_VIEW_ROWS
 from tl_mod_materials.views import MTR_SLOT, StockRowView
 
 from tl_tui.client import ClientInterface
-from tl_tui.display import Labels, mode_of
+from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Panel, render
 from tl_tui.materials_text import (
@@ -30,9 +30,10 @@ from tl_tui.materials_text import (
     stock_summary,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 
-class StockScreen(LogScreen[StockRowView]):
+class StockScreen(LogScreen[StockRowView], PeopleLabelled):
     """The stock of ``project``, optionally of one location (``location``, a location code)."""
 
     LOG_NAME: ClassVar[str] = "Stock"
@@ -64,7 +65,6 @@ class StockScreen(LogScreen[StockRowView]):
         self.item: str | None = None
         self.heat: str | None = None
         self.subtree = False  # with ``location``: the places below it as well
-        self.labels = Labels()
         self._columns_of: list[StockRowView] | None = None  # the rows the columns are for
         self._columns: tuple[str, ...] = stock_columns_for([])
 
@@ -87,6 +87,7 @@ class StockScreen(LogScreen[StockRowView]):
         return list(self.columns())[:2]
 
     def load_rows(self) -> Sequence[StockRowView]:
+        self.warm_people()
         return self.client.list_materials_stock(
             self.project,
             lot=self.lot,
@@ -102,7 +103,7 @@ class StockScreen(LogScreen[StockRowView]):
 
     def row_cells(self, row: StockRowView) -> Sequence[str]:
         technical = mode_of(self.app).technical
-        return stock_cells(row, self.columns(), self.labels, technical=technical)
+        return stock_cells(row, self.columns(), self.people_labels, technical=technical)
 
     def row_record(self, row: StockRowView) -> tuple[str, str]:
         return (row.heat_no or row.lot, row.item_title)
@@ -121,7 +122,7 @@ class StockScreen(LogScreen[StockRowView]):
             lot_page(
                 detail,
                 row,
-                self.labels,
+                self.people_labels,
                 mtr=self._mtr_of(detail.receipt),
                 technical=technical,
             )

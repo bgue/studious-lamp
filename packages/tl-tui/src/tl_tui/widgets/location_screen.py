@@ -69,6 +69,7 @@ class LocationScreen(LogScreen[LocationView], PeopleLabelled):
         return ("Number", "Subject")
 
     def load_rows(self) -> Sequence[LocationView]:
+        self.warm_people()
         self.views = self.client.list_materials_locations(self.project, limit=MAX_VIEW_ROWS)
         return self.views
 

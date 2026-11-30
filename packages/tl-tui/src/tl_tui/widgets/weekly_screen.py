@@ -233,6 +233,7 @@ class ConstraintReviewScreen(WeeklyScreen["ConstraintRow"], PeopleLabelled):
         return ("Source", "Phase", "Owner")
 
     def load_rows(self) -> Sequence[ConstraintRow]:
+        self.warm_people()
         opened = self.client.list_constraints(self.project, blocking=True, state="Open")
         assigned = self.client.list_constraints(self.project, blocking=True, state="Assigned")
         cleared = self.client.list_constraints(self.project, blocking=True, state="Cleared")
@@ -305,6 +306,7 @@ class ReleaseScreen(WeeklyScreen["IwpRow"], PeopleLabelled):
         return ("Foreman",)
 
     def load_rows(self) -> Sequence[IwpRow]:
+        self.warm_people()
         self.counts = {row.number: row for row in self.client.list_iwp_counts(self.project)}
         return self.client.list_iwps(self.project, state="Ready")
 
@@ -400,6 +402,7 @@ class CommitmentsScreen(WeeklyScreen["PlanLine"], PeopleLabelled):
         return ("Reason", "Foreman")
 
     def load_rows(self) -> Sequence[PlanLine]:
+        self.warm_people()
         weeks = self.client.list_weekly_plans(self.project)  # the latest week first
         pick = next((w for w in weeks if w.state != CLOSED_WEEK), weeks[0] if weeks else None)
         self.plan = None if pick is None else self.client.get_weekly_plan(self.project, pick.week)

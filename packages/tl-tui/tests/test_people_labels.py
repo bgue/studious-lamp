@@ -313,3 +313,153 @@ def test_a_restricted_viewer_cannot_find_a_person_by_username_in_the_log() -> No
 def test_the_signed_in_person_finds_their_own_row_by_name_not_by_username() -> None:
     assert _filtered_count("user:mreyes", "Maria Reyes", "Maria")[0] == 1
     assert _filtered_count("user:mreyes", "Maria Reyes", "mreyes")[0] == 0
+
+
+# --- materials, live status, banners, jobs ----------------------------------------------------
+
+
+def test_materials_who_names_a_person_and_never_cuts_the_username() -> None:
+    from tl_tui.materials_text import who
+
+    named = Labels().with_people({"user:ana": "Ana Cruz"})
+    assert who(named, "user:ana") == "Ana Cruz"
+    assert who(None, "user:ana") == "someone"
+    assert who(Labels(), "user:ana") == "someone"
+    assert who(named, "user:ana", True) == "user:ana"  # technical mode keeps the id
+    assert who(Labels(self_id="user:ana"), "user:ana") == "you"
+    assert who(Labels(services={"svc:sync": "Sync"}), "svc:sync") == "Sync"
+    assert who(None, "agent:planner") == "planner"
+    assert who(None, None) == "—"
+
+
+def test_the_receipt_page_names_the_people_of_a_receipt() -> None:
+    from fakes_materials_seed import PROJECT as MAT_PROJECT
+    from fakes_materials_seed import seed_materials
+    from tl_tui.receipt_text import receipt_page
+
+    fake = FakeClient()
+    seed_materials(fake)
+    detail = next(iter(fake._materials[MAT_PROJECT].receipt_details.values()))  # pyright: ignore[reportPrivateUsage]
+    named = Labels().with_people({"user:ana": "Ana Cruz", "user:uma": "Uma Patel"})
+    text = render(receipt_page(detail, named)).plain
+    assert "user:" not in text and "ana" not in text.replace("Ana Cruz", "")
+    assert "Ana Cruz" in text or "Uma Patel" in text
+    bare = render(receipt_page(detail, Labels())).plain
+    assert "someone" in bare and "Ana" not in bare and "user:" not in bare
+    technical = render(receipt_page(detail, named, technical=True)).plain
+    assert "user:ana" in technical or "user:uma" in technical
+
+
+def test_the_movement_log_does_not_find_a_person_by_username() -> None:
+    from fakes import SCOPE
+    from helpers import run_pilot, screen_text, settle
+    from textual.widgets import Input
+    from tl_tui.app import TlApp
+
+    def count(actor: str, text: str) -> tuple[int, str]:
+        from fakes_materials_seed import seed_materials
+
+        client = FakeClient()
+        seed_materials(client)
+        seen: dict[str, Any] = {}
+
+        async def go(pilot: Any) -> None:
+            await settle(pilot)
+            pilot.app.action_movements()
+            await settle(pilot)
+            pilot.app.screen.query_one("#log-filter", Input).value = text
+            await settle(pilot)
+            seen["n"] = len(pilot.app.screen.shown)
+            seen["text"] = screen_text(pilot.app)
+
+        run_pilot(TlApp(client, scope=SCOPE, actor=actor), go, size=(170, 44))
+        return seen["n"], seen["text"]
+
+    assert count("user:rob", "ana")[0] == 0
+    n, text = count("user:rob", "someone")
+    assert n > 0 and "user:ana" not in text
+    assert count("user:ana", "you")[0] > 0  # the signed-in person's own rows
+
+
+def test_live_status_and_job_lines_name_people() -> None:
+    from fakes_derivation import FakeDerivationSupport  # noqa: F401
+    from test_live import event
+    from tl_tui.derive_text import job_detail_lines
+    from tl_tui.live import describe_changes
+
+    bob = [event(1, "Record.Updated", "R1", 2)]
+    named = Labels().with_people({"user:bob": "Bob Ng"})
+    assert describe_changes(bob, named) == "Record changed by Bob Ng"
+    assert describe_changes(bob) == "Record changed by someone"
+    assert describe_changes(bob, named, True) == "Record changed by user:bob"
+    assert "user:" not in describe_changes(bob, Labels(self_id="user:bob"))
+
+    fake = FakeClient()
+    job = fake._add_job("P123", "D1", "DOC-1", "queued")  # pyright: ignore[reportPrivateUsage]
+    alice = Labels().with_people({"user:alice": "Alice Wu"})
+    assert "by Alice Wu" in job_detail_lines(job, alice)[1]
+    assert "by someone" in job_detail_lines(job)[1]
+    assert "by user:alice" in job_detail_lines(job, alice, True)[1]
+
+
+def test_the_record_banner_and_edit_conflict_name_people() -> None:
+    from helpers import run_pilot, settle
+    from test_record_view import Host
+    from textual.widgets import Static
+    from tl_tui.widgets.record_view import RecordView
+
+    client = FakeClient.with_valve_example()
+    app = Host(client)
+    seen: dict[str, str] = {}
+
+    async def go(pilot: Any) -> None:
+        await settle(pilot)
+        view = app.query_one(RecordView)
+        named = Labels().with_people({"user:bob": "Bob Ng"})
+        view.note_remote_update("user:bob", 3, None, named)
+        seen["named"] = str(view.query_one("#rv-banner", Static).render())
+        view.note_remote_update("user:bob", 3)
+        seen["bare"] = str(view.query_one("#rv-banner", Static).render())
+        app.display_mode.technical = True
+        view.note_remote_update("user:bob", 3, None, named)
+        seen["tech"] = str(view.query_one("#rv-banner", Static).render())
+
+    run_pilot(app, go, size=(120, 40))
+    assert "Updated by Bob Ng" in seen["named"]
+    assert "Updated by someone" in seen["bare"] and "user:bob" not in seen["bare"]
+    assert "Updated by user:bob" in seen["tech"]
+
+
+def test_a_screen_reads_its_people_labels_off_the_ui_thread() -> None:
+    import threading
+
+    from fakes import SCOPE
+    from fakes_materials_seed import seed_materials
+    from helpers import run_pilot, settle
+    from tl_tui.app import TlApp
+
+    for opener in ("action_punch", "action_movements", "action_receipts", "action_stock"):
+        client = FakeClient()
+        seed_punch(client, PROJECT)
+        seed_materials(client)
+        threads: list[str] = []
+        original = client.list_accounts
+
+        def spy(original: Any = original, threads: list[str] = threads) -> Any:
+            threads.append(threading.current_thread().name)
+            return original()
+
+        client.list_accounts = spy  # type: ignore[method-assign]
+
+        async def go(
+            pilot: Any, opener: str = opener, client: Any = client, threads: list[str] = threads
+        ) -> None:
+            await settle(pilot)
+            forget_labels(client)  # the first draw of the screen reads them afresh
+            threads.clear()
+            getattr(pilot.app, opener)()
+            await settle(pilot)
+
+        run_pilot(TlApp(client, scope=SCOPE, actor="user:rob"), go, size=(170, 44))
+        assert threads, opener  # the labels were read for this screen
+        assert "MainThread" not in threads, (opener, threads)

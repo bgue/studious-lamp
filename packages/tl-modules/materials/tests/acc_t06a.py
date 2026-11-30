@@ -218,7 +218,9 @@ def check_receipt_sign(_: Harness) -> None:
     )
     cells = mt.movement_cells(receipt, mt.MOVEMENT_COLUMNS)
     expect("+12" in cells, f"a receipt in does not show +: {cells!r}")
-    expect("Receipt" in cells and "clerk" in cells, f"kind or actor: {cells!r}")
+    # the actor is a name the labels know, else "someone" (P2-UX1-U1a), never the username
+    expect("Receipt" in cells and "someone" in cells, f"kind or actor: {cells!r}")
+    expect("clerk" not in cells, f"the username shows: {cells!r}")
     print("PASS a receipt with direction in shows +12 and the kind Receipt")
 
 

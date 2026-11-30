@@ -83,6 +83,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow], PeopleLabelled):
         return REQ_DROP
 
     def load_rows(self) -> Sequence[RequisitionRow]:
+        self.warm_people()
         self.views = list(self.client.list_requisitions(self.project).rows)
         return self._filtered()
 
@@ -223,6 +224,7 @@ class RequisitionScreen(ModalScreen[None], PeopleLabelled):
         )
 
     async def _load(self, gen: int, technical: bool) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             page, work_key = await asyncio.to_thread(self._read, technical)
         except CLIENT_ERRORS as exc:

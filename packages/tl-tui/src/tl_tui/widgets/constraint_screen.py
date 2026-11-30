@@ -147,6 +147,7 @@ class ConstraintScreen(LogScreen[ConstraintRow], PeopleLabelled):
         return CONSTRAINT_DROP
 
     def load_rows(self) -> Sequence[ConstraintRow]:
+        self.warm_people()
         found = self.client.list_constraints(
             self.project, subject=self.subject_key, limit=MAX_LIMIT
         )
