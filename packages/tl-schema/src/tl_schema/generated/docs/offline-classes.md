@@ -47,6 +47,10 @@ Classes:
 | `engineering.NumberingPattern` | Numbering pattern | `none` | Online only. |
 | `engineering.Tag` | Tag | `full` | Created and edited offline, merged on sync. |
 | `engineering.TagClass` | Tag class | `none` | Online only. |
+| `forms.IntakeCode` | Intake code | `none` | Online only. |
+| `forms.IntakeItem` | Intake item | `none` | Online only. |
+| `forms.Submission` | Form submission | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
+| `forms.Template` | Form template | `none` | Online only. |
 | `legacy.LoadRun` | Load run | `none` | Online only. |
 | `materials.InventoryLocation` | Inventory location | `none` | Online only. |
 | `materials.ItemMaster` | Item master | `none` | Online only. |
@@ -56,6 +60,12 @@ Classes:
 | `materials.ProjectItem` | Project item | `none` | Online only. |
 | `materials.Receipt` | Receipt | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `materials.StockLot` | Stock lot | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
+| `permits.GasTest` | Gas test | `none` | Online only. |
+| `permits.Isolation` | Isolation | `none` | Online only. |
+| `permits.Permit` | Permit | `none` | Online only. |
+| `qr.ScanCode` | Scan code | `none` | Online only. |
+| `quality.Checklist` | Checklist | `none` | Online only. |
+| `quality.Inspection` | Inspection | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `quality.PunchItem` | Punch item | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `requisitions.GeneralRequisition` | General requisition | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `requisitions.LaborRequisition` | Labour requisition | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |

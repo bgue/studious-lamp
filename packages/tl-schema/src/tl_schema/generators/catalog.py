@@ -41,6 +41,7 @@ from tl_schema.modules import module_roots
 ROOT_SCHEMA = "core.yaml"
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_HOST = "https://tl.example.com"
+WEBHOOK_TAG = "tl:webhook"
 SAMPLE_IDS = {
     "event": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
     "record": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
@@ -148,11 +149,19 @@ def _events_of(
         if not examples:
             raise CatalogError(f"{class_name}: an event class needs an `examples` sample")
         sample_payload = json.loads(examples[0].value)
+        attributes: Any = definition.attributes or {}
+        omit = tuple(
+            sorted(
+                name
+                for name, slot in attributes.items()
+                if _annotation(slot, WEBHOOK_TAG) == "omit"
+            )
+        )
         payload_schema = _open(_resolve(defs, class_name))
         title = _first_sentence(str(definition.description))
         changes = json.loads(_annotation(definition, "tl:sample_changes") or "{}")
         links = json.loads(_annotation(definition, "tl:sample_links") or "[]")
-        envelope_schema = _envelope_schema(envelope_defs, event_type, version, payload_schema)
+        envelope_schema = _envelope_schema(envelope_defs, event_type, version, payload_schema, omit)
         found.append(
             EventTypeInfo(
                 event_type=event_type,
@@ -164,8 +173,13 @@ def _events_of(
                 payload_schema=payload_schema,
                 envelope_schema=envelope_schema,
                 sample_payload=sample_payload,
+                webhook_omit=omit,
                 sample_envelope=_sample_envelope(
-                    event_type, version, sample_payload, changes, links
+                    event_type,
+                    version,
+                    sample_payload,
+                    changes,
+                    links,
                 ),
             )
         )
@@ -193,7 +207,11 @@ def build_events(schema_dir: Path) -> list[EventTypeInfo]:
 
 
 def _envelope_schema(
-    defs: dict[str, Any], event_type: str, version: int, payload_schema: dict[str, Any]
+    defs: dict[str, Any],
+    event_type: str,
+    version: int,
+    payload_schema: dict[str, Any],
+    omit: tuple[str, ...],
 ) -> dict[str, Any]:
     schema = _resolve(defs, "CloudEvent")
     properties = schema["properties"]
@@ -205,6 +223,9 @@ def _envelope_schema(
     data = properties["data"]
     data["additionalProperties"] = True
     detail = copy.deepcopy(payload_schema)
+    # a slot tagged tl:webhook: omit is never in a webhook body, so it is not required there
+    if "required" in detail:
+        detail["required"] = [name for name in detail["required"] if name not in omit]
     detail["description"] = properties["data"]["properties"]["detail"].get("description", "")
     data["properties"]["detail"] = detail
     schema.pop("examples", None)
@@ -276,6 +297,7 @@ def generate_from(schema_dir: Path) -> dict[str, str]:
                 "ce_type": event.ce_type,
                 "title": event.title,
                 "payload_class": event.payload_class,
+                **({"webhook_omit": list(event.webhook_omit)} if event.webhook_omit else {}),
                 "schema": f"schemas/{stem}.json",
                 "sample": f"samples/{stem}.json",
             }

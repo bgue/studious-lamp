@@ -84,8 +84,11 @@ def _visible(conn: Connection, events: Sequence[Event]) -> list[Event]:
     """What ``confidentiality.filter_events`` keeps, with a fixed number of statements: the ids that
     the payloads of the scanned streams name are looked up together, not one event at a time."""
     who = confidentiality.current_viewer()
-    if who.system or not events or confidentiality.hidden_sql(who) is None:
+    if who.system or not events:
         return list(events)
+    drafts = confidentiality.hidden_draft_event_ids(conn, events, who)
+    if confidentiality.hidden_sql(who) is None:
+        return [e for e in events if e.event_id not in drafts]
     streams = confidentiality.hidden_event_streams(
         conn, [(e.stream_id, e.stream_type) for e in events], who
     )
@@ -96,10 +99,27 @@ def _visible(conn: Connection, events: Sequence[Event]) -> list[Event]:
     hidden_ids = confidentiality.hidden_among(
         conn, sorted({i for ids in named.values() for i in ids}), who
     )
+    # a proposal for a form template whose answer class the viewer may not read (the same helper
+    # ``filter_events`` uses): its ``Proposal.Created`` holds the answers
+    classed = confidentiality.hidden_answer_templates(
+        conn,
+        sorted(
+            {
+                i
+                for e in events
+                if e.stream_type == "core.Proposal"
+                for i in named.get(e.event_id, ())
+            }
+        ),
+        who,
+    )
     return [
         e
         for e in events
-        if e.stream_id not in streams and not (named.get(e.event_id, set()) & hidden_ids)
+        if e.stream_id not in streams
+        and e.event_id not in drafts
+        and not (named.get(e.event_id, set()) & hidden_ids)
+        and not (e.stream_type == "core.Proposal" and named.get(e.event_id, set()) & classed)
     ]
 
 

@@ -25,7 +25,7 @@ import re
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from sqlalchemy import Connection, bindparam, text
@@ -48,6 +48,8 @@ CLASSES: Final = (INTERNAL, RESTRICTED, PRIVILEGED)
 #: The clearance level that reads each class that has one (``privileged`` has none: it is named).
 _LEVELS: Final = {INTERNAL: 0, RESTRICTED: 1}
 ACCOUNT_PARAM: Final = "_cf_acct"
+#: The bind parameter that carries the viewer's actor for the author-only draft rule.
+ACTOR_PARAM: Final = "_cf_actor"
 
 
 @dataclass(frozen=True)
@@ -139,19 +141,19 @@ def _allowed(source: ConfidentialSource, viewer: Viewer) -> str:
 
 
 def _only(only: str | None) -> str:
-    """The extra condition that limits a part to the records asked about (``hr.id = :_cf_id``)."""
+    """The extra condition that limits the statement to the records asked about."""
     return f" AND {only}" if only else ""
 
 
 # A part also answers for the records that name a subject (ADR-0024 constraints; requisitions,
 # their work orders (P2-I4A F1), punch items (P2-PUNCH) and scaffolds with their inspections
-# (P2-I4B)): such a record is hidden when its subject is, class by join, no copy. ``k`` is the
+# (P2-I4B)): such a record is hidden when its subject is, class by join, no copy. ``_cf_k`` is the
 # constraint row (NULL for any other record). Each ``SUBJECT_LINKS`` row is a
 # table with one row per record of a type and the column naming that record's subject. The subject
 # is followed ``_HOPS`` times (constraint -> work order -> requisition -> work package), each hop
 # one flat LEFT JOIN per table on its primary key (nesting subqueries overflows SQLite's parser
 # stack). A record with no subject, or whose subject is not a record, is its own subject (a null
-# subject falls back to the record's own class). ``rr`` is the record that governs.
+# subject falls back to the record's own class). ``_cf_rr`` is the record that governs.
 SUBJECT_LINKS: Final = (
     ("requisitions.LaborRequisition", "cur_requisitions_labor_requisition", "id", "for_record_id"),
     (
@@ -169,51 +171,144 @@ SUBJECT_LINKS: Final = (
     ("requisitions.ScaffoldRequest", "cur_requisitions_scaffold_request", "id", "for_record_id"),
     ("requisitions.WorkOrder", "cur_requisitions_work_order", "id", "requisition_id"),
     ("quality.PunchItem", "cur_quality_punch_item", "id", "source_id"),
+    # forms (P2-FORMS CR1). A submission is hidden when its subject is. An intake item is hidden
+    # when its code's context is: item -> code (hop one) -> context (hop two). A submission whose
+    # subject is a punch item follows the punch item's own subject on the second hop; a chain
+    # deeper than ``_HOPS`` stops there (the record reached on the last hop governs). A code with
+    # no context is its own subject, and no source classes it.
+    ("forms.Submission", "cur_forms_submission", "id", "subject_id"),
+    ("forms.IntakeItem", "cur_forms_intake_item", "id", "code_id"),
+    ("forms.IntakeCode", "cur_forms_intake_code", "id", "context_id"),
+    # qr (P2-QR S2). A scan code is hidden when its target is. A code whose target is a permit or
+    # an inspection follows that record's own subject on the second hop; a deeper chain stops
+    # there (``_HOPS`` is unchanged: the record reached on the last hop governs).
+    ("qr.ScanCode", "cur_qr_scan_code", "id", "target_id"),
+    # inspections (P2-INSP S2): an inspection is hidden when its subject is, as a punch item is
+    # hidden through its source; a punch item a failed answer raises has the same subject. The
+    # handlers plan one only against a subject whose own subject names none (two hops).
+    ("quality.Inspection", "cur_quality_inspection", "id", "subject_id"),
     # a scaffold is hidden with the record its request serves; an inspection with its scaffold
     # (P2-I4B)
     ("scaffold.Scaffold", "cur_scaffold_scaffold", "id", "for_record_id"),
     ("scaffold.ScaffoldInspection", "cur_scaffold_scaffold_inspection", "id", "scaffold_id"),
+    # permits (P2-PTW S2). A permit is hidden through the record the work is for. A gas test is
+    # hidden through its permit (the second hop reaches the permit's ``for_record_id``). An
+    # isolation with no ``point_record_id`` is its own subject and stays at the lowest class.
+    ("permits.Permit", "cur_permits_permit", "id", "for_record_id"),
+    ("permits.Isolation", "cur_permits_isolation", "id", "point_record_id"),
+    ("permits.GasTest", "cur_permits_gas_test", "id", "permit_id"),
 )
 _HOPS: Final = 2
+#: Record types whose own source row is also checked when a subject governs: a submission's
+#: ``answer_class`` may be higher than its subject's class, and then it hides the submission from
+#: a viewer who may not read that class even when the subject is readable. A record of such a
+#: type is also hidden by its own source row alone, whatever its subject (one flat part, no join).
+#: Only types of a source a module declared count.
+OWN_CLASS_TYPES: Final = frozenset({"forms.Submission"})
+#: The author-only draft rule (P2-FORMS CR1, ADR-0032 decision 6): a submission with no
+#: ``submitted_on`` (a draft, kept or discarded) is read by its author alone. It is the one rule
+#: that depends on who asks and not on a class. The ``system`` viewer hides nothing, so jobs and
+#: rebuilds read drafts; no reader serves a person through it.
+DRAFT_TYPE: Final = "forms.Submission"
+_DRAFT_TABLE: Final = "cur_forms_submission"
+#: A draft's own events (owner D44, D45), ``Submission.DraftSaved`` and ``DraftDiscarded``,
+#: carry the draft answers in clear. Of a ``forms.Submission`` stream they are read by the
+#: submission's author alone, before and after submit; to everyone else but the ``system`` viewer
+#: they look as if never recorded. Webhooks never deliver them to anyone.
+DRAFT_EVENT_TYPES: Final = frozenset({"Submission.DraftSaved", "Submission.DraftDiscarded"})
+#: The template table: its ``answer_class`` is what a proposed submission's answers will be.
+_TEMPLATE_TABLE: Final = "cur_forms_template"
+_TEMPLATE_ID: Final = "id"
+_TEMPLATE_CLASS: Final = "answer_class"
 
 
-def _subject_chain() -> tuple[str, str]:
-    """``(joins, id expression)`` of the record whose class governs ``hr``; only the tables of
-    installed modules are named."""
+@dataclass(frozen=True)
+class _Chain:
+    """How a part reads the record whose class governs each record. ``source`` is the FROM item
+    whose rows are the records under test (alias ``hr``; the other aliases of the chain are
+    ``_cf_``-prefixed, so an outer alias of the same name is never captured); ``subj`` is the id
+    of the governing record, ``rid`` and ``rtype`` that record's id and type (NULL when it is no
+    record). ``prefix`` is the WITH clause the source needs, if any."""
+
+    source: str
+    subj: str
+    rid: str
+    rtype: str
+    prefix: str = ""
+
+
+def _chain_sql() -> tuple[str, str]:
+    """``(joins, id expression)``: the constraint row and the hops from ``hr`` (a flat LEFT JOIN
+    to each ``SUBJECT_LINKS`` table on its primary key, the planner then knows each table's key
+    is unique and sizes the result right), and the id of the record that governs it. Only the
+    tables of installed modules are named."""
     links = [link for link in SUBJECT_LINKS if is_module_record_type(link[0])]
-    joins = " LEFT JOIN cur_core_constraint k ON k.id = hr.id AND hr.type = 'core.Constraint'"
-    # the subject columns reached so far, the latest hop first (a flat COALESCE)
-    found: list[str] = []
+    joins = (
+        " LEFT JOIN cur_core_constraint _cf_k ON _cf_k.id = hr.id AND hr.type = 'core.Constraint'"
+    )
+    found: list[str] = []  # the subject columns reached so far, the latest hop first
     for hop in range(_HOPS if links else 0):
-        current = f"COALESCE({', '.join([*found, 'k.subject_id', 'hr.id'])})"
+        current = f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
         hopped: list[str] = []
         for number, (_, table, id_column, subject_column) in enumerate(links):
-            alias = f"q{hop}{number}"
+            alias = f"_cf_q{hop}{number}"
             joins += f" LEFT JOIN {table} {alias} ON {alias}.{id_column} = {current}"
             hopped.append(f"{alias}.{subject_column}")
         found = [*hopped, *found]
-    final = f"COALESCE({', '.join([*found, 'k.subject_id', 'hr.id'])})"
-    return joins + f" LEFT JOIN cur_core_record rr ON rr.id = {final}", final
+    return joins, f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
 
 
-def _of_types(types: frozenset[str]) -> str:
-    return f"rr.type IN ({_types(types)})"
+def _subject_chain(shared: bool) -> _Chain:
+    """The chain a part reads. ``shared`` (the whole-ledger form): every part reads one ``WITH``
+    table, computed once, instead of its own copy of the chain. Otherwise (``only`` names the
+    records asked about) the chain is inline and the database follows it for those records."""
+    joins, final = _chain_sql()
+    rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
+    if not shared:
+        return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
+    table = (
+        f"_cf_chain AS (SELECT hr.id AS id, {final} AS subj, _cf_rr.id AS rid, "
+        f"_cf_rr.type AS rtype "
+        f"FROM cur_core_record hr{joins}{rr})"
+    )
+    return _Chain("_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ")
 
 
-def _source_hidden(source: ConfidentialSource, viewer: Viewer, only: str | None = None) -> str:
-    joins, subj = _subject_chain()
+def _of_types(chain: _Chain, types: frozenset[str]) -> str:
+    return f"{chain.rtype} IN ({_types(types)})"
+
+
+def _own_draft(viewer: Viewer) -> str:
+    """SQL that is true when ``hr`` is a submission the viewer wrote, a draft or submitted: its
+    class does not hide it from its author, who knows the answers (its subject still can)."""
+    if not viewer.account or not is_module_record_type(DRAFT_TYPE):
+        return "1 = 0"
+    return f"hr.id IN (SELECT d.id FROM {_DRAFT_TABLE} d WHERE d.author = :{ACTOR_PARAM})"
+
+
+# A part is the condition that makes ``hr`` hidden, and whether it reads the subject chain. Where a
+# part names the governing record it uses ``chain.rid``: every part tests the governing record's
+# type first, so ``rid`` is then the subject itself, and the text stays short.
+_Part = tuple[str, bool]
+
+
+def _source_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> _Part:
+    exempt = (
+        f" AND NOT (hr.id = {chain.rid} AND {_own_draft(viewer)})"
+        if source.record_types & OWN_CLASS_TYPES
+        else ""
+    )
     return (
-        f"SELECT hr.id FROM cur_core_record hr{joins} "
-        f"WHERE {_of_types(source.record_types)}"
-        f"{_only(only)} "
-        f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = {subj} "
-        f"AND ({_allowed(source, viewer)}))"
+        f"{_of_types(chain, source.record_types)}{exempt} "
+        f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = {chain.rid} "
+        f"AND ({_allowed(source, viewer)}))",
+        True,
     )
 
 
 def _child_hidden(
-    source: ConfidentialSource, child: ChildSource, viewer: Viewer, only: str | None = None
-) -> str:
+    source: ConfidentialSource, child: ChildSource, viewer: Viewer, chain: _Chain
+) -> _Part:
     """The children whose root is not readable. A flat join to the root: nesting one subquery
     inside another per level overflows SQLite's parser stack."""
     if child.hop is None:
@@ -222,48 +317,107 @@ def _child_hidden(
         table, key, root = child.hop
         via = f" JOIN {table} hop ON hop.{key} = ch.{child.root_column}"
         root_key = f"hop.{root}"
-    joins, subj = _subject_chain()
     return (
-        f"SELECT hr.id FROM cur_core_record hr{joins} "
-        f"WHERE {_of_types(child.record_types)}"
-        f"{_only(only)} "
+        f"{_of_types(chain, child.record_types)} "
         f"AND NOT EXISTS (SELECT 1 FROM {child.table} ch{via} "
         f"JOIN {source.table} s ON s.{source.id_column} = {root_key} "
-        f"WHERE ch.{child.id_column} = {subj} AND ({_allowed(source, viewer)}))"
+        f"WHERE ch.{child.id_column} = {chain.rid} AND ({_allowed(source, viewer)}))",
+        True,
     )
 
 
-def _source_parts(source: ConfidentialSource, viewer: Viewer, only: str | None = None) -> list[str]:
-    """The root's hidden records, then each child's."""
-    return [_source_hidden(source, viewer, only)] + [
-        _child_hidden(source, child, viewer, only) for child in source.children
+def _own_hidden(source: ConfidentialSource, viewer: Viewer) -> _Part:
+    """The records of ``OWN_CLASS_TYPES`` whose own row is not readable (no subject, no join); a
+    draft is its author's whatever its class."""
+    types = source.record_types & OWN_CLASS_TYPES
+    return (
+        f"hr.type IN ({_types(types)}) AND NOT {_own_draft(viewer)} "
+        f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = hr.id "
+        f"AND ({_allowed(source, viewer)}))",
+        False,
+    )
+
+
+def _draft_parts(viewer: Viewer, chain: _Chain) -> list[_Part]:
+    """The drafts the viewer is not the author of: the draft itself, and a record whose governing
+    subject is such a draft. Nothing when the forms module is not installed."""
+    if not is_module_record_type(DRAFT_TYPE):
+        return []
+    # a viewer with no account (the default, an agent) is nobody's author; a draft with no
+    # author is nobody's too
+    other = f"(d.author IS NULL OR d.author <> :{ACTOR_PARAM})" if viewer.account else "1 = 1"
+    own = (
+        f"hr.type = '{DRAFT_TYPE}' AND EXISTS (SELECT 1 FROM {_DRAFT_TABLE} d "
+        f"WHERE d.id = hr.id AND d.submitted_on IS NULL AND {other})"
+    )
+    governed = (
+        f"hr.id <> {chain.rid} AND {chain.rtype} = '{DRAFT_TYPE}' "
+        f"AND EXISTS (SELECT 1 FROM {_DRAFT_TABLE} d "
+        f"WHERE d.id = {chain.rid} AND d.submitted_on IS NULL AND {other})"
+    )
+    return [(own, False), (governed, True)]
+
+
+def _source_parts(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> list[_Part]:
+    """The root's hidden records, then each child's, then the records of an own-class type whose
+    own row is not readable."""
+    parts = [_source_hidden(source, viewer, chain)] + [
+        _child_hidden(source, child, viewer, chain) for child in source.children
     ]
+    if source.record_types & OWN_CLASS_TYPES:
+        parts.append(_own_hidden(source, viewer))
+    return parts
 
 
 def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str | None:
     """A ``SELECT id`` of every record ``viewer`` must not read; ``None`` when nothing is hidden.
 
     The text holds only names the modules declared and the bind parameter ``_cf_acct`` (see
-    ``params_for``). A system viewer hides nothing.
+    ``params_for``). A system viewer hides nothing (the author-only draft rule included).
 
     ``only`` is a condition on ``hr.id`` (``hr`` is the record under test) written by the caller
     (``hr.id = :_cf_id``, ``hr.id IN :_cf_ids`` or ``hr.id = l.from_id``, never user input): the
     answer is then the hidden records that also meet it, the same ids as the whole set would
     hold, but the database looks at those records and not at every confidential record.
+
+    Without ``only`` the text starts with one ``WITH _cf_chain AS (...)`` that every part reads,
+    so the subject chain of the ledger is computed once, not once for each part (P2-IP-PERF1).
+    With ``only`` the text is one ``SELECT`` over the records asked about: the subject chain is
+    joined once (a lookup by primary key at each hop) and the parts are the alternatives of one
+    ``WHERE``, each led by a test of type, so a record is read once, not once for each part
+    (V3-P1).
     """
     who = viewer if viewer is not None else current_viewer()
     if who.system:
         return None
-    parts: list[str] = []
+    chain = _subject_chain(shared=only is None)
+    parts: list[_Part] = []
     for source in confidential_sources():
-        parts.extend(_source_parts(source, who, only))
-    return " UNION ALL ".join(parts) if parts else None
+        parts.extend(_source_parts(source, who, chain))
+    parts.extend(_draft_parts(who, chain))
+    if not parts:
+        return None
+    if only is None:
+        selects = [
+            f"SELECT hr.id FROM {chain.source if uses else 'cur_core_record hr'} WHERE {cond}"
+            for cond, uses in parts
+        ]
+        return chain.prefix + " UNION ALL ".join(selects)
+    alternatives = " OR ".join(f"({cond})" for cond, _ in parts)
+    return f"SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
 
 
 def params_for(sql: str, viewer: Viewer | None = None) -> dict[str, Any]:
-    """The bind parameters ``sql`` (from this module) needs: the account, when it names one."""
+    """The bind parameters ``sql`` (from this module) needs: the account and the actor, when it
+    names them. A viewer with no account (the default, an agent) has no actor to match, and the
+    draft rule then does not bind it at all."""
     who = viewer if viewer is not None else current_viewer()
-    return {ACCOUNT_PARAM: who.account} if f":{ACCOUNT_PARAM}" in sql else {}
+    found: dict[str, Any] = {}
+    if f":{ACCOUNT_PARAM}" in sql:
+        found[ACCOUNT_PARAM] = who.account
+    if f":{ACTOR_PARAM}" in sql:
+        found[ACTOR_PARAM] = who.actor
+    return found
 
 
 def not_hidden(id_expr: str, viewer: Viewer | None = None) -> tuple[str, dict[str, Any]]:
@@ -481,14 +635,77 @@ def payload_record_ids(payload: Any) -> set[str]:
     return set(_ULID.findall(raw))
 
 
+def hidden_answer_templates(
+    conn: Connection, ids: Iterable[str], viewer: Viewer | None = None
+) -> set[str]:
+    """The ids among ``ids`` that are form templates whose answer class the viewer may not read.
+
+    A proposed submission (``cur_proposals.command_json``, the ``Proposal.Created`` event) holds
+    the answers of a form that does not exist yet, so it is classed by its template: the proposal
+    is as hidden as the answers will be (P2-FORMS CR1). Empty when no module declares an
+    own-class type (forms is not installed) or for the system viewer.
+    """
+    who = viewer if viewer is not None else current_viewer()
+    wanted = sorted({i for i in ids if i})
+    sources = [c for c in confidential_sources() if c.record_types & OWN_CLASS_TYPES]
+    if who.system or not wanted or not sources or not is_module_record_type(DRAFT_TYPE):
+        return set()
+    found: set[str] = set()
+    for source in sources:
+        # the template table names its own columns: its id and its ``answer_class``
+        on_template = replace(
+            source, table=_TEMPLATE_TABLE, id_column=_TEMPLATE_ID, class_column=_TEMPLATE_CLASS
+        )
+        sql = (
+            f"SELECT s.{_TEMPLATE_ID} FROM {_TEMPLATE_TABLE} s "
+            f"WHERE s.{_TEMPLATE_ID} IN :_cf_ids AND NOT ({_allowed(on_template, who)})"
+        )
+        statement = text(sql).bindparams(bindparam("_cf_ids", expanding=True))
+        rows = conn.execute(statement, {"_cf_ids": wanted, **params_for(sql, who)})
+        found.update(str(row[0]) for row in rows)
+    return found
+
+
 def names_hidden_record(
     conn: Connection, stream_type: str, payload: Any, viewer: Viewer | None = None
 ) -> bool:
-    """True when an event of a scanned stream type names a record the viewer must not read."""
+    """True when an event of a scanned stream type names a record the viewer must not read, or
+    (a proposal) a form template whose answer class the viewer must not read."""
     if stream_type not in SCANNED_STREAM_TYPES or hidden_sql(viewer) is None:
         return False
     ids = sorted(payload_record_ids(payload))
-    return bool(ids) and bool(hidden_among(conn, ids, viewer))
+    if not ids:
+        return False
+    if hidden_among(conn, ids, viewer):
+        return True
+    return stream_type == "core.Proposal" and bool(hidden_answer_templates(conn, ids, viewer))
+
+
+def hidden_draft_event_ids(
+    conn: Connection, events: Iterable[Any], viewer: Viewer | None = None
+) -> set[str]:
+    """The ``event_id`` of each draft event (any object with ``event_id``, ``stream_id``,
+    ``stream_type`` and ``event_type``) the viewer did not write (owner D45). A viewer with no
+    account (the default, an agent) is nobody's author; a draft with no author is nobody's."""
+    who = viewer if viewer is not None else current_viewer()
+    drafts = [
+        e for e in events if e.stream_type == DRAFT_TYPE and e.event_type in DRAFT_EVENT_TYPES
+    ]
+    if who.system or not drafts or not is_module_record_type(DRAFT_TYPE):
+        return set()
+    own: set[str] = set()
+    if who.account:
+        ids = sorted({e.stream_id for e in drafts})
+        for start in range(0, len(ids), 500):
+            statement = text(
+                f"SELECT d.id FROM {_DRAFT_TABLE} d WHERE d.id IN :_cf_ids "
+                f"AND d.author = :{ACTOR_PARAM}"
+            ).bindparams(bindparam("_cf_ids", expanding=True))
+            rows = conn.execute(
+                statement, {"_cf_ids": ids[start : start + 500], ACTOR_PARAM: who.account}
+            )
+            own.update(str(r[0]) for r in rows)
+    return {e.event_id for e in drafts if e.stream_id not in own}
 
 
 def hidden_event_ids(
@@ -499,10 +716,13 @@ def hidden_event_ids(
     of a scanned stream type and names a hidden record."""
     who = viewer if viewer is not None else current_viewer()
     items = list(events)
-    if who.system or not items or hidden_sql(who) is None:
+    if who.system or not items:
         return set()
+    drafts = hidden_draft_event_ids(conn, items, who)
+    if hidden_sql(who) is None:
+        return drafts
     streams = hidden_event_streams(conn, [(e.stream_id, e.stream_type) for e in items], who)
-    hidden = {e.event_id for e in items if e.stream_id in streams}
+    hidden = {e.event_id for e in items if e.stream_id in streams} | drafts
     for e in items:
         if e.event_id not in hidden and names_hidden_record(conn, e.stream_type, e.payload, who):
             hidden.add(e.event_id)
@@ -526,13 +746,14 @@ def hidden_row_ids(
     conn: Connection, rows: Sequence[Mapping[str, Any]], viewer: Viewer | None = None
 ) -> set[str]:
     """Like ``hidden_event_ids`` for ledger rows (mappings with ``event_id``, ``stream_id``,
-    ``stream_type`` and ``payload``; the payload may be the stored JSON text)."""
+    ``stream_type``, ``event_type`` and ``payload``; the payload may be the stored JSON text)."""
 
     class _Row:
         def __init__(self, row: Mapping[str, Any]) -> None:
             self.event_id = str(row["event_id"])
             self.stream_id = str(row["stream_id"])
             self.stream_type = str(row["stream_type"])
+            self.event_type = str(row["event_type"])
             self.payload = row["payload"]
 
     return hidden_event_ids(conn, [_Row(r) for r in rows], viewer)

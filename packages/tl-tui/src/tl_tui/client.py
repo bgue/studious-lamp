@@ -30,6 +30,7 @@ from tl_core.extypes.service import BodyStoredOut, BodyView, TypeDetail, TypeSum
 from tl_core.extypes.types import TypeStatus
 from tl_core.files.queries import FileInfo
 from tl_core.files.service import FileResult
+from tl_core.forms.types import FormBinding
 from tl_core.insights.types import ActivityPage, CheckFinding
 from tl_core.ledger import Event
 from tl_core.links.expected import MissingLink
@@ -93,8 +94,12 @@ from tl_mod_documents.derivation.validation import ValidationReport
 from tl_mod_documents.handlers.transmittals import CreateTransmittal, IssueTransmittal
 from tl_mod_documents.resolver import RepinDocumentLink
 from tl_mod_engineering.views import TagView
+from tl_mod_forms import views as forms_views
 from tl_mod_materials import views as materials_views
 from tl_mod_materials import views_detail as materials_detail
+from tl_mod_permits import iso_views as permit_iso_views
+from tl_mod_permits import views as permit_views
+from tl_mod_quality import insp_views
 from tl_mod_quality import views as punch_views
 from tl_mod_scaffold import views as scaffold_views
 from tl_mod_schedule import views as schedule_views
@@ -1027,7 +1032,7 @@ class ClientInterface(Protocol):
     # views under the signed-in person's clearance (ADR-0016) and need ``quality.view`` on the
     # project; a missing or hidden item raises ``RecordNotFoundError`` with one text. ``from_key``
     # is the key of the record an item was raised from. ``quality_command(name, cmd)`` takes a
-    # model of ``tl_mod_quality.module.PUNCH_COMMANDS``, else ``ForbiddenError``.
+    # model of ``tl_mod_quality.module.QUALITY_COMMANDS``, else ``ForbiddenError``.
 
     def list_punch_items(
         self,
@@ -1053,8 +1058,49 @@ class ClientInterface(Protocol):
         """The visible punch items of a project by state."""
         ...
 
+    # --- quality: inspections and checklists (P2-INSP-T08) -----------------------------------
+    #
+    # The same names and signatures as ``tl_api.client.ApiClient``. The reads answer
+    # ``tl_mod_quality.insp_views`` under the signed-in person's clearance and need ``quality.view``
+    # on the project; a missing or hidden inspection or checklist raises ``RecordNotFoundError``
+    # with one text ("no inspection", "no checklist"). ``for_key`` is the work package key.
+
+    def list_inspections(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        point: str | None = None,
+        area: str | None = None,
+        inspector: str | None = None,
+        subject: str | None = None,
+        for_key: str | None = None,
+        limit: int = 200,
+    ) -> insp_views.InspectionPage:
+        """A project's inspections by key, filtered; ``total`` counts the visible matches."""
+        ...
+
+    def get_inspection(self, project: str, key: str) -> insp_views.InspectionDetail:
+        """One inspection with its answers, signatures and the punch items it raised."""
+        ...
+
+    def list_checklists(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        discipline: str | None = None,
+        limit: int = 200,
+    ) -> insp_views.ChecklistPage:
+        """A project's checklists by key, filtered; ``total`` counts them."""
+        ...
+
+    def get_checklist(self, project: str, key: str) -> insp_views.ChecklistDetail:
+        """One checklist with its questions."""
+        ...
+
     def quality_command(self, name: str, cmd: Command) -> CommandResult:
-        """Run a punch command by name (a model of ``PUNCH_COMMANDS``, as the person)."""
+        """Run a quality command by name (a model of ``QUALITY_COMMANDS``, as the person)."""
         ...
 
     # --- the scaffold module: the register's reads (P2-I4B-T09b2) -----------------------------
@@ -1096,6 +1142,124 @@ class ClientInterface(Protocol):
         overdue: bool = False,
     ) -> str:
         """The visible scaffolds matching the filters as csv or jsonl text."""
+        ...
+
+    # --- permits: permits, isolations and gas tests (P2-PTW-T10) -----------------------------
+    #
+    # The same names and signatures as ``tl_api.client.ApiClient``. The reads answer the module's
+    # views under the signed-in person's clearance and need ``permits.view`` on the project; a
+    # missing or hidden permit, isolation or gas-test permit raises ``RecordNotFoundError`` with one
+    # text ("no permit", "no isolation"). ``permit_command(name, cmd)`` takes a model of
+    # ``tl_mod_permits.module.COMMANDS``, else ``ForbiddenError``.
+
+    def list_permits(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        permit_type: str | None = None,
+        area: str | None = None,
+        holder: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> permit_views.PermitPage:
+        """A project's permits by key, filtered; ``total`` counts the visible matches."""
+        ...
+
+    def get_permit(self, project: str, key: str) -> permit_views.PermitDetail:
+        """One permit with its fields."""
+        ...
+
+    def get_permit_board(
+        self, project: str, *, area: str | None = None
+    ) -> permit_views.PermitBoard:
+        """The live permits of a project by area, with the counts by shown state."""
+        ...
+
+    def list_isolations(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        energy: str | None = None,
+        limit: int = 100,
+    ) -> permit_iso_views.IsolationPage:
+        """A project's isolations by key, filtered; ``total`` counts the visible matches."""
+        ...
+
+    def get_isolation(self, project: str, key: str) -> permit_iso_views.IsolationDetail:
+        """One isolation with its trail and the keys of the permits it is read for."""
+        ...
+
+    def list_gas_tests(self, project: str, permit_key: str) -> list[permit_iso_views.GasRow]:
+        """The gas tests of one permit, newest first."""
+        ...
+
+    def permit_command(self, name: str, cmd: Command) -> CommandResult:
+        """Run a permit command by name (a model of ``tl_mod_permits.module.COMMANDS``, as the
+        person)."""
+        ...
+
+    # --- forms: templates, submissions and intake (V3-F1a) -----------------------------------
+    #
+    # The same names and signatures as ``tl_api.client.ApiClient``. The reads answer the module's
+    # views under the signed-in person's clearance and need ``forms.view`` (on the company for
+    # templates, on the project for the rest); a missing or hidden template, submission or form
+    # raises ``RecordNotFoundError`` with one text, and a draft is its author's alone.
+    # ``form_command(name, cmd)`` takes a model of ``tl_mod_forms.module.FORMS_COMMANDS``, else
+    # ``ForbiddenError``. The intake reads (V3-F4) need ``forms.intake.review`` on the project and
+    # read under the person's clearance: a hidden, unknown, purged or other-project item is one
+    # ``RecordNotFoundError``; no row holds a code, a hash or an answer, and only the detail of a
+    # Pending item holds the sender's answers.
+
+    def list_form_templates(
+        self,
+        *,
+        state: str | None = None,
+        intake: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> forms_views.Page[forms_views.TemplateRow]:
+        """The templates the person may read, by title and version; ``total`` counts them."""
+        ...
+
+    def get_form_template(self, key: str, version: int, *, projection: str | None = None) -> Any:
+        """One template version: ``{row, fields, accepts_as}``, or with ``projection``
+        (``jsonschema`` or ``surveyjs``) that projection of its fields."""
+        ...
+
+    def get_form_for(self, project: str, key: str) -> FormBinding:
+        """The form a record offers; ``RecordNotFoundError`` when there is none."""
+        ...
+
+    def list_form_submissions(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        template: str | None = None,
+        subject: str | None = None,
+        author: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> forms_views.Page[forms_views.SubmissionRow]:
+        """A project's submissions, latest first; a draft is listed for its author alone."""
+        ...
+
+    def get_form_submission(self, project: str, key: str) -> forms_views.SubmissionDetail:
+        """One submission (by key, or a draft by id) with its answers."""
+        ...
+
+    def form_command(self, name: str, cmd: Command) -> CommandResult:
+        """Run a forms command by name (a model of ``FORMS_COMMANDS``), as the person."""
+        ...
+
+    def list_intake_items(self, project: str, *, state: str | None = None, limit: int = 100) -> Any:
+        """The project's intake items, oldest first: a ``Page`` of ``ItemRow``."""
+        ...
+
+    def get_intake_item(self, project: str, item_id: str) -> Any:
+        """One intake item: ``ItemDetail`` (the row, and the answers while it is Pending)."""
         ...
 
     # --- the awp module: CWPs, CWAs, the WBS, the path, packages (P2-I1 T03b) ------------------

@@ -48,6 +48,9 @@ tl-mod-schemareg = { workspace = true }
 tl-mod-legacy = { workspace = true }
 tl-mod-materials = { workspace = true }
 tl-mod-quality = { workspace = true }
+tl-mod-qr = { workspace = true }
+tl-mod-forms = { workspace = true }
+tl-mod-permits = { workspace = true }
 tl-mod-awp = { workspace = true }
 tl-mod-requisitions = { workspace = true }
 tl-mod-scaffold = { workspace = true }
@@ -68,6 +71,7 @@ markers = [
   "parity: runs once per adapter named by --adapters (see conftest.py)",
   "requires_postgres: needs the Postgres server at TL_PG_URL",
   "slow: takes more than a few seconds (a table of the largest legal size); part of the default run",
+  "perf: the speed budget on the full demo ledger (tests/perf); run by path, not in the whole-suite gate",
   "bench: performance benches over a seeded 100k-record database; run only by `just bench`",
 ]
 
@@ -91,6 +95,9 @@ extraPaths = [
   "packages/tl-modules/cost/tests",
   "packages/tl-modules/materials/tests",
   "packages/tl-modules/quality/tests",
+  "packages/tl-modules/qr/tests",
+  "packages/tl-modules/forms/tests",
+  "packages/tl-modules/permits/tests",
   "packages/tl-modules/scaffold/tests",
   "packages/tl-modules/schedule/tests",
   "packages/tl-modules/schemareg/tests",

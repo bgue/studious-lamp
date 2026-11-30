@@ -22,11 +22,13 @@ from tl_api.client.engineering import EngineeringApi
 from tl_api.client.events import EventsApi
 from tl_api.client.feed import FeedApi
 from tl_api.client.files import FilesApi
+from tl_api.client.forms import FormsApi
 from tl_api.client.insights import InsightsApi
 from tl_api.client.integration import IntegrationApi
 from tl_api.client.iwp import IwpApi
 from tl_api.client.links import LinksApi
 from tl_api.client.materials import MaterialsApi
+from tl_api.client.permits import PermitsApi
 from tl_api.client.proposals import ProposalsApi
 from tl_api.client.quality import QualityApi
 from tl_api.client.records import RecordsApi
@@ -60,6 +62,8 @@ class ApiClient(
     MaterialsApi,
     QualityApi,
     ScaffoldApi,
+    PermitsApi,
+    FormsApi,
     SchemaRegistryApi,
     AuthApi,
     AdminApi,

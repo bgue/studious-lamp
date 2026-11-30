@@ -60,6 +60,16 @@ words:
   quality.punch.verify: controller
   quality.punch.reopen: controller
   quality.punch.void: controller
+  # qr: scan codes (P2-QR, ADR-0030)
+  qr.view: read
+  qr.issue: user
+  qr.revoke: controller
+  quality.checklist.edit: user
+  quality.checklist.publish: controller
+  quality.inspection.plan: user
+  quality.inspection.record: user
+  quality.inspection.verify: controller
+  quality.inspection.cancel: controller
   # requisitions: requests, approval and work orders (phase2 plan, I4-A; one word per command, no chain)
   requisitions.view: read
   requisitions.raise: user
@@ -73,6 +83,28 @@ words:
   requisitions.complete: user
   requisitions.close: controller
   requisitions.fulfil: user
+  # permits: permit to work, isolations, gas tests (P2-PTW)
+  permits.view: read
+  permits.request: user
+  permits.revalidate: user
+  permits.suspend: user
+  permits.handback: user
+  permits.isolation.apply: user
+  permits.gastest.record: user
+  permits.approve: controller
+  permits.issue: controller
+  permits.resume: controller
+  permits.close: controller
+  permits.isolation.verify: controller
+  # forms: templates, submissions and public intake review (P2-FORMS, ADR-0031, ADR-0032; svc:intake holds no word)
+  forms.view: read
+  forms.template.edit: user
+  forms.template.publish: controller
+  forms.submit: user
+  forms.review: controller
+  forms.void: controller
+  forms.intake.issue: controller
+  forms.intake.review: controller
   # scaffold: register, design, erect, inspect, tag, release, modify, dismantle, remove (P2-I4B; green tag is a
   # superuser word, no new account role; one word per command)
   scaffold.view: read

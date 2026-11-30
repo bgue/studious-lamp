@@ -22,10 +22,13 @@ from fakes_correspondence import FakeCorrespondenceSupport
 from fakes_derivation import FakeDerivationSupport
 from fakes_documents import FakeDocumentSupport
 from fakes_feed import FakeFeedSupport
+from fakes_forms import FakeFormsSupport
+from fakes_insp import FakeInspSupport
 from fakes_integration import FakeIntegrationSupport
 from fakes_iwp import FakeIwpSupport
 from fakes_links import FakeLinkSupport
 from fakes_materials import FakeMaterialsSupport
+from fakes_permits import FakePermitSupport
 from fakes_punch import FakePunchSupport
 from fakes_query import FakeQuerySupport
 from fakes_requisitions import FakeRequisitionSupport
@@ -243,9 +246,12 @@ class FakeClient(
     FakeRequisitionSupport,
     FakeSchemaRegistrySupport,
     FakeMaterialsSupport,
+    FakeInspSupport,
+    FakePermitSupport,
     FakePunchSupport,
     FakeScaffoldSupport,
     FakeWeekSupport,
+    FakeFormsSupport,
 ):
     """Implements `tl_tui.client.ClientInterface` in memory."""
 
@@ -283,9 +289,12 @@ class FakeClient(
         self._init_requisitions()
         self._init_schemareg()
         self._init_materials()
+        self._init_insp()
+        self._init_permits()
         self._init_punch()
         self._init_scaffold()
         self._init_week()
+        self._init_forms()
 
     # --- seeding -----------------------------------------------------------------------------
 

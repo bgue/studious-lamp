@@ -92,6 +92,25 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "requisitions.forecast.weeks",  # P2-I4A S1
         "telemetry.retention_days",  # P2-INS S2
         "idempotency.retention_days",  # P2-X1 S1
+        "api.public_base_url",  # P2-QR S1
+        "qr.codes_per_record_max",
+        "quality.inspections.required_for_iwp",  # P2-INSP S1
+        "permits.shift_hours",  # P2-PTW S1
+        "permits.shift_start",
+        "permits.gas_test.valid_minutes",
+        "permits.required_for_iwp",
+        "permits.gas.o2_min_pct",
+        "permits.gas.o2_max_pct",
+        "permits.gas.lel_max_pct",
+        "permits.gas.h2s_max_ppm",
+        "permits.gas.co_max_ppm",
+        "forms.draft_saves_max",  # P2-FORMS S2
+        "forms.intake.enabled",
+        "forms.intake.rate_per_address_per_hour",
+        "forms.intake.rate_per_code_per_hour",
+        "forms.intake.pending_per_code_max",
+        "forms.intake.retention_days",
+        "forms.intake.code_max_days",
     }
 
 

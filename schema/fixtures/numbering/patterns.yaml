@@ -88,6 +88,36 @@ patterns:
     scope: "project:*"
     template: "{project}-{type}-{seq:4}"
     type_code: PUN
+  # Inspection checklists and inspections (P2-INSP): one count per project each, P123-CHK-0001 and P123-INS-0001.
+  - id: quality.Checklist
+    record_type: quality.Checklist
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: CHK
+  - id: quality.Inspection
+    record_type: quality.Inspection
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: INS
+  # Permits (design permits.md section 4): one gap-free count per project and type, P123-PTW-0001 and so on.
+  - id: permits.Permit
+    record_type: permits.Permit
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: PTW
+    gap_free: true
+  - id: permits.Isolation
+    record_type: permits.Isolation
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: ISL
+    gap_free: true
+  - id: permits.GasTest
+    record_type: permits.GasTest
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: GAS
+    gap_free: true
   # Requisitions (brief 9 M9): one gap-free counter per kind, P123-REQ-LAB-0001 and so on; the work order has its own.
   - id: requisitions.LaborRequisition
     record_type: requisitions.LaborRequisition
@@ -118,6 +148,21 @@ patterns:
     scope: "project:*"
     template: "{project}-WO-{seq:4}"
     type_code: WO
+    gap_free: true
+  # Forms (P2-FORMS, ADR-0031): a template counts once for the company, TPL-0001; a submission counts per project,
+  # P123-FRM-0001, and takes its number when it is submitted, not at the first draft save. Intake codes and items
+  # take no number.
+  - id: forms.Template
+    record_type: forms.Template
+    scope: company
+    template: "{type}-{seq:4}"
+    type_code: TPL
+    gap_free: true
+  - id: forms.Submission
+    record_type: forms.Submission
+    scope: "project:*"
+    template: "{project}-{type}-{seq:4}"
+    type_code: FRM
     gap_free: true
   # Scaffolds (brief 9 M9): one gap-free counter per project, P123-SCF-0001; an inspection has its own, P123-SCI-0001.
   - id: scaffold.Scaffold

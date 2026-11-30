@@ -35,6 +35,10 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`CWP.Defined`](#cwpdefined) | `tl.core.CWP.Defined.v1` | A construction work package was created. |
 | [`CWP.Released`](#cwpreleased) | `tl.core.CWP.Released.v1` | A package was released for IWP development. |
 | [`CWP.Revised`](#cwprevised) | `tl.core.CWP.Revised.v1` | Fields of a construction work package changed. |
+| [`Checklist.Created`](#checklistcreated) | `tl.core.Checklist.Created.v1` | A checklist was created. |
+| [`Checklist.Edited`](#checklistedited) | `tl.core.Checklist.Edited.v1` | A draft checklist was edited; only fields that changed are present. |
+| [`Checklist.Published`](#checklistpublished) | `tl.core.Checklist.Published.v1` | A checklist was published. |
+| [`Checklist.Retired`](#checklistretired) | `tl.core.Checklist.Retired.v1` | A checklist was retired. |
 | [`CodeValue.Closed`](#codevalueclosed) | `tl.core.CodeValue.Closed.v1` | A code value was superseded by another or retired; it still resolves for old records. |
 | [`CodeValue.Defined`](#codevaluedefined) | `tl.core.CodeValue.Defined.v1` | A value was added to a code list. |
 | [`Commercial.Assessed`](#commercialassessed) | `tl.core.Commercial.Assessed.v1` | The other party assessed an issued Commercial item: agreed, disputed or partially agreed, with the value they assessed. |
@@ -93,6 +97,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`File.Processed`](#fileprocessed) | `tl.core.File.Processed.v1` | A file passed its scan and is available. |
 | [`File.Rejected`](#filerejected) | `tl.core.File.Rejected.v1` | A file failed its scan and was rejected. |
 | [`File.Uploaded`](#fileuploaded) | `tl.core.File.Uploaded.v1` | A file was uploaded and attached to a record; it is quarantined until its scan finishes. |
+| [`GasTest.Recorded`](#gastestrecorded) | `tl.core.GasTest.Recorded.v1` | A gas test was recorded. |
 | [`IWP.Created`](#iwpcreated) | `tl.core.IWP.Created.v1` | An interim work package was created. |
 | [`IWP.DocumentPinned`](#iwpdocumentpinned) | `tl.core.IWP.DocumentPinned.v1` | A document revision was pinned to an interim work package. |
 | [`IWP.FieldCompleted`](#iwpfieldcompleted) | `tl.core.IWP.FieldCompleted.v1` | Field work on an interim work package was completed. |
@@ -118,6 +123,17 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`InboundEndpoint.Enabled`](#inboundendpointenabled) | `tl.core.InboundEndpoint.Enabled.v1` | An endpoint started accepting deliveries. |
 | [`InboundEndpoint.Revised`](#inboundendpointrevised) | `tl.core.InboundEndpoint.Revised.v1` | An endpoint was revised; the event carries the whole new definition (no secret). |
 | [`InboundEndpoint.SecretRotated`](#inboundendpointsecretrotated) | `tl.core.InboundEndpoint.SecretRotated.v1` | A new secret was issued; the previous one keeps verifying until the overlap ends (at most 24 hours). |
+| [`Inspection.Cancelled`](#inspectioncancelled) | `tl.core.Inspection.Cancelled.v1` | An inspection was cancelled. |
+| [`Inspection.Planned`](#inspectionplanned) | `tl.core.Inspection.Planned.v1` | An inspection was planned. |
+| [`Inspection.ResultRecorded`](#inspectionresultrecorded) | `tl.core.Inspection.ResultRecorded.v1` | The result of an inspection was recorded. |
+| [`Inspection.Scheduled`](#inspectionscheduled) | `tl.core.Inspection.Scheduled.v1` | An inspection was scheduled or rescheduled. |
+| [`Inspection.Verified`](#inspectionverified) | `tl.core.Inspection.Verified.v1` | A recorded inspection was verified by a controller. |
+| [`IntakeCode.Issued`](#intakecodeissued) | `tl.core.IntakeCode.Issued.v1` | An intake code was issued. |
+| [`IntakeCode.Revoked`](#intakecoderevoked) | `tl.core.IntakeCode.Revoked.v1` | An intake code was revoked. |
+| [`IntakeItem.Accepted`](#intakeitemaccepted) | `tl.core.IntakeItem.Accepted.v1` | An intake item was accepted as a command the template names. |
+| [`IntakeItem.Purged`](#intakeitempurged) | `tl.core.IntakeItem.Purged.v1` | The body of an intake item was purged. |
+| [`IntakeItem.Received`](#intakeitemreceived) | `tl.core.IntakeItem.Received.v1` | An intake submission was received. |
+| [`IntakeItem.Rejected`](#intakeitemrejected) | `tl.core.IntakeItem.Rejected.v1` | An intake item was rejected. |
 | [`IntegrationApp.Disabled`](#integrationappdisabled) | `tl.core.IntegrationApp.Disabled.v1` | An app was switched off: its endpoints answer 404 and its rules, actions and enrichers do nothing. |
 | [`IntegrationApp.Enabled`](#integrationappenabled) | `tl.core.IntegrationApp.Enabled.v1` | An app was switched on: its endpoints, rules, actions and enrichers run again. |
 | [`IntegrationApp.Registered`](#integrationappregistered) | `tl.core.IntegrationApp.Registered.v1` | An integration app was registered. |
@@ -125,6 +141,9 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`InventoryLocation.Defined`](#inventorylocationdefined) | `tl.core.InventoryLocation.Defined.v1` | A stock location was defined in the project's location tree. |
 | [`InventoryLocation.Retired`](#inventorylocationretired) | `tl.core.InventoryLocation.Retired.v1` | A location was retired; the command is refused while stock is held there. |
 | [`InventoryLocation.Revised`](#inventorylocationrevised) | `tl.core.InventoryLocation.Revised.v1` | A location was renamed or its kind changed; only the fields that changed are present. |
+| [`Isolation.Applied`](#isolationapplied) | `tl.core.Isolation.Applied.v1` | An isolation was applied. |
+| [`Isolation.Removed`](#isolationremoved) | `tl.core.Isolation.Removed.v1` | An isolation was removed. |
+| [`Isolation.Verified`](#isolationverified) | `tl.core.Isolation.Verified.v1` | An applied isolation was verified by a controller. |
 | [`ItemMaster.Defined`](#itemmasterdefined) | `tl.core.ItemMaster.Defined.v1` | An item was defined in the company item library. |
 | [`ItemMaster.Retired`](#itemmasterretired) | `tl.core.ItemMaster.Retired.v1` | An item was retired from the library; projects keep their copies. |
 | [`ItemMaster.Revised`](#itemmasterrevised) | `tl.core.ItemMaster.Revised.v1` | An item of the library was revised; only the fields that changed are present. |
@@ -160,6 +179,19 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Party.Retired`](#partyretired) | `tl.core.Party.Retired.v1` | A party was retired. |
 | [`PathOfConstruction.Defined`](#pathofconstructiondefined) | `tl.core.PathOfConstruction.Defined.v1` | The path of construction was defined (version 1). |
 | [`PathOfConstruction.Resequenced`](#pathofconstructionresequenced) | `tl.core.PathOfConstruction.Resequenced.v1` | A CWA was moved in the path; the event holds the full new list. |
+| [`Permit.Approved`](#permitapproved) | `tl.core.Permit.Approved.v1` | A requested permit was approved by a controller. |
+| [`Permit.Cancelled`](#permitcancelled) | `tl.core.Permit.Cancelled.v1` | A requested or approved permit was cancelled. |
+| [`Permit.Closed`](#permitclosed) | `tl.core.Permit.Closed.v1` | The permit authority closed a handed-back permit. |
+| [`Permit.HandedBack`](#permithandedback) | `tl.core.Permit.HandedBack.v1` | The holder handed the permit back with a note that the site is safe. |
+| [`Permit.IsolationLinked`](#permitisolationlinked) | `tl.core.Permit.IsolationLinked.v1` | An isolation was linked to the permit. |
+| [`Permit.IsolationUnlinked`](#permitisolationunlinked) | `tl.core.Permit.IsolationUnlinked.v1` | An isolation was unlinked from the permit. |
+| [`Permit.Issued`](#permitissued) | `tl.core.Permit.Issued.v1` | An approved permit was issued and is Active. |
+| [`Permit.Lapsed`](#permitlapsed) | `tl.core.Permit.Lapsed.v1` | The daily-and-shift job flagged an active permit whose validity passed (job only). |
+| [`Permit.Rejected`](#permitrejected) | `tl.core.Permit.Rejected.v1` | A requested permit was rejected. |
+| [`Permit.Requested`](#permitrequested) | `tl.core.Permit.Requested.v1` | A permit was asked for. |
+| [`Permit.Resumed`](#permitresumed) | `tl.core.Permit.Resumed.v1` | A suspended permit was resumed by the permit authority. |
+| [`Permit.Revalidated`](#permitrevalidated) | `tl.core.Permit.Revalidated.v1` | The holder confirmed conditions are unchanged for the next shift. |
+| [`Permit.Suspended`](#permitsuspended) | `tl.core.Permit.Suspended.v1` | An active permit was suspended (stop work). |
 | [`ProcessingJob.Cancelled`](#processingjobcancelled) | `tl.core.ProcessingJob.Cancelled.v1` | A queued job was cancelled before a worker took it. |
 | [`ProcessingJob.Defined`](#processingjobdefined) | `tl.core.ProcessingJob.Defined.v1` | A processing job was queued. |
 | [`ProcessingJob.Failed`](#processingjobfailed) | `tl.core.ProcessingJob.Failed.v1` | The claimed attempt failed. |
@@ -223,6 +255,8 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Scaffold.Registered`](#scaffoldregistered) | `tl.core.Scaffold.Registered.v1` | A scaffold was registered from an approved scaffold request. |
 | [`Scaffold.Released`](#scaffoldreleased) | `tl.core.Scaffold.Released.v1` | The scaffold was released for use. |
 | [`Scaffold.Removed`](#scaffoldremoved) | `tl.core.Scaffold.Removed.v1` | The scaffold was removed, or the request withdrawn before it stood. |
+| [`ScanCode.Issued`](#scancodeissued) | `tl.core.ScanCode.Issued.v1` | A scan code was issued. |
+| [`ScanCode.Revoked`](#scancoderevoked) | `tl.core.ScanCode.Revoked.v1` | A scan code was revoked. |
 | [`Schedule.Defined`](#scheduledefined) | `tl.core.Schedule.Defined.v1` | A schedule was registered. |
 | [`Schedule.OrphansChecked`](#scheduleorphanschecked) | `tl.core.Schedule.OrphansChecked.v1` | One run of the job that makes the links to a schedule's activities agree with its current snapshot (ADR-0015 section 5): activity references whose presence changed, links flagged stale (their activity is gone) and links restored (it came back). |
 | [`Schedule.SnapshotPublished`](#schedulesnapshotpublished) | `tl.core.Schedule.SnapshotPublished.v1` | A snapshot became the schedule's current one. |
@@ -251,6 +285,12 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Standard.Defined`](#standarddefined) | `tl.core.Standard.Defined.v1` | A registry entry (a code list, a mnemonic or a numbering pattern) was defined. |
 | [`StockLot.Defined`](#stocklotdefined) | `tl.core.StockLot.Defined.v1` | A stock lot was made for one line of an accepted receipt. |
 | [`StockLot.Moved`](#stocklotmoved) | `tl.core.StockLot.Moved.v1` | Stock moved: one movement of a lot. |
+| [`Submission.Accepted`](#submissionaccepted) | `tl.core.Submission.Accepted.v1` | A submitted form was accepted by a controller. |
+| [`Submission.DraftDiscarded`](#submissiondraftdiscarded) | `tl.core.Submission.DraftDiscarded.v1` | A draft submission was discarded. |
+| [`Submission.DraftSaved`](#submissiondraftsaved) | `tl.core.Submission.DraftSaved.v1` | A draft of a submission was saved. |
+| [`Submission.Returned`](#submissionreturned) | `tl.core.Submission.Returned.v1` | A submitted form was returned to its author by a controller. |
+| [`Submission.Submitted`](#submissionsubmitted) | `tl.core.Submission.Submitted.v1` | A submission was submitted. |
+| [`Submission.Voided`](#submissionvoided) | `tl.core.Submission.Voided.v1` | A submitted, accepted or returned form was voided by a controller. |
 | [`Tag.Defined`](#tagdefined) | `tl.core.Tag.Defined.v1` | A tag was created, with its number parsed into segments and its class. |
 | [`Tag.Reclassified`](#tagreclassified) | `tl.core.Tag.Reclassified.v1` | A tag moved to another class; the new class may bind other property sets. |
 | [`Tag.Superseded`](#tagsuperseded) | `tl.core.Tag.Superseded.v1` | A tag was replaced by one or more others (a rename, a split or a merge); it stays in the ledger as history. |
@@ -262,6 +302,10 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`Technical.Reissued`](#technicalreissued) | `tl.core.Technical.Reissued.v1` | A rejected Technical item went back to internal review to be issued again. |
 | [`Technical.Reviewed`](#technicalreviewed) | `tl.core.Technical.Reviewed.v1` | The raiser accepted or rejected the answer. |
 | [`Technical.Updated`](#technicalupdated) | `tl.core.Technical.Updated.v1` | The domain fields of a Technical item that is a draft or in internal review changed. |
+| [`Template.Created`](#templatecreated) | `tl.core.Template.Created.v1` | A form template was created as a draft. |
+| [`Template.Edited`](#templateedited) | `tl.core.Template.Edited.v1` | A draft template was edited; only the fields that changed are present. |
+| [`Template.Published`](#templatepublished) | `tl.core.Template.Published.v1` | A draft template was published; its content hash is fixed. |
+| [`Template.Retired`](#templateretired) | `tl.core.Template.Retired.v1` | A draft or published template was retired. |
 | [`Thread.Dispatched`](#threaddispatched) | `tl.core.Thread.Dispatched.v1` | A slash command in a thread was confirmed and its commands ran, in the same transaction as the message of kind `dispatch` that carries the command line. |
 | [`Thread.MessageEdited`](#threadmessageedited) | `tl.core.Thread.MessageEdited.v1` | The author replaced the body of a message. |
 | [`Thread.MessagePosted`](#threadmessageposted) | `tl.core.Thread.MessagePosted.v1` | A message was posted in a record thread. |
@@ -1926,6 +1970,238 @@ Fields of a construction work package changed.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.CWP.Revised.v1"
+}
+```
+
+## Checklist.Created
+
+A checklist was created. Stream type `quality.Checklist`.
+
+- CloudEvents type: `tl.core.Checklist.Created.v1`
+- Ledger payload class: `ChecklistCreatedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `discipline` | string or null | no | Discipline, or null. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `question_count` | integer or null | no | Number of questions. |
+| `questions` | any | no | List of questions. |
+| `record_id` | string | yes | The record. |
+| `supersedes_id` | string or null | no | The checklist it replaces, or null. |
+| `version` | integer or null | no | Version number. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "discipline": "piping",
+      "feed_policy": "none",
+      "question_count": 1,
+      "questions": [
+        {
+          "id": "q1",
+          "kind": "yesno",
+          "required": true,
+          "text": "Gauge fitted?"
+        }
+      ],
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "supersedes_id": null,
+      "version": 1
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Checklist.Created/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Checklist.Created.v1"
+}
+```
+
+## Checklist.Edited
+
+A draft checklist was edited; only fields that changed are present. Stream type `quality.Checklist`.
+
+- CloudEvents type: `tl.core.Checklist.Edited.v1`
+- Ledger payload class: `ChecklistEditedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `changes` | any | no | Object of field -> [old, new]. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The record. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "changes": {
+        "discipline": [
+          "piping",
+          "civil"
+        ]
+      },
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Checklist.Edited/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Checklist.Edited.v1"
+}
+```
+
+## Checklist.Published
+
+A checklist was published. Stream type `quality.Checklist`.
+
+- CloudEvents type: `tl.core.Checklist.Published.v1`
+- Ledger payload class: `ChecklistPublishedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `published_on` | string or null | no | YYYY-MM-DD. |
+| `record_id` | string | yes | The record. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "published_on": "2026-12-01",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Checklist.Published/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Checklist.Published.v1"
+}
+```
+
+## Checklist.Retired
+
+A checklist was retired. Stream type `quality.Checklist`.
+
+- CloudEvents type: `tl.core.Checklist.Retired.v1`
+- Ledger payload class: `ChecklistRetiredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The record. |
+| `retired_on` | string or null | no | YYYY-MM-DD. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "retired_on": "2026-12-09"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Checklist.Retired/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Checklist.Retired.v1"
 }
 ```
 
@@ -5370,6 +5646,76 @@ A file was uploaded and attached to a record; it is quarantined until its scan f
 }
 ```
 
+## GasTest.Recorded
+
+A gas test was recorded. Stream type `permits.GasTest`.
+
+- CloudEvents type: `tl.core.GasTest.Recorded.v1`
+- Ledger payload class: `GasTestRecordedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `co_ppm` | string or null | no | CO ppm (decimal text), or null. |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `h2s_ppm` | string or null | no | H2S ppm (decimal text), or null. |
+| `instrument_text` | string or null | no | The instrument, or null. |
+| `lel_pct` | string or null | no | LEL percent (decimal text), or null. |
+| `note` | string or null | no | A note, or null. |
+| `o2_pct` | string or null | no | Oxygen percent (decimal text), or null. |
+| `permit_id` | string | yes | The permit the test is for. |
+| `record_id` | string | yes | The gastest. |
+| `result` | string | yes | `pass` or `fail` (`GasResult`). |
+| `taken_at` | string | yes | When the reading was taken. |
+| `tester` | string | yes | Who took it. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "co_ppm": "2",
+      "feed_policy": "none",
+      "h2s_ppm": "0",
+      "instrument_text": "MX6",
+      "lel_pct": "0",
+      "note": null,
+      "o2_pct": "20.9",
+      "permit_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "result": "pass",
+      "taken_at": "2026-12-01T06:10:00Z",
+      "tester": "Gus"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/GasTest.Recorded/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.GasTest.Recorded.v1"
+}
+```
+
 ## IWP.Created
 
 An interim work package was created.
@@ -6726,6 +7072,648 @@ A new secret was issued; the previous one keeps verifying until the overlap ends
 }
 ```
 
+## Inspection.Cancelled
+
+An inspection was cancelled. Stream type `quality.Inspection`.
+
+- CloudEvents type: `tl.core.Inspection.Cancelled.v1`
+- Ledger payload class: `InspectionCancelledPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `reason` | string or null | no | Why it was cancelled. |
+| `record_id` | string | yes | The record. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Work moved",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Inspection.Cancelled/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Inspection.Cancelled.v1"
+}
+```
+
+## Inspection.Planned
+
+An inspection was planned. Stream type `quality.Inspection`.
+
+- CloudEvents type: `tl.core.Inspection.Planned.v1`
+- Ledger payload class: `InspectionPlannedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `area` | string or null | no | Area, or null. |
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `for_iwp_id` | string or null | no | The IWP it is for, or null. |
+| `planned_on` | string or null | no | YYYY-MM-DD, or null. |
+| `point` | string or null | no | hold, witness, review or surveillance. |
+| `record_id` | string | yes | The record. |
+| `reinspection_of_id` | string or null | no | The inspection it repeats, or null. |
+| `subject_id` | string or null | no | The record inspected, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "area": "A1",
+      "feed_policy": "none",
+      "for_iwp_id": null,
+      "planned_on": "2026-12-05",
+      "point": "hold",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "reinspection_of_id": null,
+      "subject_id": null
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Inspection.Planned/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Inspection.Planned.v1"
+}
+```
+
+## Inspection.ResultRecorded
+
+The result of an inspection was recorded. Stream type `quality.Inspection`.
+
+- CloudEvents type: `tl.core.Inspection.ResultRecorded.v1`
+- Ledger payload class: `InspectionResultRecordedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `answers` | any | no | List of answers. |
+| `done_at` | string | yes | When it was done. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `note` | string or null | no | Note, or null. |
+| `punch_item_ids` | any | no | Ids of the punch items raised. |
+| `record_id` | string | yes | The record. |
+| `result` | string or null | no | accept, reject or conditional. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "answers": [
+        {
+          "note": null,
+          "q": "q1",
+          "value": true
+        }
+      ],
+      "done_at": "2026-12-06T10:00:00Z",
+      "feed_policy": "none",
+      "note": null,
+      "punch_item_ids": [],
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "result": "accept"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Inspection.ResultRecorded/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Inspection.ResultRecorded.v1"
+}
+```
+
+## Inspection.Scheduled
+
+An inspection was scheduled or rescheduled. Stream type `quality.Inspection`.
+
+- CloudEvents type: `tl.core.Inspection.Scheduled.v1`
+- Ledger payload class: `InspectionScheduledPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `checklist_id` | string or null | no | The checklist. |
+| `checklist_version` | integer or null | no | Version of the checklist. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `inspector` | string or null | no | Who inspects. |
+| `record_id` | string | yes | The record. |
+| `scheduled_for` | string or null | no | YYYY-MM-DD. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "checklist_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "checklist_version": 1,
+      "feed_policy": "none",
+      "inspector": "user:ian",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "scheduled_for": "2026-12-06"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Inspection.Scheduled/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Inspection.Scheduled.v1"
+}
+```
+
+## Inspection.Verified
+
+A recorded inspection was verified by a controller. Stream type `quality.Inspection`.
+
+- CloudEvents type: `tl.core.Inspection.Verified.v1`
+- Ledger payload class: `InspectionVerifiedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The record. |
+| `verified_on` | string or null | no | YYYY-MM-DD. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "verified_on": "2026-12-07"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Inspection.Verified/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Inspection.Verified.v1"
+}
+```
+
+## IntakeCode.Issued
+
+An intake code was issued. No payload holds the code, only its hash. Stream type `forms.IntakeCode`.
+
+- CloudEvents type: `tl.core.IntakeCode.Issued.v1`
+- Ledger payload class: `IntakeCodeIssuedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code_hash` | string | yes | SHA-256 of the code, 64 lower case hex characters. |
+| `context_id` | string | yes | The record the code is about. |
+| `context_type` | string | yes | Record type of the context. |
+| `controller_role` | string | yes | The role that reviews what arrives. |
+| `expires_on` | string | yes | Last day the code works. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `heading` | string | yes | The heading the public page shows. |
+| `record_id` | string | yes | The intake code. |
+| `template_hash` | string | yes | The content hash of that version. |
+| `template_id` | string | yes | The template record. |
+| `template_version` | integer | yes | The template version. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "code_hash": "abababababababababababababababababababababababababababababababab",
+      "context_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "context_type": "engineering.Tag",
+      "controller_role": "controller",
+      "expires_on": "2027-01-31",
+      "feed_policy": "none",
+      "heading": "Scaffold request",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "template_hash": "abababababababababababababababababababababababababababababababab",
+      "template_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "template_version": 1
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/IntakeCode.Issued/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.IntakeCode.Issued.v1"
+}
+```
+
+## IntakeCode.Revoked
+
+An intake code was revoked. Stream type `forms.IntakeCode`.
+
+- CloudEvents type: `tl.core.IntakeCode.Revoked.v1`
+- Ledger payload class: `IntakeCodeRevokedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `reason` | string | yes | Why it was revoked. |
+| `record_id` | string | yes | The intake code. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Label lost",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/IntakeCode.Revoked/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.IntakeCode.Revoked.v1"
+}
+```
+
+## IntakeItem.Accepted
+
+An intake item was accepted as a command the template names. Stream type `forms.IntakeItem`.
+
+- CloudEvents type: `tl.core.IntakeItem.Accepted.v1`
+- Ledger payload class: `IntakeItemAcceptedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `accepted_as` | string | yes | Name of the command it became. |
+| `cause_event_id` | string or null | no | The event of the command it became. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `on_behalf_of_claim` | any | no | Object `{name, company}` the sender claimed, or null. |
+| `record_id` | string | yes | The intake item. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "accepted_as": "SubmitForm",
+      "cause_event_id": null,
+      "feed_policy": "none",
+      "on_behalf_of_claim": {
+        "company": "Acme",
+        "name": "Sam"
+      },
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/IntakeItem.Accepted/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.IntakeItem.Accepted.v1"
+}
+```
+
+## IntakeItem.Purged
+
+The body of an intake item was purged. Stream type `forms.IntakeItem`.
+
+- CloudEvents type: `tl.core.IntakeItem.Purged.v1`
+- Ledger payload class: `IntakeItemPurgedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `purged_at` | string | yes | When it was purged. |
+| `record_id` | string | yes | The intake item. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "purged_at": "2026-12-31T00:00:00Z",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/IntakeItem.Purged/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.IntakeItem.Purged.v1"
+}
+```
+
+## IntakeItem.Received
+
+An intake submission was received. It carries no typed text: the body is in the operational table. Stream type `forms.IntakeItem`.
+
+- CloudEvents type: `tl.core.IntakeItem.Received.v1`
+- Ledger payload class: `IntakeItemReceivedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `body_bytes` | integer | yes | Size of the received body in bytes. |
+| `body_mac` | string | yes | MAC of the received body, 64 lower case hex characters. |
+| `code_id` | string | yes | The intake code it came through. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `item_id` | string | yes | The intake item (the stream id). |
+| `received_at` | string | yes | When it was received. |
+| `record_id` | string | yes | The intake item. |
+| `template_hash` | string | yes | The content hash of that version. |
+| `template_id` | string | yes | The template record. |
+| `template_version` | integer | yes | The template version. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "body_bytes": 120,
+      "body_mac": "abababababababababababababababababababababababababababababababab",
+      "code_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "feed_policy": "none",
+      "item_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "received_at": "2026-12-01T09:00:00Z",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "template_hash": "abababababababababababababababababababababababababababababababab",
+      "template_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "template_version": 1
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/IntakeItem.Received/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.IntakeItem.Received.v1"
+}
+```
+
+## IntakeItem.Rejected
+
+An intake item was rejected. Stream type `forms.IntakeItem`.
+
+- CloudEvents type: `tl.core.IntakeItem.Rejected.v1`
+- Ledger payload class: `IntakeItemRejectedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `reason` | string | yes | spam, duplicate, not_ours or unclear. |
+| `record_id` | string | yes | The intake item. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "spam",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/IntakeItem.Rejected/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.IntakeItem.Rejected.v1"
+}
+```
+
 ## IntegrationApp.Disabled
 
 An app was switched off: its endpoints answer 404 and its rules, actions and enrichers do nothing.
@@ -7083,6 +8071,174 @@ A location was renamed or its kind changed; only the fields that changed are pre
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.InventoryLocation.Revised.v1"
+}
+```
+
+## Isolation.Applied
+
+An isolation was applied. Stream type `permits.Isolation`.
+
+- CloudEvents type: `tl.core.Isolation.Applied.v1`
+- Ledger payload class: `IsolationAppliedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `applied_at` | string | yes | When it was applied. |
+| `energy` | string | yes | The kind of energy (`EnergyKind`). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `lock_number` | string or null | no | Lock number, or null. |
+| `method` | string or null | no | How, or null. |
+| `point_record_id` | string or null | no | A tag or equipment record, or null. |
+| `point_text` | string | yes | What is isolated. |
+| `record_id` | string | yes | The isolation. |
+| `tag_number` | string or null | no | Tag number, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "applied_at": "2026-12-01T06:00:00Z",
+      "energy": "electrical",
+      "feed_policy": "none",
+      "lock_number": "L-12",
+      "method": "Lock and tag",
+      "point_record_id": null,
+      "point_text": "Pump P-101 breaker",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "tag_number": "T-12"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Isolation.Applied/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Isolation.Applied.v1"
+}
+```
+
+## Isolation.Removed
+
+An isolation was removed. Stream type `permits.Isolation`.
+
+- CloudEvents type: `tl.core.Isolation.Removed.v1`
+- Ledger payload class: `IsolationRemovedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `record_id` | string | yes | The isolation. |
+| `removed_at` | string | yes | When it was removed. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "removed_at": "2026-12-01T17:00:00Z"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Isolation.Removed/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Isolation.Removed.v1"
+}
+```
+
+## Isolation.Verified
+
+An applied isolation was verified by a controller. Stream type `permits.Isolation`.
+
+- CloudEvents type: `tl.core.Isolation.Verified.v1`
+- Ledger payload class: `IsolationVerifiedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `record_id` | string | yes | The isolation. |
+| `verified_at` | string | yes | When it was verified. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "verified_at": "2026-12-01T06:20:00Z"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Isolation.Verified/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Isolation.Verified.v1"
 }
 ```
 
@@ -8980,6 +10136,715 @@ A CWA was moved in the path; the event holds the full new list.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.PathOfConstruction.Resequenced.v1"
+}
+```
+
+## Permit.Approved
+
+A requested permit was approved by a controller. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Approved.v1`
+- Ledger payload class: `PermitApprovedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Approved/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Approved.v1"
+}
+```
+
+## Permit.Cancelled
+
+A requested or approved permit was cancelled. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Cancelled.v1`
+- Ledger payload class: `PermitCancelledPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `reason` | string | yes | Why it was cancelled. |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Work moved",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Cancelled/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Cancelled.v1"
+}
+```
+
+## Permit.Closed
+
+The permit authority closed a handed-back permit. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Closed.v1`
+- Ledger payload class: `PermitClosedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Closed/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Closed.v1"
+}
+```
+
+## Permit.HandedBack
+
+The holder handed the permit back with a note that the site is safe. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.HandedBack.v1`
+- Ledger payload class: `PermitHandedBackPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `note` | string | yes | The hand-back note. |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "note": "Site clear",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.HandedBack/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.HandedBack.v1"
+}
+```
+
+## Permit.IsolationLinked
+
+An isolation was linked to the permit. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.IsolationLinked.v1`
+- Ledger payload class: `PermitIsolationLinkedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `isolation_id` | string | yes | The isolation. |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "isolation_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.IsolationLinked/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.IsolationLinked.v1"
+}
+```
+
+## Permit.IsolationUnlinked
+
+An isolation was unlinked from the permit. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.IsolationUnlinked.v1`
+- Ledger payload class: `PermitIsolationUnlinkedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `isolation_id` | string | yes | The isolation. |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "isolation_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.IsolationUnlinked/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.IsolationUnlinked.v1"
+}
+```
+
+## Permit.Issued
+
+An approved permit was issued and is Active. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Issued.v1`
+- Ledger payload class: `PermitIssuedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `issued_at` | string | yes | When it was issued. |
+| `precautions` | any | yes |  |
+| `record_id` | string | yes | The permit. |
+| `valid_until` | string | yes | End of validity. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "issued_at": "2026-12-01T06:30:00Z",
+      "precautions": [
+        {
+          "id": "fire_watch",
+          "text": "Fire watch named"
+        }
+      ],
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "valid_until": "2026-12-01T18:00:00Z"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Issued/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Issued.v1"
+}
+```
+
+## Permit.Lapsed
+
+The daily-and-shift job flagged an active permit whose validity passed (job only). Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Lapsed.v1`
+- Ledger payload class: `PermitLapsedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `record_id` | string | yes | The permit. |
+| `valid_until` | string | yes | The `valid_until` that passed. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "valid_until": "2026-12-01T18:00:00Z"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Lapsed/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Lapsed.v1"
+}
+```
+
+## Permit.Rejected
+
+A requested permit was rejected. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Rejected.v1`
+- Ledger payload class: `PermitRejectedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `reason` | string | yes | Why it was rejected. |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Not this week",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Rejected/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Rejected.v1"
+}
+```
+
+## Permit.Requested
+
+A permit was asked for. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Requested.v1`
+- Ledger payload class: `PermitRequestedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `area` | string or null | no | Area, or null. |
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `for_record_id` | string or null | no | The record the work belongs to, or null. |
+| `holder` | string or null | no | The permit holder, or null. |
+| `location_text` | string or null | no | Where the work is, or null. |
+| `needed_from` | string or null | no | YYYY-MM-DD, or null. |
+| `needed_until` | string or null | no | YYYY-MM-DD, or null. |
+| `permit_type` | string | yes | The type (`PermitType`). |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "area": "A1",
+      "feed_policy": "none",
+      "for_record_id": null,
+      "holder": "Rob",
+      "location_text": "Pump room",
+      "needed_from": "2026-12-01",
+      "needed_until": "2026-12-01",
+      "permit_type": "hot_work",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Requested/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Requested.v1"
+}
+```
+
+## Permit.Resumed
+
+A suspended permit was resumed by the permit authority. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Resumed.v1`
+- Ledger payload class: `PermitResumedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | When it was resumed. |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `record_id` | string | yes | The permit. |
+| `valid_until` | string | yes | New end of validity. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-01T10:00:00Z",
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "valid_until": "2026-12-01T18:00:00Z"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Resumed/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Resumed.v1"
+}
+```
+
+## Permit.Revalidated
+
+The holder confirmed conditions are unchanged for the next shift. Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Revalidated.v1`
+- Ledger payload class: `PermitRevalidatedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string | yes | When it was revalidated. |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `record_id` | string | yes | The permit. |
+| `valid_until` | string | yes | New end of validity. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "at": "2026-12-01T18:00:00Z",
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "valid_until": "2026-12-02T06:00:00Z"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Revalidated/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Revalidated.v1"
+}
+```
+
+## Permit.Suspended
+
+An active permit was suspended (stop work). Stream type `permits.Permit`.
+
+- CloudEvents type: `tl.core.Permit.Suspended.v1`
+- Ledger payload class: `PermitSuspendedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened in the field; absent means the recorded time (D19). |
+| `feed_policy` | string | yes | Always `none`: permits make no feed card here. |
+| `gas_test_id` | string or null | no | The failing gas test that caused it, or null. |
+| `reason` | string | yes | Why it was suspended. |
+| `record_id` | string | yes | The permit. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "gas_test_id": null,
+      "reason": "Gas alarm",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Permit.Suspended/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Permit.Suspended.v1"
 }
 ```
 
@@ -12582,6 +14447,122 @@ The scaffold was removed, or the request withdrawn before it stood. Stream type 
 }
 ```
 
+## ScanCode.Issued
+
+A scan code was issued. Stream type `qr.ScanCode`.
+
+- CloudEvents type: `tl.core.ScanCode.Issued.v1`
+- Ledger payload class: `ScanCodeIssuedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `code_hash` | string | yes | SHA-256 of the code, 64 lower case hex characters. |
+| `expires_on` | string or null | no | Last day the code works, or null. |
+| `feed_policy` | string | yes | Always `none`: a scan code makes no feed card. |
+| `label_text` | string or null | no | Text printed on the label, or null. |
+| `record_id` | string | yes | The scan code. |
+| `size` | string | yes | tag, card or sheet. |
+| `target_id` | string | yes | The record the code opens. |
+| `target_type` | string | yes | Record type of the target. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "code_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "expires_on": null,
+      "feed_policy": "none",
+      "label_text": "Pump P-101",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "size": "tag",
+      "target_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "target_type": "engineering.Tag"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/ScanCode.Issued/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.ScanCode.Issued.v1"
+}
+```
+
+## ScanCode.Revoked
+
+A scan code was revoked. Stream type `qr.ScanCode`.
+
+- CloudEvents type: `tl.core.ScanCode.Revoked.v1`
+- Ledger payload class: `ScanCodeRevokedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: a scan code makes no feed card. |
+| `reason` | string | yes | Why it was revoked. |
+| `record_id` | string | yes | The scan code. |
+| `replaced_by_id` | string or null | no | The scan code that replaces it, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Label lost",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "replaced_by_id": null
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/ScanCode.Revoked/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.ScanCode.Revoked.v1"
+}
+```
+
 ## Schedule.Defined
 
 A schedule was registered.
@@ -14174,6 +16155,352 @@ Stock moved: one movement of a lot. The single movement event (ADR-0022); `kind`
 }
 ```
 
+## Submission.Accepted
+
+A submitted form was accepted by a controller. Stream type `forms.Submission`.
+
+- CloudEvents type: `tl.core.Submission.Accepted.v1`
+- Ledger payload class: `SubmissionAcceptedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `note` | string or null | no | The reviewer's note, or null. |
+| `record_id` | string | yes | The submission. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "note": null,
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Submission.Accepted/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Submission.Accepted.v1"
+}
+```
+
+## Submission.DraftDiscarded
+
+A draft submission was discarded. Stream type `forms.Submission`.
+
+- CloudEvents type: `tl.core.Submission.DraftDiscarded.v1`
+- Ledger payload class: `SubmissionDraftDiscardedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The submission. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Submission.DraftDiscarded/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Submission.DraftDiscarded.v1"
+}
+```
+
+## Submission.DraftSaved
+
+A draft of a submission was saved. The first save starts the stream. Stream type `forms.Submission`.
+
+- CloudEvents type: `tl.core.Submission.DraftSaved.v1`
+- Ledger payload class: `SubmissionDraftSavedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `answer_class` | string or null | no | Confidentiality class of the answers. |
+| `answers` | any | no | List of answers `{q, value, note}`. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The submission. |
+| `save_no` | integer | yes | How many times the draft has been saved, counting this save. |
+| `subject_id` | string or null | no | The confidentiality subject, or null. |
+| `template_hash` | string or null | no | The content hash of that version. |
+| `template_id` | string or null | no | The template record. |
+| `template_version` | integer or null | no | The template version. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "answer_class": null,
+      "answers": [
+        {
+          "note": null,
+          "q": "q1",
+          "value": "yes"
+        }
+      ],
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "save_no": 1,
+      "subject_id": null,
+      "template_hash": "abababababababababababababababababababababababababababababababab",
+      "template_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "template_version": 1
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Submission.DraftSaved/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Submission.DraftSaved.v1"
+}
+```
+
+## Submission.Returned
+
+A submitted form was returned to its author by a controller. Stream type `forms.Submission`.
+
+- CloudEvents type: `tl.core.Submission.Returned.v1`
+- Ledger payload class: `SubmissionReturnedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `note` | string | yes | Why it was returned. |
+| `record_id` | string | yes | The submission. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "note": "Section 2 is unclear",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Submission.Returned/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Submission.Returned.v1"
+}
+```
+
+## Submission.Submitted
+
+A submission was submitted. It may be the first event of its stream. Stream type `forms.Submission`.
+
+- CloudEvents type: `tl.core.Submission.Submitted.v1`
+- Ledger payload class: `SubmissionSubmittedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `answer_class` | string or null | no | Confidentiality class of the answers. |
+| `answers` | any | no | List of answers `{q, value, note}`. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The submission. |
+| `subject_id` | string or null | no | The confidentiality subject, or null. |
+| `submitted_on` | string | yes | YYYY-MM-DD. |
+| `template_hash` | string or null | no | The content hash of that version. |
+| `template_id` | string or null | no | The template record. |
+| `template_version` | integer or null | no | The template version. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "answer_class": null,
+      "answers": [
+        {
+          "note": null,
+          "q": "q1",
+          "value": "yes"
+        }
+      ],
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "subject_id": null,
+      "submitted_on": "2026-12-01",
+      "template_hash": "abababababababababababababababababababababababababababababababab",
+      "template_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "template_version": 1
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Submission.Submitted/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Submission.Submitted.v1"
+}
+```
+
+## Submission.Voided
+
+A submitted, accepted or returned form was voided by a controller. Stream type `forms.Submission`.
+
+- CloudEvents type: `tl.core.Submission.Voided.v1`
+- Ledger payload class: `SubmissionVoidedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `reason` | string | yes | Why it was voided. |
+| `record_id` | string | yes | The submission. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Entered on the wrong form",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Submission.Voided/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Submission.Voided.v1"
+}
+```
+
 ## Tag.Defined
 
 A tag was created, with its number parsed into segments and its class.
@@ -14840,6 +17167,251 @@ The domain fields of a Technical item that is a draft or in internal review chan
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.Technical.Updated.v1"
+}
+```
+
+## Template.Created
+
+A form template was created as a draft. Stream type `forms.Template`.
+
+- CloudEvents type: `tl.core.Template.Created.v1`
+- Ledger payload class: `TemplateCreatedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `accepts_as` | any | no | List of command names, or null. |
+| `answer_class` | string or null | no | internal, restricted or privileged; null means internal. |
+| `bound_record_type` | string or null | no | Record type it is bound to, or null. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `field_count` | integer | yes | Number of fields. |
+| `form_fields` | any | yes |  |
+| `format_version` | integer | yes | Document format, 1 or 2. |
+| `intake` | string or null | no | public, or null. |
+| `purpose` | string or null | no | request or sign_on, or null. |
+| `record_id` | string | yes | The template. |
+| `supersedes_id` | string or null | no | The template it replaces, or null. |
+| `version` | integer | yes | Version number. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "accepts_as": null,
+      "answer_class": null,
+      "bound_record_type": null,
+      "feed_policy": "none",
+      "field_count": 1,
+      "form_fields": [
+        {
+          "choices": null,
+          "fails_when": null,
+          "id": "q1",
+          "kind": "yes_no_na",
+          "max": null,
+          "min": null,
+          "required": true,
+          "text": "Guard fitted?",
+          "unit": null
+        }
+      ],
+      "format_version": 2,
+      "intake": null,
+      "purpose": null,
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "supersedes_id": null,
+      "version": 1
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Template.Created/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Template.Created.v1"
+}
+```
+
+## Template.Edited
+
+A draft template was edited; only the fields that changed are present. Stream type `forms.Template`.
+
+- CloudEvents type: `tl.core.Template.Edited.v1`
+- Ledger payload class: `TemplateEditedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `changes` | any | yes |  |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The template. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "changes": {
+        "field_count": [
+          1,
+          2
+        ]
+      },
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Template.Edited/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Template.Edited.v1"
+}
+```
+
+## Template.Published
+
+A draft template was published; its content hash is fixed. Stream type `forms.Template`.
+
+- CloudEvents type: `tl.core.Template.Published.v1`
+- Ledger payload class: `TemplatePublishedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `content_hash` | string | yes | SHA-256 of the canonical fields and format. |
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `published_on` | string | yes | YYYY-MM-DD. |
+| `record_id` | string | yes | The template. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "content_hash": "abababababababababababababababababababababababababababababababab",
+      "feed_policy": "none",
+      "published_on": "2026-12-01",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Template.Published/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Template.Published.v1"
+}
+```
+
+## Template.Retired
+
+A draft or published template was retired. Stream type `forms.Template`.
+
+- CloudEvents type: `tl.core.Template.Retired.v1`
+- Ledger payload class: `TemplateRetiredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: no feed card. |
+| `record_id` | string | yes | The template. |
+| `retired_on` | string | yes | YYYY-MM-DD. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "retired_on": "2026-12-09"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Template.Retired/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Template.Retired.v1"
 }
 ```
 

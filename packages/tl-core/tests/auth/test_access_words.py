@@ -65,7 +65,15 @@ MATERIALS = {
     "materials.mto.publish": "controller",
     "materials.mto.assign": "user",
 }
-#: The seven words of the punch list (P2-PUNCH S1); an assignment is an edit (no assign word).
+#: The three words of QR scan codes (P2-QR S1).
+QR = {
+    "qr.view": "read",
+    "qr.issue": "user",
+    "qr.revoke": "controller",
+}
+
+#: The seven words of the punch list (P2-PUNCH S1; an assignment is an edit, no assign word) and the
+#: six of checklists and inspections (P2-INSP S1).
 QUALITY = {
     "quality.view": "read",
     "quality.punch.raise": "user",
@@ -74,6 +82,12 @@ QUALITY = {
     "quality.punch.verify": "controller",
     "quality.punch.reopen": "controller",
     "quality.punch.void": "controller",
+    "quality.checklist.edit": "user",
+    "quality.checklist.publish": "controller",
+    "quality.inspection.plan": "user",
+    "quality.inspection.record": "user",
+    "quality.inspection.verify": "controller",
+    "quality.inspection.cancel": "controller",
 }
 #: The twelve words of the requisitions module (P2-I4A S1): approval is one word, no chain.
 REQUISITIONS = {
@@ -89,6 +103,32 @@ REQUISITIONS = {
     "requisitions.complete": "user",
     "requisitions.close": "controller",
     "requisitions.fulfil": "user",
+}
+#: The twelve words of the permits module (P2-PTW S1).
+PERMITS = {
+    "permits.view": "read",
+    "permits.request": "user",
+    "permits.revalidate": "user",
+    "permits.suspend": "user",
+    "permits.handback": "user",
+    "permits.isolation.apply": "user",
+    "permits.gastest.record": "user",
+    "permits.approve": "controller",
+    "permits.issue": "controller",
+    "permits.resume": "controller",
+    "permits.close": "controller",
+    "permits.isolation.verify": "controller",
+}
+#: The eight words of the forms module (P2-FORMS S2); `svc:intake` holds none.
+FORMS = {
+    "forms.view": "read",
+    "forms.template.edit": "user",
+    "forms.template.publish": "controller",
+    "forms.submit": "user",
+    "forms.review": "controller",
+    "forms.void": "controller",
+    "forms.intake.issue": "controller",
+    "forms.intake.review": "controller",
 }
 GOOD = "version: 1\nwords:\n  awp.view: read\n  awp.cwp.edit: user\n"
 
@@ -107,7 +147,7 @@ SCAFFOLD = {
 }
 
 
-def test_the_shipped_table_loads_67_words() -> None:
+def test_the_shipped_table_loads_96_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -117,9 +157,12 @@ def test_the_shipped_table_loads_67_words() -> None:
         + len(QUALITY)
         + len(AWP_WEEK)
         + len(REQUISITIONS)
+        + len(QR)
+        + len(PERMITS)
+        + len(FORMS)
         + len(SCAFFOLD)
     )
-    assert len(words) == 67 == expected
+    assert len(words) == 96 == expected
     assert "awp.constraint.edit" not in words
 
 
@@ -133,6 +176,9 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **QUALITY,
         **AWP_WEEK,
         **REQUISITIONS,
+        **QR,
+        **PERMITS,
+        **FORMS,
         **SCAFFOLD,
     }.items():
         assert words.get(word) == table, word

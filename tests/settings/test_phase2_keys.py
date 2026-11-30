@@ -72,20 +72,50 @@ def definitions() -> dict[str, SettingDefinition]:
     return {d.key: d for d in load_definitions(PLATFORM)}
 
 
-#: The two keys P2-I5 S1 added: neither old nor wave-0.
-P2_I5 = {"awp.pack.pdf", "tui.landing"}
+#: The two keys P2-I5 S1 added and the P2-INSP S1 key: none is old or wave-0.
+P2_I5 = {"awp.pack.pdf", "tui.landing", "quality.inspections.required_for_iwp"}
+P2_QR = {"api.public_base_url", "qr.codes_per_record_max"}
+#: The nine keys P2-PTW S1 added (permit to work; the safety lead owns the values).
+P2_PTW = {
+    "permits.shift_hours",
+    "permits.shift_start",
+    "permits.gas_test.valid_minutes",
+    "permits.required_for_iwp",
+    "permits.gas.o2_min_pct",
+    "permits.gas.o2_max_pct",
+    "permits.gas.lel_max_pct",
+    "permits.gas.h2s_max_ppm",
+    "permits.gas.co_max_ppm",
+}
 
 
-def test_the_platform_file_defines_34_keys_17_old_12_new_and_five_later(
+#: The seven keys P2-FORMS S2 added (forms and public intake).
+P2_FORMS = {
+    "forms.draft_saves_max",
+    "forms.intake.enabled",
+    "forms.intake.rate_per_address_per_hour",
+    "forms.intake.rate_per_code_per_hour",
+    "forms.intake.pending_per_code_max",
+    "forms.intake.retention_days",
+    "forms.intake.code_max_days",
+}
+
+
+def test_the_platform_file_defines_53_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_ptw_and_p2_forms(
     definitions: dict[str, SettingDefinition],
 ) -> None:
     assert len(PHASE2) == 12
     # telemetry.retention_days is the P2-INS S2 key: neither old nor wave-0.
     # idempotency.retention_days is the P2-X1 S1 key: neither old nor wave-0.
-    # ai.agents.max_pending_per_project is the P2-X2 S2 key: neither old nor wave-0.
-    assert len(definitions) == 34 == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5)
+    # ai.agents.max_pending_per_project is the P2-X2 S2 key: neither old nor wave-0 (the +3).
+    assert len(definitions) == 53
+    assert 53 == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5) + len(P2_QR) + len(P2_PTW) + len(P2_FORMS)
     assert set(PHASE2) <= set(definitions) and P2_I5 <= set(definitions)
-    assert len(set(definitions) - set(PHASE2)) == OLD_KEYS + 3 + len(P2_I5)
+    assert P2_QR <= set(definitions) and P2_PTW <= set(definitions)
+    assert P2_FORMS <= set(definitions)
+    assert len(set(definitions) - set(PHASE2)) == (
+        OLD_KEYS + 3 + len(P2_I5) + len(P2_QR) + len(P2_PTW) + len(P2_FORMS)
+    )
 
 
 def test_the_p2_i5_keys_have_their_defaults_scopes_and_choices(
@@ -255,3 +285,69 @@ def test_the_two_risky_keys_are_the_only_advanced_ones_among_the_new_twelve(
         "awp.release.signoff_roles",
         "awp.release.allow_unknown_checks",
     }
+
+
+def test_p2_qr_keys_have_their_defaults_scopes_and_bounds(
+    definitions: dict[str, SettingDefinition],
+) -> None:
+    base = definitions["api.public_base_url"]
+    assert (base.type, base.default, base.lockable, list(base.scopes)) == (
+        "string",
+        "",
+        False,
+        ["platform"],
+    )
+    cap = definitions["qr.codes_per_record_max"]
+    assert (cap.type, cap.default, cap.lockable) == ("int", 20, True)
+    assert list(cap.scopes) == ["platform", "company", "project"]
+    assert cap.validation is not None
+    assert (cap.validation.minimum, cap.validation.maximum) == (1, 100)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "https://tl.example.com", "https://tl.example.com:8443", "http://localhost:8000"]
+    + ["http://127.0.0.1", "http://localhost"],
+)
+def test_public_base_url_accepts(definitions: dict[str, SettingDefinition], value: str) -> None:
+    assert normalise(definitions["api.public_base_url"], value) == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://tl.example.com",
+        "https://tl.example.com/",
+        "https://tl.example.com/path",
+        "https://tl.example.com?x=1",
+        "https://user@tl.example.com",
+        "http://localhost/",
+        "ftp://tl.example.com",
+    ],
+)
+def test_public_base_url_refuses(definitions: dict[str, SettingDefinition], value: str) -> None:
+    with pytest.raises(InvalidSettingValueError):
+        normalise(definitions["api.public_base_url"], value)
+
+
+def test_p2_forms_keys_have_their_defaults_scopes_and_bounds(
+    definitions: dict[str, SettingDefinition],
+) -> None:
+    expected = {
+        "forms.draft_saves_max": (50, ["platform", "company"], True, 1, 500),
+        "forms.intake.enabled": (False, ["platform"], False, None, None),
+        "forms.intake.rate_per_address_per_hour": (20, ["platform"], False, 1, 1000),
+        "forms.intake.rate_per_code_per_hour": (60, ["platform"], False, 1, 10000),
+        "forms.intake.pending_per_code_max": (200, ["platform", "company"], True, 1, 5000),
+        "forms.intake.retention_days": (30, ["platform", "company"], True, 1, 90),
+        "forms.intake.code_max_days": (90, ["platform", "company"], True, 1, 365),
+    }
+    assert set(expected) == P2_FORMS
+    for key, (default, scopes, lockable, low, high) in expected.items():
+        d = definitions[key]
+        assert (d.default, list(d.scopes), d.lockable) == (default, scopes, lockable), key
+        if low is None:
+            assert d.type == "bool" and d.validation is None, key
+        else:
+            assert d.validation is not None, key
+            assert (d.validation.minimum, d.validation.maximum) == (low, high), key

@@ -37,8 +37,20 @@ class Person:
 
 PEOPLE: tuple[Person, ...] = (
     Person("mokafor", "Marta Okafor", "Project administrator", ("admin",)),
-    Person("ipetrov", "Ivan Petrov", "Document controller", ("user", "document_controller")),
-    Person("lhartmann", "Lena Hartmann", "Project engineer", ("user",), (("awp", "superuser"),)),
+    Person(
+        "ipetrov",
+        "Ivan Petrov",
+        "Document controller",
+        ("user", "document_controller"),
+        (("permits", "superuser"),),
+    ),
+    Person(
+        "lhartmann",
+        "Lena Hartmann",
+        "Project engineer",
+        ("user",),
+        (("awp", "superuser"), ("quality", "superuser"), ("permits", "superuser")),
+    ),
     Person(
         "treyes",
         "Tomas Reyes",

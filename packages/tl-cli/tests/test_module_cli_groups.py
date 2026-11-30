@@ -41,6 +41,7 @@ OLD_GROUPS = [
     "comm",
     "mat",
     "punch",
+    "insp",  # P2-INSP-T04 (tl insp, the quality module group)
     "req",
     "wo",
     "config",
@@ -63,6 +64,13 @@ OLD_GROUPS = [
     "archive",
     "ledger",
     "projections",
+    "qr",  # P2-QR S2 (the module's own group, by hook)
+    "permit",  # P2-PTW S2: the permits module groups (empty until T04, T05)
+    "isolation",
+    "gastest",
+    "checklist",  # P2-INSP-T05 (tl checklist, the quality module's group by hook)
+    "form",  # V3-F1a (tl form, the forms module's group by hook)
+    "intake",  # V3-F4 (tl intake, the forms module's second group by hook)
 ]
 
 OLD_SUBGROUPS = {

@@ -21,8 +21,11 @@ members = [
     "tl-mod-cost",
     "tl-mod-documents",
     "tl-mod-engineering",
+    "tl-mod-forms",
     "tl-mod-legacy",
     "tl-mod-materials",
+    "tl-mod-permits",
+    "tl-mod-qr",
     "tl-mod-quality",
     "tl-mod-requisitions",
     "tl-mod-scaffold",
@@ -2746,8 +2749,11 @@ dependencies = [
     { name = "tl-mod-cost" },
     { name = "tl-mod-documents" },
     { name = "tl-mod-engineering" },
+    { name = "tl-mod-forms" },
     { name = "tl-mod-legacy" },
     { name = "tl-mod-materials" },
+    { name = "tl-mod-permits" },
+    { name = "tl-mod-qr" },
     { name = "tl-mod-quality" },
     { name = "tl-mod-scaffold" },
     { name = "tl-mod-schedule" },
@@ -2770,8 +2776,11 @@ requires-dist = [
     { name = "tl-mod-cost", editable = "packages/tl-modules/cost" },
     { name = "tl-mod-documents", editable = "packages/tl-modules/documents" },
     { name = "tl-mod-engineering", editable = "packages/tl-modules/engineering" },
+    { name = "tl-mod-forms", editable = "packages/tl-modules/forms" },
     { name = "tl-mod-legacy", editable = "packages/tl-modules/legacy" },
     { name = "tl-mod-materials", editable = "packages/tl-modules/materials" },
+    { name = "tl-mod-permits", editable = "packages/tl-modules/permits" },
+    { name = "tl-mod-qr", editable = "packages/tl-modules/qr" },
     { name = "tl-mod-quality", editable = "packages/tl-modules/quality" },
     { name = "tl-mod-scaffold", editable = "packages/tl-modules/scaffold" },
     { name = "tl-mod-schedule", editable = "packages/tl-modules/schedule" },
@@ -2796,8 +2805,11 @@ dependencies = [
     { name = "tl-mod-cost" },
     { name = "tl-mod-documents" },
     { name = "tl-mod-engineering" },
+    { name = "tl-mod-forms" },
     { name = "tl-mod-legacy" },
     { name = "tl-mod-materials" },
+    { name = "tl-mod-permits" },
+    { name = "tl-mod-qr" },
     { name = "tl-mod-quality" },
     { name = "tl-mod-scaffold" },
     { name = "tl-mod-schedule" },
@@ -2822,8 +2834,11 @@ requires-dist = [
     { name = "tl-mod-cost", editable = "packages/tl-modules/cost" },
     { name = "tl-mod-documents", editable = "packages/tl-modules/documents" },
     { name = "tl-mod-engineering", editable = "packages/tl-modules/engineering" },
+    { name = "tl-mod-forms", editable = "packages/tl-modules/forms" },
     { name = "tl-mod-legacy", editable = "packages/tl-modules/legacy" },
     { name = "tl-mod-materials", editable = "packages/tl-modules/materials" },
+    { name = "tl-mod-permits", editable = "packages/tl-modules/permits" },
+    { name = "tl-mod-qr", editable = "packages/tl-modules/qr" },
     { name = "tl-mod-quality", editable = "packages/tl-modules/quality" },
     { name = "tl-mod-scaffold", editable = "packages/tl-modules/scaffold" },
     { name = "tl-mod-schedule", editable = "packages/tl-modules/schedule" },
@@ -2933,8 +2948,11 @@ dependencies = [
     { name = "tl-api" },
     { name = "tl-core" },
     { name = "tl-lake" },
+    { name = "tl-mod-forms" },
     { name = "tl-mod-legacy" },
     { name = "tl-mod-materials" },
+    { name = "tl-mod-permits" },
+    { name = "tl-mod-qr" },
     { name = "tl-mod-quality" },
     { name = "tl-mod-scaffold" },
     { name = "tl-mod-schedule" },
@@ -2951,8 +2969,11 @@ requires-dist = [
     { name = "tl-api", editable = "packages/tl-api" },
     { name = "tl-core", editable = "packages/tl-core" },
     { name = "tl-lake", editable = "packages/tl-lake" },
+    { name = "tl-mod-forms", editable = "packages/tl-modules/forms" },
     { name = "tl-mod-legacy", editable = "packages/tl-modules/legacy" },
     { name = "tl-mod-materials", editable = "packages/tl-modules/materials" },
+    { name = "tl-mod-permits", editable = "packages/tl-modules/permits" },
+    { name = "tl-mod-qr", editable = "packages/tl-modules/qr" },
     { name = "tl-mod-quality", editable = "packages/tl-modules/quality" },
     { name = "tl-mod-scaffold", editable = "packages/tl-modules/scaffold" },
     { name = "tl-mod-schedule", editable = "packages/tl-modules/schedule" },
@@ -3092,6 +3113,33 @@ requires-dist = [
 ]
 
 [[package]]
+name = "tl-mod-forms"
+version = "0.1.0"
+source = { editable = "packages/tl-modules/forms" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "mcp" },
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "tl-adapters" },
+    { name = "tl-core" },
+    { name = "tl-schema" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi" },
+    { name = "mcp" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "sqlalchemy", specifier = ">=2" },
+    { name = "tl-adapters", editable = "packages/tl-adapters" },
+    { name = "tl-core", editable = "packages/tl-core" },
+    { name = "tl-schema", editable = "packages/tl-schema" },
+    { name = "typer" },
+]
+
+[[package]]
 name = "tl-mod-legacy"
 version = "0.1.0"
 source = { editable = "packages/tl-modules/legacy" }
@@ -3144,6 +3192,67 @@ requires-dist = [
     { name = "tl-mod-legacy", editable = "packages/tl-modules/legacy" },
     { name = "tl-schema", editable = "packages/tl-schema" },
 ]
+
+[[package]]
+name = "tl-mod-permits"
+version = "0.1.0"
+source = { editable = "packages/tl-modules/permits" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "mcp" },
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "tl-adapters" },
+    { name = "tl-core" },
+    { name = "tl-schema" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi" },
+    { name = "mcp" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "sqlalchemy", specifier = ">=2" },
+    { name = "tl-adapters", editable = "packages/tl-adapters" },
+    { name = "tl-core", editable = "packages/tl-core" },
+    { name = "tl-schema", editable = "packages/tl-schema" },
+    { name = "typer" },
+]
+
+[[package]]
+name = "tl-mod-qr"
+version = "0.1.0"
+source = { editable = "packages/tl-modules/qr" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "mcp" },
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "tl-adapters" },
+    { name = "tl-core" },
+    { name = "tl-schema" },
+    { name = "typer" },
+]
+
+[package.optional-dependencies]
+labels = [
+    { name = "segno" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi" },
+    { name = "mcp" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "segno", marker = "extra == 'labels'" },
+    { name = "sqlalchemy", specifier = ">=2" },
+    { name = "tl-adapters", editable = "packages/tl-adapters" },
+    { name = "tl-core", editable = "packages/tl-core" },
+    { name = "tl-schema", editable = "packages/tl-schema" },
+    { name = "typer" },
+]
+provides-extras = ["labels"]
 
 [[package]]
 name = "tl-mod-quality"
@@ -3332,8 +3441,11 @@ dependencies = [
     { name = "tl-mod-cost" },
     { name = "tl-mod-documents" },
     { name = "tl-mod-engineering" },
+    { name = "tl-mod-forms" },
     { name = "tl-mod-legacy" },
     { name = "tl-mod-materials" },
+    { name = "tl-mod-permits" },
+    { name = "tl-mod-qr" },
     { name = "tl-mod-quality" },
     { name = "tl-mod-scaffold" },
     { name = "tl-mod-schedule" },
@@ -3356,8 +3468,11 @@ requires-dist = [
     { name = "tl-mod-cost", editable = "packages/tl-modules/cost" },
     { name = "tl-mod-documents", editable = "packages/tl-modules/documents" },
     { name = "tl-mod-engineering", editable = "packages/tl-modules/engineering" },
+    { name = "tl-mod-forms", editable = "packages/tl-modules/forms" },
     { name = "tl-mod-legacy", editable = "packages/tl-modules/legacy" },
     { name = "tl-mod-materials", editable = "packages/tl-modules/materials" },
+    { name = "tl-mod-permits", editable = "packages/tl-modules/permits" },
+    { name = "tl-mod-qr", editable = "packages/tl-modules/qr" },
     { name = "tl-mod-quality", editable = "packages/tl-modules/quality" },
     { name = "tl-mod-scaffold", editable = "packages/tl-modules/scaffold" },
     { name = "tl-mod-schedule", editable = "packages/tl-modules/schedule" },
@@ -3373,6 +3488,8 @@ dependencies = [
     { name = "jinja2" },
     { name = "python-multipart" },
     { name = "tl-api" },
+    { name = "tl-mod-forms" },
+    { name = "tl-mod-qr" },
     { name = "tl-tui" },
 ]
 
@@ -3381,6 +3498,8 @@ requires-dist = [
     { name = "jinja2" },
     { name = "python-multipart" },
     { name = "tl-api", editable = "packages/tl-api" },
+    { name = "tl-mod-forms", editable = "packages/tl-modules/forms" },
+    { name = "tl-mod-qr", editable = "packages/tl-modules/qr" },
     { name = "tl-tui", editable = "packages/tl-tui" },
 ]
 

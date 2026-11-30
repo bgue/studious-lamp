@@ -27,6 +27,7 @@ OLD_TOOL_NAMES = frozenset(
         "create_record",
         "get_activity_float_trend",
         "get_addable_properties",
+        "get_checklist",
         "get_commercial_item",
         "get_correspondence",
         "get_cost_code",
@@ -35,6 +36,9 @@ OLD_TOOL_NAMES = frozenset(
         "get_document",
         "get_document_diff",
         "get_evidence_trail",
+        "get_form",
+        "get_form_submission",
+        "get_inspection",
         "get_iwp",
         "get_iwp_progress",
         "get_iwp_readiness",
@@ -42,6 +46,7 @@ OLD_TOOL_NAMES = frozenset(
         "get_look_ahead",
         "get_material_lot",
         "get_material_receipt",
+        "get_permit",
         "get_progress_rollup",
         "get_punch_item",
         "get_record",
@@ -59,6 +64,7 @@ OLD_TOOL_NAMES = frozenset(
         "get_work_order",
         "lake_query",
         "link_records",
+        "list_checklists",
         "list_code_values",
         "list_commercial_items",
         "list_correspondence",
@@ -67,6 +73,11 @@ OLD_TOOL_NAMES = frozenset(
         "list_cwps",
         "list_derived_documents",
         "list_documents",
+        "list_form_submissions",
+        "list_form_templates",
+        "list_gas_tests",
+        "list_inspections",
+        "list_isolations",
         "list_iwp_scope",
         "list_iwps",
         "list_kpis",
@@ -79,6 +90,7 @@ OLD_TOOL_NAMES = frozenset(
         "list_orphaned_links",
         "list_overdue_reviews",
         "list_parties",
+        "list_permits",
         "list_po_lines",
         "list_punch_items",
         "list_record_types",
@@ -93,12 +105,15 @@ OLD_TOOL_NAMES = frozenset(
         "list_weekly_plans",
         "list_work_orders",
         "path_of_construction",
+        "permit_board",
         "post_feed",
         "post_thread_message",
         "propose_cwp",
         "propose_dispatch",
         "propose_import",
+        "propose_inspection",
         "propose_iwp_scope",
+        "propose_permit",
         "propose_progress",
         "propose_publish_schedule_snapshot",
         "propose_punch_item",
@@ -106,6 +121,7 @@ OLD_TOOL_NAMES = frozenset(
         "propose_reservation",
         "propose_setting_change",
         "propose_triage",
+        "propose_form_submission",
         "propose_week_commitment",
         "read_thread",
         "resolve_schedule_activity",
@@ -174,7 +190,9 @@ def test_every_installed_tools_ref_resolves_to_a_callable() -> None:
         for register in resolve_hook(spec, "tools"):
             assert callable(register)
             count += 1
-    assert count == 12
+    # P2-QR S2 and P2-PTW S2 each added a registrar (neither registers a tool yet)
+    # P2-INSP-T07 added a registrar (the inspection tools)
+    assert count == 16
 
 
 def test_a_module_tool_is_closed_until_its_action_is_allowed(

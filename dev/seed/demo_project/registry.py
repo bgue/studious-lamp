@@ -23,10 +23,12 @@ ORDER = (
     "release",
     "materials",
     "quality",
+    "permits",
     "requisitions",
     "scaffold",
     "weekly",
     "progress",
+    "forms",
 )
 
 Build = Callable[[World, random.Random], None]

@@ -262,6 +262,42 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Checklist.Created.v1",
+      "event_type": "Checklist.Created",
+      "payload_class": "ChecklistCreatedPayload",
+      "sample": "samples/Checklist.Created.v1.json",
+      "schema": "schemas/Checklist.Created.v1.json",
+      "title": "A checklist was created.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Checklist.Edited.v1",
+      "event_type": "Checklist.Edited",
+      "payload_class": "ChecklistEditedPayload",
+      "sample": "samples/Checklist.Edited.v1.json",
+      "schema": "schemas/Checklist.Edited.v1.json",
+      "title": "A draft checklist was edited; only fields that changed are present.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Checklist.Published.v1",
+      "event_type": "Checklist.Published",
+      "payload_class": "ChecklistPublishedPayload",
+      "sample": "samples/Checklist.Published.v1.json",
+      "schema": "schemas/Checklist.Published.v1.json",
+      "title": "A checklist was published.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Checklist.Retired.v1",
+      "event_type": "Checklist.Retired",
+      "payload_class": "ChecklistRetiredPayload",
+      "sample": "samples/Checklist.Retired.v1.json",
+      "schema": "schemas/Checklist.Retired.v1.json",
+      "title": "A checklist was retired.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.CodeValue.Closed.v1",
       "event_type": "CodeValue.Closed",
       "payload_class": "CodeValueClosedPayload",
@@ -784,6 +820,15 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.GasTest.Recorded.v1",
+      "event_type": "GasTest.Recorded",
+      "payload_class": "GasTestRecordedPayload",
+      "sample": "samples/GasTest.Recorded.v1.json",
+      "schema": "schemas/GasTest.Recorded.v1.json",
+      "title": "A gas test was recorded.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.IWP.Created.v1",
       "event_type": "IWP.Created",
       "payload_class": "IWPCreatedPayload",
@@ -1009,6 +1054,111 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Inspection.Cancelled.v1",
+      "event_type": "Inspection.Cancelled",
+      "payload_class": "InspectionCancelledPayload",
+      "sample": "samples/Inspection.Cancelled.v1.json",
+      "schema": "schemas/Inspection.Cancelled.v1.json",
+      "title": "An inspection was cancelled.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Inspection.Planned.v1",
+      "event_type": "Inspection.Planned",
+      "payload_class": "InspectionPlannedPayload",
+      "sample": "samples/Inspection.Planned.v1.json",
+      "schema": "schemas/Inspection.Planned.v1.json",
+      "title": "An inspection was planned.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Inspection.ResultRecorded.v1",
+      "event_type": "Inspection.ResultRecorded",
+      "payload_class": "InspectionResultRecordedPayload",
+      "sample": "samples/Inspection.ResultRecorded.v1.json",
+      "schema": "schemas/Inspection.ResultRecorded.v1.json",
+      "title": "The result of an inspection was recorded.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Inspection.Scheduled.v1",
+      "event_type": "Inspection.Scheduled",
+      "payload_class": "InspectionScheduledPayload",
+      "sample": "samples/Inspection.Scheduled.v1.json",
+      "schema": "schemas/Inspection.Scheduled.v1.json",
+      "title": "An inspection was scheduled or rescheduled.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Inspection.Verified.v1",
+      "event_type": "Inspection.Verified",
+      "payload_class": "InspectionVerifiedPayload",
+      "sample": "samples/Inspection.Verified.v1.json",
+      "schema": "schemas/Inspection.Verified.v1.json",
+      "title": "A recorded inspection was verified by a controller.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.IntakeCode.Issued.v1",
+      "event_type": "IntakeCode.Issued",
+      "payload_class": "IntakeCodeIssuedPayload",
+      "sample": "samples/IntakeCode.Issued.v1.json",
+      "schema": "schemas/IntakeCode.Issued.v1.json",
+      "title": "An intake code was issued.",
+      "version": 1,
+      "webhook_omit": [
+        "heading"
+      ]
+    },
+    {
+      "ce_type": "tl.core.IntakeCode.Revoked.v1",
+      "event_type": "IntakeCode.Revoked",
+      "payload_class": "IntakeCodeRevokedPayload",
+      "sample": "samples/IntakeCode.Revoked.v1.json",
+      "schema": "schemas/IntakeCode.Revoked.v1.json",
+      "title": "An intake code was revoked.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.IntakeItem.Accepted.v1",
+      "event_type": "IntakeItem.Accepted",
+      "payload_class": "IntakeItemAcceptedPayload",
+      "sample": "samples/IntakeItem.Accepted.v1.json",
+      "schema": "schemas/IntakeItem.Accepted.v1.json",
+      "title": "An intake item was accepted as a command the template names.",
+      "version": 1,
+      "webhook_omit": [
+        "on_behalf_of_claim"
+      ]
+    },
+    {
+      "ce_type": "tl.core.IntakeItem.Purged.v1",
+      "event_type": "IntakeItem.Purged",
+      "payload_class": "IntakeItemPurgedPayload",
+      "sample": "samples/IntakeItem.Purged.v1.json",
+      "schema": "schemas/IntakeItem.Purged.v1.json",
+      "title": "The body of an intake item was purged.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.IntakeItem.Received.v1",
+      "event_type": "IntakeItem.Received",
+      "payload_class": "IntakeItemReceivedPayload",
+      "sample": "samples/IntakeItem.Received.v1.json",
+      "schema": "schemas/IntakeItem.Received.v1.json",
+      "title": "An intake submission was received.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.IntakeItem.Rejected.v1",
+      "event_type": "IntakeItem.Rejected",
+      "payload_class": "IntakeItemRejectedPayload",
+      "sample": "samples/IntakeItem.Rejected.v1.json",
+      "schema": "schemas/IntakeItem.Rejected.v1.json",
+      "title": "An intake item was rejected.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.IntegrationApp.Disabled.v1",
       "event_type": "IntegrationApp.Disabled",
       "payload_class": "IntegrationAppDisabledPayload",
@@ -1069,6 +1219,33 @@
       "sample": "samples/InventoryLocation.Revised.v1.json",
       "schema": "schemas/InventoryLocation.Revised.v1.json",
       "title": "A location was renamed or its kind changed; only the fields that changed are present.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Isolation.Applied.v1",
+      "event_type": "Isolation.Applied",
+      "payload_class": "IsolationAppliedPayload",
+      "sample": "samples/Isolation.Applied.v1.json",
+      "schema": "schemas/Isolation.Applied.v1.json",
+      "title": "An isolation was applied.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Isolation.Removed.v1",
+      "event_type": "Isolation.Removed",
+      "payload_class": "IsolationRemovedPayload",
+      "sample": "samples/Isolation.Removed.v1.json",
+      "schema": "schemas/Isolation.Removed.v1.json",
+      "title": "An isolation was removed.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Isolation.Verified.v1",
+      "event_type": "Isolation.Verified",
+      "payload_class": "IsolationVerifiedPayload",
+      "sample": "samples/Isolation.Verified.v1.json",
+      "schema": "schemas/Isolation.Verified.v1.json",
+      "title": "An applied isolation was verified by a controller.",
       "version": 1
     },
     {
@@ -1384,6 +1561,123 @@
       "sample": "samples/PathOfConstruction.Resequenced.v1.json",
       "schema": "schemas/PathOfConstruction.Resequenced.v1.json",
       "title": "A CWA was moved in the path; the event holds the full new list.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Approved.v1",
+      "event_type": "Permit.Approved",
+      "payload_class": "PermitApprovedPayload",
+      "sample": "samples/Permit.Approved.v1.json",
+      "schema": "schemas/Permit.Approved.v1.json",
+      "title": "A requested permit was approved by a controller.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Cancelled.v1",
+      "event_type": "Permit.Cancelled",
+      "payload_class": "PermitCancelledPayload",
+      "sample": "samples/Permit.Cancelled.v1.json",
+      "schema": "schemas/Permit.Cancelled.v1.json",
+      "title": "A requested or approved permit was cancelled.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Closed.v1",
+      "event_type": "Permit.Closed",
+      "payload_class": "PermitClosedPayload",
+      "sample": "samples/Permit.Closed.v1.json",
+      "schema": "schemas/Permit.Closed.v1.json",
+      "title": "The permit authority closed a handed-back permit.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.HandedBack.v1",
+      "event_type": "Permit.HandedBack",
+      "payload_class": "PermitHandedBackPayload",
+      "sample": "samples/Permit.HandedBack.v1.json",
+      "schema": "schemas/Permit.HandedBack.v1.json",
+      "title": "The holder handed the permit back with a note that the site is safe.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.IsolationLinked.v1",
+      "event_type": "Permit.IsolationLinked",
+      "payload_class": "PermitIsolationLinkedPayload",
+      "sample": "samples/Permit.IsolationLinked.v1.json",
+      "schema": "schemas/Permit.IsolationLinked.v1.json",
+      "title": "An isolation was linked to the permit.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.IsolationUnlinked.v1",
+      "event_type": "Permit.IsolationUnlinked",
+      "payload_class": "PermitIsolationUnlinkedPayload",
+      "sample": "samples/Permit.IsolationUnlinked.v1.json",
+      "schema": "schemas/Permit.IsolationUnlinked.v1.json",
+      "title": "An isolation was unlinked from the permit.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Issued.v1",
+      "event_type": "Permit.Issued",
+      "payload_class": "PermitIssuedPayload",
+      "sample": "samples/Permit.Issued.v1.json",
+      "schema": "schemas/Permit.Issued.v1.json",
+      "title": "An approved permit was issued and is Active.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Lapsed.v1",
+      "event_type": "Permit.Lapsed",
+      "payload_class": "PermitLapsedPayload",
+      "sample": "samples/Permit.Lapsed.v1.json",
+      "schema": "schemas/Permit.Lapsed.v1.json",
+      "title": "The daily-and-shift job flagged an active permit whose validity passed (job only).",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Rejected.v1",
+      "event_type": "Permit.Rejected",
+      "payload_class": "PermitRejectedPayload",
+      "sample": "samples/Permit.Rejected.v1.json",
+      "schema": "schemas/Permit.Rejected.v1.json",
+      "title": "A requested permit was rejected.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Requested.v1",
+      "event_type": "Permit.Requested",
+      "payload_class": "PermitRequestedPayload",
+      "sample": "samples/Permit.Requested.v1.json",
+      "schema": "schemas/Permit.Requested.v1.json",
+      "title": "A permit was asked for.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Resumed.v1",
+      "event_type": "Permit.Resumed",
+      "payload_class": "PermitResumedPayload",
+      "sample": "samples/Permit.Resumed.v1.json",
+      "schema": "schemas/Permit.Resumed.v1.json",
+      "title": "A suspended permit was resumed by the permit authority.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Revalidated.v1",
+      "event_type": "Permit.Revalidated",
+      "payload_class": "PermitRevalidatedPayload",
+      "sample": "samples/Permit.Revalidated.v1.json",
+      "schema": "schemas/Permit.Revalidated.v1.json",
+      "title": "The holder confirmed conditions are unchanged for the next shift.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Permit.Suspended.v1",
+      "event_type": "Permit.Suspended",
+      "payload_class": "PermitSuspendedPayload",
+      "sample": "samples/Permit.Suspended.v1.json",
+      "schema": "schemas/Permit.Suspended.v1.json",
+      "title": "An active permit was suspended (stop work).",
       "version": 1
     },
     {
@@ -1954,6 +2248,24 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.ScanCode.Issued.v1",
+      "event_type": "ScanCode.Issued",
+      "payload_class": "ScanCodeIssuedPayload",
+      "sample": "samples/ScanCode.Issued.v1.json",
+      "schema": "schemas/ScanCode.Issued.v1.json",
+      "title": "A scan code was issued.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.ScanCode.Revoked.v1",
+      "event_type": "ScanCode.Revoked",
+      "payload_class": "ScanCodeRevokedPayload",
+      "sample": "samples/ScanCode.Revoked.v1.json",
+      "schema": "schemas/ScanCode.Revoked.v1.json",
+      "title": "A scan code was revoked.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Schedule.Defined.v1",
       "event_type": "Schedule.Defined",
       "payload_class": "ScheduleDefinedPayload",
@@ -2206,6 +2518,66 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Submission.Accepted.v1",
+      "event_type": "Submission.Accepted",
+      "payload_class": "SubmissionAcceptedPayload",
+      "sample": "samples/Submission.Accepted.v1.json",
+      "schema": "schemas/Submission.Accepted.v1.json",
+      "title": "A submitted form was accepted by a controller.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Submission.DraftDiscarded.v1",
+      "event_type": "Submission.DraftDiscarded",
+      "payload_class": "SubmissionDraftDiscardedPayload",
+      "sample": "samples/Submission.DraftDiscarded.v1.json",
+      "schema": "schemas/Submission.DraftDiscarded.v1.json",
+      "title": "A draft submission was discarded.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Submission.DraftSaved.v1",
+      "event_type": "Submission.DraftSaved",
+      "payload_class": "SubmissionDraftSavedPayload",
+      "sample": "samples/Submission.DraftSaved.v1.json",
+      "schema": "schemas/Submission.DraftSaved.v1.json",
+      "title": "A draft of a submission was saved.",
+      "version": 1,
+      "webhook_omit": [
+        "answers"
+      ]
+    },
+    {
+      "ce_type": "tl.core.Submission.Returned.v1",
+      "event_type": "Submission.Returned",
+      "payload_class": "SubmissionReturnedPayload",
+      "sample": "samples/Submission.Returned.v1.json",
+      "schema": "schemas/Submission.Returned.v1.json",
+      "title": "A submitted form was returned to its author by a controller.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Submission.Submitted.v1",
+      "event_type": "Submission.Submitted",
+      "payload_class": "SubmissionSubmittedPayload",
+      "sample": "samples/Submission.Submitted.v1.json",
+      "schema": "schemas/Submission.Submitted.v1.json",
+      "title": "A submission was submitted.",
+      "version": 1,
+      "webhook_omit": [
+        "answers"
+      ]
+    },
+    {
+      "ce_type": "tl.core.Submission.Voided.v1",
+      "event_type": "Submission.Voided",
+      "payload_class": "SubmissionVoidedPayload",
+      "sample": "samples/Submission.Voided.v1.json",
+      "schema": "schemas/Submission.Voided.v1.json",
+      "title": "A submitted, accepted or returned form was voided by a controller.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Tag.Defined.v1",
       "event_type": "Tag.Defined",
       "payload_class": "TagDefinedPayload",
@@ -2302,6 +2674,48 @@
       "sample": "samples/Technical.Updated.v1.json",
       "schema": "schemas/Technical.Updated.v1.json",
       "title": "The domain fields of a Technical item that is a draft or in internal review changed.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Template.Created.v1",
+      "event_type": "Template.Created",
+      "payload_class": "TemplateCreatedPayload",
+      "sample": "samples/Template.Created.v1.json",
+      "schema": "schemas/Template.Created.v1.json",
+      "title": "A form template was created as a draft.",
+      "version": 1,
+      "webhook_omit": [
+        "form_fields"
+      ]
+    },
+    {
+      "ce_type": "tl.core.Template.Edited.v1",
+      "event_type": "Template.Edited",
+      "payload_class": "TemplateEditedPayload",
+      "sample": "samples/Template.Edited.v1.json",
+      "schema": "schemas/Template.Edited.v1.json",
+      "title": "A draft template was edited; only the fields that changed are present.",
+      "version": 1,
+      "webhook_omit": [
+        "changes"
+      ]
+    },
+    {
+      "ce_type": "tl.core.Template.Published.v1",
+      "event_type": "Template.Published",
+      "payload_class": "TemplatePublishedPayload",
+      "sample": "samples/Template.Published.v1.json",
+      "schema": "schemas/Template.Published.v1.json",
+      "title": "A draft template was published; its content hash is fixed.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Template.Retired.v1",
+      "event_type": "Template.Retired",
+      "payload_class": "TemplateRetiredPayload",
+      "sample": "samples/Template.Retired.v1.json",
+      "schema": "schemas/Template.Retired.v1.json",
+      "title": "A draft or published template was retired.",
       "version": 1
     },
     {

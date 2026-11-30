@@ -16,13 +16,14 @@ from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, BinaryIO, Literal
+from typing import Any, BinaryIO, Literal, cast
 
 from sqlalchemy import text
 from tl_api.auth import AGENT_MUST_PROPOSE
 from tl_api.client.files import save_download
 from tl_api.insights_sources import sources_for
 from tl_api.routes import constraints as constraint_routes
+from tl_api.routes import insp as insp_routes
 from tl_api.routes import punch as punch_routes
 from tl_api.routes import requisitions as requisition_routes
 from tl_api.routes import scaffold as scaffold_routes
@@ -89,6 +90,7 @@ from tl_core.extypes.types import TypeStatus
 from tl_core.files.queries import FileInfo, list_files
 from tl_core.files.service import CompleteUpload, FileResult, FileService, RegisterUpload
 from tl_core.files.types import ObjectStore
+from tl_core.forms.types import FormBinding
 from tl_core.insights.activity import record_activity
 from tl_core.insights.checks import record_checks, record_facts
 from tl_core.insights.types import ActivityPage, CheckFinding
@@ -226,12 +228,26 @@ from tl_mod_engineering import registry as engineering_registry
 from tl_mod_engineering.commands import API_COMMANDS as ENGINEERING_COMMANDS
 from tl_mod_engineering.names import COMPANY as ENGINEERING_COMPANY
 from tl_mod_engineering.views import TagView, tag_view, tag_views
+from tl_mod_forms import MODULE as FORMS_MODULE
+from tl_mod_forms import intake_read as forms_intake_read
+from tl_mod_forms import intake_views as forms_intake_views
+from tl_mod_forms import read as forms_read
+from tl_mod_forms import routes as forms_routes
+from tl_mod_forms import views as forms_views
+from tl_mod_forms.module import FORMS_COMMANDS
+from tl_mod_forms.names import VIEW as FORMS_VIEW
 from tl_mod_materials import views as materials_views
 from tl_mod_materials import views_detail as materials_detail
 from tl_mod_materials.commands import MATERIALS_COMMANDS
+from tl_mod_permits import MODULE as PERMIT_MODULE
+from tl_mod_permits import iso_views as permit_iso_views
+from tl_mod_permits import routes as permit_routes
+from tl_mod_permits import views as permit_views
+from tl_mod_permits.module import COMMANDS as PERMIT_COMMANDS
 from tl_mod_quality import MODULE as QUALITY_MODULE
+from tl_mod_quality import insp_views
 from tl_mod_quality import views as punch_views
-from tl_mod_quality.module import PUNCH_COMMANDS
+from tl_mod_quality.module import QUALITY_COMMANDS
 from tl_mod_requisitions import views as requisition_views
 from tl_mod_requisitions.api import RequisitionRow
 from tl_mod_scaffold import MODULE as SCAFFOLD_MODULE
@@ -1845,8 +1861,80 @@ class EmbeddedClient:
             )
 
     def quality_command(self, name: str, cmd: Command) -> CommandResult:
-        """Run a punch command by name (a model of ``PUNCH_COMMANDS``, as the signed-in person)."""
-        return self._module_command(name, cmd, PUNCH_COMMANDS, "quality")
+        """Run a quality command by name (a model of ``QUALITY_COMMANDS``, as the person)."""
+        return self._module_command(name, cmd, QUALITY_COMMANDS, "quality")
+
+    # --- quality: inspections and checklists (P2-INSP-T08) -----------------------------------
+    #
+    # The same calls the routes make (``tl_api.routes.insp``), under the signed-in person's viewer,
+    # after the same ``quality.view`` check (``_require_punch_view``). A bad state or point is the
+    # views' ``ValueError``, as the punch reads raise theirs.
+
+    def list_inspections(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        point: str | None = None,
+        area: str | None = None,
+        inspector: str | None = None,
+        subject: str | None = None,
+        for_key: str | None = None,
+        limit: int = 200,
+    ) -> insp_views.InspectionPage:
+        with self._uow(True) as uow:
+            self._require_punch_view(uow, project)
+            return insp_views.inspection_list(
+                uow.conn(),
+                f"project:{project}",
+                state=state,
+                point=point,
+                area=area,
+                inspector=inspector,
+                subject_key=subject,
+                for_key=for_key,
+                limit=limit,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def get_inspection(self, project: str, key: str) -> insp_views.InspectionDetail:
+        with self._uow(True) as uow:
+            self._require_punch_view(uow, project)
+            detail = insp_views.inspection_detail(
+                uow.conn(), f"project:{project}", key, viewer=confidentiality.current_viewer()
+            )
+            if detail is None:
+                raise RecordNotFoundError(insp_routes.MSG_INSPECTION_NOT_FOUND)
+            return detail
+
+    def list_checklists(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        discipline: str | None = None,
+        limit: int = 200,
+    ) -> insp_views.ChecklistPage:
+        with self._uow(True) as uow:
+            self._require_punch_view(uow, project)
+            return insp_views.checklist_list(
+                uow.conn(),
+                f"project:{project}",
+                state=state,
+                discipline=discipline,
+                limit=limit,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def get_checklist(self, project: str, key: str) -> insp_views.ChecklistDetail:
+        with self._uow(True) as uow:
+            self._require_punch_view(uow, project)
+            detail = insp_views.checklist_detail(
+                uow.conn(), f"project:{project}", key, viewer=confidentiality.current_viewer()
+            )
+            if detail is None:
+                raise RecordNotFoundError(insp_routes.MSG_CHECKLIST_NOT_FOUND)
+            return detail
 
     # --- the scaffold module: the register's reads (P2-I4B-T09b2) -------------------------------
     #
@@ -1933,6 +2021,257 @@ class EmbeddedClient:
                 viewer=confidentiality.current_viewer(),
             )
         return scaffold_views.export_rows(page.rows, fmt)
+
+    # --- permits: permits, isolations and gas tests (P2-PTW-T10) -----------------------------
+    #
+    # The same calls the routes make (``tl_mod_permits.routes``), under the signed-in person's
+    # viewer (``_uow`` sets it), after the same ``permits.view`` check on the project. Lapsed is
+    # read at ``utcnow()``. A missing or hidden permit or isolation is one ``RecordNotFoundError``,
+    # with the route's text.
+
+    def _require_permit_view(self, uow: UnitOfWork, project: str) -> None:
+        require_word(
+            uow.conn(),
+            holder_for_actor(uow.conn(), self.actor),
+            scope=f"project:{project}",
+            module=PERMIT_MODULE,
+            word=normalise_word(permit_routes.VIEW_WORD),
+            what=permit_routes.VIEW_WORD,
+        )
+
+    def list_permits(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        permit_type: str | None = None,
+        area: str | None = None,
+        holder: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> permit_views.PermitPage:
+        with self._uow(True) as uow:
+            self._require_permit_view(uow, project)
+            return permit_views.permit_list(
+                uow.conn(),
+                f"project:{project}",
+                now=utcnow(),
+                state=state,
+                permit_type=permit_type,
+                area=area,
+                holder=holder,
+                limit=limit,
+                offset=offset,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def get_permit(self, project: str, key: str) -> permit_views.PermitDetail:
+        with self._uow(True) as uow:
+            self._require_permit_view(uow, project)
+            detail = permit_views.permit_detail(
+                uow.conn(),
+                f"project:{project}",
+                key,
+                now=utcnow(),
+                viewer=confidentiality.current_viewer(),
+            )
+            if detail is None:
+                raise RecordNotFoundError(permit_routes.MSG_NOT_FOUND)
+            return detail
+
+    def get_permit_board(
+        self, project: str, *, area: str | None = None
+    ) -> permit_views.PermitBoard:
+        with self._uow(True) as uow:
+            self._require_permit_view(uow, project)
+            return permit_views.permit_board(
+                uow.conn(),
+                f"project:{project}",
+                area,
+                now=utcnow(),
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def list_isolations(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        energy: str | None = None,
+        limit: int = 100,
+    ) -> permit_iso_views.IsolationPage:
+        with self._uow(True) as uow:
+            self._require_permit_view(uow, project)
+            return permit_iso_views.isolation_list(
+                uow.conn(),
+                f"project:{project}",
+                state=state,
+                energy=energy,
+                limit=limit,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def get_isolation(self, project: str, key: str) -> permit_iso_views.IsolationDetail:
+        with self._uow(True) as uow:
+            self._require_permit_view(uow, project)
+            detail = permit_iso_views.isolation_detail(
+                uow.conn(),
+                f"project:{project}",
+                key,
+                viewer=confidentiality.current_viewer(),
+            )
+            if detail is None:
+                raise RecordNotFoundError(permit_routes.MSG_NO_ISOLATION)
+            return detail
+
+    def list_gas_tests(self, project: str, permit_key: str) -> list[permit_iso_views.GasRow]:
+        with self._uow(True) as uow:
+            self._require_permit_view(uow, project)
+            viewer = confidentiality.current_viewer()
+            permit = permit_views.permit_detail(
+                uow.conn(), f"project:{project}", permit_key, now=utcnow(), viewer=viewer
+            )
+            if permit is None:
+                raise RecordNotFoundError(permit_routes.MSG_NOT_FOUND)
+            return permit_iso_views.gas_tests_for(uow.conn(), permit.row.id, viewer=viewer)
+
+    def permit_command(self, name: str, cmd: Command) -> CommandResult:
+        """Run a permit command by name (a model of ``tl_mod_permits.module.COMMANDS``, as the
+        person)."""
+        return self._module_command(name, cmd, PERMIT_COMMANDS, "permit")
+
+    # --- forms: templates, submissions and intake (V3-F1a) -----------------------------------
+    #
+    # The same calls the routes make (``tl_mod_forms.routes``), under the signed-in person's
+    # viewer (``_uow`` sets it), after the same ``forms.view`` check (the company for templates,
+    # the project for the rest). A missing or hidden record is one ``RecordNotFoundError``, with
+    # the route's text.
+
+    def _require_forms_view(self, uow: UnitOfWork, scope: str) -> None:
+        require_word(
+            uow.conn(),
+            holder_for_actor(uow.conn(), self.actor),
+            scope=scope,
+            module=FORMS_MODULE,
+            word=normalise_word(FORMS_VIEW),
+            what=FORMS_VIEW,
+        )
+
+    def list_form_templates(
+        self,
+        *,
+        state: str | None = None,
+        intake: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> forms_views.Page[forms_views.TemplateRow]:
+        with self._uow(True) as uow:
+            self._require_forms_view(uow, forms_routes.COMPANY)
+            return forms_views.template_list(
+                uow.conn(),
+                state=state,
+                intake=intake,
+                limit=limit,
+                offset=offset,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def get_form_template(self, key: str, version: int, *, projection: str | None = None) -> Any:
+        if projection not in (None, *forms_read.PROJECTIONS):
+            raise ValueError("projection must be jsonschema or surveyjs")
+        with self._uow(True) as uow:
+            self._require_forms_view(uow, forms_routes.COMPANY)
+            made = forms_read.version_body(
+                uow.conn(),
+                key,
+                version,
+                cast("forms_read.Projection | None", projection),
+                confidentiality.current_viewer(),
+            )
+        if made is None:
+            raise RecordNotFoundError(forms_routes.MSG_TEMPLATE)
+        return made[1]
+
+    def get_form_for(self, project: str, key: str) -> FormBinding:
+        with self._uow(True) as uow:
+            self._require_forms_view(uow, f"project:{project}")
+            found = queries.get_record(uow, f"project:{project}", key)
+            binding = (
+                None
+                if found is None
+                else forms_views.form_for(
+                    uow.conn(),
+                    str(found["id"]),
+                    now=utcnow(),
+                    viewer=confidentiality.current_viewer(),
+                )
+            )
+        if binding is None:
+            raise RecordNotFoundError(forms_routes.MSG_FORM)
+        return binding
+
+    def list_form_submissions(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        template: str | None = None,
+        subject: str | None = None,
+        author: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> forms_views.Page[forms_views.SubmissionRow]:
+        with self._uow(True) as uow:
+            self._require_forms_view(uow, f"project:{project}")
+            return forms_views.submission_list(
+                uow.conn(),
+                f"project:{project}",
+                state=state,
+                template_id=template,
+                subject_id=subject,
+                author=author,
+                limit=limit,
+                offset=offset,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def get_form_submission(self, project: str, key: str) -> forms_views.SubmissionDetail:
+        with self._uow(True) as uow:
+            self._require_forms_view(uow, f"project:{project}")
+            detail = forms_views.submission_detail(
+                uow.conn(),
+                f"project:{project}",
+                key,
+                viewer=confidentiality.current_viewer(),
+            )
+        if detail is None:
+            raise RecordNotFoundError(forms_routes.MSG_SUBMISSION)
+        return detail
+
+    def form_command(self, name: str, cmd: Command) -> CommandResult:
+        """Run a forms command by name (a model of ``FORMS_COMMANDS``, as the person)."""
+        return self._module_command(name, cmd, FORMS_COMMANDS, "forms")
+
+    def list_intake_items(self, project: str, *, state: str | None = None, limit: int = 100) -> Any:
+        with self._uow(True) as uow:
+            forms_intake_read.require_review(uow.conn(), self.actor, f"project:{project}")
+            return forms_intake_views.item_list(
+                uow.conn(),
+                f"project:{project}",
+                state=state,
+                limit=limit,
+                viewer=confidentiality.current_viewer(),
+            )
+
+    def get_intake_item(self, project: str, item_id: str) -> Any:
+        with self._uow(True) as uow:
+            forms_intake_read.require_review(uow.conn(), self.actor, f"project:{project}")
+            found = forms_intake_read.item_detail(
+                uow.conn(), f"project:{project}", item_id, confidentiality.current_viewer()
+            )
+        if found is None:
+            raise RecordNotFoundError(forms_intake_read.MSG_ITEM)
+        return found
 
     # --- the awp module (P2-I1 T03b): the reads the API routes serve, under the viewer's filter --
 
