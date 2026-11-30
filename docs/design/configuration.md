@@ -115,6 +115,12 @@ From lowest to highest:
 Merging: objects merge deeply; arrays and scalars replace; `null` removes a key (falls back to the layer below). The **resolved**
 configuration is what runs and what is hashed.
 
+Two details fixed at implementation:
+
+- `null` removes the key from the file and override layers; the key then falls back to the section's built-in default (defaults sit under all layers, so a parent's value is removed too).
+- Content versions: a file may carry a top-level `versions: { <section>: <n> }` map. A section without an entry is read as the current version; an older one is migrated step by step by the section's migrations; a newer one is an error. `versions`, like `schema`, `meta` and `extends`, is not part of the resolved configuration or the hash.
+- A section may declare `secretAllowPaths` (for example `viewer.keymap`, whose `key` fields are key names); the secret guard skips those paths in the resolver and the writer.
+
 ## 4. Reproducibility and distributed checking
 
 - **Config hash**: sha256 of the canonical JSON of the resolved configuration (keys sorted, refs inlined, `meta` excluded,
