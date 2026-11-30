@@ -74,6 +74,9 @@ import { buildLedgerExportPanel, windowLedgerUi } from '../ledger/ui';
 import { contentSketch } from '../classify/decisionStore';
 import { signaturesOf } from '../revision/capture';
 import { sourcesOf } from '../ifcsave/source';
+import { ReviewPackageSession } from '../classify/reviewPackage';
+import type { PackageLoad } from '../classify/reviewPackage';
+import { sha256Blob } from '../ledger/sha256';
 
 declare global {
   interface Window {
@@ -153,6 +156,15 @@ export interface ClassifyApi {
   forgetFit(): void;
   /** The review walk panel. */
   walk: { open(opts?: { order?: WalkOrder; kind?: WalkKind }): void; close(): void; state(): WalkState; items(): Array<{ key: string; title: string; elements: number }>; goto(index: number): void };
+  /**
+   * A review package (.xrc.json, xray-classify-results/1) opened as proposals for the review walk, and the decisions made on it
+   * exported as .xrd.json (xray-classify-decisions/1). A mismatch of a model's sha256 needs `force`. Reviewer names only with `reviewerNames`.
+   */
+  package: {
+    open(text: string, o?: { force?: boolean }): Promise<PackageLoad>;
+    exportDecisions(o?: { reviewerNames?: boolean }): string;
+    state(): { sha256: string; models: number; elements: number; needsReview: number } | null;
+  };
   /** The classification manifest (xray-classification-manifest/1) of the model on screen, as an object. The per-element list and the reviewer names are opt-in. */
   manifest(opts?: { perElement?: boolean; reviewerNames?: boolean }): ClassificationManifest;
   /** Pending changes, commits and the review log of the model on screen. The reviewer's name is kept on this device only. */
@@ -1044,6 +1056,38 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     runMsg = r.ok ? null : infoMsg;
     svc.notify();
   });
+  const packageFile = el('input', undefined, { type: 'file', accept: '.json,application/json', hidden: '', 'data-role': 'package-file' });
+  const describeLoad = (r: PackageLoad): string => (r.ok
+    ? `Opened the review package: ${r.proposals} proposal${r.proposals === 1 ? '' : 's'} for ${r.found} element${r.found === 1 ? '' : 's'}${r.notFoundCount ? `; ${r.notFoundCount} of the package are not in this model (first: ${r.notFound.slice(0, 3).join(', ')})` : ''}${r.unmapped ? `; ${r.unmapped} with a code that is not in the schema were left out` : ''}. Start the review walk to confirm them.`
+    : r.error ?? 'The review package could not be opened.');
+  packageFile.addEventListener('change', async () => {
+    const f = packageFile.files?.[0];
+    packageFile.value = '';
+    if (!f) return;
+    try {
+      let text: string;
+      if (f.name.endsWith('.gz')) text = await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      else text = await f.text();
+      let r = await api.package.open(text);
+      if (r.needsForce) {
+        const names = r.mismatches.map((m) => m.file).join(', ');
+        if (window.confirm(`The model file${r.mismatches.length === 1 ? '' : 's'} ${names} differ${r.mismatches.length === 1 ? 's' : ''} from the one the package was made on. Apply by GlobalId anyway? Elements that are not found are counted and listed.`)) r = await api.package.open(text, { force: true });
+        else r = { ...r, error: `Not opened: ${names} differ${r.mismatches.length === 1 ? 's' : ''} from the model of the package.` };
+      }
+      infoMsg = describeLoad(r);
+      runMsg = r.ok ? null : infoMsg;
+    } catch (e) {
+      runMsg = e instanceof Error ? e.message : String(e);
+    }
+    svc.notify();
+  });
+  const exportDecisions = (): void => {
+    try {
+      downloadText(`classification-decisions-${app.modelName}.xrd.json`, api.package.exportDecisions(), 'application/json');
+      infoMsg = 'Saved the decisions (xray-classify-decisions/1). No reviewer name is in the file.';
+    } catch (e) { runMsg = e instanceof Error ? e.message : String(e); }
+    svc.notify();
+  };
   const manifestHost = el('div', undefined, { 'data-role': 'manifest-host' });
   manifestHost.hidden = true;
   const paintManifest = (): void => {
@@ -1073,6 +1117,11 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       button('Export manifest…', () => { manifestHost.hidden = !manifestHost.hidden; if (!manifestHost.hidden) paintManifest(); else manifestHost.replaceChildren(); }, { title: 'Save a summary of the classification and the review as an xray-classification-manifest/1 file, or as Markdown' }),
       button('Import review log', () => reviewFile.click(), { title: 'Replay the commits of a review log file for this model. Commits that are in the log already are skipped.' }),
     ),
+    row(
+      button('Open review package…', () => packageFile.click(), { title: 'Open a review package (.xrc.json) made by xray-classify as proposals. The review walk then confirms or corrects them.' }),
+      button('Export decisions', exportDecisions, { title: 'Save what was confirmed or corrected on the open review package as a decisions file (.xrd.json). Reviewer names are never included.' }),
+    ),
+    packageFile,
     manifestHost,
     row(
       button('Export ledger…', () => { ledgerHost.hidden = !ledgerHost.hidden; if (!ledgerHost.hidden) paintLedger(); else ledgerHost.replaceChildren(); }, { title: 'Save what was done to this model set, in order, as an xray-activity-ledger/1 file: the whole session or the classification events only' }),
@@ -1444,9 +1493,19 @@ let svc: ClassifyService | null = null;
 let tint: Tint | null = null;
 let lastSelKey = '';
 let reviewWalk: ReviewWalk | null = null;
+/** The review package that is open for the model on screen (classify/reviewPackage.ts). */
+let pkgSession: ReviewPackageSession | null = null;
 let classTabHandle: RightTabHandle | null = null;
 /** The parts of the Classification tab once it is built (the walk lives in `walkBox`). */
 let tab: { walkBox: HTMLElement; setWalking(on: boolean): void } | null = null;
+
+/** sha256 of each loaded IFC file by name: the one the loader streamed, else computed from the retained blob. */
+async function modelHashesOf(app: ViewerApp): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const loaded = app.loaded;
+  for (const s of loaded ? sourcesOf.get(loaded) ?? [] : []) out.set(s.fileName, s.sha256 ?? (await sha256Blob(s.blob)));
+  return out;
+}
 
 /** The classify service of this page (the revision plugin reads results and the review log through it). Null before install. */
 export const classifyService = (): ClassifyService | null => svc;
@@ -1505,6 +1564,8 @@ export const classifyPlugin: AppPlugin = {
     };
     const walk = new ReviewWalk(app, service, walkHost);
     reviewWalk = walk;
+    const session = new ReviewPackageSession(service);
+    pkgSession = session;
     const api: ClassifyApi = {
       classify: (target, opts) => service.classify(target, opts),
       classifyInputs: (inputs, opts) => service.classifyInputs(inputs, opts),
@@ -1573,6 +1634,11 @@ export const classifyPlugin: AppPlugin = {
       forgetFit: () => service.forgetFit(),
       manifest: (o) => service.manifest(o),
       walk: { open: (o) => walk.open(o), close: () => walk.close(), state: () => walk.state(), items: () => walk.list(), goto: (i) => walk.goto(i) },
+      package: {
+        open: async (text, o) => session.open(text, { modelHashes: await modelHashesOf(app), ...(o?.force ? { force: true } : {}) }),
+        exportDecisions: (o) => session.exportDecisions({ reviewerNames: o?.reviewerNames === true }),
+        state: () => session.current,
+      },
       review: {
         ready: () => service.review.ready,
         reviewer: () => service.review.reviewer(),
@@ -1690,6 +1756,16 @@ export const classifyPlugin: AppPlugin = {
       description: 'Walk the classified elements in a logical order, confirm or correct each, and commit the changes to the review log.',
       enabled: () => !!service.model, run: () => walk.open(),
     });
+    registerAction({
+      id: 'classify.package.open', label: 'Classify: open review package (.xrc.json)', group: 'Tools', keys: [],
+      description: 'Open a review package made by xray-classify as proposals for the review walk.',
+      enabled: () => !!service.model, run: () => document.querySelector<HTMLInputElement>('[data-role="package-file"]')?.click(),
+    });
+    registerAction({
+      id: 'classify.decisions.export', label: 'Classify: export decisions (.xrd.json)', group: 'Tools', keys: [],
+      description: 'Save the decisions made on the open review package as a decisions file.',
+      enabled: () => !!session.current, run: () => { try { downloadText(`classification-decisions-${app.modelName}.xrd.json`, session.exportDecisions(), 'application/json'); } catch (e) { app.showMessage(e instanceof Error ? e.message : String(e)); } },
+    });
     registerAction({ id: 'classify.stop', label: 'Classify: stop', group: 'Tools', keys: [], run: () => api.abort() });
     registerAction({ id: 'classify.colour', label: 'Classify: colour by discipline', group: 'Tools', keys: [], run: () => api.colourByDiscipline(t.mode !== 'Discipline') });
   },
@@ -1697,6 +1773,7 @@ export const classifyPlugin: AppPlugin = {
     const service = svc;
     if (!service || !app.loaded) return;
     reviewWalk?.onModel();
+    pkgSession?.close();
     tint?.forget();
     if (tint) { tint.mode = 'Off'; tint.shade = false; }
     disposeThumbRenderer();

@@ -26,6 +26,8 @@ export interface XrcFacetValue {
   alternatives: Array<[string, number]>;
   rationale?: string;
   fields: Record<string, string | number | boolean>;
+  /** Set by `apply` (xrdApply.ts): the machine value is kept and a person was unsure about it or refused it. */
+  flag?: 'unsure' | 'rejected';
 }
 export interface XrcElement { file: string; globalId: string; signature: string; facets: Record<string, XrcFacetValue> }
 export interface XrcSignature { id: string; class: string; label: string; elements: number }

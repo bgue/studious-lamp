@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // xray-classify: classify IFC models with no viewer and write a review package (.xrc.json). Design: docs/design/classification-offline.md
-// (sections 3 to 5, 10). Only `run` exists so far; review, apply, inspect and stats come with the decisions file.
+// (sections 3 to 6, 10). `run`, `apply`, `inspect` and `stats` exist; `review` (the terminal walk) does not yet.
 //   node tools/xray-classify.mjs run model.ifc [more.ifc ...] [--config FILE] [--schema FILE] [--facets LIST] -o results.xrc.json
+//   node tools/xray-classify.mjs apply d1.xrd.json [d2.xrd.json ...] --to results.xrc.json [--model model.ifc] [-o merged.xrc.json] [--write-ifc out.ifc]
+//   node tools/xray-classify.mjs inspect results.xrc.json
+//   node tools/xray-classify.mjs stats results.xrc.json --truth truth.json
 // The classifier is TypeScript (src/classify). It is bundled for node on first use into tools/xray-classify/classify.bundle.mjs (vite ssr,
 // the way tools/xray-4d.mjs bundles its parser) and rebuilt when its sources are newer. The IFC is read with the 4D CLI's reader
 // (tools/pack/convert.mjs).
@@ -15,6 +18,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { releaseNumber } from './release-number.mjs';
+import { applyCommand, inspectCommand, statsCommand } from './xray-classify/commands.mjs';
 
 export const EXIT_OK = 0;
 export const EXIT_INPUT = 1;
@@ -47,7 +51,7 @@ function newestMtime(path) {
 
 /** The bundled classifier: rebuilt when missing or older than its sources. Returns its path. */
 export async function ensureBundle() {
-  const sources = ['classify', 'config', 'identity', 'model', 'types.ts'].map((n) => join(webRoot, 'src', n));
+  const sources = ['classify', 'config', 'identity', 'model', 'ifcsave', 'revision', 'types.ts'].map((n) => join(webRoot, 'src', n));
   sources.push(join(bundleDir, 'entry.ts'), join(bundleDir, 'nodeGeometry.ts'));
   const built = existsSync(bundleFile) ? statSync(bundleFile).mtimeMs : 0;
   if (built > 0 && built >= Math.max(...sources.map(newestMtime))) return bundleFile;
@@ -83,7 +87,7 @@ const loadLib = async () => import(pathToFileURL(await ensureBundle()).href);
 const SPEC = {
   '--config': 'list', '--schema': 'string', '--facets': 'string', '--scope': 'string', '--provider': 'string', '--model': 'string', '--endpoint': 'string',
   '--prior': 'list', '--prior-signatures': 'bool', '--calibration': 'string', '--workers': 'int', '--batch-size': 'int', '--max-calls': 'int', '--resume': 'bool',
-  '--cache': 'string', '--write-ifc': 'string', '--created': 'string', '--quiet': 'bool', '--help': 'bool',
+  '--cache': 'string', '--write-ifc': 'string', '--to': 'string', '--ifc': 'list', '--prefer': 'string', '--force': 'bool', '--truth': 'string', '--created': 'string', '--quiet': 'bool', '--help': 'bool',
 };
 
 /** `--flag`, `--flag value`, `--flag=value`, `-o value`; 'list' options may repeat. */
@@ -151,6 +155,10 @@ const HELP = `xray-classify: classify IFC models with no viewer and write a revi
 
 Usage:
   xray-classify run <model.ifc> [more.ifc ...] [options] -o results.xrc.json
+  xray-classify apply <decisions.xrd.json ...> --to results.xrc.json [--model model.ifc] [-o merged.xrc.json] [--write-ifc out.ifc]
+  xray-classify inspect <results.xrc.json>
+  xray-classify stats <results.xrc.json> --truth truth.json
+  (xray-classify <command> --help shows the options of apply, inspect and stats)
 
 Options (run):
   -o FILE                 the review package (default: <first model>.xrc.json beside the model; a name ending .gz is gzipped)
@@ -169,7 +177,7 @@ Options (run):
   --created ISO|none      timestamp of the package; "none" leaves out the timestamp and the run time, for reproducible files
   --quiet                 no progress on stderr
 
-Not yet available: --prior, --prior-signatures, --write-ifc, --batch-size (decisions file and IFC write-back come later).
+Not yet available for run: --prior, --prior-signatures, --write-ifc, --batch-size. (apply --write-ifc writes the IFC.) review is not available yet.
 Exit codes: 0 done; 1 bad input; 2 provider unavailable; 3 interrupted (resumable with --resume).`;
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -197,9 +205,13 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
       io.out(HELP);
       return cmd === undefined ? EXIT_INPUT : EXIT_OK;
     }
-    if (['review', 'apply', 'inspect', 'stats'].includes(cmd)) throw bad(`"${cmd}" is not available in this build (only "run" is)`);
-    if (cmd !== 'run') throw bad(`unknown command "${cmd}" (commands: run)`);
+    if (cmd === 'review') throw bad('"review" is not available in this build (commands: run, apply, inspect, stats)');
+    if (!['run', 'apply', 'inspect', 'stats'].includes(cmd)) throw bad(`unknown command "${cmd}" (commands: run, apply, inspect, stats)`);
     const args = parseArgs(rest);
+    if (cmd !== 'run') {
+      const ctx = { bad, loadLib, webRoot, EXIT_OK, tool: `xray-classify ${releaseNumber() ?? '0'}` };
+      return await { apply: applyCommand, inspect: inspectCommand, stats: statsCommand }[cmd](args, io, ctx);
+    }
     if (args.help) {
       io.out(HELP);
       return EXIT_OK;
