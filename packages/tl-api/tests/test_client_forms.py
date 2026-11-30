@@ -104,3 +104,18 @@ def test_a_user_without_the_intake_word_is_refused_on_both_clients(
             client.list_intake_items(PROJECT)
         with pytest.raises(ForbiddenError):
             client.get_intake_item(PROJECT, item)
+
+
+def test_is_author_is_the_servers_answer_on_both_clients(
+    seeded: tuple[Harness, World, str, str],
+) -> None:
+    """V3-FD: true for the author alone, on the HTTP client and the embedded one."""
+    h, _world, _template, key = seeded
+    for name, expect in (("uma", True), ("rob", False), ("ada", False)):
+        token = sessions.sign_in(h.backend, username=name, password=PASSWORD)[1]
+        api = ApiClient("http://testserver", token, http=h.client_for(None))
+        embedded = EmbeddedClient(h.backend, actor=f"user:{name}")
+        got = api.get_form_submission(PROJECT, key)
+        assert got.is_author is expect, name
+        assert embedded.get_form_submission(PROJECT, key).is_author is expect, name
+        assert got == embedded.get_form_submission(PROJECT, key)

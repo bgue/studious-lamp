@@ -19,7 +19,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_mod_forms import intake_read, intake_views
 from tl_mod_forms import views as forms_views
-from tl_mod_forms.commands import SaveFormDraft, SubmitForm
+from tl_mod_forms.commands import DiscardFormDraft, SaveFormDraft, SubmitForm
 from tl_mod_forms.routes import MSG_SUBMISSION, MSG_TEMPLATE
 
 PROJECT = "P123"
@@ -112,9 +112,10 @@ class FakeFormsSupport:
         for d in self._form_submissions.get(project, []):
             if key in (d.row.key, d.row.id):
                 work = self._working.get(d.row.id)
-                if work is not None and d.row.author == self.form_viewer:
-                    return replace(d, answers=list(work))  # D46: the author reads the draft
-                return d
+                mine = bool(d.row.author) and d.row.author == self.form_viewer
+                if work is not None and mine:
+                    return replace(d, answers=list(work), is_author=True)  # D46: the draft
+                return replace(d, is_author=mine)  # V3-FD: the server says who the author is
         raise RecordNotFoundError(MSG_SUBMISSION)
 
     def get_form_for(self, project: str, key: str) -> Any:
@@ -196,9 +197,27 @@ class FakeFormsSupport:
         )
         return CommandResult(stream_id=row.id, key=None, version=row.version, events=[])
 
+    def _discard_working(self, cmd: DiscardFormDraft) -> CommandResult:
+        """D49: a returned form's working draft goes; the sent answers and the state stay. A
+        non-author, and a form with no working draft, are refused."""
+        project = cmd.scope.removeprefix("project:")
+        held = self._form_submissions.setdefault(project, [])
+        old = next((d for d in held if d.row.id == cmd.submission_id), None)
+        if old is None or old.row.state != "Returned" or old.row.author != cmd.actor:
+            raise RecordNotFoundError(MSG_SUBMISSION)
+        if cmd.submission_id not in self._working:
+            raise ServiceError("a form that is Returned does not take DiscardFormDraft")
+        self.form_commands.append(cmd)
+        self._working.pop(cmd.submission_id)
+        bumped = replace(old.row, version=old.row.version + 1)
+        held[held.index(old)] = replace(old, row=bumped)
+        return CommandResult(stream_id=bumped.id, key=bumped.key, version=bumped.version, events=[])
+
     def form_command(self, name: str, cmd: Command) -> CommandResult:
         if name == "SaveFormDraft" and isinstance(cmd, SaveFormDraft):
             return self._save_draft(cmd)
+        if name == "DiscardFormDraft" and isinstance(cmd, DiscardFormDraft):
+            return self._discard_working(cmd)
         if name != "SubmitForm" or not isinstance(cmd, SubmitForm):
             raise ForbiddenError(f"{name} is not a forms command in this fake")
         project = cmd.scope.removeprefix("project:")

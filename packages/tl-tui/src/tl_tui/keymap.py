@@ -316,6 +316,13 @@ KEYMAP: tuple[KeyEntry, ...] = (
     ),
     KeyEntry(
         "Form runner",
+        "Ctrl+T",
+        "Discard your working draft of a returned form, back to the sent answers; asks first",
+        "FormRunnerScreen",
+        "ctrl+t",
+    ),
+    KeyEntry(
+        "Form runner",
         "Esc",
         "Leave; unsaved work asks s save draft, d discard, k keep editing",
         "FormRunnerScreen",

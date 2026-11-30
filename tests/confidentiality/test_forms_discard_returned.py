@@ -128,7 +128,7 @@ def test_a_discard_twice_refuses_the_second(world: World) -> None:
 
 
 def test_a_submitted_form_with_a_working_draft_is_not_taken(world: World) -> None:
-    """Only Returned (and Draft) take it: a Submitted or Accepted form is not the author's to edit."""
+    """Only Draft and Returned take it; a Submitted form does not."""
     tpl = world.template()
     sub = str(world.submit("uma", tpl, answers=[answer("topic", "FINAL")]).stream_id)
     with pytest.raises(FormStateError):

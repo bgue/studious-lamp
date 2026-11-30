@@ -27,7 +27,7 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Input, Static
 from tl_core.forms import runner
 from tl_core.query.clock import current_clock
-from tl_mod_forms.commands import SaveFormDraft, SubmitForm
+from tl_mod_forms.commands import DiscardFormDraft, SaveFormDraft, SubmitForm
 from tl_mod_forms.views import SubmissionDetail, SubmissionRow, TemplateRow
 
 from tl_tui import form_runner_text as text
@@ -191,12 +191,17 @@ class FormsLogScreen(LogScreen[Row]):
         self.app.push_screen(FormRunnerScreen(self.client, self.project, row), self._filled)
 
     def _resumable(self, row: SubmissionRow) -> bool:
-        """A draft (only its author lists it) or the person's own returned form: its working draft
-        is theirs alone, saved apart from the sent answers."""
+        """A draft (only its author lists it), or a returned form whose author the server says the
+        person is (``is_author``, V3-FD): its working draft is theirs alone. ``app.actor`` is not
+        asked: on a remote launch with a bare token it is display-only."""
         if row.state == DRAFT:
             return True
-        actor = str(getattr(self.app, "actor", ""))
-        return row.state == text.RETURNED and bool(row.author) and row.author == actor
+        if row.state != text.RETURNED:
+            return False
+        try:
+            return self.client.get_form_submission(self.project, row.key or row.id).is_author
+        except CLIENT_ERRORS:
+            return False
 
     def _resume_draft(self, row: SubmissionRow) -> None:
         """Enter on one of the person's own drafts: the runner, with the saved answers in place."""
@@ -313,6 +318,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "cancel", "Leave", show=False),
         Binding("ctrl+s", "save_draft", "Save draft", show=False),
+        Binding("ctrl+t", "discard_working", "Discard working draft", show=False),
         Binding("up", "back", "Back", show=False),
         Binding("enter", "send", "Send", show=False),
     ]
@@ -347,7 +353,9 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self.today = today or (lambda: current_clock().today())
         self._baseline: list[dict[str, Any]] = []  # the answers as last loaded or saved
         self._shown = ""  # what the line showed when the question was drawn
-        self._asking = False  # the leave question is up
+        self._asking = False  # the leave question (or the discard question) is up
+        self._confirming = False  # the discard question is up (y or n)
+        self._author = False  # the server's answer: the person wrote this form (is_author)
         self._echo = False  # the status line shows a date echo
         self._note: str | None = None  # the reviewer's note on a returned form
 
@@ -372,6 +380,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         found = self.client.get_form_submission(self.project, self.draft.key or self.draft.id)
         self.draft = found.row  # the version read now is the one the send expects
         self._note = found.review_note
+        self._author = found.is_author
         return body, list(found.answers)
 
     async def _load(self) -> None:
@@ -441,7 +450,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
             field.display = False
             field.value = ""
             self._shown = ""
-            keys.update(self.KEY_REVIEW)
+            keys.update(self.KEY_REVIEW + self._discard_hint())
             self.set_focus(None)
             return
         head.update(f"{self._title()} · {text.step_head(current)}")
@@ -449,7 +458,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         field.display = True
         field.value = text.value_input(current)
         self._shown = field.value
-        keys.update(self.KEY_FILL)
+        keys.update(self.KEY_FILL + self._discard_hint())
         field.focus()
         field.select_all()  # a typed answer replaces the one shown after Back
 
@@ -578,7 +587,9 @@ class FormRunnerScreen(ModalScreen[str | None]):
         if busy_of(self.app).working:  # a save in flight: leaving now would hide how it ended
             self.say(still_working_text(busy_of(self.app).label))
             return
-        if self._asking:
+        if self._confirming:
+            self._answer_discard(False)
+        elif self._asking:
             self._answer_leave("keep")
         elif text.leave_choice(self.dirty()) == "leave":
             self.dismiss(None)
@@ -587,6 +598,59 @@ class FormRunnerScreen(ModalScreen[str | None]):
 
     def _leave(self) -> None:
         self.dismiss(None)
+
+    # --- discarding a returned form's working draft (owner D49) ---------------------------
+
+    def _may_discard(self) -> bool:
+        """Only the author (the server's word) of a returned form is offered it."""
+        return self.draft is not None and self.draft.state == text.RETURNED and self._author
+
+    def _discard_hint(self) -> str:
+        return text.DISCARD_HINT if self._may_discard() else ""
+
+    def action_discard_working(self) -> None:
+        """Ctrl+T on a returned form of the person's own: ask, then send ``DiscardFormDraft``."""
+        if self.state is None or self._asking or not self._may_discard():
+            return
+        if busy_of(self.app).working:
+            self.say(still_working_text(busy_of(self.app).label))
+            return
+        self._asking = True
+        self._confirming = True
+        self.query_one("#fr-input", Input).disabled = True
+        self.set_focus(None)
+        self._status(text.DISCARD_ASK)
+        self.query_one("#fr-keys", Static).update(text.DISCARD_KEYS)
+
+    def _answer_discard(self, yes: bool) -> None:
+        self._asking = False
+        self._confirming = False
+        field = self.query_one("#fr-input", Input)
+        field.disabled = False
+        assert self.state is not None and self.draft is not None
+        self.query_one("#fr-keys", Static).update(
+            (self.KEY_REVIEW if self.state.phase == "review" else self.KEY_FILL)
+            + self._discard_hint()
+        )
+        if field.display:
+            field.focus()
+        if not yes:
+            self._status("")
+            return
+        held = self.draft
+        cmd = DiscardFormDraft(
+            actor=str(getattr(self.app, "actor", "user:dev")),
+            source="tui",
+            scope=f"project:{self.project}",
+            submission_id=held.id,
+            expected_version=held.version,
+        )
+        run_command(
+            self,
+            text.DISCARD_LABEL,
+            lambda: self.client.form_command("DiscardFormDraft", cmd),
+            self._leave,
+        )
 
     def _ask_leave(self) -> None:
         self._asking = True
@@ -618,6 +682,9 @@ class FormRunnerScreen(ModalScreen[str | None]):
             return
         event.stop()
         event.prevent_default()
+        if self._confirming:
+            self._answer_discard(event.key.lower() == "y")
+            return
         choice = text.leave_answer(event.key)
         if choice is not None:
             self._answer_leave(choice)
