@@ -270,14 +270,14 @@ describe('replay (re-apply)', () => {
     expect(r.digest).toMatchObject({ final: recordedDigest, recorded: recordedDigest, match: true, source: 'review.commit' });
   });
 
-  it('refuses a ledger that does not verify, naming the line, and a re-derive request', async () => {
+  it('refuses a ledger that does not verify, naming the line, and a re-derive request without models', async () => {
     const lines = (await ledgerText(null, [ev('model.load', 0), dec('G1', 'ARC', 1)])).trimEnd().split('\n');
     lines[1] = lines[1]!.replace('model.load', 'model.add');
     const r = await replayLedger(`${lines.join('\n')}\n`, new FakeHost([{ name: 'a.ifc', sha256: FILE_A }]));
     expect(r.ok).toBe(false);
     expect(r.refused).toMatch(/line 3/);
     const r2 = await replayLedger(await ledgerText(null, [ev('model.load', 0)]), new FakeHost([{ name: 'a.ifc', sha256: FILE_A }]), { mode: 'rederive' });
-    expect(r2.refused).toMatch(/not built yet/);
+    expect(r2.refused).toMatch(/Re-derive needs the model files/);
   });
 
   it('offers a differing file as a revision, skips events on gone and changed elements, applies the rest', async () => {

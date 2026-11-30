@@ -22,6 +22,11 @@ export const CLASSIFICATION_KINDS: ReadonlySet<LedgerKind> = new Set<LedgerKind>
   'review.confirm', 'review.correct', 'review.candidate', 'review.unsure', 'review.revert', 'review.commit', 'review.import',
 ]);
 
+/** Kinds whose result depends on the configuration: the recorder adds `data.configHash` (sha256 of the resolved configuration, src/config) to them. */
+export const CONFIG_KINDS: ReadonlySet<LedgerKind> = new Set<LedgerKind>([
+  'classify.run', 'facets.run', 'save.ifc', 'export.cleaned-ifc', 'export.manifest', 'export.concrete', 'import.rebar-mapping',
+]);
+
 /** Kinds that are never dropped by the cap (decisions, runs, saves, model changes). Everything else may thin out, oldest settings first. */
 export const KEEP_KINDS: ReadonlySet<LedgerKind> = new Set<LedgerKind>(LEDGER_KINDS.filter((k) => k !== 'settings.change'));
 
@@ -41,7 +46,10 @@ export interface LedgerHeader {
   /** The model set's id: the sha256 of the sorted file hashes. */
   modelSetId: string;
   settings: { params: Record<string, unknown>; classify: Record<string, unknown> };
+  /** sha256 of the resolved configuration at the start (src/config `configHash`); null when none was known. */
   configHash: string | null;
+  /** The resolved configuration at the start (no secrets: the config core strips them). Re-derive mode takes its settings from here. */
+  config?: Record<string, unknown>;
   /** Set when the export is not the whole session. */
   filter?: { kind: 'classification' | 'range'; from?: string; to?: string; dropped: number };
 }
