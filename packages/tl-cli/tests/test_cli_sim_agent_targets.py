@@ -92,12 +92,13 @@ def test_a_signed_in_admin_mints_it_on_a_server_and_the_events_name_that_admin(
     assert token_kind(first) == "agent" and get() == first
     assert sim_agent.issue_token(target) != first
     who = makers(env)
+    people = [i for i in all_identities() if i.startswith("user:sim-")]
     if is_postgres(target):
         assert "svc:sim" not in who  # never the operator on a server
-        # the admin was made by the recovery command; then the agent and two tokens: by that admin
-        assert who == ["svc:bootstrap", "user:root", "user:root", "user:root"]
+        # the admin was made by the recovery command; then the agent, two tokens and one account
+        # for each simulated person (made once): all by that admin
+        assert who == ["svc:bootstrap", *["user:root"] * (3 + len(people))]
     else:
-        people = [i for i in all_identities() if i.startswith("user:sim-")]
         # the agent, two tokens, and one account for each simulated person (made once)
         assert who.count("svc:sim") == 3 + len(people)
 
