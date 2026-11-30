@@ -1,0 +1,6874 @@
+{
+ "schema": "xray-classify-results/1",
+ "tool": "xray-classify N",
+ "models": [
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "sha256": "ea6f04eaf92fac4d7ad0038bc3d2dfea4c094dd3f516ecc33c50bf1835ca108d",
+   "ifcSchema": "IFC4",
+   "elements": 82
+  }
+ ],
+ "classificationSchema": {
+  "title": "Throughline-aligned default",
+  "version": "1.0.0",
+  "hash": "1a7c2211fd91ef"
+ },
+ "facets": [
+  "Discipline",
+  "Trade",
+  "Placement",
+  "Material",
+  "Phase",
+  "Orientation",
+  "ConcreteGeometry",
+  "ConcreteElement",
+  "ConcreteMethod",
+  "ConcreteSpec",
+  "ConcreteReinforcement"
+ ],
+ "provider": {
+  "kind": "rules",
+  "model": null,
+  "calibration": "auto"
+ },
+ "config": {
+  "hash": "32125368f7cda13081e7e9b2d66359628be32b510132024ef3b273dc57a4c9b5"
+ },
+ "identity": {
+  "resolution": 10
+ },
+ "prior": [],
+ "scope": "all",
+ "signatures": [
+  {
+   "id": "s1",
+   "class": "IfcBeam",
+   "label": "Unterzug-1",
+   "elements": 1
+  },
+  {
+   "id": "s2",
+   "class": "IfcBeam",
+   "label": "First",
+   "elements": 1
+  },
+  {
+   "id": "s3",
+   "class": "IfcBeam",
+   "label": "Pfette-2-1",
+   "elements": 2
+  },
+  {
+   "id": "s4",
+   "class": "IfcDoor",
+   "label": "Haustuer",
+   "elements": 1
+  },
+  {
+   "id": "s5",
+   "class": "IfcDoor",
+   "label": "Innentuer-2",
+   "elements": 3
+  },
+  {
+   "id": "s6",
+   "class": "IfcDoor",
+   "label": "Terrassentuer",
+   "elements": 1
+  },
+  {
+   "id": "s7",
+   "class": "IfcMember",
+   "label": "Sparren-25",
+   "elements": 42
+  },
+  {
+   "id": "s8",
+   "class": "IfcRailing",
+   "label": "",
+   "elements": 2
+  },
+  {
+   "id": "s9",
+   "class": "IfcSlab",
+   "label": "Bodenplatte",
+   "elements": 1
+  },
+  {
+   "id": "s10",
+   "class": "IfcSlab",
+   "label": "Dach-1",
+   "elements": 2
+  },
+  {
+   "id": "s11",
+   "class": "IfcSlab",
+   "label": "Slab-033",
+   "elements": 1
+  },
+  {
+   "id": "s12",
+   "class": "IfcStair",
+   "label": "Wendeltreppe",
+   "elements": 1
+  },
+  {
+   "id": "s13",
+   "class": "IfcWallStandardCase",
+   "label": "Wand-Ext-ERDG-4",
+   "elements": 4
+  },
+  {
+   "id": "s14",
+   "class": "IfcWallStandardCase",
+   "label": "Wand-Ext-OG-1",
+   "elements": 4
+  },
+  {
+   "id": "s15",
+   "class": "IfcWallStandardCase",
+   "label": "Wand-Int-ERDG-5",
+   "elements": 5
+  },
+  {
+   "id": "s16",
+   "class": "IfcWindow",
+   "label": "EG-Fenster-7",
+   "elements": 9
+  },
+  {
+   "id": "s17",
+   "class": "IfcWindow",
+   "label": "OG-Fenster-2",
+   "elements": 2
+  }
+ ],
+ "elements": [
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "06JZMOVBX8VucSQwQ3o$8d",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "07Enbsqm9C7AQC9iyBwfSD",
+   "signature": "s10",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.88,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "slab",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatSection": "03 30 00",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "SLB"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a roof slab",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.9,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a roof",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30.1
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "09OmJpUcj4WvNp2dXHFMWj",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "09axaKU7X1_O8n6dmmiZ1E",
+   "signature": "s8",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcRailing",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatSection": "05 52 00",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "STA"
+     }
+    },
+    "Trade": {
+     "code": "STEEL",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a railing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "no clear ray to the outside",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0B1RwEzzP3CfME5NR$Vqh5",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0DTRkEz0r6gvzG6VdDr24n",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0OKCG9uG53i9K16_x3YNfz",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0VzptM87L6uOjQj08tTXIQ",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0eaC0nL3XAOfFxRXK_2iAr",
+   "signature": "s3",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.93,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcBeam is a structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatSection": "05 12 00",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BEM"
+     }
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0hRh9WB$jCLwlAiq3vfmg9",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "EXT",
+     "confidence": 0.6,
+     "source": "geometry",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "IsExternal says INT, but the geometry says EXT (every ray reaches the outside)",
+     "fields": {
+      "Exposure": "EXT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0knNIAVBPBFvBy_m5QVHsU",
+   "signature": "s14",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.3\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.75,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing wall of structural material",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 89.9
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "ESTIMATED",
+     "confidence": 0.5,
+     "source": "geometry",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "the mesh is not closed: volume is the bounds volume",
+     "fields": {
+      "Faces": "SIDE_Y+ 18.649; SIDE_Y- 18.297; BOTTOM 2.91 C2.91; INCL 1.68 C0.018; INCL#2 1.68 C0.018; INCL#3 0.249 C0.249; INCL#4 0.249 C0.249",
+      "FormworkArea": 37.635,
+      "FrameOrigin": "-5.7 -5 -0.359",
+      "FrameX": "0 1 0",
+      "FrameY": "-1 0 0",
+      "FrameZ": "0 0 1",
+      "Length": 10,
+      "SectionShape": "IRREGULAR",
+      "SoffitArea": 0.268,
+      "Supports": "3rPX_Juz59peXXY6wDJl18",
+      "Thickness": 0.3,
+      "TopArea": 3.609,
+      "Volume": 10.16,
+      "VolumeEstimated": true,
+      "Width": 3.387
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-1-1",
+      "Mark": "W1-03",
+      "MarkSource": "generated",
+      "Storey": 1
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: placement BOUNDARY; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC4, XF1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0nsN_jkIrBQBuGFMg_zMEg",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0o5vgCKyTBzO5$QJcI2YDP",
+   "signature": "s8",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcRailing",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatSection": "05 52 00",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "STA"
+     }
+    },
+    "Trade": {
+     "code": "STEEL",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a railing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "no clear ray to the outside",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0oTQ6V1VbChulreA_hfmUa",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0pGAjlJMP3ifYPATVF5xAR",
+   "signature": "s5",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 10 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "DOR"
+     }
+    },
+    "Trade": {
+     "code": "DOORS",
+     "confidence": 0.95,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.8,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "both faces face the building",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FITOUT",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "an interior door",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "planar shape, vertical, not plausible for IfcDoor",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": false,
+      "PrincipalAxis": "Y",
+      "Tilt": 89.8,
+      "Upright": false
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "0q1clcN4jF4gdikC9OySy7",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1$wmdwWPjDYuku_ghVkynE",
+   "signature": "s15",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.8,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "both faces face the building",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.24\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.8,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing interior wall",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 90
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "12 triangles",
+     "fields": {
+      "Faces": "SIDE_Y- 8.75; SIDE_Y+ 8.75; TOP 0.84; BOTTOM 0.84 C0.84; END_+ 0.6; END_- 0.6 C0.6",
+      "FormworkArea": 18.1,
+      "FrameOrigin": "-5.7 -0.99 -3.059",
+      "FrameX": "1 0 0",
+      "FrameY": "0 1 0",
+      "FrameZ": "0 0 1",
+      "Length": 3.5,
+      "SectionShape": "RECT",
+      "SoffitArea": 0,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.24,
+      "TopArea": 0.84,
+      "Volume": 2.1,
+      "VolumeEstimated": false,
+      "Width": 2.5
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-04",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: inside the building; cover from the project table",
+     "fields": {
+      "CoverLinks": 25,
+      "CoverMainBars": 25,
+      "CoverNominal": 25,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 168,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "13aSY79zb8fP4HApEJ0z_e",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "16DNNqzfP2thtfaOflvsKA",
+   "signature": "s13",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.3\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.75,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing wall of structural material",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0.1
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "84 triangles",
+     "fields": {
+      "Carries": "3Ttjr$59XEWfWN1WUHjelZ",
+      "Faces": "SIDE_Y- 22.826; SIDE_Y+ 21.206; TOP 3.51 C3.51; BOTTOM 2.907 C2.907; INCL 1.146 C1.146; INCL#2 1.146 C1.146; END_+ 0.713; END_- 0.713; BOTTOM#2 0.603; BOTTOM#3 0.6; TOP#2 0.6; BOTTOM#4 0.6; TOP#3 0.6; END_+#2 0.36; END_-#2 0.36; END_+#3 0.36; END_-#3 0.36",
+      "FormworkArea": 48.701,
+      "FrameOrigin": "-6 -5 -3.059",
+      "FrameX": "1 0 0",
+      "FrameY": "0 1 0",
+      "FrameZ": "0 0 1",
+      "Length": 12,
+      "SectionShape": "T",
+      "SoffitArea": 1.803,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.3,
+      "TopArea": 4.71,
+      "Volume": 6.605,
+      "VolumeEstimated": false,
+      "Width": 2.7
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-01",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: placement BOUNDARY; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC4, XF1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 528.4,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "17MHCgVYn2YPLX56yXUJbL",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1DiYqhfzH9xxuJdVHwXCNa",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1M$gxUrX1Fiwe3P64ww7U5",
+   "signature": "s6",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 10 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "DOR"
+     }
+    },
+    "Trade": {
+     "code": "DOORS",
+     "confidence": 0.95,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "an external door",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "planar shape, vertical, not plausible for IfcDoor",
+     "fields": {
+      "Azimuth": 87.2,
+      "Plausible": false,
+      "PrincipalAxis": "Y",
+      "Tilt": 90,
+      "Upright": false
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1NBDw_i_jD$u7IjvwmbPmx",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1OckORehXEoB_KILQGJao5",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1Oms875aH3Wg$9l65H2ZGw",
+   "signature": "s5",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 10 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "DOR"
+     }
+    },
+    "Trade": {
+     "code": "DOORS",
+     "confidence": 0.95,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.8,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "both faces face the building",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FITOUT",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "an interior door",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "planar shape, vertical, not plausible for IfcDoor",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": false,
+      "PrincipalAxis": "X",
+      "Tilt": 89.8,
+      "Upright": false
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1TAI4ouKX4Xx4lBDZIu5qM",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1bzfVsJqn8De5PukCrqylz",
+   "signature": "s13",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.3\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.75,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing wall of structural material",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "96 triangles",
+     "fields": {
+      "Carries": "25OWQvmXj5BPgyergP43tY",
+      "Faces": "SIDE_Y+ 25.2; SIDE_Y- 23.58 C1.236; TOP 3.51 C3.51; BOTTOM 3.51 C3.51; BOTTOM#2 1.8; TOP#2 1.8; INCL 1.146 C1.146; INCL#2 1.146 C1.146; END_- 0.36; END_+ 0.36; END_-#2 0.36; END_+#2 0.36; END_-#3 0.36; END_+#3 0.36",
+      "FormworkArea": 51.504,
+      "FrameOrigin": "-6 4.7 -3.059",
+      "FrameX": "1 0 0",
+      "FrameY": "0 1 0",
+      "FrameZ": "0 0 1",
+      "Length": 12,
+      "SectionShape": "IRREGULAR",
+      "SoffitArea": 1.8,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.3,
+      "TopArea": 5.31,
+      "Volume": 7.317,
+      "VolumeEstimated": false,
+      "Width": 2.7
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-02",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: placement BOUNDARY; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC4, XF1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 585.4,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1nGDFBBHvBJ9NmlweQO0fX",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1pPHnf7cXCpPsNEnQf8_6B",
+   "signature": "s9",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.88,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "slab",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatSection": "03 30 00",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "SLB"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a slab of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.7,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the lowest slab, on the ground",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.8,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "IFC material \"Stahlbeton 65690 0.2\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "SUBSTR",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a structural element below ground",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "HORIZONTAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, horizontal",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "Z",
+      "Tilt": 0
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "12 triangles",
+     "fields": {
+      "Carries": "1$wmdwWPjDYuku_ghVkynE,16DNNqzfP2thtfaOflvsKA,1bzfVsJqn8De5PukCrqylz,25fsbPyk15VvuXI$yNKenK,2XPyKWY018sA1ygZKgQPtU,2ptk1k7qn8_Qk22vjh$0DE,3PfS__Y_DBAfq5naM6zD2Z,3jjW3rL656ex34Gws22EfM,3rPX_Juz59peXXY6wDJl18",
+      "Faces": "TOP 120 C17.4; BOTTOM 120 G120; SIDE_Y- 2.4; SIDE_Y+ 2.4; SIDE_X- 2; SIDE_X+ 2",
+      "FormworkArea": 8.8,
+      "FrameOrigin": "-6 -5 -3.259",
+      "FrameX": "1 0 0",
+      "FrameY": "0 1 0",
+      "FrameZ": "0 0 1",
+      "Length": 12,
+      "SectionShape": "RECT",
+      "SoffitArea": 0,
+      "Thickness": 0.2,
+      "TopArea": 120,
+      "Volume": 24,
+      "VolumeEstimated": false,
+      "Width": 10
+     }
+    },
+    "ConcreteElement": {
+     "code": "SLAB_ON_GRADE",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "name says \"Bodenplatte\"",
+     "fields": {
+      "HostGroup": "PG-0-2",
+      "Mark": "SG0-01",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "slab on grade is cast on site unless stated otherwise",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: below the ground level; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC2",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "names reinforced concrete",
+     "fields": {
+      "MassEstimate": 2160,
+      "RatioEstimate": 90,
+      "RatioSource": "rule",
+      "Scheme": "TWO_WAY",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1qMEiq1Qz6guq8g1GCODiJ",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1srAI$R4T8ihLXSNHmUSET",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1tpUOcVEPCGgFqSz0VbniQ",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1ulHlNTuj798Os3k9phhVC",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "1zOBw0Gej5Wf0QAJfHnOc0",
+   "signature": "s17",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "GLASS",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "IfcWindow is mostly glass",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "20AsUDMgH0JwAitydKgsOm",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "20bTaetQDApP5w8egFxj13",
+   "signature": "s2",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.93,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcBeam is a structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatSection": "05 12 00",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BEM"
+     }
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "22oN_bO9T4jO5eG4GKW7be",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "23pmL_2aH88OVqWp_5Lfkf",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "25OWQvmXj5BPgyergP43tY",
+   "signature": "s14",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.3\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.75,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing wall of structural material",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "12 triangles",
+     "fields": {
+      "Faces": "SIDE_Y- 7.675; SIDE_Y+ 6; INCL 4.053; BOTTOM 3.51 C3.51; INCL#2 0.249 C0.249; INCL#3 0.249 C0.249",
+      "FormworkArea": 13.675,
+      "FrameOrigin": "-6 4.7 -0.359",
+      "FrameX": "1 0 0",
+      "FrameY": "0 1 0",
+      "FrameZ": "0 0 1",
+      "Length": 12,
+      "SectionShape": "IRREGULAR",
+      "SoffitArea": 0,
+      "Supports": "1bzfVsJqn8De5PukCrqylz",
+      "Thickness": 0.3,
+      "TopArea": 4.053,
+      "Volume": 2.056,
+      "VolumeEstimated": false,
+      "Width": 0.673
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-1-1",
+      "Mark": "W1-02",
+      "MarkSource": "generated",
+      "Storey": 1
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: placement BOUNDARY; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC4, XF1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 164.5,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "25fsbPyk15VvuXI$yNKenK",
+   "signature": "s13",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.3\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.75,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing wall of structural material",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "68 triangles",
+     "fields": {
+      "Carries": "3VCarUKgH1buLo22Ozxe6J",
+      "Faces": "SIDE_Y- 22.2; SIDE_Y+ 20.58 C0.599; TOP 2.91 C2.91; BOTTOM 2.91 C2.91; BOTTOM#2 1.2; TOP#2 1.2; INCL 1.146 C1.146; INCL#2 1.146 C1.146; END_+ 0.36; END_- 0.36; END_+#2 0.36; END_-#2 0.36",
+      "FormworkArea": 44.821,
+      "FrameOrigin": "6 -5 -3.059",
+      "FrameX": "0 1 0",
+      "FrameY": "-1 0 0",
+      "FrameZ": "0 0 1",
+      "Length": 10,
+      "SectionShape": "IRREGULAR",
+      "SoffitArea": 1.2,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.3,
+      "TopArea": 4.11,
+      "Volume": 6.417,
+      "VolumeEstimated": false,
+      "Width": 2.7
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-09",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: placement BOUNDARY; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC4, XF1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 513.4,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "25nJxEpYf8LRDJNkMUVO0m",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2ACmFFQhT1Ouf0x4YRUh9m",
+   "signature": "s17",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "GLASS",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "IfcWindow is mostly glass",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2AxITdtlD1h9Y3ye8U93bV",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2CxE0$jXr8iOH1VC2gLCXX",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2DH$OLoObDkAtwqVzNdUnS",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2EQh_jhP1B_A_AMuSJc5E0",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2IxUUNUVPB6Ob$eicCfP2N",
+   "signature": "s10",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.88,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "slab",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatSection": "03 30 00",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "SLB"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a roof slab",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.9,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a roof",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30.1
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2OHMT7B69F5PRG_f3rMcjF",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2Q9w7oRXP249jBobEMVqlZ",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2RGlQk4xH47RHK93zcTzUL",
+   "signature": "s11",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.88,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "slab",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatSection": "03 30 00",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "SLB"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a slab of a structural discipline",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.7,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "an intermediate floor",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structure (CONC)",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "HORIZONTAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, horizontal",
+     "fields": {
+      "Azimuth": 21.2,
+      "Plausible": true,
+      "PrincipalAxis": "Z",
+      "Tilt": 0
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2SfSpj_pX9nvTeCOxeKqTd",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2XPyKWY018sA1ygZKgQPtU",
+   "signature": "s15",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.8,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "both faces face the building",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.24\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.8,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing interior wall",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 90.2,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 90
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "12 triangles",
+     "fields": {
+      "Faces": "SIDE_Y- 10.725; SIDE_Y+ 10.125; TOP 1.001; BOTTOM 1.001 C1.001; INCL 0.849 C0.849; END_+ 0.6 C0.6",
+      "FormworkArea": 20.85,
+      "FrameOrigin": "1.41 -0.99 -3.059",
+      "FrameX": "1 0 0",
+      "FrameY": "0 1 0",
+      "FrameZ": "0 0 1",
+      "Length": 4.29,
+      "SectionShape": "RECT",
+      "SoffitArea": 0,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.24,
+      "TopArea": 1.001,
+      "Volume": 2.502,
+      "VolumeEstimated": false,
+      "Width": 2.5
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-07",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: inside the building; cover from the project table",
+     "fields": {
+      "CoverLinks": 25,
+      "CoverMainBars": 25,
+      "CoverNominal": 25,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 200.2,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2XyYurmzzDOAIoZ52R97Jm",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2in0QvfYXEawl1f3MP1bq2",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2jBFZiQw110vV7XY77KKfx",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2jTRqchjf7oB0yhQ6462T0",
+   "signature": "s4",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 10 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "DOR"
+     }
+    },
+    "Trade": {
+     "code": "DOORS",
+     "confidence": 0.95,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "an external door",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 89.9
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2ptk1k7qn8_Qk22vjh$0DE",
+   "signature": "s15",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.8,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "both faces face the building",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.24\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.8,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing interior wall",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "12 triangles",
+     "fields": {
+      "Faces": "SIDE_Y+ 9.275; SIDE_Y- 9.275; TOP 0.89; BOTTOM 0.89 C0.89; END_- 0.6 C0.6; END_+ 0.6 C0.6",
+      "FormworkArea": 18.55,
+      "FrameOrigin": "-1.96 0.99 -3.059",
+      "FrameX": "0 1 0",
+      "FrameY": "-1 0 0",
+      "FrameZ": "0 0 1",
+      "Length": 3.71,
+      "SectionShape": "RECT",
+      "SoffitArea": 0,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.24,
+      "TopArea": 0.89,
+      "Volume": 2.226,
+      "VolumeEstimated": false,
+      "Width": 2.5
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-06",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: inside the building; cover from the project table",
+     "fields": {
+      "CoverLinks": 25,
+      "CoverMainBars": 25,
+      "CoverNominal": 25,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 178.1,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "2qiPPF3FrF8OIqfrKiSUqm",
+   "signature": "s5",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 10 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "DOR"
+     }
+    },
+    "Trade": {
+     "code": "DOORS",
+     "confidence": 0.95,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcDoor",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.8,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "both faces face the building",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FITOUT",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "an interior door",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "planar shape, vertical, not plausible for IfcDoor",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": false,
+      "PrincipalAxis": "Y",
+      "Tilt": 89.8,
+      "Upright": false
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "31Quw2HAvFqv$9_JgCuemp",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "31ry3UPYD7weLluBlhQxXZ",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "34zPS2PUTBDOe7g7RIRXK0",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "35W3cFc4L7MhJR0gIk9uis",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "EXT",
+     "confidence": 0.6,
+     "source": "geometry",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "IsExternal says INT, but the geometry says EXT (every ray reaches the outside)",
+     "fields": {
+      "Exposure": "EXT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "36KGWr2Rv8QuUhNnocm2nH",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "37ab3q_iz8XRterfnMKTQX",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "38a9vdh9bF5Qg28GWyHhlr",
+   "signature": "s12",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcStair",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatSection": "05 51 00",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "STA"
+     }
+    },
+    "Trade": {
+     "code": "TIMBER",
+     "confidence": 0.8,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "IfcStair of timber",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structure (TIMBER)",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "HORIZONTAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "compact shape, horizontal",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Z",
+      "Tilt": 0,
+      "Upright": true
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3BFcylCsX74PQAoRAe5fNv",
+   "signature": "s16",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.95,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {
+      "MasterFormatDivision": "08",
+      "MasterFormatSection": "08 50 00",
+      "MasterFormatTitle": "Openings",
+      "SubDiscipline": "WIN"
+     }
+    },
+    "Trade": {
+     "code": "GLAZ",
+     "confidence": 0.9,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcWindow",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": false,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "TIMBER",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Holz\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "windows and facade",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 90
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3CS1rsE3bB7vMHAdjyaamh",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3EgsECVVb6zQXnK3YFcWAu",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3F58AqxJfF$QkuoceQhWg3",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3PfS__Y_DBAfq5naM6zD2Z",
+   "signature": "s15",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.8,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "both faces face the building",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.24\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.8,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing interior wall",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 179.8,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 90
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "28 triangles",
+     "fields": {
+      "Faces": "SIDE_Y+ 12.446 C0.673; SIDE_Y- 11.846; TOP 1.337; BOTTOM 1.124 C1.124; INCL 0.849 C0.849; END_+ 0.6 C0.6; END_+#2 0.482; END_- 0.482; BOTTOM#2 0.212",
+      "FormworkArea": 24.796,
+      "FrameOrigin": "1.65 -0.99 -3.059",
+      "FrameX": "0 1 0",
+      "FrameY": "-1 0 0",
+      "FrameZ": "0 0 1",
+      "Length": 5.69,
+      "SectionShape": "RECT",
+      "SoffitArea": 0.212,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.24,
+      "TopArea": 1.337,
+      "Volume": 2.915,
+      "VolumeEstimated": false,
+      "Width": 2.5
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-08",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: inside the building; cover from the project table",
+     "fields": {
+      "CoverLinks": 25,
+      "CoverMainBars": 25,
+      "CoverNominal": 25,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 233.2,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3Ttjr$59XEWfWN1WUHjelZ",
+   "signature": "s14",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.3\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.75,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing wall of structural material",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "12 triangles",
+     "fields": {
+      "Faces": "SIDE_Y+ 7.675; SIDE_Y- 6; INCL 4.053; BOTTOM 3.51 C3.51; INCL#2 0.249 C0.249; INCL#3 0.249 C0.249",
+      "FormworkArea": 13.675,
+      "FrameOrigin": "-6 -5 -0.359",
+      "FrameX": "1 0 0",
+      "FrameY": "0 1 0",
+      "FrameZ": "0 0 1",
+      "Length": 12,
+      "SectionShape": "IRREGULAR",
+      "SoffitArea": 0,
+      "Supports": "16DNNqzfP2thtfaOflvsKA",
+      "Thickness": 0.3,
+      "TopArea": 4.053,
+      "Volume": 2.056,
+      "VolumeEstimated": false,
+      "Width": 0.673
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-1-1",
+      "Mark": "W1-01",
+      "MarkSource": "generated",
+      "Storey": 1
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: placement BOUNDARY; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC4, XF1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 164.5,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3UTqpydzf7i8J6iMY2tHil",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3VCarUKgH1buLo22Ozxe6J",
+   "signature": "s14",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.3\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.75,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing wall of structural material",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 89.9
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "ESTIMATED",
+     "confidence": 0.5,
+     "source": "geometry",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "the mesh is not closed: volume is the bounds volume",
+     "fields": {
+      "Faces": "SIDE_Y- 18.649; SIDE_Y+ 18.297; BOTTOM 2.91 C2.91; INCL 1.68 C0.018; INCL#2 1.68 C0.018; INCL#3 0.249 C0.249; INCL#4 0.249 C0.249",
+      "FormworkArea": 37.616,
+      "FrameOrigin": "6 -5 -0.359",
+      "FrameX": "0 1 0",
+      "FrameY": "-1 0 0",
+      "FrameZ": "0 0 1",
+      "Length": 10,
+      "SectionShape": "IRREGULAR",
+      "SoffitArea": 0.258,
+      "Supports": "25fsbPyk15VvuXI$yNKenK",
+      "Thickness": 0.3,
+      "TopArea": 3.621,
+      "Volume": 10.16,
+      "VolumeEstimated": true,
+      "Width": 3.387
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-1-1",
+      "Mark": "W1-04",
+      "MarkSource": "generated",
+      "Storey": 1
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: placement BOUNDARY; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC4, XF1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3ePWkSzvLApwXTt3b0I2nV",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3iSL8frGLDweFar9j4zgJ_",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3jZHeNcfvDMf9wG$wx9XqG",
+   "signature": "s3",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.93,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcBeam is a structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatSection": "05 12 00",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BEM"
+     }
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3jjW3rL656ex34Gws22EfM",
+   "signature": "s15",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.8,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "both faces face the building",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.24\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.8,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing interior wall",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "VERTICAL",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "planar shape, vertical",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 90
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "44 triangles",
+     "fields": {
+      "Faces": "SIDE_Y- 14.217; SIDE_Y+ 14.217 C0.62; TOP 1.706; BOTTOM 1.282 C1.282; END_+ 0.6 C0.6; END_- 0.6 C0.6; END_-#2 0.482; END_+#2 0.482; END_-#3 0.482; END_+#3 0.482; BOTTOM#2 0.425",
+      "FormworkArea": 30.169,
+      "FrameOrigin": "-5.7 0.75 -3.059",
+      "FrameX": "1 0 0",
+      "FrameY": "0 1 0",
+      "FrameZ": "0 0 1",
+      "Length": 7.11,
+      "SectionShape": "RECT",
+      "SoffitArea": 0.425,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.24,
+      "TopArea": 1.706,
+      "Volume": 3.412,
+      "VolumeEstimated": false,
+      "Width": 2.5
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-05",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: inside the building; cover from the project table",
+     "fields": {
+      "CoverLinks": 25,
+      "CoverMainBars": 25,
+      "CoverNominal": 25,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 273,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3qFc3Wrr9BBPJyb2wB$4Ra",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3rPX_Juz59peXXY6wDJl18",
+   "signature": "s13",
+   "facets": {
+    "Discipline": {
+     "code": "ARC",
+     "confidence": 0.9,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, concrete material",
+     "fields": {
+      "MasterFormatDivision": "03",
+      "MasterFormatTitle": "Concrete",
+      "SubDiscipline": "WAL"
+     }
+    },
+    "Trade": {
+     "code": "CONC",
+     "confidence": 0.85,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a wall of concrete",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "BOUNDARY",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "a clear ray on one face and the building on the other",
+     "fields": {
+      "Exposure": "BOUNDARY",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "CONCRETE",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Leichtbeton 102890359 0.3\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "FRAME",
+     "confidence": 0.75,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a load-bearing wall of structural material",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "ALONG_Y",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_y",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "PrincipalAxis": "Y",
+      "Tilt": 0.2
+     }
+    },
+    "ConcreteGeometry": {
+     "code": "MEASURED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "84 triangles",
+     "fields": {
+      "Carries": "0knNIAVBPBFvBy_m5QVHsU",
+      "Faces": "SIDE_Y+ 20.17; SIDE_Y- 18.55 C1.121; TOP 2.91 C2.91; BOTTOM 2.607 C2.607; INCL 1.146 C1.146; INCL#2 1.146 C1.146; END_- 0.603; END_+ 0.603; BOTTOM#2 0.6; TOP#2 0.6; BOTTOM#3 0.6; TOP#3 0.6; END_-#2 0.36; END_+#2 0.36; END_-#3 0.36; END_+#3 0.36; BOTTOM#4 0.303",
+      "FormworkArea": 41.748,
+      "FrameOrigin": "-5.7 -5 -3.059",
+      "FrameX": "0 1 0",
+      "FrameY": "-1 0 0",
+      "FrameZ": "0 0 1",
+      "Length": 10,
+      "SectionShape": "T",
+      "SoffitArea": 1.503,
+      "Supports": "1pPHnf7cXCpPsNEnQf8_6B",
+      "Thickness": 0.3,
+      "TopArea": 4.11,
+      "Volume": 5.808,
+      "VolumeEstimated": false,
+      "Width": 2.7
+     }
+    },
+    "ConcreteElement": {
+     "code": "WALL",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "wall, no specific role found",
+     "fields": {
+      "HostGroup": "PG-0-1",
+      "Mark": "W0-03",
+      "MarkSource": "generated",
+      "Storey": 0
+     }
+    },
+    "ConcreteMethod": {
+     "code": "CAST_IN_PLACE",
+     "confidence": 0.55,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "default, nothing says how it is made",
+     "fields": {}
+    },
+    "ConcreteSpec": {
+     "code": "UNKNOWN",
+     "confidence": 0.5,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "exposure suggested: placement BOUNDARY; cover from the project table",
+     "fields": {
+      "CoverLinks": 40,
+      "CoverMainBars": 40,
+      "CoverNominal": 40,
+      "CoverSource": "table",
+      "Derived": "ExposureClass,CoverNominal,CoverMainBars,CoverLinks",
+      "ExposureClass": "XC4, XF1",
+      "ExposureSource": "suggested"
+     }
+    },
+    "ConcreteReinforcement": {
+     "code": "REINFORCED",
+     "confidence": 0.86,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "structural concrete is reinforced unless stated otherwise",
+     "fields": {
+      "MassEstimate": 464.6,
+      "RatioEstimate": 80,
+      "RatioSource": "rule",
+      "Scheme": "DOUBLE_LAYER",
+      "SchemeSource": "rule"
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3sG$iUZAX499eUK87UfZk_",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3tCgZT92j6fw8fXgwCL3Jm",
+   "signature": "s1",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.93,
+     "source": "rules",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcBeam is a structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatSection": "05 12 00",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BEM"
+     }
+    },
+    "Trade": {
+     "code": "EARTH",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IfcBeam of earth",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.85,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "no clear ray to the outside",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "geometry",
+      "LoadBearing": true,
+      "LoadBearingSource": "rule"
+     }
+    },
+    "Material": {
+     "code": "EARTH",
+     "confidence": 0.92,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "IFC material \"Radial Gradient Fill 1515460218\"",
+     "fields": {}
+    },
+    "Phase": {
+     "code": "EXTERNAL",
+     "confidence": 0.8,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "earthworks",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "ALONG_X",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, along_x",
+     "fields": {
+      "Azimuth": 0,
+      "Plausible": true,
+      "PrincipalAxis": "X",
+      "Tilt": 0
+     }
+    }
+   }
+  },
+  {
+   "file": "AC20-FZK-Haus.ifc",
+   "globalId": "3xdLwxTMD7bw4hWoOQL41M",
+   "signature": "s7",
+   "facets": {
+    "Discipline": {
+     "code": "STR",
+     "confidence": 0.8,
+     "source": "rules",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "structural member",
+     "fields": {
+      "MasterFormatDivision": "05",
+      "MasterFormatTitle": "Metals",
+      "SubDiscipline": "BRC"
+     }
+    },
+    "Trade": {
+     "code": "ROOF",
+     "confidence": 0.6,
+     "source": "rule",
+     "needsReview": true,
+     "alternatives": [],
+     "rationale": "a sloping member with no material (30 degrees): roof framing",
+     "fields": {}
+    },
+    "Placement": {
+     "code": "INT",
+     "confidence": 0.9,
+     "source": "ifc",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "Pset_*Common.IsExternal of the element",
+     "fields": {
+      "Exposure": "INT",
+      "ExposureSource": "ifc",
+      "LoadBearing": true,
+      "LoadBearingSource": "ifc"
+     }
+    },
+    "Phase": {
+     "code": "ENVELOPE",
+     "confidence": 0.88,
+     "source": "rule",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "the roof",
+     "fields": {}
+    },
+    "Orientation": {
+     "code": "INCLINED",
+     "confidence": 1,
+     "source": "geometry",
+     "needsReview": false,
+     "alternatives": [],
+     "rationale": "linear shape, inclined",
+     "fields": {
+      "Azimuth": 90,
+      "Plausible": true,
+      "Tilt": 30
+     }
+    }
+   }
+  }
+ ],
+ "stats": {
+  "calls": 0,
+  "signatures": 1,
+  "needsReview": 67
+ }
+}

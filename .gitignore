@@ -10,3 +10,5 @@ web/tools/pack/reader.mjs
 web/.single-build-pdf*/
 web/tools/xray-4d/schedule.bundle.mjs
 web/tools/xray-4d/.build-*/
+web/tools/xray-classify/classify.bundle.mjs
+web/tools/xray-classify/.build-*/
