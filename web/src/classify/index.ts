@@ -28,6 +28,7 @@ export { createProvider, providerId, testConnection } from './providers';
 export { buildRequest, parseResponse, JEV_DEFAULT_ENDPOINT, JEV_DEFAULT_MODEL, JEV_LATEST_ALIAS } from './jevAdapter';
 export { validateSettings, defaultDraft, toSettings, toDraft, JEV_DEFAULTS, PROVIDERS, RULES_MODES } from './settings';
 export type { RulesMode } from './settings';
+export { browserKeyStorages } from './browserStores';
 export { ApiKeyStore, HF_TOKEN_STORAGE_NAME, KEY_STORAGE_NAME } from './keyStore';
 export { withBackoff } from './retry';
 
@@ -41,6 +42,9 @@ export { resolveZoom, roomOf, storeyBox, REVIEW_ZOOMS, DEFAULT_REVIEW_ZOOM } fro
 export type { ReviewZoom } from './reviewZoom';
 export { buildFacetItems, facetCandidates, WALK_KINDS } from './facetWalk';
 export type { WalkKind } from './facetWalk';
+export { createModelSource, createMemoryCacheStore } from './ports';
+export type { ModelSource, GeometrySource, CacheStore } from './ports';
+export { browserCacheStore } from './browserStores';
 export { ClassifyService, SCHEMA_STORAGE_KEY } from './service';
 export type { RunOptions, ServiceEnv, Target } from './service';
 export * from './types';
