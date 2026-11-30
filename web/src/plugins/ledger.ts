@@ -16,6 +16,7 @@ import { sourcesOf } from '../ifcsave/source';
 import { sameStem } from '../revision/snapshot';
 import { createReplayHost, classifySettingsOf, currentDigest, facetDecisions, modelSetOf, providerInfo, settingsParams } from '../ledger/host';
 import { MAX_STORED_RESULTS, packResult, resultsDigest, digestLines } from '../ledger/digest';
+import { identityEventData } from '../ledger/derive';
 import { hashSources } from '../ledger/files';
 import { readLedger, verifyLedger, writeLedger } from '../ledger/jsonl';
 import type { StoredEvent, WriteOptions } from '../ledger/jsonl';
@@ -285,7 +286,14 @@ export const ledgerPlugin: AppPlugin = (() => {
         },
       });
       installLedger(ledger);
-      ledger.decorate = (i) => { if (i.kind === 'save.ifc' && svc) i.data = { ...(i.data ?? {}), digest: currentDigest(svc) }; };
+      ledger.decorate = (i) => {
+        if (i.kind === 'save.ifc' && svc) i.data = { ...(i.data ?? {}), digest: currentDigest(svc) };
+        // an id export: its ids, so that re-derive can compute them again and compare
+        if (i.kind === 'export.concrete') {
+          const m = window.__xrayIdentity?.runtime?.().lastExport;
+          if (m && m.exportId === i.data?.['exportId']) i.data = { ...(i.data ?? {}), identity: identityEventData(m) };
+        }
+      };
       window.addEventListener('xray-ledger-model', (ev) => { void onModelEvent((ev as CustomEvent).detail); });
       window.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
       for (const ev of ['pointerup', 'pointercancel'] as const) window.addEventListener(ev, () => { pointerHeld = false; }, true);

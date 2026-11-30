@@ -137,7 +137,8 @@ export async function deriveClassify(e: LedgerEvent, header: LedgerHeader, model
       ...(only ? { only: [...only].filter((g) => m.model.byGlobalId.has(g)) } : {}),
     };
     const r = await classifyModel(m.model, o);
-    errors.push(...r.stats.errors);
+    // a rules-only run reports that elements without a final rule were left unclassified; that is the run, not a failure
+    if (p.provider) errors.push(...r.stats.errors);
     for (const res of r.results) { derived.set(stripFederation(res.id), packResult(res)); results.push(res); }
   }
   if (errors.length) return { status: 'cannot', reason: `the classifier reported: ${errors[0]}` };
@@ -205,4 +206,11 @@ export async function deriveIdentity(e: LedgerEvent, byHash: ReadonlyMap<string,
   if (recordedRes !== undefined && recordedRes !== res) head.push(`identity resolution ${recordedRes} mm -> ${res} mm`);
   if (differing === 0 && head.length === 0) return { status: 'same' };
   return { status: 'differs', diff: [...head, ...diffLines(`${differing} of ${total} element ids differ`, lines)] };
+}
+
+/** The `identity` part of an `export.concrete` event: the ids of the export, per source file hash, with their digest (what re-derive compares). */
+export function identityEventData(manifest: { sources: ReadonlyArray<{ sha256: string }>; elements: ReadonlyArray<{ source: number; globalId: string; uid: string }> }, max = 20000): { digest: string; count: number; rows?: IdentityRows } {
+  const rows = identityRows(manifest.elements, manifest.sources.map((s) => s.sha256));
+  const count = manifest.elements.length;
+  return { digest: identityDigest(rows), count, ...(count <= max ? { rows } : {}) };
 }

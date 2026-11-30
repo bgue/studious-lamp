@@ -293,6 +293,8 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
         break;
       }
       case k === 'review.import': report.noted++; break;
+      // outputs and their inputs of the audit: the files were written, the mapping was read; re-apply puts no file back
+      case k === 'save.ifc' || k.startsWith('export.') || k.startsWith('import.'): report.noted++; break;
       default: skip(e, 'recorded for the audit, not re-applied yet'); break;
     }
   }
