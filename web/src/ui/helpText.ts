@@ -4568,6 +4568,18 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button and choose a file that you exported from the same model.',
     'Report: Limitations and extensions, classification',
   ),
+  'Classify drawer/Open review package…': h(
+    'The button loads a file from xray-classify, a .xrc.json file, and shows its results as proposals.',
+    'Each result waits for your decision. The viewer refuses a file from another model.',
+    'Click the button and choose the file. Then start the review walk.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Export decisions': h(
+    'The button saves what you confirmed or corrected as a .xrd.json file for xray-classify.',
+    'The file lists your choices only. It never holds reviewer names. The tool that made the file can apply your choices.',
+    'Click the button after the review walk, then save the file.',
+    'Report: Limitations and extensions, classification',
+  ),
   'Classify drawer/Calibrate on confirmed': h(
     'The button fits a temperature for each question. It uses the labels that you committed in the review walk as truth.',
     'Changes that you flag as unsure are guesses, so the fit leaves them out. The message counts the labels it uses and the unsure ones it skips. The model runs once for each kind of part.',
