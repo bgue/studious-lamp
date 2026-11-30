@@ -23,6 +23,7 @@ from tl_mod_documents.derivation.views import JobView
 from tl_tui.client import ClientInterface
 from tl_tui.derive_text import JOB_COLUMNS, job_cells, job_detail_lines, jobs_summary, next_choice
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.messages import empty_text
 
 MAX_JOBS = 500
 REFRESH_S = 2.0
@@ -119,12 +120,19 @@ class JobMonitorScreen(ModalScreen[None]):
             return None
         return self.shown[table.cursor_row]
 
+    def _empty(self) -> str:
+        """What the detail says with no row: the one text of ``messages.empty_text``."""
+        chips = [("s", f"state {self.state}")] if self.state else []
+        if chips:
+            return empty_text("chips", "jobs", chips=chips)
+        return empty_text("none", "jobs")
+
     def _describe(self) -> None:
         """Show the highlighted job's facts (the listing has all of them: no extra call)."""
         detail = self.query_one("#jobs-detail", Static)
         job = self.current()
         if job is None:
-            detail.update("No job matches.")
+            detail.update(self._empty())
             return
         detail.update("\n".join(job_detail_lines(job)))
 

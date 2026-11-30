@@ -53,6 +53,7 @@ class CwpRegisterScreen(LogScreen[CwpRow]):
     """The CWPs of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "CWPs"
+    THINGS: ClassVar[str] = "CWPs"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "/ filter  d discipline  s state  c by CWA  F5 reload  Esc back"
@@ -110,7 +111,7 @@ class CwpRegisterScreen(LogScreen[CwpRow]):
     def panel_text(self, row: CwpRow | None) -> Panel:
         """The highlighted CWP in full (one ``get_cwp`` call per CWP)."""
         if row is None:
-            return "No CWP matches."
+            return self.empty_line()
         try:
             full = self.client.get_cwp(self.project, row.number)
         except CLIENT_ERRORS as exc:

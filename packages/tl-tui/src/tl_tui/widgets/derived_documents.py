@@ -33,6 +33,7 @@ from tl_tui.derive_text import (
 )
 from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.messages import empty_text
 from tl_tui.widgets.job_monitor import JobMonitorScreen
 from tl_tui.widgets.publish_preview import PublishPreviewScreen
 
@@ -154,13 +155,21 @@ class DerivedDocumentsScreen(ModalScreen[None]):
             return None
         return self.shown[table.cursor_row]
 
+    def _empty(self) -> str:
+        """What the detail says with no row: the one text of ``messages.empty_text``."""
+        if self.text.strip():
+            return empty_text("filter", "derived documents", filter_text=self.text)
+        if self.state:
+            return empty_text("chips", "derived documents", chips=[("s", f"state {self.state}")])
+        return empty_text("none", "derived documents")
+
     def _describe(self) -> None:
         """Show the highlighted document with its passes and its report or diff."""
         detail = self.query_one("#dd-detail", Static)
         view = self.current()
         if view is None:
             self.detail = None
-            detail.update("No derived document matches.")
+            detail.update(self._empty())
             return
         try:
             full = self.client.get_derived_document(self.project, view.key)

@@ -45,6 +45,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
     """The requisitions of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Requisitions"
+    THINGS: ClassVar[str] = "requisitions"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "/ filter  k kind  s state  m mine  F5 reload  Esc back"
@@ -97,7 +98,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
     def panel_text(self, row: RequisitionRow | None) -> Panel:
         """The highlighted requisition in full: one ``get_requisition`` for it."""
         if row is None:
-            return "No requisition matches."
+            return self.empty_line()
         try:
             detail = self.client.get_requisition(self.project, row.key)
         except CLIENT_ERRORS as exc:

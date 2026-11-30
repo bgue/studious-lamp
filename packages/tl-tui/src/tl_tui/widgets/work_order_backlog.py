@@ -53,6 +53,7 @@ class WorkOrderBacklogScreen(LogScreen[WorkOrderRow]):
     """The work orders of ``project``: what is open, scheduled, assigned, started."""
 
     LOG_NAME: ClassVar[str] = "Work orders"
+    THINGS: ClassVar[str] = "work orders"
     KEY_HINTS: ClassVar[str] = "/ filter  s state  m mine  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "s state", "m mine")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -104,7 +105,7 @@ class WorkOrderBacklogScreen(LogScreen[WorkOrderRow]):
     def panel_text(self, row: WorkOrderRow | None) -> Panel:
         """The highlighted work order in full: one ``get_work_order`` for it."""
         if row is None:
-            return "No work order matches."
+            return self.empty_line()
         try:
             detail = self.client.get_work_order(self.project, row.key)
         except CLIENT_ERRORS as exc:

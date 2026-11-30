@@ -30,6 +30,7 @@ class IntakeLogScreen(LogScreen[ItemRow]):
     """The intake items of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Intake"
+    THINGS: ClassVar[str] = "intake items"
     KEY_HINTS: ClassVar[str] = "/ filter  s state  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "s state")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -79,7 +80,7 @@ class IntakeLogScreen(LogScreen[ItemRow]):
 
     def panel_text(self, row: ItemRow | None) -> Panel:
         if row is None:
-            return "No intake item matches."
+            return self.empty_line()
         try:
             detail = self.client.get_intake_item(self.project, row.id)
         except CLIENT_ERRORS as exc:

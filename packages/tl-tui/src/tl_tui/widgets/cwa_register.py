@@ -22,7 +22,6 @@ from tl_tui.client import ClientInterface
 from tl_tui.cwa_text import (
     CWA_COLUMNS,
     CWA_DROP,
-    NO_CWA,
     CwaLine,
     cwa_cells,
     cwa_lines,
@@ -38,6 +37,7 @@ class CwaRegisterScreen(LogScreen[CwaLine]):
     """The CWAs of ``project`` (the id), in path order."""
 
     LOG_NAME: ClassVar[str] = "CWA register"
+    THINGS: ClassVar[str] = "CWAs"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "/ filter  r retired  F5 reload  Esc back"
@@ -90,7 +90,7 @@ class CwaRegisterScreen(LogScreen[CwaLine]):
     def panel_text(self, row: CwaLine | None) -> Panel:
         """The highlighted area: its location, path position and CWPs (no client call)."""
         if row is None:
-            return NO_CWA
+            return self.empty_line()
         technical = mode_of(self.app).technical
         return render(cwa_page(row, panel=True, technical=technical))
 

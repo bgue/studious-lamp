@@ -42,7 +42,7 @@ from tl_tui.links_text import (  # noqa: F401 - the moved names stay importable 
     pin_text,
     status_text,
 )
-from tl_tui.messages import OpenRecord, RecordChanged, StatusMessage
+from tl_tui.messages import OpenRecord, RecordChanged, StatusMessage, empty_text
 from tl_tui.widgets.prompt import PromptScreen
 
 __all__ = [
@@ -141,7 +141,7 @@ class LinksTab(Vertical, can_focus=True):
             table.move_cursor(row=keep)
         self._missing = list(missing)
         self._draw_missing()
-        self._note("" if views else "No links yet. Press l to link this record.")
+        self._note("" if views else empty_text("tab", "links"))
 
     def refresh_for_display_mode(self) -> None:
         """Redraw the expected-but-missing lines in the current mode; the table stays."""

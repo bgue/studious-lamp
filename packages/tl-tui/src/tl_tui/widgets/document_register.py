@@ -60,6 +60,7 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
     """The documents of ``project`` (the id, not the scope)."""
 
     LOG_NAME = "Documents"
+    THINGS: ClassVar[str] = "documents"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -224,7 +225,7 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
             self.detail = None  # nothing is highlighted, so nothing is described
             self._show_files(None)
             self._show_links(None)
-            return "No document matches."
+            return self.empty_line()
         try:
             full = self.full(row)
         except CLIENT_ERRORS as exc:

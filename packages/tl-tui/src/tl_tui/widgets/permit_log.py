@@ -81,6 +81,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
     """The permits of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Permits to work"
+    THINGS: ClassVar[str] = "permits"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = "/ filter  s state  t type  a area  m mine  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = (
@@ -159,7 +160,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
     def panel_text(self, row: PermitRow | None) -> Panel:
         """The highlighted permit in full: one ``get_permit`` read and its gas tests."""
         if row is None:
-            return "No permit matches."
+            return self.empty_line()
         try:
             detail = self.client.get_permit(self.project, row.key)
             gas = self.client.list_gas_tests(self.project, row.key)

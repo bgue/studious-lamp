@@ -33,6 +33,7 @@ class PackageLogScreen(LogScreen[PackageRow]):
     """The packages of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Packages"
+    THINGS: ClassVar[str] = "packages"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "/ filter  t type  c constraints  F5 reload  Esc back"
@@ -80,7 +81,7 @@ class PackageLogScreen(LogScreen[PackageRow]):
     def panel_text(self, row: PackageRow | None) -> Panel:
         """The highlighted package; it reads nothing more than the row it is given."""
         if row is None:
-            return "No package matches."
+            return self.empty_line()
         technical = mode_of(self.app).technical
         return render(package_page(row, panel=True, technical=technical))
 

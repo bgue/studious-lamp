@@ -41,6 +41,7 @@ class TagRegisterScreen(LogScreen[TagView]):
     """The tags of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Tags"
+    THINGS: ClassVar[str] = "tags"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -109,7 +110,7 @@ class TagRegisterScreen(LogScreen[TagView]):
         """The highlighted tag with what it lacks (one ``get_tag`` call per tag)."""
         if row is None:
             self.detail = None  # nothing is highlighted, so nothing is described
-            return "No tag matches."
+            return self.empty_line()
         try:
             full = self.client.get_tag(self.project, row.number)
         except CLIENT_ERRORS as exc:

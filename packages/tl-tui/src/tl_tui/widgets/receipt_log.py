@@ -36,6 +36,7 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
     """The receipts of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Receipts"
+    THINGS: ClassVar[str] = "receipts"
     KEY_HINTS: ClassVar[str] = KEYS  # every key the log has, in one text (walking tests read it)
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("o open only", "m missing MTR", "/ filter")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -95,7 +96,7 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
     def panel_text(self, row: ReceiptView | None) -> Panel:
         """The highlighted receipt: its lines, delivery, inspection and files (one call each)."""
         if row is None:
-            return "No receipt matches."
+            return self.empty_line()
         try:
             detail = self.client.get_materials_receipt(self.project, row.number)
         except CLIENT_ERRORS as exc:

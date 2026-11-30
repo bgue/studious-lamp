@@ -56,6 +56,7 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
     """The IWPs of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "IWPs"
+    THINGS: ClassVar[str] = "IWPs"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -125,7 +126,7 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
     def panel_text(self, row: IwpRow | None) -> Panel:
         """The highlighted IWP in full: one ``get_iwp`` and one scope read for it."""
         if row is None:
-            return "No IWP matches."
+            return self.empty_line()
         try:
             full = self.client.get_iwp(self.project, row.number)
             scope = self.client.list_iwp_scope(self.project, row.number)

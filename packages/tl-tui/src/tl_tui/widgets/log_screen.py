@@ -40,6 +40,7 @@ from tl_tui.log_text import (
     plan_columns,
     table_width,
 )
+from tl_tui.messages import empty_text
 from tl_tui.widgets.busy import busy_of, run_command
 
 STATE_COLUMNS = frozenset(
@@ -132,6 +133,7 @@ class LogScreen[Row](ModalScreen[None]):
     KEY_HINTS: ClassVar[str] = "/ filter  F5 reload  Esc back"  # every key, in one text
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter",)  # the keys row after Up/Down move
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = ()  # the log's other keys, for F1
+    THINGS: ClassVar[str] = "records"  # the plural noun of an empty text: ``No punch items yet.``
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("slash", "filter", "Filter", show=False),
@@ -145,6 +147,7 @@ class LogScreen[Row](ModalScreen[None]):
     LogScreen > Vertical { padding: 0 1; }
     LogScreen #log-crumb { height: 1; text-style: bold; }
     LogScreen #log-filter, LogScreen #log-filter:focus { height: 3; }
+    LogScreen #log-empty { height: auto; color: $text-muted; }
     LogScreen #log-body { height: 1fr; layout: vertical; }
     LogScreen #log-table { height: 1fr; min-height: 5; }
     LogScreen #log-panel { height: 12; border-top: solid $accent; padding: 0 1; }
@@ -210,6 +213,33 @@ class LogScreen[Row](ModalScreen[None]):
         """The count or summary line; ``""`` when the log has none."""
         return ""
 
+    def create_key(self) -> str | None:
+        """The key that adds a record, read from this log's own hint; ``None`` when it has none
+        (no log but the module roles binds ``n``: ``n`` pages in the activity and schedule)."""
+        return None
+
+    def can_create(self) -> bool:
+        """Whether the signed-in person may add a record, from a role word held by the app and
+        never from a read of the records (a hidden record must not change the answer)."""
+        return False
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The server-side chips now set, ``(key, label)`` each (``("s", "state Open")``); Esc
+        does not clear them, their keys change them. Empty when the log has none or none is set."""
+        return ()
+
+    def empty_line(self) -> str:
+        """What the list says when it shows no row: the one text of ``messages.empty_text``. It
+        reads only what was typed, the chips and the role word, never the records, so a log whose
+        records are all hidden says what a log with none says."""
+        if self.filter_text.strip():
+            return empty_text("filter", self.THINGS, filter_text=self.filter_text)
+        if self.chips():
+            return empty_text("chips", self.THINGS, chips=self.chips())
+        return empty_text(
+            "none", self.THINGS, can_create=self.can_create(), create_key=self.create_key()
+        )
+
     def open_row(self, row: Row) -> None:
         """Enter on a row; normally ``open_record(self, client, scope, project, actor, id)``."""
         raise NotImplementedError
@@ -238,6 +268,7 @@ class LogScreen[Row](ModalScreen[None]):
         self._in_table = 0  # the first rows of ``shown`` that the table holds
         self._row_due = False  # a deferred panel and bar are waiting for the list to be drawn
         self._row_force = False
+        self._loaded = False  # the rows were read once: an empty list is then a fact
         self._planned_names: list[str] = []
         self._planned_cells: list[list[str]] = []
         self._handled = False  # a command was started (or refused) during the key being run
@@ -248,6 +279,7 @@ class LogScreen[Row](ModalScreen[None]):
         with Vertical():
             yield Static("", markup=False, id="log-crumb")
             yield Input(placeholder="Filter", id="log-filter")
+            yield Static("", markup=False, id="log-empty")
             with Container(id="log-body"):
                 yield LogTable(id="log-table", cursor_type="row", zebra_stripes=True)
                 with VerticalScroll(id="log-panel"):
@@ -320,6 +352,7 @@ class LogScreen[Row](ModalScreen[None]):
         if gen != self._rows_gen or not self._alive():  # superseded, or the screen was closed
             return
         self.rows = list(rows)
+        self._loaded = True
         self._cells.clear()
         self._fill(self._key(), reread=True)
 
@@ -345,8 +378,16 @@ class LogScreen[Row](ModalScreen[None]):
         needle = self.filter_text.strip().lower()
         self.shown = [row for row in self.rows if not needle or needle in self._cached(row)[1]]
         self._draw_table(keep)
+        self._show_empty()
         self.say(busy_of(self.app).line or self.summary_text())  # Working and Done stay on the line
         self._show_row(force=reread, defer=True)
+
+    def _show_empty(self) -> None:
+        """The empty text, under the filter box, only when the list is read and shows no row."""
+        box = self.query_one("#log-empty", Static)
+        empty = self._loaded and not self.shown
+        box.update(self.empty_line() if empty else "")
+        box.display = empty
 
     def _draw_table(self, keep: str | None) -> None:
         """Fill the table from ``self.shown``: the columns that vary (``keep_columns`` always),
@@ -472,7 +513,9 @@ class LogScreen[Row](ModalScreen[None]):
 
     def _finish_row(self, force: bool) -> None:
         row = self.current()
-        self.query_one("#log-panel-text", Static).update(self.panel_text(row))
+        self.query_one("#log-panel-text", Static).update(
+            self.panel_text(row) if row is not None else ""  # the empty text is `#log-empty`
+        )
         key = self.row_key(row) if row is not None else None
         if force or key != self._acted_for:
             self._acted_for = key

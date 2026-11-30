@@ -67,6 +67,7 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
     """The scaffolds of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Scaffold register"
+    THINGS: ClassVar[str] = "scaffolds"
     KEY_HINTS: ClassVar[str] = (
         "/ filter  s state  o overdue  x export  X export JSONL  F5 reload  Esc back"
     )
@@ -124,7 +125,7 @@ class ScaffoldLogScreen(LogScreen[ScaffoldRow]):
     def panel_text(self, row: ScaffoldRow | None) -> Panel:
         """The highlighted scaffold in full: one ``get_scaffold`` read for it."""
         if row is None:
-            return "No scaffold matches."
+            return self.empty_line()
         try:
             detail = self.client.get_scaffold(self.project, row.key)
         except RecordNotFoundError:
