@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # the three integration branches are never cancelled: a merge train must not cancel running shards
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/p2/v3-forms","refs/heads/p2/tools","refs/heads/p2/ux1"]'), github.ref) }}
 
 env:
   TL_ENV: dev # the dev object-store secret is public; never set this to anything real in CI
@@ -107,6 +108,7 @@ jobs:
   # SQLite and Postgres run the same tests. Required when packages/tl-adapters or tl_core/ledger
   # changed (a PR cannot skip it by path, so it always runs); budget from L-P0-I5-A9.
   parity:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -133,6 +135,7 @@ jobs:
 
   # TUI widget and snapshot tests (gate "TUI snapshots").
   test-tui:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -144,6 +147,7 @@ jobs:
 
   # Gate "Projection determinism": replay twice gives identical projections.
   projection-determinism:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -155,6 +159,7 @@ jobs:
 
   # Gate "Contract tests": API, MCP and webhooks against the event catalog.
   contract:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -167,6 +172,7 @@ jobs:
   # Gate "Security scan": a secret tripwire over tracked files and a dependency audit. The licence
   # check (GPL/LGPL/AGPL, missing licence) is part of `just check`.
   security:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

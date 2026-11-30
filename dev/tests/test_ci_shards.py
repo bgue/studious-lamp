@@ -119,3 +119,16 @@ def test_suite_concurrency_never_cancels_and_postgres_is_pinned() -> None:
     assert suite["concurrency"]["cancel-in-progress"] is False
     assert "matrix.shard.id" in suite["concurrency"]["group"]
     assert suite["services"]["postgres"]["image"] == "postgres:16"
+
+
+def test_other_jobs_skip_integration_branch_pushes_and_runs_are_not_cancelled() -> None:
+    wf = _workflow()
+    cond = "github.event_name != 'push' || github.ref == 'refs/heads/main'"
+    others = [j for j in wf["jobs"] if j not in ("check-and-test", "plan", "suite")]
+    assert others
+    for j in others:
+        assert wf["jobs"][j]["if"] == cond, j
+    cancel = wf["concurrency"]["cancel-in-progress"]
+    for b in ("p2/v3-forms", "p2/tools", "p2/ux1"):
+        assert f"refs/heads/{b}" in cancel
+    assert cancel.startswith("${{ !contains(")
