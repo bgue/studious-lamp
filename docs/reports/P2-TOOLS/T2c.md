@@ -10,3 +10,4 @@ NOT RUN ON GITHUB (box cannot run Actions). Both causes reproduced locally; fixe
 5. Diagnosability: the next failure text is full if a step sets `TL_GATE_PYTEST_ARGS=--tb=short`; not enabled (log volume). Artifacts now include `.gate/*.log` (T2b).
 6. Test: `dev/tests/test_ci_shards.py::test_the_workflow_pins_the_runner_environment_the_suite_was_written_for` (14 pass); mutant renaming `UV_PYTHON` killed.
 Open: after the next run, re-classify what remains (item 4 should be the only reds plus test_cli_domains).
+7. Review follow-up. `just check`: exit 0 (ruff, format, types, licences ok). Workflow-level env reaches main's jobs too: intended, kept. `.python-version` is now 3.12.13 so a fresh setup cannot pick SQLite 3.54 (test extended). `requires-python` stays ">=3.12"; the real fix is flattening `_cf_chain` (separate piece).

@@ -116,12 +116,13 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
 
 
 def test_the_workflow_pins_the_runner_environment_the_suite_was_written_for() -> None:
-    """Run 46401452909: typer forced colour on GITHUB_ACTIONS and the runner's newer interpreter shipped
-    SQLite 3.54.1, which refuses the confidential list queries. Both are pinned at workflow level."""
+    """Run 46401452909: typer forced colour on GITHUB_ACTIONS and the runner's newer interpreter
+    shipped SQLite 3.54.1, which refuses the confidential list queries. Both are pinned."""
     env = _workflow()["env"]
     assert env["_TYPER_FORCE_DISABLE_TERMINAL"] == "1"
     assert env["NO_COLOR"] == "1"
     assert env["UV_PYTHON"] == "3.12.13"  # SQLite 3.53.1; 3.12.16 ships 3.54.1
+    assert (REPO / ".python-version").read_text().strip() == "3.12.13"  # a fresh setup too
 
 
 def test_plan_job_uses_the_script_and_main_keeps_its_test_run() -> None:
