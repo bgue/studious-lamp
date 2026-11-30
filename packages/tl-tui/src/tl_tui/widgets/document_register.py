@@ -104,7 +104,7 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
         self._whole = False  # True once the register is read in full (up to MAX_DOCUMENTS)
         self._files_for: str | None = None  # the record whose files the panel shows
         self.files: FilePanel | None = None
-        self._pending_note = ""  # said once, with the next summary (a reload would otherwise wipe it)
+        self._pending_note = ""  # said once, with the next summary
 
     @property
     def labels(self) -> Labels:
