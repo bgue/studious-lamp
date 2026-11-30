@@ -1,18 +1,19 @@
 # P2-UX1-U4 · Form runner: draft save, Esc asks, date shortcuts
 kind: piece · review: full · branch `p2/ux1-u4-forms` · worktree `/home/user/wt/ux/u4` · base `p2/ux1`
-Process: `docs/build-spec/process-v3.md` section 2. Files: the runner screen and `form_runner_text.py`, `widgets/form_fields.py`, `forms.py`, `keymap.py`. Draft commands exist already (F2): `SaveFormDraft`, `DiscardFormDraft`.
+Process: `docs/build-spec/process-v3.md` section 2. Files: the runner screen, `form_runner_text.py`, `widgets/form_fields.py`, `forms.py`, `keymap.py`. Commands exist (`SaveFormDraft`, `DiscardFormDraft`). Demo clause 4.
 
 ## Goal
-A person filling a form in the terminal never loses work by accident. Demo clause 4.
+A person filling a form never loses work by accident. U4 also owns the two `form_runner_text` lint rows and intake (3 of the 48 unowned entries).
 
 ## Build
-1. `Ctrl+S` saves a server-side draft through the existing client method (and edit forms keep their own save); the status shows `Draft saved <time local>` through U2's helper if merged, else a plain status line (check the base).
-2. `Esc` with unsaved changes asks `Save draft, discard, or keep editing?` (`s`, `d`, `k`); no changes: leaves at once. Pure decision logic (`leave_choice(dirty)`) Textual-free with tests. The prompt never discards on a second `Esc`.
-3. Date fields accept shortcuts (Q5): `t` today, `y` tomorrow, `+N` days, `mon`..`sun` next such weekday, shown back as `YYYY-MM-DD (Mon)` before commit. Parsing is a pure function in `form_runner_text.py` with a table test; "today" comes from an injected clock.
-4. Tests: pilot tests for Ctrl+S then resume shows the answers; Esc prompt branches; date shortcuts for two weekdays across a month end.
+1. `Ctrl+S` saves a server draft; status `Draft saved <time>` through U2's helper. After the FIRST save set `self.draft` to the returned row, else Send creates a second submission (`forms_log.py:443-446`) and the next save fails on `expected_version`.
+2. `Esc`: dirty (including typed-not-entered text) asks `Save draft, discard, or keep editing?` (`s`, `d`, `k`); clean leaves at once (today `Esc` dismisses at once, `forms_log.py:454`). `leave_choice(dirty)` is pure. A second `Esc` never discards.
+3. Date shortcuts, typed text parsed on Enter (the runner asks one question per screen with one input, `forms_log.py:287-312`, so no key collisions): `t` today, `y` YESTERDAY (owner D4), `+N` days, `mon`..`sun` the next such weekday; `mon` typed on a Monday means next week. Live echo in the status line (`fri -> 2026-12-04 (Fri)`). "Today" is the project time zone through an injected clock. Pure parser with a table test.
+4. Key bar: `Enter answer  Up back  Ctrl+S save draft  Esc leave`. `Ctrl+S` is Post/Apply in `composer.py:76`, `setting_form.py:44`: no clash in the runner; keymap tests get new entries.
+5. Tests: save twice then send = one submission, no draft left; Ctrl+S then resume shows answers; Esc branches; two weekdays across a month end; `mon` on a Monday.
 
 ## Rules
-No change to the forms commands, rules (`tl_core/forms`) or schema. Keys added in `keymap.py` for forms only. Confidentiality: a draft is visible only to its author; do not add any read.
+No change to forms commands, `tl_core/forms` or schema; a draft is visible only to its author; no new read.
 
 ## Gate
 `just check`; `just gate-changed`. Report `docs/reports/P2-UX1/U4.md` at most 15 lines. Subject `P2-UX1-U4:`.

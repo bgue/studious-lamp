@@ -1,18 +1,18 @@
-# P2-UX1-U3b · Inspection, IWP and requisition screens on the record page
-kind: piece · review: full + security (short: the three screens) · branch `p2/ux1-u3b-record` · worktree `/home/user/wt/ux/u3b` · base `p2/ux1` (U3a merged; U1 if Q1 answered)
-Process: `docs/build-spec/process-v3.md` section 2. Read `.claude/skills/tui-layout/SKILL.md`, `widgets/record_screen.py`, `record_view.py`, `widgets/record_page.py` (U3a), and the three screens `inspection_log.py`, `iwp_register.py`, `requisition_register.py` with their `*_text.py` builders.
+# P2-UX1-U3b · Inspection, IWP and requisition on the record page
+kind: piece · review: full + security (short) · branch `p2/ux1-u3b-record` · worktree `/home/user/wt/ux/u3b` · base `p2/ux1` (U3a, H1 merged)
+Process: `docs/build-spec/process-v3.md` section 2. Read `.claude/skills/tui-layout/SKILL.md`, `widgets/record_page.py` (U3a), `inspection_log.py`, `iwp_register.py`, `requisition_register.py` with their `*_text.py`. Demo clause 3 (all five).
 
 ## Goal
-Inspection, IWP and requisition records move onto the U3a base so all five look and behave the same. Demo clause 3 (all five).
+The three remaining records move onto the base so all five behave alike.
 
 ## Build
-1. Do not change `record_page.py` beyond what a screen needs (list it in the report). Move inspection, IWP and requisition onto it, one at a time, committing and pushing after each green step. Keep each screen's existing keys; map them into the shared key bar; no screen loses a capability.
-2. Subclass hooks as U3a defined them.
-3. Actions: shown exactly those `allowed_actions` returns for this viewer and record state; an action the user cannot take is absent (not greyed with a reason that leaks a hidden fact). Access-worded actions (approve, release, verify, accept) keep their current command calls and confirmation texts unchanged.
-4. Tests: per screen a pilot test (breadcrumb, action bar equals `allowed_actions`, F5, Esc); three rows added to the U3a five-reader walk (the walk then covers all five screens) (a hidden record opens as the same not-found text as a missing key); `layout.lint` sweep green with the record entries removed from `lint_known.txt`.
+1. Change `record_page.py` only as a screen needs (list it in the report). One screen at a time, commit and push after each green step; each keeps its keys.
+2. Inspection takes its actions from the H1 hook (`states_for`, `inspection_log.py:265`, is retired as a source). IWP and requisition offer NAVIGATION keys (`iwp_register.py:230-231`, `requisition_register.py:183`), not commands: use the base's support for plain keys beside offered actions; their commands come from `allowed_actions`.
+3. Add three rows to the U3a five-reader walk (hidden equals missing, one not-found text, key bar equal).
+4. Tests: pilot per screen; lint sweep green; the `lint_known` rows for these screens (inspection only, per T6) removed.
 
 ## Rules
-Do not change commands, `allowed_actions` or client signatures. No new dependency. A pin outside Allowed paths that breaks only because the screen shows what this unit intends is updated and listed (rule 12). Wording through `messages.py`.
+As U3a: no change to commands, `allowed_actions`, client signatures; pins listed; wording through `messages.py`.
 
 ## Gate
-`just check`; `just gate-changed`; `TL_DEMO_BACKENDS=sqlite just demo P2-UX1` for clause 3. Security review in the unit: only the actions and walk rows in the README. Report `docs/reports/P2-UX1/U3b.md` at most 15 lines. Subject `P2-UX1-U3b:`.
+`just check`; `just gate-changed`; demo clause 3. Report `docs/reports/P2-UX1/U3b.md` at most 15 lines. Subject `P2-UX1-U3b:`.
