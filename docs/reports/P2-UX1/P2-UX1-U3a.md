@@ -5,4 +5,4 @@ One not-found text for hidden and missing; F5, Esc, p reserved (clash fails at i
 Pins changed: permit_text.ACTIONS and its test, gas line text and heading (UTC said once), #punch-*/#permit-* ids to #rp-*, 3 OUTSIDE_EXCLUDED rows.
 Tests: test_record_page.py, test_record_walk.py (fakes answering as the server; rows are data; real-ledger walk optional in U3b). After a refused command the page is not reread (F5 does).
 Mutation: sentinel killed; 5/5 targeted killed (+2 tests).
-Gate and check at head: see below.
+Gate at fdd1305f: `just gate` PASS, 2781 passed (part 1 exit 0, 29m40s). `just check` at head: exit 0 (licences ok).
