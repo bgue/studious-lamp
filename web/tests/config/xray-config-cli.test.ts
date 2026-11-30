@@ -1,5 +1,5 @@
 // xray-config: every subcommand against golden output, exit codes, and a round trip through the files it writes. Plain Node.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,8 +27,7 @@ function golden(name: string, got: string): void {
   expect(got).toBe(readFileSync(f, 'utf8'));
 }
 
-mkdirSync(p('org'));
-writeFileSync(p('org/base.xray.yaml'), `schema: xray-config/2
+writeFileSync(p('base.xray.yaml'), `schema: xray-config/2
 meta: { name: Org base, version: 1 }
 identity: { resolution: 20 }
 review: { order: review, zoom: room }
@@ -40,7 +39,7 @@ writeFileSync(p('cover.json'), JSON.stringify({ version: 'xr-concrete-cover/1', 
 writeFileSync(p('project.xray.yaml'), `schema: xray-config/2
 meta: { name: Process plant, version: 3 }
 extends:
-  - org/base.xray.yaml
+  - base.xray.yaml
 identity: { resolution: 25 }   # overrides the parent
 classify:
   provider: jev
@@ -157,7 +156,7 @@ describe('xray-config validate', () => {
     const r = await cli(['validate', p('project.xray.yaml')]);
     expect(r.code).toBe(0);
     golden('validate-ok.txt', r.out);
-    expect((await cli(['check', p('org/base.xray.yaml'), p('project.xray.yaml')])).code).toBe(0);
+    expect((await cli(['check', p('base.xray.yaml'), p('project.xray.yaml')])).code).toBe(0);
   });
   it('lists errors and warnings with paths and exits 1 (golden)', async () => {
     const r = await cli(['validate', p('bad.xray.yaml')]);
@@ -184,10 +183,10 @@ describe('xray-config validate', () => {
 
 describe('xray-config diff', () => {
   it('lists the differing keys after resolving (golden)', async () => {
-    const r = await cli(['diff', p('org/base.xray.yaml'), p('project.xray.yaml')]);
+    const r = await cli(['diff', p('base.xray.yaml'), p('project.xray.yaml')]);
     expect(r.code).toBe(0);
     golden('diff.txt', r.out);
-    expect((await cli(['diff', p('org/base.xray.yaml'), p('project.xray.yaml'), '--exit-code'])).code).toBe(1);
+    expect((await cli(['diff', p('base.xray.yaml'), p('project.xray.yaml'), '--exit-code'])).code).toBe(1);
   });
   it('says identical for the same configuration in both formats', async () => {
     const r = await cli(['diff', p('project.xray.yaml'), p('project.converted.json'), '--exit-code']);
@@ -204,7 +203,7 @@ describe('xray-config convert', () => {
     const j = await cli(['convert', p('project.xray.yaml'), '--to', 'json']);
     expect(j.code).toBe(0);
     golden('convert.json', j.out);
-    expect(JSON.parse(j.out).extends).toEqual(['org/base.xray.yaml']);
+    expect(JSON.parse(j.out).extends).toEqual(['base.xray.yaml']);
     writeFileSync(p('c.json'), j.out);
     const y = await cli(['convert', p('c.json'), '--to', 'yaml']);
     golden('convert.yaml', y.out);

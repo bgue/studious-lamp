@@ -3,7 +3,7 @@ meta:
   name: Process plant
   version: 3
 extends:
-  - org/base.xray.yaml
+  - base.xray.yaml
 identity:
   resolution: 25
 classify:
