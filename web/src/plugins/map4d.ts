@@ -22,6 +22,8 @@ import type { PanelHandle } from '../map4d/panel';
 import type { Target } from '../map4d/targets';
 import type { Assignment, AttributeKind, FourDConfig, FourDLinks, FourDPlan, ReviewStatus } from '../schedule/types';
 import type { LinkReport } from '../schedule/report';
+import { parseConfig } from '../map4d/scheduleConfig';
+import { bindFourDLive } from '../config/sections/fourd';
 import { getTempWorksLayer } from '../anim/fourd/tempWorksLayer';
 import type { TempWorksLayer } from '../anim/fourd/tempWorksLayer';
 import { addRightSidebarTab } from './rightSidebar';
@@ -124,6 +126,11 @@ export const map4dPlugin: AppPlugin = (() => {
       ctl = c;
       const sc = new ScheduleController(app, c);
       sched = sc;
+      // Settings -> Configuration: the fourd section reads and writes the 4D configuration of the schedule controller.
+      bindFourDLive({
+        collect: () => ({ config: JSON.parse(JSON.stringify(sc.config)) as Record<string, unknown> }),
+        apply: (v) => { const r = parseConfig(v.config); if (r.config) sc.setConfig(r.config); },
+      });
       const api: Map4dApi = {
         values: () => ({ location: c.valueList('location').map((v) => v.name), trade: c.valueList('trade').map((v) => v.name), zone: c.valueList('zone').map((v) => v.name) }),
         assign: (attr, value, target) => c.assign(attr, value, target),
