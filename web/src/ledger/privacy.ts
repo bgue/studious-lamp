@@ -11,7 +11,11 @@ const PERSON_NAME = /^(reviewer|author|reviewedby|confirmedby|modifiedauthor|ass
 export interface ScrubOptions {
   /** The existing reviewer opt-in. */
   includeReviewers?: boolean;
+  /** Paths whose key-like names are allowed (e.g. `config.viewer.keymap`, from the config sections' `secretAllowPaths`); the path and below. */
+  allowPaths?: readonly string[];
 }
+
+const allowedPath = (p: string, o: ScrubOptions): boolean => !!o.allowPaths?.some((a) => p === a || p.startsWith(`${a}.`) || p.startsWith(`${a}[`));
 
 export interface ScrubReport {
   droppedKeys: string[];
@@ -67,7 +71,7 @@ export function privacyProblems(text: string, o: ScrubOptions = {}): string[] {
       if (Array.isArray(x)) { x.forEach((y, j) => visit(y, `${p}[${j}]`)); return; }
       if (x && typeof x === 'object') {
         for (const [k, y] of Object.entries(x as Record<string, unknown>)) {
-          if (SECRET_NAME.test(k)) out.push(`line ${i + 1}: key-like field ${p ? `${p}.` : ''}${k}`);
+          if (SECRET_NAME.test(k) && !allowedPath(p ? `${p}.${k}` : k, o)) out.push(`line ${i + 1}: key-like field ${p ? `${p}.` : ''}${k}`);
           if (PICTURE_NAME.test(k)) out.push(`line ${i + 1}: picture field ${p ? `${p}.` : ''}${k}`);
           if (!o.includeReviewers && PERSON_NAME.test(k)) out.push(`line ${i + 1}: person field ${p ? `${p}.` : ''}${k}`);
           visit(y, p ? `${p}.${k}` : k);

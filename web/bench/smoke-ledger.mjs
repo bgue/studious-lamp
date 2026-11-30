@@ -181,9 +181,11 @@ async function run(browser) {
     check(`${tag} the exported ledger verifies (hash chain)`, v.ok && v.events > 10, `${v.events} events`);
     check(`${tag} privacy: no API key, no data URL, no picture field`, !ledger1.includes(KEY) && !/data:/i.test(ledger1) && !/"(snapshot|thumbnail|image)"/.test(ledger1));
     check(`${tag} privacy: no reviewer name without the opt-in, the name with it`, !ledger1.includes(NAME) && ledgerNames.includes(NAME));
-    check(`${tag} privacy: no key-like field name in any line`, !ledger1.split('\n').some((l) => /"[A-Za-z]*(key|token|secret|password|authorization|bearer)[A-Za-z]*":/i.test(l)));
+    // The config's keymap is the one key-like name a config section allows (viewer.keymap); it holds shortcuts, not secrets.
+    const withoutKeymap = (l) => { try { const o = JSON.parse(l); if (o?.config?.viewer) delete o.config.viewer.keymap; return JSON.stringify(o); } catch { return l; } };
+    check(`${tag} privacy: no key-like field name in any line`, !ledger1.split('\n').filter(Boolean).map(withoutKeymap).some((l) => /"[A-Za-z]*(key|token|secret|password|authorization|bearer)[A-Za-z]*":/i.test(l)));
     const hdr = JSON.parse(ledger1.split('\n')[0]);
-    check(`${tag} the header has the model set with sha256 and the settings`, hdr.schema === 'xray-activity-ledger/1' && hdr.modelSet[0].sha256 === fileSha && hdr.modelSet[0].elements > 50 && hdr.settings.params && hdr.settings.classify && hdr.configHash === null, `${hdr.modelSet[0]?.elements} elements`);
+    check(`${tag} the header has the model set with sha256 and the settings`, hdr.schema === 'xray-activity-ledger/1' && hdr.modelSet[0].sha256 === fileSha && hdr.modelSet[0].elements > 50 && hdr.settings.params && hdr.settings.classify && /^[0-9a-f]{64}$/.test(hdr.configHash ?? ''), `${hdr.modelSet[0]?.elements} elements, config ${String(hdr.configHash).slice(0, 12)}`);
     // tamper: change one line in the middle, find the line number
     const lines = ledger1.trimEnd().split('\n');
     const bad = [...lines];

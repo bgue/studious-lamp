@@ -325,3 +325,11 @@ describe('replay (re-apply)', () => {
     expect(nest('a.b.c', 3)).toEqual({ a: { b: { c: 3 } } });
   });
 });
+
+describe('privacy: allowed key-like paths', () => {
+  it('lets a config section declare a key-like field (the keymap) and still flags it elsewhere', () => {
+    const line = JSON.stringify({ config: { viewer: { keymap: { 'view.frame': ['f'] } } }, data: { apiKey: 'x' } });
+    expect(privacyProblems(line, { allowPaths: ['config.viewer.keymap'] })).toEqual(['line 1: key-like field data.apiKey']);
+    expect(privacyProblems(line)).toContain('line 1: key-like field config.viewer.keymap');
+  });
+});

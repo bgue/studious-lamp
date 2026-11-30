@@ -221,7 +221,7 @@ export const ledgerPlugin: AppPlugin = (() => {
     }
     const w: WriteOptions = o.filter ? { filter: o.filter } : {};
     const r = await writeLedger(ledger.header(), events, w);
-    const bad = privacyProblems(r.text, { includeReviewers: o.includeReviewerNames === true });
+    const bad = privacyProblems(r.text, { includeReviewers: o.includeReviewerNames === true, allowPaths: configRegistry.secretAllowPaths().map((x) => `config.${x}`) });
     if (bad.length) throw new Error(`The ledger was not saved: it would hold ${bad[0]}.`);
     return { text: r.text, count: r.count, head: r.head };
   }
