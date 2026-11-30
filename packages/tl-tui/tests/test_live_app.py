@@ -94,7 +94,7 @@ def test_another_clients_change_marks_the_row_and_says_who() -> None:
         assert not grid.is_marked(row_of(grid, "FV-1001")["id"])
         text = screen_text(app)
         assert "Renamed by Bob" in text and "•" in text
-        assert "Record changed by user:bob" in text
+        assert "Record changed by someone" in text and "user:bob" not in text
 
     run_pilot(app, scenario)
 
@@ -386,7 +386,7 @@ def test_a_change_made_elsewhere_adds_the_updated_by_line_to_the_open_record() -
         feed.push(*bob_updates(client, "FV-1001", title="Bob's title"))
         await until(pilot, lambda: bool(view.query_one("#rv-banner").display))
         text = screen_text(app)
-        assert "! Updated by user:bob at" in text and "(now v" in text
+        assert "! Updated by someone at" in text and "user:bob" not in text and "(now v" in text
         # The user's own change takes the notice away.
         view.post_message(RecordChanged(str(view.record["id"])))  # type: ignore[index]
         await until(pilot, lambda: not view.query_one("#rv-banner").display)
@@ -435,7 +435,7 @@ def test_a_change_under_an_open_edit_form_shows_the_conflict_and_blocks_the_save
         feed.push(*bob_updates(client, "FV-1001", title="Bob first"))
         await until(pilot, lambda: form.conflict)
         text = screen_text(app)
-        assert "✗ Conflict: user:bob changed this record" in text
+        assert "✗ Conflict: someone changed this record" in text and "user:bob" not in text
         assert f"you opened v{version}" in text
         client.calls.clear()
         await pilot.press("ctrl+s")

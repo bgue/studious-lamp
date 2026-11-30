@@ -20,12 +20,14 @@ from tl_tui.display import Labels, actor_label, humanize, type_label
 
 
 def person(actor: str, labels: Labels | None = None, *, technical: bool = True) -> str:
-    """``rgarcia`` for ``user:rgarcia``; agents read ``agent:planner ⚙``; others as they are.
+    """``rgarcia`` for ``user:rgarcia`` (technical), the person's name (plain).
+
+    Agents read ``agent:planner ⚙``; others as they are.
 
     Plain: ``planner ⚙`` for an agent; a ``svc:`` by its label (``a service`` when unknown).
     """
     if actor.startswith("user:"):
-        return actor.removeprefix("user:")
+        return actor.removeprefix("user:") if technical else actor_label(labels or Labels(), actor)
     if actor.startswith("agent:"):
         return f"{actor if technical else actor.removeprefix('agent:')} ⚙"
     if actor.startswith("svc:") and not technical:

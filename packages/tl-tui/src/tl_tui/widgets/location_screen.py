@@ -30,10 +30,11 @@ from tl_tui.location_text import (
     summary_line,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.stock_screen import StockScreen
 
 
-class LocationScreen(LogScreen[LocationView]):
+class LocationScreen(LogScreen[LocationView], PeopleLabelled):
     """The storage locations of ``project``, in tree order."""
 
     LOG_NAME: ClassVar[str] = "Locations"
@@ -69,6 +70,7 @@ class LocationScreen(LogScreen[LocationView]):
         return ("Number", "Subject")
 
     def load_rows(self) -> Sequence[LocationView]:
+        self.warm_people()
         self.views = self.client.list_materials_locations(self.project, limit=MAX_VIEW_ROWS)
         return self.views
 
@@ -76,7 +78,7 @@ class LocationScreen(LogScreen[LocationView]):
         return row.code
 
     def row_cells(self, row: LocationView) -> Sequence[str]:
-        return row_cells(row, self.columns())
+        return row_cells(row, self.columns(), labels=self.people_labels)
 
     def row_record(self, row: LocationView) -> tuple[str, str]:
         return (row.code, row.title)
@@ -93,7 +95,9 @@ class LocationScreen(LogScreen[LocationView]):
             self.say(describe_error(exc), error=True)
             return "This location could not be read."
         technical = mode_of(self.app).technical
-        return render(location_page(row, self.views, stock, technical=technical))
+        return render(
+            location_page(row, self.views, stock, technical=technical, labels=self.people_labels)
+        )
 
     def actions_for(self, row: LocationView) -> Sequence[LogAction]:
         return []  # read only

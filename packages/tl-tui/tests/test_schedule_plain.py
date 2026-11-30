@@ -110,7 +110,7 @@ def test_plain_text_names_the_snapshot_and_hides_the_command_and_the_actor_id() 
         panel = panel_of(screen)
         text = screen_text(app) + panel
         assert "Snapshot 2\nState          Processing" in panel
-        assert "Waiting to be processed" in panel and "Requested by   dev" in panel
+        assert "Waiting to be processed" in panel and "Requested by   someone" in panel
         for hidden in ("MAIN#2", "user:dev", "tl xer worker", "SNAP-MAIN-2"):
             assert hidden not in text, hidden
         assert find_technical(text, screen.labels) == []
@@ -157,7 +157,7 @@ def test_the_schedule_and_snapshot_renderers_give_labelled_rows() -> None:
     assert values["Snapshot"] == "2 of MAIN" and values["State"] == "Published"
     assert values["Current"] == "Yes" and values["Compares with"] == "snapshot 1"
     assert values["P6 version"] == "20.12" and values["File"] == "MAIN-2.xer"
-    assert values["Requested by"] == "dev" and values["Published"] == "2026-10-12"
+    assert values["Requested by"] == "someone" and values["Published"] == "2026-10-12"
     assert "File hash" not in values and "Attempts" not in values and "Key" not in values
 
     rows = details_for(client, "P123", snapshot, Labels(), technical)

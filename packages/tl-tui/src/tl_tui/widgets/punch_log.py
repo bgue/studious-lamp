@@ -44,6 +44,7 @@ from tl_tui.punch_text import (
 )
 from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 CLEAR = "ClearPunchItem"
 VERIFY = "VerifyPunchItem"
@@ -57,7 +58,7 @@ def _next_value(current: str | None, values: Iterable[str]) -> str | None:
     return options[(index + 1) % len(options)]
 
 
-class PunchLogScreen(LogScreen[PunchRow]):
+class PunchLogScreen(LogScreen[PunchRow], PeopleLabelled):
     """The punch items of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Punch list"
@@ -110,6 +111,7 @@ class PunchLogScreen(LogScreen[PunchRow]):
 
     def load_rows(self) -> Sequence[PunchRow]:
         """The filters go to the list (state, category, overdue, assignee); the counts follow."""
+        self.warm_people()
         page = self.client.list_punch_items(
             self.project,
             state=self.state_filter,
@@ -124,7 +126,7 @@ class PunchLogScreen(LogScreen[PunchRow]):
         return row.key
 
     def row_cells(self, row: PunchRow) -> Sequence[str]:
-        return punch_cells(row)
+        return punch_cells(row, labels=self.people_labels)
 
     def row_record(self, row: PunchRow) -> tuple[str, str]:
         return (row.key, row.subject)
@@ -139,7 +141,9 @@ class PunchLogScreen(LogScreen[PunchRow]):
             self.say(describe_error(exc), error=True)
             return "This punch item could not be read."
         technical = mode_of(self.app).technical
-        return render(punch_page(detail, technical=technical, panel=True))
+        return render(
+            punch_page(detail, technical=technical, panel=True, labels=self.people_labels)
+        )
 
     def actions_for(self, row: PunchRow) -> Sequence[LogAction]:
         """No action on the log's rows: the commands are on the item's screen."""
@@ -215,7 +219,7 @@ class PunchLogScreen(LogScreen[PunchRow]):
         return str(getattr(self.app, "actor", "user:dev"))
 
 
-class PunchScreen(ModalScreen[None]):
+class PunchScreen(ModalScreen[None], PeopleLabelled):
     """One punch item in full. Esc closes it, F5 reads it again; ``c``, ``v`` and ``o`` are
     offered only in the states that take them."""
 
@@ -266,6 +270,7 @@ class PunchScreen(ModalScreen[None]):
         )
 
     async def _load(self, gen: int, technical: bool) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             detail = await asyncio.to_thread(self.client.get_punch_item, self.project, self.key)
         except CLIENT_ERRORS as exc:
@@ -275,7 +280,7 @@ class PunchScreen(ModalScreen[None]):
             return
         if gen == self._gen and self.is_attached:
             self.detail = detail
-            self._show(punch_page(detail, technical=technical), "")
+            self._show(punch_page(detail, technical=technical, labels=self.people_labels), "")
 
     def _show(self, page: Page | None, error: str) -> None:
         body: Adaptive | str = (

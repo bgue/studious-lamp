@@ -64,6 +64,7 @@ def wo_summary(
     *,
     state: str | None = None,
     assigned_to: str | None = None,
+    labels: Labels | None = None,
 ) -> str:
     """``4 work orders``; with a filter, ``2 of 4 work orders, state Scheduled``."""
     noun = WORK_ORDERS if total == 1 else f"{WORK_ORDERS}s"
@@ -73,7 +74,7 @@ def wo_summary(
     if state is not None:
         parts.append(f"state {humanize(state)}")
     if assigned_to is not None:
-        parts.append(f"assigned to {actor_label(Labels(), assigned_to)}")
+        parts.append(f"assigned to {actor_label(_labels(labels), assigned_to)}")
     return ", ".join(parts)
 
 

@@ -22,14 +22,16 @@ from tl_mod_documents.derivation.views import JobView
 
 from tl_tui.client import ClientInterface
 from tl_tui.derive_text import JOB_COLUMNS, job_cells, job_detail_lines, jobs_summary, next_choice
+from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.messages import empty_text
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 MAX_JOBS = 500
 REFRESH_S = 2.0
 
 
-class JobMonitorScreen(ModalScreen[None]):
+class JobMonitorScreen(ModalScreen[None], PeopleLabelled):
     """The jobs of ``project`` (the id, not the scope), or of one derived document."""
 
     KEY_HINTS: ClassVar[str] = "s state  c cancel a queued job  F5 reload  Esc close"
@@ -134,7 +136,9 @@ class JobMonitorScreen(ModalScreen[None]):
         if job is None:
             detail.update(self._empty())
             return
-        detail.update("\n".join(job_detail_lines(job)))
+        detail.update(
+            "\n".join(job_detail_lines(job, self.people_labels, mode_of(self.app).technical))
+        )
 
     def _say(self, text: str, *, error: bool = False) -> None:
         self.query_one("#jobs-status", Static).update(("! " if error else "") + text)

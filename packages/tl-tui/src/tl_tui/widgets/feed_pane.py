@@ -51,13 +51,15 @@ TAG_STYLES: dict[str, str] = {
 
 
 def author_text(actor: str, labels: Labels | None = None, *, technical: bool = True) -> str:
-    """``mlee`` for ``user:mlee``; agents read ``agent:triage ⚙``; other actors as they are.
+    """``mlee`` for ``user:mlee`` (technical), the person's name (plain).
+
+    Agents read ``agent:triage ⚙``; other actors as they are.
 
     Plain mode (``technical=False``) drops the ``agent:`` prefix (``triage ⚙``) and shows a service
     by its label (``actor_label``, ``a service`` when unknown) instead of ``svc:<id>``.
     """
     if actor.startswith("user:"):
-        return actor.removeprefix("user:")
+        return actor.removeprefix("user:") if technical else actor_label(labels or Labels(), actor)
     if not technical:
         if actor.startswith("svc:"):
             return actor_label(labels or Labels(), actor)

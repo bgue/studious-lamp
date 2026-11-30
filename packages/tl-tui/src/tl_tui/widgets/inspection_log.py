@@ -47,6 +47,7 @@ from tl_tui.inspection_text import (
 from tl_tui.layout import Adaptive, Page, Panel, render
 from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 VERIFY = "VerifyInspection"
 REINSPECT = "ReinspectInspection"
@@ -60,7 +61,7 @@ def _next_value(current: str | None, values: Iterable[str]) -> str | None:
     return options[(index + 1) % len(options)]
 
 
-class InspectionLogScreen(LogScreen[InspectionRow]):
+class InspectionLogScreen(LogScreen[InspectionRow], PeopleLabelled):
     """The inspections of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Inspections"
@@ -102,6 +103,7 @@ class InspectionLogScreen(LogScreen[InspectionRow]):
 
     def load_rows(self) -> Sequence[InspectionRow]:
         """The filters go to the list (state, point, inspector); the summary counts the rows."""
+        self.warm_people()
         page = self.client.list_inspections(
             self.project,
             state=self.state_filter,
@@ -115,7 +117,7 @@ class InspectionLogScreen(LogScreen[InspectionRow]):
         return row.key
 
     def row_cells(self, row: InspectionRow) -> Sequence[str]:
-        return inspection_cells(row)
+        return inspection_cells(row, labels=self.people_labels)
 
     def row_record(self, row: InspectionRow) -> tuple[str, str]:
         return (row.key, row.title)
@@ -130,7 +132,9 @@ class InspectionLogScreen(LogScreen[InspectionRow]):
             self.say(describe_error(exc), error=True)
             return "This inspection could not be read."
         technical = mode_of(self.app).technical
-        return render(inspection_page(detail, technical=technical, panel=True))
+        return render(
+            inspection_page(detail, technical=technical, panel=True, labels=self.people_labels)
+        )
 
     def actions_for(self, row: InspectionRow) -> Sequence[LogAction]:
         """No action on the log's rows: the commands are on the inspection's screen."""
@@ -197,7 +201,7 @@ class InspectionLogScreen(LogScreen[InspectionRow]):
         return str(getattr(self.app, "actor", "user:dev"))
 
 
-class InspectionScreen(ModalScreen[None]):
+class InspectionScreen(ModalScreen[None], PeopleLabelled):
     """One inspection in full. Esc closes it, F5 reads it again; ``v``, ``r`` and ``x`` are
     offered only in the states that take them."""
 
@@ -252,6 +256,7 @@ class InspectionScreen(ModalScreen[None]):
         )
 
     async def _load(self, gen: int, technical: bool) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             detail = await asyncio.to_thread(self.client.get_inspection, self.project, self.key)
         except CLIENT_ERRORS as exc:
@@ -261,7 +266,9 @@ class InspectionScreen(ModalScreen[None]):
             return
         if gen == self._gen and self.is_attached:
             self.detail = detail
-            self._show(inspection_page(detail, technical=technical), self.flash)
+            self._show(
+                inspection_page(detail, technical=technical, labels=self.people_labels), self.flash
+            )
 
     def _show(self, page: Page | None, error: str) -> None:
         body: Adaptive | str = (

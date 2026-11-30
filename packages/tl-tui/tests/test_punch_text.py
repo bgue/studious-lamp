@@ -8,6 +8,7 @@ import pytest
 from fakes import FakeClient
 from fakes_punch import seed_punch
 from tl_mod_quality.views import PunchDetail
+from tl_tui.display import Labels
 from tl_tui.layout import Prop, Section
 from tl_tui.punch_text import (
     PUNCH_COLUMNS,
@@ -19,6 +20,7 @@ from tl_tui.punch_text import (
 )
 
 PROJECT = "P123"
+PEOPLE = Labels().with_people({"user:uma": "Uma Patel", "user:rob": "Rob Lee"})
 HEX32 = re.compile(r"[0-9a-f]{32}")
 KEY_OPEN = "P123-PUN-0001"  # Open, category A, overdue, assignee Ferrari
 KEY_CLEARED = "P123-PUN-0004"  # Cleared, no assignee
@@ -146,18 +148,22 @@ def test_a_list_page_has_no_summary_line(client: FakeClient) -> None:
 
 
 def test_cleared_item_shows_who_cleared_and_the_note(client: FakeClient) -> None:
-    page = punch_page(detail_of(client, KEY_CLEARED))
+    page = punch_page(detail_of(client, KEY_CLEARED), PEOPLE)
     assert page.state == "Cleared · category B"
     work = props_of(sections(page.sections)["Work"])
-    assert work["Cleared by"] == "uma · 2026-10-02"
+    assert work["Cleared by"] == "Uma Patel · 2026-10-02"
+    unnamed = props_of(sections(punch_page(detail_of(client, KEY_CLEARED)).sections)["Work"])
+    assert unnamed["Cleared by"] == "someone · 2026-10-02"  # a viewer who cannot name her
+    technical = punch_page(detail_of(client, KEY_CLEARED), PEOPLE, technical=True)
+    assert props_of(sections(technical.sections)["Work"])["Cleared by"] == "user:uma · 2026-10-02"
     assert work["Clear note"] == "Tightened"
     assert work["Verified by"] == "—"
 
 
 def test_verified_item_shows_the_verifier(client: FakeClient) -> None:
-    page = punch_page(detail_of(client, KEY_VERIFIED))
+    page = punch_page(detail_of(client, KEY_VERIFIED), PEOPLE)
     assert page.state == "Verified · category C · due 2099-12-31"
-    assert props_of(sections(page.sections)["Work"])["Verified by"] == "rob · 2026-10-05"
+    assert props_of(sections(page.sections)["Work"])["Verified by"] == "Rob Lee · 2026-10-05"
 
 
 def test_void_item_shows_the_void_reason_in_history(client: FakeClient) -> None:

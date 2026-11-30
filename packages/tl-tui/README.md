@@ -64,6 +64,11 @@ Every screen speaks plain language by default and an admin can switch the techni
 (palette "Technical details"; a plain user gets "Technical details are for admins"). New screens follow this:
 - Labels come from `tl_tui.display` (`Labels`, `type_label`, `code_label`, `domain_label`, `actor_label`, `quantity`,
   `humanize`), loaded once with `tl_tui.labels_load.load_labels(client, scope, types)`. No per-screen string tables.
+- People by name (P2-UX1-U1a): `actor_label(labels, actor, technical=...)` gives a person's name from `Labels.people`
+  (fed by `labels_load`, `Labels.with_people` is the seam for other sources), the signed-in person's own name
+  (`Labels.self_id`/`self_name`, set once per client by `labels_load.set_signed_in` at sign-in), a service by label,
+  and `someone` for anyone else; never a username. A screen mixes in `widgets.people_labels.PeopleLabelled` and passes
+  `self.people_labels` to every builder that names an actor. `display.find_technical` flags a raw `user:<name>`.
 - The mode lives on the app as `app.display_mode` (a `DisplayMode`, off at start, not remembered). Read it with
   `mode_of(self.app).technical`; `mode_of` takes the app, never a widget. Never name an attribute `display`.
 - Text modules take `technical` and `labels` arguments: `fn(x, labels=None, *, technical=...)`. A function another

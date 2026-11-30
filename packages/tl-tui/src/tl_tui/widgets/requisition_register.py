@@ -24,11 +24,12 @@ from textual.widgets import Input, Static
 from tl_mod_requisitions.api import RequisitionRow
 
 from tl_tui.client import ClientInterface
-from tl_tui.display import Labels, actor_label, mode_of
+from tl_tui.display import actor_label, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Page, Panel, render
 from tl_tui.requisition_text import REQ_COLUMNS, REQ_DROP, req_cells, req_page, req_summary
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 if TYPE_CHECKING:
     from tl_tui.layout import Adaptive
@@ -41,7 +42,7 @@ def _next_value(current: str | None, values: Iterable[str]) -> str | None:
     return options[(index + 1) % len(options)]
 
 
-class RequisitionLogScreen(LogScreen[RequisitionRow]):
+class RequisitionLogScreen(LogScreen[RequisitionRow], PeopleLabelled):
     """The requisitions of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Requisitions"
@@ -83,6 +84,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
         return REQ_DROP
 
     def load_rows(self) -> Sequence[RequisitionRow]:
+        self.warm_people()
         self.views = list(self.client.list_requisitions(self.project).rows)
         return self._filtered()
 
@@ -90,7 +92,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
         return row.key
 
     def row_cells(self, row: RequisitionRow) -> Sequence[str]:
-        return req_cells(row)
+        return req_cells(row, labels=self.people_labels)
 
     def row_record(self, row: RequisitionRow) -> tuple[str, str]:
         return (row.key, row.subject)
@@ -105,7 +107,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
             self.say(describe_error(exc), error=True)
             return "This requisition could not be read."
         technical = mode_of(self.app).technical
-        return render(req_page(detail, technical=technical, panel=True))
+        return render(req_page(detail, technical=technical, panel=True, labels=self.people_labels))
 
     def actions_for(self, row: RequisitionRow) -> Sequence[LogAction]:
         """No action on a requisition here: the writes come with the later screens."""
@@ -117,7 +119,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
         if self.mine:
             if self.kind_filter is None and self.state_filter is None:
                 head = f"{count} of {req_summary(total, total)}"
-            head += f", requester {actor_label(Labels(), self._actor())}"
+            head += f", requester {actor_label(self.people_labels, self._actor())}"
         if self.filter_text.strip():
             head += f" · filter {self.filter_text.strip()!r}"
         return head
@@ -182,7 +184,7 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
         self._fill(self._key())
 
 
-class RequisitionScreen(ModalScreen[None]):
+class RequisitionScreen(ModalScreen[None], PeopleLabelled):
     """One requisition in full: identity, state, summary, Detail, Work order (and Technical in
     technical mode). Text only; Esc closes it, F5 reads it again."""
 
@@ -234,6 +236,7 @@ class RequisitionScreen(ModalScreen[None]):
         )
 
     async def _load(self, gen: int, technical: bool) -> None:
+        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             page, work_key = await asyncio.to_thread(self._read, technical)
         except CLIENT_ERRORS as exc:
@@ -248,7 +251,7 @@ class RequisitionScreen(ModalScreen[None]):
     def _read(self, technical: bool) -> tuple[Page, str | None]:
         detail = self.client.get_requisition(self.project, self.key)
         work_key = None if detail.work_order is None else detail.work_order.key
-        return req_page(detail, technical=technical), work_key
+        return req_page(detail, technical=technical, labels=self.people_labels), work_key
 
     def _show(self, page: Page | None, error: str) -> None:
         body: Adaptive | str = (

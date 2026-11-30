@@ -8,7 +8,12 @@ from typing import Any
 from fakes_forms import fld, submission, template
 from tl_core.forms import runner
 from tl_tui import form_runner_text as t
+from tl_tui.display import Labels
 from tl_tui.layout import plain_lines
+
+PEOPLE = Labels().with_people(
+    {"user:rob": "Rob Lee", "user:ada": "Ada Admin", "user:kim": "Kim Ito"}
+)
 
 TPL, FIELDS = template(
     1,
@@ -105,8 +110,10 @@ def test_the_review_lists_answers_and_names_what_is_missing() -> None:
 
 def test_log_cells_use_words_and_dashes() -> None:
     sub = submission(7, TPL, "Accepted", "user:rob", [])
-    cells = t.submission_cells(sub.row, {TPL.id: "Toolbox talk"})
-    assert cells == ("P123-FRM-0007", "Toolbox talk", "Accepted", "rob", "2026-11-10")
+    cells = t.submission_cells(sub.row, {TPL.id: "Toolbox talk"}, PEOPLE)
+    assert cells == ("P123-FRM-0007", "Toolbox talk", "Accepted", "Rob Lee", "2026-11-10")
+    # a person the labels cannot name reads someone, never the username
+    assert t.submission_cells(sub.row, {TPL.id: "Toolbox talk"})[3] == "someone"
     draft = submission(8, TPL, "Draft", "user:kim", [])
     assert t.submission_cells(draft.row, {})[0] == t.DRAFT_NUMBER
     assert t.submission_cells(draft.row, {})[1] == "—"
@@ -126,11 +133,11 @@ def test_the_record_page_shows_questions_by_their_words() -> None:
     sub = submission(
         2, TPL, "Accepted", "user:rob", [{"q": "topic", "value": "Drill", "note": "serviced"}]
     )
-    lines = plain_lines(t.submission_page(sub, TPL, FIELDS))
+    lines = plain_lines(t.submission_page(sub, TPL, FIELDS, PEOPLE))
     assert lines[0] == "P123-FRM-0002 · Toolbox talk"
     assert lines[1] == "Accepted"
     assert any(ln.startswith("Question topic") and "Drill (serviced)" in ln for ln in lines)
-    assert any(ln.startswith("Reviewed by") and "ada" in ln for ln in lines)
+    assert any(ln.startswith("Reviewed by") and "Ada Admin" in ln for ln in lines)
     assert any(ln.startswith("Note") and "Checked and filed." in ln for ln in lines)
     panel = plain_lines(t.submission_page(sub, TPL, FIELDS, panel=True))
     assert not any("Question topic" in ln for ln in panel)  # answers are for the record screen

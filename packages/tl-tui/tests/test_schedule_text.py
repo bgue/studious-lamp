@@ -73,7 +73,7 @@ def test_the_snapshot_panel_names_the_file_the_previous_snapshot_and_what_failed
     assert st.snapshot_detail_lines(current) == [
         "Snapshot 2  Published (current)  |  data date 2026-10-12T08:00  |  P6 20.12",
         "activities 5  relationships 4  WBS 2  calendars 1  codes 0  user fields 0",
-        "errors 0  warnings 0  |  file MAIN-2.xer  |  requested by dev",
+        "errors 0  warnings 0  |  file MAIN-2.xer  |  requested by someone",
         "compares with snapshot 1",
     ]
     waiting = current.model_copy(update={"state": "Processing", "is_current": False})

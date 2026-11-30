@@ -155,6 +155,7 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
             foreman=foreman,
             discipline=discipline,
             text=text,
+            labels=self.labels,
         )
 
     def chips(self) -> Sequence[tuple[str, str]]:

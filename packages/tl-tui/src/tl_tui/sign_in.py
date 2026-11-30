@@ -30,6 +30,7 @@ class SignedIn:
     username: str
     roles: tuple[str, ...]
     token: str | None = field(default=None, repr=False)
+    display_name: str = ""  # the person's name when the sign-in knows it (embedded); else empty
 
     @property
     def is_admin(self) -> bool:

@@ -155,14 +155,14 @@ def week_cells(row: WeekRow) -> tuple[str, ...]:
     return (row.week, humanize(row.state), EMPTY if row.ppc is None else f"{row.ppc}%")
 
 
-def commitment_cells(row: CommitmentRow) -> tuple[str, ...]:
+def commitment_cells(row: CommitmentRow, labels: Labels | None = None) -> tuple[str, ...]:
     """IWP key, humanized state, hours (``hours_text``), foreman as a name, the outcome humanized
     (the empty mark for none) and the miss reason humanized (the empty mark for none)."""
     return (
         row.iwp_key,
         humanize(row.iwp_state),
         hours_text(Decimal(row.committed_hours)),
-        actor_label(Labels(), row.foreman),
+        actor_label(labels or Labels(), row.foreman),
         humanize(row.outcome) if row.outcome else EMPTY,
         humanize(row.miss_reason) if row.miss_reason else EMPTY,
     )
@@ -202,7 +202,7 @@ def waivable(row: ConstraintRow) -> bool:
     return row.source == CHECK_SOURCE and row.state in OPEN_STATES
 
 
-def constraint_cells(row: ConstraintRow) -> tuple[str, ...]:
+def constraint_cells(row: ConstraintRow, labels: Labels | None = None) -> tuple[str, ...]:
     """The seven cells in the order of ``CONSTRAINT_REVIEW_COLUMNS``."""
     return (
         row.key,
@@ -210,18 +210,18 @@ def constraint_cells(row: ConstraintRow) -> tuple[str, ...]:
         humanize(row.phase),
         constraint_state(row),
         humanize(row.source),
-        actor_label(Labels(), row.owner) if row.owner else EMPTY,
+        actor_label(labels or Labels(), row.owner) if row.owner else EMPTY,
         f"{row.age_days} d",
     )
 
 
-def constraint_panel(row: ConstraintRow) -> str:
+def constraint_panel(row: ConstraintRow, labels: Labels | None = None) -> str:
     """The constraint's description (the panel of step 2). A waived one adds who waived it and
     why, in the words of ``tl awp iwp show``: ``waived by <who>: <reason>``."""
     text = row.description or EMPTY
     if not row.waived:
         return text
-    who = actor_label(Labels(), row.cleared_by) if row.cleared_by else EMPTY
+    who = actor_label(labels or Labels(), row.cleared_by) if row.cleared_by else EMPTY
     return f"{text}\n{WAIVED_BY} {who}: {row.clear_reason or EMPTY}"
 
 
@@ -245,12 +245,14 @@ def ready_cell(count: IwpCountRow | None) -> str:
     return f"{count.ready_ok}/{count.ready_total}"
 
 
-def release_cells(row: IwpRow, count: IwpCountRow | None) -> tuple[str, ...]:
+def release_cells(
+    row: IwpRow, count: IwpCountRow | None, labels: Labels | None = None
+) -> tuple[str, ...]:
     """The four cells in the order of ``RELEASE_COLUMNS``."""
     return (
         row.number,
         row.title or EMPTY,
-        actor_label(Labels(), row.foreman) if row.foreman else EMPTY,
+        actor_label(labels or Labels(), row.foreman) if row.foreman else EMPTY,
         ready_cell(count),
     )
 
@@ -322,12 +324,12 @@ def plan_panel(plan: WeekDetail) -> str:
     return "\n".join([head, *plan.notes])
 
 
-def commitment_panel(row: CommitmentRow) -> str:
+def commitment_panel(row: CommitmentRow, labels: Labels | None = None) -> str:
     """The commitment in full: the IWP, the committed hours, the foreman, the outcome and the
     miss reason (when there is one)."""
     head = f"{row.iwp_key} · {humanize(row.iwp_state)}"
     committed = f"Committed {hours_text(Decimal(row.committed_hours))} h"
-    foreman = f"foreman {actor_label(Labels(), row.foreman)}"
+    foreman = f"foreman {actor_label(labels or Labels(), row.foreman)}"
     outcome = f"Outcome {humanize(row.outcome)}" if row.outcome else "Outcome not yet judged"
     reason = f" · reason {humanize(row.miss_reason)}" if row.miss_reason else ""
     return f"{head}\n{committed}, {foreman}\n{outcome}{reason}"

@@ -124,16 +124,16 @@ def day(iso: str | None) -> str:
     return _shown(iso[:10])
 
 
-def who(labels: Labels | None, actor: str | None) -> str:
-    """A person by name (``user:`` cut), an agent by name (``agent:`` cut), a service by its label;
-    ``—`` when there is no actor."""
+def who(labels: Labels | None, actor: str | None, technical: bool = False) -> str:
+    """A person by name (``someone`` when the labels cannot name them, never the username), an
+    agent by name (``agent:`` cut), a service by its label; the id in technical mode; ``—`` when
+    there is no actor."""
     if actor is None or not actor.strip():
         return EMPTY
-    if actor.startswith("svc:"):
-        return actor_label(labels if labels is not None else Labels(), actor)
-    for prefix in ("user:", "agent:"):
-        if actor.startswith(prefix):
-            return actor[len(prefix) :]
+    if technical or actor.startswith(("svc:", "user:")):
+        return actor_label(labels if labels is not None else Labels(), actor, technical=technical)
+    if actor.startswith("agent:"):
+        return actor[len("agent:") :]
     return actor
 
 
@@ -388,7 +388,7 @@ def _movement_cell(view: MovementView, column: str, labels: Labels | None, techn
     if column == "To":
         return _shown(view.to_location)
     if column == "By":
-        return who(labels, view.actor)
+        return who(labels, view.actor, technical)
     raise ValueError(f"no movement column {column!r}")
 
 

@@ -11,6 +11,7 @@ from textual.pilot import Pilot
 from textual.widgets import Input, Static
 from tl_core.services.commands import UpdateRecord
 from tl_schema.forms import FormMetadata
+from tl_tui.display import Labels
 from tl_tui.widgets.edit_form import EditForm, editor_id
 
 TITLE = editor_id("title")
@@ -87,7 +88,13 @@ def test_mark_conflict_names_the_writer_and_both_versions_and_blocks_saving() ->
         await pilot.pause()
         assert form.conflict and form.query_one("#form-conflict", Static).display
         text = screen_text(app)
-        assert "✗ Conflict: user:bob changed this record" in text
+        # a person nobody can name is someone, never the username; a name shows when known
+        assert "✗ Conflict: someone changed this record" in text and "user:bob" not in text
+        form.mark_conflict("user:bob", version, Labels(people={"user:bob": "Bob Ng"}))
+        await pilot.pause()
+        assert "Conflict: Bob Ng changed this record" in screen_text(app)
+        form.mark_conflict("user:bob", version)
+        await pilot.pause()
         assert f"now v{version}, you opened v{record['version']}" in text
         client.calls.clear()
         await pilot.press("ctrl+s")
@@ -145,8 +152,9 @@ def test_the_banner_text_is_not_read_as_markup() -> None:
         await pilot.pause()
         form = app.screen
         assert isinstance(form, EditForm)
-        form.mark_conflict("user:[bold]x[/]", 9)
+        odd = Labels(people={"user:x": "Ann [bold]x[/]"})
+        form.mark_conflict("user:x", 9, odd)
         await pilot.pause()
-        assert "user:[bold]x[/] changed this record" in screen_text(app)
+        assert "Ann [bold]x[/] changed this record" in screen_text(app)
 
     run_pilot(app, scenario, size=(120, 50))

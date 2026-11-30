@@ -31,9 +31,10 @@ from tl_tui.mto_text import (
     summary_line,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 
-class MtoLinesScreen(LogScreen[MtoLineView]):
+class MtoLinesScreen(LogScreen[MtoLineView], PeopleLabelled):
     """The take-off lines of ``project``, or of one work package when ``work_package`` is named."""
 
     LOG_NAME: ClassVar[str] = "MTO lines"
@@ -75,6 +76,7 @@ class MtoLinesScreen(LogScreen[MtoLineView]):
         return ("Number", "Subject")
 
     def load_rows(self) -> Sequence[MtoLineView]:
+        self.warm_people()
         self.views = self.client.list_materials_mto_lines(
             self.project,
             work_package=self.work_package,
@@ -87,7 +89,7 @@ class MtoLinesScreen(LogScreen[MtoLineView]):
         return row.key
 
     def row_cells(self, row: MtoLineView) -> Sequence[str]:
-        return row_cells(row, self.columns())
+        return row_cells(row, self.columns(), labels=self.people_labels)
 
     def row_record(self, row: MtoLineView) -> tuple[str, str]:
         return (row.key, row.item_title)
@@ -102,7 +104,7 @@ class MtoLinesScreen(LogScreen[MtoLineView]):
             self.say(describe_error(exc), error=True)
             return "This take-off line could not be read."
         technical = mode_of(self.app).technical
-        return render(mto_page(detail, technical=technical))
+        return render(mto_page(detail, technical=technical, labels=self.people_labels))
 
     def actions_for(self, row: MtoLineView) -> Sequence[LogAction]:
         return []  # read only
