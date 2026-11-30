@@ -71,7 +71,8 @@ const sel = (page) => page.evaluate(() => window.__xray.app.selection);
 const typeInBar = async (page, text) => {
   await page.locator('.ab-input').fill('');
   await page.keyboard.type(text);
-  await page.waitForTimeout(120);
+  // Wait until the rows shown are for the typed text (the bar debounces), not a fixed time.
+  await page.waitForFunction((q) => { const s = window.__xraySearch.state(); return !s.pending && s.shownQuery === q; }, text, { timeout: 15000 }).catch(() => {});
 };
 const shot = (page, name) => page.screenshot({ path: resolve(here, name), timeout: 180000 });
 

@@ -12,7 +12,9 @@ const search = async (page, text) => {
   await page.keyboard.press('/');
   await page.keyboard.press('Control+a');
   await page.keyboard.type(text);
-  await page.waitForTimeout(900);
+  // Wait until the rows shown are for the typed text (the bar debounces), not a fixed time.
+  await page.waitForFunction((q) => { const s = window.__xraySearch?.state(); return s && !s.pending && s.shownQuery === q; }, text, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(100);
   return (await pop(page).innerText().catch(() => '')).replace(/\n+/g, ' / ');
 };
 

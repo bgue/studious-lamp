@@ -152,6 +152,8 @@ export class AwesomeBar {
   private active = -1; // position in options
   private expanded = new Set<SectionId>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** The query the shown rows were computed for (lags the input while the debounce is pending). */
+  private shownQuery = '';
   private previewId: number | null = null;
   private focused = false;
   private lastCount = -1;
@@ -263,7 +265,7 @@ export class AwesomeBar {
   }
 
   /** Snapshot for scripts and the smoke test. */
-  state(): { open: boolean; query: string; active: number; rows: Array<{ section: string; key: string; label: string; sub: string; via: string }>; notes: string[]; footer: string; hidden: boolean } {
+  state(): { open: boolean; query: string; shownQuery: string; pending: boolean; active: number; rows: Array<{ section: string; key: string; label: string; sub: string; via: string }>; notes: string[]; footer: string; hidden: boolean } {
     const rows: Array<{ section: string; key: string; label: string; sub: string; via: string }> = [];
     const notes: string[] = [];
     for (const it of this.items) {
@@ -271,7 +273,7 @@ export class AwesomeBar {
       else if (it.type === 'note') notes.push(it.text);
       else if (it.type === 'more') rows.push({ section: it.section, key: `more:${it.section}`, label: `${it.hidden} more…`, sub: '', via: '' });
     }
-    return { open: this.isOpen, query: this.input.value, active: this.active, rows, notes, footer: this.foot.textContent ?? '', hidden: this.hiddenByHost };
+    return { open: this.isOpen, query: this.input.value, shownQuery: this.shownQuery, pending: this.timer !== null, active: this.active, rows, notes, footer: this.foot.textContent ?? '', hidden: this.hiddenByHost };
   }
 
   /** Re-run the search now (the model or the panel changed while the list is open). */
@@ -351,6 +353,7 @@ export class AwesomeBar {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    this.shownQuery = this.input.value;
     this.root.classList.toggle('ab-has-text', this.input.value !== '');
     const t0 = performance.now();
     this.items = this.build(this.input.value);

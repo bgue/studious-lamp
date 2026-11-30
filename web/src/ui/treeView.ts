@@ -357,7 +357,7 @@ export class TreeView {
         return;
       default:
         if (isTypeAheadChar(k)) {
-          const continuing = this.ta.buffer !== '' && performance.now() - this.ta.at <= TYPE_AHEAD_MS;
+          const continuing = this.ta.buffer !== '' && keyTime(e) - this.ta.at <= TYPE_AHEAD_MS;
           if (continuing || !this.host.isGlobalKey?.(e)) this.typeAheadKey(e, i);
         }
     }
@@ -370,7 +370,7 @@ export class TreeView {
 
   private typeAheadKey(e: KeyboardEvent, i: number): void {
     this.consume(e);
-    const r = typeAhead(this.rows, i, this.ta, e.key, performance.now());
+    const r = typeAhead(this.rows, i, this.ta, e.key, keyTime(e));
     this.ta = r.state;
     if (r.index >= 0) this.setActive(r.index);
   }
@@ -513,4 +513,9 @@ export class TreeView {
     const hit = this.rowOf(e.target);
     this.host.hover(hit && hit.row.node.elementId !== null ? hit.row.node.elementId : null);
   }
+}
+
+/** When the key was pressed, not when it was handled, so a slow frame does not split a typed word. */
+function keyTime(e: KeyboardEvent): number {
+  return e.timeStamp > 0 ? e.timeStamp : performance.now();
 }
