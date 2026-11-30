@@ -106,6 +106,8 @@ class SubmissionDetail:
     answers: list[dict[str, Any]]
     review_note: str | None
     void_reason: str | None
+    is_author: bool = False
+    """Whether the viewer wrote it, decided by the server (owner D49)."""
 
 
 @dataclass(frozen=True)
@@ -336,6 +338,7 @@ def submission_detail(
         answers=[item for item in _json_list(shown) if isinstance(item, dict)],
         review_note=_opt(row.review_note),
         void_reason=_opt(row.void_reason),
+        is_author=_is_author(row, viewer),
     )
 
 

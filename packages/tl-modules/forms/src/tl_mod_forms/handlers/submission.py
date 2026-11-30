@@ -276,11 +276,15 @@ def handle_submit_form(uow: UnitOfWork, cmd: SubmitForm) -> CommandResult:
 
 
 def handle_discard_form_draft(uow: UnitOfWork, cmd: DiscardFormDraft) -> CommandResult:
-    """Discard a draft of the actor's own; it never takes a number."""
+    """Discard a draft of the actor's own; it never takes a number. A returned form that has a
+    working draft takes it too (owner D49): the working draft is cleared, the sent answers and the
+    state stay. A non-author is refused as for an absent form (``load_submission`` with ``own``)."""
     require_project(cmd)
     cmd = correlated(cmd)
     sub = load_submission(uow, cmd, cmd.submission_id, own=True)
-    _require_state(sub, "DiscardFormDraft", DRAFT)
+    kept = sub.state == RETURNED and sub.row.get("draft_answers_json") is not None
+    if not kept:
+        _require_state(sub, "DiscardFormDraft", DRAFT)
     require_version(uow, sub.id, cmd.expected_version)
     done = append(
         uow,
@@ -289,6 +293,10 @@ def handle_discard_form_draft(uow: UnitOfWork, cmd: DiscardFormDraft) -> Command
         SUBMISSION,
         [NewEvent(event_type=SUBMISSION_DRAFT_DISCARDED, payload=silent({}))],
     )
+    if kept:
+        return CommandResult(
+            stream_id=sub.id, key=sub.key, version=done.new_version, events=done.events
+        )
     moved = move(uow, cmd, sub.id, T_DISCARD)
     return CommandResult(
         stream_id=sub.id, key=sub.key, version=moved.version, events=[*done.events, *moved.events]
