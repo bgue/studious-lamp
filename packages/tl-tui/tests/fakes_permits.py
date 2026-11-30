@@ -17,14 +17,18 @@ screen tests share.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
+from tl_core.actions import ActionOffer
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_permits import iso_views
 from tl_mod_permits import views as permit_views
+from tl_mod_permits.actions import RULES
+from tl_mod_permits.guards import NEEDS
 from tl_mod_permits.module import COMMANDS as PERMIT_COMMANDS
 from tl_mod_permits.routes import MSG_NO_ISOLATION, MSG_NOT_FOUND
 
@@ -40,6 +44,8 @@ class FakePermitSupport:
     punch_commands: list[Command]  # set by the punch mixin's `_init_punch()`
 
     def _init_permits(self) -> None:
+        self.permit_levels: tuple[str, ...] = ("user", "controller")  # what the reader holds
+        self._permit_hidden: set[str] = set()  # keys the viewer may not read: they read as missing
         self._permits: dict[str, list[permit_views.PermitDetail]] = {}
         self._isolations: dict[str, list[iso_views.IsolationDetail]] = {}
         self._gas: dict[str, dict[str, list[iso_views.GasRow]]] = {}
@@ -59,6 +65,10 @@ class FakePermitSupport:
     ) -> None:
         """Replace the gas tests of one permit of a project (by the permit's key)."""
         self._gas.setdefault(project, {})[permit_key] = list(rows)
+
+    def hide_permit(self, key: str) -> None:
+        """Make the permit ``key`` one the viewer may not read: it answers like a missing one."""
+        self._permit_hidden.add(key)
 
     # --- reads -------------------------------------------------------------------------------
 
@@ -90,9 +100,15 @@ class FakePermitSupport:
         return permit_views.PermitPage(rows=matches[start : start + cap], total=len(matches))
 
     def get_permit(self, project: str, key: str) -> permit_views.PermitDetail:
+        """The detail with its offers, as the real read carries them (the hook's table)."""
         for item in self._permits.get(project, []):
-            if item.row.key == key:
-                return item
+            if item.row.key == key and key not in self._permit_hidden:
+                offers = [
+                    ActionOffer(command=rule.command, label=rule.label)
+                    for rule in RULES
+                    if item.row.state in NEEDS[rule.command] and rule.level in self.permit_levels
+                ]
+                return replace(item, actions=offers)
         raise RecordNotFoundError(MSG_NOT_FOUND)
 
     def get_permit_board(

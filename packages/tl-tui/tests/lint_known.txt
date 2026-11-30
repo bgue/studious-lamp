@@ -33,12 +33,6 @@ package_text.package_page	all-empty-section	Dates/	a section that shows only em 
 package_text.package_page	all-empty-section	Source/	a section that shows only em dashes and says nothing	none
 package_text.package_page	colour-only-state	/	a state shown by colour with no word	none
 path_text.path_page	identity-first	/	identity or state line missing when the record has blank fields	none
-permit_text.permit_page	all-empty-section	Where/	a section that shows only em dashes and says nothing	U3a
-permit_text.permit_page	all-empty-section	Work/	a section that shows only em dashes and says nothing	U3a
-permit_text.permit_page	technical-token	Gas tests/	a UTC time or id in plain mode	U3a
-punch_text.punch_page	all-empty-section	Where/	a section that shows only em dashes and says nothing	U3a
-punch_text.punch_page	all-empty-section	Work/	a section that shows only em dashes and says nothing	U3a
-punch_text.punch_page	identity-first	/	identity or state line missing when the record has blank fields	U3a
 rfi_text.rfi_page	repeated-value	Key facts/Schedule impact	the same value under two labels	none
 scaffold_text.detail_page	all-empty-section	Status/	a section that shows only em dashes and says nothing	none
 scaffold_text.detail_page	all-empty-section	Use/	a section that shows only em dashes and says nothing	none

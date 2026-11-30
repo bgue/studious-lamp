@@ -16,6 +16,7 @@ from textual.pilot import Pilot
 from tl_core.services.errors import ServiceError
 from tl_mod_quality.commands import ClearPunchItem, ReopenPunchItem, VerifyPunchItem
 from tl_tui.app import TlApp
+from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.punch_log import PunchLogScreen, PunchScreen
 
@@ -261,11 +262,11 @@ def test_a_refusal_shows_on_the_status_line() -> None:
         await settle(pilot)
         await pilot.press("y")
         await settle(pilot)
-        seen["status"] = static_of(app.screen, "#punch-status")
+        seen["status"] = static_of(app.screen, "#rp-status")
 
     app, _client = make_app()
     run(app, steps)
-    assert seen["status"].startswith("! ")
+    assert seen["status"].startswith("! Could not verify P123-PUN-0004: ")
     assert "someone else must verify" in seen["status"]
 
 
@@ -275,10 +276,10 @@ def test_an_unknown_item_shows_an_error_and_no_traceback() -> None:
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
         app.push_screen(PunchScreen(app.client, "P123", "P123-PUN-9999"))
         await settle(pilot)
-        seen["status"] = static_of(app.screen, "#punch-status")
-        seen["page"] = static_of(app.screen, "#punch-page")
+        seen["status"] = static_of(app.screen, "#rp-status")
+        seen["page"] = static_of(app.screen, "#rp-page")
 
     app, _client = make_app()
     run(app, steps)
-    assert seen["status"].startswith("! ")
-    assert seen["page"] == "This punch item could not be read."
+    assert seen["status"] == ""  # a not-found says one thing, on the page
+    assert seen["page"] == NOT_READ

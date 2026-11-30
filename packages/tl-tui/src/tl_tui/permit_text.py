@@ -13,12 +13,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 
-from tl_mod_permits.names import ACTIVE, HANDED_BACK, LAPSED, REQUESTED, SUSPENDED
+from tl_mod_permits.names import ACTIVE, LAPSED, SUSPENDED
 from tl_mod_permits.views import SHOWN_STATES
 
 from tl_tui.details import DetailRow, rows_page
 from tl_tui.display import Labels, actor_label, humanize
 from tl_tui.layout import EMPTY, Page, Section, identity_line, join_facts, state_line
+from tl_tui.record_page_text import collapse_empty
 
 if TYPE_CHECKING:
     from tl_mod_permits.iso_views import GasRow
@@ -30,26 +31,19 @@ PERMIT_RIGHT: tuple[str, ...] = ()
 
 #: The states a permit is not valid for work in: a stop, said in words on the line.
 STOP_TEXT: Final[Mapping[str, str]] = {LAPSED: "STOP, revalidate", SUSPENDED: "STOP"}
-#: The states each permit command is offered in on the permit's screen, as the docstrings of
-#: ``tl_mod_permits.commands`` state them (a test pins this table against them). Issue, cancel and
-#: request are on the CLI and are not here.
-ACTIONS: Final[Mapping[str, tuple[str, ...]]] = {
-    "ApprovePermit": (REQUESTED,),
-    "RejectPermit": (REQUESTED,),
-    "SuspendPermit": (ACTIVE, LAPSED),
-    "ResumePermit": (SUSPENDED,),
-    "RevalidatePermit": (ACTIVE, LAPSED),
-    "HandBackPermit": (ACTIVE, LAPSED, SUSPENDED),
-    "ClosePermit": (HANDED_BACK,),
-}
 
 NOUN = "permit"
 WHERE = "Where"
 WORK = "Work"
 APPROVALS = "Approvals"
-GAS_TESTS = "Gas tests"
+GAS_TESTS = "Gas tests (UTC)"  # the zone is said once, so a line is ``Pass 14:05 by Uma``
 HISTORY = "History"
 NO_GAS_TESTS = "none taken"
+#: What a section of only dashes says instead (one line, not a column of ``—``).
+NOTHING: Final[Mapping[str, str]] = {
+    WHERE: "No area, location or linked record.",
+    WORK: "No holder or description.",
+}
 GAS_LINES = 5  # the newest gas tests on the page
 
 
@@ -157,10 +151,11 @@ def _state_line(row: PermitRow) -> str:
 
 
 def _gas_lines(labels: Labels, gas_tests: Sequence[GasRow], technical: bool) -> list[str]:
-    """The newest gas tests, ``Pass 14:05 UTC by Uma``; no reading values."""
+    """The newest gas tests, ``Pass 14:05 by Uma`` (UTC, said in the heading); no reading values."""
     newest = sorted(gas_tests, key=lambda gas: gas.taken_at, reverse=True)[:GAS_LINES]
     return [
-        f"{humanize(gas.result)} {_clock(gas.taken_at)} by {_who(labels, gas.tester, technical)}"
+        f"{humanize(gas.result)} {_utc(gas.taken_at):%H:%M} by "
+        f"{_who(labels, gas.tester, technical)}"
         for gas in newest
     ]
 
@@ -202,7 +197,7 @@ def permit_page(
     ]
     summary = join_facts(_holder(lab, row.holder), row.area, row.for_key)
     page = rows_page(
-        rows,
+        collapse_empty(rows, NOTHING),
         identity=identity_line(row.key, row.subject),
         state=state_line(_state_line(row)),
         summary=summary,

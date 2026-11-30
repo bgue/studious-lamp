@@ -150,17 +150,6 @@ def _fields(name: str) -> dict[str, object]:
     return dict(FIELDS.get(name, {}))
 
 
-def test_the_screen_state_table_is_inside_the_offers(world: World) -> None:
-    """No capability is lost: every (command, state) the screen's table names is offered."""
-    from tl_tui.permit_text import ACTIONS  # the screen's table, a subset of the guards
-
-    permits = at_state(world)
-    world.at += timedelta(days=2)
-    for command, states in ACTIONS.items():
-        for state in states:
-            assert command in offers(world, permits[state], HELD["full"]), (command, state)
-
-
 def test_the_hook_offers_nothing_for_another_type_a_voided_permit_or_no_record(
     world: World,
 ) -> None:
