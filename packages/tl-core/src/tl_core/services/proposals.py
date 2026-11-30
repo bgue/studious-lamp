@@ -86,6 +86,7 @@ from tl_core.services.reserved import refuse_reserved
 from tl_core.services.settings import ChangeSetting, handle_change_setting
 from tl_core.services.workflow import TransitionWorkflow, handle_transition_workflow
 from tl_core.settings.layers import parse_layer
+from tl_core.settings.permission import require_layer_writer
 from tl_core.settings.registry import get_definition
 from tl_core.settings.resolver import value_of
 from tl_core.settings.views import get_view
@@ -717,7 +718,12 @@ def precheck(
     try:
         with factory(readonly=False) as uow:
             try:
-                handler(uow, command)
+                if isinstance(
+                    command, ChangeSetting
+                ):  # the accepter is checked, not the agent
+                    handle_change_setting(uow, command, check_writer=False)
+                else:
+                    handler(uow, command)
             except GuardFailedError as exc:
                 if not _only_role_guards_failed(exc):
                     raise
@@ -914,6 +920,11 @@ def accept_proposal(
     command = model.model_validate(data)
     if holder is not None:
         _require_module_access(uow, command, holder)
+    if isinstance(command, ChangeSetting):  # D5: the accepter must be allowed to write that layer
+        try:
+            require_layer_writer(uow.conn(), by, command.layer)
+        except ForbiddenError as exc:  # the proposal stays pending for someone who may
+            raise ProposalAccessError(str(exc)) from exc
     stored_intent = _stored_intent(uow.conn(), row.created_event_id)  # the Created event's column
     with intent_scope(stored_intent):  # only the command's events; the decision carries none
         if isinstance(command, TransitionWorkflow):

@@ -151,6 +151,12 @@ from tl_core.settings import lock_setting as lock_in_force
 from tl_core.settings import reset_setting as reset_in_force
 from tl_core.settings import revert_setting as revert_in_force
 from tl_core.settings import set_setting as set_in_force
+from tl_core.settings.permission import (
+    WritableLayers,
+    require_layer_writer,
+    require_lock_writer,
+    writable_layers,
+)
 from tl_core.settings.types import SettingChange
 from tl_core.settings.views import SettingView, get_view, list_views, view_at
 from tl_core.telemetry import note_need, role_word
@@ -2784,6 +2790,11 @@ class EmbeddedClient:
         with self._uow(True) as uow:
             return settings_history(uow.conn(), key, layer=layer)
 
+    def writable_layers(self, *, project: str | None = None) -> WritableLayers:
+        """The layers this client's person may write (what the forms offer)."""
+        with self._uow(True) as uow:
+            return writable_layers(uow.conn(), self.actor, project=project)
+
     def set_setting(
         self,
         key: str,
@@ -2796,6 +2807,7 @@ class EmbeddedClient:
     ) -> SettingView:
         """Set a key at a layer; the answer is the key as seen there."""
         with self._uow(False) as uow:
+            require_layer_writer(uow.conn(), self.actor, layer)
             set_in_force(
                 uow,
                 key=key,
@@ -2820,6 +2832,7 @@ class EmbeddedClient:
     ) -> SettingView:
         """Take the layer's own value away; the answer is the key as seen there."""
         with self._uow(False) as uow:
+            require_layer_writer(uow.conn(), self.actor, layer)
             reset_in_force(
                 uow,
                 key=key,
@@ -2842,6 +2855,7 @@ class EmbeddedClient:
     ) -> SettingView:
         """Lock a key for projects (or unlock it) and bound their values; company layer."""
         with self._uow(False) as uow:
+            require_lock_writer(uow.conn(), self.actor)
             lock_in_force(
                 uow,
                 key=key,
@@ -2864,6 +2878,7 @@ class EmbeddedClient:
     ) -> SettingView:
         """Undo the latest change at a layer (a change of its own in the history)."""
         with self._uow(False) as uow:
+            require_layer_writer(uow.conn(), self.actor, layer)
             revert_in_force(
                 uow,
                 key=key,

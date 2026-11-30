@@ -34,6 +34,12 @@ AGENT = "agent:triage"
 TOOL = "propose_setting_change"
 
 
+@pytest.fixture(autouse=True)
+def _alice_is_an_admin(world: World) -> None:
+    """Alice runs the command at every layer below; D5 reads her rights from her account."""
+    world.add_person("alice", "admin")
+
+
 def change(layer: str = "company", **kw: Any) -> ChangeSetting:
     scope = P1 if layer.startswith("project:") else "company"
     values: dict[str, Any] = {
@@ -117,7 +123,7 @@ def test_the_command_runs_as_its_actor_and_names_the_stream(world: World) -> Non
 
 def test_a_project_layer_needs_that_projects_scope(world: World) -> None:
     run(world, change(P1, value=30))
-    assert world.events()[0].scope == P1
+    assert world.events()[-1].scope == P1
     with pytest.raises(ValidationError, match="scope of layer"):
         change(P1, scope="company")
     with pytest.raises(ValidationError, match="scope of layer"):
@@ -140,13 +146,14 @@ def test_a_command_that_changes_nothing_has_no_events(world: World) -> None:
 
 
 def test_the_command_is_refused_with_the_services_errors(world: World) -> None:
+    before = world.head()  # alice's account
     with pytest.raises(UnknownSettingError):
         run(world, change(key="no.such"))
     with pytest.raises(SettingScopeError):
         run(world, change(key="t.restart", layer=P1))
     with pytest.raises(ReasonRequiredError):
         run(world, change(key="t.advanced", value="b"))
-    assert world.head() == 0
+    assert world.head() == before
 
 
 def test_a_scheduled_command_applies_later(world: World) -> None:

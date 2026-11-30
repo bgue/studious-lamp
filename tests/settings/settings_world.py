@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import settings as S
+from tl_core.auth import accounts
 from tl_core.ledger import Event
 from tl_core.settings.registry import load_definitions, platform_file, use_definitions
 from tl_core.settings.types import EffectiveSetting, SettingDefinition
@@ -71,6 +72,14 @@ class World:
     def __init__(self, db: DbTarget) -> None:
         self.db = db
         create_schema(db)
+
+    def add_person(self, name: str, *roles: str) -> None:
+        """An active person account (D5: who may write a layer is read from the account)."""
+        with open_uow(self.db) as uow:
+            accounts.create_account(
+                uow, username=name, display_name=name, kind="person", roles=list(roles) or ["user"],
+                password=None, by="svc:test",
+            )  # fmt: skip
 
     def factory(self, readonly: bool = False) -> Any:
         """``factory(readonly=...)`` as the proposals service expects it."""

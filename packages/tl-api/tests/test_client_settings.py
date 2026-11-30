@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from harness import Harness
+from harness import ADMIN_EVENTS, Harness, make_admin
 from tl_api.client import ApiClient
 from tl_api.errors import ApiError
 from tl_api.tokens import add_token
@@ -28,6 +28,13 @@ from tl_core.settings.views import SettingView
 from tests.pins import pin
 
 KEY = "feed.reactions.enabled"
+
+
+@pytest.fixture(autouse=True)
+def _alice_is_admin(harness: Harness) -> None:
+    make_admin(harness)  # these tests write the company and project layers as alice
+
+
 TAGS = "feed.signal_tags"
 
 
@@ -122,10 +129,10 @@ def test_only_the_latest_change_is_reverted(harness: Harness) -> None:
     api.set_setting(TAGS, layer="project:P1", value=["a"])
     api.set_setting(TAGS, layer="project:P1", value=["b"])
     with pytest.raises(SettingRevertNotLatestError):
-        api.revert_setting(TAGS, layer="project:P1", seq=1)
+        api.revert_setting(TAGS, layer="project:P1", seq=1 + ADMIN_EVENTS)
     with pytest.raises(SettingChangeNotFoundError):
         api.revert_setting(TAGS, layer="project:P1", seq=99)
-    undone = api.revert_setting(TAGS, layer="project:P1", seq=2)
+    undone = api.revert_setting(TAGS, layer="project:P1", seq=2 + ADMIN_EVENTS)
     assert undone.effective.value == ["a"]
 
 
