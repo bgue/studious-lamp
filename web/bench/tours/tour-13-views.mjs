@@ -40,8 +40,9 @@ await tour.step('13.2 Try it: save, restore, rename, reorder', async () => {
   await page.locator('#sidebar .tr.k-element').first().locator('.eye').click();
   await ui.settle(page, 500);
   tour.check('step 5: "Hide a wall with the model tree"', (await userHides(page)) === 1, String(await userHides(page)));
-  await ui.clickElement(page, { cls: 'IfcDoor' });
-  const doorSel = await ui.selection(page);
+  // a pick on a software renderer sometimes lands on a neighbour: ask again (at most 3 times) until a door is selected
+  let doorSel = [];
+  for (let i = 0; i < 3 && doorSel[0]?.cls !== 'IfcDoor'; i++) { await ui.clickElement(page, { cls: 'IfcDoor' }); doorSel = await ui.selection(page); }
   const c1 = await ui.cam(page);
   await ui.tab(page, 'Views');
   await page.locator('#sidebar .vw-row .vw-name', { hasText: 'Window from outside' }).click();
@@ -110,8 +111,9 @@ await tour.step('13.2 Try it: save, restore, rename, reorder', async () => {
   const chips = await page.locator('#sidebar .vw-chip').allInnerTexts();
   tour.check('"Four chips sit above the list: All, With drawings, On sheets, In an issue"', chips.length === 4 && /^All 4/.test(chips[0]) && /^With drawings 0/.test(chips[1]) && /^On sheets/.test(chips[2]) && /^In an issue 0/.test(chips[3]), chips.join(' | '));
   await page.getByPlaceholder('Filter views').fill('Overview');
-  await page.waitForTimeout(300);
-  tour.check('"The box Filter views matches the name"', (await rowsOf(page).count()) === 1, String(await rowsOf(page).count()));
+  await page.waitForFunction(() => document.querySelectorAll('#sidebar .vw-row').length === 1, null, { timeout: 10000 }).catch(() => {});
+  const nFiltered = await rowsOf(page).count();
+  tour.check('"The box Filter views matches the name"', nFiltered === 1, String(nFiltered));
   await page.getByPlaceholder('Filter views').fill('');
 });
 
