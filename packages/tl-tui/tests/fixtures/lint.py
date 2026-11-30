@@ -220,6 +220,9 @@ CUSTOM.update(OUTSIDE)
 OUTSIDE_EXCLUDED: dict[str, str] = {
     "work_order_backlog._read": "widget method that only calls wo_page",
     "iwp_register._read": "widget method that only calls iwp_page",
+    "record_page.page": "the base's hook: the subclass builds its page with a builder swept above",
+    "punch_log.page": "RecordPage hook that only calls punch_page",
+    "permit_log.page": "RecordPage hook that only calls permit_page",
     "item_library._projects_unread": "wraps item_page's page with a note, no text of its own",
 }
 

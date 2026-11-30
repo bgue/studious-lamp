@@ -6,30 +6,31 @@ highlighted permit. ``s`` shows the next state, ``t`` the next type (the names o
 ``a`` the next area of the rows, ``m`` the permits whose holder is the signed-in actor; each filter
 is read again from the client (the list filters). Enter opens ``PermitScreen``.
 
-``PermitScreen`` shows one permit in full. ``a`` approves it, ``x`` rejects it, ``s`` suspends it,
-``r`` resumes it, ``v`` revalidates it, ``h`` hands it back, ``c`` closes it. A key is shown and
-taken only in the states ``permit_text.ACTIONS`` offers the command in. The command goes through
-the client's ``permit_command`` with the signed-in actor, the project's scope and the permit's
-version; a refusal is the status line, then the permit is read again. Issue, cancel and request
-stay on the CLI.
+``PermitScreen`` shows one permit in full on ``RecordPage``. ``a`` approves it, ``x`` rejects it,
+``i`` issues it (asks the ticked precautions), ``s`` suspends it, ``r`` resumes it, ``v``
+revalidates it, ``h`` hands it back, ``c`` closes it, ``n`` cancels it. A key is shown and taken
+only when the read of the permit offers the command (the permit hook, H1). The command goes
+through the client's ``permit_command`` with the signed-in actor, the project's scope and the
+permit's version, off the UI thread; a refusal is the status line. Requesting a permit stays on
+the CLI (it needs no record).
 """
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Callable, Iterable, Sequence
-from typing import Any, ClassVar
+import re
+from collections.abc import Iterable, Sequence
+from typing import ClassVar
 
-from pydantic import ValidationError
-from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical, VerticalScroll
-from textual.screen import ModalScreen
-from textual.widgets import Input, Static
+from textual.widgets import Input
+from tl_core.actions import ActionOffer
+from tl_core.services.commands import Command
 from tl_mod_permits.commands import (
     ApprovePermit,
+    CancelPermit,
     ClosePermit,
     HandBackPermit,
+    IssuePermit,
     RejectPermit,
     ResumePermit,
     RevalidatePermit,
@@ -43,9 +44,8 @@ from tl_tui.action_ui import FormField
 from tl_tui.client import ClientInterface
 from tl_tui.display import humanize, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
-from tl_tui.layout import Adaptive, Page, Panel, render
+from tl_tui.layout import Page, Panel, render
 from tl_tui.permit_text import (
-    ACTIONS,
     PERMIT_COLUMNS,
     PERMIT_DROP,
     permit_cells,
@@ -53,8 +53,8 @@ from tl_tui.permit_text import (
     permit_page,
     permit_summary,
 )
-from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.record_page import Ask, RecordPage
 
 APPROVE = "ApprovePermit"
 REJECT = "RejectPermit"
@@ -63,6 +63,8 @@ RESUME = "ResumePermit"
 REVALIDATE = "RevalidatePermit"
 HAND_BACK = "HandBackPermit"
 CLOSE = "ClosePermit"
+ISSUE = "IssuePermit"
+CANCEL = "CancelPermit"
 
 
 def _next_value(current: str | None, values: Iterable[str]) -> str | None:
@@ -233,253 +235,77 @@ class PermitLogScreen(LogScreen[PermitRow]):
         return str(getattr(self.app, "actor", "user:dev"))
 
 
-class PermitScreen(ModalScreen[None]):
-    """One permit in full. Esc closes it, F5 reads it again; each command key is offered only in
-    the states ``permit_text.ACTIONS`` gives it."""
+class PermitScreen(RecordPage[tuple[PermitDetail, list[GasRow]]]):
+    """One permit in full (``RecordPage``). Esc closes it, F5 reads it again; a command key is
+    offered only when the read of the permit offers the command to the signed-in person (the
+    server's check, ``permit_actions``). An offer can still be refused for a party reason (the
+    requester does not approve or issue their own permit) in the command's own words."""
 
-    KEY_HINTS: ClassVar[str] = (
-        "a Approve  x Reject  s Suspend  r Resume  v Revalidate  h Hand back  c Close  "
-        "Esc back  F5 reload  issue, cancel, request: CLI"
-    )
+    NOUN: ClassVar[str] = "Permit"
+    KEYS: ClassVar[dict[str, str]] = {
+        APPROVE: "a",
+        REJECT: "x",
+        ISSUE: "i",
+        SUSPEND: "s",
+        RESUME: "r",
+        REVALIDATE: "v",
+        HAND_BACK: "h",
+        CLOSE: "c",
+        CANCEL: "n",
+    }
+    DOOR: ClassVar[str] = "permit_command"
 
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "close", "Close", show=False),
-        Binding("f5", "reload", "Reload", show=False),
-        Binding("a", "approve", "Approve", show=False),
-        Binding("x", "reject", "Reject", show=False),
-        Binding("s", "suspend", "Suspend", show=False),
-        Binding("r", "resume", "Resume", show=False),
-        Binding("v", "revalidate", "Revalidate", show=False),
-        Binding("h", "hand_back", "Hand back", show=False),
-        Binding("c", "close_permit", "Close permit", show=False),
-    ]
-
-    DEFAULT_CSS = """
-    PermitScreen { background: $surface; }
-    PermitScreen #permit-body { height: 1fr; padding: 0 1; }
-    PermitScreen #permit-keys { height: 1; color: $text-muted; }
-    PermitScreen #permit-status { height: 1; }
-    """
-
-    def __init__(self, client: ClientInterface, project: str, key: str) -> None:
-        super().__init__()
-        self.client = client
-        self.project = project
-        self.key = key
-        self.detail: PermitDetail | None = None  # as last read
-        self.flash = ""  # the refusal of the last command, shown until the next command
-        self._gen = 0
-
-    # --- layout --------------------------------------------------------------------------
-
-    def compose(self) -> ComposeResult:
-        with Vertical():
-            with VerticalScroll(id="permit-body"):
-                yield Static("", markup=False, id="permit-page")
-            yield Static(self.KEY_HINTS, markup=False, id="permit-keys")
-            yield Static("", markup=False, id="permit-status")
-
-    def on_mount(self) -> None:
-        self.reload()
-
-    # --- reads ---------------------------------------------------------------------------
-
-    def reload(self) -> None:
-        """Read the permit again (off the UI thread)."""
-        self._gen += 1
-        self.run_worker(
-            self._load(self._gen, mode_of(self.app).technical), group="permit", exclusive=True
-        )
-
-    async def _load(self, gen: int, technical: bool) -> None:
-        try:
-            detail, gas = await asyncio.to_thread(self._read)
-        except CLIENT_ERRORS as exc:
-            if gen == self._gen and self.is_attached:
-                self.detail = None
-                self._show(None, describe_error(exc))
-            return
-        if gen == self._gen and self.is_attached:
-            self.detail = detail
-            self._show(permit_page(detail, gas, technical=technical), self.flash)
-
-    def _read(self) -> tuple[PermitDetail, list[GasRow]]:
+    def read(self) -> tuple[tuple[PermitDetail, list[GasRow]], list[ActionOffer]]:
+        """The permit with its offers, then its gas tests: one read off the UI thread."""
         detail = self.client.get_permit(self.project, self.key)
-        return detail, self.client.list_gas_tests(self.project, self.key)
+        gas = self.client.list_gas_tests(self.project, self.key)
+        return (detail, gas), list(detail.actions or [])
 
-    def _show(self, page: Page | None, error: str) -> None:
-        body: Adaptive | str = (
-            render(page) if page is not None else "This permit could not be read."
-        )
-        self.query_one("#permit-page", Static).update(body)
-        self.query_one("#permit-keys", Static).update(self._keys_text())
-        status = self.query_one("#permit-status", Static)
-        status.update(("! " + error) if error else "")
+    def page(self, record: tuple[PermitDetail, list[GasRow]], technical: bool) -> Page:
+        return permit_page(record[0], record[1], technical=technical)
 
-    # --- the screen's keys ---------------------------------------------------------------
+    def number_title(self, record: tuple[PermitDetail, list[GasRow]]) -> tuple[str, str]:
+        return (record[0].row.key, record[0].row.subject)
 
-    def _offers(self, command: str) -> bool:
-        """The command is offered (and taken) for the permit's state now."""
-        return self.detail is not None and self.detail.row.state in ACTIONS[command]
-
-    def _keys_text(self) -> str:
-        cells = (
-            ("a Approve", APPROVE),
-            ("x Reject", REJECT),
-            ("s Suspend", SUSPEND),
-            ("r Resume", RESUME),
-            ("v Revalidate", REVALIDATE),
-            ("h Hand back", HAND_BACK),
-            ("c Close", CLOSE),
-        )
-        offered = [cell for cell, command in cells if self._offers(command)]
-        return "  ".join([*offered, "Esc back", "F5 reload", "issue, cancel, request: CLI"])
-
-    def action_reload(self) -> None:
-        self.reload()
-
-    def action_close(self) -> None:
-        self.dismiss(None)
-
-    def action_approve(self) -> None:
-        """Ask "are you sure", then approve the permit (Requested only)."""
-        if not self._offers(APPROVE):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(APPROVE, lambda: ApprovePermit(**self._envelope(), **self._target()))
-
-        self.app.push_screen(
-            ActionFormScreen("Approve permit", confirm="Are you sure this permit is approved?"),
-            answered,
+    def ask_for(self, command: str, record: tuple[PermitDetail, list[GasRow]]) -> Ask:
+        if command == ISSUE:
+            return Ask("Issue permit", (self._precautions(record[0].row.permit_type),))
+        if command == CANCEL:
+            return Ask("Cancel permit", (FormField("reason", "Reason"),))
+        if command in (REJECT, SUSPEND):
+            verb = "Reject" if command == REJECT else "Suspend"
+            return Ask(f"{verb} permit", (FormField("reason", "Reason"),))
+        if command == HAND_BACK:
+            return Ask("Hand back permit", (FormField("note", "Note"),))
+        done = {APPROVE: "approved", RESUME: "resumed", REVALIDATE: "revalidated", CLOSE: "closed"}
+        title = {APPROVE: "Approve", RESUME: "Resume", REVALIDATE: "Revalidate", CLOSE: "Close"}
+        return Ask(
+            f"{title[command]} permit", confirm=f"Are you sure this permit is {done[command]}?"
         )
 
-    def action_reject(self) -> None:
-        """Ask for the reason, then reject the permit (Requested only)."""
-        if not self._offers(REJECT):
-            return
+    def build(
+        self, command: str, record: tuple[PermitDetail, list[GasRow]], answers: dict[str, str]
+    ) -> Command:
+        detail = record[0]
+        env = {**self.envelope(), "permit": detail.row.id, "expected_version": detail.version}
+        if command == REJECT:
+            return RejectPermit(**env, reason=answers["reason"])
+        if command == SUSPEND:
+            return SuspendPermit(**env, reason=answers["reason"])
+        if command == CANCEL:
+            return CancelPermit(**env, reason=answers["reason"])
+        if command == HAND_BACK:
+            return HandBackPermit(**env, handback_note=answers["note"])
+        if command == ISSUE:
+            ticked = [t for t in re.split(r"[,\s]+", answers.get("precautions", "")) if t]
+            return IssuePermit(**env, precautions=ticked)
+        plain = {APPROVE: ApprovePermit, RESUME: ResumePermit, REVALIDATE: RevalidatePermit}
+        return plain.get(command, ClosePermit)(**env)
 
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(
-                    REJECT,
-                    lambda: RejectPermit(
-                        **self._envelope(), **self._target(), reason=answers["reason"]
-                    ),
-                )
-
-        self.app.push_screen(
-            ActionFormScreen("Reject permit", (FormField("reason", "Reason"),)), answered
-        )
-
-    def action_suspend(self) -> None:
-        """Ask for the reason, then suspend the permit (Active or Lapsed)."""
-        if not self._offers(SUSPEND):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(
-                    SUSPEND,
-                    lambda: SuspendPermit(
-                        **self._envelope(), **self._target(), reason=answers["reason"]
-                    ),
-                )
-
-        self.app.push_screen(
-            ActionFormScreen("Suspend permit", (FormField("reason", "Reason"),)), answered
-        )
-
-    def action_resume(self) -> None:
-        """Ask "are you sure", then resume the permit (Suspended only)."""
-        if not self._offers(RESUME):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(RESUME, lambda: ResumePermit(**self._envelope(), **self._target()))
-
-        self.app.push_screen(
-            ActionFormScreen("Resume permit", confirm="Are you sure this permit is resumed?"),
-            answered,
-        )
-
-    def action_revalidate(self) -> None:
-        """Ask "are you sure", then revalidate the permit (Active or Lapsed)."""
-        if not self._offers(REVALIDATE):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(
-                    REVALIDATE, lambda: RevalidatePermit(**self._envelope(), **self._target())
-                )
-
-        self.app.push_screen(
-            ActionFormScreen(
-                "Revalidate permit", confirm="Are you sure this permit is revalidated?"
-            ),
-            answered,
-        )
-
-    def action_hand_back(self) -> None:
-        """Ask for the note that the site is safe, then hand the permit back (Active, Lapsed or
-        Suspended)."""
-        if not self._offers(HAND_BACK):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(
-                    HAND_BACK,
-                    lambda: HandBackPermit(
-                        **self._envelope(), **self._target(), handback_note=answers["note"]
-                    ),
-                )
-
-        self.app.push_screen(
-            ActionFormScreen("Hand back permit", (FormField("note", "Note"),)), answered
-        )
-
-    def action_close_permit(self) -> None:
-        """Ask "are you sure", then close the permit (Handed back only)."""
-        if not self._offers(CLOSE):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(CLOSE, lambda: ClosePermit(**self._envelope(), **self._target()))
-
-        self.app.push_screen(
-            ActionFormScreen("Close permit", confirm="Are you sure this permit is closed?"),
-            answered,
-        )
-
-    # --- helpers -------------------------------------------------------------------------
-
-    def _target(self) -> dict[str, Any]:
-        """The permit (its id, carried and never shown) and the version the screen read."""
-        assert self.detail is not None  # the keys are offered only when a permit is read
-        return {"permit": self.detail.row.id, "expected_version": self.detail.version}
-
-    def _envelope(self) -> dict[str, Any]:
-        return {
-            "actor": str(getattr(self.app, "actor", "user:dev")),
-            "source": "tui",
-            "scope": f"project:{self.project}",
-        }
-
-    def _send(self, name: str, make: Callable[[], Any]) -> None:
-        """Send the command as the person. A refusal is the status line; the permit is read again
-        either way."""
-        try:
-            command = make()
-            self.client.permit_command(name, command)
-        except ValidationError as exc:
-            self.flash = "The text is not valid: " + str(exc.errors()[0]["msg"])
-        except CLIENT_ERRORS as exc:
-            self.flash = describe_error(exc)
-        else:
-            self.flash = ""
-        self.reload()
+    @staticmethod
+    def _precautions(permit_type: str) -> FormField:
+        """The question of an issue: which of the type's precautions are ticked (their ids)."""
+        asked = load_types().get(permit_type)
+        lines = [f"  {p.id}  {p.text}" for p in asked.precautions] if asked else []
+        label = "Precautions ticked (ids, separated by commas)"
+        return FormField("precautions", "\n".join([label, *lines]), required=False)

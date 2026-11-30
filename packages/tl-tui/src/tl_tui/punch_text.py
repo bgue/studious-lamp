@@ -17,6 +17,7 @@ from tl_tui.awp_text import date_text
 from tl_tui.details import DetailRow, rows_page
 from tl_tui.display import Labels, actor_label, humanize
 from tl_tui.layout import EMPTY, Page, identity_line, join_facts, state_line
+from tl_tui.record_page_text import collapse_empty
 
 if TYPE_CHECKING:
     from tl_mod_quality.views import PunchDetail, PunchRow
@@ -30,6 +31,11 @@ NOUN = "punch item"
 WHERE = "Where"
 WORK = "Work"
 HISTORY = "History"
+#: What a section of only dashes says instead (one line, not a column of ``—``).
+NOTHING: Mapping[str, str] = {
+    WHERE: "No area, system or source recorded.",
+    WORK: "Not assigned, cleared or verified yet.",
+}
 
 
 def _labels(labels: Labels | None) -> Labels:
@@ -130,13 +136,13 @@ def punch_page(
         rows.append(DetailRow("Void reason", _val(detail.void_reason), section=HISTORY))
     state = join_facts(
         humanize(row.state),
-        f"category {row.category}",
+        f"category {row.category}" if row.category else "",
         f"due {date_text(row.due_on)}" if row.due_on else "",
     )
     summary = join_facts(_who(lab, row.assignee, technical), row.area, row.system)
     return rows_page(
-        rows,
-        identity=identity_line(row.key, row.subject),
+        collapse_empty(rows, NOTHING),
+        identity=identity_line(row.key or EMPTY, row.subject),
         state=state_line(state),
         summary=summary,
         technical=technical,
