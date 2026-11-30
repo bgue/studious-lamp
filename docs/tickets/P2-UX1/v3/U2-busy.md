@@ -1,19 +1,23 @@
 # P2-UX1-U2 · Busy and done feedback; commands off the UI thread
 kind: piece · review: full · branch `p2/ux1-u2-busy` · worktree `/home/user/wt/ux/u2` · base `p2/ux1`
-Process: `docs/build-spec/process-v3.md` section 2. Files: `packages/tl-tui/src/tl_tui/widgets/log_screen.py` (593 lines), `log_actions.py`, `commands.py`.
+Process: `docs/build-spec/process-v3.md` section 2. Files: `widgets/log_screen.py` (593 lines; U2 owns it this wave), `log_actions.py`, `commands.py`. Demo clause 2.
 
 ## Goal
-A command started from a log looks like it is working, then like it finished, and the screen stays responsive. Today a slow command freezes the screen with no sign. Demo clause 2 (the 100 ms in the demo is a printed figure, not an assertion).
+A command started from a log shows that it is working, then that it finished, and the screen stays responsive.
 
 ## Build
-1. `widgets/busy.py`: `run_command(screen, label, call, on_done)` runs `call` in a Textual worker thread (`run_worker(thread=True)`), shows `Working: <label>...` in the status line within 100 ms
-   (the label in plain words from the action), allows ONE command per screen at a time (a second action while busy shows `Still working: <label>` and does nothing; worker group `command`, `exclusive`): the embedded SQLite client is used off the UI thread, and two writes at once give `database is locked`, and on return shows `Done: <label>` (or the error text the CLI would print via `tl_tui.errors`) for 4 s, then refreshes the log.
-   Results touch widgets only through `call_from_thread`. Pure state logic (`BusyState`) is Textual-free with unit tests.
-2. Move every command path in `LogScreen` and `log_actions.py` onto it. The record-page base (U3) will reuse the same helper: keep the function signature `run_command(screen, ...)` generic over any Screen with a status area; no `LogScreen` import in `busy.py`.
-3. Tests: Textual pilot test with a fake slow client (sleep 0.5 s): the fake client blocks on a `threading.Event`: assert the ORDER of events (status `Working` is shown before the call is released, a key press scrolls the list while it is blocked, then `Done`, then the refresh), never a 100 ms timing; a second action during the wait is refused; a failing command shows the error and re-enables the action.
+1. `widgets/busy.py`: `run_command(screen, label, call, on_done)` generic over any Screen with a status area (no `LogScreen` import). One status line, three states, word plus mark: `Working: Verify PL-0042...`, `Done: Verify PL-0042`, `! Could not verify: <reason>`. The list keeps focus. A second action answers `Still working: ...` and does nothing. Esc while busy leaves; the result is announced on the parent. Pure `BusyState` Textual-free.
+2. Single flight per APP, not per screen (a record screen over a log and the live feed also write). Map the SQLite lock error (busy timeout 5 s, `engine.py:35`) to `Busy, try again`.
+3. Move every command path in `LogScreen` and `log_actions.py` onto it.
+4. Tests: a blocking fake releases its Event in `finally`; assert event ORDER (Working shown, a key scrolls, Done, refresh), never timing; command commits after the screen closed; a failing command re-enables the action; `Done` survives the reload.
+
+## Notes
+- Follow the read pattern (async worker + `asyncio.to_thread` + generation and `_alive()` checks, `log_screen.py:311-323`), NOT `run_worker(thread=True)`; no `call_from_thread`. Do NOT make command workers `exclusive` (cancel does not stop the thread; the write would commit unreported): guard with the busy state only.
+- `LogAction.run` often opens a form on the UI thread and the form callback sends (`log_screen.py:561-566`; `punch_log.py:295-311`): only the client call goes off-thread. `attempt()` returns a bool and has 15 call sites: keep it as a UI-thread wrapper, add the async path beside it.
+- `_fill` writes the summary into the status line (`log_screen.py:346`), so the reload wipes `Done`: split summary and status, or hold `Done` until the next key or 4 s.
 
 ## Rules
-No change to commands or client method signatures. Do not touch the record screens (U3) or the filter bar (U5). Wording through `messages.py`.
+No change to commands or client signatures. Do not touch record screens (U3) or the filter (U5). Wording through `messages.py`.
 
 ## Gate
 `just check`; `just gate-changed`. Report `docs/reports/P2-UX1/U2.md` at most 15 lines. Subject `P2-UX1-U2:`.

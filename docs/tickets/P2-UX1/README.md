@@ -1,6 +1,6 @@
 # P2-UX1: screen fixes from the owner's walkthrough (people, feedback, one record page, forms, small terminals)
 
-Status: planned 2026-11-29 (round 2; plan check answered). Wave 1 (U2, U6, and U1 once Q1 is answered) needs only the layout lint T6 and starts in P2-TOOLS wave 3's free slots; later waves use the faster gate after P2-TOOLS DONE.
+Status: re-planned 2026-11-30 (round 3, after a guidance pass: `GUIDANCE-2026-11-30.md`; spec defects 1-8 fixed, units restructured). Waves are joint steps with P2-TOOLS (see Order); they need only the layout lint T6.
 Process: `docs/build-spec/process-v3.md`. Read before building any unit: `packages/tl-tui/README.md` ("Plain and technical display", "Log screens"),
 `.claude/skills/tui-layout/SKILL.md`. Board: `STATE.md`. Branch `p2/ux1` cut from `p2/tools`; unit branches `p2/ux1-<id>-<slug>`,
 worktrees `/home/user/wt/ux/<id>`.
@@ -13,36 +13,42 @@ saves drafts and asks before it throws work away, the app is usable at 80x24, an
 ## Demo (headless Textual pilot at 80x24 and 120x40; `dev/demos/P2-UX1.sh`, prints wall time, `PASS clause N` after a real check)
 1 U1: a punch log and a permit record show `Maria Reyes`, never `user:mreyes`, in plain mode; technical mode (`Ctrl+T`) shows the id.
 2 U2: run a slow command on a log; the status shows `Working...` within 100 ms while a keypress still scrolls, then `Done: <what>`.
-3 U3a/U3b: open each of the five record screens: same breadcrumb, same key bar, F5 reloads, Esc goes back, actions equal `allowed_actions`.
-4 U4: in a form, edit, `Ctrl+S` saves a draft, `Esc` asks `Save draft, discard, or keep editing`, `t` in a date field enters today.
+3 U3a/U3b (H1 first): open each of the five record screens: same breadcrumb, same key bar, F5 reloads, Esc goes back, actions equal what the server offers (hooks for permit and inspection).
+4 U4: in a form, edit, `Ctrl+S` saves a draft, `Esc` asks `Save draft, discard, or keep editing`, `t` in a date field enters today, `y` yesterday.
 5 U5: every log and record screen renders at 80x24 without clipping; the panel folds with one key; the filter is one line.
-6 U6: the three empty states show their text. 7 Wave: `layout.lint` sweep (T6) has an empty `lint_known.txt` (every entry is owned by U1, U3a/U3b, U6 or U7).
-U1 creates the skeleton of `dev/demos/P2-UX1.sh` (U2 if Q1 is open at dispatch); every other unit appends its clause.
+6 U6: the four empty states show their text. 7 Wave: `layout.lint` sweep (T6) has an empty `lint_known.txt` (every entry is owned by U1a, U3a/U3b, U4, U6, U7a or U7b).
+U1a creates the skeleton of `dev/demos/P2-UX1.sh`; every other unit appends its clause.
 
 ## Units
-Tier B = builder piece, C = cheapest tier. Specs in `v3/`.
+Tier B = builder piece, C = cheapest tier. Specs in `v3/`. Step = joint step with P2-TOOLS (README there).
 
-| Wave | Unit | What | Tier | Review | Sec rows |
+| Step | Unit | What | Tier | Review | Sec rows |
 |---|---|---|---|---|---|
-| 1 | U2 busy | busy/done helper, one command per screen, commands off the UI thread in `LogScreen` | B | full | - |
-| 1 | U6 empty | three empty-state texts | C | lite | empty hidden looks like empty missing |
-| 1 | U1 people | `Labels.people`, `actor_label`; HELD until Q1 | B | full + security | names only from the chosen source; restricted viewer sees `someone` like a missing person |
-| 2 | U3a record | `widgets/record_page.py` base, punch and permit on it, five-reader walk harness | B | full + security | actions come from `allowed_actions`; hidden record = missing |
-| 2 | U4 forms | form runner Ctrl+S draft, Esc, date shortcuts | B | full | - |
-| 2 | U3b record | inspection, IWP and requisition on the base (after U3a merges) | B | full + security (short) | same rows, three screens |
-| 3 | U5 small | 80x24, foldable panel, one-line filter | B | full | - |
-| 3 | U7 lint leftovers | only if the T6 report has `lint_known.txt` entries no unit owns (rules 3-6) | B | full | - |
+| 1 | H1 hooks | action hooks for `permits.Permit` and `quality.Inspection` (D5), parity test | B | full + security, APPROVALS | offers never wider than the guards; hidden = missing |
+| 2 | U2 busy | busy/done helper, single flight per app, commands off the UI thread; owns `log_screen.py` | B | full | - |
+| 2 | U1a labels | `Labels.people`, `actor_label`, 61 call sites, demo skeleton | B | full | restricted viewer reads `someone` |
+| 2 | U6 empty | four empty states through one `empty_text` (merges after U2) | B | full | empty hidden = empty missing |
+| 3 | U3a record | `RecordPage` base, punch and permit, five-reader walk harness | B | full + security | offers only; hidden = missing |
+| 3 | U4 forms | form runner draft, Esc, dates (`y` = yesterday) | B | full | - |
+| 3 | U1b members | setting `ui.people_source` + project-members read on API, client, MCP | B | full + security, APPROVALS | no new read lists users the viewer cannot see; agents denied by default |
+| 4 | U3b record | inspection, IWP, requisition on the base | B | full + security (short) | same rows |
+| 4 | U7a collapse | shared collapse of all-dash sections + missing-value helper | B | full | hidden page = missing page |
+| 4 | U7b builders | per-builder lint fixes; `lint_known.txt` ends empty | B | full | - |
+| 5 | U5 small | 80x24, fold by height, one-line filter, rebind `p` | B | full | - |
+| later | U1c authors | names of authors of readable records outside the project; only if U1b says it is small enough | B | full + security | scoped from the U1b report |
 
 ## Order and seams
-Wave 1: U2, U6 (+ U1 when Q1 is answered); U1 owns `display.py` and `labels_load.py`; U2 owns `widgets/busy.py` and `log_screen.py`; U6 touches only the text builders named in its spec.
-Wave 2: U3a first (uses U2's helper, U1's labels if merged); U4 in parallel (form runner only; shares only `keymap.py` with U3: U3a adds record keys, U4 form keys, merge U3a then U4); U3b after U3a merges.
-Wave 3: U5 after U2, U3a and U3b (it edits `log_screen.py` after U2 and every record screen after U3); U7 if needed. One merge at a time in `log_screen.py`: U2, then U5.
-Each unit keeps `layout.lint` (T6) green and may shrink `lint_known.txt`; U1 removes the username entries, U3a/U3b the record-page ones, U6 the empty-state ones. T6's report assigns every entry; the supervisor scopes U7 for the rest.
-`display.find_technical` already exists; T6 and U1 reuse it (U1 only extends it).
+Joint order (from the guidance; 3 builders, 2 heavy runs, never two whole suites at once):
+1. Step 1: T3 and T5 build (P2-TOOLS), H1 in the third slot. T3 merges alone, then T5; H1 merges when green.
+2. Step 2: T2, U2, U1a in parallel; U6 takes the first free slot. Merge U2, then U6's `log_screen.py` part, then U1a.
+3. Step 3: U3a, U4, U1b in parallel. Merge U3a, then U4 (`keymap.py`), then U1b.
+4. Step 4: U3b, U7a, U7b (U7b after U7a). 5. Step 5: U5 last, alone in `log_screen.py` and the record base; then the wave security review and one whole suite.
+Seams: U1a owns `display.py` and `labels_load.py` until it merges, U1b edits them after; U2 owns `widgets/busy.py` and `log_screen.py`; U3a adds record keys to `keymap.py`, U4 form keys (merge U3a then U4); U7a owns `details/__init__.py` and `layout.py` render.
+Each unit keeps `layout.lint` (T6) green and may shrink `lint_known.txt`; T6's report assigns every entry; U7a and U7b take what no one else owns. `display.find_technical` already exists: U1a extends it.
 Whole suite and demo at DONE through the T1 gate.
 
 ## Security review
-One fresh security review for the wave at DONE, scoped to the Sec rows, commit range `<p2/ux1 base>..<p2/ux1 head>`. U3a/U3b: the record page builds action buttons from `allowed_actions` (access-worded: approve, release, verify, accept). Reviewer proves the page never shows an action `allowed_actions` omits, never hides one it returns, and a hidden record answers exactly as a missing one on all five screens (five-reader walk, pattern `tests/confidentiality/`). U1: names come only from the source the owner chose (Q1); a restricted viewer's unresolved person reads as `someone`, the same as a person who does not exist; the reviewer checks no new read lists users the viewer cannot see. No unit changes `confidentiality.py`, routes or schema (unless Q1 option B/C is chosen: then U1 becomes a builder piece with an APPROVALS line first).
+One fresh security review for the wave at DONE, scoped to the Sec rows, commit range `<p2/ux1 base>..<p2/ux1 head>`. H1, U3a, U3b: the record page builds action buttons from the server's offers (`allowed_actions`; hooks for permit and inspection from H1; access-worded: approve, release, verify, accept). Reviewer proves the page never shows an action the server omits, never hides one it returns, and a hidden record answers exactly as a missing one on all five screens (five-reader walk, pattern `tests/confidentiality/`). U1a, U1b: names come only from the source the setting chooses (D3); a restricted viewer's unresolved person reads as `someone`, the same as a person who does not exist; the reviewer checks no new read lists users the viewer cannot see. No unit changes `confidentiality.py`, routes or schema (except H1 and U1b, builder pieces that add hooks and a read, each with an APPROVALS line first).
 
 ## Plan check
 Planner-tier check of round 1, answered in round 2 (findings numbered as in the P2-TOOLS README, which answers F1-F10, F12 (TOOLS part), F16, F17).
@@ -54,3 +60,7 @@ Planner-tier check of round 1, answered in round 2 (findings numbered as in the 
 - F15 MD clause 7 needs an empty `lint_known.txt`; T6 maps only U1/U3/U6, rules 3-6 unowned. fixed: T6's report assigns every entry; conditional U7 added for the unowned ones; clause 7 reads "every entry owned".
 - F16 MD no wave security range; U1 Sec row without review. fixed: range stated in Security review; U1 is `full + security`.
 - F17 LO T6 tier: waived, no change (builder stays).
+
+## Round 3 (2026-11-30)
+- Guidance defects fixed in specs: 1 hooks (H1, D5), 2 U1 split, B read, 3 U5 files, 4 `p` rebinding in U5, 5 `y` yesterday, 6 U6 create key, 7 and 8 in P2-TOOLS T2 and T3.
+- Owner questions raised (plain English, with the recommended default): see STATE OPEN Q6-Q9.

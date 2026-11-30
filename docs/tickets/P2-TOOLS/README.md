@@ -26,28 +26,27 @@ Script `dev/demos/P2-TOOLS.sh` (T1 creates the skeleton, every other unit only a
 ## Units
 Tier B = builder piece, C = cheapest tier. Spec files in `v3/`. Review per `process-v3.md` rule 4: security only where a Sec row says so.
 
-| Wave | Unit | What | Tier | Review | Sec rows |
+| Step | Unit | What | Tier | Review | Sec rows |
 |---|---|---|---|---|---|
-| 1 | T1 gate | resumable memory-safe whole-suite gate, parts, ok-keys, shared heavy slots, demo skeleton | B | full | - |
-| 1 | T7 restart | process text, `dev/merge-train.sh` | C | full (it merges) | - |
-| 1 | T6 lint | `tl_tui.layout.lint(page)` and the sweep test | B | full | - |
-| 2 | T3 speed | schema template copy, per-test timeout (signal), xdist | B | full + security | isolation: no state shared between tests, race-free template |
-| 2 | T4 select | file-level selection in `dev/gate-changed.sh` | B | full + security | walk set (glob) and speed budget always added |
+| 1 (done) | T1 gate | resumable memory-safe whole-suite gate, parts, ok-keys, shared heavy slots, demo skeleton | B | full | - |
+| 1 (done) | T7 restart | process text, `dev/merge-train.sh` | C | full (it merges) | - |
+| 1 (done) | T6 lint | `tl_tui.layout.lint(page)` and the sweep test | B | full | - |
+| 1 (done) | T4 select | file-level selection in `dev/gate-changed.sh` | B | full + security | walk set (glob) and speed budget always added |
+| 2 | T3 speed | one-seam schema template, timeout (signal + outer `timeout`), xdist with `TL_GATE_XDIST` | B | full + security | isolation: no state shared between tests, race-free template |
 | 2 | T5 pins | committed pin manifest, `just check` guard on added lines | B | full | - |
-| 3 | T2 ci | sharded GitHub Actions workflow with postgres per shard | C | full | - |
+| 3 | T2 ci | sharded GitHub Actions workflow with postgres per shard (building now) | C | full | - |
 
 Between waves 1 and 2 the ORCHESTRATOR runs `just gate --fresh` once on `p2/tools` after the T1 merge: it is the durations baseline
 (committed as `docs/reports/P2-TOOLS/durations-baseline.txt`, read by T3) and T1's real proof (the fixture proves skip logic, not a 2 h run).
 
 ## Order of work and merge order
-Wave 1: T1, T7, T6 in parallel (3 slots); merge all three; orchestrator baseline run. Wave 2: T3, T4, T5 build in parallel; T3 merges ALONE (its `conftest.py` change affects every test;
-T4 and T5 rebase after it, and T1's ok-keys all go stale: expected). Wave 3: T2 (needs T1's part list and T3's `-n` option) uses one slot; the two free slots start P2-UX1 wave 1 (U2, U6; U1 when its owner question is answered; they need only T6). Whole suite at DONE with the new gate.
+Joint steps with P2-UX1 (round 3; see its README): step 1 T3 and T5 build with UX1's H1 in the third slot (T1, T7, T6, T4 are merged; the durations baseline step D3 is owner-approved, and xdist/timeout D4). T3 merges ALONE (its `conftest.py` change affects every test; T5 rebases after it, and T1's ok-keys all go stale: expected), then T5. Step 2: T2 (needs T1's part list and T3's `-n` option) with U2 and U1a; U6 takes the first free slot. Steps 3-5 are P2-UX1 only. Whole suite at DONE with the new gate.
 
 ## Seams
 - T1 and T4 both touch gate scripts: T1 owns `dev/gate.sh` and `dev/lib/heavy.sh`; T4 edits only `dev/gate-changed.sh` and calls `gate.sh` through its documented interface (`--list-parts`, `--part`, PATHS). T4 never merges before T1.
 - T1 and T4 share the heavy slots (`tl-heavy.lock`, `tl-heavy.2.lock`) through `dev/lib/heavy.sh`; no third lock.
-- T2 consumes T1's `dev/gate.sh --list-parts` for the shard matrix; no second hand-kept list.
-- T3 changes root `conftest.py` and test timeouts: gate-red risk everywhere; it merges alone, whole suite once before merge.
+- T2 consumes T1's `dev/gate.sh --list-parts` for the shard matrix; no second hand-kept list. `dev/gate.sh` keeps only the last `--part`, so a shard loops over its parts.
+- T3 changes root `conftest.py`, wraps one function (`tl_adapters.sqlite.uow.create_schema`) and test timeouts: gate-red risk everywhere; it merges alone, whole suite once before merge.
 - T4 and T3 share no file (T4 reads `conftest.py` only as a fallback trigger); T4 does not wait for T3.
 - T5 touches 10 test files that T3 does not; T5 and T6 share no file. T6 only adds under `packages/tl-tui/`.
 - `dev/demos/P2-TOOLS.sh`: T1 creates it; later units append one clause function each (no unit creates it).
@@ -78,3 +77,6 @@ Planner-tier check of round 1 (`4 PLANCHK`), answered in round 2. F1-F17 cover b
 - F15 MD `lint_known.txt` entries for rules 3-6 unowned. fixed: T6 assigns an owner unit to every entry and reports unowned ones; P2-UX1 adds conditional U7.
 - F16 MD no wave security range; T3 Sec row without review; T7 process text without APPROVALS. fixed: Security review states `9e5473c3..p2/tools` head; T3 is `full + security`; T7 needs an owner APPROVALS line before merge (Q6).
 - F17 LO T6 tier. fixed: no change, T6 stays a builder piece.
+
+## Round 3 (2026-11-30)
+Guidance defects 7 (T2 loops over `--part`, gate.sh unchanged) and 8 (T3 wraps `uow.create_schema`, covering the 260 direct calls) fixed in `v3/T2-ci.md` and `v3/T3-speed.md`; T3 and T2 also carry the speed and CI tips as Notes. T2 is being built: its spec records the corrections the builder already has.
