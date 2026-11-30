@@ -95,6 +95,13 @@ class IntakeLogScreen(LogScreen[ItemRow]):
     def summary_text(self) -> str:
         return self._summary
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        return found
+
     def open_row(self, row: ItemRow) -> None:
         self.reload()  # the panel already holds the item; Enter reads it again
 

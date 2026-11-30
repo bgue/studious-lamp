@@ -157,6 +157,17 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
             text=text,
         )
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.discipline_filter is not None:
+            found.append(("d", f"discipline {self.discipline_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
+
     def open_row(self, row: IwpRow) -> None:
         """Enter on a row opens the IWP screen for it."""
         self.app.push_screen(IwpScreen(self.client, self.project, row.number))

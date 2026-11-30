@@ -122,6 +122,17 @@ class RequisitionLogScreen(LogScreen[RequisitionRow]):
             head += f" · filter {self.filter_text.strip()!r}"
         return head
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.kind_filter is not None:
+            found.append(("k", f"kind {self.kind_filter}"))
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
+
     def open_row(self, row: RequisitionRow) -> None:
         """Enter on a row opens the requisition screen for it."""
         self.app.push_screen(RequisitionScreen(self.client, self.project, row.key))

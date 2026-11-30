@@ -162,3 +162,32 @@ def test_nothing_is_said_before_the_rows_are_read() -> None:
 
 async def settle_short(pilot: Pilot[Any]) -> None:
     await pilot.pause()
+
+
+def test_the_other_logs_name_their_chips_with_the_key_that_changes_each() -> None:
+    from tl_tui.widgets.intake_log import IntakeLogScreen
+    from tl_tui.widgets.iwp_register import IwpRegisterScreen
+    from tl_tui.widgets.package_log import PackageLogScreen
+    from tl_tui.widgets.permit_log import PermitLogScreen
+    from tl_tui.widgets.requisition_register import RequisitionLogScreen
+
+    permit = object.__new__(PermitLogScreen)
+    permit.state_filter, permit.type_filter, permit.area_filter, permit.mine = (
+        "Open",
+        None,
+        "A1",
+        True,
+    )
+    assert PermitLogScreen.chips(permit) == [("s", "state Open"), ("a", "area A1"), ("m", "mine")]
+    iwp = object.__new__(IwpRegisterScreen)
+    iwp.state_filter, iwp.discipline_filter, iwp.mine = None, "Civil", False
+    assert IwpRegisterScreen.chips(iwp) == [("d", "discipline Civil")]
+    req = object.__new__(RequisitionLogScreen)
+    req.kind_filter, req.state_filter, req.mine = None, None, True
+    assert RequisitionLogScreen.chips(req) == [("m", "mine")]
+    intake = object.__new__(IntakeLogScreen)
+    intake.state_filter = "New"
+    assert IntakeLogScreen.chips(intake) == [("s", "state New")]
+    package = object.__new__(PackageLogScreen)
+    package.kind, package.constraints_only = "EWP", True
+    assert PackageLogScreen.chips(package) == [("t", "type EWP"), ("c", "constraint sources")]

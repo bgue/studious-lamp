@@ -97,6 +97,15 @@ class PackageLogScreen(LogScreen[PackageRow]):
             text=self.filter_text,
         )
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.kind is not None:
+            found.append(("t", f"type {self.kind}"))
+        if self.constraints_only:
+            found.append(("c", "constraint sources"))
+        return found
+
     def open_row(self, row: PackageRow) -> None:
         """Enter does nothing yet: a package has no record screen in this increment."""
 

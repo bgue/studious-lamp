@@ -194,6 +194,19 @@ class PermitLogScreen(LogScreen[PermitRow]):
             named.append("mine")
         return ", ".join([f"{len(self.shown)} of {permit_count(self.total)}", *named])
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        if self.type_filter is not None:
+            found.append(("t", f"type {self.type_filter}"))
+        if self.area_filter is not None:
+            found.append(("a", f"area {self.area_filter}"))
+        if self.mine:
+            found.append(("m", "mine"))
+        return found
+
     def open_row(self, row: PermitRow) -> None:
         """Enter on a row opens the permit's screen."""
         self.app.push_screen(PermitScreen(self.client, self.project, row.key))
