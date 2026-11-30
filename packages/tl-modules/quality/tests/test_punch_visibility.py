@@ -107,7 +107,7 @@ def test_every_rule_level_equals_the_table_word_of_its_command() -> None:
         "VoidPunchItem",
     ]
     assert states_for("ReopenPunchItem") == ("Cleared", "Verified")
-    assert set(spec().actions) == {"quality.PunchItem"}
+    assert set(spec().actions) == {"quality.PunchItem", "quality.Inspection"}  # H1 added the second
 
 
 def test_the_actions_hook_offers_what_the_state_and_level_allow(world: World) -> None:

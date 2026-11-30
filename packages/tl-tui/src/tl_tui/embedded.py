@@ -43,7 +43,7 @@ from tl_api.routes.requisitions import (
 )
 from tl_api.thread_runner import thread_runner
 from tl_core import confidentiality
-from tl_core.actions import Holds, Level, RecordActions, allowed_actions
+from tl_core.actions import ActionOffer, Holds, Level, RecordActions, allowed_actions
 from tl_core.addable import AddableProperties, addable_properties
 from tl_core.auth import accounts as account_services
 from tl_core.auth import queries as account_queries
@@ -598,6 +598,16 @@ class EmbeddedClient:
                 holds=self._gate_holds(uow),
                 holder=holder_for_actor(uow.conn(), self.actor),
             )
+
+    def _offers_for(self, uow: UnitOfWork, record_id: str) -> list[ActionOffer]:
+        """The offers of a record the detail read just found, in the same unit of work."""
+        return allowed_actions(
+            uow,
+            record_id,
+            actor=self.actor,
+            holds=self._gate_holds(uow),
+            holder=holder_for_actor(uow.conn(), self.actor),
+        ).actions
 
     def addable_properties(self, record_id: str) -> AddableProperties:
         with self._uow(True) as uow:
@@ -1905,7 +1915,7 @@ class EmbeddedClient:
             )
             if detail is None:
                 raise RecordNotFoundError(insp_routes.MSG_INSPECTION_NOT_FOUND)
-            return detail
+            return dataclasses.replace(detail, actions=self._offers_for(uow, detail.row.id))
 
     def list_checklists(
         self,
@@ -2077,7 +2087,7 @@ class EmbeddedClient:
             )
             if detail is None:
                 raise RecordNotFoundError(permit_routes.MSG_NOT_FOUND)
-            return detail
+            return dataclasses.replace(detail, actions=self._offers_for(uow, detail.row.id))
 
     def get_permit_board(
         self, project: str, *, area: str | None = None

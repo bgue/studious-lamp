@@ -18,7 +18,7 @@ from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
 from tl_mod_quality import MODULE
-from tl_mod_quality.actions import punch_actions
+from tl_mod_quality.actions import inspection_actions, punch_actions
 from tl_mod_quality.commands import (
     CancelInspection,
     ClearPunchItem,
@@ -169,7 +169,7 @@ def spec() -> ModuleSpec:
             **{(INSPECTION, c): not_cancelled for c in PUNCH_GENERIC_COMMANDS},
         },
         proposable=PROPOSABLE,
-        actions={PUNCH_ITEM: punch_actions},
+        actions={PUNCH_ITEM: punch_actions, INSPECTION: inspection_actions},
         # command name -> access word, from the module's own table (ADR-0021)
         command_words={c.model.__name__: c.access for c in QUALITY_COMMANDS},
         commands="tl_mod_quality.module:QUALITY_COMMANDS",

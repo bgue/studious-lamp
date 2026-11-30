@@ -31,6 +31,7 @@ from tl_mod_quality.names import (
     VERIFIED,
 )
 
+_RESULT_SQL = text("SELECT result FROM cur_quality_inspection WHERE id = :id")
 _STATE_SQL = text("SELECT type, status, voided FROM cur_core_record WHERE id = :id")
 
 
@@ -80,8 +81,25 @@ def states_for(command: str, record_type: str = PUNCH_ITEM) -> tuple[str, ...]:
 
 def punch_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
     """The commands the viewer may run on this punch item now, in the order of ``RULES``."""
+    return offers_for(conn, record_id, holds, PUNCH_ITEM)
+
+
+def inspection_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
+    """The commands the viewer may run on this inspection now, in the order of ``RULES``."""
+    offered = offers_for(conn, record_id, holds, INSPECTION)
+    # the handler takes a reinspection of a reject or conditional result only
+    result = conn.execute(_RESULT_SQL, {"id": record_id}).scalar()
+    if result not in ("reject", "conditional"):
+        offered = [o for o in offered if o.command != "ReinspectInspection"]
+    return offered
+
+
+def offers_for(
+    conn: Connection, record_id: str, holds: Holds, record_type: str
+) -> list[ActionOffer]:
+    """The rules of ``record_type`` that the record's state and the viewer's levels allow."""
     row = conn.execute(_STATE_SQL, {"id": record_id}).first()
-    if row is None or bool(row.voided):
+    if row is None or row.type != record_type or bool(row.voided):
         return []
     state = _INITIAL.get(str(row.type), OPEN) if row.status is None else str(row.status)
     return [
@@ -91,4 +109,4 @@ def punch_actions(conn: Connection, record_id: str, holds: Holds) -> list[Action
     ]
 
 
-__all__ = ["RULES", "Rule", "punch_actions", "states_for"]
+__all__ = ["RULES", "Rule", "inspection_actions", "offers_for", "punch_actions", "states_for"]

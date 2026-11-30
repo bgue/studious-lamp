@@ -11,9 +11,10 @@ from tl_core.actions import Level
 from tl_core.auth.module_roles import normalise_word
 from tl_core.confidentiality import SUBJECT_LINKS
 from tl_core.services.errors import RecordNotFoundError
-from tl_mod_quality.actions import RULES, punch_actions, states_for
+from tl_mod_quality.actions import RULES, inspection_actions, offers_for, states_for
 from tl_mod_quality.handlers.punch import SOURCE_REFUSED
 from tl_mod_quality.module import QUALITY_COMMANDS
+from tl_mod_quality.names import CHECKLIST
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 
@@ -108,7 +109,9 @@ def test_the_actions_table_offers_what_the_state_and_level_allow(insp: InspWorld
             return wanted in level
 
         with open_uow(insp.db, readonly=True) as uow:
-            return [o.command for o in punch_actions(uow.conn(), record, holds)]
+            if record == item:  # the registered hook; checklists have none, only the table
+                return [o.command for o in inspection_actions(uow.conn(), record, holds)]
+            return [o.command for o in offers_for(uow.conn(), record, holds, CHECKLIST)]
 
     assert offered(item, {"user", "controller"}) == ["ScheduleInspection", "CancelInspection"]
     assert offered(item, {"user"}) == ["ScheduleInspection"]

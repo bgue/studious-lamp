@@ -20,6 +20,7 @@ from typing import Any, Final
 from sqlalchemy import Connection, text
 from sqlalchemy.engine import RowMapping
 from tl_core import confidentiality
+from tl_core.actions import ActionOffer
 from tl_core.ledger import iso_utc
 
 from tl_mod_permits import rules
@@ -88,6 +89,8 @@ class PermitDetail:
     reject_reason: str | None
     cancel_reason: str | None
     version: int
+    #: What the viewer may do now, read with the detail; ``None`` until an entry point fills it.
+    actions: list[ActionOffer] | None = None
 
 
 @dataclass(frozen=True)

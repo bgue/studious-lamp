@@ -118,7 +118,7 @@ def seed(h: Harness) -> Seeded:
     s = Seeded(h, world)
     s.tokens = {
         name: sessions.sign_in(h.backend, username=name, password=PASSWORD)[1]
-        for name in ("uma", "rob", "dora", "vera", "ada", "vic")
+        for name in ("uma", "rob", "dora", "vera", "ada", "vic", "sue")
     }
     s.tokens["bot"] = agent_token
 
@@ -308,3 +308,30 @@ def test_a_limit_above_the_maximum_is_422(rig: Rig) -> None:
     assert rig.get("uma", BASE, project=PROJECT, limit=over).status_code == 422
     assert rig.get("uma", BASE, project=PROJECT, limit=0).status_code == 422
     assert rig.get("uma", CHECKLISTS, project=PROJECT, limit=over).status_code == 422
+
+
+def test_the_detail_carries_the_offers_the_caller_may_take_now(rig: Rig) -> None:
+    """The offers come in the same read as the detail (P2-UX1-H1): the guards' answer for this
+    caller and state, the same list as ``GET /records/{id}/actions``, none for an agent."""
+    for name, who, want in (
+        ("planned", "uma", ["ScheduleInspection"]),
+        ("scheduled", "uma", ["ScheduleInspection", "RecordInspectionResult"]),
+        ("done", "uma", ["ReinspectInspection"]),
+    ):
+        detail = rig.ok(who, f"{BASE}/{rig.s.keys[name]}", project=PROJECT)
+        assert [a["command"] for a in detail["actions"]] == want, name
+        own = rig.client(who).get(f"/records/{rig.s.ids[name]}/actions").json()
+        assert own["actions"] == detail["actions"], name
+    agent = rig.ok("bot", f"{BASE}/{rig.s.keys['scheduled']}", project=PROJECT)
+    assert agent["actions"] == []
+
+
+def test_a_controller_is_offered_the_controller_commands_through_scoped_holds(rig: Rig) -> None:
+    detail = rig.ok("sue", f"{BASE}/{rig.s.keys['scheduled']}", project=PROJECT)
+    assert [a["command"] for a in detail["actions"]] == [
+        "ScheduleInspection",
+        "RecordInspectionResult",
+        "CancelInspection",
+    ]
+    done = rig.ok("sue", f"{BASE}/{rig.s.keys['done']}", project=PROJECT)
+    assert [a["command"] for a in done["actions"]] == ["VerifyInspection", "ReinspectInspection"]
