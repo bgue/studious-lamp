@@ -118,7 +118,7 @@ def seed(h: Harness) -> Seeded:
     s = Seeded(h, world)
     s.tokens = {
         name: sessions.sign_in(h.backend, username=name, password=PASSWORD)[1]
-        for name in ("uma", "rob", "dora", "vera", "ada", "vic")
+        for name in ("uma", "rob", "dora", "vera", "ada", "vic", "sue")
     }
     s.tokens["bot"] = agent_token
 
@@ -324,3 +324,14 @@ def test_the_detail_carries_the_offers_the_caller_may_take_now(rig: Rig) -> None
         assert own["actions"] == detail["actions"], name
     agent = rig.ok("bot", f"{BASE}/{rig.s.keys['scheduled']}", project=PROJECT)
     assert agent["actions"] == []
+
+
+def test_a_controller_is_offered_the_controller_commands_through_scoped_holds(rig: Rig) -> None:
+    detail = rig.ok("sue", f"{BASE}/{rig.s.keys['scheduled']}", project=PROJECT)
+    assert [a["command"] for a in detail["actions"]] == [
+        "ScheduleInspection",
+        "RecordInspectionResult",
+        "CancelInspection",
+    ]
+    done = rig.ok("sue", f"{BASE}/{rig.s.keys['done']}", project=PROJECT)
+    assert [a["command"] for a in done["actions"]] == ["VerifyInspection", "ReinspectInspection"]

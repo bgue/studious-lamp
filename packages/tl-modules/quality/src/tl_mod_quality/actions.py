@@ -31,6 +31,7 @@ from tl_mod_quality.names import (
     VERIFIED,
 )
 
+_RESULT_SQL = text("SELECT result FROM cur_quality_inspection WHERE id = :id")
 _STATE_SQL = text("SELECT type, status, voided FROM cur_core_record WHERE id = :id")
 
 
@@ -85,7 +86,12 @@ def punch_actions(conn: Connection, record_id: str, holds: Holds) -> list[Action
 
 def inspection_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
     """The commands the viewer may run on this inspection now, in the order of ``RULES``."""
-    return offers_for(conn, record_id, holds, INSPECTION)
+    offered = offers_for(conn, record_id, holds, INSPECTION)
+    # the handler takes a reinspection of a reject or conditional result only
+    result = conn.execute(_RESULT_SQL, {"id": record_id}).scalar()
+    if result not in ("reject", "conditional"):
+        offered = [o for o in offered if o.command != "ReinspectInspection"]
+    return offered
 
 
 def offers_for(

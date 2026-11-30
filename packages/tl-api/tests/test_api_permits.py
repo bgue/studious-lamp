@@ -112,7 +112,7 @@ def seed(h: Harness) -> Seeded:
     s = Seeded(h, world)
     s.tokens = {
         name: sessions.sign_in(h.backend, username=name, password=PASSWORD)[1]
-        for name in ("uma", "dora")
+        for name in ("uma", "dora", "sue")
     }
     s.tokens["bot"] = agent_token
 
@@ -333,3 +333,14 @@ def test_the_detail_carries_the_offers_the_caller_may_take_now(rig: Rig) -> None
         assert own["actions"] == detail["actions"], name
     assert rig.ok("bot", f"/permits/{rig.s.keys['active']}")["actions"] == []
     assert rig.get("uma", f"/permits/{rig.s.keys['from_secret']}").status_code == 404
+
+
+def test_a_controller_is_offered_the_controller_commands_through_scoped_holds(rig: Rig) -> None:
+    detail = rig.ok("sue", f"/permits/{rig.s.keys['requested']}")
+    assert [a["command"] for a in detail["actions"]] == [
+        "ApprovePermit",
+        "RejectPermit",
+        "CancelPermit",
+    ]
+    own = rig.client("sue").get(f"/records/{rig.s.ids['requested']}/actions").json()
+    assert own["actions"] == detail["actions"]
