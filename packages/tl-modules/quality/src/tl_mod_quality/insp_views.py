@@ -28,6 +28,7 @@ from typing import Any, Final
 from sqlalchemy import Connection, text
 from sqlalchemy.engine import RowMapping
 from tl_core import confidentiality
+from tl_core.actions import ActionOffer
 
 from tl_mod_quality.insp_rules import failed_questions
 from tl_mod_quality.names import (
@@ -111,6 +112,8 @@ class InspectionDetail:
     failed: list[
         FailedAnswer
     ]  # the failed answers, in question order; [] when none or not recorded
+    #: What the viewer may do now, read with the detail; ``None`` until an entry point fills it.
+    actions: list[ActionOffer] | None = None
 
 
 @dataclass(frozen=True)

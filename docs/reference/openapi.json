@@ -18727,6 +18727,20 @@
       },
       "InspectionDetail": {
         "properties": {
+          "actions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ActionOffer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actions"
+          },
           "answers": {
             "items": {
               "additionalProperties": true,
@@ -26247,6 +26261,20 @@
       },
       "PermitDetail": {
         "properties": {
+          "actions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ActionOffer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actions"
+          },
           "approved_by": {
             "anyOf": [
               {
@@ -99224,7 +99252,7 @@
     },
     "/permits/{key}": {
       "get": {
-        "description": "One permit with its fields. 404 `record_not_found` when it is missing or hidden (one answer\nfor both).",
+        "description": "One permit with its fields and, in the same read, what the caller may do on it now\n(`actions`, as `GET /records/{id}/actions` answers; empty for an agent token). 404\n`record_not_found` when it is missing or hidden (one answer for both).",
         "operationId": "get_permit",
         "parameters": [
           {
@@ -112981,7 +113009,7 @@
     },
     "/quality/inspections/{key}": {
       "get": {
-        "description": "One inspection with its answers, its signatures and the punch items it raised. 404\n`record_not_found` when it is missing, in another project or hidden (one answer for all).",
+        "description": "One inspection with its answers, its signatures and the punch items it raised, and in the\nsame read what the caller may do on it now (`actions`, as `GET /records/{id}/actions` answers;\nempty for an agent token). 404 `record_not_found` when it is missing, in another project or\nhidden (one answer for all).",
         "operationId": "get_inspection",
         "parameters": [
           {

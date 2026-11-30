@@ -12,12 +12,15 @@ is not echoed. The fixed paths ``/permits/board`` and ``/permits/export`` are de
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from tl_api.auth import current_principal, guard
 from tl_api.context import ApiContext, get_ctx
+from tl_api.routes.proposals import holds_access
+from tl_core.actions import allowed_actions
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
@@ -79,6 +82,7 @@ def _view_reader(
 
 
 Reader = Annotated[str, Depends(_view_reader)]
+Who = Annotated[Principal, Depends(current_principal)]
 
 
 @router.get("/permits/board", operation_id="get_permit_board")
@@ -216,16 +220,26 @@ def get_isolation(ctx: Ctx, actor: Reader, project: Project, key: str) -> iso_vi
 
 
 @router.get("/permits/{key}", operation_id="get_permit")
-def get_permit(ctx: Ctx, actor: Reader, project: Project, key: str) -> permit_views.PermitDetail:
-    """One permit with its fields. 404 `record_not_found` when it is missing or hidden (one answer
-    for both)."""
+def get_permit(
+    ctx: Ctx, actor: Reader, principal: Who, project: Project, key: str
+) -> permit_views.PermitDetail:
+    """One permit with its fields and, in the same read, what the caller may do on it now
+    (`actions`, as `GET /records/{id}/actions` answers; empty for an agent token). 404
+    `record_not_found` when it is missing or hidden (one answer for both)."""
     with ctx.backend(True) as uow:
         detail = permit_views.permit_detail(
             uow.conn(), f"project:{project}", key, now=utcnow(), viewer=current_viewer()
         )
         if detail is None:
             raise RecordNotFoundError(MSG_NOT_FOUND)
-        return detail
+        offered = allowed_actions(
+            uow,
+            detail.row.id,
+            actor=actor,
+            holds=lambda level: holds_access(principal, actor, level),
+            holder=holder_for_principal(principal),
+        )
+        return replace(detail, actions=offered.actions)
 
 
 @router.get("/permits/{key}/gas-tests", operation_id="list_gas_tests", response_model=None)
