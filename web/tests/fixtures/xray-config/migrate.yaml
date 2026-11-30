@@ -1,0 +1,24 @@
+schema: xray-config/2
+viewer:
+  classStyles:
+    Steel:
+      alphaMax: 0.8
+  materialAliases:
+    Steel:
+      - IfcMember
+  keymap:
+    bindings:
+      view.top:
+        - Ctrl+K
+fourd:
+  config:
+    schema: xray-4d-config/1
+    schedule:
+      project: Plant
+      location: []
+      trade: []
+cleanup:
+  rules:
+    tiny:
+      enabled: true
+      maxSize: 0.1

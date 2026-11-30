@@ -1,0 +1,7 @@
+schema: xray-config/2
+identity:
+  resolution: 10
+review:
+  order: type
+  acceptSignature: true
+  zoom: surroundings

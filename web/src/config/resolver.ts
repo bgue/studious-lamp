@@ -54,7 +54,7 @@ export function resolveRelative(base: string, rel: string): string {
     if (p === '..') { if (out.length && out[out.length - 1] !== '..') out.pop(); else out.push('..'); }
     else if (p !== '.' && !(p === '' && out.length)) out.push(p);
   }
-  return (rel.startsWith('/') ? '/' : '') + out.join('/').replace(/^\//, '');
+  return (rel.startsWith('/') || base.startsWith('/') ? '/' : '') + out.join('/').replace(/^\//, ''); // an absolute base keeps its root
 }
 
 // ---------- merge ----------

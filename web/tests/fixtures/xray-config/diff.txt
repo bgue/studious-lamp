@@ -1,0 +1,11 @@
+~ classify.facets.Trade.reviewBelow: 0.6 -> 0.7
+~ classify.models.jev.endpoint: "https://api.typesafe.ai/v1/systemone" -> "https://jev.example.org/v1"
+~ classify.provider: "off" -> "jev"
+~ identity.resolution: 20 -> 25
+~ ifcSave.includeFourD: true -> false
+~ review.zoom: "room" -> "surroundings"
+- viewer.classStyles: {}
++ viewer.classStyles.Steel.alphaMax: 0.8
+- viewer.keymap.bindings: {}
++ viewer.keymap.bindings.view.top: ["Ctrl+K"]
+10 differences: 2c0cf4a7 -> 9e6fe78e

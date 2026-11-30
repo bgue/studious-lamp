@@ -1,0 +1,250 @@
+schema: xray-config/2
+identity:
+  resolution: 25
+classify:
+  provider: jev
+  models:
+    decision:
+      id: MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33
+      mode: nli
+      device: auto
+      dtype: auto
+    embed:
+      id: onnx-community/embeddinggemma-300m-ONNX
+    jev:
+      id: jev-1.13.0
+      endpoint: "https://jev.example.org/v1"
+      maxStateBytes: 4000
+      images: false
+      auth:
+        env: XRAY_JEV_KEY
+    d3:
+      backend: browser
+      id: warsang/d3-edge-web
+      revision: "117fb255e630667ae1736666497e8a1c69c7a066"
+      hfEndpoint: "https://huggingface.co"
+      device: auto
+      endpoint: "http://localhost:8899/v1/systemone"
+      model: vllm-sr/d3-edge
+      maxStateBytes: 2000
+    webllm:
+      id: Qwen3-0.6B-q4f16_1-MLC
+      mode: chat
+      embedId: snowflake-arctic-embed-s-q0f32-MLC-b4
+      hybridMargin: 0.15
+      customModel: ""
+      customLib: ""
+  hfEndpoint: "https://huggingface.co"
+  embedTemperature: 0.05
+  timeoutMs: 30000
+  concurrency: 4
+  hypothesis:
+    discipline: "This building element belongs to the {} discipline."
+    sub_discipline: "This building element is part of {}."
+    masterformat: "The work of this building element falls under {}."
+    building_element: "{}"
+  calibration:
+    mode: auto
+    temperatures: {}
+  rulesMode: final
+  writePset: true
+  images:
+    mode: off
+    style: render
+    plan: false
+    size: 384
+    margin: 25
+  geometry:
+    text: off
+    context: true
+    vector: false
+  facets:
+    Trade:
+      on: true
+      reviewBelow: 0.7
+    Placement:
+      on: true
+      reviewBelow: 0.6
+    Material:
+      on: true
+      reviewBelow: 0.6
+    Phase:
+      on: true
+      reviewBelow: 0.6
+    Orientation:
+      on: true
+      reviewBelow: 0.6
+    ClassRepair:
+      on: true
+      reviewBelow: 0.6
+  batch:
+    batchSize: 32
+    workers: 4
+    learn:
+      on: false
+      agreeAbove: 0.9
+  seed: 1
+  minConfidence: 0.5
+concrete:
+  standard: EN206
+  coverTable:
+    version: xr-concrete-cover/1
+    en:
+      exposure:
+        X0: 20
+        XC1: 25
+        XC2: 35
+        XC3: 35
+        XC4: 40
+        XD1: 45
+        XD2: 50
+        XD3: 55
+        XS1: 45
+        XS2: 50
+        XS3: 55
+        XF1: 35
+        XF2: 40
+        XF3: 40
+        XF4: 45
+        XA1: 35
+        XA2: 40
+        XA3: 45
+      roleMinimum:
+        PAD_FOOTING: 50
+        STRIP_FOOTING: 50
+        RAFT: 50
+        PILE_CAP: 50
+        GRADE_BEAM: 50
+        PLINTH: 50
+        PILE: 60
+        SLAB_ON_GRADE: 40
+        BASEMENT_WALL: 40
+        RETAINING_WALL: 40
+      mainBarExtra:
+        BEAM: 10
+        DOWNSTAND_BEAM: 10
+        UPSTAND_BEAM: 10
+        TRANSFER_BEAM: 10
+        GRADE_BEAM: 10
+        COLUMN: 10
+        PIER: 10
+        PILE: 10
+        PLINTH: 10
+      defaultExposure: XC1
+    aci:
+      ground: 75
+      weather: 50
+      interior: 40
+      interiorSlabWall: 20
+  ratioEstimates:
+    PAD_FOOTING: 90
+    STRIP_FOOTING: 90
+    RAFT: 90
+    PILE_CAP: 100
+    PILE: 100
+    GRADE_BEAM: 150
+    PLINTH: 150
+    SLAB_ON_GRADE: 90
+    SUSPENDED_SLAB: 105
+    FLAT_SLAB: 120
+    RIBBED_SLAB: 110
+    WAFFLE_SLAB: 110
+    TRANSFER_SLAB: 250
+    TOPPING: 40
+    LANDING: 110
+    BEAM: 175
+    DOWNSTAND_BEAM: 175
+    UPSTAND_BEAM: 175
+    TRANSFER_BEAM: 275
+    COLUMN: 215
+    PIER: 215
+    WALL: 80
+    SHEAR_WALL: 100
+    CORE_WALL: 100
+    RETAINING_WALL: 90
+    BASEMENT_WALL: 90
+    PARAPET: 80
+    PRECAST_PANEL: 80
+    STAIR: 120
+    RAMP: 100
+    CORBEL: 200
+    CURB: 60
+    EQUIPMENT_PAD: 80
+    OTHER: 100
+review:
+  order: review
+  acceptSignature: true
+  zoom: surroundings
+ifcSave:
+  includeFacets: true
+  includeFourD: false
+  includeCleanupMarks: true
+  includeIdentity: true
+fourd:
+  config:
+    schema: xray-4d-config/1
+    schedule:
+      location: []
+      trade: []
+    model:
+      location:
+        - property: Xray_4D.Location
+        - storey: true
+      trade:
+        - property: Xray_4D.Trade
+      zone:
+        - property: Xray_4D.Zone
+        - zone: true
+    style:
+      view: planned
+      unbuilt: hidden
+      window:
+        kind: all
+      length: 120
+      pace: warp
+      camera: director
+      explode: auto
+      xrayFocus: true
+      sectionBox: auto
+      labels: 3
+      criticalFloatHours: 0
+      colours: {}
+      captions: true
+      milestoneHold: 1.5
+cleanup:
+  rules:
+    floating:
+      enabled: true
+      metric: "largest dimension (m)"
+      threshold: 0.5
+      mode: single elements
+      contactTolerance: 0.01
+      precise: false
+    tiny:
+      enabled: true
+      maxSize: 0.05
+    strays:
+      enabled: true
+      factor: 6
+      minGap: 0
+      maxSize: 0
+    duplicates:
+      enabled: true
+    degenerate:
+      enabled: true
+    classes:
+      proxies: false
+      furniture: false
+      accessories: false
+viewer:
+  classStyles:
+    Steel:
+      alphaMax: 0.8
+  materialAliases: {}
+  keymap:
+    bindings:
+      view.top:
+        - Ctrl+K
+meta:
+  name: Process plant
+  version: 3

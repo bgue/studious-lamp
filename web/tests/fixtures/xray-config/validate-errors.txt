@@ -1,0 +1,6 @@
+error classify.provider: must be one of off, decision, d3, webllm, jev, mock
+error classify.facets.Trde: unknown key, did you mean Trade?
+error concrete.standard: must be one of EN206, ACI318
+error ifcSave.includeReviewers: is a per-save choice and cannot be a default
+warning unknownSection: unknown section, kept (a newer tool may know it)
+4 errors, 1 warning

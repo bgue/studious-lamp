@@ -32,7 +32,7 @@ describe('every section is registered, with defaults that validate', () => {
       expect(parseConfigText(canon, 'x.json')).toEqual({ [name]: d });
       expect(parseYaml(stringifyYaml({ [name]: d }))).toEqual({ [name]: d });
       expect(parseConfigText(stringifyConfig({ [name]: d }, { registry: configRegistry, format: 'yaml' }), 'x.yaml')).toEqual({ [name]: d });
-      expect(s.validate(parseConfigText(canon, 'x.json')[name as never], name)).toEqual([]);
+      expect(s.validate((parseConfigText(canon, 'x.json') as Record<string, unknown>)[name], name)).toEqual([]);
     });
   }
   it('resolves to the defaults of every section, with one hash for JSON and YAML forms', async () => {
