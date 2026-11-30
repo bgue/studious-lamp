@@ -2,7 +2,8 @@
 // systems and the host elements. No DOM. A model that the viewer loaded has no site or building objects, so the
 // hierarchy path holds the storey (and the assembly when there is one).
 
-import type { ElementId, ElementRecord, SceneModel } from '../types';
+import type { ElementId, ElementRecord } from '../types';
+import type { ModelSource } from './ports';
 import { isProcessModel, processEvidenceOf } from './rules';
 import { isFacetKey } from './facets/write';
 import type { ClassifyInput, PsetRecord, PsetValue, RelatedElement } from './types';
@@ -32,9 +33,9 @@ interface Index {
   /** True when the model as a whole shows a process context (rules.ts, isProcessModel). */
   process: boolean;
 }
-const indexes = new WeakMap<SceneModel, Index>();
+const indexes = new WeakMap<ModelSource, Index>();
 
-function indexOf(model: SceneModel): Index {
+function indexOf(model: ModelSource): Index {
   let ix = indexes.get(model);
   if (ix) return ix;
   ix = { systems: new Map(), hosts: new Map(), storeys: new Map(model.storeys.map((s) => [s.id, s.name])), process: false };
@@ -49,7 +50,7 @@ function indexOf(model: SceneModel): Index {
 const related = (e: ElementRecord, cls = e.ifcClass): RelatedElement => ({ ifcClass: cls, name: e.name ?? '', psets: splitProps(e.props).psets });
 
 /** The classifier input of one element. Null for an id that the model does not have. */
-export function buildInput(model: SceneModel, idOrGlobalId: ElementId | string): ClassifyInput | null {
+export function buildInput(model: ModelSource, idOrGlobalId: ElementId | string): ClassifyInput | null {
   const id = typeof idOrGlobalId === 'string' ? model.byGlobalId.get(idOrGlobalId) : idOrGlobalId;
   const e = id === undefined ? undefined : model.elements[id];
   if (!e || id === undefined) return null;
@@ -72,7 +73,7 @@ export function buildInput(model: SceneModel, idOrGlobalId: ElementId | string):
   return out;
 }
 
-export function buildInputs(model: SceneModel, ids?: Iterable<ElementId>): ClassifyInput[] {
+export function buildInputs(model: ModelSource, ids?: Iterable<ElementId>): ClassifyInput[] {
   const list = ids ?? model.elements.map((e) => e.id);
   const out: ClassifyInput[] = [];
   for (const id of list) {

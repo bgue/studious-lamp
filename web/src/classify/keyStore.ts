@@ -18,16 +18,7 @@ export interface KeyStorages {
   local: KeyValueStorage | null;
 }
 
-export function browserKeyStorages(): KeyStorages {
-  const pick = (f: () => Storage): KeyValueStorage | null => {
-    try {
-      return f();
-    } catch {
-      return null;
-    }
-  };
-  return { session: pick(() => window.sessionStorage), local: pick(() => window.localStorage) };
-}
+export { browserKeyStorages } from './browserStores';
 
 export class ApiKeyStore {
   private mem: string | null = null;

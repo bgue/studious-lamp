@@ -21,7 +21,7 @@ export async function rulesOnlyGolden(model: SceneModel): Promise<unknown> {
         source: r.source,
         discipline: r.discipline.code,
         subDiscipline: r.subDiscipline?.code ?? null,
-        masterformat: r.masterformat?.code ?? null,
+        masterformat: r.masterformat?.division ?? null,
         confidence: r.discipline.confidence,
         needsReview: r.needsReview,
         rule: d ? `${d.discipline}/${d.subDiscipline ?? ''}/${d.division ?? ''}/${d.confidence >= RULE_FINAL ? 'F' : 'W'}` : '-',
