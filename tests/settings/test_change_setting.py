@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from settings_world import ALICE, P1, SRC, World, future
 from tl_adapters.db import open_uow
 from tl_core.auth import accounts
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.queries import find_account
 from tl_core.modules import load_modules
@@ -19,6 +20,7 @@ from tl_core.services.errors import (
     BudgetExceededError,
     InvalidProposalError,
     InvalidSettingValueError,
+    ProposalAccessError,
     ProposalDeciderError,
     ReasonRequiredError,
     RiskNotAcceptedError,
@@ -341,3 +343,28 @@ def test_a_dangerous_proposal_with_a_past_time_is_refused_when_it_is_made(world:
     past = datetime.now(UTC) - timedelta(days=1)
     with pytest.raises(InvalidSettingValueError, match="not in the future"):
         propose(world, change(key="t.danger", value=["a"], reason="r", applies_at=past))
+
+
+# --- who may write the layer (owner ruling D5) --------------------------------------------------
+
+
+def test_the_command_is_refused_to_a_person_who_may_not_write_the_layer(world: World) -> None:
+    world.add_person("pat")
+    for layer in ("company", P1, "user:alice"):
+        with pytest.raises(ForbiddenError, match="may not change settings"):
+            run(world, change(layer, actor="user:pat", value=20))
+    with pytest.raises(ForbiddenError):  # an agent, and a name that is no account at all
+        run(world, change(actor=AGENT, value=20))
+    with pytest.raises(ForbiddenError):
+        run(world, change(actor="user:ghost", value=20))
+    run(world, change("user:pat", key="ui.t.pref", value="b", actor="user:pat"))
+
+
+def test_a_person_who_may_not_write_the_layer_cannot_accept_the_proposal(world: World) -> None:
+    world.add_person("pat")
+    view = propose(world, change(P1, value=30))
+    with pytest.raises(ProposalAccessError):
+        proposals.accept_or_fail(world.factory, proposal_id=view.proposal_id, by="user:pat")
+    assert world.value("t.limit", project="P1") == 10  # and it is still pending, not failed
+    done = proposals.accept_or_fail(world.factory, proposal_id=view.proposal_id, by=ALICE)
+    assert done.status == "accepted" and world.value("t.limit", project="P1") == 30

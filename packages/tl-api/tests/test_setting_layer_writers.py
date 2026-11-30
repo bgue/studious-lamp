@@ -176,3 +176,12 @@ def test_project_admin_rule_is_one_function_and_pinned(harness: Harness) -> None
         conn = uow.conn()
         assert may_administer_project(conn, "user:boss", "P1", admin=True)
         assert not may_administer_project(conn, "user:padmin", "P1", admin=False)
+
+
+def test_the_change_setting_command_route_follows_the_same_rule(
+    clients: dict[str, TestClient],
+) -> None:
+    body = {"scope": "company", "key": KEY, "layer": "company", "value": False}
+    plain = clients["plain"].post("/commands/ChangeSetting", json=body)
+    assert plain.status_code == 403, plain.text
+    assert clients["boss"].post("/commands/ChangeSetting", json=body).status_code == 200

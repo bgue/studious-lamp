@@ -8,7 +8,7 @@ the classes and messages of the embedded client.
 from __future__ import annotations
 
 import pytest
-from harness import Harness
+from harness import Harness, make_admin
 from helpers import run_pilot, screen_text
 from remote_support import LIVE_TIMEOUT_S, SCOPE, restartable
 from textual.pilot import Pilot
@@ -31,6 +31,13 @@ from tests.pins import pin
 
 KEY = "feed.reactions.enabled"
 TAGS = "feed.signal_tags"
+
+
+@pytest.fixture(autouse=True)
+def _alice_is_admin(harness: Harness) -> None:
+    make_admin(
+        harness
+    )  # D5: the account, not the token, carries the right
 
 
 def test_the_seven_calls_round_trip_with_the_embedded_error_classes(harness: Harness) -> None:

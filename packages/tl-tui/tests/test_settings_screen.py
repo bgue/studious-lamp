@@ -9,7 +9,9 @@ from fakes import SCOPE, FakeClient
 from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Checkbox, DataTable, Input
+from tl_adapters.db import open_uow
 from tl_adapters.sqlite.uow import create_schema
+from tl_core.auth import accounts
 from tl_tui.app import TlApp
 from tl_tui.display import DisplayMode
 from tl_tui.embedded import EmbeddedClient
@@ -322,6 +324,11 @@ def test_the_palette_offers_about_config() -> None:
 def test_history_and_undo_through_the_real_embedded_client(tmp_path: Path) -> None:
     db = tmp_path / "tl.db"
     create_schema(db)
+    with open_uow(db) as uow:  # D5: kim writes a project layer, so kim is a platform admin
+        accounts.create_account(
+            uow, username="kim", display_name="kim", kind="person", roles=["admin"],
+            password=None, by="svc:test",
+        )  # fmt: skip
     client = EmbeddedClient.for_sqlite(db, actor="user:kim")
     client.set_setting("feed.signal_tags", layer="project:P123", value=["a"])
     client.set_setting("feed.signal_tags", layer="project:P123", value=["b"])
