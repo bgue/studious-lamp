@@ -163,6 +163,22 @@ settings:
       choices: [default, iwp_mine]
     since: "0.1.0"
 
+  - key: ui.people_source
+    type: enum
+    default: members
+    description: Where the terminal gets the names of people it shows.
+    docs: >-
+      `members` (default): the names of the people on the project the viewer is on, from a read any
+      signed-in person may make. `admin`: the accounts list, which only an administrator may read, so
+      everyone else sees `someone`. `authors` is reserved for the name an author carries on a record
+      the viewer may read (P2-UX1 U1c) and today reads like `members`. The signed-in person always
+      sees their own name; anyone not resolved reads `someone`, exactly like a person who does not exist.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      choices: [members, admin, authors]
+    since: "0.1.0"
+
   # P1-I7 WS-B: record threads with dispatch (brief 21.5; ADR-0018).
   - key: threads.enabled
     type: bool
