@@ -1,0 +1,11 @@
+{
+  "schema": "xray-replay-run/1",
+  "output": "<dir>/b.json",
+  "mode": "rederive",
+  "events": 7,
+  "same": 2,
+  "differs": 0,
+  "cannot": 0,
+  "inputs": 5,
+  "configSame": true
+}

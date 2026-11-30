@@ -1,0 +1,10 @@
+{
+  "schema": "xray-replay-run/1",
+  "output": "<dir>/a.json",
+  "mode": "reapply",
+  "events": 7,
+  "applied": 5,
+  "skipped": 0,
+  "differing": 0,
+  "digestMatch": true
+}
