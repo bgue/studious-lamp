@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 from fakes import SCOPE, FakeClient
-from fakes_forms import PROJECT, fld, seed_forms, template
+from fakes_forms import PROJECT, fld, seed_forms, submission, template
 from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_core.query.clock import use_clock
 from tl_mod_forms.commands import SaveFormDraft, SubmitForm
 from tl_tui.app import TlApp
-from tl_tui.widgets.forms_log import FormRunnerScreen, FormsLogScreen
+from tl_tui.widgets.forms_log import FormRunnerScreen, FormsLogScreen, FormSubmissionScreen
 
 # Monday 2026-11-30, 15:15 UTC = 09:15 in Chicago: "today" and the saved time are the project's.
 NOW = datetime(2026, 11, 30, 15, 15, tzinfo=UTC)
@@ -318,3 +319,134 @@ def test_today_is_the_project_day_not_the_utc_day() -> None:
     run(steps, when=True, now=datetime(2026, 12, 1, 3, 30, tzinfo=UTC))  # Nov 30 in Chicago
     assert seen["t"] == "t -> 2026-11-30 (Mon)"
     assert seen["y"] == "y -> 2026-11-29 (Sun)"
+
+
+SENT = [
+    {"q": "topic", "value": "Sent"},
+    {"q": "count", "value": 5},
+    {"q": "ppe", "value": "yes"},
+]
+
+
+def add_returned(client: FakeClient, author: str, n: int = 7) -> Any:
+    talk = client._form_templates[0][0]  # pyright: ignore[reportPrivateUsage]
+    sub = submission(n, talk, "Returned", author, SENT)
+    sub = replace(sub, review_note="Fix the count")
+    client._form_submissions[PROJECT].append(sub)  # pyright: ignore[reportPrivateUsage]
+    return sub.row
+
+
+def test_the_author_resumes_a_returned_forms_working_draft_and_resends() -> None:
+    seen: dict[str, Any] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp, client: FakeClient) -> None:
+        row = add_returned(client, "user:uma")
+        await pilot.press("1")
+        await settle(pilot)
+        log = app.screen
+        assert isinstance(log, FormsLogScreen)
+        log.open_row(row)
+        await settle(pilot)
+        screen = app.screen
+        assert isinstance(screen, FormRunnerScreen)
+        seen["note"] = static_of(screen, "#fr-status")
+        seen["sent_in_line"] = screen.query_one("#fr-input", Input).value
+        await line(pilot, "Fixed")
+        await pilot.press("ctrl+s")
+        await settle(pilot)
+        client.form_viewer = "user:rob"  # a non-author reads the sent answers, never the draft
+        seen["stranger"] = client.get_form_submission(PROJECT, "P123-FRM-0007").answers
+        client.form_viewer = "user:uma"
+        seen["author"] = client.get_form_submission(PROJECT, "P123-FRM-0007").answers
+        seen["state"] = client.get_form_submission(PROJECT, "P123-FRM-0007").row.state
+        await line(pilot, "7")
+        await line(pilot, "yes")
+        await line(pilot, "")
+        await pilot.press("enter")  # send
+        await settle(pilot)
+        seen["left"] = isinstance(app.screen, FormsLogScreen)
+        done = client.get_form_submission(PROJECT, "P123-FRM-0007")
+        seen["after"] = (done.row.state, done.answers)
+
+    client = run(steps)
+    assert seen["note"] == "Returned: Fix the count"
+    assert seen["sent_in_line"] == "Sent"
+    assert seen["stranger"] == SENT
+    assert seen["author"][0] == {"q": "topic", "value": "Fixed"}
+    assert seen["state"] == "Returned"  # a save never changes the form's state
+    assert seen["left"] and seen["after"][0] == "Submitted"
+    assert seen["after"][1][0] == {"q": "topic", "value": "Fixed"}
+    save, send = client.form_commands
+    assert isinstance(save, SaveFormDraft) and save.draft_id == "SUB-7" and save.template_id is None
+    assert isinstance(send, SubmitForm) and send.draft_id == "SUB-7"
+    assert send.expected_version == 2
+
+
+def test_another_persons_returned_form_opens_read_only() -> None:
+    seen: dict[str, Any] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp, client: FakeClient) -> None:
+        row = add_returned(client, "user:rob")
+        await pilot.press("1")
+        await settle(pilot)
+        log = app.screen
+        assert isinstance(log, FormsLogScreen)
+        log.open_row(row)
+        await settle(pilot)
+        seen["screen"] = type(app.screen)
+
+    client = run(steps)
+    assert seen["screen"] is FormSubmissionScreen and client.form_commands == []
+
+
+def test_plus_past_the_limit_is_refused_in_words() -> None:
+    seen: dict[str, Any] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp, client: FakeClient) -> None:
+        await fill(pilot, 2)
+        screen = app.screen
+        assert isinstance(screen, FormRunnerScreen)
+        await line(pilot, "Ana")
+        await line(pilot, "+4000", enter=False)
+        seen["echo"] = static_of(screen, "#fr-status")
+        await pilot.press("enter")
+        await settle(pilot)
+        seen["refused"] = static_of(screen, "#fr-status")
+        seen["head"] = static_of(screen, "#fr-head")
+
+    run(steps, when=True)
+    assert seen["echo"] == "+N takes up to 3650 days"
+    assert seen["refused"] == "! +N takes up to 3650 days"
+    assert seen["head"].endswith("Question 2 of 2")
+
+
+def test_esc_while_a_save_is_in_flight_waits_like_send() -> None:
+    seen: dict[str, Any] = {}
+    release = threading.Event()
+
+    async def steps(pilot: Pilot[Any], app: TlApp, client: FakeClient) -> None:
+        screen_client = client
+        real = screen_client.form_command
+
+        def slow(name: str, cmd: Any) -> Any:
+            release.wait(5)
+            return real(name, cmd)
+
+        screen_client.form_command = slow  # type: ignore[method-assign]
+        await fill(pilot)
+        screen = app.screen
+        assert isinstance(screen, FormRunnerScreen)
+        await line(pilot, "Ladders")
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        await pilot.press("escape")
+        await pilot.pause()
+        seen["still"] = app.screen is screen
+        seen["status"] = static_of(screen, "#fr-status")
+        release.set()
+        await settle(pilot)
+        seen["saved"] = static_of(screen, "#fr-status")
+
+    run(steps)
+    assert seen["still"] and seen["status"] == "Still working: Save draft..."
+    assert seen["saved"] == "Draft saved 09:15"
