@@ -224,3 +224,21 @@ def test_every_confidentiality_file_runs_in_exactly_one_part() -> None:
             seen += _targets(part)
     assert sorted(seen) == files
     assert _targets("tests-confidentiality-paths") == ["test_paths_equal_old.py"]
+
+
+def test_shards_that_run_tl_web_install_pinned_cached_playwright() -> None:
+    suite = _workflow()["jobs"]["suite"]
+    version = suite["env"]["PLAYWRIGHT_VERSION"]
+    assert version.count(".") == 2 and version[0].isdigit()  # pinned
+    steps = suite["steps"]
+    web = [s for s in steps if "tl-web" in str(s.get("if", ""))]
+    text = json.dumps(web)
+    assert "setup-node" in text and "actions/cache" in text
+    assert "playwright@$PLAYWRIGHT_VERSION" in text and "install --with-deps chromium" in text
+    assert "NODE_PATH" in text  # the tests read it
+    assert all(s["if"] == "contains(matrix.shard.parts, 'tl-web')" for s in web)
+    # the install comes before the gate step, and the plan really has a shard with tl-web
+    names = [s.get("name", "") for s in steps]
+    gate_at = next(i for i, s in enumerate(steps) if "gate.sh" in s.get("run", ""))
+    assert all(steps.index(s) < gate_at for s in web), names
+    assert any("tl-web" in s["parts"].split() for s in _shards())
