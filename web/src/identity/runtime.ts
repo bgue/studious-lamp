@@ -22,7 +22,9 @@ import { validateManifest } from './manifest';
 import type { ConcreteManifest } from './manifest';
 import { applyReturn, ImportRefused } from './mapping';
 import type { Coverage, CurrentElement, ParsedReturn } from './mapping';
-import { DEFAULT_REFERENCE_NAMES, parseMappingCsv, parseReturnedIfc } from './returned';
+import { DEFAULT_REFERENCE_NAMES, parseMappingCsv, parseReturnedIfc, parseReturnedIfcStream } from './returned';
+import { coverageOfRestored, recordsOfCoverage, restore } from './mappingStore';
+import type { MappingPersistence } from './mappingStore';
 import { identityResolution } from './settings';
 import { identitySets } from './props';
 import { baseName } from './manifest';
@@ -45,6 +47,8 @@ export interface RuntimeHost {
   ledgerHead?(): Promise<string>;
   save?: SaveFn;
   now?(): Date;
+  /** Where the mapping status is kept between sessions (see mappingStore.ts). Left out: it lives in the session only. */
+  mappings?: MappingPersistence;
 }
 
 export interface ExportSummary {
@@ -198,18 +202,23 @@ export class IdentityRuntime {
   }
 
   /** Read a returned file and apply it against the manifest of its export. Refuses (throws `ImportRefused`) before anything is changed. */
-  async importMapping(file: { name: string; text: string }, manifest: ConcreteManifest | undefined = this.lastExport ?? undefined, o: { current?: boolean } = {}): Promise<Coverage> {
+  async importMapping(file: { name: string; text?: string; blob?: Blob }, manifest: ConcreteManifest | undefined = this.lastExport ?? undefined, o: { current?: boolean } = {}): Promise<Coverage> {
     if (!manifest) throw new ImportRefused('There is no export to match against. Export for rebar mapping first, or open the manifest (.xray-concrete.json) of the export.');
     const bad = validateManifest(manifest);
     if (bad.length) throw new ImportRefused(`The manifest is not valid: ${bad[0]}`);
-    const isCsv = /\.csv$/i.test(file.name) || (!/ISO-10303-21/i.test(file.text.slice(0, 4096)) && /,|;/.test(file.text.split('\n', 1)[0] ?? ''));
-    const ret: ParsedReturn = isCsv ? parseMappingCsv(file.text) : parseReturnedIfc(file.text, { referenceNames: this.referenceNames, source: baseName(file.name) });
+    // A Blob or File is read in chunks (the returned IFC may be hundreds of megabytes); text is for CSV and callers that have only text.
+    const first = file.text !== undefined ? file.text.slice(0, 4096) : new TextDecoder().decode(new Uint8Array(await file.blob!.slice(0, 4096).arrayBuffer()));
+    const isCsv = /\.csv$/i.test(file.name) || (!/ISO-10303-21/i.test(first) && /,|;/.test(first.split('\n', 1)[0] ?? ''));
+    const ifcOpts = { referenceNames: this.referenceNames, source: baseName(file.name) };
+    const ret: ParsedReturn = isCsv ? parseMappingCsv(file.text ?? (await file.blob!.text()))
+      : file.blob && file.text === undefined ? await parseReturnedIfcStream(file.blob, ifcOpts) : parseReturnedIfc(file.text!, ifcOpts);
     if (ret.rows.length === 0 && ret.notes.length) throw new ImportRefused(ret.notes[0]!);
     const current = o.current === false || !this.host.loaded() ? undefined : await this.currentElements();
     const cov = applyReturn(manifest, ret, { ...(current ? { current } : {}), none: this.none, kernel: KERNEL });
     this.coverage = cov;
     this.exports.set(manifest.exportId, manifest);
     this.lastReturn = { kind: ret.kind, name: baseName(file.name), rows: ret.rows.length };
+    await this.saveMapping(manifest);
     record({ kind: 'import.rebar-mapping', data: { exportId: manifest.exportId, input: ret.kind, file: baseName(file.name), rows: ret.rows.length, counts: cov.counts, resolutionMm: manifest.identity.resolutionMm } });
     return cov;
   }
@@ -219,7 +228,38 @@ export class IdentityRuntime {
     for (const u of uids) this.none.set(u, reason);
     if (this.coverage) for (const it of this.coverage.items) if (uids.includes(it.uid) && it.status === 'unmapped') { it.status = 'none'; it.reason = reason || 'Marked intentionally without rebar'; this.coverage.counts.unmapped--; this.coverage.counts.none++; }
     if (this.coverage) this.reindex();
+    void this.saveMapping();
     record({ kind: 'import.rebar-mapping', data: { exportId: this.coverage?.exportId ?? '', mark: 'none', count: uids.length, reason } });
+  }
+
+  /** The hash of each source file of the open model, by file name (streamed once, then remembered on the source). */
+  private async sourceHashes(): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    for (const src of this.sources()) out.set(src.fileName, await hashSource(src));
+    return out;
+  }
+
+  /** Keep the coverage with the review decisions' kind of store. A store that fails does not fail the import: the status stays in the session. */
+  async saveMapping(manifest: ConcreteManifest | undefined = this.coverage ? this.exports.get(this.coverage.exportId) : undefined): Promise<boolean> {
+    const store = this.host.mappings;
+    if (!store || !this.coverage || !manifest) return false;
+    try {
+      await store.put(recordsOfCoverage(this.coverage, { manifest, sourceHashes: await this.sourceHashes(), lastReturn: this.lastReturn, ...(this.host.now ? { now: this.host.now() } : {}) }));
+      return true;
+    } catch (e) { console.info('[identity] could not save the mapping status:', e instanceof Error ? e.message : String(e)); return false; }
+  }
+
+  /** Load the saved status of an export back as the coverage, marking what no longer applies as stale. Null when nothing is saved. */
+  async restoreMapping(exportId: string): Promise<Coverage | null> {
+    const store = this.host.mappings;
+    if (!store || !this.host.loaded()) return null;
+    const records = await store.loadAll();
+    const r = restore(records, { current: await this.currentElements(), sourceHashes: await this.sourceHashes() }, exportId);
+    if (r.items.length === 0) return null;
+    this.coverage = coverageOfRestored(exportId, r);
+    for (const it of this.coverage.items) if (it.status === 'none') this.none.set(it.uid, it.reason);
+    this.reindex();
+    return this.coverage;
   }
 
   private reindex(): void {
