@@ -17,6 +17,8 @@ highlights,15-week-commitments.svg
 highlights,16-week-progress.svg
 highlights,17-week-closed.svg
 highlights,18-iwp-pack.svg
+highlights,19-forms-log.svg
+highlights,20-form-runner.svg
 phase-0,01a-record-grid.svg
 phase-0,01b-numbering-cli.svg
 phase-0,02a-psets-conforming.svg
@@ -142,3 +144,11 @@ phase-2,12-packages.svg
 phase-2,13-scaffolds.svg
 phase-2,14-scaffold-record.svg
 phase-2,15-toolcrib.svg
+phase-2,16-inspections.svg
+phase-2,17-inspection.svg
+phase-2,18-permits.svg
+phase-2,19-permit.svg
+phase-2,20-forms-log.svg
+phase-2,21-form-submission.svg
+phase-2,22-form-runner.svg
+phase-2,24-report-form-submissions.svg

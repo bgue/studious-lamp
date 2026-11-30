@@ -54,6 +54,20 @@
 {"increment": "P1-UX2", "id": "S5", "kind": "p", "state": "mrg", "review": "f", "sha": "7ea83f0", "note": "RFI narrative + timeline"}
 {"increment": "P1-UX2", "id": "S3", "kind": "p", "state": "mrg", "review": "f", "sha": "3b4d76a", "note": "every log on LogScreen, actions wired, code labels (D10)"}
 {"increment": "P1-UX2", "id": "S6", "kind": "p", "state": "done", "review": "f", "sha": "-", "note": "demo 4/4 on SQLite and Postgres; tour-all x2 clean; section 24 (branch p1/ux2-s6-demo-tours)"}
+{"increment": "P2-FORMS", "id": "P1", "kind": "1", "state": "mrg", "review": "f+sec", "sha": "fc02817a", "note": "per-row check 86.7 s -> 0.28 s; budget gate; pg differential P"}
+{"increment": "P2-FORMS", "id": "P0", "kind": "1", "state": "mrg", "review": "f+sec", "sha": "ad9ca63c", "note": "tl report, 17 reports; 3 fix rounds (stale_links leak, empty --out)"}
+{"increment": "P2-FORMS", "id": "P2", "kind": "1", "state": "mrg", "review": "f", "sha": "83e7a512", "note": "gate-changed (2 heavy slots), commit-check; 1 CR round"}
+{"increment": "P2-FORMS", "id": "F1a", "kind": "2", "state": "mrg", "review": "f", "sha": "ef38bed7", "note": "5 LO notes: walk has no full-viewer reader; F2 must open an MCP read action"}
+{"increment": "P2-FORMS", "id": "P0b", "kind": "2", "state": "mrg", "review": "f", "sha": "98084507", "note": "8 more reports; 2 review rounds; left out requisitions, activities, QR (later unit)"}
+{"increment": "P2-FORMS", "id": "P0c", "kind": "2", "state": "mrg", "review": "f+s", "sha": "3c1cd344", "note": "last 3 reports; both reviews P; N1 to wave review"}
+{"increment": "P2-FORMS", "id": "F1b", "kind": "3", "state": "mrg", "review": "f", "sha": "d9c89b3d", "note": "log, record, runner screens; clause 11 PASS; 3 LO"}
+{"increment": "P2-FORMS", "id": "F1s", "kind": "3", "state": "mrg", "review": "f+s", "sha": "016c02ae", "note": "sources quality+permits; clause 6 PASS; 1 hardening round"}
+{"increment": "P2-FORMS", "id": "F2", "kind": "4", "state": "mrg", "review": "f", "sha": "41f19967", "note": "MCP tools (5 mcp.* actions, forms.read kept closed), resume; clause 4 + MCP leg of 7; 3 LO"}
+{"increment": "P2-FORMS", "id": "F3", "kind": "4", "state": "mrg", "review": "f+s", "sha": "687193ed", "note": "web fill page, cards; clause 9; both P, LO fixes 62ed003b; owner signed off"}
+{"increment": "P2-FORMS", "id": "F4", "kind": "4", "state": "mrg", "review": "f+s", "sha": "f5c5d146", "note": "intake signed-in; clause 10; both P; 3 LO fixed bc9550fe; phone shown to reviewer ok (ADR-0032 d7)"}
+{"increment": "P2-FORMS", "id": "FX", "kind": "4", "state": "mrg", "review": "l", "sha": "6530ebb7", "note": "forms, permits, qr rows in tl_api.errors; review F1 (sent id echo) fixed 54c18051"}
+{"increment": "P2-FORMS", "id": "FN1", "kind": "5", "state": "mrg", "review": "f+s", "sha": "054b34bb", "note": "wave sec F1 (N1): Submission never a subject (forms, intake, permits, quality, constraints)"}
+{"increment": "P2-FORMS", "id": "F5", "kind": "5", "state": "mrg", "review": "l", "sha": "b50ce7a4", "note": "runbook, README, tour 2 shots 20-22,24, highlights 19-20; 2 gaps DEFERRED"}
 {"increment": "P2-I1", "id": "S2", "kind": "p", "state": "mrg", "review": "f", "sha": "99ad743", "note": "schema awp merged; APPROVALS logged"}
 {"increment": "P2-I1", "id": "S3", "kind": "p", "state": "mrg", "review": "f", "sha": "f482aad", "note": "awp package merged; rev pass"}
 {"increment": "P2-I1", "id": "S4", "kind": "p", "state": "mrg", "review": "f", "sha": "1fa0f90", "note": "CWP, packages, RULES, tl_api glue; rev pass"}
@@ -244,6 +258,29 @@
 {"increment": "P2-INT", "id": "T03", "kind": "t", "state": "mrg", "review": "f", "sha": "e337656", "note": "MCP intent param on 12 propose submits"}
 {"increment": "P2-INT", "id": "T04", "kind": "t", "state": "mrg", "review": "f", "sha": "97a2ede", "note": "Activity-tab intent panel + core redact in record_activity, embedded.history"}
 {"increment": "P2-INT", "id": "T05", "kind": "t", "state": "mrg", "review": "l", "sha": "9f3599e", "note": "demo driver (after T02-T04)"}
+{"increment": "P2-IP", "id": "S1", "kind": "pieces", "state": "QR,", "review": "INSP,", "sha": "PTW", "note": "p mrg f (a34abf02, ed1ff779, 15962582); ADR-0030 accepted; APPROVALS; gas defaults pending safety lead"}
+{"increment": "P2-IP", "id": "S2", "kind": "pieces", "state": "QR,", "review": "INSP,", "sha": "PTW", "note": "p mrg f (eaf68371, 463f8871, aa12b9f2) on p2/ip-x4; sec reviews P after fixes; FORMS-CR1 600591e3; X4-F1/F2 8abcab3d,c9ae6cc9"}
+{"increment": "P2-IP", "id": "T00/T01/T02/T03", "kind": "early", "state": "tickets", "review": "QR,", "sha": "INSP,", "note": "PTW t mrg (QR-T02,T03; INSP-T00,T01; PTW-T00,T01; QR-T01 3088c62f)"}
+{"increment": "P2-IP", "id": "QR-T04", "kind": "f0ecbd20,", "state": "T06", "review": "182dc7ec,", "sha": "T07", "note": "04be50cb; INSP-T04 6e48a1b7, T05 f18145ae, T06 8470eea4, T07 6e1fc511, T09 ac3334a0 t mrg f review P"}
+{"increment": "P2-IP", "id": "PTW-T04", "kind": "a92df5ba,", "state": "T05", "review": "0d683b36,", "sha": "T08", "note": "705b3f5d, T09 6bdb4bda t mrg f review P"}
+{"increment": "P2-IP", "id": "INSP-T03", "kind": "p", "state": "mrg", "review": "f", "sha": "9ee5c5b4", "note": "seed; PTW-S3 p mrg f a25a6297 (sec F1 MD fixed); PTW-S5 p mrg f c3771554 lapse job"}
+{"increment": "P2-IP", "id": "PTW-T07", "kind": "t", "state": "mrg", "review": "f", "sha": "7b5509e3", "note": "permit routes; PTW-T02 t mrg f da88dbca iso views; INSP-T08 t mrg f 0b4cea79 client"}
+{"increment": "P2-IP", "id": "PTW-T03", "kind": "p", "state": "mrg", "review": "f", "sha": "2a89c949", "note": "permits seed; PTW-T06a t mrg f 8d581e96; PTW-T06b t mrg f ac81ec58; INSP-S3 t mrg f 0d4db34a"}
+{"increment": "P2-IP", "id": "PTW-S4", "kind": "t", "state": "mrg", "review": "f", "sha": "9b275d47", "note": "(Lapsed day granularity, Q12 accepted); PTW-T08b t mrg f d1a6d1cf; PTW-T07b t mrg f c8772285"}
+{"increment": "P2-IP", "id": "QR-S3", "kind": "p", "state": "mrg", "review": "f", "sha": "9b513c65", "note": "scan page (sec F1/F2 HI fixed: strict-origin form pages; APPROVALS c085b915); PTW-T04-FX t mrg 7985e828"}
+{"increment": "P2-IP", "id": "PERF1", "kind": "p", "state": "disp", "review": "f", "sha": "-", "note": "hidden-record filter fast on Postgres (P2-IP/PERF1-hidden-filter-postgres.md); builder on p2/perf1-hidden-filter"}
+{"increment": "P2-IP", "id": "IPF3", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "CLI insp_write/checklist_write run as acting person (F3-cli-insp-viewer.md); batch 1"}
+{"increment": "P2-IP", "id": "PTWT09b", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "card gas and isolation lines (P2-PTW/T09b-card-gas-isolation-lines.md); batch 1"}
+{"increment": "P2-IP", "id": "INSPT10", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "terminal inspections log+record (P2-INSP/T10-terminal.md); batch 1"}
+{"increment": "P2-IP", "id": "PTWT10", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "client methods, permit_command, fake (P2-PTW/T10-client-methods.md); batch 2"}
+{"increment": "P2-IP", "id": "QRT11", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "demo P2-QR, 8 clauses (P2-QR/T11-demo.md); batch 2"}
+{"increment": "P2-IP", "id": "IPF4", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "webhook scenario QR, INSP, PTW events (P2-IP/F4-webhook-scenario.md); batch 2"}
+{"increment": "P2-IP", "id": "PTWT11", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "terminal permits register+record; after PTWT10 (P2-PTW/T11-terminal.md); batch 3"}
+{"increment": "P2-IP", "id": "INSPT14", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "demo P2-INSP 7 clauses + 7b; after INSPT10 (P2-INSP/T14-demo.md); batch 3"}
+{"increment": "P2-IP", "id": "PTWT15", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "demo P2-PTW 8 clauses + 8b; after PTWT11 (P2-PTW/T15-demo.md); batch 4"}
+{"increment": "P2-IP", "id": "IPF5", "kind": "t", "state": "stg", "review": "l", "sha": "-", "note": "tour shots 13-16; after INSPT10, PTWT11 (P2-IP/F5-tour-shots.md); batch 4"}
+{"increment": "P2-IP", "id": "INSPT15,", "kind": "PTWT16,", "state": "QRT12", "review": "t", "sha": "stg", "note": "l - docs; after demos INSPT14, PTWT15, QRT11 (T15-docs, T16-docs, T12-docs); batch 5"}
+{"increment": "P2-IP", "id": "Follow-up", "kind": "slice", "state": "(INSP", "review": "T02/T11/T12/T13,", "sha": "PTW", "note": "T12-T14, QR T05/T08-T10, hook declarations): not scheduled; DEFERRED."}
 {"increment": "P2-PUNCH", "id": "S1", "kind": "p", "state": "mrg", "review": "f", "sha": "7c4ebaa", "note": "schema + module spec; APPROVALS done"}
 {"increment": "P2-PUNCH", "id": "S2", "kind": "p", "state": "mrg", "review": "f", "sha": "1752551", "note": "six commands, subject join, row; APPROVALS done"}
 {"increment": "P2-PUNCH", "id": "T01", "kind": "t", "state": "mrg", "review": "f", "sha": "d6f91e0", "note": "read views; provided test + stub committed r4; dispatch now"}

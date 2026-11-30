@@ -1,4 +1,5 @@
 sha,date,subject
+b921115b,2026-11-30,"Release: P2-IP (inspections, permits, QR) and P2-FORMS (process v3 pilot) to trunk"
 4c20ce53,2026-11-16,Merge P2-I4B: scaffold module on the P2-X4 hooks (DONE)
 bc69800a,2026-11-16,"Merge P2-X4: modules supply their own commands, read routes, MCP tools and CLI groups (DONE)"
 11621381,2026-11-15,"Merge P2-X2: agent filing scope (explicit grants only), queue cap, per-agent stop switch (C4)"
