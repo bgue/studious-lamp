@@ -119,6 +119,7 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
         self.is_controller = is_controller  # an admin or a document controller (ADR-0013)
         self.mode = mode if mode in MODES else "register"
         self.LOG_NAME = LOG_NAMES[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
+        self.THINGS = THINGS_BY_MODE[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
         self.closed_too = False
         self.lines: list[RegisterLineView] = []  # the register or the inbox, as listed
         self.clocks: list[ClockView] = []
@@ -187,7 +188,6 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
         """Per mode: the triage inbox says what it is waiting for, the others name their rows."""
         if self.mode == "inbox" and not self.filter_text.strip():
             return "Nothing is waiting for triage."
-        self.THINGS = THINGS_BY_MODE[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
         return super().empty_line()
 
     def panel_text(self, row: RegisterLineView | ClockView | None) -> Panel:
@@ -280,6 +280,7 @@ class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):
         if mode in MODES and mode != self.mode:
             self.mode = mode
             self.LOG_NAME = LOG_NAMES[mode]  # pyright: ignore[reportAttributeAccessIssue]
+            self.THINGS = THINGS_BY_MODE[mode]  # pyright: ignore[reportAttributeAccessIssue]
             self.rows = []  # the rows of the other view are not rows of this one
             self._new_columns()
             self._fill(None)

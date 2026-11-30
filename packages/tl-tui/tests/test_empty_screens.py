@@ -264,3 +264,28 @@ def test_review_queue_chip_and_log_chips_are_named() -> None:
     rq = object.__new__(ReviewQueueScreen)
     rq.show_all = False
     assert ReviewQueueScreen.chips(rq) == [("s", "waiting for review")]
+
+
+def test_domain_chips_and_things_follow_the_mode() -> None:
+    from tl_tui.widgets.correspondence_screen import CorrespondenceScreen
+    from tl_tui.widgets.domain_screen import DomainScreen
+
+    dom = object.__new__(DomainScreen)
+    dom.mode, dom.only_open, dom.narrow, dom.impact = "rfi", True, True, True
+    assert DomainScreen.chips(dom) == [("o", "open only"), ("v", "overdue"), ("i", "impact")]
+    dom.mode = "commercial"
+    assert DomainScreen.chips(dom) == [("o", "open only"), ("v", "running or late")]
+    dom.mode = "evidence"
+    assert DomainScreen.chips(dom) == []
+    client = FakeClient()
+    app = TlApp(client, scope=SCOPE, actor="user:kim")
+
+    async def go(pilot: Pilot[Any]) -> None:
+        await settle(pilot)
+        screen = CorrespondenceScreen(client, "P123", "user:kim", mode="register")
+        app.push_screen(screen)
+        await settle(pilot)
+        screen.action_mode("clocks")
+        assert screen.THINGS == "response clocks"  # set on the mode change, not on the empty text
+
+    run_pilot(app, go, size=(100, 40))

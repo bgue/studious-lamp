@@ -122,6 +122,7 @@ class DomainScreen(LogScreen[Row]):
         self.is_controller = is_controller
         self.mode = mode if mode in MODES else "rfi"
         self.LOG_NAME = MODE_TITLES[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
+        self.THINGS = THINGS_BY_MODE[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
         self.only_open = False
         self.narrow = False  # RFI: overdue only; Commercial: running or late bars only
         self.impact = False  # RFI: an impact flag of yes only
@@ -216,9 +217,18 @@ class DomainScreen(LogScreen[Row]):
             return (row.key or "", row.title)
         return (row.number, row.subject)
 
-    def empty_line(self) -> str:
-        self.THINGS = THINGS_BY_MODE[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
-        return super().empty_line()
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        if self.mode == "evidence":
+            return []
+        found: list[tuple[str, str]] = []
+        if self.only_open:
+            found.append(("o", "open only"))
+        if self.narrow:
+            found.append(("v", "overdue" if self.mode == "rfi" else "running or late"))
+        if self.impact and self.mode == "rfi":
+            found.append(("i", "impact"))
+        return found
 
     def panel_text(self, row: Row | None) -> Panel:
         """The highlighted row in full (one read per row until the rows are read again)."""
@@ -290,6 +300,7 @@ class DomainScreen(LogScreen[Row]):
         """Show another view: its columns first, then its rows."""
         self.mode = mode
         self.LOG_NAME = MODE_TITLES[mode]  # pyright: ignore[reportAttributeAccessIssue]
+        self.THINGS = THINGS_BY_MODE[mode]  # pyright: ignore[reportAttributeAccessIssue]
         self.rows = []  # the rows of the other view are not rows of this one
         table = self.query_one("#log-table", DataTable)
         table.clear(columns=True)
