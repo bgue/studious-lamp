@@ -5,7 +5,8 @@
   "type": "module",
   "bin": {
     "xray-pack": "tools/xray-pack.mjs",
-    "xray-4d": "tools/xray-4d.mjs"
+    "xray-4d": "tools/xray-4d.mjs",
+    "xray-classify": "tools/xray-classify.mjs"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
@@ -18,6 +19,7 @@
     "docs": "node tools/gen-settings-doc.mjs",
     "pack": "node tools/xray-pack.mjs",
     "4d": "node tools/xray-4d.mjs",
+    "classify": "node tools/xray-classify.mjs",
     "classify:truth": "node tools/classify-truth.mjs",
     "template": "node tools/build-single-file.mjs --template",
     "smoke:fast": "node bench/run-smokes.mjs --tier fast",
