@@ -29,3 +29,5 @@ export { planOf } from '../../src/ifcsave/collect';
 export { DEFAULT_SAVE_OPTIONS } from '../../src/ifcsave/plan';
 export { runSave } from '../../src/ifcsave/run';
 export { scanStep } from '../../src/ifcsave/stepScan';
+// The terminal review (xray-classify review): the queue, keys and screens; its link is the viewer's saved-view share link.
+export { TerminalReview, buildQueue, reviewViewerLink } from '../../src/classify/reviewTerminal';

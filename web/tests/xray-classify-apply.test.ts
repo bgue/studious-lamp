@@ -184,7 +184,7 @@ describe('xray-classify apply on FZK-Haus', () => {
       ['apply'], ['apply', p('missing.xrd.json')], ['apply', p('bad.xrd.json')], ['apply', p('notjson.xrd.json')],
       ['apply', p('d1.xrd.json'), '--to', p('missing.xrc.json')], ['apply', p('d1.xrd.json'), '--to', p('d1.xrd.json')],
       ['apply', p('d1.xrd.json'), '--write-ifc', p('x.ifc')], ['apply', p('d1.xrd.json'), '--bogus'], ['apply', p('d1.xrd.json'), '--to', p('a.xrc.json'), '-o', p('a.xrc.json')],
-      ['inspect'], ['inspect', p('missing.xrc.json')], ['stats', p('a.xrc.json')], ['review', p('a.xrc.json')],
+      ['inspect'], ['inspect', p('missing.xrc.json')], ['stats', p('a.xrc.json')], ['review'], ['review', p('missing.xrc.json')],
     ]) {
       const r = await cli([...argv, '--quiet']);
       expect(r.code, argv.join(' ')).toBe(1);
