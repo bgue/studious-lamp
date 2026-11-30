@@ -130,10 +130,27 @@ class DocumentsWorld:
                 uow, CreateRevision(**{**BASE, "document_id": doc.id, **more})
             )
 
+    def ensure_actor(self) -> None:
+        """An account for the actor of ``BASE`` where the dev-ledger rule does not apply.
+
+        On SQLite in a dev setup an account-less ``user:`` actor holds the ``user`` role; on a server
+        (Postgres) it holds nothing, so ``AttachFile`` would be refused (ADR-0009 addendum, item 3).
+        """
+        from tl_core.auth.queries import find_account
+
+        name = str(BASE["actor"]).partition(":")[2]
+        with open_uow(self.db) as uow:
+            if uow.conn().dialect.name == "sqlite" or find_account(
+                uow.conn(), username=name
+            ):
+                return
+        self.people(name)
+
     def upload(
         self, revision_id: str, slot: str = "pdf", data: bytes = PDF, name: str = "sheet.pdf"
     ) -> FileResult:
         """Upload ``data`` into a slot of the revision through the file service."""
+        self.ensure_actor()
         content_type = "application/pdf" if slot != "native" else "application/octet-stream"
         declared = RegisterUpload(
             **BASE,
