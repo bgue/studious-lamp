@@ -37,6 +37,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 - **Fly-through keyframes and the section box survive Add model and Remove.** The keyframes were stored under the model's identity key, which a
   re-federation changes, so the Fly-through list came back empty. They are now carried to the new key, moved for the change of the origin
   shift like saved views; the section box stays too (same place in the model).
+- **Help text for the review package buttons.** "Open review package…" and "Export decisions" in the classify panel now show help when
+  hovered, instead of nothing.
 
 ## v34 - 2026-11-29
 

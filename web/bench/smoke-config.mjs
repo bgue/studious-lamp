@@ -105,8 +105,9 @@ async function run(browser) {
   check(`${tag} the settings are not the ones of the file yet`, before.provider !== 'mock' && before.tiny.maxSize !== 0.2, JSON.stringify(before.tiny));
 
   // open the folder in the panel
-  await page.locator('.lil-gui .title', { hasText: /^Configuration$/ }).first().click();
-  check(`${tag} the Configuration folder has Load, Save and Reset`, (await page.locator('.lil-gui .name', { hasText: /Load configuration…|Save configuration…|Reset to defaults/ }).count()) >= 3);
+  await page.locator('#dock .dk-tab', { hasText: 'Parameters' }).click();
+  await page.locator('.lil-gui .lil-title, .lil-gui .title', { hasText: /^Configuration$/ }).first().click();
+  check(`${tag} the Configuration folder has Load, Save and Reset`, (await page.locator('.lil-gui .lil-name, .lil-gui .name', { hasText: /Load configuration…|Save configuration…|Reset to defaults/ }).count()) >= 3);
 
   // load through the file picker
   await page.setInputFiles('#xray-config-file-input', file);
@@ -134,7 +135,7 @@ async function run(browser) {
   check(`${tag} a change shows "modified" and a new hash`, s2.modified && / · modified$/.test(s2.text) && s2.hash !== s1.hash, s2.text);
 
   // save through the dialog (YAML) and through the api (JSON)
-  await page.locator('.lil-gui .name', { hasText: /^Save configuration…$/ }).first().click();
+  await page.locator('.lil-gui .lil-name, .lil-gui .name', { hasText: /^Save configuration…$/ }).first().click();
   await page.waitForSelector('[data-role=config-save]');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-act=config-save-go]').click()]);
   const savedPath = resolve(dir, 'saved.xray.yaml');
@@ -169,7 +170,7 @@ async function run(browser) {
   await page.waitForSelector('[data-role=config-report]', { timeout: 30000 });
   await page.locator('[data-act=config-report-close]').click();
   check(`${tag} loaded again`, (await live()).provider === 'mock');
-  await page.locator('.lil-gui .name', { hasText: /^Reset to defaults$/ }).last().click();
+  await page.locator('.lil-gui .lil-name, .lil-gui .name', { hasText: /^Reset to defaults$/ }).last().click();
   await page.waitForFunction(() => !window.__xrayConfig.status().loaded, null, { timeout: 30000 });
   const reset = await live();
   const s3 = await apiStatus();
