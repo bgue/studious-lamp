@@ -22,6 +22,7 @@ from tl_core.settings.views import SettingView
 from tl_tui.client import ClientInterface
 from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.labels_load import PEOPLE_SOURCE_KEY, forget_labels
 from tl_tui.settings_text import hint_for, layer_label
 
 Action = Literal["set", "reset", "lock", "unlock", "revert"]
@@ -153,4 +154,6 @@ class SettingForm(ModalScreen[bool]):
         except CLIENT_ERRORS as exc:
             self._error(describe_error(exc))
             return
+        if self.key == PEOPLE_SOURCE_KEY:
+            forget_labels(self.client)  # the names screens show come from this setting
         self.dismiss(True)

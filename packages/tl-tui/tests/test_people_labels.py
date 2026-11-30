@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,6 +18,7 @@ from fakes_permits import seed_permits
 from fakes_punch import seed_punch
 from fakes_requisitions import PROJECT as REQ_PROJECT
 from fakes_requisitions import seed_requisitions
+from tl_core.auth.project_people import PersonView
 from tl_tui import labels_load
 from tl_tui.display import Labels, actor_label, find_technical
 from tl_tui.inspection_text import inspection_page
@@ -118,17 +120,38 @@ class _Account:
 
 
 class _Source:
-    """The reads ``load_labels`` makes; ``accounts`` None means ``list_accounts`` is refused."""
+    """The reads ``load_labels`` makes. ``accounts`` None: ``list_accounts`` is refused.
+    ``members`` None: ``project_people`` is refused; ``source`` is the setting value."""
 
-    def __init__(self, accounts: list[_Account] | None) -> None:
+    def __init__(
+        self,
+        accounts: list[_Account] | None,
+        members: list[PersonView] | None = None,
+        source: str | None = None,
+    ) -> None:
         self.accounts = accounts
+        self.members = members
+        self.source = source
         self.calls = 0
+        self.member_calls: list[str] = []
 
     def list_accounts(self) -> list[_Account]:
         self.calls += 1
         if self.accounts is None:
             raise PermissionError("admin only")
         return self.accounts
+
+    def get_setting(self, key: str) -> Any:
+        assert key == "ui.people_source"
+        if self.source is None:
+            raise KeyError(key)
+        return SimpleNamespace(effective=SimpleNamespace(value=self.source))
+
+    def project_people(self, project: str) -> list[PersonView]:
+        self.member_calls.append(project)
+        if self.members is None:
+            raise PermissionError("closed")
+        return self.members
 
     def list_correspondence_domains(self, project: str) -> list[Any]:
         return []
@@ -144,12 +167,78 @@ def _load(client: _Source) -> Labels:
     return load_labels(client, "project:P123", ())  # type: ignore[arg-type]
 
 
-def test_people_come_from_the_account_list_when_the_viewer_may_read_it() -> None:
-    client = _Source([_Account("mreyes", "Maria Reyes"), _Account("triage", "Triage", "agent")])
+def test_under_the_admin_source_people_come_from_the_account_list() -> None:
+    client = _Source(
+        [_Account("mreyes", "Maria Reyes"), _Account("triage", "Triage", "agent")], source="admin"
+    )
     labels = _load(client)
     assert dict(labels.people) == {"user:mreyes": "Maria Reyes"}
+    assert client.member_calls == []  # the project read is not made
     assert labels.services["svc:triage"] == "Triage"  # an agent is a service, not a person
     assert actor_label(labels, "user:mreyes") == "Maria Reyes"
+
+
+def test_under_the_default_source_people_are_the_project_members_not_the_account_list() -> None:
+    accounts = [_Account("mreyes", "Maria Reyes"), _Account("ghost", "Gus Host")]
+    members = [PersonView(actor="user:mreyes", display_name="Maria Reyes")]
+    for source in (None, "members", "authors", "nonsense"):  # unset, unreadable or unknown too
+        labels = _load(_Source(accounts, members, source))
+        assert dict(labels.people) == {"user:mreyes": "Maria Reyes"}, source
+        assert actor_label(labels, "user:ghost") == "someone"  # an admin's list is not used
+
+
+def test_the_account_list_never_names_people_under_members_even_when_the_member_read_fails() -> (
+    None
+):
+    accounts = [_Account("mreyes", "Maria Reyes"), _Account("triage", "Triage", "agent")]
+    refused = _load(_Source(accounts, None, "members"))
+    assert dict(refused.people) == {} and refused.services["svc:triage"] == "Triage"
+    at_company = load_labels(_Source(accounts, [], "members"), "company", ())  # type: ignore[arg-type]
+    assert dict(at_company.people) == {}
+
+
+def test_the_member_read_is_asked_for_the_project_of_the_scope_and_not_for_company() -> None:
+    client = _Source(None, [PersonView(actor="user:a", display_name="Ann")])
+    _load(client)
+    assert client.member_calls == ["P123"]
+    load_labels(client, "company", ())  # type: ignore[arg-type]
+    assert client.member_calls == ["P123"]
+
+
+def test_a_remote_session_learns_its_own_name_from_the_member_read() -> None:
+    client = _Source(None, [PersonView(actor="user:rob", display_name="Rob Lee")])
+    set_signed_in(client, "user:rob")  # type: ignore[arg-type]  # a remote sign-in knows no name
+    labels = _load(client)
+    assert labels.self_name == "Rob Lee"
+    assert actor_label(labels, "user:rob") == "Rob Lee"
+
+
+def test_the_session_name_wins_over_the_read() -> None:
+    client = _Source(None, [PersonView(actor="user:rob", display_name="Robert")])
+    set_signed_in(client, "user:rob", "Rob Lee")  # type: ignore[arg-type]
+    assert _load(client).self_name == "Rob Lee"
+
+
+def test_a_refused_member_read_leaves_everyone_but_the_signed_in_person_someone() -> None:
+    client = _Source(None, None)
+    set_signed_in(client, "user:rob", "Rob Lee")  # type: ignore[arg-type]
+    labels = _load(client)
+    assert dict(labels.people) == {}
+    assert actor_label(labels, "user:mreyes") == "someone"
+
+
+def test_a_setting_change_drops_the_kept_labels_and_switches_the_source() -> None:
+    client = _Source(
+        [_Account("mreyes", "Maria Reyes")],
+        [PersonView(actor="user:rob", display_name="Rob Lee")],
+        source="members",
+    )
+    first = _load(client)
+    assert dict(first.people) == {"user:rob": "Rob Lee"} and _load(client) is first
+    client.source = "admin"
+    assert _load(client) is first  # kept: nothing told us
+    forget_labels(client)  # type: ignore[arg-type]
+    assert dict(_load(client).people) == {"user:mreyes": "Maria Reyes"}
 
 
 def test_a_refused_account_list_leaves_everyone_but_the_signed_in_person_someone() -> None:
@@ -162,7 +251,7 @@ def test_a_refused_account_list_leaves_everyone_but_the_signed_in_person_someone
 
 
 def test_sign_in_records_the_person_and_drops_the_kept_labels() -> None:
-    client = _Source([_Account("mreyes", "Maria Reyes")])
+    client = _Source([_Account("mreyes", "Maria Reyes")], [])
     first = _load(client)
     assert _load(client) is first and client.calls == 1  # kept
     set_signed_in(client, "user:mreyes", "Maria R.")  # type: ignore[arg-type]

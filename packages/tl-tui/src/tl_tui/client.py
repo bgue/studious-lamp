@@ -25,6 +25,7 @@ from tl_core.actions import RecordActions
 from tl_core.addable import AddableProperties
 from tl_core.auth.module_grants import ModuleRoleResult
 from tl_core.auth.module_role_views import EffectiveRoleView, ModuleRoleGrantView
+from tl_core.auth.project_people import PersonView
 from tl_core.auth.types import AccountKind, AccountView, AgentTokenView
 from tl_core.extypes.service import BodyStoredOut, BodyView, TypeDetail, TypeSummary
 from tl_core.extypes.types import TypeStatus
@@ -1704,6 +1705,14 @@ class ClientInterface(Protocol):
 
     def my_roles(self, project: str) -> list[EffectiveRoleView]:
         """The signed-in person's own roles per loaded module on ``project``."""
+        ...
+
+    def project_people(self, project: str) -> list[PersonView]:
+        """The names (actor id, display name) of the people on ``project``.
+
+        Not an admin read. A project the person is not on answers as a project that does not
+        exist: the person alone. Never answers for an agent.
+        """
         ...
 
     # --- the integration layer (P1-I7) --------------------------------------------------------

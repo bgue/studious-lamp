@@ -89,6 +89,7 @@ OLD_TOOL_NAMES = frozenset(
         "list_mto_lines",
         "list_orphaned_links",
         "list_overdue_reviews",
+        "list_project_people",
         "list_parties",
         "list_permits",
         "list_po_lines",

@@ -413,6 +413,10 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert len(new) == len(OLD_COMMANDS) + 10 + len(SCAFFOLD_COMMANDS)
 
 
+#: P2-UX1-U1b: the names of the people on a project (closed to agents).
+PEOPLE_ROUTES = {"GET /projects/{project}/people"}
+
+
 def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     harness: Harness,
 ) -> None:
@@ -424,10 +428,11 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | {f"POST /commands/{n}" for n in SCAFFOLD_NAMES}
         | SCAFFOLD_ROUTES
         | FORMS_ROUTES
+        | PEOPLE_ROUTES
     )
     assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
         SCAFFOLD_ROUTES
-    ) + len(FORMS_ROUTES)
+    ) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES)
 
 
 # --- 3: the requisitions commands are served ---

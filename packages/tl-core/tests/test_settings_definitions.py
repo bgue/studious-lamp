@@ -84,6 +84,7 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "awp.rules_of_credit.set",
         "awp.pack.pdf",  # P2-I5 S1
         "tui.landing",
+        "ui.people_source",  # P2-UX1 U1b
         "awp.constraint.aging_days",
         "awp.constraint.auto_raise",
         "awp.constraint.default_owners",

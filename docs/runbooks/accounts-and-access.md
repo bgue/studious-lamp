@@ -155,6 +155,12 @@ An agent files only where it holds the module `user` word on the scope, from an 
 - Grant events are hidden from `GET /events` for non-admins.
 - Agents still only propose.
 
+### People by name on screens (`ui.people_source`)
+- The setting `ui.people_source` (platform or company, lockable) says where the terminal gets the names of people: `members` (default), `admin` or `authors` (reserved for the name an author carries on a record; reads like `members` today). Change it in `about:config` (`F9`) at the company layer; the screens pick it up at once on that screen and within 20 s elsewhere.
+- `members`: any signed-in person reads `GET /projects/{project}/people` (embedded `project_people`, MCP `list_project_people`): the actor id and display name of the active people holding an explicit module role grant on the project (a `*` grant counts), and the caller. Nothing else is in the answer. A project the caller is not on (and is no admin) answers exactly as a project that does not exist: the caller alone. A person who is not on the project reads `someone`.
+- `admin`: names come from the accounts list, an admin's read; everyone else reads `someone` except themself.
+- The signed-in person always sees their own name. Agents are refused the route (`people.read`) and the tool until a person adds them to an allow-list (an APPROVALS line).
+
 ## Release gates (before anything that is not a developer's machine)
 - [ ] **A front-door rate limiter** (reverse proxy, gateway or WAF) on `POST /auth/sign-in` and `/auth/password`, by client address, with an alert on a high failure rate. The server's own per-address limit is in memory and per process; it is a second layer.
 - [ ] TLS in front of the API.

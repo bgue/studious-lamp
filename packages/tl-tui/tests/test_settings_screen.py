@@ -11,8 +11,9 @@ from textual.pilot import Pilot
 from textual.widgets import Checkbox, DataTable, Input
 from tl_adapters.sqlite.uow import create_schema
 from tl_tui.app import TlApp
-from tl_tui.display import DisplayMode
+from tl_tui.display import DisplayMode, Labels
 from tl_tui.embedded import EmbeddedClient
+from tl_tui.labels_load import PEOPLE_SOURCE_KEY, load_labels
 from tl_tui.widgets.setting_form import SettingForm
 from tl_tui.widgets.setting_history import SettingHistory
 from tl_tui.widgets.settings_screen import SettingsScreen
@@ -223,6 +224,31 @@ def test_the_layer_key_sends_changes_to_the_company_and_back() -> None:
         await pilot.press("L")
         await pilot.pause()
         assert "changes go to the project" in screen_text(app)
+
+    scenario(client, steps)
+
+
+def test_changing_the_people_source_drops_the_kept_labels_and_another_key_does_not() -> None:
+    client = FakeClient()
+    kept: list[Labels] = []
+
+    async def change(pilot: Pilot[None], app: TlApp, key: str, value: str) -> None:
+        await filter_to(pilot, app, key)
+        await pilot.press("L")  # to the company
+        await pilot.pause()
+        await pilot.press("e")
+        await pilot.pause()
+        kept.append(load_labels(client, SCOPE, ()))  # type: ignore[arg-type]
+        assert load_labels(client, SCOPE, ()) is kept[-1]  # type: ignore[arg-type]
+        form(app).query_one("#form-value", Input).value = value
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+
+    async def steps(pilot: Pilot[None], app: TlApp) -> None:
+        await change(pilot, app, PEOPLE_SOURCE_KEY, "admin")
+        assert load_labels(client, SCOPE, ()) is not kept[0]  # type: ignore[arg-type]
+        await change(pilot, app, KEY, "false")
+        assert load_labels(client, SCOPE, ()) is kept[1]  # type: ignore[arg-type]
 
     scenario(client, steps)
 

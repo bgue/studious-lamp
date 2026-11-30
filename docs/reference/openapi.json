@@ -26563,6 +26563,25 @@
         "title": "PermitRow",
         "type": "object"
       },
+      "PersonView": {
+        "description": "One person: the actor id screens key names by, and the name to show. Nothing else.",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "display_name"
+        ],
+        "title": "PersonView",
+        "type": "object"
+      },
       "PinIwpDocumentBody": {
         "additionalProperties": false,
         "properties": {
@@ -107329,6 +107348,101 @@
         "summary": "Get Party",
         "tags": [
           "correspondence"
+        ]
+      }
+    },
+    "/projects/{project}/people": {
+      "get": {
+        "description": "The names of the people on a project: actor id and display name, nothing else.\n\nA caller who is not on the project (and is no admin) gets the answer a project that does not\nexist gets: the caller alone. Closed to agents (`people.read` is in no agent list).",
+        "operationId": "project_people",
+        "parameters": [
+          {
+            "description": "The project id, or `company`.",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "The project id, or `company`.",
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+              "title": "Project",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonView"
+                  },
+                  "title": "Response Project People",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "People Of Project",
+        "tags": [
+          "auth"
         ]
       }
     },

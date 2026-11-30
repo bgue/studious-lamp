@@ -34,6 +34,7 @@ from tl_core.auth.module_role_views import EffectiveRoleView, ModuleRoleGrantVie
 from tl_core.auth.module_roles import COMPANY, load_role_table
 from tl_core.auth.names import MAX_DISPLAY_NAME, MAX_LABEL, check_reason, check_text, check_username
 from tl_core.auth.password import check_policy
+from tl_core.auth.project_people import PersonView
 from tl_core.auth.types import ROLES, AccountKind, AccountView, AgentTokenView, Role
 from tl_core.modules import load_modules
 from tl_core.services.agent_stop import StoppedAgent
@@ -52,6 +53,7 @@ class FakeAdminSupport:
 
     def _init_admin(self) -> None:
         self._accounts: dict[str, AccountView] = {}
+        self.people_rows: list[PersonView] = []  # what ``project_people`` answers (U1b)
         self._agent_tokens: list[AgentTokenView] = []
         self._account_seq = 0
         self.is_admin = True  # False: every admin call raises ForbiddenError
@@ -425,6 +427,10 @@ class FakeAdminSupport:
         return ModuleRoleResult(
             stream_id=f"account:{account_id}", key=None, version=0, events=[], changed=True
         )
+
+    def project_people(self, project: str) -> list[PersonView]:
+        """Not an admin call: the people a test put in ``people_rows`` (default: nobody)."""
+        return list(self.people_rows)
 
     def my_roles(self, project: str) -> list[EffectiveRoleView]:
         """Not an admin call: the roles of ``me_account_id`` (default: the first admin account)."""
