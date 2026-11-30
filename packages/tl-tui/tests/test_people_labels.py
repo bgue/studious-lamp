@@ -105,6 +105,8 @@ def test_find_technical_flags_a_lone_username_only_when_the_labels_know_it() -> 
     assert find_technical("mreyes", None) == []
     assert find_technical("", labels) == []
     assert find_technical("Maria Reyes", labels) == []
+    odd = Labels(people={"no-prefix": "Odd"})  # a key with no username part
+    assert find_technical("", odd) == [] and find_technical("   ", odd) == []
 
 
 # --- the people source and the sign-in --------------------------------------------------------
