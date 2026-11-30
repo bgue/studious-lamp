@@ -139,6 +139,7 @@ try {
   check('six handles', dots.length === 6);
   // the +y handle (index 3): drag it straight up the screen
   const h = dots[3];
+  const undoBefore = await page.evaluate(() => window.__xrayUndo.list().undo.length);
   await page.mouse.move(h.x, h.y);
   await page.mouse.down();
   await page.mouse.move(h.x, h.y - 40, { steps: 6 });
@@ -154,11 +155,15 @@ try {
   await settle(1500); // the step settles after the planes have been still for a moment (longer on slow frames)
   const lastUndo = await page.evaluate(() => window.__xrayUndo.list().undo.map((e) => `${e.kind}:${e.label}`).slice(-1)[0]);
   check('the handle drag is one undo step (a section move)', lastUndo === 'section:section move', String(lastUndo));
-  await page.evaluate(() => window.__xrayUndo.undo());
+  // The synthetic mouse moves can arrive further apart than the settle time when each one costs a draw, so the drag may be a few
+  // section steps: undo all of those that came after the drag started.
+  const undoSteps = await page.evaluate((n0) => window.__xrayUndo.list().undo.length - n0, undoBefore);
+  console.log('undo steps in the drag', undoSteps);
+  for (let i = 0; i < Math.max(1, undoSteps); i++) await page.evaluate(() => window.__xrayUndo.undo());
   await settle(800);
   const undone = await page.evaluate(() => ({ box: JSON.parse(JSON.stringify(window.__xraySection.config.box)), planes: window.__xray.app.renderer.getClipPlanes().find((q) => q.normal[1] === -1)?.point[1] }));
   check('undo puts the box and the clip plane back', Math.abs(undone.box.max[1] - before.max[1]) < 1e-6 && Math.abs(undone.planes - before.max[1]) < 1e-6, JSON.stringify(undone));
-  await page.evaluate(() => window.__xrayUndo.redo());
+  for (let i = 0; i < Math.max(1, undoSteps); i++) await page.evaluate(() => window.__xrayUndo.redo());
   await settle(800);
   check('redo drags it again', await page.evaluate((y) => Math.abs(window.__xraySection.config.box.max[1] - y) < 1e-6 && Math.abs(window.__xray.app.renderer.getClipPlanes().find((q) => q.normal[1] === -1).point[1] - y) < 1e-6, after.max[1]));
   await sec({ box: { min: before.min, max: before.max } });

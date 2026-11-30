@@ -112,6 +112,8 @@ export interface ControllerStats {
   frameMs: number;
   /** Mean CPU time of tick + render over the same window, ms. */
   frameCpuMs: number;
+  /** Mean interval that follows a frame which drew (the cost of a draw as the loop feels it); 0 until one was seen. Idle frames do not draw, so frameMs alone understates it. */
+  drawMs: number;
 }
 
 export type Bucket = 'focus' | 'host' | 'near' | 'far' | 'none';
@@ -195,6 +197,7 @@ export class XrayController {
       sightlinesHistory: [],
       frameMs: 0,
       frameCpuMs: 0,
+      drawMs: 0,
     };
   }
 
