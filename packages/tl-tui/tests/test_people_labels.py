@@ -187,6 +187,16 @@ def test_under_the_default_source_people_are_the_project_members_not_the_account
         assert actor_label(labels, "user:ghost") == "someone"  # an admin's list is not used
 
 
+def test_the_account_list_never_names_people_under_members_even_when_the_member_read_fails() -> (
+    None
+):
+    accounts = [_Account("mreyes", "Maria Reyes"), _Account("triage", "Triage", "agent")]
+    refused = _load(_Source(accounts, None, "members"))
+    assert dict(refused.people) == {} and refused.services["svc:triage"] == "Triage"
+    at_company = load_labels(_Source(accounts, [], "members"), "company", ())  # type: ignore[arg-type]
+    assert dict(at_company.people) == {}
+
+
 def test_the_member_read_is_asked_for_the_project_of_the_scope_and_not_for_company() -> None:
     client = _Source(None, [PersonView(actor="user:a", display_name="Ann")])
     _load(client)

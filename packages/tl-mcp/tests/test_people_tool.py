@@ -71,8 +71,9 @@ class World:
             self.factory, actor=f"user:{who}", lake_dir=Path(self.harness.db).parent / "lake"
         )
         result = asyncio.run(server.call_tool("list_project_people", {"project": project}))
-        content: Any = result.structured_content
-        return list(content["result"])  # type: ignore[index]
+        content: Any = getattr(result, "structured_content", None)
+        assert content is not None
+        return list(content["result"])
 
     def agent(self, project: str) -> ToolError:
         server = build_server(
