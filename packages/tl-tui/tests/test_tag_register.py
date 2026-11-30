@@ -157,7 +157,7 @@ def test_when_the_filter_matches_nothing_the_panel_says_so_and_no_tag_is_describ
         screen.query_one("#log-filter", Input).value = "no such tag"
         await settle(pilot)
         assert numbers(screen) == [] and screen.detail is None
-        assert "No tag matches." in screen_text(app)
+        assert 'Nothing matches "no such tag". Esc clears the filter.' in screen_text(app)
         await pilot.press("escape")
         await settle(pilot)
         assert screen.detail is not None and screen.detail.number == "47-FV-1001"

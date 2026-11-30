@@ -513,9 +513,9 @@ class LogScreen[Row](ModalScreen[None]):
 
     def _finish_row(self, force: bool) -> None:
         row = self.current()
-        self.query_one("#log-panel-text", Static).update(
-            self.panel_text(row) if row is not None else ""  # the empty text is `#log-empty`
-        )
+        text = self.panel_text(row)  # also with no row: a log may reset what it describes
+        # With no row the empty text is `#log-empty`, where the rows would be: not twice.
+        self.query_one("#log-panel-text", Static).update(text if row is not None else "")
         key = self.row_key(row) if row is not None else None
         if force or key != self._acted_for:
             self._acted_for = key

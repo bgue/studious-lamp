@@ -69,7 +69,10 @@ def test_the_filter_narrows_by_name_or_description() -> None:
         assert table.row_count == 2
         assert "lake.sync.interval" not in screen_text(app)
         await filter_to(pilot, app, "nothing like this")
-        assert table.row_count == 0 and "No setting matches." in screen_text(app)
+        assert (
+            table.row_count == 0
+            and 'Nothing matches "nothing like this". Esc clears the filter.' in screen_text(app)
+        )
 
     scenario(FakeClient(), steps)
 

@@ -1,0 +1,131 @@
+"""Empty logs and tabs say what happened and what to do, where the rows would be (P2-UX1-U6)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fakes import SCOPE, FakeClient
+from fakes_punch import seed_punch
+from helpers import run_pilot, screen_text, settle, static_of
+from textual.pilot import Pilot
+from tl_tui.app import TlApp
+from tl_tui.widgets.admin_screen import AdminScreen
+from tl_tui.widgets.module_roles_log import ModuleRolesLog
+from tl_tui.widgets.punch_log import PunchLogScreen
+
+
+def empty_of(screen: Any) -> str:
+    return static_of(screen, "#log-empty")
+
+
+def punch_run(steps: Any, *, seed: bool = True) -> None:
+    client = FakeClient()
+    if seed:
+        seed_punch(client)
+    app = TlApp(client, scope=SCOPE, actor="user:kim")
+
+    async def go(pilot: Pilot[Any]) -> None:
+        await settle(pilot)
+        app.action_punch()
+        await settle(pilot)
+        assert isinstance(app.screen, PunchLogScreen)
+        await steps(pilot, app)
+
+    run_pilot(app, go, size=(100, 40))
+
+
+def test_a_log_with_no_records_says_so_and_offers_no_key_it_does_not_have() -> None:
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        seen["empty"] = empty_of(app.screen)
+        seen["text"] = screen_text(app)
+
+    punch_run(steps, seed=False)
+    assert seen["empty"] == "No punch items yet."  # the punch log binds no key to add
+    assert "No punch items yet." in seen["text"]
+
+
+def test_a_typed_filter_that_matches_nothing_is_named_and_esc_clears_it() -> None:
+    seen: list[str] = []
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        await pilot.press("slash", *"zzzz")
+        await settle(pilot)
+        seen.append(empty_of(app.screen))
+        await pilot.press("escape")  # clears the text
+        await settle(pilot)
+        seen.append(empty_of(app.screen))
+
+    punch_run(steps)
+    assert seen[0] == 'Nothing matches "zzzz". Esc clears the filter.'
+    assert seen[1] == ""  # the rows are back
+
+
+def test_server_side_chips_that_match_nothing_are_named_with_their_keys() -> None:
+    seen: list[str] = []
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        await pilot.press("s", "s", "s", "s")  # all, Open, Cleared, Verified, Void: stop on Void
+        await settle(pilot)
+        await pilot.press("m")  # mine: the fake's items have other assignees
+        await settle(pilot)
+        screen = app.screen
+        assert isinstance(screen, PunchLogScreen)
+        seen.append(empty_of(screen) if not screen.shown else "rows")
+        await pilot.press("slash", *"zzzz")
+        await settle(pilot)
+        seen.append(empty_of(app.screen))  # the typed text comes first
+        await pilot.press("escape")  # Esc clears the text, never a chip
+        await settle(pilot)
+        seen.append(empty_of(app.screen))
+
+    punch_run(steps)
+    assert seen[0].startswith("Nothing matches state ") and seen[0].endswith(
+        ", mine. s or m changes it."
+    )
+    assert seen[1].startswith('Nothing matches "zzzz"')
+    assert seen[2] == seen[0]  # the chips are still set after Esc
+
+
+def test_the_empty_text_is_the_same_whether_records_are_missing_or_were_all_filtered_out() -> None:
+    """The text reads what was typed and the chips only: never the records."""
+    seen: dict[str, str] = {}
+
+    async def typed(pilot: Pilot[Any], app: TlApp) -> None:
+        await pilot.press("slash", *"zzzz")
+        await settle(pilot)
+        seen["with_rows"] = empty_of(app.screen)
+
+    async def typed_none(pilot: Pilot[Any], app: TlApp) -> None:
+        await pilot.press("slash", *"zzzz")
+        await settle(pilot)
+        seen["no_rows"] = empty_of(app.screen)
+
+    punch_run(typed)
+    punch_run(typed_none, seed=False)
+    assert seen["with_rows"] == seen["no_rows"]
+
+
+def grants_run(*, admin: bool) -> str:
+    client = FakeClient()
+    boss = client.seed_account("boss", roles=["admin", "user"], display_name="Boss B")
+    client.me_account_id = boss.account_id
+    app = TlApp(client, scope=SCOPE, actor="user:boss", is_admin=admin)
+    out: list[str] = []
+
+    async def go(pilot: Pilot[Any]) -> None:
+        await settle(pilot)
+        log = ModuleRolesLog(client, SCOPE, "user:boss")
+        app.push_screen(log)
+        await settle(pilot)
+        assert not isinstance(app.screen, AdminScreen)
+        out.append(empty_of(app.screen))
+
+    run_pilot(app, go, size=(100, 40))
+    return out[0]
+
+
+def test_only_the_module_roles_log_names_a_key_and_only_to_an_admin() -> None:
+    assert grants_run(admin=True) == "No module role grants yet. Press n to add one."
+    assert grants_run(admin=False) == "No module role grants yet."
