@@ -63,6 +63,8 @@ export async function startTour(name) {
   const pictures = [];
   const consoleErrors = [];
   let stepLabel = '';
+  let stepNo = 0;
+  let opened = []; // { ctx, step } for tour.open, so later steps can close earlier pages
   const declared = manualPictures();
   const tag = () => (stepLabel ? `${stepLabel}: ` : '');
 
@@ -72,6 +74,7 @@ export async function startTour(name) {
     /** A recorded step of the manual. The label starts with the section number and says which Try it step it is. A throw is a FAIL and the tour goes on. */
     async step(label, fn) {
       stepLabel = label;
+      stepNo++;
       console.log(`STEP ${label}`);
       try { await fn(); } catch (e) { tour.check('the step could be carried out', false, `${String(e?.message ?? e).split('\n')[0]} ${(String(e?.stack ?? '').split('\n').find((l) => /tour-\d/.test(l)) ?? '').trim()}`.trim()); }
     },
@@ -110,8 +113,15 @@ export async function startTour(name) {
      * Options: width, height (default 1400x900), init (a function run before the page scripts), url (a full URL instead, e.g. file:///...),
      * onRequest (called with every request), route (a page.route handler for every URL, e.g. to answer map tile requests offline), waitUntil (the page.goto wait: 'commit' for a big single-file page that plays by itself; the ready flag is awaited anyway).
      */
-    async open(query = 'model=building', { width = 1400, height = 900, init, url, onRequest, route, waitUntil } = {}) {
+    async open(query = 'model=building', { width = 1400, height = 900, init, url, onRequest, route, waitUntil, keepOthers = false } = {}) {
+      // Close the pages earlier steps opened (each one keeps rendering and slows the machine); pages of this step stay.
+      // Pass keepOthers: true when a step goes back to a page of an earlier step after opening a new one.
+      if (!keepOthers) {
+        for (const o of opened.filter((x) => x.step < stepNo)) await o.ctx.close().catch(() => {});
+        opened = opened.filter((x) => x.step === stepNo);
+      }
       const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: PICTURES ? 2 : 1, colorScheme: 'light', acceptDownloads: true });
+      opened.push({ ctx, step: stepNo });
       const page = await ctx.newPage();
       page.setDefaultTimeout(90000);
       page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });

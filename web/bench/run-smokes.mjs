@@ -156,7 +156,8 @@ function runOne(name) {
     const t0 = Date.now();
     const log = createWriteStream(join(logDir, `${name}.log`));
     let out = '';
-    const child = spawn(process.execPath, [scriptOf(name)], {
+    // quiet-gl.mjs drops the GL driver's performance warnings (machine noise, not the viewer) before smokes see them.
+    const child = spawn(process.execPath, ['--import', pathToFileURL(join(here, 'lib', 'quiet-gl.mjs')).href, scriptOf(name)], {
       cwd: root,
       detached: true, // its own process group: a time-out kills the smoke and the vite server it started
       stdio: ['ignore', 'pipe', 'pipe'],
