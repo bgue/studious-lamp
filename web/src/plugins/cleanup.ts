@@ -27,6 +27,7 @@ import type { PendingEdit, SimplifyTool, ToolContext } from '../cleanup/work';
 import { DETAIL_CLASSES } from '../cleanup/simplify/details';
 import { showSaveDialog } from '../cleanup/saveDialog';
 import { parseModel } from '../model/loader';
+import { bindCleanupLive } from '../config/sections/cleanup';
 import {
   DEFAULT_LENGTH_UNIT, LENGTH_UNITS, displayRange, fromDisplay, isLengthUnit, metricFromDisplay, metricIsLength, metricLabel, metricToDisplay,
   metricUnit, toDisplay, withUnit,
@@ -706,6 +707,8 @@ export const cleanupPlugin: AppPlugin = {
   install(app: ViewerApp): void {
     const c = new CleanupController(app);
     ctl = c;
+    // Settings -> Configuration: the cleanup section reads and writes the live rules.
+    bindCleanupLive({ collect: () => ({ rules: JSON.parse(JSON.stringify(c.rules)) as CleanupRules }), apply: (v) => c.setRules(v.rules) });
     const gui = app.panel;
     if (gui) buildGui(gui, c);
 

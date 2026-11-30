@@ -104,6 +104,8 @@ Switch the tooltips off with `window.__xrayHelp.disable()` or `localStorage["xra
 - [Scan drawer](#scan-drawer)
 - [WebXR drawer](#webxr-drawer)
 - [Classify drawer](#classify-drawer)
+- [Configuratio](#configuratio)
+- [Configuration](#configuration)
 - [Views panel](#views-panel)
 - [Simplif](#simplif)
 - [Decimate mes](#decimate-mes)
@@ -1483,6 +1485,23 @@ Impact follows the same sentence rules and adds these:
 | Calibrate on rules | The button fits a temperature for each question. It uses the parts that the rules label with confidence as proxy labels. | The model runs once for each kind of part. Afterwards the table shows the numbers before and after for a held-out share. | Click the button on a model with many parts that the rules know. Read the table. A rule can be wrong. | Report: Limitations and extensions, classification |
 | Forget fit | The button deletes the fitted temperatures of the chosen model from this browser. | The list then falls back to the shipped numbers. Stored answers stay. | Click the button before you fit again on other data. | Report: Limitations and extensions, classification |
 | Status line | The line shows the last message, such as the number of results and calls. | It tells you what happened and whether something failed. | Read the line after each run. | Report: Limitations and extensions, classification |
+
+## Configuratio
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+|  | The folder loads, saves and resets the settings of the viewer as a single file in JSON or YAML. | These buttons bring a whole set of settings in from a file. They also write yours out for other people. | Save the settings before a check round. Load the file on each machine to get the same results. | Report: Onboarding checklist |
+
+## Configuration
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| Status | The line shows the name, the version and the short hash of the loaded file. It adds the word modified after a change. | You see which file the settings came from, and a note when you changed something since then. | Read the line before a check round. Compare the short hash with the hash of your team. | Report: Onboarding checklist |
+| Load configuration… | The button reads a settings file, or several files that refer to each other, and applies every section it knows. | Pick one or more files and the viewer changes to the settings in them. A window lists what it left out. | Pick the main file together with the files it refers to. Read the list of skipped parts. | Report: Onboarding checklist |
+| Load folder… | The button reads every settings file in a folder, so that references between the files resolve. | Pick a directory and the viewer takes the settings from the files inside it. A window lists what it left out. | Pick the directory that holds the main file and the files it refers to. | Report: Onboarding checklist |
+| Save configuration… | The button writes the settings to a file. It never writes keys, tokens or reviewer names. | A small window lets you tick what to keep. Your browser then downloads a text file that you can share. | Tick only the sections that others need. Tick the single file box when the file must travel alone. | Report: Onboarding checklist |
+| Reset to defaults | The button puts the settings that a configuration holds back to their defaults. It forgets the loaded file. | Every setting returns to the value it had at the start. The note about the loaded file clears. | Click the button to leave a loaded setup. Save your settings first. | Report: Parameters and defaults |
+| Restore last loaded | The button loads again the file that this browser kept from your last load. | The viewer takes back the settings of the file you used before. The button does little when no file exists. | Click the button after you reopen the page. Check the status line afterwards. | Report: Onboarding checklist |
 
 ## Views panel
 

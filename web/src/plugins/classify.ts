@@ -77,6 +77,7 @@ import { sourcesOf } from '../ifcsave/source';
 import { ReviewPackageSession } from '../classify/reviewPackage';
 import type { PackageLoad } from '../classify/reviewPackage';
 import { sha256Blob } from '../ledger/sha256';
+import { bindClassifyLive } from '../config/sections/classify';
 
 declare global {
   interface Window {
@@ -1540,6 +1541,8 @@ export const classifyPlugin: AppPlugin = {
       facetGeometry: facetGeometryOf(app),
     });
     svc = service;
+    // Settings -> Configuration: the classify and review (zoom) sections read and write the live settings through the service.
+    bindClassifyLive({ collect: () => service.settings(), apply: (raw) => service.applySettings(raw) });
     tint = new Tint(app, service);
     const t = tint;
 
