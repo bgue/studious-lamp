@@ -193,7 +193,7 @@ await tour.step('26.1 Activities with nothing in the model: Not modelled, Mark a
 
 await tour.step('26.2 Review state: decisions are kept when you run again; Reopen; 26.2 remove and split in the configuration', async () => {
   const page = await open('model=fzk-haus-4d');
-  await page.waitForFunction(() => window.__xray4dSchedule?.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.links()?.links.length > 0, null, { timeout: 240000 });
   const cfg = await page.evaluate(() => window.__xray4dSchedule.config());
   const splits = cfg.split ?? {};
   tour.check('"In the sample, external and internal masonry, rafters and windows sweep along x" (split rules in the configuration)', Object.values(splits).some((s) => /x/.test(JSON.stringify(s))) && /MASON-EXT/.test(JSON.stringify(splits)), JSON.stringify(splits).slice(0, 200));

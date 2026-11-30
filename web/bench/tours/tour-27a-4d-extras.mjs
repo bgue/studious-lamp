@@ -15,7 +15,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'tour-27a-'));
 const pane = (page) => page.locator('#dk-pane-4d');
 const live = (page) => page.evaluate(() => ({ ...window.__xray4d.live(), t: window.__xrayFlythrough.state().time, playing: window.__xrayFlythrough.state().playing, paused: window.__xrayFlythrough.state().paused }));
 async function open4d(page) {
-  await page.waitForFunction(() => window.__xray4dSchedule?.links().links.length > 0, null, { timeout: 240000 });
+  await page.waitForFunction(() => window.__xray4dSchedule?.links()?.links.length > 0, null, { timeout: 240000 });
   await ui.settle(page, 800);
 }
 const tw = async (page) => { const d = pane(page).locator('details[data-sec=tempworks]'); if (!(await d.evaluate((n) => n.open))) await d.locator(':scope > summary').click(); return d; };

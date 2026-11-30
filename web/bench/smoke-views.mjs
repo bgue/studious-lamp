@@ -325,6 +325,8 @@ async function runScene(browser, model) {
     await page.mouse.move(800, 450);
   }
 
+  // the work store writes after a short quiet time: write now, so a deleted issue is not still in the saved copy at the reload
+  await page.evaluate(() => window.__xrayWork?.save());
   await page.reload();
   await ready(page);
   const list = await page.evaluate(() => window.__xrayViews.list());

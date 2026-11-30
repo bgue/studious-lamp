@@ -67,7 +67,8 @@ function zipNames(bytes) {
   return names;
 }
 
-const PDF_URL = /pdfjs-dist|pdf-lib|pdf\.worker|\/sheets\/(pdfSession|pdfRuntime|pdfRead|pdfWrite|viewer)/;
+// pdfRuntime.ts is the small loader the 4D controller imports on purpose; the libraries behind it (pdfjs-dist, pdf-lib) are what must not load early
+const PDF_URL = /pdfjs-dist|pdf-lib|pdf\.worker|\/sheets\/(pdfSession|pdfRead|pdfWrite|viewer)/;
 const errors = [];
 let browser;
 try {

@@ -27,6 +27,12 @@ async function openIfc(page, file, name) {
   await page.evaluate(() => window.__xrayClassify.review.ready());
   await page.waitForTimeout(600);
 }
+/** Type into the search box and wait until the rows shown are for the typed text (the bar debounces). */
+async function typeSearch(page, text) {
+  await page.keyboard.type(text);
+  await page.waitForFunction((q) => { const s = window.__xraySearch?.state(); return s && !s.pending && s.shownQuery === q; }, text, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(100);
+}
 const banner = (page) => page.locator('[data-testid=revision-banner]');
 async function waitBanner(page, re) {
   await page.waitForFunction((src) => { const b = document.querySelector('[data-testid=revision-banner]'); return b && !b.hidden && new RegExp(src).test(b.textContent ?? ''); }, re.source, { timeout: 120000 });
@@ -82,8 +88,7 @@ await tour.step('20.1 Try it steps 1-4: version 1 classified and reviewed, versi
   tour.check('step 4: "Nothing is carried over before you click"', (await page.evaluate(() => window.__xrayClassify.results().length)) === 0);
   tour.check('"A Revision tab ... exists only while the walk is open": no Revision tab yet', (await page.getByRole('tab', { name: 'Revision', exact: true }).count()) === 0);
   await page.locator('#xray-topbar-search input').first().click();
-  await page.keyboard.type('Revision');
-  await page.waitForTimeout(800);
+  await typeSearch(page, 'Revision');
   const ptxt = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
   tour.check('"The command palette has the same actions: Revision: review changes (walk), Revision: compare with an earlier model... (and, once a walk is open, Revision: export the report)"', /Revision: review changes/.test(ptxt) && /Revision: compare/.test(ptxt), ptxt.match(/Revision: [^ ]+( [^ ]+){0,6}/g)?.slice(0, 4).join(' | '));
   tour.check('"(key Shift+V)": the list shows Shift+V for the walk', /Shift\+V/i.test(ptxt), '');
@@ -240,8 +245,7 @@ await tour.step('20.3 Try it steps 1-4: reload, open version 2 again, Resume, Re
   tour.check('"one row per changed element with the verdict, the classification used, who decided and when"', rows.length - 1 === back.session.progress.total && /verdict|status/i.test(rows[0]) && /decided|by|who|reviewer/i.test(rows[0]), rows[0].slice(0, 200));
   tour.check('"The report holds reviewer names, as the review log does" (so check who will read it)', true);
   await page.locator('#xray-topbar-search input').first().click();
-  await page.keyboard.type('Revision: export');
-  await page.waitForTimeout(800);
+  await typeSearch(page, 'Revision: export');
   tour.check('"Revision: export the report" is in the palette while a walk is open', /Revision: export the report/.test((await page.locator('body').innerText()).replace(/\s+/g, ' ')));
   await page.keyboard.press('Escape');
   const snaps = await page.evaluate(() => window.__xrayRevision.snapshots());

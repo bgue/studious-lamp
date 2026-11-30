@@ -215,7 +215,7 @@ try {
   await page.locator('#dk-pane-4d input[data-style=labels]').fill('2');
   await page.locator('#dk-pane-4d input[data-style=labels]').press('Enter');
   const sty = await page.evaluate(() => window.__xray4dSchedule.config().style);
-  check('the style controls change the configuration', sty.unbuilt === 'ghost' && sty.window.kind === 'lookahead' && sty.window.weeks === 8 && sty.pace === 'fixed' && sty.explode === 'off' && sty.labels === 2, JSON.stringify(sty).slice(0, 200));
+  check('the style controls change the configuration', sty.unbuilt === 'ghost' && sty.window.kind === 'lookahead' && sty.window.weeks === 8 && sty.pace === 'fixed' && sty.explode === 'off' && sty.labels === 2, JSON.stringify(sty).slice(0, 600));
   // temporary works: the rules section of the Film step, edits go into the configuration and the .4d.json
   await page.locator('#dk-pane-4d [data-sec=tempworks] > summary').click();
   const tw0 = await page.evaluate(() => ({ rules: document.querySelectorAll('#dk-pane-4d [data-x4=temp-rules] [data-rule]').length, show: document.querySelector('#dk-pane-4d [data-tw=show]')?.checked }));
@@ -260,7 +260,7 @@ try {
   await page.locator('#dk-pane-4d input[data-style="pace value"]').fill('24');
   await page.locator('#dk-pane-4d input[data-style="pace value"]').press('Enter');
   const styB = await page.evaluate(() => window.__xray4dSchedule.config().style);
-  check('the style goes back to the defaults with a film of 24 seconds', styB.unbuilt === 'hidden' && styB.window.kind === 'all' && styB.view === 'planned' && styB.length === 24 && styB.daysPerSecond === undefined && styB.camera === 'director', JSON.stringify(styB).slice(0, 200));
+  check('the style goes back to the defaults with a film of 24 seconds', styB.unbuilt === 'hidden' && styB.window.kind === 'all' && styB.view === 'planned' && styB.length === 24 && styB.daysPerSecond === undefined && styB.camera === 'director', JSON.stringify(styB).slice(0, 600));
   const tradeColours = await page.locator('#dk-pane-4d [data-x4=trade-colours] input[type=color]').count();
   check('trade colours are listed (from the mapping tool or the configuration)', tradeColours >= 5, `${tradeColours}`);
 

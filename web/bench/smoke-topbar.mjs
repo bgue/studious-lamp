@@ -267,6 +267,8 @@ try {
   await page.click('#xray-topbar .tb-mode[data-mode=glow]');
   await settle(page, 1200);
   await page.evaluate(() => { window.__xraySection.set({ box: { enabled: true, fit: 'model', margin: 3 } }); });
+  // the undo watcher records the section change on a later frame: let it land, then clear, or it joins the Solid entry's list
+  await page.waitForFunction(() => window.__xrayUndo.list().undo.some((u) => u.label === 'section on'), null, { timeout: 10000 }).catch(() => {});
   await page.evaluate(() => window.__xrayUndo.clear());
   await page.keyboard.press('Shift+Digit0');
   await settle(page, 1500);

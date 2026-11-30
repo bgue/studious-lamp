@@ -156,6 +156,8 @@ try {
   check('pointer modes Arrow and Hand switch while the toolbar is up', modeH === 'hand' && modeA === 'arrow', `${mode0} ${modeH} ${modeA}`);
   await page.click('#markup-float [data-act=done]');
   await page.waitForFunction(() => !window.__xrayMarkup.editing);
+  // the overlay redraws on the next frame, so wait for the toolbar to go rather than read it at once
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#markup-float')).display === 'none', null, { timeout: 10000 }).catch(() => {});
   check('Done hides the toolbar', await page.evaluate(() => getComputedStyle(document.querySelector('#markup-float')).display === 'none'));
   await page.waitForSelector('#views-drawings [data-field=title]');
   await page.fill('#views-drawings [data-field=title]', 'Duct clash level 1');

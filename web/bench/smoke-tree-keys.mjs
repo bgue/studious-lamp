@@ -172,10 +172,15 @@ try {
   await page.waitForTimeout(700);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
+  const doorRow = await activeLabel(page);
   await page.keyboard.press('Enter');
-  check('one door selected again', (await sel(page)) === 1);
+  await page.waitForFunction(() => window.__xray.app.selection.length === 1, null, { timeout: 5000 }).catch(() => {});
+  check('one door selected again', (await sel(page)) === 1, `active row ${doorRow}, selection=${await sel(page)}`);
 
   // Global keys on the selection while the tree has focus.
+  // the Enter above may already have framed the door: step the camera away so that f has somewhere to go
+  await page.evaluate(() => { const r = window.__xray.renderer; r.camera.position.add({ x: 20, y: 10, z: 20 }); r.controls.update(); });
+  await settle(page);
   const before = await pose(page);
   await page.keyboard.press('f');
   let framed = before;
