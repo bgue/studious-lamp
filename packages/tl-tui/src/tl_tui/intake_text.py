@@ -96,7 +96,7 @@ def intake_page(
     rows: list[DetailRow] = [
         DetailRow("Received", date_text(row.received_at[:10]), section=RECEIVED),
         DetailRow("Size", f"{row.body_bytes} bytes", section=RECEIVED),
-        DetailRow("Code", row.code_id, section=RECEIVED, technical=True),
+        DetailRow("Code", _val(row.code_id), section=RECEIVED, technical=True),
     ]
     if row.accepted_as:
         rows += [
@@ -120,6 +120,8 @@ def intake_page(
     if row.purged_at:
         rows.append(DetailRow("Text removed", date_text(row.purged_at[:10]), section=OUTCOME))
     for answer in detail.answers or []:
+        if answer_text(answer) == EMPTY:  # an answer with no value says nothing
+            continue
         rows.append(DetailRow(_val(answer.get("q")), answer_text(answer), section=ANSWERS))
     state = join_facts(humanize(row.state), f"received {date_text(row.received_at[:10])}")
     return rows_page(

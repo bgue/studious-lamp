@@ -18,7 +18,7 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_mod_forms import intake_read, intake_views
 from tl_mod_forms import views as forms_views
-from tl_mod_forms.commands import SubmitForm
+from tl_mod_forms.commands import SaveFormDraft, SubmitForm
 from tl_mod_forms.routes import MSG_SUBMISSION, MSG_TEMPLATE
 
 PROJECT = "P123"
@@ -131,7 +131,52 @@ class FakeFormsSupport:
                 return d
         raise RecordNotFoundError(intake_read.MSG_ITEM)
 
+    def _save_draft(self, cmd: SaveFormDraft) -> CommandResult:
+        """The first save makes a Draft row with no number; a save with ``draft_id`` checks the
+        version (like the service) and raises it by one, keeping the row's id."""
+        project = cmd.scope.removeprefix("project:")
+        held = self._form_submissions.setdefault(project, [])
+        old = None
+        template_id = cmd.template_id
+        if cmd.draft_id is not None:
+            old = next((d for d in held if d.row.id == cmd.draft_id), None)
+            if old is None or old.row.state != "Draft":
+                raise RecordNotFoundError(MSG_SUBMISSION)
+            if cmd.expected_version not in (None, old.row.version):
+                raise ServiceError("the record changed since it was read")
+            template_id = old.row.template_id
+        found = next((r for r, _ in self._form_templates if r.id == template_id), None)
+        if found is None:
+            raise RecordNotFoundError(MSG_TEMPLATE)
+        self.form_commands.append(cmd)
+        saves = (old.row.draft_saves or 0) if old else 0
+        row = forms_views.SubmissionRow(
+            id=old.row.id if old else f"SUB-{len(held) + 1}",
+            key=None,
+            state="Draft",
+            template_id=found.id,
+            template_version=found.version,
+            subject_id=None,
+            answer_class=None,
+            author=cmd.actor,
+            submitted_on=None,
+            reviewed_by=None,
+            reviewed_on=None,
+            draft_saves=saves + 1,
+            version=(old.row.version + 1) if old else 1,
+        )
+        if old is not None:
+            held.remove(old)
+        held.append(
+            forms_views.SubmissionDetail(
+                row=row, answers=list(cmd.answers), review_note=None, void_reason=None
+            )
+        )
+        return CommandResult(stream_id=row.id, key=None, version=row.version, events=[])
+
     def form_command(self, name: str, cmd: Command) -> CommandResult:
+        if name == "SaveFormDraft" and isinstance(cmd, SaveFormDraft):
+            return self._save_draft(cmd)
         if name != "SubmitForm" or not isinstance(cmd, SubmitForm):
             raise ForbiddenError(f"{name} is not a forms command in this fake")
         project = cmd.scope.removeprefix("project:")
