@@ -47,7 +47,8 @@ await tour.step('23.1 Try it steps 1-4: open Script, type the first script, Run,
   await page.waitForFunction(() => window.__xrayFlythrough.hudState().last?.caption?.title === 'The pumps', null, { timeout: 150000 }).catch(() => {});
   const h = await hud(page);
   tour.check('step 3: "the camera flies to the pumps in 3 seconds, and the caption shows for 3"', dist(cam0, await ui.cam(page)) > 1 && h?.caption?.title === 'The pumps', `moved ${dist(cam0, await ui.cam(page)).toFixed(1)} m; caption ${h?.caption?.title}`);
-  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  // click from the page: a Playwright click waits for the button to be stable, which takes seconds while the script plays on a software renderer
+  await page.getByRole('button', { name: 'Pause', exact: true }).evaluate((b) => b.click());
   await page.waitForTimeout(400);
   const c1 = await ui.cam(page); await page.waitForTimeout(1000);
   tour.check('step 4: "Press Pause to hold it"', (await sstate(page)).paused && dist(c1, await ui.cam(page)) < 0.05);
