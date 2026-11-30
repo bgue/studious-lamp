@@ -155,7 +155,7 @@ class FormsLogScreen(LogScreen[Row]):
         return f"{SENT}{self._sent} · {self._summary}" if self._sent else self._summary
 
     def open_row(self, row: Row) -> None:
-        if isinstance(row, SubmissionRow) and row.state == DRAFT:
+        if isinstance(row, SubmissionRow) and self._resumable(row):
             self._resume_draft(row)
         elif isinstance(row, SubmissionRow):
             self.app.push_screen(FormSubmissionScreen(self.client, self.project, row.key or row.id))
@@ -189,6 +189,14 @@ class FormsLogScreen(LogScreen[Row]):
 
     def _fill_form(self, row: TemplateRow) -> None:
         self.app.push_screen(FormRunnerScreen(self.client, self.project, row), self._filled)
+
+    def _resumable(self, row: SubmissionRow) -> bool:
+        """A draft (only its author lists it) or the person's own returned form: its working draft
+        is theirs alone, saved apart from the sent answers."""
+        if row.state == DRAFT:
+            return True
+        actor = str(getattr(self.app, "actor", ""))
+        return row.state == text.RETURNED and bool(row.author) and row.author == actor
 
     def _resume_draft(self, row: SubmissionRow) -> None:
         """Enter on one of the person's own drafts: the runner, with the saved answers in place."""
@@ -341,6 +349,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self._shown = ""  # what the line showed when the question was drawn
         self._asking = False  # the leave question is up
         self._echo = False  # the status line shows a date echo
+        self._note: str | None = None  # the reviewer's note on a returned form
 
     def compose(self) -> ComposeResult:
         with Vertical():
@@ -362,6 +371,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
             return body, []
         found = self.client.get_form_submission(self.project, self.draft.key or self.draft.id)
         self.draft = found.row  # the version read now is the one the send expects
+        self._note = found.review_note
         return body, list(found.answers)
 
     async def _load(self) -> None:
@@ -380,6 +390,8 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self._baseline = self._answers()
         self.ready = True
         self._draw()
+        if self.draft is not None and self.draft.state == text.RETURNED:
+            self._status(text.returned_note(self._note))
 
     # --- drawing -------------------------------------------------------------------------
 
@@ -467,6 +479,10 @@ class FormRunnerScreen(ModalScreen[str | None]):
         if current is None:
             return
         raw = event.value.strip()
+        refusal = text.date_refusal(raw) if current.kind == "date" else ""
+        if refusal:
+            self._status(refusal, error=True)
+            return
         if not raw:
             moved, problems = runner.skip(self.state, self.fields)
         else:
@@ -559,6 +575,9 @@ class FormRunnerScreen(ModalScreen[str | None]):
 
     def action_cancel(self) -> None:
         """Esc: leave at once when nothing is unsaved, else ask. A second Esc keeps editing."""
+        if busy_of(self.app).working:  # a save in flight: leaving now would hide how it ended
+            self.say(still_working_text(busy_of(self.app).label))
+            return
         if self._asking:
             self._answer_leave("keep")
         elif text.leave_choice(self.dirty()) == "leave":

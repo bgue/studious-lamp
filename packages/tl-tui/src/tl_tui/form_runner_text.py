@@ -289,11 +289,26 @@ _FULL_DAYS = (
 )
 
 
+PLUS_REFUSAL = f"+N takes up to {MAX_PLUS_DAYS} days"
+RETURNED = "Returned"
+
+
+def date_refusal(raw: str) -> str:
+    """A ``+N`` past the limit is refused in words; ``""`` for anything else."""
+    plus = _PLUS_DAYS.fullmatch(raw.strip())
+    return PLUS_REFUSAL if plus and int(plus.group(1)) > MAX_PLUS_DAYS else ""
+
+
+def returned_note(note: str | None) -> str:
+    """The line shown when a returned form is opened to be fixed and sent again."""
+    return f"Returned: {note}" if note else "Returned: fix it and send it again"
+
+
 def date_echo(raw: str, today: date) -> str:
     """The live line under a date answer: ``fri -> 2026-12-04 (Fri)``; ``""`` for a plain date."""
     found = resolve_date(raw, today)
     if found is None:
-        return ""
+        return date_refusal(raw)
     return f"{raw.strip().lower()} -> {found.isoformat()} ({found:%a})"
 
 
