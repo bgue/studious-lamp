@@ -104,7 +104,7 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
         self._whole = False  # True once the register is read in full (up to MAX_DOCUMENTS)
         self._files_for: str | None = None  # the record whose files the panel shows
         self.files: FilePanel | None = None
-        self._note = ""  # said once, with the next summary (a reload would otherwise wipe it)
+        self._pending_note = ""  # said once, with the next summary (a reload would otherwise wipe it)
 
     @property
     def labels(self) -> Labels:
@@ -182,11 +182,11 @@ class DocumentRegisterScreen(LogScreen[DocumentView]):
     def tell(self, text: str, *, error: bool = False) -> None:
         """Say ``text`` now and again with the next summary (the reload that follows an action
         rewrites the status line)."""
-        self._note = ("! " if error else "") + text
+        self._pending_note = ("! " if error else "") + text
         self.say(text, error=error)
 
     def summary_text(self) -> str:
-        note, self._note = self._note, ""
+        note, self._pending_note = self._pending_note, ""
         line = self._summary()
         return f"{note}  {line}" if note else line
 
