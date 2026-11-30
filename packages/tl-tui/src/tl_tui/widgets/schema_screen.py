@@ -33,12 +33,13 @@ from tl_tui.schema_text import (
     tree_cells,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.record_screen import open_record
 
 TABS = ("Properties", "Lint", "Diff")
 
 
-class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
+class SchemaWorkbenchScreen(LogScreen[PackageSummary], PeopleLabelled):
     """The package versions for ``scope``; ``tab`` is the one shown first."""
 
     LOG_NAME: ClassVar[str] = "Schema packages"
@@ -121,7 +122,7 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
         are worked out for all the rows as listed (not for the ones the filter box leaves)."""
         technical = mode_of(self.app).technical
         if self._tree_for != (id(self.rows), technical):
-            cells = tree_cells(self.rows, technical=technical)
+            cells = tree_cells(self.rows, technical=technical, labels=self.people_labels)
             self._tree = {r.id: c for r, c in zip(self.rows, cells, strict=True)}
             self._tree_for = (id(self.rows), technical)
         return self._tree[row.id]
@@ -159,7 +160,9 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
         else:
             body = Section("Diff", tuple(diff_lines(detail)))
         return render(
-            package_page(detail, body, technical=technical), lead=tabs, lead_style=LABEL_STYLE
+            package_page(detail, body, technical=technical, labels=self.people_labels),
+            lead=tabs,
+            lead_style=LABEL_STYLE,
         )
 
     def open_row(self, row: PackageSummary) -> None:

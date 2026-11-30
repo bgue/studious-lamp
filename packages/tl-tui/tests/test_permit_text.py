@@ -12,6 +12,7 @@ from fakes_permits import seed_permits
 from tl_mod_permits import commands as permit_commands
 from tl_mod_permits.iso_views import GasRow
 from tl_mod_permits.views import SHOWN_STATES, PermitRow
+from tl_tui.display import Labels
 from tl_tui.layout import plain_lines
 from tl_tui.permit_text import (
     ACTIONS,
@@ -24,6 +25,7 @@ from tl_tui.permit_text import (
     permit_summary,
 )
 
+PEOPLE = Labels().with_people({"user:uma": "Uma Patel"})
 PROJECT = "P123"
 HEX32 = re.compile(r"[0-9a-f]{32}")
 KEY_REQUESTED = "P123-PTW-0001"  # Requested, no area, holder Rob
@@ -54,7 +56,7 @@ def page_of(client: FakeClient, key: str) -> list[str]:
 
 def section_items(client: FakeClient, key: str, heading: str) -> list[object]:
     detail = client.get_permit(PROJECT, key)
-    page = permit_page(detail, client.list_gas_tests(PROJECT, key))
+    page = permit_page(detail, client.list_gas_tests(PROJECT, key), PEOPLE)
     section = next(s for s in page.sections if s.heading == heading)
     return list(section.items)
 
@@ -116,7 +118,8 @@ def test_a_holder_that_is_an_actor_reads_by_name() -> None:
         closed_by=None,
         for_key=None,
     )
-    assert permit_cells(row)[5] == "uma"
+    assert permit_cells(row, PEOPLE)[5] == "Uma Patel"
+    assert permit_cells(row)[5] == "someone"  # a viewer who cannot name her
 
 
 def test_summary_counts_each_shown_state_from_the_rows_and_names_the_stops(
@@ -186,7 +189,11 @@ def test_the_sections_are_in_order_with_the_gas_tests_before_the_history(
 
 def test_the_gas_tests_are_newest_first_and_show_no_readings(client: FakeClient) -> None:
     gas = section_items(client, KEY_ACTIVE, "Gas tests")
-    assert gas == ["Pass 08:20 UTC by uma", "Pass 07:40 UTC by uma", "Fail 07:10 UTC by uma"]
+    assert gas == [
+        "Pass 08:20 UTC by Uma Patel",
+        "Pass 07:40 UTC by Uma Patel",
+        "Fail 07:10 UTC by Uma Patel",
+    ]
     text = "\n".join(str(item) for item in gas)
     for reading in ("35", "20.9", "MX6", "ppm", "%"):
         assert reading not in text
@@ -219,10 +226,10 @@ def test_at_most_five_gas_tests_show_on_the_page() -> None:
     ]
     detail = FakeClient()  # any permit detail will do: the page reads only its row
     seed_permits(detail, PROJECT)
-    page = permit_page(detail.get_permit(PROJECT, KEY_ACTIVE), gas)
+    page = permit_page(detail.get_permit(PROJECT, KEY_ACTIVE), gas, PEOPLE)
     items = next(s for s in page.sections if s.heading == "Gas tests").items
     assert len(items) == 5
-    assert items[0] == "Pass 06:07 UTC by uma"
+    assert items[0] == "Pass 06:07 UTC by Uma Patel"
 
 
 def test_the_approvals_show_the_ticked_precautions_and_the_history_the_reasons(

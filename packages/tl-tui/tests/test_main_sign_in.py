@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,11 +18,16 @@ from tl_core.auth.errors import AccountLockedError, InvalidCredentialsError
 from tl_core.auth.password import prepare_password
 from tl_tui import main as tui_main
 from tl_tui.embedded import EmbeddedAuthenticator, target_uow_factory
+from tl_tui.labels_load import signed_in_name
 from tl_tui.remote import RemoteAuthenticator, sign_out
 from tl_tui.sign_in import SignedIn
 
+class _Client:
+    """A client the sign-in can be recorded on (it is weakly referenced)."""
+
+
 GOOD = "correct horse battery"
-ROOT = SignedIn(actor="user:root", username="root", roles=("admin",))
+ROOT = SignedIn(actor="user:root", username="root", roles=("admin",), display_name="Root")
 
 
 def make_ledger(tmp_path: Path) -> Path:
@@ -50,7 +56,9 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_embedded_authenticator_names_the_account_and_its_roles(tmp_path: Path) -> None:
     auth = EmbeddedAuthenticator.for_sqlite(make_ledger(tmp_path))
     assert auth("root", GOOD) == ROOT
-    assert auth("AMY", GOOD) == SignedIn(actor="user:amy", username="amy", roles=("user",))
+    assert auth("AMY", GOOD) == SignedIn(
+        actor="user:amy", username="amy", roles=("user",), display_name="Amy"
+    )
 
 
 def test_it_refuses_alike_a_wrong_password_and_an_unknown_name_and_locks_after_five(
@@ -125,17 +133,20 @@ def test_a_remote_app_uses_the_session_token_of_the_sign_in(
 ) -> None:
     seen: dict[str, Any] = {}
 
-    def fake_remote(url: str, token: str, project: str, **kwargs: Any) -> str:
+    app = SimpleNamespace(client=_Client())  # a TlApp is only read for its client
+
+    def fake_remote(url: str, token: str, project: str, **kwargs: Any) -> SimpleNamespace:
         seen.update(url=url, token=token, **kwargs)
-        return "app"
+        return app
 
     monkeypatch.setattr(tui_main, "build_remote_app", fake_remote)
-    signed = SignedIn("user:root", "root", ("admin",), token="tls_x")
-    assert tui_main.make_app(remote="https://h", signed_in=signed) == "app"  # type: ignore[comparison-overlap]
+    signed = SignedIn("user:root", "root", ("admin",), token="tls_x", display_name="Root")
+    assert tui_main.make_app(remote="https://h", signed_in=signed) is app  # type: ignore[comparison-overlap]
+    assert signed_in_name(app.client) == "Root"  # type: ignore[arg-type]  # the sign-in names the person
     assert seen["token"] == "tls_x" and seen["actor"] == "user:root" and seen["is_admin"] is True
     with pytest.raises(ValueError, match="sign in, pass --token or set TL_TOKEN"):
         tui_main.make_app(remote="https://h")
-    assert tui_main.make_app(remote="https://h", token="dev-token") == "app"  # type: ignore[comparison-overlap]
+    assert tui_main.make_app(remote="https://h", token="dev-token") is app  # type: ignore[comparison-overlap]
     assert seen["token"] == "dev-token"
 
 

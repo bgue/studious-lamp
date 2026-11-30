@@ -82,6 +82,31 @@ _Kept = dict[tuple[str, tuple[str, ...]], tuple[float, Labels]]  # (scope, types
 _KEPT: weakref.WeakKeyDictionary[object, _Kept] = weakref.WeakKeyDictionary()
 
 
+#: The signed-in person of a client: (actor id, name from the session or ``""``). A client serves
+#: one signed-in person, so the identity belongs to the client, not to a scope.
+_SIGNED_IN: weakref.WeakKeyDictionary[object, tuple[str, str]] = weakref.WeakKeyDictionary()
+
+
+def set_signed_in(client: ClientInterface, actor: str, name: str = "") -> None:
+    """Record who is signed in on ``client`` and drop its kept labels (call on every sign-in)."""
+    try:
+        _SIGNED_IN[client] = (actor, name)
+    except TypeError:  # a client that cannot be weakly referenced keeps nothing
+        pass
+    forget_labels(client)
+
+
+def ensure_signed_in(client: ClientInterface, actor: str) -> None:
+    """Record ``actor`` as the signed-in person of ``client`` unless a sign-in already did (it
+    knows the name). An app built with an actor and no sign-in shows that person as ``you``."""
+    try:
+        if client in _SIGNED_IN:
+            return
+    except TypeError:
+        return
+    set_signed_in(client, actor)
+
+
 def forget_labels(client: ClientInterface) -> None:
     """Drop the labels kept for ``client`` (after a change to a code list, a domain or a schema)."""
     try:
@@ -126,25 +151,41 @@ def _read_labels(client: ClientInterface, scope: str, record_types: Iterable[str
         except _SKIPPED:
             domains, subtypes = {}, {}
     services: dict[str, str] = {}
+    people: dict[str, str] = {}
     try:
         for account in client.list_accounts():
             if account.kind == "agent":
                 services[f"agent:{account.username}"] = account.display_name
                 services[f"svc:{account.username}"] = account.display_name
+            elif account.display_name:
+                people[f"user:{account.username}"] = account.display_name
     except _SKIPPED:
-        services = {}
+        services, people = {}, {}
     code_labels = _code_labels(client, scope, record_types)
     for name, values in _standard_labels(client, scope).items():
         known = code_labels.setdefault(name, {})
         for code, label in values.items():
             known.setdefault(code, label)
+    self_id, self_name = _signed_in(client)
     return Labels(
         type_titles=dict(TYPE_LABELS),
         code_labels=code_labels,
         domains=domains,
         subtypes=subtypes,
         services=services,
-    )
+    ).with_people(people, self_id=self_id, self_name=self_name)
+
+
+def signed_in_name(client: ClientInterface) -> str:
+    """The signed-in person's name from the session on ``client``; empty when not known."""
+    return _signed_in(client)[1]
+
+
+def _signed_in(client: ClientInterface) -> tuple[str, str]:
+    try:
+        return _SIGNED_IN.get(client, ("", ""))
+    except TypeError:
+        return ("", "")
 
 
 def schema_keys(client: ClientInterface, scope: str, labels: Labels) -> list[str]:

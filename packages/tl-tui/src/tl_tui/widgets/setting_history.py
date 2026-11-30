@@ -27,10 +27,11 @@ from tl_tui.settings_text import (
     history_cells,
     layer_label,
 )
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.setting_form import SettingForm
 
 
-class SettingHistory(ModalScreen[bool]):
+class SettingHistory(ModalScreen[bool], PeopleLabelled):
     """The changes of ``key``. Dismisses with whether anything was undone."""
 
     KEY_HINTS: ClassVar[str] = "Up/Down choose  u undo the latest change at its layer  Esc close"
@@ -95,7 +96,7 @@ class SettingHistory(ModalScreen[bool]):
             return
         technical = mode_of(self.app).technical
         for change in self.changes:
-            cells = history_cells(change, technical=technical)
+            cells = history_cells(change, technical=technical, labels=self.people_labels)
             table.add_row(*(Text(c) for c in cells), key=str(change.seq))
         if not self.changes:
             self._say("No changes yet: the value is the platform default.")

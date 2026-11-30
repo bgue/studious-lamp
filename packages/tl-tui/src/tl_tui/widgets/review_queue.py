@@ -33,12 +33,13 @@ from tl_tui.integration_text import (
 from tl_tui.layout import Panel, render
 from tl_tui.widgets.action_form import ActionFormScreen, FormField
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.record_screen import open_record
 
 WAITING = "proposed"
 
 
-class ReviewQueueScreen(LogScreen[dict[str, Any]]):
+class ReviewQueueScreen(LogScreen[dict[str, Any]], PeopleLabelled):
     """The proposed values of an enricher for ``scope``, to accept or reject."""
 
     LOG_NAME: ClassVar[str] = "Review queue"
@@ -83,7 +84,9 @@ class ReviewQueueScreen(LogScreen[dict[str, Any]]):
         return str(row["value_id"])
 
     def row_cells(self, row: dict[str, Any]) -> Sequence[str]:
-        return cells("enrichments", row, technical=mode_of(self.app).technical)
+        return cells(
+            "enrichments", row, technical=mode_of(self.app).technical, labels=self.people_labels
+        )
 
     def row_record(self, row: dict[str, Any]) -> tuple[str, str]:
         return (record_name(row["target"], technical=False), property_words(row["property_path"]))
@@ -91,7 +94,11 @@ class ReviewQueueScreen(LogScreen[dict[str, Any]]):
     def panel_text(self, row: dict[str, Any] | None) -> Panel:
         if row is None:
             return "No values." if self.show_all else "Nothing is waiting for review."
-        return render(detail_page("enrichments", row, technical=mode_of(self.app).technical))
+        return render(
+            detail_page(
+                "enrichments", row, technical=mode_of(self.app).technical, labels=self.people_labels
+            )
+        )
 
     def summary_text(self) -> str:
         if self._flash:

@@ -6,6 +6,7 @@ import re
 
 from fakes import FakeClient
 from fakes_requisitions import PROJECT, seed_requisitions
+from tl_tui.display import Labels
 from tl_tui.layout import Prop, plain_lines
 from tl_tui.requisition_text import (
     REQ_COLUMNS,
@@ -26,6 +27,9 @@ def seeded() -> FakeClient:
     return client
 
 
+PEOPLE = Labels().with_people({"user:uma": "Uma Patel"})
+
+
 def rows() -> list:
     return list(seeded().list_requisitions(PROJECT).rows)
 
@@ -37,7 +41,7 @@ def test_columns_and_drops_are_named() -> None:
 
 
 def test_cells_for_each_kind() -> None:
-    cells = {row.key: req_cells(row) for row in rows()}
+    cells = {row.key: req_cells(row, PEOPLE) for row in rows()}
     assert len(cells) == 5
     assert all(len(c) == len(REQ_COLUMNS) for c in cells.values())
     kinds = [c[2] for c in cells.values()]
@@ -48,7 +52,8 @@ def test_cells_for_each_kind() -> None:
     assert first[3] == "Approved"
     assert first[4] == "Normal"
     assert first[5] == "2026-11-20"
-    assert first[6] == "uma"
+    assert first[6] == "Uma Patel"
+    assert req_cells(rows()[0])[6] == "someone"  # a viewer who cannot name the requester
 
 
 def test_summary_lines() -> None:

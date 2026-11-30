@@ -6,6 +6,7 @@ from __future__ import annotations
 from fakes import FakeClient
 from fakes_iwp import PROJECT, seed_iwp
 from tl_mod_awp.iwp_counts import IwpCountRow
+from tl_tui.display import Labels
 from tl_tui.iwp_text import (
     IWP_COLUMNS,
     IWP_COUNT_COLUMNS,
@@ -81,7 +82,9 @@ def test_summary_unchanged_for_the_old_calls() -> None:
     assert iwp_summary(7, 7) == "7 IWPs"
     assert iwp_summary(1, 1) == "1 IWP"
     assert iwp_summary(7, 3, state="Ready") == "3 of 7 IWPs, state Ready"
-    assert iwp_summary(7, 2, foreman="user:sue") == "2 of 7 IWPs, foreman sue"
+    assert iwp_summary(7, 2, foreman="user:sue") == "2 of 7 IWPs, foreman someone"
+    named = Labels().with_people({"user:sue": "Sue Chan"})
+    assert iwp_summary(7, 2, foreman="user:sue", labels=named) == "2 of 7 IWPs, foreman Sue Chan"
 
 
 def test_summary_with_discipline_and_text() -> None:

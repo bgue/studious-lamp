@@ -52,7 +52,11 @@ def seeded() -> FakeClient:
 
 def test_author_text_plain_and_technical() -> None:
     labels = Labels(services={"svc:importer": "Importer"})
-    assert author_text("user:mlee", technical=False) == "mlee"
+    assert author_text("user:mlee", technical=False) == "someone"
+    assert author_text("user:mlee", Labels(people={"user:mlee": "Mia Lee"}), technical=False) == (
+        "Mia Lee"
+    )
+    assert author_text("user:mlee") == "mlee"  # technical mode keeps the stored name
     assert author_text("agent:triage", technical=False) == "triage ⚙"
     assert author_text("agent:triage") == "agent:triage ⚙"
     assert author_text("svc:importer", labels, technical=False) == "Importer"

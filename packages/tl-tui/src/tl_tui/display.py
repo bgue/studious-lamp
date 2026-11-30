@@ -28,6 +28,7 @@ DIGEST_PATTERN = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{64}(?![0-9A-Za-z])")
 SHORT_HASH_PATTERN = re.compile(r"#[0-9a-f]{4}…[0-9a-f]{2}(?![0-9A-Za-z])")
 PACKAGE_PATTERN = re.compile(r"(?<![\w.@-])[A-Za-z][\w.-]*@\d+\.\d+\.\d+(?![\w]|\.\d)")
 SERVICE_PATTERN = re.compile(r"(?<!\w)svc:\w+(?:[-.]\w+)*")
+USER_PATTERN = re.compile(r"(?<!\w)user:\w+(?:[-.]\w+)*")
 REQUIRED_RULE_PATTERN = re.compile(r"(?<!\w)required@\w[\w/]*")
 SHA256_PATTERN = re.compile(r"(?<!\w)sha256:\w+")
 CALENDAR_ID_PATTERN = re.compile(r"(?<!\w)cal:[\w.-]+|(?<!\w)calendar C-[\w-]+")
@@ -45,6 +46,7 @@ TECHNICAL_PATTERNS: tuple[re.Pattern[str], ...] = (
     SHORT_HASH_PATTERN,
     PACKAGE_PATTERN,
     SERVICE_PATTERN,
+    USER_PATTERN,
     REQUIRED_RULE_PATTERN,
     SHA256_PATTERN,
     CALENDAR_ID_PATTERN,
@@ -75,6 +77,23 @@ class Labels:
     domains: Mapping[str, str] = dataclasses.field(default_factory=dict)
     subtypes: Mapping[tuple[str, str], str] = dataclasses.field(default_factory=dict)
     services: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    #: Actor id (``user:mreyes``) to the person's name, from the reads the viewer already has.
+    people: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    #: The signed-in person (id and name, from the session): always shown by their own name.
+    self_id: str = ""
+    self_name: str = ""
+
+    def with_people(
+        self, people: Mapping[str, str], *, self_id: str | None = None, self_name: str | None = None
+    ) -> Labels:
+        """These labels with ``people`` added (a later source wins) and, if given, the signed-in
+        person. The one seam a people source feeds (an account list now, project members later)."""
+        return dataclasses.replace(
+            self,
+            people={**self.people, **people},
+            self_id=self.self_id if self_id is None else self_id,
+            self_name=self.self_name if self_name is None else self_name,
+        )
 
 
 def humanize(name: str) -> str:
@@ -174,12 +193,27 @@ def category_label(
     return domain_label(labels, domain, subtype)
 
 
-def actor_label(labels: Labels, actor: str) -> str:
-    """A service by its label, a user by name; an unknown service is ``a service``, never its id."""
-    if actor.startswith("svc:"):
+#: What a person reads as when the viewer's source does not name them: the same word for a person
+#: who is hidden and one who does not exist.
+SOMEONE = "someone"
+#: The signed-in person's own name when no source gave one.
+YOURSELF = "you"
+
+
+def actor_label(labels: Labels, actor: str, *, technical: bool = False) -> str:
+    """A service by its label, a person by name, the signed-in person by their own name.
+
+    A person the labels cannot name is ``someone``, never a username; an unknown service is
+    ``a service``. Technical mode returns the id.
+    """
+    if technical:
+        return actor
+    if actor.startswith(("svc:", "agent:")):
         return labels.services.get(actor) or "a service"
     if actor.startswith("user:"):
-        return actor[len("user:") :]
+        if actor == labels.self_id:
+            return labels.self_name or labels.people.get(actor) or YOURSELF
+        return labels.people.get(actor) or SOMEONE
     return actor
 
 
@@ -259,5 +293,8 @@ def find_technical(text: str, labels: Labels | None = None) -> list[str]:
         for match in DOMAIN_KEY_PATTERN.finditer(text):
             if match.group(1) in labels.domains:
                 hits.append((match.start(), match.group(0)))
+        bare = text.strip()
+        if bare and bare in {actor.partition(":")[2] for actor in labels.people}:
+            hits.append((text.index(bare), bare))  # a username standing alone in a cell
     # Two patterns can match the same span (foo@1.2.3 is both a package and a calendar ref).
     return [token for _, token in sorted(set(hits))]

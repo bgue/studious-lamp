@@ -30,9 +30,10 @@ from tl_tui.receipt_text import (
     summary_line,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 
-class ReceiptLogScreen(LogScreen[ReceiptView]):
+class ReceiptLogScreen(LogScreen[ReceiptView], PeopleLabelled):
     """The receipts of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Receipts"
@@ -87,7 +88,7 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
         return row.number
 
     def row_cells(self, row: ReceiptView) -> Sequence[str]:
-        return row_cells(row, self.columns())
+        return row_cells(row, self.columns(), labels=self.people_labels)
 
     def row_record(self, row: ReceiptView) -> tuple[str, str]:
         return (row.number, row.title)
@@ -102,7 +103,7 @@ class ReceiptLogScreen(LogScreen[ReceiptView]):
             self.say(describe_error(exc), error=True)
             return ""
         technical = mode_of(self.app).technical
-        return render(receipt_page(detail, technical=technical))
+        return render(receipt_page(detail, technical=technical, labels=self.people_labels))
 
     def actions_for(self, row: ReceiptView) -> Sequence[LogAction]:
         return []  # read only

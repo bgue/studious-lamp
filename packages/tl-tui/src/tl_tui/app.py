@@ -23,6 +23,7 @@ from tl_tui.client import ClientInterface
 from tl_tui.commands import command_by_id
 from tl_tui.display import DisplayMode
 from tl_tui.extension_columns import columns_for_type, form_for_type, type_warning
+from tl_tui.labels_load import ensure_signed_in, signed_in_name
 from tl_tui.live import (
     ChangeFeed,
     LiveUpdates,
@@ -131,6 +132,7 @@ class TlApp(App[None]):
     ) -> None:
         super().__init__()
         self.client = client
+        ensure_signed_in(client, actor)  # the person using the app reads by their own name
         self.scope = scope
         self.company = company
         self.record_type = record_type
@@ -157,7 +159,12 @@ class TlApp(App[None]):
 
     def compose(self) -> ComposeResult:
         yield TlHeader(
-            company=self.company, scope=self.scope, mode=self.mode, actor=self.actor, id="header"
+            company=self.company,
+            scope=self.scope,
+            mode=self.mode,
+            actor=self.actor,
+            person=signed_in_name(self.client),
+            id="header",
         )
         yield ConnectionBanner(id="connection")
         yield FilterBar(id="filter")

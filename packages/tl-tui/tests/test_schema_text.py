@@ -5,6 +5,7 @@ from __future__ import annotations
 from fakes_schemareg import make_package
 from tl_mod_schemareg.testing import fixture_text
 from tl_mod_schemareg.views import LintIssueView
+from tl_tui.display import Labels
 from tl_tui.schema_text import (
     COLUMNS,
     diff_lines,
@@ -23,10 +24,12 @@ def test_the_versions_of_a_package_read_as_a_tree() -> None:
     ]
     assert COLUMNS == ("Package", "Version", "State", "Class", "Scope", "Drafted by")
     assert tree_cells(rows) == [
-        ("P123", "1.4.0", "Draft", "—", "project:P123", "dev"),
-        ("Engineering", "3.3.0", "Draft", "additive", "company", "dev"),
-        ("", "3.2.0", "Published", "additive (stale)", "company", "dev"),
+        ("P123", "1.4.0", "Draft", "—", "project:P123", "someone"),
+        ("Engineering", "3.3.0", "Draft", "additive", "company", "someone"),
+        ("", "3.2.0", "Published", "additive (stale)", "company", "someone"),
     ]
+    named = Labels().with_people({"user:dev": "Dee Vee"})
+    assert [cells[-1] for cells in tree_cells(rows, labels=named)] == ["Dee Vee"] * 3
     assert tree_cells(rows, technical=True) == [
         ("x.P123", "1.4.0", "Draft", "—", "project:P123", "user:dev"),
         ("co.acme.engineering", "3.3.0", "Draft", "additive", "company", "user:dev"),
@@ -49,10 +52,14 @@ def test_the_header_names_who_did_what() -> None:
     assert header_lines(detail) == [
         "Engineering, version 3.3.0  Approved",
         "Kind company  Scope company  Project -",
-        "Drafted by dev  Submitted by kim  Approved by boss",
+        "Drafted by someone  Submitted by someone  Approved by someone",
         "Class constraining  Analysed yes  Published -",
         "Changelog Adds seat leakage.",
     ]
+    people = Labels().with_people({"user:dev": "Dee Vee", "user:kim": "Kim Ito"})
+    assert header_lines(detail, labels=people)[2] == (
+        "Drafted by Dee Vee  Submitted by Kim Ito  Approved by someone"
+    )
     assert header_lines(detail, technical=True) == [
         "co.acme.engineering@3.3.0  Approved",
         "Kind company  Scope company  Project -",

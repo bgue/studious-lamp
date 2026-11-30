@@ -24,6 +24,7 @@ def header_line(
     width: int,
     *,
     technical: bool = True,
+    labels: Labels | None = None,
 ) -> str:
     """Return the header line, exactly ``width`` terminal cells wide.
 
@@ -35,7 +36,9 @@ def header_line(
     if width <= 0:
         return ""
     project = scope.removeprefix("project:")
-    user = actor.removeprefix("user:") if technical else actor_label(Labels(), actor)
+    # The header names the signed-in person: always by their own name, whatever the source knows.
+    lab = (labels or Labels()).with_people({}, self_id=actor)
+    user = actor.removeprefix("user:") if technical else actor_label(lab, actor)
     left = f" {company} ▸ {project} ▸ {view}"
     right = f"● {mode} · {user} "
     if cell_len(left) + 1 + cell_len(right) <= width:
@@ -57,6 +60,7 @@ class TlHeader(Static):
         view: str = "Records",
         mode: str = "embedded",
         actor: str = "user:dev",
+        person: str = "",
         id: str | None = None,  # noqa: A002
     ) -> None:
         super().__init__(markup=False, id=id)
@@ -65,6 +69,7 @@ class TlHeader(Static):
         self.view = view
         self.mode = mode
         self.actor = actor
+        self.person = person  # the signed-in person's name from the session, when known
 
     def on_mount(self) -> None:
         self._redraw()
@@ -93,5 +98,6 @@ class TlHeader(Static):
                 self.actor,
                 width,
                 technical=technical,
+                labels=Labels(self_id=self.actor, self_name=self.person),
             )
         )

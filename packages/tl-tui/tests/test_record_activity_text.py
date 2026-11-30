@@ -19,7 +19,7 @@ from tl_tui.record_activity_text import (
 from tl_tui.record_text import history_cells
 
 WHEN = datetime(2026, 11, 7, 14, 2, tzinfo=UTC)
-LABELS = Labels()
+LABELS = Labels(people={"user:Maria Lee": "Maria Lee"})
 PLAIN = {"technical": False, "with_why": False}
 
 
@@ -86,6 +86,8 @@ def test_a_proposal_accepted_by_a_person_reads_by_name() -> None:
     )
     cells = plain(item)
     assert cells[1] == "accepted by Maria Lee"
+    # a viewer who cannot name the person reads someone, never the stored id
+    assert activity_cells(item, Labels(), **PLAIN)[1] == "accepted by someone"
     assert cells[3] == "Proposal accepted"
 
 

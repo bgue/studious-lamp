@@ -95,7 +95,7 @@ def test_the_screen_edits_and_undoes_through_the_server(harness: Harness) -> Non
             await pilot.pause()
             assert isinstance(app.screen, SettingHistory)
             text = screen_text(app)
-            assert "alice" in text and "user:alice" not in text
+            assert "you" in text and "alice" not in text  # the signed-in person, no name known
             await pilot.press("u")
             await pilot.pause()
             await pilot.press("ctrl+s")

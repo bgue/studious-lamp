@@ -116,7 +116,7 @@ def test_view_shows_header_tabs_details_and_activity_newest_first() -> None:
         assert table.row_count == 3
         assert [str(c) for c in table.get_row_at(0)] == [
             "2026-10-09 09:03",
-            "seed",
+            "someone",  # a person nobody can name reads someone, never the username
             "Change",
             "Properties set: Valve data: Fat witness by",
             "—",

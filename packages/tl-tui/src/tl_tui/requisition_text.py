@@ -95,7 +95,7 @@ def req_page(
     summary = join_facts(
         kind_word(row.kind),
         f"Need by {row.need_by}" if row.need_by else "",
-        actor_label(lab, row.requester),
+        actor_label(lab, row.requester, technical=technical),
         humanize(row.priority),
     )
     fields = tuple(prop(humanize(name), shown(value)) for name, value in detail.fields.items())

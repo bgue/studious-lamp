@@ -101,7 +101,7 @@ def test_a_history_row_shows_the_move_and_the_reason(client: FakeClient) -> None
     assert history_cells(first) == (
         "Company",
         "2026-10-09 09:01",
-        "dev",
+        "someone",  # nobody can name the actor here: never the username
         "null -> [a]",
         "",
     )

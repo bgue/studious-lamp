@@ -27,6 +27,7 @@ from tl_tui.display import humanize, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Page, Panel, render
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.work_order_text import WO_COLUMNS, WO_DROP, wo_cells, wo_page, wo_summary
 
 if TYPE_CHECKING:
@@ -49,7 +50,7 @@ def _next_state(current: str | None) -> str | None:
     return STATE_CYCLE[(index + 1) % len(STATE_CYCLE)]
 
 
-class WorkOrderBacklogScreen(LogScreen[WorkOrderRow]):
+class WorkOrderBacklogScreen(LogScreen[WorkOrderRow], PeopleLabelled):
     """The work orders of ``project``: what is open, scheduled, assigned, started."""
 
     LOG_NAME: ClassVar[str] = "Work orders"
@@ -96,7 +97,7 @@ class WorkOrderBacklogScreen(LogScreen[WorkOrderRow]):
         return row.key
 
     def row_cells(self, row: WorkOrderRow) -> Sequence[str]:
-        return wo_cells(row)
+        return wo_cells(row, labels=self.people_labels)
 
     def row_record(self, row: WorkOrderRow) -> tuple[str, str]:
         return (row.key, humanize(row.work_kind))
@@ -111,7 +112,7 @@ class WorkOrderBacklogScreen(LogScreen[WorkOrderRow]):
             self.say(describe_error(exc), error=True)
             return "This work order could not be read."
         technical = mode_of(self.app).technical
-        return render(wo_page(detail, technical=technical, panel=True))
+        return render(wo_page(detail, technical=technical, panel=True, labels=self.people_labels))
 
     def actions_for(self, row: WorkOrderRow) -> Sequence[LogAction]:
         """No action on a work order here: the writes come with the later screens."""
@@ -123,6 +124,7 @@ class WorkOrderBacklogScreen(LogScreen[WorkOrderRow]):
             len(self.shown),
             state=self.state_filter,
             assigned_to=self._actor() if self.mine else None,
+            labels=self.people_labels,
         )
 
     def open_row(self, row: WorkOrderRow) -> None:
@@ -166,7 +168,7 @@ class WorkOrderBacklogScreen(LogScreen[WorkOrderRow]):
         self._fill(self._key())
 
 
-class WorkOrderScreen(ModalScreen[None]):
+class WorkOrderScreen(ModalScreen[None], PeopleLabelled):
     """One work order in full: identity, state, summary, Work, Dates and hours. Text only; Esc
     closes it, F5 reads it again."""
 
@@ -224,7 +226,7 @@ class WorkOrderScreen(ModalScreen[None]):
 
     def _read(self, technical: bool) -> Page:
         detail = self.client.get_work_order(self.project, self.key)
-        return wo_page(detail, technical=technical)
+        return wo_page(detail, technical=technical, labels=self.people_labels)
 
     def _show(self, page: Page | None, error: str) -> None:
         body: Any = render(page) if page is not None else "This work order could not be read."

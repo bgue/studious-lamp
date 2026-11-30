@@ -330,8 +330,9 @@ def test_history_and_undo_through_the_real_embedded_client(tmp_path: Path) -> No
         await pilot.pause()
         assert isinstance(app.screen, SettingHistory)
         text = screen_text(app)
-        # plain mode names the person by name, and has no change numbers (test_admin_plain)
-        assert "kim" in text and "user:kim" not in text
+        # plain mode names the signed-in person (here without a name: "you"), never the username,
+        # and has no change numbers (test_admin_plain)
+        assert "you" in text and "kim" not in text
         assert "null -> [a]" in text and "[a] -> [b]" in text
         await pilot.press("up", "u")
         await pilot.pause()

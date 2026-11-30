@@ -55,6 +55,7 @@ from tl_tui.permit_text import (
 )
 from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 APPROVE = "ApprovePermit"
 REJECT = "RejectPermit"
@@ -77,7 +78,7 @@ def permit_types() -> tuple[str, ...]:
     return tuple(load_types())
 
 
-class PermitLogScreen(LogScreen[PermitRow]):
+class PermitLogScreen(LogScreen[PermitRow], PeopleLabelled):
     """The permits of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Permits to work"
@@ -151,7 +152,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
         return row.key
 
     def row_cells(self, row: PermitRow) -> Sequence[str]:
-        return permit_cells(row)
+        return permit_cells(row, labels=self.people_labels)
 
     def row_record(self, row: PermitRow) -> tuple[str, str]:
         return (row.key, row.subject)
@@ -167,7 +168,9 @@ class PermitLogScreen(LogScreen[PermitRow]):
             self.say(describe_error(exc), error=True)
             return "This permit could not be read."
         technical = mode_of(self.app).technical
-        return render(permit_page(detail, gas, technical=technical, panel=True))
+        return render(
+            permit_page(detail, gas, technical=technical, panel=True, labels=self.people_labels)
+        )
 
     def actions_for(self, row: PermitRow) -> Sequence[LogAction]:
         """No action on the log's rows: the commands are on the permit's screen."""
@@ -233,7 +236,7 @@ class PermitLogScreen(LogScreen[PermitRow]):
         return str(getattr(self.app, "actor", "user:dev"))
 
 
-class PermitScreen(ModalScreen[None]):
+class PermitScreen(ModalScreen[None], PeopleLabelled):
     """One permit in full. Esc closes it, F5 reads it again; each command key is offered only in
     the states ``permit_text.ACTIONS`` gives it."""
 
@@ -301,7 +304,9 @@ class PermitScreen(ModalScreen[None]):
             return
         if gen == self._gen and self.is_attached:
             self.detail = detail
-            self._show(permit_page(detail, gas, technical=technical), self.flash)
+            self._show(
+                permit_page(detail, gas, technical=technical, labels=self.people_labels), self.flash
+            )
 
     def _read(self) -> tuple[PermitDetail, list[GasRow]]:
         detail = self.client.get_permit(self.project, self.key)

@@ -33,11 +33,12 @@ from tl_tui.item_text import (
 )
 from tl_tui.layout import Page, Panel, render
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 PROJECTS_UNREAD = "Projects could not be read."
 
 
-class ItemLibraryScreen(LogScreen[MaterialItemView]):
+class ItemLibraryScreen(LogScreen[MaterialItemView], PeopleLabelled):
     """The company item library, or the items one project adopted when ``project`` is named."""
 
     LOG_NAME: ClassVar[str] = "Items"
@@ -83,7 +84,7 @@ class ItemLibraryScreen(LogScreen[MaterialItemView]):
         return row.code
 
     def row_cells(self, row: MaterialItemView) -> Sequence[str]:
-        return row_cells(row, self.columns())
+        return row_cells(row, self.columns(), labels=self.people_labels)
 
     def row_record(self, row: MaterialItemView) -> tuple[str, str]:
         return (row.code, row.title)
@@ -97,8 +98,10 @@ class ItemLibraryScreen(LogScreen[MaterialItemView]):
             projects = self.client.list_materials_item_projects(row.code)
         except CLIENT_ERRORS as exc:
             self.say(describe_error(exc), error=True)
-            return render(_projects_unread(item_page(row, [], technical=technical)))
-        return render(item_page(row, projects, technical=technical))
+            return render(
+                _projects_unread(item_page(row, [], technical=technical, labels=self.people_labels))
+            )
+        return render(item_page(row, projects, technical=technical, labels=self.people_labels))
 
     def actions_for(self, row: MaterialItemView) -> Sequence[LogAction]:
         return []  # read only

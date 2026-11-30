@@ -154,6 +154,7 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
             foreman=foreman,
             discipline=discipline,
             text=text,
+            labels=self.labels,
         )
 
     def open_row(self, row: IwpRow) -> None:
