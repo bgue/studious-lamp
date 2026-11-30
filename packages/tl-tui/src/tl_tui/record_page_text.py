@@ -23,7 +23,7 @@ from tl_tui.log_text import SEPARATOR, breadcrumb_text, key_label
 #: Every record page shows exactly this (and nothing else that names the record) for a not-found.
 NOT_READ: Final = "This record could not be read."
 #: The keys the base owns; an action may not take one (``p`` is kept for the panel fold, U5).
-RESERVED_KEYS: Final[frozenset[str]] = frozenset({"f5", "escape"})
+RESERVED_KEYS: Final[frozenset[str]] = frozenset({"f5", "escape", "p"})
 CLI_PREFIX: Final = "CLI: "
 BAR_GAP: Final = "   "
 KEYS_GAP: Final = "  "

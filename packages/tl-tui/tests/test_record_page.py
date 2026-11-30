@@ -143,6 +143,12 @@ def test_a_screen_class_that_takes_a_reserved_key_fails_when_it_is_defined(key: 
             KEYS = {"Anything": key}  # noqa: RUF012
 
 
+@pytest.mark.parametrize("key", ["f5", "escape", "p"])
+def test_the_three_named_keys_are_refused_to_a_command_by_name(key: str) -> None:
+    with pytest.raises(ValueError, match="reserved"):
+        check_keys({"Anything": key})
+
+
 def test_every_record_page_in_the_app_keeps_clear_of_the_reserved_keys() -> None:
     found = {PunchScreen, PermitScreen}
     pending = list(RecordPage.__subclasses__())
