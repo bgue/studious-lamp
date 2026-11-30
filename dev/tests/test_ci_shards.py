@@ -40,17 +40,45 @@ def test_every_part_is_in_exactly_one_shard() -> None:
     assert len(placed) == len(set(placed))
 
 
-def test_default_is_eleven_shards_with_unique_ids() -> None:
+BUDGET = 1500  # seconds: a shard's hosted-runner estimate (25 min); the job timeout is twice that
+BASELINE = REPO / "docs" / "reports" / "P2-TOOLS" / "durations-baseline.txt"
+
+
+def _baseline() -> dict[str, float]:
+    rows = [ln.split() for ln in BASELINE.read_text().splitlines() if ln.strip() and ln[0] != "#"]
+    return {r[0]: float(r[1]) for r in rows}
+
+
+def test_default_plan_has_unique_ids_and_estimates_within_budget() -> None:
     shards = _shards()
-    assert len(shards) == 11
-    assert len({s["id"] for s in shards}) == 11
+    assert len({s["id"] for s in shards}) == len(shards)
+    over = [s for s in shards if s["seconds"] > BUDGET]
+    # only a shard holding one part may exceed the budget (the part cannot be split further)
+    assert all(len(s["parts"].split()) == 1 for s in over), over
 
 
-def test_shard_sizes_within_2x_except_unsplittable_single_part() -> None:
-    shards = [s for s in _shards() if len(s["parts"].split()) > 1]
-    sizes = [s["files"] for s in shards]
-    assert min(sizes) > 0
-    assert max(sizes) <= 2 * min(sizes), sizes
+def test_baseline_names_every_part_and_estimates_are_scaled() -> None:
+    base = _baseline()
+    parts = _parts()
+    # chunked parts are named by the baseline either directly or through their whole directory
+    for p in parts:
+        stem = p.rsplit("-", 1)[0]
+        assert p in base or stem in base, p
+    total = sum(s["seconds"] for s in _shards())
+    unscaled = sum(base.get(p, base.get(p.rsplit("-", 1)[0], 0) / 4) for p in parts)
+    assert total > 3 * unscaled * 0.8  # the runner scale (3.4x) is applied
+
+
+def test_tl_tui_is_split_into_file_chunks() -> None:
+    tui = [p for p in _parts() if p.startswith("tl-tui")]
+    assert tui == [f"tl-tui-{i}" for i in range(1, len(tui) + 1)] and len(tui) >= 4
+    placed = [p for s in _shards() for p in s["parts"].split() if p.startswith("tl-tui")]
+    assert sorted(placed) == sorted(tui)
+
+
+def test_tl_tui_chunks_spread_over_shards() -> None:
+    homes = {s["id"] for s in _shards() for p in s["parts"].split() if p.startswith("tl-tui-")}
+    assert len(homes) >= 3  # one 1500 s shard cannot hold the whole directory at runner speed
 
 
 def test_shard_count_argument() -> None:
@@ -68,7 +96,7 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     jobs = _workflow()["jobs"]
     suite = jobs["suite"]
     assert suite["needs"] == "plan"
-    assert suite["timeout-minutes"] == 25
+    assert suite["timeout-minutes"] == 50
     assert suite["strategy"]["fail-fast"] is False
     assert "fromJSON(needs.plan.outputs.shards)" in suite["strategy"]["matrix"]["shard"]
     assert suite["services"]["postgres"]["image"].startswith("postgres:")
@@ -78,6 +106,10 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     assert "dev/gate.sh --postgres --part" in runs
     uses = [st.get("uses", "") for st in suite["steps"]]
     assert any(u.startswith("actions/upload-artifact@") for u in uses)
+    upload = next(
+        st for st in suite["steps"] if st.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    assert upload["with"]["include-hidden-files"] is True  # .gate/ is hidden; v4 skips it otherwise
 
 
 def test_plan_job_uses_the_script_and_main_keeps_its_test_run() -> None:
@@ -100,8 +132,11 @@ def test_durations_balance_when_present(tmp_path: Path) -> None:
     )
     shards = json.loads(out.stdout)
     assert sorted(p for s in shards for p in s["parts"].split()) == sorted(parts)
-    assert all(s["seconds"] <= 15 * 60 for s in shards), [s["seconds"] for s in shards]
-    assert sum(s["seconds"] for s in shards) == 600 + 30 * (len(parts) - 1)
+    # 3.4x runner scale plus 60 s per part, packed within the budget; the slow part sits alone
+    assert all(s["seconds"] <= BUDGET or len(s["parts"].split()) == 1 for s in shards), shards
+    assert sum(s["seconds"] for s in shards) == (600 * 34 + 9) // 10 + 30 * 34 // 10 * (
+        len(parts) - 1
+    ) + 60 * len(parts)
 
 
 def test_incomplete_durations_fall_back_to_file_counts(tmp_path: Path) -> None:

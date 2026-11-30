@@ -65,6 +65,9 @@ chunk_count() { # chunk_count <dir>: 0 when the directory is not split
   case "$1" in
     packages/tl-api/tests) echo 4 ;;
     packages/tl-cli/tests) echo 5 ;;
+    packages/tl-tui/tests) echo 4 ;;
+    tests/tools) echo 4 ;;
+    tests/confidentiality) echo 3 ;;
     *) echo 0 ;;
   esac
 }
