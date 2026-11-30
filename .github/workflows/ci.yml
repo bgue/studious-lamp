@@ -21,6 +21,14 @@ concurrency:
 
 env:
   TL_ENV: dev # the dev object-store secret is public; never set this to anything real in CI
+  # typer forces rich colour when GITHUB_ACTIONS is set (typer/rich_utils.py FORCE_TERMINAL), so CLI help
+  # and error text carried escape codes and the CLI tests that compare plain text failed (run 46401452909)
+  _TYPER_FORCE_DISABLE_TERMINAL: "1"
+  NO_COLOR: "1"
+  # Run on the interpreter the developers use. python-build-standalone 3.12.16 (what `uv sync` fetched on the
+  # runner) ships SQLite 3.54.1, which refuses the tl-web/tl-api/tl-cli confidential list queries with
+  # "VIEWs and/or subqueries nested too deep"; 3.12.13 ships SQLite 3.53.1, which runs them. See T2c report.
+  UV_PYTHON: "3.12.13"
 
 jobs:
   # Lint, format, types, codegen drift, OpenAPI drift, licences (just check), then the SQLite suite.
