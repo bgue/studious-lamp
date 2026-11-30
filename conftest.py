@@ -235,6 +235,7 @@ def seed_actor() -> Callable[..., None]:
     def seed(target: str | Path, username: str = "u") -> None:
         from tl_adapters.db import open_uow
         from tl_core.auth import accounts
+        from tl_core.auth.password import prepare_password
         from tl_core.auth.queries import find_account
 
         with open_uow(target) as uow:
@@ -246,7 +247,7 @@ def seed_actor() -> Callable[..., None]:
                 display_name=username.title(),
                 kind="person",
                 roles=["user"],
-                password=None,
+                password=prepare_password("correct horse battery", username=username),
                 by="system:test",
             )
 

@@ -28,10 +28,9 @@ def loaders() -> Iterator[None]:
 
 
 @pytest.fixture
-def db(new_db: Callable[[], DbTarget], seed_actor: Callable[..., None]) -> DbTarget:
+def db(new_db: Callable[[], DbTarget]) -> DbTarget:
     target = new_db()
     create_schema(target)
-    seed_actor(target)
     return target
 
 
@@ -41,7 +40,10 @@ def lake(tmp_path: Path) -> LakeConfig:
 
 
 @pytest.fixture
-def world(db: DbTarget, tmp_path: Path, lake: LakeConfig) -> LegacyWorld:
+def world(
+    db: DbTarget, tmp_path: Path, lake: LakeConfig, seed_actor: Callable[..., None]
+) -> LegacyWorld:
+    seed_actor(db, "admin")  # the loads run as user:admin; on a server that needs an account
     made = LegacyWorld(db, tmp_path / "objects", lake)
     made.load_standards()
     return made

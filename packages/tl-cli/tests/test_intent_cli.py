@@ -51,7 +51,9 @@ def events_with_intent(env: dict[str, str]) -> list[tuple[str, str | None]]:
 def settled_count(env: dict[str, str]) -> int:
     """The event count once the first command has run: on Postgres the test sign-in (tests'
     conftest) writes the ``dev`` account's event on the first command, which is not the subject."""
-    run(env, "record", "show", "NO-SUCH-1", *P)  # a read that finds nothing; the result is not the subject
+    run(
+        env, "record", "show", "NO-SUCH-1", *P
+    )  # a read that finds nothing; the result is not the subject
     return event_count(env)
 
 
