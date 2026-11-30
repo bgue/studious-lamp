@@ -79,3 +79,16 @@ def test_a_person_with_no_display_name_is_left_out(team: Roles) -> None:
 
 def test_the_scope_of_a_project_id() -> None:
     assert scope_of("P1") == "project:P1" and scope_of("company") == "company"
+
+
+def test_under_the_admin_source_only_an_admin_reads_names(team: Roles) -> None:
+    from tl_core import settings
+
+    with team.world.factory() as uow:
+        settings.set_setting(
+            uow, key="ui.people_source", layer="company", value="admin", actor="user:ada",
+            source="test",
+        )  # fmt: skip
+    assert pairs(ask(team, "maria")) == [("user:maria", "Maria")]  # a member sees only themself
+    assert ask(team, "maria") == ask(team, "maria", "NOPE")
+    assert [p.actor for p in ask(team, "ada")] == ["user:maria", "user:rob", "user:ada"]

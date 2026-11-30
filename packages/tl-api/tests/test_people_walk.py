@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from harness import Harness
 from tl_api.tokens import add_token
+from tl_core import settings
 from tl_core.auth import accounts, sessions
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.password import prepare_password
@@ -148,3 +149,15 @@ def test_the_route_asks_for_the_people_word_and_no_agent_list_holds_it() -> None
     from tl_core.auth.provider import AGENT_ACTIONS
 
     assert "people.read" not in AGENT_ACTIONS
+
+
+def test_under_the_admin_source_a_member_reads_only_themself_on_the_api(cast: Cast) -> None:
+    with cast.harness.backend(False) as uow:
+        settings.set_setting(
+            uow, key="ui.people_source", layer="company", value="admin", actor="user:ada",
+            source="test",
+        )  # fmt: skip
+    real, missing = cast.read("maria", "P1"), cast.read("maria", "NOPE")
+    assert real.status_code == missing.status_code == 200
+    assert real.json() == missing.json() == [{"actor": "user:maria", "display_name": "Maria"}]
+    assert len(cast.read("ada", "P1").json()) == 3  # an admin still reads the members

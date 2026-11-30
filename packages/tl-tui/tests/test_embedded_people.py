@@ -116,3 +116,12 @@ def test_switching_the_setting_to_admin_changes_the_source(
     # but herself; the admin names everyone.
     assert actor_label(load_labels(maria, "project:P1", ()), "user:rob") == "someone"
     assert actor_label(load_labels(admin, "project:P1", ()), "user:outsider") == "Outsider"
+
+
+def test_under_the_admin_source_a_member_reads_only_themself_on_the_embedded_client(
+    as_: Callable[[str], EmbeddedClient],
+) -> None:
+    as_("ada").set_setting(PEOPLE_SOURCE_KEY, layer="company", value="admin")
+    maria = as_("maria")
+    assert pairs(maria.project_people("P1")) == [("user:maria", "Maria")]
+    assert maria.project_people("P1") == maria.project_people("NOPE")

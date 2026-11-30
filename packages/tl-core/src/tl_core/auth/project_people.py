@@ -20,6 +20,10 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from tl_core.auth.names import username_key
+from tl_core.settings.views import get_view
+
+#: The setting that says where screens get people's names; ``admin`` closes this read.
+SOURCE_KEY = "ui.people_source"
 
 
 class PersonView(BaseModel):
@@ -58,6 +62,20 @@ def project_people(conn: Connection, *, actor: str, project: str) -> list[Person
     mine = PersonView(actor=f"user:{me['username']}", display_name=str(me["display_name"]))
     own = [mine] if mine.display_name else []
     scope = scope_of(project)
+    admin = bool(me["is_admin"])
+    if not admin and get_view(conn, SOURCE_KEY).effective.value == "admin":
+        return own  # the setting names an administrator's list: nobody else reads names here
+    on_it = bool(
+        conn.execute(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM cur_account_module_role "
+                "WHERE account_id = :a AND project = :scope)"
+            ),
+            {"a": str(me["account_id"]), "scope": scope},
+        ).scalar_one()
+    )
+    if not (on_it or admin):
+        return own  # one indexed lookup, then the same answer a project that does not exist gets
     members = (
         conn.execute(
             text(
@@ -71,11 +89,9 @@ def project_people(conn: Connection, *, actor: str, project: str) -> list[Person
         .mappings()
         .all()
     )
-    on_it = any(str(row["account_id"]) == str(me["account_id"]) for row in members)
-    if not (on_it or bool(me["is_admin"])):
-        return own  # the same answer a project that does not exist gets
-    return [
+    listed = [
         PersonView(actor=f"user:{row['username']}", display_name=str(row["display_name"]))
         for row in members
         if str(row["display_name"])
-    ] + ([] if on_it else own)
+    ]
+    return listed if any(p.actor == mine.actor for p in listed) else listed + own

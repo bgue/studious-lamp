@@ -134,3 +134,16 @@ def test_an_agent_is_refused_for_a_real_and_a_missing_project_in_the_same_words(
 def test_the_tool_is_closed_and_not_on_the_agent_allow_list() -> None:
     assert CLOSED_MCP_ACTIONS == {"mcp.list_project_people"}
     assert not CLOSED_MCP_ACTIONS & MCP_ACTIONS
+
+
+def test_under_the_admin_source_a_member_reads_only_themself(world: World) -> None:
+    from tl_core import settings
+
+    with world.factory(False) as uow:
+        settings.set_setting(
+            uow, key="ui.people_source", layer="company", value="admin", actor="user:ada",
+            source="test",
+        )  # fmt: skip
+    assert pairs(world.tool("maria", "P1")) == [("user:maria", "Maria")]
+    assert world.tool("maria", "P1") == world.tool("maria", "NOPE")
+    assert len(world.tool("ada", "P1")) == 3
