@@ -10,6 +10,7 @@ screen is then on top. One command at a time for the whole app (``BusyState``).
 from __future__ import annotations
 
 import asyncio
+import logging
 import weakref
 from collections.abc import Callable
 from typing import Any, Protocol
@@ -17,9 +18,10 @@ from typing import Any, Protocol
 from textual.app import App
 from textual.screen import Screen
 
-from tl_tui.busy_text import BusyState, reason_of, still_working_text
+from tl_tui.busy_text import UNEXPECTED, BusyState, reason_of, still_working_text
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 
+log = logging.getLogger(__name__)
 HOLD_SECONDS = 4.0  # a Done or a failure stays on the line this long, or until the next key
 
 _STATES: weakref.WeakKeyDictionary[App[Any], BusyState] = weakref.WeakKeyDictionary()
@@ -94,8 +96,9 @@ async def _run(
         await asyncio.to_thread(call)
     except CLIENT_ERRORS as exc:
         error = reason_of(exc, describe_error(exc))
-    except Exception as exc:  # noqa: BLE001 - the single flight must be freed whatever happened
-        error = str(exc) or exc.__class__.__name__
+    except Exception:  # noqa: BLE001 - the single flight must be freed whatever happened
+        log.exception("command %s failed", state.label)  # the detail goes to the log, not the line
+        error = UNEXPECTED
     if error is None:
         settled = state.done(token)
     else:
@@ -103,14 +106,15 @@ async def _run(
     if not settled:
         return
     if _alive(screen):
-        _show(screen, state)
-        if error is None and on_done is not None:
-            on_done()
+        try:
+            _show(screen, state)
+            if error is None and on_done is not None:
+                on_done()
+        finally:
+            app.set_timer(HOLD_SECONDS, lambda: _expire(screen, state, token))
     else:  # Esc left while it worked: the parent says how it went
         _announce(app, state.line, error=error is not None)
         state.release()
-        return
-    app.set_timer(HOLD_SECONDS, lambda: _expire(screen, state, token))
 
 
 def _expire(screen: Screen[Any], state: BusyState, token: int) -> None:

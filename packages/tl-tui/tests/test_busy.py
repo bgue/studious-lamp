@@ -10,12 +10,14 @@ import threading
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
+import pytest
 from helpers import run_pilot
 from test_log_screen import Host, HostApp, Probe, settle, status, until
 from textual.pilot import Pilot
 from textual.widgets import DataTable
 from tl_core.services.errors import LockTimeoutError, ServiceError
 from tl_tui.busy_text import BUSY_RETRY, BusyState, Phase, failed_text
+from tl_tui.widgets import busy
 from tl_tui.widgets.busy import busy_of
 from tl_tui.widgets.log_screen import LogAction
 
@@ -208,5 +210,61 @@ def test_the_flight_is_per_app_not_per_screen() -> None:
         assert other.gate.sent == []
         gate.event.set()
         await settle(pilot)
+
+    drive(steps)
+
+
+def test_an_unexpected_error_never_shows_its_text_on_the_status_line() -> None:
+    async def steps(pilot: Pilot[Any], screen: BusyHost, gate: Gate) -> None:
+        gate.fail = RuntimeError("INSERT INTO ledger VALUES (/var/lib/tl/secret.db)")
+        gate.event.set()
+        await pilot.press("v")
+        await settle(pilot)
+        line = status(screen)
+        assert line == "! Could not verify P123-RFI-0001: something went wrong"
+        assert "INSERT" not in line and "/var/lib" not in line
+        assert not busy_of(pilot.app).working  # and the flight is free again
+
+    drive(steps)
+
+
+def test_a_failed_read_does_not_overwrite_a_live_working_line() -> None:
+    async def steps(pilot: Pilot[Any], screen: BusyHost, gate: Gate) -> None:
+        await pilot.press("v")
+        await started(pilot, gate)
+        screen.probe.fail_actions_for = "r2"  # the read of the next row's actions fails
+        await pilot.press("down")
+        await pilot.pause()
+        await pilot.pause()
+        assert status(screen).startswith("Working: ")
+        screen.filter_text = "pile"  # a filter key redraws the list
+        screen._fill(screen._key())  # pyright: ignore[reportPrivateUsage]
+        assert status(screen).startswith("Working: ")
+        gate.event.set()
+        await settle(pilot)
+
+    drive(steps)
+
+
+def test_the_release_timer_is_set_even_when_on_done_raises() -> None:
+    async def steps(pilot: Pilot[Any], screen: BusyHost, gate: Gate) -> None:
+        timers: list[float] = []
+        real = pilot.app.set_timer
+
+        def spy(delay: float, callback: Callable[[], None]) -> Any:
+            timers.append(delay)
+            return real(delay, callback)
+
+        def boom() -> None:
+            raise ValueError("on_done broke")
+
+        pilot.app.set_timer = spy  # type: ignore[method-assign,assignment]
+        state = busy_of(pilot.app)
+        token = state.begin("Wash")
+        assert token is not None
+        gate.event.set()
+        with pytest.raises(ValueError):
+            await busy._run(screen, state, token, gate.call("wash"), boom)  # pyright: ignore[reportPrivateUsage]
+        assert timers == [busy.HOLD_SECONDS]
 
     drive(steps)

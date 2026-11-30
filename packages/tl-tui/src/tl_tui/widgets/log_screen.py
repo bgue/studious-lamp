@@ -315,7 +315,7 @@ class LogScreen[Row](ModalScreen[None]):
             rows = await asyncio.to_thread(self.load_rows)
         except CLIENT_ERRORS as exc:
             if gen == self._rows_gen and self._alive():
-                self.say(describe_error(exc), error=True)
+                self._note(describe_error(exc), error=True)
             return
         if gen != self._rows_gen or not self._alive():  # superseded, or the screen was closed
             return
@@ -494,7 +494,7 @@ class LogScreen[Row](ModalScreen[None]):
             ):  # an answer for a row no longer highlighted is dropped
                 self.offered = []
                 self._draw_actions(failed=True)
-                self.say(describe_error(exc), error=True)
+                self._note(describe_error(exc), error=True)
             return
         if gen != self._actions_gen or not self._alive():
             return
@@ -563,6 +563,11 @@ class LogScreen[Row](ModalScreen[None]):
     def say(self, text: str, *, error: bool = False) -> None:
         """Write the status line; an error is marked ``! ``."""
         self.query_one("#log-status", Static).update(("! " if error else "") + text)
+
+    def _note(self, text: str, *, error: bool = False) -> None:
+        """A message of the screen itself (a failed read): never over a live ``Working`` line."""
+        if not busy_of(self.app).working:
+            self.say(text, error=error)
 
     def status_released(self) -> None:
         """A held Done or failure ended: the status line is the summary again."""

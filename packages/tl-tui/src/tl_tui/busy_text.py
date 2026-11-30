@@ -14,6 +14,7 @@ from enum import StrEnum
 from tl_core.services.errors import LockTimeoutError
 
 BUSY_RETRY = "Busy, try again"
+UNEXPECTED = "something went wrong"  # fixed text: the detail (SQL, paths) goes to the log
 
 
 class Phase(StrEnum):
