@@ -9,8 +9,10 @@ stays text, and the rules refuse it with their own message, which the screen sho
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from datetime import date, timedelta
+from typing import TYPE_CHECKING, Any, Literal
 
 from tl_tui.awp_text import date_text
 from tl_tui.details import DetailRow, rows_page
@@ -47,7 +49,7 @@ _YES_NO_ALIAS = {"y": "yes", "n": "no", "n/a": "na"}
 HINTS = {
     "yes_no_na": "Answer yes, no or na.",
     "number": "Answer with a number.",
-    "date": "Answer with a date as YYYY-MM-DD.",
+    "date": "Answer with a date as YYYY-MM-DD, or t today, y yesterday, +N days, mon to sun.",
     "text": "Answer in a few words.",
     "photo": "Answer with photo file ids, separated by commas.",
 }
@@ -162,10 +164,11 @@ def submission_page(
     lab = _labels(labels)
     row = detail.row
     title = template.title if template and template.title else ""
-    rows: list[DetailRow] = [
-        DetailRow("Author", _who(lab, row.author, technical), section="People"),
-        DetailRow("Submitted", date_text(row.submitted_on), section="People"),
-    ]
+    rows: list[DetailRow] = []
+    if row.author:  # a section of two dashes says nothing: the row is there when it has a value
+        rows.append(DetailRow("Author", _who(lab, row.author, technical), section="People"))
+    if row.submitted_on:  # a draft has no day yet
+        rows.append(DetailRow("Submitted", date_text(row.submitted_on), section="People"))
     if row.reviewed_by:
         rows.append(
             DetailRow(
@@ -203,11 +206,13 @@ def template_page(
     row: TemplateRow, labels: Labels | None = None, technical: bool = False, panel: bool = False
 ) -> Page:
     """A template as a page: identity ``<key> · <title>``, state, and a Form section."""
-    rows = [
-        DetailRow("Questions", _val(row.field_count), section="Form"),
-        DetailRow("Version", _val(row.version), section="Form"),
-        DetailRow("Published", date_text(row.published_on), section="Form"),
-    ]
+    rows: list[DetailRow] = []
+    if row.field_count is not None:
+        rows.append(DetailRow("Questions", _val(row.field_count), section="Form"))
+    if row.version is not None:
+        rows.append(DetailRow("Version", _val(row.version), section="Form"))
+    if row.published_on:
+        rows.append(DetailRow("Published", date_text(row.published_on), section="Form"))
     summary = join_facts(f"version {row.version}", count_text(row.field_count or 0, "question"))
     return rows_page(
         rows,
@@ -222,10 +227,15 @@ def template_page(
 # --- the runner -------------------------------------------------------------------------------
 
 
-def parse_answer(step: Step, raw: str) -> Any:
-    """The typed line as the value the question takes. A value that does not fit stays text."""
+def parse_answer(step: Step, raw: str, today: date | None = None) -> Any:
+    """The typed line as the value the question takes. A value that does not fit stays text.
+
+    A date question also takes the shortcuts of ``resolve_date`` when ``today`` is given."""
     text = raw.strip()
     kind = step.kind
+    if kind == "date" and today is not None:
+        found = resolve_date(text, today)
+        return found.isoformat() if found else text
     if kind == "number":
         try:
             number = float(text)
@@ -242,6 +252,98 @@ def parse_answer(step: Step, raw: str) -> Any:
     if kind == "photo":
         return [part.strip() for part in text.split(",") if part.strip()]
     return text
+
+
+_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_PLUS_DAYS = re.compile(r"\+(\d{1,4})")
+MAX_PLUS_DAYS = 3650
+
+
+def resolve_date(raw: str, today: date) -> date | None:
+    """A date shortcut as a day: ``t`` today, ``y`` YESTERDAY, ``+N`` days from today (N up to
+    3650), ``mon``..``sun`` (or the full name) the NEXT such weekday, so ``mon`` typed on a Monday
+    is a week ahead. ``None`` for anything else (a typed date stays text for the rules)."""
+    word = raw.strip().lower()
+    if word == "t":
+        return today
+    if word == "y":
+        return today - timedelta(days=1)
+    plus = _PLUS_DAYS.fullmatch(word)
+    if plus:
+        days = int(plus.group(1))
+        return today + timedelta(days=days) if days <= MAX_PLUS_DAYS else None
+    for index, name in enumerate(_WEEKDAYS):
+        if word in (name, _FULL_DAYS[index]):
+            return today + timedelta(days=(index - today.weekday()) % 7 or 7)
+    return None
+
+
+_FULL_DAYS = (
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
+
+
+def date_echo(raw: str, today: date) -> str:
+    """The live line under a date answer: ``fri -> 2026-12-04 (Fri)``; ``""`` for a plain date."""
+    found = resolve_date(raw, today)
+    if found is None:
+        return ""
+    return f"{raw.strip().lower()} -> {found.isoformat()} ({found:%a})"
+
+
+# --- leaving and saving ------------------------------------------------------------------------
+
+LEAVE_ASK = "Save draft, discard, or keep editing? (s save draft, d discard, k keep editing)"
+LEAVE_KEYS = "s save draft  d discard  k keep editing"
+KEY_FILL = "Enter answer  Up back  Ctrl+S save draft  Esc leave"
+KEY_REVIEW = "Enter send  Up back  Ctrl+S save draft  Esc leave"
+SAVE_LABEL = "Save draft"
+LEAVE_KEY_CHOICES: dict[str, Literal["save", "discard", "keep"]] = {
+    "s": "save",
+    "d": "discard",
+    "k": "keep",
+}
+
+
+def leave_choice(dirty: bool) -> Literal["leave", "ask"]:
+    """Esc on the runner: a clean form is left at once, a dirty one asks first."""
+    return "ask" if dirty else "leave"
+
+
+def leave_answer(key: str) -> Literal["save", "discard", "keep"] | None:
+    """The answer to the leave question; Esc (a second one) and any other key keep editing, so
+    nothing is discarded by accident. ``None`` for a key that is not an answer."""
+    if key == "escape":
+        return "keep"
+    return LEAVE_KEY_CHOICES.get(key.lower())
+
+
+def draft_saved_text(at: str, *, typed: bool = False) -> str:
+    """``Draft saved 14:32``; ``typed`` says the line still being typed was not part of it."""
+    line = f"Draft saved {at}"
+    return f"{line} (the line you are typing is not saved until Enter)" if typed else line
+
+
+def partial_answers(review: Review, *, fmt: int) -> list[dict[str, Any]]:
+    """The answers entered so far, in field order, in the shape a command takes."""
+    out: list[dict[str, Any]] = []
+    for line in review.lines:
+        if line.value is None:
+            continue
+        if fmt == 1:
+            out.append({"q": line.id, "value": line.value, "note": line.note})
+        else:
+            item: dict[str, Any] = {"q": line.id, "value": line.value}
+            if line.note is not None:
+                item["note"] = line.note
+            out.append(item)
+    return out
 
 
 def _choice(choices: Sequence[str], text: str) -> str:

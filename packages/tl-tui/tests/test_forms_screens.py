@@ -283,7 +283,7 @@ def test_a_refusal_of_the_send_is_the_status_line_and_the_review_stays() -> None
     assert client.form_commands == []
 
 
-def test_escape_cancels_the_runner_and_sends_nothing() -> None:
+def test_escape_then_discard_leaves_the_runner_and_sends_nothing() -> None:
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
         app.action_forms()
         await settle(pilot)
@@ -293,7 +293,9 @@ def test_escape_cancels_the_runner_and_sends_nothing() -> None:
         await pilot.press("f")
         await settle(pilot)
         await type_line(pilot, "Ladders")
-        await pilot.press("escape")
+        await pilot.press("escape")  # an answer is unsaved: it asks (test_form_runner_save.py)
+        await settle(pilot)
+        await pilot.press("d")
         await settle(pilot)
         assert app.screen is log
 
