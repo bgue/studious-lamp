@@ -14,6 +14,7 @@ D2 2026-11-29 plan check F1-F17 answered in README; T4 to W2, T2 to W3; UX1 W1 i
 D3 2026-11-29 orchestrator runs `just gate --fresh` after T1 merge: durations baseline + T1 proof
 D4 2026-11-29 owner "All good": Q1 yes (pytest-xdist + pytest-timeout, test-only; APPROVALS line), Q2 yes (CI shards on pushes of p2/v3-forms, p2/tools, p2/ux1), Q3 yes (own import-graph picker, no dependency), Q4 yes (restart rules into process text; APPROVALS line)
 D5 2026-11-30 r3: guidance defects 7,8 fixed in T2/T3 specs; joint steps with P2-UX1: s1 T3+T5+H1, s2 T2+U2+U1a(+U6)
+D5 2026-11-30 owner (A1): settings writes by layer: platform admins write platform and company layers; project admins write their project's layer; everyone else only their personal (user) layer; unit SW1 (full + security); APPROVALS line
 ## SEC
 (none yet; T3 and T4 rows in README; one wave review at DONE, range 9e5473c3..p2/tools head)
 ## OPEN
