@@ -10,6 +10,21 @@ const sbCollapsed = (page) => page.evaluate(() => document.body.classList.contai
 const dockCollapsed = (page) => page.evaluate(() => window.__xrayRightSidebar.state().collapsed);
 const stripHidden = (page) => page.evaluate(() => document.getElementById('xray-toolbar').classList.contains('hidden'));
 
+/** A screen spot where a click lands on a wall face (the pick says so), not on the roof or a slab that covers the wall in a view from above. */
+const wallSpotIn = (page, maxNy = 0.5) => page.evaluate((maxNy) => {
+  const app = window.__xray.app, cv = app.canvas.getBoundingClientRect();
+  const els = app.controller.model.elements;
+  const out = [];
+  for (let j = 1; j < 30; j++) for (let i = 1; i < 40; i++) {
+    const x = cv.left + (cv.width * i) / 40, y = cv.top + (cv.height * j) / 30;
+    if (x < cv.left + 20 || x > cv.right - 20 || y < cv.top + 40 || y > cv.bottom - 40 || document.elementFromPoint(x, y) !== app.canvas) continue;
+    const id = app.renderer.pick(((x - cv.left) / cv.width) * 2 - 1, -((y - cv.top) / cv.height) * 2 + 1);
+    if (id === null || !/Wall/.test(els[id].ifcClass) || app.renderer.lastPickNormal.y > maxNy) continue;
+    out.push({ x, y, d: Math.hypot((x - cv.left) / cv.width - 0.5, (y - cv.top) / cv.height - 0.5), id });
+  }
+  return out.sort((a, b) => a.d - b.d)[0] ?? null;
+}, maxNy);
+
 await tour.step('3.1 The screen map: the parts and their contents', async () => {
   const page = await tour.open('model=fzk-haus');
   const top = page.locator('#xray-topbar');
@@ -73,7 +88,8 @@ await tour.step('3.1 Try it: T twice, [ twice, ] twice, hover a tool button', as
   tour.check('V shows it again', await page.locator('#xray-gizmo .xg-nav').isVisible());
   const btn = ui.tool(page, 'Measure');
   await btn.hover();
-  const tip = await btn.getAttribute('title');
+  // the help popover takes the native title off the button while it is up (src/ui/help.ts), so the name can also be read from data-tip
+  const tip = (await btn.getAttribute('title')) ?? (await btn.getAttribute('data-tip'));
   tour.check('"Hover over a tool button to read its name": the button carries a name and a tooltip', !!tip && tip.length > 3, tip);
 });
 
@@ -147,6 +163,16 @@ await tour.step('3.2 Try it (Walk mode) steps 1-8', async () => {
     return { allTops: els.map((e) => e.bounds[4]), b: w.reduce((q, e) => [Math.min(q[0], e.bounds[0]), Math.min(q[1], e.bounds[1]), Math.min(q[2], e.bounds[2]), Math.max(q[3], e.bounds[3]), Math.max(q[4], e.bounds[4]), Math.max(q[5], e.bounds[5])], [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]), tops };
   });
   const inside = (c) => c.p[0] > info.b[0] + 0.3 && c.p[0] < info.b[3] - 0.3 && c.p[2] > info.b[2] + 0.3 && c.p[2] < info.b[5] - 0.3;
+  // Home glides through the fly-to: wait until it has really arrived (outside the house, no flight), not just until the camera paused for a moment
+  const homeSettled = async () => {
+    await page.keyboard.press('Home');
+    for (let t = 0; t < 40000; t += 500) {
+      await page.waitForTimeout(500);
+      const flying = await page.evaluate(() => !!window.__cinematic?.flying);
+      if (!flying && !inside(await ui.cam(page))) break;
+    }
+    await ui.waitStill(page, 8000);
+  };
   const dist2 = (a, b) => Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]);
   /** Hold a key until `done(cam)` is true (the software renderer draws a frame about every half second, so a fixed time is not enough). */
   const holdUntil = async (key, done, maxMs = 120000) => {
@@ -168,7 +194,10 @@ await tour.step('3.2 Try it (Walk mode) steps 1-8', async () => {
   const c2 = await ui.cam(page);
   tour.check('step 2: "Nothing moves yet."', Math.hypot(...c2.p.map((v, i) => v - c1.p[i])) < 0.2, `moved ${Math.hypot(...c2.p.map((v, i) => v - c1.p[i])).toFixed(2)} m`);
   const groundTop = info.tops[0];
-  const c3 = await holdUntil('q', (c) => c.p[1] < groundTop + 2.2);
+  let c3 = await holdUntil('q', (c) => c.p[1] < groundTop + 2.2);
+  // the software renderer draws a frame about every half second, so the hold can overshoot; "at about the height of the ground floor" is an eye
+  // a person's height above it, so lift the eye back with E when it went down to the floor itself (PageUp would take it for being below the floor)
+  if (c3.p[1] < groundTop + 1.0) c3 = await holdUntil('e', (c) => c.p[1] >= groundTop + 1.0, 30000);
   tour.check('step 3: "Hold Q ... your eye is now low, at about the height of the ground floor"', c3.p[1] < c1.p[1] - 1 && c3.p[1] < groundTop + 3, `eye y ${c3.p[1].toFixed(2)}, floor tops ${info.tops.join(', ')}`);
   const box = await page.locator('#c').boundingBox();
   const mx = box.x + box.width * 0.5, my = box.y + box.height * 0.5;
@@ -192,33 +221,37 @@ await tour.step('3.2 Try it (Walk mode) steps 1-8', async () => {
   const h1 = dir(await ui.cam(page));
   tour.check('step 5: "Press Left to turn and look around the room"', Math.hypot(h1[0] - h0[0], h1[2] - h0[2]) > 0.3, `heading change ${Math.hypot(h1[0] - h0[0], h1[2] - h0[2]).toFixed(2)}`);
   const u0 = await ui.cam(page);
+  // the glide to the other storey is over when the eye stands at the height the product's own rule gives (the next floor, same height above it);
+  // "the camera has not moved for two samples" is not enough when the software renderer draws a frame only every second
+  const storeyEye = async (c, dir) => page.evaluate(async ([y, d]) => {
+    const { storeyFloors } = await import('/src/xr/field.ts');
+    const fl = storeyFloors(window.__xray.app.loaded.model).map((f) => f.floorY).sort((a, b) => a - b);
+    let cur = -1;
+    fl.forEach((f, i) => { if (f <= y - 0.3 + 0.05) cur = i; });
+    return cur >= 0 && fl[cur + d] !== undefined ? fl[cur + d] + (y - fl[cur]) : null;
+  }, [c.p[1], dir]);
+  const waitEye = async (y) => { for (let t = 0; t < 40000 && y !== null; t += 500) { if (Math.abs((await ui.cam(page)).p[1] - y) < 0.05) break; await page.waitForTimeout(500); } await ui.waitStill(page, 8000); };
+  const upY = await storeyEye(u0, 1);
   await page.keyboard.press('PageUp');
-  await ui.waitMoved(page, u0);
+  await waitEye(upY);
   const u1 = await ui.cam(page);
   const toast = await page.locator('.kx-toast').innerText().catch(() => '');
   tour.check('step 5: "Press PageUp. You move to the storey above, at the same spot"', u1.p[1] > u0.p[1] + 1.5 && dist2(u1, u0) < 0.2, `eye y ${u0.p[1].toFixed(2)} -> ${u1.p[1].toFixed(2)}`);
   tour.check('step 5: "and a message names it"', toast.length > 0 && !/Already/.test(toast), toast);
   await page.keyboard.press('PageDown');
-  await ui.waitMoved(page, u1);
+  await waitEye(await storeyEye(u1, -1));
   const u2 = await ui.cam(page);
   tour.check('step 5: "Press PageDown to come back"', Math.abs(u2.p[1] - u0.p[1]) < 0.15, `eye y ${u2.p[1].toFixed(2)}`);
   await page.keyboard.press('Escape');
   tour.check('step 6: "Press Esc to leave" - the chip goes', await chip.isHidden());
-  await page.keyboard.press('Home'); await ui.waitStill(page);
-  const wallSpot = () => page.evaluate(() => {
-    const app = window.__xray.app, cm = app.renderer.camera, cv = app.canvas.getBoundingClientRect();
-    cm.updateMatrixWorld();
-    const out = [];
-    for (const e of app.controller.model.elements) {
-      if (!/Wall/.test(e.ifcClass)) continue;
-      const b = e.bounds;
-      const v = cm.position.clone().set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2).project(cm);
-      const x = cv.left + (v.x * 0.5 + 0.5) * cv.width, y = cv.top + (1 - (v.y * 0.5 + 0.5)) * cv.height;
-      if (x > cv.left + 20 && x < cv.right - 20 && y > cv.top + 40 && y < cv.bottom - 40 && document.elementFromPoint(x, y) === app.canvas) out.push({ x, y, d: Math.hypot(v.x, v.y) });
-    }
-    return out.sort((a, b) => a.d - b.d)[0] ?? null;
-  });
+  await homeSettled();
+  const wallSpot = async () => { let r = await wallSpotIn(page); for (let i = 0; i < 6 && !r; i++) { await ui.settle(page, 1500); r = await wallSpotIn(page); } return r; }; // the ghosts ease in and out; a click passes through a ghost
   const sp = await wallSpot();
+  if (!sp) {
+    const diag = await page.evaluate(() => { const a = window.__xray.app, m = a.controller.model.elements, al = a.renderer.state.alpha; const w = m.filter((e) => /Wall/.test(e.ifcClass)); return { walls: w.length, ghostWalls: w.filter((e) => al[e.id] < 0.3).length, hidden: [...a.controller.settings.overrides.userHides].length, xray: a.settings.xray }; });
+    tour.check('step 6: a wall of the house can be clicked in the Home view', false, JSON.stringify(diag));
+    return;
+  }
   await page.keyboard.down('Alt');
   await page.mouse.dblclick(sp.x, sp.y);
   await page.keyboard.up('Alt');
@@ -226,7 +259,7 @@ await tour.step('3.2 Try it (Walk mode) steps 1-8', async () => {
   await ui.waitStill(page, 15000);
   tour.check('step 6: "Hold Alt and double-click a wall of the house. The chip appears"', await chip.isVisible());
   const eye = await page.evaluate(() => window.__xray.app.renderer.camera.position.y);
-  tour.known('step 6: "you stand inside, on the floor below the point you clicked, at 1.6 m"', info.allTops.some((t) => Math.abs(eye - 1.6 - t) < 0.3), 'after Alt+double-click on a wall the eye stayed at the Home height instead of dropping in at 1.6 m above a floor (not yet separated from a click-spot problem in the tour)', `eye y ${eye.toFixed(2)}, floor tops ${info.tops.join(',')}`);
+  tour.check('step 6: "you stand inside, on the floor below the point you clicked, at 1.6 m"', info.allTops.some((t) => Math.abs(eye - 1.6 - t) < 0.3), `eye y ${eye.toFixed(2)}, floor tops ${info.tops.join(',')}`);
   // step 7: collision
   await ui.tab(page, 'Parameters');
   await ui.topOfPanel(page);
@@ -235,9 +268,12 @@ await tour.step('3.2 Try it (Walk mode) steps 1-8', async () => {
   await ui.set(page, 'Walk collision', true);
   tour.check('step 7: "switch on Walk collision"', (await ui.valueOf(page, 'Walk collision')) === true);
   await page.locator('#c').hover();
+  await page.evaluate(() => document.activeElement?.blur?.()); // the key goes to the page, not to the checkbox that was just ticked
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Home'); await ui.waitStill(page);
+  await homeSettled();
   const sp2 = await wallSpot();
+  tour.check('step 7: a wall of the house can be clicked in the Home view', !!sp2, !sp2 ? JSON.stringify(await page.evaluate(() => { const a = window.__xray.app, cv = a.canvas.getBoundingClientRect(), els = a.controller.model.elements, r = {}; for (let j = 1; j < 30; j++) for (let i = 1; i < 40; i++) { const x = cv.left + cv.width * i / 40, y = cv.top + cv.height * j / 30, id = a.renderer.pick((x - cv.left) / cv.width * 2 - 1, -((y - cv.top) / cv.height) * 2 + 1); const k = id === null ? 'null' : els[id].ifcClass + ' ' + a.renderer.lastPickNormal.y.toFixed(1); r[k] = (r[k] ?? 0) + 1; } return { r, cam: a.renderer.camera.position.toArray(), canvas: [cv.width, cv.height] }; })) : '');
+  if (!sp2) return;
   await page.keyboard.down('Alt'); await page.mouse.dblclick(sp2.x, sp2.y); await page.keyboard.up('Alt');
   await ui.waitStill(page, 15000);
   // The headless double click may leave the eye over the roof or looking out of a window, so there is no wall to walk at. Stand a person
@@ -327,25 +363,36 @@ await tour.step('3.3 Try it: hover a wall, click it, read the Properties tab', a
   tour.check('"Find IsExternal and FireRating if the file has them" (this wall: ' + (/IsExternal/.test(props) ? 'IsExternal shown' : 'neither shown') + ')', true);
 });
 
-await tour.step('3.4 Try it: orbit, select a wall, change a slider, then Ctrl+Z three times', async () => {
+await tour.step('3.4 Try it: orbit, select a wall, change a slider, then Ctrl+Z four times', async () => {
   const page = await tour.open('model=fzk-haus');
   // the pages of the earlier steps are not needed: each one keeps drawing and slows every frame of this one (the undo list reads the frames)
   for (const c of page.context().browser().contexts()) if (c !== page.context()) await c.close().catch(() => {});
   const unfocus = () => page.evaluate(() => document.activeElement?.blur?.());
-  const box = await page.locator('#c').boundingBox();
-  await page.mouse.move(box.x + 700, box.y + 450); await page.mouse.down(); await page.mouse.move(box.x + 820, box.y + 470, { steps: 6 }); await page.mouse.up();
-  await ui.waitStill(page, 8000);
-  const w = await ui.clickElement(page, { cls: /Wall/ });
-  tour.check('a wall is selected', !!w);
-  await ui.waitStill(page, 15000);
-  const camSel = await ui.cam(page);
+  // the Parameters tab is opened first: showing it narrows the view and is itself a camera step on the stack, which the three gestures
+  // of the manual (orbit, select, slider) should not have to share
   await ui.tab(page, 'Parameters'); await ui.topOfPanel(page);
   await ui.folder(page, 'Display');
+  await ui.waitStill(page, 8000);
+  await page.waitForTimeout(1500);
+  const box = await page.locator('#c').boundingBox();
+  await page.mouse.move(box.x + 500, box.y + 450); await page.mouse.down(); await page.mouse.move(box.x + 620, box.y + 470, { steps: 6 }); await page.mouse.up();
+  await ui.waitStill(page, 8000);
+  // the orbit is one step once its damping has died away and the undo list has recorded it: wait for that, not for a fixed time
+  await page.waitForFunction(() => !window.__xrayUndo.settling && window.__xrayUndo.list().undo.length > 0, null, { timeout: 120000, polling: 250 });
+  // one deliberate click on a wall face (ui.clickElement tries spot after spot and orbits, and every try is a step on the undo stack)
+  let ws = await wallSpotIn(page);
+  for (let i = 0; i < 6 && !ws; i++) { await ui.settle(page, 1500); ws = await wallSpotIn(page); }
+  tour.check('a wall can be clicked', !!ws);
+  await page.mouse.click(ws.x, ws.y);
+  await ui.waitStill(page, 15000);
+  tour.check('a wall is selected', (await ui.selection(page)).length === 1);
   const v0 = Number(await ui.valueOf(page, 'edgeAlpha'));
   // the orbit damping of the first drag runs per frame, so with the slow headless frames it drifts on for a long time; a camera step
   // that lands between the slider steps would split the drag, so wait until the camera is still
   await ui.waitStill(page, 120000);
   await page.waitForTimeout(2500);
+  const undoIdle = () => page.waitForFunction(() => !window.__xrayUndo.settling, null, { timeout: 90000, polling: 250 }).then(() => page.waitForTimeout(400));
+  await undoIdle();
   await ui.dragSlider(page, 'edgeAlpha', -60);
   await unfocus();
   await page.waitForTimeout(1200);
@@ -354,17 +401,29 @@ await tour.step('3.4 Try it: orbit, select a wall, change a slider, then Ctrl+Z 
   const label = await page.getByRole('button', { name: /^Undo/ }).getAttribute('aria-label');
   tour.check('the Undo button names the step', /^Undo\s+\S/.test(label ?? ''), label);
   await page.locator('#c').hover();
-  let n1 = 0, v2 = v1;
-  while (n1 < 15 && Math.abs(v2 - v0) >= 0.011) { await page.keyboard.press('Control+z'); n1++; await page.waitForTimeout(1500); v2 = Number(await ui.valueOf(page, 'edgeAlpha')); }
-  tour.check('Ctrl+Z: the slider goes back', Math.abs(v2 - v0) < 0.011, `${v0} -> ${v1} -> ${v2} after ${n1} presses`);
-  tour.check('"A slider drag is one step": one Ctrl+Z undoes the whole drag', n1 === 1, `a slider drag took ${n1} undo steps`);
-  let n2 = 0;
-  while (n2 < 5 && (await ui.selection(page)).length > 0) { await page.keyboard.press('Control+z'); n2++; await page.waitForTimeout(1500); }
-  tour.known('Ctrl+Z: the selection goes back', (await ui.selection(page)).length === 0, 'the selection was still there after 5 more Ctrl+Z presses (more undo steps than the three the manual shows sit above it)', `after ${n2} more presses`);
-  const labelNow = await page.getByRole('button', { name: /^Undo|Nothing to undo/ }).getAttribute('aria-label');
-  tour.check('the Undo button still names the next step (the camera)', /^Undo\s+\S/.test(labelNow ?? ''), labelNow);
+  const stack0 = await page.evaluate(() => window.__xrayUndo.list().undo.map((e) => e.kind));
+  tour.check('the stack holds the orbit, the selection, the camera flight that the selection started, and the slider (manual: "Press Ctrl+Z four times")', stack0.slice(-4).join() === 'view,selection,view,setting', stack0.join());
+  // wait for a real condition after each press: the undo of a camera step eases the camera over several frames (the software renderer draws one
+  // about every half second), and a press while it still eases, or while an orbit's damping still drifts, would be a new move that ends the redo list
+  const press = async () => { await page.keyboard.press('Control+z'); await undoIdle(); };
+  await press();
+  const v2 = Number(await ui.valueOf(page, 'edgeAlpha'));
+  tour.check('Ctrl+Z: the slider goes back', Math.abs(v2 - v0) < 0.011, `${v0} -> ${v1} -> ${v2}`);
+  tour.check('"A slider drag is one step": one Ctrl+Z undoes the whole drag', Math.abs(v2 - v0) < 0.011);
+  const camFly = await ui.cam(page);
+  await press();
+  const camFlown = await ui.cam(page);
+  tour.check('Ctrl+Z: "the camera flight that selecting the wall started" goes back', Math.hypot(...camFlown.p.map((v, i) => v - camFly.p[i])) > 0.05, `moved ${Math.hypot(...camFlown.p.map((v, i) => v - camFly.p[i])).toFixed(2)} m`);
+  const labelNext = await page.getByRole('button', { name: /^Undo|Nothing to undo/ }).getAttribute('aria-label');
+  tour.check('the Undo button now names the selection', /^Undo\s+selection/i.test(labelNext ?? ''), labelNext);
+  await press();
+  tour.check('Ctrl+Z: "the selection" goes back', (await ui.selection(page)).length === 0, `${(await ui.selection(page)).length} selected`);
+  const camAfter = await ui.cam(page);
+  await press();
+  const camBack = await ui.cam(page);
+  tour.check('Ctrl+Z: "then the orbit" goes back', Math.hypot(...camBack.p.map((v, i) => v - camAfter.p[i])) > 0.05, `moved ${Math.hypot(...camBack.p.map((v, i) => v - camAfter.p[i])).toFixed(2)} m`);
   const redoName = await page.getByRole('button', { name: /^Redo|Nothing to redo/ }).getAttribute('aria-label');
-  await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(1500);
+  await page.keyboard.press('Control+Shift+z'); await undoIdle();
   tour.check('Ctrl+Shift+Z redoes: the Redo button had a step to redo', /^Redo\s+\S/.test(redoName ?? ''), redoName);
 });
 

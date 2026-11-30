@@ -47,13 +47,14 @@ const GL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-
 const shot = (page, name) => page.screenshot({ path: resolve(here, name), timeout: 180000 });
 
 async function open(browser, ctxOrOpts = {}) {
+  const modelParam = ctxOrOpts.model ?? 'process-plant';
   const ctx = ctxOrOpts.ctx ?? (await browser.newContext({ viewport: ctxOrOpts.viewport ?? { width: 1600, height: 900 }, acceptDownloads: true }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
-  await page.goto(`http://127.0.0.1:${port}/?model=process-plant`);
+  await page.goto(`http://127.0.0.1:${port}/?model=${modelParam}`);
   await page.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 120000 });
   const err = await page.evaluate('window.__xrayError');
   if (err) errors.push(`[app] ${err}`);
@@ -729,6 +730,65 @@ async function runWalkUx(browser) {
   }
 }
 
+// ---------------------------------------------------------------- facets in the walk, FZK-Haus: confirm, correct with a number key, manifest
+async function runFacetWalk(browser) {
+  const tag = '[facet walk]';
+  const { ctx, page, errors } = await open(browser, { model: 'fzk-haus' });
+  const facetResults = () => page.evaluate(() => window.__xrayClassify.facets.results());
+  try {
+    // the mock model gives the facets probabilities, which are the numbered candidates (key 2 is the runner-up)
+    await page.evaluate(() => window.__xrayClassify.configure({ provider: 'mock', rulesMode: 'off' }));
+    await page.evaluate(() => window.__xrayClassify.classify('all'));
+    await page.evaluate(() => window.__xrayClassify.review.setReviewer('Facet Walker'));
+    await page.evaluate(() => window.__xrayClassify.facets.classify('all'));
+    const res0 = await facetResults();
+    const flat = (r) => Object.entries(r).flatMap(([g, set]) => Object.entries(set).map(([facet, v]) => ({ g, facet, ...v })));
+    const need0 = flat(res0).filter((v) => v.needsReview);
+    check(`${tag} the facets ran on FZK-Haus and at least one result needs review`, flat(res0).length > 82 && need0.length >= 1, `${flat(res0).length} results, ${need0.length} need review`);
+    await page.keyboard.press('Shift+R');
+    await page.waitForSelector('.xrw:not([hidden])');
+    await page.locator('.xrw select[data-role=kind]').selectOption('facets');
+    const st = await walkState(page);
+    check(`${tag} Show: Facets lists the facet results that need review (at least one item each)`, st.kind === 'facets' && st.items >= need0.length && !!st.item?.facet, JSON.stringify({ items: st.items, need: need0.length, item: st.item }));
+    // confirm the first item with Enter
+    const first = (await page.evaluate(() => window.__xrayClassify.walk.items()))[0];
+    const key1 = (await walkState(page)).item.key;
+    const p0 = (await walkState(page)).pending;
+    await page.keyboard.press('Enter');
+    check(`${tag} Enter confirms the facet item (pending +1)`, (await walkState(page)).pending === p0 + 1, first.title);
+    // correct another item with a number key
+    const items = await page.evaluate(() => window.__xrayClassify.walk.items());
+    let withCand = -1;
+    for (let i = 0; i < Math.min(items.length, 80) && withCand < 0; i++) {
+      await page.evaluate((k) => window.__xrayClassify.walk.goto(k), i);
+      const s = await walkState(page);
+      if (s.item?.key !== key1 && s.item?.facet && (await page.locator('.xrw [data-role=candidates] [data-rank]').count()) >= 2) withCand = i;
+    }
+    check(`${tag} an item other than the confirmed one offers numbered candidates`, withCand >= 0, `${withCand} of ${items.length}`);
+    if (withCand >= 0) {
+      const code = await page.locator('.xrw [data-role=candidates] [data-rank="2"]').getAttribute('data-code');
+      const cur = await walkState(page);
+      await page.keyboard.press('2');
+      await page.locator('.xrw [data-tab=pending]').click();
+      check(`${tag} key 2 corrects the facet to the runner-up (listed in Pending)`, new RegExp(`to ${code} \\(correct\\)`).test(await page.locator('.xrw [data-item]').last().textContent()), `${cur.item.key} -> ${code}`);
+      await page.locator('.xrw [data-tab=walk]').click();
+      await page.locator('.xrw [data-act=commit]').click();
+      await page.waitForTimeout(600);
+      const res1 = await facetResults();
+      const human = flat(res1).filter((v) => v.source === 'human');
+      check(`${tag} after Commit the confirmed and the corrected facet results are source human`, human.length >= 2, `${human.length} human, facets ${human.map((h) => h.facet).join(',')}`);
+      check(`${tag} the corrected facet carries the runner-up code`, human.some((h) => h.code === code), code);
+      const mf = await page.evaluate(() => window.__xrayClassify.manifest());
+      const a = mf.review.actions;
+      check(`${tag} the manifest counts them (facet confirmed >= 1, facet corrected >= 1, source human >= 2)`, a.facetConfirmed >= 1 && a.facetCorrected >= 1 && (mf.facets.bySourceDetail.human ?? 0) >= 2, JSON.stringify({ a, human: mf.facets.bySourceDetail.human }));
+    }
+  } finally {
+    const real = errors.filter((e) => !/favicon/i.test(e));
+    check(`${tag} zero console errors`, real.length === 0, real.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+}
+
 let browser;
 let exitCode = 0;
 try {
@@ -737,6 +797,7 @@ try {
   await runDesktop(browser);
   await runSkipUnsure(browser);
   await runWalkUx(browser);
+  await runFacetWalk(browser);
   await runPhone(browser);
   if (checks.some((c) => !c.ok)) exitCode = 1;
   console.log(`\n${checks.filter((c) => c.ok).length}/${checks.length} checks passed`);

@@ -51,7 +51,8 @@ async function waitDone(page, timeout = 240000) {
   for (;;) {
     const s = await status(page);
     const idle = await page.evaluate(() => window.__xray.app.panel.controllersRecursive().find((c) => c.property === 'cancel')._disabled);
-    if (idle && s !== '') return s;
+    // the idle flag is also true between phases: wait for a final message, not a progress line
+    if (idle && s !== '' && !/^(Reading|Opening|Meshing|Merging|Building|Edges|BVH|Transferring|Uploading)\b/.test(s)) return s;
     if (Date.now() - t0 > timeout) throw new Error('timed out; status: ' + s);
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -124,7 +125,58 @@ async function run(browser) {
       return { sel: sel.globalId, hid: hid.globalId };
     });
     await page.waitForTimeout(300);
+    // a fly-through with two keyframes, a section box, a selection set and x-ray settings: all must survive Add and Remove
+    const pre = await page.evaluate(({ sel }) => {
+      const a = window.__xray.app;
+      const m = a.controller.model;
+      const ft = window.__xrayFlythrough;
+      ft.create('Smoke tour');
+      ft.add({ name: 'Start' });
+      const r = a.renderer;
+      r.camera.position.set(-6, 5, 9);
+      r.controls.target.set(2, 1, 0);
+      r.controls.update();
+      ft.add({ name: 'Second' });
+      r.camera.position.set(14, 9, 17);
+      r.controls.target.set(1, 2, 0);
+      r.controls.update();
+      const sec = window.__xraySection;
+      sec.set({ box: { min: [-4, 0, -4], max: [6, 5, 6], enabled: true } });
+      const walls = m.elements.filter((e) => e.ifcClass === 'IfcWall' || e.ifcClass === 'IfcWallStandardCase').slice(0, 4).map((e) => e.globalId);
+      window.localStorage.setItem('xray.sets.' + a.modelName, JSON.stringify({ version: 1, sets: [{ name: 'Smoke walls', globalIds: walls }] }));
+      a.setXray(false);
+      a.controller.settings.farMode = 'hidden';
+      return { walls: walls.length, kf: ft.keyframes().map((k) => ({ name: k.name, camera: k.camera })), box: { min: [...sec.config.box.min], max: [...sec.config.box.max], enabled: sec.config.box.enabled } };
+    }, pick);
+    await page.waitForTimeout(300);
+    check(`${tag} the fly-through, section box, selection set and x-ray settings are in place before Add`, pre.kf.length === 2 && pre.box.enabled && pre.walls > 0, JSON.stringify(pre));
     const w0 = await world(page);
+    // keyframe and box camera in the IFC frame, to compare after the origin shift moves
+    const ifcFrame = (page) => page.evaluate(() => {
+      const s = window.__xray.app.controller.model.originShift;
+      const f = (v) => [v[0] + s[0], -v[2] + s[1], v[1] + s[2]].map((n) => Math.round(n * 1000) / 1000);
+      const ft = window.__xrayFlythrough;
+      const b = window.__xraySection.config.box;
+      return {
+        kf: ft.keyframes().map((k) => ({ name: k.name, pos: f(k.camera.position), target: f(k.camera.target) })),
+        list: ft.list().map((x) => x.name),
+        box: b.min && b.max ? { min: f(b.min), max: f(b.max), enabled: b.enabled } : null,
+      };
+    });
+    const f0 = await ifcFrame(page);
+    const survive = async (label) => {
+      const f1 = await ifcFrame(page);
+      check(`${tag} ${label}: the fly-through and both keyframes are still listed`, f1.list.join() === 'Smoke tour' && f1.kf.length === 2 && f1.kf.map((k) => k.name).join() === 'Start,Second', JSON.stringify(f1.kf.map((k) => k.name)));
+      check(`${tag} ${label}: the keyframe cameras stand at the same place in the model (shifted for the origin change)`, f1.kf.every((k, i) => near(k.pos, f0.kf[i].pos) && near(k.target, f0.kf[i].target)), JSON.stringify({ f0: f0.kf, f1: f1.kf }));
+      check(`${tag} ${label}: the section box is on at the same place in the model`, !!f1.box && f1.box.enabled && near(f1.box.min, f0.box.min) && near(f1.box.max, f0.box.max), JSON.stringify({ f0: f0.box, f1: f1.box }));
+      const more = await page.evaluate(() => {
+        const a = window.__xray.app;
+        const rows = window.__xraySearch.sources.sets('Smoke walls');
+        const row = rows.find((r) => r.label === 'Smoke walls');
+        return { sub: row?.sub, xray: a.settings.xray, ctl: a.controller.settings.xray, far: a.controller.settings.farMode, panelRows: document.querySelectorAll('[data-role=flythrough-row], [data-role=keyframe-card]').length };
+      });
+      check(`${tag} ${label}: the selection set, the x-ray switch and the far mode are as they were`, /^\d+ elements$/.test(more.sub ?? '') && more.xray === false && more.ctl === false && more.far === 'hidden', JSON.stringify(more));
+    };
 
     // ---- Add model
     const nBefore = await page.evaluate(() => window.__xray.app.controller.model.elements.length);
@@ -151,6 +203,9 @@ async function run(browser) {
     await page.waitForTimeout(500);
     const d1 = await page.evaluate(() => window.__xrayClassify.review.decisions());
     const srcs = await page.evaluate((g) => g.map((x) => window.__xrayClassify.results().find((r) => r.id === x)?.source), decided);
+    await survive('after Add');
+    // the hide-layer checks below read the renderer flags, which the x-ray switch changes: put it back, and set it again before Remove
+    await page.evaluate(() => { const a = window.__xray.app; a.setXray(true); a.controller.settings.farMode = 'opaque'; });
     check(`${tag} the three review decisions are still found and applied after Add`, d1.found === 3 && d1.stale === 0 && srcs.every((s) => s === 'confirmed'), JSON.stringify({ d1, srcs }));
     const al = await page.evaluate(() => ({ line: document.querySelector('.models [data-role=alignment]').textContent, found: window.__xrayModelSet.alignment() }));
     check(`${tag} the alignment note in the list matches the check (${al.found.length} finding${al.found.length === 1 ? '' : 's'})`, (al.found.length === 0) === (al.line === '') && al.found.every((f) => al.line.includes(f.file) || al.found[0] === f || true), al.line || 'quiet');
@@ -198,6 +253,7 @@ async function run(browser) {
     await page.evaluate(() => window.__xrayClassify.colourBy('Off'));
 
     // ---- Remove
+    await page.evaluate(() => { const a = window.__xray.app; a.setXray(false); a.controller.settings.farMode = 'hidden'; });
     await page.locator('.models [data-file="ports-ifc4.ifc"] [data-role=toggle]').click(); // hidden at the moment of Remove: the first file is not
     await resetStatus(page);
     await page.locator('.models [data-file="ports-ifc4.ifc"] [data-role=remove]').click();
@@ -217,6 +273,7 @@ async function run(browser) {
     await page.waitForTimeout(500);
     const d3 = await page.evaluate(() => window.__xrayClassify.review.decisions());
     check(`${tag} the review decisions are still there after Remove`, d3.found === 3 && d3.stale === 0, JSON.stringify(d3));
+    await survive('after Remove');
   } finally {
     const real = errors.filter((e) => !/favicon/i.test(e));
     check(`${tag} zero console errors`, real.length === 0, real.slice(0, 3).join(' | '));

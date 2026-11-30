@@ -73,7 +73,7 @@ export async function startTour(name) {
     async step(label, fn) {
       stepLabel = label;
       console.log(`STEP ${label}`);
-      try { await fn(); } catch (e) { tour.check('the step could be carried out', false, String(e?.message ?? e).split('\n')[0]); }
+      try { await fn(); } catch (e) { tour.check('the step could be carried out', false, `${String(e?.message ?? e).split('\n')[0]} ${(String(e?.stack ?? '').split('\n').find((l) => /tour-\d/.test(l)) ?? '').trim()}`.trim()); }
     },
 
     /** A check of what the manual says you will see. `name` is the manual's own wording. */

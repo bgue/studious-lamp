@@ -47,7 +47,7 @@ async function open(browser, opts = {}) {
   const page = await ctx.newPage();
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`[error] ${m.text()}`);
-    if (m.type() === 'warning' && !m.text().startsWith('[help]')) errors.push(`[warning] ${m.text()}`);
+    if (m.type() === 'warning' && !m.text().startsWith('[help]') && !/GL Driver Message/.test(m.text())) errors.push(`[warning] ${m.text()}`);
     if (m.type() === 'warning' && m.text().startsWith('[help]') && /Gizmo/.test(m.text())) errors.push(`[help] ${m.text()}`);
   });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
@@ -148,6 +148,52 @@ try {
   await press(page, 'Escape');
   await page.waitForTimeout(200);
   check('the next Esc clears the selection', (await sel(page)).length === 0);
+
+  // ---- model tree rows: a plain click toggles in Add mode, a second click removes
+  {
+    await page.evaluate(() => window.__xray.app.selectIds([]));
+    for (let i = 0; i < 8 && (await page.locator('.tr.k-element').count()) < 2; i++) {
+      const carets = page.locator('.tr:not(.k-element) [data-act=caret]');
+      if ((await carets.count()) === 0) break;
+      await carets.nth(Math.min(i, (await carets.count()) - 1)).click();
+      await page.waitForTimeout(150);
+    }
+    const rowsEl = page.locator('.tr.k-element');
+    check('tree: two element rows are on screen to click', (await rowsEl.count()) >= 2, String(await rowsEl.count()));
+    const idOf = (loc) => loc.evaluate((r) => r.getAttribute('data-key'));
+    const kA = await idOf(rowsEl.nth(0)), kB = await idOf(rowsEl.nth(1));
+    const rowByKey = (k) => page.locator(`.tr[data-key="${k.replace(/"/g, '\\"')}"]`);
+    // off: a plain click on a row replaces
+    await rowByKey(kA).click();
+    await page.waitForTimeout(250);
+    await rowByKey(kB).click();
+    await page.waitForTimeout(250);
+    check('tree, off: a plain click on a row replaces the selection', (await sel(page)).length === 1 && (await rowByKey(kB).evaluate((r) => r.classList.contains('sel'))));
+    await page.evaluate(() => window.__xray.app.selectIds([]));
+    await press(page, 'Shift+a');
+    await page.waitForTimeout(200);
+    check('tree: Shift+A turns Add mode on', (await chip(page)).shown);
+    await rowByKey(kA).click();
+    await page.waitForTimeout(250);
+    check('tree, on: a plain click on a row selects it', (await sel(page)).length === 1 && (await rowByKey(kA).evaluate((r) => r.classList.contains('sel'))), JSON.stringify(await sel(page)));
+    await rowByKey(kB).click();
+    await page.waitForTimeout(250);
+    check('tree, on: a plain click on another row adds it (both rows marked, the chip says 2)', (await sel(page)).length === 2 && (await rowByKey(kA).evaluate((r) => r.classList.contains('sel'))) && (await rowByKey(kB).evaluate((r) => r.classList.contains('sel'))) && /Add · 2 selected/.test((await chip(page)).text), `${JSON.stringify(await sel(page))} ${(await chip(page)).text}`);
+    await rowByKey(kA).click();
+    await page.waitForTimeout(250);
+    check('tree, on: a second click on a selected row removes it', (await sel(page)).length === 1 && !(await rowByKey(kA).evaluate((r) => r.classList.contains('sel'))) && (await rowByKey(kB).evaluate((r) => r.classList.contains('sel'))), JSON.stringify(await sel(page)));
+    // the tree has the focus after a click: its Esc hands the focus back to the canvas first (docs-features/keyboard.md), then the usual two steps
+    await press(page, 'Escape');
+    await page.waitForTimeout(200);
+    const focusBack = await page.evaluate(() => document.activeElement?.id === 'c' || document.activeElement === document.body);
+    const afterFocus = { chip: (await chip(page)).shown, n: (await sel(page)).length };
+    await press(page, 'Escape');
+    await page.waitForTimeout(200);
+    const afterLeave = { chip: (await chip(page)).shown, n: (await sel(page)).length };
+    await press(page, 'Escape');
+    await page.waitForTimeout(200);
+    check('tree: Esc leaves the tree, then the mode (selection kept), then clears', focusBack && afterFocus.chip && afterFocus.n === 1 && !afterLeave.chip && afterLeave.n === 1 && (await sel(page)).length === 0, JSON.stringify({ focusBack, afterFocus, afterLeave }));
+  }
 
   await page.locator('#xray-topbar .tb-add').click();
   await page.waitForTimeout(200);

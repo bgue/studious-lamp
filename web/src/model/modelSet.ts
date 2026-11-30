@@ -154,6 +154,8 @@ export interface StateSnapshot {
   originShift: Vec3;
   /** Colour by mode of the classifier drawer ('Off' when none). */
   colourBy: string;
+  /** The section box (viewer frame) when one is set; moved with the camera by the change of the origin shift. */
+  section?: { min: Vec3; max: Vec3 } | null;
 }
 
 export interface IdSource {

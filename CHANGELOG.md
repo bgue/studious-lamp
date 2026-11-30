@@ -13,6 +13,9 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   `<name>.xray-concrete.json`, after pre-export checks. **Import rebar mapping…** reads a returned IFC (a `Reference` property or rebar members) or a
   `Uid,DetailRef,ExportId` CSV and shows coverage: mapped, unmapped, stale, conflict, orphan, intentionally none, by level and role, with
   select and colour. Export and import are ledger events. See manual 18B.2.
+- **Fly-through keyframes and the section box survive Add model and Remove.** The keyframes were stored under the model's identity key, which a
+  re-federation changes, so the Fly-through list came back empty. They are now carried to the new key, moved for the change of the origin
+  shift like saved views; the section box stays too (same place in the model).
 
 ## v34 - 2026-11-29
 
