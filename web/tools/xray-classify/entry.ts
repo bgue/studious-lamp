@@ -3,7 +3,7 @@
 export { BATCH_FACETS, classifyModel } from '../../src/classify/batch';
 export type { BatchFacet, BatchResult } from '../../src/classify/batch';
 export { buildPackage, checkPackage, serializePackage } from '../../src/classify/xrcPackage';
-export { defaultSchema, facetsHash, parseSchema, schemaHash } from '../../src/classify/schema';
+export { defaultSchema, facetsHash, parseSchema, propertyNames, schemaHash } from '../../src/classify/schema';
 export { StorageCache, cacheKey } from '../../src/classify/cache';
 export { StorageFacetCache, facetCacheKey } from '../../src/classify/facets/engine';
 export { createFileCacheStore } from '../../src/classify/nodeStores';
@@ -17,3 +17,15 @@ export { createGlbGeometry } from './nodeGeometry';
 import '../../src/config/sections';
 export { configRegistry } from '../../src/config/sections';
 export { resolveConfig, findSecrets } from '../../src/config';
+// The decisions file, apply, and the IFC write-back (apply --write-ifc): the same code the viewer's review and save use.
+export { buildXrd, checkXrd, mergeXrd, parseXrd, serializeXrd, XRD_SCHEMA_ID } from '../../src/classify/xrdFile';
+export { applyToPackage, elementSigKey, packageFromDecisions } from '../../src/classify/xrdApply';
+export { disciplineResult, facetSets } from '../../src/classify/xrcLoad';
+export { SignatureContext } from '../../src/classify/decisionSig';
+export { facetDefs } from '../../src/classify/schema';
+export { facetSetProperties } from '../../src/classify/facets/write';
+export { concreteSetProperties } from '../../src/classify/concrete/write';
+export { planOf } from '../../src/ifcsave/collect';
+export { DEFAULT_SAVE_OPTIONS } from '../../src/ifcsave/plan';
+export { runSave } from '../../src/ifcsave/run';
+export { scanStep } from '../../src/ifcsave/stepScan';
