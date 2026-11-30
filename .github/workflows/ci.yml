@@ -21,6 +21,14 @@ concurrency:
 
 env:
   TL_ENV: dev # the dev object-store secret is public; never set this to anything real in CI
+  # typer forces rich colour when GITHUB_ACTIONS is set (typer/rich_utils.py FORCE_TERMINAL), so CLI help
+  # and error text carried escape codes and the CLI tests that compare plain text failed (run 46401452909)
+  _TYPER_FORCE_DISABLE_TERMINAL: "1"
+  NO_COLOR: "1"
+  # Run on the interpreter the developers use. python-build-standalone 3.12.16 (what `uv sync` fetched on the
+  # runner) ships SQLite 3.54.1, which refuses the tl-web/tl-api/tl-cli confidential list queries with
+  # "VIEWs and/or subqueries nested too deep"; 3.12.13 ships SQLite 3.53.1, which runs them. See T2c report.
+  UV_PYTHON: "3.12.13"
 
 jobs:
   # Lint, format, types, codegen drift, OpenAPI drift, licences (just check), then the SQLite suite.
@@ -47,20 +55,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: plan
-        run: echo "shards=$(bash dev/ci-shards.sh 11)" >>"$GITHUB_OUTPUT"
+        run: echo "shards=$(bash dev/ci-shards.sh)" >>"$GITHUB_OUTPUT"
 
   # The whole suite as parallel shards, one `dev/gate.sh --postgres --part NAME` per part (the mode of
   # `just gate-pg`), with Postgres up and TL_REQUIRE_POSTGRES=1 so a pg_db walk fails instead of skipping.
   suite:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     # Own group, never cancelled: a merge train pushing the integration branch must not cancel a running suite.
     concurrency:
       group: suite-${{ github.ref }}-${{ matrix.shard.id }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
+      max-parallel: 16
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     services:
@@ -103,6 +112,8 @@ jobs:
           path: |
             .gate/*.log
             .gate/durations/
+          # .gate is a hidden directory: upload-artifact@v4 skips hidden files unless told (run 46363967792 lost its logs)
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # SQLite and Postgres run the same tests. Required when packages/tl-adapters or tl_core/ledger
