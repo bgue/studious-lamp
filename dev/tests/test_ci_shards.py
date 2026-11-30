@@ -1,8 +1,9 @@
-"""The CI shard plan and workflow (P2-TOOLS-T2). Workflows cannot run here: parse and structure checks only."""
+"""The CI shard plan and workflow (P2-TOOLS-T2); parse and structure checks only."""
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -14,7 +15,11 @@ WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 
 def _parts() -> list[str]:
     out = subprocess.run(
-        ["bash", "dev/gate.sh", "--list-parts"], cwd=REPO, check=True, capture_output=True, text=True
+        ["bash", "dev/gate.sh", "--list-parts"],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return out.stdout.split()
 
@@ -80,3 +85,37 @@ def test_plan_job_uses_the_script_and_main_keeps_its_test_run() -> None:
     assert "dev/ci-shards.sh" in str(jobs["plan"]["steps"])
     test_step = next(st for st in jobs["check-and-test"]["steps"] if st.get("run") == "just test")
     assert "refs/heads/main" in test_step["if"]
+
+
+def test_durations_balance_when_present(tmp_path: Path) -> None:
+    parts = _parts()
+    f = tmp_path / "d.txt"
+    # one slow part, the rest 30 s each: weights come from seconds, not file counts
+    f.write_text(
+        "# fixture\n" + "".join(f"{p} {600 if i == 0 else 30}\n" for i, p in enumerate(parts))
+    )
+    env = {**os.environ, "TL_CI_DURATIONS": str(f)}
+    out = subprocess.run(
+        ["bash", "dev/ci-shards.sh"], cwd=REPO, check=True, capture_output=True, text=True, env=env
+    )
+    shards = json.loads(out.stdout)
+    assert sorted(p for s in shards for p in s["parts"].split()) == sorted(parts)
+    assert all(s["seconds"] <= 15 * 60 for s in shards), [s["seconds"] for s in shards]
+    assert sum(s["seconds"] for s in shards) == 600 + 30 * (len(parts) - 1)
+
+
+def test_incomplete_durations_fall_back_to_file_counts(tmp_path: Path) -> None:
+    f = tmp_path / "d.txt"
+    f.write_text(f"{_parts()[0]} 10\n")
+    env = {**os.environ, "TL_CI_DURATIONS": str(f)}
+    out = subprocess.run(
+        ["bash", "dev/ci-shards.sh"], cwd=REPO, check=True, capture_output=True, text=True, env=env
+    )
+    assert all("seconds" not in s for s in json.loads(out.stdout))
+
+
+def test_suite_concurrency_never_cancels_and_postgres_is_pinned() -> None:
+    suite = _workflow()["jobs"]["suite"]
+    assert suite["concurrency"]["cancel-in-progress"] is False
+    assert "matrix.shard.id" in suite["concurrency"]["group"]
+    assert suite["services"]["postgres"]["image"] == "postgres:16"

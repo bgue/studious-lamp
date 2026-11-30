@@ -54,6 +54,10 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Own group, never cancelled: a merge train pushing the integration branch must not cancel a running suite.
+    concurrency:
+      group: suite-${{ github.ref }}-${{ matrix.shard.id }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +89,7 @@ jobs:
       - run: uv sync --all-packages --locked
       - name: ${{ matrix.shard.id }}
         run: |
+          echo "gate: hosted runner, no systemd cgroup: gate.sh takes its no-memory-cap branch (logged by gate.sh)"
           rc=0
           for part in $SHARD_PARTS; do
             bash dev/gate.sh --postgres --part "$part" || rc=1
