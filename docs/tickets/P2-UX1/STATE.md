@@ -20,6 +20,7 @@ D3 2026-11-29 owner: Q1 name source is CONFIGURABLE (a setting choosing A admin 
 D4 2026-11-29 owner "All good": Q2 empty texts yes; Q3 `p` folds panel, `/` one-line filter yes; Q4 date shortcuts `t` today, `y` yesterday (as put to the owner), `+N`, `mon`..`sun` yes
 D5 2026-11-30 r3 guidance pass: H1 hooks chosen over per-screen offers() (server-checked, no state table that ignores the viewer; U3a/U3b consume); U1 split U1a/U1b; U3 base named RecordPage, distinct from RecordScreen; U6 full review; U7 -> U7a, U7b
 D6 2026-11-30 owner "All defaults": Q6 yes (the signed-in person always sees their own name); Q7 yes (authors of a record the viewer can read show by name, even off the viewer's project: option C for authors, unit U1c); Q8 yes (an all-dash section collapses to one line); Q9 yes (permit and inspection screens offer only server-checked actions, H1; APPROVALS line)
+D7 2026-11-30 owner (B1): U1c (authors of readable records shown by name off the viewer's project) is its own unit in the next wave; this wave ships project members' names plus own name; off-project authors read "someone" until then
 ## SEC
 (none yet; U3a, U3b and U1 rows in README; one wave review at DONE, range p2/ux1 base..head)
 ## OPEN
