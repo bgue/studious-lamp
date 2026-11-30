@@ -5,15 +5,15 @@
   "file": "fzk.xray-ledger.jsonl",
   "created": "2026-11-30T09:00:00.000Z",
   "events": 7,
-  "head": "581e2a8bc8b66e4ee8da8529ef63f8edb959814e6677552bc9b1b841b8c0109e",
+  "head": "7da6a208665e11c94d95cb5f8ad4f400a46a20dda47b7ddb318b5b31931bd9de",
   "modelSetId": "b8f4c0652e72a0ef4359e6c50fc56dafbf7a7708d9ded0cb4ffa68ecc23bffee",
-  "configHash": "32125368f7cda13081e7e9b2d66359628be32b510132024ef3b273dc57a4c9b5"
+  "configHash": "162a53f05eb0373b7e80c128fd884cafbddc098c84b9e275cfa00cfcd941ad11"
  },
  "ok": true,
  "chain": {
   "ok": true,
   "events": 7,
-  "head": "581e2a8bc8b66e4ee8da8529ef63f8edb959814e6677552bc9b1b841b8c0109e"
+  "head": "7da6a208665e11c94d95cb5f8ad4f400a46a20dda47b7ddb318b5b31931bd9de"
  },
  "files": [
   {
@@ -37,12 +37,12 @@
   {
    "seq": 0,
    "kind": "config",
-   "what": "the configuration differs: recorded hash 32125368f7cd, derived with e1ebebfa84f2"
+   "what": "the configuration differs: recorded hash 162a53f05eb0, derived with ea6e4734bc7c"
   },
   {
    "seq": 7,
    "kind": "export.concrete",
-   "what": "configuration hash 32125368f7cd -> e1ebebfa84f2; identity resolution 10 mm -> 20 mm; 22 of 22 element ids differ; 38a9vdh9bF5Qg28GWyHhlr: XR1-15TQRPW64MS38 -> XR1-62GA4MCGSGTM5; 2XPyKWY018sA1ygZKgQPtU: XR1-7WBD1X2HBSC0J -> XR1-70X8C3BECCKWK; 3PfS__Y_DBAfq5naM6zD2Z: XR1-5SE13SKA8B2BH -> XR1-9RXRWH26ZPC83; 2ptk1k7qn8_Qk22vjh$0DE: XR1-5X87MS2S94D6P -> XR1-0AWX19CWKE819; 3jjW3rL656ex34Gws22EfM: XR1-6A10PZE7APQ5K -> XR1-4NKJ5R00RVRXH; ... and 17 more"
+   "what": "configuration hash 162a53f05eb0 -> ea6e4734bc7c; identity resolution 10 mm -> 20 mm; 22 of 22 element ids differ; 38a9vdh9bF5Qg28GWyHhlr: XR1-15TQRPW64MS38 -> XR1-62GA4MCGSGTM5; 2XPyKWY018sA1ygZKgQPtU: XR1-7WBD1X2HBSC0J -> XR1-70X8C3BECCKWK; 3PfS__Y_DBAfq5naM6zD2Z: XR1-5SE13SKA8B2BH -> XR1-9RXRWH26ZPC83; 2ptk1k7qn8_Qk22vjh$0DE: XR1-5X87MS2S94D6P -> XR1-0AWX19CWKE819; 3jjW3rL656ex34Gws22EfM: XR1-6A10PZE7APQ5K -> XR1-4NKJ5R00RVRXH; ... and 17 more"
   }
  ],
  "commits": 0,
@@ -55,8 +55,8 @@
  },
  "rederive": {
   "config": {
-   "recorded": "32125368f7cda13081e7e9b2d66359628be32b510132024ef3b273dc57a4c9b5",
-   "used": "e1ebebfa84f2a1295ec822d498c1737772ec8fe966aeb4e36a4597fa6b455202",
+   "recorded": "162a53f05eb0373b7e80c128fd884cafbddc098c84b9e275cfa00cfcd941ad11",
+   "used": "ea6e4734bc7c45ad429f147ea4399313709856a035f79485d1a8bf650e01db62",
    "same": false
   },
   "counts": {
@@ -71,8 +71,8 @@
     "kind": "classify.run",
     "status": "same",
     "configHash": {
-     "recorded": "32125368f7cda13081e7e9b2d66359628be32b510132024ef3b273dc57a4c9b5",
-     "used": "e1ebebfa84f2a1295ec822d498c1737772ec8fe966aeb4e36a4597fa6b455202"
+     "recorded": "162a53f05eb0373b7e80c128fd884cafbddc098c84b9e275cfa00cfcd941ad11",
+     "used": "ea6e4734bc7c45ad429f147ea4399313709856a035f79485d1a8bf650e01db62"
     }
    },
    {
@@ -80,7 +80,7 @@
     "kind": "export.concrete",
     "status": "differs",
     "diff": [
-     "configuration hash 32125368f7cd -> e1ebebfa84f2",
+     "configuration hash 162a53f05eb0 -> ea6e4734bc7c",
      "identity resolution 10 mm -> 20 mm",
      "22 of 22 element ids differ",
      "38a9vdh9bF5Qg28GWyHhlr: XR1-15TQRPW64MS38 -> XR1-62GA4MCGSGTM5",
@@ -91,8 +91,8 @@
      "... and 17 more"
     ],
     "configHash": {
-     "recorded": "32125368f7cda13081e7e9b2d66359628be32b510132024ef3b273dc57a4c9b5",
-     "used": "e1ebebfa84f2a1295ec822d498c1737772ec8fe966aeb4e36a4597fa6b455202"
+     "recorded": "162a53f05eb0373b7e80c128fd884cafbddc098c84b9e275cfa00cfcd941ad11",
+     "used": "ea6e4734bc7c45ad429f147ea4399313709856a035f79485d1a8bf650e01db62"
     }
    }
   ]
