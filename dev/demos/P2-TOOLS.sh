@@ -9,7 +9,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-CLAUSES=(1 2)
+CLAUSES=(1 2 8)
 
 step() { printf '\n== %s\n' "$*"; }
 fail() { echo "DEMO FAILED: $*" >&2; exit 1; }
@@ -77,6 +77,26 @@ clause_2() {
   refute "$out" "skip (ok)"
   expect "$out" "gate: PASS"
   pass 2
+}
+
+# --- clause 8 (T2): the CI workflow parses; the shards cover every part once, each with the postgres service ----
+clause_8() {
+  step "clause 8: workflow YAML, shard plan, postgres per shard"
+  uv run python -c 'import yaml; yaml.safe_load(open(".github/workflows/ci.yml"))' || fail "ci.yml does not parse"
+  plan="$(bash dev/ci-shards.sh)"
+  PLAN="$plan" uv run python - <<'PY'
+import json, os, subprocess, yaml
+shards = json.loads(os.environ["PLAN"])
+parts = subprocess.run(["bash", "dev/gate.sh", "--list-parts"], check=True, capture_output=True, text=True).stdout.split()
+placed = [p for s in shards for p in s["parts"].split()]
+assert sorted(placed) == sorted(parts) and len(set(placed)) == len(placed), "a part is missing or twice"
+suite = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"]["suite"]
+assert "postgres" in suite["services"] and suite["env"]["TL_REQUIRE_POSTGRES"] == "1"
+for s in shards:
+    print(f"{s['id']}: {s['files']:4d} files, {len(s['parts'].split()):2d} parts")
+print(f"{len(shards)} shards, {len(parts)} parts, each once; postgres service and TL_REQUIRE_POSTGRES=1 set")
+PY
+  pass 8
 }
 
 start=$SECONDS
