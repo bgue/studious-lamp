@@ -41,6 +41,21 @@ if [ -f "$dur_file" ]; then
     case "$name" in ''|'#'*) continue ;; esac
     [[ "$secs" =~ ^[0-9]+(\.[0-9]+)?$ ]] && dur[$name]="${secs%.*}"
   done <"$dur_file"
+  # a directory re-chunked since the baseline (tl-api 4 -> 8): its baseline chunks' seconds, shared evenly
+  declare -A old_n old_sum
+  for name in "${!dur[@]}"; do
+    if [[ "$name" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${siblings[${BASH_REMATCH[1]}]:-}" ]; then
+      old_n[${BASH_REMATCH[1]}]=$(( ${old_n[${BASH_REMATCH[1]}]:-0} + 1 ))
+      old_sum[${BASH_REMATCH[1]}]=$(( ${old_sum[${BASH_REMATCH[1]}]:-0} + ${dur[$name]} ))
+    fi
+  done
+  for b in "${!old_n[@]}"; do
+    if [ "${old_n[$b]}" -ne "${siblings[$b]}" ]; then
+      for p in "${parts[@]}"; do
+        [[ "$p" =~ ^$b-[0-9]+$ ]] && dur[$p]=$(( ${old_sum[$b]} / ${siblings[$b]} ))
+      done
+    fi
+  done
   # a part split into file chunks since the baseline (tl-tui-1..4): the whole part's seconds shared evenly
   for p in "${parts[@]}"; do
     if [ -z "${dur[$p]:-}" ] && [[ "$p" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${dur[${BASH_REMATCH[1]}]:-}" ]; then

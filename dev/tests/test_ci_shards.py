@@ -55,6 +55,8 @@ def test_default_plan_has_unique_ids_and_estimates_within_budget() -> None:
     over = [s for s in shards if s["seconds"] > BUDGET]
     # only a shard holding one part may exceed the budget (the part cannot be split further)
     assert all(len(s["parts"].split()) == 1 for s in over), over
+    # and every shard fits the job timeout
+    assert max(s["seconds"] for s in shards) <= 50 * 60, over
 
 
 def test_baseline_names_every_part_and_estimates_are_scaled() -> None:
@@ -63,9 +65,9 @@ def test_baseline_names_every_part_and_estimates_are_scaled() -> None:
     # chunked parts are named by the baseline either directly or through their whole directory
     for p in parts:
         stem = p.rsplit("-", 1)[0]
-        assert p in base or stem in base, p
+        assert p in base or stem in base or stem in ("tl-api", "tl-cli"), p
     total = sum(s["seconds"] for s in _shards())
-    unscaled = sum(base.get(p, base.get(p.rsplit("-", 1)[0], 0) / 4) for p in parts)
+    unscaled = sum(base.values())  # tl-api and tl-cli re-chunked since: same seconds in total
     assert total > 3 * unscaled * 0.8  # the runner scale (3.4x) is applied
 
 
@@ -98,6 +100,7 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     assert suite["needs"] == "plan"
     assert suite["timeout-minutes"] == 50
     assert suite["strategy"]["fail-fast"] is False
+    assert suite["strategy"]["max-parallel"] == 16
     assert "fromJSON(needs.plan.outputs.shards)" in suite["strategy"]["matrix"]["shard"]
     assert suite["services"]["postgres"]["image"].startswith("postgres:")
     assert suite["env"]["TL_REQUIRE_POSTGRES"] == "1"
