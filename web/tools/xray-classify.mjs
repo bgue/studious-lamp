@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { releaseNumber } from './release-number.mjs';
 import { applyCommand, inspectCommand, statsCommand } from './xray-classify/commands.mjs';
+import { reviewCommand } from './xray-classify/review.mjs';
 
 export const EXIT_OK = 0;
 export const EXIT_INPUT = 1;
@@ -87,7 +88,7 @@ const loadLib = async () => import(pathToFileURL(await ensureBundle()).href);
 const SPEC = {
   '--config': 'list', '--schema': 'string', '--facets': 'string', '--scope': 'string', '--provider': 'string', '--model': 'string', '--endpoint': 'string',
   '--prior': 'list', '--prior-signatures': 'bool', '--calibration': 'string', '--workers': 'int', '--batch-size': 'int', '--max-calls': 'int', '--resume': 'bool',
-  '--cache': 'string', '--write-ifc': 'string', '--to': 'string', '--ifc': 'list', '--prefer': 'string', '--force': 'bool', '--truth': 'string', '--created': 'string', '--quiet': 'bool', '--help': 'bool',
+  '--cache': 'string', '--write-ifc': 'string', '--to': 'string', '--ifc': 'list', '--prefer': 'string', '--force': 'bool', '--filter': 'string', '--viewer-url': 'string', '--reviewer': 'string', '--truth': 'string', '--created': 'string', '--quiet': 'bool', '--help': 'bool',
 };
 
 /** `--flag`, `--flag value`, `--flag=value`, `-o value`; 'list' options may repeat. */
@@ -158,7 +159,8 @@ Usage:
   xray-classify apply <decisions.xrd.json ...> --to results.xrc.json [--model model.ifc] [-o merged.xrc.json] [--write-ifc out.ifc]
   xray-classify inspect <results.xrc.json>
   xray-classify stats <results.xrc.json> --truth truth.json
-  (xray-classify <command> --help shows the options of apply, inspect and stats)
+  xray-classify review <results.xrc.json> [-o decisions.xrd.json] [--filter needs-review|all] [--viewer-url URL]
+  (xray-classify <command> --help shows the options of apply, inspect, stats and review)
 
 Options (run):
   -o FILE                 the review package (default: <first model>.xrc.json beside the model; a name ending .gz is gzipped)
@@ -177,7 +179,7 @@ Options (run):
   --created ISO|none      timestamp of the package; "none" leaves out the timestamp and the run time, for reproducible files
   --quiet                 no progress on stderr
 
-Not yet available for run: --prior, --prior-signatures, --write-ifc, --batch-size. (apply --write-ifc writes the IFC.) review is not available yet.
+Not yet available for run: --prior, --prior-signatures, --write-ifc, --batch-size. (apply --write-ifc writes the IFC.)
 Exit codes: 0 done; 1 bad input; 2 provider unavailable; 3 interrupted (resumable with --resume).`;
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -198,19 +200,18 @@ async function readConfig(lib, files) {
   return res;
 }
 
-export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }, env = process.env) {
+export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }, env = process.env, streams = { stdin: process.stdin, stdout: process.stdout }) {
   try {
     const [cmd, ...rest] = argv;
     if (cmd === undefined || cmd === '--help' || cmd === '-h' || cmd === 'help') {
       io.out(HELP);
       return cmd === undefined ? EXIT_INPUT : EXIT_OK;
     }
-    if (cmd === 'review') throw bad('"review" is not available in this build (commands: run, apply, inspect, stats)');
-    if (!['run', 'apply', 'inspect', 'stats'].includes(cmd)) throw bad(`unknown command "${cmd}" (commands: run, apply, inspect, stats)`);
+    if (!['run', 'apply', 'inspect', 'stats', 'review'].includes(cmd)) throw bad(`unknown command "${cmd}" (commands: run, apply, inspect, stats, review)`);
     const args = parseArgs(rest);
     if (cmd !== 'run') {
       const ctx = { bad, loadLib, webRoot, EXIT_OK, tool: `xray-classify ${releaseNumber() ?? '0'}` };
-      return await { apply: applyCommand, inspect: inspectCommand, stats: statsCommand }[cmd](args, io, ctx);
+      return await { apply: applyCommand, inspect: inspectCommand, stats: statsCommand, review: reviewCommand }[cmd](args, io, { ...ctx, streams });
     }
     if (args.help) {
       io.out(HELP);

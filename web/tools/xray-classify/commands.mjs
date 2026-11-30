@@ -9,10 +9,10 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const real = (p) => (existsSync(p) ? realpathSync(p) : p);
 
-function readText(path, what, ctx) {
+export function readText(path, what, ctx) {
   const p = resolve(path);
   if (!existsSync(p) || !statSync(p).isFile()) throw ctx.bad(`cannot read ${what} ${path}`);
   let bytes = readFileSync(p);
@@ -22,12 +22,12 @@ function readText(path, what, ctx) {
   return { path: p, text: bytes.toString('utf8') };
 }
 
-function readJson(path, what, ctx) {
+export function readJson(path, what, ctx) {
   const r = readText(path, what, ctx);
   try { return { ...r, value: JSON.parse(r.text) }; } catch { throw ctx.bad(`${path} is not valid JSON`); }
 }
 
-function writeOut(path, text, ctx, key) {
+export function writeOut(path, text, ctx, key) {
   if (key && text.includes(key)) throw ctx.bad('internal error: a key would appear in the output; nothing written');
   fs.mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp-${process.pid}`;
@@ -57,7 +57,7 @@ Counts: applied (decisions that set a value), stale (the element changed since, 
 (the element, facet or signature is not in the package or model), conflicts. Without --model, change of an element is not checked.
 Exit codes: 0 done; 1 bad input (also a sha256 mismatch without --force).`;
 
-async function readModel(lib, file, ctx) {
+export async function readModel(lib, file, ctx) {
   const name = basename(file);
   const p = resolve(file);
   if (!existsSync(p) || !statSync(p).isFile()) throw ctx.bad(`cannot read ${file}`);
