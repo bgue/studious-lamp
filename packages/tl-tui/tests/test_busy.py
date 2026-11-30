@@ -43,10 +43,13 @@ class BusyHost(Host):
     reads: list[str]
 
     def actions_for(self, row: Any) -> Sequence[LogAction]:
-        return [
-            LogAction("v", "Verify", lambda: self.command("Verify", self.gate.call("verify"))),
-            LogAction("w", "Wash", lambda: self.command("Wash", self.gate.call("wash"))),
-        ]
+        def send(label: str) -> Callable[[], None]:
+            def run() -> None:
+                self.command(label, self.gate.call(label.lower()))
+
+            return run
+
+        return [LogAction("v", "Verify", send("Verify")), LogAction("w", "Wash", send("Wash"))]
 
     def load_rows(self) -> Sequence[Any]:
         self.reads.append("load")
@@ -88,6 +91,7 @@ def test_state_is_pure_and_single_flight() -> None:
     second = state.begin("Wash")
     assert second is not None and second != first
     assert not state.failed(first, "late")  # a superseded answer is dropped
+    assert not state.done(first) and state.working  # from the earlier command: dropped too
     assert state.failed(second, "no") and state.line == "! Could not wash: no"
     assert failed_text("Verify PL-0042", "x") == "! Could not verify PL-0042: x"
 
@@ -134,7 +138,8 @@ def test_a_failing_command_says_why_and_the_action_works_again() -> None:
         gate.event.set()
         await pilot.press("v")
         await settle(pilot)
-        assert status(screen) == "! Could not verify P123-RFI-0001: Only the author may verify this."
+        reason = "Only the author may verify this."
+        assert status(screen) == f"! Could not verify P123-RFI-0001: {reason}"
         assert not busy_of(pilot.app).working
         gate.fail = None
         await pilot.press("w")

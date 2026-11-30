@@ -26,7 +26,6 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Input, Static
 
 from tl_tui.errors import CLIENT_ERRORS, describe_error
-from tl_tui.widgets.busy import busy_of, run_command
 from tl_tui.layout import Panel, state_style
 from tl_tui.log_text import (
     MIN_FLEX,
@@ -41,6 +40,7 @@ from tl_tui.log_text import (
     plan_columns,
     table_width,
 )
+from tl_tui.widgets.busy import busy_of, run_command
 
 STATE_COLUMNS = frozenset(
     {"State", "Status", "Timing", "Bar", "Conformance", "Number check"}
@@ -569,9 +569,7 @@ class LogScreen[Row](ModalScreen[None]):
         if self._alive():
             self.say(self.summary_text())
 
-    def command(
-        self, label: str, call: Callable[[], object], *, record: bool = True
-    ) -> bool:
+    def command(self, label: str, call: Callable[[], object], *, record: bool = True) -> bool:
         """Send a command off the UI thread (``run_command``): ``Working`` at once, the list keeps
         its focus, ``Done`` after, and the rows are read again. ``label`` gets the highlighted
         record's number (``Verify`` -> ``Verify PL-0042``) unless ``record`` is false. One at a
