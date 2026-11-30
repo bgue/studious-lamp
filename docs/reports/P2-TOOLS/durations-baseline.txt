@@ -27,6 +27,7 @@ tests-golden 0.16
 tests-integration 50.64
 tests-jobs 6.61
 tests-parity 4.94
+tests-pins 5
 tests-property 25.88
 tests-query 138.30
 tests-reports 435.66
