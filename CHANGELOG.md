@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v35 - 2026-11-30
 
 - **Classification from the command line.** `xray-classify run model.ifc --config cfg.yaml -o review.xrc.json` classifies without the viewer
