@@ -98,10 +98,14 @@ if [ "$auto" -eq 0 ] || [ "$use_dur" -eq 0 ]; then
   done <"${TMPDIR:-/tmp}/ci-shards.$$"
 fi
 
+# Job timeout in minutes: 50, and 100 for a shard holding a LONG part (tests-confidentiality-paths: 85 cases, 17-24 s
+# each on Postgres here, so about 35 min at this box's speed; the runner is slower). The gate step stops 8 min before.
+long_parts=" tests-confidentiality-paths "
 out=""
 for ((i = 0; i < n; i++)); do
   [ -n "${plist[i]}" ] || continue
+  tmo=50; for p in ${plist[i]}; do [[ "$long_parts" == *" $p "* ]] && tmo=100; done
   secs=""; [ "$use_dur" -eq 0 ] || secs=",\"seconds\":${load[i]}"
-  out+="${out:+,}{\"id\":\"shard-$((i + 1))\",\"parts\":\"${plist[i]}\",\"files\":${nfiles[i]}${secs}}"
+  out+="${out:+,}{\"id\":\"shard-$((i + 1))\",\"parts\":\"${plist[i]}\",\"files\":${nfiles[i]}${secs},\"timeout\":$tmo,\"step_timeout\":$(( tmo - 8 ))}"
 done
 printf '[%s]\n' "$out"

@@ -56,3 +56,4 @@ tl-sim 171.26
 tl-tui 1475.91
 tl-web 812.83
 tl-xer 48.51
+tests-confidentiality-paths 500
