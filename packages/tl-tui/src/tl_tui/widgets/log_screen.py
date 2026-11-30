@@ -382,8 +382,8 @@ class LogScreen[Row](ModalScreen[None]):
         self._show_row(force=reread, defer=True)
 
     def _show_empty(self) -> None:
-        """The empty text, under the filter box, when the list (read at least once: ``_fill`` is only
-        called with rows) shows no row."""
+        """The empty text, under the filter box, when the list shows no row (``_fill`` runs only
+        after a read)."""
         box = self.query_one("#log-empty", Static)
         empty = not self.shown
         box.update(self.empty_line() if empty else "")
