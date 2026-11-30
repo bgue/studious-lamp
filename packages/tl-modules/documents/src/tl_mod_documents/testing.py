@@ -137,11 +137,12 @@ class DocumentsWorld:
         server (Postgres) it holds nothing, so ``AttachFile`` would be refused (ADR-0009 addendum,
         item 3).
         """
+        from tl_core.auth.module_roles import dev_ledger
         from tl_core.auth.queries import find_account
 
         name = str(BASE["actor"]).partition(":")[2]
         with open_uow(self.db) as uow:
-            if uow.conn().dialect.name == "sqlite" or find_account(uow.conn(), username=name):
+            if dev_ledger(uow.conn()) or find_account(uow.conn(), username=name):
                 return
         self.people(name)
 

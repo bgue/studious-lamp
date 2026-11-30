@@ -235,11 +235,12 @@ def seed_actor() -> Callable[..., None]:
     def seed(target: str | Path, username: str = "u") -> None:
         from tl_adapters.db import open_uow
         from tl_core.auth import accounts
+        from tl_core.auth.module_roles import dev_ledger
         from tl_core.auth.password import prepare_password
         from tl_core.auth.queries import find_account
 
         with open_uow(target) as uow:
-            if uow.conn().dialect.name == "sqlite" or find_account(uow.conn(), username=username):
+            if dev_ledger(uow.conn()) or find_account(uow.conn(), username=username):
                 return
             accounts.create_account(
                 uow,
