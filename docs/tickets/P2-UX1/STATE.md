@@ -19,14 +19,11 @@ D2 2026-11-29 plan check: U3 split into U3a/U3b (F13); U2 one command per screen
 D3 2026-11-29 owner: Q1 name source is CONFIGURABLE (a setting choosing A admin list / B project members' names / C name on each readable record), default B; U1 builds the setting and B, security review + APPROVALS; A and C behind the setting, C may be a later unit if large (U1 says)
 D4 2026-11-29 owner "All good": Q2 empty texts yes; Q3 `p` folds panel, `/` one-line filter yes; Q4 date shortcuts `t` today, `y` yesterday (as put to the owner), `+N`, `mon`..`sun` yes
 D5 2026-11-30 r3 guidance pass: H1 hooks chosen over per-screen offers() (server-checked, no state table that ignores the viewer; U3a/U3b consume); U1 split U1a/U1b; U3 base named RecordPage, distinct from RecordScreen; U6 full review; U7 -> U7a, U7b
+D6 2026-11-30 owner "All defaults": Q6 yes (the signed-in person always sees their own name); Q7 yes (authors of a record the viewer can read show by name, even off the viewer's project: option C for authors, unit U1c); Q8 yes (an all-dash section collapses to one line); Q9 yes (permit and inspection screens offer only server-checked actions, H1; APPROVALS line)
 ## SEC
 (none yet; U3a, U3b and U1 rows in README; one wave review at DONE, range p2/ux1 base..head)
 ## OPEN
 Q5 Branch p2/ux1 is cut from p2/tools (T6 merged: cut now). needs orch
-Q6 U1: does the signed-in person always see their own name? default yes. needs owner raised r3
-Q7 U1: do people who authored a record the viewer can read show by name even if not on the viewer's project? default yes (option C for authors only; U1c). needs owner raised r3
-Q8 U7a: may a section that would show only dashes collapse to one line such as "No history yet"? default yes. needs owner raised r3
-Q9 H1: should permit and inspection screens offer only the actions the person's role allows, checked by the server? default yes. needs owner raised r3
 ## NEXT
 1. cut p2/ux1 from p2/tools; step 1 with TOOLS: dispatch H1 (needs Q9 and APPROVALS before merge)
 2. step 2: U2, U1a (+ U6 in a free slot; merge U2 then U6); Q6 before U1a merges
