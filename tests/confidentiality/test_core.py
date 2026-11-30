@@ -452,12 +452,13 @@ def test_the_sql_is_flat_enough_for_sqlite_whatever_the_number_of_sources() -> N
     ]
     with use_modules(specs):
         sql = cf.hidden_sql(NOBODY)
-    # one SELECT, no WITH table and no UNION (SQLite 3.54 refuses a statement that embeds a few
-    # copies of the chain as a WITH table, P2-TOOLS-CF1): one alternative per part, 120 of them
-    assert sql is not None and "WITH" not in sql and "UNION" not in sql
-    assert sql.count("SELECT hr.id") == 1 and sql.count(") OR (") == 119
-    # depth: no subquery sits inside another more than five levels deep, whatever the sources
-    assert _depth(sql) <= 5
+    # one WITH table read once and no UNION (SQLite 3.54 refuses a statement that embeds a few
+    # copies of a table every part reads, P2-TOOLS-CF1): one alternative per part, 120 of them
+    assert sql is not None and "UNION" not in sql
+    assert sql.count("WITH") == 1 and sql.count("FROM _cf_chain") == 1
+    assert sql.count(") OR (") == 119
+    # depth: no subquery sits inside another more than six levels deep, whatever the sources
+    assert _depth(sql) <= 6
 
 
 def _depth(sql: str) -> int:
