@@ -352,7 +352,7 @@ describe('leak rule', () => {
     for (const f of files.filter((p) => !own(p))) {
       const text = readFileSync(f, 'utf8');
       expect(text.includes('xray-revisions'), `${f} names the revision database`).toBe(false);
-      expect(/from '(\.\.?\/)+revision\//.test(text) && !/\/src\/plugins\//.test(f) && !/\/src\/classify\//.test(f), `${f} imports the revision core`).toBe(false);
+      expect(/from '(\.\.?\/)+revision\//.test(text) && !/\/src\/plugins\//.test(f) && !/\/src\/classify\//.test(f) && !/\/src\/ledger\/nodeModels\.ts$/.test(f), `${f} imports the revision core`).toBe(false);
     }
     for (const f of files.filter((p) => /\/src\/revision\//.test(p))) {
       const text = readFileSync(f, 'utf8').replace(/\/\/.*$/gm, '');

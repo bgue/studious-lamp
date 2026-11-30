@@ -12,10 +12,12 @@
 
 import type { KeyValueStorage } from '../classify/cache';
 import { elementKey } from '../classify/decisionStore';
-import { stripFederation } from '../revision/snapshot';
 import type { Coverage, CoverageItem, CoverageOrphan, CurrentElement, MapStatus } from './mapping';
 import { STATUSES } from './mapping';
 import type { ConcreteManifest } from './manifest';
+
+/** A federated GlobalId's `~N` suffix removed (as revision/snapshot.ts does; kept local so this store does not import the revision core). */
+const stripFederation = (gid: string): string => (gid.indexOf('~') < 0 ? gid : gid.replace(/~\d+$/, ''));
 
 export const MAPPING_SCHEMA = 'xray-rebar-mapping-status/1';
 export const MAPPING_LOCAL_KEY = 'xray.identity.mapping.v1';
