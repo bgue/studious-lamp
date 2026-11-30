@@ -177,11 +177,13 @@ await tour.step('26.1 Activities with nothing in the model: Not modelled, Mark a
   await pane(page).locator('[data-x4=not-in-model] button', { hasText: /^Back to list$/ }).first().evaluate((b) => b.click());
   await page.waitForTimeout(400);
   tour.check('"Back to list undoes the mark"', (await page.evaluate(() => Object.values(window.__xray4dSchedule.config().activities ?? {}).filter((a) => a.notModelled).length)) === 0);
+  // the sample may or may not have a gap with a suggestion: the bulk button must leave exactly those
+  const withSugg = await page.evaluate(() => window.__xray4dSchedule.report().unlinkedActivities.filter((a) => !a.notModelled && a.hasSuggestion).map((a) => a.code));
   await gaps.locator('button', { hasText: /^Mark all not modelled$/ }).evaluate((b) => b.click());
   await page.waitForFunction(() => Object.values(window.__xray4dSchedule.config().activities ?? {}).filter((a) => a.notModelled).length >= 20, null, { timeout: 60000 }).catch(() => {});
   await page.waitForTimeout(800);
   const leftCodes = await page.evaluate(() => window.__xray4dSchedule.report().unlinkedActivities.filter((a) => !a.notModelled).map((a) => a.code));
-  tour.check('"The bulk button leaves out activities that have a suggestion": one activity with a suggestion is left in the list', leftCodes.length === 1, leftCodes.join());
+  tour.check('"The bulk button leaves out activities that have a suggestion": only those are left in the list', leftCodes.length === withSugg.length && leftCodes.every((c) => withSugg.includes(c)), `left ${leftCodes.join() || 'none'}, with a suggestion ${withSugg.join() || 'none'}`);
   if (leftCodes.length) { await pane(page).locator(`[data-activity="${leftCodes[0]}"] button`, { hasText: /^Not modelled$/ }).first().evaluate((b) => b.click()); await page.waitForTimeout(1200); }
   const r2 = await rep(page);
   const nm = await page.evaluate(() => Object.values(window.__xray4dSchedule.config().activities ?? {}).filter((a) => a.notModelled).length);

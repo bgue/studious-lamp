@@ -264,7 +264,9 @@ await tour.step('20.3 Phone: the walk opens as a bottom sheet with Accept, Rejec
   await page.evaluate(() => window.__xrayClassify.review.ready());
   await page.evaluate(() => { window.__xrayClassify.configure({ provider: 'off' }); window.__xrayClassify.classify('all'); });
   await page.waitForFunction(() => window.__xrayClassify.results().length > 50, null, { timeout: 120000 });
-  await page.evaluate((nm) => { window.__xrayClassify.review.setReviewer(nm); const g = window.__xrayClassify.results().slice(0, 4).map((r) => r.id); window.__xrayClassify.review.propose(g, { action: 'confirm', item: 'tour' }); window.__xrayClassify.review.commit('v1'); return window.__xrayRevision.snapshotNow(true); }, NAME);
+  await page.evaluate((nm) => { window.__xrayClassify.review.setReviewer(nm); const g = window.__xrayClassify.results().slice(0, 4).map((r) => r.id); window.__xrayClassify.review.propose(g, { action: 'confirm', item: 'tour' }); return window.__xrayClassify.review.commit('v1'); }, NAME);
+  // the commit is awaited above; snapshotNow says false while the classify run is still ending, so ask again until the snapshot of version 1 (with its reviewed items) is stored
+  await page.waitForFunction(async () => (await window.__xrayRevision.snapshotNow(true)) === true, null, { timeout: 60000, polling: 1000 }).catch(() => {});
   await page.setInputFiles('#xray-open-file-input', V2);
   await page.waitForFunction(() => window.__xray?.app.modelName === 'file:fzk-v2.ifc' && window.__xray.app.loaded, null, { timeout: 480000 });
   await waitBanner(page, /revision of/);
