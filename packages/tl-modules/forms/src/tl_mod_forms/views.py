@@ -162,7 +162,16 @@ def _template(row: Row[Any]) -> TemplateRow:
     )
 
 
-def _submission(row: Row[Any]) -> SubmissionRow:
+def _is_author(row: Row[Any], viewer: confidentiality.Viewer) -> bool:
+    """Whether the viewer wrote the submission (owner D46, D47): by account, as the draft rule
+    has it. An agent or a viewer with no account is nobody's author; ``system`` is not either."""
+    return bool(viewer.account) and not viewer.system and row.author == viewer.account
+
+
+def _submission(row: Row[Any], viewer: confidentiality.Viewer) -> SubmissionRow:
+    """``draft_saves`` is the author's alone: for anyone else it reads 0, as for a form that was
+    submitted with no draft (owner D47). ``version`` stays (the D41 gap limit)."""
+    saves = _opt_int(row.draft_saves) if _is_author(row, viewer) else 0
     return SubmissionRow(
         id=str(row.id),
         key=_opt(row.key),
@@ -175,7 +184,7 @@ def _submission(row: Row[Any]) -> SubmissionRow:
         submitted_on=_opt(row.submitted_on),
         reviewed_by=_opt(row.reviewed_by),
         reviewed_on=_opt(row.reviewed_on),
-        draft_saves=_opt_int(row.draft_saves),
+        draft_saves=saves,
         version=int(row.version),
     )
 
@@ -288,7 +297,7 @@ def submission_list(
         ),
         {**params, "limit": _clamp(limit), "offset": _offset(offset)},
     )
-    listed = [_submission(row) for row in rows]
+    listed = [_submission(row, viewer) for row in rows]
     total = conn.execute(
         text(f"SELECT count(*) FROM {SUBMISSION_VIEW} v WHERE {where}"), params
     ).scalar_one()
@@ -308,7 +317,8 @@ def submission_detail(
     visible, extra = confidentiality.not_hidden_each("v.id", viewer)
     row = conn.execute(
         text(
-            f"SELECT {_SUBMISSION_COLUMNS}, v.answers_json, v.review_note, v.void_reason "
+            f"SELECT {_SUBMISSION_COLUMNS}, v.answers_json, v.draft_answers_json, "
+            "v.review_note, v.void_reason "
             f"FROM {SUBMISSION_VIEW} v WHERE v.scope = :scope AND v.voided = :no "
             "AND (v.key = :ref OR v.id = :ref) "
             f"AND {visible} ORDER BY CASE WHEN v.id = :ref THEN 0 ELSE 1 END LIMIT 1"
@@ -317,9 +327,13 @@ def submission_detail(
     ).first()
     if row is None:
         return None
+    # the author resumes the working draft kept on a submitted form; everyone else reads the last
+    # submitted answers (owner D46)
+    own_draft = _is_author(row, viewer) and row.draft_answers_json is not None
+    shown = row.draft_answers_json if own_draft else row.answers_json
     return SubmissionDetail(
-        row=_submission(row),
-        answers=[item for item in _json_list(row.answers_json) if isinstance(item, dict)],
+        row=_submission(row, viewer),
+        answers=[item for item in _json_list(shown) if isinstance(item, dict)],
         review_note=_opt(row.review_note),
         void_reason=_opt(row.void_reason),
     )

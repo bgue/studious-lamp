@@ -135,7 +135,7 @@ def test_a_code_for_a_restricted_record_is_absent_for_the_five_readers(world: Wo
         events = uow.ledger.read_after(0, scope=SCOPE, limit=1000)
     own = {e.event_id for e in events if e.stream_id == hidden_code}
     assert len(own) == 2  # Record.Created and ScanCode.Issued
-    rows = world.rows("SELECT event_id, stream_id, stream_type, payload FROM events")
+    rows = world.rows("SELECT event_id, stream_id, stream_type, event_type, payload FROM events")
     for name, viewer in LOWS.items():
         assert hidden(world, hidden_code, viewer) and not hidden(world, open_code, viewer), name
         with open_uow(world.db, readonly=True) as uow, cf.use_viewer(viewer):

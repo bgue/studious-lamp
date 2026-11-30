@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS cur_forms_submission (
   subject_id TEXT,
   answers_json TEXT NOT NULL DEFAULT '[]',
   answer_class TEXT,
+  draft_answers_json TEXT,
   draft_saves INTEGER NOT NULL DEFAULT 0,
   author TEXT,
   submitted_on TEXT,

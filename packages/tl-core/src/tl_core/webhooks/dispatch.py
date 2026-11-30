@@ -86,9 +86,9 @@ _LINKS_SQL = text(
 )
 
 
-#: A draft's events are recorded but never delivered by webhook, to anyone (owner decision D44).
-#: Named here, not imported from the forms module; the stream type is `confidentiality.DRAFT_TYPE`.
-DRAFT_EVENT_TYPES = frozenset({"Submission.DraftSaved", "Submission.DraftDiscarded"})
+#: A draft's events are recorded but never delivered by webhook, to anyone (owner decision D44);
+#: the set is defined in `confidentiality` (D45), the one place that says who reads them.
+DRAFT_EVENT_TYPES = confidentiality.DRAFT_EVENT_TYPES
 
 
 def never_delivered(row: OutboxRow) -> bool:

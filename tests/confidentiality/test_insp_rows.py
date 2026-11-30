@@ -118,7 +118,7 @@ def test_an_inspection_on_a_restricted_record_is_absent_for_the_five_readers(
 def test_the_events_and_the_feed_rows_of_a_hidden_inspection_are_filtered(
     world: InspWorld, built: Built
 ) -> None:
-    rows = world.rows("SELECT event_id, stream_id, stream_type, payload FROM events")
+    rows = world.rows("SELECT event_id, stream_id, stream_type, event_type, payload FROM events")
     own = {
         r["event_id"]
         for r in rows
@@ -172,7 +172,7 @@ def test_a_checklist_is_readable_at_the_lowest_class_by_every_reader(
         assert not is_hidden(world, built.checklist, viewer), name
         assert visible_count(world, "cur_quality_checklist", viewer) == 1, name
     rows: list[dict[str, Any]] = world.rows(
-        "SELECT event_id, stream_id, stream_type, payload FROM events"
+        "SELECT event_id, stream_id, stream_type, event_type, payload FROM events"
     )
     mine = {r["event_id"] for r in rows if r["stream_id"] == built.checklist}
     with open_uow(world.db, readonly=True) as uow, cf.use_viewer(NOBODY):
