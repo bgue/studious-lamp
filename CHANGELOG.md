@@ -17,6 +17,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   then re-applies the events or re-derives the classification and the ids and reports what is the same and what differs.
 - **Rebar mapping, kept.** The status from Import rebar mapping is now saved per element and comes back after a reload, marked stale where the
   model changed; a returned IFC is read in pieces, so a large one no longer has to fit in memory as text.
+- **The viewer draws only when something changed.** An idle page used to redraw every frame; on a slow graphics path (software GL) that was
+  640 ms a frame and keys were handled up to half a second late. Now an idle frame costs 17 ms there. `?render=always` keeps the old loop.
 - **Typing in the model tree** no longer splits a word when the page is slow.
 - **Element ids and the rebar mapping round trip.** Every concrete element can now carry a spatial id, `XR_Identity.Uid` (`XR1-...`): a hash
   of its box in IFC project coordinates, rounded to a setting you choose (**Id resolution (mm)**, default 10, saved as `identity.resolution`;
