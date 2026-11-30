@@ -5,6 +5,19 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Classification from the command line.** `xray-classify run model.ifc --config cfg.yaml -o review.xrc.json` classifies without the viewer
+  (rules; a JEV endpoint with its key from `XRAY_JEV_KEY`) and writes a review package with the config hash and the id resolution. Two runs give
+  the same bytes, and the results equal the viewer's. `xray-classify apply` applies decisions files (`.xrd.json`) to a package or an IFC and
+  reports applied, stale and unknown; `inspect` and `stats` summarise a package. In the viewer the Classification drawer can **Open review
+  package…** (the proposals go through the review walk) and **Export decisions**. Reviewer names go into a decisions file only when you opt in.
+- **Config files.** One file, JSON or YAML, for classification, concrete, review, IFC save, 4D, cleanup, viewer and ids, layered over the defaults
+  and hashed, so a run can say exactly which settings made it. Keys and tokens are refused, never saved. `xray-config` checks, prints (with where
+  each value came from), hashes, diffs and converts them.
+- **Ledger replay.** Ledger events now carry the config hash. `xray-replay ledger.jsonl model.ifc --mode reapply|rederive` checks the hash chain,
+  then re-applies the events or re-derives the classification and the ids and reports what is the same and what differs.
+- **Rebar mapping, kept.** The status from Import rebar mapping is now saved per element and comes back after a reload, marked stale where the
+  model changed; a returned IFC is read in pieces, so a large one no longer has to fit in memory as text.
+- **Typing in the model tree** no longer splits a word when the page is slow.
 - **Element ids and the rebar mapping round trip.** Every concrete element can now carry a spatial id, `XR_Identity.Uid` (`XR1-...`): a hash
   of its box in IFC project coordinates, rounded to a setting you choose (**Id resolution (mm)**, default 10, saved as `identity.resolution`;
   changing it changes every id and the viewer says so). A shape key tells "same place, different shape" (stale). Elements that share a box get
