@@ -1,9 +1,9 @@
-"""Checks of the P2-UX1 demo (``dev/demos/P2-UX1.sh``): headless Textual pilots over the ledger in TL_DB.
+"""Checks of the P2-UX1 demo (``dev/demos/P2-UX1.sh``): headless Textual pilots on TL_DB.
 
 ``clause1``: the punch log and a permit record show people by name. As the admin (who may list the
-accounts) the log names Maria Reyes; as Maria herself it names her; as Rob, who cannot list accounts,
-Maria reads ``someone``. Plain mode never shows ``user:mreyes`` or ``mreyes``; the admin's technical
-mode (Ctrl+D) shows the id.
+accounts) the log names Maria Reyes; as Maria herself it names her; as Rob, who cannot list
+accounts, Maria reads ``someone``. Plain mode never shows ``user:mreyes`` or ``mreyes``; the admin's
+technical mode (Ctrl+D) shows the id.
 """
 
 from __future__ import annotations

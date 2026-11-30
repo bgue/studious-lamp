@@ -48,9 +48,9 @@ world() {
       as ada tl admin roles grant "$who" --project "$PROJECT" --module "$module" --role superuser --reason demo >/dev/null
     done
   done
-  as mreyes tl punch raise --project "$PROJECT" --subject "Gasket missing on F12" --assignee user:rob >/dev/null
+  as rob tl punch raise --project "$PROJECT" --subject "Gasket missing on F12" --assignee user:mreyes >/dev/null
   as mreyes tl permit request --project "$PROJECT" --type general --area A1 --location "Pump room" \
-    --description "Weld repair, rack 12" --holder "Maria Reyes" --from 2026-12-01 --until 2026-12-31 >/dev/null
+    --description "Weld repair, rack 12" --holder "Pump crew" --from 2026-12-01 --until 2026-12-31 >/dev/null
 }
 
 clause_1() {

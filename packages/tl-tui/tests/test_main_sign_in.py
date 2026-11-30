@@ -22,6 +22,7 @@ from tl_tui.labels_load import signed_in_name
 from tl_tui.remote import RemoteAuthenticator, sign_out
 from tl_tui.sign_in import SignedIn
 
+
 class _Client:
     """A client the sign-in can be recorded on (it is weakly referenced)."""
 
