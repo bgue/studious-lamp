@@ -99,7 +99,7 @@ def test_the_events_of_a_draft_stream_are_hidden_from_everyone_but_its_author(
     world: World,
 ) -> None:
     draft = draft_of(world, answers=[answer("topic", MARKER)])
-    rows = world.rows("SELECT event_id, stream_id, stream_type, payload FROM events")
+    rows = world.rows("SELECT event_id, stream_id, stream_type, event_type, payload FROM events")
     own = {r["event_id"] for r in rows if r["stream_id"] == draft}
     assert own
     with open_uow(world.db, readonly=True) as uow:

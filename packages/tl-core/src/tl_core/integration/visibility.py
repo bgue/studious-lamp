@@ -14,6 +14,7 @@ from sqlalchemy import Connection, text
 from tl_core.confidentiality import (
     SCANNED_STREAM_TYPES,
     Viewer,
+    hidden_draft_event_ids,
     hidden_event_streams,
     is_hidden,
     names_hidden_record,
@@ -34,6 +35,8 @@ def event_hidden(conn: Connection, row: OutboxRow, viewer: Viewer) -> bool:
     feed item, an enrichment value, an invocation) of a record, that ``viewer`` must not read."""
     if viewer.system:
         return False
+    if hidden_draft_event_ids(conn, [row], viewer):
+        return True
     if row.subject_id and is_hidden(conn, row.subject_id, viewer):
         return True
     if row.stream_id in hidden_event_streams(conn, [(row.stream_id, row.stream_type)], viewer):

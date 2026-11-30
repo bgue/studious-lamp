@@ -17,6 +17,8 @@ from tl_core.services.errors import (
     UnknownSettingError,
 )
 
+from tests.pins import pin
+
 KEY = "feed.reactions.enabled"
 
 
@@ -27,7 +29,7 @@ def client() -> FakeClient:
 
 def test_the_platform_definitions_are_listed_with_their_defaults(client: FakeClient) -> None:
     rows = client.list_settings()
-    assert len(rows) == 53 and [r.effective.key for r in rows] == sorted(
+    assert len(rows) == pin("settings_keys") and [r.effective.key for r in rows] == sorted(
         r.effective.key for r in rows
     )
     assert client.get_setting(KEY).effective.origin == "default"

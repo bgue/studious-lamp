@@ -90,7 +90,9 @@ def test_a_permit_and_its_gas_test_on_a_restricted_record_are_absent_for_five_re
         rows = [
             dict(r)
             for r in uow.conn()
-            .execute(text("SELECT event_id, stream_id, stream_type, payload FROM events"))
+            .execute(
+                text("SELECT event_id, stream_id, stream_type, event_type, payload FROM events")
+            )
             .mappings()
         ]
     own = {r["event_id"] for r in rows if r["stream_id"] in (hid, hid_gas)}
