@@ -62,7 +62,8 @@ export const MODE_PRESETS: Readonly<Record<string, string>> = {
 /** Label fields that need no property set. */
 export const LABEL_FIELDS = ['name', 'class', 'storey', 'material', 'globalid', 'type', 'activity', 'percent', 'finish'] as const;
 
-const RESERVED = new Set<string>([...STATEMENT_WORDS.filter((w) => w !== 'fade'), 'then', 'and', 'or', 'not', 'there', 'it', 'index', 'over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'to', 'into', 'times', 'where', 'class', 'everything', 'selection', 'true', 'false', 'on', 'off', 'yes', 'no', 'active', 'completed', 'critical', 'date', 'milestone', 'box', 'storey', 'storeys', 'radial', 'by', 'from', 'around']);
+/** Words that cannot be a name (`put`, a handler, a function, a parameter, a loop variable): the statement words except `fade`, and the words below. */
+export const RESERVED: ReadonlySet<string> = new Set<string>([...STATEMENT_WORDS.filter((w) => w !== 'fade'), 'then', 'and', 'or', 'not', 'there', 'it', 'index', 'over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'to', 'into', 'times', 'where', 'class', 'everything', 'selection', 'true', 'false', 'on', 'off', 'yes', 'no', 'active', 'completed', 'critical', 'date', 'milestone', 'box', 'storey', 'storeys', 'radial', 'by', 'from', 'around']);
 
 /** A value given to a script parameter from outside (the Script tab, `--param`, a packed page, `window.__xrayScript.compile`). */
 export type ParamValue = string | number | boolean;

@@ -226,3 +226,42 @@ describe('parser: errors with positions', () => {
     }
   });
 });
+
+describe('parser: CONTAINS in criteria and the contains of expressions', () => {
+  const query = (src: string): string => {
+    const s = one(src);
+    if (s.kind !== 'select' || !s.target || s.target.k !== 'query') throw new Error('not a where select');
+    return s.target.query;
+  };
+  it('a word or a string after contains is a value, as after LIKE', () => {
+    expect(query('select where name contains "xd"')).toBe("name contains 'xd'");
+    expect(query('select where name CONTAINS xd')).toBe("name CONTAINS 'xd'");
+    expect(query('select where "Pset_X.Note" contains "a b" and class = IfcWall')).toBe(`"Pset_X.Note" contains 'a b' AND class = 'IfcWall'`);
+    expect(query('select where not name contains "xd" or storey = Level1')).toBe("NOT name contains 'xd' OR storey = 'Level1'");
+  });
+  it('the query it makes is LIKE %text%', () => {
+    expect(parseQuery(query('select where name contains "xd"'))).toMatchObject({ kind: 'like', neg: false, pattern: { value: '%xd%' } });
+  });
+  it('contains stays a column or a value where no column stands before it', () => {
+    expect(query('select where name = contains')).toBe("name = 'contains'");
+    expect(query('select where contains = 5')).toBe('contains = 5');
+  });
+  it('a missing text after contains is an error that names the criteria', () => {
+    expect(err('select where name contains')[0]!.message).toMatch(/In the criteria: Expected a value after CONTAINS/);
+  });
+  it('a bare word after contains may be a variable', () => {
+    const s = one('select where name contains part');
+    expect(s).toMatchObject({ kind: 'select', target: { subs: [{ name: 'part' }] } });
+  });
+  it('the expression operator contains still works, in conditions and in a where inside one', () => {
+    const s = one('if "Pump 1" contains "ump" then wait 1');
+    expect(s).toMatchObject({ kind: 'if', branches: [{ cond: { k: 'textTest', op: 'contains' } }] });
+    const r = parseScript('if there are (where name contains "xd") and "Pump" contains "ump" then wait 1');
+    expect(r.errors).toEqual([]);
+    expect(r.program.body[0]).toMatchObject({ kind: 'if', branches: [{ cond: { k: 'and', a: { k: 'there', target: { query: "name contains 'xd'" } }, b: { k: 'textTest', op: 'contains' } } }] });
+  });
+  it('a one-line if cannot hold param or use', () => {
+    expect(err('if 1 = 1 then use "A"')[0]!.message).toMatch(/not `use`/);
+    expect(err('if 1 = 1 then param a default 1')[0]!.hint).toMatch(/top level/);
+  });
+});

@@ -63,11 +63,11 @@ export const MODE_WORDS = ['ghost', 'solid', 'radiograph', 'glow', 'cutaway'] as
 export const MAX_NESTING = 8;
 
 /** Words that end a `where` clause (the start of an option) and cannot be a bare column or value there. */
-const STOP_WORDS = new Set(['over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'by', 'then', 'into']);
+export const STOP_WORDS: ReadonlySet<string> = new Set(['over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'by', 'then', 'into']);
 /** Statements that may stand in a function: it computes, it does not act on the timeline. */
 const FUNCTION_KINDS = new Set(['put', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return']);
-/** Words that cannot follow `then` on the same line: they open or close a block. */
-const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end']);
+/** Words that cannot follow `then` on the same line: they open or close a block, or are top-level only (`param`, `use`). */
+const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end', 'param', 'use']);
 const CMP_OPS = new Map<string, '=' | '<>' | '<' | '>' | '<=' | '>='>([['=', '='], ['==', '='], ['<>', '<>'], ['!=', '<>'], ['≠', '<>'], ['<', '<'], ['>', '>'], ['<=', '<='], ['≤', '<='], ['>=', '>='], ['≥', '>=']]);
 const SCHEDULE_VIEWS = ['planned', 'actual', 'variance'] as const;
 const SECOND_UNITS = new Set(['s', 'sec', 'secs', 'second', 'seconds']);
@@ -587,9 +587,13 @@ export function buildQuery(toks: readonly Tok[]): { text: string; starts: number
   let prevIn = false;
   const parens: boolean[] = [];
   let prev = '';
+  let afterOperand = false; // the token before is a column (a word that is not a keyword, or a quoted name)
   for (const t of toks) {
     let piece = t.text;
     let pendingSub = '';
+    const operandBefore = afterOperand;
+    const inValue = valuePos;
+    afterOperand = false;
     const wasIn = prevIn;
     prevIn = false;
     if (t.type === 'word') {
@@ -611,11 +615,14 @@ export function buildQuery(toks: readonly Tok[]): { text: string; starts: number
       } else {
         piece = valuePos ? `'${t.text.replace(/'/g, "''")}'` : t.text;
         if (valuePos) pendingSub = t.text;
-        valuePos = false;
+        // `name contains "xd"`: after a column the word `contains` makes the next word or string a value (the query parser reads it as LIKE '%xd%')
+        valuePos = !inValue && operandBefore && t.text.toLowerCase() === 'contains';
+        afterOperand = !inValue && !valuePos;
       }
     } else if (t.type === 'string') {
       piece = valuePos ? `'${t.text.replace(/'/g, "''")}'` : `"${t.text.replace(/"/g, '""')}"`;
       valuePos = false;
+      afterOperand = !inValue;
     } else if (t.type === 'number') {
       valuePos = false;
     } else if (t.text === '(') {
@@ -651,7 +658,7 @@ function parseWhere(c: Cursor, kw: Tok, endColour = false): Elements {
       // `tint where class = IfcWall red`: the colour is the last word (or comes before `fading`), unless a value is due
       const prev = toks[toks.length - 1]!;
       const n = c.peek(1);
-      const valueDue = (prev.type === 'punct' && ['=', '==', '!=', '<>', '<', '<=', '>', '>=', '(', ','].includes(prev.text)) || (prev.type === 'word' && ['like', 'between', 'and', 'or', 'not', 'in', 'is'].includes(prev.text.toLowerCase()));
+      const valueDue = (prev.type === 'punct' && ['=', '==', '!=', '<>', '<', '<=', '>', '>=', '(', ','].includes(prev.text)) || (prev.type === 'word' && ['like', 'contains', 'between', 'and', 'or', 'not', 'in', 'is'].includes(prev.text.toLowerCase()));
       if (!valueDue && (!n || lowerWord(n) === 'fading')) break;
     }
     if (t.type === 'punct' && t.text === '(') depth++;
@@ -1371,7 +1378,7 @@ class Parser {
     if (oneLine) {
       const rest = sl.tokens.slice(c.i);
       const w = lowerWord(rest[0]);
-      if (BLOCK_WORDS.has(w)) throw new ScriptError(`A one-line \`if\` holds one plain statement, not \`${rest[0]!.text}\`.`, rest[0]!.line, rest[0]!.col, rest[0]!.end, 'Put the statement on its own lines: end the `if` line with `then` and close with `end if`.');
+      if (BLOCK_WORDS.has(w)) throw new ScriptError(`A one-line \`if\` holds one plain statement, not \`${rest[0]!.text}\`.`, rest[0]!.line, rest[0]!.col, rest[0]!.end, w === 'param' || w === 'use' ? `\`${w}\` goes at the top level of the script, not after \`then\`.` : 'Put the statement on its own lines: end the `if` line with `then` and close with `end if`.');
       const rc = new Cursor(rest, sl.line);
       const stmt = this.parseStatement(rc, { ...sl, tokens: rest }, depth);
       if (!stmt) return null;
