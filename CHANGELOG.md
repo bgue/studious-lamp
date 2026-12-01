@@ -14,6 +14,12 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   Discard all). An accepted proposal becomes a draft issue labelled `agent`; pending ones stay out of BCF and other exports. At most 10
   a minute and 25 waiting; a repeated proposal returns the existing one.
 
+- **`contains` works in script criteria.** `select where name contains "xd"` used to fail with "CONTAINS needs a text in quotes"; it now
+  matches like in the search bar. A one-line `if … then` with `param` or `use` is now an error, as the grammar always said.
+- **The script grammar and the query reference are complete.** Summaries (`count … by`), `contains`, column shortcuts (`guid`, `trade`,
+  bare property names) and number forms are documented; the reserved-word and stop-word lists match the code. Tests now fail when the
+  grammar has a rule defined twice or never, or the parser has a statement the grammar does not cover.
+
 ## v35 - 2026-11-30
 
 - **Classification from the command line.** `xray-classify run model.ifc --config cfg.yaml -o review.xrc.json` classifies without the viewer
