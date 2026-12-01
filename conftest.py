@@ -198,6 +198,17 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     metafunc.parametrize("adapter_name", params, scope="function")
 
 
+# Known slow files keep the hang guard with a longer limit: the admin walk takes about 300 s alone,
+# the twin walks and the demo-project seed about 190 s, so 300 s fails them on a loaded box.
+_SLOW_FILES = {"test_plain_walk.py": 1200, "test_twin_walk.py": 900}
+
+
+def _slow_limit(name: str) -> int | None:
+    if name.startswith("test_demo_project"):
+        return 900
+    return _SLOW_FILES.get(name)
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
         # tests/perf build or wait for a cached ledger in a fixture; that time would count against
@@ -205,6 +216,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         # timeout; tests/bench seed 100k-record sessions and run tens of minutes (`just bench`)
         if item.path.parent.name in ("perf", "bench") and item.path.parent.parent.name == "tests":
             item.add_marker(pytest.mark.timeout(0))
+        elif (limit := _slow_limit(item.path.name)) is not None:
+            item.add_marker(pytest.mark.timeout(limit))
         if "adapter_name" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.parity)
         if item.path.parent.name == "bench" and item.path.parent.parent.name == "tests":
