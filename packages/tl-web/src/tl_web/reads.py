@@ -36,6 +36,7 @@ from tl_api.context import ApiContext
 from tl_api.errors import body_for
 from tl_api.routes import actions as actions_routes
 from tl_api.routes import admin as admin_routes
+from tl_api.routes import auth as auth_routes
 from tl_api.routes import awp as awp_routes
 from tl_api.routes import constraints as constraint_routes
 from tl_api.routes import correspondence as correspondence_routes
@@ -46,6 +47,7 @@ from tl_api.routes import links as links_routes
 from tl_api.routes import materials as materials_routes
 from tl_api.routes import records as records_routes
 from tl_api.routes import reference as reference_routes
+from tl_api.routes import settings as settings_routes
 from tl_api.routes import threads as threads_routes
 from tl_core.auth.types import Principal
 from tl_mod_forms import routes as forms_routes
@@ -116,6 +118,8 @@ MIRRORS: dict[str, str] = {
     "get_form_for_record": "get_form_for_record",
     "list_form_submissions": "list_form_submissions",
     "get_form_submission": "get_form_submission",
+    "get_setting": "get_setting",
+    "project_people": "project_people",
 }
 
 
@@ -590,3 +594,15 @@ class WebReadClient:
 
     def get_form_submission(self, project: str, key: str) -> Any:
         return self._call_forms(forms_routes.get_form_submission, project, key=key, project=project)
+
+    # --- people names and the settings that choose them (U1b, SW1) ------------------------------
+
+    def get_setting(self, key: str, *, project: str | None = None) -> Any:
+        """One setting as seen at ``project`` (the labels read ``ui.people_source``). The route's
+        ``user`` layer is not offered: a page never reads another person's layer."""
+        return self._call(settings_routes.get_setting, key=key, project=project, user=None)
+
+    def project_people(self, project: str) -> Any:
+        """The names of the people on a project: the route's own answer for this caller (a caller
+        not on the project, and no admin, gets the caller alone, as for a missing project)."""
+        return self._call(auth_routes.people_of_project, project=project, me=self._principal)
