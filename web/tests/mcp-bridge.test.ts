@@ -61,7 +61,7 @@ describe('host, origin and token', () => {
     expect((await fetch(url + BRIDGE_PATHS.result, { method: 'PUT', headers: authHeaders(bridge) })).status).toBe(405);
     const pre = await fetch(url + BRIDGE_PATHS.result, { method: 'OPTIONS', headers: { Origin: url, 'Access-Control-Request-Method': 'POST' } });
     for (const r of [pre, await fetch(url + '/'), await fetch(url + '/nope')]) {
-      for (const [k] of r.headers) expect(k.toLowerCase().startsWith('access-control-')).toBe(false);
+      r.headers.forEach((_v, k) => expect(k.toLowerCase().startsWith('access-control-')).toBe(false));
     }
   });
 
@@ -115,7 +115,7 @@ describe('the served page', () => {
     await v.attach();
     v.answer = (m) => ({ id: m.id, ok: true, result: {} });
     await bridge.call('model_info', {});
-    for (const r of responses) for (const [k, val] of r.headers) expect(`${k}: ${val}`).not.toContain(bridge.token);
+    for (const r of responses) r.headers.forEach((val, k) => expect(`${k}: ${val}`).not.toContain(bridge.token));
     expect(log.length).toBeGreaterThan(3);
     for (const l of log) expect(l).not.toContain(bridge.token);
     expect(bridge.url).not.toContain(bridge.token);
