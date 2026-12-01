@@ -122,12 +122,6 @@ def system_view() -> Generator[None]:
         _VIEWER.reset(token)
 
 
-#: A comment at the end of the statement: it tells the Postgres adapter that this text is big,
-#: repeated and cheap to run, so the server may keep its plan (`prepared.MARK` of the Postgres
-#: adapter is the same text; a test holds them equal). SQLite ignores it.
-PREPARE_MARK: Final = "/*tl:prepare*/"
-
-
 def _types(types: Iterable[str]) -> str:
     return ", ".join(f"'{t}'" for t in sorted(types))  # names were checked by ConfidentialSource
 
@@ -457,7 +451,8 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     each hop), and the parts are the alternatives of one ``WHERE``, each led by a test of type, so a
     record is read once, not once for each part (V3-P1). With ``only`` the chain is inline and each
     source is looked up for the records asked about. Without it the text starts with one
-    ``WITH _cf_chain AS MATERIALIZED (...)`` that the one ``FROM`` reads, so the chain of the whole
+    ``WITH`` of ``MATERIALIZED`` tables (one for each hop but the last, then ``_cf_chain``; a
+    join-order fence for Postgres) that the one ``FROM`` reads, so the chain of the whole
     ledger is computed once (P2-IP-PERF1), and each source is tested by a set read once. There is
     no ``UNION``, and a statement can embed it sixteen times within SQLite 3.54's limit
     (P2-TOOLS-CF1).
@@ -473,10 +468,7 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     if not parts:
         return None
     alternatives = " OR ".join(f"({cond})" for cond in parts)
-    return (
-        f"{chain.prefix}SELECT hr.id FROM {chain.source} "
-        f"WHERE ({alternatives}){_only(only)} {PREPARE_MARK}"
-    )
+    return f"{chain.prefix}SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
 
 
 def params_for(sql: str, viewer: Viewer | None = None) -> dict[str, Any]:
