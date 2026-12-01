@@ -132,17 +132,27 @@ class FeedHub:
             shown = confidentiality.filter_events(uow.conn(), events, viewer)
             return redact_for_viewer(uow.conn(), shown, viewer)  # ADR-0025 d5
 
+    def open_live(self, flt: SubscriptionFilter) -> QueueSubscription:
+        """A live-only subscription, to hand to :meth:`stream` as ``live`` (no replay)."""
+        return self.registry.subscribe_queue(flt)
+
     async def stream(
         self,
         flt: SubscriptionFilter,
         after_seq: int | None = None,
         *,
         still_valid: Callable[[], bool] | None = None,
+        live: QueueSubscription | None = None,
     ) -> AsyncIterator[str]:
         """SSE text chunks for the matching events, until the consumer stops iterating.
 
         The caller reserved a slot with :meth:`try_open_stream` and releases it when the response
         ends (``SlotResponse`` in ``routes/events.py``), whether or not this generator ever ran.
+
+        ``live`` is a live-only subscription the caller opened (:meth:`open_live`) before the
+        response began: a client that has the response headers may write at once, and a write
+        before the subscription exists is lost to a live-only stream (P2-TOOLS-R3). The generator
+        takes it over and closes it.
 
         ``still_valid`` is called (in a worker thread) every ``recheck_s`` seconds, events or not;
         when it says no, or the stream is older than ``max_age_s``, the stream ends with a
@@ -151,7 +161,7 @@ class FeedHub:
         loop = asyncio.get_running_loop()
         viewer = confidentiality.current_viewer()  # set by the authentication middleware
         opened = checked = loop.time()
-        sub: QueueSubscription | None = None
+        sub: QueueSubscription | None = live
         try:
             yield ": connected\n\n"
             cursor = after_seq
@@ -175,7 +185,8 @@ class FeedHub:
                     cursor = page.next_seq
                     if not page.has_more:
                         break
-            sub = self.registry.subscribe_queue(flt, after_seq=cursor)
+            if sub is None:
+                sub = self.registry.subscribe_queue(flt, after_seq=cursor)
             idle = 0.0
             while True:
                 now = loop.time()

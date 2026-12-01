@@ -101,7 +101,7 @@ fi
 
 # Job timeout in minutes: 50, and 100 for a shard holding a LONG part (tests-confidentiality-paths: 85 cases, 17-24 s
 # each on Postgres here, so about 35 min at this box's speed; the runner is slower). The gate step stops 8 min before.
-long_parts=" tests-confidentiality-paths "
+long_parts=" tests-confidentiality-paths tests-confidentiality-twin "
 out=""
 for ((i = 0; i < n; i++)); do
   [ -n "${plist[i]}" ] || continue
