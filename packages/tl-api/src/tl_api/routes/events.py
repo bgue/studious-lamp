@@ -165,9 +165,18 @@ async def stream_events(
 
     if not ctx.feed.try_open_stream():
         raise ApiError(503, "unavailable", "too many open event streams; try again later")
+    # live only: subscribe now, before the headers go out, so a write made as soon as the client has
+    # them is not lost (P2-TOOLS-R3); with a cursor the stream replays from it, so there is no gap
+    live = ctx.feed.open_live(flt) if cursor is None else None
+
+    def release() -> None:
+        ctx.feed.release_stream()
+        if live is not None:
+            live.close()  # a response that never ran its generator
+
     return SlotResponse(
-        ctx.feed.stream(flt, cursor, still_valid=still_valid),
-        ctx.feed.release_stream,
+        ctx.feed.stream(flt, cursor, still_valid=still_valid, live=live),
+        release,
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
