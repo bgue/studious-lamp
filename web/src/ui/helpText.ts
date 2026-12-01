@@ -5032,16 +5032,28 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button after a run. Pick a grouping below it.',
     'Report: Limitations and extensions, classification',
   ),
+  'Sidebar/Group by': h(
+    'The button shows the order of steps that shapes the tree, as a path such as Phase, Trade, IFC class.',
+    'A panel opens with ready choices and the list of steps. The tree changes at once and your choice stays.',
+    'Click the button, or press Enter or the Down arrow on it. Press Escape to close the panel.',
+    'Report: Limitations and extensions, classification',
+  ),
   'Sidebar/Group by preset': h(
-    'The list picks a ready grouping for the tree. Each grouping has up to 4 levels.',
+    'The chips pick a ready grouping for the tree. Each grouping has up to 4 levels.',
     'The tree reorders at once. Construction follows the job, Ownership follows who designs it, Envelope follows the weather skin.',
-    'Pick a grouping from the list. Pick Custom to choose your own levels.',
+    'Click a chip, or use the arrow keys. No chip is lit when you changed the levels by hand.',
     'Report: Limitations and extensions, classification',
   ),
   'Sidebar/Group level': h(
-    'Each list picks the grouping of a single level of the tree. A level can be phase, discipline, trade, place, material, direction, storey or class.',
+    'Each row is a single level of the tree, from the top down. A level can be phase, discipline, trade, place, material, direction, storey or class.',
     'The tree rearranges at that step. Parts without an answer move to a Not classified row.',
-    'Pick a value in each list. Pick none to drop the levels below.',
+    'Use the arrow buttons, or Alt with the Up and Down keys, to move a level. Use the cross, or Delete, to remove it. You can also drag the handle.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Sidebar/Add level': h(
+    'The button adds a step at the bottom of the list. The menu offers the fields not used yet.',
+    'The tree gets another step. It stops at 4 steps, and the button goes away.',
+    'Click the button and pick a field.',
     'Report: Limitations and extensions, classification',
   ),
   'Sidebar/UniFormat mapping': h(

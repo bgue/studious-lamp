@@ -108,8 +108,62 @@ try {
   await page.keyboard.press('Escape');
 
   // ---- the Standard (UniFormat II) preset
-  await page.locator('[data-role="preset"]').selectOption('uniformat');
-  await page.waitForTimeout(300);
+  const crumb = page.locator('[data-role="groupby"]');
+  const pop = page.locator('[data-role="groupby-pop"]');
+  const pickPreset = async (id) => {
+    if (!(await pop.isVisible())) await crumb.click();
+    await page.locator(`[data-role="preset"][data-preset="${id}"]`).click();
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Escape');
+  };
+  const crumbText = async () => (await crumb.textContent()).replace('\u25BE', '').trim();
+  check('Group by is one row: label and a breadcrumb button', (await crumb.count()) === 1 && (await crumb.getAttribute('aria-haspopup')) === 'dialog' && (await crumbText()) === 'Phase \u203A Trade \u203A IFC class', await crumbText());
+  const box = await page.locator('.ct-ctl .ct-row').first().boundingBox();
+  check('the Group by controls take one row', box.height < 34, `${box.height}px`);
+  const colour = await crumb.evaluate((e) => getComputedStyle(e).color);
+  const inpColour = await page.locator('.sb-filter input').evaluate((e) => getComputedStyle(e).color);
+  check('inputs carry a readable text colour (not the browser default)', inpColour === 'rgb(223, 230, 238)' && colour === 'rgb(223, 230, 238)', `${inpColour} / ${colour}`);
+  // keyboard: Enter opens with focus on the active preset, Escape closes and returns focus
+  await crumb.focus();
+  await page.keyboard.press('Enter');
+  check('Enter opens the popover with focus on the active preset', (await crumb.getAttribute('aria-expanded')) === 'true' && (await page.evaluate(() => document.activeElement?.getAttribute('data-preset'))) === 'construction');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(250);
+  check('an arrow key picks the next preset live', (await crumbText()) === 'Discipline \u203A Sub-discipline \u203A IFC class', await crumbText());
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Tab');
+  check('Tab goes into the levels', (await page.evaluate(() => document.activeElement?.getAttribute('data-role'))) === 'level');
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForTimeout(250);
+  check('Alt+Down reorders a level and no chip stays selected', (await crumbText()) === 'Trade \u203A Phase \u203A IFC class' && (await page.locator('[data-role="preset"][aria-checked="true"]').count()) === 0, await crumbText());
+  check('the edit is stored as the custom preset', await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('xray.classtree.v1')); return v.preset === 'custom' && v.levels.join() === 'Trade,Phase,IfcClass'; }));
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(250);
+  check('Delete removes the focused level', (await crumbText()) === 'Trade \u203A IFC class', await crumbText());
+  await page.locator('[data-role="add-level"]').click();
+  await page.locator('.xm-menu button[data-act="Storey"]').click();
+  await page.waitForTimeout(250);
+  check('+ Add level adds a field', (await crumbText()) === 'Trade \u203A IFC class \u203A Storey', await crumbText());
+  await page.locator('[data-role="level"][data-i="2"] [data-act="up"]').click();
+  check('the up button reorders', (await crumbText()) === 'Trade \u203A Storey \u203A IFC class', await crumbText());
+  await page.locator('[data-role="add-level"]').click();
+  await page.locator('.xm-menu button[data-act="Phase"]').click();
+  check('Add level disappears at 4 levels', (await page.locator('[data-role="add-level"]').isHidden()) && (await page.locator('[data-role="level"]').count()) === 4);
+  await page.keyboard.press('Escape');
+  check('Escape closes the popover and focus returns to the breadcrumb', !(await pop.isVisible()) && (await page.evaluate(() => document.activeElement?.getAttribute('data-role'))) === 'groupby');
+  await crumb.click();
+  await page.locator('body').click({ position: { x: 800, y: 450 } });
+  check('a click outside closes it', !(await pop.isVisible()));
+  await page.reload();
+  await page.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 120000 });
+  await page.waitForTimeout(500);
+  await page.waitForFunction('window.__xraySearch && window.__xraySearch.indexReady() && window.__xrayClassify', null, { timeout: 60000 });
+  check('the state round-trips through localStorage', (await crumbText()) === 'Trade \u203A Storey \u203A IFC class \u203A Phase', await crumbText());
+  await page.evaluate(() => window.__xrayClassify.classify('all'));
+  await page.waitForTimeout(500);
+  await pickPreset('construction');
+  await pickPreset('uniformat');
   let uf = await rowsText();
   console.log('uniformat top:', JSON.stringify(uf.filter((r) => r.level === 1)));
   check('UniFormat: level 1 has B Shell', uf.some((r) => r.level === 1 && r.label === 'B Shell'));
@@ -153,15 +207,14 @@ try {
   check('UniFormat: no element disappears', total === stats.els);
 
   // ---- Group by: custom levels
-  await page.locator('[data-role="preset"]').selectOption('envelope');
-  await page.waitForTimeout(250);
+  await pickPreset('envelope');
   const env = await rowsText();
   check('Envelope preset groups by Placement (EXT/INT/BOUNDARY nodes)', env.some((r) => r.level === 1 && /^(EXT|INT|BOUNDARY)\b/.test(r.label)), JSON.stringify(env.filter((r) => r.level === 1).map((r) => r.label)));
-  await page.locator('[data-role="level"][data-i="0"]').selectOption('Storey');
+  await crumb.click();
+  await page.locator('[data-role="level"][data-i="0"] [data-act="remove"]').click();
   await page.waitForTimeout(250);
-  check('changing a level makes the preset Custom', (await page.locator('[data-role="preset"]').inputValue()) === 'custom');
-  await page.locator('[data-role="preset"]').selectOption('construction');
-  await page.waitForTimeout(250);
+  check('editing the levels deselects every preset', (await page.locator('[data-role="preset"][aria-checked="true"]').count()) === 0);
+  await pickPreset('construction');
 
   // ---- the review badge, Save as set from a node
   const hasBadge = (await page.locator('.tv-win .tr .rv').count()) >= 0;

@@ -3,13 +3,14 @@
 // feeds it rows. State (mode, grouping) is a per-viewer convenience kept in localStorage. Docs: docs-features/classification-tree.md.
 
 import type { ElementId, SceneModel } from '../types';
-import {
-  LEVEL_CHOICES, MAX_LEVELS, PRESETS, buildClassTree, needsReview, parseUniformat, topKeys,
-} from '../classify/classTree';
-import type { ClassInfo, ClassPreset, UniformatTable } from '../classify/classTree';
+import { MAX_LEVELS, PRESETS, buildClassTree, levelLabel, needsReview, parseUniformat, topKeys } from '../classify/classTree';
+import type { ClassInfo, UniformatTable } from '../classify/classTree';
 import type { FacetResult } from '../classify/facets/defs';
 import uniformatJson from '../../public/classification/uniformat2.json';
 import { el } from './dom';
+import { openMenu } from './popupMenu';
+import { DEFAULT_STATE, addLevel, breadcrumb, moveLevel, normalizeState, presetFor, removeLevel, reorderLevel, unusedFields } from './classTreeState';
+import type { ClassTreeState } from './classTreeState';
 import { matchesElement } from './treeModel';
 import type { TreeNode } from './treeModel';
 import type { TreeView } from './treeView';
@@ -17,13 +18,7 @@ import type { TreeView } from './treeView';
 const KEY = 'xray.classtree.v1';
 const UF_KEY = 'xray.uniformat2.custom';
 
-export interface ClassTreeState {
-  mode: 'model' | 'class';
-  preset: string;
-  levels: string[];
-}
-
-const DEFAULT_STATE: ClassTreeState = { mode: 'model', preset: 'construction', levels: PRESETS[0]!.levels.slice() };
+export type { ClassTreeState };
 
 /** The minimum of the classifier the tree reads: the discipline results and the facet values by GlobalId. */
 export interface ClassSource {
@@ -78,15 +73,8 @@ export function uniformatTable(): UniformatTable | null {
 
 function readState(): ClassTreeState {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<ClassTreeState> | null;
-    if (v) {
-      const levels = Array.isArray(v.levels) ? v.levels.filter((x): x is string => typeof x === 'string').slice(0, MAX_LEVELS) : [];
-      return {
-        mode: v.mode === 'class' ? 'class' : 'model',
-        preset: typeof v.preset === 'string' ? v.preset : DEFAULT_STATE.preset,
-        levels: levels.length > 0 ? levels : DEFAULT_STATE.levels.slice(),
-      };
-    }
+    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as unknown;
+    if (v) return normalizeState(v);
   } catch {
     /* ignore */
   }
@@ -108,6 +96,8 @@ export interface ClassTreeHost {
   saveQuery(query: string, name: string): void;
   /** Save these elements as a plain set (the node has no query). */
   saveIds(name: string, ids: readonly ElementId[]): string;
+  /** Open the Classification tool (the empty state's link). Default: the toolbar's `classify` tool. */
+  openClassification?(): void;
   /** The mode changed: the sidebar clears and re-routes its filter box. */
   modeChanged(): void;
 }
@@ -128,8 +118,6 @@ export interface ClassTreePanel {
   roots(): readonly TreeNode[];
 }
 
-const sameLevels = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
-
 export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): ClassTreePanel {
   const st = readState();
   const root = el('div', 'ct');
@@ -139,32 +127,84 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
   seg.append(bModel, bClass);
 
   const controls = el('div', 'ct-ctl', { 'data-role': 'class-controls' });
-  const presetSel = el('select', 'inp', { 'aria-label': 'Group by preset', 'data-role': 'preset', 'data-help-key': 'Sidebar/Group by preset', 'data-help-title': 'Group by' }) as HTMLSelectElement;
-  for (const p of PRESETS) presetSel.appendChild(el('option', undefined, { value: p.id }, p.label));
-  presetSel.appendChild(el('option', undefined, { value: 'custom' }, 'Custom'));
-  const presetRow = el('div', 'ct-row');
-  presetRow.append(el('span', 'ct-lbl', undefined, 'Group by'), presetSel);
-  const levelRow = el('div', 'ct-levels');
-  const levelSels: HTMLSelectElement[] = [];
-  for (let i = 0; i < MAX_LEVELS; i++) {
-    const s = el('select', 'inp', { 'aria-label': `Level ${i + 1}`, 'data-role': 'level', 'data-i': String(i), 'data-help-key': 'Sidebar/Group level', 'data-help-title': 'Level' }) as HTMLSelectElement;
-    if (i > 0) s.appendChild(el('option', undefined, { value: '' }, '(none)'));
-    for (const l of LEVEL_CHOICES) s.appendChild(el('option', undefined, { value: l.id }, l.label));
-    levelSels.push(s);
-    levelRow.appendChild(s);
+  const groupRow = el('div', 'ct-row');
+  const crumb = el('button', 'ct-crumb', {
+    type: 'button', 'data-role': 'groupby', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': 'Group by',
+    'data-help-key': 'Sidebar/Group by', 'data-help-title': 'Group by',
+  });
+  const crumbText = el('span', 'ct-crumb-t');
+  crumb.append(crumbText, el('span', 'ct-crumb-c', { 'aria-hidden': 'true' }, '▾'));
+  groupRow.append(el('span', 'ct-lbl', undefined, 'Group by'), crumb);
+  const pop = el('div', 'ct-pop', { role: 'dialog', 'aria-label': 'Group by', 'data-role': 'groupby-pop', hidden: '' });
+  const backdrop = el('div', 'ct-backdrop', { hidden: '' });
+  const presetBox = el('div', 'ct-chips', { role: 'radiogroup', 'aria-label': 'Group by preset', 'data-help-key': 'Sidebar/Group by preset', 'data-help-title': 'Group by preset' });
+  const chips: HTMLButtonElement[] = [];
+  for (const p of PRESETS) {
+    const c = el('button', 'ct-chip', { type: 'button', role: 'radio', 'aria-checked': 'false', 'data-role': 'preset', 'data-preset': p.id, tabindex: '-1' }, p.label) as HTMLButtonElement;
+    chips.push(c);
+    presetBox.appendChild(c);
   }
-  const mapRow = el('div', 'ct-row');
+  const levelBox = el('div', 'ct-lvls', { role: 'list', 'aria-label': 'Levels', 'data-help-key': 'Sidebar/Group level', 'data-help-title': 'Level' });
+  const addBtn = el('button', 'btn ct-add', { type: 'button', 'data-role': 'add-level', 'aria-haspopup': 'menu', 'data-help-key': 'Sidebar/Add level', 'data-help-title': 'Add level' }, '+ Add level');
+  const mapRow = el('div', 'ct-row ct-maprow');
   const mapBtn = el('button', 'btn', { type: 'button', 'data-help-key': 'Sidebar/UniFormat mapping', 'data-help-title': 'UniFormat mapping', title: 'Load your own mapping table from a JSON file' }, 'Mapping...');
   const mapReset = el('button', 'btn', { type: 'button', 'data-help-key': 'Sidebar/UniFormat mapping', 'data-help-title': 'UniFormat mapping', title: 'Go back to the shipped mapping table' }, 'Reset');
   const mapFile = el('input', undefined, { type: 'file', accept: 'application/json,.json', hidden: '' }) as HTMLInputElement;
   mapRow.append(mapBtn, mapReset, mapFile);
+  const popTitle = el('div', 'ct-pop-h', undefined, 'Group by');
+  pop.append(popTitle, el('div', 'ct-sec', undefined, 'Presets'), presetBox, el('div', 'ct-sec', undefined, 'Levels'), levelBox, addBtn, mapRow);
   const note = el('div', 'ct-note', { 'data-role': 'class-note', role: 'status' });
-  controls.append(presetRow, levelRow, mapRow, note);
-  root.append(seg, controls);
+  const empty = el('div', 'ct-empty', { 'data-role': 'class-empty' });
+  empty.append(document.createTextNode('Nothing classified yet. '));
+  const emptyLink = el('button', 'ct-link', { type: 'button', 'data-role': 'open-classification' }, 'Open Classification');
+  empty.append(emptyLink);
+  groupRow.style.position = 'relative';
+  controls.append(groupRow, note, empty);
+  groupRow.append(pop);
+  root.append(seg, controls, backdrop);
 
   let allInfos: ClassInfo[] = [];
   let shown: TreeNode[] = [];
   let filterQ = '';
+
+  let isOpen = false;
+  let rowFocus = 0;
+
+  const renderLevels = (focusIdx?: number): void => {
+    levelBox.textContent = '';
+    const n = st.levels.length;
+    rowFocus = Math.max(0, Math.min(rowFocus, n - 1));
+    st.levels.forEach((id, i) => {
+      const row = el('div', 'ct-lvl', { role: 'listitem', 'data-role': 'level', 'data-i': String(i), 'data-level': id, tabindex: i === rowFocus ? '0' : '-1', 'aria-label': `Level ${i + 1}: ${levelLabel(id)}` });
+      const handle = el('span', 'ct-grip', { draggable: 'true', title: 'Drag to reorder', 'aria-hidden': 'true' }, '⋮⋮');
+      const up = el('button', 'ct-ib', { type: 'button', 'data-act': 'up', 'aria-label': `Move ${levelLabel(id)} up`, title: 'Move up (Alt+Up)' }, '↑') as HTMLButtonElement;
+      const dn = el('button', 'ct-ib', { type: 'button', 'data-act': 'down', 'aria-label': `Move ${levelLabel(id)} down`, title: 'Move down (Alt+Down)' }, '↓') as HTMLButtonElement;
+      const rm = el('button', 'ct-ib', { type: 'button', 'data-act': 'remove', 'aria-label': `Remove ${levelLabel(id)}`, title: n <= 1 ? 'The last level cannot be removed' : 'Remove (Delete)' }, '×') as HTMLButtonElement;
+      up.disabled = i === 0;
+      dn.disabled = i === n - 1;
+      rm.disabled = n <= 1;
+      row.append(handle, el('span', 'ct-idx', undefined, String(i + 1)), el('span', 'ct-fname', undefined, levelLabel(id)), up, dn, rm);
+      handle.addEventListener('dragstart', (e) => {
+        e.dataTransfer?.setData('text/plain', String(i));
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        row.classList.add('drag');
+      });
+      handle.addEventListener('dragend', () => row.classList.remove('drag'));
+      row.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        row.classList.add('over');
+      });
+      row.addEventListener('dragleave', () => row.classList.remove('over'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('over');
+        const from = Number(e.dataTransfer?.getData('text/plain'));
+        if (Number.isInteger(from)) edit(reorderLevel(st.levels, from, i), i);
+      });
+      levelBox.appendChild(row);
+    });
+    if (focusIdx !== undefined) levelBox.querySelector<HTMLElement>(`.ct-lvl[data-i="${focusIdx}"]`)?.focus();
+  };
 
   const syncControls = (): void => {
     bModel.setAttribute('aria-pressed', String(st.mode === 'model'));
@@ -172,11 +212,18 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
     bModel.classList.toggle('on', st.mode === 'model');
     bClass.classList.toggle('on', st.mode === 'class');
     controls.style.display = st.mode === 'class' ? '' : 'none';
-    presetSel.value = st.preset;
-    levelSels.forEach((s, i) => {
-      s.value = st.levels[i] ?? '';
-      s.style.display = i === 0 || st.levels[i - 1] ? '' : 'none';
+    const text = breadcrumb(st.levels);
+    crumbText.textContent = text;
+    crumb.title = `Group by ${text}`;
+    const cur = presetFor(st.levels);
+    chips.forEach((c, i) => {
+      const on = PRESETS[i]!.id === cur;
+      c.setAttribute('aria-checked', String(on));
+      c.classList.toggle('on', on);
+      c.tabIndex = on || (cur === 'custom' && i === 0) ? 0 : -1;
     });
+    renderLevels();
+    addBtn.hidden = st.levels.length >= MAX_LEVELS;
     const uf = st.levels.some((l) => l.startsWith('UF'));
     mapRow.style.display = uf ? '' : 'none';
     mapReset.style.display = hasCustomMapping() ? '' : 'none';
@@ -216,14 +263,13 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
     const m = host.model();
     if (!m) {
       note.textContent = '';
+      empty.style.display = 'none';
       return;
     }
     const withData = allInfos.filter((i) => Object.keys(i.facets).length > 0 || i.discipline).length;
     const rv = allInfos.filter(needsReview).length;
-    note.textContent =
-      withData === 0
-        ? 'Nothing is classified yet. Run Classify (with the facets on) in the Classification tab to fill this tree.'
-        : `${withData} of ${allInfos.length} elements classified, ${rv} need review.`;
+    empty.style.display = withData === 0 ? '' : 'none';
+    note.textContent = withData === 0 ? '' : `${withData} of ${allInfos.length} elements classified, ${rv} need review.`;
   };
 
   const rebuild = (reset: boolean): void => {
@@ -263,6 +309,7 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
   const setMode = (mode: 'model' | 'class'): void => {
     if (st.mode === mode) return;
     st.mode = mode;
+    if (mode !== 'class') closePop(false);
     writeState(st);
     syncControls();
     if (mode === 'class') {
@@ -279,35 +326,147 @@ export function createClassTreePanel(tree: TreeView, host: ClassTreeHost): Class
     const l = levels.filter(Boolean).slice(0, MAX_LEVELS);
     if (l.length === 0) return;
     st.levels = l;
-    const p = PRESETS.find((x: ClassPreset) => sameLevels(x.levels, l));
-    st.preset = p ? p.id : 'custom';
+    st.preset = presetFor(l);
     writeState(st);
     syncControls();
     rebuild(true);
   };
 
-  bModel.addEventListener('click', () => setMode('model'));
-  bClass.addEventListener('click', () => setMode('class'));
-  presetSel.addEventListener('change', () => {
-    const p = PRESETS.find((x) => x.id === presetSel.value);
-    if (p) setLevels(p.levels.slice());
-    else {
-      st.preset = 'custom';
-      writeState(st);
-      syncControls();
+  /** A level edit from the popover: apply live, keep focus on row `focusIdx`. */
+  function edit(levels: string[], focusIdx?: number): void {
+    if (focusIdx !== undefined) rowFocus = focusIdx;
+    setLevels(levels);
+    if (focusIdx !== undefined) levelBox.querySelector<HTMLElement>(`.ct-lvl[data-i="${rowFocus}"]`)?.focus();
+  }
+
+  const focusables = (): HTMLElement[] =>
+    Array.from(pop.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]')).filter((x) => !x.hidden && x.offsetParent !== null);
+
+  function openPop(): void {
+    if (isOpen) return;
+    isOpen = true;
+    // On a phone the sheet leaves the sidebar (which the right rail overlaps) and sits on the page.
+    if (window.matchMedia('(max-width: 600px)').matches) document.body.append(backdrop, pop);
+    pop.hidden = false;
+    backdrop.hidden = false;
+    crumb.setAttribute('aria-expanded', 'true');
+    (chips.find((c) => c.tabIndex === 0) ?? chips[0]!).focus();
+  }
+  function closePop(restore: boolean): void {
+    if (!isOpen) return;
+    isOpen = false;
+    pop.hidden = true;
+    backdrop.hidden = true;
+    crumb.setAttribute('aria-expanded', 'false');
+    if (pop.parentElement === document.body) {
+      groupRow.append(pop);
+      root.append(backdrop);
+    }
+    if (restore) crumb.focus();
+  }
+
+  crumb.addEventListener('click', () => (isOpen ? closePop(true) : openPop()));
+  crumb.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      openPop();
     }
   });
-  levelSels.forEach((s) =>
-    s.addEventListener('change', () => {
-      const next: string[] = [];
-      for (const x of levelSels) {
-        if (!x.value) break;
-        next.push(x.value);
-      }
-      // A level chosen after an empty one is dropped; the first level is never empty.
-      setLevels(next);
-    }),
+  backdrop.addEventListener('click', () => closePop(true));
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!isOpen) return;
+      const t = e.target as Node;
+      if (pop.contains(t) || crumb.contains(t) || (t instanceof Element && t.closest('.xm-menu'))) return;
+      closePop(false);
+    },
+    true,
   );
+  pop.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement;
+    if (e.key === 'Escape') {
+      if (t.closest('.xm-menu')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closePop(true);
+      return;
+    }
+    if (e.key === 'Tab') {
+      const f = focusables();
+      if (f.length === 0) return;
+      const i = f.indexOf(t);
+      if (e.shiftKey && i <= 0) {
+        e.preventDefault();
+        f[f.length - 1]!.focus();
+      } else if (!e.shiftKey && (i === f.length - 1 || i < 0)) {
+        e.preventDefault();
+        f[0]!.focus();
+      }
+      return;
+    }
+    const chip = t.closest<HTMLButtonElement>('.ct-chip');
+    if (chip && ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault();
+      const i = chips.indexOf(chip);
+      const n = chips.length;
+      const j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      chips[j]!.focus();
+      setLevels(PRESETS[j]!.levels.slice());
+      chips[j]!.focus();
+      return;
+    }
+    const row = t.closest<HTMLElement>('.ct-lvl');
+    if (row) {
+      const i = Number(row.dataset.i);
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey) {
+        e.preventDefault();
+        edit(moveLevel(st.levels, i, e.key === 'ArrowUp' ? -1 : 1), Math.max(0, Math.min(st.levels.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1))));
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && t === row) {
+        e.preventDefault();
+        const j = Math.max(0, Math.min(st.levels.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1)));
+        rowFocus = j;
+        levelBox.querySelectorAll<HTMLElement>('.ct-lvl').forEach((r, k) => (r.tabIndex = k === j ? 0 : -1));
+        levelBox.querySelector<HTMLElement>(`.ct-lvl[data-i="${j}"]`)?.focus();
+      } else if (e.key === 'Delete' && t === row && st.levels.length > 1) {
+        e.preventDefault();
+        edit(removeLevel(st.levels, i), Math.min(i, st.levels.length - 2));
+      }
+    }
+  });
+  chips.forEach((c, i) => c.addEventListener('click', () => setLevels(PRESETS[i]!.levels.slice())));
+  levelBox.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+    const row = b?.closest<HTMLElement>('.ct-lvl');
+    if (!b || !row || b.disabled) return;
+    const i = Number(row.dataset.i);
+    const act = b.dataset.act;
+    if (act === 'up' || act === 'down') {
+      const j = i + (act === 'up' ? -1 : 1);
+      edit(moveLevel(st.levels, i, act === 'up' ? -1 : 1), j);
+      // keep focus on the same button, or on the row when that button is now disabled
+      const nb = levelBox.querySelector<HTMLButtonElement>(`.ct-lvl[data-i="${j}"] button[data-act="${act}"]`);
+      (nb && !nb.disabled ? nb : levelBox.querySelector<HTMLElement>(`.ct-lvl[data-i="${j}"]`))?.focus();
+    } else if (act === 'remove') edit(removeLevel(st.levels, i), Math.min(i, st.levels.length - 2));
+  });
+  addBtn.addEventListener('click', () => {
+    const items = unusedFields(st.levels).map((f) => ({ label: f.label, act: f.id }));
+    if (items.length === 0) return;
+    openMenu({
+      at: addBtn, items, label: 'Add level', returnFocus: addBtn,
+      onPick: (id) => {
+        edit(addLevel(st.levels, id), st.levels.length);
+        levelBox.querySelector<HTMLElement>(`.ct-lvl[data-i="${st.levels.length - 1}"]`)?.focus();
+      },
+    });
+  });
+  emptyLink.addEventListener('click', () => {
+    if (host.openClassification) host.openClassification();
+    else (window as unknown as { __xrayToolbar?: { open(id: string): void } }).__xrayToolbar?.open('classify');
+  });
+  
+  bModel.addEventListener('click', () => setMode('model'));
+  bClass.addEventListener('click', () => setMode('class'));
   mapBtn.addEventListener('click', () => mapFile.click());
   mapFile.addEventListener('change', () => {
     const f = mapFile.files?.[0];
