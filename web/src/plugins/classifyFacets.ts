@@ -61,7 +61,7 @@ export function buildFacetsFolder(app: ViewerApp, svc: ClassifyService): FacetsF
 
   const paintSelected = (): void => {
     sel.replaceChildren();
-    const ids = app.selection;
+    const ids = app.controller ? app.selection : []; // the tab is built before a model is open
     if (ids.length !== 1) return; // the card above shows the hint
     const id = ids[0]!;
     const set = svc.facetsOf(id);

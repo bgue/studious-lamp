@@ -1028,8 +1028,10 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   const overrideRow = row(overrideBtn);
   selSec.append(cardRoot, facetsFolder.selected, overrideRow, editor);
   const selectedGid = (): string | undefined => {
-    const i = app.selection[0];
-    return app.selection.length === 1 && i !== undefined ? svc.model?.elements[i]?.globalId : undefined;
+    if (!svc.model) return undefined;
+    const sel = app.selection;
+    const i = sel[0];
+    return sel.length === 1 && i !== undefined ? svc.model.elements[i]?.globalId : undefined;
   };
   const selectedResult = (): ClassifyResult | undefined => { const g = selectedGid(); return g === undefined ? undefined : svc.store.get(g); };
 
@@ -1206,7 +1208,8 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   }, { title: 'Save a criteria set of the elements that need review' });
   const reviewSec = el('div', 'xc-block', { 'data-role': 'review-block' });
   reviewSec.append(section('Review'), row(bWalk, bNeeds, bNeedsSet), reviewLine);
-  hostBox.append(packageFile, manifestHost, ledgerHost, reviewFile);
+  hostBox.append(manifestHost, ledgerHost);
+  settingsBody.append(packageFile, reviewFile);
   runG.body.append(
     add(numField('Minimum confidence', 0, 1, 0.05, () => svc.minConfidence(), (v) => apply({ minConfidence: Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null }))).root,
     add(check('Write properties to the model', () => d().writePset, (v) => apply({ writePset: v }))).root,
@@ -1510,7 +1513,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       const st = svc.lastStats;
       const ds = svc.decisionStats();
       const decText = ds && ds.requests ? ` Decision model: ${ds.pairs} text pairs in ${ds.passes} passes${ds.cachedPairs ? `, ${ds.cachedPairs} from the pair cache` : ''}.` : '';
-      progLine.set(runMsg ?? infoMsg ?? (st && (st.failed > 0 || st.errors[0]) ? `${summaryText(st, svc.results().length)}${decText}${st.errors[0] ? ` ${st.errors[0]}` : ''}` : ''));
+      progLine.set(runMsg ?? infoMsg ?? (st && (st.failed > 0 || st.errors[0]) ? `${summaryText(st, svc.results().length)}${decText}${st.errors[0] ? ` ${st.errors[0]}` : ''}` : decText.trim()));
       progLine.classList.toggle('xc-err', !!runMsg || (!!st && st.failed > 0));
     }
     renderTable();

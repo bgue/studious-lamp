@@ -402,7 +402,7 @@ async function runFacets(browser) {
     const first = await page.evaluate(() => Object.keys(window.__xrayClassify.facets.results())[0]);
     await page.evaluate((gid) => { const app = window.__xray.app; const idx = app.controller.model.byGlobalId.get(gid); app.selectIds([idx]); }, first);
     await page.waitForTimeout(400);
-    const rows = await folder.locator('[data-role="facet-selected"] [data-facet]').count();
+    const rows = await page.locator('#dk-pane-classification').locator('[data-role="facet-selected"] [data-facet]').count();
     check(`${tag} the selected element shows its facet values`, rows >= 4, String(rows));
     // switch a facet off: its properties go away
     await folder.locator('label[data-facet="Trade"] input').uncheck();
