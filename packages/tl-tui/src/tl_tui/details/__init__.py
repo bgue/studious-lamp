@@ -33,6 +33,7 @@ from tl_tui.layout import (
     cut_text,
     group_items,
     limited,
+    shown,
 )
 
 NOTE_LABEL = "Note"
@@ -122,7 +123,7 @@ def _item(row: DetailRow, *, panel: bool) -> Item:
     if row.cells:
         return TableRow(row.columns, row.cells)
     if row.label:
-        return Prop(row.label, row.value)
+        return Prop(row.label, shown(row.value))
     return cut_text(row.value, PANEL_TEXT_LIMIT) if panel else row.value
 
 
@@ -141,8 +142,8 @@ def rows_page(
     are for the record screen only, cuts long text at a word, and shortens the lists named in
     ``PANEL_LIST_LIMITS`` to their first rows and a ``… n more`` line.
     """
-    shown = [row for row in rows if (technical or not row.technical) and (row.panel or not panel)]
-    grouped = group_items((row.section, _item(row, panel=panel)) for row in shown)
+    kept = [row for row in rows if (technical or not row.technical) and (row.panel or not panel)]
+    grouped = group_items((row.section, _item(row, panel=panel)) for row in kept)
     if panel:
         grouped = tuple(
             Section(

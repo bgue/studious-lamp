@@ -41,8 +41,9 @@ do*, and a second pass for detail. Design for the glance first. Everything below
   a day matters), money with its currency (`12 500 USD`), durations with units (`10 calendar days`).
 - **Relevance before emptiness**: show a field only if it can apply to this record's kind and direction (an outgoing
   letter has no "Received" or "Triaged on"; a document with no originator field in its type has none). Then:
-- **Empty values**: in a section that always shows the same fields, show `—` so the shape stays stable and absence is
-  visible (`Answered by   —`). In an open-ended list (attachments, links), omit empty rows and show one line saying
+- **Empty values**: in a section that always shows the same fields, show `—` so absence is visible (`Answered by   —`);
+  a section whose values are all `—` collapses to its heading and one note line (`No dates yet.`), by one shared rule
+  in `layout.group_items` (the shape is stable only while a section has a value). In an open-ended list (attachments, links), omit empty rows and show one line saying
   so (`No files`). Never show `-`, `None`, `null` or a blank value with a label.
 - **No repeats**: a value shown once (in the identity line, the summary or another field) is not shown again under
   another label (`Domain: Letter` and `Medium: Letter`). Codes become words (`A, Issued for review`, not `A(IFR)`).
