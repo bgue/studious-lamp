@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -32,9 +33,15 @@ def pin_expr(name: str, n: int) -> str:
     return f"len({name}) {chr(61) * 2} {n}"
 
 
-def run(repo: Path) -> subprocess.CompletedProcess[str]:
+def run(repo: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    base = {k: v for k, v in os.environ.items() if k not in ("CI", "PIN_BASE")}
     return subprocess.run(
-        ["bash", "dev/check-pins.sh"], cwd=repo, text=True, capture_output=True, check=False
+        ["bash", "dev/check-pins.sh"],
+        cwd=repo,
+        text=True,
+        capture_output=True,
+        check=False,
+        env={**base, **env},
     )
 
 
@@ -106,3 +113,21 @@ def test_a_call_form_pin_is_refused(repo: Path, text: str) -> None:
 def test_a_status_code_line_still_passes(repo: Path) -> None:
     write(repo, "t/test_new.py", "assert response.status_code " + "== 200\n")
     assert run(repo).returncode == 0
+
+
+def test_in_ci_a_base_that_is_head_fails_loudly(repo: Path) -> None:
+    """A shallow CI checkout resolves the base to HEAD, and the guard would read an empty diff."""
+    done = run(repo, CI="true")
+    assert done.returncode == 2
+    assert "no base distinct from HEAD" in done.stderr
+
+
+def test_in_ci_an_explicit_base_is_used_and_head_may_be_chosen_on_purpose(repo: Path) -> None:
+    write(repo, "t/test_new.py", "assert " + pin_expr("registry", 60) + "\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run([*GIT, "commit", "-qm", "add a pin"], cwd=repo, check=True)
+    base = subprocess.run(
+        ["git", "rev-parse", "HEAD~"], cwd=repo, text=True, capture_output=True, check=True
+    ).stdout.strip()
+    assert run(repo, CI="true", PIN_BASE=base).returncode == 1  # the added pin is seen
+    assert run(repo, CI="true", PIN_BASE="HEAD").returncode == 0

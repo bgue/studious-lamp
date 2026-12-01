@@ -487,3 +487,66 @@ def test_a_part_cap_with_crashed_workers_in_the_log_is_red_not_memory(tmp_path: 
     assert not any(ln.startswith("ge:") for ln in lines), lines
     assert any("(part timeout after 4s)" in ln for ln in lines), lines
     assert "gate: FAIL" in lines
+
+
+_FAILED_AND_CRASHED = (
+    "import os\n\ndef test_bad() -> None:\n"
+    '    os.write(2, b"[gw0] node down: Not properly terminated\\n")\n'
+    "    os.write(2, b\"worker 'gw0' crashed\\n\")\n"
+    "    assert False\n"
+)
+
+
+def test_a_crashed_worker_next_to_a_real_failure_is_a_test_verdict(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _write(fx.repo, "packages/tl-a/tests/test_a.py", _FAILED_AND_CRASHED)
+    rc, lines = fx.run("--part", "tl-a", TL_GATE_PYTEST_ARGS="-s")
+    assert "worker 'gw0' crashed" in (fx.repo / ".gate" / "tl-a.log").read_text(encoding="utf-8")
+    assert rc == 1, lines
+    assert not any(ln.startswith("ge:") for ln in lines), lines
+    assert not any("(memory)" in ln for ln in lines), lines
+
+
+def test_a_crashed_worker_with_no_test_verdict_is_still_environment(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _write(
+        fx.repo,
+        "packages/tl-a/tests/test_a.py",
+        "import os\n\ndef test_x() -> None:\n"
+        "    os.write(2, b\"worker 'gw0' crashed\\nnode down: Not properly terminated\\n\")\n"
+        "    os._exit(3)\n",
+    )
+    rc, lines = fx.run("--part", "tl-a", TL_GATE_PYTEST_ARGS="-s")
+    assert rc == 4, lines
+    assert any(ln.startswith("ge:") for ln in lines), lines
+
+
+def test_a_segfault_is_a_crash_not_memory(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _write(
+        fx.repo,
+        "packages/tl-a/tests/test_a.py",
+        "import os, signal\n\ndef test_s() -> None:\n    os.kill(os.getpid(), signal.SIGSEGV)\n",
+    )
+    rc, lines = fx.run("--part", "tl-a")
+    assert rc == 1, lines
+    assert "part tl-a: exit 139, (crash) " in "\n".join(lines) or any(
+        "(crash)" in ln for ln in lines
+    )
+    assert not any(ln.startswith("ge:") for ln in lines), lines
+    assert not any("(memory)" in ln for ln in lines), lines
+
+
+def test_the_basetemp_and_index_copy_honour_tmpdir(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    tmp = tmp_path / "mytmp"
+    tmp.mkdir()
+    _write(
+        fx.repo,
+        "packages/tl-a/tests/test_a.py",
+        "import sys\n\ndef test_t(tmp_path) -> None:\n    sys.stderr.write(f'BT={tmp_path}\\n')\n",
+    )
+    rc, _ = fx.run("--part", "tl-a", TMPDIR=str(tmp), TL_GATE_PYTEST_ARGS="-s")
+    assert rc == 0
+    assert f"BT={tmp}/pt-gate-" in (fx.repo / ".gate" / "tl-a.log").read_text(encoding="utf-8")
+    assert list(tmp.glob("tl-gate-index.*")) == []  # the index copy is removed

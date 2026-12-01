@@ -186,10 +186,15 @@ def test_suite_concurrency_never_cancels_and_postgres_is_pinned() -> None:
 def test_other_jobs_skip_integration_branch_pushes_and_runs_are_not_cancelled() -> None:
     wf = _workflow()
     cond = "github.event_name != 'push' || github.ref == 'refs/heads/main'"
-    others = [j for j in wf["jobs"] if j not in ("check-and-test", "plan", "suite")]
+    others = [j for j in wf["jobs"] if j not in ("check-and-test", "plan", "suite", "security")]
     assert others
     for j in others:
         assert wf["jobs"][j]["if"] == cond, j
+    # the security scan also runs on the three integration branches (P2-TOOLS-TF1)
+    sec = wf["jobs"]["security"]["if"]
+    for b in ("main", "p2/v3-forms", "p2/tools", "p2/ux1"):
+        assert f"refs/heads/{b}" in sec, b
+    assert sec.startswith("github.event_name != 'push' ||")
     cancel = wf["concurrency"]["cancel-in-progress"]
     for b in ("p2/v3-forms", "p2/tools", "p2/ux1"):
         assert f"refs/heads/{b}" in cancel
@@ -247,3 +252,19 @@ def test_shards_that_run_tl_web_install_pinned_cached_playwright() -> None:
     gate_at = next(i for i, s in enumerate(steps) if "gate.sh" in s.get("run", ""))
     assert all(steps.index(s) < gate_at for s in web), names
     assert any("tl-web" in s["parts"].split() for s in _shards())
+
+
+def test_dev_tests_is_a_part_in_a_shard_and_the_baseline_names_it() -> None:
+    """dev/tests held the shard-coverage proof and ran nowhere in CI (P2-TOOLS-TF1)."""
+    assert "dev-tests" in _parts()
+    assert any("dev-tests" in s["parts"].split() for s in _shards())
+    assert "dev-tests" in _baseline()
+
+
+def test_the_pin_guard_gets_a_fetched_base_in_the_check_job() -> None:
+    steps = _workflow()["jobs"]["check-and-test"]["steps"]
+    names = [st.get("name") or st.get("run") for st in steps]
+    assert names.index("Fetch the pin-guard base") < names.index("just check")
+    fetch = next(st for st in steps if st.get("name") == "Fetch the pin-guard base")
+    assert "git fetch" in fetch["run"] and "PIN_BASE" in fetch["run"]
+    assert "${{" not in fetch["run"]  # event text only through env
