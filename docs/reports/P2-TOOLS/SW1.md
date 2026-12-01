@@ -5,4 +5,4 @@ Gated: API set/reset/lock/revert/import, `ChangeSetting` and proposal accept, em
 Tests: `test_setting_layer_writers.py`, tui `test_settings_writers.py`, cli `test_cli_config_writers.py` (incl. unset/prod TL_ENV refusal), core cases in `test_change_setting.py`.
 Mutation: sentinel killed; company open, project open, embedded ungated, lock ungated, agent allowed (+1 test), dev_tokens_allowed dropped (+1 test): all killed.
 Demo run: `dev/demos/P0-I8-A.sh` (see the commit). `just check` and `gate-pg tests/settings`: orchestrator at merge.
-Gate: see the TL92 summary; resume `just gate` per package path, incl. packages/tl-cli/tests.
+Gate @47641b75: tl-core 2155 passed; tests/settings 207 passed; tl-mcp red (materials world seeded settings as a non-admin), fixed @dba22a94 by seeding with `check_writer=False` in the test worlds (materials, forms, qr, quality, permits, integration, scope walks); targeted rerun 47 passed. Not yet run (slots held by other runs): tl-mcp, tl-cli, tl-tui, tl-api, module worlds, tests/integration. Resume: `just gate <path>` per path, in that order.
