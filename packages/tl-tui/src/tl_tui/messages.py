@@ -17,6 +17,9 @@ ConnectionState = Literal["live", "reconnecting", "unreachable"]
 EmptyKind = Literal["none", "filter", "tab", "chips"]
 
 
+NO_STATE = "No state recorded"  # the state line of a page whose record has no state to show
+
+
 def _keys_text(keys: Sequence[str]) -> str:
     """``s``, ``s or m``, ``s, c or m``."""
     if len(keys) <= 1:

@@ -21,7 +21,7 @@ from tl_tui.client import ClientInterface
 from tl_tui.details import rows_page
 from tl_tui.details.tags import class_text, number_fits, tag_content
 from tl_tui.display import Labels, code_label, humanize
-from tl_tui.layout import Page, identity_line, join_facts, plain_lines
+from tl_tui.layout import Page, identity_line, join_facts, plain_lines, shown, stated
 from tl_tui.text import EMPTY, conformance_mark
 
 COLUMNS = ("Number", "Title", "Class", "Status", "Number check", "Conformance")
@@ -64,8 +64,8 @@ def tag_page(
     area = view.segments.get("area") or view.area
     return rows_page(
         tag_content(view, lab, client=client),
-        identity=identity_line(view.number, view.title),
-        state=CONFORMANCE_STATE.get(view.conformance, conformance_mark(view.conformance)),
+        identity=shown(identity_line(view.number, view.title)),
+        state=stated(CONFORMANCE_STATE.get(view.conformance, conformance_mark(view.conformance))),
         summary=join_facts(
             class_text(view) if view.class_code else "",
             f"area {code_label(lab, 'area', area)}" if area else "",

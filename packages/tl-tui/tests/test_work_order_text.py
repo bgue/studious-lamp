@@ -87,10 +87,10 @@ def test_the_page_has_identity_state_dates_and_hours_and_no_hex_id() -> None:
     assert not HEX_ID.search(text)
 
 
-def test_the_page_of_an_unset_order_prints_the_empty_value_for_dates_and_hours() -> None:
+def test_the_page_of_an_unset_order_collapses_the_dates_and_hours_to_one_note() -> None:
     client = _seeded()
     detail = client.get_work_order(PROJECT, f"{PROJECT}-WO-0002")
     text = "\n".join(plain_lines(wo_page(detail)))
-    assert "Planned start" in text and EMPTY in text
-    assert "Hours actual" in text
+    assert "No dates and hours yet." in text  # the shared collapse rule (U7a)
+    assert "Planned start" not in text and "Hours actual" not in text
     assert not HEX_ID.search(text)

@@ -173,6 +173,15 @@ def missing(value: object) -> str:
     return EMPTY if str(value).strip() == "-" else shown(value)
 
 
+def stated(state: object) -> str:
+    """A page's state line that never reads as empty or as a bare dash: a state with no letter or
+    digit in it (nothing, ``-``, ``—``, a mark only) becomes ``messages.NO_STATE``."""
+    from tl_tui.messages import NO_STATE  # noqa: PLC0415
+
+    text = "" if state is None else str(state)
+    return text if any(char.isalnum() for char in text) else NO_STATE
+
+
 def prop(label: str, value: object) -> Prop:
     """A property line whose empty value reads ``—``."""
     return Prop(label, shown(value))

@@ -24,7 +24,8 @@ from tl_tui.details.correspondence import (
     item_content,
 )
 from tl_tui.display import Labels, actor_label, category_label, domain_label, humanize
-from tl_tui.layout import Page, identity_line, join_facts, plain_lines, state_line
+from tl_tui.layout import Page, identity_line, join_facts, plain_lines, state_line, stated
+from tl_tui.layout import shown as shown_text
 from tl_tui.text import EMPTY
 
 # Number, Subject (Title) and State first (skill tui-layout); a column that is the same in every
@@ -181,8 +182,8 @@ def clock_page(clock: ClockView, labels: Labels | None = None, *, technical: boo
     )
     return rows_page(
         clock_content(clock, lab),
-        identity=identity_line(clock.item_number, clock.label),
-        state=clock_state(clock),
+        identity=shown_text(identity_line(clock.item_number, clock.label)),
+        state=stated(clock_state(clock)),
         summary=join_facts(
             f"due {clock.due_on}",
             time,

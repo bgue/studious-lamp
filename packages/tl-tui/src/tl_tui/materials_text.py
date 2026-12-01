@@ -25,6 +25,7 @@ from tl_tui.layout import (
     Prop,
     Section,
     TableRow,
+    collapsed,
     identity_line,
     join_facts,
     plain_lines,
@@ -313,13 +314,13 @@ def lot_page(
     if technical:
         traceability.append(prop("Id", detail.id))
     return Page(
-        identity=identity_line(detail.heat_no or detail.key, detail.item_title),
+        identity=_shown(identity_line(detail.heat_no or detail.key, detail.item_title)),
         state=f"Lot {_shown(detail.key)} · receipt {_shown(detail.receipt)}",
         sections=(
             quantities,
             reservations,
             movements,
-            Section("Traceability", tuple(traceability)),
+            collapsed(Section("Traceability", tuple(traceability))),
         ),
         summary=summary,
     )

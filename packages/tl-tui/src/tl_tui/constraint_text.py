@@ -16,7 +16,19 @@ from typing import TYPE_CHECKING
 from tl_core.constraints.review import AGE_BANDS, BY_WORDS
 
 from tl_tui.display import Labels, humanize
-from tl_tui.layout import Page, Prop, Section, cut_text, identity_line, join_facts, state_line
+from tl_tui.layout import (
+    Page,
+    Prop,
+    Section,
+    collapsed,
+    cut_text,
+    identity_line,
+    join_facts,
+    missing,
+    shown,
+    state_line,
+    stated,
+)
 
 if TYPE_CHECKING:
     from tl_api.routes.constraints import ConstraintRow
@@ -121,20 +133,26 @@ def constraint_page(
     facts = Section(
         "Facts",
         (
-            Prop("Type", humanize(row.category)),
-            Prop("Severity", humanize(row.severity)),
-            Prop("Phase", humanize(row.phase)),
-            Prop("Owner", row.owner or NONE),
-            Prop("Need by", due),
-            Prop("Source", humanize(row.source)),
+            Prop("Type", shown(humanize(row.category))),
+            Prop("Severity", shown(humanize(row.severity))),
+            Prop("Phase", shown(humanize(row.phase))),
+            Prop("Owner", missing(row.owner or NONE)),
+            Prop("Need by", missing(due)),
+            Prop("Source", shown(humanize(row.source))),
         ),
     )
-    sections = [facts, Section("Description", (description,) if description else (), NONE)]
+    sections = [
+        collapsed(facts),
+        Section("Description", (description,) if description else (), NONE),
+    ]
     if technical:
         sections.append(
             Section(
                 "Technical",
-                (Prop("Subject type", row.subject_type), Prop("Raised on", row.raised_on)),
+                (
+                    Prop("Subject type", shown(row.subject_type)),
+                    Prop("Raised on", shown(row.raised_on)),
+                ),
             )
         )
     summary = ""
@@ -146,8 +164,8 @@ def constraint_page(
             f"{row.age_days} d old",
         )
     return Page(
-        identity=identity_line(row.key, row.subject_key),
-        state=state_line(humanize(row.state)),
+        identity=shown(identity_line(row.key, row.subject_key)),
+        state=stated(state_line(humanize(row.state))),
         sections=tuple(sections),
         summary=summary,
     )

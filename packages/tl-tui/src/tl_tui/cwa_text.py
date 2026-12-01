@@ -22,6 +22,7 @@ from tl_tui.layout import (
     Page,
     Section,
     TableRow,
+    collapsed,
     identity_line,
     join_facts,
     prop,
@@ -139,9 +140,11 @@ def cwa_page(line: CwaLine, *, panel: bool = False, technical: bool = False) -> 
     the record id. Files and Links are not shown: no view carries their counts yet."""
     row = line.row
     sections = [
-        Section(
-            LOCATION,
-            (prop("Place", row.location_text), prop(PATH_POSITION, _position_text(line))),
+        collapsed(
+            Section(
+                LOCATION,
+                (prop("Place", row.location_text), prop(PATH_POSITION, _position_text(line))),
+            )
         ),
         Section(CWPS, _cwp_items(line.cwps), note=NO_CWPS),
     ]

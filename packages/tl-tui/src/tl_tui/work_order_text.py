@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from tl_tui.awp_text import date_text, hours_text
 from tl_tui.details import TECHNICAL_SECTION, DetailRow, rows_page
 from tl_tui.display import Labels, actor_label, humanize
-from tl_tui.layout import Page, identity_line, join_facts, state_line
+from tl_tui.layout import Page, identity_line, join_facts, shown, state_line, stated
 from tl_tui.text import EMPTY
 
 if TYPE_CHECKING:
@@ -120,8 +120,8 @@ def wo_page(
     ]
     return rows_page(
         rows,
-        identity=identity_line(row.key, detail.requisition_key),
-        state=state_line(humanize(row.state)),
+        identity=shown(identity_line(row.key, detail.requisition_key)),
+        state=stated(state_line(humanize(row.state))),
         summary=_summary(row, labels),
         technical=technical,
         panel=panel,
