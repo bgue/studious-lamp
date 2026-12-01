@@ -353,8 +353,10 @@ def test_the_command_is_refused_to_a_person_who_may_not_write_the_layer(world: W
     for layer in ("company", P1, "user:alice"):
         with pytest.raises(ForbiddenError, match="may not change settings"):
             run(world, change(layer, actor="user:pat", value=20))
-    with pytest.raises(ForbiddenError):  # an agent, and a name that is no account at all
+    with pytest.raises(ForbiddenError):  # an agent, even at a user layer named like itself
         run(world, change(actor=AGENT, value=20))
+    with pytest.raises(ForbiddenError):
+        run(world, change("user:triage", key="ui.t.pref", value="b", actor=AGENT))
     with pytest.raises(ForbiddenError):
         run(world, change(actor="user:ghost", value=20))
     run(world, change("user:pat", key="ui.t.pref", value="b", actor="user:pat"))

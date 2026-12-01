@@ -718,9 +718,7 @@ def precheck(
     try:
         with factory(readonly=False) as uow:
             try:
-                if isinstance(
-                    command, ChangeSetting
-                ):  # the accepter is checked, not the agent
+                if isinstance(command, ChangeSetting):  # the accepter is checked, not the agent
                     handle_change_setting(uow, command, check_writer=False)
                 else:
                     handler(uow, command)

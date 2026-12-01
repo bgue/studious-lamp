@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from tl_adapters.db import DbTarget, open_uow
@@ -36,13 +37,13 @@ def env(new_db: Callable[[], DbTarget]) -> Iterator[dict[str, str]]:
     yield values
 
 
-def signed_in(monkeypatch: pytest.MonkeyPatch, name: str, role: str) -> None:
+def signed_in(monkeypatch: pytest.MonkeyPatch, name: str, role: Literal["admin", "user"]) -> None:
     who = Principal(
         actor=f"user:{name}",
         account_id=f"a-{name}",
         kind="person",
         roles=[role],
-        via="session",  # type: ignore[list-item]
+        via="session",
     )
     monkeypatch.setattr(settings_gate, "current_principal", lambda db: who)
 

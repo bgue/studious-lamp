@@ -35,9 +35,7 @@ TAGS = "feed.signal_tags"
 
 @pytest.fixture(autouse=True)
 def _alice_is_admin(harness: Harness) -> None:
-    make_admin(
-        harness
-    )  # D5: the account, not the token, carries the right
+    make_admin(harness)  # D5: the account, not the token, carries the right
 
 
 def test_the_seven_calls_round_trip_with_the_embedded_error_classes(harness: Harness) -> None:
