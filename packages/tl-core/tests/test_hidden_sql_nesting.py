@@ -15,8 +15,9 @@ from sqlalchemy import create_engine, text
 from tl_adapters.db import create_schema
 from tl_core import confidentiality as cf
 
-#: The most copies any read embeds is a handful; the old text failed at three.
-COPIES = 12
+#: The most copies any read embeds is three; each of the two statements below embeds COPIES (the
+#: old text failed at three copies, 3.54 takes sixteen).
+COPIES = 6
 
 
 @pytest.mark.parametrize("level", [0, 1])
