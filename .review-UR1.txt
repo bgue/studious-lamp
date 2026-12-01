@@ -1,0 +1,7 @@
+TL92: pass (P2-UX1-UR1, 87297c9d vs 64ce012a; full + security)
+Security: web get_setting = JSON route with user=None, same setting.read guard via _call; the route hides no company/project layer from a reader, so the answers match, and no other person's user layer can be read. project_people calls people_of_project with the caller's principal after the same people.read guard (agents refused by the same authorizer); hidden equals missing comes from tl_core project_people itself; mirror cases compare boss and bob with the JSON route.
+Tests: keys row = log_screen.py:341 composition (U5); Assessment collapse is the U7a rule (U7a.md:8 names commercial_page Assessment), no Status row is intended; ValueError is UF1 F3 by design (UF1.md:4). Gate (83 passed, just check) covers tl-tui and tl-web.
+F1 LO packages/tl-tui/tests/test_remote_settings.py:80 hard-codes "user:alice" (matches the harness token) and does not ask the server the way main.py _own_actor does; it still proves "you" when the ids match. Optional: set_signed_in(client, client.whoami().actor).
+F2 LO packages/tl-web/src/tl_web/log.py:81 docstring still says a clashing own key "is not offered"; since UF1 F3 it raises. Outside this diff; fix in a follow-up.
+F3 LO packages/tl-web/tests/test_web_reads_mirror.py:198 has no case showing that bot is refused on project_people; the agent refusal follows from the shared guard (no gap found), but no test pins it.
+30

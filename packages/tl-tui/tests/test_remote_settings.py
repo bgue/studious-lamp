@@ -77,7 +77,7 @@ def test_the_screen_edits_and_undoes_through_the_server(harness: Harness) -> Non
         client = remote.as_client()
         app = TlApp(client, scope=SCOPE, actor="user:alice", mode="remote")
         # a remote app does not know its own id until main.py asks the server who the token is
-        set_signed_in(client, "user:alice")
+        set_signed_in(client, client.whoami().actor)
 
         async def go(pilot: Pilot[None]) -> None:
             await pilot.press("f9")

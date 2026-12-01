@@ -253,6 +253,18 @@ def test_a_plain_user_may_not_list_accounts_and_an_admin_may(world: Any) -> None
     assert len(world.reads("boss").list_accounts()) >= 5
 
 
+def test_the_agent_is_refused_the_project_people_read_as_the_json_route_refuses_it(
+    world: Any,
+) -> None:
+    sent = world.api("bot").get(f"/projects/{P}/people")
+    assert sent.status_code == 403
+    with pytest.raises(Exception) as caught:
+        world.reads("bot").project_people(P)
+    mapped = body_for(caught.value)
+    assert mapped is not None and mapped[0] == sent.status_code
+    assert (mapped[1].error, mapped[1].message) == (sent.json()["error"], sent.json()["message"])
+
+
 @pytest.mark.parametrize("reader", ["boss", "ctl", "bob"])
 def test_list_rfis_rows_and_count_equal_the_json_rows(world: Any, reader: str) -> None:
     mine = world.reads(reader).list_rfis(P)
