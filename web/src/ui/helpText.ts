@@ -378,6 +378,12 @@ export const FOLDER_HELP: Record<string, HelpEntry> = {
     'Report: Appendix J, Coordination tools',
   ),
 
+  'Issues panel/Agent proposals': h(
+    'The segment lists issues the agent suggested. They stay outside the project until you accept them.',
+    'Suggestions stay out of your exported files and your task list until you say yes.',
+    'Click a row to see its view. Click Accept to keep it as a Draft, or Discard to drop it.',
+    'Report: Appendix J, Coordination tools',
+  ),
   'Issues panel/Phone sheet': h(
     'On a small screen the list and the detail rise from the bottom edge of the view.',
     'The list leaves the top of the picture free. It steps aside while you draw.',

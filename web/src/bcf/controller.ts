@@ -355,6 +355,12 @@ export class BcfController {
   topic(guid: string): BcfTopic | undefined {
     return this.project.topics.find((t) => t.guid === guid);
   }
+  /** src/issues sets this: pending agent proposals by guid. They are not in `project.topics`; only applyViewpoint reads them. */
+  stagedTopic: ((guid: string) => BcfTopic | undefined) | null = null;
+  /** True when the loaded model has an element with this GlobalId. */
+  hasGlobalId(g: string): boolean {
+    return !!this.app.loaded && this.model.byGlobalId.has(g);
+  }
   select(guid: string | null): void {
     this.selectedTopic = guid;
     this.emit();
@@ -538,7 +544,7 @@ export class BcfController {
 
   /** Apply a viewpoint of a loaded topic. With no viewpoint guid, the first viewpoint that has data. */
   applyViewpoint(topicGuid: string, viewpointGuid?: string): ApplyReport {
-    const topic = this.topic(topicGuid);
+    const topic = this.topic(topicGuid) ?? this.stagedTopic?.(topicGuid);
     if (!topic) return this.fail(`No issue ${topicGuid}`);
     if (!this.inScope(topic)) return this.fail(`"${topic.title}" was made on another model. Open it from Other models, or Move to this model.`);
     const ref = viewpointGuid ? topic.viewpoints.find((v) => v.guid === viewpointGuid) : topic.viewpoints.find((v) => v.data);
@@ -800,8 +806,38 @@ export class BcfController {
     return topic;
   }
 
+  /**
+   * Capture an agent proposal: a topic of the current view (viewpoint with `globalIds` as its selection, local snapshot, default pin)
+   * with label `agent` and status `Draft`, NOT added to the project. The author is the configured one or "unknown"; setAuthor is
+   * never called. The caller keeps it staged until `adoptProposal`.
+   */
+  captureProposal(o: { title: string; description?: string; type?: string; priority?: string; globalIds?: string[] }): BcfTopic {
+    if (!this.app.loaded) throw new Error('No model loaded');
+    const topic = this.newTopic({ title: o.title, description: o.description, type: o.type, priority: o.priority, status: 'Draft', labels: ['agent'] }, this.authorOf());
+    const cap = this.currentCapture();
+    if (o.globalIds?.length) this.forceSelection(cap.ref, o.globalIds);
+    const png = this.snapshot();
+    if (png) {
+      cap.ref.snapshot = png;
+      cap.ref.snapshotMime = 'image/png';
+    }
+    topic.viewpoints.push(cap.ref);
+    const pin = this.defaultPin(o.globalIds);
+    if (pin) topic.pin = this.makePin(pin, this.lastDefaultPinElement);
+    return topic;
+  }
+
+  /** Put an accepted proposal into the project as a normal topic. The ledger event is the caller's. */
+  adoptProposal(topic: BcfTopic): void {
+    topic.pinNumber = this.nextPinNumber();
+    this.project.topics.push(topic);
+    this.dirty = true;
+    if (topic.pin) this.markupRev++;
+    this.setStatus(`Issue accepted: ${topic.title}`);
+  }
+
   /** The activity ledger: the topic's title, type, status and element GlobalIds. No author, no snapshot. */
-  private recordIssue(kind: 'issue.create' | 'issue.update', t: BcfTopic, what?: Record<string, unknown>): void {
+  recordIssue(kind: 'issue.create' | 'issue.update', t: BcfTopic, what?: Record<string, unknown>): void {
     const vp = t.viewpoints[0] as { selection?: Array<{ ifcGuid?: string }> } | undefined;
     const elements = [...new Set([...(vp?.selection ?? []).map((c) => c.ifcGuid ?? ''), t.pin?.elementGuid ?? ''].filter(Boolean))].slice(0, 200);
     record({ kind, data: { guid: t.guid, title: t.title, ...(t.topicType ? { type: t.topicType } : {}), status: t.topicStatus, ...(t.priority ? { priority: t.priority } : {}), ...(elements.length ? { elements } : {}), ...what } });

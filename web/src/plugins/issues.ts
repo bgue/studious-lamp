@@ -16,6 +16,10 @@ import type { Segment } from '../issues/controller';
 import { buildIssuesPanel } from '../issues/ui';
 import type { IssuesPanel } from '../issues/ui';
 import type { IssueHit } from '../issues/search';
+import { ProposalService, ProposalStore } from '../issues/proposals';
+import type { ProposalHost } from '../issues/proposals';
+import { setAgentIssues } from '../agent/issuesPort';
+import type { BridgeError, IssueListArgs, IssueListResult, IssueProposeArgs, IssueProposeResult } from '../mcp/protocol';
 import type { BcfTopic, BcfViewpointRef } from '../bcf/model';
 import type { MarkupSet } from '../markup/model';
 import { bcfController } from './bcf';
@@ -78,6 +82,14 @@ declare global {
       setStatusFilter(f: 'all' | 'open' | 'closed'): void;
       setQuery(q: string): void;
       readonly controller: IssuesController;
+      /** The agent's pending issue proposals (src/issues/proposals.ts); the same calls the agent bridge makes. */
+      proposals: {
+        propose(args: Omit<IssueProposeArgs, 'say'> & { say?: string }): Promise<IssueProposeResult | BridgeError>;
+        list(args?: IssueListArgs): IssueListResult;
+        /** Make the proposal an issue (label agent, status Draft). Returns the new issue guid, or null. */
+        accept(id: string): string | null;
+        discard(id: string): boolean;
+      };
     };
   }
 }
@@ -115,6 +127,24 @@ export const issuesPlugin: AppPlugin = {
     if (!mk || !bcf) return;
     const c = new IssuesController(app, mk, bcf);
     ctl = c;
+
+    // ---- agent issue proposals: staged outside the project until accepted (docs/design/agent-mcp.md section 6)
+    const store = new ProposalStore();
+    const host: ProposalHost = {
+      hasModel: () => !!app.loaded,
+      hasGlobalId: (g) => bcf.hasGlobalId(g),
+      capture: (a) => bcf.captureProposal(a),
+      inScope: (t) => bcf.scopeOf(t).visible,
+      adopt: (t) => bcf.adoptProposal(t),
+      record: (kind, t, what) => bcf.recordIssue(kind, t, what),
+      topics: () => bcf.currentTopics,
+      now: () => Date.now(),
+    };
+    const proposals = new ProposalService(store, host);
+    c.proposals = proposals;
+    bcf.stagedTopic = (g) => store.get(g)?.topic;
+    store.onChange(() => c.emit());
+    setAgentIssues(proposals);
     const stage = app.canvas.parentElement ?? document.body;
     if (!document.getElementById('issues-sheet-style')) {
       const st = document.createElement('style');
@@ -308,6 +338,12 @@ export const issuesPlugin: AppPlugin = {
       },
       get controller() {
         return c;
+      },
+      proposals: {
+        propose: (a) => proposals.propose({ say: '', ...a }),
+        list: (a) => proposals.list(a),
+        accept: (id) => proposals.accept(id),
+        discard: (id) => proposals.discard(id),
       },
     };
     window.__xrayIssues = api;

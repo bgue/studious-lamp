@@ -24,6 +24,7 @@ import { withDerivedViewpoints } from './derivedViews';
 import { searchIssues } from './search';
 import type { ViewFilter } from '../views/unified';
 import type { IssueHit } from './search';
+import type { ProposalService } from './proposals';
 
 /** Where `open` goes: the Issues tab, or the Views tab (`sketches` is the old name of `With drawings`, `sheets` of `On sheets`). */
 export type Segment = 'issues' | 'views' | 'sketches' | 'sheets';
@@ -60,6 +61,8 @@ export class IssuesController {
   viewFilter: ViewFilter = 'all';
   detail: Detail = null;
   statusFilter: StatusFilter = 'all';
+  /** The "Proposed by agent" segment is selected (only meaningful while proposals are pending). */
+  showProposed = false;
   query = '';
   /** A sketch that belongs to an issue is about to be removed: the panel asks first. */
   confirmRemove: string | null = null;
@@ -70,6 +73,8 @@ export class IssuesController {
   sheetRaise: ((setId: string, o: { topic?: string }) => Promise<string>) | null = null;
   /** src/work sets this: what "Clear all sketches and issues for this model" would remove, and the removal (it asks first, in the panel). */
   work: { counts(): { sketches: number; issues: number }; clear(): Promise<unknown> } | null = null;
+  /** src/plugins/issues.ts sets this: the agent's pending issue proposals (src/issues/proposals.ts). */
+  proposals: ProposalService | null = null;
   /** src/plugins/views.ts sets this: the saved views behind the drawing layers. */
   viewsHost: ViewsHostHook | null = null;
   /** src/plugins/issues.ts sets this: the drawing toolbar came up (on a phone the sidebar and the sheets step aside). */
@@ -639,6 +644,11 @@ export class IssuesController {
       const hay = [s.title, s.note ?? ''].join(' ').toLowerCase();
       return terms.every((x) => hay.includes(x));
     });
+  }
+
+  /** Pending agent proposals of the loaded model, oldest first. */
+  pendingProposals(): import('./proposals').Proposal[] {
+    return this.proposals?.pending() ?? [];
   }
 
   /** How many issues of the loaded model are open (the status bar). */

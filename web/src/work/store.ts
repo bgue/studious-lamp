@@ -7,6 +7,7 @@
 
 import type { BcfTopic } from '../bcf/model';
 import type { MarkupSet, ModelIdentity } from '../markup/model';
+import type { Proposal } from '../issues/proposals';
 
 export const WORK_DB = 'xray-work';
 const DB_VERSION = 1;
@@ -30,6 +31,8 @@ export interface WorkRecord {
   sets: MarkupSet[];
   /** Issues with their viewpoints; snapshots are bytes. `sketchId` of a viewpoint is the link to its sketch. */
   topics: BcfTopic[];
+  /** Agent proposals not accepted yet (src/issues/proposals.ts). Kept apart from `topics`: they are not issues of the project. */
+  proposals?: Proposal[];
   documents: WorkDocument[];
 }
 

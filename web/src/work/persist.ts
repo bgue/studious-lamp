@@ -11,6 +11,7 @@ import { isSheetSet, sanitizeSet } from '../markup/model';
 import type { MarkupSet, ModelIdentity } from '../markup/model';
 import { identityKey, loadedIdentity, scopeOf } from '../markup/scope';
 import { WorkStore } from './store';
+import type { Proposal, ProposalStore } from '../issues/proposals';
 import type { WorkDocument, WorkRecord } from './store';
 
 export const SAVE_DELAY_MS = 800;
@@ -25,13 +26,15 @@ export interface Group {
   model: ModelIdentity | null;
   sets: MarkupSet[];
   topics: BcfTopic[];
+  /** Only set when there are pending agent proposals. */
+  proposals?: Proposal[];
 }
 
 /**
  * The sets and topics of the session, grouped per model. An item that names no model belongs to the model that was loaded when it was
  * first seen (remembered in `home`, so that it stays with that model when another one is loaded); without either it is not kept.
  */
-export function groupByModel(sets: readonly MarkupSet[], topics: readonly BcfTopic[], now: ModelIdentity | null, home: WeakMap<object, ModelIdentity> = new WeakMap()): Map<string, Group> {
+export function groupByModel(sets: readonly MarkupSet[], topics: readonly BcfTopic[], now: ModelIdentity | null, home: WeakMap<object, ModelIdentity> = new WeakMap(), proposals: readonly Proposal[] = []): Map<string, Group> {
   const out = new Map<string, Group>();
   const at = (item: object, owner: ModelIdentity | null | undefined): Group | null => {
     let id = owner ?? home.get(item) ?? null;
@@ -53,6 +56,10 @@ export function groupByModel(sets: readonly MarkupSet[], topics: readonly BcfTop
     at(s, s.model)?.sets.push(s);
   }
   for (const t of topics) at(t, t.model)?.topics.push(t);
+  for (const p of proposals) {
+    const g = at(p.topic, p.topic.model);
+    if (g) (g.proposals ??= []).push(p);
+  }
   return out;
 }
 
@@ -63,12 +70,12 @@ export function documentsOf(topics: readonly BcfTopic[], docs: readonly BcfDocum
 }
 
 export function recordOf(key: string, g: Group, docs: readonly BcfDocument[], saved = new Date().toISOString()): WorkRecord {
-  return { schema: 'xray-work/1', key, model: g.model, saved, sets: g.sets.map((s) => JSON.parse(JSON.stringify(s)) as MarkupSet), topics: g.topics.map(portableTopic), documents: documentsOf(g.topics, docs) };
+  return { schema: 'xray-work/1', key, model: g.model, saved, sets: g.sets.map((s) => JSON.parse(JSON.stringify(s)) as MarkupSet), topics: g.topics.map(portableTopic), ...(g.proposals?.length ? { proposals: g.proposals.map((p) => ({ ...p, topic: portableTopic(p.topic) })) } : {}), documents: documentsOf([...g.topics, ...(g.proposals ?? []).map((p) => p.topic)], docs) };
 }
 
 /** A cheap signature of a record's content (snapshots count by length) to skip writes that change nothing. */
-export function signature(rec: Pick<WorkRecord, 'sets' | 'topics' | 'documents'>): string {
-  return JSON.stringify([rec.sets, rec.topics, rec.documents], (_k, v) => (v instanceof Uint8Array ? `bytes:${v.length}` : v instanceof Set ? undefined : v));
+export function signature(rec: Pick<WorkRecord, 'sets' | 'topics' | 'documents' | 'proposals'>): string {
+  return JSON.stringify([rec.sets, rec.topics, rec.documents, rec.proposals ?? []], (_k, v) => (v instanceof Uint8Array ? `bytes:${v.length}` : v instanceof Set ? undefined : v));
 }
 
 export class WorkPersistence {
@@ -76,6 +83,8 @@ export class WorkPersistence {
   /** src/plugins sets these two: when the sheets store is read, and the bytes of a PDF by its SHA-256 (for the documents of issues). */
   sheetsReady: (() => Promise<void>) | null = null;
   bytesOfPdf: ((sha256: string) => Promise<Uint8Array | null>) | null = null;
+  /** src/plugins/issues.ts sets this: the pending agent proposals are kept with the issues of their model. */
+  proposals: ProposalStore | null = null;
   status = '';
   private readonly known = new Set<string>();
   private readonly lastSig = new Map<string, string>();
@@ -126,7 +135,7 @@ export class WorkPersistence {
 
   private async write(): Promise<void> {
     if (!this.enabled) return;
-    const groups = groupByModel(this.markup.sets, this.bcf.topics, this.now(), this.home);
+    const groups = groupByModel(this.markup.sets, this.bcf.topics, this.now(), this.home, this.proposals?.all() ?? []);
     for (const [key, g] of groups) {
       if (this.known.has(key)) continue;
       // A model not seen in this session yet (items imported from another model): keep what was saved before.
@@ -137,10 +146,12 @@ export class WorkPersistence {
       const topics = new Set(g.topics.map((t) => t.guid));
       for (const raw of old.sets) if (!sets.has(raw.id)) g.sets.push(raw);
       for (const t of old.topics) if (!topics.has(t.guid)) g.topics.push(t);
+      const props = new Set((g.proposals ?? []).map((p) => p.id));
+      for (const p of old.proposals ?? []) if (!props.has(p.id)) (g.proposals ??= []).push(p);
     }
     for (const key of this.known) {
       const g = groups.get(key);
-      if (!g || (!g.sets.length && !g.topics.length)) {
+      if (!g || (!g.sets.length && !g.topics.length && !g.proposals?.length)) {
         if (this.lastSig.get(key) !== '') {
           await this.store.delete(key);
           this.lastSig.set(key, '');
@@ -196,6 +207,9 @@ export class WorkPersistence {
     if (rec.model) for (const t of topics) if (!t.model) this.home.set(t, rec.model);
     const docs = await this.pendingDocs(rec.documents);
     const n = this.bcf.adoptTopics(topics, docs);
+    const pend = (rec.proposals ?? []).filter((p) => !!p && !!p.topic && !this.bcf.topic(p.topic.guid));
+    if (rec.model) for (const p of pend) if (p.topic && !p.topic.model) this.home.set(p.topic, rec.model);
+    this.proposals?.adopt(pend);
     if (n || sketches) {
       this.status = `${sketches} view${sketches === 1 ? '' : 's'} with drawings and ${n} issue${n === 1 ? '' : 's'} from the last session`;
       this.markup.setStatus(this.status);
@@ -229,6 +243,7 @@ export class WorkPersistence {
     const n = this.counts();
     for (const t of [...this.bcf.topics]) if (scopeOf(t.model, now).visible) this.bcf.deleteTopic(t.guid);
     for (const s of [...this.markup.sets]) if (!isSheetSet(s) && !s.readonly && scopeOf(s.model, now).visible) this.markup.deleteSet(s.id);
+    for (const p of this.proposals?.all() ?? []) if (scopeOf(p.topic.model, now).visible) this.proposals?.remove(p.id);
     this.markup.setStatus(`Cleared ${n.sketches} view${n.sketches === 1 ? '' : 's'} with drawings and ${n.issues} issue${n.issues === 1 ? '' : 's'} for this model`);
     await this.save();
     return n;
@@ -244,6 +259,7 @@ export class WorkPersistence {
   async reset(): Promise<void> {
     for (const t of [...this.bcf.topics]) this.bcf.deleteTopic(t.guid);
     for (const s of [...this.markup.sets]) if (!isSheetSet(s) && !s.readonly) this.markup.deleteSet(s.id);
+    for (const p of this.proposals?.all() ?? []) this.proposals?.remove(p.id);
     await this.save();
     await this.wipe();
   }
