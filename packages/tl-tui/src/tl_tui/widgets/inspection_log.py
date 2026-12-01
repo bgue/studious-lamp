@@ -3,7 +3,7 @@
 
 ``InspectionLogScreen`` is a full-size ``LogScreen``: the project's inspections by key, with title,
 state, point, result, scheduled date, inspector and area. The panel describes the highlighted
-inspection. ``s`` shows the next state, ``p`` the next point, ``m`` the inspections whose inspector
+inspection. ``s`` shows the next state, ``o`` the next point, ``m`` the inspections whose inspector
 is the signed-in actor; each filter is read again from the client (the list filters). Enter opens
 ``InspectionScreen`` for the inspection.
 
@@ -65,17 +65,17 @@ class InspectionLogScreen(LogScreen[InspectionRow], PeopleLabelled):
     LOG_NAME: ClassVar[str] = "Inspections"
     THINGS: ClassVar[str] = "inspections"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
-    KEY_HINTS: ClassVar[str] = "/ filter  s state  p point  m mine  F5 reload  Esc back"
-    KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "s state", "p point", "m mine")
+    KEY_HINTS: ClassVar[str] = "/ filter  s state  o point  m mine  F5 reload  Esc back"
+    KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "s state", "o point", "m mine")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
         ("s", "Show the next state: all, then each state"),
-        ("p", "Show the next point: all, then hold, witness, review and surveillance"),
+        ("o", "Show the next point: all, then hold, witness, review and surveillance"),
         ("m", "Show only the inspections of your own inspector name (again: all)"),
     )
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("s", "state", "State", show=False),
-        Binding("p", "point", "Point", show=False),
+        Binding("o", "point", "Point", show=False),
         Binding("m", "mine", "Mine", show=False),
     ]
 
@@ -161,7 +161,7 @@ class InspectionLogScreen(LogScreen[InspectionRow], PeopleLabelled):
         if self.state_filter is not None:
             found.append(("s", f"state {humanize(self.state_filter)}"))
         if self.point_filter is not None:
-            found.append(("p", f"point {self.point_filter}"))
+            found.append(("o", f"point {self.point_filter}"))
         if self.mine:
             found.append(("m", "mine"))
         return found

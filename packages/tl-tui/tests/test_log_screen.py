@@ -198,7 +198,7 @@ def test_the_screen_lists_the_rows_with_plain_cells_and_the_hints() -> None:
         shown = screen_text(pilot.app)
         assert "P123-RFI-0001" in shown and "[rev B, draft]" in shown  # not read as markup
         assert text_of(screen, "#log-keys") == (
-            "Up/Down move  / filter  o open only  Esc close  F1 more keys"
+            "Up/Down move  / filter  o open only  p panel  Esc close  F1 more keys"
         )
         assert status(screen) == "3 of 3 RFIs"  # the summary line
         for ident in ("crumb", "filter", "table", "panel", "actions", "keys", "status"):
@@ -553,6 +553,100 @@ def test_the_technical_toggle_rebuilds_the_cells_and_keeps_the_row() -> None:
         assert screen.query_one("#log-table", DataTable).cursor_row == 1
 
     drive(steps)
+
+
+# --- small terminals (P2-UX1-U5) ---------------------------------------------------------
+
+
+def table_height(screen: Host) -> int:
+    return screen.query_one("#log-table").size.height
+
+
+def test_the_panel_starts_folded_under_30_rows_and_open_from_30() -> None:
+    async def small(pilot: Pilot[Any], screen: Host, probe: Probe) -> None:
+        assert screen.has_class("-folded")
+        assert not screen.query_one("#log-panel").display
+
+    async def tall(pilot: Pilot[Any], screen: Host, probe: Probe) -> None:
+        assert not screen.has_class("-folded")
+        assert screen.query_one("#log-panel").display
+
+    drive(small, size=(80, 24))
+    drive(tall, size=(120, 30))
+
+
+def test_p_folds_and_unfolds_the_panel_and_the_choice_holds_for_the_session() -> None:
+    async def steps(pilot: Pilot[Any], screen: Host, probe: Probe) -> None:
+        await pilot.press("p")
+        assert not screen.has_class("-folded")
+        assert "P123-RFI-0001" in text_of(screen, "#log-panel-text")
+        await pilot.press("p")
+        assert screen.has_class("-folded")
+        await pilot.press("p")
+        screen.app.pop_screen()
+        await pilot.pause()
+        second = Host(Probe())
+        await screen.app.push_screen(second)
+        await settle(pilot)
+        assert not second.has_class("-folded")  # the session's choice, not the height
+
+    drive(steps, size=(80, 24))
+
+
+def test_p_in_the_filter_box_is_text() -> None:
+    async def steps(pilot: Pilot[Any], screen: Host, probe: Probe) -> None:
+        await pilot.press("slash", "p")
+        assert screen.query_one("#log-filter", Input).value == "p"
+        assert screen.has_class("-folded")
+
+    drive(steps, size=(80, 24))
+
+
+def test_the_filter_is_one_line_and_chips_show_only_active_filters() -> None:
+    class Chipped(Host):
+        picked: str | None = None
+
+        def chips(self) -> Sequence[tuple[str, str]]:
+            return [("s", f"state {self.picked}")] if self.picked else []
+
+    probe = Probe()
+    host = Chipped(probe)
+    app = HostApp(host)
+
+    async def go(pilot: Pilot[Any]) -> None:
+        await settle(pilot)
+        assert host.query_one("#log-filter", Input).size.height == 1
+        assert text_of(host, "#log-chips") == ""
+        host.picked = "Open"
+        host.reload()
+        await settle(pilot)
+        assert text_of(host, "#log-chips") == "[s state Open]"
+
+    run_pilot(app, go, size=(80, 24))
+
+
+def test_the_list_keeps_five_rows_at_80x24_with_a_wrapped_action_bar() -> None:
+    probe = Probe()
+    probe.actions["r1"] = tuple((chr(ord("d") + i), f"Do thing number {i}") for i in range(12))
+
+    async def steps(pilot: Pilot[Any], screen: Host, probe: Probe) -> None:
+        bar = screen.query_one("#log-actions").size.height
+        assert bar >= 4  # the bar wrapped to four lines
+        for folded in (True, False):
+            assert screen.has_class("-folded") is folded
+            assert table_height(screen) >= 5  # the header row and at least four rows
+            await pilot.press("p")
+
+    drive(steps, probe, size=(80, 24))
+
+
+def test_every_chrome_line_shows_at_80x24() -> None:
+    async def steps(pilot: Pilot[Any], screen: Host, probe: Probe) -> None:
+        text = screen_text(screen.app)
+        for part in ("P123 › RFI Log", "/ filter", "P123-RFI-0001", "Up/Down move", "3 of 3 RFIs"):
+            assert part in text, part
+
+    drive(steps, size=(80, 24))
 
 
 # --- snapshots ---------------------------------------------------------------------------

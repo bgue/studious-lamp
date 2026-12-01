@@ -5,7 +5,7 @@ schedules; the panel under it (right of it from 160 columns) holds the table of 
 the highlighted schedule, newest first, with the current one marked, and describes the highlighted
 snapshot, or shows the look-ahead (``l``) or the links whose activity left the schedule (``o``).
 The actions bar offers ``c`` compare (the highlighted snapshot with the one before it), ``a``
-activities and ``p`` publish (a document controller or an admin: the service decides). Everything
+activities and ``u`` publish (a document controller or an admin: the service decides). Everything
 is read and written through the client; the screen shows what the module found and decides nothing.
 """
 
@@ -64,7 +64,7 @@ class ScheduleScreen(LogScreen[ScheduleView]):
         ("l", "Look-ahead of the highlighted snapshot"),
         ("o", "Links whose activity left the schedule"),
         ("n  b", "Next and previous page of snapshots"),
-        ("c  a  p", "Compare, activities, publish (the actions bar)"),
+        ("c  a  u", "Compare, activities, publish (the actions bar)"),
     )
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -234,7 +234,7 @@ class ScheduleScreen(LogScreen[ScheduleView]):
         return [
             LogAction("c", "Compare with the one before", self._compare),
             LogAction("a", "Activities", self._activities),
-            LogAction("p", "Publish", self._publish),
+            LogAction("u", "Publish", self._publish),
         ]
 
     def _snapshot(self) -> tuple[ScheduleDetailView, SnapshotView]:

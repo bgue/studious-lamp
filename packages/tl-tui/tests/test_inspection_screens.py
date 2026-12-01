@@ -110,8 +110,8 @@ def test_s_shows_the_next_state_only() -> None:
     assert row_count_after(["s"]) == 2  # Planned
 
 
-def test_p_shows_the_next_point_only() -> None:
-    assert row_count_after(["p"]) == 3  # hold: 1, 2 and 6
+def test_o_shows_the_next_point_only() -> None:
+    assert row_count_after(["o"]) == 3  # hold: 1, 2 and 6
 
 
 def test_m_shows_the_inspections_of_the_inspector_named_as_the_actor() -> None:
