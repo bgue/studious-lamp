@@ -28,7 +28,9 @@ def test_the_whole_ledger_text_reads_one_with_table_once_and_has_no_union(
     viewer = cf.Viewer(actor=account or "agent:x", level=level, account=account)
     sql = cf.hidden_sql(viewer)
     assert sql is not None
-    assert sql.startswith("WITH _cf_chain AS MATERIALIZED (")
+    # one table for each hop but the last (a fence for Postgres's join search), then the chain
+    assert sql.startswith("WITH _cf_h0 AS MATERIALIZED (")
+    assert sql.count("_cf_chain AS MATERIALIZED (") == 1
     assert sql.count("WITH") == 1 and sql.count("FROM _cf_chain") == 1 and "UNION" not in sql
     assert sql.count("SELECT hr.id FROM") == 1
 

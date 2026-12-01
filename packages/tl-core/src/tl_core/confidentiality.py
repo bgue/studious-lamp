@@ -261,6 +261,40 @@ def _chain_sql() -> tuple[str, str]:
     return joins, f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
 
 
+def _staged_chain_sql() -> tuple[str, str, str]:
+    """``(with_items, from_item, id expression)`` for the whole-ledger form: the chain of
+    ``_chain_sql`` cut into one ``MATERIALIZED`` table for each hop but the last. Postgres tries
+    the orders of a long run of ``LEFT JOIN`` and plans the thirty-four of them in 80 ms; a
+    table is a fence, so each hop (at most sixteen joins) is planned alone, in a few ms
+    (P2-TOOLS-PG3). The rows are the same. ``with_items`` is ``""`` or ends in ``", "``;
+    ``from_item`` is the last table with the joins of the last hop."""
+    links = [link for link in SUBJECT_LINKS if is_module_record_type(link[0])]
+    source = "cur_core_record hr"
+    joins = (
+        " LEFT JOIN cur_core_constraint _cf_k ON _cf_k.id = hr.id AND hr.type = 'core.Constraint'"
+    )
+    key = "_cf_k.subject_id"
+    found: list[str] = []
+    items = ""
+    for hop in range(_HOPS if links else 0):
+        current = f"COALESCE({', '.join([*found, key, 'hr.id'])})"
+        hopped: list[str] = []
+        for number, (_, table, id_column, subject_column) in enumerate(links):
+            alias = f"_cf_q{hop}{number}"
+            joins += f" LEFT JOIN {table} {alias} ON {alias}.{id_column} = {current}"
+            hopped.append(f"{alias}.{subject_column}")
+        found = [*hopped, *found]
+        if hop < _HOPS - 1:  # close the stage: its subject columns become columns of a table
+            named = ", ".join(f"{expr} AS s{i}" for i, expr in enumerate(found))
+            items += (
+                f"_cf_h{hop} AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, "
+                f"{key} AS ks, {named} FROM {source}{joins}), "
+            )
+            source, joins, key = f"_cf_h{hop} hr", "", "hr.ks"
+            found = [f"hr.s{i}" for i in range(len(found))]
+    return items, f"{source}{joins}", f"COALESCE({', '.join([*found, key, 'hr.id'])})"
+
+
 def _subject_chain(shared: bool) -> _Chain:
     """The chain every part reads, in one ``SELECT`` whose parts are the alternatives of its
     ``WHERE`` (V3-P1). ``shared`` (the whole-ledger form): the chain is one ``WITH`` table, read
@@ -272,15 +306,19 @@ def _subject_chain(shared: bool) -> _Chain:
     The table is read once, not by each part (P2-TOOLS-CF1): SQLite 3.54 refuses ("VIEWs and/or
     subqueries nested too deep") a statement that embeds three copies of a table read by twenty
     parts; with one read per copy it accepts sixteen, and without a table, hundreds."""
+    if shared:
+        items, from_item, final = _staged_chain_sql()
+        rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
+        table = (
+            f"{items}_cf_chain AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, "
+            f"{final} AS subj, _cf_rr.id AS rid, _cf_rr.type AS rtype FROM {from_item}{rr})"
+        )
+        return _Chain(
+            "_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ", shared=True
+        )
     joins, final = _chain_sql()
     rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
-    if not shared:
-        return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
-    table = (
-        f"_cf_chain AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, {final} AS subj, "
-        f"_cf_rr.id AS rid, _cf_rr.type AS rtype FROM cur_core_record hr{joins}{rr})"
-    )
-    return _Chain("_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ", shared=True)
+    return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
 
 
 def _of_types(chain: _Chain, types: frozenset[str]) -> str:
@@ -413,7 +451,8 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     each hop), and the parts are the alternatives of one ``WHERE``, each led by a test of type, so a
     record is read once, not once for each part (V3-P1). With ``only`` the chain is inline and each
     source is looked up for the records asked about. Without it the text starts with one
-    ``WITH _cf_chain AS MATERIALIZED (...)`` that the one ``FROM`` reads, so the chain of the whole
+    ``WITH`` of ``MATERIALIZED`` tables (one for each hop but the last, then ``_cf_chain``; a
+    join-order fence for Postgres) that the one ``FROM`` reads, so the chain of the whole
     ledger is computed once (P2-IP-PERF1), and each source is tested by a set read once. There is
     no ``UNION``, and a statement can embed it sixteen times within SQLite 3.54's limit
     (P2-TOOLS-CF1).
