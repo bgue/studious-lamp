@@ -17,8 +17,13 @@ the status line.
 * ``F5``, ``Esc`` and ``p`` belong to the base (``p`` is kept for the panel fold). A subclass that
   gives a command one of them fails at import (``check_keys``).
 
-A subclass sets ``NOUN`` and ``KEYS`` (command name to key) and gives ``read``, ``page``,
-``number_title``, ``ask_for``, ``build`` and ``DOOR``. It never imports from the other screens.
+* A screen may also have plain navigation keys beside the offered actions (``NAV``, key to label:
+  ``r Readiness``): they open another screen, are not commands and need no offer. A key bar names
+  one only while a record is read and ``nav_offered`` says yes; they share the clash check.
+
+A subclass sets ``NOUN`` and ``KEYS`` (command name to key; ``NAV`` for navigation keys) and
+gives ``read``, ``page``, ``number_title``, ``ask_for``, ``build`` and ``DOOR``. It never imports
+from the other screens.
 """
 
 from __future__ import annotations
@@ -54,6 +59,7 @@ from tl_tui.record_page_text import (
     crumb,
     crumb_head,
     key_bar,
+    nav_cells,
 )
 from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.busy import busy_of, run_command
@@ -75,6 +81,7 @@ class RecordPage[Record](ModalScreen[None]):
 
     NOUN: ClassVar[str] = "Record"  # the breadcrumb's second part: ``Harbour › Punch › ...``
     KEYS: ClassVar[dict[str, str]] = {}  # command name -> key (textual key name)
+    NAV: ClassVar[dict[str, str]] = {}  # navigation key -> label, beside the offered actions
     DOOR: ClassVar[str] = ""  # the client method that runs the command: ``quality_command``
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -94,7 +101,7 @@ class RecordPage[Record](ModalScreen[None]):
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        check_keys(cls.KEYS)  # a clash with F5, Esc or p fails when the class is defined
+        check_keys(cls.KEYS, cls.NAV)  # a clash with F5, Esc or p fails when the class is defined
 
     def __init__(self, client: ClientInterface, project: str, key: str) -> None:
         super().__init__()
@@ -120,6 +127,14 @@ class RecordPage[Record](ModalScreen[None]):
         """``(number, title)`` of the record, for the breadcrumb and the busy line."""
         raise NotImplementedError
 
+    def nav_offered(self, key: str, record: Record) -> bool:
+        """Whether the navigation ``key`` applies to this record now (default: always)."""
+        return True
+
+    def navigate(self, key: str, record: Record) -> None:
+        """Open what the navigation ``key`` leads to."""
+        raise NotImplementedError
+
     def ask_for(self, command: str, record: Record) -> Ask:
         raise NotImplementedError
 
@@ -135,7 +150,7 @@ class RecordPage[Record](ModalScreen[None]):
             with VerticalScroll(id="rp-body"):
                 yield Static("", markup=False, id="rp-page")
             yield Static("", markup=False, id="rp-actions")
-            yield Static(key_bar(), markup=False, id="rp-keys")
+            yield Static(self.keys_text(), markup=False, id="rp-keys")
             yield Static("", markup=False, id="rp-status")
 
     def on_mount(self) -> None:
@@ -172,10 +187,17 @@ class RecordPage[Record](ModalScreen[None]):
         self.query_one("#rp-page", Static).update(body)
         self._show_crumb()
         self.query_one("#rp-actions", Static).update(action_bar(self.offers, self.KEYS))
-        self.query_one("#rp-keys", Static).update(key_bar())
+        self.query_one("#rp-keys", Static).update(self.keys_text())
         if error:
             self._read_error = not busy_of(self.app).working
             self._note(error, error=True)
+
+    def keys_text(self) -> str:
+        """The key bar: the navigation keys of a record that was read, then the base's keys."""
+        record = self.record
+        if record is None:
+            return key_bar()
+        return key_bar(*nav_cells(self.NAV, (k for k in self.NAV if self.nav_offered(k, record))))
 
     def _show_crumb(self) -> None:
         number, title = self.number_title(self.record) if self.record is not None else ("", "")
@@ -224,6 +246,11 @@ class RecordPage[Record](ModalScreen[None]):
                 event.prevent_default()
                 self.begin(command, offer)
             return
+        record = self.record
+        if event.key in self.NAV and record is not None and self.nav_offered(event.key, record):
+            event.stop()
+            event.prevent_default()
+            self.navigate(event.key, record)
 
     def begin(self, command: str, offer: ActionOffer) -> None:
         """Ask what the command needs, then send it (the form's answer)."""

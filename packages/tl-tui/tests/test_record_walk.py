@@ -20,15 +20,21 @@ from typing import Any
 
 import pytest
 from fakes import SCOPE, FakeClient
+from fakes_insp import seed_inspections
+from fakes_iwp import seed_iwp
 from fakes_permits import seed_permits
 from fakes_punch import seed_punch
+from fakes_requisitions import seed_requisitions
 from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from textual.screen import Screen
 from tl_tui.app import TlApp
 from tl_tui.record_page_text import NOT_READ
+from tl_tui.widgets.inspection_log import InspectionScreen
+from tl_tui.widgets.iwp_register import IwpScreen
 from tl_tui.widgets.permit_log import PermitScreen
 from tl_tui.widgets.punch_log import PunchScreen
+from tl_tui.widgets.requisition_register import RequisitionScreen
 
 
 @dataclass(frozen=True)
@@ -74,6 +80,30 @@ ROWS = (
         ("a", "x", "i", "s", "r", "v", "h", "c", "n"),
         "permit_command",
     ),
+    WalkRow(
+        "inspection",
+        lambda app, key: InspectionScreen(app.client, "P123", key),
+        "P123-INS-0003",
+        lambda client, key: client.hide_inspection(key),  # type: ignore[attr-defined]
+        ("v", "r", "x"),
+        "quality_command",
+    ),
+    WalkRow(
+        "iwp",
+        lambda app, key: IwpScreen(app.client, "P123", key),
+        "P123-IWP-PIP-0001",
+        lambda client, key: client.hide_iwp(key),  # type: ignore[attr-defined]
+        ("r", "c"),  # navigation keys: a hidden record must not open readiness or constraints
+        "quality_command",  # no IWP command is sent by this screen at all
+    ),
+    WalkRow(
+        "requisition",
+        lambda app, key: RequisitionScreen(app.client, "P123", key),
+        "P123-REQ-0001",
+        lambda client, key: client.hide_requisition(key),  # type: ignore[attr-defined]
+        ("w",),
+        "quality_command",
+    ),
 )
 
 
@@ -86,6 +116,14 @@ def walk(
     seed_punch(client, levels=reader.levels)
     seed_permits(client)
     client.permit_levels = reader.levels
+    seed_inspections(client)
+    client.inspection_levels = reader.levels
+    seed_iwp(client)
+    seed_requisitions(client)
+    for iwp in client._iwps["P123"]:  # an IWP and a requisition offer one command (fake data)
+        client.set_actions(iwp.id, ("EditIwp", "Edit"))
+    for req in client._requisitions["P123"]:
+        client.set_actions(req.row.id, ("EditRequisition", "Edit"))
     sent: list[str] = []
     setattr(client, row.door, lambda name, cmd: sent.append(name))
     if hidden:
@@ -156,3 +194,8 @@ def test_the_control_record_is_read_by_the_reader_who_may_see_it(row: WalkRow) -
     assert seen["page"] != NOT_READ
     assert row.seen_key in seen["text"]
     assert seen["actions"] != ""
+
+
+def test_the_walk_has_all_five_records_and_each_holds_a_key_or_a_navigation_key() -> None:
+    assert [row.name for row in ROWS] == ["punch", "permit", "inspection", "iwp", "requisition"]
+    assert all(row.command_keys for row in ROWS)

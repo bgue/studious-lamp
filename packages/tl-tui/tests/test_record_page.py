@@ -29,9 +29,12 @@ from tl_tui.record_page_text import (
     collapse_empty,
     key_bar,
 )
+from tl_tui.widgets.inspection_log import InspectionScreen
+from tl_tui.widgets.iwp_register import IwpScreen
 from tl_tui.widgets.permit_log import PermitScreen
 from tl_tui.widgets.punch_log import PunchScreen
 from tl_tui.widgets.record_page import RecordPage
+from tl_tui.widgets.requisition_register import RequisitionScreen
 
 Step = Callable[[Pilot[Any], TlApp, FakeClient], Awaitable[None]]
 PUNCH_OPEN, PUNCH_CLEARED, PUNCH_VERIFIED, PUNCH_VOID = (f"P123-PUN-000{n}" for n in (1, 4, 5, 6))
@@ -150,7 +153,7 @@ def test_the_three_named_keys_are_refused_to_a_command_by_name(key: str) -> None
 
 
 def test_every_record_page_in_the_app_keeps_clear_of_the_reserved_keys() -> None:
-    found = {PunchScreen, PermitScreen}
+    found = {PunchScreen, PermitScreen, InspectionScreen, IwpScreen, RequisitionScreen}
     pending = list(RecordPage.__subclasses__())
     while pending:
         cls = pending.pop()
@@ -159,6 +162,8 @@ def test_every_record_page_in_the_app_keeps_clear_of_the_reserved_keys() -> None
     for cls in (c for c in found if c.__module__.startswith("tl_tui")):
         assert not set(cls.KEYS.values()) & RESERVED_KEYS, cls
         assert len(set(cls.KEYS.values())) == len(cls.KEYS), cls
+        assert not set(cls.NAV) & RESERVED_KEYS, cls
+        assert not set(cls.NAV) & set(cls.KEYS.values()), cls
 
 
 def test_a_section_of_only_dashes_becomes_one_line_and_a_section_with_a_value_stays() -> None:

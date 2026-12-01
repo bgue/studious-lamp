@@ -15,19 +15,23 @@ the inspection screen tests share.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any, cast
 
 from fakes_punch import FakePunchSupport
 from tl_api.routes.insp import MSG_CHECKLIST_NOT_FOUND, MSG_INSPECTION_NOT_FOUND
+from tl_core.actions import ActionOffer
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_quality import insp_views
+from tl_mod_quality.actions import RULES
 from tl_mod_quality.module import PUNCH_COMMANDS, QUALITY_COMMANDS
 from tl_mod_quality.names import (
     CANCELLED,
     DONE,
     DRAFT,
+    INSPECTION,
     PLANNED,
     POINTS,
     PUBLISHED,
@@ -44,6 +48,8 @@ class FakeInspSupport:
 
     def _init_insp(self) -> None:
         self._inspections: dict[str, list[insp_views.InspectionDetail]] = {}
+        self._inspection_hidden: set[str] = set()  # keys the viewer may not read: read as missing
+        self.inspection_levels: tuple[str, ...] = ("user", "controller")  # what the reader holds
         self._checklists: dict[str, list[insp_views.ChecklistDetail]] = {}
 
     # --- seeding -----------------------------------------------------------------------------
@@ -95,10 +101,27 @@ class FakeInspSupport:
             matches.append(row)
         return insp_views.InspectionPage(rows=matches[:cap], total=len(matches))
 
+    def hide_inspection(self, key: str) -> None:
+        """Make the inspection ``key`` one the viewer may not read: it reads as missing."""
+        self._inspection_hidden.add(key)
+
     def get_inspection(self, project: str, key: str) -> insp_views.InspectionDetail:
+        """The detail with its offers, as the real read carries them (the hook's table: a
+        reinspection only after a reject or conditional result)."""
         for item in self._inspections.get(project, []):
-            if item.row.key == key:
-                return item
+            if item.row.key == key and key not in self._inspection_hidden:
+                offers = [
+                    ActionOffer(command=rule.command, label=rule.label)
+                    for rule in RULES
+                    if INSPECTION in rule.record_types
+                    and item.row.state in rule.states
+                    and rule.level in self.inspection_levels
+                    and (
+                        rule.command != "ReinspectInspection"
+                        or (item.row.result or "").lower() in ("reject", "conditional")
+                    )
+                ]
+                return replace(item, actions=offers)
         raise RecordNotFoundError(MSG_INSPECTION_NOT_FOUND)
 
     def list_checklists(

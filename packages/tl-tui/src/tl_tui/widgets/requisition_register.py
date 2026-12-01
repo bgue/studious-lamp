@@ -5,34 +5,34 @@ kind, state, priority, need by and requester. The panel describes the highlighte
 (``req_page``, panel form; one ``get_requisition`` for it). ``k`` shows the next kind, ``s`` the
 next state (each: all, then each one present in the list), ``m`` shows only the requisitions the
 signed-in actor raised. The filters work on the rows already read; the list is not read again.
-Enter opens ``RequisitionScreen`` for the requisition: one requisition in full, text only.
+Enter opens ``RequisitionScreen`` for the requisition: one requisition in full on ``RecordPage``.
 
-``RequisitionScreen`` has no actions; Esc closes it, F5 reads it again.
+``RequisitionScreen`` keeps its navigation key ``w`` (the work order, when there is one); the
+commands the server offers (``allowed_actions``) are named after ``CLI:``. Esc closes it, F5 reads
+it again.
 """
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterable, Sequence
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
-from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical, VerticalScroll
-from textual.screen import ModalScreen
-from textual.widgets import Input, Static
+from textual.widgets import Input
+from tl_core.actions import ActionOffer
 from tl_mod_requisitions.api import RequisitionRow
 
-from tl_tui.client import ClientInterface
+from tl_tui.client import ClientInterface, RequisitionDetailBody
 from tl_tui.display import actor_label, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Page, Panel, render
 from tl_tui.requisition_text import REQ_COLUMNS, REQ_DROP, req_cells, req_page, req_summary
 from tl_tui.widgets.log_screen import LogAction, LogScreen
 from tl_tui.widgets.people_labels import PeopleLabelled
+from tl_tui.widgets.record_page import RecordPage
 
 if TYPE_CHECKING:
-    from tl_tui.layout import Adaptive
+    pass
 
 
 def _next_value(current: str | None, values: Iterable[str]) -> str | None:
@@ -184,107 +184,35 @@ class RequisitionLogScreen(LogScreen[RequisitionRow], PeopleLabelled):
         self._fill(self._key())
 
 
-class RequisitionScreen(ModalScreen[None], PeopleLabelled):
-    """One requisition in full: identity, state, summary, Detail, Work order (and Technical in
-    technical mode). Text only; Esc closes it, F5 reads it again."""
+class RequisitionScreen(RecordPage[RequisitionDetailBody], PeopleLabelled):
+    """One requisition in full (``RecordPage``): identity, state, summary, Detail, Work order (and
+    Technical in technical mode). ``w`` opens its work order when it has one; the offers of the
+    server are named after ``CLI:``."""
 
-    KEY_HINTS: ClassVar[str] = "Esc back  F5 reload"
-    WORK_ORDER_HINT: ClassVar[str] = "  w Work order"
+    NOUN: ClassVar[str] = "Requisition"
+    KEYS: ClassVar[dict[str, str]] = {}  # no requisition command has a form on this screen
+    NAV: ClassVar[dict[str, str]] = {"w": "Work order"}
 
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "close", "Close", show=False),
-        Binding("f5", "reload", "Reload", show=False),
-        Binding("w", "work_order", "Work order", show=False),
-    ]
-
-    DEFAULT_CSS = """
-    RequisitionScreen { background: $surface; }
-    RequisitionScreen #req-body { height: 1fr; padding: 0 1; }
-    RequisitionScreen #req-keys { height: 1; color: $text-muted; }
-    RequisitionScreen #req-status { height: 1; }
-    """
-
-    def __init__(self, client: ClientInterface, project: str, key: str) -> None:
-        super().__init__()
-        self.client = client
-        self.project = project
-        self.key = key
-        self._gen = 0
-        self._work_key: str | None = None  # the work order of the requisition, once read
-
-    # --- layout --------------------------------------------------------------------------
-
-    def compose(self) -> ComposeResult:
-        with Vertical():
-            with VerticalScroll(id="req-body"):
-                yield Static("", markup=False, id="req-page")
-            yield Static(self.KEY_HINTS, markup=False, id="req-keys")
-            yield Static("", markup=False, id="req-status")
-
-    def on_mount(self) -> None:
-        self.reload()
-
-    # --- reads ---------------------------------------------------------------------------
-
-    def reload(self) -> None:
-        """Read the requisition again (off the UI thread)."""
-        self._gen += 1
-        self.run_worker(
-            self._load(self._gen, mode_of(self.app).technical),
-            group="requisition",
-            exclusive=True,
-        )
-
-    async def _load(self, gen: int, technical: bool) -> None:
-        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
-        try:
-            page, work_key = await asyncio.to_thread(self._read, technical)
-        except CLIENT_ERRORS as exc:
-            if gen == self._gen and self.is_attached:
-                self._work_key = None
-                self._show(None, describe_error(exc))
-            return
-        if gen == self._gen and self.is_attached:
-            self._work_key = work_key
-            self._show(page, "")
-
-    def _read(self, technical: bool) -> tuple[Page, str | None]:
+    def read(self) -> tuple[RequisitionDetailBody, list[ActionOffer]]:
+        """The requisition and its offers: one read off the UI thread."""
+        self.warm_people()  # the labels, off the UI thread
         detail = self.client.get_requisition(self.project, self.key)
-        work_key = None if detail.work_order is None else detail.work_order.key
-        return req_page(detail, technical=technical, labels=self.people_labels), work_key
+        return detail, list(self.client.allowed_actions(detail.row.id).actions)
 
-    def _show(self, page: Page | None, error: str) -> None:
-        body: Adaptive | str = (
-            render(page) if page is not None else "This requisition could not be read."
-        )
-        self.query_one("#req-page", Static).update(body)
-        keys = self.KEY_HINTS + (self.WORK_ORDER_HINT if self._work_key else "")
-        self.query_one("#req-keys", Static).update(keys)
-        status = self.query_one("#req-status", Static)
-        status.update(("! " + error) if error else "")
+    def page(self, record: RequisitionDetailBody, technical: bool) -> Page:
+        return req_page(record, technical=technical, labels=self.people_labels)
 
-    # --- the screen's keys ---------------------------------------------------------------
+    def number_title(self, record: RequisitionDetailBody) -> tuple[str, str]:
+        return (record.row.key, record.row.subject)
 
-    def actions_for(self, *_: Any) -> Sequence[LogAction]:
-        """Text only: this screen offers no action."""
-        return []
+    def nav_offered(self, key: str, record: RequisitionDetailBody) -> bool:
+        """``w`` exists only when the requisition has a work order."""
+        return record.work_order is not None
 
-    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        """``w`` exists only when the requisition has a work order (no binding otherwise)."""
-        if action == "work_order":
-            return self._work_key is not None
-        return True
-
-    def action_reload(self) -> None:
-        self.reload()
-
-    def action_work_order(self) -> None:
+    def navigate(self, key: str, record: RequisitionDetailBody) -> None:
         """Open the work order of this requisition, on top of this screen (Esc returns)."""
-        if self._work_key is None:
+        if record.work_order is None:
             return
-        from tl_tui.widgets.work_order_backlog import WorkOrderScreen
+        from tl_tui.widgets.work_order_backlog import WorkOrderScreen  # noqa: PLC0415
 
-        self.app.push_screen(WorkOrderScreen(self.client, self.project, self._work_key))
-
-    def action_close(self) -> None:
-        self.dismiss(None)
+        self.app.push_screen(WorkOrderScreen(self.client, self.project, record.work_order.key))
