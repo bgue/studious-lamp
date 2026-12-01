@@ -376,11 +376,12 @@ def test_verification_uses_the_live_secrets_of_the_endpoint(world: World) -> Non
         view = endpoint_view(uow.conn(), made.endpoint_id)
         assert view is not None
         assert verify_request(uow.conn(), view, headers, body, now=now) == "msg_1"
-        # an independent key: editing one character of the live secret can land in the unused low bits of the
-        # base64 tail and decode to the same key (the flake in CI job 143006497972)
+        # an independent key: editing one character of the live secret can land in the unused
+        # low bits of the base64 tail and decode to the same key (CI job 143006497972)
         other_secret = generate_secret()
         assert other_secret != made.secret.secret
-        other = sign_headers("msg_2", int(now.timestamp()), body.decode(), [SigningSecret(other_secret)])
+        stamp = int(now.timestamp())
+        other = sign_headers("msg_2", stamp, body.decode(), [SigningSecret(other_secret)])
         with pytest.raises(VerifyError):
             verify_request(uow.conn(), view, other, body, now=now)
         with pytest.raises(VerifyError):
