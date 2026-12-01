@@ -319,6 +319,10 @@ LEAVE_KEYS = "s save draft  d discard  k keep editing"
 KEY_FILL = "Enter answer  Up back  Ctrl+S save draft  Esc leave"
 KEY_REVIEW = "Enter send  Up back  Ctrl+S save draft  Esc leave"
 SAVE_LABEL = "Save draft"
+DISCARD_LABEL = "Discard working draft"
+DISCARD_ASK = "Discard your working draft and go back to the sent answers? (y yes, n no)"
+DISCARD_HINT = "  Ctrl+T drop working draft"
+DISCARD_KEYS = "y discard working draft  n keep it"
 LEAVE_KEY_CHOICES: dict[str, Literal["save", "discard", "keep"]] = {
     "s": "save",
     "d": "discard",

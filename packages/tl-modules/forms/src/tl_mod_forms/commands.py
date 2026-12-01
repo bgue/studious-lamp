@@ -195,7 +195,8 @@ class _OnSubmission(_Strict):
 
 
 class DiscardFormDraft(_OnSubmission):
-    """Discard a draft of the actor's own (state Draft); it never takes a number."""
+    """Discard a draft of the actor's own (state Draft); it never takes a number. Also clears the
+    working draft of a returned form (D49); the sent answers stay."""
 
 
 class AcceptFormSubmission(_OnSubmission):

@@ -179,3 +179,11 @@ def test_a_proposal_for_a_hidden_or_missing_template_or_record_is_one_refusal(ri
         assert got == (False, no_record)
         assert rig.keys["hidden_record"] not in no_record
     assert _proposals(rig) == before
+
+
+def test_is_author_is_false_for_every_mcp_reader_the_tool_reads_as_nobody(rig: Rig) -> None:
+    """V3-FD: an MCP tool reads at the lowest clearance with no account (the draft rule), so the
+    server's answer is false for the author too, as the answers it shows are the sent ones."""
+    for reader in READERS:
+        got = rig.ok(reader, "get_form_submission", project=PROJECT, key=rig.keys["open"])
+        assert got["is_author"] is False, reader
