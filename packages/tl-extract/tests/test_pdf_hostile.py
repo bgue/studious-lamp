@@ -249,7 +249,9 @@ def test_getting_the_whole_file_at_once_is_not_allowed(
 ) -> None:
     stream = stream_of(DATA, monkeypatch)
     with pytest.raises(pdfinfo._NeedsRepair):  # pyright: ignore[reportPrivateUsage]
-        getattr(stream, method)()
+        got = getattr(stream, method)()
+        if method == "getbuffer":  # the size is given (pypdf 6.21.4 asks for it); the bytes are not
+            bytes(got)
 
 
 def test_operations_are_counted_as_well_as_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -279,5 +281,5 @@ def test_the_budget_stream_gives_a_size_view_but_never_a_copy_of_the_file() -> N
     assert get_stream_size(stream) == 109
     with pytest.raises(pdfinfo._NeedsRepair):
         get_stream_data(stream)
-    with pytest.raises(pdfinfo._NeedsRepair):
-        stream.getbuffer()
+    with pytest.raises(TypeError):
+        memoryview(stream.getbuffer())  # type: ignore[arg-type]

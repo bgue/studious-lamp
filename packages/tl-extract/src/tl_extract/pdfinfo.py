@@ -31,7 +31,6 @@ from __future__ import annotations
 import io
 import logging
 import re
-import sys
 from calendar import monthrange
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -99,6 +98,23 @@ class _NeedsRepair(_OutOfBudget):
     cross-reference entry."""
 
 
+class _SizeOnly:
+    """What ``_BudgetStream.getbuffer`` returns: the size of the file, and no way to the bytes
+    (no buffer protocol; ``bytes(...)`` is a repair)."""
+
+    def __init__(self, size: int) -> None:
+        self.nbytes = size
+
+    def __enter__(self) -> _SizeOnly:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def __bytes__(self) -> bytes:
+        raise _NeedsRepair
+
+
 class _BudgetStream(io.BytesIO):
     """The bytes of the file, charging everything pypdf does with them.
 
@@ -106,7 +122,9 @@ class _BudgetStream(io.BytesIO):
     out costs one byte of a total of ``STREAM_BYTE_FACTOR`` times the file plus
     ``STREAM_BYTE_ALLOWANCE``. The ways to get the whole file at once, which pypdf's repair paths
     use once per unparsable cross-reference entry (``getbuffer``, ``getvalue``, ``readlines``), are
-    not allowed at all: a file that reaches them is ``damaged_pdf`` (its table is damaged).
+    not allowed: a file that reaches them is ``damaged_pdf`` (its table is damaged). ``getbuffer``
+    answers the size of the file (pypdf checks a declared table size against it) and nothing
+    else: copying the bytes out of it is a repair.
     """
 
     def __init__(self, data: bytes) -> None:
@@ -162,14 +180,11 @@ class _BudgetStream(io.BytesIO):
     def readlines(self, hint: int | None = -1) -> list[bytes]:
         raise _NeedsRepair
 
-    def getbuffer(self) -> memoryview:
-        # pypdf 6.21.4 asks for the size of the file this way (``_utils.get_stream_size``, the
-        # declared size of an xref table against the file): a view, no copy. Its repair paths
-        # copy the file out of the same call (``get_stream_data``). Only the first is allowed;
-        # a caller we do not know is treated as a repair (fail closed).
-        if sys._getframe(1).f_code.co_name != "get_stream_size":
-            raise _NeedsRepair
-        return super().getbuffer()
+    def getbuffer(self) -> _SizeOnly:  # pyright: ignore[reportIncompatibleMethodOverride]
+        # pypdf 6.21.4 sizes the file with ``with stream.getbuffer() as view: view.nbytes`` (the
+        # declared size of an xref table against the file); its repair paths copy the file out of
+        # the same call with ``bytes(view)``. The answer carries the size and nothing else.
+        return _SizeOnly(self._size)
 
     def getvalue(self) -> bytes:
         raise _NeedsRepair

@@ -2938,7 +2938,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "pydantic", specifier = ">=2" },
-    { name = "pypdf", specifier = ">=6.21" },
+    { name = "pypdf", specifier = ">=6.21.4" },
     { name = "tl-core", editable = "packages/tl-core" },
 ]
 
