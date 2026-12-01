@@ -5,6 +5,18 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **A tidier Classification tab.** Classify all, Classify selection and a one-line status sit at the top, with Settings… and one
+  Export… menu next to them. Before the first run the tab says what Classify all will do. The selected element's classification,
+  facets and override are in one place. Results are a three-column list (element, code, confidence with its source) that scrolls on
+  its own. Provider, what to send, schema, run options, facets, calibration and Clear results / Clear cache are under Settings,
+  collapsed. Nothing was removed.
+- **Concrete is its own experimental tool.** Concrete sets, element id matching and the rebar mapping export and import moved out of
+  classification into a Concrete tool in the tool strip, marked experimental. Concrete sets are now off by default: turn on "Work out
+  concrete sets" in the tool to get them.
+- **Group by in one line.** In the tree's By classification view, Group by is one button showing the path (Phase › Trade › IFC class);
+  it opens presets and a list of levels you can reorder, add and remove, by mouse or keyboard, as a sheet on a phone. Text in the
+  sidebar's inputs and drop-downs is readable again (it was dark on dark). An empty tree points to the Classification tab.
+
 ## v36 - 2026-12-01
 
 - **An AI agent can drive the viewer, and you watch it happen.** `xray-mcp` is an MCP server for Claude Code, Claude Desktop and other
