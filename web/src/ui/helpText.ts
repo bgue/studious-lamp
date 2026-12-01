@@ -4474,6 +4474,36 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Select an object. Click the button. Click it again to switch to Solid. Press Shift+4 for the same action.',
     'Report: Appendix F, View modes',
   ),
+  'Classify drawer/Colour (heading)': h(
+    'The heading starts the block that tints the model by the classification.',
+    'The controls below pick what the tint shows. A legend lists the values.',
+    'Choose a value in the list.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Column: Code': h(
+    'The column gives the codes of the row together: discipline, sub-discipline and MasterFormat division, such as STR·BRC·05.',
+    'It shows the answer for the part in a short form.',
+    'Hover over the cell to read the full names.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Settings…': h(
+    'The button jumps to the groups at the bottom of the tab.',
+    'The groups hold the provider, the schema, the run options, the facets, the calibration and the data.',
+    'Click the button. Open a group to change it.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Export…': h(
+    'The button opens a menu with every export and import of the classification.',
+    'The menu saves the results and the review, and loads a review log, a review package or a ledger.',
+    'Click the button. Choose an item.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Override…': h(
+    'The button opens the form that sets the codes of the selected element by hand.',
+    'Your choice replaces the answer of the rules and the language model for this part.',
+    'Select an element. Click the button. Choose the codes and click Apply override.',
+    'Report: Limitations and extensions, classification',
+  ),
   'Classify drawer/Provider (heading)': h(
     'The heading starts the section for the decision provider.',
     'The block below picks who answers the questions about each part.',
@@ -4516,7 +4546,7 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Tick or untick the box, then classify.',
     'Report: Limitations and extensions, classification',
   ),
-  'Classify drawer/ClassRepair (suggestions only)': h(
+  'Classify drawer/Class repair (suggestions)': h(
     'Switches the facet that suggests a better class for generic elements.',
     'On: the viewer offers a better name for a generic element and changes nothing in the model. Off: the viewer offers nothing.',
     'Tick or untick the box, then classify.',
@@ -4546,13 +4576,13 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button, pick the returned file and read the counts in the panel.',
     'Report: Limitations and extensions, classification',
   ),
-  'Classify drawer/Facets: selection': h(
+  'Classify drawer/Re-run facets: selection': h(
     'Works out the facets of the selected elements without running the discipline again.',
     'The viewer fills in the extra answers for the selected elements and shows them in the panel.',
     'Click the button.',
     'Report: Limitations and extensions, classification',
   ),
-  'Classify drawer/Facets: all': h(
+  'Classify drawer/Re-run facets: all': h(
     'Works out the facets of every element without running the discipline again.',
     'The viewer fills in the extra answers for every element and shows them in the panel.',
     'Click the button.',

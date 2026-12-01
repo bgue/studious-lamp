@@ -138,9 +138,15 @@ async function open(browser, opts = {}) {
   return { ctx, page, errors, net, d3 };
 }
 
+const openSettings = (page) => page.evaluate(() => { const s = document.querySelector('[data-role="classify-settings"]'); if (!s) return; s.open = true; s.querySelectorAll('details.xc-sg').forEach((d) => { d.open = true; }); });
+const exportItem = async (page, label) => {
+  await page.locator('#dk-pane-classification .xt-btn', { hasText: /^Export…$/ }).click();
+  await page.locator('.xm-menu button', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click();
+};
 const openDrawer = async (page) => {
   await page.locator('.xt-btn-tool[data-tool="classify"]').click();
-  await page.waitForSelector('#dk-pane-classification .xt-table');
+  await page.waitForSelector('#dk-pane-classification [data-role="classify-head"]');
+  await openSettings(page);
   await page.waitForTimeout(300);
 };
 const drawerText = (page) => page.locator('#dk-pane-classification').textContent();
@@ -331,7 +337,7 @@ async function runDesktop(browser) {
     await page.evaluate(() => window.__xrayClassify.clear());
     await page.evaluate(() => window.__xrayClassify.classify('all', { rules: false }));
     const dl = page.waitForEvent('download', { timeout: 15000 });
-    await btn(page, 'Export Throughline JSON').click();
+    await exportItem(page, 'Export Throughline JSON');
     const d = await dl;
     const ex = JSON.parse(readFileSync(await d.path(), 'utf8'));
     console.log(tag, 'throughline export', d.suggestedFilename(), `${ex.count} elements, ${ex.code_values.length} code values, needs_crosswalk ${JSON.stringify(ex.needs_crosswalk)}`);

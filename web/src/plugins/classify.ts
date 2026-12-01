@@ -61,6 +61,7 @@ import { openCriteriaSetEditor } from './sidebar';
 import { ReviewWalk } from './classifyReview';
 import { buildFacetsFolder } from './classifyFacets';
 import { SELECTION_CSS, buildSelectionCard } from './classifySelection';
+import { openMenu } from '../ui/popupMenu';
 import { addRightSidebarTab } from '../ui/rightSidebar';
 import type { RightTabHandle } from '../ui/rightSidebar';
 import type { WalkHost, WalkState } from './classifyReview';
@@ -243,6 +244,39 @@ const CSS = `
 #dk-pane-classification [hidden]{display:none!important}
 .xc-tab-body{padding:0 2px 12px!important}
 .xc-walk{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.xc-head{position:sticky;top:0;z-index:5;background:var(--sb-bg,#141820);padding:6px 0 6px;margin-top:-2px;display:flex;flex-direction:column;gap:5px;border-bottom:1px solid var(--sb-line,#262d3a)}
+.xc-head .xt-status{font-weight:600}
+.xc-head .xt-row{flex-wrap:wrap}
+.xc-est{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xc-hosts:empty,.xc-hosts>*{margin:0}
+.xc-hosts{display:flex;flex-direction:column;gap:6px}
+.xc-block{display:flex;flex-direction:column;gap:6px}
+.xc-block[hidden]{display:none}
+.xc-empty{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px 4px;color:#b9c4d2}
+.xc-empty[hidden]{display:none}
+.xc-big{height:34px;padding:0 22px;font-size:13px}
+.xc-link{background:none;border:0;padding:0;color:var(--sb-accent,#3b9cff);cursor:pointer;font:inherit;text-decoration:underline}
+.xc-block .xt-table-wrap{max-height:min(45vh,420px)}
+.xc-block .xt-table{table-layout:fixed}
+.xc-block .xt-table th:nth-child(2),.xc-block .xt-table td:nth-child(2){width:84px}
+.xc-block .xt-table th:nth-child(3),.xc-block .xt-table td:nth-child(3){width:78px}
+.xc-block .xt-table td{max-width:none}
+.xc-name{display:flex;align-items:center;gap:2px;min-width:0}
+.xc-nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xc-name .xc-edit{flex:0 0 auto;opacity:.6}
+.xc-conf{text-align:right}
+.xc-settings{border-top:1px solid var(--sb-line,#262d3a);padding-top:4px}
+.xc-settings>summary{cursor:pointer;font-weight:600;padding:3px 0}
+.xc-settings-body{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.xc-sg{border:1px solid var(--sb-line,#262d3a);border-radius:4px;background:#10141b}
+.xc-sg[hidden]{display:none}
+.xc-sg>summary{cursor:pointer;padding:4px 8px;color:#b9c4d2}
+.xc-sg-body{display:flex;flex-direction:column;gap:6px;padding:4px 8px 8px}
+.xc-chiprow{display:flex;flex-wrap:wrap;gap:4px 12px}
+.xc-chiprow .xt-check{flex:0 0 auto}
+.xc-danger{color:#ff8f8f;border-color:#5a2a2a}
+.xc-selsec .xcs{margin:0}
+@media (max-width:700px){.xc-head .xt-btn{height:32px}.xc-edit{padding:4px 8px}}
 ${SELECTION_CSS}`;
 
 function ensureStyle(): void {
@@ -484,7 +518,7 @@ function calTable(qs: QuestionReport[], source: string, min: number): HTMLElemen
   return wrap;
 }
 
-function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tint, api: ClassifyApi): () => void {
+function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tint, api: ClassifyApi, cardRoot: HTMLElement): () => void {
   ensureStyle();
   box.classList.add('xc-body');
   const widgets: Widget[] = [];
@@ -497,10 +531,30 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     svc.patch(p); // the messages show on the refresh that follows
   };
 
-  // ---- provider
-  box.appendChild(section('Provider'));
+  // ---- provider (the Provider group of Settings)
+  const settingsBox = el('details', 'xc-settings', { 'data-role': 'classify-settings' }) as HTMLDetailsElement;
+  settingsBox.appendChild(el('summary', undefined, undefined, 'Settings'));
+  const settingsBody = el('div', 'xc-settings-body');
+  settingsBox.appendChild(settingsBody);
+  const group = (title: string, open = false): { root: HTMLDetailsElement; body: HTMLElement } => {
+    const root = el('details', 'xc-sg', { 'data-group': title }) as HTMLDetailsElement;
+    root.open = open;
+    root.appendChild(el('summary', undefined, undefined, title));
+    const body = el('div', 'xc-sg-body');
+    root.appendChild(body);
+    settingsBody.appendChild(root);
+    return { root, body };
+  };
+  const provG = group('Provider', true);
+  const sendG = group('What to send');
+  const schemaG = group('Schema');
+  const runG = group('Run options');
+  const facetsG = group('Facets');
+  const calG = group('Calibration');
+  const dataG = group('Data');
+  const pb = provG.body;
   const prov = add(pick('Provider', PROVIDERS.map((p) => ({ value: p, text: PROVIDER_LABEL[p] })), () => d().provider, (v) => apply({ provider: v })));
-  box.appendChild(prov.root);
+  pb.appendChild(prov.root);
   const issues = el('div', 'xt-note xc-warn');
   issues.setAttribute('role', 'status');
   const showIssues = (errors: string[], warnings: string[]): void => {
@@ -543,7 +597,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   for (const k of HYPOTHESIS_KEYS) advDec.append(add(textField(HYP_LABEL[k], () => d().hypothesis[k], (v) => apply({ hypothesis: { ...d().hypothesis, [k]: v.trim() } }))).root);
   advDec.append(row(button('Reset hypotheses', () => apply({ hypothesis: { ...DEFAULT_HYPOTHESES } }), { title: 'Use the default hypothesis sentences' })));
   dec.append(decMode.root, decPreset.root, decModelId.root, decEmbed.root, decEmbedTemp.root, decDevice.root, decDtype.root, decInfo, decRuntime, decProg, decProgLine, cacheLine, advDec);
-  box.appendChild(dec);
+  pb.appendChild(dec);
 
   // Decision 3.0 d3-edge: in the browser (onnxruntime-web, WebGPU) or on a System One endpoint
   const d3g = el('div', 'xc-group');
@@ -582,13 +636,13 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     d3Info, d3Runtime, d3Confirm, d3Prog, d3ProgLine, d3CacheLine, advD3,
   );
   d3g.append(d3Backend.root, d3Browser);
-  box.appendChild(d3g);
+  pb.appendChild(d3g);
 
   // One token box for the models that come from Hugging Face (the decision model and d3 in the browser)
   const tokBox = el('div', 'xc-group');
   tokBox.style.cssText = 'display:flex;flex-direction:column;gap:6px';
   tokBox.append(...hfTok.nodes);
-  box.appendChild(tokBox);
+  pb.appendChild(tokBox);
 
   // A server that speaks the Jev wire format: Jev, or d3-edge on a System One endpoint. The same boxes edit the fields of the provider in use.
   const isD3 = (): boolean => d().provider === 'd3';
@@ -613,12 +667,12 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   const jevImagesNote = note('Untested: Jev is not known to read images. Turn it on only for a server that does. The pictures follow the settings in the Pictures section.');
   jev.append(...jevKey.nodes, srvNote, d3Hint, jevImages.root, jevImagesNote);
   const paintKey = jevKey.paint;
-  box.appendChild(jev);
+  pb.appendChild(jev);
   // The cap of the state that goes into a request: Jev and d3 (both backends)
   const capBox = el('div', 'xc-group');
   capBox.style.cssText = 'display:flex;flex-direction:column;gap:6px';
   capBox.append(add(numField('State size cap (bytes)', 500, 64000, 500, () => (isD3() ? d().d3MaxStateBytes : d().maxStateBytes), (v) => apply(isD3() ? { d3MaxStateBytes: v } : { maxStateBytes: v }))).root);
-  box.appendChild(capBox);
+  pb.appendChild(capBox);
 
   // WebLLM
   const web = el('div', 'xc-group');
@@ -640,9 +694,9 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     webCustomNote,
   );
   web.append(webMode.root, webModel.root, webEmbed.root, webTemp.root, webMargin.root, webInfo, gpuNote, advWeb);
-  box.appendChild(web);
+  pb.appendChild(web);
 
-  box.appendChild(issues);
+  pb.appendChild(issues);
   issues.hidden = true;
 
   const conn = statusLine('');
@@ -682,7 +736,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   const clearCacheBtn = button('Clear model cache', () => {
     void svc.clearModelCache().then((ok) => { conn.set(ok ? 'The downloaded models were deleted from the browser cache.' : 'The browser cache holds no models.'); conn.classList.remove('xc-err'); void paintCache(); });
   }, { title: 'Delete the downloaded model files from the browser cache' });
-  box.append(row(testBtn, testModelBtn, clearCacheBtn), conn);
+  pb.append(row(testBtn, testModelBtn, clearCacheBtn), conn);
   let cacheBusy = false;
   const paintCache = async (): Promise<void> => {
     if (cacheBusy) return;
@@ -709,7 +763,8 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   thumbBox.hidden = true;
   const thumbLine = statusLine('');
   picSec.append(picMode.root, picStyle.root, picPlan.root, picMargin.root, picSize.root, picNote, thumbLine, thumbBox);
-  box.append(section('Pictures'), picSec);
+  const picHead = section('Pictures');
+  sendG.body.append(picHead, picSec);
   let thumbFor = '';
   const paintThumbs = (): void => {
     const st = svc.imageSettings();
@@ -756,8 +811,11 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   vecLine.setAttribute('data-role', 'vec-line');
   vecLine.style.cssText = 'white-space:pre-wrap;word-break:break-word;font-size:11px;margin:0;color:#b9c4d2';
   vecLine.hidden = true;
+  vecExplain.hidden = true;
+  vecOn.root.title = vecExplain.textContent ?? '';
   geoSec.append(geoOn.root, geoCtx.root, geoExplain, vecOn.root, vecExplain, geoLine, vecLine, geoViews, geoText);
-  box.append(section('Shape'), geoSec);
+  const geoHead = section('Shape');
+  sendG.body.append(geoHead, geoSec);
   let geoFor = '';
   const paintGeometry = (): void => {
     const p = d().provider;
@@ -803,7 +861,6 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   };
 
   // ---- schema
-  box.appendChild(section('Schema'));
   const schemaLine = statusLine('');
   const schemaIssues = el('div', 'xt-note xc-err');
   schemaIssues.hidden = true;
@@ -827,7 +884,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     schemaIssues.textContent = errs.join(' ');
     tlFile.value = '';
   });
-  box.append(
+  schemaG.body.append(
     schemaLine,
     row(
       button('Load schema file', () => file.click(), { title: 'Use your own xray-classification-schema/1 file' }),
@@ -838,8 +895,6 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     tlFile,
     schemaIssues,
     schemaNotes,
-    add(numField('Minimum confidence', 0, 1, 0.05, () => svc.minConfidence(), (v) => apply({ minConfidence: Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null }))).root,
-    add(check('Write properties to the model', () => d().writePset, (v) => apply({ writePset: v }))).root,
   );
 
   // ---- calibration (logit scaling)
@@ -885,12 +940,13 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   }, { title: 'Fit one temperature per question on the labels that you committed in the review walk (they count as truth), and show the numbers before and after. Changes that you flagged Unsure are guesses and are left out.' });
   const calForget = button('Forget fit', () => { svc.forgetFit(); calMsgText = null; }, { title: 'Delete the fitted temperatures of this model' });
   calSec.append(calMode.root, calManual, calLine, row(calBtn, calConfBtn, calForget), calMsg, calReport);
-  box.append(section('Calibration'), calSec);
+  calG.body.append(calSec);
   const paintCal = (): void => {
     const st = svc.calibrationStatus();
     const p = d().provider;
     const on = p !== 'off' && p !== 'mock';
     calSec.hidden = !on;
+    calG.root.hidden = !on;
     calSec.style.display = on ? 'flex' : 'none';
     calManual.style.display = d().calibration === 'manual' ? 'flex' : 'none';
     const tempsText = TEMPERATURE_KEYS.filter((k) => st.temperatures[k] !== undefined).map((k) => `${QUESTION_LABEL[k]} ${fmt2(st.temperatures[k]!)}`).join(', ');
@@ -907,9 +963,10 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   };
 
   // ---- run
-  box.appendChild(section('Run'));
-  const estimateEl = statusLine('');
-  estimateEl.style.whiteSpace = 'pre-line';
+  const head = el('div', 'xc-head', { 'data-role': 'classify-head' });
+  const statusEl = statusLine('');
+  statusEl.setAttribute('data-role', 'class-status');
+  const estimateEl = el('div', 'xt-note xc-est', { 'data-role': 'estimate' });
   const useRules = add(pick('Rules and model', RULES_MODES.map((v) => ({ value: v, text: v === 'final' ? 'Rules where certain, else the model' : 'The model for everything' })), () => d().rulesMode, (v) => { apply({ rulesMode: v }); scheduleEstimate(); }));
   const prog = el('div', 'xc-prog');
   const bar = el('i');
@@ -931,15 +988,25 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       (e: unknown) => { runMsg = e instanceof Error ? e.message : String(e); svc.notify(); },
     );
   };
-  const bSel = button('Classify selection', () => run('selection'), { primary: true, title: 'Classify the selected elements' });
-  const bAll = button('Classify all', () => run('all'), { title: 'Classify every element of the model' });
+  const bSel = button('Classify selection', () => run('selection'), { title: 'Classify the selected elements' });
+  const bAll = button('Classify all', () => run('all'), { primary: true, title: 'Classify every element of the model' });
   const bStop = button('Stop', () => svc.abort(), { title: 'Stop after the requests in flight' });
-  box.append(estimateEl, useRules.root, row(bSel, bAll, bStop), prog, progLine);
+  const openSettings = (g?: HTMLDetailsElement): void => {
+    settingsBox.open = true;
+    if (g) g.open = true;
+    (g ?? settingsBox).scrollIntoView({ block: 'nearest' });
+  };
+  const bGear = button('Settings…', () => openSettings(), { title: 'Open the settings at the bottom of the tab: provider, what is sent, schema, run options, facets, calibration and data' });
+  const bExport = button('Export…', () => openExportMenu(bExport), { title: 'Export the results, export or import the review, open the manifest and the ledger' });
+  bExport.setAttribute('aria-haspopup', 'menu');
+  bExport.setAttribute('aria-expanded', 'false');
+  const hostBox = el('div', 'xc-hosts');
+  head.append(statusEl, row(bAll, bSel, bStop, bGear, bExport), prog, progLine, estimateEl);
+  runG.body.append(useRules.root);
   const facetsFolder = buildFacetsFolder(app, svc);
-  box.appendChild(facetsFolder.root);
+  facetsG.body.appendChild(facetsFolder.root);
 
   // ---- results
-  box.appendChild(section('Results'));
   const filter = new Set<string>();
   const filterChips = chips([{ value: 'low', label: 'Low confidence', title: 'Confidence below the minimum' }, { value: 'review', label: 'Needs review', title: 'Marked for review' }], filter, () => renderTable());
   const countLine = statusLine('');
@@ -947,14 +1014,26 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   const table = el('table', 'xt-table');
   const thead = el('thead');
   const hr = el('tr');
-  for (const h of ['Element', 'Disc.', 'Sub', 'Div.', 'Conf.', 'Top 2', 'Source', 'Edit']) hr.appendChild(el('th', undefined, undefined, h));
+  for (const h of ['Element', 'Code', 'Conf.']) hr.appendChild(el('th', undefined, undefined, h));
   thead.appendChild(hr);
   const tbody = el('tbody');
   table.append(thead, tbody);
   wrap.appendChild(table);
   const editor = el('div', 'xc-editor');
   editor.hidden = true;
-  box.append(filterChips, countLine, wrap, editor);
+  const resultsSec = el('div', 'xc-block', { 'data-role': 'results-block' });
+  resultsSec.append(section('Results'), filterChips, countLine, wrap);
+  const selSec = el('div', 'xc-block xc-selsec', { 'data-role': 'selected-element' });
+  const overrideBtn = button('Override…', () => { const r = selectedResult(); if (r) openEditor(r); }, { title: 'Set the discipline, sub-discipline and division of the selected element by hand' });
+  const overrideRow = row(overrideBtn);
+  selSec.append(cardRoot, facetsFolder.selected, overrideRow, editor);
+  const selectedGid = (): string | undefined => {
+    if (!svc.model) return undefined;
+    const sel = app.selection;
+    const i = sel[0];
+    return sel.length === 1 && i !== undefined ? svc.model.elements[i]?.globalId : undefined;
+  };
+  const selectedResult = (): ClassifyResult | undefined => { const g = selectedGid(); return g === undefined ? undefined : svc.store.get(g); };
 
   let editId: string | null = null;
   const closeEditor = (): void => { editId = null; editor.hidden = true; editor.replaceChildren(); };
@@ -1021,30 +1100,40 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
         return td;
       };
       const rec = id === undefined ? undefined : m?.elements[id];
+      const code = [r.discipline.code, r.subDiscipline?.code, r.masterformat?.division].filter((x) => x).join('·');
+      const codeTitle = [r.discipline.label, r.subDiscipline?.label, r.masterformat?.title].filter((x) => x).join(' › ');
+      const dis = svc.review.disagreements().get(r.id);
+      const badge = r.source === 'rules' ? 'r' : r.source === 'model' ? 'm' : r.source === 'cache' ? 'c' : r.source === 'manual' || r.source === 'corrected' ? '✎' : '✓';
+      const confTitle = [
+        `Source: ${r.source}${r.unsure ? ' (unsure, a guess)' : ''}${r.confirmedBy ? ` by ${r.confirmedBy}, ${r.confirmedAt ?? ''}` : r.model ? `, model ${r.model}` : ''}`,
+        r.needsReview ? 'Needs review' : '',
+        dis ? `The model now disagrees: ${dis.discipline.code}${dis.subDiscipline ? `/${dis.subDiscipline.code}` : ''}` : '',
+        `Top 2: ${topTwo(r.discipline.probabilities).map(([k, v]) => `${k} ${fmt2(v)}`).join(' ')}`,
+        r.rationale ? `Why: ${r.rationale}` : '',
+      ].filter((x) => x).join('. ');
+      const nameCell = el('td', 'xc-name', undefined);
+      nameCell.title = `${rec?.ifcClass ?? ''} ${r.id}`;
+      nameCell.appendChild(el('span', 'xc-nm', undefined, rec?.name || r.id));
+      const eb = el('button', 'xc-edit', { type: 'button', 'aria-label': `Edit ${rec?.name || r.id}`, title: 'Select this element and set its codes by hand' }, '✎');
+      eb.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (id !== undefined) app.selectIds([id]);
+        openEditor(r);
+        selSec.scrollIntoView({ block: 'nearest' });
+      });
+      nameCell.appendChild(eb);
       tr.append(
-        cell(rec?.name || r.id, undefined, `${rec?.ifcClass ?? ''} ${r.id}`),
-        cell(r.discipline.code, undefined, r.discipline.label),
-        cell(r.subDiscipline?.code ?? '', undefined, r.subDiscipline?.label),
-        cell(r.masterformat?.division ?? '', undefined, r.masterformat?.title),
-        cell(fmt2(overallConfidence(r)), r.needsReview ? 'xc-review' : undefined, r.needsReview ? 'Needs review' : ''),
-        cell(topTwo(r.discipline.probabilities).map(([k, v]) => `${k} ${fmt2(v)}`).join(' '), 'xc-top2', r.rationale ?? ''),
-        svc.review.disagreements().has(r.id)
-          ? cell(`${r.source}${r.unsure ? ' ?' : ''} !`, 'xc-review', `${r.unsure ? 'Flagged unsure (a guess). ' : ''}The model now disagrees: ${svc.review.disagreements().get(r.id)!.discipline.code}${svc.review.disagreements().get(r.id)!.subDiscipline ? `/${svc.review.disagreements().get(r.id)!.subDiscipline!.code}` : ''}`)
-          : cell(`${r.source}${r.unsure ? ' ?' : ''}`, undefined, r.confirmedBy ? `${r.source}${r.unsure ? ' (unsure, a guess)' : ''} by ${r.confirmedBy}, ${r.confirmedAt ?? ''}` : r.model ? `Model: ${r.model}` : r.rationale ?? ''),
+        nameCell,
+        cell(code, 'xc-code', codeTitle),
+        cell(`${fmt2(overallConfidence(r))} ${badge}${r.unsure ? '?' : ''}${dis ? '!' : ''}`, r.needsReview || dis ? 'xc-review xc-conf' : 'xc-conf', confTitle),
       );
-      const tdEdit = el('td');
-      const eb = el('button', 'xc-edit', { type: 'button', 'aria-label': `Edit ${rec?.name || r.id}`, title: 'Set the codes by hand' }, '✎');
-      eb.addEventListener('click', (ev) => { ev.stopPropagation(); openEditor(r); });
-      tdEdit.appendChild(eb);
-      tr.appendChild(tdEdit);
-      tr.addEventListener('click', () => { if (id !== undefined) app.selectIds([id]); });
+      tr.addEventListener('click', () => { if (id !== undefined) { app.selectIds([id]); selSec.scrollIntoView({ block: 'nearest' }); } });
       tbody.appendChild(tr);
     }
     if (editId && !svc.results().some((r) => r.id === editId)) closeEditor();
   };
 
   // ---- review walk
-  box.appendChild(section('Review'));
   const reviewLine = statusLine('');
   reviewLine.setAttribute('data-role', 'review-summary');
   const reviewFile = el('input', undefined, { type: 'file', accept: '.json,application/json', hidden: '' });
@@ -1109,28 +1198,55 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   const bWalk = button('Review walk', () => api.walk.open(), { primary: true, title: 'Walk the classified elements in a logical order, confirm or correct each, and commit the changes to the review log (Shift+R)' });
   const zoomPick = add(pick('Review zoom', REVIEW_ZOOMS.map((v) => ({ value: v, text: REVIEW_ZOOM_LABEL[v] })), () => d().reviewZoom, (v) => svc.setReviewZoom(v)));
   zoomPick.root.title = 'How far the review walk frames the element in view: Close, With surroundings (default), Room or Storey. Z changes it in the walk.';
-  box.append(
-    reviewLine,
+  const exportReviewLog = (): void => { try { downloadText(`classification-review-${app.modelName}.json`, svc.review.exportLog(), 'application/json'); } catch (e) { runMsg = e instanceof Error ? e.message : String(e); svc.notify(); } };
+  const toggleManifest = (): void => { manifestHost.hidden = !manifestHost.hidden; if (!manifestHost.hidden) { paintManifest(); manifestHost.scrollIntoView({ block: 'nearest' }); } else manifestHost.replaceChildren(); };
+  const toggleLedger = (): void => { ledgerHost.hidden = !ledgerHost.hidden; if (!ledgerHost.hidden) { paintLedger(); ledgerHost.scrollIntoView({ block: 'nearest' }); } else ledgerHost.replaceChildren(); };
+  const bNeeds = button('Select needs review', () => { const n = api.selectNeedsReview(); infoMsg = `${n} element${n === 1 ? '' : 's'} need review and ${n === 1 ? 'is' : 'are'} selected.`; svc.notify(); }, { title: 'Select every element that needs review' });
+  const bNeedsSet = button('Save needs-review set', () => {
+    const n = propertyNames(svc.schema);
+    openCriteriaSetEditor(`${quoteIdent(`${svc.schema.psetName}.${n.needsReview}`)} = TRUE`, 'Needs review');
+  }, { title: 'Save a criteria set of the elements that need review' });
+  const reviewSec = el('div', 'xc-block', { 'data-role': 'review-block' });
+  reviewSec.append(section('Review'), row(bWalk, bNeeds, bNeedsSet), reviewLine);
+  hostBox.append(manifestHost, ledgerHost);
+  settingsBody.append(packageFile, reviewFile);
+  runG.body.append(
+    add(numField('Minimum confidence', 0, 1, 0.05, () => svc.minConfidence(), (v) => apply({ minConfidence: Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null }))).root,
+    add(check('Write properties to the model', () => d().writePset, (v) => apply({ writePset: v }))).root,
     zoomPick.root,
-    row(
-      bWalk,
-      button('Export review log', () => { try { downloadText(`classification-review-${app.modelName}.json`, svc.review.exportLog(), 'application/json'); } catch (e) { runMsg = e instanceof Error ? e.message : String(e); svc.notify(); } }, { title: 'Save the commits of this model as an xray-classification-review/1 file' }),
-      button('Export manifest…', () => { manifestHost.hidden = !manifestHost.hidden; if (!manifestHost.hidden) paintManifest(); else manifestHost.replaceChildren(); }, { title: 'Save a summary of the classification and the review as an xray-classification-manifest/1 file, or as Markdown' }),
-      button('Import review log', () => reviewFile.click(), { title: 'Replay the commits of a review log file for this model. Commits that are in the log already are skipped.' }),
-    ),
-    row(
-      button('Open review package…', () => packageFile.click(), { title: 'Open a review package (.xrc.json) made by xray-classify as proposals. The review walk then confirms or corrects them.' }),
-      button('Export decisions', exportDecisions, { title: 'Save what was confirmed or corrected on the open review package as a decisions file (.xrd.json). Reviewer names are never included.' }),
-    ),
-    packageFile,
-    manifestHost,
-    row(
-      button('Export ledger…', () => { ledgerHost.hidden = !ledgerHost.hidden; if (!ledgerHost.hidden) paintLedger(); else ledgerHost.replaceChildren(); }, { title: 'Save what was done to this model set, in order, as an xray-activity-ledger/1 file: the whole session or the classification events only' }),
-      button('Replay ledger…', () => windowLedgerUi.replayPicked(), { title: 'Apply the settings, runs and decisions of a ledger file to the open model (re-apply mode). The files are checked by sha256; a changed file can be replayed as a revision.' }),
-    ),
-    ledgerHost,
-    reviewFile,
   );
+  const openExportMenu = (anchor: HTMLElement): void => {
+    const H = (k: string): string => `Classify drawer/${k}`;
+    openMenu({
+      at: anchor, label: 'Export', heading: undefined,
+      items: [
+        { label: 'Export CSV', act: 'csv', help: H('Export CSV'), title: 'Save the results as a CSV file' },
+        { label: 'Export JSON', act: 'json', help: H('Export JSON'), title: 'Save the results as a JSON file' },
+        { label: 'Export Throughline JSON', act: 'throughline', help: H('Export Throughline JSON'), title: 'Save the results in the shape of a Throughline Discipline code list' },
+        { label: 'Export review log', act: 'review-log', help: H('Export review log'), title: 'Save the commits of this model as an xray-classification-review/1 file' },
+        { label: 'Export decisions', act: 'decisions', help: H('Export decisions'), title: 'Save what was confirmed or corrected on the open review package as a decisions file (.xrd.json)' },
+        { label: 'Export manifest…', act: 'manifest', help: H('Export manifest'), title: 'Save a summary of the classification and the review as a manifest file, or as Markdown' },
+        { label: 'Export ledger…', act: 'ledger', help: H('Export ledger'), title: 'Save what was done to this model set, in order, as an activity ledger file' },
+        { label: 'Import review log', act: 'import-log', help: H('Import review log'), title: 'Replay the commits of a review log file for this model' },
+        { label: 'Open review package…', act: 'package', help: H('Open review package…'), title: 'Open a review package (.xrc.json) as proposals for the review walk' },
+        { label: 'Replay ledger…', act: 'replay', help: H('Replay ledger'), title: 'Apply the settings, runs and decisions of a ledger file to the open model' },
+      ],
+      onPick: (act) => {
+        switch (act) {
+          case 'csv': downloadText(`classification-${app.modelName}.csv`, svc.export('csv')); break;
+          case 'json': downloadText(`classification-${app.modelName}.json`, svc.export('json'), 'application/json'); break;
+          case 'throughline': downloadText(`classification-${app.modelName}.throughline.json`, svc.export('throughline'), 'application/json'); break;
+          case 'review-log': exportReviewLog(); break;
+          case 'decisions': exportDecisions(); break;
+          case 'manifest': toggleManifest(); break;
+          case 'ledger': toggleLedger(); break;
+          case 'import-log': reviewFile.click(); break;
+          case 'package': packageFile.click(); break;
+          case 'replay': windowLedgerUi.replayPicked(); break;
+        }
+      },
+    });
+  };
   const paintReview = (): void => {
     const rv = svc.review;
     const c = svc.store.committed.size;
@@ -1140,7 +1256,6 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   };
 
   // ---- output
-  box.appendChild(section('Output'));
   const legend = el('div', 'xc-legend', { 'data-role': 'colour-legend' });
   const colourOptions = ['Off', 'Discipline', 'Source file', ...FACET_IDS.filter((f) => f !== 'ClassRepair')] as ColourBy[];
   const colour = add(select<ColourBy>('Colour by', colourOptions, () => tint.mode, (v) => { tint.setMode(v); isolated = null; renderLegend(); }));
@@ -1215,36 +1330,30 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       legend.appendChild(line);
     }
   };
-  box.append(
-    colour.root,
-    shading.root,
-    legend,
-    row(
-      button('Select needs review', () => { const n = api.selectNeedsReview(); infoMsg = `${n} element${n === 1 ? '' : 's'} need review and ${n === 1 ? 'is' : 'are'} selected.`; svc.notify(); }, { title: 'Select every element that needs review' }),
-      button('Save needs-review set', () => {
-        const n = propertyNames(svc.schema);
-        openCriteriaSetEditor(`${quoteIdent(`${svc.schema.psetName}.${n.needsReview}`)} = TRUE`, 'Needs review');
-      }, { title: 'Save a criteria set of the elements that need review' }),
-    ),
-    row(
-      button('Export CSV', () => downloadText(`classification-${app.modelName}.csv`, svc.export('csv')), { title: 'Save the results as a CSV file' }),
-      button('Export JSON', () => downloadText(`classification-${app.modelName}.json`, svc.export('json'), 'application/json'), { title: 'Save the results as a JSON file' }),
-    ),
-    row(
-      button('Export Throughline JSON', () => downloadText(`classification-${app.modelName}.throughline.json`, svc.export('throughline'), 'application/json'), { title: 'Save the results in the shape of a Throughline Discipline code list' }),
-    ),
-    row(
-      button('Clear results', () => { svc.clear(); tint.apply(); }, { title: 'Remove the results and the written properties. Manual overrides stay.' }),
-      button('Clear cache', () => svc.clearCache(), { title: 'Forget the stored decisions of this model' }),
-    ),
+  const colourSec = el('div', 'xc-block', { 'data-role': 'colour-block' });
+  colourSec.append(section('Colour'), colour.root, shading.root, legend);
+  dataG.body.append(row(
+    button('Clear results', () => { svc.clear(); tint.apply(); }, { title: 'Remove the results and the written properties. Manual overrides stay.' }),
+    button('Clear cache', () => svc.clearCache(), { title: 'Forget the stored decisions of this model' }),
+  ));
+  for (const b of Array.from(dataG.body.querySelectorAll('.xt-btn'))) b.classList.add('xc-danger');
+  const emptySec = el('div', 'xc-empty', { 'data-role': 'classify-empty' });
+  const bAllBig = button('Classify all', () => run('all'), { primary: true, title: 'Classify every element of the model' });
+  bAllBig.classList.add('xc-big');
+  const provLink = el('button', 'xc-link', { type: 'button', 'data-role': 'choose-provider' }, 'Choose provider…');
+  provLink.addEventListener('click', () => { openSettings(provG.root); prov.root.querySelector('select')?.focus(); });
+  emptySec.append(
+    el('div', undefined, undefined, 'Nothing classified yet. Classify all uses rules only (no provider). Add a model provider in Settings for the rest.'),
+    bAllBig, provLink,
   );
+  box.append(head, hostBox, emptySec, selSec, resultsSec, reviewSec, colourSec, settingsBox);
 
   // ---- refresh
   let estTimer: ReturnType<typeof setTimeout> | null = null;
   const estimateNow = (): void => {
     estTimer = null;
     const m = svc.model;
-    if (!m) { estimateEl.set('No model loaded'); return; }
+    if (!m) { estimateEl.textContent = 'No model loaded'; estimateEl.title = ''; return; }
     const o: RunOptions = {};
     const line = (label: string, e: ReturnType<typeof svc.estimate>): string =>
       `${label}: ${e.elements} elements, ${e.byRules} by rules, ${e.cached} cached, ${e.manual} manual. ${e.signatures} signature${e.signatures === 1 ? '' : 's'}, ${e.signatures === 0 ? '0' : `${e.callsMin} to ${e.calls}`} request${e.calls === 1 ? '' : 's'}.`;
@@ -1252,7 +1361,12 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     const lines = [line('Selection', s)];
     lines.push(m.elements.length <= 30000 ? line('All', svc.estimate('all', o)) : `All: ${m.elements.length} elements (the estimate is skipped above 30000).`);
     svc.lastEstimate = s;
-    estimateEl.set(d().provider === 'off' ? `${lines.join('\n')}\nProvider is off: elements without a final rule stay unclassified.` : lines.join('\n'));
+    estimateEl.title = d().provider === 'off' ? `${lines.join('\n')}\nProvider is off: elements without a final rule stay unclassified.` : lines.join('\n');
+    if (m.elements.length <= 30000) {
+      const a = svc.estimate('all', o);
+      const req = a.signatures === 0 || a.calls === 0 ? 'no requests' : a.callsMin === a.calls ? `about ${a.calls} request${a.calls === 1 ? '' : 's'}` : `about ${a.callsMin}–${a.calls} requests`;
+      estimateEl.textContent = `${a.elements} elements: ${a.byRules} by rules, ${req}`;
+    } else estimateEl.textContent = `${m.elements.length} elements (the estimate is skipped above 30000)`;
   };
   const scheduleEstimate = (): void => {
     if (estTimer) clearTimeout(estTimer);
@@ -1327,6 +1441,8 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     const nPics = (iso ? 1 : 0) + (iso && d().imagePlan ? 1 : 0) + (ctxPic ? 1 : 0);
     picNote.textContent = imgBlocked || (mode === 'off' ? 'Pictures are off: the model reads text only.' : `The model gets ${nPics} picture${nPics === 1 ? '' : 's'} of ${d().imageSize} pixels${iso ? `: the element alone${d().imagePlan ? ', then the same from above' : ''}` : ''}${ctxPic ? `${iso ? ', then' : ':'} the element in its bounding box with nearby elements in grey` : ''}.`);
     picNote.classList.toggle('xc-warn', imgBlocked !== '');
+    picNote.hidden = imgBlocked === '';
+    picMode.root.title = picNote.textContent ?? '';
     picStyle.root.style.display = mode === 'off' ? 'none' : '';
     picPlan.root.style.display = mode === 'isolated' || mode === 'both' ? '' : 'none';
     picMargin.root.style.display = mode === 'context' || mode === 'both' ? '' : 'none';
@@ -1340,6 +1456,8 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
         : d().geometryText === 'off'
           ? 'Off: the model gets no outline. Turn it on to add SVG markup in metres (plan and elevation of the element, and optionally its bounding box with the elements around it) to the state. The preview shows what it would send.'
           : 'The outline goes into the state as SVG markup in metres: plan and elevation of the element, and optionally its bounding box with the elements around it. It costs tokens in every request (a token estimate is shown below).';
+      geoExplain.hidden = true;
+      geoOn.root.title = geoOn.root.title || geoExplain.textContent;
       geoCtx.root.style.display = geoOk && d().geometryText === 'svg' ? '' : 'none';
       paintGeometry();
     }
@@ -1364,6 +1482,25 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     paintKey();
     hfTok.paint();
     const running = svc.running;
+    const nRes = svc.results().length;
+    const hasRes = nRes > 0;
+    emptySec.hidden = hasRes || running;
+    resultsSec.hidden = !hasRes;
+    reviewSec.hidden = !hasRes;
+    colourSec.hidden = !hasRes;
+    prog.hidden = !running;
+    bStop.hidden = !running;
+    {
+      const stt = svc.stats();
+      const viaModel = svc.results().some((r) => r.source === 'model' || r.source === 'cache');
+      statusEl.set(hasRes ? `${nRes} classified · ${stt.needsReview} need review · ${viaModel ? 'rules and model' : 'rules only'}` : svc.model ? 'Nothing classified yet' : 'No model loaded');
+    }
+    sendG.root.hidden = p === 'off';
+    picHead.hidden = !imgCapable;
+    geoHead.hidden = false;
+    const sgl = selectedGid();
+    overrideRow.hidden = !(sgl !== undefined && svc.store.get(sgl));
+    if (editId && editId !== sgl) closeEditor();
     bSel.setDisabled(running ? 'A run is in progress' : false);
     bAll.setDisabled(running ? 'A run is in progress' : false);
     bStop.setDisabled(running ? false : 'Nothing is running');
@@ -1376,7 +1513,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       const st = svc.lastStats;
       const ds = svc.decisionStats();
       const decText = ds && ds.requests ? ` Decision model: ${ds.pairs} text pairs in ${ds.passes} passes${ds.cachedPairs ? `, ${ds.cachedPairs} from the pair cache` : ''}.` : '';
-      progLine.set(runMsg ?? infoMsg ?? (st ? `${summaryText(st, svc.results().length)}${decText}${st.errors[0] ? ` ${st.errors[0]}` : ''}` : ''));
+      progLine.set(runMsg ?? infoMsg ?? (st && (st.failed > 0 || st.errors[0]) ? `${summaryText(st, svc.results().length)}${decText}${st.errors[0] ? ` ${st.errors[0]}` : ''}` : decText.trim()));
       progLine.classList.toggle('xc-err', !!runMsg || (!!st && st.failed > 0));
     }
     renderTable();
@@ -1391,7 +1528,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     if (raf) return;
     raf = requestAnimationFrame(() => { raf = 0; refresh(); });
   });
-  const onSel = (): void => { scheduleEstimate(); paintThumbs(); paintGeometry(); };
+  const onSel = (): void => { scheduleEstimate(); paintThumbs(); paintGeometry(); if (editId && editId !== selectedGid()) closeEditor(); overrideRow.hidden = !(selectedGid() !== undefined && svc.store.get(selectedGid()!)); };
   document.addEventListener('xray-selection', onSel);
   refresh();
   return () => {
@@ -1718,8 +1855,8 @@ export const classifyPlugin: AppPlugin = {
         const box = el('div', 'xt-body xc-tab-body');
         const walkBox = el('div', 'xc-walk');
         walkBox.hidden = true;
-        pane.append(card.root, box, walkBox);
-        const cleanup = panel(box, app, service, t, api);
+        pane.append(box, walkBox);
+        const cleanup = panel(box, app, service, t, api, card.root);
         const refreshCard = (): void => { if (ctx.visible()) card.update(); };
         const off = service.onChange(refreshCard);
         document.addEventListener('xray-selection', refreshCard);

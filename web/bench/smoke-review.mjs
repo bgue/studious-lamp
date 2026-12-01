@@ -458,10 +458,10 @@ async function runSkipUnsure(browser) {
     await page.evaluate(() => window.__xrayToolbar.open('classify')); // idempotent: the strip button toggles the Classification tab (the walk can leave it open)
     await page.waitForSelector('#dk-pane-classification');
     await page.waitForTimeout(400);
-    const rowText = async (g) => (await page.locator(`#dk-pane-classification tr[data-gid="${g}"]`).first().locator('td').nth(6).textContent().catch(() => null));
+    const rowText = async (g) => (await page.locator(`#dk-pane-classification tr[data-gid="${g}"]`).first().locator('td').nth(2).textContent().catch(() => null));
     const t1 = await rowText(uGid1);
-    check(`${tag} the results table marks the unsure result with "?" after the source`, t1 !== null && /^confirmed \?$/.test(t1.trim()), `${t1}`);
-    const marked = await page.evaluate(() => [...document.querySelectorAll('#dk-pane-classification tr[data-gid]')].filter((tr) => / \?( !)?$/.test(tr.children[6]?.textContent ?? '')).map((tr) => tr.dataset.gid).sort());
+    check(`${tag} the results table marks the unsure result with "?" after the source`, t1 !== null && /^\d\.\d\d ✓\?$/.test(t1.trim()), `${t1}`);
+    const marked = await page.evaluate(() => [...document.querySelectorAll('#dk-pane-classification tr[data-gid]')].filter((tr) => /\?!?$/.test(tr.children[2]?.textContent ?? '')).map((tr) => tr.dataset.gid).sort());
     check(`${tag} only the unsure results carry the marker`, marked.join() === [uGid1, uGid2].sort().join(), marked.join());
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.__xrayClassify.walk.open());
