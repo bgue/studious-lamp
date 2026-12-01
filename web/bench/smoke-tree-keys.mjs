@@ -167,9 +167,14 @@ try {
   check('Space on a storey selects all of its elements', (await sel(page)) > 5, `selection=${await sel(page)}`);
   // Select a single door again for the global keys.
   await page.keyboard.press('ArrowDown'); // first class of the storey
-  await page.keyboard.press('Shift+I');
-  await type(page, 'fcDoor');
-  await page.waitForTimeout(700);
+  // Space selected a whole storey and started its fly-to: under load the letters would arrive too far apart for type-ahead.
+  await settle(page);
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('Shift+I');
+    await type(page, 'fcDoor');
+    await page.waitForTimeout(700);
+    if ((await activeLabel(page)) === 'IfcDoor') break;
+  }
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   const doorRow = await activeLabel(page);
