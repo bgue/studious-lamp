@@ -1,8 +1,4 @@
 # builder<TAB>rule<TAB>where (section/label)<TAB>reason<TAB>owner  (owner: the P2-UX1 unit that fixes it, or none = U7)
-awp_text.cwp_page	all-empty-section	Scope/	a section that shows only em dashes and says nothing	none
-commercial_text.commercial_page	all-empty-section	Assessment/	a section that shows only em dashes and says nothing	none
-commercial_text.commercial_page	all-empty-section	Cost and schedule/	a section that shows only em dashes and says nothing	none
-commercial_text.commercial_page	all-empty-section	Key facts/	a section that shows only em dashes and says nothing	none
 constraint_text.constraint_page	empty-value	Facts/Need by	a label shows a blank, None or bare dash instead of an em dash	none
 constraint_text.constraint_page	empty-value	Facts/Owner	a label shows a blank, None or bare dash instead of an em dash	none
 constraint_text.constraint_page	empty-value	Facts/Phase	a label shows a blank, None or bare dash instead of an em dash	none
@@ -12,12 +8,7 @@ constraint_text.constraint_page	empty-value	Facts/Type	a label shows a blank, No
 constraint_text.constraint_page	empty-value	Technical/Subject type	a label shows a blank, None or bare dash instead of an em dash	none
 constraint_text.constraint_page	identity-first	/	identity or state line missing when the record has blank fields	none
 constraint_text.constraint_page	repeated-value	Facts/Need by	the same value under two labels	none
-correspondence_text.clock_page	empty-value	Technical details/Calendar	a label shows a blank, None or bare dash instead of an em dash	none
-correspondence_text.clock_page	empty-value	Technical details/Clock key	a label shows a blank, None or bare dash instead of an em dash	none
 correspondence_text.clock_page	identity-first	/	identity or state line missing when the record has blank fields	none
-correspondence_text.item_page	all-empty-section	Dates/	a section that shows only em dashes and says nothing	none
-correspondence_text.item_page	all-empty-section	People/	a section that shows only em dashes and says nothing	none
-correspondence_text.item_page	empty-value	Key facts/Medium	a label shows a blank, None or bare dash instead of an em dash	none
 correspondence_text.item_page	repeated-value	Technical details/Delivery	the same value under two labels	none
 cwa_text.cwa_page	all-empty-section	Location/	a section that shows only em dashes and says nothing	none
 evidence_text.node_page	colour-only-state	/	a state shown by colour with no word	none
@@ -25,8 +16,6 @@ materials_text.lot_page	all-empty-section	Traceability/	a section that shows onl
 materials_text.lot_page	identity-first	/	identity or state line missing when the record has blank fields	none
 mto_text.mto_page	all-empty-section	Source/	a section that shows only em dashes and says nothing	none
 mto_text.mto_page	identity-first	/	identity or state line missing when the record has blank fields	none
-package_text.package_page	all-empty-section	Dates/	a section that shows only em dashes and says nothing	none
-package_text.package_page	all-empty-section	Source/	a section that shows only em dashes and says nothing	none
 package_text.package_page	colour-only-state	/	a state shown by colour with no word	none
 path_text.path_page	identity-first	/	identity or state line missing when the record has blank fields	none
 rfi_text.rfi_page	repeated-value	Key facts/Schedule impact	the same value under two labels	none
@@ -36,10 +25,6 @@ scaffold_text.detail_page	all-empty-section	Where/	a section that shows only em 
 schema_text.package_page	all-empty-section	People/	a section that shows only em dashes and says nothing	none
 schema_text.package_page	all-empty-section	Status/	a section that shows only em dashes and says nothing	none
 schema_text.package_page	identity-first	/	identity or state line missing when the record has blank fields	none
-tag_text.tag_page	all-empty-section	Technical details/	a section that shows only em dashes and says nothing	none
-tag_text.tag_page	empty-value	Key facts/Conformance	a label shows a blank, None or bare dash instead of an em dash	none
 tag_text.tag_page	identity-first	/	identity or state line missing when the record has blank fields	none
 tag_text.tag_page	repeated-value	Technical details/Class code	the same value under two labels	none
-work_order_text.wo_page	all-empty-section	Dates and hours/	a section that shows only em dashes and says nothing	none
-work_order_text.wo_page	empty-value	Work/Kind	a label shows a blank, None or bare dash instead of an em dash	none
 work_order_text.wo_page	identity-first	/	identity or state line missing when the record has blank fields	none

@@ -167,6 +167,12 @@ def shown(value: object) -> str:
     return text if text.strip() else EMPTY
 
 
+def missing(value: object) -> str:
+    """``shown`` that also reads a bare ``-`` as missing: for non-technical page rows only (a real
+    ``-``, such as a revision, is kept by ``shown`` and in technical rows)."""
+    return EMPTY if str(value).strip() == "-" else shown(value)
+
+
 def prop(label: str, value: object) -> Prop:
     """A property line whose empty value reads ``—``."""
     return Prop(label, shown(value))
@@ -552,6 +558,19 @@ def render(page: Page, *, identity: bool = True, lead: str = "", lead_style: str
     return Adaptive(build)
 
 
+def collapsed(section: Section) -> Section:
+    """A section whose values are all dashes becomes its heading and one note line
+    (``No dates yet.``). A function of the rendered values only, so a hidden record and a missing
+    one collapse alike; a section with any real value, a text line or a table keeps its rows."""
+    props = [item for item in section.items if isinstance(item, Prop)]
+    if not props or len(props) != len(section.items) or any(p.value != EMPTY for p in props):
+        return section
+    from tl_tui.messages import empty_text  # noqa: PLC0415
+
+    noun = section.heading.split(" (")[0].lower()
+    return Section(section.heading, (), empty_text("none", noun))
+
+
 def group_items(entries: Iterable[tuple[str, Item]]) -> tuple[Section, ...]:
     """Sections from ``(section heading, item)`` pairs, in order of first appearance."""
     order: list[str] = []
@@ -561,7 +580,7 @@ def group_items(entries: Iterable[tuple[str, Item]]) -> tuple[Section, ...]:
             order.append(heading)
             items[heading] = []
         items[heading].append(item)
-    return tuple(Section(heading, tuple(items[heading])) for heading in order)
+    return tuple(collapsed(Section(heading, tuple(items[heading]))) for heading in order)
 
 
 def group_rows(rows: Iterable[tuple[str, str, str]]) -> tuple[Section, ...]:
@@ -571,7 +590,7 @@ def group_rows(rows: Iterable[tuple[str, str, str]]) -> tuple[Section, ...]:
     with a label is a property line.
     """
     return group_items(
-        (heading, Prop(label, value) if label else value) for heading, label, value in rows
+        (heading, Prop(label, missing(value)) if label else value) for heading, label, value in rows
     )
 
 
