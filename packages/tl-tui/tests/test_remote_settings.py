@@ -22,6 +22,7 @@ from tl_core.services.errors import (
 )
 from tl_tui.app import TlApp
 from tl_tui.display import DisplayMode
+from tl_tui.labels_load import set_signed_in
 from tl_tui.remote import RemoteClient
 from tl_tui.widgets.setting_form import SettingForm
 from tl_tui.widgets.setting_history import SettingHistory
@@ -75,6 +76,8 @@ def test_the_screen_edits_and_undoes_through_the_server(harness: Harness) -> Non
         remote = RemoteClient.connect(server.base_url, server.token, timeout=LIVE_TIMEOUT_S)
         client = remote.as_client()
         app = TlApp(client, scope=SCOPE, actor="user:alice", mode="remote")
+        # a remote app does not know its own id until main.py asks the server who the token is
+        set_signed_in(client, remote.whoami().actor)
 
         async def go(pilot: Pilot[None]) -> None:
             await pilot.press("f9")

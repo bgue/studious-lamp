@@ -283,9 +283,13 @@ def test_offered_actions_follow_the_servers_order_and_the_tables_keys() -> None:
     assert [a.command for a in found] == ["SubmitTechnical", "VoidDraft", "AnswerTechnical"]
     assert found[0].label == "SUBMITTECHNICAL"  # the server's label, not the table's
     assert [a.asks for a in found] == [False, True, True]  # a confirmation or a question asks
+    # a key the log binds itself that meets a table key is a mistake in the code and raises
+    # (UF1 F3); it used to drop the offer without a word
     own = frozenset({present.ACTION_UI["SubmitTechnical"].key})
-    assert "SubmitTechnical" not in [
-        a.command for a in offered_actions(offers("SubmitTechnical"), own)
+    with pytest.raises(ValueError, match="SubmitTechnical"):
+        offered_actions(offers("SubmitTechnical"), own)
+    assert [a.command for a in offered_actions(offers("SubmitTechnical"), frozenset("~"))] == [
+        "SubmitTechnical"
     ]
 
 
