@@ -98,7 +98,7 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     jobs = _workflow()["jobs"]
     suite = jobs["suite"]
     assert suite["needs"] == "plan"
-    assert suite["timeout-minutes"] == 50
+    assert suite["timeout-minutes"] == "${{ matrix.shard.timeout }}"
     assert suite["strategy"]["fail-fast"] is False
     assert suite["strategy"]["max-parallel"] == 16
     assert "fromJSON(needs.plan.outputs.shards)" in suite["strategy"]["matrix"]["shard"]
@@ -115,12 +115,26 @@ def test_suite_jobs_have_postgres_and_require_postgres() -> None:
     assert upload["with"]["include-hidden-files"] is True  # .gate/ is hidden; v4 skips it otherwise
 
 
+def test_a_stuck_shard_fails_its_step_before_the_job_times_out_and_keeps_its_text() -> None:
+    """Run 46465488188: three shards hit the job timeout and kept nothing. The gate step times out
+    first, and the steps after it (durations printed into the log, artifact upload) still run."""
+    suite = _workflow()["jobs"]["suite"]
+    steps = suite["steps"]
+    gate = next(st for st in steps if "dev/gate.sh" in str(st.get("run", "")))
+    assert gate["timeout-minutes"] == "${{ matrix.shard.step_timeout }}"
+    for shard in _shards():  # the step always stops before the job
+        assert shard["step_timeout"] < shard["timeout"]
+    shown = next(st for st in steps if ".gate/durations" in str(st.get("run", "")))
+    assert shown["if"] == "always()"
+    assert steps.index(shown) > steps.index(gate)
+
+
 def test_the_workflow_pins_the_runner_environment_the_suite_was_written_for() -> None:
     """Run 46401452909: typer forced colour on GITHUB_ACTIONS and the runner's newer interpreter
     shipped SQLite 3.54.1, which refuses the confidential list queries. Both are pinned."""
     env = _workflow()["env"]
     assert env["_TYPER_FORCE_DISABLE_TERMINAL"] == "1"
-    assert env["NO_COLOR"] == "1"
+    assert "NO_COLOR" not in env  # Textual would render every tl-tui snapshot monochrome
     assert env["UV_PYTHON"] == "3.12.13"  # SQLite 3.53.1; 3.12.16 ships 3.54.1
     assert (REPO / ".python-version").read_text().strip() == "3.12.13"  # a fresh setup too
 
@@ -180,3 +194,56 @@ def test_other_jobs_skip_integration_branch_pushes_and_runs_are_not_cancelled() 
     for b in ("p2/v3-forms", "p2/tools", "p2/ux1"):
         assert f"refs/heads/{b}" in cancel
     assert cancel.startswith("${{ !contains(")
+
+
+def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> None:
+    """test_paths_equal_old.py (85 cases, about 20 s each on Postgres) outran 50 min in a chunk."""
+    shards = _shards()
+    own = [sh for sh in shards if "tests-confidentiality-paths" in sh["parts"].split()]
+    assert len(own) == 1 and own[0]["parts"] == "tests-confidentiality-paths"
+    assert own[0]["timeout"] == 100 and own[0]["step_timeout"] == 92
+    assert all(sh["timeout"] == 50 for sh in shards if sh is not own[0])
+
+
+def _targets(part: str) -> list[str]:
+    out = subprocess.run(
+        ["bash", "dev/gate.sh", "--list-targets", "--part", part],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return [Path(line).name for line in out.stdout.split()]
+
+
+def test_every_confidentiality_file_runs_in_exactly_one_part() -> None:
+    files = sorted(p.name for p in (REPO / "tests" / "confidentiality").glob("test_*.py"))
+    seen: list[str] = []
+    for part in _parts():
+        if part.startswith("tests-confidentiality-"):
+            seen += _targets(part)
+    assert sorted(seen) == files
+    assert _targets("tests-confidentiality-paths") == ["test_paths_equal_old.py"]
+
+
+def test_shards_that_run_tl_web_install_pinned_cached_playwright() -> None:
+    suite = _workflow()["jobs"]["suite"]
+    version = suite["env"]["PLAYWRIGHT_VERSION"]
+    assert version.count(".") == 2 and version[0].isdigit()  # pinned
+    steps = suite["steps"]
+    web = [s for s in steps if "tl-web" in str(s.get("if", ""))]
+    text = json.dumps(web)
+    assert "setup-node" in text and "actions/cache" in text
+    assert "playwright@$PLAYWRIGHT_VERSION" in text and "install --with-deps chromium" in text
+    assert "NODE_PATH" in text  # the tests read it
+    # the browsers live under one absolute path, set before the cache and install steps: the tl-web
+    # tests override XDG_CACHE_HOME, so the default ~/.cache location is not found
+    assert "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" in text
+    assert "~/.cache/ms-playwright" not in text
+    assert "runner.temp }}/ms-playwright" in text
+    assert all(s["if"] == "contains(matrix.shard.parts, 'tl-web')" for s in web)
+    # the install comes before the gate step, and the plan really has a shard with tl-web
+    names = [s.get("name", "") for s in steps]
+    gate_at = next(i for i, s in enumerate(steps) if "gate.sh" in s.get("run", ""))
+    assert all(steps.index(s) < gate_at for s in web), names
+    assert any("tl-web" in s["parts"].split() for s in _shards())

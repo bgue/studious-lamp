@@ -28,6 +28,7 @@ from tl_core.settings.views import SettingView, get_view, list_views
 
 from tl_cli import config_exchange
 from tl_cli.actors import refuse_agent
+from tl_cli.settings_gate import require_layer, require_lock
 
 app = typer.Typer(
     help="about:config: read, set, reset, lock, diff, export and import settings.",
@@ -263,6 +264,7 @@ def set_(
     layer = _layer(project, user, company)
     applies_at = _when(at)
     with _service_errors(), open_uow(db) as uow:
+        require_layer(db, uow, actor, layer)
         defn = settings.get_definition(key)
         typed = normalise(defn, parse_text(defn, value))
         outcome = change_setting(
@@ -306,6 +308,7 @@ def reset(
     layer = _layer(project, user, company)
     applies_at = _when(at)
     with _service_errors(), open_uow(db) as uow:
+        require_layer(db, uow, actor, layer)
         outcome = change_setting(
             uow,
             key=key,
@@ -351,6 +354,7 @@ def lock(
     db: DbTarget = ctx.obj
     bounds: dict[str, Any] = {}
     with _service_errors(), open_uow(db) as uow:
+        require_lock(db, uow, actor)
         defn = settings.get_definition(key)
         if minimum is not None:
             bounds["minimum"] = parse_text(defn, minimum)
@@ -390,6 +394,7 @@ def revert(
     """
     db: DbTarget = ctx.obj
     with _service_errors(), open_uow(db) as uow:
+        require_layer(db, uow, actor, layer)
         done = revert_setting(
             uow,
             key=key,

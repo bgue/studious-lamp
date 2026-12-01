@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
 import pytest
 from tl_adapters.db import open_uow
@@ -246,8 +247,11 @@ def test_compensation_ends_exactly_the_records_the_run_made(world: LegacyWorld) 
 
 
 def test_compensation_is_all_or_nothing_and_refuses_a_record_changed_after_the_load(
-    world: LegacyWorld,
+    world: LegacyWorld, seed_actor: Callable[..., None]
 ) -> None:
+    seed_actor(
+        world.db, "other"
+    )  # the later change is a person's; on a server that needs an account
     from tl_core.services.commands import UpdateRecord
     from tl_core.services.records import handle_update_record
 

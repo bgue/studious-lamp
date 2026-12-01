@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+from functools import partial
 from typing import Any
 
 import jwt
@@ -23,9 +24,13 @@ from tl_core.integration.inbound.service import (
     create_endpoint,
     handle_set_endpoint_enabled,
 )
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_core.webhooks.rows import load_json
 from tl_core.webhooks.signing import SigningSecret, sign_headers
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 SCOPE = "project:P123"
 BODY = b'{"text": "pump 7 tripped"}'

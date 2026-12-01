@@ -112,9 +112,10 @@ def fake_module() -> Iterator[None]:
 
 
 @pytest.fixture
-def db(new_db: Callable[[], DbTarget]) -> DbTarget:
+def db(new_db: Callable[[], DbTarget], seed_actor: Callable[..., None]) -> DbTarget:
     path = new_db()
     create_schema(path)
+    seed_actor(path)
     return path
 
 

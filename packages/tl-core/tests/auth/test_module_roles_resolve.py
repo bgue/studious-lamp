@@ -263,15 +263,23 @@ def test_holder_for_actor_reads_the_account_row_and_keeps_the_id_of_a_twin(peopl
     assert svc.kind == "service" and svc.account_id is None
 
 
-def test_the_dev_ledger_gives_an_account_less_user_actor_the_user_role_only(roles: Roles) -> None:
+def test_an_account_less_user_actor_holds_user_on_a_dev_file_and_nothing_on_a_server(
+    roles: Roles,
+) -> None:
     with roles.world.factory(readonly=True) as uow:
         conn = uow.conn()
+        conn_dialect = conn.dialect.name
         dev = holder_for_actor(conn, "user:dev")
         off = holder_for_actor(conn, "user:dev", dev_file=False)
         agent = holder_for_actor(conn, "agent:ghost")
-    assert dev.account_id == "dev:user:dev" and dev.account_roles == ("user",)
     assert off.account_id is None
     assert agent.account_id is None
+    if conn_dialect == "postgresql":
+        # ADR-0009 addendum item 3: a server is never a file the caller owns, so no dev rule
+        assert dev.account_id is None and dev.account_roles == ()
+        assert roles.resolve("user:dev", P1, "documents", dev).source == "none"
+        return
+    assert dev.account_id == "dev:user:dev" and dev.account_roles == ("user",)
     got = roles.resolve("user:dev", P1, "documents", dev)
     assert got.words == {"read", "user"} and "controller" not in got.words
 

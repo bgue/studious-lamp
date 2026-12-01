@@ -57,6 +57,7 @@ from tl_core.services.links import (
 )
 from tl_core.services.psets import SetPsetValues
 from tl_core.services.workflow import TransitionWorkflow, WorkflowStatus
+from tl_core.settings.permission import WritableLayers
 from tl_core.settings.types import SettingChange
 from tl_core.settings.views import SettingView
 from tl_core.threads.dispatch import DispatchFromThread
@@ -1538,6 +1539,10 @@ class ClientInterface(Protocol):
         self, key: str, *, project: str | None = None, user: str | None = None
     ) -> SettingView:
         """One setting with its definition and state."""
+        ...
+
+    def writable_layers(self, *, project: str | None = None) -> WritableLayers:
+        """The layers the signed-in person may write (a server answer; forms offer only those)."""
         ...
 
     def setting_history(self, key: str, *, layer: str | None = None) -> list[SettingChange]:

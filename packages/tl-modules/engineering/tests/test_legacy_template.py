@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,8 @@ SCOPE = "project:P123"
 
 
 @pytest.fixture
-def world(db: DbTarget) -> DbTarget:
+def world(db: DbTarget, seed_actor: Callable[..., None]) -> DbTarget:
+    seed_actor(db, "dc")  # the import runs as user:dc; on a server that needs an account
     with open_uow(db) as uow:
         load_standards(uow, load_standards_file(ACME), actor="user:seed", source="test")
     return db

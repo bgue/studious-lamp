@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import sys
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -27,7 +28,8 @@ from tl_core.ledger import NewEvent
 from tl_core.qr.codes import code_hash, new_code
 from tl_core.services.commands import Command
 from tl_core.services.records import create_module_record
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_core.util import new_ulid, utcnow
 from tl_mod_correspondence.handlers.confidentiality import (
     SetCorrespondenceConfidentiality,
@@ -50,6 +52,9 @@ if _API_TESTS not in sys.path:
     sys.path.insert(0, _API_TESTS)
 
 from harness import grant_filing  # noqa: E402
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 SCOPE = "project:P123"
 COMPANY = "company"

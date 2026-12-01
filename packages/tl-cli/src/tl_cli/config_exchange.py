@@ -23,6 +23,7 @@ from tl_core.settings.types import SettingDiff
 from tl_core.settings.values import format_value
 
 from tl_cli.actors import refuse_agent
+from tl_cli.settings_gate import require_layer
 
 app = typer.Typer(help="Compare layers, export and import settings.", no_args_is_help=True)
 
@@ -138,6 +139,7 @@ def import_(
     except OSError as exc:
         _fail(f"cannot read {file}: {exc.strerror}")
     with _service_errors(), open_uow(db) as uow:
+        require_layer(db, uow, actor, layer)
         done = settings.import_yaml(
             uow,
             text,

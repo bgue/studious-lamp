@@ -15,7 +15,9 @@ from typing import Any
 
 import pytest
 from fakes import FakeClient
+from tl_adapters.db import open_uow
 from tl_adapters.sqlite.uow import create_schema
+from tl_core.auth import accounts
 from tl_core.settings.types import SettingChange
 from tl_core.settings.views import SettingView
 from tl_tui.client import ClientInterface
@@ -41,7 +43,7 @@ SCRIPT: list[tuple[str, Step]] = [
     ("set the same value again", lambda c: c.set_setting(KEY, layer="project:P1", value=False)),
     ("a wrong type", lambda c: c.set_setting(KEY, layer="project:P1", value="yes")),
     ("an unknown key", lambda c: c.set_setting("no.such", layer="company", value=1)),
-    ("a layer the key does not have", lambda c: c.set_setting(TAGS, layer="user:kim", value=["a"])),
+    ("a layer the key does not have", lambda c: c.set_setting(TAGS, layer="user:dev", value=["a"])),
     ("a platform-only layer", lambda c: c.set_setting(KEY, layer="elsewhere", value=True)),
     (
         "advanced without a reason",
@@ -128,8 +130,8 @@ SCRIPT: list[tuple[str, Step]] = [
         "undo the reset",
         lambda c: c.revert_setting(TAGS, layer="company", seq=latest(c, TAGS, "company")),
     ),
-    ("a user value", lambda c: c.set_setting("ui.tui.keymap", layer="user:kim", value="vim")),
-    ("seen by that user", lambda c: c.get_setting("ui.tui.keymap", user="kim")),
+    ("a user value", lambda c: c.set_setting("ui.tui.keymap", layer="user:dev", value="vim")),
+    ("seen by that user", lambda c: c.get_setting("ui.tui.keymap", user="dev")),
 ]
 
 
@@ -158,6 +160,11 @@ def rows(client: ClientInterface, key: str) -> list[tuple[Any, ...]]:
 def embedded(tmp_path: Path) -> EmbeddedClient:
     db = tmp_path / "tl.db"
     create_schema(db)
+    with open_uow(db) as uow:  # D5: the default actor writes company and project layers: an admin
+        accounts.create_account(
+            uow, username="dev", display_name="dev", kind="person", roles=["admin"],
+            password=None, by="svc:test",
+        )  # fmt: skip
     return EmbeddedClient.for_sqlite(db)
 
 

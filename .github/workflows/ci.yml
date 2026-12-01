@@ -24,7 +24,8 @@ env:
   # typer forces rich colour when GITHUB_ACTIONS is set (typer/rich_utils.py FORCE_TERMINAL), so CLI help
   # and error text carried escape codes and the CLI tests that compare plain text failed (run 46401452909)
   _TYPER_FORCE_DISABLE_TERMINAL: "1"
-  NO_COLOR: "1"
+  # NO_COLOR is deliberately NOT set: Textual honours it and renders monochrome, so every tl-tui snapshot
+  # differs from the committed one (run 46465488188: about 45 snapshot failures). T2d.
   # Run on the interpreter the developers use. python-build-standalone 3.12.16 (what `uv sync` fetched on the
   # runner) ships SQLite 3.54.1, which refuses the tl-web/tl-api/tl-cli confidential list queries with
   # "VIEWs and/or subqueries nested too deep"; 3.12.13 ships SQLite 3.53.1, which runs them. See T2c report.
@@ -62,7 +63,7 @@ jobs:
   suite:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: ${{ matrix.shard.timeout }}
     # Own group, never cancelled: a merge train pushing the integration branch must not cancel a running suite.
     concurrency:
       group: suite-${{ github.ref }}-${{ matrix.shard.id }}
@@ -89,6 +90,7 @@ jobs:
       TL_PG_URL: postgresql://postgres:postgres@localhost:5432/tl_test
       TL_REQUIRE_POSTGRES: "1"
       SHARD_PARTS: ${{ matrix.shard.parts }}
+      PLAYWRIGHT_VERSION: "1.63.0" # the version the developer box runs
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -97,7 +99,36 @@ jobs:
           cache-dependency-glob: uv.lock
       - uses: extractions/setup-just@v2
       - run: uv sync --all-packages --locked
+      # The tl-web `test_the_screenshot*` tests drive Chromium through node + playwright (run 46492942345:
+      # CalledProcessError on require('playwright')). Pinned, cached; only the shards that run tl-web. T2e.
+      - if: contains(matrix.shard.parts, 'tl-web')
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.12.0"
+      # The tl-web tests set XDG_CACHE_HOME to a temp dir, and playwright looks for its browsers under it unless
+      # PLAYWRIGHT_BROWSERS_PATH is set (run 46577547235: "command to download new browsers"). One absolute path
+      # serves the install, the cache and the tests. R1.
+      - if: contains(matrix.shard.parts, 'tl-web')
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >>"$GITHUB_ENV"
+      - if: contains(matrix.shard.parts, 'tl-web')
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/ms-playwright
+            ${{ runner.temp }}/node-tools
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - if: contains(matrix.shard.parts, 'tl-web')
+        run: |
+          npm install --prefix "$RUNNER_TEMP/node-tools" "playwright@$PLAYWRIGHT_VERSION"
+          # the browser is cached; its system libraries are not, so they are installed every time
+          "$RUNNER_TEMP/node-tools/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/node-tools/node_modules" >>"$GITHUB_ENV"
       - name: ${{ matrix.shard.id }}
+        # Shorter than the job (50): a stuck shard fails this step, so the steps below still run and the logs
+        # and durations are kept; a job-level timeout cancels everything and loses them (run 46465488188: three
+        # shards ended without any text). T2d.
+        timeout-minutes: ${{ matrix.shard.step_timeout }}
         run: |
           echo "gate: hosted runner, no systemd cgroup: gate.sh takes its no-memory-cap branch (logged by gate.sh)"
           rc=0
@@ -105,6 +136,14 @@ jobs:
             bash dev/gate.sh --postgres --part "$part" || rc=1
           done
           exit "$rc"
+      - name: slowest tests of the shard
+        if: always()
+        run: |
+          # the artifact is not always reachable; print the pytest --durations=30 blocks into the job log
+          for f in .gate/durations/*.txt; do
+            [ -e "$f" ] || continue
+            echo "::group::$f"; head -n 12 "$f"; echo "::endgroup::"
+          done
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

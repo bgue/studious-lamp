@@ -224,6 +224,38 @@ def db(new_db: Callable[[], str | Path]) -> str | Path:
 
 
 @pytest.fixture
+def seed_actor() -> Callable[..., None]:
+    """``seed_actor(target, "u")``: the person account a test's ``user:u`` actor needs on a server.
+
+    On a SQLite dev ledger an account-less ``user:`` actor holds the ``user`` role (owner decision
+    D2); on Postgres it holds nothing (ADR-0009 addendum item 3), so a world that acts as
+    ``user:u`` needs the account there. A no-op on SQLite, so those runs stay as they were.
+    """
+
+    def seed(target: str | Path, username: str = "u") -> None:
+        from tl_adapters.db import open_uow
+        from tl_core.auth import accounts
+        from tl_core.auth.module_roles import dev_ledger
+        from tl_core.auth.password import prepare_password
+        from tl_core.auth.queries import find_account
+
+        with open_uow(target) as uow:
+            if dev_ledger(uow.conn()) or find_account(uow.conn(), username=username):
+                return
+            accounts.create_account(
+                uow,
+                username=username,
+                display_name=username.title(),
+                kind="person",
+                roles=["user"],
+                password=prepare_password("correct horse battery", username=username),
+                by="system:test",
+            )
+
+    return seed
+
+
+@pytest.fixture
 def pg_db(pg_base_url: str | None) -> Iterator[str]:
     """An empty Postgres schema whatever ``--adapters`` says; skips if Postgres is unreachable."""
     from tl_adapters.postgres import admin

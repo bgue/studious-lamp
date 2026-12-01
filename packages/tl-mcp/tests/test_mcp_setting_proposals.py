@@ -8,6 +8,8 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_harness import ACTOR, SCOPE, McpHarness
 from tl_core import settings
+from tl_core.auth import accounts
+from tl_core.auth.queries import find_account
 from tl_core.services import proposals
 from tl_core.services.errors import RiskNotAcceptedError
 
@@ -29,6 +31,12 @@ def value(env: McpHarness, key: str = KEY, **kw: Any) -> Any:
 
 
 def accept(env: McpHarness, proposal_id: str, **kw: Any) -> Any:
+    with env.factory(False) as uow:  # D5: the accepting person's account says what they may write
+        if find_account(uow.conn(), username="alice") is None:
+            accounts.create_account(
+                uow, username="alice", display_name="alice", kind="person", roles=["admin"],
+                password=None, by="svc:test",
+            )  # fmt: skip
     return proposals.accept_or_fail(env.factory, proposal_id=proposal_id, by=ALICE, **kw)
 
 

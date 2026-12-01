@@ -17,6 +17,7 @@ proposing service (``proposals.propose``), the path the HTTP routes and MCP tool
 from __future__ import annotations
 
 import re
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -34,9 +35,13 @@ from tl_core.services import agent_stop, proposals
 from tl_core.services.agent_scope import QUEUE_CAP_SETTING, QUEUE_FULL_TEXT
 from tl_core.services.commands import CreateRecord
 from tl_core.services.errors import QueueFullError, RecordNotFoundError
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_mod_correspondence.confseed import TOKENS, seed_hidden_world
 from tl_mod_documents.derivation.publish import PublishDerivedTags
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 PASSWORD = "correct horse battery"
 ADA = "user:ada"

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
-from harness import ALICE, BOB, Harness, ensure_agent
+from harness import ADMIN_EVENTS, ALICE, BOB, Harness, ensure_agent, make_admin
 from tl_api.tokens import add_token
 from tl_core.proposals.types import ProposalView
 from tl_core.services import proposals
@@ -16,6 +17,11 @@ from tests.pins import pin
 
 AGENT = "agent:triage"
 KEY = "feed.reactions.enabled"
+
+
+@pytest.fixture(autouse=True)
+def _alice_is_admin(harness: Harness) -> None:
+    make_admin(harness)  # these tests write the company and project layers as alice
 
 
 def put(h: Harness, key: str, layer: str, value: Any, **extra: Any) -> Any:
@@ -134,7 +140,7 @@ def test_a_scheduled_change_is_listed_and_not_yet_in_force(harness: Harness) -> 
     effective = got.json()["effective"]
     assert effective["value"] is True
     assert effective["scheduled"] == [
-        {"applies_at": "2099-01-01T00:00:00.000000Z", "new_value": False, "seq": 1}
+        {"applies_at": "2099-01-01T00:00:00.000000Z", "new_value": False, "seq": 1 + ADMIN_EVENTS}
     ]
 
 
@@ -190,15 +196,15 @@ def test_history_and_revert(harness: Harness) -> None:
     put(harness, "feed.signal_tags", "project:P1", ["b"])
     rows = harness.client.get("/settings/feed.signal_tags/history").json()
     assert [(r["seq"], r["layer"], r["new_value"], r["actor"]) for r in rows] == [
-        (1, "project:P1", ["a"], ALICE),
-        (2, "project:P1", ["b"], ALICE),
+        (1 + ADMIN_EVENTS, "project:P1", ["a"], ALICE),
+        (2 + ADMIN_EVENTS, "project:P1", ["b"], ALICE),
     ]
     assert (
         harness.client.get("/settings/feed.signal_tags/history", params={"layer": "company"}).json()
         == []
     )
     done = harness.client.post(
-        "/settings/feed.signal_tags/revert", json={"layer": "project:P1", "seq": 2}
+        "/settings/feed.signal_tags/revert", json={"layer": "project:P1", "seq": 2 + ADMIN_EVENTS}
     )
     assert done.status_code == 200 and done.json()["effective"]["value"] == ["a"]
     missing = harness.client.post(
@@ -344,6 +350,6 @@ def test_only_the_latest_change_can_be_reverted(harness: Harness) -> None:
     put(harness, "feed.signal_tags", "project:P1", ["a"])
     put(harness, "feed.signal_tags", "project:P1", ["b"])
     old = harness.client.post(
-        "/settings/feed.signal_tags/revert", json={"layer": "project:P1", "seq": 1}
+        "/settings/feed.signal_tags/revert", json={"layer": "project:P1", "seq": 1 + ADMIN_EVENTS}
     )
     assert old.status_code == 409 and old.json()["error"] == "setting_revert_not_latest"

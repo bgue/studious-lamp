@@ -15,10 +15,11 @@ from tl_mod_schedule.testing import ScheduleWorld  # noqa: E402
 
 
 @pytest.fixture
-def db(new_db: Callable[[], DbTarget]) -> DbTarget:
+def db(new_db: Callable[[], DbTarget], seed_actor: Callable[..., None]) -> DbTarget:
     """An empty ledger of the adapter under test, with every table (the module's included)."""
     target = new_db()
     create_schema(target)
+    seed_actor(target)
     return target
 
 

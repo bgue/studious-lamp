@@ -20,6 +20,7 @@ from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Input, Static
 from tl_core.settings.layers import project_of_scope
+from tl_core.settings.permission import WritableLayers
 from tl_core.settings.views import SettingView
 
 from tl_tui.client import ClientInterface
@@ -78,6 +79,7 @@ class SettingsScreen(ModalScreen[None]):
         self.prefer: Preference = "project" if self.project is not None else "company"
         self.modified_only = False
         self.text = ""
+        self.writable: WritableLayers | None = None  # the server's answer: what may be written
         self.views: list[SettingView] = []  # as listed, before the text filter
         self.shown: list[SettingView] = []
 
@@ -111,6 +113,7 @@ class SettingsScreen(ModalScreen[None]):
         try:
             # the list is seen from the layer a change goes to, so the ● means "set there"
             seen = self.project if self.prefer == "project" else None
+            self.writable = self.client.writable_layers(project=self.project)
             self.views = self.client.list_settings(
                 project=seen, user=self.user, modified_only=self.modified_only
             )
@@ -155,6 +158,18 @@ class SettingsScreen(ModalScreen[None]):
         if not self.shown or not 0 <= table.cursor_row < len(self.shown):
             return None
         return self.shown[table.cursor_row]
+
+    def may_write(self, layer: str) -> bool:
+        """Whether the server said this person may write ``layer`` (D5); unknown means offer it,
+        and the server's refusal then shows in the form."""
+        got = self.writable
+        if got is None:
+            return True
+        if layer == "company":
+            return got.company
+        if layer.startswith("project:"):
+            return got.project
+        return got.user == layer
 
     def target(self, view: SettingView) -> str | None:
         return target_layer(view.definition, self.prefer, self.project, self.user)
@@ -209,7 +224,10 @@ class SettingsScreen(ModalScreen[None]):
         if layer is None:
             self._say(f"{defn.key} has only a platform default; it cannot be changed here.")
             return
-        # No rule is checked here: a locked key, a missing reason or nothing to reset is the
+        if not self.may_write(layer):  # the server's answer, not a guess: shown read-only
+            self._say(f"{defn.key} is read-only for you at this layer.")
+            return
+        # No other rule is checked here: a locked key, a missing reason or nothing to reset is the
         # service's refusal (or no-op), shown by the form, so the screen cannot disagree with it.
 
         def done(result: bool | None) -> None:
@@ -235,6 +253,10 @@ class SettingsScreen(ModalScreen[None]):
 
     def _change_lock(self, view: SettingView) -> None:
         action: Action = "unlock" if view.effective.locked else "lock"
+        if got := self.writable:
+            if not got.lock:
+                self._say(f"{view.definition.key} is read-only for you at this layer.")
+                return
 
         def done(result: bool | None) -> None:
             if result:

@@ -30,6 +30,7 @@ orig_args=("$@")
 postgres=0
 fresh=0
 list=0
+targets_only=0
 only=""
 paths=()
 while [ $# -gt 0 ]; do
@@ -37,6 +38,7 @@ while [ $# -gt 0 ]; do
     --postgres) postgres=1; shift ;;
     --fresh) fresh=1; shift ;;
     --list-parts) list=1; shift ;;
+    --list-targets) targets_only=1; shift ;; # with --part: print its pytest paths and stop
     --part) [ $# -ge 2 ] || usage; only="$2"; shift 2 ;;
     --part=*) only="${1#--part=}"; shift ;;
     --parts) [ $# -ge 2 ] || usage; shift 2 ;; # kept for old callers: parts are per directory now
@@ -87,6 +89,9 @@ for d in "${dirs[@]}"; do
       nm="$(part_name "$d")-$i"
       all_names+=("$nm"); part_dir[$nm]="$d"; part_chunk[$nm]="$i/$n"
     done
+    if [ "$d" = tests/confidentiality ]; then # one slow file is a part of its own (P2-TOOLS-T2d): see alone_file
+      all_names+=("tests-confidentiality-paths"); part_dir[tests-confidentiality-paths]="$d"; part_chunk[tests-confidentiality-paths]="alone"
+    fi
   else
     nm="$(part_name "$d")"
     all_names+=("$nm"); part_dir[$nm]="$d"; part_chunk[$nm]=""
@@ -99,11 +104,15 @@ if [ "$list" -eq 1 ]; then
 fi
 
 # part_targets <name>: the pytest paths of a part (file chunks: about equal file counts, in name order)
+# alone_file: the test file that is a part of its own and left out of its directory's chunks. Its 85 cases
+# rebuild a 70-letter world each (about 20 s on Postgres): in a chunk it outran the 50-minute job.
+alone_file() { case "$1" in tests/confidentiality) echo test_paths_equal_old.py ;; esac; }
 part_targets() {
   local nm="$1" d="${part_dir[$1]}" c="${part_chunk[$1]}"
   if [ -z "$c" ]; then echo "$d"; return; fi
+  if [ "$c" = alone ]; then echo "$d/$(alone_file "$d")"; return; fi
   local k="${c%/*}" n="${c#*/}" files total start end
-  mapfile -t files < <(ls "$d"/test_*.py 2>/dev/null | sort)
+  mapfile -t files < <(ls "$d"/test_*.py 2>/dev/null | sort | grep -v -x -F -- "$d/$(alone_file "$d")")
   total=${#files[@]}
   start=$(( (k - 1) * total / n )); end=$(( k * total / n ))
   printf '%s\n' "${files[@]:start:end-start}"
@@ -123,6 +132,12 @@ elif [ ${#paths[@]} -gt 0 ]; then
   queue=("paths")
 else
   queue=("${all_names[@]}")
+fi
+
+if [ "$targets_only" -eq 1 ]; then
+  [ -n "$only" ] && [ -n "${part_dir[$only]:-}" ] || usage
+  part_targets "$only"
+  exit 0
 fi
 
 # --- the heavy slot ----------------------------------------------------------------------------------------
@@ -192,8 +207,12 @@ for nm in "${queue[@]}"; do
     [ "$nm" != "tests-perf" ] || mode=perf
   fi
   bt="/tmp/pt-gate-$$-$nm"
+  # a chunk runs only some of a directory's snapshot tests, so syrupy would fail it on the others' "unused"
+  # snapshots (tl-tui, P2-TOOLS-T2e): chunked parts only warn; an unchunked run still fails on unused ones
+  warn_unused=()
+  if [ "$nm" != "paths" ] && [ -n "${part_chunk[$nm]:-}" ]; then warn_unused=(--snapshot-warn-unused); fi
   args=(-q -o cache_dir=.gate/pytest-cache --tb=line -rfE --durations=30 --basetemp="$bt"
-    ${extra[@]+"${extra[@]}"} ${user_args[@]+"${user_args[@]}"} "${targets[@]}")
+    ${warn_unused[@]+"${warn_unused[@]}"} ${extra[@]+"${extra[@]}"} ${user_args[@]+"${user_args[@]}"} "${targets[@]}")
 
   keyfile=""
   if [ -n "$mode" ]; then

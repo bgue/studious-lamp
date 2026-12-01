@@ -324,3 +324,31 @@ def test_test_raising_memory_error_is_a_test_failure(tmp_path: Path) -> None:
     rc, lines = fx.run("--part", "tl-a")
     assert rc == 1
     assert not any(ln.startswith("ge:") for ln in lines)
+
+
+def _logging_uv(fx: Fixture, tmp_path: Path) -> Path:
+    """A uv stub that records each pytest command line, then runs it."""
+    log = tmp_path / "uv-args.txt"
+    stub = (
+        '#!/usr/bin/env bash\n[ "$1" = run ] && shift\n'
+        f'echo "$*" >>"{log}"\n'
+        # the stub's pytest has no syrupy: drop the one flag under test before running
+        'args=(); for a in "$@"; do [ "$a" = --snapshot-warn-unused ] || args+=("$a"); done\n'
+        'exec "${args[@]}"\n'
+    )
+    (tmp_path / "bin" / "uv").write_text(stub, encoding="utf-8")
+    return log
+
+
+def test_chunked_parts_warn_on_unused_snapshots_and_unchunked_runs_do_not(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    for i in range(1, 5):
+        _write(fx.repo, f"packages/tl-tui/tests/test_f{i}.py", PASS_TEST)
+    log = _logging_uv(fx, tmp_path)
+    assert fx.run("--part", "tl-tui-1", "--fresh")[0] == 0
+    assert fx.run("--part", "tl-a", "--fresh")[0] == 0
+    assert fx.run("packages/tl-tui/tests", "--fresh")[0] == 0
+    chunked, whole, paths = log.read_text(encoding="utf-8").splitlines()
+    assert "--snapshot-warn-unused" in chunked
+    assert "--snapshot-warn-unused" not in whole
+    assert "--snapshot-warn-unused" not in paths

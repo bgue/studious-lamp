@@ -53526,6 +53526,43 @@
         "title": "WorkflowStatus",
         "type": "object"
       },
+      "WritableBody": {
+        "description": "The layers the signed-in person may write (``GET /settings/writable``).",
+        "properties": {
+          "company": {
+            "title": "Company",
+            "type": "boolean"
+          },
+          "lock": {
+            "title": "Lock",
+            "type": "boolean"
+          },
+          "project": {
+            "title": "Project",
+            "type": "boolean"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their personal layer, `user:<name>`; null for an agent.",
+            "title": "User"
+          }
+        },
+        "required": [
+          "company",
+          "project",
+          "user",
+          "lock"
+        ],
+        "title": "WritableBody",
+        "type": "object"
+      },
       "tl_core__insights__types__ActivityPage": {
         "properties": {
           "next_before_seq": {
@@ -116750,6 +116787,104 @@
           }
         ],
         "summary": "Import Settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/settings/writable": {
+      "get": {
+        "description": "Which layers the caller may write, so a form offers only those (a server answer).",
+        "operationId": "writable_setting_layers",
+        "parameters": [
+          {
+            "description": "The project in view.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project in view.",
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritableBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Writable",
         "tags": [
           "settings"
         ]
