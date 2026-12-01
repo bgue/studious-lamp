@@ -185,3 +185,18 @@ def test_the_requisition_offers_are_named_after_cli_and_its_crumb_has_the_key() 
     run(steps)
     assert seen["actions"] == "CLI: Edit"
     assert seen["crumb"].startswith("P123 › Requisition › P123-REQ-0002")
+
+
+def test_a_screen_class_whose_navigation_key_clashes_fails_when_it_is_defined() -> None:
+    from tl_tui.widgets.record_page import RecordPage
+
+    with pytest.raises(ValueError, match="reserved"):
+
+        class Bad(RecordPage[str]):  # noqa: F841
+            NAV = {"p": "Panel"}
+
+    with pytest.raises(ValueError, match="share the key"):
+
+        class Worse(RecordPage[str]):  # noqa: F841
+            KEYS = {"Clear": "c"}
+            NAV = {"c": "Constraints"}
