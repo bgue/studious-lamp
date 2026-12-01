@@ -105,12 +105,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22.12.0"
+      # The tl-web tests set XDG_CACHE_HOME to a temp dir, and playwright looks for its browsers under it unless
+      # PLAYWRIGHT_BROWSERS_PATH is set (run 46577547235: "command to download new browsers"). One absolute path
+      # serves the install, the cache and the tests. R1.
+      - if: contains(matrix.shard.parts, 'tl-web')
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >>"$GITHUB_ENV"
       - if: contains(matrix.shard.parts, 'tl-web')
         id: pw-cache
         uses: actions/cache@v4
         with:
           path: |
-            ~/.cache/ms-playwright
+            ${{ runner.temp }}/ms-playwright
             ${{ runner.temp }}/node-tools
           key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
       - if: contains(matrix.shard.parts, 'tl-web')
