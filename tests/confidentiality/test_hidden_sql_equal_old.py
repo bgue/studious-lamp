@@ -483,6 +483,39 @@ def test_the_whole_set_is_the_old_set(world: tuple[DbTarget, list[str]], who: st
         assert 0 < len(old) < len(ids) or who == "ctl_ann"
 
 
+@pytest.mark.parametrize("who", ["lowest", "ann", "ctl"])
+def test_a_null_id_row_in_a_source_or_child_table_hides_nothing_more_or_less(
+    world: tuple[DbTarget, list[str]], who: str
+) -> None:
+    """SQLite lets a TEXT primary key hold NULL; one such row that the viewer may read must not turn
+    ``rid NOT IN (set)`` into NULL and show the hidden records of that source (P2-TOOLS-CF1)."""
+    target, _ = world
+    viewer = VIEWERS[who]
+    with open_uow(target) as uow:
+        conn = uow.conn()
+        if conn.dialect.name != "sqlite":
+            pytest.skip("only SQLite lets a primary key be NULL")
+        before = ids_of(conn, cf.hidden_sql(viewer), viewer)
+        assert before == ids_of(conn, old_hidden_sql(viewer), viewer) and before
+        for table, cols in (
+            ("cur_correspondence_correspondence", {"confidentiality": "internal"}),
+            ("cur_documents_document", {"confidentiality": "internal"}),
+            ("cur_forms_submission", {"answer_class": "internal"}),
+            ("cur_legacy_load_run", {"confidentiality": "internal"}),
+            ("cur_correspondence_correspondence_thread", {"governing_item_id": "c_int"}),
+            ("cur_correspondence_response_clock", {"item_id": "c_int"}),
+            ("cur_documents_revision", {"document_id": "d_int"}),
+        ):
+            required = _required(conn, table)
+            values = {n: ("x0" if k == "text" else 0) for n, k in required.items()}
+            values.update({"id": None, "scope": SCOPE, **cols})
+            names = ", ".join(values)
+            marks = ", ".join(f":{k}" for k in values)
+            conn.execute(text(f"INSERT INTO {table} ({names}) VALUES ({marks})"), values)
+        assert ids_of(conn, cf.hidden_sql(viewer), viewer) == before
+        assert ids_of(conn, old_hidden_sql(viewer), viewer) == before
+
+
 def test_the_viewers_are_told_apart(world: tuple[DbTarget, list[str]]) -> None:
     """Viewers differ, so the comparison can tell a wrong rule from a right one."""
     target, _ = world

@@ -61,6 +61,10 @@ gate *args:
 gate-pg *args:
     bash dev/gate.sh --postgres {{args}}
 
+# The confidentiality walks and the proof tests on SQLite 3.54 (CPython 3.12.16, own venv; dev/sqlite354.sh)
+sqlite354 *args:
+    bash dev/sqlite354.sh {{args}}
+
 # Merge train: merge unit branches into an integration branch in the order given, in a clean worktree (dev/merge-train.sh; `--dry-run` changes nothing)
 train *args:
     bash dev/merge-train.sh {{args}}

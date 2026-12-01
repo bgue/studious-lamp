@@ -228,13 +228,16 @@ class _Chain:
     whose rows are the records under test (alias ``hr``; the other aliases of the chain are
     ``_cf_``-prefixed, so an outer alias of the same name is never captured); ``subj`` is the id
     of the governing record, ``rid`` and ``rtype`` that record's id and type (NULL when it is no
-    record). ``prefix`` is the WITH clause the source needs, if any."""
+    record). ``shared`` (the whole-ledger form) reads the chain from one ``WITH`` table, its
+    ``prefix``, and tests each source by a set (``rid NOT IN (SELECT ...)``, read once); otherwise
+    the chain is inline and a source is tested for the one record (``NOT EXISTS``, a lookup)."""
 
     source: str
     subj: str
     rid: str
     rtype: str
     prefix: str = ""
+    shared: bool = False
 
 
 def _chain_sql() -> tuple[str, str]:
@@ -259,19 +262,25 @@ def _chain_sql() -> tuple[str, str]:
 
 
 def _subject_chain(shared: bool) -> _Chain:
-    """The chain a part reads. ``shared`` (the whole-ledger form): every part reads one ``WITH``
-    table, computed once, instead of its own copy of the chain. Otherwise (``only`` names the
-    records asked about) the chain is inline and the database follows it for those records."""
+    """The chain every part reads, in one ``SELECT`` whose parts are the alternatives of its
+    ``WHERE`` (V3-P1). ``shared`` (the whole-ledger form): the chain is one ``WITH`` table, read
+    by the one ``FROM`` item and ``MATERIALIZED``, so it is computed once and the planner does not
+    look through it (Postgres plans a ``NOT IN`` over the thirty-way join in seconds without the
+    fence, in milliseconds with it). Otherwise (``only`` names the records asked about) the chain is
+    inline and the database follows it for those records.
+
+    The table is read once, not by each part (P2-TOOLS-CF1): SQLite 3.54 refuses ("VIEWs and/or
+    subqueries nested too deep") a statement that embeds three copies of a table read by twenty
+    parts; with one read per copy it accepts sixteen, and without a table, hundreds."""
     joins, final = _chain_sql()
     rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
     if not shared:
         return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
     table = (
-        f"_cf_chain AS (SELECT hr.id AS id, {final} AS subj, _cf_rr.id AS rid, "
-        f"_cf_rr.type AS rtype "
-        f"FROM cur_core_record hr{joins}{rr})"
+        f"_cf_chain AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, {final} AS subj, "
+        f"_cf_rr.id AS rid, _cf_rr.type AS rtype FROM cur_core_record hr{joins}{rr})"
     )
-    return _Chain("_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ")
+    return _Chain("_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ", shared=True)
 
 
 def _of_types(chain: _Chain, types: frozenset[str]) -> str:
@@ -286,10 +295,32 @@ def _own_draft(viewer: Viewer) -> str:
     return f"hr.id IN (SELECT d.id FROM {_DRAFT_TABLE} d WHERE d.author = :{ACTOR_PARAM})"
 
 
-# A part is the condition that makes ``hr`` hidden, and whether it reads the subject chain. Where a
+# A part is the condition that makes ``hr`` hidden. Where a
 # part names the governing record it uses ``chain.rid``: every part tests the governing record's
 # type first, so ``rid`` is then the subject itself, and the text stays short.
-_Part = tuple[str, bool]
+_Part = str
+
+
+def _no_row(chain: _Chain, key: str, column: str, source: str, where: str) -> str:
+    """True when no row of ``source`` (a FROM item) has ``column`` equal to ``key`` and meets
+    ``where``. ``key`` is never NULL where this is read (every part tests a type first). The set
+    form (``NOT IN``) leaves out NULL columns: SQLite lets a primary key hold NULL, and one NULL in
+    the set would make ``NOT IN`` NULL for every key, showing every hidden record of the source.
+    The whole-ledger form reads each set once, the per-record form looks the record up."""
+    if chain.shared:
+        return (
+            f"{key} NOT IN (SELECT {column} FROM {source} "
+            f"WHERE {column} IS NOT NULL AND ({where}))"
+        )
+    return f"NOT EXISTS (SELECT 1 FROM {source} WHERE {column} = {key} AND ({where}))"
+
+
+def _some_row(chain: _Chain, key: str, column: str, source: str, where: str) -> str:
+    """The opposite of ``_no_row``: some row of ``source`` has ``column`` equal to ``key`` and
+    meets ``where``."""
+    if chain.shared:
+        return f"{key} IN (SELECT {column} FROM {source} WHERE ({where}))"
+    return f"EXISTS (SELECT 1 FROM {source} WHERE {column} = {key} AND ({where}))"
 
 
 def _source_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> _Part:
@@ -298,11 +329,12 @@ def _source_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) ->
         if source.record_types & OWN_CLASS_TYPES
         else ""
     )
-    return (
-        f"{_of_types(chain, source.record_types)}{exempt} "
-        f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = {chain.rid} "
-        f"AND ({_allowed(source, viewer)}))",
-        True,
+    return f"{_of_types(chain, source.record_types)}{exempt} AND " + _no_row(
+        chain,
+        chain.rid,
+        f"s.{source.id_column}",
+        f"{source.table} s",
+        _allowed(source, viewer),
     )
 
 
@@ -317,24 +349,21 @@ def _child_hidden(
         table, key, root = child.hop
         via = f" JOIN {table} hop ON hop.{key} = ch.{child.root_column}"
         root_key = f"hop.{root}"
-    return (
-        f"{_of_types(chain, child.record_types)} "
-        f"AND NOT EXISTS (SELECT 1 FROM {child.table} ch{via} "
-        f"JOIN {source.table} s ON s.{source.id_column} = {root_key} "
-        f"WHERE ch.{child.id_column} = {chain.rid} AND ({_allowed(source, viewer)}))",
-        True,
+    return f"{_of_types(chain, child.record_types)} AND " + _no_row(
+        chain,
+        chain.rid,
+        f"ch.{child.id_column}",
+        f"{child.table} ch{via} JOIN {source.table} s ON s.{source.id_column} = {root_key}",
+        _allowed(source, viewer),
     )
 
 
-def _own_hidden(source: ConfidentialSource, viewer: Viewer) -> _Part:
+def _own_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> _Part:
     """The records of ``OWN_CLASS_TYPES`` whose own row is not readable (no subject, no join); a
     draft is its author's whatever its class."""
     types = source.record_types & OWN_CLASS_TYPES
-    return (
-        f"hr.type IN ({_types(types)}) AND NOT {_own_draft(viewer)} "
-        f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = hr.id "
-        f"AND ({_allowed(source, viewer)}))",
-        False,
+    return f"hr.type IN ({_types(types)}) AND NOT {_own_draft(viewer)} AND " + _no_row(
+        chain, "hr.id", f"s.{source.id_column}", f"{source.table} s", _allowed(source, viewer)
     )
 
 
@@ -346,16 +375,14 @@ def _draft_parts(viewer: Viewer, chain: _Chain) -> list[_Part]:
     # a viewer with no account (the default, an agent) is nobody's author; a draft with no
     # author is nobody's too
     other = f"(d.author IS NULL OR d.author <> :{ACTOR_PARAM})" if viewer.account else "1 = 1"
-    own = (
-        f"hr.type = '{DRAFT_TYPE}' AND EXISTS (SELECT 1 FROM {_DRAFT_TABLE} d "
-        f"WHERE d.id = hr.id AND d.submitted_on IS NULL AND {other})"
+    undecided = f"d.submitted_on IS NULL AND {other}"
+    own = f"hr.type = '{DRAFT_TYPE}' AND " + _some_row(
+        chain, "hr.id", "d.id", f"{_DRAFT_TABLE} d", undecided
     )
-    governed = (
-        f"hr.id <> {chain.rid} AND {chain.rtype} = '{DRAFT_TYPE}' "
-        f"AND EXISTS (SELECT 1 FROM {_DRAFT_TABLE} d "
-        f"WHERE d.id = {chain.rid} AND d.submitted_on IS NULL AND {other})"
+    governed = f"hr.id <> {chain.rid} AND {chain.rtype} = '{DRAFT_TYPE}' AND " + _some_row(
+        chain, chain.rid, "d.id", f"{_DRAFT_TABLE} d", undecided
     )
-    return [(own, False), (governed, True)]
+    return [own, governed]
 
 
 def _source_parts(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> list[_Part]:
@@ -365,7 +392,7 @@ def _source_parts(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> 
         _child_hidden(source, child, viewer, chain) for child in source.children
     ]
     if source.record_types & OWN_CLASS_TYPES:
-        parts.append(_own_hidden(source, viewer))
+        parts.append(_own_hidden(source, viewer, chain))
     return parts
 
 
@@ -380,12 +407,14 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     answer is then the hidden records that also meet it, the same ids as the whole set would
     hold, but the database looks at those records and not at every confidential record.
 
-    Without ``only`` the text starts with one ``WITH _cf_chain AS (...)`` that every part reads,
-    so the subject chain of the ledger is computed once, not once for each part (P2-IP-PERF1).
-    With ``only`` the text is one ``SELECT`` over the records asked about: the subject chain is
-    joined once (a lookup by primary key at each hop) and the parts are the alternatives of one
-    ``WHERE``, each led by a test of type, so a record is read once, not once for each part
-    (V3-P1).
+    The text is one ``SELECT`` over the subject chain, joined once (a lookup by primary key at
+    each hop), and the parts are the alternatives of one ``WHERE``, each led by a test of type, so a
+    record is read once, not once for each part (V3-P1). With ``only`` the chain is inline and each
+    source is looked up for the records asked about. Without it the text starts with one
+    ``WITH _cf_chain AS MATERIALIZED (...)`` that the one ``FROM`` reads, so the chain of the whole
+    ledger is computed once (P2-IP-PERF1), and each source is tested by a set read once. There is
+    no ``UNION``, and a statement can embed it sixteen times within SQLite 3.54's limit
+    (P2-TOOLS-CF1).
     """
     who = viewer if viewer is not None else current_viewer()
     if who.system:
@@ -397,14 +426,8 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     parts.extend(_draft_parts(who, chain))
     if not parts:
         return None
-    if only is None:
-        selects = [
-            f"SELECT hr.id FROM {chain.source if uses else 'cur_core_record hr'} WHERE {cond}"
-            for cond, uses in parts
-        ]
-        return chain.prefix + " UNION ALL ".join(selects)
-    alternatives = " OR ".join(f"({cond})" for cond, _ in parts)
-    return f"SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
+    alternatives = " OR ".join(f"({cond})" for cond in parts)
+    return f"{chain.prefix}SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
 
 
 def params_for(sql: str, viewer: Viewer | None = None) -> dict[str, Any]:
