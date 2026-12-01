@@ -24,6 +24,8 @@ D7 2026-11-30 owner (B1): U1c (authors of readable records shown by name off the
 ## SEC
 (none yet; U3a, U3b and U1 rows in README; one wave review at DONE, range p2/ux1 base..head)
 ## OPEN
+W-F5 wave review LO: action hooks never see the asker, so permit Approve/Reject (requester), Revalidate/Hand back (non-holder), inspection Verify (recorder) are offered then refused with fixed texts; follow-up: viewer-aware ActionsHook (core interface, APPROVALS) next wave. needs owner
+
 Q5 Branch p2/ux1 is cut from p2/tools (T6 merged: cut now). needs orch
 ## NEXT
 1. cut p2/ux1 from p2/tools; step 1 with TOOLS: dispatch H1 (needs Q9 and APPROVALS before merge)
