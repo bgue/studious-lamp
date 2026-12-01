@@ -236,8 +236,8 @@ def test_shards_that_run_tl_web_install_pinned_cached_playwright() -> None:
     assert "setup-node" in text and "actions/cache" in text
     assert "playwright@$PLAYWRIGHT_VERSION" in text and "install --with-deps chromium" in text
     assert "NODE_PATH" in text  # the tests read it
-    # the browsers live under one absolute path, set before the cache and install steps: the tl-web tests
-    # override XDG_CACHE_HOME, so the default ~/.cache location is not found
+    # the browsers live under one absolute path, set before the cache and install steps: the tl-web
+    # tests override XDG_CACHE_HOME, so the default ~/.cache location is not found
     assert "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" in text
     assert "~/.cache/ms-playwright" not in text
     assert "runner.temp }}/ms-playwright" in text
