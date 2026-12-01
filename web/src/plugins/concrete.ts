@@ -20,8 +20,26 @@ const SHOW: Record<ConcreteFacetId, readonly string[]> = {
   ConcreteSpec: ['ExposureClass', 'CoverNominal'], ConcreteReinforcement: ['Scheme', 'RatioEstimate'],
 };
 
+const CSS = `
+[data-testid="concrete-tool"] .xcn-row{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:5px 0;border-top:1px solid var(--sb-line,#262d3a)}
+[data-testid="concrete-tool"] .xcn-row .xc-facet-name{font-weight:600}
+[data-testid="concrete-tool"] .xcn-row .xc-review{color:#e0a526}
+[data-testid="concrete-tool"] .xcn-pick{justify-self:start;max-width:100%;background:#0e1218;color:var(--sb-fg,#dfe6ee);color-scheme:dark;border:1px solid #2d3748;border-radius:3px;padding:2px 4px;font:inherit}
+[data-testid="concrete-tool"] .xc-identity-host{margin-top:2px}
+`;
+let styled = false;
+function ensureStyle(): void {
+  if (styled || document.getElementById('xray-concrete-style')) return;
+  styled = true;
+  const st = document.createElement('style');
+  st.id = 'xray-concrete-style';
+  st.textContent = CSS;
+  document.head.appendChild(st);
+}
+
 /** The panel of the tool: returns its cleanup. */
 export function buildConcretePanel(container: HTMLElement, app: ViewerApp, svc: ClassifyService): () => void {
+  ensureStyle();
   container.setAttribute('data-testid', 'concrete-tool');
   const sw = check('Work out concrete sets', () => svc.concreteOn, (v) => svc.setConcreteEnabled(v));
   sw.root.title = 'The XR_Concrete* sets of concrete elements: role, method, spec, reinforcement, measured geometry';
@@ -33,7 +51,7 @@ export function buildConcretePanel(container: HTMLElement, app: ViewerApp, svc: 
     if (!svc.concreteOn) { msg.textContent = 'Turn on "Work out concrete sets" first.'; return; }
     if (target === 'selection' && app.selection.length === 0) { msg.textContent = 'Select elements in the model first.'; return; }
     void svc.classifyFacets(target).then(
-      (r) => { msg.textContent = r ? `Done: ${r.stats.calls} request${r.stats.calls === 1 ? '' : 's'}, ${r.stats.needsReview} need review.` : ''; svc.notify(); },
+      (r) => { msg.textContent = r ? 'Done.' : ''; svc.notify(); },
       (e: unknown) => { msg.textContent = e instanceof Error ? e.message : String(e); },
     );
   };
@@ -67,14 +85,14 @@ export function buildConcretePanel(container: HTMLElement, app: ViewerApp, svc: 
       const r = set[f];
       if (!r) continue;
       any = true;
-      const line = el('div', 'xc-facet-row', { 'data-facet': f });
+      const line = el('div', 'xc-facet-row xcn-row', { 'data-facet': f });
       line.appendChild(el('span', 'xc-facet-name', undefined, f.replace('Concrete', 'Concrete ')));
       const extra = SHOW[f].filter((k) => r.fields[k] !== undefined).map((k) => `${k} ${r.fields[k]}`).join(', ');
       line.appendChild(el('span', `xc-facet-val${r.needsReview ? ' xc-review' : ''}`, { 'data-role': 'value' }, `${r.code}${extra ? ` (${extra})` : ''}`));
       line.appendChild(el('span', 'xt-note', { 'data-role': 'meta' }, `${Math.round(r.confidence * 100)}% ${r.source}${r.model ? ` ${r.model}` : ''}${r.needsReview ? ', review' : ''}`));
       const list = PICK[f];
       if (list) {
-        const s = el('select', 'xt-select', { 'aria-label': `Set ${f} by hand`, 'data-role': 'override' }) as HTMLSelectElement;
+        const s = el('select', 'xcn-pick', { 'aria-label': `Set ${f} by hand`, 'data-role': 'override' }) as HTMLSelectElement;
         s.appendChild(el('option', undefined, { value: '' }, 'Set by hand...'));
         for (const c of list) s.appendChild(el('option', undefined, { value: c.code }, `${c.code} ${c.label}`));
         s.addEventListener('change', () => {

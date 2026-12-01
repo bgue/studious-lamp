@@ -36,6 +36,7 @@ let passed = 0;
 let nfail = 0;
 const check = (name, ok, detail = '') => { if (!ok) { failed = true; nfail++; } else passed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 const errors = [];
+const helpWarnings = [];
 let browser;
 try {
   let up = false;
@@ -49,7 +50,7 @@ try {
   page.setDefaultTimeout(180000);
   const requests = [];
   page.on('request', (r) => { if (!r.url().startsWith(`http://127.0.0.1:${port}/`) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) requests.push(r.url()); });
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); if (/\[help\] no help text/.test(m.text())) helpWarnings.push(m.text()); });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
   const saved = [];
   page.on('download', (d) => { const p = join(tmp, d.suggestedFilename()); saved.push(d.saveAs(p).then(() => p)); });
@@ -186,6 +187,7 @@ try {
   // the screenshots stay out of the tree; keep one copy of each next to the logs
   console.log('screenshots in', tmp);
   const real = errors.filter((e) => !/Failed to load resource|favicon|WebGL|GPU stall|swiftshader/i.test(e));
+  check('no missing-help warnings (the Concrete tool, the dialogs and the coverage panel)', helpWarnings.length === 0, helpWarnings.slice(0, 3).join(' | '));
   check('no console errors', real.length === 0, real.slice(0, 3).join(' | '));
 } catch (e) {
   failed = true; nfail++;
