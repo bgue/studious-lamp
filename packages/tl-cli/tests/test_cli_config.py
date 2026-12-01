@@ -219,10 +219,10 @@ def test_set_at_each_layer(env: dict[str, str]) -> None:
     assert ok(env, "set", "feed.reactions.enabled", "yes", "--project", "P1") == (
         "set feed.reactions.enabled project:P1 true\n"
     )
-    assert ok(env, "set", "ui.tui.keymap", "vim", "--user", "alice") == (
-        'set ui.tui.keymap user:alice "vim"\n'
+    assert ok(env, "set", "ui.tui.keymap", "vim", "--user", "dev") == (
+        'set ui.tui.keymap user:dev "vim"\n'
     )
-    assert ok(env, "get", "ui.tui.keymap", "--user", "alice") == "vim\n"
+    assert ok(env, "get", "ui.tui.keymap", "--user", "dev") == "vim\n"
     assert ok(env, "get", "feed.reactions.enabled", "--project", "P1") == "true\n"
     assert ok(env, "get", "feed.reactions.enabled") == "false\n"
 

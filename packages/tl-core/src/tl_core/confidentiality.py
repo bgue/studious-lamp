@@ -228,13 +228,16 @@ class _Chain:
     whose rows are the records under test (alias ``hr``; the other aliases of the chain are
     ``_cf_``-prefixed, so an outer alias of the same name is never captured); ``subj`` is the id
     of the governing record, ``rid`` and ``rtype`` that record's id and type (NULL when it is no
-    record). ``prefix`` is the WITH clause the source needs, if any."""
+    record). ``shared`` (the whole-ledger form) reads the chain from one ``WITH`` table, its
+    ``prefix``, and tests each source by a set (``rid NOT IN (SELECT ...)``, read once); otherwise
+    the chain is inline and a source is tested for the one record (``NOT EXISTS``, a lookup)."""
 
     source: str
     subj: str
     rid: str
     rtype: str
     prefix: str = ""
+    shared: bool = False
 
 
 def _chain_sql() -> tuple[str, str]:
@@ -258,20 +261,64 @@ def _chain_sql() -> tuple[str, str]:
     return joins, f"COALESCE({', '.join([*found, '_cf_k.subject_id', 'hr.id'])})"
 
 
+def _staged_chain_sql() -> tuple[str, str, str]:
+    """``(with_items, from_item, id expression)`` for the whole-ledger form: the chain of
+    ``_chain_sql`` cut into one ``MATERIALIZED`` table for each hop but the last. Postgres tries
+    the orders of a long run of ``LEFT JOIN`` and plans the thirty-four of them in 80 ms; a
+    table is a fence, so each hop (at most sixteen joins) is planned alone, in a few ms
+    (P2-TOOLS-PG3). The rows are the same. ``with_items`` is ``""`` or ends in ``", "``;
+    ``from_item`` is the last table with the joins of the last hop."""
+    links = [link for link in SUBJECT_LINKS if is_module_record_type(link[0])]
+    source = "cur_core_record hr"
+    joins = (
+        " LEFT JOIN cur_core_constraint _cf_k ON _cf_k.id = hr.id AND hr.type = 'core.Constraint'"
+    )
+    key = "_cf_k.subject_id"
+    found: list[str] = []
+    items = ""
+    for hop in range(_HOPS if links else 0):
+        current = f"COALESCE({', '.join([*found, key, 'hr.id'])})"
+        hopped: list[str] = []
+        for number, (_, table, id_column, subject_column) in enumerate(links):
+            alias = f"_cf_q{hop}{number}"
+            joins += f" LEFT JOIN {table} {alias} ON {alias}.{id_column} = {current}"
+            hopped.append(f"{alias}.{subject_column}")
+        found = [*hopped, *found]
+        if hop < _HOPS - 1:  # close the stage: its subject columns become columns of a table
+            named = ", ".join(f"{expr} AS s{i}" for i, expr in enumerate(found))
+            items += (
+                f"_cf_h{hop} AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, "
+                f"{key} AS ks, {named} FROM {source}{joins}), "
+            )
+            source, joins, key = f"_cf_h{hop} hr", "", "hr.ks"
+            found = [f"hr.s{i}" for i in range(len(found))]
+    return items, f"{source}{joins}", f"COALESCE({', '.join([*found, key, 'hr.id'])})"
+
+
 def _subject_chain(shared: bool) -> _Chain:
-    """The chain a part reads. ``shared`` (the whole-ledger form): every part reads one ``WITH``
-    table, computed once, instead of its own copy of the chain. Otherwise (``only`` names the
-    records asked about) the chain is inline and the database follows it for those records."""
+    """The chain every part reads, in one ``SELECT`` whose parts are the alternatives of its
+    ``WHERE`` (V3-P1). ``shared`` (the whole-ledger form): the chain is one ``WITH`` table, read
+    by the one ``FROM`` item and ``MATERIALIZED``, so it is computed once and the planner does not
+    look through it (Postgres plans a ``NOT IN`` over the thirty-way join in seconds without the
+    fence, in milliseconds with it). Otherwise (``only`` names the records asked about) the chain is
+    inline and the database follows it for those records.
+
+    The table is read once, not by each part (P2-TOOLS-CF1): SQLite 3.54 refuses ("VIEWs and/or
+    subqueries nested too deep") a statement that embeds three copies of a table read by twenty
+    parts; with one read per copy it accepts sixteen, and without a table, hundreds."""
+    if shared:
+        items, from_item, final = _staged_chain_sql()
+        rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
+        table = (
+            f"{items}_cf_chain AS MATERIALIZED (SELECT hr.id AS id, hr.type AS type, "
+            f"{final} AS subj, _cf_rr.id AS rid, _cf_rr.type AS rtype FROM {from_item}{rr})"
+        )
+        return _Chain(
+            "_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ", shared=True
+        )
     joins, final = _chain_sql()
     rr = f" LEFT JOIN cur_core_record _cf_rr ON _cf_rr.id = {final}"
-    if not shared:
-        return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
-    table = (
-        f"_cf_chain AS (SELECT hr.id AS id, {final} AS subj, _cf_rr.id AS rid, "
-        f"_cf_rr.type AS rtype "
-        f"FROM cur_core_record hr{joins}{rr})"
-    )
-    return _Chain("_cf_chain hr", "hr.subj", "hr.rid", "hr.rtype", f"WITH {table} ")
+    return _Chain(f"cur_core_record hr{joins}{rr}", final, "_cf_rr.id", "_cf_rr.type")
 
 
 def _of_types(chain: _Chain, types: frozenset[str]) -> str:
@@ -283,13 +330,37 @@ def _own_draft(viewer: Viewer) -> str:
     class does not hide it from its author, who knows the answers (its subject still can)."""
     if not viewer.account or not is_module_record_type(DRAFT_TYPE):
         return "1 = 0"
-    return f"hr.id IN (SELECT d.id FROM {_DRAFT_TABLE} d WHERE d.author = :{ACTOR_PARAM})"
+    return (
+        f"hr.id IN (SELECT d.id FROM {_DRAFT_TABLE} d "
+        f"WHERE d.id IS NOT NULL AND d.author = :{ACTOR_PARAM})"
+    )
 
 
-# A part is the condition that makes ``hr`` hidden, and whether it reads the subject chain. Where a
+# A part is the condition that makes ``hr`` hidden. Where a
 # part names the governing record it uses ``chain.rid``: every part tests the governing record's
 # type first, so ``rid`` is then the subject itself, and the text stays short.
-_Part = tuple[str, bool]
+_Part = str
+
+
+def _no_row(chain: _Chain, key: str, column: str, source: str, where: str) -> str:
+    """True when no row of ``source`` (a FROM item) has ``column`` equal to ``key`` and meets
+    ``where``. ``key`` is never NULL where this is read (every part tests a type first). The set
+    form (``NOT IN``) leaves out NULL columns: SQLite lets a primary key hold NULL, and one NULL in
+    the set would make ``NOT IN`` NULL for every key, showing every hidden record of the source.
+    The whole-ledger form reads each set once, the per-record form looks the record up."""
+    if chain.shared:
+        return (
+            f"{key} NOT IN (SELECT {column} FROM {source} WHERE {column} IS NOT NULL AND ({where}))"
+        )
+    return f"NOT EXISTS (SELECT 1 FROM {source} WHERE {column} = {key} AND ({where}))"
+
+
+def _some_row(chain: _Chain, key: str, column: str, source: str, where: str) -> str:
+    """The opposite of ``_no_row``: some row of ``source`` has ``column`` equal to ``key`` and
+    meets ``where``."""
+    if chain.shared:
+        return f"{key} IN (SELECT {column} FROM {source} WHERE ({where}))"
+    return f"EXISTS (SELECT 1 FROM {source} WHERE {column} = {key} AND ({where}))"
 
 
 def _source_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> _Part:
@@ -298,11 +369,12 @@ def _source_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) ->
         if source.record_types & OWN_CLASS_TYPES
         else ""
     )
-    return (
-        f"{_of_types(chain, source.record_types)}{exempt} "
-        f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = {chain.rid} "
-        f"AND ({_allowed(source, viewer)}))",
-        True,
+    return f"{_of_types(chain, source.record_types)}{exempt} AND " + _no_row(
+        chain,
+        chain.rid,
+        f"s.{source.id_column}",
+        f"{source.table} s",
+        _allowed(source, viewer),
     )
 
 
@@ -317,24 +389,21 @@ def _child_hidden(
         table, key, root = child.hop
         via = f" JOIN {table} hop ON hop.{key} = ch.{child.root_column}"
         root_key = f"hop.{root}"
-    return (
-        f"{_of_types(chain, child.record_types)} "
-        f"AND NOT EXISTS (SELECT 1 FROM {child.table} ch{via} "
-        f"JOIN {source.table} s ON s.{source.id_column} = {root_key} "
-        f"WHERE ch.{child.id_column} = {chain.rid} AND ({_allowed(source, viewer)}))",
-        True,
+    return f"{_of_types(chain, child.record_types)} AND " + _no_row(
+        chain,
+        chain.rid,
+        f"ch.{child.id_column}",
+        f"{child.table} ch{via} JOIN {source.table} s ON s.{source.id_column} = {root_key}",
+        _allowed(source, viewer),
     )
 
 
-def _own_hidden(source: ConfidentialSource, viewer: Viewer) -> _Part:
+def _own_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> _Part:
     """The records of ``OWN_CLASS_TYPES`` whose own row is not readable (no subject, no join); a
     draft is its author's whatever its class."""
     types = source.record_types & OWN_CLASS_TYPES
-    return (
-        f"hr.type IN ({_types(types)}) AND NOT {_own_draft(viewer)} "
-        f"AND NOT EXISTS (SELECT 1 FROM {source.table} s WHERE s.{source.id_column} = hr.id "
-        f"AND ({_allowed(source, viewer)}))",
-        False,
+    return f"hr.type IN ({_types(types)}) AND NOT {_own_draft(viewer)} AND " + _no_row(
+        chain, "hr.id", f"s.{source.id_column}", f"{source.table} s", _allowed(source, viewer)
     )
 
 
@@ -346,16 +415,14 @@ def _draft_parts(viewer: Viewer, chain: _Chain) -> list[_Part]:
     # a viewer with no account (the default, an agent) is nobody's author; a draft with no
     # author is nobody's too
     other = f"(d.author IS NULL OR d.author <> :{ACTOR_PARAM})" if viewer.account else "1 = 1"
-    own = (
-        f"hr.type = '{DRAFT_TYPE}' AND EXISTS (SELECT 1 FROM {_DRAFT_TABLE} d "
-        f"WHERE d.id = hr.id AND d.submitted_on IS NULL AND {other})"
+    undecided = f"d.submitted_on IS NULL AND {other}"
+    own = f"hr.type = '{DRAFT_TYPE}' AND " + _some_row(
+        chain, "hr.id", "d.id", f"{_DRAFT_TABLE} d", undecided
     )
-    governed = (
-        f"hr.id <> {chain.rid} AND {chain.rtype} = '{DRAFT_TYPE}' "
-        f"AND EXISTS (SELECT 1 FROM {_DRAFT_TABLE} d "
-        f"WHERE d.id = {chain.rid} AND d.submitted_on IS NULL AND {other})"
+    governed = f"hr.id <> {chain.rid} AND {chain.rtype} = '{DRAFT_TYPE}' AND " + _some_row(
+        chain, chain.rid, "d.id", f"{_DRAFT_TABLE} d", undecided
     )
-    return [(own, False), (governed, True)]
+    return [own, governed]
 
 
 def _source_parts(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> list[_Part]:
@@ -365,7 +432,7 @@ def _source_parts(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> 
         _child_hidden(source, child, viewer, chain) for child in source.children
     ]
     if source.record_types & OWN_CLASS_TYPES:
-        parts.append(_own_hidden(source, viewer))
+        parts.append(_own_hidden(source, viewer, chain))
     return parts
 
 
@@ -380,12 +447,15 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     answer is then the hidden records that also meet it, the same ids as the whole set would
     hold, but the database looks at those records and not at every confidential record.
 
-    Without ``only`` the text starts with one ``WITH _cf_chain AS (...)`` that every part reads,
-    so the subject chain of the ledger is computed once, not once for each part (P2-IP-PERF1).
-    With ``only`` the text is one ``SELECT`` over the records asked about: the subject chain is
-    joined once (a lookup by primary key at each hop) and the parts are the alternatives of one
-    ``WHERE``, each led by a test of type, so a record is read once, not once for each part
-    (V3-P1).
+    The text is one ``SELECT`` over the subject chain, joined once (a lookup by primary key at
+    each hop), and the parts are the alternatives of one ``WHERE``, each led by a test of type, so a
+    record is read once, not once for each part (V3-P1). With ``only`` the chain is inline and each
+    source is looked up for the records asked about. Without it the text starts with one
+    ``WITH`` of ``MATERIALIZED`` tables (one for each hop but the last, then ``_cf_chain``; a
+    join-order fence for Postgres) that the one ``FROM`` reads, so the chain of the whole
+    ledger is computed once (P2-IP-PERF1), and each source is tested by a set read once. There is
+    no ``UNION``, and a statement can embed it sixteen times within SQLite 3.54's limit
+    (P2-TOOLS-CF1).
     """
     who = viewer if viewer is not None else current_viewer()
     if who.system:
@@ -397,14 +467,8 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     parts.extend(_draft_parts(who, chain))
     if not parts:
         return None
-    if only is None:
-        selects = [
-            f"SELECT hr.id FROM {chain.source if uses else 'cur_core_record hr'} WHERE {cond}"
-            for cond, uses in parts
-        ]
-        return chain.prefix + " UNION ALL ".join(selects)
-    alternatives = " OR ".join(f"({cond})" for cond, _ in parts)
-    return f"SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
+    alternatives = " OR ".join(f"({cond})" for cond in parts)
+    return f"{chain.prefix}SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
 
 
 def params_for(sql: str, viewer: Viewer | None = None) -> dict[str, Any]:
@@ -447,13 +511,43 @@ def not_hidden_each(id_expr: str, viewer: Viewer | None = None) -> tuple[str, di
     return f"{id_expr} NOT IN ({sql})", params_for(sql, viewer)
 
 
+#: The answers of `is_hidden` and `hidden_among` for one pass; `None` outside `remembered`.
+_REMEMBERED: ContextVar[dict[tuple[Viewer, str], bool] | None] = ContextVar(
+    "tl_remembered_hidden", default=None
+)
+
+
+@contextmanager
+def remembered() -> Generator[None]:
+    """For the length of the block, ``is_hidden`` and ``hidden_among`` remember each answer (by
+    viewer and record id) and ask the database once.
+
+    For a worker that judges many rows in one pass (the webhook dispatcher), where the same few
+    records are asked about for each subscription and each audience, and every question is a
+    statement over all the confidential sources. The answers are as of the first question of the
+    block, so a block is one short pass, never a request or a session: a record that is
+    reclassified while it runs is judged by the class it had when it was first asked about
+    (P2-TOOLS-PG2)."""
+    token = _REMEMBERED.set({})
+    try:
+        yield
+    finally:
+        _REMEMBERED.reset(token)
+
+
 def is_hidden(conn: Connection, record_id: str, viewer: Viewer | None = None) -> bool:
     """True when the record exists and the viewer must not read it (a missing one is not hidden)."""
     sql = hidden_sql(viewer, only="hr.id = :_cf_id")
     if sql is None:
         return False
+    memo = _REMEMBERED.get()
+    who = viewer if viewer is not None else current_viewer()
+    if memo is not None and (who, record_id) in memo:
+        return memo[(who, record_id)]
     statement = text(f"SELECT 1 FROM cur_core_record x WHERE x.id = :_cf_id AND x.id IN ({sql})")
     found = conn.execute(statement, {"_cf_id": record_id, **params_for(sql, viewer)}).first()
+    if memo is not None:
+        memo[(who, record_id)] = found is not None
     return found is not None
 
 
@@ -475,7 +569,13 @@ def hidden_among(
     sql = hidden_sql(viewer, only="hr.id = x.id")
     if sql is None or not ids:
         return set()
+    memo = _REMEMBERED.get()
+    who = viewer if viewer is not None else current_viewer()
     found: set[str] = set()
+    if memo is not None:  # ``remembered``: ask only about the ids not asked before
+        found = {i for i in ids if memo.get((who, i))}
+        ids = [i for i in ids if (who, i) not in memo]
+    asked = list(ids)
     for start in range(0, len(ids), 500):
         chunk = ids[start : start + 500]
         statement = text(
@@ -483,6 +583,9 @@ def hidden_among(
         ).bindparams(bindparam("_cf_ids", expanding=True))
         rows = conn.execute(statement, {"_cf_ids": chunk, **params_for(sql, viewer)})
         found.update(str(row[0]) for row in rows)
+    if memo is not None:
+        for i in asked:
+            memo[(who, i)] = i in found
     return found
 
 

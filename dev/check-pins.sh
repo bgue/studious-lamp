@@ -2,7 +2,7 @@
 # `just check` guard (P2-TOOLS-T5): refuse an ADDED line `len(<registry-ish>) == N` (N >= 10) in a test
 # outside tests/pins/; use `tests.pins.pin(name)` instead. Only `+` lines of the diff against the merge base
 # are read. Skipped: *walk* files, status_code lines, lines listed in tests/pins/allow.txt (one
-# `<exact line text> # reason` per line). Env: PIN_BASE (default: merge base with p2/tools, origin/main or HEAD~).
+# `<exact line text> # reason` per line). Env: PIN_BASE (default: merge base with p2/tools, origin/main or HEAD~; in CI, with CI set, no distinct base is an error).
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo"
@@ -13,6 +13,13 @@ if [ -z "$base" ]; then
   done
 fi
 [ -n "$base" ] || base="HEAD"
+# In CI a shallow checkout leaves no ref but HEAD, so the base resolves to HEAD and the guard reads an empty
+# diff (P2-TOOLS-TF1). Fail loudly there; the CI step fetches the base and sets PIN_BASE (PIN_BASE=HEAD says
+# "nothing to compare" on purpose).
+if [ -z "${PIN_BASE:-}" ] && [ -n "${CI:-}" ] && [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then
+  echo "check-pins: no base distinct from HEAD in CI; fetch the base and set PIN_BASE (PIN_BASE=HEAD to skip on purpose)" >&2
+  exit 2
+fi
 allow="$repo/tests/pins/allow.txt"
 pattern='len\([^=]*(setting|registry|select|choice|option|wheel|member|command|event|definition|key|kind)[^=]*\)[[:space:]]*==[[:space:]]*[0-9]{2,}'
 bad=0

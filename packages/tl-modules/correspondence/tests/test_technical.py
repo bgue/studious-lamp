@@ -7,6 +7,7 @@ anything is written.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -22,7 +23,7 @@ from tl_mod_correspondence.errors import (
 from tl_mod_correspondence.testing import CorrWorld, frozen_today
 
 MONDAY = "2026-10-19"
-FUTURE = "2026-11-30"
+FUTURE = (date.today() + timedelta(days=30)).isoformat()  # a fixed date goes stale
 
 
 def count_events(world: CorrWorld) -> int:

@@ -144,7 +144,7 @@ def test_the_hidden_sql_is_under_the_join_limit_with_the_permit_rows(world: Worl
     for viewer in (*READERS.values(), CLEARED):
         sql = cf.hidden_sql(viewer)
         assert sql is not None
-        assert max(part.count("JOIN") for part in sql.split(" UNION ALL ")) < 64, viewer
+        assert sql.split(" WHERE ")[0].count("JOIN") < 64, viewer  # the joins of the one FROM
         statement = f"SELECT x.id FROM cur_core_record x WHERE x.id IN ({sql})"
         with open_uow(world.db, readonly=True) as uow:
             conn = uow.conn()

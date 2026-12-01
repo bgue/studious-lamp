@@ -12,6 +12,8 @@ dev = [
     "hypothesis",
     "pytest-textual-snapshot",
     "moto[s3]>=5",
+    "pytest-xdist>=3.8.0",
+    "pytest-timeout>=2.4.0",
 ]
 
 [tool.uv]
@@ -68,6 +70,9 @@ select = ["E", "F", "I", "UP", "B"]
 pythonpath = ["."]
 testpaths = ["packages", "packages/tl-web/tests", "tests"]
 addopts = "--import-mode=importlib"
+# pytest-timeout (P2-TOOLS-T3): a test that runs past 300 s fails alone; @pytest.mark.timeout(n) for a known slow one
+timeout = 300
+timeout_method = "signal"
 markers = [
   "parity: runs once per adapter named by --adapters (see conftest.py)",
   "requires_postgres: needs the Postgres server at TL_PG_URL",
