@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v37 - 2026-12-01
 
 - **A tidier Classification tab.** Classify all, Classify selection and a one-line status sit at the top, with Settings… and one
   Export… menu next to them. Before the first run the tab says what Classify all will do. The selected element's classification,
