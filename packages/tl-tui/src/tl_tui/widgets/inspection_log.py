@@ -7,29 +7,27 @@ inspection. ``s`` shows the next state, ``p`` the next point, ``m`` the inspecti
 is the signed-in actor; each filter is read again from the client (the list filters). Enter opens
 ``InspectionScreen`` for the inspection.
 
-``InspectionScreen`` shows one inspection in full. ``v`` verifies it (asks "are you sure"), ``r``
-reinspects it (asks an optional date), ``x`` cancels it (asks a reason). A key is shown and taken
-only in the states ``tl_mod_quality.actions.RULES`` offers the command in. The command goes through
-the client's ``quality_command`` with the signed-in actor, the project's scope and the record's
-version; a refusal is the status line, then the inspection is read again. Scheduling and recording
-answers stay on the CLI until the runner screen (T11).
+``InspectionScreen`` shows one inspection in full on ``RecordPage``. ``v`` verifies it (asks "are
+you sure"), ``r`` reinspects it (asks an optional date), ``x`` cancels it (asks a reason). A key is
+shown and taken only when the read of the inspection offers the command (the inspection hook, H1:
+``detail.actions``); the other offers, scheduling and recording answers, are named after ``CLI:``
+until the runner screen (T11). The command goes through the client's ``quality_command`` with the
+signed-in actor, the project's scope and the record's version, off the UI thread; a refusal is
+the status line.
 """
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Callable, Iterable, Sequence
-from typing import Any, ClassVar
+from collections.abc import Iterable, Sequence
+from typing import ClassVar
 
-from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical, VerticalScroll
-from textual.screen import ModalScreen
-from textual.widgets import Input, Static
-from tl_mod_quality.actions import states_for
+from textual.widgets import Input
+from tl_core.actions import ActionOffer
+from tl_core.services.commands import Command
 from tl_mod_quality.commands import CancelInspection, ReinspectInspection, VerifyInspection
 from tl_mod_quality.insp_views import InspectionDetail, InspectionRow
-from tl_mod_quality.names import INSPECTION, POINTS
+from tl_mod_quality.names import POINTS
 
 from tl_tui.action_ui import FormField
 from tl_tui.client import ClientInterface
@@ -44,10 +42,10 @@ from tl_tui.inspection_text import (
     inspection_page,
     inspection_summary,
 )
-from tl_tui.layout import Adaptive, Page, Panel, render
-from tl_tui.widgets.action_form import ActionFormScreen
+from tl_tui.layout import Page, Panel, render
 from tl_tui.widgets.log_screen import LogAction, LogScreen
 from tl_tui.widgets.people_labels import PeopleLabelled
+from tl_tui.widgets.record_page import Ask, RecordPage
 
 VERIFY = "VerifyInspection"
 REINSPECT = "ReinspectInspection"
@@ -201,189 +199,46 @@ class InspectionLogScreen(LogScreen[InspectionRow], PeopleLabelled):
         return str(getattr(self.app, "actor", "user:dev"))
 
 
-class InspectionScreen(ModalScreen[None], PeopleLabelled):
-    """One inspection in full. Esc closes it, F5 reads it again; ``v``, ``r`` and ``x`` are
-    offered only in the states that take them."""
+class InspectionScreen(RecordPage[InspectionDetail], PeopleLabelled):
+    """One inspection in full (``RecordPage``). Esc closes it, F5 reads it again; ``v``, ``r`` and
+    ``x`` are offered only when the read of the inspection offers the command to the signed-in
+    person (the server's check, ``inspection_actions``). Schedule and Record result are offered
+    too and have no form here: the bar names them after ``CLI:``."""
 
-    KEY_HINTS: ClassVar[str] = (
-        "v Verify  r Reinspect  x Cancel  Esc back  F5 reload  "
-        "schedule and record answers: on the CLI"
-    )
+    NOUN: ClassVar[str] = "Inspection"
+    KEYS: ClassVar[dict[str, str]] = {VERIFY: "v", REINSPECT: "r", CANCEL: "x"}
+    DOOR: ClassVar[str] = "quality_command"
 
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "close", "Close", show=False),
-        Binding("f5", "reload", "Reload", show=False),
-        Binding("v", "verify", "Verify", show=False),
-        Binding("r", "reinspect", "Reinspect", show=False),
-        Binding("x", "cancel", "Cancel", show=False),
-    ]
+    def read(self) -> tuple[InspectionDetail, list[ActionOffer]]:
+        """The inspection with its offers: one read off the UI thread."""
+        self.warm_people()  # the labels, off the UI thread
+        detail = self.client.get_inspection(self.project, self.key)
+        return detail, list(detail.actions or [])
 
-    DEFAULT_CSS = """
-    InspectionScreen { background: $surface; }
-    InspectionScreen #inspection-body { height: 1fr; padding: 0 1; }
-    InspectionScreen #inspection-keys { height: 1; color: $text-muted; }
-    InspectionScreen #inspection-status { height: 1; }
-    """
+    def page(self, record: InspectionDetail, technical: bool) -> Page:
+        return inspection_page(record, technical=technical, labels=self.people_labels)
 
-    def __init__(self, client: ClientInterface, project: str, key: str) -> None:
-        super().__init__()
-        self.client = client
-        self.project = project
-        self.key = key
-        self.detail: InspectionDetail | None = None  # as last read
-        self.flash = ""  # the refusal of the last command, shown until the next command
-        self._gen = 0
+    def number_title(self, record: InspectionDetail) -> tuple[str, str]:
+        return (record.row.key, record.row.title)
 
-    # --- layout --------------------------------------------------------------------------
-
-    def compose(self) -> ComposeResult:
-        with Vertical():
-            with VerticalScroll(id="inspection-body"):
-                yield Static("", markup=False, id="inspection-page")
-            yield Static(self.KEY_HINTS, markup=False, id="inspection-keys")
-            yield Static("", markup=False, id="inspection-status")
-
-    def on_mount(self) -> None:
-        self.reload()
-
-    # --- reads ---------------------------------------------------------------------------
-
-    def reload(self) -> None:
-        """Read the inspection again (off the UI thread)."""
-        self._gen += 1
-        self.run_worker(
-            self._load(self._gen, mode_of(self.app).technical), group="inspection", exclusive=True
-        )
-
-    async def _load(self, gen: int, technical: bool) -> None:
-        await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
-        try:
-            detail = await asyncio.to_thread(self.client.get_inspection, self.project, self.key)
-        except CLIENT_ERRORS as exc:
-            if gen == self._gen and self.is_attached:
-                self.detail = None
-                self._show(None, describe_error(exc))
-            return
-        if gen == self._gen and self.is_attached:
-            self.detail = detail
-            self._show(
-                inspection_page(detail, technical=technical, labels=self.people_labels), self.flash
-            )
-
-    def _show(self, page: Page | None, error: str) -> None:
-        body: Adaptive | str = (
-            render(page) if page is not None else "This inspection could not be read."
-        )
-        self.query_one("#inspection-page", Static).update(body)
-        self.query_one("#inspection-keys", Static).update(self._keys_text())
-        status = self.query_one("#inspection-status", Static)
-        status.update(("! " + error) if error else "")
-
-    # --- the screen's keys ---------------------------------------------------------------
-
-    def _offers(self, command: str) -> bool:
-        """The command is offered (and taken) for the inspection's state now."""
-        return self.detail is not None and self.detail.row.state in states_for(command, INSPECTION)
-
-    def _keys_text(self) -> str:
-        offered = [
-            cell
-            for cell, command in (
-                ("v Verify", VERIFY),
-                ("r Reinspect", REINSPECT),
-                ("x Cancel", CANCEL),
-            )
-            if self._offers(command)
-        ]
-        return "  ".join([*offered, "Esc back", "F5 reload", "schedule and record: CLI"])
-
-    def action_reload(self) -> None:
-        self.reload()
-
-    def action_close(self) -> None:
-        self.dismiss(None)
-
-    def action_verify(self) -> None:
-        """Ask "are you sure", then verify the inspection (Done only)."""
-        if not self._offers(VERIFY):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(
-                    VERIFY,
-                    lambda: VerifyInspection(**self._envelope(), **self._target()),
-                )
-
-        self.app.push_screen(
-            ActionFormScreen(
-                "Verify inspection", confirm="Are you sure this inspection is verified?"
-            ),
-            answered,
-        )
-
-    def action_reinspect(self) -> None:
-        """Ask an optional date for the new inspection, then plan it (Done or Verified only)."""
-        if not self._offers(REINSPECT):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                planned = answers["planned_on"].strip() or None
-                self._send(
-                    REINSPECT,
-                    lambda: ReinspectInspection(
-                        **self._envelope(), **self._target(), planned_on=planned
-                    ),
-                )
-
-        self.app.push_screen(
-            ActionFormScreen(
+    def ask_for(self, command: str, record: InspectionDetail) -> Ask:
+        if command == VERIFY:
+            return Ask("Verify inspection", confirm="Are you sure this inspection is verified?")
+        if command == REINSPECT:
+            return Ask(
                 "Reinspect",
                 (FormField("planned_on", "Date YYYY-MM-DD (optional)", required=False),),
-            ),
-            answered,
-        )
+            )
+        return Ask("Cancel inspection", (FormField("reason", "Reason"),))
 
-    def action_cancel(self) -> None:
-        """Ask for the reason, then cancel the inspection (Planned or Scheduled only)."""
-        if not self._offers(CANCEL):
-            return
-
-        def answered(answers: dict[str, str] | None) -> None:
-            if answers is not None:
-                self._send(
-                    CANCEL,
-                    lambda: CancelInspection(
-                        **self._envelope(), **self._target(), reason=answers["reason"]
-                    ),
-                )
-
-        self.app.push_screen(
-            ActionFormScreen("Cancel inspection", (FormField("reason", "Reason"),)), answered
-        )
-
-    # --- helpers -------------------------------------------------------------------------
-
-    def _target(self) -> dict[str, Any]:
-        """The inspection (its id, carried and never shown) and the version the screen read."""
-        assert self.detail is not None  # the keys are offered only when an inspection is read
-        return {"inspection": self.detail.row.id, "expected_version": self.detail.version}
-
-    def _envelope(self) -> dict[str, Any]:
-        return {
-            "actor": str(getattr(self.app, "actor", "user:dev")),
-            "source": "tui",
-            "scope": f"project:{self.project}",
+    def build(self, command: str, record: InspectionDetail, answers: dict[str, str]) -> Command:
+        target = {
+            **self.envelope(),
+            "inspection": record.row.id,
+            "expected_version": record.version,
         }
-
-    def _send(self, name: str, make: Callable[[], Any]) -> None:
-        """Send the command as the person. A refusal is the status line; the inspection is read
-        again either way."""
-        try:
-            self.client.quality_command(name, make())
-        except CLIENT_ERRORS as exc:
-            self.flash = describe_error(exc)
-        else:
-            self.flash = ""
-        self.reload()
+        if command == VERIFY:
+            return VerifyInspection(**target)
+        if command == REINSPECT:
+            return ReinspectInspection(**target, planned_on=answers["planned_on"].strip() or None)
+        return CancelInspection(**target, reason=answers["reason"])

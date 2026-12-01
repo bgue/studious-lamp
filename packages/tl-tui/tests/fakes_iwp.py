@@ -47,6 +47,7 @@ class FakeIwpSupport:
 
     def _init_iwp(self) -> None:
         self._iwps: dict[str, list[iwp_views.IwpDetail]] = {}
+        self._iwp_hidden: set[str] = set()  # numbers the viewer may not read: they read as missing
         self._iwp_scope: dict[str, dict[str, list[iwp_views.ScopeRow]]] = {}
         self._constraints: dict[str, list[ConstraintRow]] = {}
         self._readiness: dict[tuple[str, str], ReadinessBody] = {}
@@ -97,16 +98,22 @@ class FakeIwpSupport:
         ]
         return visible[: _clamp(limit)]
 
+    def hide_iwp(self, number: str) -> None:
+        """Make the IWP ``number`` one the viewer may not read: it answers like a missing one."""
+        self._iwp_hidden.add(number)
+
     def get_iwp(self, project: str, number: str) -> iwp_views.IwpDetail:
         for detail in self._iwps.get(project, []):
-            if detail.number == number:
+            if detail.number == number and number not in self._iwp_hidden:
                 return detail.model_copy(deep=True)
         raise RecordNotFoundError(f"no IWP {number!r}")
 
     def list_iwp_scope(
         self, project: str, number: str, *, limit: int = 200
     ) -> list[iwp_views.ScopeRow]:
-        if not any(detail.number == number for detail in self._iwps.get(project, [])):
+        if number in self._iwp_hidden or not any(
+            detail.number == number for detail in self._iwps.get(project, [])
+        ):
             raise RecordNotFoundError(f"no IWP {number!r}")
         rows = self._iwp_scope.get(project, {}).get(number, [])
         ordered = sorted(rows, key=lambda row: (row.type, row.number or ""))

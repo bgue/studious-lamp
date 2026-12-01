@@ -53,6 +53,7 @@ class FakeRequisitionSupport:
 
     def _init_requisitions(self) -> None:
         self._requisitions: dict[str, list[RequisitionDetailBody]] = {}
+        self._requisition_hidden: set[str] = set()  # keys the viewer may not read: read as missing
         self._work_orders: dict[str, list[WorkOrderDetailBody]] = {}
 
     # --- seeding -----------------------------------------------------------------------------
@@ -93,9 +94,13 @@ class FakeRequisitionSupport:
         rows = [deepcopy(row) for row in matching[: _clamp(limit)]]
         return RequisitionList(rows=rows, total=len(rows))
 
+    def hide_requisition(self, key: str) -> None:
+        """Make the requisition ``key`` one the viewer may not read: it reads as missing."""
+        self._requisition_hidden.add(key)
+
     def get_requisition(self, project: str, key: str) -> RequisitionDetailBody:
         for detail in self._requisitions.get(project, []):
-            if detail.row.key == key:
+            if detail.row.key == key and key not in self._requisition_hidden:
                 return deepcopy(detail)
         raise RecordNotFoundError(f"no requisition {key!r}")
 

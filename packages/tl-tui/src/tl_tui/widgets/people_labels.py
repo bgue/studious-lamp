@@ -8,6 +8,8 @@ whose rows load off the UI thread calls ``warm_people`` first, so the read is no
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from tl_tui.client import ClientInterface
 from tl_tui.display import Labels
 from tl_tui.labels_load import load_labels
@@ -17,6 +19,8 @@ class PeopleLabelled:
     """Mixin: ``people_labels`` for a screen with ``client`` and a ``scope`` or ``project``."""
 
     client: ClientInterface
+    #: Record types whose code lists the screen also needs (``("awp.IWP",)``); none by default.
+    LABEL_TYPES: ClassVar[tuple[str, ...]] = ()
 
     def _people_scope(self) -> str:
         scope = getattr(self, "scope", None)
@@ -27,7 +31,7 @@ class PeopleLabelled:
 
     @property
     def people_labels(self) -> Labels:
-        return load_labels(self.client, self._people_scope(), ())
+        return load_labels(self.client, self._people_scope(), self.LABEL_TYPES)
 
     def warm_people(self) -> None:
         """Read the labels now (call from a worker); a refused or failed read leaves them bare."""

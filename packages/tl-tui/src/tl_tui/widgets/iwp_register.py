@@ -5,24 +5,23 @@ state, discipline, foreman, planned start, scope count and hours. The panel desc
 highlighted IWP (``iwp_page``, panel form). ``s`` shows the next state, ``d`` the next discipline
 (each: all, then each one present in the list), ``m`` shows only the IWPs whose foreman is the
 signed-in actor, ``r`` shows only the Ready IWPs. The filters work on the rows already read; the
-list is not read again. Enter opens ``IwpScreen`` for the IWP: one IWP in full, text only.
+list is not read again. Enter opens ``IwpScreen`` for the IWP: one IWP in full on ``RecordPage``.
 
-``IwpScreen`` has no actions (``actions_for`` is empty); Esc closes it, F5 reads it again.
+``IwpScreen`` keeps its two navigation keys, ``r`` Readiness and ``c`` Constraints (they open other
+screens and are not commands); the commands the server offers for the IWP (``allowed_actions``) are
+named after ``CLI:`` as no IWP command has a form here. Esc closes it, F5 reads it again.
 """
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterable, Sequence
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
-from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Vertical, VerticalScroll
-from textual.screen import ModalScreen
-from textual.widgets import Input, Static
+from textual.widgets import Input
+from tl_core.actions import ActionOffer
 from tl_mod_awp.iwp_counts import IwpCountRow
-from tl_mod_awp.iwp_views import IwpRow
+from tl_mod_awp.iwp_views import IwpDetail, IwpRow, ScopeRow
 
 from tl_tui.awp_text import DISCIPLINE_LIST
 from tl_tui.client import ClientInterface
@@ -38,9 +37,11 @@ from tl_tui.iwp_text import (
 from tl_tui.labels_load import load_labels
 from tl_tui.layout import Page, Panel, render
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
+from tl_tui.widgets.record_page import RecordPage
 
 if TYPE_CHECKING:
-    from tl_tui.layout import Adaptive
+    pass
 
 READY = "Ready"  # the state the ``r`` key shows alone
 
@@ -231,85 +232,38 @@ class IwpRegisterScreen(LogScreen[IwpRow]):
         return self.labels.code_labels.get(DISCIPLINE_LIST, {}).get(code) or humanize(code)
 
 
-class IwpScreen(ModalScreen[None]):
-    """One IWP in full: identity, state, summary, Scope, Sign-offs, Drawings, Constraints. Text
-    only; Esc closes it, F5 reads it again."""
+class IwpScreen(RecordPage[tuple[IwpDetail, list[ScopeRow]]], PeopleLabelled):
+    """One IWP in full (``RecordPage``): identity, state, summary, Scope, Sign-offs, Drawings,
+    Constraints. ``r`` and ``c`` open the readiness and the constraints of the IWP; the offers of
+    the server are named after ``CLI:``."""
 
-    KEY_HINTS: ClassVar[str] = "r Readiness  c Constraints  Esc back  F5 reload"
-
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "close", "Close", show=False),
-        Binding("f5", "reload", "Reload", show=False),
-        Binding("r", "readiness", "Readiness", show=False),
-        Binding("c", "constraints", "Constraints", show=False),
-    ]
-
-    DEFAULT_CSS = """
-    IwpScreen { background: $surface; }
-    IwpScreen #iwp-body { height: 1fr; padding: 0 1; }
-    IwpScreen #iwp-keys { height: 1; color: $text-muted; }
-    IwpScreen #iwp-status { height: 1; }
-    """
+    NOUN: ClassVar[str] = "IWP"
+    KEYS: ClassVar[dict[str, str]] = {}  # no IWP command has a form on this screen
+    NAV: ClassVar[dict[str, str]] = {"r": "Readiness", "c": "Constraints"}
+    LABEL_TYPES: ClassVar[tuple[str, ...]] = ("awp.IWP",)
 
     def __init__(self, client: ClientInterface, project: str, number: str) -> None:
-        super().__init__()
-        self.client = client
-        self.project = project
+        super().__init__(client, project, number)
         self.number = number
-        self.labels = Labels()
-        self._gen = 0
 
-    # --- layout --------------------------------------------------------------------------
-
-    def compose(self) -> ComposeResult:
-        with Vertical():
-            with VerticalScroll(id="iwp-body"):
-                yield Static("", markup=False, id="iwp-page")
-            yield Static(self.KEY_HINTS, markup=False, id="iwp-keys")
-            yield Static("", markup=False, id="iwp-status")
-
-    def on_mount(self) -> None:
-        self.reload()
-
-    # --- reads ---------------------------------------------------------------------------
-
-    def reload(self) -> None:
-        """Read the IWP again (off the UI thread)."""
-        self._gen += 1
-        self.run_worker(
-            self._load(self._gen, mode_of(self.app).technical), group="iwp", exclusive=True
-        )
-
-    async def _load(self, gen: int, technical: bool) -> None:
-        try:
-            page = await asyncio.to_thread(self._read, technical)
-        except CLIENT_ERRORS as exc:
-            if gen == self._gen and self.is_attached:
-                self._show(None, describe_error(exc))
-            return
-        if gen == self._gen and self.is_attached:
-            self._show(page, "")
-
-    def _read(self, technical: bool) -> Page:
-        self.labels = load_labels(self.client, f"project:{self.project}", ("awp.IWP",))
+    def read(self) -> tuple[tuple[IwpDetail, list[ScopeRow]], list[ActionOffer]]:
+        """The IWP, its scope and its offers: one read off the UI thread."""
+        self.warm_people()  # the labels, off the UI thread
         detail = self.client.get_iwp(self.project, self.number)
         scope = self.client.list_iwp_scope(self.project, self.number)
-        return iwp_page(detail, scope, self.labels, technical=technical)
+        return (detail, scope), list(self.client.allowed_actions(detail.id).actions)
 
-    def _show(self, page: Page | None, error: str) -> None:
-        body: Adaptive | str = render(page) if page is not None else "This IWP could not be read."
-        self.query_one("#iwp-page", Static).update(body)
-        status = self.query_one("#iwp-status", Static)
-        status.update(("! " + error) if error else "")
+    def page(self, record: tuple[IwpDetail, list[ScopeRow]], technical: bool) -> Page:
+        return iwp_page(record[0], record[1], self.people_labels, technical=technical)
 
-    # --- the screen's keys ---------------------------------------------------------------
+    def number_title(self, record: tuple[IwpDetail, list[ScopeRow]]) -> tuple[str, str]:
+        return (record[0].number, record[0].title)
 
-    def actions_for(self, *_: Any) -> Sequence[LogAction]:
-        """Text only: this screen offers no action."""
-        return []
-
-    def action_reload(self) -> None:
-        self.reload()
+    def navigate(self, key: str, record: tuple[IwpDetail, list[ScopeRow]]) -> None:
+        if key == "r":
+            self.action_readiness()
+        else:
+            self.action_constraints()
 
     def action_readiness(self) -> None:
         """The readiness checks of this IWP."""
@@ -322,6 +276,3 @@ class IwpScreen(ModalScreen[None]):
         from tl_tui.widgets.constraint_screen import ConstraintScreen  # noqa: PLC0415
 
         self.app.push_screen(ConstraintScreen(self.client, self.project, subject_key=self.number))
-
-    def action_close(self) -> None:
-        self.dismiss(None)

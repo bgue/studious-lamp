@@ -21,10 +21,6 @@ correspondence_text.item_page	empty-value	Key facts/Medium	a label shows a blank
 correspondence_text.item_page	repeated-value	Technical details/Delivery	the same value under two labels	none
 cwa_text.cwa_page	all-empty-section	Location/	a section that shows only em dashes and says nothing	none
 evidence_text.node_page	colour-only-state	/	a state shown by colour with no word	none
-inspection_text.inspection_page	all-empty-section	History/	a section that shows only em dashes and says nothing	U3b
-inspection_text.inspection_page	all-empty-section	Plan/	a section that shows only em dashes and says nothing	U3b
-inspection_text.inspection_page	all-empty-section	Result/	a section that shows only em dashes and says nothing	U3b
-inspection_text.inspection_page	all-empty-section	Where/	a section that shows only em dashes and says nothing	U3b
 materials_text.lot_page	all-empty-section	Traceability/	a section that shows only em dashes and says nothing	none
 materials_text.lot_page	identity-first	/	identity or state line missing when the record has blank fields	none
 mto_text.mto_page	all-empty-section	Source/	a section that shows only em dashes and says nothing	none

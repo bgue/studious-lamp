@@ -66,32 +66,42 @@ def key_bar(*extra: str) -> str:
     return KEYS_GAP.join([*extra, RELOAD_ENTRY, BACK_ENTRY])
 
 
-def check_keys(keys: Mapping[str, str]) -> None:
-    """Raise ``ValueError`` when two commands share a key or one takes a key the base reserves."""
+def nav_cells(nav: Mapping[str, str], offered: Iterable[str]) -> list[str]:
+    """``r Readiness`` for each navigation key in ``offered``, in the screen's order."""
+    taken = set(offered)
+    return [f"{key_label(key)} {label}" for key, label in nav.items() if key in taken]
+
+
+def check_keys(keys: Mapping[str, str], nav: Mapping[str, str] | None = None) -> None:
+    """Raise ``ValueError`` when two commands or navigation keys share a key or one takes a key
+    the base reserves. ``nav`` is the plain navigation keys (key to label) beside the commands."""
     seen: dict[str, str] = {}
-    for command, key in keys.items():
+    named = [*keys.items(), *((f"navigation {label}", key) for key, label in (nav or {}).items())]
+    for name, key in named:
         if key in RESERVED_KEYS:
-            raise ValueError(f"{command}: key {key!r} is reserved by the record page")
+            raise ValueError(f"{name}: key {key!r} is reserved by the record page")
         if key in seen:
-            raise ValueError(f"{command} and {seen[key]} share the key {key!r}")
-        seen[key] = command
+            raise ValueError(f"{name} and {seen[key]} share the key {key!r}")
+        seen[key] = name
 
 
 def collapse_empty(rows: Iterable[DetailRow], notes: Mapping[str, str]) -> list[DetailRow]:
-    """Each section named in ``notes`` whose values are all ``—`` becomes one line of that note.
+    """Each section named in ``notes`` whose shown values are all ``—`` becomes one note line.
 
-    A section of only dashes says nothing; one sentence says what is missing. Sections not named
-    in ``notes`` and sections with any value stay as they are, in order."""
+    A section of only dashes says nothing; one sentence says what is missing. Technical rows do not
+    count and stay (they show only in technical mode). Sections not named in ``notes`` and
+    sections with any value stay as they are, in order."""
     rows = list(rows)
     empty = {
         name
         for name in notes
-        if (mine := [r for r in rows if r.section == name]) and all(r.value == "—" for r in mine)
+        if (mine := [r for r in rows if r.section == name and not r.technical])
+        and all(r.value == "—" for r in mine)
     }
     out: list[DetailRow] = []
     done: set[str] = set()
     for row in rows:
-        if row.section not in empty:
+        if row.section not in empty or row.technical:
             out.append(row)
         elif row.section not in done:
             done.add(row.section)
