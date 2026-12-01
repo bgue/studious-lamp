@@ -89,7 +89,7 @@ def package_page(row: PackageRow, *, panel: bool = False, technical: bool = Fals
     return rows_page(
         rows,
         identity=identity_line(row.package_no, row.title),
-        state=stated(state_line(row.status_text)),
+        state=stated(state_line(row.status_text or "")),
         summary=package_summary(row),
         technical=technical,
         panel=panel,
