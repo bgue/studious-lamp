@@ -507,7 +507,7 @@ def test_a_null_id_row_in_a_source_or_child_table_hides_nothing_more_or_less(
             ("cur_documents_revision", {"document_id": "d_int"}),
         ):
             required = _required(conn, table)
-            values = {n: ("x0" if k == "text" else 0) for n, k in required.items()}
+            values: dict[str, Any] = {n: ("x0" if k == "text" else 0) for n, k in required.items()}
             values.update({"id": None, "scope": SCOPE, **cols})
             names = ", ".join(values)
             marks = ", ".join(f":{k}" for k in values)

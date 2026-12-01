@@ -309,8 +309,7 @@ def _no_row(chain: _Chain, key: str, column: str, source: str, where: str) -> st
     The whole-ledger form reads each set once, the per-record form looks the record up."""
     if chain.shared:
         return (
-            f"{key} NOT IN (SELECT {column} FROM {source} "
-            f"WHERE {column} IS NOT NULL AND ({where}))"
+            f"{key} NOT IN (SELECT {column} FROM {source} WHERE {column} IS NOT NULL AND ({where}))"
         )
     return f"NOT EXISTS (SELECT 1 FROM {source} WHERE {column} = {key} AND ({where}))"
 
