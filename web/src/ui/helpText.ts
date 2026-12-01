@@ -6169,6 +6169,24 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the tab. Type a script or pick an example. Click Run.',
     'Report: Onboarding checklist',
   ),
+  'Agent chip': h(
+    'The chip shows that an AI agent is connected to this viewer. It shows the last line that the agent said.',
+    'You see a small box at the top right. It tells you what the helper does while it moves the view.',
+    'Watch the caption. Click Stop at any time to end the agent run.',
+    'Report: Onboarding checklist',
+  ),
+  'Agent chip/Stop': h(
+    'The button ends the run of the agent. The view stays where it is.',
+    'The moves end at once and the helper has to ask again. You keep the view that you see.',
+    'Click the button to take over. You can also click or scroll in the 3D view.',
+    'Report: Onboarding checklist',
+  ),
+  'Agent chip/Allow screenshots': h(
+    'The switch lets the agent take a picture of the 3D view. The picture goes to the AI provider of the agent.',
+    'When the switch is off, the helper gets no picture. When it is on, the helper can see what you see.',
+    'Turn the switch on only for a model that you may share. The switch is off after each reload.',
+    'Report: Onboarding checklist',
+  ),
   'Script tab/Run': h(
     'The button compiles the script and plays it from the first line.',
     'The model starts to move as the lines say. The line that plays lights up.',
