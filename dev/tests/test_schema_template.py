@@ -281,3 +281,86 @@ def test_the_key_follows_a_projectors_ddl_and_name(
         RecordProjector, "ddl", lambda self, dialect: [*original(self, dialect), "SELECT 1"]
     )
     assert conf._template_key() != before  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_rebound_default_registry_gets_its_own_template(
+    conf: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tests rebind ``uow.default_registry`` (s4_world, awp readiness): the key follows."""
+    from tl_adapters.sqlite import uow
+    from tl_core.projection.defaults import default_registry
+    from tl_core.projection.registry import InMemoryRegistry
+
+    wrapped = _wrapped(conf, tmp_path / "tpl")
+    wrapped(tmp_path / "default.db")
+    monkeypatch.setattr(
+        uow, "default_registry", lambda: InMemoryRegistry(default_registry().all()[:-1])
+    )
+    fresh, copy = tmp_path / "fresh.db", tmp_path / "copy.db"
+    _real()(fresh)  # type: ignore[operator]
+    wrapped(copy)
+    assert len(list((tmp_path / "tpl").glob("*.db"))) == 2
+    assert _dump(copy) == _dump(fresh)
+    assert _dump(copy) != _dump(tmp_path / "default.db")
+
+
+def test_the_key_follows_registry_order_and_the_build_path_source(
+    conf: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tl_adapters.sqlite import ledger, uow
+    from tl_core.projection.defaults import default_registry
+    from tl_core.projection.registry import InMemoryRegistry
+
+    key = conf._template_key  # pyright: ignore[reportPrivateUsage]
+    before = key()
+    with monkeypatch.context() as m:
+        m.setattr(uow, "default_registry", lambda: InMemoryRegistry(default_registry().all()[::-1]))
+        assert key() != before  # same projectors, other order: other DDL order
+    with monkeypatch.context() as m:
+
+        def ensure_intent_column(self: object) -> None:
+            return None
+
+        m.setattr(ledger.SqliteLedger, "ensure_intent_column", ensure_intent_column)
+        assert key() != before  # the Python the build runs is part of the key
+    assert key() == before
+
+
+def test_a_vanished_template_falls_back_to_the_real_function(
+    conf: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    wrapped = _wrapped(conf, tmp_path / "tpl")
+    monkeypatch.setattr(conf, "_build_template", lambda *a, **k: tmp_path / "tpl" / "swept.db")
+    target = tmp_path / "x.db"
+    wrapped(target)  # the template was swept between the exists check and the copy
+    assert len(_dump(target)) > 100
+
+
+class _Item:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.marks: list[str] = []
+        self.fixturenames: tuple[str, ...] = ()
+
+    def add_marker(self, mark: object) -> None:
+        self.marks.append(f"{getattr(mark, 'name', '')}{getattr(mark, 'args', '')}")
+
+    def get_closest_marker(self, name: str) -> object | None:
+        return None
+
+
+class _Config:
+    def getoption(self, name: str) -> str:
+        return "bench"  # keep the bench items: only the markers are looked at
+
+    hook = None
+
+
+def test_perf_and_bench_are_exempt_from_the_per_test_timeout(conf: ModuleType) -> None:
+    items = [
+        _Item(REPO / "tests" / "perf" / "test_a.py"),
+        _Item(REPO / "tests" / "bench" / "test_b.py"),
+        _Item(REPO / "tests" / "services" / "test_c.py"),
+    ]
+    conf.pytest_collection_modifyitems(_Config(), items)
+    assert [("timeout(0,)" in i.marks) for i in items] == [True, True, False]

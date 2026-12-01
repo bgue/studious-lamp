@@ -246,6 +246,7 @@ for nm in "${queue[@]}"; do
   fi
 
   rm -rf -- "$bt"
+  started=$SECONDS
   # the outer timeout ends a part whose non-daemon thread outlives a test the signal timeout stopped
   "${cap[@]+"${cap[@]}"}" timeout --signal=TERM --kill-after=30 "$part_cap" \
     uv run pytest ${par[@]+"${par[@]}"} "${args[@]}" >"$log" 2>&1
@@ -260,14 +261,20 @@ for nm in "${queue[@]}"; do
   dn="$nm"; [ "$nm" != "paths" ] || dn="part-1"
   sed -n '/slowest [0-9]* durations/,/^$/p' "$log" | sed '/^$/d' >".gate/durations/$dn.txt"
 
+  # a part ended by the cap is a test verdict (red), never an environment failure: `timeout` answers 124, or
+  # 137 when --kill-after had to fire; TERMed xdist workers log "crashed" and must not read as memory
+  timed_out=0
+  if [ "$rc" -eq 124 ] || { [ "$rc" -eq 137 ] && [ $((SECONDS - started)) -ge "$part_cap" ]; }; then
+    timed_out=1
+  fi
   mem=0
   # only exit 137 (SIGKILL: the OOM killer or the cgroup) or a crashed xdist worker is `ge`; a test that
   # itself raises MemoryError stays a test failure
-  if [ "$rc" -eq 137 ] || { [ "$rc" -ne 0 ] && grep -qE "worker '?gw[0-9]+'? crashed|node down: Not properly terminated" "$log"; }; then
+  if [ "$timed_out" -eq 1 ]; then
+    mem=0
+  elif [ "$rc" -eq 137 ] || { [ "$rc" -ne 0 ] && grep -qE "worker '?gw[0-9]+'? crashed|node down: Not properly terminated" "$log"; }; then
     mem=1
   fi
-  timed_out=0
-  [ "$rc" -ne 124 ] || timed_out=1
   if [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]; then
     [ -z "$keyfile" ] || { mkdir -p "$(dirname "$keyfile")"; printf '%s\n' "$key" >"$keyfile"; }
   elif [ "$mem" -eq 1 ]; then

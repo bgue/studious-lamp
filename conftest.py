@@ -14,6 +14,7 @@ from __future__ import annotations
 import atexit
 import fcntl
 import hashlib
+import inspect
 import os
 import signal
 import sqlite3
@@ -51,12 +52,25 @@ def _template_key() -> str:
     """Hash of the default registry's DDL, projector names and versions, and the engine."""
     from importlib.resources import files
 
-    from tl_core.projection.defaults import default_registry
+    from tl_adapters import _unit
+    from tl_adapters.sqlite import engine, ledger, uow
 
     digest = hashlib.sha256()
     digest.update(f"sqlite={sqlite3.sqlite_version};python={sys.version_info[:3]}\n".encode())
     digest.update(files("tl_adapters.sqlite").joinpath("schema.sql").read_bytes())
-    for projector in sorted(default_registry().all(), key=lambda p: p.name):
+    # the Python of the build path: a change there with the same DDL must not reuse a template
+    real = getattr(uow.create_schema, "__wrapped__", uow.create_schema)
+    for func in (
+        real,
+        ledger.SqliteLedger.create_schema,
+        ledger.SqliteLedger.ensure_intent_column,
+        _unit.create_projection_tables,
+        engine.make_engine,
+        engine.write_tx,
+    ):
+        digest.update(b"\0" + inspect.getsource(func).encode())
+    # the registry the real function reads (tests rebind it), in the order its DDL runs
+    for projector in uow._default_registry().all():  # pyright: ignore[reportPrivateUsage]
         digest.update(f"\0{projector.name}@{getattr(projector, 'version', '')}".encode())
         for statement in projector.ddl("sqlite"):
             digest.update(b"\0" + statement.encode())
@@ -136,8 +150,11 @@ def install_schema_template(directory: Path) -> None:
             except Exception:  # the template is an optimisation: never a reason for a red test
                 template = None
             if template is not None:
-                _copy_template(template, Path(path))
-                return
+                try:
+                    _copy_template(template, Path(path))
+                    return
+                except sqlite3.OperationalError:
+                    pass  # e.g. a sibling process swept the template: the real function decides
         real(path, registry=registry)
 
     create_schema.__wrapped__ = real  # type: ignore[attr-defined]
@@ -184,8 +201,9 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
         # tests/perf build or wait for a cached ledger in a fixture; that time would count against
-        # the first test's limit (P2-TOOLS-T3), so the directory is exempt from the per-test timeout
-        if item.path.parent.name == "perf" and item.path.parent.parent.name == "tests":
+        # the first test's limit (P2-TOOLS-T3), so the directory is exempt from the per-test
+        # timeout; tests/bench seed 100k-record sessions and run tens of minutes (`just bench`)
+        if item.path.parent.name in ("perf", "bench") and item.path.parent.parent.name == "tests":
             item.add_marker(pytest.mark.timeout(0))
         if "adapter_name" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.parity)

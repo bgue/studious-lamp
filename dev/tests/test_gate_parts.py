@@ -470,3 +470,20 @@ def test_the_outer_timeout_ends_a_part_a_blocked_thread_would_hang(tmp_path: Pat
     assert rc == 1
     assert any(ln.startswith("part tl-a: exit 124, (part timeout after 4s)") for ln in lines), lines
     assert any(ln.startswith("part tl-b: exit 0") for ln in lines), lines  # later parts still run
+
+
+def test_a_part_cap_with_crashed_workers_in_the_log_is_red_not_memory(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _write(
+        fx.repo,
+        "packages/tl-a/tests/test_a.py",
+        "import os, threading, time\n\ndef test_blocks() -> None:\n"
+        "    os.write(2, b\"worker 'gw0' crashed\\nnode down: Not properly terminated\\n\")\n"
+        "    threading.Thread(target=time.sleep, args=(120,)).start()\n",
+    )
+    rc, lines = fx.run("--part", "tl-a", "--fresh", TL_GATE_PART_CAP="4", TL_GATE_PYTEST_ARGS="-s")
+    assert "worker 'gw0' crashed" in (fx.repo / ".gate" / "tl-a.log").read_text(encoding="utf-8")
+    assert rc == 1, lines  # a test verdict, not 4 (environment)
+    assert not any(ln.startswith("ge:") for ln in lines), lines
+    assert any("(part timeout after 4s)" in ln for ln in lines), lines
+    assert "gate: FAIL" in lines
