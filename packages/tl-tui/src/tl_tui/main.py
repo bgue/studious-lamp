@@ -27,6 +27,7 @@ from tl_core.offline import NodeKindNotBuiltError, require_node_built
 
 from tl_tui.app import TlApp
 from tl_tui.embedded import DEFAULT_ACTOR, EmbeddedAuthenticator, EmbeddedClient
+from tl_tui.errors import CLIENT_ERRORS
 from tl_tui.labels_load import set_signed_in
 from tl_tui.remote import RemoteAuthenticator, RemoteClient, server_version, sign_out
 from tl_tui.sign_in import SignedIn, SignInApp
@@ -142,8 +143,22 @@ def make_app(
     remote_app = build_remote_app(
         url, secret, proj, actor=who, record_type=rtype, is_admin=admin, is_controller=controller
     )
-    set_signed_in(remote_app.client, who, name)
+    if signed_in is not None:
+        set_signed_in(remote_app.client, who, name)
+    else:  # a bare token: ``who`` is display-only, so ask the server who the token is
+        own = _own_actor(remote_app.client)
+        set_signed_in(remote_app.client, own)  # empty when unknown: nobody reads as "you"
+        if own:
+            remote_app.actor = own
     return remote_app
+
+
+def _own_actor(client: object) -> str:
+    """The actor the server says the token belongs to (``GET /auth/me``), else ``""``."""
+    try:
+        return str(client.whoami().actor)  # type: ignore[attr-defined]
+    except (*CLIENT_ERRORS, AttributeError):
+        return ""
 
 
 def _plain_http_host(url: str) -> str | None:

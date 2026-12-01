@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx2
 import pytest
 from harness import Harness
 from tl_adapters.db import make_uow_factory
@@ -333,3 +334,48 @@ def test_plain_http_to_another_host_is_warned_about_on_the_sign_in_screen(
     assert (message is not None) is warned
     if message is not None:
         assert "plain http" in message and "unencrypted" in message
+
+
+class _WhoClient:
+    """A remote client whose server names the token holder (or fails to)."""
+
+    def __init__(self, actor: str | None) -> None:
+        self._actor = actor
+
+    def whoami(self) -> Any:
+        if self._actor is None:
+            raise ApiUnavailableError(httpx2.ConnectError("down"))
+        return SimpleNamespace(actor=self._actor)
+
+
+def _bare_token_app(monkeypatch: pytest.MonkeyPatch, client: Any) -> Any:
+    app = SimpleNamespace(client=client, actor="user:dev")
+    monkeypatch.setattr(tui_main, "build_remote_app", lambda *a, **k: app)
+    return tui_main.make_app(remote="https://h", token="bare")
+
+
+def test_a_bare_token_reads_you_for_the_token_holder_and_not_for_the_display_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tl_tui.display import actor_label
+    from tl_tui.labels_load import peek_labels
+
+    client = _WhoClient("user:kim")
+    app = _bare_token_app(monkeypatch, client)
+    labels = peek_labels(client, "project:P123")  # type: ignore[arg-type]
+    assert app.actor == "user:kim"
+    assert actor_label(labels, "user:kim") == "you"
+    assert actor_label(labels, "user:dev") == "someone"  # a hidden person is not you
+
+
+def test_a_bare_token_the_server_cannot_name_reads_you_for_nobody(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tl_tui.display import actor_label
+    from tl_tui.labels_load import peek_labels
+
+    client = _WhoClient(None)
+    _bare_token_app(monkeypatch, client)
+    labels = peek_labels(client, "project:P123")  # type: ignore[arg-type]
+    assert labels.self_id == ""
+    assert actor_label(labels, "user:dev") != "you"

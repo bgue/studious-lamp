@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Any, ClassVar
 
@@ -567,6 +568,27 @@ class FormRunnerScreen(ModalScreen[str | None]):
                 expected_version=held.version if held else None,
             )
             made = self.client.form_command("SaveFormDraft", cmd)
+            # the write has committed: keep its stream and version at once, so a failed read-back
+            # cannot make the next save start a second draft
+            self.draft = (
+                replace(held, version=made.version)
+                if held
+                else SubmissionRow(
+                    id=made.stream_id,
+                    key=made.key,
+                    state=DRAFT,
+                    template_id=self.template.id,
+                    template_version=self.template.version,
+                    subject_id=None,
+                    answer_class=None,
+                    author=None,
+                    submitted_on=None,
+                    reviewed_by=None,
+                    reviewed_on=None,
+                    draft_saves=None,
+                    version=made.version,
+                )
+            )
             found = self.client.get_form_submission(self.project, str(made.key or made.stream_id))
             saved.append(found.row)
             kept.append(found.has_working_draft)
