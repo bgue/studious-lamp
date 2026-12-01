@@ -274,3 +274,20 @@ def test_nothing_is_remembered_outside_the_block(world: World, ledger: dict[str,
         with cf.remembered():
             cf.is_hidden(uow.conn(), ledger["restricted"], cf.LOWEST)
         assert cf._REMEMBERED.get() is None
+
+
+@pytest.mark.parametrize("first_lowest", [True, False])
+def test_the_memory_of_remembered_is_per_viewer(
+    world: World, ledger: dict[str, str], first_lowest: bool
+) -> None:
+    """One block, two viewers, both orders: the restricted item is hidden from LOWEST and not from
+    RESTRICTED_ONLY, and neither answer is served to the other viewer."""
+    order = [cf.LOWEST, cf.RESTRICTED_ONLY] if first_lowest else [cf.RESTRICTED_ONLY, cf.LOWEST]
+    rid = ledger["restricted"]
+    with world.factory(readonly=True) as uow, cf.remembered():
+        conn = uow.conn()
+        for who in order:
+            assert cf.is_hidden(conn, rid, who) is (who is cf.LOWEST)
+            assert (cf.hidden_among(conn, [rid], who) == {rid}) is (who is cf.LOWEST)
+        for who in reversed(order):  # again, now from memory
+            assert cf.is_hidden(conn, rid, who) is (who is cf.LOWEST)
