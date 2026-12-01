@@ -22,6 +22,8 @@ const CSS = `
 .xt-btn-tool:focus-visible{outline:2px solid var(--sb-accent,#3b9cff);outline-offset:1px}
 .xt-btn-tool::after{content:attr(data-tip);position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);white-space:nowrap;background:#0e1218;color:#dfe6ee;border:1px solid #2d3748;border-radius:4px;padding:3px 7px;font-size:11px;opacity:0;pointer-events:none;transition:opacity .12s;z-index:30}
 .xt-btn-tool:hover::after,.xt-btn-tool:focus-visible::after{opacity:1}
+.xt-btn-tool[data-experimental]::before{content:'';position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:#e0a526}
+.xt-pill{flex:0 0 auto;font-size:9px;font-weight:700;letter-spacing:.08em;padding:1px 6px;border-radius:9px;background:rgba(224,165,38,.16);color:#f0b840;border:1px solid #8a6a1c}
 .xt-drawer{position:absolute;left:${STRIP_W}px;top:0;bottom:${STATUS_H}px;width:${DRAWER_W}px;z-index:14;box-sizing:border-box;display:flex;flex-direction:column;background:rgba(20,24,32,.97);color:var(--sb-fg,#dfe6ee);
   border-right:1px solid var(--sb-line,#262d3a);box-shadow:4px 0 14px rgba(0,0,0,.35);font:12px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif}
 .xt-drawer *{box-sizing:border-box}
@@ -88,6 +90,7 @@ export class ToolbarView {
   readonly drawer: HTMLElement;
   private readonly body: HTMLElement;
   private readonly titleEl: HTMLElement;
+  private readonly pillEl: HTMLElement;
   private readonly grip: HTMLElement;
   private buttons = new Map<string, HTMLButtonElement>();
   private cleanup: (() => void) | null = null;
@@ -109,7 +112,9 @@ export class ToolbarView {
     this.titleEl = el('div', 'xt-title');
     const close = el('button', 'xt-close', { type: 'button', 'aria-label': 'Close panel', title: 'Close (Esc)' }, '×');
     close.addEventListener('click', () => this.closeDrawer(true));
-    head.append(this.titleEl, close);
+    this.pillEl = el('span', 'xt-pill', { 'data-role': 'experimental-pill', title: 'Experimental: results and file formats may change.' }, 'EXPERIMENTAL');
+    this.pillEl.hidden = true;
+    head.append(this.titleEl, this.pillEl, close);
     this.body = el('div', 'xt-body');
     this.grip = el('div', 'xt-grip', { role: 'separator', 'aria-orientation': 'vertical', title: 'Drag to resize' });
     this.drawer.append(head, this.body, this.grip);
@@ -136,7 +141,7 @@ export class ToolbarView {
     this.buttons.clear();
     this.strip.textContent = '';
     for (const t of tools) {
-      const b = el('button', 'xt-btn-tool', { type: 'button', 'data-tool': t.id, 'aria-label': t.label, 'data-tip': `${t.label}: ${t.title}`, title: t.title });
+      const b = el('button', 'xt-btn-tool', { type: 'button', 'data-tool': t.id, 'aria-label': t.label, 'data-tip': `${t.label}: ${t.title}`, title: t.title, ...(t.experimental ? { 'data-experimental': '' } : {}) });
       b.innerHTML = t.icon;
       b.addEventListener('click', () => this.hooks.click(t));
       this.strip.appendChild(b);
@@ -173,6 +178,7 @@ export class ToolbarView {
     this.closeDrawer(false);
     this.openId = tool.id;
     this.titleEl.textContent = tool.label;
+    this.pillEl.hidden = !tool.experimental;
     this.drawer.classList.remove('hidden');
     this.width = this.userWidth ?? tool.drawerWidth ?? DRAWER_W;
     this.applyWidth();

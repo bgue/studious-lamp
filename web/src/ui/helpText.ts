@@ -6383,5 +6383,111 @@ for (const [k, v] of Object.entries(DRAWER_ALIASES)) {
   if (e) CONTROL_HELP[k] = e;
 }
 
+// The Concrete tool (experimental). Its drawer falls back to the "Concrete tool/" keys (DRAWER_FOLDERS in ui/help.ts). The older
+// "Classify drawer/Concrete" and "Classify drawer/Element id resolution (mm)" keys stay.
+const R = 'Report: Limitations and extensions, classification';
+Object.assign(CONTROL_HELP, {
+  'Tool strip/Concrete': h(
+    'The button opens the experimental Concrete tool: the concrete sets of the elements and the rebar mapping round trip.',
+    'Click and the panel opens beside the picture. The model stays as it is until you press a run button.',
+    'Click the button. Turn on Work out concrete sets, then run.',
+    R,
+  ),
+  'Concrete drawer': h(
+    'The heading of the experimental Concrete tool.',
+    'The panel holds the switch, the run buttons and the id export. Results may change in later versions.',
+    'Turn on Work out concrete sets, run, then use the export and import buttons.',
+    R,
+  ),
+  'Concrete tool': h(
+    'The folder holds the experimental concrete controls: the switch, the run buttons and the rebar mapping.',
+    'The controls fill in role, method and geometry of poured parts and swap ids with a rebar detailing program.',
+    'Open the tool from the strip. Turn on the switch, then press a run button.',
+    R,
+  ),
+  'Concrete tool/Work out concrete sets': h(
+    'Switches the concrete sets: role, mark, method, strength, cover, reinforcement intent and measured geometry of concrete elements.',
+    'On: each poured part gets a volume, a formwork area, a role and a stable mark after a run. Off: it gets none and the old values leave the model.',
+    'Tick or untick the box, then press Run. Exposure classes are only suggestions and always need review.',
+    R,
+  ),
+  'Concrete tool/Run: selection': h(
+    'Works out the concrete sets of the selected elements.',
+    'The viewer fills in role, method and geometry for the chosen parts and shows them below.',
+    'Select elements in the model, then click the button.',
+    R,
+  ),
+  'Concrete tool/Run: all': h(
+    'Works out the concrete sets of every element.',
+    'The viewer fills in role, method and geometry for every part and writes them to the model.',
+    'Click the button.',
+    R,
+  ),
+  'Concrete tool/Concrete element ids': h(
+    'The group holds the element ids of the concrete parts and the rebar mapping.',
+    'Each poured part gets a stable mark. You send the parts out and read the rebar details back.',
+    'Run the concrete sets first, then export.',
+    R,
+  ),
+  'Concrete tool/Select unmapped': h(
+    'Selects the concrete parts that have no rebar detail yet.',
+    'The model selection becomes those parts.',
+    'Click the button after an import.',
+    R,
+  ),
+  'Concrete tool/Select stale': h(
+    'Selects the parts whose rebar detail was matched to an older shape.',
+    'The model selection becomes those parts. Their details need a check.',
+    'Click the button after an import.',
+    R,
+  ),
+  'Concrete tool/Select conflicts': h(
+    'Selects the parts that got rival rebar details.',
+    'The model selection becomes those parts.',
+    'Click the button after an import.',
+    R,
+  ),
+  'Concrete tool/Colour by mapping status': h(
+    'Colours the parts by their rebar mapping status.',
+    'On: each part gets a tint for done, missing, changed or in conflict. Off: the usual tints come back.',
+    'Tick the box after an import.',
+    R,
+  ),
+  'Concrete tool/Mark selected as intentionally none': h(
+    'Marks the selected unmapped parts as parts that need no rebar.',
+    'These parts no longer count as missing. The reason you type stays with them.',
+    'Select unmapped parts in the model, type a reason and click the button.',
+    R,
+  ),
+  'Concrete drawer/Selected element (heading)': h(
+    'The heading starts the concrete sets of the selected element.',
+    'The rows below show role, method, spec and geometry of one part.',
+    'Click a single part in the model.',
+    R,
+  ),
+  'Concrete drawer/Coverage (heading)': h(
+    'The heading starts the coverage of the last rebar import.',
+    'The chips and the table count the parts with a detail, without one, changed or in conflict.',
+    'Import a rebar mapping to fill it.',
+    R,
+  ),
+});
+Object.assign(CONTROL_HELP, {
+  'Concrete tool/Export for rebar mapping…': h(
+    'Writes the IFC with an id on each concrete part. A sidecar file lists every id with its exact box.',
+    'The detailing program gets parts it can tell apart. Your own file stays as it is, and one block goes in at the end. No data leaves your computer.',
+    'Click the button. Read the checks in the dialog, confirm any problem, then press Export.',
+    R,
+  ),
+  'Concrete tool/Import rebar mapping…': h(
+    'Reads the rebar details that the other program returned, from an IFC or a CSV. Shows how much of the model they cover.',
+    'Each part shows as done, missing, changed since the export, in conflict or unknown. You can pick these parts in the model and tint them.',
+    'Click the button, pick the returned file and read the counts in the panel.',
+    R,
+  ),
+});
+const resolution = CONTROL_HELP['Classify drawer/Element id resolution (mm)'];
+if (resolution) CONTROL_HELP['Concrete tool/Element id resolution (mm)'] = resolution;
+
 /** Every entry, folders first. The viewer and the tests read this record. */
 export const HELP: Record<string, HelpEntry> = { ...FOLDER_HELP, ...CONTROL_HELP };

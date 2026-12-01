@@ -8,7 +8,7 @@ import type { ViewerApp } from '../app';
 export interface XrayTool {
   /**
    * Stable id. Reserved ids: 'open', 'presets', 'xray', 'viewModes', 'imaging', 'section',
-   * 'measure', 'clearance', 'penetrations', 'bcf', 'pointcloud', 'xr', 'cleanup', 'largeModel', 'classify'.
+   * 'measure', 'clearance', 'penetrations', 'bcf', 'pointcloud', 'xr', 'cleanup', 'largeModel', 'classify', 'concrete'.
    */
   id: string;
   /** Short label shown under or beside the icon. */
@@ -21,6 +21,8 @@ export interface XrayTool {
   order?: number;
   /** Optional drawer width in px (default 320); the user can still drag the drawer edge. */
   drawerWidth?: number;
+  /** Experimental: the strip button gets an amber dot, the drawer header an EXPERIMENTAL pill and the palette label "(experimental)". */
+  experimental?: boolean;
   /** Optional: return false to hide the tool (feature unsupported here, such as WebXR). */
   available?(app: ViewerApp): boolean;
   /**

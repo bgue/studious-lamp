@@ -63,7 +63,7 @@ function rebuild(): void {
   offActions = shown.map((t) =>
     registerAction({
       id: `tool.${t.id}`,
-      label: `Tool: ${t.label}`,
+      label: `Tool: ${t.label}${t.experimental ? ' (experimental)' : ''}`,
       group: 'Panels',
       keys: [],
       description: t.title,

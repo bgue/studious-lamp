@@ -209,7 +209,8 @@ export class ClassifyService {
   facetCache: FacetCache = new MemoryFacetCache();
   lastFacetStats: FacetStats | null = null;
   /** The concrete family (XR_Concrete* sets): switch, results by GlobalId, manual choices, the cover table and the last run. */
-  concreteOn = true;
+  /** Experimental, off until the person turns it on in the Concrete tool; a stored choice wins (loadConcreteManual). */
+  concreteOn = false;
   concreteStore = new Map<string, ConcreteSet>();
   concreteManual = new Map<string, ConcreteSet>();
   concreteCover: CoverTable = defaultCoverTable();

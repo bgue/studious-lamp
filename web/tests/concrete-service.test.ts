@@ -30,9 +30,24 @@ function build(): { model: SceneModel; meshes: Map<number, Mesh> } {
   return { model, meshes };
 }
 
-const service = (meshes: Map<number, Mesh>): ClassifyService => new ClassifyService({ storage: null, keyStorages: { session: null, local: null }, facetGeometry: { mesh: (id) => meshes.get(id) ?? null } });
+// concreteOn defaults to false (experimental), so these tests switch it on first
+const service = (meshes: Map<number, Mesh>): ClassifyService => {
+  const svc = new ClassifyService({ storage: null, keyStorages: { session: null, local: null }, facetGeometry: { mesh: (id) => meshes.get(id) ?? null } });
+  svc.setConcreteEnabled(true);
+  return svc;
+};
 
 describe('concrete in the service', () => {
+  it('is off by default: Classify all writes no XR_Concrete* sets', async () => {
+    const { model, meshes } = build();
+    const svc = new ClassifyService({ storage: null, keyStorages: { session: null, local: null }, facetGeometry: { mesh: (id) => meshes.get(id) ?? null } });
+    expect(svc.concreteOn).toBe(false);
+    svc.setModel(model, 'house');
+    await svc.classify('all');
+    expect(svc.concreteResults().size).toBe(0);
+    expect(Object.keys(model.elements[3]!.props ?? {}).some((k) => k.startsWith('XR_Concrete'))).toBe(false);
+  });
+
   it('a run classifies the concrete elements, writes properties and exports them', async () => {
     const { model, meshes } = build();
     const svc = service(meshes);
