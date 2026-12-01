@@ -69,7 +69,9 @@ not       := NOT not | primary
 primary   := ( or ) | operand [ tail ]
 tail      := cmpOp operand | [NOT] LIKE operand | [NOT] IN ( operand, ... )
            | [NOT] BETWEEN operand AND operand | IS [NOT] NULL
+           | CONTAINS 'text'
 operand   := column | 'text' | number | -number | TRUE | FALSE | NULL
+number    := digits [ . [digits] ] [ e|E [+|-] digits ]  |  . digits [ e|E [+|-] digits ]
 cmpOp     := = | == | != | <> | < | <= | > | >=
 ```
 
@@ -77,21 +79,45 @@ cmpOp     := = | == | != | <> | < | <= | > | >=
 - Strings in single quotes (`'it''s'`), column names in double quotes (`"Pset_WallCommon.Fire Rating"`); a dotted name
   without spaces may stay bare (`Pset_WallCommon.IsExternal`). A keyword used as a column needs quotes (`"not"`).
 - A column alone is a test for TRUE: `"Pset_WallCommon.IsExternal"` means `... = TRUE`.
+- `col CONTAINS 'xd'` is `col LIKE '%xd%'`: the column has that text in it, ignoring case (`%` and `_` in the text stay
+  wildcards). `contains` is a word that the parser reads where an operator belongs, not a reserved keyword, and the text must
+  be in quotes (`CONTAINS 5` and `CONTAINS other_column` are errors). Put `NOT` in front of the column
+  (`NOT name CONTAINS 'xd'`); `name NOT CONTAINS 'xd'` is not accepted. In an animation script write the text in double
+  quotes or bare, and it works the same inside `where` ([the grammar](animation-script-grammar.md#8-criteria-the-query-language)).
+- Numbers may have an exponent (`2.5e-2`, `1E3`). A letter right after a number is an error. The animation script's own lexer
+  does not accept an exponent in the criteria of a `where`.
 
 ### Columns
 
 | Column | Value |
 | --- | --- |
-| `class` (also `ifcClass`) | IFC class |
+| `class` (also `ifcClass`, `type`) | IFC class |
 | `name`, `material` | NULL when empty |
 | `storey`, `storeyElevation` (also `elevation`) | storey name and elevation in m; NULL without a storey |
-| `globalId`, `id` | IFC GlobalId, viewer element index |
+| `globalId` (also `guid`), `id` | IFC GlobalId, viewer element index |
 | `xMin` `yMin` `zMin` `xMax` `yMax` `zMax` (also `minX` ...) | bounds in viewer coordinates, m (y is up) |
 | `sizeX` `sizeY` `sizeZ`, `volume` | bounds size in m (`sizeY` is the height), bounding-box volume in m3 |
 | any property key | `"Attr.ObjectType"`, `"Pset_WallCommon.IsExternal"`, `"BaseQuantities.NetVolume"` ... |
 
 Core column names ignore case; property keys match exactly first and then ignoring case. Properties are those of the
 sidecar (`ElementRecord.props`, at most 24 per element, see [hover-info.md](hover-info.md)).
+
+**How a name is resolved** (`ModelTable.resolve`, the same everywhere a column is named: queries, the criteria of a script and
+`by` in a summary), in this order, first match wins:
+
+1. A core column or an alias, in any case: `ifcClass` and `type` mean `class`; `guid` and `globalid` mean `globalId`;
+   `elevation` means `storeyElevation`; `minX` ... `maxZ` mean `xMin` ... `zMax`.
+2. A property key, exactly as written, then ignoring case.
+3. A **facet shortcut**: the bare name of a classification facet stands for its code, `trade` for `XR_Trade.Code`, and in
+   the same way `phase`, `placement`, `orientation`, `classrepair` (`XR_ClassRepair.Code`) and the concrete facets
+   (`concreteGeometry`, `concreteElement`, `concreteMethod`, `concreteSpec`, `concreteReinforcement`). It applies only when the
+   model carries that property; `material` stays the core material column, never the facet.
+4. A **bare property name**: the part after the dot, ignoring case (`firerating` for `Pset_WallCommon.FireRating`,
+   `discipline` for `XR_Classification.Discipline`). It works only when exactly one property set has that name. A name that
+   several sets share (the facet sets all have `Confidence`, `Source` and `NeedsReview`) goes to `XR_Classification` when that
+   set has it, and otherwise matches nothing: write the full key.
+
+A name that matches nothing is not an error in a query: the column reads as NULL, and the criteria editor warns.
 
 ### Semantics
 
@@ -116,6 +142,28 @@ name LIKE 'Riser%' OR "Attr.ObjectType" LIKE '%duct%'
 sizeY BETWEEN 2.4 AND 3.2 AND NOT class = 'IfcColumn'
 "Pset_WallCommon.FireRating" IS NULL AND class LIKE 'IfcWall%'
 ```
+
+## Summaries
+
+A text that starts with `count`, `sum`, `avg`, `min` or `max` gives numbers instead of a list of elements: a quantity summary.
+It runs in the **search bar** only (and `window.__xraySearch.summarize(text)`); it is not part of the criteria of a set and
+it is not available in animation scripts, which count with `the count of <elements>`. The code is `web/src/query/aggregate.ts`;
+the full description, with the quantity names, estimates and the card, is [search.md](search.md#quantity-summaries).
+
+```
+summary   := [ ? ] agg ( ( , | AND ) agg )* { where query | by column }
+agg       := COUNT | ( SUM | AVG | MIN | MAX ) [ OF ] quantity
+quantity  := words | ( words )          words: one or more names or "quoted keys"
+```
+
+- `count where class like 'IfcWall%'`, `sum length, count by storey`, `avg length, max length where class = 'IfcBeam'`.
+- The `where` part is the query language above, ending at the first `by`. `where` and `by` may come in either order, each
+  once: `sum volume by class where storey = 'Level 2'` is the same as `sum volume where storey = 'Level 2' by class`.
+- A `?` in front is ignored: `? sum length`.
+- `by <column>` gives one subtotal per value and a total. The names `level` and `floor` mean `storey`; `classes`, `ifcclass` and
+  `type` mean `class`; any other name is a column or property, resolved as in [Columns](#columns). Elements with no value in
+  that column (NULL or empty) are counted in a group called `(none)`.
+- Without `where` the summary covers the elements that are not hidden; with it, every matching element, hidden or not.
 
 ## Storage
 

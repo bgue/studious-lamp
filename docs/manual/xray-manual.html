@@ -620,8 +620,8 @@ class, storey and material.</p>
 name the step, such as "Undo zoom" or "Undo selection".</p>
 <p>Four kinds of change are on one stack:</p>
 <ul>
-<li><strong>Camera.</strong> A whole wheel gesture, an orbit, a click on the cube or a jump to a view is one step. The camera is
-    recorded when it has been still for 0.4 s.</li>
+<li><strong>Camera.</strong> A whole wheel gesture, an orbit, a click on the cube, a jump to a view or the fly-to that selecting an
+    element starts is one step. The camera is recorded when it has been still for 0.4 s.</li>
 <li><strong>Section.</strong> Moving a cut plane (a drag of a handle is one step), or switching a cut on or off.</li>
 <li><strong>Selection.</strong> Each change of the selected set.</li>
 <li><strong>Settings.</strong> Each change of a control in the Parameters tab. A slider drag is one step. A preset or a mode button
@@ -631,7 +631,8 @@ name the step, such as "Undo zoom" or "Undo selection".</p>
 is cleared when a model loads. It holds 100 steps. A new change throws away the redo list. Drawings on views have their
 own history. Settings that live outside the Parameters tab (some tool-strip toggles) are not recorded. The keys are not
 taken while you type in a text box.</p>
-<p><strong>Try it.</strong> Orbit, select a wall, change a slider. Press <code>Ctrl+Z</code> three times and watch each go back.</p>
+<p><strong>Try it.</strong> Orbit, select a wall, change a slider. Press <code>Ctrl+Z</code> four times and watch each go back: the slider, the camera
+flight that selecting the wall started, the selection, then the orbit.</p>
 <h2 data-num="3.5" id="s-3-5"><span class="num">3.5</span> On a phone</h2>
 <p>On a screen 700 px wide or less, the layout changes.</p>
 <ul>
@@ -1733,6 +1734,10 @@ NOT class = 'IfcColumn'
 <td>does not match the pattern</td>
 </tr>
 <tr>
+<td><code>CONTAINS 'text'</code></td>
+<td>has the text in it, any case. The same as <code>LIKE '%text%'</code></td>
+</tr>
+<tr>
 <td><code>IN ('a', 'b')</code></td>
 <td>equals any of the listed values</td>
 </tr>
@@ -1758,6 +1763,10 @@ NOT class = 'IfcColumn'
 one character. The pattern must match the whole text, not just a part of it, so <code>name LIKE 'door'</code> finds only the name
 <code>door</code>, and <code>name LIKE '%door%'</code> finds every name that contains it. To mean a literal <code>%</code> or <code>_</code>, put a backslash before
 it.</p>
+<p><strong>CONTAINS</strong> is the short way to ask for a part of a text: <code>name CONTAINS 'door'</code> finds every name with <code>door</code> in it, and
+means <code>name LIKE '%door%'</code>. The text goes in quotes. To turn it round, put <code>NOT</code> in front of the column:
+<code>NOT name CONTAINS 'door'</code>. In an animation script (<a href="#ch-23">chapter 23</a>) you write it the same way, with double quotes or none:
+<code>select where name contains "door"</code>.</p>
 <p><strong>IN</strong> is a short way to write several <code>OR</code>s: <code>class IN ('IfcWall', 'IfcWallStandardCase')</code>.</p>
 <p><strong>BETWEEN</strong> includes both ends: <code>sizeY BETWEEN 2.4 AND 3.2</code>.</p>
 <p>A column on its own is a test for TRUE. <code>"Pset_WallCommon.IsExternal"</code> means the same as
@@ -1772,7 +1781,7 @@ it.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>class</code> (also <code>ifcClass</code>)</td>
+<td><code>class</code> (also <code>ifcClass</code>, <code>type</code>)</td>
 <td>the IFC class, such as <code>IfcWall</code></td>
 </tr>
 <tr>
@@ -1788,7 +1797,7 @@ it.</p>
 <td>the storey elevation in m</td>
 </tr>
 <tr>
-<td><code>globalId</code>, <code>id</code></td>
+<td><code>globalId</code> (also <code>guid</code>), <code>id</code></td>
 <td>the IFC GlobalId; the viewer's own element number</td>
 </tr>
 <tr>
@@ -1814,6 +1823,10 @@ that is also a keyword, goes in double quotes: <code>"Pset_WallCommon.Fire Ratin
 may stay bare: <code>Pset_WallCommon.IsExternal</code>. Property keys match exactly first and then without regard to case. 
 You do not have to remember any of these. In the criteria editor, the field box suggests the columns that the model has,
 with counts. In the Properties tab, right-click a row and the viewer writes the query for you (below).</p>
+<p>You may also write a property without its set. <code>firerating</code> finds <code>Pset_WallCommon.FireRating</code> when no other set has a
+<code>FireRating</code>. The facets of the classification have short names too: <code>trade</code> means <code>XR_Trade.Code</code>, and so do <code>phase</code>,
+<code>placement</code> and <code>orientation</code> (when the model has them written). <code>material</code> always means the IFC material.</p>
+<p>Numbers may carry an exponent (<code>1e3</code>). A script's <code>where</code> does not take one: write <code>1000</code>.</p>
 <p>Single quotes are for values. Double quotes are for column names. <code>'storey'</code> is the word storey, <code>"storey"</code> is the column.</p>
 <h3>Missing values (NULL)</h3>
 <p>A missing property, an empty name and "no storey" are all NULL. NULL is not zero and not an empty string. It means
@@ -1881,10 +1894,13 @@ sum volume by class
 </tr>
 <tr>
 <td><code>by &lt;column&gt;</code></td>
-<td>optional: one subtotal per storey, class, material or property (<code>by storey</code>, <code>by class</code>, <code>by Pset_WallCommon.FireRating</code>). <code>level</code> means <code>storey</code></td>
+<td>optional: one subtotal per storey, class, material or property (<code>by storey</code>, <code>by class</code>, <code>by Pset_WallCommon.FireRating</code>). <code>level</code> and <code>floor</code> mean <code>storey</code>; <code>classes</code>, <code>ifcclass</code> and <code>type</code> mean <code>class</code>. Elements with no value are counted in a group called <code>(none)</code></td>
 </tr>
 </tbody>
 </table></div>
+<p><code>where</code> and <code>by</code> can come in either order (<code>sum volume by class where storey = 'Level 2'</code>), each once. A <code>?</code> in front of
+the text is ignored. Summaries work in the search bar only. A script cannot use them: it counts with
+<code>the count of &lt;elements&gt;</code> (<a href="#ch-23">chapter 23</a>).</p>
 <p>A quantity is named loosely. The viewer looks it up on each element on its own, so <code>length</code> reads the beam length on a
 beam and the wall length on a wall. Useful names are <code>length</code>, <code>width</code>, <code>height</code>, <code>depth</code>, <code>thickness</code>, <code>perimeter</code>,
 <code>area</code>, <code>volume</code> and <code>weight</code>. You can also type the last part of a property (<code>netsidearea</code>), several words (<code>net side area</code>)
@@ -2603,7 +2619,7 @@ probably drifted: a long phone walk bends slowly. A rigid fit cannot fix that. T
 <ol>
 <li>With the sample scan aligned to the <strong>Building</strong> model, leave <code>tolerance (m)</code> at 0.02 (2 cm) and <code>deviation scope</code> at <code>all elements</code>. Press <strong>Compute deviation</strong>.</li>
 <li>The points colour: green within 2 cm, amber from 2 to 4 cm, red from 4 to 10 cm, grey beyond 10 cm. A legend appears
-    at the bottom right of the view, and the status line gives the share within tolerance, the median and the 95th percentile.</li>
+    at the bottom right of the view, and the status line gives the share within tolerance, the mean and the 95th percentile.</li>
 <li>Look for the duct. In the sample scan it was displaced on purpose by 80 mm. Its points are red, and the walls are
     mostly green.</li>
 <li>Select the duct. Set <code>deviation scope</code> to <code>focus only</code> and compute again. Now every point is measured against the duct
@@ -5223,7 +5239,7 @@ Warnings do not stop the script. Errors do.</p>
 </tr>
 <tr>
 <td><code>label &lt;elements&gt; with &lt;field&gt;, ... [for N seconds]</code></td>
-<td>Tag each element (at most 12 shown). Fields: <code>name</code>, <code>class</code>, <code>storey</code>, <code>material</code>, <code>globalid</code>, <code>type</code>, or <code>"Pset.Prop"</code></td>
+<td>Tag each element (at most 12 shown). Fields: <code>name</code>, <code>class</code>, <code>storey</code>, <code>material</code>, <code>globalid</code>, <code>type</code>, <code>activity</code>, <code>percent</code>, <code>finish</code> (the last three for 4D), or <code>"Pset.Prop"</code></td>
 <td>3 s</td>
 </tr>
 <tr>
@@ -5296,7 +5312,7 @@ as <code>4d:&lt;model name&gt;</code>, and a packed page registers each plan by 
 </tr>
 <tr>
 <td><code>tint &lt;elements&gt; &lt;#rrggbb\|colour name\|off&gt; [fading over N seconds]</code></td>
-<td>Colour elements. Names: red, orange, yellow, green, teal, cyan, blue, indigo, purple, magenta, pink, brown, grey, white, black</td>
+<td>Colour elements. Names: red, orange, yellow, green, teal, cyan, blue, indigo, purple, magenta, pink, brown, grey (or gray), white, black</td>
 <td>instant</td>
 </tr>
 <tr>

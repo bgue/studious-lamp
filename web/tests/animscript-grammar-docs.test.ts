@@ -188,6 +188,34 @@ describe('animation script grammar: what the notes say is what the code does', (
   });
 });
 
+describe('the query pages say what the query code does', () => {
+  const sets = read('docs-features/sets-query.md');
+  const manual = read('../docs/manual/08-sets-and-queries.md');
+  it('CONTAINS is documented in the grammar, the sets page and the manual, and the parser accepts it', () => {
+    expect(parseQuery("name CONTAINS 'xd'")).toMatchObject({ kind: 'like', pattern: { value: '%xd%' } });
+    for (const [name, text] of [['grammar', read(GRAMMAR)], ['sets-query.md', sets], ['manual 08', manual]] as const) expect(text, name).toMatch(/CONTAINS/);
+  });
+  it('the summaries are described: aliases, the (none) group, the leading ?, either order, not in scripts', () => {
+    for (const [name, text] of [['sets-query.md', sets], ['manual 08', manual]] as const) {
+      for (const a of Object.keys(GROUP_ALIASES)) expect(text, `${name}: ${a}`).toContain(`\`${a}\``);
+      expect(text, name).toContain('(none)');
+      expect(text, name).toMatch(/either order/);
+      expect(text, name).toMatch(/`\?`|\? in front|\? \[|\[ \? \]/);
+    }
+    expect(sets).toMatch(/not available in animation scripts/);
+    expect(manual).toMatch(/search bar only/);
+  });
+  it('the column resolution lists the aliases type and guid and the facet shortcuts', () => {
+    for (const [name, text] of [['sets-query.md', sets], ['manual 08', manual]] as const) {
+      expect(text, name).toMatch(/`type`/);
+      expect(text, name).toMatch(/`guid`/);
+      expect(text, name).toMatch(/`trade`/);
+    }
+    expect(sets).toMatch(/XR_Trade\.Code/);
+    expect(sets).toMatch(/bare property name/i);
+  });
+});
+
 describe('links and pointers', () => {
   it('the reference links both new pages', () => {
     const ref = read('docs-features/animation-script.md');

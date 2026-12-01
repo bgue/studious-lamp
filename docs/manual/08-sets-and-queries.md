@@ -115,6 +115,7 @@ Without the brackets that would mean "every wall, plus the slabs on level 2".
 | `<` `<=` `>` `>=` | smaller, at most, larger, at least |
 | `LIKE 'text%'` | matches a pattern (below) |
 | `NOT LIKE` | does not match the pattern |
+| `CONTAINS 'text'` | has the text in it, any case. The same as `LIKE '%text%'` |
 | `IN ('a', 'b')` | equals any of the listed values |
 | `NOT IN (...)` | equals none of them |
 | `BETWEEN a AND b` | from a to b, both ends included |
@@ -125,6 +126,11 @@ Without the brackets that would mean "every wall, plus the slabs on level 2".
 one character. The pattern must match the whole text, not just a part of it, so `name LIKE 'door'` finds only the name
 `door`, and `name LIKE '%door%'` finds every name that contains it. To mean a literal `%` or `_`, put a backslash before
 it.
+
+**CONTAINS** is the short way to ask for a part of a text: `name CONTAINS 'door'` finds every name with `door` in it, and
+means `name LIKE '%door%'`. The text goes in quotes. To turn it round, put `NOT` in front of the column:
+`NOT name CONTAINS 'door'`. In an animation script (chapter 23) you write it the same way, with double quotes or none:
+`select where name contains "door"`.
 
 **IN** is a short way to write several `OR`s: `class IN ('IfcWall', 'IfcWallStandardCase')`.
 
@@ -137,11 +143,11 @@ A column on its own is a test for TRUE. `"Pset_WallCommon.IsExternal"` means the
 
 | Column | What it holds |
 | --- | --- |
-| `class` (also `ifcClass`) | the IFC class, such as `IfcWall` |
+| `class` (also `ifcClass`, `type`) | the IFC class, such as `IfcWall` |
 | `name`, `material` | the text, or NULL when empty |
 | `storey` | the storey name, or NULL when the element has none |
 | `storeyElevation` (also `elevation`) | the storey elevation in m |
-| `globalId`, `id` | the IFC GlobalId; the viewer's own element number |
+| `globalId` (also `guid`), `id` | the IFC GlobalId; the viewer's own element number |
 | `xMin` `yMin` `zMin` `xMax` `yMax` `zMax` | the bounding box, in m, viewer axes (y is up) |
 | `sizeX` `sizeY` `sizeZ` | the size of the bounding box in m (`sizeY` is the height) |
 | `volume` | the volume of the bounding box in m3, not the volume of the element |
@@ -152,6 +158,12 @@ that is also a keyword, goes in double quotes: `"Pset_WallCommon.Fire Rating"`, 
 may stay bare: `Pset_WallCommon.IsExternal`. Property keys match exactly first and then without regard to case. 
 You do not have to remember any of these. In the criteria editor, the field box suggests the columns that the model has,
 with counts. In the Properties tab, right-click a row and the viewer writes the query for you (below).
+
+You may also write a property without its set. `firerating` finds `Pset_WallCommon.FireRating` when no other set has a
+`FireRating`. The facets of the classification have short names too: `trade` means `XR_Trade.Code`, and so do `phase`,
+`placement` and `orientation` (when the model has them written). `material` always means the IFC material.
+
+Numbers may carry an exponent (`1e3`). A script's `where` does not take one: write `1000`.
 
 Single quotes are for values. Double quotes are for column names. `'storey'` is the word storey, `"storey"` is the column.
 
@@ -220,7 +232,11 @@ sum volume by class
 | `sum`, `avg`, `min`, `max` plus a quantity | total, mean, smallest, largest. `sum of length` and `sum(length)` also work |
 | `a, b` or `a and b` | several numbers at once |
 | `where <condition>` | optional: the query language above. Without it the summary covers every element that is not hidden. With it, every matching element, hidden or not |
-| `by <column>` | optional: one subtotal per storey, class, material or property (`by storey`, `by class`, `by Pset_WallCommon.FireRating`). `level` means `storey` |
+| `by <column>` | optional: one subtotal per storey, class, material or property (`by storey`, `by class`, `by Pset_WallCommon.FireRating`). `level` and `floor` mean `storey`; `classes`, `ifcclass` and `type` mean `class`. Elements with no value are counted in a group called `(none)` |
+
+`where` and `by` can come in either order (`sum volume by class where storey = 'Level 2'`), each once. A `?` in front of
+the text is ignored. Summaries work in the search bar only. A script cannot use them: it counts with
+`the count of <elements>` (chapter 23).
 
 A quantity is named loosely. The viewer looks it up on each element on its own, so `length` reads the beam length on a
 beam and the wall length on a wall. Useful names are `length`, `width`, `height`, `depth`, `thickness`, `perimeter`,
