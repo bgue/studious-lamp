@@ -170,10 +170,16 @@ def test_an_unreachable_server_is_a_named_error_without_the_password() -> None:
 def test_sslmode_in_the_url_reaches_the_driver(pg_db: str) -> None:
     create_schema(pg_db)
     join = "&" if "?" in pg_db else "?"
-    for mode in ("disable", "require"):
-        with open_backend(f"{pg_db}{join}sslmode={mode}") as backend:
-            with backend() as uow:
-                create(uow, f"S-{mode}")
+    with open_backend(f"{pg_db}{join}sslmode=disable") as backend, backend() as uow:
+        create(uow, "S-disable")
+        server_ssl = uow.conn().exec_driver_sql("SHOW ssl").scalar() == "on"
+    if server_ssl:
+        with open_backend(f"{pg_db}{join}sslmode=require") as backend, backend() as uow:
+            create(uow, "S-require")
+    else:  # a stock server (the CI service container) has no TLS: `require` fails in the driver
+        with pytest.raises(BackendUnavailableError):  # noqa: PT012
+            with open_backend(f"{pg_db}{join}sslmode=require") as backend, backend() as uow:
+                create(uow, "S-require")
     with pytest.raises(ValueError, match="sslmode"):
         open_backend(f"{pg_db}{join}sslmode=prefer")
 

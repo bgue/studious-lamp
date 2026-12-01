@@ -14,7 +14,7 @@ import io
 import json
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -680,7 +680,7 @@ class CorrWorld:
             "subtype": subtype,
             "subject": subject,
             "question": "The isometric clashes with beam B12; confirm the routing.",
-            "required_by": "2026-11-30",
+            "required_by": _soon(),
             "to": [{"name": "Meridian Energy", "email": "pm@meridian.example"}],
             **more,
         }
@@ -833,7 +833,7 @@ class CorrWorld:
             "question": "The isometric clashes with beam B12; confirm the routing.",
             "proposed_solution": None,
             "discipline": "M",
-            "required_by": "2026-11-30",
+            "required_by": _soon(),
             "potential_cost_impact": "unknown",
             "potential_schedule_impact": "unknown",
             **data,
@@ -1002,6 +1002,11 @@ class CorrWorld:
                     )
                 common.transition(uow, cmd, made.stream_id, move)
         return made.stream_id
+
+
+def _soon() -> str:
+    """A date a month ahead of the real clock, for a due date a command takes today."""
+    return (datetime.now(UTC).date() + timedelta(days=30)).isoformat()
 
 
 def _issued(day: str) -> dict[str, Any]:

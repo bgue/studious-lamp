@@ -227,6 +227,7 @@ def test_a_revision_takes_no_file_without_a_slot(world: World) -> None:
 
     world.register()
     world.create_revision()
+    world.ensure_actor()
     a = world.revision("ISO-1234", "A")
     data = b"a loose attachment"
     declared = RegisterUpload(

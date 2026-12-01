@@ -56,6 +56,11 @@ def open_agent_account(world: DocumentsWorld, grant_filing: Callable[..., None])
             roles=["user"], password=None, by="user:root",
         )  # fmt: skip
         grant_filing(uow, "triage")
+    with open_uow(world.db) as uow:  # the accepting admin: a server gives no account, no rights
+        accounts.create_account(
+            uow, username="boss", display_name="Boss", kind="person",
+            roles=["admin"], password=None, by="user:root",
+        )  # fmt: skip
 
 
 def factory(db: DbTarget) -> proposals.Factory:

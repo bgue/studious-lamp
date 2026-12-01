@@ -23,12 +23,17 @@ runner = CliRunner()
 
 
 @pytest.fixture
-def env(new_db: Callable[[], DbTarget], monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+def env(
+    new_db: Callable[[], DbTarget],
+    monkeypatch: pytest.MonkeyPatch,
+    seed_actor: Callable[..., None],
+) -> dict[str, str]:
     monkeypatch.delenv("TL_SCHEMA_DIR", raising=False)
     target = new_db()
     values = {"TL_DB": str(target)}
     assert runner.invoke(app, ["init"], env=values).exit_code == 0
     seed_registry(target)
+    seed_actor(target, "dev")
     tags: tuple[tuple[str, dict[str, Any]], ...] = (
         ("47-FV-1001", {"class_code": "ControlValve"}),
         (
