@@ -3,12 +3,13 @@
 # (CPython 3.12.16), in a venv of its own outside the repository (P2-TOOLS-CF1).
 #
 # Usage: dev/sqlite354.sh [extra pytest arguments]
-# Environment: TL_SQLITE354_ENV the venv directory (default $TMPDIR/tl-sqlite354, created on first use).
+# Environment: TL_SQLITE354_ENV the venv directory (default $TMPDIR/tl-sqlite354-<hash of this checkout's path>, created on first use).
 # Needs a uv that knows CPython 3.12.16 (uv >= 0.13); the venv is yours to delete afterwards.
 set -eu
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-env_dir="${TL_SQLITE354_ENV:-${TMPDIR:-/tmp}/tl-sqlite354}"
+here="$(pwd -P)"
+env_dir="${TL_SQLITE354_ENV:-${TMPDIR:-/tmp}/tl-sqlite354-$(printf %s "$here" | sha256sum | cut -c1-12)}"
 UV_PROJECT_ENVIRONMENT="$env_dir" uv sync --frozen --all-packages --python 3.12.16 --quiet
 py="$env_dir/bin/python"
 "$py" - <<'PY'

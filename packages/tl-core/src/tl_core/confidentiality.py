@@ -303,11 +303,15 @@ _Part = str
 
 def _no_row(chain: _Chain, key: str, column: str, source: str, where: str) -> str:
     """True when no row of ``source`` (a FROM item) has ``column`` equal to ``key`` and meets
-    ``where``. ``key`` is never NULL where this is read (every part tests a type first) and
-    ``column`` is a primary key, so a set test (``NOT IN``) and a lookup (``NOT EXISTS``) answer
-    alike; the whole-ledger form reads each set once, the per-record form looks the record up."""
+    ``where``. ``key`` is never NULL where this is read (every part tests a type first). The set
+    form (``NOT IN``) leaves out NULL columns: SQLite lets a primary key hold NULL, and one NULL in
+    the set would make ``NOT IN`` NULL for every key, showing every hidden record of the source.
+    The whole-ledger form reads each set once, the per-record form looks the record up."""
     if chain.shared:
-        return f"{key} NOT IN (SELECT {column} FROM {source} WHERE ({where}))"
+        return (
+            f"{key} NOT IN (SELECT {column} FROM {source} "
+            f"WHERE {column} IS NOT NULL AND ({where}))"
+        )
     return f"NOT EXISTS (SELECT 1 FROM {source} WHERE {column} = {key} AND ({where}))"
 
 
