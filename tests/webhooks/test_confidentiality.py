@@ -234,3 +234,43 @@ def test_a_link_to_a_hidden_record_and_a_post_that_tags_one_are_not_delivered(
     assert "RESTRICTEDNOTE" not in ctl and "RESTRICTEDPOST" not in ctl  # thin, not these events
     for owner in ("alice", "ctl"):
         assert "PLAINNOTE" in " ".join(about(b) for b in bodies(world, ledger[owner])), owner
+
+
+def _ask_count(
+    world: World, ids: list[str], viewer: cf.Viewer, *, remember: bool
+) -> tuple[int, int]:
+    """(statements run, hidden ids found) for asking about ``ids`` twice, with ``is_hidden`` too."""
+    from contextlib import nullcontext
+
+    from sqlalchemy import event
+
+    ran: list[str] = []
+    with world.factory(readonly=True) as uow:
+        conn = uow.conn()
+        event.listen(conn, "before_cursor_execute", lambda *a: ran.append(a[2]))
+        with cf.remembered() if remember else nullcontext():
+            first = cf.hidden_among(conn, ids, viewer)
+            second = cf.hidden_among(conn, ids, viewer)
+            single = {i for i in ids if cf.is_hidden(conn, i, viewer)}
+    assert first == second == single
+    return len(ran), len(first)
+
+
+def test_remembered_asks_the_database_once_and_answers_the_same(
+    world: World, ledger: dict[str, str]
+) -> None:
+    ids = [ledger[k] for k in ("internal", "restricted", "privileged", "bogus")]
+    plain, hidden = _ask_count(world, ids, cf.LOWEST, remember=False)
+    kept, hidden_kept = _ask_count(world, ids, cf.LOWEST, remember=True)
+    assert hidden == hidden_kept == 3  # restricted, privileged and unknown are hidden from LOWEST
+    assert plain >= 2 + len(ids)  # two batches and one lookup for each id
+    assert kept == plain - 1 - len(ids)  # one batch, then every answer is remembered
+    # a viewer is a different question: the memory is per viewer
+    assert _ask_count(world, ids, cf.RESTRICTED_ONLY, remember=True)[1] == 2
+
+
+def test_nothing_is_remembered_outside_the_block(world: World, ledger: dict[str, str]) -> None:
+    with world.factory(readonly=True) as uow:
+        with cf.remembered():
+            cf.is_hidden(uow.conn(), ledger["restricted"], cf.LOWEST)
+        assert cf._REMEMBERED.get() is None

@@ -469,13 +469,43 @@ def not_hidden_each(id_expr: str, viewer: Viewer | None = None) -> tuple[str, di
     return f"{id_expr} NOT IN ({sql})", params_for(sql, viewer)
 
 
+#: The answers of `is_hidden` and `hidden_among` for one pass; `None` outside `remembered`.
+_REMEMBERED: ContextVar[dict[tuple[Viewer, str], bool] | None] = ContextVar(
+    "tl_remembered_hidden", default=None
+)
+
+
+@contextmanager
+def remembered() -> Generator[None]:
+    """For the length of the block, ``is_hidden`` and ``hidden_among`` remember each answer (by
+    viewer and record id) and ask the database once.
+
+    For a worker that judges many rows in one pass (the webhook dispatcher), where the same few
+    records are asked about for each subscription and each audience, and every question is a
+    statement over all the confidential sources. The answers are as of the first question of the
+    block, so a block is one short pass, never a request or a session: a record that is
+    reclassified while it runs is judged by the class it had when it was first asked about
+    (P2-TOOLS-PG2)."""
+    token = _REMEMBERED.set({})
+    try:
+        yield
+    finally:
+        _REMEMBERED.reset(token)
+
+
 def is_hidden(conn: Connection, record_id: str, viewer: Viewer | None = None) -> bool:
     """True when the record exists and the viewer must not read it (a missing one is not hidden)."""
     sql = hidden_sql(viewer, only="hr.id = :_cf_id")
     if sql is None:
         return False
+    memo = _REMEMBERED.get()
+    who = viewer if viewer is not None else current_viewer()
+    if memo is not None and (who, record_id) in memo:
+        return memo[(who, record_id)]
     statement = text(f"SELECT 1 FROM cur_core_record x WHERE x.id = :_cf_id AND x.id IN ({sql})")
     found = conn.execute(statement, {"_cf_id": record_id, **params_for(sql, viewer)}).first()
+    if memo is not None:
+        memo[(who, record_id)] = found is not None
     return found is not None
 
 
@@ -497,7 +527,13 @@ def hidden_among(
     sql = hidden_sql(viewer, only="hr.id = x.id")
     if sql is None or not ids:
         return set()
+    memo = _REMEMBERED.get()
+    who = viewer if viewer is not None else current_viewer()
     found: set[str] = set()
+    if memo is not None:  # ``remembered``: ask only about the ids not asked before
+        found = {i for i in ids if memo.get((who, i))}
+        ids = [i for i in ids if (who, i) not in memo]
+    asked = list(ids)
     for start in range(0, len(ids), 500):
         chunk = ids[start : start + 500]
         statement = text(
@@ -505,6 +541,9 @@ def hidden_among(
         ).bindparams(bindparam("_cf_ids", expanding=True))
         rows = conn.execute(statement, {"_cf_ids": chunk, **params_for(sql, viewer)})
         found.update(str(row[0]) for row in rows)
+    if memo is not None:
+        for i in asked:
+            memo[(who, i)] = i in found
     return found
 
 
