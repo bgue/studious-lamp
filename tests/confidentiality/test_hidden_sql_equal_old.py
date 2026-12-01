@@ -502,7 +502,10 @@ def test_a_null_id_row_in_a_source_or_child_table_hides_nothing_more_or_less(
         for table, cols in (
             ("cur_correspondence_correspondence", {"confidentiality": "internal"}),
             ("cur_documents_document", {"confidentiality": "internal"}),
-            ("cur_forms_submission", {"answer_class": "internal", "author": viewer.account or "x0"}),
+            (
+                "cur_forms_submission",
+                {"answer_class": "internal", "author": viewer.account or "x0"},
+            ),
             ("cur_legacy_load_run", {"confidentiality": "internal"}),
             ("cur_correspondence_correspondence_thread", {"governing_item_id": "c_int"}),
             ("cur_correspondence_response_clock", {"item_id": "c_int"}),
