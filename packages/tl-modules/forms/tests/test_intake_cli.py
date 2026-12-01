@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from forms_world import SCOPE, World
+from forms_world import PASSWORD, SCOPE, World
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_cli.main import app
@@ -26,6 +26,15 @@ class Cli:
         self.env = {"TL_ENV": "dev", "TL_SESSION_FILE": str(tmp / "session.json")}
 
     def run(self, *argv: str, who: str = "ada") -> Result:
+        if str(self.world.db).startswith("postgresql"):
+            # a server is never a file the caller owns: sign in as the actor first (ADR-0009 add. 3)
+            signed = CliRunner().invoke(
+                app,
+                ["--db", str(self.world.db), "login", who, "--password-stdin"],
+                env=self.env,
+                input=PASSWORD,
+            )
+            assert signed.exit_code == 0, signed.output
         result = CliRunner().invoke(
             app,
             ["--db", str(self.world.db), *argv, "--actor", f"user:{who}"],

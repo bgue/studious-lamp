@@ -103,10 +103,31 @@ class ScheduleWorld:
                 uow, OpenScheduleSnapshot(**{**BASE, "schedule_id": schedule.id, **more})
             )
 
+    def ensure_actor(self) -> None:
+        """An account for the actor of ``BASE`` on a server (ADR-0009 addendum, item 3).
+
+        On a SQLite dev ledger an account-less ``user:`` actor holds the ``user`` role; on Postgres
+        it holds nothing and ``AttachFile`` is refused. A no-op there and when the account exists.
+        """
+        from tl_core.auth import accounts
+        from tl_core.auth.module_roles import dev_ledger
+        from tl_core.auth.queries import find_account
+
+        name = str(BASE["actor"]).partition(":")[2]
+        with open_uow(self.db) as uow:
+            conn = uow.conn()
+            if dev_ledger(conn) or find_account(conn, username=name) is not None:
+                return
+            accounts.create_account(
+                uow, username=name, display_name=name.title(), kind="person",
+                roles=["user"], password=None, by="system:test",
+            )  # fmt: skip
+
     def attach_xer(
         self, snapshot_id: str, data: bytes, name: str = "export.xer", slot: str = "xer"
     ) -> FileResult:
         """Upload ``data`` into a slot of the snapshot through the file service (guards apply)."""
+        self.ensure_actor()
         declared = RegisterUpload(
             **BASE,
             record_id=snapshot_id,

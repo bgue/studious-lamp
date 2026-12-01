@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from sqlalchemy import text
-from tl_adapters.db import DbTarget, open_uow, rebuild_projections
+from tl_adapters.db import DbTarget, create_schema, open_uow, rebuild_projections
 from tl_mod_engineering import registry
 from tl_mod_engineering.document import StandardsDoc, load_standards_file, parse_standards
 from tl_mod_engineering.errors import InvalidPatternError, StandardsLoadError
@@ -57,6 +58,15 @@ tag_classes:
     required_psets: [valve_data]
     mnemonics: [FV]
 """
+
+
+@pytest.fixture
+def db(new_db: Callable[[], DbTarget]) -> DbTarget:
+    """A bare ledger: these tests count events, so no account is seeded (the loader writes no
+    command of a person, and a server needs none)."""
+    target = new_db()
+    create_schema(target)
+    return target
 
 
 @pytest.fixture(scope="module")
