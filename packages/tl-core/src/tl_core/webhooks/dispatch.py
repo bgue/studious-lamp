@@ -205,6 +205,57 @@ def record_matches(uow: UnitOfWork, row: OutboxRow, selector: str) -> bool:
 
 
 @dataclass
+class _Judged:
+    """What the audiences of a page of rows may not read, asked once for the page (P2-TOOLS-PG2).
+
+    ``_enqueue`` asks, for each delivery, whether the row's record and its stream are hidden from
+    the owner, from the restricted-only audience and from the lowest one. Each question is a
+    statement over every confidential source, and a delivery used to ask about two dozen of
+    them: on Postgres, which plans each statement afresh, the catalog scenario took half an hour.
+    The answers are the same ones, read for the page's records and streams in one batch for each
+    audience (the records go to ``confidentiality.remembered``, which the pass runs inside; the
+    streams are kept here); an id that was not asked is answered by the statement as before."""
+
+    owners: dict[str, confidentiality.Viewer]
+    streams: dict[confidentiality.Viewer, set[str]]
+    asked_streams: set[str]
+
+    def stream_hidden(self, conn: Connection, who: confidentiality.Viewer, row: OutboxRow) -> bool:
+        if row.stream_id in self.asked_streams and who in self.streams:
+            return row.stream_id in self.streams[who]
+        found = confidentiality.hidden_event_streams(conn, [(row.stream_id, row.stream_type)], who)
+        return row.stream_id in found
+
+
+def _detail_of(row: OutboxRow) -> dict[str, Any]:
+    return without_omitted(row.event_type, row.data.get("detail", {}))
+
+
+def _judge(conn: Connection, rows: Sequence[OutboxRow], owners: Sequence[str]) -> _Judged:
+    """Read, for ``rows``, who may not read their records and streams (see ``_Judged``). Call it
+    inside ``confidentiality.remembered()``."""
+    viewers = {owner: confidentiality.viewer_for_actor(conn, owner) for owner in owners}
+    audiences = {*viewers.values(), confidentiality.RESTRICTED_ONLY, confidentiality.LOWEST}
+    record_ids = sorted({row.subject_id for row in rows if row.subject_id})
+    streams = sorted({(row.stream_id, row.stream_type) for row in rows if row.stream_id})
+    # what ``_detail`` asks of the owner: the records the payload names
+    named = sorted(
+        {
+            i
+            for row in rows
+            for i in payload_ref_ids(row.stream_type, row.event_type, _detail_of(row))
+        }
+    )
+    found: dict[confidentiality.Viewer, set[str]] = {}
+    for who in audiences:
+        confidentiality.hidden_among(conn, record_ids, who)
+        found[who] = confidentiality.hidden_event_streams(conn, streams, who)
+    for who in viewers.values():
+        confidentiality.hidden_among(conn, named, who)
+    return _Judged(owners=viewers, streams=found, asked_streams={stream for stream, _ in streams})
+
+
+@dataclass
 class DispatchStats:
     read: int = 0
     created: int = 0
@@ -241,11 +292,17 @@ class Dispatcher:
                 return stats
             subscriptions = load_subscriptions(conn)
             now = iso_z(self._clock())
-            for row in rows:
-                for sub in subscriptions:
-                    if self._wanted(uow, sub, row) and self._enqueue(
-                        uow, sub, row, str(row.seq), "live", now
-                    ):
+            wanted = [
+                (row, sub) for row in rows for sub in subscriptions if self._wanted(uow, sub, row)
+            ]
+            with confidentiality.remembered():
+                judged = _judge(
+                    conn,
+                    list({row.event_id: row for row, _ in wanted}.values()),
+                    sorted({sub.owner for _, sub in wanted}),
+                )
+                for row, sub in wanted:
+                    if self._enqueue(uow, sub, row, str(row.seq), "live", now, judged):
                         stats.created += 1
             stats.cursor = max(cursor, rows[-1].seq)
             if stats.cursor != cursor:
@@ -356,11 +413,18 @@ class Dispatcher:
                 )
                 if not page:
                     return created
-                for row in page:
-                    in_scope = sub.scope == "company" or sub.scope == row.scope
-                    if not never_delivered(row) and in_scope and self._matches(uow, sub, row):
+                chosen = [
+                    row
+                    for row in page
+                    if not never_delivered(row)
+                    and (sub.scope == "company" or sub.scope == row.scope)
+                    and self._matches(uow, sub, row)
+                ]
+                with confidentiality.remembered():
+                    judged = _judge(conn, chosen, [sub.owner]) if chosen else None
+                    for row in chosen:
                         key = f"{row.seq}:replay:{new_ulid()}"
-                        if self._enqueue(uow, sub, row, key, "replay", now):
+                        if self._enqueue(uow, sub, row, key, "replay", now, judged):
                             created += 1
                 cursor = page[-1].seq
 
@@ -376,7 +440,14 @@ class Dispatcher:
         return selector is None or record_matches(uow, row, selector)
 
     def _enqueue(
-        self, uow: UnitOfWork, sub: SubscriptionRow, row: OutboxRow, key: str, origin: str, now: str
+        self,
+        uow: UnitOfWork,
+        sub: SubscriptionRow,
+        row: OutboxRow,
+        key: str,
+        origin: str,
+        now: str,
+        judged: _Judged | None = None,
     ) -> bool:
         conn = uow.conn()
         if conn.execute(
@@ -388,7 +459,9 @@ class Dispatcher:
         # The audience is the subscription's owner (ADR-0016, brief 18.3): a record the owner may
         # not read is not delivered; a privileged or unknown class is never delivered; a
         # restricted record goes out as `thin` only.
-        owner = confidentiality.viewer_for_actor(conn, sub.owner)
+        if judged is None:
+            judged = _judge(conn, [row], [sub.owner])
+        owner = judged.owners[sub.owner]
         if row.stream_type in confidentiality.SCANNED_STREAM_TYPES:  # a counter or a proposal
             stored = conn.execute(_EVENT_PAYLOAD, {"event_id": row.event_id}).scalar_one_or_none()
             for who in (owner, confidentiality.RESTRICTED_ONLY):
@@ -403,15 +476,11 @@ class Dispatcher:
         # A link with a hidden end, a file of a hidden record and a post that tags one are
         # streams of their own: judged by the stream, for the owner and for the thin audience.
         for who in (owner, confidentiality.RESTRICTED_ONLY):
-            if row.stream_id in confidentiality.hidden_event_streams(
-                conn, [(row.stream_id, row.stream_type)], who
-            ):
+            if judged.stream_hidden(conn, who, row):
                 return False
         thin = confidentiality.is_hidden(
             conn, row.subject_id, confidentiality.LOWEST
-        ) or row.stream_id in confidentiality.hidden_event_streams(
-            conn, [(row.stream_id, row.stream_type)], confidentiality.LOWEST
-        )
+        ) or judged.stream_hidden(conn, confidentiality.LOWEST, row)
         requested = "thin" if thin else sub.payload_mode
         with confidentiality.use_viewer(owner):
             body = self.render_body(uow, row, requested)
@@ -452,7 +521,7 @@ class Dispatcher:
         """The ledger payload with the references the current viewer (the subscription's owner,
         set by ``_enqueue``) may not read set to null, as ``/events`` shows them
         (ADR-0016); slots the schema marks ``tl:webhook: omit`` are removed for every subscriber."""
-        detail: dict[str, Any] = without_omitted(row.event_type, row.data.get("detail", {}))
+        detail: dict[str, Any] = _detail_of(row)
         ids = payload_ref_ids(row.stream_type, row.event_type, detail)
         if not ids:
             return detail
