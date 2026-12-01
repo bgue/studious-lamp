@@ -121,6 +121,10 @@ def _copy_template(template: Path, target: Path) -> None:
 
 def install_schema_template(directory: Path) -> None:
     """Wrap ``tl_adapters.sqlite.uow.create_schema`` (idempotent); templates go in ``directory``."""
+    if (
+        os.environ.get("TL_TEST_SCHEMA_TEMPLATE") == "0"
+    ):  # off: to bisect a suspected template defect
+        return
     from tl_adapters.sqlite import uow
 
     real = getattr(uow.create_schema, "__wrapped__", uow.create_schema)
@@ -444,15 +448,21 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         return
     out = Path(str(session.config.rootpath)) / ".gate" / "payload-violations.txt"
     out.parent.mkdir(exist_ok=True)
-    # xdist workers and the controller finish together: read-merge-write under an exclusive lock.
-    # The lock is a sibling file: the rename below replaces the inode of `out`, so a lock on `out`
-    # itself would not hold.
-    with open(out.parent / (out.name + ".lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        _merge_violations(out, _payload_check.VIOLATIONS)
+    _merge_violations(out, _payload_check.VIOLATIONS)
 
 
 def _merge_violations(out: Path, found: dict[tuple[str, str, str], int]) -> None:
+    """Add ``found`` to the counts in ``out``: read, merge, write under an exclusive lock.
+
+    xdist workers and the controller finish together. The lock is a sibling file: the rename
+    below replaces the inode of `out`, so a lock on `out` itself would not hold.
+    """
+    with open(out.parent / (out.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _merge_locked(out, found)
+
+
+def _merge_locked(out: Path, found: dict[tuple[str, str, str], int]) -> None:
     merged: dict[tuple[str, str, str], int] = {}
     if out.exists():
         for line in out.read_text(encoding="utf-8").splitlines()[1:]:

@@ -10,6 +10,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 
@@ -203,8 +204,6 @@ def test_two_processes_racing_the_build_leave_one_valid_template(tmp_path: Path)
         )
         for _ in range(3)
     ]
-    import time
-
     deadline = time.monotonic() + 120
     while len(list(tmp_path.glob("ready.*"))) < 3 and time.monotonic() < deadline:
         time.sleep(0.05)  # all three have imported and wait at the gate
@@ -228,16 +227,17 @@ def test_payload_violation_merges_from_two_processes_add_up(
     out = tmp_path / ".gate" / "payload-violations.txt"
     out.parent.mkdir()
     script = (
-        "import importlib.util, sys, fcntl\n"
+        "import importlib.util, os, sys, time\n"
         "from pathlib import Path\n"
         "spec = importlib.util.spec_from_file_location('c', sys.argv[1] + '/conftest.py')\n"
         "c = importlib.util.module_from_spec(spec); sys.modules['c'] = c\n"
         "spec.loader.exec_module(c)\n"
         "out = Path(sys.argv[2])\n"
-        "for _ in range(40):\n"
-        "    with open(out.parent / (out.name + '.lock'), 'w') as lock:\n"
-        "        fcntl.flock(lock, fcntl.LOCK_EX)\n"
-        "        c._merge_violations(out, {('E', 'k', 'r'): 1})\n"
+        "(out.parent / f'ready.{os.getpid()}').touch()\n"
+        "while not (out.parent / 'go').exists():\n"
+        "    time.sleep(0.002)\n"
+        "for _ in range(150):\n"
+        "    c._merge_violations(out, {('E', 'k', 'r'): 1})\n"
     )
     procs = [
         subprocess.Popen(
@@ -246,8 +246,12 @@ def test_payload_violation_merges_from_two_processes_add_up(
         )
         for _ in range(3)
     ]
+    deadline = time.monotonic() + 120
+    while len(list(out.parent.glob("ready.*"))) < 3 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    (out.parent / "go").touch()
     assert [p.wait(timeout=120) for p in procs] == [0, 0, 0]
-    assert out.read_text(encoding="utf-8").splitlines()[1] == "E\tk\tr\t120"
+    assert out.read_text(encoding="utf-8").splitlines()[1] == "E\tk\tr\t450"
 
 
 def test_the_sigterm_handler_of_the_postgres_fixture_and_the_timeout_alarm_do_not_clash() -> None:
@@ -263,3 +267,17 @@ def test_the_sigterm_handler_of_the_postgres_fixture_and_the_timeout_alarm_do_no
         assert signal.getsignal(signal.SIGALRM) == alarm
     finally:
         signal.signal(signal.SIGTERM, previous)
+
+
+def test_the_key_follows_a_projectors_ddl_and_name(
+    conf: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tl_core.projection.record import RecordProjector
+
+    before = conf._template_key()  # pyright: ignore[reportPrivateUsage]
+    assert before == conf._template_key()  # pyright: ignore[reportPrivateUsage]
+    original = RecordProjector.ddl
+    monkeypatch.setattr(
+        RecordProjector, "ddl", lambda self, dialect: [*original(self, dialect), "SELECT 1"]
+    )
+    assert conf._template_key() != before  # pyright: ignore[reportPrivateUsage]
