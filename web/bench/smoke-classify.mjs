@@ -113,9 +113,15 @@ async function open(browser, opts = {}) {
   return { ctx, page, errors, jev };
 }
 
+const openSettings = (page) => page.evaluate(() => { const s = document.querySelector('[data-role="classify-settings"]'); if (!s) return; s.open = true; s.querySelectorAll('details.xc-sg').forEach((d) => { d.open = true; }); });
+const exportItem = async (page, label) => {
+  await page.locator('#dk-pane-classification .xt-btn', { hasText: /^Export…$/ }).click();
+  await page.locator('.xm-menu button', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).click();
+};
 const openDrawer = async (page) => {
   await page.locator('.xt-btn-tool[data-tool="classify"]').click();
-  await page.waitForSelector('#dk-pane-classification .xt-table');
+  await page.waitForSelector('#dk-pane-classification [data-role="classify-head"]');
+  await openSettings(page);
   await page.waitForTimeout(300);
 };
 const ensureDrawer = async (page) => {
@@ -283,7 +289,7 @@ async function runDesktop(browser) {
 
     // ---- CSV export
     const dl = page.waitForEvent('download', { timeout: 15000 });
-    await page.locator('#dk-pane-classification .xt-btn', { hasText: 'Export CSV' }).click();
+    await exportItem(page, 'Export CSV');
     const d = await dl;
     const csv = readFileSync(await d.path(), 'utf8');
     const lines = csv.trim().split(/\r?\n/);
@@ -326,7 +332,8 @@ async function runPhone(browser) {
   const { ctx, page, errors } = await open(browser, { viewport: { width: 390, height: 844 } });
   try {
     await page.locator('.xt-btn-tool[data-tool="classify"]').click();
-    await page.waitForSelector('#dk-pane-classification .xt-table');
+    await page.waitForSelector('#dk-pane-classification [data-role="classify-head"]');
+    await openSettings(page);
     await page.evaluate(() => window.__xrayClassify.classify('all'));
     await page.waitForTimeout(500);
     const box = await page.evaluate(() => {
@@ -351,7 +358,8 @@ async function runFacets(browser) {
   const { ctx, page, errors } = await open(browser, { model: 'fzk-haus' });
   try {
     await page.locator('.xt-btn-tool[data-tool="classify"]').click();
-    await page.waitForSelector('#dk-pane-classification .xt-table');
+    await page.waitForSelector('#dk-pane-classification [data-role="classify-head"]');
+    await openSettings(page);
     const t0 = Date.now();
     await page.evaluate(() => window.__xrayClassify.classify('all'));
     console.log(tag, `classify all with facets: ${Date.now() - t0} ms`);

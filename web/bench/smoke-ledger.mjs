@@ -200,8 +200,10 @@ async function run(browser) {
     check(`${tag} the summary (manifest) has the event count and head hash`, sum && sum.events === v.events && /^[0-9a-f]{64}$/.test(sum.head), JSON.stringify(sum)?.slice(0, 120));
     await a.locator('.xt-btn-tool[data-tool="classify"]').click();
     await a.waitForSelector('#dk-pane-classification');
-    const drawerBtns = await a.evaluate(() => [...document.querySelectorAll('#dk-pane-classification button')].map((b) => b.textContent.trim()).filter((t) => /ledger/i.test(t)));
-    check(`${tag} the Classification drawer has Export ledger and Replay ledger`, drawerBtns.includes('Export ledger…') && drawerBtns.includes('Replay ledger…'), drawerBtns.join(', '));
+    await a.locator('#dk-pane-classification .xt-btn', { hasText: /^Export…$/ }).click();
+    const drawerBtns = await a.evaluate(() => [...document.querySelectorAll('.xm-menu button')].map((b) => b.textContent.trim()).filter((t) => /ledger/i.test(t)));
+    await a.keyboard.press('Escape');
+    check(`${tag} the Classification Export… menu has Export ledger and Replay ledger`, drawerBtns.includes('Export ledger…') && drawerBtns.includes('Replay ledger…'), drawerBtns.join(', '));
     const mf = await a.evaluate(async () => { const m = window.__xrayClassify.manifest(); const led = await window.__xrayLedger.summary(); return { m, led }; });
     check(`${tag} the manifest schema allows the ledger summary`, mf.led.events > 0);
 

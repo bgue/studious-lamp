@@ -22,16 +22,16 @@ const HINT: Record<FacetId, string> = {
 
 export interface FacetsFolder {
   root: HTMLElement;
+  /** The facet rows of the one selected element: mounted in the Selected element block. */
+  selected: HTMLElement;
   update(): void;
 }
 
 export function buildFacetsFolder(app: ViewerApp, svc: ClassifyService): FacetsFolder {
-  const root = el('details', 'xc-facets', { 'data-testid': 'classify-facets' }) as HTMLDetailsElement;
-  root.open = true;
-  root.appendChild(el('summary', undefined, undefined, 'Facets'));
-  const switches = el('div', 'xt-list', { 'data-role': 'facet-switches' });
+  const root = el('div', 'xc-facets', { 'data-testid': 'classify-facets' });
+  const switches = el('div', 'xc-chiprow', { 'data-role': 'facet-switches' });
   const widgets: Array<{ update(): void }> = FACET_IDS.map((f) => {
-    const w = check(`${f}${f === 'ClassRepair' ? ' (suggestions only)' : ''}`, () => svc.facetOn[f], (v) => svc.setFacetEnabled(f, v));
+    const w = check(`${f === 'ClassRepair' ? 'Class repair' : f}${f === 'ClassRepair' ? ' (suggestions)' : ''}`, () => svc.facetOn[f], (v) => svc.setFacetEnabled(f, v));
     w.root.title = HINT[f];
     w.root.dataset['facet'] = f;
     switches.appendChild(w.root);
@@ -45,10 +45,10 @@ export function buildFacetsFolder(app: ViewerApp, svc: ClassifyService): FacetsF
   const sel = el('div', 'xc-facet-sel', { 'data-role': 'facet-selected' });
   const msg = el('div', 'xt-note');
   const runRow = row(
-    button('Facets: selection', () => run('selection'), { title: 'Work out the facets of the selected elements' }),
-    button('Facets: all', () => run('all'), { title: 'Work out the facets of every element' }),
+    button('Re-run facets: selection', () => run('selection'), { title: 'Work out the facets of the selected elements' }),
+    button('Re-run facets: all', () => run('all'), { title: 'Work out the facets of every element' }),
   );
-  root.append(switches, runRow, msg, buildIdentityBlock(), sel);
+  root.append(switches, runRow, msg, buildIdentityBlock());
 
   const run = (target: 'selection' | 'all'): void => {
     msg.textContent = '';
@@ -62,7 +62,7 @@ export function buildFacetsFolder(app: ViewerApp, svc: ClassifyService): FacetsF
   const paintSelected = (): void => {
     sel.replaceChildren();
     const ids = app.selection;
-    if (ids.length !== 1) { sel.appendChild(el('div', 'xt-note', undefined, ids.length === 0 ? 'Select one element to see its facets.' : 'Select a single element to see its facets.')); return; }
+    if (ids.length !== 1) return; // the card above shows the hint
     const id = ids[0]!;
     const set = svc.facetsOf(id);
     const defs = svc.facetDefs();
@@ -126,5 +126,5 @@ export function buildFacetsFolder(app: ViewerApp, svc: ClassifyService): FacetsF
   };
   document.addEventListener('xray-selection', paintSelected);
   update();
-  return { root, update };
+  return { root, selected: sel, update };
 }
