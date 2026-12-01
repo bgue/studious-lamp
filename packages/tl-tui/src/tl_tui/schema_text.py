@@ -21,9 +21,12 @@ from tl_tui.layout import (
     Page,
     Section,
     TableRow,
+    collapsed,
     identity_line,
     join_facts,
+    shown,
     state_style,
+    stated,
 )
 from tl_tui.layout import (
     prop as prop_line,
@@ -138,13 +141,13 @@ def package_page(
             prop_line("Project", detail.project),
         ),
     )
-    sections = [people, status]
+    sections = [collapsed(people), collapsed(status)]
     if detail.changelog:
         sections.append(Section("Changelog", (detail.changelog,)))
     sections.append(tab)
     return Page(
-        identity_line(key, detail.title or ""),
-        detail.state,
+        shown(identity_line(key, detail.title or "")),
+        stated(detail.state),
         tuple(sections),
         join_facts(
             f"{humanize(detail.kind)} package",

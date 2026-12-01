@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from tl_tui.awp_text import hours_text
 from tl_tui.details import PANEL_LIST_LIMITS
 from tl_tui.display import Labels, actor_label, humanize
-from tl_tui.layout import Page, Section, TableRow, limited, shown, state_line
+from tl_tui.layout import Page, Section, TableRow, limited, shown, state_line, stated
 from tl_tui.text import EMPTY
 
 if TYPE_CHECKING:
@@ -214,6 +214,6 @@ def path_page(
     state = _state(view, versions, lab)
     return Page(
         identity=version_heading(view),
-        state=state_line(state) if state else "",
+        state=stated(state_line(state) if state else ""),
         sections=tuple(sections),
     )

@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from tl_tui.details import TECHNICAL_SECTION, DetailRow, rows_page
-from tl_tui.layout import Page, identity_line, join_facts, shown, state_line
+from tl_tui.layout import Page, identity_line, join_facts, shown, state_line, stated
 from tl_tui.text import EMPTY
 
 if TYPE_CHECKING:
@@ -89,7 +89,7 @@ def package_page(row: PackageRow, *, panel: bool = False, technical: bool = Fals
     return rows_page(
         rows,
         identity=identity_line(row.package_no, row.title),
-        state=state_line(shown(row.status_text)),
+        state=stated(state_line(row.status_text)),
         summary=package_summary(row),
         technical=technical,
         panel=panel,

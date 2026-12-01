@@ -325,8 +325,7 @@ def test_package_page() -> None:
     plain = plain_lines(package_page(EWP), width=80)
     need(not any("PKG-EWP-101" in line for line in plain), "plain mode shows the id")
     sparse = plain_lines(package_page(SPARSE, panel=True), width=80)
-    dashes = [line for line in sparse if line.strip().startswith("Forecast")]
-    need(bool(dashes) and dashes[0].rstrip().endswith("—"), f"missing dates read —: {dashes}")
+    need("No dates yet." in sparse, f"missing dates collapse to one note (U7a): {sparse}")
 
 
 def check_pkg_keys(client: FakeClient) -> None:

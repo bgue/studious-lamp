@@ -66,7 +66,10 @@ def _people(people: Sequence[RecipientView]) -> str:
 
 
 def _impact(expected: str, answered: str | None) -> str:
-    """``Raiser: Unknown · Answer: No``; before an answer only the raiser's view."""
+    """``Raiser: Unknown · Answer: No``; before an answer only the raiser's view; ``—`` when neither
+    has said anything."""
+    if _words(expected) == EMPTY and not answered:
+        return EMPTY  # nothing said yet: one dash, not "Raiser: —" under two labels
     text = f"Raiser: {_words(expected)}"
     return text + (f" · Answer: {_words(answered)}" if answered else "")
 
