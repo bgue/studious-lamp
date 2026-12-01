@@ -9,11 +9,13 @@ from tl_tui.messages import NO_STATE
 
 
 def test_stated_gives_a_word_to_a_blank_or_dash_state() -> None:
-    for blank in ("", "  ", None, layout.EMPTY, "●"):
+    for blank in ("", "  ", None, "-", layout.EMPTY, "●"):
         assert layout.stated(blank) == NO_STATE
     assert layout.stated("Awaiting response · since 2026-10-13") == (
         "Awaiting response · since 2026-10-13"
     )
+    assert layout.stated("3") == "3"  # a coded or numeric state is a state
+    assert layout.stated("v2") == "v2"
     assert any(char.isalpha() for char in NO_STATE)
 
 
