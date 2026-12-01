@@ -57,4 +57,5 @@ tl-tui 1475.91
 tl-web 812.83
 tl-xer 48.51
 tests-confidentiality-paths 500
+tests-confidentiality-twin 1500
 dev-tests 60

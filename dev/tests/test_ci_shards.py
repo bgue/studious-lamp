@@ -56,7 +56,8 @@ def test_default_plan_has_unique_ids_and_estimates_within_budget() -> None:
     # only a shard holding one part may exceed the budget (the part cannot be split further)
     assert all(len(s["parts"].split()) == 1 for s in over), over
     # and every shard fits the job timeout
-    assert max(s["seconds"] for s in shards) <= 50 * 60, over
+    assert all(s["seconds"] <= s["timeout"] * 60 for s in shards), over
+    assert all(s["seconds"] <= 50 * 60 for s in shards if s["timeout"] == 50), over
 
 
 def test_baseline_names_every_part_and_estimates_are_scaled() -> None:
@@ -207,7 +208,10 @@ def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> No
     own = [sh for sh in shards if "tests-confidentiality-paths" in sh["parts"].split()]
     assert len(own) == 1 and own[0]["parts"] == "tests-confidentiality-paths"
     assert own[0]["timeout"] == 100 and own[0]["step_timeout"] == 92
-    assert all(sh["timeout"] == 50 for sh in shards if sh is not own[0])
+    twin = [sh for sh in shards if "tests-confidentiality-twin" in sh["parts"].split()]
+    assert len(twin) == 1 and twin[0]["parts"] == "tests-confidentiality-twin"
+    assert twin[0]["timeout"] == 100 and twin[0]["step_timeout"] == 92
+    assert all(sh["timeout"] == 50 for sh in shards if sh is not own[0] and sh is not twin[0])
 
 
 def _targets(part: str) -> list[str]:
@@ -229,6 +233,7 @@ def test_every_confidentiality_file_runs_in_exactly_one_part() -> None:
             seen += _targets(part)
     assert sorted(seen) == files
     assert _targets("tests-confidentiality-paths") == ["test_paths_equal_old.py"]
+    assert _targets("tests-confidentiality-twin") == ["test_twin_walk.py"]
 
 
 def test_shards_that_run_tl_web_install_pinned_cached_playwright() -> None:
