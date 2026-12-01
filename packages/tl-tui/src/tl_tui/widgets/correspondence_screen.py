@@ -74,6 +74,7 @@ LOG_NAMES = {
 }
 THINGS_BY_MODE = {"register": "items", "inbox": "items", "clocks": "response clocks"}
 OWN_KEYS = frozenset({"1", "2", "3", "m", "s"})  # keys the screen binds: no action takes them
+without_keys(ACTION_UI, OWN_KEYS)  # a table key a screen binds fails at import
 
 
 class CorrespondenceScreen(LogScreen[RegisterLineView | ClockView]):

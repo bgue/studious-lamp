@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx2
 from fakes import SCOPE, FakeClient
 from fakes_forms import PROJECT, fld, seed_forms, submission, template
 from helpers import run_pilot, screen_text, settle, static_of
@@ -452,3 +453,34 @@ def test_esc_while_a_save_is_in_flight_waits_like_send() -> None:
     run(steps)
     assert seen["still"] and seen["status"] == "Still working: Save draft..."
     assert seen["saved"] == "Draft saved 09:15"
+
+
+def test_a_failed_read_back_keeps_the_draft_so_the_next_save_is_not_a_second_one() -> None:
+    from tl_api.client.base import ApiUnavailableError
+
+    async def steps(pilot: Pilot[Any], app: TlApp, client: FakeClient) -> None:
+        await fill(pilot)
+        screen = app.screen
+        assert isinstance(screen, FormRunnerScreen)
+        real = client.get_form_submission
+        broken = {"on": True}
+
+        def flaky(project: str, key: str) -> Any:
+            if broken["on"]:
+                broken["on"] = False
+                raise ApiUnavailableError(httpx2.ConnectError("read-back lost"))
+            return real(project, key)
+
+        client.get_form_submission = flaky  # type: ignore[method-assign]
+        await line(pilot, "Ladders")
+        await pilot.press("ctrl+s")  # the write commits, the read-back fails
+        await settle(pilot)
+        assert screen.draft is not None and screen.draft.version == 1
+        await pilot.press("ctrl+s")
+        await settle(pilot)
+
+    client = run(steps)
+    first, second = client.form_commands
+    assert isinstance(first, SaveFormDraft) and first.draft_id is None
+    assert isinstance(second, SaveFormDraft) and second.template_id is None
+    assert second.draft_id and second.expected_version == 1

@@ -60,6 +60,7 @@ THINGS_BY_MODE = {"rfi": "RFIs", "commercial": "commercial items", "evidence": "
 MAX_LINES = 500
 NO_COMMERCIAL = "Commercial items are for document controllers and admins; none is listed for you."
 OWN_KEYS = frozenset({"1", "2", "3", "o", "v", "i", "t", "0"})  # keys the screen binds itself
+without_keys(ACTION_UI, OWN_KEYS)  # a table key a screen binds fails at import
 
 Row = RfiLogLine | CommercialLine | EvidenceNode
 

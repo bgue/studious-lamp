@@ -148,3 +148,29 @@ def test_tab_walks_the_views_and_m_adds_the_closed_clocks() -> None:
         assert screen.mode == "register"
 
     scenario(client, steps)
+
+
+def test_the_register_shows_the_offer_to_submit_for_review_next_to_sweep() -> None:
+    client = world()
+    client.set_actions("ID-P123-COR-0001", ("SubmitTechnical", "Submit for review"))
+
+    async def steps(pilot: Pilot[None], app: TlApp, screen: CorrespondenceScreen) -> None:
+        await settle(pilot)
+        assert "[b] Submit for review" in str(screen.query_one("#log-actions", Static).render())
+        await pilot.press("b")
+        await settle(pilot)
+        assert [n for n, _ in client.correspondence_commands] == ["SubmitTechnical"]
+
+    scenario(client, steps)
+
+
+def test_a_table_key_that_a_screen_binds_stops_the_program_instead_of_hiding_the_offer() -> None:
+    import pytest
+    from tl_tui.action_ui import ACTION_UI, ActionUi, without_keys
+
+    with pytest.raises(ValueError, match="SubmitTechnical"):
+        without_keys({"SubmitTechnical": ActionUi("s", build=lambda v, r, n: None)}, frozenset("s"))  # type: ignore[arg-type,return-value]
+    from tl_tui.widgets import correspondence_screen, domain_screen
+
+    for own in (correspondence_screen.OWN_KEYS, domain_screen.OWN_KEYS):
+        assert not {e.key for e in ACTION_UI.values()} & own

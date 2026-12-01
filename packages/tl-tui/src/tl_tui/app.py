@@ -132,7 +132,9 @@ class TlApp(App[None]):
     ) -> None:
         super().__init__()
         self.client = client
-        ensure_signed_in(client, actor)  # the person using the app reads by their own name
+        # the person using the app reads by their own name; on a remote launch ``actor`` is only a
+        # display name (a bare token), so the viewer's own id is left for the server to give
+        ensure_signed_in(client, "" if mode == "remote" else actor)
         self.scope = scope
         self.company = company
         self.record_type = record_type
