@@ -31,6 +31,7 @@ from __future__ import annotations
 import io
 import logging
 import re
+import sys
 from calendar import monthrange
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -162,7 +163,13 @@ class _BudgetStream(io.BytesIO):
         raise _NeedsRepair
 
     def getbuffer(self) -> memoryview:
-        raise _NeedsRepair
+        # pypdf 6.21.4 asks for the size of the file this way (``_utils.get_stream_size``, the
+        # declared size of an xref table against the file): a view, no copy. Its repair paths
+        # copy the file out of the same call (``get_stream_data``). Only the first is allowed;
+        # a caller we do not know is treated as a repair (fail closed).
+        if sys._getframe(1).f_code.co_name != "get_stream_size":
+            raise _NeedsRepair
+        return super().getbuffer()
 
     def getvalue(self) -> bytes:
         raise _NeedsRepair
