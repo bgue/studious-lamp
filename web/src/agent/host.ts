@@ -149,7 +149,9 @@ export function createDeps(app: ViewerApp, ui: HostUi): AgentDeps {
     check(text, params): ScriptCheckResult {
       const { score, errors } = compileScript(text, compileOptions(params));
       const diags: ScriptDiag[] = errors.map((d) => ({ line: d.line, severity: d.severity, message: d.hint ? `${d.message} ${d.hint}` : d.message }));
-      const ok = score !== null && !errors.some((d) => d.severity === 'error');
+      // A wait makes no cue, so the compiler's own duration limit does not see it: the agent limit is checked on the score.
+      if (score && score.duration > AGENT_SCRIPT_LIMITS.maxDuration) diags.push({ line: 1, severity: 'error', message: `The script runs longer than ${AGENT_SCRIPT_LIMITS.maxDuration} seconds.` });
+      const ok = score !== null && !diags.some((d) => d.severity === 'error');
       return { ok, errors: diags, duration: score ? score.duration : null, cues: score ? score.cues.length : 0 };
     },
 

@@ -60,6 +60,7 @@ export class BridgeClient {
   private readonly f: typeof fetch;
   private readonly sleep: (ms: number) => Promise<void>;
   private loop: Promise<void> | null = null;
+  private lastHello = '';
 
   constructor(private readonly o: ClientOptions) {
     this.f = o.fetch ?? ((...a) => fetch(...a));
@@ -86,12 +87,18 @@ export class BridgeClient {
 
   /** The model set changed: tell the server (best effort). */
   async sendHello(): Promise<void> {
-    if (!this.connected) return;
+    if (!this.connected) return; // the next connect sends the current state
     try {
-      await this.post(BRIDGE_PATHS.hello, this.o.hello());
+      await this.sendHelloNow();
     } catch {
       /* the stream loop notices a dead server */
     }
+  }
+
+  private async sendHelloNow(): Promise<void> {
+    const h = this.o.hello();
+    this.lastHello = JSON.stringify(h);
+    await this.post(BRIDGE_PATHS.hello, h);
   }
 
   private headers(): Record<string, string> {
@@ -119,7 +126,7 @@ export class BridgeClient {
     const backoff = this.o.backoff ?? defaultBackoff;
     while (!this.stopped && !this.replaced) {
       try {
-        await this.post(BRIDGE_PATHS.hello, this.o.hello());
+        await this.sendHelloNow();
         await this.stream(() => {
           attempt = 0;
         });
@@ -144,6 +151,8 @@ export class BridgeClient {
     if (!r.ok || !r.body) throw new Error(`The stream answered ${r.status}.`);
     onOpen();
     this.setConnected(true);
+    // A model that loaded between hello and the open stream (the page is still starting): say so.
+    if (JSON.stringify(this.o.hello()) !== this.lastHello) void this.sendHello();
     const reader = r.body.getReader();
     const dec = new TextDecoder();
     const idle = this.o.idleMs ?? 45_000;

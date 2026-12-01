@@ -8,6 +8,8 @@ import { TOKEN_META_NAME } from '../mcp/protocol';
 import type { AgentHandle } from '../agent';
 
 let handle: AgentHandle | null = null;
+/** A model installed before the client finished loading. */
+let modelSeen = false;
 
 export const agentPlugin: AppPlugin = {
   name: 'agent',
@@ -17,11 +19,13 @@ export const agentPlugin: AppPlugin = {
     void import('../agent/index')
       .then((m) => {
         handle = m.startAgentBridge(app);
+        if (modelSeen) handle?.onModel();
       })
       .catch((e) => console.warn('agent bridge: the client did not load', e instanceof Error ? e.message : String(e)));
   },
 
   onModel() {
+    modelSeen = true;
     handle?.onModel();
   },
 };
