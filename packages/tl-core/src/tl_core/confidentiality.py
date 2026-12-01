@@ -122,6 +122,12 @@ def system_view() -> Generator[None]:
         _VIEWER.reset(token)
 
 
+#: A comment at the end of the statement: it tells the Postgres adapter that this text is big,
+#: repeated and cheap to run, so the server may keep its plan (`prepared.MARK` of the Postgres
+#: adapter is the same text; a test holds them equal). SQLite ignores it.
+PREPARE_MARK: Final = "/*tl:prepare*/"
+
+
 def _types(types: Iterable[str]) -> str:
     return ", ".join(f"'{t}'" for t in sorted(types))  # names were checked by ConfidentialSource
 
@@ -429,7 +435,10 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     if not parts:
         return None
     alternatives = " OR ".join(f"({cond})" for cond in parts)
-    return f"{chain.prefix}SELECT hr.id FROM {chain.source} WHERE ({alternatives}){_only(only)}"
+    return (
+        f"{chain.prefix}SELECT hr.id FROM {chain.source} "
+        f"WHERE ({alternatives}){_only(only)} {PREPARE_MARK}"
+    )
 
 
 def params_for(sql: str, viewer: Viewer | None = None) -> dict[str, Any]:

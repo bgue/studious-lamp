@@ -32,6 +32,8 @@ from sqlalchemy.pool import NullPool
 from tl_core.ledger import iso_utc
 from tl_core.services.errors import LockTimeoutError, RetryableTransactionError
 
+from tl_adapters.postgres.prepared import install as install_prepared
+
 WRITE_OPTION = "tl_write"
 # The one lock every write transaction takes first. Any constant works; this is "tlledger".
 LEDGER_LOCK_KEY = 0x746C6C6564676572
@@ -162,6 +164,8 @@ def make_engine(url: str, *, pooled: bool = False) -> Engine:
         dbapi_connection.register_in_adapter(_OID_TIMESTAMPTZ, _iso_timestamptz)
         dbapi_connection.register_in_adapter(_OID_BOOL, _int_bool)
         dbapi_connection.register_in_adapter(_OID_NUMERIC, _number)
+
+    install_prepared(engine)
 
     @event.listens_for(engine, "handle_error")
     def _classify(context: ExceptionContext) -> Exception | None:
