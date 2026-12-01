@@ -1186,8 +1186,15 @@ Concrete elements get five more sets, `XR_ConcreteGeometry`, `XR_ConcreteElement
 `XR_ConcreteReinforcement`, so that cost, formwork, pours and later the rebar can be tied to a stable element with a role, a local frame and
 measured faces. The design is `docs/design/concrete-classification.md` (steps 1 and 2 are built: the measured geometry, marks, roles,
 method, specification and the reinforcement intent; the tree preset, colour and the quantity summary and the rebar matcher come later).
-Classify runs them after the facets, for the **whole model** at once (marks and pour groups need every concrete element). The Facets folder has a
-**Concrete** switch and, for the selected element, its concrete sets (role, method and reinforcement type can be set by hand; source `manual`).
+**Concrete is experimental and is its own tool** (strip button **Concrete**, after Classify; `src/plugins/concrete.ts`; `__xrayToolbar.open('concrete')`,
+action `tool.concrete`, palette label "Tool: Concrete (experimental)"). The button has an amber dot, the drawer header an amber EXPERIMENTAL pill and the note
+"Experimental: results and file formats may change." The Classification tab has no concrete or rebar controls. `concreteOn` is **off by default**
+(a stored choice, `localStorage` key of `CONCRETE_SWITCH_KEY`, still wins), so **Classify all** writes no `XR_Concrete*` sets until the switch is on. The drawer (360 px) holds:
+the **Work out concrete sets** switch (`label[data-facet="Concrete"]`, `svc.setConcreteEnabled`), **Run: selection** / **Run: all** (`svc.classifyFacets(target)`, which also
+runs the facets that are on), the stats line of the last run (`lastConcreteStats`), the block **Concrete element ids** (`identity.ts`, `docs/design/concrete-export.md`: resolution, Export for rebar
+mapping…, Import rebar mapping…, coverage, Select unmapped / stale / conflicts, Colour by mapping status, the lists, Mark selected as intentionally none) and, for the selected element,
+its concrete sets (role, method and reinforcement type can be set by hand; source `manual`). With the switch on, Classify runs them after the facets, for the **whole model** at once
+(marks and pour groups need every concrete element).
 
 **Which elements.** Concrete material (the Material facet, else the keyword rule), or an `IfcFooting` / `IfcPile` whose material is not
 another one, or a slab, wall, column, beam, stair, ramp, member, plate, proxy and so on that has `Pset_ConcreteElementGeneral` or a
