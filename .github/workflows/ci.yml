@@ -150,7 +150,11 @@ jobs:
           echo "gate: hosted runner, no systemd cgroup: gate.sh takes its no-memory-cap branch (logged by gate.sh)"
           rc=0
           for part in $SHARD_PARTS; do
-            bash dev/gate.sh --postgres --part "$part" || rc=1
+            if ! bash dev/gate.sh --postgres --part "$part"; then
+              rc=1
+              # the artifact is not always reachable: print the end of the red part's log into the job log (UR3)
+              echo "::group::tail -n 80 .gate/$part.log"; tail -n 80 ".gate/$part.log" || true; echo "::endgroup::"
+            fi
           done
           exit "$rc"
       - name: slowest tests of the shard
