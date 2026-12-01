@@ -101,3 +101,19 @@ def test_no_session_on_a_database_server_is_not_the_owner(
     # the gate itself is exercised through its own entry point: nobody is admin without a session
     with open_uow(env["TL_DB"]) as uow, pytest.raises(Exception, match=REFUSED):
         settings_gate.require_layer(env["TL_DB"], uow, "user:boss", "company")
+
+
+@pytest.mark.parametrize("tl_env", ["", "prod", "production"])
+def test_a_file_ledger_with_no_session_is_the_owner_only_in_dev_test_ci(
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch, tl_env: str
+) -> None:
+    """Unset or prod TL_ENV: no session on a file ledger is nobody, so the write is refused."""
+    monkeypatch.setattr(settings_gate, "current_principal", lambda db: None)
+    monkeypatch.setenv("TL_ENV", tl_env)
+    with open_uow(env["TL_DB"]) as uow, pytest.raises(Exception, match=REFUSED):
+        settings_gate.require_layer(env["TL_DB"], uow, "user:dev", "company")
+    with open_uow(env["TL_DB"]) as uow, pytest.raises(Exception, match=REFUSED):
+        settings_gate.require_lock(env["TL_DB"], uow, "user:dev")
+    monkeypatch.setenv("TL_ENV", "dev")  # and in dev the file's owner passes
+    with open_uow(env["TL_DB"]) as uow:
+        settings_gate.require_layer(env["TL_DB"], uow, "user:dev", "company")

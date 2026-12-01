@@ -13,7 +13,7 @@ A setting has a platform default and may be set at the company, then the project
 
 ## Before you start
 - Access needed: the repository, `uv`, the dev ledger (`TL_DB`). To use the API: a token for a person (`uv run tl dev token add user:alice`). Agents never set a value: an `agent:` token gets 403 `agent_must_propose` and `tl config` refuses `--actor agent:...`; an agent proposes through MCP (`propose_setting_change`) and a person accepts.
-- Which person may change or lock which key is the permission model, a human gate (ADR-0005): today any person may.
+- Who may write which layer (owner ruling D5): a platform admin writes the company layer and locks or unlocks keys; the project layer is also a platform admin's for now (the access model has no project-admin role yet); everyone else writes only their own user layer (`ui.*` and `tui.*` keys). Anyone else gets 403 `forbidden` ("you may not change settings at this layer"), the same for every key and project. `tl config` on a dev ledger file with no session is the file owner's. `GET /settings/writable` tells a client which layers to offer.
 - Safe to run during business hours: yes for live keys. A key with `effect` other than `live` is not fully in force until the effect is carried out (step 8).
 - Keys are in `schema/settings/platform.yaml`; extension packages add their own, named after their package. Secrets are not settings: a `secret` key is refused until there is a vault.
 

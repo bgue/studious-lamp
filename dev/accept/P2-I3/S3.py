@@ -1684,6 +1684,12 @@ def seed(w: World) -> None:
     """The ledger T04..T08 and the demo start from; a superuser and a plain user are two actors."""
     samples = Path(__import__("tl_mod_materials").__file__).parent / "samples"
     project = w.project
+    with open_uow(w.target) as uow:  # D5: the superuser writes a project setting below: an admin
+        if find_account(uow.conn(), username=SUPER.removeprefix("user:")) is None:
+            accounts.create_account(
+                uow, username=SUPER.removeprefix("user:"), display_name="Materials super",
+                kind="person", roles=["admin"], password=None, by="svc:test",
+            )  # fmt: skip
     assert load(w, "materials_item_master", COMPANY, grid_of(samples / "items.csv"), SUPER) == 50
     assert load(w, "materials_location", project, grid_of(samples / "locations.csv"), SUPER) == 9
     assert load(w, "materials_po_line", project, grid_of(samples / "po_lines.csv"), PLAIN) == 15
