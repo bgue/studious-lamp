@@ -8,6 +8,8 @@ import type { ElementRef, PlayOptions, ScorePlayerApi } from '../anim/score';
 import { compileScript } from '../anim/script/compiler';
 import type { CompileOptions } from '../anim/script/compiler';
 import { runScript } from '../anim/script/runner';
+import { lexLine } from '../anim/script/lexer';
+import { buildQuery } from '../anim/script/parser';
 import { fieldText } from '../anim/hud/fields';
 import { statsOf } from '../model/modelSetApp';
 import { modelSetIdOf } from '../ledger/recorder';
@@ -141,7 +143,7 @@ export function createDeps(app: ViewerApp, ui: HostUi): AgentDeps {
     },
 
     query(criteria) {
-      const r = runQuery(app.controller.model, criteria);
+      const r = runQuery(app.controller.model, agentCriteria(criteria));
       if (r.error) return { error: r.error.message };
       return { ids: gidsOf(r.ids) };
     },
@@ -231,4 +233,15 @@ export function createDeps(app: ViewerApp, ui: HostUi): AgentDeps {
     issues: () => getAgentIssues(),
     onChange: () => ui.onChange(),
   };
+}
+
+/**
+ * The query text of the agent's criteria. The tool takes criteria as written after `select where` in a script (protocol.ts), where a
+ * bare word is a value (`class = IfcBeam`); the raw query language would read it as a column. Text the script lexer refuses (single
+ * quotes, which only the raw language uses) is passed through as raw query text.
+ */
+export function agentCriteria(criteria: string): string {
+  const toks = lexLine(criteria, 1);
+  if (toks instanceof Error || toks.length === 0) return criteria;
+  return buildQuery(toks).text;
 }

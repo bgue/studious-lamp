@@ -5,6 +5,15 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **An AI agent can drive the viewer, and you watch it happen.** `xray-mcp` is an MCP server for Claude Code, Claude Desktop and other
+  MCP clients (setup: web/docs-features/agent-mcp.md). It opens the viewer in your browser; the agent reads the model, runs queries,
+  plays animation scripts and proposes issues. Each step shows a caption, an "Agent connected · Stop" chip sits top right, and a click
+  or scroll in the model view stops the agent and gives you control back. Screenshots for the agent are off until you tick "Allow
+  screenshots". Design: docs/design/agent-mcp.md.
+- **Issues proposed by an agent wait for you.** The Issues tab shows "Proposed by agent (N)" with Accept and Discard (and Accept all /
+  Discard all). An accepted proposal becomes a draft issue labelled `agent`; pending ones stay out of BCF and other exports. At most 10
+  a minute and 25 waiting; a repeated proposal returns the existing one.
+
 ## v35 - 2026-11-30
 
 - **Classification from the command line.** `xray-classify run model.ifc --config cfg.yaml -o review.xrc.json` classifies without the viewer
