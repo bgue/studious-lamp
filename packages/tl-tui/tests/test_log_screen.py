@@ -634,7 +634,7 @@ def test_the_list_keeps_five_rows_at_80x24_with_a_wrapped_action_bar() -> None:
         assert bar >= 4  # the bar wrapped to four lines
         for folded in (True, False):
             assert screen.has_class("-folded") is folded
-            assert table_height(screen) >= 5  # the header row and at least four rows
+            assert table_height(screen) - 1 >= 5  # five data rows, the header not counted
             await pilot.press("p")
 
     drive(steps, probe, size=(80, 24))

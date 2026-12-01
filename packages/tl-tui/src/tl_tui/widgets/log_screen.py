@@ -159,7 +159,7 @@ class LogScreen[Row](ModalScreen[None]):
     LogScreen #log-chips { height: 1; width: auto; color: $text-muted; padding-left: 1; }
     LogScreen #log-empty { height: auto; color: $text-muted; }
     LogScreen #log-body { height: 1fr; layout: vertical; }
-    LogScreen #log-table { height: 1fr; min-height: 5; }
+    LogScreen #log-table { height: 1fr; min-height: 6; }
     LogScreen #log-panel { height: 12; border-top: solid $accent; padding: 0 1; }
     LogScreen.-folded #log-panel { display: none; }
     LogScreen #log-actions { height: auto; min-height: 1; }
