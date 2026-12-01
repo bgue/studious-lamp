@@ -114,7 +114,7 @@ _ASSESSMENTS = {"agreed": "agreed", "partly agreed": "partially_agreed", "disput
 #: one of these letters itself (the tag register binds ``c``, ``v``, ``a``) is not offered it.
 ACTION_UI: Mapping[str, ActionUi] = {
     # Technical items (RFIs)
-    "SubmitTechnical": ActionUi("p", build=_stream(SubmitTechnical)),
+    "SubmitTechnical": ActionUi("s", build=_stream(SubmitTechnical)),
     "ReturnTechnical": ActionUi(
         "r", (_reason(),), build=_stream(ReturnTechnical, reason=lambda v: v["reason"])
     ),
@@ -161,7 +161,7 @@ ACTION_UI: Mapping[str, ActionUi] = {
         build=_stream_only(EscalateTechnical),
     ),
     # Commercial items (controllers)
-    "SubmitCommercial": ActionUi("p", build=_stream(SubmitCommercial)),
+    "SubmitCommercial": ActionUi("s", build=_stream(SubmitCommercial)),
     "ReviewCommercial": ActionUi(
         "w",
         confirm="Approve the review of this notice?",

@@ -21,7 +21,7 @@ from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Container, Vertical, VerticalScroll
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Input, Static
 
@@ -63,6 +63,7 @@ RESERVED_KEYS: frozenset[str] = frozenset(
     }
 )  # list navigation is never an action key
 CRUMB_PADDING = 2  # the screen's left and right padding
+FOLD_UNDER_ROWS = 30  # a terminal with fewer rows starts with the panel folded (``p`` opens it)
 #: The table holds this many rows at first and takes the next chunk when the cursor comes within
 #: ``EDGE_ROWS`` of the last one: Textual measures every cell of every row it is given (about
 #: 0.1 ms a row), so 5,000 rows cost half a second whether or not they are on screen. The screen
@@ -70,6 +71,10 @@ CRUMB_PADDING = 2  # the screen's left and right padding
 WINDOW_ROWS = 120
 CHUNK_ROWS = 240
 EDGE_ROWS = 40
+
+
+PANEL_FOLD_ATTR = "log_panel_folded"  # on the app: the fold chosen this session, None until chosen
+PANEL_CELL = "p panel"
 
 
 class LogTable(DataTable[str]):
@@ -137,6 +142,7 @@ class LogScreen[Row](ModalScreen[None]):
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("slash", "filter", "Filter", show=False),
+        Binding("p", "panel", "Panel", show=False),
         Binding("f5", "reload", "Reload", show=False),
         Binding("escape", "close", "Close", show=False),
         Binding("f1", "help", "Help", show=False),
@@ -146,11 +152,16 @@ class LogScreen[Row](ModalScreen[None]):
     LogScreen { background: $surface; }
     LogScreen > Vertical { padding: 0 1; }
     LogScreen #log-crumb { height: 1; text-style: bold; }
-    LogScreen #log-filter, LogScreen #log-filter:focus { height: 3; }
+    LogScreen #log-filter-row { height: 1; }
+    LogScreen #log-filter, LogScreen #log-filter:focus {
+        height: 1; width: 1fr; border: none; padding: 0;
+    }
+    LogScreen #log-chips { height: 1; width: auto; color: $text-muted; padding-left: 1; }
     LogScreen #log-empty { height: auto; color: $text-muted; }
     LogScreen #log-body { height: 1fr; layout: vertical; }
-    LogScreen #log-table { height: 1fr; min-height: 5; }
+    LogScreen #log-table { height: 1fr; min-height: 6; }
     LogScreen #log-panel { height: 12; border-top: solid $accent; padding: 0 1; }
+    LogScreen.-folded #log-panel { display: none; }
     LogScreen #log-actions { height: auto; min-height: 1; }
     LogScreen #log-keys { height: 1; color: $text-muted; }
     LogScreen #log-status { height: 1; }
@@ -278,7 +289,9 @@ class LogScreen[Row](ModalScreen[None]):
     def compose(self) -> ComposeResult:
         with Vertical():
             yield Static("", markup=False, id="log-crumb")
-            yield Input(placeholder="Filter", id="log-filter")
+            with Horizontal(id="log-filter-row"):
+                yield Input(placeholder="/ filter", id="log-filter")
+                yield Static("", markup=False, id="log-chips")
             yield Static("", markup=False, id="log-empty")
             with Container(id="log-body"):
                 yield LogTable(id="log-table", cursor_type="row", zebra_stripes=True)
@@ -295,6 +308,7 @@ class LogScreen[Row](ModalScreen[None]):
         table.add_columns(*self.columns())
         self.query_one("#log-empty", Static).display = False  # until the rows are read
         self._set_layout(self.size.width)
+        self.set_class(self._panel_folded(), "-folded")
         self._show_keys()
         self._show_row()
         self.reload()
@@ -310,10 +324,22 @@ class LogScreen[Row](ModalScreen[None]):
     def _set_layout(self, width: int) -> None:
         self.set_class(is_wide(width), "-wide")
 
+    def _panel_folded(self) -> bool:
+        """Whether the panel is folded: what ``p`` last set this session, else folded when the
+        terminal has fewer than ``FOLD_UNDER_ROWS`` rows (the list needs the height)."""
+        chosen: bool | None = getattr(self.app, PANEL_FOLD_ATTR, None)
+        return self.app.size.height < FOLD_UNDER_ROWS if chosen is None else chosen
+
+    def _show_chips(self) -> None:
+        """The key filters now set, after the filter box; nothing when none is set."""
+        text = "  ".join(f"[{key} {label}]" for key, label in self.chips())
+        self.query_one("#log-chips", Static).update(text)
+
     def _show_keys(self) -> None:
         """The keys row, cut to one line at the screen's width (the rest is on the help screen)."""
         width = self.size.width or 80
-        self.query_one("#log-keys", Static).update(keys_row(self.KEY_CELLS, width))
+        cells = (*self.KEY_CELLS, PANEL_CELL)  # the first to go when the row is too long
+        self.query_one("#log-keys", Static).update(keys_row(cells, width))
 
     def action_help(self) -> None:
         """F1: the key map, with this log's keys first."""
@@ -327,6 +353,7 @@ class LogScreen[Row](ModalScreen[None]):
             ("Up  Down  PgUp  PgDn", "Move in the list"),
             ("Enter", "Open the record"),
             ("/", "Filter the list by text (Enter or Esc leaves the box)"),
+            ("p", "Show or hide the panel (folded at first under 30 rows)"),
             ("F5", "Read the list again"),
             ("Esc", "Clear the filter, then close"),
             *self.HELP_KEYS,
@@ -381,6 +408,7 @@ class LogScreen[Row](ModalScreen[None]):
         needle = self.filter_text.strip().lower()
         self.shown = [row for row in self.rows if not needle or needle in self._cached(row)[1]]
         self._draw_table(keep)
+        self._show_chips()
         self._show_empty()
         self.say(busy_of(self.app).line or self.summary_text())  # Working and Done stay on the line
         self._show_row(force=reread, defer=True)
@@ -664,6 +692,12 @@ class LogScreen[Row](ModalScreen[None]):
 
     def action_filter(self) -> None:
         self.query_one("#log-filter", Input).focus()
+
+    def action_panel(self) -> None:
+        """``p``: fold or unfold the panel; the choice holds for every log this session."""
+        folded = not self.has_class("-folded")
+        setattr(self.app, PANEL_FOLD_ATTR, folded)
+        self.set_class(folded, "-folded")
 
     def action_reload(self) -> None:
         self.reload()

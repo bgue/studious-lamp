@@ -1,0 +1,5 @@
+TL92 U5: pass
+F1 MD log_screen.py:162 + test_log_screen.py (five_rows test): min-height:5 and the test count the header, so 80x24 guarantees 4 data rows, not 5; confirm the spec means rows incl. header, else raise to min-height 6.
+F2 LO test_rfi_record.py:168 test_a_heading_row_has_no_trailing_space: U7a's, not U5's; leave it, do not fix here (outside Allowed paths); tell the orchestrator it shows red in CI until U7a lands.
+Checked clean: no collisions (domain_screen has no s/state chip; Submit s is unique in ACTION_UI; correspondence keeps s=sweep and has no Submit; o/d/u/s free on inspection/movement/schedule; p now reserved by LogScreen binding so auto-assigned action keys skip it); folding hides only #log-panel, Working/error stay on #log-status; snapshots limited to the 4 named. Not run: snapshots/tests.
+30

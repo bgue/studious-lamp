@@ -95,7 +95,7 @@ reinspect a rejected one, and read what each refusal means. Module: [quality](..
 
 ## Terminal (TUI)
 1. Start the TUI with `just tui` (project from `TL_PROJECT`, default `P123`), open the command palette and choose `inspections`.
-2. The log lists the inspections. Keys: `s` cycles the state filter, `p` the point filter, `m` mine. Enter opens an inspection.
+2. The log lists the inspections. Keys: `s` cycles the state filter, `o` the point filter, `m` mine. Enter opens an inspection.
 3. On an inspection: `v` verifies (Done only), `r` reinspects (Done or Verified; the handler refuses unless the result is reject or
    conditional), `x` cancels (Planned or Scheduled), `escape` closes, `F5` reloads. Only the keys the state offers do anything. A refusal shows `! <text>` on the status line
    and reloads the screen.
@@ -159,7 +159,7 @@ A fresh IWP shows `no readiness` until it reaches constraint-check and the awp w
 - Checklist screens in the TUI (list and record) and the palette and navigation lines for them: follow-up slice T12 and T13.
 - Scheduling and recording in the TUI: CLI only until the runner screen.
 - The `--answers` export (one row per answer); the export has the inspection rows only.
-- TUI filters `o` (open), `d` (due today or overdue), `h` (hold points) and by area; the log has `s`, `p` and `m`.
+- TUI filters `o` (open), `d` (due today or overdue), `h` (hold points) and by area; the log has `s`, `o` and `m`.
 - Hook declaration of the module surfaces beyond what the S2 engine did (see [DEFERRED.md](../build-spec/DEFERRED.md)).
 - Later (design section 11): instruments and calibration, witness guest sign-off, the full ITP, checklist import from a file, photos per
   answer, a hold-points-released guard on IWP closeout, an Inspections tab on the IWP, web twins.

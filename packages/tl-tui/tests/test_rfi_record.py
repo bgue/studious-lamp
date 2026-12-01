@@ -165,9 +165,11 @@ def test_technical_mode_adds_the_times_in_one_hanging_block() -> None:
     assert {"Key", "Version", "Scope", "Schema hash"} <= set(labels_of(rows))
 
 
-def test_a_heading_row_has_no_trailing_space() -> None:
+def test_an_empty_value_row_shows_the_dash_and_no_line_has_a_trailing_space() -> None:
+    # U7a: a row with no value reads as missing (a dash), not as a heading
     lines = details_lines([DetailRow("Timeline", ""), DetailRow("2026-10-05", "Amy: Raised")])
-    assert lines.splitlines()[0] == "Timeline"
+    assert lines.splitlines()[0] == "Timeline    —"
+    assert all(line == line.rstrip() for line in lines.splitlines())
 
 
 # --- a correspondence item ----------------------------------------------------------------------

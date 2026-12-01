@@ -74,7 +74,7 @@ KIND_WORDS: Mapping[str, str] = {
 PERIODS: tuple[str, ...] = ("all", "7 days", "30 days", "this month")
 
 STOCK_KEYS = "/ filter  l lot  i item  h heat  z subtree  F5 reload  Esc close"
-MOVEMENT_KEYS = "k kind  p period  F5 reload  Esc close"
+MOVEMENT_KEYS = "k kind  d period  F5 reload  Esc close"
 
 LOT_QUANTITY_COLUMNS: tuple[str, ...] = ("Location", "On hand", "Reserved", "Available")
 LOT_RESERVATION_COLUMNS: tuple[str, ...] = ("MTO line", "For", "Location", "Qty")

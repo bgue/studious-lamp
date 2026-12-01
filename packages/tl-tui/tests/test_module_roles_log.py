@@ -66,6 +66,7 @@ def test_the_log_lists_the_three_grants_with_plain_words_at_80_columns() -> None
 
     async def scenario(pilot: Pilot[Any]) -> None:
         log = await open_log(pilot, app)
+        await pilot.press("p")  # 24 rows start folded; p opens the panel
         seen["rows"] = len(log.rows)
         seen["text"] = screen_text(app)
 

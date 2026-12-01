@@ -1,7 +1,7 @@
 """The movement log: every stock movement of a project, in ledger order (P2-I3-T06f).
 
 A read-only ``LogScreen``, unregistered (no nav entry; the registry glue comes later). The rows and
-the summary are ``tl_tui.materials_text``. ``p`` steps the period (``period_range`` of today gives
+the summary are ``tl_tui.materials_text``. ``d`` steps the period (``period_range`` of today gives
 the ``since`` and ``until`` the server reads); ``k`` steps the kind through the kinds the rows read
 for the period, so the kind filter is applied on the screen to the rows already read. The panel
 shows the highlighted movement as property lines; there is no detail call for a movement.
@@ -44,15 +44,15 @@ class MovementLogScreen(LogScreen[MovementView], PeopleLabelled):
     LOG_NAME: ClassVar[str] = "Movements"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = MOVEMENT_KEYS
-    KEY_CELLS: ClassVar[tuple[str, ...]] = ("k kind", "p period")
+    KEY_CELLS: ClassVar[tuple[str, ...]] = ("k kind", "d period")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
         ("k", "Show the next kind of the rows read: all, then each kind"),
-        ("p", "Show the next period: all, the last 7 days, the last 30 days, this month"),
+        ("d", "Show the next period: all, the last 7 days, the last 30 days, this month"),
     )
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("k", "kind_filter", "Kind", show=False),
-        Binding("p", "period_filter", "Period", show=False),
+        Binding("d", "period_filter", "Period", show=False),
     ]
 
     def __init__(self, client: ClientInterface, project: str, *, lot: str | None = None) -> None:
