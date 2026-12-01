@@ -292,7 +292,10 @@ def _own_draft(viewer: Viewer) -> str:
     class does not hide it from its author, who knows the answers (its subject still can)."""
     if not viewer.account or not is_module_record_type(DRAFT_TYPE):
         return "1 = 0"
-    return f"hr.id IN (SELECT d.id FROM {_DRAFT_TABLE} d WHERE d.author = :{ACTOR_PARAM})"
+    return (
+        f"hr.id IN (SELECT d.id FROM {_DRAFT_TABLE} d "
+        f"WHERE d.id IS NOT NULL AND d.author = :{ACTOR_PARAM})"
+    )
 
 
 # A part is the condition that makes ``hr`` hidden. Where a

@@ -17,7 +17,7 @@ from unittest import mock
 
 import pytest
 from doccli_support import docs_env, world
-from tl_adapters.db import DbTarget, as_target
+from tl_adapters.db import DbTarget, as_target, is_postgres
 from tl_cli import session
 from tl_cli.main import app
 from tl_core.auth import accounts, sessions
@@ -286,9 +286,11 @@ def test_a_controller_has_no_admin_command(cast: Cast, made: DocumentsWorld) -> 
 
 
 def test_the_gate_needs_a_controller_even_where_a_dev_actor_is_free(
-    env: dict[str, str], made: DocumentsWorld, tmp_path: Path
+    env: dict[str, str], made: DocumentsWorld, tmp_path: Path, cast: Cast
 ) -> None:
     nobody = env | {"TL_SESSION_FILE": str(tmp_path / "none.json")}  # no session at all
+    if is_postgres(as_target(env["TL_DB"])):
+        nobody = cast.ursula  # a server has no free dev actor: the plain user stands in for it
     refused = tl(nobody, "doc", "rev", "issue", "ISO-2000", "A", "--project", "P123",
                  "--status", "IFR")  # fmt: skip
     # the free dev actor holds the `user` word only (core's dev rule), never `controller`

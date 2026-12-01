@@ -52,8 +52,12 @@ def plan(con: sqlite3.Connection, text: str, order: list[tuple[str, str]] | None
 
 
 # The one temporary b-tree a plan may keep: SQLite sorts only the rows that tie on the indexed
-# prefix (``ORDER BY created_at DESC, id`` over an index on ``(..., created_at, id)``).
-ALLOWED_SORTS = ("USE TEMP B-TREE FOR RIGHT PART OF ORDER BY",)
+# prefix (``ORDER BY created_at DESC, id`` over an index on ``(..., created_at, id)``). SQLite names
+# it "RIGHT PART" when several terms are left to sort and "LAST TERM" (3.53) when only the last is.
+ALLOWED_SORTS = (
+    "USE TEMP B-TREE FOR RIGHT PART OF ORDER BY",
+    "USE TEMP B-TREE FOR LAST TERM OF ORDER BY",
+)
 
 
 def temp_sorts(found: str) -> list[str]:

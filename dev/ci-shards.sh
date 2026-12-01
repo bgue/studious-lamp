@@ -27,7 +27,7 @@ weight_of() { # weight_of <part>: its test-file count (a chunk is its share of t
   if [[ "$p" =~ ^(.*)-([0-9]+)$ ]] && [ -n "${siblings[${BASH_REMATCH[1]}]:-}" ]; then
     base="${BASH_REMATCH[1]}"; k="${siblings[$base]}"
   fi
-  for d in "packages/$base/tests" "packages/tl-modules/${base#mod-}/tests" "tests/${base#tests-}"; do
+  for d in "packages/$base/tests" "dev/${base#dev-}" "packages/tl-modules/${base#mod-}/tests" "tests/${base#tests-}"; do
     if [ -d "$d" ]; then local c; c="$(files_in "$d")"; echo $(( (c + k - 1) / k )); return; fi
   done
   echo 1
@@ -65,12 +65,13 @@ if [ -f "$dur_file" ]; then
   use_dur=1
   for p in "${parts[@]}"; do [ -n "${dur[$p]:-}" ] || { use_dur=0; break; }; done
 fi
+plan_file="$(mktemp "${TMPDIR:-/tmp}/ci-shards.XXXXXX")" || exit 1
+trap 'rm -f "$plan_file"' EXIT
 declare -A fcount
 for p in "${parts[@]}"; do fcount[$p]="$(weight_of "$p")"; done
 for p in "${parts[@]}"; do
   if [ "$use_dur" -eq 1 ]; then printf '%s %s\n' "$(( (${dur[$p]} * scale_x10 + 9) / 10 + overhead ))" "$p"; else printf '%s %s\n' "${fcount[$p]}" "$p"; fi
-done | sort -k1,1nr -k2,2 >"${TMPDIR:-/tmp}/ci-shards.$$"
-trap 'rm -f "${TMPDIR:-/tmp}/ci-shards.$$"' EXIT
+done | sort -k1,1nr -k2,2 >"$plan_file"
 declare -a load plist nfiles
 auto=0
 if [ "$n" = auto ]; then
@@ -86,7 +87,7 @@ if [ "$n" = auto ]; then
       done
       if [ "$placed" -eq 0 ]; then i=$n; n=$(( n + 1 )); load[i]=0; nfiles[i]=0; plist[i]=""; fi
       load[i]=$(( load[i] + w )); nfiles[i]=$(( nfiles[i] + fcount[$p] )); plist[i]+="${plist[i]:+ }$p"
-    done <"${TMPDIR:-/tmp}/ci-shards.$$"
+    done <"$plan_file"
   else n=11; fi
 fi
 if [ "$auto" -eq 0 ] || [ "$use_dur" -eq 0 ]; then
@@ -95,7 +96,7 @@ if [ "$auto" -eq 0 ] || [ "$use_dur" -eq 0 ]; then
     best=0
     for ((i = 1; i < n; i++)); do [ "${load[i]}" -ge "${load[best]}" ] || best=$i; done
     load[best]=$(( load[best] + w )); nfiles[best]=$(( nfiles[best] + fcount[$p] )); plist[best]+="${plist[best]:+ }$p"
-  done <"${TMPDIR:-/tmp}/ci-shards.$$"
+  done <"$plan_file"
 fi
 
 # Job timeout in minutes: 50, and 100 for a shard holding a LONG part (tests-confidentiality-paths: 85 cases, 17-24 s

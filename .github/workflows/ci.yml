@@ -41,6 +41,23 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - uses: extractions/setup-just@v2
       - run: uv sync --all-packages --locked
+      # the pin guard (dev/check-pins.sh) compares against a base; a shallow checkout has none (P2-TOOLS-TF1)
+      - name: Fetch the pin-guard base
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            git fetch --no-tags --depth=1000 origin "$BASE_REF"
+            echo "PIN_BASE=$(git merge-base HEAD FETCH_HEAD)" >> "$GITHUB_ENV"
+          elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "${BEFORE//0/}" != "" ]; then
+            git fetch --no-tags --depth=1000 origin "$BEFORE"
+            echo "PIN_BASE=$BEFORE" >> "$GITHUB_ENV"
+          else
+            echo "PIN_BASE=HEAD" >> "$GITHUB_ENV" # a schedule or a new branch: nothing to compare, on purpose
+          fi
       - run: just check
       # On the integration branches the `suite` shards replace this run.
       - if: github.event_name != 'push' || github.ref == 'refs/heads/main'
@@ -222,7 +239,8 @@ jobs:
   # Gate "Security scan": a secret tripwire over tracked files and a dependency audit. The licence
   # check (GPL/LGPL/AGPL, missing licence) is part of `just check`.
   security:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    # main and the three integration branches (P2-TOOLS-TF1): new lock deps are audited at the push, not only at a PR to main
+    if: github.event_name != 'push' || contains(fromJSON('["refs/heads/main","refs/heads/p2/v3-forms","refs/heads/p2/tools","refs/heads/p2/ux1"]'), github.ref)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

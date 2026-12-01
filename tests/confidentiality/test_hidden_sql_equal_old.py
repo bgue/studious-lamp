@@ -488,7 +488,9 @@ def test_a_null_id_row_in_a_source_or_child_table_hides_nothing_more_or_less(
     world: tuple[DbTarget, list[str]], who: str
 ) -> None:
     """SQLite lets a TEXT primary key hold NULL; one such row that the viewer may read must not turn
-    ``rid NOT IN (set)`` into NULL and show the hidden records of that source (P2-TOOLS-CF1)."""
+    ``rid NOT IN (set)`` into NULL and show the hidden records of that source (P2-TOOLS-CF1). The
+    submission row is also the viewer's own (author), so the own-draft set holds a NULL too
+    (P2-TOOLS-TF1)."""
     target, _ = world
     viewer = VIEWERS[who]
     with open_uow(target) as uow:
@@ -500,7 +502,10 @@ def test_a_null_id_row_in_a_source_or_child_table_hides_nothing_more_or_less(
         for table, cols in (
             ("cur_correspondence_correspondence", {"confidentiality": "internal"}),
             ("cur_documents_document", {"confidentiality": "internal"}),
-            ("cur_forms_submission", {"answer_class": "internal"}),
+            (
+                "cur_forms_submission",
+                {"answer_class": "internal", "author": viewer.account or "x0"},
+            ),
             ("cur_legacy_load_run", {"confidentiality": "internal"}),
             ("cur_correspondence_correspondence_thread", {"governing_item_id": "c_int"}),
             ("cur_correspondence_response_clock", {"item_id": "c_int"}),
