@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 from fakes import FakeClient
-from tl_adapters.db import DbTarget, create_schema
+from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_core.auth import accounts
 from tl_core.services.errors import (
     InvalidSettingValueError,
     ReasonRequiredError,
@@ -35,6 +36,11 @@ TAGS = "feed.signal_tags"
 def client(new_db: Callable[[], DbTarget]) -> Iterator[EmbeddedClient]:
     db = new_db()
     create_schema(db)
+    with open_uow(db) as uow:  # D5: the default actor writes company and project layers: an admin
+        accounts.create_account(
+            uow, username="dev", display_name="dev", kind="person", roles=["admin"],
+            password=None, by="svc:test",
+        )  # fmt: skip
     found = EmbeddedClient.for_target(db)
     yield found
     found.close()
@@ -72,6 +78,12 @@ def test_a_project_value_is_seen_by_that_project_only(client: EmbeddedClient) ->
 def test_the_change_is_recorded_for_the_clients_actor_with_source_tui(tmp_path: Path) -> None:
     db = tmp_path / "tl.db"
     create_schema(db)
+    with open_uow(db) as uow:  # D5: both actors write company or project layers: admins
+        for name in ("kim", "dev"):
+            accounts.create_account(
+                uow, username=name, display_name=name, kind="person", roles=["admin"],
+                password=None, by="svc:test",
+            )  # fmt: skip
     mine = EmbeddedClient.for_sqlite(db, actor="user:kim")
     mine.set_setting(KEY, layer="company", value=False)
     (row,) = mine.setting_history(KEY)
@@ -134,9 +146,10 @@ def test_a_lock_refuses_projects_and_bounds_limit_their_values(client: EmbeddedC
 def test_only_the_latest_change_is_reverted(client: EmbeddedClient) -> None:
     client.set_setting(TAGS, layer="project:P1", value=["a"])
     client.set_setting(TAGS, layer="project:P1", value=["b"])
+    first = client.setting_history(TAGS)[0].seq  # after the admin account's own event
     with pytest.raises(SettingRevertNotLatestError):
-        client.revert_setting(TAGS, layer="project:P1", seq=1)
-    undone = client.revert_setting(TAGS, layer="project:P1", seq=2)
+        client.revert_setting(TAGS, layer="project:P1", seq=first)
+    undone = client.revert_setting(TAGS, layer="project:P1", seq=first + 1)
     assert undone.effective.value == ["a"]
 
 
@@ -160,8 +173,8 @@ def test_the_fake_client_answers_a_script_like_the_embedded_client(client: Embed
         lambda c: c.get_setting(KEY, project="P1"),
         lambda c: c.lock_setting(KEY, locked=False, reason="policy"),
         lambda c: c.reset_setting(KEY, layer="project:P1"),
-        lambda c: c.set_setting("ui.tui.keymap", layer="user:kim", value="vim"),
-        lambda c: c.get_setting("ui.tui.keymap", user="kim"),
+        lambda c: c.set_setting("ui.tui.keymap", layer="user:dev", value="vim"),
+        lambda c: c.get_setting("ui.tui.keymap", user="dev"),
     ]
     for step in script:
         assert shape(step(fake)) == shape(step(client))
