@@ -5,7 +5,7 @@
 
 import type { AppPlugin, ViewerApp } from '../app';
 import { classifyService } from './classify';
-import { buildIdentityBlock, disposeIdentityBlock } from './identity';
+import { buildIdentityBlock, disposeIdentityBlock, refreshIdentityBlocks } from './identity';
 import { CONCRETE_FACET_IDS, METHOD_CODES, REINFORCEMENT_CODES, ROLE_CODES } from '../classify/concrete/defs';
 import type { ConcreteCode, ConcreteFacetId } from '../classify/concrete/defs';
 import type { ClassifyService } from '../classify/service';
@@ -87,7 +87,12 @@ export function buildConcretePanel(container: HTMLElement, app: ViewerApp, svc: 
     }
     if (!any) sel.appendChild(el('div', 'xt-note', undefined, 'This element has no concrete sets.'));
   };
-  const update = (): void => { sw.update(); paintStats(); paintSelected(); };
+  let seen = '';
+  const update = (): void => {
+    sw.update(); paintStats(); paintSelected();
+    const now = `${svc.concreteOn}:${svc.concreteResults().size}:${svc.lastConcreteStats?.calls ?? -1}`;
+    if (now !== seen) { seen = now; refreshIdentityBlocks(); } // the export button depends on the number of concrete elements
+  };
   const off = svc.onChange(update);
   document.addEventListener('xray-selection', paintSelected);
   update();

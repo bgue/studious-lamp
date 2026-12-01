@@ -53,6 +53,7 @@ export interface IdentityApi {
 let runtime: IdentityRuntime | null = null;
 const hosts: HTMLElement[] = [];
 /** What to undo when a block host leaves the page (the Concrete tool's drawer closes). */
+let refreshHook: (() => void) | null = null;
 const disposers = new WeakMap<HTMLElement, () => void>();
 let builder: (() => HTMLElement) | null = null;
 export const identityRuntime = (): IdentityRuntime | null => runtime;
@@ -480,6 +481,7 @@ export const identityPlugin: AppPlugin = (() => {
         runtime: rt,
       };
       window.__xrayIdentity = api;
+      refreshHook = changed;
       builder = buildBlock;
       for (const h of hosts) if (!h.firstChild) h.append(buildBlock());
     },
@@ -504,6 +506,9 @@ export function buildIdentityBlock(): HTMLElement {
   if (builder) host.append(builder());
   return host;
 }
+
+/** Repaint the blocks (the Concrete tool calls this after a run: the export button needs the new count of concrete elements). */
+export function refreshIdentityBlocks(): void { refreshHook?.(); }
 
 /** Drop a block made by buildIdentityBlock: its listeners and its place in the host list. Call it when the panel that holds it closes. */
 export function disposeIdentityBlock(host: HTMLElement): void {

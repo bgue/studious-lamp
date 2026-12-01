@@ -6471,6 +6471,12 @@ Object.assign(CONTROL_HELP, {
     'Import a rebar mapping to fill it.',
     R,
   ),
+  'Concrete drawer/Status line': h(
+    'The line tells how many concrete parts the last run found and how many need review.',
+    'The line changes after each run. A tooltip lists any errors.',
+    'Read the line after a run.',
+    R,
+  ),
 });
 Object.assign(CONTROL_HELP, {
   'Concrete tool/Export for rebar mapping…': h(
