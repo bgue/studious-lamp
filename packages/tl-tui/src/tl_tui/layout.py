@@ -160,12 +160,17 @@ class Page:
 
 
 def shown(value: object) -> str:
-    """The value as a reader sees it: ``—`` for none, an empty text and a bare ``-``. The one
-    place a missing value becomes the dash."""
+    """The value as a reader sees it: ``—`` for none and for an empty text."""
     if value is None:
         return EMPTY
     text = str(value)
-    return text if text.strip() not in ("", "-") else EMPTY
+    return text if text.strip() else EMPTY
+
+
+def missing(value: object) -> str:
+    """``shown`` that also reads a bare ``-`` as missing: for non-technical page rows only (a real
+    ``-``, such as a revision, is kept by ``shown`` and in technical rows)."""
+    return EMPTY if str(value).strip() == "-" else shown(value)
 
 
 def prop(label: str, value: object) -> Prop:
@@ -585,7 +590,7 @@ def group_rows(rows: Iterable[tuple[str, str, str]]) -> tuple[Section, ...]:
     with a label is a property line.
     """
     return group_items(
-        (heading, Prop(label, shown(value)) if label else value) for heading, label, value in rows
+        (heading, Prop(label, missing(value)) if label else value) for heading, label, value in rows
     )
 
 

@@ -1,7 +1,7 @@
 # P2-UX1-U7a report
 
 Rule: `layout.collapsed`, called by `layout.group_items` (so `rows_page`, `group_rows` and every builder on them): a section whose items are all Props with value `—` becomes heading + one note line `No <heading> yet.` (wording via `messages.empty_text`). A function of the rendered values only.
-Helper: `layout.shown` (existing; now also maps a bare `-`) is the one place a missing value becomes the dash; `rows_page._item` and `group_rows` use it.
+Helper: `layout.shown` unchanged; new `layout.missing` (shown + a bare `-`) used by `rows_page._item` for non-technical rows and by `group_rows`. A real `-` survives in technical rows.
 Skill: one Empty-values bullet reworded (`.claude/skills/tui-layout/SKILL.md`).
 
 ## lint_known

@@ -5,8 +5,8 @@ A function of the rendered values only, so a hidden record and a missing one col
 
 from __future__ import annotations
 
-from tl_tui.details import DetailRow, rows_page
-from tl_tui.layout import EMPTY, Prop, group_rows, plain_lines, shown
+from tl_tui.details import DetailRow, rows_page, table_rows
+from tl_tui.layout import EMPTY, Prop, group_rows, missing, plain_lines, shown
 
 
 def rows(*pairs: tuple[str, str, str]) -> list[DetailRow]:
@@ -46,4 +46,19 @@ def test_the_note_depends_on_the_values_only() -> None:
 
 
 def test_shown_is_the_one_missing_value_helper() -> None:
-    assert [shown(v) for v in (None, "", "  ", "-", "0", "x")] == [EMPTY] * 4 + ["0", "x"]
+    assert [shown(v) for v in (None, "", "  ", "0", "x", "-")] == [EMPTY] * 3 + ["0", "x", "-"]
+    assert [missing(v) for v in (None, "", "-", "0")] == [EMPTY] * 3 + ["0"]
+
+
+def test_a_real_dash_in_technical_mode_survives() -> None:
+    raw = [DetailRow("Revision", "-", section="Technical details", technical=True)]
+    page = rows_page(raw, technical=True)
+    assert page.sections[0].items == (Prop("Revision", "-"),)
+    assert rows_page(raw).sections == ()
+
+
+def test_a_section_with_text_or_a_table_is_kept() -> None:
+    text = rows_page([*rows(("Q", "Owner", EMPTY)), DetailRow("", "Some text", section="Q")])
+    assert text.sections[0].items and text.sections[0].note == ""
+    table = rows_page([*rows(("Q", "Owner", EMPTY)), *table_rows("Q", ("A", "B"), [("1", "2")])])
+    assert table.sections[0].note == "" and len(table.sections[0].items) == 2

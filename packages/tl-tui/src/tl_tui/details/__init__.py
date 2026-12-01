@@ -33,6 +33,7 @@ from tl_tui.layout import (
     cut_text,
     group_items,
     limited,
+    missing,
     shown,
 )
 
@@ -119,11 +120,11 @@ def table_rows(
     ]
 
 
-def _item(row: DetailRow, *, panel: bool) -> Item:
+def _item(row: DetailRow, *, panel: bool, technical: bool = False) -> Item:
     if row.cells:
         return TableRow(row.columns, row.cells)
     if row.label:
-        return Prop(row.label, shown(row.value))
+        return Prop(row.label, shown(row.value) if row.technical or technical else missing(row.value))
     return cut_text(row.value, PANEL_TEXT_LIMIT) if panel else row.value
 
 
@@ -143,7 +144,7 @@ def rows_page(
     ``PANEL_LIST_LIMITS`` to their first rows and a ``… n more`` line.
     """
     kept = [row for row in rows if (technical or not row.technical) and (row.panel or not panel)]
-    grouped = group_items((row.section, _item(row, panel=panel)) for row in kept)
+    grouped = group_items((row.section, _item(row, panel=panel, technical=technical)) for row in kept)
     if panel:
         grouped = tuple(
             Section(
