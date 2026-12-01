@@ -15,7 +15,8 @@ source: lexical rules, lines, statements, elements, values and expressions, bloc
 
 ```ebnf
 (* The lexer reads one line at a time. A line is split at EOL. Tokens never span lines. *)
-Script        ::= ( Statement? EOL )* Statement?                    /* blank and comment-only lines may stand anywhere */
+Script        ::= ( Statement? Comment? EOL )* Statement? Comment?   /* blank and comment-only lines may stand anywhere; a comment may end a statement line */
+EOL           ::= #xD #xA | #xD | #xA
 Token         ::= String | Number | Word | Colour | Punct           /* a statement is a sequence of tokens; WS and Comment may stand between them */
 
 (* Strings. A double quote, or a curly quote, opens; a double quote, or a closing curly quote, closes.
@@ -25,22 +26,24 @@ StringChar    ::= '""' | [^"“”]
 OpenQuote     ::= '"' | '“' | '”' | '„'
 CloseQuote    ::= '"' | '“' | '”'
 
-(* Numbers. A number may be followed directly by the unit s or sec (any case). No other letter may follow it. *)
+(* Numbers. A number may be followed directly by the unit s or sec (any case). No other letter may follow it; that includes an
+   exponent: "1e3" is an error ("Unexpected `e3` right after the number 1"). The query grammar of section 8 has exponents. *)
 Number        ::= ( Digits ( "." Digits? )? | "." Digits ) GluedUnit?
 Digits        ::= [0-9]+
 GluedUnit     ::= "s" | "sec" | "secs" | "second" | "seconds"      /* glued to the number: "2s", "2sec", "2seconds" (any case) */
 
 (* Words. Letters, digits and underscores; segments joined by single dots (xray names, Pset_X.Prop). *)
 Word          ::= WordStart WordChar* ( "." WordChar+ )*
-WordStart     ::= [A-Za-z_] | [#xC0-#xFFFF]
-WordChar      ::= [A-Za-z0-9_] | [#xC0-#xFFFF]
+WordStart     ::= [A-Za-z_] | ( [#xC0-#xFFFF] - Space )         /* "≠", "×", "é" and "日" are word characters */
+WordChar      ::= [A-Za-z0-9_] | ( [#xC0-#xFFFF] - Space )
+Space         ::= " " | #x9 | #xA0 | #x2007 | #x202F            /* the two no-break spaces #x2007 and #x202F lie in the range above and still separate tokens */
 
 (* Colours (for tint). A hash and exactly six hex digits, not followed by a letter, digit or underscore. Any other hash starts a comment. *)
 Colour        ::= "#" Hex Hex Hex Hex Hex Hex
 Hex           ::= [0-9a-fA-F]
 
 (* Punctuation. Two-character operators are read before one-character ones. *)
-Punct         ::= "==" | "!=" | "<>" | "<=" | ">=" | "=" | "<" | ">"                /* "≠", "≤" and "≥" are read as words and accepted as the comparisons */
+Punct         ::= "==" | "!=" | "<>" | "<=" | ">=" | "=" | "<" | ">"                /* "≠", "≤" and "≥" are Words that the parser accepts as comparisons, see the notes */
                 | "(" | ")" | "," | "+" | "-" | "*" | "/" | "&" | "&&" | "^"
 
 (* A comment runs from its first mark to the end of the line. Outside strings only. *)
@@ -53,7 +56,19 @@ Lexical notes:
 - A line with a lexical error is dropped as a whole. The other lines still parse.
 - The lexer has a limit on the whole source and on the number of lines (section 10).
 - Keywords are ordinary words to the lexer. The parser decides what they mean at their place in a statement.
-- Space, tab and the no-break spaces U+00A0, U+2007 and U+202F separate tokens.
+- Space, tab and the no-break spaces U+00A0, U+2007 and U+202F separate tokens. U+2007 and U+202F are inside the word range
+  (#xC0-#xFFFF) but are taken out of it, so a pasted text with them still splits into words.
+- `--` starts a comment wherever it stands outside a string, even glued to a number: `5--3` is the number 5 and a comment. Write
+  `5 - -3` or `5 - (-3)`. A lone `#` that is not a colour starts a comment too.
+- **No line continuation.** A statement ends at the end of its line; a backslash is an error, and a line that goes on is read
+  as a new statement.
+- **Durations are in seconds only.** The units are `s`, `sec`, `secs`, `second` and `seconds`; `2minutes` and `2ms` are lexical
+  errors. For a longer time write `wait 90` or `wait 1.5 * 60`.
+- The comparison signs `≠`, `≤` and `≥` are ordinary words to the lexer, so they need a space on each side: `a ≠ b`. Glued to a
+  number (`3≠4`) the lexer reports "Unexpected `≠` right after the number 3"; glued between two words (`x≠y`) they make one word
+  `x≠y`, which is a name that does not exist.
+- A number may not be followed by a letter other than a seconds unit: `2x`, `1e3` and `2minutes` are errors. The criteria of
+  `where` are read with the same lexer, so they cannot hold an exponent either (section 8).
 
 ## 2. Statements and lines
 
@@ -65,11 +80,11 @@ Statement     ::= Simple | Together | Repeat | ForEach | ForEachChunk | While | 
 Together      ::= "together" EOL Script "end" "together"
 Repeat        ::= "repeat" Expr ( "times" | "time" ) EOL Script "end" "repeat"
 ForEach       ::= "repeat" "for" "each" ( "element" | "elements" ) "in" Elements EOL Script "end" "repeat"
-                | "repeat" "for" "each" "set" "in" "sets" EOL Script "end" "repeat"
+                | "repeat" "for" "each" ( "set" | "sets" ) "in" "sets" EOL Script "end" "repeat"      /* "sets" is accepted after "each" like "elements" */
 
 (* One-line statements. *)
 Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
-                | Visibility | Overlays | SelectStmt | Caption | Label | Hover | Wait | Put | FadeNew | Call | Return
+                | Visibility | Overlays | SelectStmt | Caption | Label | Hover | Wait | Put | FadeNew | CallStmt | Return
                 | ExitRepeat | NextRepeat | ExitHandler | Seed                      /* section 2.2 */
                 | Schedule | At | Tint | Explode | Collapse | Focus | Section          /* the 4D statements, section 3.1 */
 
@@ -101,13 +116,14 @@ RepeatWith    ::= "repeat" "with" Word "from" Expr ( "to" | "down" "to" ) Expr (
 Def           ::= Handler | Function
 Handler       ::= "on" Word ( Word ( "," Word )* )? EOL Script "end" Word          /* the closing word is the handler's name */
 Function      ::= "function" Word ( Word ( "," Word )* )? EOL Script "end" Word
-Call          ::= Word ( Full ( "," Full )* )?                     /* a handler's name, as the first word of a line */
+CallStmt      ::= Word ( Full ( "," Full )* )?                     /* a handler's name, as the first word of a line */
 Return        ::= "return" Full?                                   /* with a value in a function; without one in a handler (stops it early) */
 ```
 
 - `else if` and `else` stand alone on their line (`else if <Cond> then` ends the line); the statements of the branch follow
   below. `else` comes last and only once. A one-line `if` holds one plain statement: not `together`, `repeat`, `if`, `on`,
-  `function`, `else` or `end`. `return` is plain, so `if n <= 1 then return 1` works.
+  `function`, `else`, `end`, and not `param` or `use` (which are top-level only; the parser rejects them after `then`).
+  `return` is plain, so `if n <= 1 then return 1` works.
 - `repeat while` runs while the condition is true, `repeat until` runs until it is true. A loop runs at most 500 passes
   (`LIMITS.maxIterations`); then the compiler stops it with an error that names the line (section 10). The statements of all
   passes count against the step limit.
@@ -158,7 +174,7 @@ show issues
 ExitRepeat    ::= "exit" "repeat"                                  /* leave the innermost loop; an error outside a loop */
 NextRepeat    ::= "next" "repeat"                                  /* skip to the next pass of the innermost loop */
 ExitHandler   ::= "exit" Word                                      /* Word is the name of the handler it stands in; an error elsewhere */
-ForEachChunk  ::= "repeat" "for" "each" ChunkUnit Word "in" Full EOL Script "end" "repeat"
+ForEachChunk  ::= "repeat" "for" "each" ChunkUnitAny Word "in" Full EOL Script "end" "repeat"
 Seed          ::= "set" "the" "random" "seed" "to" Expr
 Param         ::= "param" Word "default" ( String | "-"? Number | BoolWord )
 Use           ::= "use" String                                     /* the name of a saved script */
@@ -167,8 +183,9 @@ Use           ::= "use" String                                     /* the name o
 - `exit repeat` and `next repeat` work in every loop (`repeat N times`, `while`, `until`, `with`, `for each`), also from inside an
   `if` or a `together` of the loop. The time the loop body had reached is kept. `exit <handler>` is like `return` in a handler;
   in a function write `return <value>`. Outside a loop, or outside a handler of that name, they are errors with the line.
-- `repeat for each item v in x` runs once for each piece of the text `x` (also `word`, `line`, `char`); `v` holds the piece
-  and is the loop's own name. Up to 500 pieces.
+- `repeat for each item v in x` runs once for each piece of the text `x` (also `word`, `line`, `char`, `character`, and the
+  plurals `items`, `words`, `lines`, `chars`, `characters`: `ChunkUnitAny`); `v` holds the piece and is the loop's own name. Up
+  to 500 pieces. `repeat for each sets in sets` and `repeat for each elements in ...` are accepted like the singular.
 - `param floor default "Level 1"` declares a **parameter**: a name that has the default unless a value is given from outside
   (the Parameters form of the Script tab, `xray-4d render --param floor="Level 2"`, `xray-pack --script-param`, or the `params`
   option of `window.__xrayScript.compile`). The value is read as the type of the default (text, number or yes/no); a value of
@@ -201,8 +218,8 @@ Fly           ::= "fly" "to" Elements ( OverOpt | EaseOpt | MarginOpt )*
 FlyView       ::= "fly" "to" "view" String ( OverOpt | EaseOpt )*
 Orbit         ::= "orbit" Expr ( "degree" | "degrees" | "deg" )? ( "about" Elements )? ( OverOpt | EaseOpt )*
 
-SetStmt       ::= "set" Word "to" Value ( OverOpt | EaseOpt )*
-Value         ::= String
+SetStmt       ::= "set" Word "to" SetValue ( OverOpt | EaseOpt )*
+SetValue      ::= String
                 | ( BoolWord | Word )                              /* only when it is alone: the line ends or an option keyword follows */
                 | Expr ( "," Expr )*                               /* a number, a name, or a list of numbers */
 BoolWord      ::= "true" | "on" | "yes" | "false" | "off" | "no"
@@ -226,7 +243,7 @@ SelectStmt    ::= "select" ( "nothing" | "none" | Elements )
 Caption       ::= "caption" Str Str? ForOpt?                       /* a bare word after the title is read as text, see Str */
 
 Label         ::= "label" Elements "with" Field ( "," Field )* ForOpt?
-Field         ::= Word | String                                    /* name, class, storey, material, globalid, type, or "Pset_X.Prop" */
+Field         ::= Word | String                                    /* name, class, storey, material, globalid, type, activity, percent, finish, or "Pset_X.Prop" */
 
 Hover         ::= "hover" Elements ForOpt?
 
@@ -241,7 +258,8 @@ Notes on the simple statements:
   [animation-script.md](animation-script.md#settings-paths)); the grammar accepts any word.
 - A `Caption` text after the title is taken when the next token is a string or a word other than `for`.
 - `Field` in `label` may be a word or a string. The compiler knows the names `name`, `class`, `storey`, `material`,
-  `globalid` and `type` (any case), and any `"Set.Prop"` with a dot.
+  `globalid`, `type`, `activity`, `percent` and `finish` (any case; the last three are for 4D, see section 12), and any
+  `"Set.Prop"` with a dot.
 
 ## 3.1 The 4D statements
 
@@ -261,7 +279,9 @@ ToOpt         ::= "to" String
    "YYYY-MM-DDTHH:MM" or "YYYY-MM-DDTHH:MM:SS"; the milestone is a name of the plan (any case). *)
 At            ::= "at" ( "date" | "milestone" ) String
 
-Tint          ::= "tint" Elements ( Colour | ColourName | String | "off" | "none" | "clear" ) FadingOpt?
+Tint          ::= "tint" Elements TintColour FadingOpt?
+TintColour    ::= Colour | ColourName | String | TintOff | Word   /* any other Word parses too; the compiler checks it and says "I do not know the colour" */
+TintOff       ::= "off" | "none" | "clear"
 ColourName    ::= "red" | "orange" | "yellow" | "green" | "teal" | "cyan" | "blue" | "indigo" | "purple" | "magenta"
                 | "pink" | "brown" | "grey" | "gray" | "white" | "black"
 
@@ -283,7 +303,9 @@ Notes on the 4D statements:
   gives a warning. An unknown plan, an unknown milestone and a text that is not a date are errors with line and column.
 - A time inside a hold of the time map (the pause at a milestone) cannot be named by a date; `at milestone "name"` is the first
   second of the hold, and a `wait` after it reaches the rest of it.
-- In `tint where class = IfcWall red` the last word is the colour. Put a value that looks like a colour in double quotes.
+- In `tint where class = IfcWall red` the last word is the colour (the rule is in the Criteria rule, section 5). Put a value
+  that looks like a colour in double quotes. The parser takes any word as the colour; the compiler accepts `Colour`, a
+  `ColourName` or a string that is one of them, and reports anything else with a "did you mean".
 - Example (the plan "Tower A" of the tests has the milestone "Frame complete"):
 
 ```xrayanim
@@ -307,18 +329,19 @@ Expr          ::= Term ( ( "+" | "-" ) Term )*
 Term          ::= Unary ( ( "*" | "/" | "mod" | "div" ) Unary )*     /* mod and div round down: -7 div 2 is -4, -7 mod 3 is 2 */
 Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
-Primary       ::= Number | Word | Call | Count | Value | "(" Expr ")"   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
+Primary       ::= Number | Word | CallExpr | Count | Value | "(" Expr ")" | FPrimary   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
 Value         ::= Fact | Property | EList | Chunk | NumberOf | Sort    /* the text, list and element values; also usable where a number goes */
 Fact          ::= "the" FactName "of" Operand                      /* name, class, storey, type, globalid, material of an element */
 FactName      ::= "name" | "class" | "storey" | "type" | "globalid" | "material"
-Property      ::= "property" ( String | Word ) "of" Operand        /* a property key such as "Pset_WallCommon.FireRating"; empty text when missing */
+Property      ::= "property" ( String | Word ) "of" Operand        /* a property key such as "Pset_WallCommon.FireRating"; empty text when missing. A Word is a variable that holds the key: put "Pset_WallCommon.FireRating" into key, then property key of it */
 EList         ::= "the" ( "names" | "globalids" | "classes" | "storeys" | "types" ) "of" ElementsArg   /* comma-separated text, at most 500 values */
-Chunk         ::= ChunkUnit Expr ( "to" Expr )? "of" Operand        /* item 2 of x, char 1 to 3 of x */
-ChunkUnit     ::= "item" | "word" | "line" | "char"                /* also "items", "words", "lines", "chars", "character", "characters" in the plural forms below */
-NumberOf      ::= "the" "number" "of" ( "items" | "words" | "lines" | "chars" ) "in" Operand
-Sort          ::= "sort" ( "items" | "words" | "lines" ) "of" Operand ( "descending" | "ascending" | "numeric" )*
+Chunk         ::= ChunkUnit Expr ( "to" Expr )? "of" Operand        /* item 2 of x, char 1 to 3 of x: the singular only */
+ChunkUnit     ::= "item" | "word" | "line" | "char" | "character"
+ChunkUnitAny  ::= ChunkUnit | "items" | "words" | "lines" | "chars" | "characters"   /* where a plural is allowed too: the number of ... in, repeat for each */
+NumberOf      ::= "the" "number" "of" ChunkUnitAny "in" Operand
+Sort          ::= "sort" ( "items" | "words" | "lines" ) "of" Operand ( "descending" | "ascending" | "numeric" | "numerically" )*   /* the plural only; a later direction word wins */
 Operand       ::= Primary                                          /* an element is `it` or a GlobalId as text; a text is any primary: a name, a string, a call */
-Call          ::= Word "(" ( Full ( "," Full )* )? ")"               /* a function; the "(" touches the name */
+CallExpr      ::= Word "(" ( Full ( "," Full )* )? ")"               /* a function; the "(" touches the name */
 Count         ::= "the" "count" "of" ElementsArg                    /* how many elements match, in the model at compile time */
 
 (* Text. Pieces are joined with &. A bare word is a name (a variable, index, or it) and must be one at compile time. *)
@@ -344,7 +367,8 @@ Cmp           ::= Cat ( CmpOp Cat | TextOp Cat )?                  /* at most on
 TextOp        ::= "contains" | "begins" "with" | "ends" "with" | "is" "in" | "is" "not" "in"   /* without regard to case; "a is in b": b contains a */
 CmpOp         ::= "=" | "==" | "<>" | "!=" | "<" | ">" | "<=" | ">=" | "≠" | "≤" | "≥"
 Cat           ::= Expr ( ( "&" | "&&" ) Expr )*                    /* text: each side as text, joined; && puts one space between */
-(* In a full expression the primary also reads: *)
+(* In a full expression (and only there) the primary also reads FPrimary; where a number is wanted a string, a yes/no word,
+   there are and a parenthesised condition are errors. *)
 FPrimary      ::= String | BoolWord | There | "(" Cond ")"
 There         ::= "there" ( "is" | "are" ) "no"? ElementsArg      /* true when the count is more than 0 (with "no": 0) */
 ElementsArg   ::= Elements | "(" Elements ")"                      /* the short forms need no "where": the count of class IfcDoor; parentheses when more follows a "where" */
@@ -360,7 +384,7 @@ ElementsArg   ::= Elements | "(" Elements ")"                      /* the short 
   and the other text tests compare as text, so a number is read as its digits. `&&` joins like `&` with one space between.
 - Lists are text. Items are separated by commas (fixed; the surrounding spaces are dropped), words by spaces, lines by line breaks,
   and chars are single characters. Counting starts at 1; a piece past the end is empty text. Pieces joined again use "," for items,
-  a space for words and a line break for lines. `sort items of x` sorts without regard to case in natural order; `numeric` sorts as
+  a space for words and a line break for lines. `sort items of x` sorts without regard to case in natural order; `numeric` (or `numerically`) sorts as
   numbers (an item that is not a number is an error); `descending` reverses. Names with commas in them split in `repeat for each item`.
 - Maths functions (a function of the script with the same name wins): `round(x)`, `round(x, digits)` (0 to 10 digits, halves away
   from zero), `trunc`, `floor`, `ceil`, `abs`, `min(a, b, ...)`, `max(a, b, ...)`, `sqrt` (a negative is an error), `number(text)`.
@@ -390,10 +414,19 @@ Elements      ::= "where" Criteria
                 | "active" | "completed" | "critical"                /* 4D: states of the running schedule */
 ClassName     ::= Word | String
 
-(* A criteria is the words and signs after where, up to the first stop word at parenthesis depth 0.
-   Stop words: over ease margin fading for with about by. The signs + * / & are not allowed. The text must parse
-   as a query (section 8). *)
+(* A criteria is the tokens after where, up to the end of the line or the first token that ends it at parenthesis depth 0.
+   Four things end it, in this order of checking:
+     1. In a tint only: a tint colour (a Colour, a ColourName, or off, none, clear) that is the last token of the line or is
+        followed by "fading", unless a value is due (the token before is a comparison sign, "(", ",", or one of like, contains,
+        between, and, or, not, in, is). So "tint where class = IfcWall red" has the criteria "class = IfcWall" and the colour
+        red, and "tint where name = red" keeps red as a value. A colour in double quotes never ends the criteria.
+     2. A StopWord at depth 0 (inside parentheses a stop word is an ordinary word).
+     3. The end of the line.
+   The tokens + * / & are errors inside a criteria. The tokens that are left must parse as a query (section 8). *)
 Criteria      ::= CriteriaToken+
+CriteriaToken ::= ( Word - StopWord ) | String | Number | "(" | ")" | "," | "-" | CmpOpToken
+CmpOpToken    ::= "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">="
+StopWord      ::= "over" | "ease" | "margin" | "fading" | "for" | "with" | "about" | "by" | "then" | "into"
 ```
 
 `class A, B` is the same as `where class IN ('A', 'B')`. `set "Name"` names a stored selection set. `elements "id"` lists
@@ -405,22 +438,26 @@ GlobalIds. The keyword `set` in an element position always takes a string.
 (* Loop names: inside repeat for each, it is the element (GlobalId) or the set name; index counts passes from 1. *)
 LoopVar       ::= "it" | "index"
 
-(* Words that may not be used as names with put (the compiler's RESERVED list). *)
+(* Words that may not be used as names: with put, as a handler, function, parameter or loop name (the compiler's exported RESERVED
+   set, `compiler.ts`; tests/animscript-grammar-structure.test.ts compares this list with it). The statement words except fade are in it. *)
 ReservedName  ::= "fly" | "orbit" | "set" | "mode" | "apply" | "show" | "hide" | "isolate" | "select"
                 | "caption" | "label" | "hover" | "wait" | "together" | "repeat" | "put" | "end"
                 | "schedule" | "at" | "tint" | "explode" | "collapse" | "focus" | "section"
-                | "if" | "else" | "function" | "return" | "then" | "and" | "or" | "not" | "there"
-                | "it" | "index" | "over" | "ease" | "margin" | "fading" | "for" | "with" | "about"
+                | "if" | "else" | "on" | "function" | "return" | "param" | "use" | "exit" | "next"
+                | "then" | "and" | "or" | "not" | "there" | "it" | "index"
+                | "over" | "ease" | "margin" | "fading" | "for" | "with" | "about"
                 | "to" | "into" | "times" | "where" | "class" | "everything" | "selection"
-                | "true" | "false" | "on" | "off" | "yes" | "no"
+                | "true" | "false" | "off" | "yes" | "no"
                 | "active" | "completed" | "critical" | "date" | "milestone" | "box" | "storey" | "storeys"
-                | "radial" | "by" | "from" | "around" | "default" | "contains" | "begins" | "ends"
+                | "radial" | "by" | "from" | "around"
 ```
 
 `fade` starts a statement (`fade new elements ...`) but is not reserved as a name, so `put 1.5 into fade` still works. A
 handler or function cannot take the name of a statement word, so it cannot be called `fade`, `show` or `if`. The words
 `while`, `until`, `down`, `new`, `issues`, `drawings`, `count`, `of`, `is` and `are` mean something only at their place in a
-statement or expression, and may still be names.
+statement or expression, and may still be names. So may `default`, `contains`, `begins` and `ends`: they are not reserved
+(`default` only follows a `param` name, and the text tests are read where an operator is due). A name that is one of them still
+reads as the operator where an operator is due, so avoid them.
 
 ## 7. Blocks in the script
 
@@ -430,12 +467,15 @@ each` runs its body once for each element or set. The timing is in section 11.
 
 ## 8. Criteria: the query language
 
-The text after `where` is rewritten into query text, then parsed by the query grammar of `web/src/query/parser.ts`.
+The text after `where` is rewritten into query text, then parsed by the query grammar of `web/src/query/parser.ts`. The same
+grammar is read by the Sets tab (criteria sets) and the search bar; there the text is the query itself, with no rewrite.
 
 ```ebnf
 (* The rewrite (buildQuery). A word or a string in a value position becomes a text value. Value positions are: after a
-   comparison operator, after LIKE, after BETWEEN and its AND, and inside the parentheses of IN.
-   A word that is one of the query keywords becomes that keyword in capitals.
+   comparison operator, after LIKE, after CONTAINS, after BETWEEN and its AND, and inside the parentheses of IN.
+   A word that is one of the query keywords (AND OR NOT LIKE IN BETWEEN IS NULL TRUE FALSE) becomes that keyword in capitals.
+   The word contains, written after a column, stays as it was written and opens a value position; a contains that does not
+   follow a column is a column name (or, in a value position, a value).
    A string outside a value position is a quoted column name. A word outside a value position is a column name. *)
 
 (* The query grammar (after the rewrite). Precedence from the lowest: OR, AND, NOT, comparison. *)
@@ -449,14 +489,27 @@ QPrimary      ::= "(" QOr ")"
                   | "IS" "NOT"? "NULL"
                   | "NOT"? "LIKE" QOperand
                   | "NOT"? "IN" "(" QOperand ( "," QOperand )* ")"
-                  | "NOT"? "BETWEEN" QOperand "AND" QOperand )?      /* no tail: the operand is tested for TRUE */
+                  | "NOT"? "BETWEEN" QOperand "AND" QOperand
+                  | "CONTAINS" QText )?                              /* no tail: the operand is tested for TRUE */
 QCmpOp        ::= "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">="
 QOperand      ::= QColumn | QText | QNumber | "-" QNumber | "TRUE" | "FALSE" | "NULL"
 QColumn       ::= Word | QuotedName                                /* a dotted word, or "double quoted" */
 QText         ::= "'" ( "''" | [^'] )* "'"                          /* made by the rewrite from a bare word or a "string" */
 QuotedName    ::= '"' ( '""' | [^"] )+ '"'
-QNumber       ::= Digits ( "." Digits? )? | "." Digits
+QNumber       ::= ( Digits ( "." Digits? )? | "." Digits ) Exponent?
+Exponent      ::= [eE] [+-]? Digits                                /* the query lexer reads it; the script lexer does not (below) */
 ```
+
+`col CONTAINS 'x'` is `col LIKE '%x%'`: a text that has the given text in it, ignoring case (`%` and `_` in the text are
+wildcards, as in LIKE). It is not a keyword of the query lexer: it is a word that the parser reads in the place of an operator,
+so a column called `contains` still works when it is not directly after an operand, and `"contains"` (in double quotes) is always
+a column. The text after it must be a quoted text in the query, and a word or a string in a script (the rewrite quotes it); a
+number or a column there is the error "CONTAINS needs a text in quotes". `NOT` goes in front of the column, as for any
+condition: `not name contains "xd"`; `name not contains "xd"` is an error.
+
+**Two readings of `contains`.** Inside the criteria of a `where`, `contains` is this query operator. Everywhere else in a script
+it is the text test of expressions (`TextOp`, section 4.1): `if the name of it contains "xd" then`. The two give the same answer
+for text. Both can stand in one line: `if there are (where name contains "xd") and the name of it contains "P-" then`.
 
 Examples of criteria accepted by the script:
 
@@ -464,6 +517,7 @@ Examples of criteria accepted by the script:
 -- criteria forms
 select where class = IfcPump and storey = "Level 2"
 select where name like "P-1%" or not class IN (IfcSlab, IfcWall)
+select where name contains "xd" and not class = IfcSlab
 select where "Pset_WallCommon.IsExternal"
 select where area between 2 and 10
 select where material is not null
@@ -472,13 +526,55 @@ hide where class = IfcSlab fading over 2 seconds
 
 Criteria rules:
 
-- The words `over`, `ease`, `margin`, `fading`, `for`, `with` and `about` end the criteria at depth 0. A text value with one of
-  these words must be in double quotes, and then it is accepted: `where name = "over"`. A bare `over` as a value is an error.
+- The words of `StopWord` (`over`, `ease`, `margin`, `fading`, `for`, `with`, `about`, `by`, `then`, `into`) end the criteria at
+  depth 0. A text value with one of these words must be in double quotes, and then it is accepted: `where name = "over"`. A bare
+  `over` as a value is an error. In a `tint`, a trailing colour ends the criteria too (section 5).
 - A value with a space must be in double quotes. `where storey = Level 2` is an error (`Level` is a value, then `2` is not
   allowed).
 - Single quotes are not accepted in a script. Text is in double quotes.
-- Numbers with an exponent (`1e3`) are not accepted by the script lexer, although the query grammar has them.
+- Numbers with an exponent (`1e3`) are not accepted by the script lexer, although the query grammar has them: `where area > 1e3`
+  fails with "Unexpected `e3` right after the number 1". Write `1000`.
 - Column names are not checked when the script is parsed. They are checked when the elements are resolved against the model.
+- A column name is resolved like this (the same in the Sets tab and the search bar; the full table is in
+  [sets-query.md](sets-query.md#columns)): the core columns and their aliases in any case (`type` and `ifcclass` for `class`,
+  `guid` for `globalId`, `elevation`, `minX`...); then a property key exactly, then ignoring case; then the facet shortcuts
+  (`trade`, `phase`, `placement`, `orientation`, `classrepair` and the concrete facets stand for `XR_<Facet>.Code`, when the
+  model has that property; `material` stays the IFC material); then a bare property name without its set (`firerating` for
+  `Pset_WallCommon.FireRating`) when only one set has it. A name that fits nothing reads as NULL.
+
+### 8.1 Summaries
+
+A **summary** is a second language over the same criteria: a text that starts with `count`, `sum`, `avg`, `min` or `max` gives
+numbers instead of elements. It is read by `web/src/query/aggregate.ts` (`parseAggregate`) and runs from the **search bar** (and
+`window.__xraySearch.summarize`). It is **not available in scripts**: `count`, `sum`, `avg`, `min` and `max` are not statement
+words, so such a line is an error there. Inside a script, use `the count of <elements>` (section 4) to count, and the model facts of section 4 to read
+a value of one element.
+
+```ebnf
+Summary       ::= "?"? Agg ( ( "," | "and" ) Agg )* SummaryTail
+SummaryTail   ::= ( SumWhere | SumBy )*                            /* each at most once, in either order: "where" ... "by" ... or "by" ... "where" ... */
+Agg           ::= "count"                                          /* no quantity: the number of elements */
+                | ( "sum" | "avg" | "min" | "max" ) "of"? Qty
+Qty           ::= "(" QtyWords ")" | QtyWords                       /* "sum length", "sum of length", "sum(length)" */
+QtyWords      ::= QColumn+                                          /* one or more words or "quoted names", joined by spaces: net side area; stops at where, by, a comma or AND */
+SumWhere      ::= "where" Query                                    /* the criteria of this section, up to the first "by" at depth 0 */
+SumBy         ::= "by" ( GroupAlias | QColumn )
+GroupAlias    ::= "level" | "floor" | "classes" | "ifcclass" | "type"   /* level and floor mean storey; classes, ifcclass and type mean class */
+```
+
+- A leading `?` is allowed and ignored (`? sum length`; the character offsets of errors stay the same). `count`, `sum` and the
+  others ignore case.
+- `where` and `by` may come in either order: `sum length by storey where class = IfcBeam` is `sum length where class = IfcBeam by
+  storey`. Each may appear once; a second one is an error. Without `where` the summary covers the elements that are not
+  hidden; with it, every matching element, hidden or not. In a `where` the single-quoted text of the query grammar is used (the
+  rewrite of a script does not apply).
+- `by` makes one subtotal per value of the column and a total. The words `level`, `floor` (storey) and `classes`, `ifcclass`,
+  `type` (class) are aliases of `GroupAlias`; any other name is a column or a property by the resolution rules of section 8. An
+  element whose column is NULL or empty falls in the group `(none)`.
+- A quantity is looked up per element (`length` reads the Length of whatever quantity set the element has). See
+  [sets-query.md](sets-query.md#summaries) for the quantity names, estimates and the answer.
+- A text such as `sum banana` (nothing in the model is called that, and there is no `where`, `by` or comma) stays a plain text
+  search; with `where`, `by` or a comma it is a summary and an unknown quantity is an error.
 
 ## 9. Keywords
 
@@ -496,10 +592,12 @@ The keywords the language knows. Each one appears in the grammar above as a quot
 | Units | `s`, `sec`, `secs`, `second`, `seconds`, `degree`, `degrees`, `deg` |
 | Elements | `where`, `class`, `classes`, `set`, `sets`, `the`, `selection`, `everything`, `it`, `elements`, `element`, `nothing`, `none` |
 | Loop names | `index`, `it` |
-| Text, list and maths | `property`, `names`, `globalids`, `classes`, `storeys`, `types`, `number`, `sort`, `item`, `items`, `word`, `words`, `line`, `lines`, `char`, `chars`, `descending`, `ascending`, `numeric`, `contains`, `begins`, `ends`, `mod`, `div`, `default`, `random`, `seed` |
+| Text, list and maths | `property`, `names`, `globalids`, `classes`, `storeys`, `types`, `number`, `sort`, `item`, `items`, `word`, `words`, `line`, `lines`, `char`, `chars`, `character`, `characters`, `descending`, `ascending`, `numeric`, `numerically`, `contains`, `begins`, `ends`, `mod`, `div`, `default`, `random`, `seed` |
 | Constants | `pi`, `empty`, `space`, `tab`, `comma`, `quote`, `newline` |
 | Booleans | `true`, `false`, `on`, `off`, `yes`, `no` |
-| Criteria | `and`, `or`, `not`, `like`, `in`, `between`, `is`, `null` |
+| Criteria | `and`, `or`, `not`, `like`, `in`, `between`, `is`, `null`, `contains` |
+| Summaries (search bar only) | `count`, `sum`, `avg`, `min`, `max`, `of`, `where`, `by`, `level`, `floor`, `classes`, `ifcclass`, `type` |
+| Tint | `off`, `none`, `clear` and the colour names of section 3.1 |
 
 ## 10. Limits
 
@@ -573,14 +671,26 @@ mode solid
 
 ## 12. Notes and differences
 
-These are facts about the language as it stands, found while writing this page. They are not changes to the code.
+These are facts about the language as it stands, found while writing this page. Where the grammar and the code disagreed, the
+choice is stated here:
+
+- **Widened (the code is right, the grammar was short):** `numerically`, the `character` units and the plural `ChunkUnitAny`
+  forms, `repeat for each sets in`, `property <Word> of`, any word as a tint colour, the exponent of the query number, `CONTAINS`
+  in the query, the summary language (8.1), the label fields `activity`, `percent` and `finish`.
+- **Tightened (the code was too loose):** `param` and `use` after `then` on one line are now errors, as section 2.1 says a
+  one-line `if` holds only plain statements. `contains` after a column in the criteria of a script now works (it was an error).
+- **Corrected in the grammar:** the reserved names are exactly the compiler's `RESERVED` set (`param`, `use`, `exit` and `next`
+  are reserved; `default`, `contains`, `begins` and `ends` are not); the stop words of the criteria include `then` and `into`.
 
 - A seconds unit may be glued to the number in any spelling (`2s`, `2sec`, `2secs`, `2second`, `2seconds`) or written after a space.
-- `repeat N time` (the singular) is accepted, and so is `repeat for each elements in ...`.
+- `repeat N time` (the singular) is accepted, and so are `repeat for each elements in ...` and `repeat for each sets in sets`.
 - A boolean word (`on`, `off`, `yes`, `no`, `true`, `false`) is a boolean only when it is alone. In a list such as `set a to on, 2` it is a name.
-- The compiler accepts `label` fields `material`, `globalid` and `type`, which the parser's comment does not list.
+- The compiler accepts the `label` fields `name`, `class`, `storey`, `material`, `globalid`, `type`, `activity`, `percent` and `finish` without a model property (`LABEL_FIELDS`).
 - `set` paths and preset names are only checked when the model is loaded. Without a model the compiler gives a warning and accepts them.
-- A no-break space (U+00A0, U+2007, U+202F), as pasted from a document, counts as a space.
+- A no-break space (U+00A0, U+2007, U+202F), as pasted from a document, counts as a space; the grammar takes U+2007 and U+202F out of the word range explicitly.
+- There is no line continuation, durations are in seconds only, and `5--3` is a comment after the 5 (section 1).
+- `sort ... numerically` is accepted like `numeric`; `character` and `characters` are chunk units like `char` and `chars`; `property key of it` reads the key from a variable.
+- `tint` takes any word as the colour at parse time; the compiler rejects an unknown one (section 3.1).
 - `caption` lasts `for N`; `over`, `ease` or `fading` after a caption is an error that says so.
 - A loop over selection sets has the same cap as a loop over elements (500).
 - Issues and drawings are hidden while a script plays. `show issues` and `show drawings` (the `overlays` cue) bring them in; `hide` takes them away; the viewer puts them back as they were when playback ends.

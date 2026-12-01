@@ -193,7 +193,7 @@ The full grammar is in `web/docs-features/animation-script-grammar.md`. This is 
 | `isolate <elements> [fading over N seconds]` | Show only these | instant |
 | `select <elements>` / `select nothing` | Select, or clear the selection | instant |
 | `caption "Title" ["More text"] [for N seconds]` | Lower-third caption | 3 s |
-| `label <elements> with <field>, ... [for N seconds]` | Tag each element (at most 12 shown). Fields: `name`, `class`, `storey`, `material`, `globalid`, `type`, or `"Pset.Prop"` | 3 s |
+| `label <elements> with <field>, ... [for N seconds]` | Tag each element (at most 12 shown). Fields: `name`, `class`, `storey`, `material`, `globalid`, `type`, `activity`, `percent`, `finish` (the last three for 4D), or `"Pset.Prop"` | 3 s |
 | `hover <elements> [for N seconds]` | Hover card of the first element | 2 s |
 | `wait N [seconds]` | Do nothing | as given |
 | `together` ... `end together` | Start the lines inside at once. Lasts as long as the longest | longest |
@@ -216,7 +216,7 @@ as `4d:<model name>`, and a packed page registers each plan by its file name (ch
 | `schedule "<plan>" [view planned\|actual\|variance] [from "<date>"] [to "<date>"] [over N seconds]` | Play a 4D plan. It runs in the background: the lines after it start with it | plan's film length |
 | `at date "<YYYY-MM-DD[THH:MM]>"` | The lines after it start when the schedule reaches that date | n/a |
 | `at milestone "<name>"` | The same, for a milestone | n/a |
-| `tint <elements> <#rrggbb\|colour name\|off> [fading over N seconds]` | Colour elements. Names: red, orange, yellow, green, teal, cyan, blue, indigo, purple, magenta, pink, brown, grey, white, black | instant |
+| `tint <elements> <#rrggbb\|colour name\|off> [fading over N seconds]` | Colour elements. Names: red, orange, yellow, green, teal, cyan, blue, indigo, purple, magenta, pink, brown, grey (or gray), white, black | instant |
 | `explode storeys\|radial [by N] [over N seconds]` | Move storeys apart, or push every element out from the centre. `by` is the factor, default 1 | 2 s |
 | `collapse [over N seconds]` | Bring an exploded building back | 2 s |
 | `focus <elements>` / `focus nothing` / `focus active` | Set the x-ray focus; `active` follows the active work; `nothing` gives it back to the selection | instant |

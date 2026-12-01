@@ -4,9 +4,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compileScript, LIMITS } from '../src/anim/script/compiler';
+import { compileScript, LIMITS, RESERVED, LABEL_FIELDS } from '../src/anim/script/compiler';
+import { GROUP_ALIASES } from '../src/query/aggregate';
+import { parseQuery } from '../src/query/parser';
+import { lexLine } from '../src/anim/script/lexer';
+import { ebnfBlocks, readRules, termsOf } from './ebnf-helpers';
 import type { CompileOptions } from '../src/anim/script/compiler';
-import { STATEMENT_WORDS, MODE_WORDS, MAX_NESTING } from '../src/anim/script/parser';
+import { STATEMENT_WORDS, MODE_WORDS, MAX_NESTING, STOP_WORDS } from '../src/anim/script/parser';
 import { MAX_SOURCE_CHARS, MAX_SOURCE_LINES } from '../src/anim/script/lexer';
 import { KEYWORDS as QUERY_KEYWORDS } from '../src/query/lexer';
 import { WEB } from './revision-helpers';
@@ -112,7 +116,75 @@ describe('animation script grammar: keywords and limits', () => {
   it('has the timing table and the criteria rules', () => {
     expect(grammar).toMatch(/Each statement starts when the one before it has ended/);
     expect(grammar).toMatch(/## 8\. Criteria/);
-    expect(grammar).toMatch(/Stop words: over ease margin fading for with about/);
+    expect(grammar).toMatch(/### 8\.1 Summaries/);
+  });
+
+  const rules = readRules(ebnf);
+  const lower = (xs: Iterable<string>): string[] => [...xs].map((w) => w.toLowerCase()).sort();
+
+  it('quotes numerically, and every reserved name and every stop word of the code', () => {
+    const missing = ['numerically', ...RESERVED, ...STOP_WORDS].filter((w) => !new RegExp(`"${w}"`, 'i').test(ebnf));
+    expect(missing).toEqual([]);
+  });
+
+  it('the ReservedName rule is the exported RESERVED set, no more and no less', () => {
+    expect(lower(new Set(termsOf(rules, 'ReservedName')))).toEqual(lower(RESERVED));
+  });
+
+  it('the StopWord rule is the exported STOP_WORDS set', () => {
+    expect(lower(termsOf(rules, 'StopWord'))).toEqual(lower(STOP_WORDS));
+  });
+
+  it('the GroupAlias rule lists the by-aliases of the summaries', () => {
+    expect(lower(termsOf(rules, 'GroupAlias'))).toEqual(lower(Object.keys(GROUP_ALIASES)));
+  });
+
+  it('the label fields of the compiler are in the Field comment and in the reference', () => {
+    const field = grammar.split('\n').find((l) => l.startsWith('Field '))!;
+    const ref = read('docs-features/animation-script.md');
+    for (const f of LABEL_FIELDS) {
+      expect(field, f).toContain(f);
+      expect(ref, f).toContain(f);
+    }
+  });
+
+  it('the reserved words that the code does not reserve are not listed', () => {
+    const listed = new Set(termsOf(rules, 'ReservedName'));
+    for (const w of ['default', 'contains', 'begins', 'ends']) expect(listed.has(w), w).toBe(false);
+  });
+
+  it('states that the criteria end at a tint colour, that there is no continuation line and that durations are seconds only', () => {
+    expect(ebnf).toMatch(/In a tint only: a tint colour/);
+    expect(grammar).toMatch(/\*\*No line continuation\.\*\*/);
+    expect(grammar).toMatch(/\*\*Durations are in seconds only\.\*\*/);
+    expect(grammar).toMatch(/`5--3`/);
+  });
+});
+
+describe('animation script grammar: what the notes say is what the code does', () => {
+  it('the query lexer takes an exponent and the script lexer does not', () => {
+    expect(parseQuery('area > 1e3')).toMatchObject({ kind: 'cmp', right: { value: 1000 } });
+    expect(parseQuery('area > 2.5E-2')).toMatchObject({ kind: 'cmp', right: { value: 0.025 } });
+    const r = compileScript('select where area > 1e3', {});
+    expect(r.errors.map((e) => e.message)).toEqual(['Unexpected `e3` right after the number 1.']);
+    expect(read(GRAMMAR)).toMatch(/Exponent\s+::= \[eE\]/);
+  });
+  it('5--3 starts a comment, a glued ≠ is a lexical error, durations are seconds only', () => {
+    expect((lexLine('wait 5--3', 1) as Array<{ text: string }>).map((t) => t.text)).toEqual(['wait', '5']);
+    expect(compileScript('wait 3≠4', {}).errors[0]!.message).toBe('Unexpected `≠` right after the number 3.');
+    expect(compileScript('wait 2minutes', {}).errors[0]!.message).toBe('Unexpected `minutes` right after the number 2.');
+    expect(compileScript('wait 2secs', {}).errors).toEqual([]);
+    expect(compileScript('wait 1 \\\n 2', {}).errors.length).toBeGreaterThan(0);
+  });
+  it('U+2007 and U+202F are spaces', () => {
+    for (const sp of ['\u00a0', '\u2007', '\u202f']) expect((lexLine(`wait${sp}2`, 1) as Array<{ text: string }>).map((t) => t.text), JSON.stringify(sp)).toEqual(['wait', '2']);
+  });
+  it('the error shown for 2minutes in the guide is the message of the code', () => {
+    const lex = lexLine('wait 2minutes', 2);
+    const e = lex as { message: string; col: number; hint?: string };
+    const guide = read(GUIDE);
+    expect(guide).toContain(`Line 2, column ${e.col}: ${e.message}`);
+    expect(guide).toContain(`  -> ${e.hint}`);
   });
 });
 

@@ -501,7 +501,7 @@ function result(spec: AggSpec, plan: QtyPlan | null, a: Acc | null, slot: number
 }
 
 /** Core group columns with friendly names. */
-const GROUP_ALIASES: Record<string, string> = { level: 'storey', floor: 'storey', classes: 'class', ifcclass: 'class', type: 'class' };
+export const GROUP_ALIASES: Readonly<Record<string, string>> = { level: 'storey', floor: 'storey', classes: 'class', ifcclass: 'class', type: 'class' };
 
 /** Run a parsed summary over the matched rows. Throws QueryError for a quantity or group column the model does not have. */
 export function aggregate(table: ModelTable, text: string, q: AggQuery, rows: ArrayLike<number>, opts: AggOptions = {}, unknown: string[] = []): QuantitySummary {

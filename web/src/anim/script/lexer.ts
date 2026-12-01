@@ -126,7 +126,7 @@ export function lexLine(text: string, line: number): Tok[] | ScriptError {
           i += word.length;
           tok.end = i + 1;
         } else {
-          return new ScriptError(`Unexpected \`${word}\` right after the number ${m[0]}.`, line, i + 1, i + 1 + word.length, 'Write a space after the number, or use `s` for seconds (`2s`).');
+          return new ScriptError(`Unexpected \`${word}\` right after the number ${m[0]}.`, line, i + 1, i + 1 + word.length, 'Durations are in seconds: write 2s, 2 seconds or just 2. Write a space between a number and a word.');
         }
       }
       toks.push(tok);

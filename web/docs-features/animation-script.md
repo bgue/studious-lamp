@@ -28,8 +28,8 @@ select nothing
 - `caption`, `label` and `hover` last 3, 3 and 2 seconds unless `for N seconds` says otherwise, and the next statement waits for them.
   Put them in a `together` block to run them beside a camera move.
 - `together` starts every statement inside at the same moment; the block lasts as long as its longest statement.
-- Keywords ignore case. A comment starts with `--` or `#` and runs to the end of the line. One statement per line; indentation is free.
-  Text goes in "double quotes". A number may carry `s`, `sec`, `second` or `seconds` (`2s`, `2 seconds`).
+- Keywords ignore case. A comment starts with `--` or `#` and runs to the end of the line (also glued to a number: `5--3` is a 5 and a comment). One statement per line; indentation is free.
+  Text goes in "double quotes". A number may carry `s`, `sec`, `secs`, `second` or `seconds` (`2s`, `2 seconds`); durations are in seconds only (`2minutes` is an error), and a statement cannot continue on the next line.
 - 4D: `schedule` does not wait, and `at date` / `at milestone` put the statements after them at that moment of the plan's clock, even
   before the end of earlier ones (see the [grammar](animation-script-grammar.md#31-the-4d-statements) and chapter 12 of the guide).
 - `if`, `repeat while|until|with` and your own commands (`on` handlers, `function`s) are decided when the script compiles, over numbers,
@@ -65,7 +65,7 @@ select nothing
 
 - `select <elements> | select nothing`: Select elements, or clear the selection. Instant.
 - `caption "Title" ["More text"] [for N seconds]`: Show a caption. Lasts 3 seconds unless told, and the next statement waits for it.
-- `label <elements> with <field>, <field> [for N seconds]`: Pin a tag to each element (at most 12 show, with "+N more"). Fields: name, class, storey, material, globalid, type, or a property as "Pset_X.Prop". Lasts 3 seconds.
+- `label <elements> with <field>, <field> [for N seconds]`: Pin a tag to each element (at most 12 show, with "+N more"). Fields: name, class, storey, material, globalid, type, activity, percent, finish (the last three for 4D), or a property as "Pset_X.Prop". Lasts 3 seconds.
 - `hover <elements> [for N seconds]`: Show the hover card of the first element, near it with a leader line. Lasts 2 seconds unless told.
 
 ### Timing and variables
@@ -109,7 +109,7 @@ select nothing
 - `schedule "<plan>" [view planned|actual|variance] [from "<date>"] [to "<date>"] [over N seconds] [fade N seconds]`: Play a 4D plan by name over a time (default: the plan's film length). It runs in the background: the statements after it start with it. View, from and to go to the step for the host to rebuild the plan with. Fade is how long a new element fades in.
 - `at date "<YYYY-MM-DD[THH:MM]>"`: The statements after it start when the running schedule reaches that date, whether or not the ones before have ended.
 - `at milestone "<name>"`: The statements after it start when the running schedule reaches that milestone.
-- `tint <elements> <#rrggbb|colour name|off> [fading over N seconds]`: Colour elements, with a fade or at once; `off` takes the tint away. Names: red, orange, yellow, green, teal, cyan, blue, indigo, purple, magenta, pink, brown, grey, white, black.
+- `tint <elements> <#rrggbb|colour name|off> [fading over N seconds]`: Colour elements, with a fade or at once; `off` takes the tint away. Names: red, orange, yellow, green, teal, cyan, blue, indigo, purple, magenta, pink, brown, grey (or gray), white, black.
 - `explode storeys|radial [by N] [over N seconds]`: Move the storeys apart (or push every element out from the centre). By is the factor (default 1). Lasts 2 seconds unless told.
 - `collapse [over N seconds]`: Bring an exploded building back together. Lasts 2 seconds unless told.
 - `focus <elements> | focus nothing`: Set the x-ray focus: what stands in front of these elements ghosts. `focus active` follows the active work of the schedule; `focus nothing` gives the focus back to the selection. Instant.
@@ -143,7 +143,10 @@ Wherever a statement says `<elements>`:
 
 - `where <criteria>`: the [criteria query language](sets-query.md). Text values may be bare words or in double quotes:
   `where class = IfcPump and storey = "Level 2"`, `where name like "P-1%"`, `where "Pset_WallCommon.IsExternal"`. A value with a
-  space must be in double quotes. The words `over`, `ease`, `margin`, `fading`, `for`, `with` and `about` end the criteria.
+  space must be in double quotes. The words `over`, `ease`, `margin`, `fading`, `for`, `with`, `about`, `by`, `then` and `into`
+  end the criteria; in a `tint` so does a colour at the end of the line (or before `fading`), as in `tint where class = IfcWall red`.
+  `where name contains "xd"` finds the names with that text in them (any case); the text is a value, so quotes are optional
+  when it has no spaces. In a condition, `the name of it contains "xd"` is the text test of expressions, not this operator.
 - `class IfcPump` or `class IfcPump, IfcValve`: shorthand for the elements of those classes.
 - `set "Name"`: the members of a stored selection set ([sets-query.md](sets-query.md)).
 - `the selection`, `everything`, `it`, `elements "gid1", "gid2"` (by GlobalId).

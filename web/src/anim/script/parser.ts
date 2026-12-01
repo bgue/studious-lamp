@@ -591,8 +591,8 @@ export function buildQuery(toks: readonly Tok[]): { text: string; starts: number
   for (const t of toks) {
     let piece = t.text;
     let pendingSub = '';
-    const operandBefore = afterOperand;
-    const inValue = valuePos;
+    const operandBefore: boolean = afterOperand;
+    const inValue: boolean = valuePos;
     afterOperand = false;
     const wasIn = prevIn;
     prevIn = false;

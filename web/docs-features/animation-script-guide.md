@@ -278,8 +278,8 @@ Every message gives the line number, the column, what is wrong and often a sugge
 meet most, and what to do.
 
 ```text
-Line 2, column 7: Unexpected `secs` right after the number 2.
-  -> Write a space between the number and the unit: wait 2 secs, or use 2s.
+Line 2, column 7: Unexpected `minutes` right after the number 2.
+  -> Durations are in seconds: write 2s, 2 seconds or just 2. Write a space between a number and a word.
 
 Line 3, column 1: I do not know the statement `flyto`.
   -> Did you mean `fly`? Write the statement word with a space: fly to ...
