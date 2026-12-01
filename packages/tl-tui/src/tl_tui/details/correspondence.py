@@ -266,8 +266,6 @@ def item_content(
             [DetailRow("Received via", _or_empty(view.received_via), True, TECHNICAL_SECTION)]
             if incoming
             else [DetailRow("Delivery", _or_empty(view.delivery), True, TECHNICAL_SECTION)]
-            if view.delivery != view.id  # a value is shown once
-            else []
         ),
         DetailRow("External reference", _or_empty(view.external_ref), True, TECHNICAL_SECTION),
     ]

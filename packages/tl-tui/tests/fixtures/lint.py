@@ -56,6 +56,8 @@ class _Ctx:
         self.n += 1
         if name in IDENTITY_FIELDS and self.kind in ("minimal", "empty"):
             return _WORDS[self.n % len(_WORDS)]
+        if name == "delivery" and self.kind == "minimal":
+            return "Courier"  # never the word an id happens to get from the cycle
         if any(part in name for part in _NUMBER_PARTS):
             return "2.5" if self.kind in ("full", "minimal") else ""
         if name in _DATE_NAMES or name.endswith(_DATE_SUFFIXES):
