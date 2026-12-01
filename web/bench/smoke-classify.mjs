@@ -398,7 +398,9 @@ async function runFacets(browser) {
     check(`${tag} the query engine sees XR_Placement.Code`, bounds === (info.placement['BOUNDARY'] ?? 0) && bounds > 0, String(bounds));
     // the Facets folder
     const folder = page.locator('#dk-pane-classification [data-testid="classify-facets"]');
-    check(`${tag} the Facets folder has a switch per facet and one for Concrete`, (await folder.locator('input[type="checkbox"]').count()) === 7 && (await folder.locator('input[type="checkbox"]:checked').count()) === 7);
+    check(`${tag} the Facets folder has a switch per facet and none for Concrete`, (await folder.locator('input[type="checkbox"]').count()) === 6 && (await folder.locator('input[type="checkbox"]:checked').count()) === 6 && (await folder.locator('[data-facet="Concrete"]').count()) === 0);
+    check(`${tag} concrete is off by default, so the run wrote no XR_Concrete* sets`, (await page.evaluate(() => window.__xrayClassify.concrete.enabled())) === false && (await page.evaluate(() => Object.keys(window.__xrayClassify.concrete.results()).length)) === 0);
+    check(`${tag} the Classification tab has no identity block`, (await page.locator('#dk-pane-classification [data-testid="classify-identity"]').count()) === 0);
     const first = await page.evaluate(() => Object.keys(window.__xrayClassify.facets.results())[0]);
     await page.evaluate((gid) => { const app = window.__xray.app; const idx = app.controller.model.byGlobalId.get(gid); app.selectIds([idx]); }, first);
     await page.waitForTimeout(400);
@@ -418,7 +420,17 @@ async function runFacets(browser) {
     check(`${tag} a manual override has source manual and confidence 1`, man.source === 'manual' && man.confidence === 1 && man.code === 'OTHER');
     const csv = await page.evaluate(() => window.__xrayClassify.export('csv').split('\r\n')[0]);
     check(`${tag} the CSV export has the facet columns`, csv.includes('XR_Trade.Code') && csv.includes('XR_Orientation.Plausible'));
-    // concrete: the FZK-Haus slabs get a role, a mark and a volume
+    // concrete (experimental, its own tool, off by default): switch it on in the tool, run it, then the FZK-Haus slabs get a role, a mark and a volume
+    await page.evaluate(() => window.__xrayToolbar.open('concrete'));
+    const conTool = page.locator('#xray-toolbar-drawer [data-testid="concrete-tool"]');
+    await conTool.waitFor();
+    check(`${tag} the Concrete tool has the switch, the run buttons and the identity block`, (await conTool.locator('label[data-facet="Concrete"] input').count()) === 1 && (await conTool.locator('button:has-text("Run: all")').count()) === 1 && (await conTool.locator('[data-testid="classify-identity"]').count()) === 1);
+    await conTool.locator('label[data-facet="Concrete"] input').check();
+    await conTool.locator('button:has-text("Run: all")').click();
+    await page.waitForFunction(() => window.__xrayClassify.concrete.stats() !== null, null, { timeout: 120000 });
+    await page.waitForTimeout(300);
+    check(`${tag} the stats line shows the run`, /concrete element/.test(await conTool.locator('[data-role="concrete-stats"]').textContent()));
+    await page.evaluate(() => window.__xrayToolbar.close());
     const cc = await page.evaluate(() => {
       const api = window.__xrayClassify;
       const out = [];

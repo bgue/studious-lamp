@@ -12,6 +12,7 @@ A vertical icon strip at the left edge of the canvas (44 px, inside the stage, s
 | Tool | Drawer |
 | --- | --- |
 | BCF, Markup | moved: both live in the sidebar tab `Issues` ([issues.md](issues.md)); the actions `tool.bcf` and `tool.markup` and a boot config naming them still open it |
+| Concrete (experimental) | the drawer (360 px) of the concrete sets and the rebar mapping, order 116, just after Classify; `experimental: true` on the tool gives the strip button an amber dot (`data-experimental`), the drawer header an EXPERIMENTAL pill and the action `tool.concrete` the label "Tool: Concrete (experimental)" ([classify.md](classify.md), "Concrete") |
 | Classify | moved: the panel is the Classification tab of the right sidebar ([right-sidebar.md](right-sidebar.md), [classify.md](classify.md)); the button, the action `tool.classify`, `__xrayToolbar.open('classify')` and `boot.openTool` open that tab |
 | Open model | no drawer: runs the Open model button of the parameter panel |
 | X-ray | no drawer: toggles x-ray (same as key `X`), highlighted when on |

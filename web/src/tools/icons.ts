@@ -20,6 +20,8 @@ export const ICONS = {
   penetrations: svg('<rect x="6" y="2.5" width="6" height="15" rx="0.8"/><circle cx="9" cy="10" r="2.2"/><path d="M2.5 10h4.3M11.2 10h6.3"/>'),
   /** tag with a dot: a label for each element */
   classify: svg('<path d="M3 3.5h6.6l7 7-6.1 6.1-7-7z"/><circle cx="6.6" cy="7.1" r="1.1"/>'),
+  /** rectangle section with four corner bars and a stirrup: a rebar cross-section */
+  concrete: svg('<rect x="2.5" y="4" width="15" height="12" rx="1.2"/><rect x="6" y="7" width="8" height="6" rx="0.8"/><circle cx="6" cy="7" r="0.9" fill="currentColor"/><circle cx="14" cy="7" r="0.9" fill="currentColor"/><circle cx="6" cy="13" r="0.9" fill="currentColor"/><circle cx="14" cy="13" r="0.9" fill="currentColor"/>'),
   /** fallback */
   tool: svg('<circle cx="10" cy="10" r="6"/><path d="M10 7v3.5l2 1.5"/>'),
 } as const;

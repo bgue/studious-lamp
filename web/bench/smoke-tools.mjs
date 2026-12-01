@@ -67,6 +67,9 @@ try {
     check('toolbar renders the registered tools in order (other plugins may add more)', want.every((t) => ids.includes(t)) && JSON.stringify(ids.filter((i) => want.includes(i))) === JSON.stringify(want), ids.join(','));
     const w = await page.evaluate(() => document.getElementById('xray-toolbar').getBoundingClientRect().width);
     check('strip is 44 px wide', Math.round(w) === 44, `${w}`);
+    check('the Concrete tool is in the strip after Classify, marked experimental', ids.indexOf('concrete') === ids.indexOf('classify') + 1 && ids.includes('classify'), ids.join(','));
+    const expMark = await page.evaluate(() => { const b = document.querySelector('#xray-toolbar [data-tool="concrete"]'); return { attr: b?.hasAttribute('data-experimental'), tip: b?.getAttribute('data-tip') }; });
+    check('the strip button carries the experimental marking and tooltip', expMark.attr === true && /experimental/.test(expMark.tip ?? ''), JSON.stringify(expMark));
     check('window.__xrayToolbar.tools() matches', JSON.stringify(await page.evaluate(() => window.__xrayToolbar.tools())) === JSON.stringify(ids));
 
     // x-ray tool: toggle and active state
@@ -82,6 +85,9 @@ try {
     await page.click('#xray-toolbar [data-tool="cleanup"]');
     const title = await page.evaluate(() => document.querySelector('#xray-toolbar-drawer .xt-title').textContent);
     check('opening another tool replaces the drawer', title === 'Cleanup', title);
+    await page.evaluate(() => window.__xrayToolbar.open('concrete'));
+    const con = await page.evaluate(() => ({ title: document.querySelector('#xray-toolbar-drawer .xt-title').textContent, pill: !document.querySelector('#xray-toolbar-drawer [data-role="experimental-pill"]').hidden, sw: !!document.querySelector('#xray-toolbar-drawer label[data-facet="Concrete"]'), run: [...document.querySelectorAll('#xray-toolbar-drawer button')].map((b) => b.textContent.trim()).filter((t) => /^Run:/.test(t)), identity: !!document.querySelector('#xray-toolbar-drawer [data-testid="classify-identity"]'), note: /Experimental/.test(document.querySelector('#xray-toolbar-drawer').textContent) }));
+    check('the Concrete drawer has the experimental pill and note, the switch, the run buttons and the identity block', con.title === 'Concrete' && con.pill && con.sw && con.run.length === 2 && con.identity && con.note, JSON.stringify(con));
     await page.keyboard.press('Escape');
     check('Escape closes the drawer', await page.evaluate(() => document.getElementById('xray-toolbar-drawer').classList.contains('hidden')));
     await page.keyboard.press('t');

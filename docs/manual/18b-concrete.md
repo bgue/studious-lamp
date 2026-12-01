@@ -30,15 +30,15 @@ have no list: confirm them or skip them.
 
 Use **FZK-Haus**.
 
-1. In the **Classification** tab, open the **Facets** folder and check that **Concrete** is on. Click **Classify all**. Concrete runs
-   after the facets and looks at the whole model at once, because marks and pour groups need every concrete element.
-2. Select the ground slab, named **Bodenplatte**. In the Facets folder read its concrete sets: role `SLAB_ON_GRADE`, mark `SG0-01`.
+1. Concrete is an experimental tool, off by default. Click the **Concrete** button in the tool strip (it has an amber dot), tick **Work out concrete sets**
+   and press **Run: all**. Concrete runs after the facets and looks at the whole model at once, because marks and pour groups need every concrete element.
+2. Select the ground slab, named **Bodenplatte**. In the Concrete panel read its concrete sets: role `SLAB_ON_GRADE`, mark `SG0-01`.
 3. Type `count where ConcreteElement = 'SLAB_ON_GRADE'` in the search bar.
 4. Type `sum XR_ConcreteGeometry.Volume by Storey` to total the measured concrete per storey.
 5. Type `where XR_ConcreteSpec.NeedsReview = TRUE`. These are elements whose strength, exposure or cover was suggested, not read.
 
 
-> Picture (concrete-sets): the concrete sets of the Bodenplatte in the Facets folder, with role, mark, volume and formwork area.
+> Picture (concrete-sets): the concrete sets of the Bodenplatte in the Concrete tool, with role, mark, volume and formwork area.
 
 ### How it works
 
@@ -125,13 +125,13 @@ Three rules follow from "the id names a place":
 - **Only leaf elements with their own body** get an id. An assembly, a stair with flights, or a wall made of parts has none; the manifest
   lists it under `aggregates` with the ids of its parts. A concrete element with no geometry gets no id and is left out of the counts.
 
-Changing **Id resolution (mm)** (Classification tab, next to the Concrete switch; 1 to 1000, whole numbers) changes every id, and the viewer
+Changing **Id resolution (mm)** (Concrete tool, under the switch; 1 to 1000, whole numbers) changes every id, and the viewer
 says so. It is saved in the parameters document as `identity.resolution`. An earlier manifest keeps the exact box of every element, so ids
 can be re-derived at another resolution without the model.
 
 ### Try it
 
-1. Classify with **Concrete** on. Open the Classification tab, folder **Facets**, block **Concrete element ids**.
+1. Run the Concrete tool with **Work out concrete sets** on. In the same panel find the block **Concrete element ids**.
 2. Press **Export for rebar mapping…**. The dialog measures the elements and lists the pre-export checks: elements with no geometry, parents
    without an id, duplicates, open meshes, classes that do not fit the shape (a vertical slab, a thin tall beam, a member or proxy standing in
    for concrete) and slivers. Duplicates and class mismatches need a tick before **Export**. To carry the ids of an earlier export forward,

@@ -1,6 +1,6 @@
 // Headless smoke for the element ids and the rebar mapping round trip (docs/design/concrete-v2.md, concrete-export.md section 0 and 9).
 //   1. Open AC20-FZK-Haus.ifc, classify (rules only) and run the facets, so the concrete elements have a role.
-//   2. The Classification tab shows the block "Concrete element ids". Export for rebar mapping: the dialog lists the checks, Export
+//   2. The Concrete tool shows the block "Concrete element ids". Export for rebar mapping: the dialog lists the checks, Export
 //      downloads <stem>.xray.ifc and <stem>.xray-concrete.json; the bytes and the manifest are checked.
 //   3. Import rebar mapping: a returned IFC (Reference properties and rebar members, edited by this script) and a CSV; the coverage panel,
 //      select unmapped, colour by status; a CSV with a wrong ExportId is refused.
@@ -36,6 +36,7 @@ let passed = 0;
 let nfail = 0;
 const check = (name, ok, detail = '') => { if (!ok) { failed = true; nfail++; } else passed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 const errors = [];
+const helpWarnings = [];
 let browser;
 try {
   let up = false;
@@ -49,7 +50,7 @@ try {
   page.setDefaultTimeout(180000);
   const requests = [];
   page.on('request', (r) => { if (!r.url().startsWith(`http://127.0.0.1:${port}/`) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) requests.push(r.url()); });
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); if (/\[help\] no help text/.test(m.text())) helpWarnings.push(m.text()); });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
   const saved = [];
   page.on('download', (d) => { const p = join(tmp, d.suggestedFilename()); saved.push(d.saveAs(p).then(() => p)); });
@@ -67,6 +68,8 @@ try {
   await page.evaluate(() => window.__xrayClassify.review.ready());
   await page.evaluate(() => window.__xrayClassify.configure({ provider: 'off' }));
   await page.evaluate(() => window.__xrayClassify.classify('all'));
+  await page.evaluate(() => window.__xrayToolbar.open('concrete'));
+  await page.locator('#xray-toolbar-drawer label[data-facet="Concrete"] input').check(); // the default is off (experimental)
   await page.evaluate(() => window.__xrayClassify.facets.classify('all'));
   const n = await page.evaluate(() => window.__xrayIdentity.concreteCount());
   check('the concrete elements have a role', n >= 10, String(n));
@@ -74,10 +77,9 @@ try {
   const mdl = await page.evaluate(() => ({ n: window.__xray.app.controller.model.elements.length }));
 
   // ---------------------------------------------------------------- 2. export
-  await page.locator('.xt-btn-tool[data-tool="classify"]').click();
-  const blockSel = '#dk-pane-classification [data-testid="classify-identity"]';
+  const blockSel = '#xray-toolbar-drawer [data-testid="classify-identity"]';
   await page.waitForSelector(blockSel);
-  check('the Classification tab has the block with the resolution, Export and Import', (await page.locator(`${blockSel} [data-testid="identity-export"]`).count()) === 1 && (await page.locator(`${blockSel} [data-testid="identity-import"]`).count()) === 1 && (await page.locator(`${blockSel} input[data-role="identity-resolution"]`).inputValue()) === '10');
+  check('the Concrete tool has the block with the resolution, Export and Import', (await page.locator(`${blockSel} [data-testid="identity-export"]`).count()) === 1 && (await page.locator(`${blockSel} [data-testid="identity-import"]`).count()) === 1 && (await page.locator(`${blockSel} input[data-role="identity-resolution"]`).inputValue()) === '10');
   await page.locator(`${blockSel} [data-testid="identity-export"]`).click();
   const dlg = page.locator('[data-testid="identity-export-dialog"]');
   await dlg.locator('[data-role="summary"]').waitFor();
@@ -185,6 +187,7 @@ try {
   // the screenshots stay out of the tree; keep one copy of each next to the logs
   console.log('screenshots in', tmp);
   const real = errors.filter((e) => !/Failed to load resource|favicon|WebGL|GPU stall|swiftshader/i.test(e));
+  check('no missing-help warnings (the Concrete tool, the dialogs and the coverage panel)', helpWarnings.length === 0, helpWarnings.slice(0, 3).join(' | '));
   check('no console errors', real.length === 0, real.slice(0, 3).join(' | '));
 } catch (e) {
   failed = true; nfail++;

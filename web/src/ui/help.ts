@@ -245,6 +245,7 @@ export const DRAWER_FOLDERS: Readonly<Record<string, readonly string[]>> = {
   Imaging: ['Imaging', 'MRI slice'],
   Scan: ['Point cloud'],
   'Large model': ['Open model'],
+  Concrete: ['Concrete tool'],
 };
 
 /** A shortcut hint such as "(C)" or "(Alt+C)" at the end of a label. A unit such as "(m)" stays. */

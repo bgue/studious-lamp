@@ -19,6 +19,7 @@ describe('classifyModel (batch) matches the viewer service, rules only', () => {
     const svc = new ClassifyService({ storage: new MemoryStorage() as never, keyStorages: { session: null, local: null } });
     svc.setModel(sidecarModel('fzk-haus'), 'fzk-haus');
     svc.patch({ provider: 'off' });
+    svc.setConcreteEnabled(true); // the service default is off (experimental); the batch core always works the concrete sets out
     const results = await svc.classify('all');
     expect(batch.results.length).toBe(results.length);
     const byId = new Map(results.map((r) => [r.id, r]));

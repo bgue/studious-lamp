@@ -1,5 +1,5 @@
 // Element ids and the rebar mapping round trip: the runtime, the params section `identity`, the dialogs (Export for rebar mapping…, Import
-// rebar mapping…), the coverage panel in the Classification drawer and window.__xrayIdentity for scripts and the smoke test.
+// rebar mapping…), the coverage panel in the Concrete tool and window.__xrayIdentity for scripts and the smoke test.
 // Core: src/identity/*; docs: manual 18B, docs/design/concrete-v2.md, concrete-export.md.
 //
 //   window.__xrayIdentity = { resolution(), setResolution(mm), concreteCount(), compute(), checks(), typedSets(), exportRebar(opts), lastOutputs(),
@@ -52,6 +52,9 @@ export interface IdentityApi {
 
 let runtime: IdentityRuntime | null = null;
 const hosts: HTMLElement[] = [];
+/** What to undo when a block host leaves the page (the Concrete tool's drawer closes). */
+let refreshHook: (() => void) | null = null;
+const disposers = new WeakMap<HTMLElement, () => void>();
 let builder: (() => HTMLElement) | null = null;
 export const identityRuntime = (): IdentityRuntime | null => runtime;
 
@@ -303,15 +306,16 @@ export const identityPlugin: AppPlugin = (() => {
   const openExport = (): void => { void (exportDlg ??= new ExportDialog()).open(); };
   const openImport = (): void => (importDlg ??= new ImportDialog()).open();
 
-  // ------------------------------------------------------------ the block in the Classification drawer
+  // ------------------------------------------------------------ the block in the Concrete tool
   const block = { root: null as HTMLElement | null };
   function buildBlock(): HTMLElement {
     ensureStyle();
     const root = el('details', 'xc-identity', { 'data-testid': 'classify-identity' }) as HTMLDetailsElement;
     root.open = true;
     root.append(el('summary', undefined, undefined, 'Concrete element ids'));
+    root.setAttribute('data-help-key', 'Concrete tool/Concrete element ids');
     const msg = el('div', 'xt-note', { role: 'status', 'data-role': 'identity-message' });
-    const resLabel = el('label', 'xt-slider', { 'data-help-key': 'Classify drawer/Element id resolution (mm)' });
+    const resLabel = el('label', 'xt-slider', { 'data-help-key': 'Concrete tool/Element id resolution (mm)' });
     const input = el('input', 'xt-num', { type: 'number', min: '1', max: '1000', step: '1', 'aria-label': 'Element id resolution in millimetres', 'data-role': 'identity-resolution' }) as HTMLInputElement;
     input.value = String(identityResolution());
     input.style.width = '5em';
@@ -397,8 +401,9 @@ export const identityPlugin: AppPlugin = (() => {
       }
     };
     listeners.add(paint);
-    onIdentityResolution((r, p) => { msg.textContent = resolutionWarning(r, p); paint(); });
+    const offRes = onIdentityResolution((r, p) => { msg.textContent = resolutionWarning(r, p); paint(); });
     paint();
+    disposers.set(root, () => { listeners.delete(paint); offRes(); });
     block.root = root;
     return root;
   }
@@ -476,6 +481,7 @@ export const identityPlugin: AppPlugin = (() => {
         runtime: rt,
       };
       window.__xrayIdentity = api;
+      refreshHook = changed;
       builder = buildBlock;
       for (const h of hosts) if (!h.firstChild) h.append(buildBlock());
     },
@@ -499,4 +505,14 @@ export function buildIdentityBlock(): HTMLElement {
   hosts.push(host);
   if (builder) host.append(builder());
   return host;
+}
+
+/** Repaint the blocks (the Concrete tool calls this after a run: the export button needs the new count of concrete elements). */
+export function refreshIdentityBlocks(): void { refreshHook?.(); }
+
+/** Drop a block made by buildIdentityBlock: its listeners and its place in the host list. Call it when the panel that holds it closes. */
+export function disposeIdentityBlock(host: HTMLElement): void {
+  const i = hosts.indexOf(host);
+  if (i >= 0) hosts.splice(i, 1);
+  for (const c of Array.from(host.children)) disposers.get(c as HTMLElement)?.();
 }
