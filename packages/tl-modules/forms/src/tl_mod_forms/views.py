@@ -108,6 +108,8 @@ class SubmissionDetail:
     void_reason: str | None
     is_author: bool = False
     """Whether the viewer wrote it, decided by the server (owner D49)."""
+    has_working_draft: bool = False
+    """True for the author alone, and only while a working draft is kept on a submitted form."""
 
 
 @dataclass(frozen=True)
@@ -339,6 +341,7 @@ def submission_detail(
         review_note=_opt(row.review_note),
         void_reason=_opt(row.void_reason),
         is_author=_is_author(row, viewer),
+        has_working_draft=own_draft,
     )
 
 

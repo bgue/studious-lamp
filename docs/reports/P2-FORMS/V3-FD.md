@@ -1,23 +1,15 @@
 # V3-FD: discard a returned form's working draft; the server says who the author is (D49)
-Branch `p2/v3-fd` off `p2/ux1` @e5a2c244. Resume: all green and pushed; only review and merge are left.
-Deviation: MCP `get_form_submission` carries `is_author` but it is false for every reader, the author too: an
-MCP tool reads as the lowest viewer with no account (the draft rule), so it shows the sent answers and is
-nobody's author. Not widened. Question: keep it so, or give MCP an author viewer (a confidentiality change)?
-Deviation: key is Ctrl+T, not Esc then x: Esc leaves a clean form at once, and Ctrl+X is Input's cut key.
-- `DiscardFormDraft` takes a Returned form with `draft_answers_json`: appends DraftDiscarded, no transition,
-  state and sent answers stay. Non-author: `load_submission(own=True)` refuses as a form that is not there
-  (same text for a returned form with or without a working draft). Returned with none: refused as today.
-- `SubmissionDetail.is_author: bool = False` from `views._is_author`; hidden form still 404 before any field.
-  `docs/reference/openapi.json` regenerated (additive; `--compat` passes).
-- TUI: `_resumable` and the runner use `is_author`, never `app.actor`; Ctrl+T asks (y/n) then sends
-  DiscardFormDraft; keymap row; hint on the key line for the author of a returned form only.
-- Tests: `tests/confidentiality/test_forms_discard_returned.py` (15: only the author discards, strangers get
-  the not-there text byte-equal, sent answers after discard, is_author per reader), API client + embedded
-  (`test_client_forms.py`), MCP walk, `packages/tl-tui/tests/test_form_runner_discard.py` (5, fake whose
-  `app.actor` lies in both directions).
-- Gate (split because one `just gate` run on the whole set died of memory, exit 137, twice): forms 246,
-  mcp 689+1 skip, tui 2551, api 447+456+1164 (3 chunks), confidentiality 57; all PASS. `gate-pg` on the three
-  forms confidentiality files: 114 passed. `just check`: clean.
-- Mutation: sentinel (discard never takes Returned) killed; author check removed (`own=False`) killed;
-  `is_author` always true killed. 3 of 3.
-- No schema or event change. APPROVALS: add the additive API field `is_author` next to D49 at merge.
+Branch `p2/v3-fd` off `p2/ux1` @e5a2c244. Resume: green after review fixes F1-F4; review and merge are left.
+Deviation: key is Ctrl+T (Esc leaves a clean form at once; Ctrl+X is Input's cut). It asks y/n first.
+Ruling (orchestrator): MCP `get_form_submission` carries `is_author` but it is false for every reader, the author
+too (an MCP tool reads as the lowest viewer, no account); kept.
+- `DiscardFormDraft` takes a Returned form with a working draft: clears it, state and sent answers stay.
+  A non-author is refused as a form that is not there (same text with or without a draft).
+- `SubmissionDetail.is_author` and `has_working_draft` (author alone, only while one is kept), additive;
+  `openapi.json` regenerated, `--compat` passes. TUI uses them, never `app.actor`; Ctrl+T only with a draft.
+- F2 fixed by has_working_draft, F3 hint restored. Tests: `tests/confidentiality/test_forms_discard_returned.py` (16), client and MCP walk, runner file (6).
+- Gate (split: one run of the whole set died of memory twice): forms 246, mcp 689, tui 2551, api 2067, conf 57;
+  after fixes forms + runner + four confidentiality files incl. mcp walk: 346 passed. gate-pg on mcp walk and
+  discard file: 39 passed. `just check`: clean.
+- Mutation: sentinel killed; author check removed killed; is_author always true killed (3/3).
+- APPROVALS: add the additive API fields `is_author`, `has_working_draft` next to D49 at merge.

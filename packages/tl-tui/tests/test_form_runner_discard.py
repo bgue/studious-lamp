@@ -140,18 +140,41 @@ def test_the_key_does_nothing_on_a_form_that_is_not_returned() -> None:
     assert client.form_commands == []
 
 
-def test_a_returned_form_with_no_working_draft_says_why_and_stays() -> None:
+def test_a_returned_form_with_no_working_draft_is_not_offered_the_key() -> None:
     seen: dict[str, Any] = {}
 
     async def steps(pilot: Pilot[Any], app: TlApp, client: FakeClient) -> None:
         screen = await open_returned(app, pilot, client, "user:uma")
         assert isinstance(screen, FormRunnerScreen)
+        seen["hint"] = "Ctrl+T" in static_of(screen, "#fr-keys")
         await pilot.press("ctrl+t")
         await settle(pilot)
-        await pilot.press("y")
+        seen["asking"] = screen._asking  # pyright: ignore[reportPrivateUsage]
+
+    client = run(steps)
+    assert seen["hint"] is False and seen["asking"] is False and client.form_commands == []
+
+
+def test_the_hint_shows_with_a_working_draft_and_survives_esc_then_k() -> None:
+    seen: dict[str, Any] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp, client: FakeClient) -> None:
+        screen = await open_returned(app, pilot, client, "user:uma")
+        assert isinstance(screen, FormRunnerScreen)
+        await line(pilot, "Fixed")
+        await pilot.press("ctrl+s")
         await settle(pilot)
-        seen["status"] = static_of(screen, "#fr-status")
-        seen["stay"] = isinstance(app.screen, FormRunnerScreen)
+        await pilot.press("ctrl+t")  # now offered: a working draft was saved
+        await settle(pilot)
+        await pilot.press("n")
+        await settle(pilot)
+        seen["after_n"] = "Ctrl+T" in static_of(screen, "#fr-keys")
+        await line(pilot, "x", enter=False)
+        await pilot.press("escape")
+        await settle(pilot)
+        await pilot.press("k")
+        await settle(pilot)
+        seen["after_k"] = "Ctrl+T" in static_of(screen, "#fr-keys")
 
     run(steps)
-    assert seen["stay"] and "Returned does not take DiscardFormDraft" in seen["status"]
+    assert seen["after_n"] and seen["after_k"]

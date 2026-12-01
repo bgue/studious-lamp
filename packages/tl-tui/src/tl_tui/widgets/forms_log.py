@@ -356,6 +356,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self._asking = False  # the leave question (or the discard question) is up
         self._confirming = False  # the discard question is up (y or n)
         self._author = False  # the server's answer: the person wrote this form (is_author)
+        self._working = False  # the server's answer: a working draft is kept (has_working_draft)
         self._echo = False  # the status line shows a date echo
         self._note: str | None = None  # the reviewer's note on a returned form
 
@@ -381,6 +382,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self.draft = found.row  # the version read now is the one the send expects
         self._note = found.review_note
         self._author = found.is_author
+        self._working = found.has_working_draft
         return body, list(found.answers)
 
     async def _load(self) -> None:
@@ -552,6 +554,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         typed = self._typed()
         held = self.draft
         saved: list[SubmissionRow] = []
+        kept: list[bool] = []
 
         def call() -> None:
             cmd = SaveFormDraft(
@@ -566,9 +569,11 @@ class FormRunnerScreen(ModalScreen[str | None]):
             made = self.client.form_command("SaveFormDraft", cmd)
             found = self.client.get_form_submission(self.project, str(made.key or made.stream_id))
             saved.append(found.row)
+            kept.append(found.has_working_draft)
 
         def done() -> None:
             self.draft = saved[0]
+            self._working = kept[0]
             self._baseline = answers
             clock = current_clock()
             at = clock.now().astimezone(clock.tz).strftime("%H:%M")
@@ -602,8 +607,13 @@ class FormRunnerScreen(ModalScreen[str | None]):
     # --- discarding a returned form's working draft (owner D49) ---------------------------
 
     def _may_discard(self) -> bool:
-        """Only the author (the server's word) of a returned form is offered it."""
-        return self.draft is not None and self.draft.state == text.RETURNED and self._author
+        """Only the author (the server's word) of a returned form with a working draft."""
+        return (
+            self.draft is not None
+            and self.draft.state == text.RETURNED
+            and self._author
+            and self._working
+        )
 
     def _discard_hint(self) -> str:
         return text.DISCARD_HINT if self._may_discard() else ""
@@ -670,7 +680,10 @@ class FormRunnerScreen(ModalScreen[str | None]):
             return
         assert self.state is not None
         keys = self.query_one("#fr-keys", Static)
-        keys.update(self.KEY_REVIEW if self.state.phase == "review" else self.KEY_FILL)
+        keys.update(
+            (self.KEY_REVIEW if self.state.phase == "review" else self.KEY_FILL)
+            + self._discard_hint()
+        )
         if field.display:
             field.focus()
         if choice == "save":

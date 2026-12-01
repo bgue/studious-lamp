@@ -114,7 +114,7 @@ class FakeFormsSupport:
                 work = self._working.get(d.row.id)
                 mine = bool(d.row.author) and d.row.author == self.form_viewer
                 if work is not None and mine:
-                    return replace(d, answers=list(work), is_author=True)  # D46: the draft
+                    return replace(d, answers=list(work), is_author=True, has_working_draft=True)
                 return replace(d, is_author=mine)  # V3-FD: the server says who the author is
         raise RecordNotFoundError(MSG_SUBMISSION)
 

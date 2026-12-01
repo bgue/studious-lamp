@@ -148,3 +148,16 @@ def test_is_author_is_true_for_the_author_alone(world: World) -> None:
         for name, viewer in OTHERS.items():
             assert detail(world, ref, viewer).is_author is False, name
         assert detail(world, ref, SYSTEM).is_author is False
+
+
+def test_has_working_draft_is_true_for_the_author_alone_and_only_while_one_is_kept(
+    world: World,
+) -> None:
+    sub, key = returned(world)
+    assert detail(world, key, AUTHOR).has_working_draft is True
+    for viewer in (*OTHERS.values(), SYSTEM):
+        assert detail(world, key, viewer).has_working_draft is False
+    world.call("uma", "DiscardFormDraft", submission_id=sub)
+    assert detail(world, key, AUTHOR).has_working_draft is False
+    plain, plain_key = returned(world, draft=False)
+    assert detail(world, plain_key, AUTHOR).has_working_draft is False
