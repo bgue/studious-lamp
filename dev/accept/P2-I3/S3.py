@@ -23,6 +23,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +43,8 @@ from tl_core.ledger import ConcurrencyError, NewEvent
 from tl_core.modules import ConfidentialSource, load_modules, use_modules
 from tl_core.services import proposals
 from tl_core.services.commands import Command, CommandResult
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_core.util import new_ulid
 from tl_mod_legacy.model import Grid
 from tl_mod_legacy.targets import installed_targets
@@ -105,6 +107,9 @@ from tl_mod_materials.handlers.receipts import (
     handle_revise_receipt,
     handle_void_receipt,
 )
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 ACTOR = "user:accept"
 SOURCE = "accept"
