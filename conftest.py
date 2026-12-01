@@ -12,15 +12,20 @@ throw-away database per pytest session, so concurrent runs never share state or 
 from __future__ import annotations
 
 import atexit
+import fcntl
+import hashlib
 import os
 import signal
+import sqlite3
 import sys
 import tempfile
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import FrameType
+from typing import Any
 
 import pytest
 from sqlalchemy import Engine
@@ -30,6 +35,122 @@ from sqlalchemy import Engine
 os.environ.setdefault("TL_ENV", "dev")
 
 ADAPTER_NAMES = ("sqlite", "postgres")
+
+# --- Schema template (P2-TOOLS-T3) ---------------------------------------------------------
+# One seam: `tl_adapters.sqlite.uow.create_schema` is wrapped at configure time. `db.create_schema`
+# calls it by module attribute and so do the tests that import it directly. A blank target (absent
+# or empty file) with no registry argument is a copy of a template built once from the real
+# function; every other call (a registry given, a file that already has content, Postgres) runs
+# the real code. The template lives in `.gate/schema-template/` (ignored), keyed by everything the
+# schema depends on, built under `flock` and
+# published by `os.replace`; a test copies it with the sqlite3 backup API, so no test shares a file.
+TEMPLATE_DIRNAME = "schema-template"
+
+
+def _template_key() -> str:
+    """Hash of the default registry's DDL, projector names and versions, and the engine."""
+    from importlib.resources import files
+
+    from tl_core.projection.defaults import default_registry
+
+    digest = hashlib.sha256()
+    digest.update(f"sqlite={sqlite3.sqlite_version};python={sys.version_info[:3]}\n".encode())
+    digest.update(files("tl_adapters.sqlite").joinpath("schema.sql").read_bytes())
+    for projector in sorted(default_registry().all(), key=lambda p: p.name):
+        digest.update(f"\0{projector.name}@{getattr(projector, 'version', '')}".encode())
+        for statement in projector.ddl("sqlite"):
+            digest.update(b"\0" + statement.encode())
+    return digest.hexdigest()[:24]
+
+
+def _build_template(real: Callable[..., None], directory: Path, key: str) -> Path:
+    """The template for ``key``, built under an exclusive lock and renamed into place."""
+    final = directory / f"{key}.db"
+    if final.exists():
+        return final
+    directory.mkdir(parents=True, exist_ok=True)
+    with open(directory / f"{key}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if final.exists():  # another process built it while this one waited
+            return final
+        for old in directory.glob(f"{key}.*.partial*"):
+            old.unlink(missing_ok=True)
+        partial = directory / f"{key}.{os.getpid()}.partial"
+        try:
+            real(partial)  # disposes its engine; the file is in WAL mode
+            conn = sqlite3.connect(partial)
+            try:
+                conn.execute("PRAGMA journal_mode=DELETE")  # no -wal left under the temp name
+            finally:
+                conn.close()
+            for side in ("-wal", "-shm"):
+                Path(f"{partial}{side}").unlink(missing_ok=True)
+            os.replace(partial, final)  # atomic: a reader sees a whole template or none
+        finally:
+            partial.unlink(missing_ok=True)
+        cutoff = time.time() - 86400
+        for stale in directory.glob("*.db"):  # templates of an older schema
+            if stale != final and stale.stat().st_mtime < cutoff:
+                stale.unlink(missing_ok=True)
+    return final
+
+
+def _is_blank(path: object) -> bool:
+    if not isinstance(path, (str, os.PathLike)) or str(path) in ("", ":memory:"):
+        return False
+    target = Path(path)
+    if not target.parent.is_dir():
+        return False
+    if any(Path(f"{target}{side}").exists() for side in ("-wal", "-shm", "-journal")):
+        return False
+    return not target.exists() or (target.is_file() and target.stat().st_size == 0)
+
+
+def _copy_template(template: Path, target: Path) -> None:
+    source = sqlite3.connect(f"file:{template}?mode=ro&immutable=1", uri=True)
+    try:
+        dest = sqlite3.connect(target)
+        try:
+            source.backup(dest)
+            dest.execute("PRAGMA journal_mode=WAL")  # the state the real function leaves
+        finally:
+            dest.close()
+    finally:
+        source.close()
+
+
+def install_schema_template(directory: Path) -> None:
+    """Wrap ``tl_adapters.sqlite.uow.create_schema`` (idempotent); templates go in ``directory``."""
+    from tl_adapters.sqlite import uow
+
+    real = getattr(uow.create_schema, "__wrapped__", uow.create_schema)
+
+    def create_schema(path: str | Path, *, registry: Any = None) -> None:
+        if registry is None and _is_blank(path):
+            try:
+                template = _build_template(real, directory, _template_key())
+            except Exception:  # the template is an optimisation: never a reason for a red test
+                template = None
+            if template is not None:
+                _copy_template(template, Path(path))
+                return
+        real(path, registry=registry)
+
+    create_schema.__wrapped__ = real  # type: ignore[attr-defined]
+    create_schema.__doc__ = real.__doc__
+    uow.create_schema = create_schema  # type: ignore[assignment]
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    try:
+        directory = Path(str(config.rootpath)) / ".gate" / TEMPLATE_DIRNAME
+        install_schema_template(directory)
+        from tl_adapters.sqlite import uow
+
+        real = getattr(uow.create_schema, "__wrapped__", uow.create_schema)
+        _build_template(real, directory, _template_key())
+    except Exception:  # no adapters in this session, or no template: tests then run the real code
+        pass
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -58,6 +179,10 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
+        # tests/perf build or wait for a cached ledger in a fixture; that time would count against
+        # the first test's limit (P2-TOOLS-T3), so the directory is exempt from the per-test timeout
+        if item.path.parent.name == "perf" and item.path.parent.parent.name == "tests":
+            item.add_marker(pytest.mark.timeout(0))
         if "adapter_name" in getattr(item, "fixturenames", ()):
             item.add_marker(pytest.mark.parity)
         if item.path.parent.name == "bench" and item.path.parent.parent.name == "tests":
@@ -318,14 +443,23 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     except ImportError:
         return
     out = Path(str(session.config.rootpath)) / ".gate" / "payload-violations.txt"
+    out.parent.mkdir(exist_ok=True)
+    # xdist workers and the controller finish together: read-merge-write under an exclusive lock.
+    # The lock is a sibling file: the rename below replaces the inode of `out`, so a lock on `out`
+    # itself would not hold.
+    with open(out.parent / (out.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _merge_violations(out, _payload_check.VIOLATIONS)
+
+
+def _merge_violations(out: Path, found: dict[tuple[str, str, str], int]) -> None:
     merged: dict[tuple[str, str, str], int] = {}
     if out.exists():
         for line in out.read_text(encoding="utf-8").splitlines()[1:]:
             event, key, reason, count = line.split("\t")
             merged[(event, key, reason)] = int(count)
-    for triple, count in _payload_check.VIOLATIONS.items():
+    for triple, count in found.items():
         merged[triple] = merged.get(triple, 0) + count
-    out.parent.mkdir(exist_ok=True)
     rows = "".join(f"{e}\t{k}\t{r}\t{n}\n" for (e, k, r), n in sorted(merged.items()))
     # Write a temp file in the same directory, then rename over the target so a reader never
     # sees a half-written file (os.replace is atomic on the same filesystem).

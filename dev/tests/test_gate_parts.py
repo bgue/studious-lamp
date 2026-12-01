@@ -352,3 +352,121 @@ def test_chunked_parts_warn_on_unused_snapshots_and_unchunked_runs_do_not(tmp_pa
     assert "--snapshot-warn-unused" in chunked
     assert "--snapshot-warn-unused" not in whole
     assert "--snapshot-warn-unused" not in paths
+
+
+# --- P2-TOOLS-T3: xdist workers, `--dist loadfile`, the outer and the per-test timeout --------
+
+WORKER_TEST = (
+    "import os\n"
+    "import pytest\n\n"
+    "@pytest.mark.parametrize('n', [1, 2, 3])\n"
+    "def test_w(n: int) -> None:\n"
+    "    with open(os.environ['TL_WORKER_LOG'], 'a') as out:\n"
+    "        w = os.environ.get('PYTEST_XDIST_WORKER', 'none')\n"
+    "        out.write(f\"{__file__.rsplit('/', 1)[-1]} {w}\\n\")\n"
+)
+
+
+def _worker_fixture(tmp_path: Path) -> tuple[Fixture, Path]:
+    fx = Fixture(tmp_path)
+    for i in range(1, 17):
+        _write(fx.repo, f"packages/tl-api/tests/test_f{i}.py", WORKER_TEST)
+        _write(fx.repo, f"packages/tl-cli/tests/test_f{i}.py", WORKER_TEST)
+    _write(fx.repo, "packages/tl-a/tests/test_a.py", WORKER_TEST)
+    return fx, tmp_path / "workers.log"
+
+
+def _by_file(log: Path) -> dict[str, set[str]]:
+    seen: dict[str, set[str]] = {}
+    for line in log.read_text(encoding="utf-8").splitlines():
+        name, worker = line.split()
+        seen.setdefault(name, set()).add(worker)
+    return seen
+
+
+def test_xdist_parts_use_workers_and_loadfile_keeps_a_file_on_one_worker(tmp_path: Path) -> None:
+    fx, log = _worker_fixture(tmp_path)
+    rc, lines = fx.run("--part", "tl-api-1", "--fresh", TL_WORKER_LOG=str(log), TL_GATE_XDIST="2")
+    assert rc == 0, lines
+    seen = _by_file(log)
+    assert set(seen) == {"test_f1.py", "test_f10.py"}  # the 16 files, 8 chunks, in name order
+    for name, workers in seen.items():
+        assert len(workers) == 1, f"{name} was split across workers {workers}"  # --dist loadfile
+        assert workers <= {"gw0", "gw1"}
+
+
+def test_other_directories_and_one_worker_run_serially(tmp_path: Path) -> None:
+    fx, log = _worker_fixture(tmp_path)
+    rc, _ = fx.run("--part", "tl-a", "--fresh", TL_WORKER_LOG=str(log), TL_GATE_XDIST="2")
+    assert rc == 0
+    assert _by_file(log) == {"test_a.py": {"none"}}
+    log.unlink()
+    rc, _ = fx.run("--part", "tl-cli-1", "--fresh", TL_WORKER_LOG=str(log), TL_GATE_XDIST="1")
+    assert rc == 0
+    assert set().union(*_by_file(log).values()) == {"none"}
+
+
+def test_the_second_slot_taken_means_one_worker_unless_set(tmp_path: Path) -> None:
+    fx, log = _worker_fixture(tmp_path)
+    fx.locks.mkdir()
+    fd = os.open(fx.locks / "tl-heavy.2.lock", os.O_RDWR | os.O_CREAT)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    try:
+        rc, _ = fx.run("--part", "tl-api-1", "--fresh", TL_WORKER_LOG=str(log))
+        assert rc == 0
+        assert set().union(*_by_file(log).values()) == {"none"}  # the other slot is busy: serial
+        log.unlink()
+        rc, _ = fx.run("--part", "tl-api-1", "--fresh", TL_WORKER_LOG=str(log), TL_GATE_XDIST="2")
+        assert rc == 0
+        assert set().union(*_by_file(log).values()) <= {"gw0", "gw1"}  # an explicit value wins
+    finally:
+        os.close(fd)
+    log.unlink()
+    rc, _ = fx.run("--part", "tl-api-1", "--fresh", TL_WORKER_LOG=str(log))
+    assert rc == 0
+    assert set().union(*_by_file(log).values()) <= {"gw0", "gw1"}  # both slots free: the default, 2
+
+
+def test_the_worker_count_does_not_change_the_ok_key(tmp_path: Path) -> None:
+    fx, log = _worker_fixture(tmp_path)
+    rc, _ = fx.run("--part", "tl-api-1", "--fresh", TL_WORKER_LOG=str(log), TL_GATE_XDIST="2")
+    assert rc == 0
+    rc, lines = fx.run("--part", "tl-api-1", TL_WORKER_LOG=str(log), TL_GATE_XDIST="1")
+    assert rc == 0
+    assert "part tl-api-1: skip (ok)" in lines
+
+
+def test_a_sleeping_test_fails_alone_and_the_part_summary_still_prints(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _write(
+        fx.repo,
+        "packages/tl-a/tests/test_a.py",
+        "import time\n\ndef test_sleeps() -> None:\n    time.sleep(30)\n\n"
+        "def test_after() -> None:\n    pass\n",
+    )
+    started = time.monotonic()
+    rc, lines = fx.run(
+        "--part", "tl-a", "--fresh", TL_GATE_PYTEST_ARGS="-o timeout=1 -o timeout_method=signal"
+    )
+    assert time.monotonic() - started < 25
+    assert rc == 1
+    assert any(ln.startswith("part tl-a: exit 1, 1 failed, 1 passed in ") for ln in lines), lines
+    assert any("test_sleeps" in ln and "Timeout" in ln for ln in lines), lines
+    assert "gate: FAIL" in lines
+
+
+def test_the_outer_timeout_ends_a_part_a_blocked_thread_would_hang(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    _write(
+        fx.repo,
+        "packages/tl-a/tests/test_a.py",
+        "import threading, time\n\ndef test_blocks() -> None:\n"
+        "    threading.Thread(target=time.sleep, args=(120,)).start()\n",
+    )
+    _write(fx.repo, "packages/tl-b/tests/test_b.py", PASS_TEST)
+    started = time.monotonic()
+    rc, lines = fx.run("--fresh", TL_GATE_PART_CAP="4")
+    assert time.monotonic() - started < 60
+    assert rc == 1
+    assert any(ln.startswith("part tl-a: exit 124, (part timeout after 4s)") for ln in lines), lines
+    assert any(ln.startswith("part tl-b: exit 0") for ln in lines), lines  # later parts still run
