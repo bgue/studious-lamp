@@ -52,6 +52,7 @@ export const workPlugin: AppPlugin = {
       return c && d ? c.store.bytesOf(d) : null;
     };
     const issues = window.__xrayIssues?.controller;
+    if (issues?.proposals) w.proposals = issues.proposals.store;
     if (issues) issues.work = { counts: () => w.counts(), clear: () => w.clearModel() };
     window.__xrayWork = {
       save: () => w.save(),

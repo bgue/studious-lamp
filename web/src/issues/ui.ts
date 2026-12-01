@@ -48,6 +48,10 @@ textarea.is-in { resize: vertical; }
 .is-tag { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 10.5px; line-height: 16px; border: 1px solid transparent; white-space: nowrap; background: #2a303c; color: #c3ccd8; }
 .is-tag.open { background: #4a3a12; color: #ffd37a; } .is-tag.progress { background: #14365c; color: #8cc4ff; } .is-tag.done { background: #16401f; color: #8fe0a0; }
 .is-tag.high { background: #5a1f1f; color: #ffa5a5; } .is-tag.link { background: #14365c; color: #8cc4ff; } .is-tag.lbl { border-color: var(--is-line); background: transparent; color: var(--is-dim); }
+.is-prop { cursor: pointer; }
+.is-prop-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.is-prop-act button { min-height: 26px; }
+.is-prop-snap { width: 100%; max-height: 90px; object-fit: cover; border-radius: 3px; border: 1px solid var(--is-line); background: #0e1218; display: block; }
 .is-empty { color: var(--is-dim); padding: 10px; text-align: center; }
 .is-banner { border: 1px solid #8a6a1c; background: #3a2e10; color: #ffe2a0; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .is-head { display: flex; align-items: center; gap: 6px; }
@@ -208,6 +212,12 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
         b.addEventListener('click', () => { c.statusFilter = f; c.emit(); });
         chips.appendChild(b);
       }
+      const np = c.pendingProposals().length;
+      if (np > 0) {
+        const b = el('button', 'is-fchip', { type: 'button', 'data-proposed-filter': '', 'aria-pressed': String(c.showProposed), 'data-help-key': 'Issues panel/Agent proposals' }, `Proposed by agent (${np})`);
+        b.addEventListener('click', () => { c.showProposed = !c.showProposed; c.emit(); });
+        chips.appendChild(b);
+      }
       out.push(chips);
     }
     return out;
@@ -231,6 +241,51 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
 
   // ---------------------------------------------------------------- issues list
 
+  /** The "Proposed by agent" segment: the staged proposals with Accept and Discard each, and for all. */
+  function proposalsList(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const svc = c.proposals;
+    const list = c.pendingProposals();
+    if (!svc || !list.length) return out;
+    out.push(el('div', 'is-meta', undefined, 'The agent proposed these. They are not issues of the project until you accept them.'));
+    const bar = row(
+      act(button('Accept all', () => { svc.acceptAll(); }, { primary: true, title: 'Make an issue of every proposal (label agent, status Draft)' }), 'proposal-accept-all'),
+      act(button('Discard all', () => { svc.discardAll(); }, { title: 'Drop every proposal' }), 'proposal-discard-all'),
+    );
+    out.push(bar);
+    const box = el('div', 'is-list', { 'data-proposal-list': '' });
+    for (const p of [...list].reverse()) {
+      const t = p.topic;
+      const item = el('div', 'is-item is-prop', { role: 'button', tabindex: '0', 'data-proposal': p.id, 'data-help-key': 'Issues panel/Agent proposals' });
+      item.appendChild(el('div', 'is-t', undefined, t.title));
+      const ref = t.viewpoints.find((v) => v.snapshot);
+      if (ref) item.appendChild(el('img', 'is-prop-snap', { alt: '', src: rawSnapshot(ref) }));
+      if (t.description) item.appendChild(el('div', 'is-meta', undefined, t.description.length > 160 ? `${t.description.slice(0, 160)}...` : t.description));
+      const tags = el('div', 'is-tags');
+      tags.appendChild(tag('Draft', 'open'));
+      if (t.priority) tags.appendChild(tag(t.priority, priorityClass(t.priority)));
+      if (p.globalIds.length) tags.appendChild(tag(`${p.globalIds.length} element${p.globalIds.length === 1 ? '' : 's'}`, 'lbl'));
+      item.appendChild(tags);
+      const acts = el('div', 'is-prop-act');
+      const yes = act(button('Accept', () => undefined, { primary: true, title: 'Make this an issue of the project' }), 'proposal-accept');
+      yes.addEventListener('click', (e) => { e.stopPropagation(); const g = svc.accept(p.id); if (g) c.bcf.select(g); });
+      const no = act(button('Discard', () => undefined, { title: 'Drop this proposal' }), 'proposal-discard');
+      no.addEventListener('click', (e) => { e.stopPropagation(); svc.discard(p.id); });
+      acts.append(yes, no);
+      item.appendChild(acts);
+      const open = (): void => {
+        const vp = t.viewpoints.find((v) => v.data);
+        if (vp) c.bcf.applyViewpoint(t.guid, vp.guid);
+        c.markup.emit();
+      };
+      item.addEventListener('click', open);
+      item.addEventListener('keydown', (e) => { if (e.target === item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } });
+      box.appendChild(item);
+    }
+    out.push(box);
+    return out;
+  }
+
   function issuesList(): HTMLElement[] {
     const out: HTMLElement[] = [];
     const bar = row(
@@ -239,6 +294,11 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     );
     out.push(bar);
     out.push(...filterRow(true));
+    if (c.showProposed && !c.pendingProposals().length) c.showProposed = false;
+    if (c.showProposed) {
+      out.push(...proposalsList());
+      return out;
+    }
     const shown = c.visibleIssues();
     if (!shown.length) out.push(el('div', 'is-empty', undefined, bcf.currentTopics.length ? 'No issue matches the filter.' : 'No issues for this model. Open a BCF file, press New issue, or make an issue of a view in the Views tab.'));
     else {
