@@ -26,7 +26,9 @@ const fileUrl = (path: string): string => `file://${path}`;
 const latin1 = (f: string): string => new TextDecoder('latin1').decode(readFileSync(f));
 const text = (f: string): string => readFileSync(f, 'utf8');
 const json = (f: string): any => JSON.parse(text(f));
+// The release number is in the tool string, and through the package hash also in the decisions file's hash: mask both.
 const stable = (t: string): string => t.replace(/"tool": "xray-classify \d+"/, '"tool": "xray-classify N"');
+const maskPrior = (t: string): string => t.replace(/("file": "d1\.xrd\.json",\s*"sha256": ")[0-9a-f]{64}"/, '$1<sha256>"');
 const T0 = '2026-12-01T09:00:00Z';
 const REVIEWER = 'Rita Reviewer';
 const KEY = 'xk-super-secret-value-0123456789';
@@ -86,8 +88,8 @@ describe('xray-classify apply on FZK-Haus', () => {
     expect(s).toMatchObject({ schema: 'xray-classify-apply/1', decisions: 4, applied: 4, stale: 0, unknown: 0, conflicts: 0, flagged: 1 });
     expect(s.values).toBeGreaterThan(4);
     const got = stable(text(p('b.xrc.json')));
-    if (process.env['UPDATE_GOLDEN'] === '1' || !existsSync(GOLDEN)) writeFileSync(GOLDEN, got);
-    expect(got).toBe(readFileSync(GOLDEN, 'utf8'));
+    if (process.env['UPDATE_GOLDEN'] === '1' || !existsSync(GOLDEN)) writeFileSync(GOLDEN, maskPrior(got));
+    expect(maskPrior(got)).toBe(readFileSync(GOLDEN, 'utf8'));
     const b = JSON.parse(got);
     const el = b.elements.find((e: any) => e.globalId === tradeEl.globalId);
     expect(el.facets.Trade).toMatchObject({ code: 'MASON', source: 'manual', confidence: 1, needsReview: false });
