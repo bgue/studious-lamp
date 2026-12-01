@@ -25,6 +25,7 @@ from tl_mod_awp.progress import engine
 
 from tl_cli.actors import refuse_agent
 from tl_cli.derive_support import DEV_ACTOR, SOURCE, Project, acting, fail, scope_of, service_errors
+from tl_cli.settings_gate import require_layer
 
 #: The shape of an edition, ``package@version``: the setting's pattern without the empty value.
 EDITION_SHAPE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[0-9]+\.[0-9]+\.[0-9]+")
@@ -114,6 +115,7 @@ def roc_set(
         defn = settings.get_definition(EDITION_SETTING)
         typed = normalise(defn, parse_text(defn, edition))
         with open_uow(db) as uow:
+            require_layer(db, uow, who, layer)
             outcome = change_setting(
                 uow,
                 key=EDITION_SETTING,

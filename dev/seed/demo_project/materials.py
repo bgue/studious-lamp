@@ -19,12 +19,14 @@ import random
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from tl_adapters.db import open_uow
 from tl_core.files.service import CompleteUpload, RegisterUpload
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_mod_cost.handlers.snapshots import ImportCostSnapshot, handle_import_cost_snapshot
 from tl_mod_cost.imports.model import CostRow
 from tl_mod_documents.derivation import rows as derived_rows
@@ -87,6 +89,9 @@ from dev.seed.demo_project.core import ADMIN
 from dev.seed.demo_project.pdf import make_pdf
 from dev.seed.demo_project.registry import register
 from dev.seed.demo_project.world import PROJECT, SOURCE, START, TODAY, World, actor_of
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 ITEMS = Path(__file__).resolve().parent / "data" / "materials" / "items.csv"
 COMPANY = "company"

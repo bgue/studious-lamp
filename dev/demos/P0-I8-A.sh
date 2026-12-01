@@ -53,6 +53,7 @@ refuse() { # refuse <pattern> <command...>: the command must fail with a message
 step "tl init, a person (alice), an agent (triage) and the API on a free loopback port"
 tl init
 alice="$(tl dev token add user:alice)"
+quiet uv run python dev/demos/settings_admin.py "$TL_DB" alice  # D5: alice writes company settings
 robot="$(tl dev token add agent:triage)"
 quiet uv run python dev/demos/agent_grant.py "$TL_DB" triage P123 company  # S1: an agent files only under an explicit grant
 port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"

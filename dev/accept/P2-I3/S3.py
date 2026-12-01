@@ -23,6 +23,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +43,8 @@ from tl_core.ledger import ConcurrencyError, NewEvent
 from tl_core.modules import ConfidentialSource, load_modules, use_modules
 from tl_core.services import proposals
 from tl_core.services.commands import Command, CommandResult
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_core.util import new_ulid
 from tl_mod_legacy.model import Grid
 from tl_mod_legacy.targets import installed_targets
@@ -105,6 +107,9 @@ from tl_mod_materials.handlers.receipts import (
     handle_revise_receipt,
     handle_void_receipt,
 )
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 ACTOR = "user:accept"
 SOURCE = "accept"
@@ -1684,6 +1689,12 @@ def seed(w: World) -> None:
     """The ledger T04..T08 and the demo start from; a superuser and a plain user are two actors."""
     samples = Path(__import__("tl_mod_materials").__file__).parent / "samples"
     project = w.project
+    with open_uow(w.target) as uow:  # D5: the superuser writes a project setting below: an admin
+        if find_account(uow.conn(), username=SUPER.removeprefix("user:")) is None:
+            accounts.create_account(
+                uow, username=SUPER.removeprefix("user:"), display_name="Materials super",
+                kind="person", roles=["admin"], password=None, by="svc:test",
+            )  # fmt: skip
     assert load(w, "materials_item_master", COMPANY, grid_of(samples / "items.csv"), SUPER) == 50
     assert load(w, "materials_location", project, grid_of(samples / "locations.csv"), SUPER) == 9
     assert load(w, "materials_po_line", project, grid_of(samples / "po_lines.csv"), PLAIN) == 15

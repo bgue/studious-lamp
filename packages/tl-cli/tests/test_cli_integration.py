@@ -6,6 +6,7 @@ Setup goes through the services, so these tests do not depend on the command gro
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -41,7 +42,11 @@ from tl_core.integration.rules.service import (
     handle_enable_rule,
     handle_revise_rule,
 )
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 
 @pytest.fixture

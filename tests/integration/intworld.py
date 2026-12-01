@@ -7,6 +7,7 @@ through the real handlers, so a test sees what a person, a rule or an endpoint w
 from __future__ import annotations
 
 import json
+from functools import partial
 from typing import Any
 
 from intfakes import MemStore
@@ -62,11 +63,15 @@ from tl_core.jobs.runner import JobRunner, RunResult
 from tl_core.services.commands import CommandResult, CreateRecord, UpdateRecord
 from tl_core.services.feed import PostToFeed, handle_post
 from tl_core.services.records import handle_create_record, handle_update_record
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_core.util import new_ulid, utcnow
 from tl_core.webhooks.egress import EgressPolicy
 from tl_core.webhooks.rows import as_object, load_json
 from tl_core.webhooks.testing import FakeClock, ScriptedTransport
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 SCOPE = "project:P123"
 ADMIN = "user:boss"

@@ -29,6 +29,7 @@ from tl_core.services.errors import (
 )
 from tl_core.settings import definitions, get_definition
 from tl_core.settings.layers import LayerRef, parse_layer, require_layer
+from tl_core.settings.permission import WritableLayers
 from tl_core.settings.service import check_risk, clean_reason
 from tl_core.settings.types import EffectiveSetting, SettingChange, SettingDefinition
 from tl_core.settings.values import check_bounds, check_bounds_shape, normalise, same_json
@@ -48,6 +49,7 @@ class FakeSettingsSupport:
         self._changes: dict[str, list[SettingChange]] = defaultdict(list)
         self._setting_seq = 0
         self.setting_actor = "user:dev"
+        self.writable = WritableLayers(company=True, project=True, user="user:dev", lock=True)
         self.setting_calls: list[tuple[str, dict[str, Any]]] = []  # (method, arguments)
 
     # --- seeding ----------------------------------------------------------------------------
@@ -98,6 +100,9 @@ class FakeSettingsSupport:
             ref.ident if ref.kind == "project" else None,
             ref.ident if ref.kind == "user" else None,
         )
+
+    def writable_layers(self, *, project: str | None = None) -> WritableLayers:
+        return self.writable
 
     def list_settings(
         self,

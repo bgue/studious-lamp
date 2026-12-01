@@ -10,6 +10,7 @@ from filing_support import grant_filing
 from tl_adapters.db import DbTarget, open_uow
 from tl_cli.main import app
 from tl_core import settings
+from tl_core.auth import accounts
 from tl_core.services import proposals
 from tl_core.services.settings import ChangeSetting
 from typer.testing import CliRunner
@@ -31,6 +32,11 @@ def env(
     monkeypatch.delenv("TL_AGENT_DAILY_PROPOSALS", raising=False)
     values = {"TL_DB": str(new_db())}
     assert runner.invoke(app, ["init"], env=values).exit_code == 0
+    with open_uow(values["TL_DB"]) as uow:  # D5: the accepting person's account says who may write
+        accounts.create_account(
+            uow, username="dev", display_name="dev", kind="person", roles=["admin"],
+            password=None, by="svc:test",
+        )  # fmt: skip
     yield values
 
 
