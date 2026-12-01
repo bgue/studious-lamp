@@ -19,10 +19,11 @@ from typing import TYPE_CHECKING, ClassVar
 
 from textual.binding import Binding, BindingType
 from textual.widgets import Input
+from tl_api.routes.requisitions import RequisitionDetailBody
 from tl_core.actions import ActionOffer
 from tl_mod_requisitions.api import RequisitionRow
 
-from tl_tui.client import ClientInterface, RequisitionDetailBody
+from tl_tui.client import ClientInterface
 from tl_tui.display import actor_label, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Page, Panel, render

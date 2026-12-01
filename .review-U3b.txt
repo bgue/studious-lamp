@@ -1,0 +1,5 @@
+TL92 U3b: pass (conditional on .gate/check.out finishing green; pyright was still running when read)
+F1 LO widgets/work_order_backlog.py:~232 `w` opens WorkOrderScreen, which shows "! "+describe_error for a missing/hidden WO, not the one NOT_READ text; hidden = missing there (same exception), pre-existing, out of U3b scope.
+F2 LO tests: shared files changed for the combined gate: record_page_text.py (collapse_empty now skips technical rows; also used by punch_text, permit_text), widgets/record_page.py (NAV, keys_text), widgets/people_labels.py (LABEL_TYPES), tests/fixtures/lint.py, lint_known.txt, fakes_*; run test_punch*, test_permit*, test_people*, whole tl-tui.
+Checked: hidden=missing on 3 screens (fakes raise as missing; NOT_READ, empty status, bars, no command or nav key sent; walk 5x5); NAV gated on record read and nav_offered; inspection offers = detail.actions only; NAV in import clash check, p/F5/Esc reserved so U5 p cannot collide; lint rows removed match collapse; commits and report (13 lines) ok.
+30
