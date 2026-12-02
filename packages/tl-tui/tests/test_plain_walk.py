@@ -49,7 +49,7 @@ MODE_STATUS = re.compile(r"Technical details (?:on|off)")
 
 # The tab bar's underline row (heavy and half-heavy bars only). The bar slides to the active tab
 # over about 0.3 s, so a reading taken mid-slide differs from one taken after; speed, not Ctrl+D.
-TAB_UNDERLINE = re.compile(r"^[━╸╺]+$", re.MULTILINE)
+TAB_UNDERLINE = re.compile(r"^[ \t]*[━╸╺]+[ \t]*$", re.MULTILINE)
 
 # Screens whose world shows technical details: each differs under Ctrl+D in at least one reading.
 MUST_CHANGE: dict[str, str] = {
