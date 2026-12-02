@@ -102,6 +102,11 @@ const CSS = `
 .xrw.xrw-in .xrw-head,.xrw.xrw-in .xrw-tabs{padding-left:0;padding-right:0}
 /* By element card */
 .xrw-ctbl{table-layout:auto}
+.xrw-ctbl td:first-child,.xrw-ctbl th{white-space:nowrap}
+.xrw-ctbl.no-who .xrw-c-who{display:none}
+.xrw-ctbl .xrw-c-src{overflow-wrap:normal;word-break:normal}
+.xrw-filters>summary{cursor:pointer;padding:2px 0}
+.xrw-filters[open]>summary{margin-bottom:6px}
 .xrw-crow{cursor:pointer}
 .xrw-crow td{border-left:0}
 .xrw-crow.st-doubt td{background:rgba(224,178,82,.13)}
@@ -131,7 +136,9 @@ const CSS = `
   .xrw-crow.st-auto{display:none}
   .xrw-card.autos-open .xrw-crow.st-auto{display:table-row}
   .xrw-autofold{display:block}
-  .xrw-body-edit .xrw-card,.xrw-body-edit .xrw-cands,.xrw-body-edit [data-role=rationale]{display:none}
+  .xrw-hide-phone{display:none}
+  .xrw-cardmode [data-role=element],.xrw-cardmode [data-role=card-status]{display:none}
+  .xrw-body-edit .xrw-card,.xrw-body-edit .xrw-cands,.xrw-body-edit [data-role=rationale],.xrw-body-edit [data-role=comment]{display:none}
 }
 `;
 
@@ -228,6 +235,8 @@ export class ReviewWalk {
   private cardEdits = new Map<string, CardEdit>();
   private cardConfirmed = new Set<string>();
   private autosOpen = false;
+  /** By element: the controls above the card are open (null: the default, open except on a phone). */
+  private barOpen: boolean | null = null;
   private progCache: WalkState['progress'] | null = null;
 
   constructor(private readonly app: ViewerApp, private readonly svc: ClassifyService, private readonly host: WalkHost) {}
@@ -1075,7 +1084,7 @@ export class ReviewWalk {
 
   private renderWalk(): void {
     const b = this.body;
-    b.classList.remove('xrw-body-edit');
+    b.classList.remove('xrw-body-edit', 'xrw-cardmode');
     // order and filters
     const bar = el('div', 'xrw-bar');
     bar.append(this.select('Show', this.kind, WALK_KINDS.map((k): [string, string] => [k, WALK_KIND_LABEL[k]]), (v) => { this.progCache = null; this.kind = v as WalkKind; this.itemIndex = 0; this.rebuild(false); this.elementIndex = 0; this.render(); this.focus(); }, 'kind'));
@@ -1094,7 +1103,14 @@ export class ReviewWalk {
     bar.append(chk('Only needs review', 'needsReview', 'Visit only elements whose result needs review'), chk('Only unconfirmed', 'unconfirmed', 'Leave out kinds that are committed already (a commit flagged unsure does not count: it is still a guess)'), chk('Only unsure', 'unsure', 'Visit only the elements that you committed as unsure (a guess)', 'filter-unsure'), chk('Only skipped', 'onlySkipped', 'Revisit only the elements that you skipped in this session', 'filter-skipped'));
     const discs = this.svc.schema.disciplines;
     bar.append(this.select('Discipline', this.filters.discipline, [['', 'All'], ...discs.map((d): [string, string] => [d.code, `${d.code} ${d.label}`])], (v) => { this.filters.discipline = v; this.rebuild(false); this.render(); this.focus(); }, 'discipline'));
-    b.appendChild(bar);
+    if (this.kind === 'elements') {
+      // By element: the card is the point; the controls fold away (closed on a phone, where the panel is a short sheet)
+      const d = el('details', 'xrw-filters', { 'data-role': 'filters' });
+      d.open = this.barOpen ?? !window.matchMedia?.('(max-width: 760px)').matches;
+      d.addEventListener('toggle', () => { this.barOpen = d.open; });
+      d.append(el('summary', 'xrw-dim', undefined, 'Show, order and filters'), bar);
+      b.appendChild(d);
+    } else b.appendChild(bar);
     const notes = this.decisionNotes();
     if (notes) b.appendChild(notes);
 
@@ -1120,6 +1136,7 @@ export class ReviewWalk {
     }
     const el0 = this.current()!;
     const r = it.facet ? undefined : this.svc.store.get(el0.globalId);
+    b.classList.toggle('xrw-cardmode', !!it.rows);
     b.classList.toggle('xrw-body-edit', this.editing !== null && !!it.rows); // a phone shows the picker of a card row as a sheet in place of the list
     b.appendChild(el('div', 'xrw-item', { 'data-role': 'item' }, `${this.itemIndex + 1} of ${this.items.length}: ${it.title}`));
     const where = [el0.storeyName && `Storey ${el0.storeyName}`, el0.system && `System ${el0.system}`].filter(Boolean).join(', ');
@@ -1301,7 +1318,9 @@ export class ReviewWalk {
     const verified = review.verified(gid);
     const card = el('div', `xrw-card${this.editing ? ' xrw-card-edit' : ''}${this.autosOpen ? ' autos-open' : ''}`, { 'data-role': 'card', 'data-help-key': 'Review walk/By element', 'data-help-title': 'By element', 'data-doubt': String(doubts), 'data-verified': String(verified) });
     card.appendChild(el('div', 'xrw-meta', { 'data-role': 'card-status' }, verified ? 'Verified: every answer of this element is decided.' : doubts ? `${doubts} answer${doubts === 1 ? '' : 's'} need${doubts === 1 ? 's' : ''} a look.` : 'Nothing is in doubt. Accept to confirm the classification.'));
-    const tbl = el('table', 'xrw-tbl xrw-ctbl');
+    const who = new Map(rows.map((r) => [r.question, r.family === 'field' ? '' : whoSaid(gid, r.question)] as const));
+    const anyWho = [...who.values()].some((x) => x !== '');
+    const tbl = el('table', `xrw-tbl xrw-ctbl${anyWho ? '' : ' no-who'}`);
     const hr = el('tr');
     for (const [h, c] of [['Question', ''], ['Answer', ''], ['Conf.', 'xrw-c-conf'], ['Source', 'xrw-c-src'], ['Who said', 'xrw-c-who']] as const) hr.appendChild(el('th', c || undefined, undefined, h));
     tbl.appendChild(el('thead')).appendChild(hr);
@@ -1319,7 +1338,7 @@ export class ReviewWalk {
         el('td', edit ? 'xrw-edited' : undefined, { 'data-role': 'answer' }, edit ? `${edit.text} (was ${r.answer})` : r.answer || '-'),
         el('td', 'xrw-c-conf', undefined, r.confidence === null ? '' : pct(r.confidence)),
         el('td', 'xrw-c-src', undefined, r.source),
-        el('td', 'xrw-c-who', { 'data-role': 'who' }, r.family === 'field' ? '' : whoSaid(gid, r.question)),
+        el('td', 'xrw-c-who', { 'data-role': 'who' }, who.get(r.question) ?? ''),
       );
       if (r.family !== 'field') {
         tr.addEventListener('click', () => {
@@ -1368,6 +1387,7 @@ export class ReviewWalk {
       this.btn('Undo last', 'undo', () => this.undoLast(), { key: 'U', disabled: this.svc.review.pendingCount() === 0, title: 'Take back the last pending card' }),
       this.btn('Frame', 'frame', () => this.focus(), { key: 'F', title: 'Frame this element again at the review zoom' }),
     );
+    acts.lastElementChild?.classList.add('xrw-hide-phone');
     this.dock.append(unsureBox, acts, el('div', 'xrw-dim xrw-keys', { 'data-role': 'keys' }, `Zoom: ${REVIEW_ZOOM_LABEL[this.svc.reviewZoom()]} (Z). Keys: up and down move between rows, 1 confirms the row, 2 to 9 take a candidate for it, E picks by hand, Enter or Y accept the card, A accept all like this, N or right arrow skip, ? unsure, left arrow back, U undo the card, F frame, Z zoom, Esc leave the picker, Q or Esc twice close.`));
   }
 
