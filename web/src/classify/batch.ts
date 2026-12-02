@@ -19,6 +19,9 @@ import type { OrientationMeasure } from './facets/orientation';
 import { createPlacementProbe } from './facets/placementGeometry';
 import type { Box6, PlacementGeo } from './facets/placementGeometry';
 import { MemoryCache } from './cache';
+import { applyToFacets, applyToResult } from './evidence/collect';
+import { authorRefsOf } from './evidence/authorMap';
+import type { AnswerMode } from './evidenceTypes';
 import type { SignatureCache } from './cache';
 import { classifyInputs, SUB_STRATEGIES } from './pipeline';
 import type { GeometrySource, ModelSource } from './ports';
@@ -64,6 +67,12 @@ export interface BatchOptions {
   maxCalls?: number;
   signal?: AbortSignal;
   onProgress?: (p: BatchProgress) => void;
+  /**
+   * How an answer is chosen where the file's own data and our sources differ (docs/design/classification-consensus.md). `first`: the first
+   * reliable source, as before. `consensus`: the sources vote. The conflict fields are added in both. Absent: the chain of earlier versions with
+   * no vote at all, so that packages, goldens and ledgers made without the setting stay as they were.
+   */
+  answerMode?: AnswerMode;
 }
 
 export interface BatchStats {
@@ -145,12 +154,24 @@ export async function classifyModel(model: ModelSource, o: BatchOptions): Promis
     signal,
     onProgress: (p) => report('discipline', p.done, p.total),
   });
-  const results = run.results;
+  let results = run.results;
+  const vote = o.answerMode !== undefined;
+  const mode: AnswerMode = o.answerMode ?? 'first';
+  const evidenceEnv = { schema };
+  const refsOf = (gid: string) => authorRefsOf(model.authorRefs?.get(gid), schema);
+  const inputOf = new Map(inputs.map((i) => [i.id, i]));
+  // the author's classification references and the file's own data vote with the run's answer (a post-pass: nothing is cached)
+  if (vote) results = results.map((r) => {
+    const refs = refsOf(r.id);
+    const input = inputOf.get(r.id);
+    return refs.length && input ? applyToResult({ input, refs, result: r }, evidenceEnv, mode) ?? r : r;
+  });
   stats.calls += run.stats.calls;
   stats.signatures += run.stats.signatures;
   addErrors(run.stats.errors);
   addModels(run.stats.models);
   const disciplineOf = new Map(results.map((r) => [r.id, r.discipline.code]));
+  const resultOf = new Map(results.map((r) => [r.id, r]));
 
   const facetsOn = FACET_IDS.some((f) => on.has(f));
   const concreteOn = on.has('concrete');
@@ -231,7 +252,11 @@ export async function classifyModel(model: ModelSource, o: BatchOptions): Promis
         signal,
         onProgress: (p) => report('facets', p.done, p.total),
       });
-      for (const [gid, set] of fr.results) if (Object.keys(set).length) facets.set(gid, set);
+      for (const [gid, set] of fr.results) {
+        if (!Object.keys(set).length) continue;
+        const input = inputOf.get(gid);
+        facets.set(gid, vote && input ? applyToFacets({ input, refs: refsOf(gid), result: resultOf.get(gid) ?? null, facets: set, info: info(input) }, evidenceEnv, mode) : set);
+      }
       stats.calls += fr.stats.calls;
       stats.signatures += fr.stats.signatures;
       addErrors(fr.stats.errors);

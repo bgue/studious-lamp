@@ -198,6 +198,8 @@ export async function parseModel(glb: ArrayBuffer, sidecar?: unknown): Promise<L
   if (mc) model.mapConversion = mc;
   const sg = cleanSiteGeo(side?.siteGeo);
   if (sg) model.siteGeo = sg;
+  const ar0 = authorRefMap((side as { authorRefs?: unknown } | undefined)?.authorRefs);
+  if (ar0) model.authorRefs = ar0;
   if (side?.styles) model.styles = side.styles;
   if (side?.materialAliases) model.materialAliases = side.materialAliases;
   return { model, geometry };
@@ -249,7 +251,7 @@ export function reconcileBounds(elements: ElementRecord[], geometry: MergedGeome
 
 /** A LoadedModel from a sidecar head (everything but the elements), the normalised elements and the merged geometry. */
 export function assembleLoaded(
-  head: { originShift?: [number, number, number]; storeys?: StoreyRecord[]; mapConversion?: MapConversion; siteGeo?: SiteGeo; relations?: Partial<Relations> },
+  head: { originShift?: [number, number, number]; storeys?: StoreyRecord[]; mapConversion?: MapConversion; siteGeo?: SiteGeo; relations?: Partial<Relations>; authorRefs?: unknown },
   elements: ElementRecord[], geometry: MergedGeometry,
 ): LoadedModel {
   reconcileBounds(elements, geometry, true);
@@ -268,7 +270,21 @@ export function assembleLoaded(
   if (mc) model.mapConversion = mc;
   const sg = cleanSiteGeo(head.siteGeo);
   if (sg) model.siteGeo = sg;
+  const ar = authorRefMap(head.authorRefs);
+  if (ar) model.authorRefs = ar;
   return { model, geometry };
+}
+
+/** The sidecar's author classification references ([GlobalId, refs][]) as the model's side table, or undefined when there are none. */
+export function authorRefMap(v: unknown): NonNullable<SceneModel['authorRefs']> | undefined {
+  if (!Array.isArray(v) || v.length === 0) return undefined;
+  const out: NonNullable<SceneModel['authorRefs']> = new Map();
+  for (const row of v) {
+    if (!Array.isArray(row) || typeof row[0] !== 'string' || !Array.isArray(row[1])) continue;
+    const refs = row[1].filter((r): r is { system: string; code: string; name: string } => !!r && typeof r === 'object' && typeof r.code === 'string' && typeof r.system === 'string');
+    if (refs.length) out.set(row[0], refs);
+  }
+  return out.size ? out : undefined;
 }
 
 /** A sidecar's map conversion, or undefined when it is not all numbers. */

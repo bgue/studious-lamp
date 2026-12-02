@@ -71,6 +71,7 @@ import type { WalkOrder } from '../classify/reviewWalk';
 import type { WalkKind } from '../classify/facetWalk';
 import type { ClassificationManifest } from '../classify/manifest';
 import { buildManifestPanel } from './classifyManifest';
+import { buildConflictsPanel } from './classifyConflicts';
 import { buildLedgerExportPanel, windowLedgerUi } from '../ledger/ui';
 import { contentSketch } from '../classify/decisionStore';
 import { signaturesOf } from '../revision/capture';
@@ -968,6 +969,8 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   statusEl.setAttribute('data-role', 'class-status');
   const estimateEl = el('div', 'xt-note xc-est', { 'data-role': 'estimate' });
   const useRules = add(pick('Rules and model', RULES_MODES.map((v) => ({ value: v, text: v === 'final' ? 'Rules where certain, else the model' : 'The model for everything' })), () => d().rulesMode, (v) => { apply({ rulesMode: v }); scheduleEstimate(); }));
+  const answerPick = add(pick('Answer mode', [{ value: 'first', text: 'First reliable source' }, { value: 'consensus', text: 'Consensus of the sources' }], () => svc.answerMode(), (v) => apply({ answerMode: v })));
+  answerPick.root.title = 'Where the file\'s own data (properties, material, author classification) and our sources differ: take the first reliable source (default), or let all sources vote. Conflicts are marked in both modes.';
   const prog = el('div', 'xc-prog');
   const bar = el('i');
   prog.appendChild(bar);
@@ -1002,7 +1005,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   bExport.setAttribute('aria-expanded', 'false');
   const hostBox = el('div', 'xc-hosts');
   head.append(statusEl, row(bAll, bSel, bStop, bGear, bExport), prog, progLine, estimateEl);
-  runG.body.append(useRules.root);
+  runG.body.append(useRules.root, answerPick.root);
   const facetsFolder = buildFacetsFolder(app, svc);
   facetsG.body.appendChild(facetsFolder.root);
 
@@ -1187,6 +1190,16 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       done: (r) => { manifestHost.hidden = true; manifestHost.replaceChildren(); if (r?.error) runMsg = r.error; else if (r?.message) infoMsg = r.message; svc.notify(); },
     }));
   };
+  const conflictsHost = el('div', undefined, { 'data-role': 'conflicts-host' });
+  conflictsHost.hidden = true;
+  const paintConflicts = (): void => {
+    conflictsHost.replaceChildren(buildConflictsPanel(svc, {
+      cls: { box: 'xt-note', btn: 'xt-btn', primary: 'xt-btn primary', row: 'xt-row' },
+      modelName: app.modelName,
+      select: (gids) => { const ids = svc.idsOf(gids); app.selectIds(ids); infoMsg = `${ids.length} element${ids.length === 1 ? '' : 's'} selected.`; svc.notify(); },
+      done: (r) => { if (r === null) { conflictsHost.hidden = true; conflictsHost.replaceChildren(); } if (r?.error) runMsg = r.error; else if (r?.message) infoMsg = r.message; svc.notify(); },
+    }));
+  };
   const ledgerHost = el('div', undefined, { 'data-role': 'ledger-host' });
   ledgerHost.hidden = true;
   const paintLedger = (): void => {
@@ -1206,9 +1219,10 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     const n = propertyNames(svc.schema);
     openCriteriaSetEditor(`${quoteIdent(`${svc.schema.psetName}.${n.needsReview}`)} = TRUE`, 'Needs review');
   }, { title: 'Save a criteria set of the elements that need review' });
+  const bConflicts = button('IFC property conflicts', () => { conflictsHost.hidden = !conflictsHost.hidden; if (!conflictsHost.hidden) { paintConflicts(); conflictsHost.scrollIntoView({ block: 'nearest' }); } else conflictsHost.replaceChildren(); }, { title: 'List where the file\'s own properties or classification differ from our answer, and select those elements' });
   const reviewSec = el('div', 'xc-block', { 'data-role': 'review-block' });
-  reviewSec.append(section('Review'), row(bWalk, bNeeds, bNeedsSet), reviewLine);
-  hostBox.append(manifestHost, ledgerHost);
+  reviewSec.append(section('Review'), row(bWalk, bNeeds, bNeedsSet, bConflicts), reviewLine);
+  hostBox.append(manifestHost, ledgerHost, conflictsHost);
   settingsBody.append(packageFile, reviewFile);
   runG.body.append(
     add(numField('Minimum confidence', 0, 1, 0.05, () => svc.minConfidence(), (v) => apply({ minConfidence: Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null }))).root,

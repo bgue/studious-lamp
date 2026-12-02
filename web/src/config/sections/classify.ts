@@ -35,6 +35,8 @@ export interface ClassifyConfig {
   hypothesis: Record<string, string>;
   calibration: { mode: string; temperatures: Record<string, number> };
   rulesMode: string;
+  /** How an answer is chosen where the file's own data and ours differ: `first` or `consensus`. Absent: `first`. */
+  answerMode?: 'consensus';
   /** Absent: the minimum confidence of the schema. */
   minConfidence?: number;
   writePset: boolean;
@@ -87,6 +89,7 @@ export function draftToSection(d: ClassifyDraft, rest?: Partial<ClassifyConfig>)
   const s: Obj = {};
   for (const [k, p] of FLAT) { const v = d[k]; if (v !== undefined && v !== null) setPath(s, p, clone(v)); }
   const c = s as unknown as ClassifyConfig;
+  if (d.answerMode === 'consensus') c.answerMode = 'consensus';
   c.facets = clone(rest?.facets ?? facetDefaults());
   c.batch = clone(rest?.batch ?? DEFAULT_BATCH) as ClassifyConfig['batch'];
   c.seed = rest?.seed ?? 1;
@@ -101,6 +104,7 @@ export function sectionToDraft(s: unknown, base: ClassifyDraft = defaultDraft())
   const d: Obj = { ...base };
   for (const [k, p] of FLAT) { const v = getPath(s, p); if (v !== undefined) d[k] = clone(v); }
   if (getPath(s, 'minConfidence') === undefined) d.minConfidence = null;
+  if (getPath(s, 'answerMode') === 'consensus') d.answerMode = 'consensus'; else delete d.answerMode;
   return d as unknown as ClassifyDraft;
 }
 
@@ -118,7 +122,7 @@ const clean = (m: string): string => m.replace(/\s*Using\b.*$/s, '').replace(/^[
 
 function validate(value: unknown, path: string): ConfigIssue[] {
   const out: ConfigIssue[] = [];
-  const s = mapAt(value, path, ['provider', 'schema', 'models', 'hfEndpoint', 'embedTemperature', 'timeoutMs', 'concurrency', 'hypothesis', 'calibration', 'rulesMode', 'minConfidence', 'writePset', 'images', 'geometry', 'facets', 'batch', 'seed'], out);
+  const s = mapAt(value, path, ['provider', 'schema', 'models', 'hfEndpoint', 'embedTemperature', 'timeoutMs', 'concurrency', 'hypothesis', 'calibration', 'rulesMode', 'answerMode', 'minConfidence', 'writePset', 'images', 'geometry', 'facets', 'batch', 'seed'], out);
   if (!s) return out;
   if (s.schema !== undefined && !isPlainObject(s.schema)) out.push(err(join(path, 'schema'), 'must be a classification schema (a map)'));
   else if (isPlainObject(s.schema) && s.schema.schema !== 'xray-classification-schema/1' && s.schema.schema !== undefined) out.push(err(join(path, 'schema.schema'), 'must be xray-classification-schema/1'));
@@ -164,6 +168,7 @@ function validate(value: unknown, path: string): ConfigIssue[] {
   }
   if (typeof s.provider === 'string' && !(PROVIDERS as readonly string[]).includes(s.provider) && !out.some((i) => i.path === join(path, 'provider'))) out.push(err(join(path, 'provider'), `must be one of ${PROVIDERS.join(', ')}`));
   if (s.rulesMode !== undefined && !(RULES_MODES as readonly unknown[]).includes(s.rulesMode) && !out.some((i) => i.path === join(path, 'rulesMode'))) out.push(err(join(path, 'rulesMode'), `must be one of ${RULES_MODES.join(', ')}`));
+  if (s.answerMode !== undefined && s.answerMode !== 'first' && s.answerMode !== 'consensus') out.push(err(join(path, 'answerMode'), 'must be first or consensus'));
   boolAt(s, 'writePset', path, out);
   textAt(s, 'hfEndpoint', path, out);
 

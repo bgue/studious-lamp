@@ -129,6 +129,10 @@ export function elementProps(e: ElementSave, schema: ClassificationSchema, famil
     put(n.source, 'IfcLabel', r.source);
     put(n.model, 'IfcLabel', r.model);
     put(n.needsReview, 'IfcBoolean', r.needsReview);
+    // the author's own classification reference that maps to our codes, and whether it disagrees (evidence post-pass; absent otherwise)
+    put('AuthorCode', 'IfcLabel', r.author?.code);
+    put('AuthorSystem', 'IfcLabel', r.author?.system);
+    put('Conflict', 'IfcBoolean', r.author?.conflict);
 
     const v = out.review;
     const add = (name: string, type: PropSpec['type'], value: string | number | boolean | undefined): void => {

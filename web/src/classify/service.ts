@@ -50,6 +50,12 @@ import type { FacetDefs, FacetId, FacetResult, FacetSet } from './facets/defs';
 import { isFacetId } from './facets/defs';
 import type { EffectiveFacet } from './reviewLog';
 import { buildManifest } from './manifest';
+import { applyToFacets, applyToResult, conflictsOf, consensusFor, collectEvidence, unmappedRefs } from './evidence/collect';
+import type { ElementFacts } from './evidence/collect';
+import { authorRefsOf } from './evidence/authorMap';
+import type { RawRefLike } from './evidence/authorMap';
+import { setEvidenceHost } from './evidence/host';
+import type { AnswerMode, ConflictRecord, Consensus, Evidence, EvidenceHost, QuestionId } from './evidenceTypes';
 import type { ClassificationManifest } from './manifest';
 import type { FacetLike } from './facetWalk';
 import type { ReviewZoom } from './reviewZoom';
@@ -578,6 +584,7 @@ export class ClassifyService {
     this.geometrySigs = null;
     // decisions that a saved IFC carries (XR_ sets of our save), read before the classifier writes anything into the properties
     this.review.setFileDecisions(readFileDecisions(model, this.schema));
+    setEvidenceHost(this.evidenceHost);
     this.written.clear();
     this.writtenFacets.clear();
     this.writtenConcrete.clear();
@@ -614,6 +621,77 @@ export class ClassifyService {
     this.emit();
   }
 
+  // ------------------------------------------------------------ evidence and consensus
+
+  /** How an answer is chosen where the file's own data and our sources differ (setting `answerMode`; default `first`). */
+  answerMode(): AnswerMode {
+    return this.draft.answerMode === 'consensus' ? 'consensus' : 'first';
+  }
+
+  /** The author's classification references of an element: the file's own, ours (written by an earlier save of this schema) left out. */
+  authorRefsOf(gid: string): RawRefLike[] {
+    return authorRefsOf(this.model?.authorRefs?.get(gid), this.schema);
+  }
+
+  /** What is known about one element for the evidence: its input, the author's references and the current results. Null when it is not in the model. */
+  private factsOf(gid: string): ElementFacts | null {
+    const input = this.buildInput(gid);
+    if (!input) return null;
+    return { input, refs: this.authorRefsOf(gid), result: this.store.get(gid) ?? null, facets: this.facetStore.get(gid) ?? {}, info: this.facetInfo(input) };
+  }
+
+  /** Who said what, for the By element card and the conflicts report. Registered with `setEvidenceHost` when a model is set. */
+  readonly evidenceHost: EvidenceHost = {
+    evidenceOf: (gid: string, q: QuestionId): Evidence[] => {
+      const f = this.factsOf(gid);
+      return f ? collectEvidence(f, { schema: this.schema }, [q]).get(q) ?? [] : [];
+    },
+    consensusOf: (gid: string, q: QuestionId): Consensus | null => {
+      const f = this.factsOf(gid);
+      return f ? consensusFor(f, { schema: this.schema }, q) : null;
+    },
+  };
+
+  /** The places where the file's own data disagrees with our answers, with the counts the report needs. Computed on demand. */
+  conflictRecords(): { records: ConflictRecord[]; elements: number; withRefs: number; unmapped: number } {
+    const m = this.model;
+    const out = { records: [] as ConflictRecord[], elements: 0, withRefs: 0, unmapped: 0 };
+    if (!m) return out;
+    for (const e of m.elements) {
+      const f = this.factsOf(e.globalId);
+      if (!f || (!f.result && Object.keys(f.facets ?? {}).length === 0)) continue;
+      out.elements++;
+      if (f.refs.length) out.withRefs++;
+      out.unmapped += unmappedRefs(f.refs).length;
+      out.records.push(...conflictsOf(f, { schema: this.schema }));
+    }
+    return out;
+  }
+
+  /** The discipline results after the author's references and the file's own data have voted (both modes: `author`; `consensus`: the answer). */
+  private voteResults(results: readonly ClassifyResult[], inputs: readonly ClassifyInput[]): ClassifyResult[] {
+    if (!this.model?.authorRefs?.size) return [...results];
+    const byId = new Map(inputs.map((i) => [i.id, i]));
+    const mode = this.answerMode();
+    return results.map((r) => {
+      const refs = this.authorRefsOf(r.id);
+      const input = byId.get(r.id);
+      return refs.length && input ? applyToResult({ input, refs, result: r }, { schema: this.schema }, mode) ?? r : r;
+    });
+  }
+
+  /** The facets after the file's own data has voted: the conflict fields in both modes, the consensus answer in `consensus` mode. */
+  private voteFacets(results: Map<string, FacetSet>, inputs: readonly ClassifyInput[]): void {
+    const byId = new Map(inputs.map((i) => [i.id, i]));
+    const mode = this.answerMode();
+    for (const [gid, set] of results) {
+      const input = byId.get(gid);
+      if (!input || !Object.keys(set).length) continue;
+      const next = applyToFacets({ input, refs: this.authorRefsOf(gid), result: this.store.get(gid) ?? null, facets: set, info: this.facetInfo(input) }, { schema: this.schema }, mode);
+      if (next !== set) results.set(gid, next);
+    }
+  }
+
   // ------------------------------------------------------------ inputs
 
   idsOf(target: Target): number[] {
@@ -642,7 +720,7 @@ export class ClassifyService {
   /** The provider for the current settings. It is reused while the settings stay the same (a browser model keeps its engine). */
   provider(): DecisionModel | null {
     // The key leaves out what does not change the provider (the confidence limit, the calibration, the schema): a loaded model is kept.
-    const { calibration: _c, temperatures: _t, minConfidence: _m, writePset: _w, schemaUrl: _s, rulesMode: _r, reviewZoom: _z, ...providerSettings } = this.settings();
+    const { calibration: _c, temperatures: _t, minConfidence: _m, writePset: _w, schemaUrl: _s, rulesMode: _r, reviewZoom: _z, answerMode: _a, ...providerSettings } = this.settings();
     const key = JSON.stringify(providerSettings);
     if (this.providerMemo?.key !== key) {
       this.providerMemo = {
@@ -934,6 +1012,7 @@ export class ClassifyService {
       const s = this.settings();
       const sub = typeof o.subDiscipline === 'function' ? o.subDiscipline : SUB_STRATEGIES[o.subDiscipline ?? 'top2-when-unsure'];
       const run = await classifyInputs(inputs, this.runOptions(s, this.provider(), this.ctl.signal, { sub, ...(o.rules === false ? { rules: false } : {}) }));
+      run.results = this.voteResults(run.results, inputs);
       this.store.merge(run.results);
       this.lastStats = run.stats;
       this.noteRun({ kind: 'classify', scope: this.runScope?.kind ?? 'list', inputs: inputs.length, results: run.results, stats: run.stats, settings: s, rules: o.rules !== false });
@@ -1356,6 +1435,7 @@ export class ClassifyService {
       await this.prepareFacetGeometry(ids, signal);
       const run = this.anyFacetOn() ? await classifyFacets(inputs, { ...this.facetOptions(inputs, signal), onProgress: () => this.emit() }) : null;
       if (run) {
+        this.voteFacets(run.results, inputs);
         for (const [gid, set] of run.results) {
           if (Object.keys(set).length) this.facetStore.set(gid, set);
           else this.facetStore.delete(gid);
@@ -1662,6 +1742,9 @@ export class ClassifyService {
       put(n.model, r.model);
       put(n.needsReview, r.needsReview);
       put(n.schemeVersion, FACETS_VERSION);
+      put('AuthorCode', r.author?.code);
+      put('AuthorSystem', r.author?.system);
+      put('Conflict', r.author?.conflict);
       this.written.add(e.id);
     }
     resetModelTable(m);

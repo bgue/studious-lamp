@@ -14,7 +14,7 @@ import type { MapConversion, SiteGeo } from '../types';
 import { mapConversionFrom } from './ifcMap';
 import { siteGeoFrom } from './ifcSite';
 import { isMarker, isSkippedClass, SYSTEM_CLASSES, smoothMesh } from './ifcShared';
-import type { IfcProgress, RawElement, RawModel, RawStorey, SaveInfo } from './ifcShared';
+import type { IfcProgress, RawAuthorRef, RawElement, RawModel, RawStorey, SaveInfo } from './ifcShared';
 import { ownClassifications, tailBlockBase } from '../ifcsave/source';
 import {
   SI_SCALES, attributeEntries, finalizeProps, normalizeNumber, propertyGroup, quantityGroup,
@@ -457,14 +457,73 @@ export async function extractIfc(api: IfcAPI, data: Uint8Array, fileName: string
   const model = api.OpenModel(data, { COORDINATE_TO_ORIGIN: false });
   if (model < 0) throw new IfcReadError(`${fileName} could not be parsed as IFC`, 'invalid');
   try {
-    const raw = await extractModel(api, model, fileName, progress, check, hooks.props ?? 'common');
-    raw.saveInfo = saveInfoOf(api, model, tailBlockBase(data));
+    const blockBase = tailBlockBase(data);
+    const raw = await extractModel(api, model, fileName, progress, check, hooks.props ?? 'common', blockBase);
+    raw.saveInfo = saveInfoOf(api, model, blockBase);
     if (raw.aggregateList && raw.aggregateList.length) raw.saveInfo.aggregates = raw.aggregateList;
     delete raw.aggregateList;
     return raw;
   } finally {
     try { api.CloseModel(model); } catch { /* already closed */ }
   }
+}
+
+const OWN_REL_NAME = 'Xray classification';
+
+/**
+ * The author's classification references by express id of the classified object (an element or a type): IfcRelAssociatesClassification
+ * to an IfcClassificationReference, with its IfcClassification (name, source) found by walking ReferencedSource. What our own save
+ * wrote is left out: a relation of the block that follows `blockBase`, and one named like the relation our save writes. Never throws.
+ */
+function readAuthorRefs(relLines: Line[], line: (eid: number) => Line, blockBase: number | null): Map<number, RawAuthorRef[]> {
+  const out = new Map<number, RawAuthorRef[]>();
+  const cache = new Map<number, RawAuthorRef | null>();
+  const refOf = (rid: number, relName: string): RawAuthorRef | null => {
+    const hit = cache.get(rid);
+    if (hit !== undefined) return hit === null ? null : { ...hit, rel: relName };
+    let result: RawAuthorRef | null = null;
+    try {
+      const l = line(rid);
+      if (l) {
+        // IFC4 `Identification`, IFC2X3 `ItemReference`; an IfcClassification itself has no code, only a name
+        const code = str(l.Identification) || str(l.ItemReference);
+        const name = str(l.Name);
+        let cls = '';
+        let src = '';
+        let next: number | null = refId(l.ReferencedSource);
+        for (let hops = 0; next !== null && hops < 8; hops++) {
+          const c = line(next);
+          if (!c) break;
+          if ('Source' in c || 'Edition' in c) { cls = str(c.Name); src = str(c.Source); break; }
+          next = refId(c.ReferencedSource);
+        }
+        if (code || name) result = { system: cls || src, code, name, ...(src ? { source: src } : {}) };
+      }
+    } catch { /* unreadable reference: skip */ }
+    cache.set(rid, result);
+    return result === null ? null : { ...result, rel: relName };
+  };
+  for (const r of relLines) {
+    try {
+      const relName = str(r.Name);
+      if (relName === OWN_REL_NAME) continue;
+      if (blockBase !== null && typeof r.expressID === 'number' && r.expressID > blockBase) continue;
+      const rid = refId(r.RelatingClassification);
+      if (rid === null) continue;
+      const ref = refOf(rid, relName);
+      if (!ref) continue;
+      for (const o of refList(r.RelatedObjects)) {
+        const l = out.get(o);
+        if (l) l.push(ref); else out.set(o, [ref]);
+      }
+    } catch { /* skip this relation */ }
+  }
+  return out;
+}
+
+function dedupeRefs(list: RawAuthorRef[]): RawAuthorRef[] {
+  const seen = new Set<string>();
+  return list.filter((r) => { const k = `${r.system}|${r.code}|${r.name}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 /** Three numbers per file for Save IFC (design 1.3): max express id, the project's OwnerHistory, the file's own IfcClassification lines. */
@@ -490,7 +549,7 @@ function saveInfoOf(api: IfcAPI, model: number, blockBase: number | null): SaveI
 
 async function extractModel(
   api: IfcAPI, model: number, fileName: string,
-  progress: (p: IfcProgress) => void, check: () => Promise<void>, propsMode: PropsMode,
+  progress: (p: IfcProgress) => void, check: () => Promise<void>, propsMode: PropsMode, blockBase: number | null = null,
 ): Promise<RawModel> {
   let schema = 'IFC';
   try { schema = api.GetModelSchema(model); } catch { /* keep */ }
@@ -726,9 +785,13 @@ async function extractModel(
   };
 
   const propsOf = readProps(api, model, propsMode, exported, attrs, line);
+  const refsOf = readAuthorRefs(rels(WebIFC.IFCRELASSOCIATESCLASSIFICATION), line, blockBase);
   for (const el of elements) {
     const pr = propsOf.get(el.expressId);
     if (pr) el.props = pr;
+    const own = refsOf.get(el.expressId);
+    const ofType = typeOf.has(el.expressId) ? refsOf.get(typeOf.get(el.expressId)!) : undefined;
+    if (own || ofType) el.authorRefs = dedupeRefs([...(own ?? []), ...(ofType ?? [])]);
     el.storeyExpressId = storeyOf(el.expressId);
     const m = materialOf.get(el.expressId) ?? (typeOf.has(el.expressId) ? materialOf.get(typeOf.get(el.expressId)!) : undefined);
     el.materialName = m !== undefined ? materialName(m) : '';

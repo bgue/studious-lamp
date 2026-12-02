@@ -21,6 +21,14 @@ export const FACET_FIELDS: Record<FacetId, ReadonlyArray<readonly [string, 'labe
   ClassRepair: [['OriginalClass', 'label'], ['SuggestedClass', 'label'], ['SuggestedPredefinedType', 'label'], ['Applied', 'boolean']],
 };
 
+/**
+ * Fields that a result carries only where the file's own data disagrees with the answer (src/classify/evidence/collect.ts). They are written
+ * when present and are not part of the fixed column lists above (so a file without a conflict has the same columns as before).
+ */
+export const CONFLICT_FIELDS: ReadonlyArray<readonly [string, 'label' | 'real' | 'boolean']> = [
+  ['Conflict', 'boolean'], ['AuthorValue', 'label'], ['AuthorSource', 'label'], ['LoadBearingConflict', 'boolean'], ['LoadBearingAuthorValue', 'label'],
+];
+
 /** Every property a facet can write, as `XR_<Facet>.<Field>`, in order. */
 export function facetPropertyNames(facet: FacetId): string[] {
   return [...CORE_FIELDS, ...FACET_FIELDS[facet]].map(([f]) => `${facetPset(facet)}.${f}`);
@@ -49,6 +57,7 @@ export function facetProperties(r: FacetResult): Record<string, PropValue> {
     if (k === 'Exposure') put(k, r.facet === 'Placement' ? r.code : r.fields[k]);
     else put(k, r.fields[k]);
   }
+  for (const [k] of CONFLICT_FIELDS) if (r.fields[k] !== undefined) put(k, r.fields[k]);
   return out;
 }
 

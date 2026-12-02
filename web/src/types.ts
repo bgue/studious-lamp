@@ -88,6 +88,12 @@ export interface SceneModel {
   elements: ElementRecord[];
   relations: Relations;
   byGlobalId: Map<string, ElementId>;
+  /**
+   * The author's classification references (IfcRelAssociatesClassification) by GlobalId, as the reader found them. A side table: never in
+   * `props` (so `decisionSig` and the property cap are untouched). Absent when no element has one; GLB-packed models have none.
+   * Entries are structurally `AuthorRef`s of classify/evidenceTypes.ts, with the classification's `source` and the relation name kept.
+   */
+  authorRefs?: Map<string, Array<{ system: string; code: string; name: string; source?: string; rel?: string }>>;
   /** Class styles baked into the sidecar by the converter (`--config`). Optional. */
   styles?: ClassStyles;
   /** Material-class aliases baked into the sidecar. Optional. */

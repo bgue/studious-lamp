@@ -103,6 +103,11 @@ function disciplineValue(r: ClassifyResult, schema: ClassificationSchema): XrcFa
     if (r.masterformat.title) fields[n.masterformatTitle] = r.masterformat.title;
     if (r.masterformat.section) fields[n.masterformatSection] = r.masterformat.section;
   }
+  if (r.author) {
+    fields['AuthorCode'] = r.author.code;
+    if (r.author.system) fields['AuthorSystem'] = r.author.system;
+    fields['Conflict'] = r.author.conflict;
+  }
   return {
     code: r.discipline.code,
     confidence: r2(r.discipline.confidence),

@@ -9,15 +9,16 @@ import type { ElementRecord, SceneModel } from '../types';
 import type { FacetGeometryEnv } from './service';
 
 /** Elements with their properties and material, storeys, and the system and host relations. A SceneModel is one. */
-export type ModelSource = Pick<SceneModel, 'elements' | 'storeys' | 'relations' | 'byGlobalId'>;
+export type ModelSource = Pick<SceneModel, 'elements' | 'storeys' | 'relations' | 'byGlobalId'> & Partial<Pick<SceneModel, 'authorRefs'>>;
 
 /** Build a ModelSource from plain element records (a reader that has no viewer). */
-export function createModelSource(elements: ElementRecord[], parts: Partial<Pick<ModelSource, 'storeys' | 'relations'>> = {}): ModelSource {
+export function createModelSource(elements: ElementRecord[], parts: Partial<Pick<ModelSource, 'storeys' | 'relations' | 'authorRefs'>> = {}): ModelSource {
   return {
     elements,
     storeys: parts.storeys ?? [],
     relations: parts.relations ?? { voids: [], fills: [], hosts: [], ports: [], systems: [] },
     byGlobalId: new Map(elements.map((e) => [e.globalId, e.id])),
+    ...(parts.authorRefs ? { authorRefs: parts.authorRefs } : {}),
   };
 }
 

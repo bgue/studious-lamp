@@ -91,6 +91,12 @@ export interface ClassifyResult {
   commitId?: string;
   /** Source 'confirmed' or 'corrected' with the reviewer's "Unsure (a guess)" flag: the codes are set, the confidence is below 1 and the result still needs review. */
   unsure?: boolean;
+  /**
+   * The author's own classification reference that maps to our codes (the strongest one), and whether it disagrees with the discipline.
+   * Set by the evidence post-pass, only where the file has such a reference. Written as `AuthorCode`, `AuthorSystem` and `Conflict` of the
+   * classification set. Never part of a decision or of the signature cache.
+   */
+  author?: { code: string; system: string; conflict: boolean };
 }
 
 // ---------------------------------------------------------------- target schema

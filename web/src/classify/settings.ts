@@ -20,6 +20,7 @@ import {
 } from './providers/webllm';
 import type { WebLlmMode } from './providers/webllm';
 import { DEFAULT_REVIEW_ZOOM, isReviewZoom, REVIEW_ZOOMS } from './reviewZoom';
+import type { AnswerMode } from './evidenceTypes';
 import type { ReviewZoom } from './reviewZoom';
 
 /** `decision` is the recommended local provider (a small NLI model, WebGPU or WASM), then `webllm` (a chat model), then `jev` (HTTP). */
@@ -65,6 +66,12 @@ export interface ClassifyShared {
   geometryVector: boolean;
   /** How far the review walk frames the element in view: `close`, `surroundings` (default), `room` or `storey`. A view setting: it is not part of what the classifier decides. */
   reviewZoom: ReviewZoom;
+  /**
+   * How an answer is chosen where the file's own data (its properties, material, author classification references) and our sources differ:
+   * `first` (the default: the first reliable source, the chain of before) or `consensus` (all sources vote, docs/design/classification-consensus.md).
+   * Left out of the settings while it is `first`, so that settings, configurations and ledger headers that never set it are unchanged.
+   */
+  answerMode?: AnswerMode;
 }
 export interface JevSettings {
   provider: 'jev';
@@ -198,6 +205,7 @@ export function toSettings(d: ClassifyDraft): ClassifySettings {
   const shared: ClassifyShared = {
     schemaUrl: d.schemaUrl, minConfidence: d.minConfidence, writePset: d.writePset, rulesMode: d.rulesMode, calibration: d.calibration, temperatures: { ...d.temperatures },
     images: d.images, imageStyle: d.imageStyle, imagePlan: d.imagePlan, imageSize: d.imageSize, imageMargin: d.imageMargin, geometryText: d.geometryText, geometryContext: d.geometryContext, geometryVector: d.geometryVector, reviewZoom: d.reviewZoom,
+    ...(d.answerMode === 'consensus' ? { answerMode: 'consensus' as const } : {}),
   };
   switch (d.provider) {
     case 'jev':
@@ -226,6 +234,8 @@ export function toDraft(s: ClassifySettings, base: ClassifyDraft = defaultDraft(
     ...base, provider: s.provider, schemaUrl: s.schemaUrl, minConfidence: s.minConfidence, writePset: s.writePset, rulesMode: s.rulesMode, calibration: s.calibration, temperatures: { ...s.temperatures },
     images: s.images, imageStyle: s.imageStyle, imagePlan: s.imagePlan, imageSize: s.imageSize, imageMargin: s.imageMargin, geometryText: s.geometryText, geometryContext: s.geometryContext, geometryVector: s.geometryVector, reviewZoom: s.reviewZoom,
   };
+  if (s.answerMode === 'consensus') d.answerMode = 'consensus';
+  else delete d.answerMode;
   if (s.provider === 'jev') Object.assign(d, { endpoint: s.endpoint, model: s.model, timeoutMs: s.timeoutMs, concurrency: s.concurrency, maxStateBytes: s.maxStateBytes, jevImages: s.jevImages });
   if (s.provider === 'd3') {
     Object.assign(d, {
@@ -258,7 +268,7 @@ const KNOWN = new Set([
   'provider', 'schemaUrl', 'minConfidence', 'writePset', 'endpoint', 'model', 'timeoutMs', 'concurrency', 'maxStateBytes', 'webllmModel',
   'webllmMode', 'webllmEmbedModel', 'embedTemperature', 'hybridMargin', 'webllmCustomModel', 'webllmCustomLib',
   'hfModel', 'decisionMode', 'embedModel', 'device', 'dtype', 'hfEndpoint', 'hypothesis',
-  'rulesMode', 'calibration', 'temperatures', 'images', 'imageStyle', 'imagePlan', 'imageSize', 'imageMargin', 'imageViews', 'geometryText', 'geometryContext', 'geometryVector', 'reviewZoom', 'jevImages',
+  'rulesMode', 'calibration', 'temperatures', 'images', 'imageStyle', 'imagePlan', 'imageSize', 'imageMargin', 'imageViews', 'geometryText', 'geometryContext', 'geometryVector', 'reviewZoom', 'answerMode', 'jevImages',
   'd3Backend', 'd3Repo', 'd3Revision', 'd3HfEndpoint', 'd3Device', 'd3Endpoint', 'd3Model', 'd3MaxStateBytes',
 ]);
 
@@ -463,6 +473,11 @@ export function validateSettings(raw: unknown): SettingsCheck {
   if (raw['reviewZoom'] !== undefined) {
     if (isReviewZoom(raw['reviewZoom'])) d.reviewZoom = raw['reviewZoom'];
     else errors.push(`reviewZoom must be one of ${REVIEW_ZOOMS.join(', ')}. Using "${DEFAULT_REVIEW_ZOOM}".`);
+  }
+  if (raw['answerMode'] !== undefined) {
+    if (raw['answerMode'] === 'consensus') d.answerMode = 'consensus';
+    else if (raw['answerMode'] === 'first') delete d.answerMode;
+    else errors.push('answerMode must be "first" or "consensus". Using "first".');
   }
   if (d.geometryText === 'svg' && (d.provider === 'decision' || d.provider === 'webllm')) warnings.push('geometryText is not used by this provider: its premise is short. Use Jev or d3-edge for the SVG.');
   if (raw['jevImages'] !== undefined) {

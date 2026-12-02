@@ -5,7 +5,7 @@
 import { createModelSource } from '../classify/ports';
 import { buildMergedData } from '../model/ifcBuild';
 import { createIfcApi, extractIfc } from '../model/ifcRaw';
-import { normaliseRecord, normaliseRelations } from '../model/loader';
+import { authorRefMap, normaliseRecord, normaliseRelations } from '../model/loader';
 import { rangesOfPairs } from '../revision/geomSig';
 import type { DeriveModel, DerivedInput } from './derive';
 import { sha256HexSync } from './sha256';
@@ -22,7 +22,8 @@ export async function loadNodeModel(file: NodeFile, wasmPath: string): Promise<D
   const built = buildMergedData([raw], { edges: 'none' });
   const a = built.arrays;
   const elements = built.records.map((r, i) => normaliseRecord(r, i));
-  const model = createModelSource(elements, { storeys: built.head.storeys ?? [], relations: normaliseRelations(built.head.relations) });
+  const authorRefs = authorRefMap(built.head.authorRefs);
+  const model = createModelSource(elements, { storeys: built.head.storeys ?? [], relations: normaliseRelations(built.head.relations), ...(authorRefs ? { authorRefs } : {}) });
   const aggregates = raw.saveInfo?.aggregates;
   return {
     model,

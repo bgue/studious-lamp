@@ -7,7 +7,7 @@
 import type { ElementRecord, MapConversion, Relations, SiteGeo, StoreyRecord } from '../types';
 import { computeEdges, EDGE_THRESHOLD_DEG } from './ifcEdges';
 import { classColor, isMarker, isSkippedClass, smoothMesh } from './ifcShared';
-import type { IfcProgress, RawElement, RawModel } from './ifcShared';
+import type { IfcProgress, RawAuthorRef, RawElement, RawModel } from './ifcShared';
 import type { MergedArrays } from './mergedArrays';
 
 export const WEB_IFC_VERSION = '0.0.78';
@@ -24,6 +24,8 @@ export interface Sidecar {
   siteGeo?: SiteGeo;
   elements: ElementRecord[];
   relations: Relations;
+  /** The author's classification references by GlobalId (a side table, never in `props`); absent when no element has one. */
+  authorRefs?: Array<[string, RawAuthorRef[]]>;
 }
 
 export interface BuildReport {
@@ -85,6 +87,7 @@ interface Prepared {
   schemas: string[];
   mapConversion?: MapConversion;
   siteGeo?: SiteGeo;
+  authorRefs: Array<[string, RawAuthorRef[]]>;
 }
 
 /** Steps shared by the glb path and the direct path: skip rules, welding fallback, dedupe, storeys, relations, origin shift. */
@@ -117,6 +120,7 @@ function prepare(raws: RawModel[]): Prepared {
   const portSeen = new Set<string>();
   const hostSeen = new Set<string>();
   const systems = new Map<string, number[]>();
+  const authorRefs: Array<[string, RawAuthorRef[]]> = [];
 
   for (const raw of raws) {
     const origin = raw.origin ?? [0, 0, 0];
@@ -168,6 +172,7 @@ function prepare(raws: RawModel[]): Prepared {
         report.storeyFallback++;
       }
       eidByExpress.set(el.expressId, items.length);
+      if (el.authorRefs && el.authorRefs.length) authorRefs.push([gid, el.authorRefs]);
       items.push({
         gid, expressId: el.expressId, ifcClass: el.ifcClass, name: el.name, storeyKey: sk, material: el.materialName, props: el.props,
         color: el.color ? [el.color[0], el.color[1], el.color[2], el.color[3]] : classColor(el.ifcClass),
@@ -232,7 +237,7 @@ function prepare(raws: RawModel[]): Prepared {
   }
   const shift: [number, number, number] = [round((glo[0]! + ghi[0]!) / 2, 6), round((glo[1]! + ghi[1]!) / 2, 6), round((glo[2]! + ghi[2]!) / 2, 6)];
   return {
-    items, storeys, shift, voids, fills, hosts, openingsRaw, ports, systems, report,
+    items, storeys, shift, voids, fills, hosts, openingsRaw, ports, systems, report, authorRefs,
     files: raws.map((r) => r.fileName), schemas: [...new Set(raws.map((r) => r.schema))],
     ...(raws.find((r) => r.mapConversion)?.mapConversion ? { mapConversion: raws.find((r) => r.mapConversion)!.mapConversion! } : {}),
     ...(raws.find((r) => r.siteGeo)?.siteGeo ? { siteGeo: raws.find((r) => r.siteGeo)!.siteGeo! } : {}),
@@ -303,6 +308,7 @@ function sidecarHead(pr: Prepared): Omit<Sidecar, 'elements'> {
     storeys: pr.storeys,
     ...(pr.mapConversion ? { mapConversion: pr.mapConversion } : {}),
     ...(pr.siteGeo ? { siteGeo: pr.siteGeo } : {}),
+    ...(pr.authorRefs.length ? { authorRefs: pr.authorRefs } : {}),
     relations: {
       voids: pr.voids, fills: pr.fills, hosts: pr.hosts, ports: pr.ports,
       systems: [...pr.systems].map(([name, els]) => ({ name, elements: els })),

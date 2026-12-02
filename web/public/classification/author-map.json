@@ -1,0 +1,923 @@
+{
+ "schema": "xray-classify-author-map/1",
+ "note": "Starter mapping of the classifications that authors put in IFC files to our codes. Each rule: a normalised code prefix (lower case, groups joined by _), the codes it gives, and how far the mapping can be trusted (0..1). The longest matching prefix wins. A reference that no rule matches is shown as text and never votes. Group-level entries: check them against the published tables before relying on them.",
+ "systems": [
+  {
+   "id": "masterformat",
+   "match": "masterformat|master format|\\bcsi\\b",
+   "rules": [
+    {
+     "prefix": "03",
+     "discipline": "STR",
+     "division": "03",
+     "facet": {
+      "Trade": "CONC",
+      "Material": "CONCRETE"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "04",
+     "discipline": "ARC",
+     "division": "04",
+     "facet": {
+      "Trade": "MASON",
+      "Material": "MASONRY"
+     },
+     "trust": 0.5
+    },
+    {
+     "prefix": "05",
+     "discipline": "STR",
+     "division": "05",
+     "facet": {
+      "Trade": "STEEL",
+      "Material": "STEEL"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "06",
+     "discipline": "ARC",
+     "division": "06",
+     "facet": {
+      "Trade": "TIMBER",
+      "Material": "TIMBER"
+     },
+     "trust": 0.4
+    },
+    {
+     "prefix": "07",
+     "discipline": "ARC",
+     "division": "07",
+     "trust": 0.4
+    },
+    {
+     "prefix": "08",
+     "discipline": "ARC",
+     "division": "08",
+     "facet": {
+      "Trade": "DOORS"
+     },
+     "trust": 0.4
+    },
+    {
+     "prefix": "09",
+     "discipline": "ARC",
+     "division": "09",
+     "facet": {
+      "Trade": "FINISH"
+     },
+     "trust": 0.5
+    },
+    {
+     "prefix": "10",
+     "discipline": "ARC",
+     "division": "10",
+     "trust": 0.4
+    },
+    {
+     "prefix": "12",
+     "discipline": "ARC",
+     "division": "12",
+     "trust": 0.5
+    },
+    {
+     "prefix": "14",
+     "discipline": "ARC",
+     "division": "14",
+     "facet": {
+      "Trade": "LIFT"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "21",
+     "discipline": "FPR",
+     "division": "21",
+     "facet": {
+      "Trade": "FIRE"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "22",
+     "discipline": "PLB",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "23",
+     "discipline": "MEC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "25",
+     "discipline": "INS",
+     "division": "25",
+     "trust": 0.6
+    },
+    {
+     "prefix": "26",
+     "discipline": "ELE",
+     "division": "26",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "27",
+     "discipline": "TEL",
+     "division": "27",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "28",
+     "discipline": "TEL",
+     "division": "28",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "31",
+     "discipline": "CIV",
+     "division": "31",
+     "facet": {
+      "Trade": "EARTH"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "32",
+     "discipline": "CIV",
+     "division": "32",
+     "facet": {
+      "Trade": "SITE"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "33",
+     "discipline": "CIV",
+     "division": "33",
+     "facet": {
+      "Trade": "SITE"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "34",
+     "discipline": "CIV",
+     "division": "34",
+     "trust": 0.5
+    },
+    {
+     "prefix": "35",
+     "discipline": "CIV",
+     "division": "35",
+     "trust": 0.5
+    },
+    {
+     "prefix": "40",
+     "discipline": "PIP",
+     "division": "40",
+     "trust": 0.7
+    },
+    {
+     "prefix": "41",
+     "discipline": "PIP",
+     "division": "41",
+     "trust": 0.6
+    },
+    {
+     "prefix": "42",
+     "discipline": "PIP",
+     "division": "42",
+     "trust": 0.6
+    },
+    {
+     "prefix": "43",
+     "discipline": "PIP",
+     "division": "43",
+     "trust": 0.6
+    },
+    {
+     "prefix": "44",
+     "discipline": "PIP",
+     "division": "44",
+     "trust": 0.5
+    },
+    {
+     "prefix": "45",
+     "discipline": "PIP",
+     "division": "45",
+     "trust": 0.5
+    },
+    {
+     "prefix": "46",
+     "discipline": "PIP",
+     "division": "46",
+     "trust": 0.5
+    },
+    {
+     "prefix": "48",
+     "discipline": "ELE",
+     "division": "48",
+     "trust": 0.5
+    },
+    {
+     "prefix": "00",
+     "division": "00",
+     "trust": 0.5
+    },
+    {
+     "prefix": "01",
+     "division": "01",
+     "trust": 0.5
+    },
+    {
+     "prefix": "02",
+     "division": "02",
+     "trust": 0.5
+    },
+    {
+     "prefix": "11",
+     "division": "11",
+     "trust": 0.5
+    },
+    {
+     "prefix": "13",
+     "division": "13",
+     "trust": 0.5
+    }
+   ]
+  },
+  {
+   "id": "uniclass-2015",
+   "match": "uniclass",
+   "rules": [
+    {
+     "prefix": "ef_20",
+     "discipline": "STR",
+     "trust": 0.7
+    },
+    {
+     "prefix": "ef_25",
+     "discipline": "ARC",
+     "subDiscipline": "WAL",
+     "trust": 0.6
+    },
+    {
+     "prefix": "ef_30",
+     "discipline": "ARC",
+     "subDiscipline": "ROF",
+     "facet": {
+      "Trade": "ROOF"
+     },
+     "trust": 0.5
+    },
+    {
+     "prefix": "ef_32",
+     "discipline": "ARC",
+     "division": "08",
+     "trust": 0.5
+    },
+    {
+     "prefix": "ef_50",
+     "discipline": "PLB",
+     "subDiscipline": "DRN",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ef_55",
+     "discipline": "PLB",
+     "subDiscipline": "SUP",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ef_60",
+     "discipline": "MEC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ef_65",
+     "discipline": "MEC",
+     "subDiscipline": "DUC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ef_70",
+     "discipline": "ELE",
+     "division": "26",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ef_75",
+     "discipline": "TEL",
+     "division": "27",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "ef_80",
+     "discipline": "ARC",
+     "division": "14",
+     "facet": {
+      "Trade": "LIFT"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "ss_20",
+     "discipline": "STR",
+     "trust": 0.7
+    },
+    {
+     "prefix": "ss_25",
+     "discipline": "ARC",
+     "subDiscipline": "WAL",
+     "trust": 0.6
+    },
+    {
+     "prefix": "ss_30",
+     "discipline": "ARC",
+     "subDiscipline": "ROF",
+     "facet": {
+      "Trade": "ROOF"
+     },
+     "trust": 0.5
+    },
+    {
+     "prefix": "ss_32",
+     "discipline": "ARC",
+     "division": "08",
+     "trust": 0.5
+    },
+    {
+     "prefix": "ss_50",
+     "discipline": "PLB",
+     "subDiscipline": "DRN",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ss_55",
+     "discipline": "PLB",
+     "subDiscipline": "SUP",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ss_60",
+     "discipline": "MEC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ss_65",
+     "discipline": "MEC",
+     "subDiscipline": "DUC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ss_70",
+     "discipline": "ELE",
+     "division": "26",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "ss_75",
+     "discipline": "TEL",
+     "division": "27",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "ss_80",
+     "discipline": "ARC",
+     "division": "14",
+     "facet": {
+      "Trade": "LIFT"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "pr_20",
+     "discipline": "STR",
+     "trust": 0.7
+    },
+    {
+     "prefix": "pr_25",
+     "discipline": "ARC",
+     "subDiscipline": "WAL",
+     "trust": 0.6
+    },
+    {
+     "prefix": "pr_30",
+     "discipline": "ARC",
+     "subDiscipline": "ROF",
+     "facet": {
+      "Trade": "ROOF"
+     },
+     "trust": 0.5
+    },
+    {
+     "prefix": "pr_32",
+     "discipline": "ARC",
+     "division": "08",
+     "trust": 0.5
+    },
+    {
+     "prefix": "pr_50",
+     "discipline": "PLB",
+     "subDiscipline": "DRN",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "pr_55",
+     "discipline": "PLB",
+     "subDiscipline": "SUP",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "pr_60",
+     "discipline": "MEC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "pr_65",
+     "discipline": "MEC",
+     "subDiscipline": "DUC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "pr_70",
+     "discipline": "ELE",
+     "division": "26",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "pr_75",
+     "discipline": "TEL",
+     "division": "27",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "pr_80",
+     "discipline": "ARC",
+     "division": "14",
+     "facet": {
+      "Trade": "LIFT"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "ss_25_10_30",
+     "discipline": "ARC",
+     "subDiscipline": "WAL",
+     "facet": {
+      "Trade": "TIMBER",
+      "Material": "TIMBER"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "ss_20_10",
+     "discipline": "STR",
+     "trust": 0.75
+    }
+   ]
+  },
+  {
+   "id": "omniclass",
+   "match": "omniclass|omni class",
+   "rules": [
+    {
+     "prefix": "21_01",
+     "discipline": "STR",
+     "subDiscipline": "FND",
+     "trust": 0.7
+    },
+    {
+     "prefix": "21_02_10",
+     "discipline": "STR",
+     "trust": 0.7
+    },
+    {
+     "prefix": "21_02_20",
+     "discipline": "ARC",
+     "subDiscipline": "WAL",
+     "facet": {
+      "Trade": "FACADE"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "21_02_30",
+     "discipline": "ARC",
+     "subDiscipline": "ROF",
+     "facet": {
+      "Trade": "ROOF"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "21_03",
+     "discipline": "ARC",
+     "trust": 0.5
+    },
+    {
+     "prefix": "21_04_10",
+     "discipline": "ARC",
+     "division": "14",
+     "facet": {
+      "Trade": "LIFT"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "21_04_20",
+     "discipline": "PLB",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "21_04_30",
+     "discipline": "MEC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "21_04_40",
+     "discipline": "FPR",
+     "division": "21",
+     "facet": {
+      "Trade": "FIRE"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "21_04_50",
+     "discipline": "ELE",
+     "division": "26",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "21_05",
+     "discipline": "ARC",
+     "subDiscipline": "FUR",
+     "division": "12",
+     "trust": 0.6
+    },
+    {
+     "prefix": "21_07",
+     "discipline": "CIV",
+     "facet": {
+      "Trade": "SITE"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "22_03",
+     "discipline": "STR",
+     "division": "03",
+     "facet": {
+      "Trade": "CONC",
+      "Material": "CONCRETE"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "22_04",
+     "discipline": "ARC",
+     "division": "04",
+     "facet": {
+      "Trade": "MASON",
+      "Material": "MASONRY"
+     },
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_05",
+     "discipline": "STR",
+     "division": "05",
+     "facet": {
+      "Trade": "STEEL",
+      "Material": "STEEL"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "22_06",
+     "discipline": "ARC",
+     "division": "06",
+     "facet": {
+      "Trade": "TIMBER",
+      "Material": "TIMBER"
+     },
+     "trust": 0.4
+    },
+    {
+     "prefix": "22_07",
+     "discipline": "ARC",
+     "division": "07",
+     "trust": 0.4
+    },
+    {
+     "prefix": "22_08",
+     "discipline": "ARC",
+     "division": "08",
+     "facet": {
+      "Trade": "DOORS"
+     },
+     "trust": 0.4
+    },
+    {
+     "prefix": "22_09",
+     "discipline": "ARC",
+     "division": "09",
+     "facet": {
+      "Trade": "FINISH"
+     },
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_10",
+     "discipline": "ARC",
+     "division": "10",
+     "trust": 0.4
+    },
+    {
+     "prefix": "22_12",
+     "discipline": "ARC",
+     "division": "12",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_14",
+     "discipline": "ARC",
+     "division": "14",
+     "facet": {
+      "Trade": "LIFT"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "22_21",
+     "discipline": "FPR",
+     "division": "21",
+     "facet": {
+      "Trade": "FIRE"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "22_22",
+     "discipline": "PLB",
+     "division": "22",
+     "facet": {
+      "Trade": "PLUMB"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "22_23",
+     "discipline": "MEC",
+     "division": "23",
+     "facet": {
+      "Trade": "MECH"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "22_25",
+     "discipline": "INS",
+     "division": "25",
+     "trust": 0.6
+    },
+    {
+     "prefix": "22_26",
+     "discipline": "ELE",
+     "division": "26",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.8
+    },
+    {
+     "prefix": "22_27",
+     "discipline": "TEL",
+     "division": "27",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "22_28",
+     "discipline": "TEL",
+     "division": "28",
+     "facet": {
+      "Trade": "ELEC"
+     },
+     "trust": 0.6
+    },
+    {
+     "prefix": "22_31",
+     "discipline": "CIV",
+     "division": "31",
+     "facet": {
+      "Trade": "EARTH"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "22_32",
+     "discipline": "CIV",
+     "division": "32",
+     "facet": {
+      "Trade": "SITE"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "22_33",
+     "discipline": "CIV",
+     "division": "33",
+     "facet": {
+      "Trade": "SITE"
+     },
+     "trust": 0.7
+    },
+    {
+     "prefix": "22_34",
+     "discipline": "CIV",
+     "division": "34",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_35",
+     "discipline": "CIV",
+     "division": "35",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_40",
+     "discipline": "PIP",
+     "division": "40",
+     "trust": 0.7
+    },
+    {
+     "prefix": "22_41",
+     "discipline": "PIP",
+     "division": "41",
+     "trust": 0.6
+    },
+    {
+     "prefix": "22_42",
+     "discipline": "PIP",
+     "division": "42",
+     "trust": 0.6
+    },
+    {
+     "prefix": "22_43",
+     "discipline": "PIP",
+     "division": "43",
+     "trust": 0.6
+    },
+    {
+     "prefix": "22_44",
+     "discipline": "PIP",
+     "division": "44",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_45",
+     "discipline": "PIP",
+     "division": "45",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_46",
+     "discipline": "PIP",
+     "division": "46",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_48",
+     "discipline": "ELE",
+     "division": "48",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_00",
+     "division": "00",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_01",
+     "division": "01",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_02",
+     "division": "02",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_11",
+     "division": "11",
+     "trust": 0.5
+    },
+    {
+     "prefix": "22_13",
+     "division": "13",
+     "trust": 0.5
+    }
+   ]
+  }
+ ]
+}

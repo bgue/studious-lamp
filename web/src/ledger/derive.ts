@@ -119,7 +119,7 @@ export async function deriveClassify(e: LedgerEvent, header: LedgerHeader, model
   const d = (e.data ?? {}) as Record<string, unknown>;
   const p = providerOf(String(d['provider'] ?? 'off'));
   if ('reason' in p) return { status: 'cannot', reason: p.reason };
-  const settings = header.settings.classify as { schemaUrl?: unknown };
+  const settings = header.settings.classify as { schemaUrl?: unknown; answerMode?: unknown };
   if (typeof settings.schemaUrl === 'string' && settings.schemaUrl !== '' && !env.schema) return { status: 'cannot', reason: `the classification schema came from ${settings.schemaUrl}, which the ledger does not hold` };
   if (d['rulesMode'] === 'off') return { status: 'cannot', reason: 'the run had the rules switched off, which the batch core does not support' };
   const rows = asRows(d['results']);
@@ -133,6 +133,8 @@ export async function deriveClassify(e: LedgerEvent, header: LedgerHeader, model
   for (const m of models) {
     const o: BatchOptions = {
       schema, facets: ['discipline'], provider: p.provider,
+      // the answer mode of the recorded settings (absent: `first`), so that a run that was made by consensus is derived by consensus
+      ...(settings.answerMode === 'consensus' || settings.answerMode === 'first' ? { answerMode: settings.answerMode } : {}),
       ...(typeof d['minConfidence'] === 'number' ? { minConfidence: d['minConfidence'] } : {}),
       ...(only ? { only: [...only].filter((g) => m.model.byGlobalId.has(g)) } : {}),
     };

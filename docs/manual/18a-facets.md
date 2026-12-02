@@ -162,6 +162,44 @@ or open **+set** with its query. Confidence shading lowers the saturation and ra
 
 Colour by is not part of a saved view or of the exported settings: choose it again after reopening the viewer.
 
+## 18A.4 When the file disagrees
+
+### The idea
+
+An IFC file can carry its own answers: `IsExternal` and `LoadBearing` in a `Pset_*Common`, an `IfcMaterial`, and the classification
+its author added (Uniclass 2015, OmniClass, MasterFormat). They are often right and sometimes wrong. The classifier compares them with
+its own sources, marks every disagreement, and lets you choose how the answer is taken.
+
+### Try it
+
+1. Open an IFC that has author classification references or `Pset_*Common` properties, and click **Classify all**.
+2. In the Classification tab, section Run, **Answer mode** says **First reliable source** (the default): the answer is what earlier
+   versions gave. Where the file's own value differs from the answer, the facet set carries `Conflict`, `AuthorValue` and `AuthorSource`
+   (for load-bearing, `LoadBearingConflict` and `LoadBearingAuthorValue`). `XR_Classification` carries `AuthorCode`, `AuthorSystem` and `Conflict`.
+3. Click **IFC property conflicts** in the Review row. The table groups the differences by question, the author's value, our value and
+   the IFC class, with counts. Click a row to select those elements. **Save CSV** writes GlobalIds and model values only.
+4. Switch **Answer mode** to **Consensus of the sources** and classify again. Every source now votes; a strong disagreement is marked
+   for review.
+
+### How it works
+
+Each source gives a code and a weight: its own confidence times a fixed trust (the file's own property 0.9, an author reference that
+matches a mapping rule exactly 0.8, one that only starts with the rule's code 0.5; rules, geometry and the model report their own).
+The support of a code is 1 - (1 - w1)(1 - w2)... over the sources that give it. The code with the most support wins; its confidence is
+that support times (1 - the support of the runner-up). A runner-up of 0.5 or more is a conflict, and the element needs review. One
+source alone keeps today's confidence. An answer that a person decided is never voted on.
+
+The mapping from the author's codes to ours is the file `classification/author-map.json`. An author code that no rule maps is shown as
+text, never votes, and is counted in the report. A classification that our own save wrote is not counted as the author's. Nothing is
+requested from any service: only the file and the run's own results are read.
+
+### Limits and gotchas
+
+- The shipped mapping is a starter set at the level of groups. Check it against the published tables before you rely on it.
+- Consensus covers placement, load-bearing, material, trade and the main code. It does not cover the concrete facets.
+- The vote runs after the classification: a facet that was computed from an answer that consensus then changed (trade from material) is not computed again.
+- Write-back into the author's own property sets is not offered: those sets can be shared by many elements and by their types.
+
 ## See also
 
 Chapter 18 (the discipline, review and code lists), 18B (concrete), chapter 8 (queries and sets), 19.3 (saving facets into the IFC).

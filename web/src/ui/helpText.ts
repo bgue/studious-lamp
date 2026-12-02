@@ -5314,6 +5314,18 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Read the line after each run.',
     'Report: Limitations and extensions, classification',
   ),
+  'Classify drawer/Answer mode': h(
+    'The list chooses what happens when the file and our other sources disagree. The file holds its own values, its material and the labels that its author added.',
+    'The first choice keeps the label of earlier versions. The second lets every source vote and takes the label with the most support. A strong disagreement needs review. Both choices mark the difference on the part.',
+    'Keep the first choice for repeatable results. Choose the second to let the labels of the author weigh in, then open the list of differences.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/IFC property conflicts': h(
+    'The button lists where the file holds a value or a label that differs from our label.',
+    'You get a table by question, with both values, the kind of part and a count. A click on a row selects those parts. The saved list holds only identifiers and values of the model.',
+    'Click the button after a run. Click a row to select the parts. Click Save CSV to share the list.',
+    'Report: Limitations and extensions, classification',
+  ),
   // The 4D tab (src/map4d/panel.ts) and its box in the Save IFC dialog.
   'Right sidebar/4D tab': h(
     'The tab holds the 4D mapping tool. It gives each part a location, a trade and a zone.',

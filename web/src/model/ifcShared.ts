@@ -5,6 +5,21 @@
 
 import type { MapConversion, SiteGeo } from '../types';
 
+/**
+ * A classification reference that the author put in the IFC (IfcRelAssociatesClassification), as the reader found it. `system` is the
+ * name of the classification (its source when it has no name); `source` and `rel` stay for the exclusion of what our own save wrote.
+ * Structurally an `AuthorRef` of evidenceTypes.ts.
+ */
+export interface RawAuthorRef {
+  system: string;
+  code: string;
+  name: string;
+  /** The classification's Source text (publisher), when there is one. */
+  source?: string;
+  /** The name of the IfcRelAssociatesClassification line. */
+  rel?: string;
+}
+
 /** One physical element, geometry in the IFC frame (Z up, metres). */
 export interface RawElement {
   expressId: number;
@@ -25,6 +40,8 @@ export interface RawElement {
   normals?: Float32Array;
   /** Hover-info properties (see ifcProps.ts for the key format, ordering and caps). */
   props?: Record<string, string | number | boolean>;
+  /** The author's classification references of the element (its own and its type's); absent when there are none. Never in `props`. */
+  authorRefs?: RawAuthorRef[];
 }
 
 export interface RawStorey {
