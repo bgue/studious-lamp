@@ -1,6 +1,6 @@
 // The registry of the evidence host: the object that answers "who said what" for the By element card and the conflicts report. The classify
-// service registers itself here when a model is set. (The By element builder keeps its own `setEvidenceHost` in elementWalk.ts; the two are
-// reconciled at merge. This module has no dependencies, so the service and the plugins can both reach it.)
+// service registers itself here when a model is set; elementWalk.ts re-exports it for the card. This module has no dependencies, so the
+// service and the plugins can both reach it.)
 import type { EvidenceHost } from '../evidenceTypes';
 
 let current: EvidenceHost | null = null;

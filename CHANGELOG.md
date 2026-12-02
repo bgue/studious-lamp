@@ -5,6 +5,18 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Check one element at a time.** The review walk has a new Show option, By element: one card per element lists its classification
+  and every facet (trade, placement, load-bearing, material, phase, orientation) with the answer, confidence, source and who said
+  what. Rows that need a look are highlighted; the rest are dimmed. Accept card takes the whole element; you can change any row
+  first. An element counts as verified when its classification is committed and no row is in doubt. On a phone the automatic rows
+  fold into one line.
+- **When the model's own data disagrees.** The viewer now reads the author's classification references (Uniclass 2015, OmniClass,
+  MasterFormat) and their own properties such as IsExternal and LoadBearing, and compares them with its own answer. A disagreement
+  marks the row for review and is written as Conflict, AuthorValue and AuthorSource fields in the facet's property set. The author's
+  properties are never changed. A new report, IFC property conflicts, lists them by question with counts and a CSV.
+- **Answer mode.** In Settings: First reliable source (as before) or Consensus of the sources (every source votes;
+  agreeing sources raise the confidence, and strong disagreement needs review). It is saved in the ledger and used by a re-derive.
+
 ## v37 - 2026-12-01
 
 - **A tidier Classification tab.** Classify all, Classify selection and a one-line status sit at the top, with Settings… and one

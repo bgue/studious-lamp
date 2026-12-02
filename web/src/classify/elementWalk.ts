@@ -5,9 +5,10 @@
 //   - `cardRowsOf` makes the rows of one card, with their state, answer, confidence, source and rationale.
 //   - `classRowState`, `facetRowState`: the state of one row. A card is verified (derived, stored nowhere) when the classification is
 //     decided and no row is in doubt: reviewService.ts uses the same functions.
-//   - `setEvidenceHost` / `getEvidenceHost`: where the classify service registers the "who said" source of the card.
+//   - `setEvidenceHost` / `getEvidenceHost`: the "who said" source of the card (re-exported from evidence/host.ts, where the service registers).
 
 import type { CardRowRef, CardRowState, EvidenceHost, QuestionId } from './evidenceTypes';
+import { getEvidenceHost as getHost, setEvidenceHost as setHost } from './evidence/host';
 import { REVIEWED_FACETS, isHumanFacet } from './facetWalk';
 import type { FacetEntry, FacetLike } from './facetWalk';
 import { overallConfidence } from './review';
@@ -19,14 +20,11 @@ import type { ClassifyResult } from './types';
 
 // ------------------------------------------------------------ the evidence host
 
-let evidenceHost: EvidenceHost | null = null;
-
+// One registry for the whole viewer (src/classify/evidence/host.ts): the classify service registers itself there when a model is set.
+export { getEvidenceHost } from './evidence/host';
 /** Register the source of the "who said" cell (null removes it). Without a host the cell stays empty. */
 export function setEvidenceHost(h: EvidenceHost | null): void {
-  evidenceHost = h;
-}
-export function getEvidenceHost(): EvidenceHost | null {
-  return evidenceHost;
+  setHost(h);
 }
 
 // ------------------------------------------------------------ orders
@@ -278,7 +276,7 @@ export const answersKey = (rows: readonly CardRow[]): string => decidingRows(row
 
 /** "Who said" of one row as one line, from the evidence host. Empty when there is no host or no evidence. Never throws. */
 export function whoSaid(globalId: string, question: string): string {
-  const h = evidenceHost;
+  const h = getHost();
   if (!h) return '';
   try {
     const ev = h.evidenceOf(globalId, question as QuestionId);
