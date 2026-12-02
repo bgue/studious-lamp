@@ -138,6 +138,7 @@ BCF is only the exchange format. Sources: `wd/saved-views.md`, `wd/issues.md`, `
 
 ### 18. Classifying elements
 Sources: `wd/classify.md`, `wd/right-sidebar.md`, `docs/SETTINGS.md` (Classify drawer)
+- 18.0 Classification in five minutes: the main code, the six facets, where answers come from, where things are.
 - 18.1 Run rules and a decision model (in-browser, WebGPU, endpoint); understand confidence.
 - 18.2 Review: Accept, Change, Unsure; the review walk.
 - 18.3 Code lists: use the default schema or import a Throughline `Discipline` list; export results.

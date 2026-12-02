@@ -26,8 +26,8 @@ Use **FZK-Haus**, opened from `models/AC20-FZK-Haus.ifc` (an IFC file, not the b
    viewer computes it while the file loads, from the file in pieces, so a large IFC is not copied.
 2. Open the **Classification** tab, set a provider (the rules alone are fine) and click **Classify all**.
 3. Start the **Review walk** (`Shift+R`), confirm a few elements and correct one, then **Commit**. Type your initials first.
-4. Open the **History** tab of the walk and click **Export ledger…**. Choose **Whole session** and **Save ledger**. The same button is in
-   the Classification tab (next to **Export manifest…**) and in the **⋯** menu of the Models list.
+4. Open the **History** tab of the walk and click **Export ledger…**. Choose **Whole session** and **Save ledger**. The same item is in
+   the **Export…** menu of the Classification tab and in the **⋯** menu of the Models list.
 5. Reload the page and open the same IFC file again. Open the **⋯** menu of the Models list and choose **Replay ledger…**. Pick the file you
    saved. A report appears: how many events were applied, which were skipped and why, and whether the decisions you have now match
    the ledger's last commit or save.

@@ -41,16 +41,16 @@ A facet adds its own fields: `XR_Placement.LoadBearing`, `XR_Orientation.Tilt`, 
 
 Use **FZK-Haus** (Sample Projects).
 
-1. Open the **Classification** tab. Open the **Facets** folder. Every facet has a switch, all on.
+1. Open the **Classification** tab. Open **Settings…** and then **Facets**. Every facet has a switch, all on.
 2. Click **Classify all**. The facets run after the discipline.
 3. In the search bar type `count where Trade = 'CONC'`. The house has 15 concrete elements.
 4. Type `count where Placement = 'BOUNDARY' and class like 'IfcWall%'`. (The walls of FZK-Haus are `IfcWallStandardCase`, so `class = 'IfcWall'` would find none.) The external walls sit on the envelope. The house has 8 of them.
-5. Click a wall. The **Facets** folder shows its facet values with confidence and source. Open the Placement picker, choose
+5. Click a wall. The **Selected element** block shows its facet values with confidence and source. Open the Placement picker, choose
    another code and the source turns to `manual`. A manual value wins over every other source and is kept for this model.
 6. Type `where XR_Orientation.Plausible = FALSE`. A wall lying flat or a door upside down would appear here.
 
 
-> Picture (facets-folder): the Facets folder of the Classification tab with the six switches and the facet values of one wall.
+> Picture (facets-folder): the Selected element block of the Classification tab with the facet values of one wall.
 
 ### How it works
 
@@ -100,7 +100,7 @@ tree regroups the same elements by what the classifier found, whatever the file'
 
 1. On **FZK-Haus**, classify with the facets on (18A.1).
 2. In the **Model** tab of the left sidebar, click **By classification** in the switch **Model tree** | **By classification**.
-3. In **Group by** choose **Construction**. The tree reads Phase, then Trade, then IFC class. Each row has a count and, in amber,
+3. Click **Group by** (one line that shows the current path) and choose the preset **Construction**. The tree reads Phase, then Trade, then IFC class. Each row has a count and, in amber,
    the share that needs review.
 4. Choose **Envelope** (Placement, Material, IFC class). Open `BOUNDARY` and, under it, `CONCRETE`: the external walls are there. (The material rows read like `CONCRETE Concrete`: the code and its name.)
 5. Hover a row and click **+set**. The set editor opens with a query such as `XR_Trade.Code = 'CONC' and XR_Phase.Code = 'FRAME'`.
@@ -121,8 +121,10 @@ elements of the row. The keys are those of the model tree (appendix A). The filt
 | **Envelope** | Placement, Material, IFC class |
 | **Standard (UniFormat II)** | level 1, 2, 3 (`A`, `A10`, `A1010`) |
 
-**Custom**, or a change to any level list, builds your own. The levels you can pick are Phase, Discipline, Sub-discipline, Trade,
-Placement, Material, Orientation, Storey and IFC class.
+To build your own grouping, change the **Levels** in the same popover: up to 4, moved with the arrows (or `Alt+↑`/`Alt+↓`), removed
+with **×**, added with **+ Add level**. When the levels match no preset, no preset chip is lit. The levels you can pick are Phase,
+Discipline, Sub-discipline, Trade, Placement, Material, Orientation, Storey, IFC class and UniFormat levels 1 to 3. On a phone the
+popover opens as a sheet from the bottom.
 
 **UniFormat II** is a standard breakdown by building system. A file of rules (`classification/uniformat2.json`) maps Phase,
 Placement, class, Trade and discipline to a code; the first rule that holds wins. **Mapping...** loads your own file. A UniFormat
@@ -143,7 +145,7 @@ shading** washes out the elements nobody has checked, so the doubtful areas show
 
 ### Try it
 
-1. On the classified **FZK-Haus**, open the **Classification** tab, section Output. In **Colour by** choose **Trade**.
+1. On the classified **FZK-Haus**, open the **Classification** tab, section Colour. In **Colour by** choose **Trade**.
 2. The legend lists each trade with its count and review share. Click the row `CONC`: only the concrete is shown. Click it again for all.
 3. Choose **Placement**. The envelope and the interior take two colours.
 4. Switch on **Confidence shading**. Elements that need review turn paler, over any colour choice. Click **Select needs review**

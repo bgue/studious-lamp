@@ -7,6 +7,69 @@ A check, a quantity sum or a query that depends on the answer is only as good as
 This chapter covers the discipline and its review. The other questions (who builds it, is it outside, when is it built) are
 facets, chapter 18A. Concrete elements get extra data, chapter 18B.
 
+## 18.0 Classification in five minutes
+
+### The idea
+
+Classification answers questions about every element that its IFC class cannot. It works in two parts.
+
+**The main code: whose element is it?** Every element gets one code such as `STR·BRC·05`: a **discipline** (who owns it: `STR`
+structural, `ARC` architectural, `MEC` mechanical), a **sub-discipline** inside it, and a **division** (the section of the
+specification it belongs to, from MasterFormat). The allowed codes come from a **schema**, a fixed code list. The built-in one is
+the default; your company's own list goes in **Settings… › Schema**.
+
+**Facets: the other questions.** One code cannot say everything about an element, so the classifier answers six more questions,
+each on its own. Each answer is a **facet**:
+
+| Facet | The question | Example answers |
+| --- | --- | --- |
+| **Trade** | Who builds it (the work package)? | Concrete works, Roofing, Glazing, Doors |
+| **Placement** | Inside or outside? Does it carry load? | Exterior, Interior, Envelope; load-bearing yes or no |
+| **Material** | What is it mainly made of? | Concrete, Timber, Glass, Steel |
+| **Phase** | When in the job is it built? | Substructure, Frame, Envelope, Fit-out |
+| **Orientation** | Which way does it point? Measured from the shape. | Horizontal, Vertical, Inclined |
+| **Class repair** | What is a generic `IfcBuildingElementProxy` really? | A suggested IFC class, never applied without you |
+
+So one external wall can read: discipline `ARC`, trade Masonry, placement Envelope and load-bearing, material Masonry, phase
+Envelope, orientation Vertical. Facets let you slice the model the way your question needs: the tree groups by them, the model is
+coloured by them, and queries ask for them (`count where Trade = 'CONC' and Placement = 'BOUNDARY'`).
+
+**Where answers come from.** The cheapest reliable source goes first, for the main code and for every facet:
+
+1. **You.** A value set by hand always wins.
+2. **Rules.** The element's class, name, material and its own IFC properties. Free and instant.
+3. **Measurement.** Orientation is measured from the geometry; Placement reads the element's own `IsExternal` and `LoadBearing`.
+4. **A model provider**, only for what the rules leave open, and only when one is chosen in **Settings… › Provider**. With no
+   provider, the rules answer what they can and the rest stays unclassified.
+
+Every answer carries a **confidence**. An answer below the review line, or one where two sources disagree, **needs review**.
+
+### Try it
+
+Use **FZK-Haus** (Sample Projects).
+
+1. Open the **Classification** tab of the right sidebar. Before the first run it says what **Classify all** will do.
+2. Click **Classify all**. The main code and every facet that is switched on run in one go. The line at the top reads like
+   *82 classified · 42 need review · rules only*.
+3. Click **Needs review** above the results to list the doubtful ones. **Review walk** steps through them and flies to each.
+4. Click a wall in the model. The **Selected element** block shows its code and all its facets, each with confidence and source.
+   Choose another value in **Set by hand…** to correct one.
+5. In the **Model** tab, click **By classification**. Click **Group by** and choose **Construction**: the tree reads Phase, then
+   Trade, then IFC class, with counts and, in amber, the share that needs review.
+6. Back in the Classification tab, set **Colour by** to **Trade**. The model is painted by who builds what.
+
+### Where things are
+
+- **Settings…** (collapsed at the bottom of the tab): **Provider**, **What to send**, **Schema**, **Run options** (Rules and
+  model, Minimum confidence, Write properties to the model, Review zoom), **Facets** (a switch per facet, all on, and **Re-run
+  facets**), **Calibration**, and **Data** (**Clear results**, **Clear cache**).
+- **Export…**: the results (CSV, JSON, Throughline JSON), the review (review log, decisions, manifest, ledger) and the imports.
+- The answers are stored on the elements as property sets named `XR_Classification`, `XR_Trade`, `XR_Material` and so on, each
+  with a `Code`, `Confidence`, `Source` and `NeedsReview`. Writing them into a saved IFC is a choice in the save dialog (chapter 19).
+- Concrete data is not part of this flow. It is in the experimental **Concrete** tool (chapter 18B).
+
+The rest of this chapter explains the main code and its review in depth; chapter 18A does the same for facets, the tree and colours.
+
 ## 18.1 Run rules and a decision model
 
 ### The idea
@@ -39,9 +102,10 @@ Use the **Process plant** sample. It has pumps, vessels, piping, paving and kerb
 
 1. Open **Sample Projects** and choose **Process plant**.
 2. Open the **Classification** tab of the right sidebar. On a phone it is a bottom sheet. If the sidebar is folded, press `]`.
-3. Keep **Provider** on its default (rules and cache only). Click **Classify all**.
-4. Read the results table: element, discipline, sub-discipline, division, confidence, top 2, source. Most rows say *rules*.
-5. In the **Output** section choose **Discipline** in the list **Colour by**. The plant is tinted by trade and the legend lists the codes.
+3. Keep the provider on its default (rules and cache only, under **Settings… › Provider**). Click **Classify all**.
+4. Read the results list: element, code (discipline · sub-discipline · division) and confidence with a letter for its source.
+   Most rows show *r*, for rules. Click a row to see the top 2 answers and the source in the **Selected element** block.
+5. In the **Colour** section choose **Discipline** in the list **Colour by**. The plant is tinted by trade and the legend lists the codes.
 6. Click **Select needs review**. Only the elements the rules were not sure about are selected.
 7. In the search bar type `count where discipline = 'PIP'`. The count comes from the classification, because the results are
    written back to the elements as properties.
@@ -50,7 +114,7 @@ With rules alone on this plant, nothing is left unresolved: 230 elements are civ
 drain trenches, equipment foundations), 642 are piping (`PIP`, the pumps are in it), 208 structural, 160 electrical, 27 insulation and
 26 architectural. One of the 1,294 elements is not a physical element and gets no result.
 
-Now try the decision model. In **Provider** choose **Decision model (in browser, WebGPU)**, click **Test model**, then
+Now try the decision model. In **Settings… › Provider** choose **Decision model (in browser, WebGPU)**, click **Test model**, then
 **Classify all**. The first use downloads the model weights (87 MB for the default) and the browser keeps them. Set **Rules and
 model** to *off* if you want to see the model answer every kind of element.
 
@@ -82,6 +146,8 @@ about 70 % of the time. The chosen option never changes, only the number. The ru
 so a model that agrees with a wrong rule looks worse than it is. **Calibrate on confirmed** (18.2) uses your own answers instead.
 
 ### Choices and settings
+
+All of these but the run buttons are under **Settings…** at the bottom of the tab.
 
 | Setting | What it changes |
 | --- | --- |
@@ -199,15 +265,15 @@ the store, so they work for the other loads too. Export and import of the log di
 ### Choices and settings
 
 - **Review walk** order, filters, **Show** and **Review zoom**, above.
-- **Export manifest...**: a summary of the classification and the review, for a report or an audit (see below).
+- **Export manifest...** (in the **Export…** menu): a summary of the classification and the review, for a report or an audit (see below).
 - **Calibrate on confirmed**: refits the confidence on your committed answers. It needs at least 8 kinds and 4 answers per question.
-- **Export review log** and **Import review log**: a file of commits (`xray-classification-review/1`). Importing the same file
+- **Export review log** and **Import review log** (in the **Export…** menu): a file of commits (`xray-classification-review/1`). Importing the same file
   twice changes nothing, and a file for another model is refused with both fingerprints named.
 - The pencil on a result row opens a manual override. It wins over rules, cache and model, and survives **Clear results**.
 
 ### The manifest
 
-**Export manifest...** (History tab of the walk, and the Review section of the Classification tab) saves a high-level record in the
+**Export manifest...** (History tab of the walk, and the **Export…** menu of the Classification tab) saves a high-level record in the
 format `xray-classification-manifest/1` (JSON), or a short Markdown summary of the same numbers. It holds the model's file name and
 review fingerprint, the schema, the provider and model ids, the rules mode and thresholds, the facets that are on, the counts of
 results by source (rule, model, human), by code (the ten most frequent), by confidence band and the number that still need review.
@@ -241,12 +307,12 @@ they use yours.
 
 ### Try it
 
-1. In the Classification tab, open **Schema**.
+1. In the Classification tab, open **Settings…** and then **Schema**.
 2. To use a Throughline list, click **Import Throughline list** and pick the JSON file of the `Discipline` list. The tab names any
    entry it skips (another list, retired values) and warns when an entry has no description.
 3. To use a schema file of your own, click **Load schema file**. Plain messages list every problem in it. **Use built-in schema** goes back.
 4. Run **Classify all** again. A new schema has a new identity, so old cache entries and overrides are not mixed in.
-5. Click **Export CSV**, **Export JSON** or **Export Throughline JSON** to save the results.
+5. Open **Export…** and choose **Export CSV**, **Export JSON** or **Export Throughline JSON** to save the results.
 
 ### How it works
 
