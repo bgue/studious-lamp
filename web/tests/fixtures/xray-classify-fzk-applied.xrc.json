@@ -760,6 +760,9 @@
      "alternatives": [],
      "rationale": "IsExternal says INT, but the geometry says EXT (every ray reaches the outside)",
      "fields": {
+      "AuthorSource": "Pset_BeamCommon.IsExternal",
+      "AuthorValue": "false",
+      "Conflict": true,
       "Exposure": "EXT",
       "ExposureSource": "geometry",
       "LoadBearing": true,
@@ -5073,6 +5076,9 @@
      "alternatives": [],
      "rationale": "IsExternal says INT, but the geometry says EXT (every ray reaches the outside)",
      "fields": {
+      "AuthorSource": "Pset_BeamCommon.IsExternal",
+      "AuthorValue": "false",
+      "Conflict": true,
       "Exposure": "EXT",
       "ExposureSource": "geometry",
       "LoadBearing": true,

@@ -311,9 +311,9 @@ describe('rules, facets and the vote over the fixture', () => {
     expect(a.results.find((x) => x.id === wall)!.author?.code).toBe('Ss_25_10_30');
     expect(a.facets.get(wall)!.Material!.fields['Conflict']).toBe(true);
     expect(b.facets.get(wall)!.Material!.needsReview).toBe(true);
-    // no mode given: the chain of earlier versions, nothing added (goldens and ledgers made before stay as they were)
-    expect(legacy.results.every((x) => x.author === undefined)).toBe(true);
-    expect(legacy.facets.get(wall)!.Material!.fields['Conflict']).toBeUndefined();
+    // no mode given: the same as first, as in the viewer (so the command line, the viewer and a ledger re-derive agree)
+    expect(legacy.results.find((x) => x.id === wall)!.author?.code).toBe('Ss_25_10_30');
+    expect(legacy.facets.get(wall)!.Material!.fields['Conflict']).toBe(true);
     // without references nothing is added
     const plain = await classifyModel(createModelSource(model.elements, { storeys: model.storeys, relations: model.relations }), { schema, facets: ['discipline'] });
     expect(plain.results.every((x) => x.author === undefined)).toBe(true);

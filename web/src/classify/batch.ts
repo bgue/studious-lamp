@@ -69,8 +69,8 @@ export interface BatchOptions {
   onProgress?: (p: BatchProgress) => void;
   /**
    * How an answer is chosen where the file's own data and our sources differ (docs/design/classification-consensus.md). `first`: the first
-   * reliable source, as before. `consensus`: the sources vote. The conflict fields are added in both. Absent: the chain of earlier versions with
-   * no vote at all, so that packages, goldens and ledgers made without the setting stay as they were.
+   * reliable source, as before. `consensus`: the sources vote. The conflict fields are added in both. Absent: `first`, the same as the
+   * viewer, so a run here, in the viewer and in a ledger re-derive give the same results.
    */
   answerMode?: AnswerMode;
 }
@@ -155,13 +155,12 @@ export async function classifyModel(model: ModelSource, o: BatchOptions): Promis
     onProgress: (p) => report('discipline', p.done, p.total),
   });
   let results = run.results;
-  const vote = o.answerMode !== undefined;
   const mode: AnswerMode = o.answerMode ?? 'first';
   const evidenceEnv = { schema };
   const refsOf = (gid: string) => authorRefsOf(model.authorRefs?.get(gid), schema);
   const inputOf = new Map(inputs.map((i) => [i.id, i]));
   // the author's classification references and the file's own data vote with the run's answer (a post-pass: nothing is cached)
-  if (vote) results = results.map((r) => {
+  results = results.map((r) => {
     const refs = refsOf(r.id);
     const input = inputOf.get(r.id);
     return refs.length && input ? applyToResult({ input, refs, result: r }, evidenceEnv, mode) ?? r : r;
@@ -255,7 +254,7 @@ export async function classifyModel(model: ModelSource, o: BatchOptions): Promis
       for (const [gid, set] of fr.results) {
         if (!Object.keys(set).length) continue;
         const input = inputOf.get(gid);
-        facets.set(gid, vote && input ? applyToFacets({ input, refs: refsOf(gid), result: resultOf.get(gid) ?? null, facets: set, info: info(input) }, evidenceEnv, mode) : set);
+        facets.set(gid, input ? applyToFacets({ input, refs: refsOf(gid), result: resultOf.get(gid) ?? null, facets: set, info: info(input) }, evidenceEnv, mode) : set);
       }
       stats.calls += fr.stats.calls;
       stats.signatures += fr.stats.signatures;
