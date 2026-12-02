@@ -7,4 +7,4 @@ Deviations: no product, route, access, confidentiality or schema file touched; t
 5. Test: `test_app_released.py` (second test sees the first test's app dead; sentinel mutant, cache_clear removed, kills it).
 6. Diagnostics for the next CI run: `dev/gate.sh` writes `.gate/<part>.diag` (`free -m` before and after the part, a sample of available memory, load and top RSS every 30 s, and per worker a line at each test file start with threads, RSS, live objects, free memory and load, plus a line for any test over 60 s). `dev/gate-red-tail.sh` (run by ci.yml for a red part) prints the log tail, the thread stacks of every pytest-timeout dump (they sit above the 80-line tail) and the diag lines; `dev/tests/test_gate_red_tail.py`.
 7. Mutation: sentinel killed; 3 more: only-one-table cleared (killed), dump limit 0 (killed), memory minimum dropped (killed). 4/4.
-8. Gate: `just check` green; touched tests green; gate result below.
+8. Gate: `just check` green; touched tests green; `dev/gate.sh --postgres --part tl-api-6` (one worker, the other slot taken): 882 passed in 29:10. Worker RSS after test_commands.py: 593 MB (was 6.1 GB); peak sampled about 610 MB.
