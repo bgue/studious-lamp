@@ -4619,7 +4619,7 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Report: Limitations and extensions, classification',
   ),
   'Review walk/Card row': h(
-    'The line holds one question about the part, with its answer, confidence, source and the sources that said so.',
+    'The line holds a question about the part, with its answer, confidence, source and the sources that said so.',
     'Answers in doubt stand out and automatic ones fade. A click or the arrow keys pick the line you work on.',
     'Click a line. Then press 1 to confirm it, 2 to 9 to take a candidate or E to pick by hand.',
     'Report: Limitations and extensions, classification',
