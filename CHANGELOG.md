@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v38 - 2026-12-02
 
 - **Check one element at a time.** The review walk has a new Show option, By element: one card per element lists its classification
   and every facet (trade, placement, load-bearing, material, phase, orientation) with the answer, confidence, source and who said
