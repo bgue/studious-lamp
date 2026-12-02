@@ -47,6 +47,10 @@ KNOWN_LEAKS: dict[str, str] = {}
 # the screens without it.
 MODE_STATUS = re.compile(r"Technical details (?:on|off)")
 
+# The tab bar's underline row (heavy and half-heavy bars only). The bar slides to the active tab
+# over about 0.3 s, so a reading taken mid-slide differs from one taken after; speed, not Ctrl+D.
+TAB_UNDERLINE = re.compile(r"^[━╸╺]+$", re.MULTILINE)
+
 # Screens whose world shows technical details: each differs under Ctrl+D in at least one reading.
 MUST_CHANGE: dict[str, str] = {
     "f2": "grid: the Type and Ver cells",
@@ -236,8 +240,9 @@ async def walk(pilot: Pilot[Any], app: TlApp) -> list[Seen]:
 
 
 def content(text: str) -> str:
-    """The screen as the toggle sees it: the mode's status line and the whitespace taken out."""
-    return " ".join(MODE_STATUS.sub("", text).split())
+    """The screen as the toggle sees it: the mode's status line, the sliding tab underline and the
+    whitespace taken out."""
+    return " ".join(TAB_UNDERLINE.sub("", MODE_STATUS.sub("", text)).split())
 
 
 def unexpected_hits(seen: list[Seen], labels: Labels, keys: list[str]) -> list[str]:
