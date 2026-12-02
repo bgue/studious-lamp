@@ -14,4 +14,4 @@ Fix: `content()` in packages/tl-tui/tests/test_plain_walk.py also drops lines ma
 `━╸╺` (TAB_UNDERLINE). Test-only; no product code, no access code.
 
 Checks: just check ok; test file alone twice green (7 passed, 453 s and 455 s);
-`bash dev/gate.sh --part tl-tui-3`: see .gate/summary.txt result in the return line.
+`bash dev/gate.sh --part tl-tui-3`: PASS, 868 passed in 634 s.
