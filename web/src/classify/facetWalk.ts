@@ -5,9 +5,9 @@
 import { sweepOrder } from './reviewWalk';
 import type { FacetRef, WalkElement, WalkItem } from './reviewWalk';
 
-export const WALK_KINDS = ['classification', 'facets', 'both'] as const;
+export const WALK_KINDS = ['classification', 'facets', 'both', 'elements'] as const;
 export type WalkKind = (typeof WALK_KINDS)[number];
-export const WALK_KIND_LABEL: Record<WalkKind, string> = { classification: 'Classification', facets: 'Facets', both: 'Both' };
+export const WALK_KIND_LABEL: Record<WalkKind, string> = { classification: 'Classification', facets: 'Facets', both: 'Both', elements: 'By element' };
 
 /** What the walk needs of a facet result (a FacetResult or a ConcreteFacetResult). */
 export interface FacetLike {

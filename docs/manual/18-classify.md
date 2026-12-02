@@ -227,6 +227,15 @@ unsure, only skipped, one discipline.
 this session. **Unsure** is different: it sets the codes but marks them as a guess. An unsure answer gets confidence 0.75, still
 needs review, and is left out of **Calibrate on confirmed**.
 
+**By element.** The list **Show** also offers **By element**: one card per element with every question about it in one table: the
+class, the facets and the concrete sets, each with its answer, confidence, source and who said it. Rows in doubt are highlighted
+and the first one has the focus; automatic rows are dimmed. Up and Down move between rows, `1` confirms the focused row, `2` to
+`9` take a candidate for it, `E` picks by hand. `Enter` accepts the card: the classification and every row in doubt or changed
+become one pending item, so **Commit** writes one change plus one facet change per row and `U` takes the whole card back. A row
+that needed no review is left alone unless you changed it. `A` accepts every element that has the same signature and the same
+answers. An element is **verified** when its classification is committed and sure and no row is in doubt; the header counts
+them. Nothing about this is stored in the log.
+
 Your reviewer name is kept in this browser and written in the review log and the exports you choose to make. It is personal
 data. It is never in a share link, saved view, preset, parameters file, packed page or the element properties.
 

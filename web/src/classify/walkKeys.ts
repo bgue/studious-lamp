@@ -2,7 +2,7 @@
 // No DOM: the walk (plugins/classifyReview.ts) reads the focus and passes it in, tests drive these directly.
 
 export type WalkAction =
-  | 'confirm' | 'candidate' | 'correct' | 'skip' | 'skip-other' | 'unsure' | 'back' | 'step-next' | 'step-prev' | 'scope' | 'undo' | 'frame' | 'zoom' | 'close';
+  | 'confirm' | 'candidate' | 'correct' | 'skip' | 'skip-other' | 'unsure' | 'back' | 'step-next' | 'step-prev' | 'scope' | 'undo' | 'frame' | 'zoom' | 'close' | 'row-prev' | 'row-next';
 
 export interface KeyInput {
   /** `KeyboardEvent.key`. */
@@ -21,6 +21,8 @@ export function walkKeyAction(k: KeyInput): { action: WalkAction; rank?: number 
     case 'ArrowRight': return { action: 'skip' };
     case '?': return { action: 'unsure' };
     case 'ArrowLeft': return { action: 'back' };
+    case 'ArrowUp': return { action: 'row-prev' }; // the By element card: the previous row (the walk ignores it elsewhere)
+    case 'ArrowDown': return { action: 'row-next' };
     case ']': return { action: 'step-next' };
     case '[': return { action: 'step-prev' };
     case 'a': return { action: 'scope' };
