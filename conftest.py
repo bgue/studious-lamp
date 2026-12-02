@@ -29,6 +29,7 @@ from types import FrameType
 from typing import Any
 
 import pytest
+from fastapi.dependencies import models as _fastapi_dependency_models
 from sqlalchemy import Engine
 
 # Tests sign with the public dev secret: object_secret() fails closed without TL_OBJECT_SECRET or
@@ -458,6 +459,88 @@ def _forget_extension_type_settings() -> Iterator[None]:
     from tl_core.extypes import settings_link
 
     settings_link.forget_all()
+
+
+@pytest.fixture(autouse=True)
+def _release_fastapi_callable_caches() -> Iterator[None]:
+    """A test's app is garbage once the test ends (P2-UX1-UR4).
+
+    FastAPI classifies every dependency and endpoint callable in three ``lru_cache`` tables of 4096
+    entries each; a route closure of ``create_app`` keeps its whole app (routes, models, the
+    backend) alive there. Tests build an app each, ``test_commands.py`` about 300 of them with one
+    request each, and 20 closures per app fill the tables: that file's worker grew to 6 GB
+    resident, and on a 7 GB CI runner the next test stalled for minutes. One process serves one
+    app in production, so only the tests need the tables emptied between apps.
+    """
+    yield
+    # direct names: a FastAPI rename fails every test here instead of silently leaking again
+    _fastapi_dependency_models._is_gen_callable_cached.cache_clear()
+    _fastapi_dependency_models._is_async_gen_callable_cached.cache_clear()
+    _fastapi_dependency_models._is_coroutine_callable_cached.cache_clear()
+
+
+# --- Gate diagnostics (P2-UX1-UR4) ------------------------------------------------------------
+# dev/gate.sh sets TL_GATE_DIAG to a file for the part it runs. One line per test file a worker
+# starts (time, worker, threads, resident memory, live objects, free memory, load) and one per test
+# whose call took over a minute, so a stalled CI test can be read against the state of its worker.
+_DIAG_FILE = os.environ.get("TL_GATE_DIAG", "")
+_DIAG_LAST_FILE: list[str] = [""]
+_DIAG_SLOW_S = 60.0
+
+
+def _diag_state() -> str:
+    import gc
+    import threading
+
+    def meminfo(key: str) -> str:
+        try:
+            for row in Path("/proc/meminfo").read_text().splitlines():
+                if row.startswith(key + ":"):
+                    return str(int(row.split()[1]) // 1024)
+        except OSError:
+            pass
+        return "?"
+
+    try:
+        rss = str(int(Path("/proc/self/statm").read_text().split()[1]) * 4096 // 2**20)
+    except OSError:
+        rss = "?"
+    names = sorted(t.name for t in threading.enumerate() if t is not threading.main_thread())
+    load = os.getloadavg()[0] if hasattr(os, "getloadavg") else -1.0
+    return (
+        f"threads={len(names) + 1} {','.join(names)[:200]} rss_mb={rss} "
+        f"objs={len(gc.get_objects())} avail_mb={meminfo('MemAvailable')} "
+        f"swap_free_mb={meminfo('SwapFree')} load1={load:.1f}"
+    )
+
+
+def _diag_write(event: str, detail: str) -> None:
+    if not _DIAG_FILE:
+        return
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    line = f"{time.strftime('%H:%M:%S')} {worker} {event} {detail}\n"
+    try:
+        fd = os.open(_DIAG_FILE, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        try:
+            os.write(fd, line.encode())
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    if not _DIAG_FILE:
+        return
+    path = str(item.path)
+    if path != _DIAG_LAST_FILE[0]:
+        _DIAG_LAST_FILE[0] = path
+        _diag_write("file", f"{item.path.name} {_diag_state()}")
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    if _DIAG_FILE and report.when == "call" and report.duration > _DIAG_SLOW_S:
+        _diag_write("slow", f"{report.duration:.0f}s {report.nodeid} {_diag_state()}")
 
 
 # --- Payload validation (P2-GUARD): collect mode for the whole test session -------------------

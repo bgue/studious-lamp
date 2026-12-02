@@ -250,10 +250,31 @@ for nm in "${queue[@]}"; do
 
   rm -rf -- "$bt"
   started=$SECONDS
+  # diagnostics for a stalled test (P2-UX1-UR4): the conftest writes one line per test file a worker starts and per
+  # test over a minute to .gate/<part>.diag; here `free -m` before and after, and a sample every 30 s while it runs
+  diag=".gate/${nm/#paths/part-1}.diag"
+  { echo "== $(date +%T) attempt: free -m before part $nm (xdist workers: ${par[1]:-1})"; free -m; } >>"$diag" 2>&1
+  (
+    sp=""
+    trap '[ -z "$sp" ] || kill "$sp" 2>/dev/null; exit 0' TERM INT
+    while kill -0 "$$" 2>/dev/null; do # $$ is the gate; the loop ends with it
+      echo "$(date +%T) sample $(awk '/MemAvailable/{a=$2} /SwapFree/{s=$2} END{printf "avail_mb=%d swap_free_mb=%d", a/1024, s/1024}' /proc/meminfo) load1=$(cut -d' ' -f1 /proc/loadavg)" \
+        "top_rss_mb=$(ps -eo rss=,comm= --sort=-rss | head -4 | awk '{printf "%s:%d ", $2, $1/1024}')"
+      sleep 30 &
+      sp=$!
+      wait "$sp"
+    done >>"$diag" 2>&1
+  ) &
+  sampler=$!
+  trap 'kill "$sampler" 2>/dev/null' EXIT
+  trap 'kill "$sampler" 2>/dev/null; exit 143' INT TERM
   # the outer timeout ends a part whose non-daemon thread outlives a test the signal timeout stopped
-  "${cap[@]+"${cap[@]}"}" timeout --signal=TERM --kill-after=30 "$part_cap" \
+  TL_GATE_DIAG="$PWD/$diag" "${cap[@]+"${cap[@]}"}" timeout --signal=TERM --kill-after=30 "$part_cap" \
     uv run pytest ${par[@]+"${par[@]}"} "${args[@]}" >"$log" 2>&1
   rc=$?
+  kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+  trap - EXIT INT TERM
+  { echo "== $(date +%T) free -m after part $nm (exit $rc)"; free -m; } >>"$diag" 2>&1
   rm -rf -- "$bt"
 
   summary="$(grep -E '^(=+ )?([0-9]+ [a-z]|no tests ran)[^=]* in [0-9.]+s' "$log" | tail -n 1 \
