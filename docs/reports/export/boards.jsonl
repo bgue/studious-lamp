@@ -313,6 +313,25 @@
 {"increment": "P2-SEED", "id": "T09", "kind": "t", "state": "mrg", "review": "f", "sha": "cc3957b", "note": "release: 2 sign-offs, issue, start; 17 P"}
 {"increment": "P2-SEED", "id": "T10", "kind": "t", "state": "mrg", "review": "f", "sha": "2d56cda", "note": "5 weekly plans; MissReason; 12 P"}
 {"increment": "P2-SEED", "id": "T11", "kind": "t", "state": "mrg", "review": "f", "sha": "e892471", "note": "scope inside constraints + progress; 22 P"}
+{"increment": "P2-TOOLS", "id": "T1", "kind": "1", "state": "mrg", "review": "f", "sha": "2829bf39", "note": "pass after F1-F4 fx d2a31be4; mem cap untested (no systemd bus)"}
+{"increment": "P2-TOOLS", "id": "T7", "kind": "1", "state": "mrg", "review": "f", "sha": "7688ad14", "note": "pass; F1 LO inc name from into-branch accepted"}
+{"increment": "P2-TOOLS", "id": "T6", "kind": "1", "state": "mrg", "review": "f", "sha": "2de23940", "note": "pass after F1-F2 fx 10da6d3a; tl-tui 2356 P + lint 28 P; 48 unowned -> U7"}
+{"increment": "P2-TOOLS", "id": "T3", "kind": "s2", "state": "todo", "review": "f+sec", "sha": "-", "note": "merges alone; one seam uow.create_schema; APPROVALS (D4 yes); baseline from orch"}
+{"increment": "P2-TOOLS", "id": "T4", "kind": "2", "state": "mrg", "review": "f+s", "sha": "32ba26b6", "note": "pass after F1 HI fx 2806f196; always-set 96 paths by glob+content"}
+{"increment": "P2-TOOLS", "id": "T5", "kind": "s2", "state": "todo", "review": "f", "sha": "-", "note": "manifest; guard added lines; after T3 merges"}
+{"increment": "P2-TOOLS", "id": "T2", "kind": "s2", "state": "disp", "review": "f", "sha": "-", "note": "building now; spec corrected (loop over --part)"}
+{"increment": "P2-UX1", "id": "H1", "kind": "s1", "state": "todo", "review": "f+sec", "sha": "-", "note": "permit and inspection action hooks (D5); APPROVALS; before U3a"}
+{"increment": "P2-UX1", "id": "U2", "kind": "s2", "state": "todo", "review": "f", "sha": "-", "note": "busy helper, single flight per app; owns log_screen.py"}
+{"increment": "P2-UX1", "id": "U1a", "kind": "s2", "state": "todo", "review": "f", "sha": "-", "note": "labels, 61 call sites, demo skeleton"}
+{"increment": "P2-UX1", "id": "U6", "kind": "s2", "state": "todo", "review": "f", "sha": "-", "note": "four empty states via empty_text; merges after U2"}
+{"increment": "P2-UX1", "id": "U3a", "kind": "s3", "state": "todo", "review": "f+sec", "sha": "-", "note": "RecordPage base, punch, permit; needs H1, U2"}
+{"increment": "P2-UX1", "id": "U4", "kind": "s3", "state": "todo", "review": "f", "sha": "-", "note": "form runner; y = yesterday"}
+{"increment": "P2-UX1", "id": "U1b", "kind": "s3", "state": "todo", "review": "f+sec", "sha": "-", "note": "setting + members read; APPROVALS; needs U1a"}
+{"increment": "P2-UX1", "id": "U3b", "kind": "s4", "state": "todo", "review": "f+sec", "sha": "-", "note": "inspection, IWP, requisition; needs U3a, H1"}
+{"increment": "P2-UX1", "id": "U7a", "kind": "s4", "state": "todo", "review": "f", "sha": "-", "note": "collapse of all-dash sections; needs Q8"}
+{"increment": "P2-UX1", "id": "U7b", "kind": "s4", "state": "todo", "review": "f", "sha": "-", "note": "per-builder lint rows; after U7a"}
+{"increment": "P2-UX1", "id": "U5", "kind": "s5", "state": "todo", "review": "f", "sha": "-", "note": "last; alone in log_screen.py"}
+{"increment": "P2-UX1", "id": "U1c", "kind": "later", "state": "-", "review": "authors", "sha": "of", "note": "readable records; only if U1b says small"}
 {"increment": "P2-W0", "id": "RM-S1", "kind": "p", "state": "mrg", "review": "f", "sha": "55931f7", "note": "module roles table, grants, resolver, company grants; C1"}
 {"increment": "P2-W0", "id": "W0-B1", "kind": "p", "state": "mrg", "review": "f", "sha": "4824bf6", "note": "readiness, reserved, 11 keys, access words; C1"}
 {"increment": "P2-W0", "id": "A1", "kind": "t", "state": "mrg", "review": "l", "sha": "8dbe138", "note": "dev/state.sh; justfile recipe added r3"}
