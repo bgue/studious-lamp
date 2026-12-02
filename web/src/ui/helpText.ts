@@ -4612,6 +4612,30 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button after a run. Press Enter to confirm and N to skip. Press 1 to 9 to take a numbered candidate. Press F to frame the part and Z to change the zoom. Tick Unsure, or press the question mark, when you only guess. Click Commit when you are done. Press Q to close the walk.',
     'Report: Limitations and extensions, classification',
   ),
+  'Review walk/By element': h(
+    'The choice shows a card for each part. A single table holds every question about it: the class, the facets and the concrete sets.',
+    'You check a part once and see which answers are sure. A part counts as verified when no answer is left in doubt.',
+    'Choose By element in the Show list. Press Enter to take the answers and the arrows to move between questions.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Review walk/Card row': h(
+    'The line holds one question about the part, with its answer, confidence, source and the sources that said so.',
+    'Answers in doubt stand out and automatic ones fade. A click or the arrow keys pick the line you work on.',
+    'Click a line. Then press 1 to confirm it, 2 to 9 to take a candidate or E to pick by hand.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Review walk/Accept card': h(
+    'The button takes every answer in doubt, and every one you changed, as pending changes. The class is always taken.',
+    'You get one pending entry per part. Automatic answers stay untouched unless you changed them. Undo takes the whole entry back.',
+    'Click the button or press Enter. Then click Commit in the footer to write the changes to the log.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Review walk/Accept like this': h(
+    'The button takes the answers for every part with the same signature and the same answers in every line.',
+    'You settle a whole group in one step. Each part keeps its own pending entry, so you can undo one at a time.',
+    'Check the answers on screen first. Then click the button or press A.',
+    'Report: Limitations and extensions, classification',
+  ),
   'Classify drawer/Export review log': h(
     'The button saves every commit of this model as a review log file.',
     'You get a file that records who confirmed what and when. It holds the names of the people.',

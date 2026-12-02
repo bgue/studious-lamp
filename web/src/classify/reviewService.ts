@@ -14,6 +14,9 @@ import { createDecisionPersistence, DecisionStore, eventsOfCommit, isCommittedEv
 import type { DecisionEvent, DecisionPersistence, FileIdentity, SchemaRef } from './decisionStore';
 import { emptyFileDecisions } from './decisionReadBack';
 import type { FileDecisions, FileFacet } from './decisionReadBack';
+import { facetRowState, classRowState } from './elementWalk';
+import { FACET_IDS } from './facets/defs';
+import { CONCRETE_FACET_IDS } from './concrete/defs';
 import type { FacetLike } from './facetWalk';
 import type { FacetRef } from './reviewWalk';
 import { makeManual } from './results';
@@ -465,6 +468,21 @@ export class ReviewManager {
     if (p) return p.action === 'correct' ? 'corrected' : 'confirmed';
     const e = this.facetEff.get(key);
     return e ? (e.change.action === 'correct' ? 'corrected' : 'confirmed') : null;
+  }
+
+  /**
+   * Verified (derived, stored nowhere): the classification is committed and sure, every facet and concrete row that has a result is a
+   * person's sure decision or does not need review, and nothing about the element is stale.
+   */
+  verified(globalId: string): boolean {
+    const r = this.host.store().get(globalId);
+    if (!r || this.staleMap.has(globalId) || this.checkingMap.has(globalId)) return false;
+    if (classRowState(r, false) !== 'decided') return false;
+    const fr = this.host.facetResult;
+    if (!fr) return true;
+    for (const id of FACET_IDS) { const f = fr.call(this.host, globalId, { id, family: 'facet' }); if (f && facetRowState(f, false) === 'doubt') return false; }
+    for (const id of CONCRETE_FACET_IDS) { const f = fr.call(this.host, globalId, { id, family: 'concrete' }); if (f && facetRowState(f, false) === 'doubt') return false; }
+    return true;
   }
 
   /** The state that a result has now, or its pending state. */

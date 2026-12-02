@@ -11,6 +11,7 @@ import type { SceneModel } from '../types';
 import { buildInput } from './build';
 import { overallConfidence, topMargin } from './review';
 import { signatureOf } from './state';
+import type { CardRowRef } from './evidenceTypes';
 import type { ClassifyResult } from './types';
 
 export const WALK_ORDERS = ['type', 'systems', 'location', 'review'] as const;
@@ -105,6 +106,8 @@ export interface WalkItem {
   discipline: string;
   /** The elements of the item, in walk order. */
   elements: WalkElement[];
+  /** By element items only (`el:<globalId>`): the rows of the card, with the state they had when the list was built. */
+  rows?: CardRowRef[];
 }
 
 export interface WalkInput {

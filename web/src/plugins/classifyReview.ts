@@ -13,6 +13,8 @@ import { overallConfidence } from '../classify/review';
 import { CONCRETE_FACET_IDS } from '../classify/concrete/defs';
 import { FACET_IDS } from '../classify/facets/defs';
 import { buildFacetItems, facetCandidates, WALK_KINDS, WALK_KIND_LABEL } from '../classify/facetWalk';
+import { answersKey, autoFoldText, buildElementItems, cardRowsOf, decidingRows, elementItemKey, elementOrderOf, firstFocus, isElementItem, whoSaid } from '../classify/elementWalk';
+import type { CardRow } from '../classify/elementWalk';
 import type { FacetEntry, FacetLike, WalkKind } from '../classify/facetWalk';
 import { nextReviewZoom, REVIEW_ZOOMS, REVIEW_ZOOM_LABEL, resolveZoom, roomOf, storeyBox } from '../classify/reviewZoom';
 import type { ReviewZoom, SpaceBox } from '../classify/reviewZoom';
@@ -98,6 +100,20 @@ const CSS = `
 /* In the Classification tab of the right sidebar: part of the column, not a panel over the view. */
 .xrw.xrw-in{position:static;left:auto;bottom:auto;width:auto;max-height:none;flex:1 1 auto;min-height:0;z-index:auto;border:0;border-radius:0;box-shadow:none;background:transparent}
 .xrw.xrw-in .xrw-head,.xrw.xrw-in .xrw-tabs{padding-left:0;padding-right:0}
+/* By element card */
+.xrw-ctbl{table-layout:auto}
+.xrw-crow{cursor:pointer}
+.xrw-crow td{border-left:0}
+.xrw-crow.st-doubt td{background:rgba(224,178,82,.13)}
+.xrw-crow.st-auto{opacity:.6}
+.xrw-crow.st-decided td{background:rgba(159,227,176,.07)}
+.xrw-crow.sub{cursor:default}
+.xrw-crow.sub td:first-child{padding-left:14px}
+.xrw-crow.focus td{box-shadow:inset 0 1px 0 #3b9cff,inset 0 -1px 0 #3b9cff}
+.xrw-crow.focus td:first-child{box-shadow:inset 2px 0 0 #3b9cff,inset 0 1px 0 #3b9cff,inset 0 -1px 0 #3b9cff}
+.xrw-crow.focus{opacity:1}
+.xrw-edited{color:#9fd0ff}
+.xrw-autofold{display:none;text-align:left;background:transparent;border:1px dashed #2d3748;border-radius:4px;color:var(--sb-dim,#8d99a8);padding:6px 8px;font:inherit;cursor:pointer}
 .xrw-changes{font-size:11px;color:var(--sb-dim,#8d99a8);display:flex;flex-direction:column;gap:2px;max-height:160px;overflow:auto}
 @media (max-width:760px){
   .xrw{left:var(--sb-rail,28px);right:var(--dk-rail,28px);width:auto;bottom:${STATUS_H}px;max-height:70%;border-radius:10px 10px 0 0;font-size:13px}
@@ -110,6 +126,12 @@ const CSS = `
   .xrw-btn kbd,.xrw-keys{display:none}
   .xrw select,.xrw input[type=text]{height:32px;font-size:14px}
   .xrw-x{font-size:24px;padding:0 8px}
+  .xrw-ctbl .xrw-c-src,.xrw-ctbl .xrw-c-who{display:none}
+  .xrw-ctbl td,.xrw-ctbl th{padding:6px 4px}
+  .xrw-crow.st-auto{display:none}
+  .xrw-card.autos-open .xrw-crow.st-auto{display:table-row}
+  .xrw-autofold{display:block}
+  .xrw-body-edit .xrw-card,.xrw-body-edit .xrw-cands,.xrw-body-edit [data-role=rationale]{display:none}
 }
 `;
 
@@ -138,6 +160,14 @@ export interface WalkHost {
   closed(): void;
 }
 
+/** A row of the By element card that was changed by hand and waits for Accept: the codes of the class row, or the code of a facet row. */
+interface CardEdit {
+  codes?: { discipline?: string; subDiscipline?: string | null; masterformat?: string | null };
+  code?: string;
+  via?: ReviewVia;
+  text: string;
+}
+
 export interface WalkState {
   open: boolean;
   order: WalkOrder;
@@ -154,7 +184,10 @@ export interface WalkState {
   items: number;
   elementIndex: number;
   item: { key: string; title: string; elements: number; facet?: string } | null;
-  progress: { confirmed: number; corrected: number; remaining: number; total: number };
+  /** `verified`: elements whose card is complete (By element; 0 in the other kinds). */
+  progress: { confirmed: number; corrected: number; remaining: number; total: number; verified: number };
+  /** The By element card in view: its rows with their state, the focused row and the rows that have an edit or a confirmation waiting for Accept. */
+  card: { rows: Array<{ question: string; state: string; code: string; pending: boolean }>; focus: string | null; edited: string[]; confirmed: string[] } | null;
   pending: number;
   editing: boolean;
   /** The "Unsure (a guess)" switch for the next Confirm, Runner-up or Correct. */
@@ -198,6 +231,12 @@ export class ReviewWalk {
   private elementsCache: { model: unknown; list: WalkElement[] } | null = null;
   private off: (() => void) | null = null;
   private importFile: HTMLInputElement | null = null;
+  /** The By element card: the focused row (a question), the edits and confirmations that wait for Accept, and the phone's fold of automatic rows. */
+  private cardFocus: string | null = null;
+  private cardEdits = new Map<string, CardEdit>();
+  private cardConfirmed = new Set<string>();
+  private autosOpen = false;
+  private progCache: WalkState['progress'] | null = null;
 
   constructor(private readonly app: ViewerApp, private readonly svc: ClassifyService, private readonly host: WalkHost) {}
 
@@ -229,6 +268,7 @@ export class ReviewWalk {
   /** Rebuild the list of items, keeping the position on the same item when it is still there. */
   private rebuild(keep = true): void {
     const key = keep ? this.items[this.itemIndex]?.key : undefined;
+    this.progCache = null;
     this.items = this.buildItems();
     const at = key ? this.items.findIndex((i) => i.key === key) : -1;
     this.itemIndex = at >= 0 ? at : Math.min(this.itemIndex, Math.max(0, this.items.length - 1));
@@ -237,9 +277,15 @@ export class ReviewWalk {
 
   /** The classification items and the facet items that the Kind filter asks for. */
   private buildItems(): WalkItem[] {
+    if (this.kind === 'elements') return buildElementItems({ ...this.cardSource(), elements: this.elements(), order: elementOrderOf(this.order), skipped: this.svc.review.skips, filters: { ...(this.filters.needsReview ? { needsReview: true } : {}), ...(this.filters.unconfirmed ? { unconfirmed: true } : {}), ...(this.filters.discipline ? { discipline: this.filters.discipline } : {}), ...(this.filters.unsure ? { unsure: true } : {}), ...(this.filters.onlySkipped ? { onlySkipped: true } : {}) } });
     const cls = this.kind === 'facets' ? [] : buildWalk(this.walkInput());
     const fac = this.kind === 'classification' ? [] : buildFacetItems({ elements: this.elements(), entriesOf: (g) => this.facetEntries(g), skipped: this.svc.review.skips, filters: { ...(this.filters.unconfirmed ? { unconfirmed: true } : {}), ...(this.filters.unsure ? { unsure: true } : {}), ...(this.filters.onlySkipped ? { onlySkipped: true } : {}) } });
     return [...cls, ...fac];
+  }
+
+  /** What the By element cards need of the service. */
+  private cardSource(): { resultOf(g: string): ClassifyResult | undefined; facetsOf(g: string): FacetEntry[]; staleOf(g: string): string[] | undefined } {
+    return { resultOf: (g) => this.svc.store.get(g), facetsOf: (g) => this.facetEntries(g), staleOf: (g) => this.svc.review.staleFor(g)?.facets };
   }
 
   /** The facet and concrete results of an element, as walk entries. */
@@ -256,9 +302,11 @@ export class ReviewWalk {
   private curFacet(): { ref: FacetRef; result: FacetLike } | null {
     const it = this.item();
     const cur = this.current();
-    if (!it?.facet || !cur) return null;
-    const result = this.facetEntries(cur.globalId).find((e) => e.ref.id === it.facet!.id)?.result;
-    return result ? { ref: it.facet, result } : null;
+    if (!it || !cur) return null;
+    const ref = it.rows ? this.focusedRow()?.ref : it.facet; // a card: the facet of the focused row
+    if (!ref) return null;
+    const result = this.facetEntries(cur.globalId).find((e) => e.ref.id === ref.id)?.result;
+    return result ? { ref, result } : null;
   }
 
   private item(): WalkItem | null {
@@ -278,7 +326,7 @@ export class ReviewWalk {
     const it = this.item();
     return {
       open: this.opened,
-      order: this.order,
+      order: this.kind === 'elements' ? elementOrderOf(this.order) : this.order,
       kind: this.kind,
       zoom: this.svc.reviewZoom(),
       escArmed: this.escAt !== null,
@@ -290,6 +338,7 @@ export class ReviewWalk {
       elementIndex: this.elementIndex,
       item: it ? { key: it.key, title: it.title, elements: it.elements.length, ...(it.facet ? { facet: it.facet.id } : {}) } : null,
       progress: this.progress(),
+      card: this.cardState(),
       pending: this.svc.review.pendingCount(),
       editing: this.editing !== null,
       unsure: this.unsure,
@@ -309,8 +358,9 @@ export class ReviewWalk {
     if (this.opened) this.goItem(i);
   }
 
-  private progress(): ReturnType<typeof walkProgress> {
-    const p = { confirmed: 0, corrected: 0, remaining: 0, total: 0 };
+  private progress(): WalkState['progress'] {
+    if (this.kind === 'elements') return (this.progCache ??= this.elementProgress());
+    const p = { confirmed: 0, corrected: 0, remaining: 0, total: 0, verified: 0 };
     if (this.kind !== 'facets') {
       const scope = walkScope({ elements: this.elements(), resultOf: (g) => this.svc.store.get(g), filters: this.walkInput().filters, skipped: this.svc.review.skips });
       Object.assign(p, walkProgress(scope, (g) => this.svc.review.decision(g)));
@@ -324,6 +374,22 @@ export class ReviewWalk {
         else if (d === 'corrected') p.corrected++;
         else p.remaining++;
       }
+    }
+    return p;
+  }
+
+  /** By element: the items are the scope. An element is verified (derived), has a pending decision, or remains. */
+  private elementProgress(): WalkState['progress'] {
+    const review = this.svc.review;
+    const pend = new Set<string>([...review.pending().map((p) => p.globalId), ...review.pendingFacets().map((p) => p.globalId)]);
+    const p = { confirmed: 0, corrected: 0, remaining: 0, total: this.items.length, verified: 0 };
+    for (const it of this.items) {
+      const g = it.elements[0]!.globalId;
+      const d = review.decision(g);
+      if (d === 'confirmed') p.confirmed++;
+      else if (d === 'corrected') p.corrected++;
+      if (review.verified(g)) p.verified++;
+      else if (!pend.has(g)) p.remaining++;
     }
     return p;
   }
@@ -349,6 +415,7 @@ export class ReviewWalk {
     this.tab = 'walk';
     this.editing = null;
     this.unsure = false;
+    this.resetCard();
     this.rebuild(false);
     this.elementIndex = 0;
     this.render();
@@ -391,6 +458,7 @@ export class ReviewWalk {
 
   private onService(): void {
     if (!this.opened) return;
+    this.progCache = null;
     const a = document.activeElement;
     if (a && this.root?.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) {
       this.renderHead();
@@ -437,6 +505,7 @@ export class ReviewWalk {
     if (this.items.length === 0) return;
     this.itemIndex = Math.max(0, Math.min(this.items.length, i)); // one past the last is "end of walk"
     this.elementIndex = 0;
+    this.resetCard();
     this.editing = null;
     this.comment = '';
     this.unsure = false; // the flag belongs to the element in view
@@ -469,6 +538,7 @@ export class ReviewWalk {
     const it = this.item();
     if (!it) return;
     this.elementIndex = Math.max(0, Math.min(it.elements.length - 1, i));
+    this.resetCard();
     this.editing = null;
     this.comment = '';
     this.unsure = false;
@@ -565,6 +635,7 @@ export class ReviewWalk {
   }
 
   private confirm(): void {
+    if (this.isCard()) { this.acceptCard(); return; }
     this.decide('confirm');
   }
 
@@ -594,6 +665,7 @@ export class ReviewWalk {
   private candidates(): Array<{ code: string; label: string; probability: number | null; part?: RunnerUp['part'] }> {
     const f = this.curFacet();
     if (f) return facetCandidates(f.result, this.svc.facetCodesOf(f.ref)).map((c) => ({ ...c }));
+    if (this.isCard() && this.focusedRow()?.family !== 'class') return []; // a field, or no row
     const cur = this.current();
     const r = cur ? this.svc.store.get(cur.globalId) : undefined;
     if (!r) return [];
@@ -606,6 +678,7 @@ export class ReviewWalk {
 
   /** Keys 1 to 9: take candidate `rank` (1 confirms; 2 is the runner-up; the rest are corrections). */
   private takeCandidate(rank: number): void {
+    if (this.isCard()) { if (rank === 1) this.confirmRow(); else this.stageCandidate(rank); return; }
     if (rank === 1) { this.confirm(); return; }
     const c = this.candidates()[rank - 1];
     if (!c) return;
@@ -621,14 +694,19 @@ export class ReviewWalk {
   private startEdit(): void {
     const cur = this.current();
     if (!cur) return;
+    const card = this.isCard();
+    const row = card ? this.focusedRow() : null;
+    if (card && (!row || row.family === 'field')) { this.message = { text: 'This row is shown for information. Change it under Placement.', error: false }; this.render(); return; }
+    const edit = row ? this.cardEdits.get(row.question) : undefined;
     const f = this.curFacet();
     if (f) {
       if (!this.svc.facetCodesOf(f.ref)) { this.message = { text: `${f.ref.id} has no code list to pick from: confirm it or skip it.`, error: true }; this.render(); return; }
-      this.editing = { disc: '', sub: '', div: '', filter: '', code: f.result.code };
+      this.editing = { disc: '', sub: '', div: '', filter: '', code: edit?.code ?? f.result.code };
     } else {
       const r = this.svc.store.get(cur.globalId);
       if (!r) return;
-      this.editing = { disc: r.discipline.code, sub: r.subDiscipline?.code ?? '', div: r.masterformat?.division ?? '', filter: '', code: '' };
+      const c = edit?.codes;
+      this.editing = { disc: c?.discipline ?? r.discipline.code, sub: c ? c.subDiscipline ?? '' : r.subDiscipline?.code ?? '', div: c ? c.masterformat ?? '' : r.masterformat?.division ?? '', filter: '', code: '' };
     }
     this.message = null;
     this.render();
@@ -638,8 +716,197 @@ export class ReviewWalk {
   private applyEdit(): void {
     const e = this.editing;
     if (!e) return;
+    if (this.isCard()) { this.stageEdit(); return; }
     if (this.item()?.facet) this.decide('correct', undefined, { facetCode: e.code });
     else this.decide('correct', { discipline: e.disc, subDiscipline: e.sub || null, masterformat: e.div || null });
+  }
+
+  // ------------------------------------------------------------ the By element card
+
+  /** The item in view is a card (a By element item). */
+  private isCard(): boolean {
+    const it = this.item();
+    return !!it && isElementItem(it);
+  }
+
+  private resetCard(): void {
+    this.cardFocus = null;
+    this.cardEdits.clear();
+    this.cardConfirmed.clear();
+    this.autosOpen = false;
+  }
+
+  /** The rows of the card in view, with their text. */
+  private cardRows(): CardRow[] {
+    const cur = this.current();
+    return cur && this.isCard() ? cardRowsOf(this.cardSource(), cur.globalId) : [];
+  }
+
+  /** The focused row: the one chosen by the arrows or a click, else the first row in doubt. */
+  private focusedRow(rows: CardRow[] = this.cardRows()): CardRow | null {
+    const d = decidingRows(rows);
+    const q = this.cardFocus && d.some((r) => r.question === this.cardFocus) ? this.cardFocus : firstFocus(rows);
+    return d.find((r) => r.question === q) ?? null;
+  }
+
+  private cardState(): WalkState['card'] {
+    const cur = this.current();
+    if (!cur || !this.isCard()) return null;
+    const rows = this.cardRows();
+    const review = this.svc.review;
+    return {
+      rows: rows.map((r) => ({ question: r.question, state: this.effState(cur.globalId, r), code: r.code, pending: this.isPendingRow(cur.globalId, r) })),
+      focus: this.focusedRow(rows)?.question ?? null,
+      edited: [...this.cardEdits.keys()],
+      confirmed: [...this.cardConfirmed],
+    };
+  }
+
+  private isPendingRow(gid: string, r: CardRow): boolean {
+    const review = this.svc.review;
+    return r.family === 'class' ? !!review.pendingFor(gid) : r.family === 'field' ? false : !!review.pendingFacetFor(gid, r.question);
+  }
+
+  /** The state of a row as the card shows it: a row with a pending decision is decided (it is written when you commit). */
+  private effState(gid: string, r: CardRow): string {
+    return this.isPendingRow(gid, r) ? 'decided' : r.state;
+  }
+
+  private moveRow(delta: number): void {
+    const rows = decidingRows(this.cardRows());
+    if (rows.length === 0) return;
+    const at = rows.findIndex((r) => r.question === this.focusedRow()?.question);
+    this.cardFocus = rows[Math.max(0, Math.min(rows.length - 1, (at < 0 ? 0 : at) + delta))]!.question;
+    const top = this.body.scrollTop;
+    this.render();
+    this.body.scrollTop = top;
+  }
+
+  /** After a row got its answer: the next row that still waits (in doubt, no answer yet), or stay. */
+  private advanceFocus(): void {
+    const rows = decidingRows(this.cardRows());
+    const at = rows.findIndex((r) => r.question === this.focusedRow()?.question);
+    const next = rows.slice(at + 1).find((r) => r.state === 'doubt' && !this.cardEdits.has(r.question) && !this.cardConfirmed.has(r.question));
+    if (next) this.cardFocus = next.question;
+  }
+
+  /** Key 1 on the card: the proposal of the focused row stands (a staged edit of the row is dropped). */
+  private confirmRow(): void {
+    const row = this.focusedRow();
+    if (!row) return;
+    this.cardEdits.delete(row.question);
+    this.cardConfirmed.add(row.question);
+    this.message = null;
+    this.advanceFocus();
+    this.render();
+  }
+
+  /** Keys 2 to 9 on the card: take a candidate for the focused row. It waits for Accept. */
+  private stageCandidate(rank: number): void {
+    const row = this.focusedRow();
+    const c = this.candidates()[rank - 1];
+    if (!row || !c) return;
+    const via: ReviewVia = rank === 2 ? 'runner-up' : 'candidate';
+    if (row.family === 'class') this.setEdit(row, { codes: c.part === 'discipline' ? { discipline: c.code } : c.part === 'subDiscipline' ? { subDiscipline: c.code } : { masterformat: c.code }, via, text: c.code });
+    else this.setEdit(row, { code: c.code, via, text: c.code });
+    this.advanceFocus();
+    this.render();
+  }
+
+  /** The picker of the focused row was applied: the codes wait for Accept. */
+  private stageEdit(): void {
+    const e = this.editing;
+    const row = this.focusedRow();
+    if (!e || !row) return;
+    if (row.family === 'class') {
+      const r = this.svc.store.get(this.current()!.globalId);
+      const same = !!r && e.disc === r.discipline.code && (e.sub || null) === (r.subDiscipline?.code ?? null) && (e.div || null) === (r.masterformat?.division ?? null);
+      if (same) this.cardEdits.delete(row.question);
+      else this.setEdit(row, { codes: { discipline: e.disc, subDiscipline: e.sub || null, masterformat: e.div || null }, text: `${e.disc}${e.sub ? `/${e.sub}` : ''}${e.div ? `/${e.div}` : ''}` });
+    } else if (e.code === row.code) this.cardEdits.delete(row.question);
+    else this.setEdit(row, { code: e.code, text: e.code });
+    this.cardConfirmed.delete(row.question);
+    this.editing = null;
+    this.message = null;
+    this.advanceFocus();
+    this.render();
+    this.root?.focus();
+  }
+
+  private setEdit(row: CardRow, e: CardEdit): void {
+    const prior = this.cardEdits.get(row.question);
+    // a second pick of the same row (another part of the classification) adds to the first
+    if (prior?.codes && e.codes) e = { ...e, codes: { ...prior.codes, ...e.codes }, text: `${prior.text}, ${e.text}` };
+    this.cardEdits.set(row.question, e);
+    this.cardConfirmed.delete(row.question);
+  }
+
+  /**
+   * One element's card into the pending set. The classification row always (confirm, or the edit); a facet or concrete row when it is in
+   * doubt or was edited; automatic rows are not committed unless edited. Everything shares the item `el:<GlobalId>`, so undo takes the
+   * whole card back. On an error nothing of this element stays pending.
+   */
+  private acceptElement(gid: string, rows: readonly CardRow[]): void {
+    const review = this.svc.review;
+    const item = elementItemKey(gid);
+    const base = { item, ...(this.comment.trim() ? { comment: this.comment.trim() } : {}), ...(this.unsure ? { unsure: true } : {}) };
+    try {
+      for (const row of rows) {
+        if (row.family === 'field') continue;
+        const edit = this.cardEdits.get(row.question);
+        if (row.family === 'class') {
+          if (edit?.codes) review.propose([gid], { ...base, action: 'correct', codes: edit.codes, ...(edit.via ? { via: edit.via } : {}) });
+          else review.propose([gid], { ...base, action: 'confirm' });
+        } else if (row.ref && (row.state === 'doubt' || edit)) {
+          review.proposeFacet(row.ref, gid, { ...base, action: edit?.code !== undefined ? 'correct' : 'confirm', ...(edit?.code !== undefined ? { code: edit.code } : {}), ...(edit?.via ? { via: edit.via } : {}) });
+        }
+      }
+    } catch (e) {
+      review.undoPending(item);
+      throw e;
+    }
+  }
+
+  /** Accept (Enter, Y): the card in view becomes pending, and the walk goes on. */
+  private acceptCard(): void {
+    const cur = this.current();
+    if (!cur || !this.isCard()) return;
+    try {
+      this.acceptElement(cur.globalId, this.cardRows());
+      this.message = null;
+    } catch (e) {
+      this.message = { text: e instanceof Error ? e.message : String(e), error: true };
+      this.render();
+      return;
+    }
+    this.comment = '';
+    this.editing = null;
+    this.unsure = false; // one action only
+    this.next();
+  }
+
+  /** A: accept every element of the walk with the same signature and the same code on every row, with what this card says. */
+  private acceptLike(): void {
+    const cur = this.current();
+    if (!cur || !this.isCard()) return;
+    const src = this.cardSource();
+    const mine = answersKey(cardRowsOf(src, cur.globalId));
+    const like = this.items.map((i) => i.elements[0]!).filter((e) => e.signature === cur.signature && (e.globalId === cur.globalId || answersKey(cardRowsOf(src, e.globalId)) === mine));
+    try {
+      for (const e of like) this.acceptElement(e.globalId, cardRowsOf(src, e.globalId));
+    } catch (e) {
+      for (const x of like) this.svc.review.undoPending(elementItemKey(x.globalId));
+      this.message = { text: e instanceof Error ? e.message : String(e), error: true };
+      this.render();
+      return;
+    }
+    const n = like.length;
+    this.comment = '';
+    this.editing = null;
+    this.unsure = false;
+    this.next();
+    this.message = { text: `Accepted ${n} element${n === 1 ? '' : 's'} like this one.`, error: false };
+    this.render();
   }
 
   private undoLast(): void {
@@ -659,7 +926,8 @@ export class ReviewWalk {
     try {
       const c = review.commit(this.commitNote);
       this.commitNote = '';
-      this.message = { text: `Committed ${c.changes.length} change${c.changes.length === 1 ? '' : 's'} as ${c.id}.`, error: false };
+      const nf = c.facetChanges?.length ?? 0;
+      this.message = { text: `Committed ${c.changes.length} change${c.changes.length === 1 ? '' : 's'}${nf ? ` and ${nf} facet change${nf === 1 ? '' : 's'}` : ''} as ${c.id}.`, error: false };
       this.rebuild();
     } catch (e) {
       this.message = { text: e instanceof Error ? e.message : String(e), error: true };
@@ -730,8 +998,11 @@ export class ReviewWalk {
       if (k === 'q') { take(); this.close(); }
       return;
     }
+    const card = this.isCard();
+    if (card && e.key === '1') { take(); this.confirmRow(); return; } // on the card 1 confirms the focused row, Enter or Y the whole card
     const a = walkKeyAction({ key: e.key, shift: e.shiftKey });
     if (!a) return;
+    if ((a.action === 'row-prev' || a.action === 'row-next') && !card) return; // the arrows move between rows of a card only
     take();
     switch (a.action) {
       case 'confirm': this.confirm(); break;
@@ -743,7 +1014,9 @@ export class ReviewWalk {
       case 'back': this.back(); break;
       case 'step-next': this.goElement(this.elementIndex + 1); break;
       case 'step-prev': this.goElement(this.elementIndex - 1); break;
-      case 'scope': this.scope = this.scope === 'all' ? 'one' : 'all'; this.render(); this.focus(); break;
+      case 'scope': if (card) this.acceptLike(); else { this.scope = this.scope === 'all' ? 'one' : 'all'; this.render(); this.focus(); } break;
+      case 'row-prev': this.moveRow(-1); break;
+      case 'row-next': this.moveRow(1); break;
       case 'undo': this.undoLast(); break;
       case 'frame': this.focus(); break;
       case 'zoom': this.cycleZoom(); break;
@@ -767,8 +1040,8 @@ export class ReviewWalk {
     this.root = root;
   }
 
-  private btn(label: string, act: string, onClick: () => void, o: { primary?: boolean; key?: string; title?: string; disabled?: boolean } = {}): HTMLButtonElement {
-    const b = el('button', `xrw-btn${o.primary ? ' primary' : ''}`, { type: 'button', 'data-act': act }, label);
+  private btn(label: string, act: string, onClick: () => void, o: { primary?: boolean; key?: string; title?: string; disabled?: boolean; help?: string } = {}): HTMLButtonElement {
+    const b = el('button', `xrw-btn${o.primary ? ' primary' : ''}`, { type: 'button', 'data-act': act, ...(o.help ? { 'data-help-key': `Review walk/${o.help}`, 'data-help-title': o.help } : {}) }, label);
     if (o.key) b.appendChild(el('kbd', undefined, undefined, o.key));
     if (o.title) b.title = o.title;
     b.disabled = o.disabled === true;
@@ -802,7 +1075,7 @@ export class ReviewWalk {
     const p = this.progress();
     this.head.replaceChildren(
       el('div', 'xrw-title', undefined, 'Review walk'),
-      el('div', 'xrw-prog', { 'data-role': 'progress', 'aria-live': 'polite' }, `${p.confirmed} confirmed, ${p.corrected} corrected, ${p.remaining} remaining${this.svc.review.staleCount() ? `, ${this.svc.review.staleCount()} stale` : ''}`),
+      el('div', 'xrw-prog', { 'data-role': 'progress', 'aria-live': 'polite' }, `${this.kind === 'elements' ? `${p.verified} verified, ` : ''}${p.confirmed} confirmed, ${p.corrected} corrected, ${p.remaining} remaining${this.svc.review.staleCount() ? `, ${this.svc.review.staleCount()} stale` : ''}`),
     );
     const n = this.svc.review.skips.size;
     const sk = el('button', 'xrw-skipped', { type: 'button', 'data-role': 'skipped-count', 'aria-pressed': String(this.filters.onlySkipped), title: this.filters.onlySkipped ? 'Showing only the skipped elements: click to show all again' : n ? 'Revisit the elements that you skipped in this session (only skipped)' : 'Nothing was skipped yet' }, `Skipped (${n})`);
@@ -832,11 +1105,13 @@ export class ReviewWalk {
 
   private renderWalk(): void {
     const b = this.body;
+    b.classList.remove('xrw-body-edit');
     // order and filters
     const bar = el('div', 'xrw-bar');
-    bar.append(this.select('Show', this.kind, WALK_KINDS.map((k): [string, string] => [k, WALK_KIND_LABEL[k]]), (v) => { this.kind = v as WalkKind; this.itemIndex = 0; this.rebuild(false); this.elementIndex = 0; this.render(); this.focus(); }, 'kind'));
+    bar.append(this.select('Show', this.kind, WALK_KINDS.map((k): [string, string] => [k, WALK_KIND_LABEL[k]]), (v) => { this.progCache = null; this.kind = v as WalkKind; this.itemIndex = 0; this.rebuild(false); this.elementIndex = 0; this.render(); this.focus(); }, 'kind'));
     bar.append(this.select('Review zoom', this.svc.reviewZoom(), REVIEW_ZOOMS.map((z): [string, string] => [z, REVIEW_ZOOM_LABEL[z]]), (v) => { this.svc.setReviewZoom(v as ReviewZoom); this.render(); this.focus(); }, 'zoom'));
-    bar.append(this.select('Order', this.order, WALK_ORDERS.map((o): [string, string] => [o, WALK_ORDER_LABEL[o]]), (v) => { this.order = v as WalkOrder; this.rebuild(false); this.render(); this.focus(); }, 'order'));
+    const orders = this.kind === 'elements' ? WALK_ORDERS.filter((o) => o !== 'type') : WALK_ORDERS; // By element has no type groups
+    bar.append(this.select('Order', this.kind === 'elements' ? elementOrderOf(this.order) : this.order, orders.map((o): [string, string] => [o, WALK_ORDER_LABEL[o]]), (v) => { this.order = v as WalkOrder; this.rebuild(false); this.render(); this.focus(); }, 'order'));
     const chk = (label: string, key: 'needsReview' | 'unconfirmed' | 'unsure' | 'onlySkipped', title: string, role: string = key): HTMLElement => {
       const l = el('label');
       l.title = title;
@@ -866,7 +1141,7 @@ export class ReviewWalk {
       const p = this.progress();
       b.append(
         el('div', 'xrw-item', undefined, 'End of the walk'),
-        el('div', 'xrw-meta', undefined, `${p.confirmed} confirmed, ${p.corrected} corrected, ${p.remaining} remaining of ${p.total}. ${this.svc.review.pendingCount()} pending change(s) wait for a commit.`),
+        el('div', 'xrw-meta', undefined, `${this.kind === 'elements' ? `${p.verified} verified, ` : ''}${p.confirmed} confirmed, ${p.corrected} corrected, ${p.remaining} remaining of ${p.total}. ${this.svc.review.pendingCount()} pending change(s) wait for a commit.`),
         row(this.btn('Back to the last item', 'back', () => this.back()), this.btn('Review pending changes', 'to-pending', () => { this.tab = 'pending'; this.render(); }), ...(this.svc.review.skips.size > 0 && !this.filters.onlySkipped ? [this.btn(`Revisit skipped (${this.svc.review.skips.size})`, 'revisit-skipped', () => this.toggleOnlySkipped())] : [])),
       );
       const m = this.msgLine();
@@ -875,6 +1150,7 @@ export class ReviewWalk {
     }
     const el0 = this.current()!;
     const r = it.facet ? undefined : this.svc.store.get(el0.globalId);
+    b.classList.toggle('xrw-body-edit', this.editing !== null && !!it.rows); // a phone shows the picker of a card row as a sheet in place of the list
     b.appendChild(el('div', 'xrw-item', { 'data-role': 'item' }, `${this.itemIndex + 1} of ${this.items.length}: ${it.title}`));
     const where = [el0.storeyName && `Storey ${el0.storeyName}`, el0.system && `System ${el0.system}`].filter(Boolean).join(', ');
     b.appendChild(el('div', 'xrw-meta', { 'data-role': 'element' }, `${el0.ifcClass}, ${el0.name || '(no name)'}${el0.tag ? `, tag ${el0.tag}` : ''}${where ? `. ${where}` : ''}`));
@@ -895,9 +1171,10 @@ export class ReviewWalk {
     } else {
       scopeRow.append(el('span', 'xrw-dim', undefined, 'One element.'));
     }
-    b.appendChild(scopeRow);
+    if (!it.rows) b.appendChild(scopeRow);
 
-    if (it.facet) this.renderFacetCard(b, el0);
+    if (it.rows) this.renderElementCard(b, el0);
+    else if (it.facet) this.renderFacetCard(b, el0);
     else if (r) this.renderClassCard(b, el0, r);
 
     // comment and actions
@@ -1044,6 +1321,86 @@ export class ReviewWalk {
     if (pend) b.appendChild(el('div', 'xrw-ok', { 'data-role': 'pending-state' }, `Pending: ${pend.action === 'confirm' ? 'confirmed' : `corrected to ${pend.after.code}`}${pend.unsure ? ' (unsure)' : ''}. It is written when you commit.`));
   }
 
+  /** The By element card: one table with a row per question, the focused row's rationale and candidates, and the states. */
+  private renderElementCard(b: HTMLElement, el0: WalkElement): void {
+    const review = this.svc.review;
+    const rows = this.cardRows();
+    const focus = this.focusedRow(rows)?.question ?? null;
+    const gid = el0.globalId;
+    const doubts = rows.filter((r) => r.state === 'doubt').length;
+    const verified = review.verified(gid);
+    const card = el('div', `xrw-card${this.editing ? ' xrw-card-edit' : ''}${this.autosOpen ? ' autos-open' : ''}`, { 'data-role': 'card', 'data-help-key': 'Review walk/By element', 'data-help-title': 'By element', 'data-doubt': String(doubts), 'data-verified': String(verified) });
+    card.appendChild(el('div', 'xrw-meta', { 'data-role': 'card-status' }, verified ? 'Verified: every answer of this element is decided.' : doubts ? `${doubts} answer${doubts === 1 ? '' : 's'} need${doubts === 1 ? 's' : ''} a look.` : 'Nothing is in doubt. Accept to confirm the classification.'));
+    const tbl = el('table', 'xrw-tbl xrw-ctbl');
+    const hr = el('tr');
+    for (const [h, c] of [['Question', ''], ['Answer', ''], ['Conf.', 'xrw-c-conf'], ['Source', 'xrw-c-src'], ['Who said', 'xrw-c-who']] as const) hr.appendChild(el('th', c || undefined, undefined, h));
+    tbl.appendChild(el('thead')).appendChild(hr);
+    const tb = el('tbody');
+    for (const r of rows) {
+      const pend = this.isPendingRow(gid, r);
+      const edit = this.cardEdits.get(r.question);
+      const st = pend ? 'decided' : r.state;
+      const tr = el('tr', `xrw-crow st-${st}${r.question === focus ? ' focus' : ''}${r.family === 'field' ? ' sub' : ''}`, { 'data-q': r.question, 'data-state': st, 'data-family': r.family, 'data-pending': String(pend), 'data-help-key': 'Review walk/Card row', 'data-help-title': 'Card row', 'aria-selected': String(r.question === focus) });
+      const tag = [r.stale ? 'stale' : '', pend ? 'pending' : '', edit ? 'edited' : '', this.cardConfirmed.has(r.question) ? 'confirmed' : '', r.unsure ? 'unsure' : ''].filter(Boolean);
+      const name = el('td', 'xrw-dim', { 'data-role': 'q' }, r.name);
+      for (const t of tag) name.appendChild(el('span', 'xrw-tag', undefined, t));
+      tr.append(
+        name,
+        el('td', edit ? 'xrw-edited' : undefined, { 'data-role': 'answer' }, edit ? `${edit.text} (was ${r.answer})` : r.answer || '-'),
+        el('td', 'xrw-c-conf', undefined, r.confidence === null ? '' : pct(r.confidence)),
+        el('td', 'xrw-c-src', undefined, r.source),
+        el('td', 'xrw-c-who', { 'data-role': 'who' }, r.family === 'field' ? '' : whoSaid(gid, r.question)),
+      );
+      if (r.family !== 'field') {
+        tr.addEventListener('click', () => {
+          this.cardFocus = r.question;
+          if (window.matchMedia?.('(max-width: 760px)').matches) { this.startEdit(); return; } // a phone: the tap opens the picker
+          const top = this.body.scrollTop;
+          this.render();
+          this.body.scrollTop = top;
+        });
+      }
+      tb.appendChild(tr);
+    }
+    tbl.appendChild(tb);
+    card.appendChild(tbl);
+    const fold = autoFoldText(rows);
+    if (fold) {
+      const f = el('button', 'xrw-autofold', { type: 'button', 'data-role': 'auto-fold', 'aria-expanded': String(this.autosOpen) }, this.autosOpen ? 'Hide the automatic rows' : fold);
+      f.addEventListener('click', () => { this.autosOpen = !this.autosOpen; this.render(); });
+      card.appendChild(f);
+    }
+    b.appendChild(card);
+    const fr = rows.find((r) => r.question === focus);
+    if (fr?.rationale) b.appendChild(el('div', 'xrw-meta', { 'data-role': 'rationale' }, `Why (${fr.name}): ${fr.rationale}`));
+    this.renderCandidates(b);
+    if (fr && fr.family !== 'class' && fr.ref && !this.svc.facetCodesOf(fr.ref)) b.appendChild(el('div', 'xrw-dim', { 'data-role': 'no-codes' }, 'This set has no code list: confirm it or skip it.'));
+    const r0 = this.svc.store.get(gid);
+    if (r0?.unsure) b.appendChild(el('div', 'xrw-warn', { 'data-role': 'unsure-state' }, `Committed as unsure (a guess, confidence ${pct(r0.discipline.confidence)}). It still needs review.`));
+    if (review.skips.has(gid)) b.appendChild(el('div', 'xrw-dim', { 'data-role': 'skipped-state' }, 'You skipped this element earlier in this session.'));
+    const sd = review.staleFor(gid);
+    if (sd) b.appendChild(this.staleLine(sd));
+    const dis = review.disagreements().get(gid);
+    if (dis && r0) b.appendChild(el('div', 'xrw-warn', { 'data-role': 'disagree' }, `The model now disagrees: ${dis.discipline.code}${dis.subDiscipline ? `/${dis.subDiscipline.code}` : ''}${dis.masterformat ? `/${dis.masterformat.division}` : ''}, the committed value is ${r0.discipline.code}${r0.subDiscipline ? `/${r0.subDiscipline.code}` : ''}${r0.masterformat ? `/${r0.masterformat.division}` : ''}.`));
+    const pn = rows.filter((r) => this.isPendingRow(gid, r)).length;
+    if (pn) b.appendChild(el('div', 'xrw-ok', { 'data-role': 'pending-state' }, `Pending: ${pn} row${pn === 1 ? '' : 's'} of this card. They are written when you commit.`));
+  }
+
+  /** The dock of a card: Accept, Skip and Unsure stay in reach (a phone), with the row and card actions. */
+  private renderCardDock(unsureBox: HTMLElement): void {
+    const acts = el('div', 'xrw-acts');
+    acts.append(
+      this.btn('Accept card', 'accept-card', () => this.acceptCard(), { primary: true, key: 'Enter', help: 'Accept card', title: 'Take every answer in doubt, and the ones you changed, as pending changes. The classification is always taken. Automatic rows stay as they are.' }),
+      this.btn('Skip', 'skip', () => this.skipElement(), { key: 'N', title: 'Leave it as it is and go to the next (right arrow). Not a change.' }),
+      this.btn('Change row…', 'correct', () => this.startEdit(), { key: 'E', title: 'Pick the answer of the focused row by hand (type to filter the list)' }),
+      this.btn('Accept like this', 'accept-like', () => this.acceptLike(), { key: 'A', help: 'Accept like this', title: 'Accept every element with the same signature and the same answer in every row, with what this card says' }),
+      this.btn('Back', 'back', () => this.back(), { key: '←', disabled: this.itemIndex === 0 }),
+      this.btn('Undo last', 'undo', () => this.undoLast(), { key: 'U', disabled: this.svc.review.pendingCount() === 0, title: 'Take back the last pending card' }),
+      this.btn('Frame', 'frame', () => this.focus(), { key: 'F', title: 'Frame this element again at the review zoom' }),
+    );
+    this.dock.append(unsureBox, acts, el('div', 'xrw-dim xrw-keys', { 'data-role': 'keys' }, `Zoom: ${REVIEW_ZOOM_LABEL[this.svc.reviewZoom()]} (Z). Keys: up and down move between rows, 1 confirms the row, 2 to 9 take a candidate for it, E picks by hand, Enter or Y accept the card, A accept all like this, N or right arrow skip, ? unsure, left arrow back, U undo the card, F frame, Z zoom, Esc leave the picker, Q or Esc twice close.`));
+  }
+
   /** The decision controls, outside the scrolling part so that they are on screen on a phone: the Unsure switch and the buttons. */
   private renderDock(): void {
     this.dock.replaceChildren();
@@ -1059,13 +1416,14 @@ export class ReviewWalk {
     if (this.editing) {
       const acts = el('div', 'xrw-acts');
       acts.append(
-        this.btn('Apply correction', 'apply-correct', () => this.applyEdit(), { primary: true, key: 'Enter' }),
+        this.btn(it.rows ? 'Use this answer' : 'Apply correction', 'apply-correct', () => this.applyEdit(), { primary: true, key: 'Enter' }),
         this.btn('Skip', 'skip-edit', () => this.skipByScope(), { key: 'N', title: 'Drop this correction unsaved and go to the next. A skip is not a change.' }),
         this.btn('Cancel', 'cancel-correct', () => { this.editing = null; this.render(); }, { key: 'Esc' }),
       );
       this.dock.append(unsureBox, acts);
       return;
     }
+    if (it.rows) { this.renderCardDock(unsureBox); return; }
     const cands = this.candidates();
     const up = cands[1] ?? null;
     const acts = el('div', 'xrw-acts');
