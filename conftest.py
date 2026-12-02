@@ -29,6 +29,7 @@ from types import FrameType
 from typing import Any
 
 import pytest
+from fastapi.dependencies import models as _fastapi_dependency_models
 from sqlalchemy import Engine
 
 # Tests sign with the public dev secret: object_secret() fails closed without TL_OBJECT_SECRET or
@@ -472,17 +473,10 @@ def _release_fastapi_callable_caches() -> Iterator[None]:
     app in production, so only the tests need the tables emptied between apps.
     """
     yield
-    models = sys.modules.get("fastapi.dependencies.models")
-    if models is None:
-        return
-    for name in (
-        "_is_gen_callable_cached",
-        "_is_async_gen_callable_cached",
-        "_is_coroutine_callable_cached",
-    ):
-        cached = getattr(models, name, None)
-        if cached is not None and hasattr(cached, "cache_clear"):
-            cached.cache_clear()
+    # direct names: a FastAPI rename fails every test here instead of silently leaking again
+    _fastapi_dependency_models._is_gen_callable_cached.cache_clear()
+    _fastapi_dependency_models._is_async_gen_callable_cached.cache_clear()
+    _fastapi_dependency_models._is_coroutine_callable_cached.cache_clear()
 
 
 # --- Gate diagnostics (P2-UX1-UR4) ------------------------------------------------------------

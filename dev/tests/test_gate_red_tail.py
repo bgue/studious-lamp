@@ -48,3 +48,22 @@ def test_a_part_without_a_dump_or_diag_prints_only_its_tail(tmp_path: Path) -> N
     (tmp_path / ".gate" / "q.log").write_text("only\n", encoding="utf-8")
     out = run_tail(tmp_path, "q")
     assert "only" in out and "Stack of" not in out
+
+
+def test_at_most_three_dumps_of_at_most_400_lines_each(tmp_path: Path) -> None:
+    gate = tmp_path / ".gate"
+    gate.mkdir()
+    lines: list[str] = []
+    for k in range(5):  # five dumps 500 lines apart; the first has two thread stacks close together
+        lines.append(f"~~~~~~ Stack of dump{k}-a (1) ~~~~~~")
+        lines += [f"body{k}"] * 20
+        if k == 0:
+            lines.append("~~~~~~ Stack of dump0-b (2) ~~~~~~")
+        lines += [f"pad{k}"] * 480
+    (gate / "r.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out = run_tail(tmp_path, "r")
+    assert out.count("--- dump at log line") == 3  # dump0-b is within 400 lines of dump0-a
+    assert "dump2-a" in out and "dump3-a" not in out
+    assert (
+        out.count("pad0") + out.count("body0") <= 400 + 80
+    )  # one dump is 400 lines, plus the tail
