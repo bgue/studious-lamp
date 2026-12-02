@@ -1342,6 +1342,31 @@ run says something else than the committed value.
 An optional comment goes into the change. On a phone the panel is a bottom sheet with large buttons; no key is needed. The decision
 buttons and the Unsure box sit in a fixed strip under the scrolling part, so **Skip** and **Unsure** are on screen without scrolling.
 
+### By element
+
+**Show: By element** replaces the work items of the walk with one **card per element**. The card asks every question about the element in one place, so you can check it and verify it before you move on (design: `docs/design/classification-consensus.md`, part A).
+
+- **Item:** key `el:<GlobalId>`, one element. The orders are **Needs review first** (default), **By location** and **Along systems**; **By type** is not offered and falls back to Needs review first.
+- **Rows:** the classification (one row, three pickers: discipline, sub-discipline, division), then the facets that have a result in the order Trade, Placement, Material, Phase, Orientation, ClassRepair, then the concrete sets that have a result for the element. The load-bearing answer is shown under Placement as information; change it through Placement.
+- **Row state:** *doubt* (the result needs review, it is a guess, or its decision is stale), *auto* (it does not need review and no person decided it), *decided* (a person committed it, sure). Doubt rows are highlighted and the first one has the focus; auto rows are dimmed but visible.
+- **Columns:** question, answer (code and label), confidence, source and **who said**. The last one lists the sources behind the answer when the classify service registered an evidence source (`setEvidenceHost` in `src/classify/elementWalk.ts`); without one it stays empty. The rationale of the focused row is below the table.
+- **Order Needs review first:** the lowest confidence among the rows in doubt, then more rows in doubt, then the location sweep. Elements with no row in doubt come last. A stale row counts as confidence 0.
+- **Accept** (Enter, Y, the **Accept card** button): the classification row is always put into the pending set (confirmed, or corrected when you edited it). Every facet or concrete row in doubt and every row you edited is put in as well. **Auto rows are not committed unless you edited them**, so a card does not overwrite the provenance of `ifc` or `geometry` results with `human`. All of it shares the item `el:<GlobalId>`: **U** takes the whole card back, and **Commit** writes one change plus one facet change per row.
+- **Verified** is derived and stored nowhere: the classification is committed and sure, every facet and concrete row is a person's sure decision or does not need review, and nothing is stale. The header shows *N verified, ...*; the log, its digest and replay are unchanged.
+- **Filters:** *Only needs review* keeps the elements with a row in doubt; *Only unconfirmed* keeps the ones that are not verified; the discipline list, *Only unsure* and *Only skipped* work as before. The other Kinds are unchanged.
+
+| Action on the card | Key | Button |
+| --- | --- | --- |
+| Previous / next row | Up / Down | click a row |
+| Confirm the focused row (it stays as proposed; a staged edit of the row is dropped) | 1 | the row **1** in the candidate list |
+| Take a candidate for the focused row (2 is the runner-up); it waits for Accept | 2 to 9 | the numbered rows |
+| Pick the answer of the focused row by hand | E, then Enter | **Change row...**, **Use this answer** |
+| Accept the card | Enter or Y | **Accept card** |
+| Accept every element with the same signature and the same answer in every row, with what this card says; one pending item per element | A | **Accept like this** |
+| Skip, back, undo the card, unsure, frame, zoom | N or right, left, U, ?, F, Z | as in the other kinds |
+
+On a phone the card shows one line per row in doubt or decided; the automatic rows fold into one line ("5 automatic: CONC, INT, ...") that opens on a tap. A tap on a row opens its picker as a full sheet in place of the list; **Accept card**, **Skip** and **Unsure** stay in the fixed strip under it.
+
 ### Skip
 
 Skip is available in every state: at an item, with the correction form open, after **Back**, and at an element of a type that you step

@@ -4,7 +4,8 @@
 // re-run the classifier over a committed element, end the walk (the view is restored), and the same on a phone. The reviewer's name must
 // not appear in the params or the share link. Also: Skip in every state (correction form open, one element or the whole type, after Back,
 // the "Only skipped" revisit), the optional Unsure flag (pending and history tags, results table marker, back under Only needs review,
-// superseded by a sure confirmation) and a phone run where Skip and Unsure are reachable. Screenshots: bench/review-walk-*.png.
+// superseded by a sure confirmation) and a phone run where Skip and Unsure are reachable. By element (FZK-Haus, rules only): the card rows
+// and the focused doubt row, fixing a row, accept as one pending item, U, Commit (1 change plus the facet changes), verified, and a phone run. Screenshots: bench/review-walk-*.png.
 // Usage: SMOKE_PORT=5699 node bench/smoke-review.mjs
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -789,6 +790,186 @@ async function runFacetWalk(browser) {
   }
 }
 
+// ---------------------------------------------------------------- By element: the card of one element, FZK-Haus, rules only
+async function runByElement(browser) {
+  const tag = '[by element]';
+  const { ctx, page, errors } = await open(browser, { model: 'fzk-haus' });
+  const FACETS = ['Trade', 'Placement', 'Material', 'Phase', 'Orientation', 'ClassRepair'];
+  try {
+    await page.evaluate(() => window.__xrayClassify.configure({ provider: 'off' }));
+    await page.evaluate(() => window.__xrayClassify.classify('all'));
+    await page.evaluate(() => window.__xrayClassify.facets.classify('all'));
+    await page.evaluate(() => window.__xrayClassify.review.setReviewer('Card Walker'));
+    await page.keyboard.press('Shift+R');
+    await page.waitForSelector('.xrw:not([hidden])');
+    await page.locator('.xrw select[data-role=kind]').selectOption('elements');
+    let st = await walkState(page);
+    check(`${tag} Show: By element lists one card per element (key el:<GlobalId>)`, st.kind === 'elements' && st.items > 20 && /^el:/.test(st.item.key) && st.card !== null, JSON.stringify({ items: st.items, key: st.item?.key }));
+    const orderOpts = await page.locator('.xrw select[data-role=order] option').evaluateAll((o) => o.map((x) => x.value));
+    check(`${tag} the order list has review, location and systems but not type`, orderOpts.join() === 'systems,location,review' && st.order === 'review', orderOpts.join());
+    // the first card: its rows and the focused doubt row
+    const domRows = await page.locator('.xrw-card .xrw-crow').evaluateAll((r) => r.map((x) => x.getAttribute('data-q')));
+    check(`${tag} the card has a row per question, the classification first`, domRows[0] === 'Classification' && domRows.join() === st.card.rows.map((r) => r.question).join() && domRows.length >= 2, domRows.join());
+    const doubts0 = st.card.rows.filter((r) => r.state === 'doubt');
+    const focusRow = page.locator('.xrw-card .xrw-crow.focus');
+    check(`${tag} the first row in doubt is focused and highlighted`, doubts0.length >= 1 && (await focusRow.count()) === 1 && (await focusRow.getAttribute('data-q')) === doubts0[0].question && (await focusRow.getAttribute('data-state')) === 'doubt' && st.card.focus === doubts0[0].question, `${st.card.focus} of ${doubts0.map((r) => r.question).join()}`);
+    check(`${tag} the card shows confidence and source per row and the progress counts verified`, /%/.test(await page.locator('.xrw-card').textContent()) && /\d+ verified, \d+ confirmed, \d+ corrected, \d+ remaining/.test(await page.locator('.xrw [data-role=progress]').textContent()), await page.locator('.xrw [data-role=progress]').textContent());
+    // the arrows move between rows
+    const q0 = st.card.focus;
+    await page.keyboard.press('ArrowDown');
+    const q1 = (await walkState(page)).card.focus;
+    await page.keyboard.press('ArrowUp');
+    check(`${tag} Down and Up move the focus between rows`, q1 !== q0 && (await walkState(page)).card.focus === q0, `${q0} -> ${q1}`);
+
+    // find a card with a facet row in doubt that has a code list
+    let target = null;
+    for (let i = 0; i < Math.min(st.items, 60) && !target; i++) {
+      await page.evaluate((k) => window.__xrayClassify.walk.goto(k), i);
+      const s2 = await walkState(page);
+      if (s2.card?.rows.some((r) => FACETS.includes(r.question) && r.state === 'doubt')) target = { i, key: s2.item.key };
+    }
+    check(`${tag} a card with a facet answer in doubt exists`, !!target, JSON.stringify(target));
+    st = await walkState(page);
+    const gid = st.item.key.slice(3);
+    const rowsBefore = st.card.rows;
+    const facetDoubt = rowsBefore.filter((r) => FACETS.includes(r.question) && r.state === 'doubt').map((r) => r.question);
+    const autoFacets = rowsBefore.filter((r) => FACETS.includes(r.question) && r.state === 'auto').map((r) => r.question);
+    // fix one row by hand: the first facet row in doubt
+    const fixQ = facetDoubt[0];
+    await page.locator(`.xrw-card .xrw-crow[data-q=${fixQ}]`).click();
+    check(`${tag} a click focuses its row`, (await walkState(page)).card.focus === fixQ);
+    await page.keyboard.press('e');
+    await page.waitForSelector('.xrw-edit select[data-role=edit-code]');
+    const cur = await page.locator('.xrw-edit select[data-role=edit-code]').inputValue();
+    const codes = await page.locator('.xrw-edit select[data-role=edit-code] option').evaluateAll((o) => o.map((x) => x.value));
+    const pick = codes.find((c) => c !== cur);
+    await page.locator('.xrw-edit select[data-role=edit-code]').selectOption(pick);
+    await page.locator('.xrw [data-act=apply-correct]').click();
+    st = await walkState(page);
+    check(`${tag} fixing a row stages the edit on the card: nothing is pending yet`, st.card.edited.join() === fixQ && st.pending === 0 && /\(was /.test(await page.locator(`.xrw-crow[data-q=${fixQ}] [data-role=answer]`).textContent()), JSON.stringify({ edited: st.card.edited, pending: st.pending }));
+    // an automatic facet row is edited too, to see that only edited auto rows are committed
+    let autoQ = null;
+    if (autoFacets.length) {
+      autoQ = autoFacets[0];
+      await page.locator(`.xrw-card .xrw-crow[data-q=${autoQ}]`).click();
+      await page.keyboard.press('e');
+      await page.waitForSelector('.xrw-edit select[data-role=edit-code]');
+      const c2 = await page.locator('.xrw-edit select[data-role=edit-code]').inputValue();
+      const o2 = await page.locator('.xrw-edit select[data-role=edit-code] option').evaluateAll((o) => o.map((x) => x.value));
+      await page.locator('.xrw-edit select[data-role=edit-code]').selectOption(o2.find((c) => c !== c2));
+      await page.locator('.xrw [data-act=apply-correct]').click();
+    }
+    const expectFacets = new Set([...facetDoubt, ...(autoQ ? [autoQ] : [])]);
+    const stillAuto = autoFacets.filter((q) => q !== autoQ);
+    // accept the card with Enter: one pending item
+    await page.keyboard.press('Enter');
+    st = await walkState(page);
+    check(`${tag} Accept makes 1 classification change plus one per row in doubt or edited`, st.pending === 1 + expectFacets.size, `${st.pending} for ${expectFacets.size} facet rows`);
+    await page.locator('.xrw [data-tab=pending]').click();
+    check(`${tag} the pending tab shows the card as one item (el:<GlobalId>)`, (await page.locator(`.xrw [data-item="el:${gid}"]`).count()) === 1 + expectFacets.size && (await page.locator('.xrw [data-act=undo-item]').count()) === 1 + expectFacets.size);
+    await page.locator('.xrw [data-tab=walk]').click();
+    // U takes the whole card back
+    await page.evaluate((i) => window.__xrayClassify.walk.goto(i), 0);
+    await page.keyboard.press('u');
+    check(`${tag} U takes the whole card back`, (await walkState(page)).pending === 0, `${(await walkState(page)).pending}`);
+    await page.evaluate((k) => window.__xrayClassify.walk.goto(window.__xrayClassify.walk.items().findIndex((i) => i.key === k)), `el:${gid}`);
+    await page.locator(`.xrw-card .xrw-crow[data-q=${fixQ}]`).waitFor();
+    check(`${tag} after the undo the card has no pending row`, (await page.locator('.xrw-card .xrw-crow[data-pending=true]').count()) === 0);
+    // do it again, then Commit
+    await page.keyboard.press('e'); // focus is the first row in doubt: fix the same row again
+    await page.locator(`.xrw-card .xrw-crow[data-q=${fixQ}]`).click();
+    await page.keyboard.press('e');
+    await page.waitForSelector('.xrw-edit select[data-role=edit-code]');
+    await page.locator('.xrw-edit select[data-role=edit-code]').selectOption(pick);
+    await page.locator('.xrw [data-act=apply-correct]').click();
+    if (autoQ) {
+      await page.locator(`.xrw-card .xrw-crow[data-q=${autoQ}]`).click();
+      await page.keyboard.press('e');
+      await page.waitForSelector('.xrw-edit select[data-role=edit-code]');
+      const c2 = await page.locator('.xrw-edit select[data-role=edit-code]').inputValue();
+      const o2 = await page.locator('.xrw-edit select[data-role=edit-code] option').evaluateAll((o) => o.map((x) => x.value));
+      await page.locator('.xrw-edit select[data-role=edit-code]').selectOption(o2.find((c) => c !== c2));
+      await page.locator('.xrw [data-act=apply-correct]').click();
+    }
+    await page.locator('.xrw [data-act=accept-card]').click();
+    check(`${tag} the Accept button does the same as Enter`, (await walkState(page)).pending === 1 + expectFacets.size);
+    await page.locator('.xrw [data-act=commit]').click();
+    await page.waitForTimeout(500);
+    const c = await page.evaluate(() => window.__xrayClassify.review.history()[0]);
+    check(`${tag} Commit writes one commit with 1 change and ${expectFacets.size} facet changes`, c.changes.length === 1 && c.facetChanges.length === expectFacets.size && c.changes[0].globalId === gid, JSON.stringify({ n: c.changes.length, f: c.facetChanges?.map((x) => x.facet) }));
+    check(`${tag} the rows in doubt and the edited ones are in it; automatic rows that were not edited are not`, [...expectFacets].every((q) => c.facetChanges.some((x) => x.facet === q)) && stillAuto.every((q) => !c.facetChanges.some((x) => x.facet === q)), `${stillAuto.join()} stay`);
+    check(`${tag} the fixed row carries the picked code as a human correction`, c.facetChanges.some((x) => x.facet === fixQ && x.action === 'correct' && x.after.code === pick && x.after.source === 'human'), `${fixQ} -> ${pick}`);
+    const kept = await page.evaluate((a) => { const r = window.__xrayClassify.facets.results()[a.g] ?? {}; return a.q.map((q) => [q, r[q]?.source]); }, { g: gid, q: stillAuto });
+    check(`${tag} an automatic row keeps its source (it was not overwritten by a person)`, kept.every(([, src]) => src !== 'human'), JSON.stringify(kept));
+    // verified
+    await page.evaluate((k) => window.__xrayClassify.walk.goto(window.__xrayClassify.walk.items().findIndex((i) => i.key === k)), `el:${gid}`);
+    st = await walkState(page);
+    check(`${tag} the committed card is verified and the progress counts it`, st.progress.verified >= 1 && (await page.locator('.xrw-card').getAttribute('data-verified')) === 'true' && /[1-9]\d* verified/.test(await page.locator('.xrw [data-role=progress]').textContent()), JSON.stringify(st.progress));
+    const unv = await page.evaluate(() => window.__xrayClassify.walk.state().filters);
+    // Only unconfirmed hides the verified card
+    await page.locator('.xrw [data-role=unconfirmed]').check();
+    const left = await page.evaluate(() => window.__xrayClassify.walk.items().map((i) => i.key));
+    check(`${tag} "Only unconfirmed" leaves the verified card out`, !left.includes(`el:${gid}`) && left.length > 0, `${left.length}`);
+    await page.locator('.xrw [data-role=unconfirmed]').uncheck();
+    await page.locator('.xrw [data-role=needsReview]').check();
+    const needs = await page.evaluate(() => window.__xrayClassify.walk.items().length);
+    check(`${tag} "Only needs review" lists the elements with a row in doubt`, needs > 0 && needs <= (await walkState(page)).progress.total + 1, `${needs}`);
+    await page.locator('.xrw [data-role=needsReview]').uncheck();
+    // the other kinds are as before
+    await page.locator('.xrw select[data-role=kind]').selectOption('classification');
+    st = await walkState(page);
+    check(`${tag} Show: Classification is the walk of before (types, no card)`, st.kind === 'classification' && st.card === null && !/^el:/.test(st.item.key) && (await page.locator('.xrw-card').count()) === 0);
+    // time of a card
+    await page.locator('.xrw select[data-role=kind]').selectOption('elements');
+    const ms = await page.evaluate(() => { const w = window.__xrayClassify.walk; const t = []; for (let i = 0; i < 12; i++) { const t0 = performance.now(); w.goto(i); t.push(performance.now() - t0); } t.sort((a, b) => a - b); return { median: t[6], max: t[11] }; });
+    console.log(tag, `goto card (render + frame) median ${ms.median.toFixed(1)} ms, max ${ms.max.toFixed(1)} ms`);
+    const dom = await page.evaluate(() => { const w = window.__xrayClassify.walk; const body = document.querySelector('.xrw-body'); const t = []; for (let i = 0; i < 12; i++) { w.goto(i); const t0 = performance.now(); w.goto(i); t.push(performance.now() - t0); } return t.sort((a, b) => a - b)[6]; });
+    console.log(tag, `second goto on the same card median ${dom.toFixed(1)} ms`);
+  } finally {
+    const real = errors.filter((e) => !/favicon/i.test(e));
+    check(`${tag} zero console errors`, real.length === 0, real.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+}
+
+// ---------------------------------------------------------------- By element on a phone: doubt rows, the folded automatic rows, the picker as a sheet
+async function runByElementPhone(browser) {
+  const tag = '[by element phone]';
+  const { ctx, page, errors } = await open(browser, { model: 'fzk-haus', viewport: { width: 390, height: 844 } });
+  try {
+    await page.evaluate(() => window.__xrayClassify.configure({ provider: 'off' }));
+    await page.evaluate(() => window.__xrayClassify.classify('all'));
+    await page.evaluate(() => window.__xrayClassify.facets.classify('all'));
+    await page.evaluate(() => window.__xrayClassify.walk.open({ kind: 'elements' }));
+    await page.waitForSelector('.xrw-card');
+    const st = await walkState(page);
+    const autos = st.card.rows.filter((r) => r.state === 'auto' && r.question !== 'LoadBearing').length;
+    const shown = await page.locator('.xrw-card .xrw-crow:visible').count();
+    check(`${tag} the card shows the doubt and decided rows only, one line each`, shown === st.card.rows.filter((r) => r.state !== 'auto').length && shown >= 1, `${shown} visible of ${st.card.rows.length}`);
+    const fold = page.locator('.xrw-autofold');
+    check(`${tag} the automatic rows fold into one line that says how many`, autos === 0 || (await fold.isVisible() && /^\d+ automatic: /.test(await fold.textContent())), autos ? await fold.textContent() : 'no automatic rows');
+    if (autos) {
+      await fold.click();
+      check(`${tag} a tap on the fold shows the automatic rows`, (await page.locator('.xrw-card .xrw-crow:visible').count()) === st.card.rows.length);
+      await page.locator('.xrw-autofold').click();
+    }
+    const acc = page.locator('.xrw [data-act=accept-card]');
+    const box = await acc.boundingBox();
+    check(`${tag} the dock keeps Accept, Skip and Unsure on screen`, !!box && box.y + box.height <= 844 && (await page.locator('.xrw [data-act=skip]').isVisible()) && (await page.locator('.xrw [data-role=unsure]').isVisible()));
+    await page.locator('.xrw-card .xrw-crow:visible').first().click();
+    await page.waitForSelector('.xrw-edit');
+    check(`${tag} a tap on a row opens its picker as a sheet in place of the list`, (await page.locator('.xrw-card').isVisible()) === false && (await page.locator('.xrw-edit').isVisible()));
+    await page.keyboard.press('Escape');
+    check(`${tag} Esc closes the sheet and the list is back`, (await page.locator('.xrw-card').isVisible()) && (await page.locator('.xrw-edit').count()) === 0);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector('.xrw').scrollWidth <= document.querySelector('.xrw').clientWidth + 1);
+    check(`${tag} nothing scrolls sideways`, sw);
+  } finally {
+    const real = errors.filter((e) => !/favicon/i.test(e));
+    check(`${tag} zero console errors`, real.length === 0, real.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+}
+
 let browser;
 let exitCode = 0;
 try {
@@ -798,6 +979,8 @@ try {
   await runSkipUnsure(browser);
   await runWalkUx(browser);
   await runFacetWalk(browser);
+  await runByElement(browser);
+  await runByElementPhone(browser);
   await runPhone(browser);
   if (checks.some((c) => !c.ok)) exitCode = 1;
   console.log(`\n${checks.filter((c) => c.ok).length}/${checks.length} checks passed`);
