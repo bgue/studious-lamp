@@ -13,8 +13,8 @@ import { overallConfidence } from '../classify/review';
 import { CONCRETE_FACET_IDS } from '../classify/concrete/defs';
 import { FACET_IDS } from '../classify/facets/defs';
 import { buildFacetItems, facetCandidates, WALK_KINDS, WALK_KIND_LABEL } from '../classify/facetWalk';
-import { answersKey, autoFoldText, buildElementItems, cardRowsOf, decidingRows, elementItemKey, elementOrderOf, firstFocus, isElementItem, whoSaid } from '../classify/elementWalk';
-import type { CardRow } from '../classify/elementWalk';
+import { acceptCardRows, answersKey, autoFoldText, buildElementItems, cardRowsOf, decidingRows, elementItemKey, elementOrderOf, firstFocus, isElementItem, whoSaid } from '../classify/elementWalk';
+import type { CardEdit, CardRow } from '../classify/elementWalk';
 import type { FacetEntry, FacetLike, WalkKind } from '../classify/facetWalk';
 import { nextReviewZoom, REVIEW_ZOOMS, REVIEW_ZOOM_LABEL, resolveZoom, roomOf, storeyBox } from '../classify/reviewZoom';
 import type { ReviewZoom, SpaceBox } from '../classify/reviewZoom';
@@ -158,14 +158,6 @@ export interface WalkHost {
   opened(): void;
   /** The walk closed. */
   closed(): void;
-}
-
-/** A row of the By element card that was changed by hand and waits for Accept: the codes of the class row, or the code of a facet row. */
-interface CardEdit {
-  codes?: { discipline?: string; subDiscipline?: string | null; masterformat?: string | null };
-  code?: string;
-  via?: ReviewVia;
-  text: string;
 }
 
 export interface WalkState {
@@ -753,7 +745,6 @@ export class ReviewWalk {
     const cur = this.current();
     if (!cur || !this.isCard()) return null;
     const rows = this.cardRows();
-    const review = this.svc.review;
     return {
       rows: rows.map((r) => ({ question: r.question, state: this.effState(cur.globalId, r), code: r.code, pending: this.isPendingRow(cur.globalId, r) })),
       focus: this.focusedRow(rows)?.question ?? null,
@@ -841,30 +832,9 @@ export class ReviewWalk {
     this.cardConfirmed.delete(row.question);
   }
 
-  /**
-   * One element's card into the pending set. The classification row always (confirm, or the edit); a facet or concrete row when it is in
-   * doubt or was edited; automatic rows are not committed unless edited. Everything shares the item `el:<GlobalId>`, so undo takes the
-   * whole card back. On an error nothing of this element stays pending.
-   */
+  /** One element's card into the pending set (elementWalk.ts `acceptCardRows`); the comment and the Unsure flag are the card's. */
   private acceptElement(gid: string, rows: readonly CardRow[]): void {
-    const review = this.svc.review;
-    const item = elementItemKey(gid);
-    const base = { item, ...(this.comment.trim() ? { comment: this.comment.trim() } : {}), ...(this.unsure ? { unsure: true } : {}) };
-    try {
-      for (const row of rows) {
-        if (row.family === 'field') continue;
-        const edit = this.cardEdits.get(row.question);
-        if (row.family === 'class') {
-          if (edit?.codes) review.propose([gid], { ...base, action: 'correct', codes: edit.codes, ...(edit.via ? { via: edit.via } : {}) });
-          else review.propose([gid], { ...base, action: 'confirm' });
-        } else if (row.ref && (row.state === 'doubt' || edit)) {
-          review.proposeFacet(row.ref, gid, { ...base, action: edit?.code !== undefined ? 'correct' : 'confirm', ...(edit?.code !== undefined ? { code: edit.code } : {}), ...(edit?.via ? { via: edit.via } : {}) });
-        }
-      }
-    } catch (e) {
-      review.undoPending(item);
-      throw e;
-    }
+    acceptCardRows(this.svc.review, gid, rows, this.cardEdits, { ...(this.comment.trim() ? { comment: this.comment.trim() } : {}), ...(this.unsure ? { unsure: true } : {}) });
   }
 
   /** Accept (Enter, Y): the card in view becomes pending, and the walk goes on. */

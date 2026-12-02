@@ -13,6 +13,8 @@ import type { FacetEntry, FacetLike } from './facetWalk';
 import { overallConfidence } from './review';
 import { chainOrder, sweepOrder } from './reviewWalk';
 import type { FacetRef, WalkElement, WalkItem, WalkOrder } from './reviewWalk';
+import type { ReviewVia } from './reviewLog';
+import type { ReviewManager } from './reviewService';
 import type { ClassifyResult } from './types';
 
 // ------------------------------------------------------------ the evidence host
@@ -92,16 +94,27 @@ const loadBearingOf = (f: FacetLike): { value: boolean; source: string } | null 
 
 const isStale = (stale: readonly string[] | undefined, q: string): boolean => !!stale && stale.length > 0 && stale.includes(q);
 
-/** The refs of the rows of one element (no text), in card order. The first is always the classification. */
-export function cardRowRefs(src: ElementSource, globalId: string, r: ClassifyResult): CardRowRef[] {
+/** The refs of the rows of one element (no text), in card order, with the number of rows in doubt and the lowest confidence among them. */
+function scanRows(src: ElementSource, globalId: string, r: ClassifyResult): { rows: CardRowRef[]; doubt: number; minConf: number } {
   const stale = src.staleOf?.(globalId);
-  const out: CardRowRef[] = [{ question: 'Classification', family: 'class', state: classRowState(r, isStale(stale, '')) }];
+  const cs = isStale(stale, '');
+  const first = classRowState(r, cs);
+  const rows: CardRowRef[] = [{ question: 'Classification', family: 'class', state: first }];
+  let doubt = 0;
+  let minConf = 1;
+  if (first === 'doubt') { doubt++; minConf = cs ? 0 : overallConfidence(r); }
   for (const e of sortedEntries(src.facetsOf(globalId))) {
-    out.push({ question: e.ref.id as QuestionId, family: e.ref.family, state: facetRowState(e.result, isStale(stale, e.ref.id)) });
-    if (e.ref.id === 'Placement' && loadBearingOf(e.result)) out.push({ question: 'LoadBearing', family: 'field', state: 'auto' });
+    const fs = isStale(stale, e.ref.id);
+    const state = facetRowState(e.result, fs);
+    rows.push({ question: e.ref.id as QuestionId, family: e.ref.family, state });
+    if (state === 'doubt') { doubt++; const c = fs ? 0 : e.result.confidence; if (c < minConf) minConf = c; }
+    if (e.ref.id === 'Placement' && loadBearingOf(e.result)) rows.push({ question: 'LoadBearing', family: 'field', state: 'auto' });
   }
-  return out;
+  return { rows, doubt, minConf };
 }
+
+/** The refs of the rows of one element (no text), in card order. The first is always the classification. */
+export const cardRowRefs = (src: ElementSource, globalId: string, r: ClassifyResult): CardRowRef[] => scanRows(src, globalId, r).rows;
 
 // ------------------------------------------------------------ the items
 
@@ -149,13 +162,11 @@ export function buildElementItems(input: ElementWalkInput): WalkItem[] {
     if (!r) continue;
     if (f.discipline && r.discipline.code !== f.discipline) continue;
     if (f.onlySkipped && !(input.skipped?.has(e.globalId) ?? false)) continue;
-    const rows = cardRowRefs(input, e.globalId, r);
-    let doubt = 0;
-    for (const x of rows) if (x.state === 'doubt') doubt++;
+    const { rows, doubt, minConf } = scanRows(input, e.globalId, r);
     if (f.needsReview && doubt === 0) continue;
     if (f.unconfirmed && isVerifiedRows(rows)) continue;
     if (f.unsure && !(r.unsure === true || (input.facetsOf(e.globalId).some((x) => isHumanFacet(x.result) && x.result.confidence < 1)))) continue;
-    scope.push({ e, r, rows, doubt, minConf: 1 });
+    scope.push({ e, r, rows, doubt, minConf });
   }
   const byGid = new Map<string, Entry>();
   for (const x of scope) byGid.set(x.e.globalId, x);
@@ -170,7 +181,6 @@ export function buildElementItems(input: ElementWalkInput): WalkItem[] {
   } else {
     ordered = sweepOrder(scope.map((x) => x.e)).map((e) => byGid.get(e.globalId)!);
     if (input.order === 'review') {
-      for (const x of ordered) if (x.doubt > 0) x.minConf = minDoubtConfidence(input, x);
       ordered = ordered.sort((a, b) => (a.doubt > 0 ? 0 : 1) - (b.doubt > 0 ? 0 : 1) || (a.doubt > 0 ? a.minConf - b.minConf || b.doubt - a.doubt : 0)); // Array.sort is stable: the sweep stays inside a tie
     }
   }
@@ -184,19 +194,6 @@ export function buildElementItems(input: ElementWalkInput): WalkItem[] {
     elements: [x.e],
     rows: x.rows,
   }));
-}
-
-/** The lowest confidence over the rows in doubt: a stale row counts as 0 (it must be looked at first). */
-function minDoubtConfidence(input: ElementSource, x: Entry): number {
-  let m = 1;
-  const stale = input.staleOf?.(x.e.globalId);
-  if (x.rows[0]!.state === 'doubt') m = isStale(stale, '') ? 0 : overallConfidence(x.r);
-  if (x.doubt > (x.rows[0]!.state === 'doubt' ? 1 : 0)) {
-    for (const e of input.facetsOf(x.e.globalId)) {
-      if (facetRowState(e.result, isStale(stale, e.ref.id)) === 'doubt') m = Math.min(m, isStale(stale, e.ref.id) ? 0 : e.result.confidence);
-    }
-  }
-  return m;
 }
 
 // ------------------------------------------------------------ the card
@@ -301,4 +298,44 @@ export function autoFoldText(rows: readonly CardRow[]): string {
   if (a.length === 0) return '';
   const codes = a.map((r) => (r.family === 'class' ? r.code.split('|')[0]! : r.code));
   return `${a.length} automatic: ${codes.slice(0, 4).join(', ')}${codes.length > 4 ? ', …' : ''}`;
+}
+
+// ------------------------------------------------------------ accept
+
+/** A row of the card changed by hand and waiting for Accept: the codes of the class row, or the code of a facet row. */
+export interface CardEdit {
+  codes?: { discipline?: string; subDiscipline?: string | null; masterformat?: string | null };
+  code?: string;
+  via?: ReviewVia;
+  /** What the card shows for the edit. */
+  text: string;
+}
+
+/**
+ * One element's card into the pending set. The classification row always (confirm, or its edit); a facet or concrete row when it is in
+ * doubt or was edited; automatic rows are not committed unless edited; fields never. Everything shares the item `el:<GlobalId>`, so
+ * `undoPending` takes the whole card back, and a commit holds 1 change and n facet changes. Returns the number of rows it proposed.
+ * On an error nothing of this element stays pending and the error is thrown again.
+ */
+export function acceptCardRows(review: Pick<ReviewManager, 'propose' | 'proposeFacet' | 'undoPending'>, globalId: string, rows: readonly CardRow[], edits: ReadonlyMap<string, CardEdit>, o: { comment?: string; unsure?: boolean } = {}): number {
+  const item = elementItemKey(globalId);
+  const base = { item, ...(o.comment ? { comment: o.comment } : {}), ...(o.unsure ? { unsure: true as const } : {}) };
+  let n = 0;
+  try {
+    for (const row of rows) {
+      if (row.family === 'field') continue;
+      const edit = edits.get(row.question);
+      if (row.family === 'class') {
+        if (edit?.codes) n += review.propose([globalId], { ...base, action: 'correct', codes: edit.codes, ...(edit.via ? { via: edit.via } : {}) }).length;
+        else n += review.propose([globalId], { ...base, action: 'confirm' }).length;
+      } else if (row.ref && (row.state === 'doubt' || edit)) {
+        const code = edit?.code;
+        if (review.proposeFacet(row.ref, globalId, { ...base, action: code !== undefined ? 'correct' : 'confirm', ...(code !== undefined ? { code } : {}), ...(edit?.via ? { via: edit.via } : {}) })) n++;
+      }
+    }
+  } catch (e) {
+    review.undoPending(item);
+    throw e;
+  }
+  return n;
 }

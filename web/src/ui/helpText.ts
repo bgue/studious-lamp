@@ -4625,7 +4625,7 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Report: Limitations and extensions, classification',
   ),
   'Review walk/Accept card': h(
-    'The button takes every answer in doubt, and every one you changed, as pending changes. The class is always taken.',
+    'The button takes every answer in doubt, and each you changed, as pending changes. The class is always taken.',
     'You get one pending entry per part. Automatic answers stay untouched unless you changed them. Undo takes the whole entry back.',
     'Click the button or press Enter. Then click Commit in the footer to write the changes to the log.',
     'Report: Limitations and extensions, classification',
