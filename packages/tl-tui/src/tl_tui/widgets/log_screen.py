@@ -21,7 +21,7 @@ from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Container, Vertical, VerticalScroll
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Input, Static
 
@@ -40,6 +40,8 @@ from tl_tui.log_text import (
     plan_columns,
     table_width,
 )
+from tl_tui.messages import empty_text
+from tl_tui.widgets.busy import busy_of, run_command
 
 STATE_COLUMNS = frozenset(
     {"State", "Status", "Timing", "Bar", "Conformance", "Number check"}
@@ -61,6 +63,7 @@ RESERVED_KEYS: frozenset[str] = frozenset(
     }
 )  # list navigation is never an action key
 CRUMB_PADDING = 2  # the screen's left and right padding
+FOLD_UNDER_ROWS = 30  # a terminal with fewer rows starts with the panel folded (``p`` opens it)
 #: The table holds this many rows at first and takes the next chunk when the cursor comes within
 #: ``EDGE_ROWS`` of the last one: Textual measures every cell of every row it is given (about
 #: 0.1 ms a row), so 5,000 rows cost half a second whether or not they are on screen. The screen
@@ -68,6 +71,10 @@ CRUMB_PADDING = 2  # the screen's left and right padding
 WINDOW_ROWS = 120
 CHUNK_ROWS = 240
 EDGE_ROWS = 40
+
+
+PANEL_FOLD_ATTR = "log_panel_folded"  # on the app: the fold chosen this session, None until chosen
+PANEL_CELL = "p panel"
 
 
 class LogTable(DataTable[str]):
@@ -131,9 +138,11 @@ class LogScreen[Row](ModalScreen[None]):
     KEY_HINTS: ClassVar[str] = "/ filter  F5 reload  Esc back"  # every key, in one text
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter",)  # the keys row after Up/Down move
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = ()  # the log's other keys, for F1
+    THINGS: ClassVar[str] = "records"  # the plural noun of an empty text: ``No punch items yet.``
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("slash", "filter", "Filter", show=False),
+        Binding("p", "panel", "Panel", show=False),
         Binding("f5", "reload", "Reload", show=False),
         Binding("escape", "close", "Close", show=False),
         Binding("f1", "help", "Help", show=False),
@@ -143,10 +152,16 @@ class LogScreen[Row](ModalScreen[None]):
     LogScreen { background: $surface; }
     LogScreen > Vertical { padding: 0 1; }
     LogScreen #log-crumb { height: 1; text-style: bold; }
-    LogScreen #log-filter, LogScreen #log-filter:focus { height: 3; }
+    LogScreen #log-filter-row { height: 1; }
+    LogScreen #log-filter, LogScreen #log-filter:focus {
+        height: 1; width: 1fr; border: none; padding: 0;
+    }
+    LogScreen #log-chips { height: 1; width: auto; color: $text-muted; padding-left: 1; }
+    LogScreen #log-empty { height: auto; color: $text-muted; }
     LogScreen #log-body { height: 1fr; layout: vertical; }
-    LogScreen #log-table { height: 1fr; min-height: 5; }
+    LogScreen #log-table { height: 1fr; min-height: 6; }
     LogScreen #log-panel { height: 12; border-top: solid $accent; padding: 0 1; }
+    LogScreen.-folded #log-panel { display: none; }
     LogScreen #log-actions { height: auto; min-height: 1; }
     LogScreen #log-keys { height: 1; color: $text-muted; }
     LogScreen #log-status { height: 1; }
@@ -209,6 +224,33 @@ class LogScreen[Row](ModalScreen[None]):
         """The count or summary line; ``""`` when the log has none."""
         return ""
 
+    def create_key(self) -> str | None:
+        """The key that adds a record, read from this log's own hint; ``None`` when it has none
+        (no log but the module roles binds ``n``: ``n`` pages in the activity and schedule)."""
+        return None
+
+    def can_create(self) -> bool:
+        """Whether the signed-in person may add a record, from a role word held by the app and
+        never from a read of the records (a hidden record must not change the answer)."""
+        return False
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The server-side chips now set, ``(key, label)`` each (``("s", "state Open")``); Esc
+        does not clear them, their keys change them. Empty when the log has none or none is set."""
+        return ()
+
+    def empty_line(self) -> str:
+        """What the list says when it shows no row: the one text of ``messages.empty_text``. It
+        reads only what was typed, the chips and the role word, never the records, so a log whose
+        records are all hidden says what a log with none says."""
+        if self.filter_text.strip():
+            return empty_text("filter", self.THINGS, filter_text=self.filter_text)
+        if self.chips():
+            return empty_text("chips", self.THINGS, chips=self.chips())
+        return empty_text(
+            "none", self.THINGS, can_create=self.can_create(), create_key=self.create_key()
+        )
+
     def open_row(self, row: Row) -> None:
         """Enter on a row; normally ``open_record(self, client, scope, project, actor, id)``."""
         raise NotImplementedError
@@ -237,15 +279,20 @@ class LogScreen[Row](ModalScreen[None]):
         self._in_table = 0  # the first rows of ``shown`` that the table holds
         self._row_due = False  # a deferred panel and bar are waiting for the list to be drawn
         self._row_force = False
+        self._read_ok: bool | None = None  # None: not read yet; False: the last read failed
         self._planned_names: list[str] = []
         self._planned_cells: list[list[str]] = []
+        self._handled = False  # a command was started (or refused) during the key being run
 
     # --- layout ---------------------------------------------------------------------------
 
     def compose(self) -> ComposeResult:
         with Vertical():
             yield Static("", markup=False, id="log-crumb")
-            yield Input(placeholder="Filter", id="log-filter")
+            with Horizontal(id="log-filter-row"):
+                yield Input(placeholder="/ filter", id="log-filter")
+                yield Static("", markup=False, id="log-chips")
+            yield Static("", markup=False, id="log-empty")
             with Container(id="log-body"):
                 yield LogTable(id="log-table", cursor_type="row", zebra_stripes=True)
                 with VerticalScroll(id="log-panel"):
@@ -259,7 +306,9 @@ class LogScreen[Row](ModalScreen[None]):
         table.fill_all = self._fill_all
         table.fill_more = self._fill_more
         table.add_columns(*self.columns())
+        self.query_one("#log-empty", Static).display = False  # until the rows are read
         self._set_layout(self.size.width)
+        self.set_class(self._panel_folded(), "-folded")
         self._show_keys()
         self._show_row()
         self.reload()
@@ -275,10 +324,22 @@ class LogScreen[Row](ModalScreen[None]):
     def _set_layout(self, width: int) -> None:
         self.set_class(is_wide(width), "-wide")
 
+    def _panel_folded(self) -> bool:
+        """Whether the panel is folded: what ``p`` last set this session, else folded when the
+        terminal has fewer than ``FOLD_UNDER_ROWS`` rows (the list needs the height)."""
+        chosen: bool | None = getattr(self.app, PANEL_FOLD_ATTR, None)
+        return self.app.size.height < FOLD_UNDER_ROWS if chosen is None else chosen
+
+    def _show_chips(self) -> None:
+        """The key filters now set, after the filter box; nothing when none is set."""
+        text = "  ".join(f"[{key} {label}]" for key, label in self.chips())
+        self.query_one("#log-chips", Static).update(text)
+
     def _show_keys(self) -> None:
         """The keys row, cut to one line at the screen's width (the rest is on the help screen)."""
         width = self.size.width or 80
-        self.query_one("#log-keys", Static).update(keys_row(self.KEY_CELLS, width))
+        cells = (*self.KEY_CELLS, PANEL_CELL)  # the first to go when the row is too long
+        self.query_one("#log-keys", Static).update(keys_row(cells, width))
 
     def action_help(self) -> None:
         """F1: the key map, with this log's keys first."""
@@ -292,6 +353,7 @@ class LogScreen[Row](ModalScreen[None]):
             ("Up  Down  PgUp  PgDn", "Move in the list"),
             ("Enter", "Open the record"),
             ("/", "Filter the list by text (Enter or Esc leaves the box)"),
+            ("p", "Show or hide the panel (folded at first under 30 rows)"),
             ("F5", "Read the list again"),
             ("Esc", "Clear the filter, then close"),
             *self.HELP_KEYS,
@@ -313,11 +375,14 @@ class LogScreen[Row](ModalScreen[None]):
             rows = await asyncio.to_thread(self.load_rows)
         except CLIENT_ERRORS as exc:
             if gen == self._rows_gen and self._alive():
-                self.say(describe_error(exc), error=True)
+                self._read_ok = False
+                self._show_empty()
+                self._note(describe_error(exc), error=True)
             return
         if gen != self._rows_gen or not self._alive():  # superseded, or the screen was closed
             return
         self.rows = list(rows)
+        self._read_ok = True
         self._cells.clear()
         self._fill(self._key(), reread=True)
 
@@ -343,8 +408,24 @@ class LogScreen[Row](ModalScreen[None]):
         needle = self.filter_text.strip().lower()
         self.shown = [row for row in self.rows if not needle or needle in self._cached(row)[1]]
         self._draw_table(keep)
-        self.say(self.summary_text())
+        self._show_chips()
+        self._show_empty()
+        self.say(busy_of(self.app).line or self.summary_text())  # Working and Done stay on the line
         self._show_row(force=reread, defer=True)
+
+    def _show_empty(self) -> None:
+        """Under the filter box: nothing before the first read; after a failed read ``Could not
+        read <things>. F5 retries.`` (never "No X yet", which would claim an empty list); after a
+        good read the empty text when no row shows."""
+        box = self.query_one("#log-empty", Static)
+        if self._read_ok is False:
+            line = f"Could not read {self.THINGS}. F5 retries."
+        elif self._read_ok and not self.shown:
+            line = self.empty_line()
+        else:
+            line = ""
+        box.update(line)
+        box.display = bool(line)
 
     def _draw_table(self, keep: str | None) -> None:
         """Fill the table from ``self.shown``: the columns that vary (``keep_columns`` always),
@@ -470,7 +551,9 @@ class LogScreen[Row](ModalScreen[None]):
 
     def _finish_row(self, force: bool) -> None:
         row = self.current()
-        self.query_one("#log-panel-text", Static).update(self.panel_text(row))
+        text = self.panel_text(row)  # also with no row: a log may reset what it describes
+        # With no row the empty text is `#log-empty`, where the rows would be: not twice.
+        self.query_one("#log-panel-text", Static).update(text if row is not None else "")
         key = self.row_key(row) if row is not None else None
         if force or key != self._acted_for:
             self._acted_for = key
@@ -492,7 +575,7 @@ class LogScreen[Row](ModalScreen[None]):
             ):  # an answer for a row no longer highlighted is dropped
                 self.offered = []
                 self._draw_actions(failed=True)
-                self.say(describe_error(exc), error=True)
+                self._note(describe_error(exc), error=True)
             return
         if gen != self._actions_gen or not self._alive():
             return
@@ -542,7 +625,11 @@ class LogScreen[Row](ModalScreen[None]):
         self.query_one("#log-table", DataTable).focus()
 
     def on_key(self, event: events.Key) -> None:
-        """A key an offered action uses runs that action (never while a box takes the text)."""
+        """A key an offered action uses runs that action (never while a box takes the text).
+
+        Any key first lets go of a held Done or failure (``Working`` stays until it ends)."""
+        if busy_of(self.app).release():
+            self.status_released()
         if isinstance(self.focused, Input):
             return
         for action in self.offered:
@@ -558,17 +645,42 @@ class LogScreen[Row](ModalScreen[None]):
         """Write the status line; an error is marked ``! ``."""
         self.query_one("#log-status", Static).update(("! " if error else "") + text)
 
-    def attempt(self, run: Callable[[], None]) -> bool:
-        """Run a command; a refusal goes to the status line. On success read the rows again.
+    def _note(self, text: str, *, error: bool = False) -> None:
+        """A message of the screen itself (a failed read): never over a live ``Working`` line."""
+        if not busy_of(self.app).working:
+            self.say(text, error=error)
 
-        An action that opens a form calls this from the form's callback with the command.
+    def status_released(self) -> None:
+        """A held Done or failure ended: the status line is the summary again."""
+        if self._alive():
+            self.say(self.summary_text())
+
+    def command(self, label: str, call: Callable[[], object], *, record: bool = True) -> bool:
+        """Send a command off the UI thread (``run_command``): ``Working`` at once, the list keeps
+        its focus, ``Done`` after, and the rows are read again. ``label`` gets the highlighted
+        record's number (``Verify`` -> ``Verify PL-0042``) unless ``record`` is false. One at a
+        time for the whole app; a second answers ``Still working``."""
+        self._handled = True  # the press that led here must not also reload at once
+        row = self.current() if record else None
+        number = self.row_record(row)[0] if row is not None else ""
+        return run_command(self, f"{label} {number}".strip(), call, self.reload)
+
+    def attempt(self, run: Callable[[], None]) -> bool:
+        """Run a command on the UI thread; a refusal goes to the status line. On success read the
+        rows again (unless ``run`` handed its command to ``command``, which reads them itself).
+
+        An action that opens a form calls ``command`` from the form's callback; ``attempt`` stays
+        for the callers that need the answer at once (it returns whether it succeeded).
         """
+        self._handled = False
         try:
             run()
         except CLIENT_ERRORS as exc:
             self.say(describe_error(exc), error=True)
             return False
-        self.reload()  # the rows and the bar follow what the command changed
+        if not self._handled:
+            self.reload()  # the rows and the bar follow what the command changed
+        self._handled = False
         return True
 
     def refresh_for_display_mode(self) -> None:
@@ -580,6 +692,12 @@ class LogScreen[Row](ModalScreen[None]):
 
     def action_filter(self) -> None:
         self.query_one("#log-filter", Input).focus()
+
+    def action_panel(self) -> None:
+        """``p``: fold or unfold the panel; the choice holds for every log this session."""
+        folded = not self.has_class("-folded")
+        setattr(self.app, PANEL_FOLD_ATTR, folded)
+        self.set_class(folded, "-folded")
 
     def action_reload(self) -> None:
         self.reload()

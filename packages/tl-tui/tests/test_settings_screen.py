@@ -9,13 +9,18 @@ from fakes import SCOPE, FakeClient
 from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Checkbox, DataTable, Input
+from tl_adapters.db import open_uow
 from tl_adapters.sqlite.uow import create_schema
+from tl_core.auth import accounts
 from tl_tui.app import TlApp
-from tl_tui.display import DisplayMode
+from tl_tui.display import DisplayMode, Labels
 from tl_tui.embedded import EmbeddedClient
+from tl_tui.labels_load import PEOPLE_SOURCE_KEY, load_labels
 from tl_tui.widgets.setting_form import SettingForm
 from tl_tui.widgets.setting_history import SettingHistory
 from tl_tui.widgets.settings_screen import SettingsScreen
+
+from tests.pins import pin
 
 KEY = "feed.reactions.enabled"
 
@@ -53,7 +58,7 @@ def test_f9_lists_the_settings_with_their_origin_and_closes_with_escape() -> Non
         assert "about:config for P123: changes go to the project" in text
         assert "ai.agents.daily_proposals" in text and "default" in text
         table = app.screen.query_one("#settings-table", DataTable)
-        assert table.row_count == 53
+        assert table.row_count == pin("settings_keys")
         assert "key ai.agents.daily_proposals" in text  # the detail of the first row
         await pilot.press("escape")
         await pilot.pause()
@@ -69,7 +74,10 @@ def test_the_filter_narrows_by_name_or_description() -> None:
         assert table.row_count == 2
         assert "lake.sync.interval" not in screen_text(app)
         await filter_to(pilot, app, "nothing like this")
-        assert table.row_count == 0 and "No setting matches." in screen_text(app)
+        assert (
+            table.row_count == 0
+            and 'Nothing matches "nothing like this". Esc clears the filter.' in screen_text(app)
+        )
 
     scenario(FakeClient(), steps)
 
@@ -222,6 +230,31 @@ def test_the_layer_key_sends_changes_to_the_company_and_back() -> None:
     scenario(client, steps)
 
 
+def test_changing_the_people_source_drops_the_kept_labels_and_another_key_does_not() -> None:
+    client = FakeClient()
+    kept: list[Labels] = []
+
+    async def change(pilot: Pilot[None], app: TlApp, key: str, value: str) -> None:
+        await filter_to(pilot, app, key)
+        await pilot.press("L")  # to the company
+        await pilot.pause()
+        await pilot.press("e")
+        await pilot.pause()
+        kept.append(load_labels(client, SCOPE, ()))  # type: ignore[arg-type]
+        assert load_labels(client, SCOPE, ()) is kept[-1]  # type: ignore[arg-type]
+        form(app).query_one("#form-value", Input).value = value
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+
+    async def steps(pilot: Pilot[None], app: TlApp) -> None:
+        await change(pilot, app, PEOPLE_SOURCE_KEY, "admin")
+        assert load_labels(client, SCOPE, ()) is not kept[0]  # type: ignore[arg-type]
+        await change(pilot, app, KEY, "false")
+        assert load_labels(client, SCOPE, ()) is kept[1]  # type: ignore[arg-type]
+
+    scenario(client, steps)
+
+
 def test_lock_asks_for_a_reason_and_unlock_undoes_it() -> None:
     client = FakeClient()
 
@@ -271,7 +304,7 @@ def test_modified_only_lists_what_is_set_at_the_layer() -> None:
         assert table.row_count == 1 and "(modified only)" in screen_text(app)
         await pilot.press("m")
         await pilot.pause()
-        assert table.row_count == 53
+        assert table.row_count == pin("settings_keys")
 
     scenario(client, steps)
 
@@ -320,6 +353,11 @@ def test_the_palette_offers_about_config() -> None:
 def test_history_and_undo_through_the_real_embedded_client(tmp_path: Path) -> None:
     db = tmp_path / "tl.db"
     create_schema(db)
+    with open_uow(db) as uow:  # D5: kim writes a project layer, so kim is a platform admin
+        accounts.create_account(
+            uow, username="kim", display_name="kim", kind="person", roles=["admin"],
+            password=None, by="svc:test",
+        )  # fmt: skip
     client = EmbeddedClient.for_sqlite(db, actor="user:kim")
     client.set_setting("feed.signal_tags", layer="project:P123", value=["a"])
     client.set_setting("feed.signal_tags", layer="project:P123", value=["b"])
@@ -330,8 +368,9 @@ def test_history_and_undo_through_the_real_embedded_client(tmp_path: Path) -> No
         await pilot.pause()
         assert isinstance(app.screen, SettingHistory)
         text = screen_text(app)
-        # plain mode names the person by name, and has no change numbers (test_admin_plain)
-        assert "kim" in text and "user:kim" not in text
+        # plain mode names the signed-in person (here without a name: "you"), never the username,
+        # and has no change numbers (test_admin_plain)
+        assert "you" in text and "kim" not in text
         assert "null -> [a]" in text and "[a] -> [b]" in text
         await pilot.press("up", "u")
         await pilot.pause()

@@ -87,7 +87,8 @@ def code_counts(conn: Connection, *, viewer: Viewer = LOWEST) -> dict[str, int]:
     visible, extra = confidentiality.not_hidden("c.target_id", viewer)
     statement = text(
         "SELECT CASE WHEN c.revoked_at IS NOT NULL THEN 'revoked' "
-        "WHEN c.expires_on IS NOT NULL AND substr(c.expires_on, 1, 10) < :today THEN 'expired' "
+        "WHEN c.expires_on IS NOT NULL "
+        "AND substr(CAST(c.expires_on AS TEXT), 1, 10) < :today THEN 'expired' "
         "ELSE 'live' END AS state, COUNT(*) AS n "
         f"FROM {SCAN_CODE_TABLE} c WHERE {visible} GROUP BY 1"
     )

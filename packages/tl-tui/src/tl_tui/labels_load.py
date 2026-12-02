@@ -24,8 +24,53 @@ from tl_schema.generated.type_labels import TYPE_LABELS
 from tl_tui.client import ClientInterface
 from tl_tui.display import Labels
 
+#: The setting that says where people's names come from (P2-UX1 D3).
+PEOPLE_SOURCE_KEY = "ui.people_source"
+PEOPLE_SOURCES = ("members", "admin", "authors")
+
 # A label read that fails (a refusal, a missing service, an old server) leaves its part empty.
 _SKIPPED = (Exception,)
+
+
+def people_source(client: ClientInterface) -> str:
+    """``members`` (default), ``admin`` or ``authors`` (reserved: reads like ``members``).
+
+    A setting that cannot be read, or holds anything else, is the default.
+    """
+    try:
+        value = client.get_setting(PEOPLE_SOURCE_KEY).effective.value
+    except _SKIPPED:
+        return "members"
+    return value if value in PEOPLE_SOURCES else "members"
+
+
+def _read_people(
+    client: ClientInterface, project: str | None, source: str
+) -> tuple[dict[str, str], dict[str, str]]:
+    """(people, services): who may be named, by the source the setting chose.
+
+    ``admin`` takes people from the accounts list (an administrator's read; anyone else is
+    refused and names nobody). Otherwise the people are the project's members, from a read any
+    signed-in person may make, and the accounts list is read only for the service names it holds.
+    """
+    services: dict[str, str] = {}
+    people: dict[str, str] = {}
+    try:
+        for account in client.list_accounts():
+            if account.kind == "agent":
+                services[f"agent:{account.username}"] = account.display_name
+                services[f"svc:{account.username}"] = account.display_name
+            elif account.display_name and source == "admin":
+                people[f"user:{account.username}"] = account.display_name
+    except _SKIPPED:
+        services, people = {}, {}
+    if source != "admin" and project:
+        try:
+            found = client.project_people(project)
+            people = {p.actor: p.display_name for p in found if p.display_name}
+        except _SKIPPED:
+            people = {}
+    return people, services
 
 
 def _code_labels(
@@ -82,6 +127,31 @@ _Kept = dict[tuple[str, tuple[str, ...]], tuple[float, Labels]]  # (scope, types
 _KEPT: weakref.WeakKeyDictionary[object, _Kept] = weakref.WeakKeyDictionary()
 
 
+#: The signed-in person of a client: (actor id, name from the session or ``""``). A client serves
+#: one signed-in person, so the identity belongs to the client, not to a scope.
+_SIGNED_IN: weakref.WeakKeyDictionary[object, tuple[str, str]] = weakref.WeakKeyDictionary()
+
+
+def set_signed_in(client: ClientInterface, actor: str, name: str = "") -> None:
+    """Record who is signed in on ``client`` and drop its kept labels (call on every sign-in)."""
+    try:
+        _SIGNED_IN[client] = (actor, name)
+    except TypeError:  # a client that cannot be weakly referenced keeps nothing
+        pass
+    forget_labels(client)
+
+
+def ensure_signed_in(client: ClientInterface, actor: str) -> None:
+    """Record ``actor`` as the signed-in person of ``client`` unless a sign-in already did (it
+    knows the name). An app built with an actor and no sign-in shows that person as ``you``."""
+    try:
+        if client in _SIGNED_IN:
+            return
+    except TypeError:
+        return
+    set_signed_in(client, actor)
+
+
 def forget_labels(client: ClientInterface) -> None:
     """Drop the labels kept for ``client`` (after a change to a code list, a domain or a schema)."""
     try:
@@ -125,26 +195,46 @@ def _read_labels(client: ClientInterface, scope: str, record_types: Iterable[str
                     subtypes[(domain.code, subtype.code)] = subtype.label
         except _SKIPPED:
             domains, subtypes = {}, {}
-    services: dict[str, str] = {}
-    try:
-        for account in client.list_accounts():
-            if account.kind == "agent":
-                services[f"agent:{account.username}"] = account.display_name
-                services[f"svc:{account.username}"] = account.display_name
-    except _SKIPPED:
-        services = {}
+    people, services = _read_people(client, project, people_source(client))
     code_labels = _code_labels(client, scope, record_types)
     for name, values in _standard_labels(client, scope).items():
         known = code_labels.setdefault(name, {})
         for code, label in values.items():
             known.setdefault(code, label)
+    self_id, self_name = _signed_in(client)
+    self_name = self_name or people.get(self_id, "")  # a remote session learns its name here
     return Labels(
         type_titles=dict(TYPE_LABELS),
         code_labels=code_labels,
         domains=domains,
         subtypes=subtypes,
         services=services,
-    )
+    ).with_people(people, self_id=self_id, self_name=self_name)
+
+
+def peek_labels(client: ClientInterface, scope: str, record_types: Iterable[str] = ()) -> Labels:
+    """The labels kept for ``scope`` when fresh, else bare labels that still know the signed-in
+    person. Makes no read: for code on the UI thread (a live event, a banner)."""
+    self_id, self_name = _signed_in(client)
+    try:
+        found = _KEPT.get(client, {}).get((scope, tuple(record_types)))
+    except TypeError:
+        found = None
+    if found is not None and time.monotonic() - found[0] < LABELS_TTL_S:
+        return found[1]
+    return Labels(self_id=self_id, self_name=self_name)
+
+
+def signed_in_name(client: ClientInterface) -> str:
+    """The signed-in person's name from the session on ``client``; empty when not known."""
+    return _signed_in(client)[1]
+
+
+def _signed_in(client: ClientInterface) -> tuple[str, str]:
+    try:
+        return _SIGNED_IN.get(client, ("", ""))
+    except TypeError:
+        return ("", "")
 
 
 def schema_keys(client: ClientInterface, scope: str, labels: Labels) -> list[str]:

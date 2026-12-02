@@ -30,6 +30,7 @@ class IntakeLogScreen(LogScreen[ItemRow]):
     """The intake items of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "Intake"
+    THINGS: ClassVar[str] = "intake items"
     KEY_HINTS: ClassVar[str] = "/ filter  s state  F5 reload  Esc back"
     KEY_CELLS: ClassVar[tuple[str, ...]] = ("/ filter", "s state")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
@@ -79,7 +80,7 @@ class IntakeLogScreen(LogScreen[ItemRow]):
 
     def panel_text(self, row: ItemRow | None) -> Panel:
         if row is None:
-            return "No intake item matches."
+            return self.empty_line()
         try:
             detail = self.client.get_intake_item(self.project, row.id)
         except CLIENT_ERRORS as exc:
@@ -93,6 +94,13 @@ class IntakeLogScreen(LogScreen[ItemRow]):
 
     def summary_text(self) -> str:
         return self._summary
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        return found
 
     def open_row(self, row: ItemRow) -> None:
         self.reload()  # the panel already holds the item; Enter reads it again

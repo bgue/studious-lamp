@@ -10,6 +10,7 @@ from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from textual.widgets import Static
+from tl_tui.display import Labels
 from tl_tui.widgets.record_view import RecordView
 
 
@@ -47,7 +48,7 @@ def test_note_remote_update_shows_who_and_the_new_version_under_the_header() -> 
         await pilot.pause()
         assert banner(app).display
         lines = screen_text(app).splitlines()
-        row = next(i for i, line in enumerate(lines) if "! Updated by user:bob (now v5)" in line)
+        row = next(i for i, line in enumerate(lines) if "! Updated by someone (now v5)" in line)
         header = next(i for i, line in enumerate(lines) if "FV-1001 ·" in line)
         assert row > header  # under the header
         assert all("Updated by" not in line for line in lines[:header])
@@ -63,11 +64,11 @@ def test_the_time_is_shown_when_given_and_a_later_note_replaces_the_line() -> No
         view = app.query_one(RecordView)
         view.note_remote_update("user:bob", 5, datetime(2026, 10, 10, 9, 30, 12, tzinfo=UTC))
         await pilot.pause()
-        assert "! Updated by user:bob at 09:30:12 (now v5)" in screen_text(app)
+        assert "! Updated by someone at 09:30:12 (now v5)" in screen_text(app)
         view.note_remote_update("user:carol", 6)
         await pilot.pause()
         text = screen_text(app)
-        assert "! Updated by user:carol (now v6)" in text and "user:bob" not in text
+        assert "! Updated by someone (now v6)" in text and "user:bob" not in text
 
     run_pilot(app, scenario)
 
@@ -94,9 +95,9 @@ def test_the_actor_is_not_read_as_markup_and_reload_keeps_the_line() -> None:
     async def scenario(pilot: Pilot[Any]) -> None:
         await pilot.pause()
         view = app.query_one(RecordView)
-        view.note_remote_update("user:[bold]x[/]", 2)
+        view.note_remote_update("user:x", 2, labels=Labels(people={"user:x": "Ann [bold]x[/]"}))
         view.reload()
         await pilot.pause()
-        assert "! Updated by user:[bold]x[/] (now v2)" in screen_text(app)
+        assert "! Updated by Ann [bold]x[/] (now v2)" in screen_text(app)
 
     run_pilot(app, scenario)

@@ -43,7 +43,7 @@ from tl_api.routes.requisitions import (
 )
 from tl_api.thread_runner import thread_runner
 from tl_core import confidentiality
-from tl_core.actions import Holds, Level, RecordActions, allowed_actions
+from tl_core.actions import ActionOffer, Holds, Level, RecordActions, allowed_actions
 from tl_core.addable import AddableProperties, addable_properties
 from tl_core.auth import accounts as account_services
 from tl_core.auth import queries as account_queries
@@ -69,6 +69,7 @@ from tl_core.auth.module_roles import (
     require_word,
 )
 from tl_core.auth.password import prepare_password
+from tl_core.auth.project_people import PersonView, project_people
 from tl_core.auth.provider import PasswordIdentityProvider
 from tl_core.auth.types import DEMO_USERNAME, AccountKind, AccountView, AgentTokenView
 from tl_core.constraints import commands as constraint_commands
@@ -151,6 +152,12 @@ from tl_core.settings import lock_setting as lock_in_force
 from tl_core.settings import reset_setting as reset_in_force
 from tl_core.settings import revert_setting as revert_in_force
 from tl_core.settings import set_setting as set_in_force
+from tl_core.settings.permission import (
+    WritableLayers,
+    require_layer_writer,
+    require_lock_writer,
+    writable_layers,
+)
 from tl_core.settings.types import SettingChange
 from tl_core.settings.views import SettingView, get_view, list_views, view_at
 from tl_core.telemetry import note_need, role_word
@@ -344,10 +351,13 @@ class EmbeddedAuthenticator:
     def __call__(self, username: str, password: str) -> SignedIn:
         provider = PasswordIdentityProvider(lambda readonly=False: self._uow(readonly))
         principal = provider.authenticate_password(username, password)
+        with self._uow(True) as uow:
+            found = account_queries.find_account(uow.conn(), account_id=principal.account_id)
         return SignedIn(
             actor=principal.actor,
             username=principal.actor.partition(":")[2],
             roles=tuple(principal.roles),
+            display_name="" if found is None else found.display_name,
         )
 
     def demo_hint(self) -> str | None:
@@ -598,6 +608,16 @@ class EmbeddedClient:
                 holds=self._gate_holds(uow),
                 holder=holder_for_actor(uow.conn(), self.actor),
             )
+
+    def _offers_for(self, uow: UnitOfWork, record_id: str) -> list[ActionOffer]:
+        """The offers of a record the detail read just found, in the same unit of work."""
+        return allowed_actions(
+            uow,
+            record_id,
+            actor=self.actor,
+            holds=self._gate_holds(uow),
+            holder=holder_for_actor(uow.conn(), self.actor),
+        ).actions
 
     def addable_properties(self, record_id: str) -> AddableProperties:
         with self._uow(True) as uow:
@@ -1905,7 +1925,7 @@ class EmbeddedClient:
             )
             if detail is None:
                 raise RecordNotFoundError(insp_routes.MSG_INSPECTION_NOT_FOUND)
-            return detail
+            return dataclasses.replace(detail, actions=self._offers_for(uow, detail.row.id))
 
     def list_checklists(
         self,
@@ -2077,7 +2097,7 @@ class EmbeddedClient:
             )
             if detail is None:
                 raise RecordNotFoundError(permit_routes.MSG_NOT_FOUND)
-            return detail
+            return dataclasses.replace(detail, actions=self._offers_for(uow, detail.row.id))
 
     def get_permit_board(
         self, project: str, *, area: str | None = None
@@ -2784,6 +2804,11 @@ class EmbeddedClient:
         with self._uow(True) as uow:
             return settings_history(uow.conn(), key, layer=layer)
 
+    def writable_layers(self, *, project: str | None = None) -> WritableLayers:
+        """The layers this client's person may write (what the forms offer)."""
+        with self._uow(True) as uow:
+            return writable_layers(uow.conn(), self.actor, project=project)
+
     def set_setting(
         self,
         key: str,
@@ -2796,6 +2821,7 @@ class EmbeddedClient:
     ) -> SettingView:
         """Set a key at a layer; the answer is the key as seen there."""
         with self._uow(False) as uow:
+            require_layer_writer(uow.conn(), self.actor, layer)
             set_in_force(
                 uow,
                 key=key,
@@ -2820,6 +2846,7 @@ class EmbeddedClient:
     ) -> SettingView:
         """Take the layer's own value away; the answer is the key as seen there."""
         with self._uow(False) as uow:
+            require_layer_writer(uow.conn(), self.actor, layer)
             reset_in_force(
                 uow,
                 key=key,
@@ -2842,6 +2869,7 @@ class EmbeddedClient:
     ) -> SettingView:
         """Lock a key for projects (or unlock it) and bound their values; company layer."""
         with self._uow(False) as uow:
+            require_lock_writer(uow.conn(), self.actor)
             lock_in_force(
                 uow,
                 key=key,
@@ -2864,6 +2892,7 @@ class EmbeddedClient:
     ) -> SettingView:
         """Undo the latest change at a layer (a change of its own in the history)."""
         with self._uow(False) as uow:
+            require_layer_writer(uow.conn(), self.actor, layer)
             revert_in_force(
                 uow,
                 key=key,
@@ -3083,6 +3112,11 @@ class EmbeddedClient:
         with self._uow(True) as uow:
             holder = holder_for_actor(uow.conn(), self.actor)
             return effective_role_views(uow.conn(), holder.account_id or "", project, holder=holder)
+
+    def project_people(self, project: str) -> list[PersonView]:
+        """The named people on ``project`` for this client's actor (U1b); never an agent's."""
+        with self._uow(True) as uow:
+            return project_people(uow.conn(), actor=self.actor, project=project)
 
     # --- the integration layer (P1-I7) --------------------------------------------------------
 

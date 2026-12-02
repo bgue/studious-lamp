@@ -21,9 +21,12 @@ from tl_tui.layout import (
     Page,
     Section,
     TableRow,
+    collapsed,
     identity_line,
     join_facts,
+    shown,
     state_style,
+    stated,
 )
 from tl_tui.layout import (
     prop as prop_line,
@@ -46,7 +49,9 @@ def plain_ref(ref: str) -> str:
     return f"{humanize(name)}, version {version}"
 
 
-def tree_cells(rows: Sequence[PackageSummary], *, technical: bool = False) -> list[tuple[str, ...]]:
+def tree_cells(
+    rows: Sequence[PackageSummary], *, technical: bool = False, labels: Labels | None = None
+) -> list[tuple[str, ...]]:
     """One tuple of cells per row, in the order given.
 
     The package name is shown on the first row of a run of rows with that name and is empty on the
@@ -65,7 +70,7 @@ def tree_cells(rows: Sequence[PackageSummary], *, technical: bool = False) -> li
         worst = row.worst_class or EMPTY
         if row.worst_class and not row.analysed:
             worst += " (stale)"
-        drafted = row.drafted_by if technical else actor_label(Labels(), row.drafted_by)
+        drafted = row.drafted_by if technical else actor_label(labels or Labels(), row.drafted_by)
         cells.append((name, row.version, row.state, worst, row.scope, drafted))
     return cells
 
@@ -76,7 +81,9 @@ def _plain_extends(ref: str) -> str:
     return plain_ref(package) + (f", {humanize(part)}" if part else "")
 
 
-def header_lines(detail: PackageDetail, *, technical: bool = False) -> list[str]:
+def header_lines(
+    detail: PackageDetail, *, technical: bool = False, labels: Labels | None = None
+) -> list[str]:
     """Five lines above the tabs: who and where the version is.
 
     Plain mode names the version in words and the people by their short labels; technical mode
@@ -88,7 +95,7 @@ def header_lines(detail: PackageDetail, *, technical: bool = False) -> list[str]
         approved = detail.approved_by or "-"
         key = detail.key
     else:
-        labels = Labels()
+        labels = labels or Labels()
         drafted = actor_label(labels, detail.drafted_by)
         submitted = actor_label(labels, detail.submitted_by) if detail.submitted_by else "-"
         approved = actor_label(labels, detail.approved_by) if detail.approved_by else "-"
@@ -106,11 +113,17 @@ def header_lines(detail: PackageDetail, *, technical: bool = False) -> list[str]
 LINT_COLUMNS = ("Severity", "Rule", "Path", "Message")
 
 
-def package_page(detail: PackageDetail, tab: Section, *, technical: bool = False) -> Page:
+def package_page(
+    detail: PackageDetail,
+    tab: Section,
+    *,
+    technical: bool = False,
+    labels: Labels | None = None,
+) -> Page:
     """The panel under the package versions (skill ``tui-layout``): the version as the heading, its
     state, a summary (kind, scope, class of change), who and when, the changelog, then the shown
     ``tab`` (what it defines, its lint findings or its diff) as a section."""
-    labels = Labels()
+    labels = labels or Labels()
     who = (lambda actor: actor) if technical else (lambda actor: actor_label(labels, actor))
     key = detail.key if technical else plain_ref(detail.key)
     people = Section(
@@ -128,13 +141,13 @@ def package_page(detail: PackageDetail, tab: Section, *, technical: bool = False
             prop_line("Project", detail.project),
         ),
     )
-    sections = [people, status]
+    sections = [collapsed(people), collapsed(status)]
     if detail.changelog:
         sections.append(Section("Changelog", (detail.changelog,)))
     sections.append(tab)
     return Page(
-        identity_line(key, detail.title or ""),
-        detail.state,
+        shown(identity_line(key, detail.title or "")),
+        stated(detail.state),
         tuple(sections),
         join_facts(
             f"{humanize(detail.kind)} package",

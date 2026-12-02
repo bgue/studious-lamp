@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from tl_mod_correspondence.evidence import EvidenceNode, EvidenceTrail
 
 from tl_tui.display import Labels, humanize, type_label
-from tl_tui.layout import EMPTY, Page, Section, identity_line, join_facts, prop
+from tl_tui.layout import EMPTY, Page, Section, identity_line, join_facts, prop, shown, stated
 
 EVIDENCE_COLUMNS = ("Record", "Title", "State", "Type", "Reached by")
 
@@ -83,8 +83,8 @@ def node_page(node: EvidenceNode, labels: Labels | None = None, *, technical: bo
             )
         )
     return Page(
-        identity_line(key, node.title),
-        _state_text(node, technical=technical) + (" · VOID" if node.voided else ""),
+        shown(identity_line(key, node.title)),
+        stated(_state_text(node, technical=technical)) + (" · VOID" if node.voided else ""),
         tuple(sections),
         join_facts(kind, f"created {node.created_on}"),
     )

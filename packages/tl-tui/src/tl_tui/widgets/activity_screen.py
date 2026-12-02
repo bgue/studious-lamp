@@ -24,6 +24,7 @@ from tl_mod_schedule.views import ActivityPage
 from tl_tui.client import ClientInterface
 from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.messages import empty_text
 from tl_tui.schedule_text import (
     ACTIVITY_COLUMNS,
     activity_cells,
@@ -148,12 +149,20 @@ class ActivityScreen(ModalScreen[None]):
             return None
         return self.shown[table.cursor_row]
 
+    def _empty(self) -> str:
+        """What the detail says with no row: the one text of ``messages.empty_text``."""
+        if self.text.strip():
+            return empty_text("filter", "activities", filter_text=self.text)
+        if self.critical_only:
+            return empty_text("chips", "activities", chips=[("c", "critical only")])
+        return empty_text("none", "activities")
+
     def _describe(self) -> None:
         """The highlighted activity with its relationships and its float trend."""
         panel = self.query_one("#ac-detail", Static)
         row = self.current()
         if row is None:
-            panel.update("No activity matches.")
+            panel.update(self._empty())
             return
         try:
             detail = self.client.get_schedule_activity(

@@ -16,7 +16,7 @@ def test_header_line_fills_the_width_with_breadcrumb_left_and_connection_right()
     line = header_line("ACME", "project:P123", "Records", "embedded", "user:dev", 60)
     assert cell_len(line) == 60
     assert line.startswith(" ACME ▸ P123 ▸ Records")
-    assert line.endswith("● embedded · dev ")
+    assert line.endswith("● embedded · dev ")  # technical: the stored name
 
 
 def test_header_line_keeps_other_scopes_and_actors_verbatim() -> None:
@@ -81,7 +81,7 @@ def test_header_widget_renders_and_follows_set_view() -> None:
         await pilot.pause()
         first = screen_text(app).splitlines()[0]
         assert first.startswith(" ACME ▸ P123 ▸ Records")
-        assert first.endswith("● embedded · dev")
+        assert first.endswith("● embedded · you")  # plain: the signed-in person, no name known
         app.query_one(TlHeader).set_view("FV-1001")
         await pilot.pause()
         assert screen_text(app).splitlines()[0].startswith(" ACME ▸ P123 ▸ FV-1001")
@@ -98,7 +98,7 @@ def test_header_widget_reflows_when_the_terminal_is_resized() -> None:
         await pilot.pause()
         first = screen_text(app).splitlines()[0]
         assert cell_len(first) <= 40
-        assert first.endswith("● embedded · dev")
+        assert first.endswith("● embedded · you")  # plain: the signed-in person, no name known
         await pilot.resize_terminal(24, 10)
         await pilot.pause()
         assert "embedded" not in screen_text(app).splitlines()[0]

@@ -1,7 +1,7 @@
 """The movement log: every stock movement of a project, in ledger order (P2-I3-T06f).
 
 A read-only ``LogScreen``, unregistered (no nav entry; the registry glue comes later). The rows and
-the summary are ``tl_tui.materials_text``. ``p`` steps the period (``period_range`` of today gives
+the summary are ``tl_tui.materials_text``. ``d`` steps the period (``period_range`` of today gives
 the ``since`` and ``until`` the server reads); ``k`` steps the kind through the kinds the rows read
 for the period, so the kind filter is applied on the screen to the rows already read. The panel
 shows the highlighted movement as property lines; there is no detail call for a movement.
@@ -19,7 +19,7 @@ from tl_mod_materials.limits import MAX_VIEW_ROWS
 from tl_mod_materials.views import MovementView
 
 from tl_tui.client import ClientInterface
-from tl_tui.display import Labels, mode_of
+from tl_tui.display import mode_of
 from tl_tui.layout import Page, Panel, Section, identity_line, prop, render
 from tl_tui.materials_text import (
     MOVEMENT_DROP,
@@ -32,26 +32,27 @@ from tl_tui.materials_text import (
     period_range,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 #: The movement properties of the panel, in order (the table columns of the log, plus Qty).
 PANEL_COLUMNS: tuple[str, ...] = ("Date", "Kind", "Lot", "Item", "Qty", "For", "From", "To", "By")
 
 
-class MovementLogScreen(LogScreen[MovementView]):
+class MovementLogScreen(LogScreen[MovementView], PeopleLabelled):
     """The movements of ``project``, optionally of one lot (``lot``, a lot key)."""
 
     LOG_NAME: ClassVar[str] = "Movements"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     KEY_HINTS: ClassVar[str] = MOVEMENT_KEYS
-    KEY_CELLS: ClassVar[tuple[str, ...]] = ("k kind", "p period")
+    KEY_CELLS: ClassVar[tuple[str, ...]] = ("k kind", "d period")
     HELP_KEYS: ClassVar[tuple[tuple[str, str], ...]] = (
         ("k", "Show the next kind of the rows read: all, then each kind"),
-        ("p", "Show the next period: all, the last 7 days, the last 30 days, this month"),
+        ("d", "Show the next period: all, the last 7 days, the last 30 days, this month"),
     )
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("k", "kind_filter", "Kind", show=False),
-        Binding("p", "period_filter", "Period", show=False),
+        Binding("d", "period_filter", "Period", show=False),
     ]
 
     def __init__(self, client: ClientInterface, project: str, *, lot: str | None = None) -> None:
@@ -62,7 +63,6 @@ class MovementLogScreen(LogScreen[MovementView]):
         self.kind: str | None = None  # the screen's filter: one kind, None for all
         self.period = "all"  # the server filter, a key of ``PERIODS``
         self.views: list[MovementView] = []  # as read for the period, every kind (before ``kind``)
-        self.labels = Labels()
         self._columns_of: list[MovementView] | None = None  # the rows the columns are for
         self._columns: tuple[str, ...] = movement_columns_for([])
 
@@ -85,6 +85,7 @@ class MovementLogScreen(LogScreen[MovementView]):
         return list(self.columns())[:2]
 
     def load_rows(self) -> Sequence[MovementView]:
+        self.warm_people()
         since, until = period_range(self.period, date.today().isoformat())
         self.views = self.client.list_materials_movements(
             self.project, lot=self.lot, since=since, until=until, limit=MAX_VIEW_ROWS
@@ -96,7 +97,7 @@ class MovementLogScreen(LogScreen[MovementView]):
 
     def row_cells(self, row: MovementView) -> Sequence[str]:
         technical = mode_of(self.app).technical
-        return movement_cells(row, self.columns(), self.labels, technical=technical)
+        return movement_cells(row, self.columns(), self.people_labels, technical=technical)
 
     def row_record(self, row: MovementView) -> tuple[str, str]:
         return (f"#{row.seq}", _kind_word(row))
@@ -105,7 +106,7 @@ class MovementLogScreen(LogScreen[MovementView]):
         """The highlighted movement as property lines (no call: the row holds all of it)."""
         if row is None:
             return "No movements"
-        cells = movement_cells(row, PANEL_COLUMNS, self.labels)
+        cells = movement_cells(row, PANEL_COLUMNS, self.people_labels)
         props = [prop(name, cell) for name, cell in zip(PANEL_COLUMNS, cells, strict=True)]
         props.append(prop("Reason", row.reason))
         props.append(prop("Person", row.person))

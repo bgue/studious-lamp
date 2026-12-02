@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from settings_world import ALICE, P1, SRC, World, future
 from tl_adapters.db import open_uow
 from tl_core.auth import accounts
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.queries import find_account
 from tl_core.modules import load_modules
@@ -19,6 +20,7 @@ from tl_core.services.errors import (
     BudgetExceededError,
     InvalidProposalError,
     InvalidSettingValueError,
+    ProposalAccessError,
     ProposalDeciderError,
     ReasonRequiredError,
     RiskNotAcceptedError,
@@ -32,6 +34,12 @@ from tl_core.uow import UnitOfWork
 
 AGENT = "agent:triage"
 TOOL = "propose_setting_change"
+
+
+@pytest.fixture(autouse=True)
+def _alice_is_an_admin(world: World) -> None:
+    """Alice runs the command at every layer below; D5 reads her rights from her account."""
+    world.add_person("alice", "admin")
 
 
 def change(layer: str = "company", **kw: Any) -> ChangeSetting:
@@ -117,7 +125,7 @@ def test_the_command_runs_as_its_actor_and_names_the_stream(world: World) -> Non
 
 def test_a_project_layer_needs_that_projects_scope(world: World) -> None:
     run(world, change(P1, value=30))
-    assert world.events()[0].scope == P1
+    assert world.events()[-1].scope == P1
     with pytest.raises(ValidationError, match="scope of layer"):
         change(P1, scope="company")
     with pytest.raises(ValidationError, match="scope of layer"):
@@ -140,13 +148,14 @@ def test_a_command_that_changes_nothing_has_no_events(world: World) -> None:
 
 
 def test_the_command_is_refused_with_the_services_errors(world: World) -> None:
+    before = world.head()  # alice's account
     with pytest.raises(UnknownSettingError):
         run(world, change(key="no.such"))
     with pytest.raises(SettingScopeError):
         run(world, change(key="t.restart", layer=P1))
     with pytest.raises(ReasonRequiredError):
         run(world, change(key="t.advanced", value="b"))
-    assert world.head() == 0
+    assert world.head() == before
 
 
 def test_a_scheduled_command_applies_later(world: World) -> None:
@@ -334,3 +343,30 @@ def test_a_dangerous_proposal_with_a_past_time_is_refused_when_it_is_made(world:
     past = datetime.now(UTC) - timedelta(days=1)
     with pytest.raises(InvalidSettingValueError, match="not in the future"):
         propose(world, change(key="t.danger", value=["a"], reason="r", applies_at=past))
+
+
+# --- who may write the layer (owner ruling D5) --------------------------------------------------
+
+
+def test_the_command_is_refused_to_a_person_who_may_not_write_the_layer(world: World) -> None:
+    world.add_person("pat")
+    for layer in ("company", P1, "user:alice"):
+        with pytest.raises(ForbiddenError, match="may not change settings"):
+            run(world, change(layer, actor="user:pat", value=20))
+    with pytest.raises(ForbiddenError):  # an agent, even at a user layer named like itself
+        run(world, change(actor=AGENT, value=20))
+    with pytest.raises(ForbiddenError):
+        run(world, change("user:triage", key="ui.t.pref", value="b", actor=AGENT))
+    with pytest.raises(ForbiddenError):
+        run(world, change(actor="user:ghost", value=20))
+    run(world, change("user:pat", key="ui.t.pref", value="b", actor="user:pat"))
+
+
+def test_a_person_who_may_not_write_the_layer_cannot_accept_the_proposal(world: World) -> None:
+    world.add_person("pat")
+    view = propose(world, change(P1, value=30))
+    with pytest.raises(ProposalAccessError):
+        proposals.accept_or_fail(world.factory, proposal_id=view.proposal_id, by="user:pat")
+    assert world.value("t.limit", project="P1") == 10  # and it is still pending, not failed
+    done = proposals.accept_or_fail(world.factory, proposal_id=view.proposal_id, by=ALICE)
+    assert done.status == "accepted" and world.value("t.limit", project="P1") == 30

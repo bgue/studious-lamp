@@ -56,9 +56,11 @@ from tl_tui.widgets.record_screen import open_record
 
 MODES = ("rfi", "commercial", "evidence")
 MODE_TITLES = {"rfi": "RFI log", "commercial": "Commercial register", "evidence": "Evidence"}
+THINGS_BY_MODE = {"rfi": "RFIs", "commercial": "commercial items", "evidence": "evidence events"}
 MAX_LINES = 500
 NO_COMMERCIAL = "Commercial items are for document controllers and admins; none is listed for you."
 OWN_KEYS = frozenset({"1", "2", "3", "o", "v", "i", "t", "0"})  # keys the screen binds itself
+without_keys(ACTION_UI, OWN_KEYS)  # a table key a screen binds fails at import
 
 Row = RfiLogLine | CommercialLine | EvidenceNode
 
@@ -67,6 +69,7 @@ class DomainScreen(LogScreen[Row]):
     """The Technical and Commercial domains of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = MODE_TITLES["rfi"]
+    THINGS: ClassVar[str] = "items"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -120,6 +123,7 @@ class DomainScreen(LogScreen[Row]):
         self.is_controller = is_controller
         self.mode = mode if mode in MODES else "rfi"
         self.LOG_NAME = MODE_TITLES[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
+        self.THINGS = THINGS_BY_MODE[self.mode]  # pyright: ignore[reportAttributeAccessIssue]
         self.only_open = False
         self.narrow = False  # RFI: overdue only; Commercial: running or late bars only
         self.impact = False  # RFI: an impact flag of yes only
@@ -214,13 +218,26 @@ class DomainScreen(LogScreen[Row]):
             return (row.key or "", row.title)
         return (row.number, row.subject)
 
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        if self.mode == "evidence":
+            return []
+        found: list[tuple[str, str]] = []
+        if self.only_open:
+            found.append(("o", "open only"))
+        if self.narrow:
+            found.append(("v", "overdue" if self.mode == "rfi" else "running or late"))
+        if self.impact and self.mode == "rfi":
+            found.append(("i", "impact"))
+        return found
+
     def panel_text(self, row: Row | None) -> Panel:
         """The highlighted row in full (one read per row until the rows are read again)."""
         technical = mode_of(self.app).technical
         if isinstance(row, EvidenceNode):
             return render(node_page(row, self.labels, technical=technical))
         if row is None:
-            return "Nothing here."
+            return self.empty_line()
         found = self._panels.get((row.id, technical))
         if found is not None:
             return found
@@ -284,6 +301,7 @@ class DomainScreen(LogScreen[Row]):
         """Show another view: its columns first, then its rows."""
         self.mode = mode
         self.LOG_NAME = MODE_TITLES[mode]  # pyright: ignore[reportAttributeAccessIssue]
+        self.THINGS = THINGS_BY_MODE[mode]  # pyright: ignore[reportAttributeAccessIssue]
         self.rows = []  # the rows of the other view are not rows of this one
         table = self.query_one("#log-table", DataTable)
         table.clear(columns=True)

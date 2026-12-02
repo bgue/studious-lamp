@@ -6,7 +6,8 @@ the source key (``from``), overdue (Open and due before today). The list is sort
 to ``limit`` (1 to 500); ``total`` counts the matches before the cut. A missing item raises
 `RecordNotFoundError` with the route's text. `quality_command` records the command in
 `punch_commands` after the same name check as the embedded client. `seed_punch` makes the six
-items the punch screen tests share.
+items the punch screen tests share and sets what each offers (`allowed_actions`) from the real
+rules.
 """
 
 from __future__ import annotations
@@ -19,9 +20,10 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_quality import views as punch_views
+from tl_mod_quality.actions import RULES
 from tl_mod_quality.api import MSG_CATEGORY
 from tl_mod_quality.module import PUNCH_COMMANDS
-from tl_mod_quality.names import CLEARED, OPEN, VERIFIED, VOID
+from tl_mod_quality.names import CLEARED, OPEN, PUNCH_ITEM, VERIFIED, VOID
 
 _STATES: tuple[str, ...] = (OPEN, CLEARED, VERIFIED, VOID)
 _CATEGORIES = ("A", "B", "C")
@@ -33,12 +35,17 @@ class FakePunchSupport:
     def _init_punch(self) -> None:
         self._punch: dict[str, list[punch_views.PunchDetail]] = {}
         self.punch_commands: list[Command] = []  # every punch command, in call order
+        self._punch_hidden: set[str] = set()  # keys the viewer may not read: they read as missing
 
     # --- seeding -----------------------------------------------------------------------------
 
     def load_punch(self, project: str, details: Sequence[punch_views.PunchDetail]) -> None:
         """Replace one project's punch items. Each item's ``row`` is what the lists show."""
         self._punch[project] = list(details)
+
+    def hide_punch_item(self, key: str) -> None:
+        """Make the item ``key`` one the viewer may not read: it answers like a missing item."""
+        self._punch_hidden.add(key)
 
     def _punch_of(self, project: str) -> list[punch_views.PunchDetail]:
         return self._punch.get(project, [])
@@ -87,7 +94,7 @@ class FakePunchSupport:
 
     def get_punch_item(self, project: str, key: str) -> punch_views.PunchDetail:
         for item in self._punch_of(project):
-            if item.row.key == key:
+            if item.row.key == key and key not in self._punch_hidden:
                 return item
         raise RecordNotFoundError(MSG_NOT_FOUND)
 
@@ -150,7 +157,23 @@ def _item(
     )
 
 
-def seed_punch(client: FakePunchSupport, project: str = "P123") -> list[str]:
+def punch_offers(
+    state: str, levels: Sequence[str] = ("user", "controller")
+) -> list[tuple[str, str]]:
+    """``(command, label)`` the real rules offer a punch item in ``state`` to a reader who holds
+    ``levels`` (the hook's table, ``tl_mod_quality.actions.RULES``)."""
+    return [
+        (rule.command, rule.label)
+        for rule in RULES
+        if PUNCH_ITEM in rule.record_types and state in rule.states and rule.level in levels
+    ]
+
+
+def seed_punch(
+    client: FakePunchSupport,
+    project: str = "P123",
+    levels: Sequence[str] = ("user", "controller"),
+) -> list[str]:
     """Six items for ``project``, returned by key in key order.
 
     Three Open (one of them overdue, one raised from a source key), one Cleared, one Verified and
@@ -191,4 +214,6 @@ def seed_punch(client: FakePunchSupport, project: str = "P123") -> list[str]:
         _item(6, VOID, category="A", area="L3", system="Piping", assignee="Ferrari"),
     ]
     client.load_punch(project, items)
+    for item in items:  # what each item offers the reader (a FakeClient has the offers door)
+        client.set_actions(item.row.id, *punch_offers(item.row.state, levels))  # type: ignore[attr-defined]
     return [item.row.key for item in items]

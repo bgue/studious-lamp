@@ -16,6 +16,7 @@ from textual.pilot import Pilot
 from tl_core.services.errors import ServiceError
 from tl_mod_quality.commands import CancelInspection, ReinspectInspection, VerifyInspection
 from tl_tui.app import TlApp
+from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.inspection_log import InspectionLogScreen, InspectionScreen
 
@@ -109,8 +110,8 @@ def test_s_shows_the_next_state_only() -> None:
     assert row_count_after(["s"]) == 2  # Planned
 
 
-def test_p_shows_the_next_point_only() -> None:
-    assert row_count_after(["p"]) == 3  # hold: 1, 2 and 6
+def test_o_shows_the_next_point_only() -> None:
+    assert row_count_after(["o"]) == 3  # hold: 1, 2 and 6
 
 
 def test_m_shows_the_inspections_of_the_inspector_named_as_the_actor() -> None:
@@ -223,7 +224,7 @@ def test_reinspect_on_a_done_inspection_sends_no_date_when_none_is_typed() -> No
     assert cmd.planned_on is None
 
 
-def test_a_refusal_shows_on_the_status_line_and_the_screen_reads_again() -> None:
+def test_a_refusal_shows_on_the_status_line_and_the_screen_stays() -> None:
     seen: dict[str, Any] = {}
 
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
@@ -238,7 +239,7 @@ def test_a_refusal_shows_on_the_status_line_and_the_screen_reads_again() -> None
         await settle(pilot)
         await pilot.press("y")
         await settle(pilot)
-        seen["status"] = static_of(app.screen, "#inspection-status")
+        seen["status"] = static_of(app.screen, "#rp-status")
         seen["screen"] = app.screen
 
     app, _client = make_app()
@@ -247,16 +248,89 @@ def test_a_refusal_shows_on_the_status_line_and_the_screen_reads_again() -> None
     assert "someone else must verify it" in seen["status"]
 
 
-def test_an_unknown_inspection_shows_an_error_status_and_no_traceback() -> None:
+def test_an_unknown_inspection_says_the_one_not_found_text_and_no_traceback() -> None:
     seen: dict[str, Any] = {}
 
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
         app.push_screen(InspectionScreen(app.client, "P123", "P123-INS-9999"))
         await settle(pilot)
-        seen["page"] = static_of(app.screen, "#inspection-page")
-        seen["status"] = static_of(app.screen, "#inspection-status")
+        seen["page"] = static_of(app.screen, "#rp-page")
+        seen["status"] = static_of(app.screen, "#rp-status")
+        seen["text"] = screen_text(app)
 
     app, _client = make_app()
     run(app, steps)
-    assert "This inspection could not be read." in seen["page"]
-    assert seen["status"].startswith("! ")
+    assert seen["page"] == NOT_READ
+    assert seen["status"] == ""
+    assert "Traceback" not in seen["text"]
+
+
+def offered_bar(key: str, levels: tuple[str, ...] = ("user", "controller")) -> dict[str, str]:
+    """The bars and crumb of the inspection ``key`` for a reader holding ``levels``."""
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.client.inspection_levels = levels  # type: ignore[attr-defined]
+        app.push_screen(InspectionScreen(app.client, "P123", key))
+        await settle(pilot)
+        for part in ("actions", "keys", "crumb"):
+            seen[part] = static_of(app.screen, f"#rp-{part}")
+
+    app, _client = make_app()
+    run(app, steps, size=(80, 40))
+    return seen
+
+
+def test_the_bar_is_what_the_server_offers_and_the_rest_is_named_after_cli() -> None:
+    done = offered_bar(KEY_DONE)  # Done with a reject result: verify and reinspect, no cancel
+    assert done["actions"] == "v Verify   r Reinspect"
+    assert done["keys"] == "F5 reload  Esc back"
+    assert done["crumb"].startswith("P123 › Inspection › P123-INS-0003")
+    planned = offered_bar(KEY_PLANNED)
+    assert planned["actions"] == "x Cancel   CLI: Schedule"
+    scheduled = offered_bar(KEY_SCHEDULED)
+    assert scheduled["actions"] == "x Cancel   CLI: Schedule, Record result"
+
+
+def test_a_reader_without_the_controller_word_is_not_offered_verify_or_cancel() -> None:
+    assert offered_bar(KEY_DONE, ("user",))["actions"] == "r Reinspect"
+    assert offered_bar(KEY_PLANNED, ("user",))["actions"] == "CLI: Schedule"
+    assert offered_bar(KEY_DONE, ())["actions"] == ""
+
+
+def test_a_key_the_server_did_not_offer_does_nothing_even_in_the_right_state() -> None:
+    seen: dict[str, Any] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.client.inspection_levels = ("user",)  # type: ignore[attr-defined]
+        app.push_screen(InspectionScreen(app.client, "P123", KEY_DONE))
+        await settle(pilot)
+        await pilot.press("v")
+        await settle(pilot)
+        seen["screen"] = app.screen
+
+    app, client = make_app()
+    run(app, steps)
+    assert isinstance(seen["screen"], InspectionScreen)
+    assert client.punch_commands == []
+
+
+def test_the_screen_has_no_hardcoded_state_table_any_more() -> None:
+    import tl_tui.widgets.inspection_log as module
+
+    assert not hasattr(module, "states_for")
+
+
+def test_empty_sections_collapse_to_one_note_each_on_a_planned_inspection() -> None:
+    seen: dict[str, str] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.push_screen(InspectionScreen(app.client, "P123", KEY_PLANNED))
+        await settle(pilot)
+        seen["page"] = static_of(app.screen, "#rp-page")
+
+    app, _client = make_app()
+    run(app, steps)
+    assert "No result recorded yet." in seen["page"]
+    assert "No reinspection and not cancelled." in seen["page"]
+    assert "—" not in seen["page"].split("Result")[1].split("Punch")[0]

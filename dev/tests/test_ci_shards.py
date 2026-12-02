@@ -1,0 +1,275 @@
+"""The CI shard plan and workflow (P2-TOOLS-T2); parse and structure checks only."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
+
+
+def _parts() -> list[str]:
+    out = subprocess.run(
+        ["bash", "dev/gate.sh", "--list-parts"],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return out.stdout.split()
+
+
+def _shards(n: int | None = None) -> list[dict]:
+    cmd = ["bash", "dev/ci-shards.sh"] + ([str(n)] if n else [])
+    out = subprocess.run(cmd, cwd=REPO, check=True, capture_output=True, text=True)
+    return json.loads(out.stdout)
+
+
+def _workflow() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text())
+
+
+def test_every_part_is_in_exactly_one_shard() -> None:
+    placed = [p for s in _shards() for p in s["parts"].split()]
+    assert sorted(placed) == sorted(_parts())
+    assert len(placed) == len(set(placed))
+
+
+BUDGET = 1500  # seconds: a shard's hosted-runner estimate (25 min); the job timeout is twice that
+BASELINE = REPO / "docs" / "reports" / "P2-TOOLS" / "durations-baseline.txt"
+
+
+def _baseline() -> dict[str, float]:
+    rows = [ln.split() for ln in BASELINE.read_text().splitlines() if ln.strip() and ln[0] != "#"]
+    return {r[0]: float(r[1]) for r in rows}
+
+
+def test_default_plan_has_unique_ids_and_estimates_within_budget() -> None:
+    shards = _shards()
+    assert len({s["id"] for s in shards}) == len(shards)
+    over = [s for s in shards if s["seconds"] > BUDGET]
+    # only a shard holding one part may exceed the budget (the part cannot be split further)
+    assert all(len(s["parts"].split()) == 1 for s in over), over
+    # and every shard fits the job timeout
+    assert all(s["seconds"] <= s["timeout"] * 60 for s in shards), over
+    assert all(s["seconds"] <= 50 * 60 for s in shards if s["timeout"] == 50), over
+
+
+def test_baseline_names_every_part_and_estimates_are_scaled() -> None:
+    base = _baseline()
+    parts = _parts()
+    # chunked parts are named by the baseline either directly or through their whole directory
+    for p in parts:
+        stem = p.rsplit("-", 1)[0]
+        assert p in base or stem in base or stem in ("tl-api", "tl-cli"), p
+    total = sum(s["seconds"] for s in _shards())
+    unscaled = sum(base.values())  # tl-api and tl-cli re-chunked since: same seconds in total
+    assert total > 3 * unscaled * 0.8  # the runner scale (3.4x) is applied
+
+
+def test_tl_tui_is_split_into_file_chunks() -> None:
+    tui = [p for p in _parts() if p.startswith("tl-tui")]
+    assert tui == [f"tl-tui-{i}" for i in range(1, len(tui) + 1)] and len(tui) >= 4
+    placed = [p for s in _shards() for p in s["parts"].split() if p.startswith("tl-tui")]
+    assert sorted(placed) == sorted(tui)
+
+
+def test_tl_tui_chunks_spread_over_shards() -> None:
+    homes = {s["id"] for s in _shards() for p in s["parts"].split() if p.startswith("tl-tui-")}
+    assert len(homes) >= 3  # one 1500 s shard cannot hold the whole directory at runner speed
+
+
+def test_shard_count_argument() -> None:
+    assert len(_shards(3)) == 3
+
+
+def test_workflow_parses_and_triggers() -> None:
+    wf = _workflow()
+    on = wf.get("on", wf.get(True))
+    assert on["push"]["branches"] == ["main", "p2/v3-forms", "p2/tools", "p2/ux1"]
+    assert "pull_request" in on and "schedule" in on
+
+
+def test_suite_jobs_have_postgres_and_require_postgres() -> None:
+    jobs = _workflow()["jobs"]
+    suite = jobs["suite"]
+    assert suite["needs"] == "plan"
+    assert suite["timeout-minutes"] == "${{ matrix.shard.timeout }}"
+    assert suite["strategy"]["fail-fast"] is False
+    assert suite["strategy"]["max-parallel"] == 16
+    assert "fromJSON(needs.plan.outputs.shards)" in suite["strategy"]["matrix"]["shard"]
+    assert suite["services"]["postgres"]["image"].startswith("postgres:")
+    assert suite["env"]["TL_REQUIRE_POSTGRES"] == "1"
+    assert suite["env"]["TL_PG_URL"].startswith("postgresql://")
+    runs = " ".join(str(st.get("run", "")) for st in suite["steps"])
+    assert "dev/gate.sh --postgres --part" in runs
+    uses = [st.get("uses", "") for st in suite["steps"]]
+    assert any(u.startswith("actions/upload-artifact@") for u in uses)
+    upload = next(
+        st for st in suite["steps"] if st.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    assert upload["with"]["include-hidden-files"] is True  # .gate/ is hidden; v4 skips it otherwise
+
+
+def test_a_stuck_shard_fails_its_step_before_the_job_times_out_and_keeps_its_text() -> None:
+    """Run 46465488188: three shards hit the job timeout and kept nothing. The gate step times out
+    first, and the steps after it (durations printed into the log, artifact upload) still run."""
+    suite = _workflow()["jobs"]["suite"]
+    steps = suite["steps"]
+    gate = next(st for st in steps if "dev/gate.sh" in str(st.get("run", "")))
+    assert gate["timeout-minutes"] == "${{ matrix.shard.step_timeout }}"
+    for shard in _shards():  # the step always stops before the job
+        assert shard["step_timeout"] < shard["timeout"]
+    shown = next(st for st in steps if ".gate/durations" in str(st.get("run", "")))
+    assert shown["if"] == "always()"
+    assert steps.index(shown) > steps.index(gate)
+
+
+def test_the_workflow_pins_the_runner_environment_the_suite_was_written_for() -> None:
+    """Run 46401452909: typer forced colour on GITHUB_ACTIONS and the runner's newer interpreter
+    shipped SQLite 3.54.1, which refuses the confidential list queries. Both are pinned."""
+    env = _workflow()["env"]
+    assert env["_TYPER_FORCE_DISABLE_TERMINAL"] == "1"
+    assert "NO_COLOR" not in env  # Textual would render every tl-tui snapshot monochrome
+    assert env["UV_PYTHON"] == "3.12.13"  # SQLite 3.53.1; 3.12.16 ships 3.54.1
+    assert (REPO / ".python-version").read_text().strip() == "3.12.13"  # a fresh setup too
+
+
+def test_plan_job_uses_the_script_and_main_keeps_its_test_run() -> None:
+    jobs = _workflow()["jobs"]
+    assert "dev/ci-shards.sh" in str(jobs["plan"]["steps"])
+    test_step = next(st for st in jobs["check-and-test"]["steps"] if st.get("run") == "just test")
+    assert "refs/heads/main" in test_step["if"]
+
+
+def test_durations_balance_when_present(tmp_path: Path) -> None:
+    parts = _parts()
+    f = tmp_path / "d.txt"
+    # one slow part, the rest 30 s each: weights come from seconds, not file counts
+    f.write_text(
+        "# fixture\n" + "".join(f"{p} {600 if i == 0 else 30}\n" for i, p in enumerate(parts))
+    )
+    env = {**os.environ, "TL_CI_DURATIONS": str(f)}
+    out = subprocess.run(
+        ["bash", "dev/ci-shards.sh"], cwd=REPO, check=True, capture_output=True, text=True, env=env
+    )
+    shards = json.loads(out.stdout)
+    assert sorted(p for s in shards for p in s["parts"].split()) == sorted(parts)
+    # 3.4x runner scale plus 60 s per part, packed within the budget; the slow part sits alone
+    assert all(s["seconds"] <= BUDGET or len(s["parts"].split()) == 1 for s in shards), shards
+    assert sum(s["seconds"] for s in shards) == (600 * 34 + 9) // 10 + 30 * 34 // 10 * (
+        len(parts) - 1
+    ) + 60 * len(parts)
+
+
+def test_incomplete_durations_fall_back_to_file_counts(tmp_path: Path) -> None:
+    f = tmp_path / "d.txt"
+    f.write_text(f"{_parts()[0]} 10\n")
+    env = {**os.environ, "TL_CI_DURATIONS": str(f)}
+    out = subprocess.run(
+        ["bash", "dev/ci-shards.sh"], cwd=REPO, check=True, capture_output=True, text=True, env=env
+    )
+    assert all("seconds" not in s for s in json.loads(out.stdout))
+
+
+def test_suite_concurrency_never_cancels_and_postgres_is_pinned() -> None:
+    suite = _workflow()["jobs"]["suite"]
+    assert suite["concurrency"]["cancel-in-progress"] is False
+    assert "matrix.shard.id" in suite["concurrency"]["group"]
+    assert suite["services"]["postgres"]["image"] == "postgres:16"
+
+
+def test_other_jobs_skip_integration_branch_pushes_and_runs_are_not_cancelled() -> None:
+    wf = _workflow()
+    cond = "github.event_name != 'push' || github.ref == 'refs/heads/main'"
+    others = [j for j in wf["jobs"] if j not in ("check-and-test", "plan", "suite", "security")]
+    assert others
+    for j in others:
+        assert wf["jobs"][j]["if"] == cond, j
+    # the security scan also runs on the three integration branches (P2-TOOLS-TF1)
+    sec = wf["jobs"]["security"]["if"]
+    for b in ("main", "p2/v3-forms", "p2/tools", "p2/ux1"):
+        assert f"refs/heads/{b}" in sec, b
+    assert sec.startswith("github.event_name != 'push' ||")
+    cancel = wf["concurrency"]["cancel-in-progress"]
+    for b in ("p2/v3-forms", "p2/tools", "p2/ux1"):
+        assert f"refs/heads/{b}" in cancel
+    assert cancel.startswith("${{ !contains(")
+
+
+def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> None:
+    """test_paths_equal_old.py (85 cases, about 20 s each on Postgres) outran 50 min in a chunk."""
+    shards = _shards()
+    own = [sh for sh in shards if "tests-confidentiality-paths" in sh["parts"].split()]
+    assert len(own) == 1 and own[0]["parts"] == "tests-confidentiality-paths"
+    assert own[0]["timeout"] == 100 and own[0]["step_timeout"] == 92
+    twin = [sh for sh in shards if "tests-confidentiality-twin" in sh["parts"].split()]
+    assert len(twin) == 1 and twin[0]["parts"] == "tests-confidentiality-twin"
+    assert twin[0]["timeout"] == 100 and twin[0]["step_timeout"] == 92
+    assert all(sh["timeout"] == 50 for sh in shards if sh is not own[0] and sh is not twin[0])
+
+
+def _targets(part: str) -> list[str]:
+    out = subprocess.run(
+        ["bash", "dev/gate.sh", "--list-targets", "--part", part],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return [Path(line).name for line in out.stdout.split()]
+
+
+def test_every_confidentiality_file_runs_in_exactly_one_part() -> None:
+    files = sorted(p.name for p in (REPO / "tests" / "confidentiality").glob("test_*.py"))
+    seen: list[str] = []
+    for part in _parts():
+        if part.startswith("tests-confidentiality-"):
+            seen += _targets(part)
+    assert sorted(seen) == files
+    assert _targets("tests-confidentiality-paths") == ["test_paths_equal_old.py"]
+    assert _targets("tests-confidentiality-twin") == ["test_twin_walk.py"]
+
+
+def test_shards_that_run_tl_web_install_pinned_cached_playwright() -> None:
+    suite = _workflow()["jobs"]["suite"]
+    version = suite["env"]["PLAYWRIGHT_VERSION"]
+    assert version.count(".") == 2 and version[0].isdigit()  # pinned
+    steps = suite["steps"]
+    web = [s for s in steps if "tl-web" in str(s.get("if", ""))]
+    text = json.dumps(web)
+    assert "setup-node" in text and "actions/cache" in text
+    assert "playwright@$PLAYWRIGHT_VERSION" in text and "install --with-deps chromium" in text
+    assert "NODE_PATH" in text  # the tests read it
+    # the browsers live under one absolute path, set before the cache and install steps: the tl-web
+    # tests override XDG_CACHE_HOME, so the default ~/.cache location is not found
+    assert "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" in text
+    assert "~/.cache/ms-playwright" not in text
+    assert "runner.temp }}/ms-playwright" in text
+    assert all(s["if"] == "contains(matrix.shard.parts, 'tl-web')" for s in web)
+    # the install comes before the gate step, and the plan really has a shard with tl-web
+    names = [s.get("name", "") for s in steps]
+    gate_at = next(i for i, s in enumerate(steps) if "gate.sh" in s.get("run", ""))
+    assert all(steps.index(s) < gate_at for s in web), names
+    assert any("tl-web" in s["parts"].split() for s in _shards())
+
+
+def test_dev_tests_is_a_part_in_a_shard_and_the_baseline_names_it() -> None:
+    """dev/tests held the shard-coverage proof and ran nowhere in CI (P2-TOOLS-TF1)."""
+    assert "dev-tests" in _parts()
+    assert any("dev-tests" in s["parts"].split() for s in _shards())
+    assert "dev-tests" in _baseline()
+
+
+def test_the_pin_guard_gets_a_fetched_base_in_the_check_job() -> None:
+    steps = _workflow()["jobs"]["check-and-test"]["steps"]
+    names = [st.get("name") or st.get("run") for st in steps]
+    assert names.index("Fetch the pin-guard base") < names.index("just check")
+    fetch = next(st for st in steps if st.get("name") == "Fetch the pin-guard base")
+    assert "git fetch" in fetch["run"] and "PIN_BASE" in fetch["run"]
+    assert "${{" not in fetch["run"]  # event text only through env

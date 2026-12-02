@@ -15,23 +15,29 @@ key opens the same "not found" a missing key does (the client reads under the vi
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from datetime import date
 from typing import Any, ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Vertical, VerticalScroll
+from textual.events import Key
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Input, Static
 from tl_core.forms import runner
-from tl_mod_forms.commands import SubmitForm
+from tl_core.query.clock import current_clock
+from tl_mod_forms.commands import DiscardFormDraft, SaveFormDraft, SubmitForm
 from tl_mod_forms.views import SubmissionDetail, SubmissionRow, TemplateRow
 
 from tl_tui import form_runner_text as text
+from tl_tui.busy_text import still_working_text
 from tl_tui.client import ClientInterface
 from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Adaptive, Page, Panel, render
+from tl_tui.widgets.busy import busy_of, run_command
 from tl_tui.widgets.log_screen import LogAction, LogScreen
 
 PUBLISHED = "Published"
@@ -45,6 +51,7 @@ class FormsLogScreen(LogScreen[Row]):
     """The forms of ``project`` (the id, not the scope): submissions, or published templates."""
 
     LOG_NAME: ClassVar[str] = text.VIEW_TITLES[text.SUBMISSIONS]
+    THINGS: ClassVar[str] = "forms"
     KEY_HINTS: ClassVar[str] = (
         "1 submissions  2 templates  Tab next view  / filter  F5 reload  Esc back"
     )
@@ -127,7 +134,7 @@ class FormsLogScreen(LogScreen[Row]):
 
     def panel_text(self, row: Row | None) -> Panel:
         if row is None:
-            return "No form matches."
+            return self.empty_line()
         technical = mode_of(self.app).technical
         if isinstance(row, TemplateRow):
             return render(text.template_page(row, technical=technical, panel=True))
@@ -149,7 +156,7 @@ class FormsLogScreen(LogScreen[Row]):
         return f"{SENT}{self._sent} · {self._summary}" if self._sent else self._summary
 
     def open_row(self, row: Row) -> None:
-        if isinstance(row, SubmissionRow) and row.state == DRAFT:
+        if isinstance(row, SubmissionRow) and self._resumable(row):
             self._resume_draft(row)
         elif isinstance(row, SubmissionRow):
             self.app.push_screen(FormSubmissionScreen(self.client, self.project, row.key or row.id))
@@ -184,6 +191,19 @@ class FormsLogScreen(LogScreen[Row]):
     def _fill_form(self, row: TemplateRow) -> None:
         self.app.push_screen(FormRunnerScreen(self.client, self.project, row), self._filled)
 
+    def _resumable(self, row: SubmissionRow) -> bool:
+        """A draft (only its author lists it), or a returned form whose author the server says the
+        person is (``is_author``, V3-FD): its working draft is theirs alone. ``app.actor`` is not
+        asked: on a remote launch with a bare token it is display-only."""
+        if row.state == DRAFT:
+            return True
+        if row.state != text.RETURNED:
+            return False
+        try:
+            return self.client.get_form_submission(self.project, row.key or row.id).is_author
+        except CLIENT_ERRORS:
+            return False
+
     def _resume_draft(self, row: SubmissionRow) -> None:
         """Enter on one of the person's own drafts: the runner, with the saved answers in place."""
         template = self.templates.get(row.template_id or "")
@@ -196,7 +216,9 @@ class FormsLogScreen(LogScreen[Row]):
 
     def _filled(self, number: str | None) -> None:
         """The runner closed: after a send, show the submissions with the new number in them."""
-        if number is None:
+        if number is None:  # cancelled, or left after a save: the log shows a saved draft
+            if self.forms_view == text.SUBMISSIONS:
+                self.reload()
             return
         self._switch(text.SUBMISSIONS)
         self._sent = number
@@ -287,13 +309,17 @@ class FormSubmissionScreen(ModalScreen[None]):
 class FormRunnerScreen(ModalScreen[str | None]):
     """Fill one published template, one visible question at a time (``tl_core.forms.runner``).
 
-    Closes with the new number after a send, with ``None`` when cancelled."""
+    Closes with the new number after a send, with ``None`` when left. Ctrl+S saves a server draft
+    (``SaveFormDraft``); Esc on unsaved work asks ``s`` save, ``d`` discard, ``k`` keep editing; a
+    date question takes ``t``, ``y``, ``+N`` and ``mon``..``sun`` typed, parsed on Enter."""
 
-    KEY_FILL: ClassVar[str] = "Enter answer  Up back  Esc cancel"
-    KEY_REVIEW: ClassVar[str] = "Enter send  Up back  Esc cancel"
+    KEY_FILL: ClassVar[str] = text.KEY_FILL
+    KEY_REVIEW: ClassVar[str] = text.KEY_REVIEW
 
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "cancel", "Cancel", show=False),
+        Binding("escape", "cancel", "Leave", show=False),
+        Binding("ctrl+s", "save_draft", "Save draft", show=False),
+        Binding("ctrl+t", "discard_working", "Discard working draft", show=False),
         Binding("up", "back", "Back", show=False),
         Binding("enter", "send", "Send", show=False),
     ]
@@ -314,6 +340,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         project: str,
         template: TemplateRow,
         draft: SubmissionRow | None = None,
+        today: Callable[[], date] | None = None,
     ) -> None:
         super().__init__()
         self.client = client
@@ -323,6 +350,16 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self.fields: list[dict[str, Any]] = []
         self.state: runner.RunnerState | None = None
         self.ready = False
+        # "today" is the project's day, through the clock (tests install their own)
+        self.today = today or (lambda: current_clock().today())
+        self._baseline: list[dict[str, Any]] = []  # the answers as last loaded or saved
+        self._shown = ""  # what the line showed when the question was drawn
+        self._asking = False  # the leave question (or the discard question) is up
+        self._confirming = False  # the discard question is up (y or n)
+        self._author = False  # the server's answer: the person wrote this form (is_author)
+        self._working = False  # the server's answer: a working draft is kept (has_working_draft)
+        self._echo = False  # the status line shows a date echo
+        self._note: str | None = None  # the reviewer's note on a returned form
 
     def compose(self) -> ComposeResult:
         with Vertical():
@@ -344,6 +381,9 @@ class FormRunnerScreen(ModalScreen[str | None]):
             return body, []
         found = self.client.get_form_submission(self.project, self.draft.key or self.draft.id)
         self.draft = found.row  # the version read now is the one the send expects
+        self._note = found.review_note
+        self._author = found.is_author
+        self._working = found.has_working_draft
         return body, list(found.answers)
 
     async def _load(self) -> None:
@@ -359,8 +399,11 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self.fields = list(body["fields"])
         fmt = int(body["row"].get("format_version") or 2)
         self.state = runner.start(self.fields, fmt=fmt, answers=saved)
+        self._baseline = self._answers()
         self.ready = True
         self._draw()
+        if self.draft is not None and self.draft.state == text.RETURNED:
+            self._status(text.returned_note(self._note))
 
     # --- drawing -------------------------------------------------------------------------
 
@@ -368,7 +411,32 @@ class FormRunnerScreen(ModalScreen[str | None]):
         return self.template.title or self.template.key or "Form"
 
     def _status(self, line: str, *, error: bool = False) -> None:
+        self._echo = False
         self.query_one("#fr-status", Static).update(("! " if error else "") + line)
+
+    def say(self, text: str, *, error: bool = False) -> None:
+        """The status line, for the busy helper (its text already carries any ``! `` mark)."""
+        self._status(text)
+
+    def status_released(self) -> None:
+        """A held Done or failure timed out."""
+        if not self._asking:
+            self._status("")
+
+    def _answers(self) -> list[dict[str, Any]]:
+        assert self.state is not None
+        return text.partial_answers(runner.review(self.state, self.fields), fmt=self.state.fmt)
+
+    def _typed(self) -> bool:
+        """Text typed on the line and not entered yet."""
+        field = self.query_one("#fr-input", Input)
+        return field.display and field.value.strip() != self._shown.strip()
+
+    def dirty(self) -> bool:
+        """Work that is not in the server draft: answers changed, or text typed, not entered."""
+        if self.state is None:
+            return False
+        return self._answers() != self._baseline or self._typed()
 
     def _draw(self) -> None:
         assert self.state is not None
@@ -384,33 +452,54 @@ class FormRunnerScreen(ModalScreen[str | None]):
             )
             field.display = False
             field.value = ""
-            keys.update(self.KEY_REVIEW)
+            self._shown = ""
+            keys.update(self.KEY_REVIEW + self._discard_hint())
             self.set_focus(None)
             return
         head.update(f"{self._title()} · {text.step_head(current)}")
         page.update("\n".join(text.step_lines(current)))
         field.display = True
         field.value = text.value_input(current)
-        keys.update(self.KEY_FILL)
+        self._shown = field.value
+        keys.update(self.KEY_FILL + self._discard_hint())
         field.focus()
         field.select_all()  # a typed answer replaces the one shown after Back
 
     # --- keys ----------------------------------------------------------------------------
 
+    def on_input_changed(self, event: Input.Changed) -> None:
+        """A date question echoes a shortcut as it is typed: ``fri -> 2026-12-04 (Fri)``."""
+        event.stop()
+        if self.state is None or self._asking or busy_of(self.app).working:
+            return
+        current = runner.step(self.state, self.fields)
+        echo = (
+            text.date_echo(event.value, self.today()) if current and current.kind == "date" else ""
+        )
+        if echo:
+            self._status(echo)
+            self._echo = True
+        elif self._echo:
+            self._status("")
+
     def on_input_submitted(self, event: Input.Submitted) -> None:
         """Enter on the answer line: answer (or skip an empty optional line) and move on."""
         event.stop()
-        if self.state is None:
+        if self.state is None or self._asking:
             return
         current = runner.step(self.state, self.fields)
         if current is None:
             return
         raw = event.value.strip()
+        refusal = text.date_refusal(raw) if current.kind == "date" else ""
+        if refusal:
+            self._status(refusal, error=True)
+            return
         if not raw:
             moved, problems = runner.skip(self.state, self.fields)
         else:
             moved, problems = runner.answer(
-                self.state, self.fields, text.parse_answer(current, raw)
+                self.state, self.fields, text.parse_answer(current, raw, self.today())
             )
         if problems:
             self._status(text.problems_text(problems), error=True)
@@ -420,7 +509,7 @@ class FormRunnerScreen(ModalScreen[str | None]):
         self._draw()
 
     def action_back(self) -> None:
-        if self.state is None:
+        if self.state is None or self._asking:
             return
         self.state = runner.back(self.state, self.fields)
         self._status("")
@@ -428,7 +517,10 @@ class FormRunnerScreen(ModalScreen[str | None]):
 
     def action_send(self) -> None:
         """Enter on the review page: send the confirmed answers as the person."""
-        if self.state is None or self.state.phase != "review":
+        if self.state is None or self.state.phase != "review" or self._asking:
+            return
+        if busy_of(self.app).working:  # a save in flight: its row is the one the send expects
+            self.say(still_working_text(busy_of(self.app).label))
             return
         try:
             answers = runner.confirm(self.state, self.fields)
@@ -451,5 +543,183 @@ class FormRunnerScreen(ModalScreen[str | None]):
             return
         self.dismiss(str(made.key or made.stream_id))
 
+    # --- saving and leaving --------------------------------------------------------------
+
+    def _save(self, then: Callable[[], None] | None = None) -> bool:
+        """Save the answers so far as a server draft. The first save makes the row; ``self.draft``
+        becomes the row read back after every save, so Send continues it (one submission) and the
+        next save carries the version it now has. ``then`` runs after a save that worked."""
+        if self.state is None:
+            return False
+        answers = self._answers()
+        typed = self._typed()
+        held = self.draft
+        saved: list[SubmissionRow] = []
+        kept: list[bool] = []
+
+        def call() -> None:
+            cmd = SaveFormDraft(
+                actor=str(getattr(self.app, "actor", "user:dev")),
+                source="tui",
+                scope=f"project:{self.project}",
+                template_id=None if held else self.template.id,
+                draft_id=held.id if held else None,
+                answers=answers,
+                expected_version=held.version if held else None,
+            )
+            made = self.client.form_command("SaveFormDraft", cmd)
+            # the write has committed: keep its stream and version at once, so a failed read-back
+            # cannot make the next save start a second draft
+            self.draft = (
+                replace(held, version=made.version)
+                if held
+                else SubmissionRow(
+                    id=made.stream_id,
+                    key=made.key,
+                    state=DRAFT,
+                    template_id=self.template.id,
+                    template_version=self.template.version,
+                    subject_id=None,
+                    answer_class=None,
+                    author=None,
+                    submitted_on=None,
+                    reviewed_by=None,
+                    reviewed_on=None,
+                    draft_saves=None,
+                    version=made.version,
+                )
+            )
+            found = self.client.get_form_submission(self.project, str(made.key or made.stream_id))
+            saved.append(found.row)
+            kept.append(found.has_working_draft)
+
+        def done() -> None:
+            self.draft = saved[0]
+            self._working = kept[0]
+            self._baseline = answers
+            clock = current_clock()
+            at = clock.now().astimezone(clock.tz).strftime("%H:%M")
+            self._status(text.draft_saved_text(at, typed=typed))
+            if then is not None:
+                then()
+
+        return run_command(self, text.SAVE_LABEL, call, done)
+
+    def action_save_draft(self) -> None:
+        if self.state is not None and not self._asking:
+            self._save()
+
     def action_cancel(self) -> None:
+        """Esc: leave at once when nothing is unsaved, else ask. A second Esc keeps editing."""
+        if busy_of(self.app).working:  # a save in flight: leaving now would hide how it ended
+            self.say(still_working_text(busy_of(self.app).label))
+            return
+        if self._confirming:
+            self._answer_discard(False)
+        elif self._asking:
+            self._answer_leave("keep")
+        elif text.leave_choice(self.dirty()) == "leave":
+            self.dismiss(None)
+        else:
+            self._ask_leave()
+
+    def _leave(self) -> None:
         self.dismiss(None)
+
+    # --- discarding a returned form's working draft (owner D49) ---------------------------
+
+    def _may_discard(self) -> bool:
+        """Only the author (the server's word) of a returned form with a working draft."""
+        return (
+            self.draft is not None
+            and self.draft.state == text.RETURNED
+            and self._author
+            and self._working
+        )
+
+    def _discard_hint(self) -> str:
+        return text.DISCARD_HINT if self._may_discard() else ""
+
+    def action_discard_working(self) -> None:
+        """Ctrl+T on a returned form of the person's own: ask, then send ``DiscardFormDraft``."""
+        if self.state is None or self._asking or not self._may_discard():
+            return
+        if busy_of(self.app).working:
+            self.say(still_working_text(busy_of(self.app).label))
+            return
+        self._asking = True
+        self._confirming = True
+        self.query_one("#fr-input", Input).disabled = True
+        self.set_focus(None)
+        self._status(text.DISCARD_ASK)
+        self.query_one("#fr-keys", Static).update(text.DISCARD_KEYS)
+
+    def _answer_discard(self, yes: bool) -> None:
+        self._asking = False
+        self._confirming = False
+        field = self.query_one("#fr-input", Input)
+        field.disabled = False
+        assert self.state is not None and self.draft is not None
+        self.query_one("#fr-keys", Static).update(
+            (self.KEY_REVIEW if self.state.phase == "review" else self.KEY_FILL)
+            + self._discard_hint()
+        )
+        if field.display:
+            field.focus()
+        if not yes:
+            self._status("")
+            return
+        held = self.draft
+        cmd = DiscardFormDraft(
+            actor=str(getattr(self.app, "actor", "user:dev")),
+            source="tui",
+            scope=f"project:{self.project}",
+            submission_id=held.id,
+            expected_version=held.version,
+        )
+        run_command(
+            self,
+            text.DISCARD_LABEL,
+            lambda: self.client.form_command("DiscardFormDraft", cmd),
+            self._leave,
+        )
+
+    def _ask_leave(self) -> None:
+        self._asking = True
+        field = self.query_one("#fr-input", Input)
+        field.disabled = True  # the keys go to the screen, not into the line
+        self.set_focus(None)
+        self._status(text.LEAVE_ASK)
+        self.query_one("#fr-keys", Static).update(text.LEAVE_KEYS)
+
+    def _answer_leave(self, choice: str) -> None:
+        self._asking = False
+        field = self.query_one("#fr-input", Input)
+        field.disabled = False
+        self._status("")
+        if choice == "discard":
+            self.dismiss(None)
+            return
+        assert self.state is not None
+        keys = self.query_one("#fr-keys", Static)
+        keys.update(
+            (self.KEY_REVIEW if self.state.phase == "review" else self.KEY_FILL)
+            + self._discard_hint()
+        )
+        if field.display:
+            field.focus()
+        if choice == "save":
+            self._save(then=self._leave)
+
+    def on_key(self, event: Key) -> None:
+        """While the leave question is up: ``s``, ``d``, ``k`` answer it, Esc keeps editing."""
+        if not self._asking:
+            return
+        event.stop()
+        event.prevent_default()
+        if self._confirming:
+            self._answer_discard(event.key.lower() == "y")
+            return
+        choice = text.leave_answer(event.key)
+        if choice is not None:
+            self._answer_leave(choice)

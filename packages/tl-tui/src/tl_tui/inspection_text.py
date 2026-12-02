@@ -18,6 +18,7 @@ from tl_tui.awp_text import date_text
 from tl_tui.details import DetailRow, rows_page
 from tl_tui.display import Labels, actor_label, humanize
 from tl_tui.layout import EMPTY, Page, Section, identity_line, join_facts, state_line
+from tl_tui.record_page_text import collapse_empty
 
 if TYPE_CHECKING:
     from tl_mod_quality.insp_views import InspectionDetail, InspectionRow
@@ -43,6 +44,13 @@ RESULT = "Result"
 HISTORY = "History"
 PUNCH = "Punch"
 NO_PUNCH = "No punch items"
+#: A section of only dashes says one thing instead (the record page's collapse).
+NOTHING: Mapping[str, str] = {
+    WHERE: "No subject, work package or area.",
+    PLAN: "Not planned or scheduled yet.",
+    RESULT: "No result recorded yet.",
+    HISTORY: "No reinspection and not cancelled.",
+}
 
 
 def _labels(labels: Labels | None) -> Labels:
@@ -173,7 +181,7 @@ def inspection_page(
         row.area,
     )
     page = rows_page(
-        rows,
+        collapse_empty(rows, NOTHING),
         identity=identity_line(row.key, row.title),
         state=state_line(state),
         summary=summary,

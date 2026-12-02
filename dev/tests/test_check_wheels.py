@@ -12,6 +12,8 @@ from types import ModuleType
 
 import pytest
 
+from tests.pins import pin
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "dev" / "release" / "check_wheels.py"
 
@@ -250,6 +252,6 @@ def test_new_demo_password_line_in_tl_core_is_reported(wheels: Path, repo: Path)
     ]
 
 
-def test_real_workspace_has_21_members() -> None:
+def test_real_workspace_matches_the_manifest() -> None:
     # The count check derives its expectation from [tool.uv.workspace]; this pins the real repo.
-    assert len(check_wheels.workspace_members(REPO)) == 21
+    assert len(check_wheels.workspace_members(REPO)) == pin("workspace_members")

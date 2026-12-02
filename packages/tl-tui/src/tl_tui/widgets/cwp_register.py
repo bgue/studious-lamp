@@ -53,6 +53,7 @@ class CwpRegisterScreen(LogScreen[CwpRow]):
     """The CWPs of ``project`` (the id, not the scope)."""
 
     LOG_NAME: ClassVar[str] = "CWPs"
+    THINGS: ClassVar[str] = "CWPs"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "/ filter  d discipline  s state  c by CWA  F5 reload  Esc back"
@@ -110,7 +111,7 @@ class CwpRegisterScreen(LogScreen[CwpRow]):
     def panel_text(self, row: CwpRow | None) -> Panel:
         """The highlighted CWP in full (one ``get_cwp`` call per CWP)."""
         if row is None:
-            return "No CWP matches."
+            return self.empty_line()
         try:
             full = self.client.get_cwp(self.project, row.number)
         except CLIENT_ERRORS as exc:
@@ -138,6 +139,15 @@ class CwpRegisterScreen(LogScreen[CwpRow]):
             named.append("by CWA")
         head = f"{shown} of {_count(total)}" if narrowed else _count(shown)
         return " · ".join([head, *named])
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if self.discipline_filter is not None:
+            found.append(("d", f"discipline {self.discipline_filter}"))
+        if self.state_filter is not None:
+            found.append(("s", f"state {self.state_filter}"))
+        return found
 
     def open_row(self, row: CwpRow) -> None:
         """Enter on a row opens its full record; Esc on that screen returns to this row."""

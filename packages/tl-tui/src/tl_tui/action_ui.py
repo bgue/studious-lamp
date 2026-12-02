@@ -114,7 +114,7 @@ _ASSESSMENTS = {"agreed": "agreed", "partly agreed": "partially_agreed", "disput
 #: one of these letters itself (the tag register binds ``c``, ``v``, ``a``) is not offered it.
 ACTION_UI: Mapping[str, ActionUi] = {
     # Technical items (RFIs)
-    "SubmitTechnical": ActionUi("p", build=_stream(SubmitTechnical)),
+    "SubmitTechnical": ActionUi("b", build=_stream(SubmitTechnical)),
     "ReturnTechnical": ActionUi(
         "r", (_reason(),), build=_stream(ReturnTechnical, reason=lambda v: v["reason"])
     ),
@@ -161,7 +161,7 @@ ACTION_UI: Mapping[str, ActionUi] = {
         build=_stream_only(EscalateTechnical),
     ),
     # Commercial items (controllers)
-    "SubmitCommercial": ActionUi("p", build=_stream(SubmitCommercial)),
+    "SubmitCommercial": ActionUi("b", build=_stream(SubmitCommercial)),
     "ReviewCommercial": ActionUi(
         "w",
         confirm="Approve the review of this notice?",
@@ -237,5 +237,13 @@ def stamp(cmd: Command, *, actor: str, scope: str) -> Command:
 
 
 def without_keys(ui: Mapping[str, ActionUi], keys: frozenset[str]) -> dict[str, ActionUi]:
-    """``ui`` minus the entries whose key a log binds itself (the log's own keys win)."""
-    return {name: entry for name, entry in ui.items() if entry.key not in keys}
+    """``ui`` as a copy, checked against the keys a log binds itself.
+
+    A table key that a log binds would be dropped by the log's own key winning, and the server's
+    offer would vanish with no word. That is a mistake in the code, so it raises ``ValueError``
+    (a log calls this at import, so the clash stops the program from starting).
+    """
+    clash = sorted(f"{name} ({entry.key!r})" for name, entry in ui.items() if entry.key in keys)
+    if clash:
+        raise ValueError(f"action keys taken by the log itself: {', '.join(clash)}")
+    return dict(ui)

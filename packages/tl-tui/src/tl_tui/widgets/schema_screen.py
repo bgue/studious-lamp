@@ -33,15 +33,17 @@ from tl_tui.schema_text import (
     tree_cells,
 )
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.record_screen import open_record
 
 TABS = ("Properties", "Lint", "Diff")
 
 
-class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
+class SchemaWorkbenchScreen(LogScreen[PackageSummary], PeopleLabelled):
     """The package versions for ``scope``; ``tab`` is the one shown first."""
 
     LOG_NAME: ClassVar[str] = "Schema packages"
+    THINGS: ClassVar[str] = "package versions"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "[ ] or 1-3 tab  / filter  F5 reload  Esc close"
@@ -108,6 +110,7 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
         return COLUMNS
 
     def load_rows(self) -> Sequence[PackageSummary]:
+        self.warm_people()
         found = self.client.list_schema_packages()
         self.details = {}
         self._tree_for = None  # the cells are worked out again for the rows just read
@@ -121,7 +124,7 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
         are worked out for all the rows as listed (not for the ones the filter box leaves)."""
         technical = mode_of(self.app).technical
         if self._tree_for != (id(self.rows), technical):
-            cells = tree_cells(self.rows, technical=technical)
+            cells = tree_cells(self.rows, technical=technical, labels=self.people_labels)
             self._tree = {r.id: c for r, c in zip(self.rows, cells, strict=True)}
             self._tree_for = (id(self.rows), technical)
         return self._tree[row.id]
@@ -143,7 +146,7 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
         )
         technical = mode_of(self.app).technical
         if row is None:
-            return "No package versions."
+            return self.empty_line()
         detail = self.details.get(row.id)
         if detail is None:
             try:
@@ -159,7 +162,9 @@ class SchemaWorkbenchScreen(LogScreen[PackageSummary]):
         else:
             body = Section("Diff", tuple(diff_lines(detail)))
         return render(
-            package_page(detail, body, technical=technical), lead=tabs, lead_style=LABEL_STYLE
+            package_page(detail, body, technical=technical, labels=self.people_labels),
+            lead=tabs,
+            lead_style=LABEL_STYLE,
         )
 
     def open_row(self, row: PackageSummary) -> None:

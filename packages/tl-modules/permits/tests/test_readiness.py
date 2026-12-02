@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time
+from functools import partial
 from importlib.metadata import entry_points
 
 import pytest
@@ -19,9 +20,13 @@ from tl_core.readiness import (
     check_readiness_contract,
     load_checks,
 )
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_mod_permits import views
 from tl_mod_permits.checks import PermitsPlanned
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 # The world issues at 07:00 on 2026-12-01 and the general permit runs to the 18:00 shift end.
 DAY = date(2026, 12, 1)

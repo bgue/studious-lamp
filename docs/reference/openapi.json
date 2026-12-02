@@ -18727,6 +18727,20 @@
       },
       "InspectionDetail": {
         "properties": {
+          "actions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ActionOffer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actions"
+          },
           "answers": {
             "items": {
               "additionalProperties": true,
@@ -26247,6 +26261,20 @@
       },
       "PermitDetail": {
         "properties": {
+          "actions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ActionOffer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actions"
+          },
           "approved_by": {
             "anyOf": [
               {
@@ -26533,6 +26561,25 @@
           "for_key"
         ],
         "title": "PermitRow",
+        "type": "object"
+      },
+      "PersonView": {
+        "description": "One person: the actor id screens key names by, and the name to show. Nothing else.",
+        "properties": {
+          "actor": {
+            "title": "Actor",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "display_name"
+        ],
+        "title": "PersonView",
         "type": "object"
       },
       "PinIwpDocumentBody": {
@@ -46124,6 +46171,16 @@
             "title": "Answers",
             "type": "array"
           },
+          "has_working_draft": {
+            "default": false,
+            "title": "Has Working Draft",
+            "type": "boolean"
+          },
+          "is_author": {
+            "default": false,
+            "title": "Is Author",
+            "type": "boolean"
+          },
           "review_note": {
             "anyOf": [
               {
@@ -53467,6 +53524,43 @@
           "options"
         ],
         "title": "WorkflowStatus",
+        "type": "object"
+      },
+      "WritableBody": {
+        "description": "The layers the signed-in person may write (``GET /settings/writable``).",
+        "properties": {
+          "company": {
+            "title": "Company",
+            "type": "boolean"
+          },
+          "lock": {
+            "title": "Lock",
+            "type": "boolean"
+          },
+          "project": {
+            "title": "Project",
+            "type": "boolean"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their personal layer, `user:<name>`; null for an agent.",
+            "title": "User"
+          }
+        },
+        "required": [
+          "company",
+          "project",
+          "user",
+          "lock"
+        ],
+        "title": "WritableBody",
         "type": "object"
       },
       "tl_core__insights__types__ActivityPage": {
@@ -66820,7 +66914,7 @@
     },
     "/commands/DiscardFormDraft": {
       "post": {
-        "description": "Discard a draft of the actor's own (state Draft); it never takes a number.",
+        "description": "Discard a draft of the actor's own (state Draft); it never takes a number. Also clears the\nworking draft of a returned form (D49); the sent answers stay.",
         "operationId": "command_DiscardFormDraft",
         "parameters": [
           {
@@ -99224,7 +99318,7 @@
     },
     "/permits/{key}": {
       "get": {
-        "description": "One permit with its fields. 404 `record_not_found` when it is missing or hidden (one answer\nfor both).",
+        "description": "One permit with its fields and, in the same read, what the caller may do on it now\n(`actions`, as `GET /records/{id}/actions` answers; empty for an agent token). 404\n`record_not_found` when it is missing or hidden (one answer for both).",
         "operationId": "get_permit",
         "parameters": [
           {
@@ -107304,6 +107398,101 @@
         ]
       }
     },
+    "/projects/{project}/people": {
+      "get": {
+        "description": "The names of the people on a project: actor id and display name, nothing else.\n\nA caller who is not on the project (and is no admin) gets the answer a project that does not\nexist gets: the caller alone. Closed to agents (`people.read` is in no agent list).",
+        "operationId": "project_people",
+        "parameters": [
+          {
+            "description": "The project id, or `company`.",
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "The project id, or `company`.",
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+              "title": "Project",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonView"
+                  },
+                  "title": "Response Project People",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "People Of Project",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/projects/{project}/processing-jobs": {
       "get": {
         "description": "A project's processing jobs, newest first.",
@@ -112981,7 +113170,7 @@
     },
     "/quality/inspections/{key}": {
       "get": {
-        "description": "One inspection with its answers, its signatures and the punch items it raised. 404\n`record_not_found` when it is missing, in another project or hidden (one answer for all).",
+        "description": "One inspection with its answers, its signatures and the punch items it raised, and in the\nsame read what the caller may do on it now (`actions`, as `GET /records/{id}/actions` answers;\nempty for an agent token). 404 `record_not_found` when it is missing, in another project or\nhidden (one answer for all).",
         "operationId": "get_inspection",
         "parameters": [
           {
@@ -116598,6 +116787,104 @@
           }
         ],
         "summary": "Import Settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/settings/writable": {
+      "get": {
+        "description": "Which layers the caller may write, so a form offers only those (a server answer).",
+        "operationId": "writable_setting_layers",
+        "parameters": [
+          {
+            "description": "The project in view.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The project in view.",
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritableBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Writable",
         "tags": [
           "settings"
         ]

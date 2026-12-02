@@ -18,7 +18,17 @@ from tl_mod_scaffold.rules import STANDING_STATES
 
 from tl_tui.awp_text import date_text
 from tl_tui.display import Labels, actor_label, humanize
-from tl_tui.layout import Page, Prop, Section, TableRow, identity_line, prop, shown, state_line
+from tl_tui.layout import (
+    Page,
+    Prop,
+    Section,
+    TableRow,
+    collapsed,
+    identity_line,
+    prop,
+    shown,
+    state_line,
+)
 
 if TYPE_CHECKING:
     from tl_mod_scaffold.views import InspectionRow, ScaffoldDetail, ScaffoldRow
@@ -149,9 +159,9 @@ def detail_page(detail: ScaffoldDetail, *, labels: Labels | None = None) -> Page
     ]
     reasons = _reasons(detail)
     sections: list[Section] = [
-        Section("Status", tuple(status)),
-        Section("Where", tuple(where)),
-        Section("Use", tuple(use)),
+        collapsed(Section("Status", tuple(status))),
+        collapsed(Section("Where", tuple(where))),
+        collapsed(Section("Use", tuple(use))),
     ]
     if reasons:
         sections.append(Section("Reasons", tuple(reasons)))

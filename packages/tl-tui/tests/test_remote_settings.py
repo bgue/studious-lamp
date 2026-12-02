@@ -8,7 +8,7 @@ the classes and messages of the embedded client.
 from __future__ import annotations
 
 import pytest
-from harness import Harness
+from harness import Harness, make_admin
 from helpers import run_pilot, screen_text
 from remote_support import LIVE_TIMEOUT_S, SCOPE, restartable
 from textual.pilot import Pilot
@@ -22,19 +22,27 @@ from tl_core.services.errors import (
 )
 from tl_tui.app import TlApp
 from tl_tui.display import DisplayMode
+from tl_tui.labels_load import set_signed_in
 from tl_tui.remote import RemoteClient
 from tl_tui.widgets.setting_form import SettingForm
 from tl_tui.widgets.setting_history import SettingHistory
 from tl_tui.widgets.settings_screen import SettingsScreen
 
+from tests.pins import pin
+
 KEY = "feed.reactions.enabled"
 TAGS = "feed.signal_tags"
+
+
+@pytest.fixture(autouse=True)
+def _alice_is_admin(harness: Harness) -> None:
+    make_admin(harness)  # D5: the account, not the token, carries the right
 
 
 def test_the_seven_calls_round_trip_with_the_embedded_error_classes(harness: Harness) -> None:
     with restartable(harness) as server:
         client = RemoteClient.connect(server.base_url, server.token, timeout=LIVE_TIMEOUT_S)
-        assert len(client.list_settings()) == 53
+        assert len(client.list_settings()) == pin("settings_keys")
         done = client.set_setting(KEY, layer="project:P123", value=False)
         assert done.effective.value is False and done.effective.modified_here
         assert client.get_setting(KEY).effective.value is True
@@ -68,13 +76,15 @@ def test_the_screen_edits_and_undoes_through_the_server(harness: Harness) -> Non
         remote = RemoteClient.connect(server.base_url, server.token, timeout=LIVE_TIMEOUT_S)
         client = remote.as_client()
         app = TlApp(client, scope=SCOPE, actor="user:alice", mode="remote")
+        # a remote app does not know its own id until main.py asks the server who the token is
+        set_signed_in(client, remote.whoami().actor)
 
         async def go(pilot: Pilot[None]) -> None:
             await pilot.press("f9")
             await pilot.pause()
             screen = app.screen
             assert isinstance(screen, SettingsScreen)
-            assert screen.query_one("#settings-table", DataTable).row_count == 53
+            assert screen.query_one("#settings-table", DataTable).row_count == pin("settings_keys")
             await pilot.press("slash")
             screen.query_one("#settings-filter", Input).value = KEY
             await pilot.pause()
@@ -95,7 +105,7 @@ def test_the_screen_edits_and_undoes_through_the_server(harness: Harness) -> Non
             await pilot.pause()
             assert isinstance(app.screen, SettingHistory)
             text = screen_text(app)
-            assert "alice" in text and "user:alice" not in text
+            assert "you" in text and "alice" not in text  # the signed-in person, no name known
             await pilot.press("u")
             await pilot.pause()
             await pilot.press("ctrl+s")

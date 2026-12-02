@@ -90,7 +90,10 @@ def test_actor_label_shows_a_service_by_label_and_never_its_id() -> None:
     assert actor_label(labels, "svc:intake") == "Email intake"
     assert "svc:" not in actor_label(labels, "svc:unknown")
     assert actor_label(labels, "svc:unknown") == "a service"
-    assert actor_label(labels, "user:amy") == "amy"
+    # a person is a name, never a username (P2-UX1-U1a); technical mode keeps the id
+    assert actor_label(labels, "user:amy") == "someone"
+    assert actor_label(labels.with_people({"user:amy": "Amy Ng"}), "user:amy") == "Amy Ng"
+    assert actor_label(labels, "user:amy", technical=True) == "user:amy"
 
 
 def test_rule_phrase_says_required_at_states_in_words() -> None:

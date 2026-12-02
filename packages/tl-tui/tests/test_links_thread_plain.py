@@ -92,7 +92,11 @@ def test_thread_text_plain_and_technical() -> None:
     assert person("svc:threads", labels, technical=False) == "Thread service"
     assert person("svc:threads", technical=False) == "a service"
     assert person("svc:threads") == "svc:threads"
-    assert person("user:rgarcia", technical=False) == "rgarcia"
+    assert person("user:rgarcia", technical=False) == "someone"
+    assert person(
+        "user:rgarcia", Labels(people={"user:rgarcia": "Rosa Garcia"}), technical=False
+    ) == ("Rosa Garcia")
+    assert person("user:rgarcia") == "rgarcia"  # technical mode keeps the stored name
 
     off = page([], enabled=False)
     assert header_text(off) == "IWP-0042 · Thread · threads are off for core.Record"

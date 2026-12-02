@@ -102,14 +102,21 @@ def test_page() -> None:
     page = plain_lines(path_page(v2, versions, lines[0], previous=v1), width=80)
     need(page[0] == "Path of construction · version 2", f"identity {page[0]!r}")
     need(
-        page[1] == "Re-sequenced 2026-10-15 by sue · reason Access",
+        page[1] == "Re-sequenced 2026-10-15 by someone · reason Access",
         f"state line for version 2 {page[1]!r}",
     )
+    named = plain_lines(
+        path_page(
+            v2, versions, lines[0], previous=v1, labels=Labels(people={"user:sue": "Sue Chan"})
+        ),
+        width=80,
+    )
+    need(named[1] == "Re-sequenced 2026-10-15 by Sue Chan · reason Access", f"named {named[1]!r}")
     stripped = [line.strip() for line in page]
     order = [stripped.index(name) for name in SECTIONS]
     need(order == sorted(order), f"sections out of order: {order}")
     first = plain_lines(path_page(v1, client.list_path_versions(PROJECT), None), width=80)
-    need(first[1] == "Defined 2026-10-01 by sue", f"state line for version 1 {first[1]!r}")
+    need(first[1] == "Defined 2026-10-01 by someone", f"state line for version 1 {first[1]!r}")
     need("Steps changed" not in first, "no previous: no Steps changed section")
     need("CWPs" not in first, "no line: no CWPs section")
     labelled = path_page(
@@ -318,8 +325,8 @@ def test_package_page() -> None:
     plain = plain_lines(package_page(EWP), width=80)
     need(not any("PKG-EWP-101" in line for line in plain), "plain mode shows the id")
     sparse = plain_lines(package_page(SPARSE, panel=True), width=80)
-    dashes = [line for line in sparse if line.strip().startswith("Forecast")]
-    need(bool(dashes) and dashes[0].rstrip().endswith("—"), f"missing dates read —: {dashes}")
+    need("No dates yet." in sparse, f"missing dates collapse to one note (U7a): {sparse}")
+    need(not any(line.strip().startswith("Forecast") for line in sparse), "no Forecast line left")
 
 
 def check_pkg_keys(client: FakeClient) -> None:

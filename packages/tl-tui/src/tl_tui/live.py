@@ -39,6 +39,7 @@ from tl_core.changefeed import (
 from tl_core.ledger import Event, Ledger
 from tl_core.services.commands import CommandResult
 
+from tl_tui.display import Labels, actor_label
 from tl_tui.messages import ConnectionChanged, ConnectionState, LedgerReset, LiveEvents
 
 log = logging.getLogger(__name__)
@@ -318,12 +319,20 @@ def latest_by_record(events: Sequence[Event]) -> dict[str, Event]:
     return newest
 
 
-def describe_changes(events: Sequence[Event]) -> str:
-    """A status line for a batch: "Record changed by user:bob", "3 records changed by 2 users"."""
+def describe_changes(
+    events: Sequence[Event], labels: Labels | None = None, technical: bool = False
+) -> str:
+    """A status line for a batch: "Record changed by Bob Ng", "3 records changed by 2 users".
+
+    A person the labels cannot name is ``someone``; technical mode shows the id."""
     ids = touched_record_ids(events)
     actors = sorted(
         {e.actor for e in events if e.event_type.startswith(RECORD_PREFIXES + (LINK_PREFIX,))}
     )
-    who = actors[0] if len(actors) == 1 else f"{len(actors)} users"
+    who = (
+        actor_label(labels or Labels(), actors[0], technical=technical)
+        if len(actors) == 1
+        else f"{len(actors)} users"
+    )
     noun = "Record" if len(ids) == 1 else f"{len(ids)} records"
     return f"{noun} changed by {who}"

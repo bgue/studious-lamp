@@ -78,8 +78,8 @@ def offered_actions(offers: Any, own_keys: frozenset[str] = frozenset()) -> list
     """One ``WebAction`` per offer that has an ``ACTION_UI`` entry, in the order the server gave.
 
     Like ``log_actions`` and ``usable_actions`` of the terminal: an offer without an entry is left
-    out, a key the log binds itself (``own_keys``) is not offered, and of two offers that share a
-    key (``VoidDraft`` and ``VoidCorrespondence``) the first wins.
+    out, a key the log binds itself (``own_keys``) that meets a table key raises ``ValueError``,
+    and of two offers that share a key (``VoidDraft`` and ``VoidCorrespondence``) the first wins.
     """
     ui = present.without_keys(present.ACTION_UI, own_keys)
     seen: set[str] = set()

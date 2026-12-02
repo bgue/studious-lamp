@@ -30,6 +30,7 @@ from tl_tui.labels_load import load_labels
 from tl_tui.layout import Panel, render
 from tl_tui.log_text import actions_text
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 KINDS = ("endpoints", "rules", "actions", "enrichers", "apps", "invocations", "deliveries")
 KILL_SWITCH = "integration.kill_switch"
@@ -52,7 +53,7 @@ ID_COLUMNS = {
 }
 
 
-class IntegrationScreen(LogScreen[dict[str, Any]]):
+class IntegrationScreen(LogScreen[dict[str, Any]], PeopleLabelled):
     """The registry for ``scope``; ``kind`` is the table shown first."""
 
     LOG_NAME: ClassVar[str] = LABELS[KINDS[0]]
@@ -106,6 +107,7 @@ class IntegrationScreen(LogScreen[dict[str, Any]]):
         return bool(view.effective.value)
 
     def load_rows(self) -> Sequence[dict[str, Any]]:
+        self.warm_people()
         if not self._labelled:
             self.labels = load_labels(self.client, self.scope, ())
             self._labelled = True
@@ -217,7 +219,8 @@ class IntegrationScreen(LogScreen[dict[str, Any]]):
             extra["enabled"] = enable
         else:
             name = on if enable else off
-        done = f"{'Enabled' if enable else 'Disabled'} {cells(self.kind, row)[0]}"
+        word = "Enabled" if enable else "Disabled"
+        done = f"{word} {cells(self.kind, row, labels=self.people_labels)[0]}"
         self._decide(done, name, **{field: row[column]}, **extra)
 
     def _retry(self) -> None:

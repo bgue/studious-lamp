@@ -14,3 +14,5 @@ Do:
 - Return ≤ 15 lines in Code 92 (skill `subagent-throughput-process`): deviations first, `@sha`, `31` gate summary, mutation result (`sentinel P, n/5 killed, +t …`), open questions as `4 …`, then `30`.
 
 Do not: touch `schema/**` unless the spec is labelled `schema` and names an approver; add a dependency the spec does not name; edit generated code by hand; widen the piece; run the full suite; poll a log; skip or weaken a failing test. When blocked, write the question under *Blocked* in the report, commit what you have, and return `blocked`.
+
+Restart: after every green step, push your `p2/*` branch (`git push origin <branch>`); never push to trunk or the integration branch, that is the orchestrator's. If you restart, read your report, your branch log (`git log <base>..<branch>`) and `STATE.md` before acting (`docs/build-spec/process-v3.md` section 5).

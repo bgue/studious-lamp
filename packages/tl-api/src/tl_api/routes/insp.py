@@ -10,18 +10,25 @@ read as a key.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
+from tl_core.actions import allowed_actions
+from tl_core.auth.module_roles import holder_for_principal
+from tl_core.auth.types import Principal
 from tl_core.confidentiality import current_viewer
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_quality import insp_views as views
 
+from tl_api.auth import current_principal
 from tl_api.context import ApiContext, get_ctx
 from tl_api.errors import ApiError
+from tl_api.routes.proposals import holds_access
 from tl_api.routes.punch import Reader
 
+Who = Annotated[Principal, Depends(current_principal)]
 router = APIRouter(tags=["quality"])
 
 Ctx = Annotated[ApiContext, Depends(get_ctx)]
@@ -111,16 +118,27 @@ def export_inspections(
 
 
 @router.get("/quality/inspections/{key}", operation_id="get_inspection")
-def get_inspection(ctx: Ctx, actor: Reader, project: str, key: str) -> views.InspectionDetail:
-    """One inspection with its answers, its signatures and the punch items it raised. 404
-    `record_not_found` when it is missing, in another project or hidden (one answer for all)."""
+def get_inspection(
+    ctx: Ctx, actor: Reader, principal: Who, project: str, key: str
+) -> views.InspectionDetail:
+    """One inspection with its answers, its signatures and the punch items it raised, and in the
+    same read what the caller may do on it now (`actions`, as `GET /records/{id}/actions` answers;
+    empty for an agent token). 404 `record_not_found` when it is missing, in another project or
+    hidden (one answer for all)."""
     with ctx.backend(True) as uow:
         detail = views.inspection_detail(
             uow.conn(), f"project:{project}", key, viewer=current_viewer()
         )
         if detail is None:
             raise RecordNotFoundError(MSG_INSPECTION_NOT_FOUND)
-        return detail
+        offered = allowed_actions(
+            uow,
+            detail.row.id,
+            actor=actor,
+            holds=lambda level: holds_access(principal, actor, level),
+            holder=holder_for_principal(principal),
+        )
+        return replace(detail, actions=offered.actions)
 
 
 @router.get("/quality/checklists", operation_id="list_checklists")

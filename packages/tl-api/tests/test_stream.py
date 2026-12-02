@@ -26,11 +26,15 @@ class Reader:
     def __init__(self, response: httpx2.Response) -> None:
         self._lines = response.iter_lines()
         self.comments: list[str] = []
+        # keep-alive comments reset the client's read timeout, so a lost event would wait for ever
+        self._deadline = time.monotonic() + 30.0
 
     def message(self) -> dict[str, str]:
         """The next message (skipping comment lines, which are kept in ``comments``)."""
         fields: dict[str, str] = {}
         for line in self._lines:
+            if time.monotonic() > self._deadline:
+                raise AssertionError("no event within 30 s (a lost event, not a slow one)")
             if line == "":
                 if fields:
                     return fields
@@ -87,6 +91,25 @@ def test_an_in_process_write_reaches_the_stream(harness: Harness) -> None:
 
     event = json.loads(message["data"])
     assert event["stream_id"] == made.stream_id and event["seq"] == 1
+
+
+def test_a_write_made_as_the_stream_opens_is_not_lost(
+    harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client has the headers before the generator runs, so the subscription must exist by
+    then (P2-TOOLS-R3: on a slow runner the write came first and the stream waited for ever)."""
+    from tl_core.changefeed.registry import SubscriptionRegistry
+
+    real = SubscriptionRegistry.subscribe_queue
+
+    def late(self: SubscriptionRegistry, *args: Any, **kw: Any) -> Any:
+        time.sleep(0.5)  # a slow worker: the write comes before a late subscription
+        return real(self, *args, **kw)
+
+    monkeypatch.setattr(SubscriptionRegistry, "subscribe_queue", late)
+    with harness.live() as server, open_stream(server) as stream:
+        harness.create_record("LIVE-1")
+        assert stream.message()["id"] == "1"
 
 
 def test_a_write_from_another_process_reaches_the_stream_through_the_poller(

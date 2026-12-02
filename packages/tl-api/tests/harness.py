@@ -244,3 +244,17 @@ class Harness:
         finally:
             server.should_exit = True
             thread.join(timeout=10)
+
+
+ADMIN_EVENTS = 1  # the ledger events `make_admin` adds (the account), before the test's own
+
+
+def make_admin(h: Harness, name: str = "alice") -> None:
+    """An active admin account for a dev-token actor (D5: the right to write the company layer is
+    read from the account; a dev token alone never has it)."""
+    with h.backend(False) as uow:
+        if find_account(uow.conn(), username=name) is None:
+            accounts.create_account(
+                uow, username=name, display_name=name, kind="person", roles=["admin"],
+                password=None, by="svc:test",
+            )  # fmt: skip

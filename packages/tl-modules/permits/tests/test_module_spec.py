@@ -40,7 +40,8 @@ def test_sixteen_commands_one_proposable_row_and_four_hook_kinds() -> None:
     assert len(dict(built.command_words)) == 16
     assert [p.tool for p in built.proposable] == ["propose_permit"]
     assert not built.generic_commands and not built.generic_guards
-    assert not built.actions and not built.offline_drafts and not built.company_roles
+    assert set(built.actions) == {"permits.Permit"}  # P2-UX1-H1
+    assert not built.offline_drafts and not built.company_roles
     assert built.commands == "tl_mod_permits.module:COMMANDS"
     assert built.read_routers == ("tl_mod_permits.routes:router",)
     assert built.tools == ("tl_mod_permits.tools:register_tools",)

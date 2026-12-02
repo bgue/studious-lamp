@@ -10,6 +10,7 @@ install).
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Literal
 
 from sqlalchemy import Connection, text
@@ -21,7 +22,8 @@ from tl_core.auth.password import prepare_password
 from tl_core.qr.types import ScanCard, ScanCardProvider
 from tl_core.services.commands import Command
 from tl_core.services.records import create_module_record
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_mod_correspondence.handlers.confidentiality import (
     SetCorrespondenceConfidentiality,
     handle_set_confidentiality,
@@ -30,6 +32,9 @@ from tl_mod_correspondence.handlers.create import create_item
 from tl_mod_correspondence.handlers.models import Recipient
 from tl_mod_correspondence.testing import frozen_today
 from tl_mod_qr.module import COMMANDS
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 SCOPE = "project:P123"
 PASSWORD = "correct horse battery"

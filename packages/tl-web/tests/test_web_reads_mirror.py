@@ -68,7 +68,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 53, (
+    assert len(MIRRORS) == 55, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -190,6 +190,12 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         "get_form_for_record": ((P, "P123-INS-0001"), {}, {"project": P, "key": "P123-INS-0001"}),
         "list_form_submissions": ((P,), {}, {"project": P}),
         "get_form_submission": ((P, "P123-FRM-0001"), {}, {"project": P, "key": "P123-FRM-0001"}),
+        "get_setting": (
+            ("ui.people_source",),
+            {"project": P},
+            {"key": "ui.people_source", "project": P},
+        ),
+        "project_people": ((P,), {}, {"project": P}),
     }
 
 
@@ -245,6 +251,18 @@ def test_a_plain_user_may_not_list_accounts_and_an_admin_may(world: Any) -> None
     with pytest.raises(ForbiddenError):
         world.reads("bob").list_accounts()
     assert len(world.reads("boss").list_accounts()) >= 5
+
+
+def test_the_agent_is_refused_the_project_people_read_as_the_json_route_refuses_it(
+    world: Any,
+) -> None:
+    sent = world.api("bot").get(f"/projects/{P}/people")
+    assert sent.status_code == 403
+    with pytest.raises(Exception) as caught:
+        world.reads("bot").project_people(P)
+    mapped = body_for(caught.value)
+    assert mapped is not None and mapped[0] == sent.status_code
+    assert (mapped[1].error, mapped[1].message) == (sent.json()["error"], sent.json()["message"])
 
 
 @pytest.mark.parametrize("reader", ["boss", "ctl", "bob"])

@@ -11,12 +11,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from tl_core.auth import sessions
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_role_views import PROJECT_PATTERN, EffectiveRoleView, effective_role_views
 from tl_core.auth.module_roles import holder_for_principal
+from tl_core.auth.project_people import PersonView, project_people
 from tl_core.auth.types import Principal
 
 from tl_api.auth import bearer_token, current_principal, guard
@@ -141,3 +142,26 @@ def my_roles(
         return effective_role_views(
             uow.conn(), me.account_id, project, holder=holder_for_principal(me)
         )
+
+
+PROJECT_ID = r"^[A-Za-z0-9_.-]{1,64}$"
+
+
+@router.get(
+    "/projects/{project}/people",
+    operation_id="project_people",
+    response_model=list[PersonView],
+)
+def people_of_project(
+    project: Annotated[str, Path(pattern=PROJECT_ID, description="The project id, or `company`.")],
+    me: Me,
+    ctx: Ctx,
+    actor: Annotated[str, Depends(guard("people.read"))],
+) -> list[PersonView]:
+    """The names of the people on a project: actor id and display name, nothing else.
+
+    A caller who is not on the project (and is no admin) gets the answer a project that does not
+    exist gets: the caller alone. Closed to agents (`people.read` is in no agent list).
+    """
+    with ctx.backend(True) as uow:
+        return project_people(uow.conn(), actor=me.actor, project=project)

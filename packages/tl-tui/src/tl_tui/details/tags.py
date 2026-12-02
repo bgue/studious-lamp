@@ -108,10 +108,19 @@ def tag_content(
         if record is not None
         else [
             DetailRow("Number parts", _raw_segments(view), True, TECHNICAL_SECTION),
-            DetailRow("Class code", view.class_code or EMPTY, True, TECHNICAL_SECTION),
+            *_class_code_rows(view),
         ]
     )
     return rows
+
+
+def _class_code_rows(view: TagView) -> list[DetailRow]:
+    """The raw class code, unless the Class row above already shows that very text (no label
+    known for the code): a value is shown once."""
+    code = view.class_code or EMPTY
+    if code == class_text(view):
+        return []
+    return [DetailRow("Class code", code, True, TECHNICAL_SECTION)]
 
 
 def _raw_segments(view: TagView) -> str:

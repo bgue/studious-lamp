@@ -14,6 +14,8 @@ from tl_core.settings.registry import load_definitions
 from tl_core.settings.types import SettingDefinition
 from tl_core.settings.values import check_definition, normalise
 
+from tests.pins import pin
+
 PLATFORM = Path(__file__).resolve().parents[2] / "schema" / "settings" / "platform.yaml"
 
 #: key -> (type, default, minimum, maximum, choices, pattern, risk)
@@ -101,20 +103,26 @@ P2_FORMS = {
 }
 
 
-def test_the_platform_file_defines_53_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_ptw_and_p2_forms(
+#: P2-UX1 U1b: where the names of people come from.
+P2_UX1 = {"ui.people_source"}
+
+
+def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_ptw_and_p2_forms(
     definitions: dict[str, SettingDefinition],
 ) -> None:
     assert len(PHASE2) == 12
     # telemetry.retention_days is the P2-INS S2 key: neither old nor wave-0.
     # idempotency.retention_days is the P2-X1 S1 key: neither old nor wave-0.
     # ai.agents.max_pending_per_project is the P2-X2 S2 key: neither old nor wave-0 (the +3).
-    assert len(definitions) == 53
-    assert 53 == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5) + len(P2_QR) + len(P2_PTW) + len(P2_FORMS)
+    assert len(definitions) == pin("settings_keys")
+    assert pin("settings_keys") == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5) + len(P2_QR) + len(
+        P2_PTW
+    ) + len(P2_FORMS) + len(P2_UX1)
     assert set(PHASE2) <= set(definitions) and P2_I5 <= set(definitions)
     assert P2_QR <= set(definitions) and P2_PTW <= set(definitions)
-    assert P2_FORMS <= set(definitions)
+    assert P2_FORMS <= set(definitions) and P2_UX1 <= set(definitions)
     assert len(set(definitions) - set(PHASE2)) == (
-        OLD_KEYS + 3 + len(P2_I5) + len(P2_QR) + len(P2_PTW) + len(P2_FORMS)
+        OLD_KEYS + 3 + len(P2_I5) + len(P2_QR) + len(P2_PTW) + len(P2_FORMS) + len(P2_UX1)
     )
 
 

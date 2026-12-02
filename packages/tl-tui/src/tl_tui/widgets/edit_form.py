@@ -18,6 +18,7 @@ from tl_core.ledger import ConcurrencyError
 from tl_schema.forms import FieldMeta, FormMetadata
 
 from tl_tui.client import ClientInterface
+from tl_tui.display import Labels, actor_label, mode_of
 from tl_tui.errors import describe_error
 from tl_tui.forms import save_record_edits
 from tl_tui.paths import pset_value
@@ -100,14 +101,18 @@ class EditForm(ModalScreen[bool]):
     def _status(self, text: str) -> None:
         self.query_one("#form-status", Static).update(text)
 
-    def mark_conflict(self, actor: str | None = None, version: int | None = None) -> None:
+    def mark_conflict(
+        self, actor: str | None = None, version: int | None = None, labels: Labels | None = None
+    ) -> None:
         """Say that someone else changed the record while this form was open, and block saving.
 
         ``actor`` and ``version`` are the writer and the record version now, when known. The
         typed values stay in the form so the user can copy them; Esc cancels.
         """
         self.conflict = True
-        who = f"{actor} changed this record" if actor else "this record changed"
+        technical = mode_of(self.app).technical
+        named = actor_label(labels or Labels(), actor, technical=technical) if actor else ""
+        who = f"{named} changed this record" if actor else "this record changed"
         now = f" (now v{version}, you opened v{self.opened_version})" if version else ""
         banner = self.query_one("#form-conflict", Static)
         banner.update(f"✗ Conflict: {who}{now}. Saving is blocked: Esc cancels, then e opens it.")

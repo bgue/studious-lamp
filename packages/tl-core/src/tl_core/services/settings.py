@@ -22,6 +22,7 @@ from pydantic import model_validator
 from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import SettingScopeError
 from tl_core.settings.layers import parse_layer, stream_id
+from tl_core.settings.permission import require_layer_writer
 from tl_core.settings.service import change_setting
 from tl_core.uow import UnitOfWork
 
@@ -48,13 +49,19 @@ class ChangeSetting(Command):
         return self
 
 
-def handle_change_setting(uow: UnitOfWork, cmd: ChangeSetting) -> CommandResult:
+def handle_change_setting(
+    uow: UnitOfWork, cmd: ChangeSetting, *, check_writer: bool = True
+) -> CommandResult:
     """Set (or reset) ``cmd.key`` at ``cmd.layer`` as ``cmd.actor``; see ``settings.service``.
 
     The result is the setting's stream (``setting:<layer>:<key>``); ``events`` is empty when the
     layer already held the value. Raises the ``SettingError`` subclasses of
-    :func:`~tl_core.settings.service.change_setting`.
+    :func:`~tl_core.settings.service.change_setting`. ``cmd.actor`` must be allowed to write the
+    layer (``ForbiddenError``, :mod:`tl_core.settings.permission`); a proposal's dry run, made as
+    the agent that proposes, passes ``check_writer=False`` and the accepting person is checked.
     """
+    if check_writer:  # D5: who may write this layer; only the proposal dry run turns it off
+        require_layer_writer(uow.conn(), cmd.actor, cmd.layer)
     outcome = change_setting(
         uow,
         key=cmd.key,

@@ -45,6 +45,8 @@ REQUISITION_NAMES = [
 
 # The scaffold module (P2-I4B) was added after the capture and is served from its hooks too.
 SCAFFOLD_NAMES = sorted(c.model.__name__ for c in SCAFFOLD_COMMANDS)
+# P2-TOOLS-SW1: the settings form asks which layers the signed-in person may write.
+SETTINGS_ROUTES = {"GET /settings/writable"}
 FORMS_ROUTES = {
     "GET /forms/for/{key}",
     "GET /forms/intake/codes",
@@ -413,6 +415,10 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert len(new) == len(OLD_COMMANDS) + 10 + len(SCAFFOLD_COMMANDS)
 
 
+#: P2-UX1-U1b: the names of the people on a project (closed to agents).
+PEOPLE_ROUTES = {"GET /projects/{project}/people"}
+
+
 def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     harness: Harness,
 ) -> None:
@@ -424,10 +430,12 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | {f"POST /commands/{n}" for n in SCAFFOLD_NAMES}
         | SCAFFOLD_ROUTES
         | FORMS_ROUTES
+        | PEOPLE_ROUTES
+        | SETTINGS_ROUTES
     )
     assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
         SCAFFOLD_ROUTES
-    ) + len(FORMS_ROUTES)
+    ) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(SETTINGS_ROUTES)
 
 
 # --- 3: the requisitions commands are served ---

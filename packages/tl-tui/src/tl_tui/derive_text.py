@@ -17,7 +17,7 @@ from tl_mod_documents.derivation.publish import CompensationPlan, PublishPlan
 from tl_mod_documents.derivation.validation import ValidationReport
 from tl_mod_documents.derivation.views import DerivedSummary, DerivedView, JobView
 
-from tl_tui.display import humanize
+from tl_tui.display import Labels, actor_label, humanize
 
 DERIVED_COLUMNS = ("Key", "State", "Pass", "Rows", "Errors", "Schema")
 JOB_COLUMNS = ("Job", "Kind", "State", "Try", "Derived", "Note")
@@ -152,12 +152,14 @@ def job_cells(job: JobView) -> tuple[str, ...]:
     )
 
 
-def job_detail_lines(job: JobView) -> list[str]:
+def job_detail_lines(
+    job: JobView, labels: Labels | None = None, technical: bool = False
+) -> list[str]:
     """The panel under the job table."""
     lines = [
         f"{job.key}  {job.kind} for {job.derived_key}",
         f"state {job.state}  |  attempt {job.attempt} of {job.max_attempts}  "
-        f"|  by {job.requested_by}",
+        f"|  by {actor_label(labels or Labels(), job.requested_by, technical=technical)}",
         f"extractor {job.extractor or 'chosen by file type'}  |  worker {job.worker or '-'}",
         f"started {job.started_at or '-'}  |  finished {job.finished_at or '-'}",
     ]

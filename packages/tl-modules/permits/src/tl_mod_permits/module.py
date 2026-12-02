@@ -17,6 +17,7 @@ from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
 
 from tl_mod_permits import MODULE
+from tl_mod_permits.actions import permit_actions
 from tl_mod_permits.commands import (
     ApprovePermit,
     CancelPermit,
@@ -65,6 +66,7 @@ from tl_mod_permits.names import (
     ISOLATION_APPLY,
     ISOLATION_VERIFY,
     ISSUE,
+    PERMIT,
     RECORD_TYPES,
     REQUEST,
     RESUME,
@@ -120,6 +122,7 @@ def spec() -> ModuleSpec:
         record_types=RECORD_TYPES,
         projectors=projectors,
         proposable=PROPOSABLE,
+        actions={PERMIT: permit_actions},
         command_words={c.model.__name__: c.access for c in COMMANDS},
         commands="tl_mod_permits.module:COMMANDS",
         read_routers=("tl_mod_permits.routes:router",),

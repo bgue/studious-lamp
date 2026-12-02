@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from datetime import date
+from functools import partial
 from importlib.metadata import entry_points
 
 import pytest
@@ -19,8 +20,12 @@ from tl_core.readiness import (
     check_readiness_contract,
     load_checks,
 )
-from tl_core.services.settings import ChangeSetting, handle_change_setting
+from tl_core.services.settings import ChangeSetting
+from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_mod_quality.checks import InspectionsPlanned
+
+# D5: a test world seeds settings as the system, not as a person who needs the layer right
+handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
 TODAY = date(2026, 11, 20)
 LATE_START = date(2026, 12, 5)  # after the 2026-12-01 the world schedules for

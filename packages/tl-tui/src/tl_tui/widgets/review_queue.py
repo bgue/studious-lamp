@@ -33,15 +33,17 @@ from tl_tui.integration_text import (
 from tl_tui.layout import Panel, render
 from tl_tui.widgets.action_form import ActionFormScreen, FormField
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.widgets.record_screen import open_record
 
 WAITING = "proposed"
 
 
-class ReviewQueueScreen(LogScreen[dict[str, Any]]):
+class ReviewQueueScreen(LogScreen[dict[str, Any]], PeopleLabelled):
     """The proposed values of an enricher for ``scope``, to accept or reject."""
 
     LOG_NAME: ClassVar[str] = "Review queue"
+    THINGS: ClassVar[str] = "values"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = "s waiting/all  / filter  F5 reload  Esc close"
@@ -77,21 +79,34 @@ class ReviewQueueScreen(LogScreen[dict[str, Any]]):
         return columns("enrichments", technical=mode_of(self.app).technical)
 
     def load_rows(self) -> Sequence[dict[str, Any]]:
+        self.warm_people()
         return self.client.list_integration("enrichments", state=None if self.show_all else WAITING)
 
     def row_key(self, row: dict[str, Any]) -> str:
         return str(row["value_id"])
 
     def row_cells(self, row: dict[str, Any]) -> Sequence[str]:
-        return cells("enrichments", row, technical=mode_of(self.app).technical)
+        return cells(
+            "enrichments", row, technical=mode_of(self.app).technical, labels=self.people_labels
+        )
 
     def row_record(self, row: dict[str, Any]) -> tuple[str, str]:
         return (record_name(row["target"], technical=False), property_words(row["property_path"]))
 
+    def empty_line(self) -> str:
+        """The queue says what it waits for; ``s`` (waiting or all) is named as a chip."""
+        if not self.show_all and not self.filter_text.strip():
+            return "Nothing is waiting for review. s shows all values."
+        return super().empty_line()
+
     def panel_text(self, row: dict[str, Any] | None) -> Panel:
         if row is None:
-            return "No values." if self.show_all else "Nothing is waiting for review."
-        return render(detail_page("enrichments", row, technical=mode_of(self.app).technical))
+            return self.empty_line()
+        return render(
+            detail_page(
+                "enrichments", row, technical=mode_of(self.app).technical, labels=self.people_labels
+            )
+        )
 
     def summary_text(self) -> str:
         if self._flash:
@@ -99,6 +114,13 @@ class ReviewQueueScreen(LogScreen[dict[str, Any]]):
             return flash
         what = "All values" if self.show_all else "Values waiting for review"
         return f"{what} ({len(self.rows)})   s switches"
+
+    def chips(self) -> Sequence[tuple[str, str]]:
+        """The filters set, with the key that changes each (Esc does not clear them)."""
+        found: list[tuple[str, str]] = []
+        if not self.show_all:
+            found.append(("s", "waiting for review"))
+        return found
 
     def open_row(self, row: dict[str, Any]) -> None:
         """Enter opens the full record the value is about; Esc there comes back to this row."""

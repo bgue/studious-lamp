@@ -11,6 +11,7 @@ from helpers import run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
 from tl_tui.app import TlApp
+from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.requisition_register import RequisitionLogScreen, RequisitionScreen
 
 MOUNT_WIDTHS = (80, 170)
@@ -106,7 +107,7 @@ def test_keys_change_the_row_count() -> None:
             await pilot.press("m")
             await settle(pilot)
             need(row_count(screen) == 3, f"m (raised by uma): {row_count(screen)} rows")
-            need("requester uma" in screen_text(app), "the summary does not name the requester")
+            need("requester you" in screen_text(app), "the summary does not name the requester")
             await pilot.press("m")
             await settle(pilot)
             need(row_count(screen) == 5, f"m (all again): {row_count(screen)} rows")
@@ -140,10 +141,10 @@ def test_a_missing_requisition_shows_an_error_not_a_traceback() -> None:
         screen = RequisitionScreen(client, PROJECT, f"{PROJECT}-REQ-9999")
         app.push_screen(screen)
         await settle(pilot)
-        seen["status"] = str(screen.query_one("#req-status", Static).render())
+        seen["status"] = str(screen.query_one("#rp-status", Static).render())
         seen["text"] = screen_text(app)
 
     run_pilot(app, go, size=(170, HEIGHT))
-    need(seen["status"].startswith("! "), f"no error status: {seen['status']!r}")
-    need("could not be read" in seen["text"], "no read-failure text on the screen")
+    need(seen["status"] == "", f"a not-found says nothing on the status line: {seen['status']!r}")
+    need(NOT_READ in seen["text"], "no read-failure text on the screen")
     need("Traceback" not in seen["text"], "a traceback is shown")

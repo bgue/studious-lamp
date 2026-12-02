@@ -40,7 +40,10 @@ def lake(tmp_path: Path) -> LakeConfig:
 
 
 @pytest.fixture
-def world(db: DbTarget, tmp_path: Path, lake: LakeConfig) -> LegacyWorld:
+def world(
+    db: DbTarget, tmp_path: Path, lake: LakeConfig, seed_actor: Callable[..., None]
+) -> LegacyWorld:
+    seed_actor(db, "admin")  # the loads run as user:admin; on a server that needs an account
     made = LegacyWorld(db, tmp_path / "objects", lake)
     made.load_standards()
     return made

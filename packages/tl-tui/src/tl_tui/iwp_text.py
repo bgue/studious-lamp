@@ -125,6 +125,7 @@ def iwp_summary(
     foreman: str | None = None,
     discipline: str | None = None,
     text: str | None = None,
+    labels: Labels | None = None,
 ) -> str:
     """``7 IWPs``; with a filter ``3 of 7 IWPs, state Ready`` (the foreman is named by name).
     ``discipline`` is the discipline's label, ``text`` the filter text; either one makes the
@@ -135,7 +136,7 @@ def iwp_summary(
     if state is not None:
         named.append(f"state {humanize(state)}")
     if foreman is not None:
-        named.append(f"foreman {actor_label(Labels(), foreman)}")
+        named.append(f"foreman {actor_label(_labels(labels), foreman)}")
     if discipline is not None:
         named.append(f"discipline {discipline}")
     if text is not None:

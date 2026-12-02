@@ -112,7 +112,7 @@ def seed(h: Harness) -> Seeded:
     s = Seeded(h, world)
     s.tokens = {
         name: sessions.sign_in(h.backend, username=name, password=PASSWORD)[1]
-        for name in ("uma", "dora")
+        for name in ("uma", "dora", "sue")
     }
     s.tokens["bot"] = agent_token
 
@@ -317,3 +317,30 @@ def test_the_four_routes_are_in_the_openapi_document(rig: Rig) -> None:
     assert paths["/permits/board"]["get"]["operationId"] == "get_permit_board"
     assert paths["/permits/export"]["get"]["operationId"] == "export_permits"
     assert paths["/permits/{key}"]["get"]["operationId"] == "get_permit"
+
+
+def test_the_detail_carries_the_offers_the_caller_may_take_now(rig: Rig) -> None:
+    """The offers come in the same read as the detail (P2-UX1-H1): the guards' answer for this
+    caller and state, the same list as ``GET /records/{id}/actions``, none for an agent, and a
+    hidden permit gives no offers because it gives no detail."""
+    for name, who, want in (
+        ("requested", "uma", []),
+        ("active", "uma", ["RevalidatePermit", "SuspendPermit", "HandBackPermit"]),
+    ):
+        detail = rig.ok(who, f"/permits/{rig.s.keys[name]}")
+        assert [a["command"] for a in detail["actions"]] == want, name
+        own = rig.client(who).get(f"/records/{rig.s.ids[name]}/actions").json()
+        assert own["actions"] == detail["actions"], name
+    assert rig.ok("bot", f"/permits/{rig.s.keys['active']}")["actions"] == []
+    assert rig.get("uma", f"/permits/{rig.s.keys['from_secret']}").status_code == 404
+
+
+def test_a_controller_is_offered_the_controller_commands_through_scoped_holds(rig: Rig) -> None:
+    detail = rig.ok("sue", f"/permits/{rig.s.keys['requested']}")
+    assert [a["command"] for a in detail["actions"]] == [
+        "ApprovePermit",
+        "RejectPermit",
+        "CancelPermit",
+    ]
+    own = rig.client("sue").get(f"/records/{rig.s.ids['requested']}/actions").json()
+    assert own["actions"] == detail["actions"]

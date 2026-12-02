@@ -22,6 +22,7 @@ CONTEXTS: tuple[str, ...] = (
     "Feed pane",
     "Composer",
     "Forms",
+    "Form runner",
     "About:config",
     "Accounts",
 )
@@ -308,6 +309,25 @@ KEYMAP: tuple[KeyEntry, ...] = (
         "ctrl+s",
     ),
     KeyEntry("Forms", "Esc", "Cancel", "EditForm", "escape"),
+    KeyEntry("Form runner", "Enter", "Answer the question and go on", "FormRunnerScreen", "enter"),
+    KeyEntry("Form runner", "Up", "Back to the question before", "FormRunnerScreen", "up"),
+    KeyEntry(
+        "Form runner", "Ctrl+S", "Save a draft; it is yours alone", "FormRunnerScreen", "ctrl+s"
+    ),
+    KeyEntry(
+        "Form runner",
+        "Ctrl+T",
+        "Discard your working draft of a returned form, back to the sent answers; asks first",
+        "FormRunnerScreen",
+        "ctrl+t",
+    ),
+    KeyEntry(
+        "Form runner",
+        "Esc",
+        "Leave; unsaved work asks s save draft, d discard, k keep editing",
+        "FormRunnerScreen",
+        "escape",
+    ),
     KeyEntry("About:config", "Up  Down  PgUp  PgDn", "Choose a setting"),
     KeyEntry(
         "About:config", "e  Enter", "Change the value at the layer shown", "SettingsScreen", "e"

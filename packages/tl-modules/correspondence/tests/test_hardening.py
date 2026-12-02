@@ -161,9 +161,12 @@ def _privileged(world: CorrWorld) -> str:
 def _people(world: CorrWorld) -> None:
     from tl_core.auth import accounts
     from tl_core.auth.password import prepare_password
+    from tl_core.auth.queries import find_account
 
     with open_uow(world.db) as uow:
         for name in ("u", "boss", "ann", "ctl", "newcomer"):
+            if find_account(uow.conn(), username=name) is not None:
+                continue  # "u" is seeded by the db fixture on a server
             accounts.create_account(
                 uow, username=name, display_name=name, kind="person", roles=["user"],
                 password=prepare_password("correct horse battery"), by="svc:test",

@@ -73,7 +73,7 @@ from its scan card), in a browser. Page `pages/forms.py`, templates `templates/f
 | `GET /web/forms/for/{key}` | the fill page of the form a record offers (its binding); closed reasons shown in words |
 | `POST /web/forms/for/{key}/submit` | `tl_mod_forms.bound.record` (the call `tl form record` makes); 303 to the record page |
 - **D27 reads.** Through five `WebReadClient` rows (`list_form_templates`, `get_form_template_version`,
-  `get_form_for_record`, `list_form_submissions`, `get_form_submission`; `MIRRORS` 53) that call the forms
+  `get_form_for_record`, `list_form_submissions`, `get_form_submission`; `MIRRORS` 55: with `get_setting` and `project_people`) that call the forms
   routes of `tl_mod_forms.routes` after `guard("forms.read")` and the route's own `forms.view` reader. The
   one extra read is `bound.fields_of` (the questions of a binding), called by the page in the viewer.
 - **D28 writes.** A draft and a submit run `tl_api.commands.run_command` (stamped actor, project, source `web`);

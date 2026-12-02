@@ -13,9 +13,10 @@ from typing import Any
 
 import httpx2
 from tl_core.auth.module_role_views import EffectiveRoleView
+from tl_core.auth.project_people import PersonView
 from tl_core.auth.types import Principal
 
-from tl_api.client.base import DEFAULT_TIMEOUT_S, ApiClientBase, ApiUnavailableError
+from tl_api.client.base import DEFAULT_TIMEOUT_S, ApiClientBase, ApiUnavailableError, quote
 from tl_api.routes.auth import SignInOut
 
 
@@ -98,3 +99,9 @@ class AuthApi(ApiClientBase):
         """Your own roles per loaded module on ``project`` (``GET /auth/me/roles``)."""
         data = self._get_json("/auth/me/roles", {"project": project})
         return self._models(EffectiveRoleView, data)
+
+    def project_people(self, project: str) -> list[PersonView]:
+        """The named people on ``project`` (``GET /projects/{project}/people``); the caller alone
+        when the project is hidden or does not exist."""
+        data = self._get_json(f"/projects/{quote(project)}/people")
+        return self._models(PersonView, data)

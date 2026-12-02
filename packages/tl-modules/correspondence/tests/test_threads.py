@@ -280,9 +280,12 @@ def _privileged_world(world: CorrWorld) -> tuple[str, str, str, str]:
     a thread of its own. Returns (privileged id, its thread id, internal id, internal thread id)."""
     from tl_core.auth import accounts
     from tl_core.auth.password import prepare_password
+    from tl_core.auth.queries import find_account
 
     with open_uow(world.db) as uow:
         for name in ("u", "amy", "ctl"):
+            if find_account(uow.conn(), username=name) is not None:
+                continue  # "u" is seeded by the db fixture on a server
             accounts.create_account(
                 uow, username=name, display_name=name, kind="person", roles=["user"],
                 password=prepare_password("correct horse battery"), by="svc:test",

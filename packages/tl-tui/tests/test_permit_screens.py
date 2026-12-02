@@ -16,15 +16,19 @@ from textual.pilot import Pilot
 from tl_core.services.errors import ServiceError
 from tl_mod_permits.commands import (
     ApprovePermit,
+    CancelPermit,
+    IssuePermit,
     ResumePermit,
     SuspendPermit,
 )
 from tl_tui.app import TlApp
+from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.action_form import ActionFormScreen
 from tl_tui.widgets.permit_log import PermitLogScreen, PermitScreen
 
 SIZES = [(80, 40), (170, 44)]
 KEY_REQUESTED = "P123-PTW-0001"  # Requested: approve and reject
+KEY_APPROVED = "P123-PTW-0002"  # Approved: issue and cancel
 KEY_ACTIVE = "P123-PTW-0003"  # Active: suspend and revalidate, not approve
 KEY_SUSPENDED = "P123-PTW-0005"  # Suspended: resume
 Step = Callable[[Pilot[Any], TlApp], Awaitable[None]]
@@ -263,7 +267,7 @@ def test_a_blank_reason_sends_nothing_and_does_not_crash() -> None:
     assert client.punch_commands == []
 
 
-def test_a_refusal_shows_on_the_status_line_and_the_permit_reads_again() -> None:
+def test_a_refusal_shows_on_the_status_line() -> None:
     seen: dict[str, Any] = {}
 
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
@@ -278,25 +282,81 @@ def test_a_refusal_shows_on_the_status_line_and_the_permit_reads_again() -> None
         await settle(pilot)
         await pilot.press("y")
         await settle(pilot)
-        seen["status"] = static_of(app.screen, "#permit-status")
+        seen["status"] = static_of(app.screen, "#rp-status")
         seen["screen"] = app.screen
 
     app, _client = make_app()
     run(app, steps)
     assert isinstance(seen["screen"], PermitScreen)
+    assert seen["status"].startswith("! Could not approve P123-PTW-0001: ")
     assert "someone else must approve it" in seen["status"]
 
 
-def test_an_unknown_permit_shows_an_error_status_and_no_traceback() -> None:
+def test_an_unknown_permit_shows_the_one_not_found_text_and_no_traceback() -> None:
     seen: dict[str, Any] = {}
 
     async def steps(pilot: Pilot[Any], app: TlApp) -> None:
         app.push_screen(PermitScreen(app.client, "P123", "P123-PTW-9999"))
         await settle(pilot)
-        seen["page"] = static_of(app.screen, "#permit-page")
-        seen["status"] = static_of(app.screen, "#permit-status")
+        seen["page"] = static_of(app.screen, "#rp-page")
+        seen["status"] = static_of(app.screen, "#rp-status")
 
     app, _client = make_app()
     run(app, steps)
-    assert "This permit could not be read." in seen["page"]
-    assert seen["status"].startswith("! ")
+    assert seen["page"] == NOT_READ
+    assert seen["status"] == ""
+
+
+def test_issue_on_an_approved_permit_asks_the_precautions_and_sends_issue() -> None:
+    seen: dict[str, Any] = {}
+
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.push_screen(PermitScreen(app.client, "P123", KEY_APPROVED))
+        await settle(pilot)
+        await pilot.press("i")
+        await settle(pilot)
+        seen["asks"] = isinstance(app.screen, ActionFormScreen)
+        await pilot.press("enter")  # no precaution ticked: the handler decides
+        await settle(pilot)
+
+    app, client = make_app()
+    run(app, steps)
+    assert seen["asks"]
+    (cmd,) = client.punch_commands
+    assert isinstance(cmd, IssuePermit)
+    assert cmd.permit == "PTW-2"
+    assert cmd.precautions == []
+
+
+def test_issue_sends_the_ticked_precaution_ids() -> None:
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.push_screen(PermitScreen(app.client, "P123", KEY_APPROVED))
+        await settle(pilot)
+        await pilot.press("i")
+        await settle(pilot)
+        await pilot.press(*"a1, b2")
+        await pilot.press("enter")
+        await settle(pilot)
+
+    app, client = make_app()
+    run(app, steps)
+    (cmd,) = client.punch_commands
+    assert isinstance(cmd, IssuePermit)
+    assert cmd.precautions == ["a1", "b2"]
+
+
+def test_cancel_on_a_requested_permit_asks_a_reason_and_sends_cancel() -> None:
+    async def steps(pilot: Pilot[Any], app: TlApp) -> None:
+        app.push_screen(PermitScreen(app.client, "P123", KEY_REQUESTED))
+        await settle(pilot)
+        await pilot.press("n")
+        await settle(pilot)
+        await pilot.press(*"Not needed")
+        await pilot.press("enter")
+        await settle(pilot)
+
+    app, client = make_app()
+    run(app, steps)
+    (cmd,) = client.punch_commands
+    assert isinstance(cmd, CancelPermit)
+    assert cmd.reason == "Not needed"

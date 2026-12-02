@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from tl_core.settings.permission import WritableLayers
 from tl_core.settings.types import SettingChange, SettingDiff
 from tl_core.settings.views import SettingView
 
@@ -50,6 +51,16 @@ class SettingsApi(ApiClientBase):
         """One setting (``GET /settings/{key}``); the key goes through ``quote``."""
         data = self._get_json(f"/settings/{quote(key)}", {"project": project, "user": user})
         return self._model(SettingView, data)
+
+    def writable_layers(self, *, project: str | None = None) -> WritableLayers:
+        """The layers the token's person may write (``GET /settings/writable``)."""
+        data = self._get_json("/settings/writable", {"project": project})
+        return WritableLayers(
+            company=bool(data["company"]),
+            project=bool(data["project"]),
+            user=data["user"],
+            lock=bool(data["lock"]),
+        )
 
     def setting_history(self, key: str, *, layer: str | None = None) -> list[SettingChange]:
         """Every change of the key, oldest first (``GET /settings/{key}/history``)."""

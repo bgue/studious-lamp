@@ -102,7 +102,9 @@ def test_the_panel_shows_the_figures_the_basis_the_origin_and_the_assessment() -
     assert "Cost codes       2.3.1=12500.00" in warning
     assert warning[warning.index("Basis") + 1] == "Clause 20.1"
     assert "Escalated from   P123-RFI-0001" in warning
-    assert "Status          —" in warning
+    # an Assessment section with no value collapses to its heading and one note (layout.group_items)
+    assert warning[warning.index("Assessment") + 1] == "No assessment yet."
+    assert not any(x.startswith("Status") for x in warning)
     assert not any(x.startswith("Clocks") for x in warning)
     agreed = ct.commercial_lines(client.get_commercial("P123", "P123-CN-0001"))
     assert "Status          Agreed" in agreed

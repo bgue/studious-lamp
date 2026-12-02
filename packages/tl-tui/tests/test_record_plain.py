@@ -102,7 +102,7 @@ def test_plain_history_has_words_names_and_no_event_type_or_actor_id() -> None:
         # Revisions only shows the Activity order: oldest first (activity_tab.py, T02)
         assert str(table.get_row_at(0)[1]) == "Created"
         last = [str(c) for c in table.get_row_at(table.row_count - 1)]
-        assert last[1:] == ["Changed", "dev", "changed: Description, Title"]
+        assert last[1:] == ["Changed", "someone", "changed: Description, Title"]  # no name known
         assert table.row_count == 4
         text = screen_text(app)
         assert "Record." not in text and "user:" not in text and "svc:" not in text

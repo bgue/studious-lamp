@@ -11,6 +11,7 @@ default:
 # Run every generator from schema/ into packages/tl-schema/src/tl_schema/generated/
 gen:
     uv run python -m tl_schema.generate
+    uv run python dev/tools/gen_pin_manifest.py
 
 # Refresh the event-schema compat baseline; refuses when a change is not additive (P2-GUARD)
 compat-update:
@@ -26,6 +27,8 @@ check:
     uv run ruff format --check .
     uv run pyright
     uv run python -m tl_schema.generate --check
+    uv run python dev/tools/gen_pin_manifest.py --check
+    bash dev/check-pins.sh
     uv run python -m tl_schema.compat --check
     uv run python -m tl_api.openapi --check
     uv run python -m tl_api.openapi --compat
@@ -57,6 +60,14 @@ gate *args:
 # Test gate that also runs the parity suite on Postgres (native cluster must be up; dev/gate.sh)
 gate-pg *args:
     bash dev/gate.sh --postgres {{args}}
+
+# The confidentiality walks and the proof tests on SQLite 3.54 (CPython 3.12.16, own venv; dev/sqlite354.sh)
+sqlite354 *args:
+    bash dev/sqlite354.sh {{args}}
+
+# Merge train: merge unit branches into an integration branch in the order given, in a clean worktree (dev/merge-train.sh; `--dry-run` changes nothing)
+train *args:
+    bash dev/merge-train.sh {{args}}
 
 # Fast gate for the changed files: ruff, pyright, commit check, the touched tests (dev/gate-changed.sh; `--dry-run` prints the plan)
 gate-changed *args:

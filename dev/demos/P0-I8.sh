@@ -69,6 +69,7 @@ for who in user:alice user:bob agent:triage; do
   export "TL_DEMO_TOKEN_${name^^}=$(tl dev token add "$who")"
 done
 
+quiet uv run python dev/demos/settings_admin.py "$TL_DB" alice  # D5: alice writes project settings
 step "the exit clauses (driver: dev/demos/p0_i8_demo.py)"
 export TL_DEMO_WORK="$workdir"
 export TL_DEMO_SCOPE="project:sim-exit"

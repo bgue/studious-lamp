@@ -346,9 +346,8 @@ def test_the_hidden_sql_of_every_installed_module_is_under_the_join_limit_on_bot
     for viewer in (NOBODY, AGENT, LOW, CLEARED, AUTHOR):
         sql = cf.hidden_sql(viewer)
         assert sql is not None
-        parts = sql.split(" UNION ALL ")
-        # SQLite joins at most 64 tables in one SELECT; every part is its own SELECT
-        assert max(part.count("JOIN") for part in parts) < 64, viewer
+        # SQLite joins at most 64 tables in one SELECT; the chain is the FROM of the one SELECT
+        assert sql.split(" WHERE ")[0].count("JOIN") < 64, viewer
         statement = f"SELECT x.id FROM cur_core_record x WHERE x.id IN ({sql})"
         with open_uow(world.db, readonly=True) as uow:  # it parses and plans: no overflow
             conn = uow.conn()

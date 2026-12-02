@@ -79,14 +79,16 @@ def iwp_weeks(planned_start: str | None, planned_finish: str | None) -> int:
     return max(1, math.ceil(days / 7))
 
 
-def _foreman_order(row: BacklogRow) -> tuple[bool, str]:
+def _foreman_order(row: BacklogRow, labels: Labels | None = None) -> tuple[bool, str]:
     """By name, the ``-`` row last."""
     if row.foreman is None:
         return (True, "")
-    return (False, actor_label(Labels(), row.foreman))
+    return (False, actor_label(labels or Labels(), row.foreman))
 
 
-def backlog_rows(rows: Iterable[IwpRow], target_weeks: int) -> list[BacklogRow]:
+def backlog_rows(
+    rows: Iterable[IwpRow], target_weeks: int, labels: Labels | None = None
+) -> list[BacklogRow]:
     """One row per foreman with a counted IWP, by name, the ``-`` row last. Draft and other
     states are not counted."""
     groups: dict[str | None, list[IwpRow]] = {}
@@ -103,7 +105,7 @@ def backlog_rows(rows: Iterable[IwpRow], target_weeks: int) -> list[BacklogRow]:
         )
         for foreman, group in groups.items()
     ]
-    return sorted(found, key=_foreman_order)
+    return sorted(found, key=lambda found_row: _foreman_order(found_row, labels))
 
 
 def size_flag(hours: Decimal | None, low: Decimal, high: Decimal) -> str:

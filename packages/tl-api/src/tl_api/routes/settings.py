@@ -7,7 +7,9 @@ source is `api`. A write answers with the key as seen at the layer it changed. T
 `SettingError` rows of `tl_api.errors`: 404 `unknown_setting`, 409 `setting_locked`, 422
 `invalid_setting_value`, `setting_scope`, `setting_out_of_bounds`, `reason_required`,
 `risk_not_accepted`, `secret_setting_unavailable`, `setting_not_lockable`, `settings_document`.
-Who may set or lock which key is the permission model, a human gate (ADR-0005).
+Who may write which layer is `tl_core.settings.permission` (owner ruling D5): a platform admin the
+company layer (and locks), a project layer whoever may administer the project (today a platform
+admin), a person their own user layer; one 403 `forbidden` with one text for every key and layer.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 from tl_core import settings
 from tl_core.settings.layers import parse_layer
+from tl_core.settings.permission import require_layer_writer, writable_layers
 from tl_core.settings.types import SettingChange, SettingDiff
 from tl_core.settings.views import SettingView, get_view, list_views, view_at
 
@@ -32,6 +35,13 @@ Ctx = Annotated[ApiContext, Depends(get_ctx)]
 Reader = Annotated[str, Depends(guard("setting.read"))]
 Writer = Annotated[str, Depends(guard("setting.write", changes_records=True))]
 API_SOURCE = "api"
+
+
+def _may(actor: str, uow: Any, layer: str) -> None:
+    """The one layer check of every write route (before the key is looked at)."""
+    require_layer_writer(uow.conn(), actor, layer)
+
+
 MAX_PART = 128
 MAX_REASON = 1000
 MAX_DOCUMENT = 262_144
@@ -183,6 +193,7 @@ def export_settings(
 def import_settings(ctx: Ctx, actor: Writer, body: ImportBody) -> ImportResult:
     """Apply a YAML document to a layer, all or nothing."""
     with ctx.backend(False) as uow:
+        _may(actor, uow, body.layer)
         done = settings.import_yaml(
             uow,
             body.document,
@@ -193,6 +204,33 @@ def import_settings(ctx: Ctx, actor: Writer, body: ImportBody) -> ImportResult:
             accept_risk=body.accept_risk,
         )
         return ImportResult(layer=parse_layer(body.layer).name, keys=[e.key for e in done])
+
+
+class WritableBody(BaseModel):
+    """The layers the signed-in person may write (``GET /settings/writable``)."""
+
+    company: bool
+    project: bool
+    user: str | None = Field(description="Their personal layer, `user:<name>`; null for an agent.")
+    lock: bool
+
+
+@router.get("/settings/writable", operation_id="writable_setting_layers")
+def writable(
+    ctx: Ctx,
+    actor: Reader,
+    project: Annotated[
+        str | None, Query(max_length=MAX_PART, description="The project in view.")
+    ] = None,
+) -> WritableBody:
+    """Which layers the caller may write, so a form offers only those (a server answer)."""
+    with ctx.backend(True) as uow:
+        got = writable_layers(
+            uow.conn(),
+            actor,
+            project=project,
+        )
+    return WritableBody(company=got.company, project=got.project, user=got.user, lock=got.lock)
 
 
 @router.get("/settings/{key}", operation_id="get_setting")
@@ -224,6 +262,7 @@ def get_setting_history(
 def set_setting(ctx: Ctx, actor: Writer, key: str, body: SetBody) -> SettingView:
     """Set a key at a layer; answers with the key as seen there."""
     with ctx.backend(False) as uow:
+        _may(actor, uow, body.layer)
         settings.set_setting(
             uow,
             key=key,
@@ -242,6 +281,7 @@ def set_setting(ctx: Ctx, actor: Writer, key: str, body: SetBody) -> SettingView
 def reset_setting(ctx: Ctx, actor: Writer, key: str, body: ResetBody) -> SettingView:
     """Take the layer's own value away so it inherits again."""
     with ctx.backend(False) as uow:
+        _may(actor, uow, body.layer)
         settings.reset_setting(
             uow,
             key=key,
@@ -259,6 +299,7 @@ def reset_setting(ctx: Ctx, actor: Writer, key: str, body: ResetBody) -> Setting
 def lock_setting(ctx: Ctx, actor: Writer, key: str, body: LockBody) -> SettingView:
     """Lock a key for projects (or unlock it) and/or bound their values; company layer only."""
     with ctx.backend(False) as uow:
+        _may(actor, uow, "company")
         settings.lock_setting(
             uow,
             key=key,
@@ -275,6 +316,7 @@ def lock_setting(ctx: Ctx, actor: Writer, key: str, body: LockBody) -> SettingVi
 def revert_setting(ctx: Ctx, actor: Writer, key: str, body: RevertBody) -> SettingView:
     """Undo the latest change of the key at a layer (409 `setting_revert_not_latest` otherwise)."""
     with ctx.backend(False) as uow:
+        _may(actor, uow, body.layer)
         settings.revert_setting(
             uow,
             key=key,

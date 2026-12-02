@@ -38,6 +38,7 @@ from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Page, Panel, plain_lines, render
 from tl_tui.widgets.log_screen import LogAction, LogScreen
+from tl_tui.widgets.people_labels import PeopleLabelled
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -88,10 +89,11 @@ class ConstraintPageScreen(ModalScreen[None]):
         self.dismiss(None)
 
 
-class ConstraintScreen(LogScreen[ConstraintRow]):
+class ConstraintScreen(LogScreen[ConstraintRow], PeopleLabelled):
     """The constraints of ``project``, or those of the record ``subject_key`` (its key)."""
 
     LOG_NAME: ClassVar[str] = "Constraints"
+    THINGS: ClassVar[str] = "constraints"
     # every key the log has, in one text (the walking tests read it); the keys row shows KEY_CELLS
     # and F1 lists the rest (HELP_KEYS)
     KEY_HINTS: ClassVar[str] = (
@@ -146,6 +148,7 @@ class ConstraintScreen(LogScreen[ConstraintRow]):
         return CONSTRAINT_DROP
 
     def load_rows(self) -> Sequence[ConstraintRow]:
+        self.warm_people()
         found = self.client.list_constraints(
             self.project, subject=self.subject_key, limit=MAX_LIMIT
         )
@@ -157,7 +160,7 @@ class ConstraintScreen(LogScreen[ConstraintRow]):
         return row.key
 
     def row_cells(self, row: ConstraintRow) -> Sequence[str]:
-        return constraint_cells(row)
+        return constraint_cells(row, labels=self.people_labels)
 
     def row_record(self, row: ConstraintRow) -> tuple[str, str]:
         return (row.key, row.description or row.subject_key)
@@ -165,9 +168,11 @@ class ConstraintScreen(LogScreen[ConstraintRow]):
     def panel_text(self, row: ConstraintRow | None) -> Panel:
         """The highlighted constraint's page, from the row the list holds (no read)."""
         if row is None:
-            return "No constraint matches."
+            return self.empty_line()
         technical = mode_of(self.app).technical
-        return render(constraint_page(row, technical=technical, panel=True))
+        return render(
+            constraint_page(row, technical=technical, panel=True, labels=self.people_labels)
+        )
 
     def actions_for(self, row: ConstraintRow) -> Sequence[LogAction]:
         """No action on a constraint yet: the writes are not in this increment."""
@@ -198,9 +203,13 @@ class ConstraintScreen(LogScreen[ConstraintRow]):
             return
         technical = mode_of(self.app).technical
         if self.app.size.width < WIDE_MIN:
-            self.app.push_screen(ConstraintPageScreen(constraint_page(full, technical=technical)))
+            self.app.push_screen(
+                ConstraintPageScreen(
+                    constraint_page(full, technical=technical, labels=self.people_labels)
+                )
+            )
             return
-        page = constraint_page(full, technical=technical)
+        page = constraint_page(full, technical=technical, labels=self.people_labels)
         self.query_one("#log-panel-text", Static).update(render(page))
 
     # --- the log's own keys --------------------------------------------------------------

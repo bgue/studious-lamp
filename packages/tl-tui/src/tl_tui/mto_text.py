@@ -24,10 +24,12 @@ from tl_tui.layout import (
     Prop,
     Section,
     TableRow,
+    collapsed,
     identity_line,
     join_facts,
     plain_lines,
     prop,
+    stated,
 )
 from tl_tui.layout import (
     shown as _shown,
@@ -192,10 +194,10 @@ def mto_page(
     )
     state = f"Short {_with_unit(detail.short, detail.uom)}" if detail.short > 0 else "Covered"
     return Page(
-        identity=identity_line(detail.key, detail.item_title),
-        state=state,
+        identity=_shown(identity_line(detail.key, detail.item_title)),
+        state=stated(state),
         sections=(
-            Section("Source", tuple(source)),
+            collapsed(Section("Source", tuple(source))),
             coverage,
             reservations,
             receipts,

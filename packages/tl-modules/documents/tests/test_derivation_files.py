@@ -19,6 +19,7 @@ JSON = b'{"rows": []}'
 
 @pytest.fixture
 def derived(world: World) -> str:
+    world.ensure_actor()
     world.register()
     world.create_revision()
     doc, rev = world.document("ISO-1234"), world.revision("ISO-1234", "A")

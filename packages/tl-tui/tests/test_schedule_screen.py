@@ -194,11 +194,11 @@ def test_c_opens_the_comparison_and_a_the_activities_of_the_highlighted_snapshot
     scenario(client, steps)
 
 
-def test_p_publishes_the_highlighted_snapshot_and_reads_again() -> None:
+def test_u_publishes_the_highlighted_snapshot_and_reads_again() -> None:
     client = world()
 
     async def steps(pilot: Pilot[None], app: TlApp, screen: ScheduleScreen) -> None:
-        await pilot.press("tab", "down", "p")
+        await pilot.press("tab", "down", "u")
         await settle(pilot)
         [cmd] = client.schedule_commands
         assert isinstance(cmd, PublishScheduleSnapshot)
@@ -218,7 +218,7 @@ def test_a_person_who_may_not_publish_sees_the_refusal_and_nothing_is_sent() -> 
     client.is_controller = False
 
     async def steps(pilot: Pilot[None], app: TlApp, screen: ScheduleScreen) -> None:
-        await pilot.press("p")
+        await pilot.press("u")
         await settle(pilot)
         assert status(screen).startswith("! ") and "document_controller or admin" in status(screen)
         assert client.schedule_commands == []
@@ -236,7 +236,7 @@ def test_the_filter_box_narrows_the_schedules_and_the_letters_are_text_there() -
         await settle(pilot)
         assert screen.filter_text == "clop" and screen.shown == []
         assert "0 of 1 schedules" in status(screen) and 'filter "clop"' in status(screen)
-        assert "No schedule matches." in screen_text(app)
+        assert 'Nothing matches "clop". Esc clears the filter.' in screen_text(app)
         assert client.schedule_commands == [] and screen.panel == "snapshot"
         await pilot.press("escape")  # the first Escape clears the box
         await settle(pilot)
@@ -265,9 +265,9 @@ def test_a_client_failure_is_shown_and_does_not_crash_the_screen() -> None:
 
 def test_a_project_with_no_schedule_says_so_and_offers_no_action() -> None:
     async def steps(pilot: Pilot[None], app: TlApp, screen: ScheduleScreen) -> None:
-        assert "0 of 0 schedules" in status(screen) and "No schedule matches." in screen_text(app)
+        assert "0 of 0 schedules" in status(screen) and "No schedules yet." in screen_text(app)
         assert str(screen.query_one("#log-actions", Static).render()) == ""  # nothing to act on
-        for key in ("c", "a", "p"):  # so the keys do nothing
+        for key in ("c", "a", "u"):  # so the keys do nothing
             await pilot.press(key)
             await settle(pilot)
             assert "0 of 0 schedules" in status(screen), key
@@ -282,7 +282,7 @@ def test_a_schedule_with_no_snapshot_answers_each_key_with_a_message() -> None:
 
     async def steps(pilot: Pilot[None], app: TlApp, screen: ScheduleScreen) -> None:
         assert "[c] Compare" in str(screen.query_one("#log-actions", Static).render())
-        for key in ("c", "a", "p"):  # each key says it on its own
+        for key in ("c", "a", "u"):  # each key says it on its own
             screen.query_one("#log-status", Static).update("")
             await pilot.press(key)
             await settle(pilot)
@@ -395,7 +395,7 @@ def test_publishing_reads_again_and_sends_the_project_it_was_opened_for() -> Non
         app.push_screen(ScheduleScreen(client, "ABC", "user:kim"))
         await settle(pilot)
         assert reads == ["ABC"]
-        await pilot.press("p")
+        await pilot.press("u")
         await settle(pilot)
         [cmd] = client.schedule_commands
         assert isinstance(cmd, PublishScheduleSnapshot) and cmd.scope == "project:ABC"

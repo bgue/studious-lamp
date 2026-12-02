@@ -10,6 +10,7 @@ records the command in `form_commands`. `seed_forms` makes the rows the forms sc
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 from tl_core.auth.errors import ForbiddenError
@@ -18,10 +19,12 @@ from tl_core.services.commands import Command, CommandResult
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_mod_forms import intake_read, intake_views
 from tl_mod_forms import views as forms_views
-from tl_mod_forms.commands import SubmitForm
+from tl_mod_forms.commands import DiscardFormDraft, SaveFormDraft, SubmitForm
 from tl_mod_forms.routes import MSG_SUBMISSION, MSG_TEMPLATE
 
 PROJECT = "P123"
+DRAFT_SAVES_MAX = 50  # the platform default of forms.draft_saves_max
+MSG_DRAFT_SAVES = "the draft was saved as often as it may be; submit it or discard it"
 
 
 def fld(fid: str, kind: str = "text", **more: Any) -> dict[str, Any]:
@@ -50,6 +53,8 @@ class FakeFormsSupport:
         self._form_templates: list[tuple[forms_views.TemplateRow, list[dict[str, Any]]]] = []
         self._form_submissions: dict[str, list[forms_views.SubmissionDetail]] = {}
         self.form_commands: list[Command] = []
+        self.form_viewer = "user:uma"  # who reads: only the author reads a working draft
+        self._working: dict[str, list[dict[str, Any]]] = {}  # a returned form's working draft
         self._intake_items: dict[str, list[intake_read.ItemDetail]] = {}
 
     def load_form_templates(
@@ -106,7 +111,11 @@ class FakeFormsSupport:
     def get_form_submission(self, project: str, key: str) -> forms_views.SubmissionDetail:
         for d in self._form_submissions.get(project, []):
             if key in (d.row.key, d.row.id):
-                return d
+                work = self._working.get(d.row.id)
+                mine = bool(d.row.author) and d.row.author == self.form_viewer
+                if work is not None and mine:
+                    return replace(d, answers=list(work), is_author=True, has_working_draft=True)
+                return replace(d, is_author=mine)  # V3-FD: the server says who the author is
         raise RecordNotFoundError(MSG_SUBMISSION)
 
     def get_form_for(self, project: str, key: str) -> Any:
@@ -131,7 +140,84 @@ class FakeFormsSupport:
                 return d
         raise RecordNotFoundError(intake_read.MSG_ITEM)
 
+    def _save_draft(self, cmd: SaveFormDraft) -> CommandResult:
+        """The first save makes a Draft row with no number; a save with ``draft_id`` checks the
+        version (like the service) and raises it by one, keeping the row's id."""
+        project = cmd.scope.removeprefix("project:")
+        held = self._form_submissions.setdefault(project, [])
+        old = None
+        template_id = cmd.template_id
+        if cmd.draft_id is not None:
+            old = next((d for d in held if d.row.id == cmd.draft_id), None)
+            if old is None or old.row.state not in ("Draft", "Returned"):
+                raise RecordNotFoundError(MSG_SUBMISSION)
+            if cmd.expected_version not in (None, old.row.version):
+                raise ServiceError("the record changed since it was read")
+            if old.row.author != cmd.actor:  # a draft is its author's alone: another's is missing
+                raise RecordNotFoundError(MSG_SUBMISSION)
+            template_id = old.row.template_id
+        found = next((r for r, _ in self._form_templates if r.id == template_id), None)
+        if found is None:
+            raise RecordNotFoundError(MSG_TEMPLATE)
+        if old is not None and (old.row.draft_saves or 0) >= DRAFT_SAVES_MAX:
+            raise ServiceError(MSG_DRAFT_SAVES)
+        self.form_commands.append(cmd)
+        if old is not None and old.row.state == "Returned":
+            # the working draft is kept apart; the sent answers and the state stay
+            self._working[old.row.id] = list(cmd.answers)
+            bumped = replace(
+                old.row, version=old.row.version + 1, draft_saves=(old.row.draft_saves or 0) + 1
+            )
+            held[held.index(old)] = replace(old, row=bumped)
+            return CommandResult(
+                stream_id=bumped.id, key=bumped.key, version=bumped.version, events=[]
+            )
+        saves = (old.row.draft_saves or 0) if old else 0
+        row = forms_views.SubmissionRow(
+            id=old.row.id if old else f"SUB-{len(held) + 1}",
+            key=None,
+            state="Draft",
+            template_id=found.id,
+            template_version=found.version,
+            subject_id=None,
+            answer_class=None,
+            author=cmd.actor,
+            submitted_on=None,
+            reviewed_by=None,
+            reviewed_on=None,
+            draft_saves=saves + 1,
+            version=(old.row.version + 1) if old else 1,
+        )
+        if old is not None:
+            held.remove(old)
+        held.append(
+            forms_views.SubmissionDetail(
+                row=row, answers=list(cmd.answers), review_note=None, void_reason=None
+            )
+        )
+        return CommandResult(stream_id=row.id, key=None, version=row.version, events=[])
+
+    def _discard_working(self, cmd: DiscardFormDraft) -> CommandResult:
+        """D49: a returned form's working draft goes; the sent answers and the state stay. A
+        non-author, and a form with no working draft, are refused."""
+        project = cmd.scope.removeprefix("project:")
+        held = self._form_submissions.setdefault(project, [])
+        old = next((d for d in held if d.row.id == cmd.submission_id), None)
+        if old is None or old.row.state != "Returned" or old.row.author != cmd.actor:
+            raise RecordNotFoundError(MSG_SUBMISSION)
+        if cmd.submission_id not in self._working:
+            raise ServiceError("a form that is Returned does not take DiscardFormDraft")
+        self.form_commands.append(cmd)
+        self._working.pop(cmd.submission_id)
+        bumped = replace(old.row, version=old.row.version + 1)
+        held[held.index(old)] = replace(old, row=bumped)
+        return CommandResult(stream_id=bumped.id, key=bumped.key, version=bumped.version, events=[])
+
     def form_command(self, name: str, cmd: Command) -> CommandResult:
+        if name == "SaveFormDraft" and isinstance(cmd, SaveFormDraft):
+            return self._save_draft(cmd)
+        if name == "DiscardFormDraft" and isinstance(cmd, DiscardFormDraft):
+            return self._discard_working(cmd)
         if name != "SubmitForm" or not isinstance(cmd, SubmitForm):
             raise ForbiddenError(f"{name} is not a forms command in this fake")
         project = cmd.scope.removeprefix("project:")
@@ -142,7 +228,7 @@ class FakeFormsSupport:
                 (d for d in self._form_submissions.get(project, []) if d.row.id == cmd.draft_id),
                 None,
             )
-            if draft is None or draft.row.state != "Draft":
+            if draft is None or draft.row.state not in ("Draft", "Returned"):
                 raise RecordNotFoundError(MSG_SUBMISSION)
             if cmd.expected_version not in (None, draft.row.version):
                 raise ServiceError("the record changed since it was read")
@@ -161,7 +247,11 @@ class FakeFormsSupport:
         number = 1 + max(
             (int((d.row.key or "0").rsplit("-", 1)[-1]) for d in held if d.row.key), default=0
         )
-        key = f"{project}-FRM-{number:04d}"
+        key = (
+            draft.row.key if draft is not None and draft.row.key else f"{project}-FRM-{number:04d}"
+        )
+        if draft is not None:
+            self._working.pop(draft.row.id, None)  # Submitted copies the working draft in
         row = forms_views.SubmissionRow(
             id=draft.row.id if draft is not None else f"SUB-{len(held) + 1}",
             key=key,
