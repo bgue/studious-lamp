@@ -207,13 +207,22 @@ def test_one_branch_list_unit_branches_stay_out_and_pushes_are_never_cancelled()
     assert wf["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
 
 
-def test_no_job_pushes_so_checkout_drops_credentials_except_where_it_fetches() -> None:
+def test_no_job_pushes_so_every_checkout_drops_credentials() -> None:
     for name, job in _workflow()["jobs"].items():
         for st in job["steps"]:
             if str(st.get("uses", "")).startswith("actions/checkout@"):
-                keep = name == "check-and-test"  # `git fetch origin` for the pin-guard base
-                cred = st.get("with", {}).get("persist-credentials")
-                assert cred is (None if keep else False), name
+                assert st.get("with", {}).get("persist-credentials") is False, name
+
+
+def test_the_token_reaches_only_the_base_fetch_before_any_repo_code_runs() -> None:
+    """UX2 wave security F2: the check job's one fetch carries the token itself; `uv sync` comes after."""
+    wf = _workflow()
+    steps = wf["jobs"]["check-and-test"]["steps"]
+    names = [st.get("name") or st.get("run") or st.get("uses") for st in steps]
+    assert names.index("Fetch the pin-guard base") < names.index("uv sync --all-packages --locked")
+    holders = [n for n, st in zip(names, steps) if "github.token" in str(st)]
+    assert holders == ["Fetch the pin-guard base"]
+    assert all("github.token" not in str(job) for k, job in wf["jobs"].items() if k != "check-and-test")
 
 
 def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:

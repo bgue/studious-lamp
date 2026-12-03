@@ -52,19 +52,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # keeps its credentials: the next steps `git fetch origin` (the job never pushes)
+      # no stored credentials while PR code runs (`uv sync`, `just check`): the one fetch below passes the
+      # token on its own command line, before any of that code runs (UX2 wave security F2)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
-      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
-      - run: uv sync --all-packages --locked
+        with:
+          persist-credentials: false
       # the pin guard (dev/check-pins.sh) compares against a base; a shallow checkout has none (P2-TOOLS-TF1)
       - name: Fetch the pin-guard base
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git() { command git -c "http.https://github.com/.extraheader=$auth" "$@"; }
           if [ "$EVENT" = pull_request ]; then
             git fetch --no-tags --depth=1000 origin "$BASE_REF"
             echo "PIN_BASE=$(git merge-base HEAD FETCH_HEAD)" >> "$GITHUB_ENV"
@@ -74,6 +77,9 @@ jobs:
           else
             echo "PIN_BASE=HEAD" >> "$GITHUB_ENV" # a schedule or a new branch: nothing to compare, on purpose
           fi
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
+      - run: uv sync --all-packages --locked
       - run: just check
       # On a push the `suite` shards replace this run (main included).
       - if: github.event_name != 'push' && github.event_name != 'workflow_dispatch'
