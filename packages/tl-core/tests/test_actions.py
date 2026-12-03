@@ -14,7 +14,14 @@ import pytest
 from sqlalchemy import Connection, text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
-from tl_core.actions import ActionOffer, Holds, Level, RecordActions, allowed_actions
+from tl_core.actions import (
+    ActionOffer,
+    Holds,
+    Level,
+    RecordActions,
+    ViewerAware,
+    allowed_actions,
+)
 from tl_core.ledger import Event
 from tl_core.modules import ConfidentialSource, ModuleLoadError, ModuleSpec, use_modules
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
@@ -205,3 +212,25 @@ def test_actions_may_only_name_a_record_type_the_module_owns() -> None:
             projectors=lambda: [],
             actions={"other.Thing": Spy()},
         )
+
+
+def test_a_viewer_aware_hook_gets_the_actor_and_a_plain_hook_does_not(db: DbTarget) -> None:
+    seen: list[str] = []
+
+    def aware(conn: Connection, record_id: str, holds: Holds, *, actor: str) -> list[ActionOffer]:
+        seen.append(actor)
+        return [ActionOffer(command="Mine", label="Mine")] if actor == "user:ann" else []
+
+    spec = ModuleSpec(
+        name="vault",
+        record_types=frozenset({ITEM, BARE}),
+        projectors=lambda: [VaultProjector()],
+        confidential=(SOURCE,),
+        actions={ITEM: ViewerAware(aware)},
+    )
+    item = add(db, "aware", ITEM, "internal")
+    with use_modules([spec]):
+        assert [a.command for a in ask(db, item, actor="user:ann").actions] == ["Mine"]
+        assert ask(db, item, actor="user:bob").actions == []
+        assert ask(db, item, actor="agent:bot").actions == []
+    assert seen == ["user:ann", "user:bob"]

@@ -60,6 +60,7 @@ from tl_mod_quality.names import (
     T_SCHEDULE,
     T_VERIFY,
 )
+from tl_mod_quality.parties import may_verify
 
 if TYPE_CHECKING:
     from tl_mod_quality.commands import (
@@ -368,7 +369,7 @@ def handle_verify_inspection(uow: UnitOfWork, cmd: VerifyInspection) -> CommandR
     cmd = correlated(cmd)
     item = load_inspection(uow, cmd.scope, cmd.inspection)
     require_state(item, "VerifyInspection")
-    if cmd.actor == item.row["recorded_by"]:
+    if not may_verify(item.row["recorded_by"], cmd.actor):
         raise ForbiddenError(MSG_SELF_VERIFY)
     require_version(uow, item.id, cmd.expected_version)
     done = append(

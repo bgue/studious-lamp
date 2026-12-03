@@ -112,7 +112,7 @@ def seed(h: Harness) -> Seeded:
     s = Seeded(h, world)
     s.tokens = {
         name: sessions.sign_in(h.backend, username=name, password=PASSWORD)[1]
-        for name in ("uma", "dora", "sue")
+        for name in ("uma", "dora", "sue", "rob")
     }
     s.tokens["bot"] = agent_token
 
@@ -325,7 +325,9 @@ def test_the_detail_carries_the_offers_the_caller_may_take_now(rig: Rig) -> None
     hidden permit gives no offers because it gives no detail."""
     for name, who, want in (
         ("requested", "uma", []),
-        ("active", "uma", ["RevalidatePermit", "SuspendPermit", "HandBackPermit"]),
+        # uma is not the requester and not a controller: not a party to revalidate or hand back
+        ("active", "uma", ["SuspendPermit"]),
+        ("active", "rob", ["RevalidatePermit", "SuspendPermit", "HandBackPermit"]),
     ):
         detail = rig.ok(who, f"/permits/{rig.s.keys[name]}")
         assert [a["command"] for a in detail["actions"]] == want, name
