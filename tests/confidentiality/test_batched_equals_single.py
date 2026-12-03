@@ -29,6 +29,8 @@ from tl_core.confidentiality import Viewer
 #: ULID-shaped ids, the only ones a payload scan sees: a readable, a restricted and a privileged
 #: correspondence item, a restricted document
 U_INT, U_RES, U_PRIV, U_DOC = (f"{'0' * 22}A00{n}" for n in range(1, 5))
+#: form templates, one a viewer below restricted may not read, one anyone may
+T_RES, T_INT = (f"{'0' * 22}B00{n}" for n in range(1, 3))
 EXTRA = [
     (U_INT, "correspondence.Correspondence", {"confidentiality": "internal"}),
     (U_RES, "correspondence.Correspondence", {"confidentiality": "restricted"}),
@@ -38,6 +40,7 @@ EXTRA = [
 #: records of the world (hidden for some viewers, readable for others) and one that is missing
 MIXED = ("c_int", "c_res", "c_priv", "d_int", "d_res", "d_priv", "wo_res", "f_own_res", "other_1")
 MISSING = f"{'0' * 22}ZZZZ"
+TEMPLATES = {T_RES: "restricted", T_INT: "internal"}
 RECORDS = (*MIXED, U_INT, U_RES, U_PRIV, U_DOC, MISSING)
 
 About = dict[str, tuple[str, list[str]]]  # stream id -> (stream type, the records it is about)
@@ -100,6 +103,10 @@ def _events() -> list[Ev]:
     out: list[Ev] = []
     for stream_type in ("numbering.Counter", "core.Proposal", "core.Note"):
         for names in (
+            [T_RES],
+            [T_INT],
+            [T_RES, MISSING],
+            [T_INT, U_INT],
             [],
             [U_INT],
             [U_RES],
@@ -121,6 +128,9 @@ def world(new_db: Callable[[], DbTarget]) -> tuple[DbTarget, About]:
     with open_uow(target) as uow:
         build_world(uow.conn(), [*world_rows(), *EXTRA])
         about = _streams(uow.conn())
+        for n, (tid, cls) in enumerate(TEMPLATES.items(), start=900):
+            row = {"id": tid, "scope": SCOPE, "answer_class": cls}
+            _put(uow.conn(), "cur_forms_template", row, n)
     return target, about
 
 
@@ -174,9 +184,20 @@ def test_events_asked_at_once_are_the_events_asked_one_by_one(
                 names = {i["id"] for i in e.payload["keys"]}
                 scanned = e.stream_type in cf.SCANNED_STREAM_TYPES
                 expect = scanned and any(cf.is_hidden(conn, i, viewer) for i in names)
+                # a proposal naming a template whose answer class is above the viewer is hidden
+                expect = expect or (
+                    e.stream_type == "core.Proposal"
+                    and any(TEMPLATES.get(i) == "restricted" and viewer.level < 1 for i in names)
+                )
                 assert (e.event_id in batched) == expect, (who, e)
         if who == "lowest":
             assert batched and len(batched) < len(events)
+            # the proposals that name only a template show the rule alone decides them
+            alone = {e.event_id: e for e in events if e.stream_type == "core.Proposal"}
+            assert any(
+                e.event_id in batched and {i["id"] for i in e.payload["keys"]} <= set(TEMPLATES)
+                for e in alone.values()
+            )
 
 
 def test_one_hidden_id_among_readable_ones_hides_only_itself(
