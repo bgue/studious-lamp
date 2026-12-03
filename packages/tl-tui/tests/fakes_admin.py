@@ -53,6 +53,7 @@ class FakeAdminSupport:
 
     def _init_admin(self) -> None:
         self._accounts: dict[str, AccountView] = {}
+        self.author_rows: list[PersonView] = []  # what ``author_names`` answers (U1c)
         self.people_rows: list[PersonView] = []  # what ``project_people`` answers (U1b)
         self._agent_tokens: list[AgentTokenView] = []
         self._account_seq = 0
@@ -427,6 +428,10 @@ class FakeAdminSupport:
         return ModuleRoleResult(
             stream_id=f"account:{account_id}", key=None, version=0, events=[], changed=True
         )
+
+    def author_names(self, record_ids: Sequence[str]) -> list[PersonView]:
+        """Not an admin call: the authors a test put in ``author_rows`` (default: nobody)."""
+        return list(self.author_rows)
 
     def project_people(self, project: str) -> list[PersonView]:
         """Not an admin call: the people a test put in ``people_rows`` (default: nobody)."""

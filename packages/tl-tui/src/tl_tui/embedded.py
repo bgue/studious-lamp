@@ -47,6 +47,7 @@ from tl_core.actions import ActionOffer, Holds, Level, RecordActions, allowed_ac
 from tl_core.addable import AddableProperties, addable_properties
 from tl_core.auth import accounts as account_services
 from tl_core.auth import queries as account_queries
+from tl_core.auth.author_names import author_names
 from tl_core.auth.env import current_env, demo_allowed
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import (
@@ -69,7 +70,6 @@ from tl_core.auth.module_roles import (
     require_word,
 )
 from tl_core.auth.password import prepare_password
-from tl_core.auth.author_names import author_names
 from tl_core.auth.project_people import PersonView, project_people
 from tl_core.auth.provider import PasswordIdentityProvider
 from tl_core.auth.types import DEMO_USERNAME, AccountKind, AccountView, AgentTokenView

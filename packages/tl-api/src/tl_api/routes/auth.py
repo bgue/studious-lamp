@@ -14,10 +14,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from tl_core.auth import sessions
+from tl_core.auth.author_names import MAX_IDS, author_names
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_role_views import PROJECT_PATTERN, EffectiveRoleView, effective_role_views
 from tl_core.auth.module_roles import holder_for_principal
-from tl_core.auth.author_names import MAX_IDS, author_names
 from tl_core.auth.project_people import PersonView, project_people
 from tl_core.auth.types import Principal
 
