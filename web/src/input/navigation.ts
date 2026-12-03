@@ -2,6 +2,7 @@
 // selection cycling and the view history. The maths (pure, tested in tests/keymap-*.test.ts) is separate from the
 // actions, which read and write app.renderer.camera / app.renderer.controls.
 
+import { bindOp } from '../ops/actionBridge';
 import { Box3, Sphere, Spherical, Vector3 } from 'three';
 import type { ViewerApp } from '../app';
 import type { SceneModel, ElementId } from '../types';
@@ -297,7 +298,7 @@ function modelDiagonal(app: ViewerApp): number {
   return b.isEmpty() ? 10 : Math.max(b.min.distanceTo(b.max), 0.5);
 }
 
-function boxOfIds(app: ViewerApp, ids: Iterable<ElementId>): Box3 {
+export function boxOfIds(app: ViewerApp, ids: Iterable<ElementId>): Box3 {
   const box = new Box3();
   const els = app.loaded?.model.elements;
   if (!els) return box;
@@ -711,11 +712,11 @@ function zoomStep(app: ViewerApp, dir: 1 | -1): void {
   controls.update();
 }
 
-function frameBox(app: ViewerApp, box: Box3): void {
+export function frameBox(app: ViewerApp, box: Box3): void {
   moveToBox(app, box); // the framing controls (Cinematic > Camera fly-to) decide how close
 }
 
-function toggleProjection(app: ViewerApp): void {
+export function toggleProjection(app: ViewerApp): void {
   const { camera, controls } = app.renderer;
   cancelMoves();
   pushHistory(app, 'projection');
@@ -902,15 +903,7 @@ export function registerNavigationActions(): void {
   viewAction('view.top', 'Top view', 'top', ['code:Numpad7', 'Alt+code:Digit7']);
   viewAction('view.bottom', 'Bottom view', 'bottom', ['Ctrl+code:Numpad7', 'Alt+Shift+code:Digit7']);
   viewAction('view.iso', 'Isometric view', 'iso', ['code:Numpad0', 'Alt+code:Digit0']);
-  registerAction({
-    id: 'view.projection',
-    label: 'Toggle perspective / orthographic',
-    group: 'Views',
-    keys: ['code:Numpad5', 'Alt+code:Digit5'],
-    enabled: navEnabled,
-    description: 'Orthographic is an approximation: a 2 degree field of view with the camera moved back.',
-    run: toggleProjection,
-  });
+  bindOp({ op: 'view.projection', keys: ['code:Numpad5', 'Alt+code:Digit5'] }, { enabled: navEnabled });
 
   registerAction({
     id: 'view.frame',
@@ -932,33 +925,8 @@ export function registerNavigationActions(): void {
       app.frameAll();
     },
   });
-  registerAction({
-    id: 'view.frameSelection',
-    label: 'Frame selection',
-    group: 'Views',
-    keys: ['.', 'code:NumpadDecimal'],
-    enabled: navEnabled,
-    run(app) {
-      const b = boxOfIds(app, app.controller.selection);
-      if (b.isEmpty()) {
-        showToast('Nothing selected');
-        return;
-      }
-      frameBox(app, b);
-    },
-  });
-  registerAction({
-    id: 'view.frameAll',
-    label: 'Frame all',
-    group: 'Views',
-    keys: ['Home'],
-    enabled: navEnabled,
-    run(app) {
-      pushHistory(app);
-      cancelMoves();
-      app.frameAll();
-    },
-  });
+  bindOp({ op: 'view.frameSelection', keys: ['.', 'code:NumpadDecimal'] }, { enabled: navEnabled });
+  bindOp({ op: 'view.frameAll', keys: ['Home'] }, { enabled: navEnabled });
 
   registerAction({ id: 'nav.storeyUp', label: 'Storey up', group: 'Navigation', keys: ['PageUp'], enabled: navEnabled, repeat: false, description: 'Move the camera target to the next storey above. In Walk mode: move the eye to the next storey, same spot and eye height.', run: (app) => stepStoreyAction(app, 1) });
   registerAction({ id: 'nav.storeyDown', label: 'Storey down', group: 'Navigation', keys: ['PageDown'], enabled: navEnabled, description: 'Move the camera target to the next storey below. In Walk mode: move the eye to the next storey down.', run: (app) => stepStoreyAction(app, -1) });

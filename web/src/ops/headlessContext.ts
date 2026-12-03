@@ -1,0 +1,116 @@
+// The `OpContext` of the `xray` CLI (docs/design/operators.md section 4): built from the files on the command line, no viewer, no DOM.
+// Model: web-ifc read and merged the way `ledger/nodeModels.ts` does (no meshes kept); selection: starts from `--select`, lives for the
+// run; issues: a bcfzip given with `--issues`. Files are read and written through the `HeadlessIo` the CLI gives (writes only under `--out`).
+// Imported by the CLI bundle and the tests only: it needs the web-ifc wasm.
+
+import { parseBcf } from '../bcf/parse';
+import type { BcfProject, BcfTopic } from '../bcf/model';
+import { sha256HexSync } from '../ledger/sha256';
+import { buildMergedData } from '../model/ifcBuild';
+import { createIfcApi, extractIfc } from '../model/ifcRaw';
+import { authorRefMap, normaliseRecord, normaliseRelations } from '../model/loader';
+import { runQuery } from '../query';
+import type { SceneModel } from '../types';
+import { createServices } from './services';
+import type { IoPort, IssuesPort, ModelPort, OpContext, OpFileRef, OpVia, SelectionPort } from './types';
+
+export interface HeadlessFile { name: string; bytes: Uint8Array }
+
+export interface HeadlessOptions {
+  files: readonly HeadlessFile[];
+  /** Path of web-ifc-node.wasm. */
+  wasmPath: string;
+  /** Criteria text of `--select`. */
+  select?: string;
+  /** The bytes of `--issues`. */
+  issues?: Uint8Array;
+  io: IoPort;
+  via?: OpVia;
+  signal?: AbortSignal;
+  progress?(done: number, total: number, what?: string): void;
+  hash?(b: Uint8Array): string;
+}
+
+export interface HeadlessContext {
+  ctx: OpContext;
+  /** The selection as it stands now (written as `selection.json` under `--out`). */
+  selection(): string[];
+  /** The issues as they stand now. */
+  project(): BcfProject | null;
+}
+
+/** The files as one scene model: the first element with a GlobalId wins; no geometry is kept. */
+export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath: string, progress?: HeadlessOptions['progress']): Promise<SceneModel> {
+  const api = await createIfcApi({ url: wasmPath });
+  const raws = [];
+  for (const [i, f] of files.entries()) { progress?.(i, files.length, f.name); raws.push(await extractIfc(api, f.bytes, f.name)); }
+  const built = buildMergedData(raws, { edges: 'none' });
+  const elements = built.records.map((r, i) => normaliseRecord(r, i));
+  const byGlobalId = new Map<string, number>();
+  for (const e of elements) if (!byGlobalId.has(e.globalId)) byGlobalId.set(e.globalId, e.id);
+  const scene: SceneModel = {
+    schema: 'xray-model/1', units: 'm', originShift: built.head.originShift ?? [0, 0, 0], storeys: built.head.storeys ?? [], elements,
+    relations: normaliseRelations(built.head.relations), byGlobalId,
+  };
+  const ar = authorRefMap(built.head.authorRefs);
+  if (ar) scene.authorRefs = ar;
+  return scene;
+}
+
+export async function createHeadlessContext(o: HeadlessOptions): Promise<HeadlessContext> {
+  const hash = o.hash ?? sha256HexSync;
+  let model: ModelPort | null = null;
+  if (o.files.length) {
+    const scene = await loadHeadlessScene(o.files, o.wasmPath, o.progress);
+    const files = o.files.map((f) => ({ name: f.name, sha256: hash(f.bytes) }));
+    model = {
+      modelSetId: sha256HexSync(files.map((f) => f.sha256).sort().join('\n')),
+      scene,
+      files,
+      query(criteria) {
+        const r = runQuery(scene, criteria);
+        if (r.error) throw r.error;
+        return r.ids.map((id) => scene.elements[id]!.globalId);
+      },
+    };
+  }
+  let selected: string[] = [];
+  const selection: SelectionPort & { count(): number } = {
+    count: () => selected.length,
+    get: () => [...selected],
+    set(ids) { const by = model?.scene.byGlobalId; selected = [...new Set(ids)].filter((g) => !by || by.has(g)); },
+  };
+  if (o.select !== undefined) {
+    if (!model) throw new Error('--select needs a model file');
+    selection.set(model.query(o.select));
+  }
+  let project: BcfProject | null = null;
+  let issues: IssuesPort | null = null;
+  if (o.issues) {
+    project = await parseBcf(o.issues);
+    const p = project;
+    issues = {
+      topics: () => p.topics,
+      adopt(topics: readonly BcfTopic[]) {
+        for (const t of topics) { const i = p.topics.findIndex((x) => x.guid === t.guid); if (i >= 0) p.topics[i] = t; else p.topics.push(t); }
+      },
+      remove(guids) { const drop = new Set(guids); const n = p.topics.length; p.topics = p.topics.filter((t) => !drop.has(t.guid)); return n - p.topics.length; },
+    };
+  }
+  const ctx: OpContext = {
+    host: 'cli',
+    via: o.via ?? 'cli',
+    model,
+    selection,
+    issues,
+    partitions: null,
+    services: createServices(),
+    io: o.io,
+    viewer: null,
+    signal: o.signal ?? new AbortController().signal,
+    progress: (d, t, w) => o.progress?.(d, t, w),
+  };
+  return { ctx, selection: () => selection.get(), project: () => project };
+}
+
+export type { OpFileRef };

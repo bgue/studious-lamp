@@ -5,6 +5,7 @@
 
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { registerParamSection } from '../ui/params';
 import { BcfController } from '../bcf/controller';
@@ -135,14 +136,14 @@ export const bcfPlugin: AppPlugin = {
     });
 
     registerAction({ id: 'bcf.open', label: 'BCF: open file', group: 'BCF', keys: [], run: () => { window.__xrayIssues?.open('issues'); pickBcfFile(c); } });
-    registerAction({ id: 'bcf.create', label: 'Issues: new issue from the current view', group: 'BCF', keys: [], run: () => { window.__xrayIssues?.open('issues'); openTopicDialog(c); } });
-    registerAction({ id: 'bcf.export', label: 'BCF: export', group: 'BCF', keys: [], run: () => void c.download() });
-    registerAction({ id: 'bcf.clear', label: 'BCF: clear viewpoint', group: 'BCF', keys: [], run: () => void c.clearViewpoint() });
+    bindOp({ op: 'bcf.create', keys: [] });
+    bindOp({ op: 'bcf.export', keys: [] });
+    bindOp({ op: 'bcf.clear', keys: [] });
 
     installDrop(c);
     bcfFileInput(c); // the hidden picker input exists from the start (scripts and tests can feed it)
 
-    window.__xrayBcf = {
+    app.services.provide('bcf', {
       load: (src, opts) => c.load(src, opts),
       get topics() {
         return c.topics;
@@ -203,7 +204,7 @@ export const bcfPlugin: AppPlugin = {
         const ref = topic && (v ? topic.viewpoints.find((r) => r.guid === v) : topic.viewpoints.find((r) => r.snapshot));
         return topic && ref ? c.composeSnapshot(topic, ref) : Promise.resolve(null);
       },
-    };
+    });
   },
 
   onModel(): void {

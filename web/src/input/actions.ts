@@ -4,6 +4,7 @@
 // this module only holds the list, so any plugin can register without importing the keymap.
 
 import type { ViewerApp } from '../app';
+import type { OpBinding } from '../ops/types';
 
 export interface XrayAction {
   /** Stable id, dotted: 'view.top', 'select.clear', 'peel.toggle'. Used as the rebinding key. */
@@ -80,4 +81,31 @@ export function runAction(app: ViewerApp, id: string): boolean {
   if (!a || (a.enabled && !a.enabled(app))) return false;
   a.run(app);
   return true;
+}
+
+/** What `actionFromOp` needs from the operator side: the label of a manifest, its poll, and the run. Supplied by `ops/actionBridge.ts`. */
+export interface OpActionHost {
+  describe(op: string): { label: string; group: string; description?: string } | undefined;
+  /** Null when the operator can run now, else why not. */
+  poll(app: ViewerApp, op: string): string | null;
+  run(app: ViewerApp, binding: OpBinding): void;
+}
+
+/**
+ * An `XrayAction` bound to an operator: the key binding stays an action (keymap, cheat sheet, rebinding, presets and the palette see
+ * no difference); `enabled` is the operator's poll and `run` is the registry run with the binding's parameters.
+ */
+export function actionFromOp(b: OpBinding, host: OpActionHost): XrayAction {
+  const d = host.describe(b.op);
+  const a: XrayAction = {
+    id: b.op,
+    label: b.label ?? d?.label ?? b.op,
+    group: b.group ?? d?.group ?? 'Other',
+    keys: b.keys,
+    enabled: (app) => host.poll(app, b.op) === null,
+    run: (app) => host.run(app, b),
+  };
+  if (d?.description) a.description = d.description;
+  if (b.repeat !== undefined) a.repeat = b.repeat;
+  return a;
 }

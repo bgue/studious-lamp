@@ -1,0 +1,17 @@
+// The operators built into the viewer and the CLI bundle: manifests only (data, `poll`, a lazy `load`), so registering them pulls in no
+// feature code. Idempotent per registry.
+
+import { INPUT_OPS } from '../input/ops';
+import { PLUGIN_OPS } from '../plugins/pluginOps';
+import { CORE_OPS } from './coreOps';
+import type { OpRegistry } from './types';
+
+export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS];
+
+const done = new WeakSet<OpRegistry>();
+
+export function registerBuiltinOps(reg: OpRegistry): void {
+  if (done.has(reg)) return;
+  done.add(reg);
+  for (const op of BUILTIN_OPS) reg.register(op);
+}

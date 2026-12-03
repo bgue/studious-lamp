@@ -1,0 +1,8 @@
+// Bundle entry for the `xray` CLI: tools/xray.mjs builds this (vite ssr, one ES module; web-ifc, three and three-mesh-bvh stay external) into
+// tools/xray/xray.bundle.mjs when it is missing or older than the sources it reads. Same way as xray-replay.
+export { opRegistry } from '../../src/ops/default';
+export { registerBuiltinOps } from '../../src/ops/builtin';
+export { listEntries } from '../../src/ops/registry';
+export { createHeadlessContext } from '../../src/ops/headlessContext';
+export { parseCli, coerceParams, exitFor, EXIT, CliArgError } from '../../src/ops/cliArgs';
+export { privacyProblems } from '../../src/ledger/privacy';

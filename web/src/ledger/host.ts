@@ -9,6 +9,11 @@ import { statsOf } from '../model/modelSetApp';
 import { unpackResult, decisionDigest } from './digest';
 import type { FacetDecisionLike } from './digest';
 import { entriesOf } from './files';
+import { opRegistry } from '../ops/default';
+import { replayRecord } from '../ops/registry';
+import type { OpRunRecord } from '../ops/types';
+import { viewerContext } from '../ops/viewerContext';
+import { registerBuiltinOps } from '../ops/builtin';
 import { nest } from './replay';
 import type { DecisionStep, ReplayHost } from './replay';
 import type { LedgerHeader, ModelSetEntry } from './types';
@@ -70,7 +75,8 @@ export interface ParamsApi {
   apply(params: unknown): string[];
 }
 
-export function createReplayHost(app: ViewerApp, svc: ClassifyService, params: () => ParamsApi | undefined, cleanup: () => Window['__xrayCleanup'], sameStem?: (a: string, b: string) => boolean): ReplayHost {
+export function createReplayHost(app: ViewerApp, svc: ClassifyService, params: () => ParamsApi | undefined, cleanup: () => Window['__xrayCleanup'], sameStem?: (a: string, b: string) => boolean, runOp?: ReplayHost['runOp']): ReplayHost {
+  registerBuiltinOps(opRegistry);
   let reviewerWas: string | null = null;
   const withReviewer = <T,>(f: () => T): T => {
     if (svc.review.reviewer().trim() === '') { reviewerWas = ''; svc.review.setReviewer('ledger replay'); }
@@ -78,6 +84,7 @@ export function createReplayHost(app: ViewerApp, svc: ClassifyService, params: (
   };
   return {
     ...(sameStem ? { sameStem } : {}),
+    runOp: runOp ?? ((rec) => replayRecord(opRegistry, viewerContext(app, 'replay'), rec as unknown as OpRunRecord)),
     files: () => (app.loaded ? sourcesOf.get(app.loaded) ?? [] : []).map((s) => ({ name: s.fileName, sha256: s.sha256 ?? '' })),
     hasElement: (gid) => !!svc.model && svc.model.byGlobalId.has(gid),
     checkSignature: (gid, sig) => svc.review.signatureCheck(gid, sig),

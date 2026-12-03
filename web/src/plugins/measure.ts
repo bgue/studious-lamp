@@ -4,6 +4,7 @@
 
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { distance, formatLength, MEASURE_CSV_HEADER, measurementRows, snapToVertex, UNITS } from '../measure/maths';
 import type { Measurement, Units, V3 } from '../measure/maths';
@@ -239,6 +240,13 @@ class MeasureTool {
     this.emit();
   }
 
+  /** Put measurements back (the inverse of `clear`, kept by `measure.clear`). */
+  restore(list: readonly Measurement[]): void {
+    this.list.length = 0;
+    this.list.push(...list);
+    this.emit();
+  }
+
   clear(): void {
     this.list.length = 0;
     this.cancelPending();
@@ -432,9 +440,7 @@ export const measurePlugin: AppPlugin = {
       setEnabled: (on: boolean) => c.setEnabled(on),
       recompute: () => c.recompute(),
     };
-    registerAction({
-      id: 'measure.clear', label: 'Measure: clear measurements', group: 'Tools', keys: [], run: () => t.clear(),
-    });
+    bindOp({ op: 'measure.clear', keys: [] });
 
     registerParamSection('measure', {
       collect: () => ({ units: t.opts.units, snap: t.opts.snap, mode: t.opts.mode }),
@@ -457,7 +463,7 @@ export const measurePlugin: AppPlugin = {
       },
     });
 
-    (window as unknown as { __xrayMeasure?: unknown }).__xrayMeasure = {
+    app.services.provide('measure', {
       get list() { return t.list; },
       get pending() { return t.pending; },
       /** The length unit of the labels ('m' or 'mm'); BCF linked measurements follow it. */
@@ -465,7 +471,9 @@ export const measurePlugin: AppPlugin = {
       click: (point: V3, element: number) => t.click(point, element),
       pickAt: (x: number, y: number) => t.pickAt(x, y),
       clear: () => t.clear(),
-    };
+      snapshot: () => [...t.list],
+      restore: (list: readonly unknown[]) => t.restore(list as Measurement[]),
+    } as never);
 
     const gui = app.panel;
     if (gui) {

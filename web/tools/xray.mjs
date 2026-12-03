@@ -1,0 +1,253 @@
+#!/usr/bin/env node
+// xray: run viewer operators with no viewer (docs/design/operators.md section 5).
+//   node tools/xray.mjs ops list [--json] [--surface S] [--group G] [--text T]
+//   node tools/xray.mjs ops show <id>
+//   node tools/xray.mjs run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE.bcfzip] [--out PATH] [--yes] [--json] [model.ifc ...]
+// The operators are the ones of the viewer's registry (src/ops); here they run against the model files on the command line (web-ifc, no
+// meshes kept), a selection that lives for the run and the issues of a bcfzip. Operators that need the viewer are refused with a reason.
+// The TypeScript is bundled for Node on first use into tools/xray/xray.bundle.mjs (vite ssr, the way tools/xray-replay.mjs does it) and
+// rebuilt when its sources are newer.
+// Exit codes: 0 done; 1 bad input (usage, unknown operator, bad parameters, unreadable file); 2 refused (needs the viewer, no model, the
+// operator's poll, not allowed, needs --yes); 3 the operator failed. A JSON result goes to standard output, progress and the summary to standard error.
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const EXIT_OK = 0;
+export const EXIT_INPUT = 1;
+export const EXIT_REFUSED = 2;
+export const EXIT_FAILED = 3;
+
+const here = dirname(fileURLToPath(import.meta.url));
+const webRoot = resolve(here, '..');
+const bundleDir = join(here, 'xray');
+const bundleFile = join(bundleDir, 'xray.bundle.mjs');
+const RESULT_SCHEMA = 'xray-run/1';
+
+class CliError extends Error {
+  constructor(message, code = EXIT_INPUT) {
+    super(message);
+    this.code = code;
+  }
+}
+const bad = (m) => new CliError(m, EXIT_INPUT);
+
+// ---------------------------------------------------------------- the TypeScript bundle
+
+function newestMtime(path) {
+  if (!existsSync(path)) return 0;
+  const st = statSync(path);
+  if (!st.isDirectory()) return st.mtimeMs;
+  let m = 0;
+  for (const name of fs.readdirSync(path)) if (!name.endsWith('.bundle.mjs') && !name.startsWith('.build-')) m = Math.max(m, newestMtime(join(path, name)));
+  return m;
+}
+
+/** The bundled operator registry and headless context: rebuilt when missing or older than its sources. Returns its path. */
+export async function ensureBundle() {
+  const sources = [join(webRoot, 'src'), join(bundleDir, 'entry.ts')];
+  const built = existsSync(bundleFile) ? statSync(bundleFile).mtimeMs : 0;
+  if (built > 0 && built >= Math.max(...sources.map(newestMtime))) return bundleFile;
+  const { build } = await import(pathToFileURL(join(webRoot, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
+  // build into a private directory, then rename: two runs at once cannot leave a half-written bundle behind
+  const tmp = join(bundleDir, `.build-${process.pid}`);
+  try {
+    await build({
+      root: webRoot,
+      configFile: false,
+      logLevel: 'silent',
+      publicDir: false,
+      build: {
+        ssr: join(bundleDir, 'entry.ts'),
+        outDir: tmp,
+        emptyOutDir: true,
+        minify: false,
+        target: 'node22',
+        rollupOptions: { output: { format: 'es', entryFileNames: 'xray.bundle.mjs', codeSplitting: false } },
+      },
+    });
+    renameSync(join(tmp, 'xray.bundle.mjs'), bundleFile);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  return bundleFile;
+}
+
+const loadLib = async () => import(pathToFileURL(await ensureBundle()).href);
+
+// ---------------------------------------------------------------- help
+
+const HELP = `xray: run viewer operators on IFC files, with no viewer
+
+Usage:
+  xray ops list [--json] [--surface palette|cli|mcp|script] [--group G] [--text T]
+  xray ops show <operator> [--json]
+  xray run <operator> [--param name=value ...] [--params FILE.json] [--select CRITERIA]
+           [--issues FILE.bcfzip] [--out PATH] [--yes] [--json] [model.ifc ...]
+
+Commands:
+  ops list     the operators, with effect and whether they run without the viewer (--json: the list as data)
+  ops show     one operator with its parameters
+  run          run one operator on the model files given
+
+Options of run:
+  --param k=v    a parameter; the value is read as JSON when it parses, else as text (repeatable)
+  --params FILE  parameters from a JSON file (--param wins)
+  --select C     start the selection from criteria text, e.g. --select "class = 'IfcWall'"
+  --issues FILE  the issues of a .bcf / .bcfzip, for the operators that read or write issues
+  --out PATH     where results go. A directory (existing, or ending in /): result.json, selection.json and any file the
+                 operator writes. Otherwise one file: the file the operator writes, or else the JSON result.
+  --yes          confirm a destructive operator
+  --json         JSON only: no summary line on standard error
+
+A JSON result goes to standard output; progress and the summary go to standard error.
+Exit codes: 0 done; 1 bad input (usage, unknown operator, bad parameters, unreadable file);
+            2 refused (needs the viewer, no model, nothing selected, not allowed, needs --yes); 3 the operator failed.`;
+
+// ---------------------------------------------------------------- commands
+
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }) {
+  try {
+    if (argv.length === 0 || argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
+      io.out(HELP);
+      return argv.length === 0 ? EXIT_INPUT : EXIT_OK;
+    }
+    const lib = await loadLib();
+    lib.registerBuiltinOps(lib.opRegistry);
+    let cmd;
+    try { cmd = lib.parseCli(argv); } catch (e) { throw bad(e.message); }
+    if (cmd.cmd === 'help') { io.out(HELP); return EXIT_OK; }
+    if (cmd.cmd === 'list') return opsList(lib, cmd, io);
+    if (cmd.cmd === 'show') return opsShow(lib, cmd, io);
+    return await runOp(lib, cmd, io);
+  } catch (e) {
+    if (e instanceof CliError) {
+      io.err(`xray: ${e.message}`);
+      return e.code;
+    }
+    io.err(`xray: ${e?.stack ?? e}`);
+    return 70;
+  }
+}
+
+const headless = (op) => !op.needs.includes('viewer');
+
+function opsList(lib, cmd, io) {
+  const filter = {};
+  if (cmd.surface) {
+    if (!['palette', 'cli', 'mcp', 'script'].includes(cmd.surface)) throw bad(`--surface is palette, cli, mcp or script; got "${cmd.surface}"`);
+    filter.surface = cmd.surface;
+  }
+  if (cmd.group) filter.group = cmd.group;
+  if (cmd.text) filter.text = cmd.text;
+  const entries = lib.listEntries(lib.opRegistry, filter).sort((a, b) => (a.group === b.group ? (a.id < b.id ? -1 : 1) : a.group < b.group ? -1 : 1));
+  if (cmd.json) { io.out(JSON.stringify(entries, null, 1)); return EXIT_OK; }
+  const w = Math.max(...entries.map((e) => e.id.length), 2);
+  io.out(`${'ID'.padEnd(w)}  ${'EFFECT'.padEnd(11)}  CLI  LABEL`);
+  for (const e of entries) io.out(`${e.id.padEnd(w)}  ${e.effect.padEnd(11)}  ${(e.needs.includes('viewer') ? 'no' : 'yes').padEnd(3)}  ${e.label}`);
+  io.out(`${entries.length} operators. CLI "yes": runs without the viewer. xray ops show <id> lists the parameters.`);
+  return EXIT_OK;
+}
+
+function opsShow(lib, cmd, io) {
+  const op = lib.opRegistry.get(cmd.id);
+  if (!op) throw bad(`no operator "${cmd.id}"; xray ops list shows them`);
+  const entry = lib.listEntries(lib.opRegistry, { text: op.id }).find((e) => e.id === op.id);
+  if (cmd.json) { io.out(JSON.stringify(entry, null, 1)); return EXIT_OK; }
+  io.out(`${op.id}: ${op.label}`);
+  if (op.description) io.out(op.description);
+  io.out(`effect ${op.effect}; needs ${op.needs.join(', ') || 'nothing'}; ${headless(op) ? 'runs without the viewer' : 'needs the viewer'}`);
+  const props = Object.entries(op.params.properties ?? {});
+  if (!props.length) io.out('no parameters');
+  for (const [k, s] of props) {
+    const req = (op.params.required ?? []).includes(k) ? ' (required)' : '';
+    const def = s.default !== undefined ? ` default ${JSON.stringify(s.default)}` : '';
+    const en = s.enum ? ` one of ${s.enum.join(' | ')}` : '';
+    io.out(`  ${k}: ${s.type ?? 'any'}${req}${def}${en}${s.description ? ` - ${s.description}` : ''}`);
+  }
+  return EXIT_OK;
+}
+
+function readFileArg(p, what) {
+  const f = resolve(p);
+  if (!existsSync(f) || !statSync(f).isFile()) throw bad(`cannot read ${what} ${p}`);
+  return { name: basename(f), bytes: new Uint8Array(readFileSync(f)) };
+}
+
+async function runOp(lib, cmd, io) {
+  const say = (m) => { if (!cmd.json) io.err(`xray: ${m}`); };
+  const op = lib.opRegistry.get(cmd.op);
+  if (!op) throw bad(`no operator "${cmd.op}"; xray ops list shows them`);
+  // parameters: file, then --param (which wins)
+  let base = {};
+  if (cmd.paramsFile) {
+    const f = readFileArg(cmd.paramsFile, 'parameter file');
+    try { base = JSON.parse(Buffer.from(f.bytes).toString('utf8')); } catch (e) { throw bad(`${cmd.paramsFile} is not JSON: ${e.message}`); }
+    if (!base || typeof base !== 'object' || Array.isArray(base)) throw bad(`${cmd.paramsFile} must hold a JSON object`);
+  }
+  const params = lib.coerceParams(op.params, cmd.params, base);
+  // model files, issues
+  const files = cmd.files.map((p) => readFileArg(p, 'model'));
+  const issues = cmd.issues ? readFileArg(cmd.issues, 'issues file').bytes : undefined;
+  // outputs are held until the run is over: writes only under --out, and only if the run gave a result
+  const outPath = cmd.out ? resolve(cmd.out) : null;
+  const dirMode = !!cmd.out && (/[\\/]$/.test(cmd.out) || (existsSync(outPath) && statSync(outPath).isDirectory()));
+  const writes = new Map();
+  const ioPort = {
+    async read(ref) { return readFileArg(ref.$file, 'file'); },
+    async write(name, data) { writes.set(basename(name), typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data)); },
+  };
+  say(`${op.id}${files.length ? ` on ${files.map((f) => f.name).join(', ')}` : ''}`);
+  let hc;
+  try {
+    hc = await lib.createHeadlessContext({
+      files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256,
+      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}),
+      progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
+    });
+  } catch (e) {
+    if (e?.name === 'QueryError') throw bad(`--select: ${e.message}`);
+    throw new CliError(`could not read the model: ${e?.message ?? e}`, EXIT_FAILED);
+  }
+  const outcome = await lib.opRegistry.run(op.id, params, hc.ctx, { confirmed: cmd.yes });
+  const result = outcome.ok
+    ? { schema: RESULT_SCHEMA, op: op.id, ok: true, ...(outcome.summary ? { summary: outcome.summary } : {}), value: outcome.value ?? null, ...(outcome.facts ? { facts: outcome.facts } : {}), selection: hc.selection().length }
+    : { schema: RESULT_SCHEMA, op: op.id, ok: false, error: outcome.error };
+  const text = `${JSON.stringify(result, null, 1)}\n`;
+  let code = EXIT_OK;
+  if (!outcome.ok) code = lib.exitFor(outcome.error.code);
+  if (outcome.ok) say(outcome.summary ?? 'done');
+  else say(`${outcome.error.code}: ${outcome.error.message}`);
+
+  if (outcome.ok && writes.size && !outPath) throw bad(`${op.id} writes ${[...writes.keys()].join(', ')}; give --out`);
+  if (outcome.ok && outPath) {
+    const put = (file, data) => {
+      fs.mkdirSync(dirname(file), { recursive: true });
+      const tmp = `${file}.tmp-${process.pid}`;
+      fs.writeFileSync(tmp, data);
+      renameSync(tmp, file);
+      say(`wrote ${file}`);
+    };
+    if (dirMode) {
+      for (const [n, d] of writes) put(join(outPath, n), d);
+      put(join(outPath, 'result.json'), text);
+      if (hc.ctx.model) put(join(outPath, 'selection.json'), `${JSON.stringify({ schema: 'xray-selection/1', modelSetId: hc.ctx.model.modelSetId, globalIds: hc.selection() }, null, 1)}\n`);
+    } else if (writes.size > 1) {
+      throw bad(`${op.id} writes ${writes.size} files (${[...writes.keys()].join(', ')}); give --out as a directory (ending in ${sep})`);
+    } else {
+      put(outPath, writes.size ? [...writes.values()][0] : text);
+    }
+  }
+  const problems = lib.privacyProblems(JSON.stringify(result));
+  if (problems.length) throw bad(`internal error: the result would hold private fields (${problems[0]}); nothing printed`);
+  io.out(text.trimEnd());
+  return code;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  process.exitCode = await run(process.argv.slice(2));
+}

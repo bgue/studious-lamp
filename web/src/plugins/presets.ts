@@ -257,7 +257,7 @@ export const presetsPlugin: AppPlugin = {
         return p ? presetShareUrl(p, { origin: location.origin, pathname: location.pathname, search: location.search }) : null;
       },
     };
-    window.__xrayPresets = api;
+    app.services.provide('presets', api);
 
     st.onChange(() => {
       registerKeyed(app);

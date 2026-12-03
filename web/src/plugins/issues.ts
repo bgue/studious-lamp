@@ -346,7 +346,7 @@ export const issuesPlugin: AppPlugin = {
         discard: (id) => proposals.discard(id),
       },
     };
-    window.__xrayIssues = api;
+    app.services.provide('issues', api);
 
     // ---- actions: the new ones, and the ids that opened the old drawers
     registerAction({ id: 'issues.open', label: 'Issues: open the tab', group: 'Panels', keys: [], description: 'Open the Issues tab on the Issues segment', run: () => api.open('issues') });

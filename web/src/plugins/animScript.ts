@@ -316,7 +316,7 @@ export const animScriptPlugin: AppPlugin = {
       paramPaths: () => paramPaths(),
       open: () => tab?.show(),
     };
-    window.__xrayScript = api;
+    app.services.provide('script', api);
     onModelHook = () => {
       pathCache = null;
       panel?.refreshModel();
