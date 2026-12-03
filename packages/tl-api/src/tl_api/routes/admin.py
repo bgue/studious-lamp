@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection
 from tl_core.auth import accounts, queries
@@ -307,6 +307,43 @@ def _require_grantor_of(conn: Connection, actor: str, project: str | None, legac
         raise ForbiddenError(f"{legacy} needs the admin role")
 
 
+async def _body_grantor(request: Request, ctx: Ctx, actor: ModuleRoleSetter) -> None:
+    """Refuse a non-grantor before the body is validated (403 before 422). The project comes from
+    the raw body; a body that names none (or not a string) is judged as the platform admin's."""
+    try:
+        raw = await request.json()
+    except ValueError:
+        raw = None
+    named = raw.get("project") if isinstance(raw, dict) else None
+    project = named if isinstance(named, str) else None
+    with ctx.backend(True) as uow:
+        _require_grantor_of(uow.conn(), actor, project, "admin.accounts.module_roles")
+
+
+def _query_project(request: Request) -> str | None:
+    named = request.query_params.get("project")
+    return named if named else None
+
+
+def _query_grantor(request: Request, ctx: Ctx, actor: ModuleRoleLister) -> None:
+    """Refuse a non-grantor before the query is validated (403 before 422)."""
+    with ctx.backend(True) as uow:
+        _require_grantor_of(uow.conn(), actor, _query_project(request), "admin.accounts.list")
+
+
+def _query_capability(request: Request, ctx: Ctx, actor: GrantCapability) -> None:
+    """`/can` answers any person for a project they name (false when they cannot grant); with no
+    project named it is the platform admin's, so everyone else is refused before validation."""
+    if _query_project(request) is None:
+        with ctx.backend(True) as uow:
+            _require_grantor_of(uow.conn(), actor, None, "admin.accounts.list")
+
+
+BodyGrantor = Annotated[None, Depends(_body_grantor)]
+QueryGrantor = Annotated[None, Depends(_query_grantor)]
+QueryCapability = Annotated[None, Depends(_query_capability)]
+
+
 @router.post(
     "/admin/accounts/{account_id}/module-roles",
     operation_id="admin_grant_module_role",
@@ -314,7 +351,7 @@ def _require_grantor_of(conn: Connection, actor: str, project: str | None, legac
     status_code=201,
 )
 def grant_role(
-    account_id: str, body: ModuleRoleBody, ctx: Ctx, actor: ModuleRoleSetter
+    account_id: str, body: ModuleRoleBody, ctx: Ctx, actor: ModuleRoleSetter, _: BodyGrantor
 ) -> ModuleRoleResult:
     """Grant a module role. Granting one already held writes nothing: `changed: false`.
 
@@ -326,7 +363,6 @@ def grant_role(
         actor=actor, source=MODULE_ROLE_SOURCE, account_id=account_id, **body.model_dump()
     )
     with ctx.backend() as uow:
-        _require_grantor_of(uow.conn(), actor, body.project, "admin.accounts.module_roles")
         return grant_module_role(uow, command)
 
 
@@ -336,14 +372,13 @@ def grant_role(
     response_model=ModuleRoleResult,
 )
 def revoke_role(
-    account_id: str, body: ModuleRoleBody, ctx: Ctx, actor: ModuleRoleSetter
+    account_id: str, body: ModuleRoleBody, ctx: Ctx, actor: ModuleRoleSetter, _: BodyGrantor
 ) -> ModuleRoleResult:
     """Revoke a module role (404 `no_such_grant` when the account does not hold it)."""
     command = RevokeModuleRole(
         actor=actor, source=MODULE_ROLE_SOURCE, account_id=account_id, **body.model_dump()
     )
     with ctx.backend() as uow:
-        _require_grantor_of(uow.conn(), actor, body.project, "admin.accounts.module_roles")
         return revoke_module_role(uow, command)
 
 
@@ -355,6 +390,7 @@ def revoke_role(
 def list_roles(
     ctx: Ctx,
     actor: ModuleRoleLister,
+    _: QueryGrantor,
     project: Annotated[
         str | None, Query(pattern=PROJECT_PATTERN, description="`company` or `project:<id>`.")
     ] = None,
@@ -382,6 +418,7 @@ class GrantCapabilityView(BaseModel):
 def may_grant(
     ctx: Ctx,
     actor: GrantCapability,
+    _: QueryCapability,
     project: Annotated[str, Query(pattern=PROJECT_PATTERN, description="`project:<id>`.")],
 ) -> GrantCapabilityView:
     """Whether the caller may grant on the project (a server answer, like `/settings/writable`)."""
@@ -399,6 +436,7 @@ def may_grant(
 def find_a_person(
     ctx: Ctx,
     actor: PersonFinder,
+    _: QueryGrantor,
     project: Annotated[str, Query(pattern=PROJECT_PATTERN, description="`project:<id>`.")],
     username: Annotated[
         str, Query(min_length=1, max_length=256, description="The exact username or email.")
