@@ -36,7 +36,6 @@ WIDTHS = (80, 170)
 SECTIONS = ("Source", "Coverage", "Reservations", "Open receipts")
 STANDALONE_DASH = re.compile(r"(^|\s)-(\s|$)")
 
-sys.path[:0] = [str(ROOT / "packages/tl-tui/tests")]
 
 from tl_testkit.tui.helpers import screen_text, settle  # noqa: E402
 from tl_adapters.db import as_target, open_uow  # noqa: E402

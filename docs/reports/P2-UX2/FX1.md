@@ -30,3 +30,9 @@ Gate: `just check` ok; `just gate` PASS on the five files above (twin-walk file 
 - Item 2: `dev/tests/test_no_cross_dir_sys_path.py` also reads `spec_from_file_location`, `SourceFileLoader`, `runpy.run_path` and `*.syspath_prepend`. Loaders are refused for a fixed path or a path into a test dir/`test_*.py` outside the file's own dir; scripts under dev/tools, dev/tour, dev/release, tests/bench and the root conftest are tools under test and stay allowed (13 hits at first, 12 of them such scripts); an unreadable path (tmp_path) is not judged. `syspath_prepend` is refused for any readable outside path. Only twin_world was a real hit.
 - Item 3: `thread:<rid>` streams (`core.Thread`) for every record in `_streams`, plus asserts for hidden/readable/missing. Mutant (drop the thread `hidden.update`) killed: 7 failed.
 - Gates: check ok; gate-pg batched 30 passed; gate tl-api walks + dev/tests + tl-testkit 323 passed; twin walk amy + key oracle sqlite 2 passed.
+
+## FX3
+- Checker now scans every `*.py` under test dirs and tl-testkit src (helpers included); regression case feeds the old twin_world loader as `twin_world.py`.
+- Loader paths outside the file's directory pass only into `_LOAD_ALLOWED` dirs (dev/tools, dev/tour, dev/release, tests/bench, root conftest); unreadable paths fail unless built from tmp_path (3 real cases pinned in `_SKIPPED_PINNED`).
+- Real hits: stale `sys.path` inserts removed from 8 `acc_*` modules and `s1_world` (imports were already tl_testkit); `make_golden.py` and `ext_demo.py` allowlisted by exact file.
+- Gate: `just check` green; ran pytest directly (not `just gate`, to leave `.gate/` alone): dev/tests + 4 touched users, 215 passed.

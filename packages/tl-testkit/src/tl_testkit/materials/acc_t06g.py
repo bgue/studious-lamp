@@ -32,7 +32,6 @@ SHOTS = ROOT / ".accept" / "shots"
 PROJECT = "P123"
 SIZES = ((80, 30), (170, 40))
 WORK_PACKAGE = "WP-101"
-sys.path[:0] = [str(ROOT / "packages/tl-api/tests"), str(ROOT / "packages/tl-tui/tests")]
 os.environ.setdefault("TL_ENV", "dev")  # the harness's dev token file is honoured in dev (as T04b)
 
 from tl_testkit.api.harness import ALICE  # noqa: E402
