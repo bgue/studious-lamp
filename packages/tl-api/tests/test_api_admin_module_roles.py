@@ -13,11 +13,11 @@ from pathlib import Path
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.tokens import add_token
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_core.modules import load_modules
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 P1, P2 = "project:P1", "project:P2"

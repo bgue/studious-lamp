@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
-from fakes import SCOPE, FakeClient
-from helpers import panel_of, run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.schedule_text import snapshot_page_line
 from tl_tui.widgets.schedule_screen import SNAPSHOT_PAGE, ScheduleScreen

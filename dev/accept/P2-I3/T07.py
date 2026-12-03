@@ -28,9 +28,7 @@ from tl_core.services import proposals
 from tl_mcp.errors import MAX_PART
 from tl_mcp.materials_tools import MATERIALS_MCP_ACTIONS
 from tl_mcp.server import build_server
-
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
-from progress_world import grant_bot  # noqa: E402
+from tl_testkit.awp.progress_world import grant_bot  # noqa: E402
 
 SEED = Path(__file__).resolve().parents[3] / ".accept" / "p2-i3.db"
 SCOPE = "project:P123"

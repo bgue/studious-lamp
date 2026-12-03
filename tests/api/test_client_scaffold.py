@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
-import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,17 +37,8 @@ MISSING = "P123-SCF-9999"
 
 
 def load_world() -> ModuleType:
-    """The scaffold module's ``scaffold_world`` helper, loaded by path (as the punch test does)."""
-    name = "scaffold_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "scaffold" / "tests" / "scaffold_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The scaffold module's ``scaffold_world`` helper (as the punch test does)."""
+    return importlib.import_module("tl_testkit.scaffold.scaffold_world")
 
 
 def plain(value: Any) -> Any:

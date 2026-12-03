@@ -10,12 +10,12 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from req_world import SCOPE, World
 from tl_adapters.db import open_uow
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, require_command_access
 from tl_core.util import new_ulid
 from tl_mod_requisitions.commands import ApproveRequisition, CloseWorkOrder, ScheduleWorkOrder
+from tl_testkit.requisitions.req_world import SCOPE, World
 
 
 def test_an_agent_holding_the_approver_grant_may_not_approve_schedule_or_close(

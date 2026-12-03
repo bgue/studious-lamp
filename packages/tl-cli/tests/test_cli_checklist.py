@@ -10,7 +10,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -34,17 +33,8 @@ MAX_FILE = 256 * 1024
 
 
 def _load(name: str) -> ModuleType:
-    """A helper of the quality module tests, loaded by path (once)."""
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "quality" / "tests" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """A helper of the quality module tests."""
+    return importlib.import_module(f"tl_testkit.quality.{name}")
 
 
 def load_world() -> ModuleType:

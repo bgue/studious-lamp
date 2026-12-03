@@ -12,7 +12,6 @@ import asyncio
 from typing import Any
 
 import pytest
-from mcp_harness import McpHarness
 from sqlalchemy import text
 from test_mcp_week_tools import (  # noqa: F401
     PROJECT,
@@ -31,6 +30,7 @@ from tl_mcp.iwp_tools import IWP_MCP_ACTIONS
 from tl_mcp.modes import resolve_tool_modes
 from tl_mod_awp.module import PROPOSABLE
 from tl_mod_awp.names import SCOPE_ITEM, SCOPE_ITEM_TABLE
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 
 def _key(env: McpHarness, record_id: str) -> str:

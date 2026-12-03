@@ -6,18 +6,14 @@ a linked restricted record; the cursor must then be a visible seq (or none), not
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
-
-ACCEPT = Path(__file__).resolve().parents[4] / "dev" / "accept" / "P2-INS"
-sys.path.insert(0, str(ACCEPT))
-import s1_world as sw  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core.insights import activity  # noqa: E402
 from tl_core.insights.activity import record_activity  # noqa: E402
+from tl_testkit.accept import s1_world as sw  # noqa: E402
 
 CONTROLLER = cf.Viewer("user:controller", 1, "user:controller")
 

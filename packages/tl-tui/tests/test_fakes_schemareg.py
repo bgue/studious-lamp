@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeClient
-from fakes_schemareg import make_package
 from tl_core.auth.errors import ForbiddenError
 from tl_mod_schemareg.errors import SchemaPackageNotFoundError
 from tl_mod_schemareg.handlers.packages import DraftSchemaPackage, PublishSchemaPackage
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_schemareg import make_package
 from tl_tui.client import ClientInterface
 
 

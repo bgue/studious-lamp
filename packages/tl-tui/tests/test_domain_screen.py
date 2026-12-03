@@ -11,11 +11,11 @@ from collections.abc import Awaitable, Callable, Iterator
 from datetime import date, timedelta
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_correspondence import seed_domains
-from helpers import panel_of, run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_domains
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.widgets import domain_screen
 from tl_tui.widgets.domain_screen import DomainScreen

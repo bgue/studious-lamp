@@ -21,15 +21,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/awp/tests"))
-sys.path.insert(0, str(ROOT / "packages/tl-tui/tests"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import t04a_checks as t  # noqa: E402
-from awp_world import PASSWORD  # noqa: E402
-from fakes import FakeClient  # noqa: E402
-from fakes_iwp import seed_iwp  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.backend import open_backend  # noqa: E402
@@ -43,6 +37,9 @@ from tl_core.auth.errors import ForbiddenError  # noqa: E402
 from tl_core.services.errors import RecordNotFoundError  # noqa: E402
 from tl_mod_awp.names import READINESS_CHECK_TABLE, READINESS_TABLE  # noqa: E402
 from tl_mod_awp.projectors._common import ddl_for  # noqa: E402
+from tl_testkit.awp.awp_world import PASSWORD  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
+from tl_testkit.tui.fakes_iwp import seed_iwp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 
 PROJECT = "P123"

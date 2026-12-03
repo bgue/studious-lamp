@@ -5,8 +5,6 @@ from __future__ import annotations
 import random
 from decimal import ROUND_DOWN, Decimal
 
-import acc_s2
-import acc_s3
 from tl_adapters.db import rebuild_projections
 from tl_mod_materials.handlers.movements import (
     AdjustStock,
@@ -18,6 +16,7 @@ from tl_mod_materials.handlers.movements import (
     handle_return_stock,
     handle_transfer_stock,
 )
+from tl_testkit.materials import acc_s2, acc_s3
 
 
 def test_replay_decimal_and_zero_rows(world2: acc_s2.World) -> None:

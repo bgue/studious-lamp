@@ -6,8 +6,8 @@ import tempfile
 from pathlib import Path
 
 import s4_steps as st
-import s4_world as sw
-from awp_world import hidden_record
+from tl_testkit.accept import s4_world as sw
+from tl_testkit.awp.awp_world import hidden_record
 
 if __name__ == "__main__":
     c2 = sw.c2_ready()

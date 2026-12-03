@@ -8,12 +8,12 @@ from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, settle
 from textual.pilot import Pilot
 from textual.widgets import Input, Static
 from tl_mod_materials import views
 from tl_mod_materials.handlers.movements import IssueStock
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, settle
 from tl_tui.app import TlApp
 from tl_tui.commands import APP_COMMANDS
 from tl_tui.toolcrib_text import KEYS

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from awp_world import World
 from tl_adapters.db import open_uow, rebuild_projections
 from tl_mod_awp import rollup
 from tl_mod_awp.worker import build_worker
+from tl_testkit.awp.awp_world import World
 
 TABLES = (
     ("cur_awp_wbs_node", "id"),

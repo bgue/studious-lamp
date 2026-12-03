@@ -6,8 +6,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_adapters.db import open_uow
@@ -15,6 +13,8 @@ from tl_adapters.sqlite.uow import create_schema
 from tl_core.auth import accounts
 from tl_core.auth.errors import ForbiddenError
 from tl_core.settings.permission import REFUSED, WritableLayers
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.widgets.setting_form import SettingForm

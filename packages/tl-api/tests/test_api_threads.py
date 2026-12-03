@@ -7,13 +7,13 @@ import json
 from typing import Any
 
 from fastapi.testclient import TestClient
-from harness import ALICE, BOB, SCOPE, Harness, ensure_agent
 from test_stream import open_stream
 from tl_api.tokens import add_token
 from tl_core import settings
 from tl_core.auth import accounts
 from tl_core.threads.visibility import use_read_filter
 from tl_core.uow import UnitOfWork
+from tl_testkit.api.harness import ALICE, BOB, SCOPE, Harness, ensure_agent
 
 AGENT = "agent:triage"
 

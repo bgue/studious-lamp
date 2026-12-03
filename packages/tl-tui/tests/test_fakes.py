@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from fakes import SCOPE, FakeClient, get_path
 from tl_core.auth.errors import ForbiddenError
 from tl_core.ledger import ConcurrencyError
 from tl_core.services.errors import RecordNotFoundError, UnknownFileError, UploadVerificationError
 from tl_core.services.psets import SetPsetValues
 from tl_mod_documents.handlers.revisions import IssueRevision, VoidRevision
+from tl_testkit.tui.fakes import SCOPE, FakeClient, get_path
 from tl_tui.client import ClientInterface
 
 

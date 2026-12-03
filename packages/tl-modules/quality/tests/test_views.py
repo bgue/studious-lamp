@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from punch_world import IWP, SCOPE, World
 from sqlalchemy import event
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -16,6 +15,7 @@ from tl_mod_quality.views import (
     punch_detail,
     punch_list,
 )
+from tl_testkit.quality.punch_world import IWP, SCOPE, World
 
 TODAY = "2026-12-01"
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")

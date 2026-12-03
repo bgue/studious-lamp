@@ -6,21 +6,11 @@ people, the S2 seed and documents); each test builds its own world on SQLite.
 
 from __future__ import annotations
 
-import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-ACCEPT = Path(__file__).resolve().parents[4] / "dev" / "accept" / "P2-I2"
-sys.path.insert(0, str(ACCEPT))
-import c2_checks as c2  # noqa: E402  # pyright: ignore[reportMissingImports]
-from awp_world import (  # noqa: E402  # pyright: ignore[reportMissingImports]
-    SCOPE,
-    hidden_record,
-    refuses,
-)
 from tl_adapters.db import rebuild_projections  # noqa: E402
 from tl_core.auth.errors import ForbiddenError  # noqa: E402
 from tl_core.constraints import (  # noqa: E402
@@ -34,6 +24,12 @@ from tl_core.constraints import (  # noqa: E402
     raise_constraint,
 )
 from tl_core.services.errors import GuardFailedError, RecordNotFoundError  # noqa: E402
+from tl_testkit.accept import c2_checks as c2  # noqa: E402
+from tl_testkit.awp.awp_world import (  # noqa: E402
+    SCOPE,
+    hidden_record,
+    refuses,
+)
 
 H1, H2, H3 = c2.H1, c2.H2, c2.H3
 SOURCES = ("check", "rule", "feed_hold", "thread_hold")

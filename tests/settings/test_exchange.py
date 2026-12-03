@@ -6,7 +6,6 @@ from collections.abc import Callable
 
 import pytest
 import yaml
-from settings_world import ALICE, P1, SRC, World
 from tl_adapters.db import DbTarget, open_uow
 from tl_core import settings as S
 from tl_core.services.errors import (
@@ -17,6 +16,7 @@ from tl_core.services.errors import (
     SettingsDocumentError,
     UnknownSettingError,
 )
+from tl_testkit.settings.settings_world import ALICE, P1, SRC, World
 
 
 def export(world: World, layer: str) -> str:
@@ -52,7 +52,7 @@ def test_the_company_export_carries_locks_and_bounds(world: World) -> None:
 def test_an_export_is_the_same_text_every_time_and_skips_resets_and_scheduled(
     world: World,
 ) -> None:
-    from settings_world import future
+    from tl_testkit.settings.settings_world import future
 
     world.set("t.limit", P1, 5)
     world.set("t.plain", P1, "x")

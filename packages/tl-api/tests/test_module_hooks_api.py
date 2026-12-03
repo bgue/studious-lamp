@@ -17,7 +17,6 @@ from typing import Any
 import pytest
 import tl_api.commands as commands_module
 from fastapi import APIRouter, Depends
-from harness import Harness
 from test_api_requisitions import PROJECT, Rig, load_world, rig  # noqa: F401
 from tl_api.app import create_app
 from tl_api.auth import guard
@@ -28,6 +27,7 @@ from tl_core.modules import ModuleSpec, use_modules
 from tl_core.services.commands import Command
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
+from tl_testkit.api.harness import Harness
 
 ORDER_FILE = Path(__file__).parent / "expected" / "route_order.txt"
 REQUISITION_NAMES = [

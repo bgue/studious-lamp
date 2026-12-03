@@ -36,12 +36,12 @@ ITEM_KEYS_IN_CELLS = ("r state", "/ filter")
 
 sys.path[:0] = [str(ROOT / "packages/tl-tui/tests")]
 
-from helpers import screen_text, settle  # noqa: E402
 from tl_adapters.db import as_target, open_uow  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
 from tl_mod_materials import views  # noqa: E402
 from tl_mod_materials import views_detail as detail_views  # noqa: E402
 from tl_mod_materials.views import MaterialItemView  # noqa: E402
+from tl_testkit.tui.helpers import screen_text, settle  # noqa: E402
 from tl_tui import item_text as items  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402

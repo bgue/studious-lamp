@@ -10,7 +10,6 @@ from __future__ import annotations
 import importlib.util
 import os
 import subprocess
-import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -35,13 +34,7 @@ SHOTS = Path(
 
 
 def load_fake() -> Any:  # 3 CWPs, 2 CWAs (A2 retired), WBS 1 / 1.1 / 1.2, path v1 v2, EWP, PWP
-    spec = importlib.util.spec_from_file_location(
-        "tl_web_tests_fakes_awp", REPO / "packages/tl-tui/tests/fakes_awp.py"
-    )
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
+    mod = importlib.import_module("tl_testkit.tui.fakes_awp")
     fake = mod.FakeAwpSupport()
     fake._init_awp()
     mod.seed_awp(fake, "P123")

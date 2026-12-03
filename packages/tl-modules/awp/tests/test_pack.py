@@ -9,8 +9,6 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from awp_world import SCOPE, World
-from progress_world import ProgressWorld
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -20,6 +18,8 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_awp import iwp_views
 from tl_mod_awp.names import DOCUMENT_TYPE
 from tl_mod_awp.pack import Rendered, build_pack_data, render_html
+from tl_testkit.awp.awp_world import SCOPE, World
+from tl_testkit.awp.progress_world import ProgressWorld
 
 GENERATED = date(2026, 11, 9)
 ISO = ("ISO-1", "ISO-2")

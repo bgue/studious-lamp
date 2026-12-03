@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from authworld import World
 from tl_adapters.db import rebuild_projections
 from tl_core.auth import accounts, queries
 from tl_core.auth.errors import (
@@ -14,6 +13,7 @@ from tl_core.auth.errors import (
 )
 from tl_core.auth.provider import AGENT_ACTIONS, RoleAuthorizer
 from tl_core.auth.types import ROLES, AccountKind, Principal, Role
+from tl_testkit.auth.authworld import World
 
 CONTROL = "control.command.IssueRevision"
 OTHER_CONTROL = "control.command.IssueTransmittal"

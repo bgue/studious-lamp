@@ -12,13 +12,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import SCOPE, Harness
 from sqlalchemy import event, text
 from tl_api_walk import FAKE_ID, MAY_READ, Seed, seed
 from tl_core.confidentiality import Viewer
 from tl_core.intent import NOT_AVAILABLE, Intent
 from tl_core.ledger import NewEvent
 from tl_mod_correspondence.confseed import TOKENS
+from tl_testkit.api.harness import SCOPE, Harness
 
 FIXED = "intent reference not found"
 READERS = sorted(MAY_READ)

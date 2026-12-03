@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
-from req_world import CWP, IWP, LABOR, SCOPE, World
 from tl_core.auth.errors import ForbiddenError
 from tl_core.constraints.commands import ClearConstraint
 from tl_core.intent import Intent, IntentInvalid, IntentToward
@@ -16,6 +15,7 @@ from tl_mod_requisitions.errors import (
     StaleVersionError,
 )
 from tl_mod_requisitions.guards import MSG_FINAL
+from tl_testkit.requisitions.req_world import CWP, IWP, LABOR, SCOPE, World
 
 
 def refuses(error: type[BaseException], world: World, who: str, name: str, **fields: object) -> str:

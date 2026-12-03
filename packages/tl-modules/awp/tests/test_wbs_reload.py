@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 import tl_mod_awp
-from awp_world import SCOPE, World, hidden_record, refuses
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core.auth.errors import ForbiddenError
@@ -17,6 +16,7 @@ from tl_core.util import new_ulid
 from tl_mod_awp.errors import InUseError, WbsRuleError
 from tl_mod_awp.targets import wbs_target
 from tl_mod_legacy.model import Grid, LoaderDef
+from tl_testkit.awp.awp_world import SCOPE, World, hidden_record, refuses
 
 LD = LoaderDef("l", "acc", "t", "x", "d", "")
 WHO: dict[str, Any] = {"actor": "user:sue", "source": "legacy:acc"}

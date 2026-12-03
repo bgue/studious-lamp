@@ -5,11 +5,11 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from fakes import FakeClient
 from tl_core.auth.errors import ForbiddenError
 from tl_mod_correspondence import views
 from tl_mod_correspondence.errors import ClockNotFoundError, ItemNotFoundError
 from tl_mod_correspondence.handlers.clocks import SweepClocks
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 
 P = "P123"

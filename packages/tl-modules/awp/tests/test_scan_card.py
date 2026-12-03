@@ -3,15 +3,12 @@ bounded lines, the answers ``None`` must give, the five readers, and the registr
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from importlib.metadata import EntryPoint
 from pathlib import Path
 
 import pytest
-from awp_world import SCOPE
-from s3_checks import build, readiness
 from sqlalchemy import text
 from test_five_readers import READERS, READS_RESTRICTED
 from tl_adapters.db import open_uow
@@ -23,10 +20,9 @@ from tl_core.services.commands import Command
 from tl_mod_awp.common import move
 from tl_mod_awp.names import IWP
 from tl_mod_awp.scan_card import IwpScanCard, provider
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests" / "contract"))
-
-from scan_card_harness import check_scan_card_contract  # noqa: E402
+from tl_testkit.awp.awp_world import SCOPE
+from tl_testkit.awp.s3_checks import build, readiness
+from tl_testkit.contract.scan_card_harness import check_scan_card_contract  # noqa: E402
 
 NOW = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 CLASS_TABLE = "t_card_class"

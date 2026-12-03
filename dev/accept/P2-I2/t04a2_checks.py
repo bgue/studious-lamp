@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-import c2_checks as c2
-from awp_world import SCOPE, hidden_record
 from tl_core.constraints import queries, review_groups
+from tl_testkit.accept import c2_checks as c2
+from tl_testkit.awp.awp_world import SCOPE, hidden_record
 
 ok = c2.ok
 

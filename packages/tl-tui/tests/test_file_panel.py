@@ -14,13 +14,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from doc_support import pdf_bytes, settle
-from fakes import FakeClient
-from helpers import run_pilot
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from textual.widgets import Static
 from tl_core.files.queries import FileInfo
+from tl_testkit.tui.doc_support import pdf_bytes, settle
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import run_pilot
 from tl_tui.file_text import human_size
 from tl_tui.preview import render
 from tl_tui.widgets.file_panel import NO_FILES, NOT_AVAILABLE, FilePanel

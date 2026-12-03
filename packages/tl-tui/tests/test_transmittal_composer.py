@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Input, SelectionList, Static
 from tl_mod_documents.handlers.transmittals import CreateTransmittal, IssueTransmittal
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.widgets.transmittal_composer import TransmittalComposerScreen
 

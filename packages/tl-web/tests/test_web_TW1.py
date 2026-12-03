@@ -10,7 +10,6 @@ person readers and the agent is refused.
 from __future__ import annotations
 
 import importlib.util
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -29,13 +28,7 @@ PERSON_READERS = ("boss", "ctl", "bob", "amy")
 
 
 def load_fake() -> Any:  # 4 IWPs, 6 scope rows on the first, 5 constraints, one readiness
-    spec = importlib.util.spec_from_file_location(
-        "tl_web_tests_fakes_iwp", REPO / "packages/tl-tui/tests/fakes_iwp.py"
-    )
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
+    mod = importlib.import_module("tl_testkit.tui.fakes_iwp")
     fake = mod.FakeIwpSupport()
     fake._init_iwp()
     mod.seed_iwp(fake, "P123")

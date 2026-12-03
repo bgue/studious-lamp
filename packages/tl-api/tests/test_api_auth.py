@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_core.auth import accounts
 from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import list_accounts
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 OTHER = "another long passphrase"

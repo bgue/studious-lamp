@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from tl_adapters.sqlite.uow import open_uow, rebuild_projections
 from tl_core.projection.defaults import default_registry
-from world import SCOPE, World
+from tl_testkit.webhooks.world import SCOPE, World
 
 OUTBOX_SQL = "SELECT * FROM outbox_events ORDER BY seq"
 

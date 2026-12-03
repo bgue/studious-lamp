@@ -40,10 +40,7 @@ LOCATION = "L2"
 BAD_LOCATION = "ZZ9"
 RECEIPT = "P123-RCPT-0002"  # the seed holds P123-RCPT-0001
 LONE_DASH = re.compile(r"(?<!\S)-(?!\S)")
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))  # the Textual test helpers
 
-from fakes import FakeClient  # noqa: E402
-from helpers import screen_text, settle, static_of  # noqa: E402
 from textual.pilot import Pilot  # noqa: E402
 from textual.widgets import DataTable, Input  # noqa: E402
 from tl_adapters.db import as_target, open_uow  # noqa: E402
@@ -53,6 +50,8 @@ from tl_core.services.commands import Command, CommandResult  # noqa: E402
 from tl_mod_materials.handlers.receipts import CreateReceipt  # noqa: E402
 from tl_mod_materials.limits import MAX_RECEIPT_LINES  # noqa: E402
 from tl_mod_materials.views import LocationView, MaterialItemView, PoLineView  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
+from tl_testkit.tui.helpers import screen_text, settle, static_of  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.client import ClientInterface  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
@@ -570,10 +569,11 @@ def check_mtr_fake_saves() -> None:
 def check_mtr_real_ledger() -> None:
     previous = os.environ.get("TL_ENV")
     os.environ["TL_ENV"] = "dev"  # the harness's dev token file is honoured in dev (as S6.py)
-    api_tests = str(ROOT / "packages" / "tl-api" / "tests")
-    sys.path.insert(0, api_tests)
     try:
-        from harness import ALICE, Harness  # noqa: PLC0415 (the API test harness, as S6 builds it)
+        from tl_testkit.api.harness import (  # noqa: PLC0415 (the API test harness, as S6 builds it)
+            ALICE,
+            Harness,
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -607,7 +607,6 @@ def check_mtr_real_ledger() -> None:
             finally:
                 harness.close()
     finally:
-        sys.path.remove(api_tests)
         if previous is None:
             os.environ.pop("TL_ENV", None)
         else:

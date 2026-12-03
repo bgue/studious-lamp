@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from insp_world import IWP, InspWorld, answers
 from sqlalchemy import Connection
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -15,6 +14,7 @@ from tl_mod_quality.actions import RULES, inspection_actions, offers_for, states
 from tl_mod_quality.handlers.punch import SOURCE_REFUSED
 from tl_mod_quality.module import QUALITY_COMMANDS
 from tl_mod_quality.names import CHECKLIST
+from tl_testkit.quality.insp_world import IWP, InspWorld, answers
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 

@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from tl_core import settings
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 from tests.pins import pin
 

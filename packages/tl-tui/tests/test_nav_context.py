@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.message import Message
 from textual.pilot import Pilot
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.display import DisplayMode
 from tl_tui.messages import NavSelected
 from tl_tui.widgets.context_panel import ContextPanel, context_text, flatten_psets

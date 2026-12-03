@@ -6,10 +6,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import SCOPE, Harness
 from sqlalchemy import text
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
+from tl_testkit.api.harness import SCOPE, Harness
 
 PASSWORD = "correct horse battery"
 EDITION = "co.acme.standards@1.0.0"

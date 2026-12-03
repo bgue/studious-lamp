@@ -15,7 +15,6 @@ from typing import Any
 import jwt
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_core.integration.apps import RegisterIntegrationApp, handle_register_app
 from tl_core.integration.contract import INBOUND_NOT_FOUND_BODY, INBOUND_UNAUTHORIZED_BODY
 from tl_core.integration.inbound.service import (
@@ -28,6 +27,7 @@ from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_core.webhooks.rows import load_json
 from tl_core.webhooks.signing import SigningSecret, sign_headers
+from tl_testkit.api.harness import Harness
 
 # D5: a test world seeds settings as the system, not as a person who needs the layer right
 handle_change_setting = partial(_handle_change_setting, check_writer=False)

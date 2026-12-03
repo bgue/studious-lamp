@@ -7,7 +7,7 @@ from tl_core.webhooks.delivery import DeliveryEngine
 from tl_core.webhooks.egress import EgressPolicy
 from tl_core.webhooks.retry import RetryPolicy
 from tl_core.webhooks.transport import TransportResult
-from world import World
+from tl_testkit.webhooks.world import World
 
 RECORDS = {"event_types": ["Record.*"]}
 

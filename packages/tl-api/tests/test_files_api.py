@@ -6,9 +6,9 @@ import hashlib
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from harness import ALICE, BOB, SCOPE, Harness
 from tl_api.routes.files import content_disposition
 from tl_core.files.scan import ScanResult
+from tl_testkit.api.harness import ALICE, BOB, SCOPE, Harness
 
 PDF = b"%PDF-1.7 api test body"
 

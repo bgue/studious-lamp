@@ -7,11 +7,11 @@ from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
-from fakes import FakeClient
-from fakes_iwp import PROJECT, seed_iwp
-from helpers import run_pilot, settle
 from textual.pilot import Pilot
 from tl_core.services.errors import ServiceError
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_iwp import PROJECT, seed_iwp
+from tl_testkit.tui.helpers import run_pilot, settle
 from tl_tui.app import TlApp
 from tl_tui.landing import landing
 from tl_tui.widgets.iwp_register import IwpRegisterScreen

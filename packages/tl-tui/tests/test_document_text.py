@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from fakes import FakeClient
 from tl_mod_documents.views import DocumentView
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.display import Labels
 from tl_tui.document_text import (
     COLUMNS,

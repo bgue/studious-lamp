@@ -12,13 +12,13 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from awp_world import SCOPE, World  # noqa: I001
 from sqlalchemy import event, text
 from tl_adapters.db import as_target, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.constraints import command_table
 from tl_core.modules import ConfidentialSource
 from tl_mod_awp.names import CWP, IWP
+from tl_testkit.awp.awp_world import SCOPE, World  # noqa: I001
 
 ISO = ("ISO-1", "ISO-2")
 CMDS = {c.model.__name__: c for c in command_table()}

@@ -5,8 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import Harness
-from remote_support import LIVE_TIMEOUT_S, restartable
 from tl_adapters.db import open_uow
 from tl_mod_engineering.errors import TagNotFoundError
 from tl_mod_engineering.handlers.tags import (
@@ -18,6 +16,8 @@ from tl_mod_engineering.handlers.tags import (
     handle_rename_tag,
 )
 from tl_mod_engineering.testing import seed_registry
+from tl_testkit.api.harness import Harness
+from tl_testkit.tui.remote_support import LIVE_TIMEOUT_S, restartable
 from tl_tui.remote import RemoteClient
 
 BASE: dict[str, Any] = {"actor": "user:kim", "source": "test", "scope": "project:P123"}

@@ -12,7 +12,7 @@ from tl_adapters.db import DbTarget, as_target, create_schema
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from awp_world import World  # noqa: E402
+from tl_testkit.awp.awp_world import World  # noqa: E402
 
 
 @pytest.fixture

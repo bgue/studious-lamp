@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -16,12 +15,12 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from tl_adapters.db import DbTarget
 from tl_core.services import proposals
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.requisition_tools import REQUISITION_MCP_ACTIONS
 from tl_mcp.server import build_server
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
@@ -41,18 +40,8 @@ LABOR_ARGS: dict[str, Any] = {
 
 
 def load_world() -> ModuleType:
-    """The ``req_world`` helper of the requisitions tests, loaded by path."""
-    name = "req_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "requisitions" / "tests" / "req_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``req_world`` helper of the requisitions tests."""
+    return importlib.import_module("tl_testkit.requisitions.req_world")
 
 
 @pytest.fixture

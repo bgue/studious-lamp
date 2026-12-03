@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.auth import accounts
 from tl_core.auth.errors import (
@@ -28,6 +27,7 @@ from tl_core.auth.errors import (
 )
 from tl_core.auth.password import prepare_password
 from tl_core.modules import load_modules
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.embedded import EmbeddedClient
 
 GOOD = "correct horse battery"

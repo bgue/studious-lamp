@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import SCOPE, Harness
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_core.services import psets
@@ -18,6 +17,7 @@ from tl_mod_correspondence.confseed import seed_hidden_world
 from tl_mod_engineering.document import load_standards_file
 from tl_mod_engineering.handlers.tags import CreateTag, handle_create_tag
 from tl_mod_engineering.loader import load_standards
+from tl_testkit.api.harness import SCOPE, Harness
 
 ACME = (
     Path(__file__).resolve().parents[3]

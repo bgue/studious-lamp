@@ -18,7 +18,7 @@ from tl_core.webhooks.wiring import (
     retry_from_settings,
     settings_reader,
 )
-from world import World
+from tl_testkit.webhooks.world import World
 
 RECORDS = {"event_types": ["Record.*"]}
 

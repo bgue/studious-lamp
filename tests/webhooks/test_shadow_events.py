@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from world import World
+from tl_testkit.webhooks.world import World
 
 STREAM = "core.EnrichmentValue"
 

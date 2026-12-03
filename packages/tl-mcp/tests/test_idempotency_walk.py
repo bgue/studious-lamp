@@ -13,7 +13,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import SCOPE, McpHarness
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -23,6 +22,7 @@ from tl_core.services import proposals
 from tl_core.services.commands import VoidRecord
 from tl_core.services.records import handle_void_record
 from tl_mcp.server import build_server
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 OTHER_AGENT = "agent:other"
 KEY = "walk-ncr-0042-r1"

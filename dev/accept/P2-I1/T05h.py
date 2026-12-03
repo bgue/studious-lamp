@@ -10,17 +10,13 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Awaitable, Callable
-from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))
-
-from fakes import SCOPE, FakeClient  # noqa: E402
-from fakes_awp import seed_awp  # noqa: E402
-from helpers import run_pilot, settle  # noqa: E402
 from textual.pilot import Pilot  # noqa: E402
 from textual.widgets import Input, OptionList  # noqa: E402
+from tl_testkit.tui.fakes import SCOPE, FakeClient  # noqa: E402
+from tl_testkit.tui.fakes_awp import seed_awp  # noqa: E402
+from tl_testkit.tui.helpers import run_pilot, settle  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.commands import APP_COMMANDS  # noqa: E402
 from tl_tui.widgets.cwa_register import CwaRegisterScreen  # noqa: E402

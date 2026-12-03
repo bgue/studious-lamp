@@ -22,7 +22,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 from dev_harness import DevHarness  # noqa: E402
-from mcp_harness import McpHarness  # noqa: E402
+from tl_testkit.mcp.mcp_harness import McpHarness  # noqa: E402
 
 REPO = find_repo_root()
 

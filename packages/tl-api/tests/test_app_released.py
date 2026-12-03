@@ -13,7 +13,7 @@ import gc
 import weakref
 from typing import Any
 
-from harness import Harness
+from tl_testkit.api.harness import Harness
 
 _built: list[weakref.ReferenceType[Any]] = []
 

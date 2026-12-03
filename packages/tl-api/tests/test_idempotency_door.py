@@ -10,7 +10,6 @@ import dataclasses
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from tl_api.commands import command_runner, command_spec, run_command
 from tl_core.auth import accounts
@@ -18,6 +17,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.auth.types import Principal
 from tl_core.services.commands import CommandResult, CreateRecord
 from tl_core.services.idempotency import IdempotencyMismatch
+from tl_testkit.api.harness import Harness
 
 SCOPE = "project:P1"
 KEY = "door-key-5d2e8b"

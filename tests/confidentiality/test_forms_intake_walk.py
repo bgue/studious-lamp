@@ -17,7 +17,6 @@ import asyncio
 import json
 import os
 import re
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -25,7 +24,6 @@ from typing import Any
 from unittest import mock
 
 import pytest
-from harness import Harness
 from tl_cli import session as cli_session
 from tl_cli.main import app as cli_app
 from tl_core.auth import accounts, sessions
@@ -33,18 +31,13 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.queries import find_account
 from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.api.harness import Harness
+from tl_testkit.forms.forms_world import PASSWORD, SCOPE, World, intake_body  # noqa: E402
+from tl_testkit.tui.helpers import settle, static_of  # noqa: E402
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.widgets.intake_log import IntakeLogScreen
 from typer.testing import CliRunner
-
-_ROOT = Path(__file__).resolve().parents[2] / "packages"
-for _tests in (_ROOT / "tl-modules/forms/tests", _ROOT / "tl-tui/tests"):
-    if str(_tests) not in sys.path:
-        sys.path.insert(0, str(_tests))
-
-from forms_world import PASSWORD, SCOPE, World, intake_body  # noqa: E402
-from helpers import settle, static_of  # noqa: E402
 
 PROJECT = "P123"
 FAKE_ULID = "01J000000000000000000000"

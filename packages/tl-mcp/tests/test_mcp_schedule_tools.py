@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import ACTOR, McpHarness
 from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
 from tl_mod_schedule.testing import ScheduleWorld
+from tl_testkit.mcp.mcp_harness import ACTOR, McpHarness
 
 
 def CONTROLLER(level: str) -> bool:  # noqa: N802 - a document controller holds these

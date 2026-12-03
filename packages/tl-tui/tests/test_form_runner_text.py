@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from fakes_forms import fld, submission, template
 from tl_core.forms import runner
+from tl_testkit.tui.fakes_forms import fld, submission, template
 from tl_tui import form_runner_text as t
 from tl_tui.display import Labels
 from tl_tui.layout import plain_lines

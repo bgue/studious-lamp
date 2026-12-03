@@ -19,7 +19,6 @@ from random import Random
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_core import confidentiality as cf
@@ -37,6 +36,7 @@ from tl_core.webhooks.subscriptions import CreateWebhookSubscription, create_sub
 from tl_core.webhooks.testing import FakeClock, ScriptedTransport
 from tl_mod_correspondence.confseed import Hidden, seed_hidden_world
 from tl_mod_legacy.testing import seed_restricted_run
+from tl_testkit.api.harness import Harness
 from ulid import ULID
 
 ROOT = Path(__file__).resolve().parents[2]

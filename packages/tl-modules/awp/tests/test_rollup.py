@@ -7,7 +7,6 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from awp_world import SCOPE, SPEC, World
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from sqlalchemy import text
@@ -19,6 +18,7 @@ from tl_mod_awp import rollup
 from tl_mod_awp.targets import wbs_target
 from tl_mod_awp.worker import RollupKind, build_worker, requeue_orphans
 from tl_mod_legacy.model import Grid, LoaderDef
+from tl_testkit.awp.awp_world import SCOPE, SPEC, World
 
 STATES = (
     "Planned",

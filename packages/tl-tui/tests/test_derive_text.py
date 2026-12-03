@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import FakeClient
 from tl_mod_documents.derivation.publish import PublishDerivedTags
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui import derive_text as text
 
 P = "P123"

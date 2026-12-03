@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_adapters.db import open_uow
 from tl_adapters.sqlite.factory import SqliteUowFactory
 from tl_adapters.sqlite.uow import create_schema
@@ -23,6 +22,7 @@ from tl_mod_engineering.handlers.tags import (
 )
 from tl_mod_engineering.testing import seed_registry
 from tl_mod_engineering.views import TagView
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
 

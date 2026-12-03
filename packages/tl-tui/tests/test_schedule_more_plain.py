@@ -10,13 +10,13 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 
-from fakes import SCOPE, FakeClient
-from helpers import panel_of, run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.screen import ModalScreen
 from tl_mod_schedule.compare import LogicChange, ProgressChange
 from tl_mod_schedule.lookahead import LookAhead, LookAheadRow
 from tl_mod_schedule.resolver import OrphanedLink
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui import schedule_text as st
 from tl_tui.app import TlApp
 from tl_tui.display import find_technical

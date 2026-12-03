@@ -7,13 +7,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import FakeClient
-from fakes_requisitions import PROJECT, seed_requisitions
-from helpers import run_pilot, screen_text
 from textual.app import App
 from textual.pilot import Pilot
 from textual.screen import Screen
 from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_requisitions import PROJECT, seed_requisitions
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.work_order_backlog import WorkOrderBacklogScreen, WorkOrderScreen
 

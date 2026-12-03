@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_adapters.db import open_uow
 from tl_adapters.sqlite.factory import SqliteUowFactory
 from tl_adapters.sqlite.uow import create_schema
@@ -24,6 +23,7 @@ from tl_mod_documents.handlers.transmittals import (
     handle_create_transmittal,
 )
 from tl_mod_documents.testing import BASE, DocumentsWorld
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
 

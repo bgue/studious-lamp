@@ -6,10 +6,10 @@ import re
 from datetime import UTC, datetime
 
 import pytest
-from fakes import FakeClient
-from fakes_permits import seed_permits
 from tl_mod_permits.iso_views import GasRow
 from tl_mod_permits.views import PermitRow
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_permits import seed_permits
 from tl_tui.display import Labels
 from tl_tui.layout import plain_lines
 from tl_tui.permit_text import (

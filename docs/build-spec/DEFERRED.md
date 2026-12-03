@@ -31,7 +31,7 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | Item | Why deferred | Phase |
 |---|---|---|
 | Pinned module, command and tool lists computed from the registries instead of written by hand | They break on every merge of two modules (wave 1 close: 25 fixes) | Phase 2 exit |
-| Tests in other packages import the materials acceptance scripts through `sys.path` (L-P2-I3-1) | Works; move shared fixtures to a test helper package | Phase 2 exit |
+| Tests in other packages import the materials acceptance scripts through `sys.path` (L-P2-I3-1) | Works; move shared fixtures to a test helper package | Done 2026-12-03: P2-UX2-TH1 (`packages/tl-testkit`; `dev/tests/test_no_cross_dir_sys_path.py` keeps it so) |
 | `dev/gate.sh` per-folder mode as the default whole run | The four-part run no longer fits 16 GB; a script does it today | wave 3 close |
 | `refresh_preview.sh` leaves the tools out when it stops on a conflict | Replaced by the demo project generator for the tour | with item 1 (generator) |
 

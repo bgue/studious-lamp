@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-from fakes import FakeClient
-from fakes_scaffold import seed_scaffolds
 from tl_mod_scaffold import views as scaffold_views
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_scaffold import seed_scaffolds
 from tl_tui.layout import plain_lines
 from tl_tui.scaffold_text import (
     SCAFFOLD_COLUMNS,

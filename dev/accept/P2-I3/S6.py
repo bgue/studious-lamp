@@ -31,8 +31,6 @@ LEDGER = ROOT / ".accept" / "p2-i3.db"
 sys.path[:0] = [str(ROOT / "packages/tl-api/tests"), str(ROOT / "packages/tl-tui/tests")]
 os.environ.setdefault("TL_ENV", "dev")  # the harness's dev token file is honoured in dev (as S4.py)
 
-from fakes import FakeClient  # noqa: E402
-from harness import ALICE, Harness  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import DbTarget, as_target, create_schema, open_uow  # noqa: E402
 from tl_api.client import ApiClient  # noqa: E402
@@ -47,6 +45,8 @@ from tl_mod_materials.handlers.receipts import (  # noqa: E402
     CreateReceipt,
     InspectReceipt,
 )
+from tl_testkit.api.harness import ALICE, Harness  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
 from tl_tui.client import ClientInterface  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 from tl_tui.remote import RemoteClient  # noqa: E402

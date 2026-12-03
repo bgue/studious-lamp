@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -20,12 +19,9 @@ from typing import Any
 os.environ.setdefault("TL_ENV", "test")  # dev tokens (the agent principal) and the dev ledger rule
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))  # the fake client and its helpers
 
 import yaml  # noqa: E402
-from fakes import SCOPE, FakeClient  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from helpers import screen_text, settle  # noqa: E402
 from tl_adapters.backend import open_backend  # noqa: E402
 from tl_adapters.db import create_schema  # noqa: E402
 from tl_api.app import create_app  # noqa: E402
@@ -35,6 +31,8 @@ from tl_core.auth import accounts, sessions  # noqa: E402
 from tl_core.auth.errors import ForbiddenError, NoSuchGrantError  # noqa: E402
 from tl_core.auth.password import prepare_password  # noqa: E402
 from tl_core.modules import load_modules  # noqa: E402
+from tl_testkit.tui.fakes import SCOPE, FakeClient  # noqa: E402
+from tl_testkit.tui.helpers import screen_text, settle  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 from tl_tui.widgets.admin_screen import AdminScreen  # noqa: E402

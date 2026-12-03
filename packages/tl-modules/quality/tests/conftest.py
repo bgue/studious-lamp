@@ -11,8 +11,8 @@ from tl_adapters.db import DbTarget, create_schema
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from insp_world import InspWorld  # noqa: E402
-from punch_world import World  # noqa: E402
+from tl_testkit.quality.insp_world import InspWorld  # noqa: E402
+from tl_testkit.quality.punch_world import World  # noqa: E402
 
 
 @pytest.fixture

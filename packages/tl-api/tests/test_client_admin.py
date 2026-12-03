@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from harness import Harness
 from tl_api.client import ApiClient
 from tl_api.client.auth import sign_in
 from tl_api.errors import ApiError
@@ -19,6 +18,7 @@ from tl_core.auth.errors import (
     WeakPasswordError,
 )
 from tl_core.auth.password import prepare_password
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 OTHER = "another long passphrase"

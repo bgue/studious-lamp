@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -16,13 +15,13 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import SCOPE, McpHarness
 from tl_adapters.objectstore.fs import FsObjectStore
 from tl_api.auth import Forbidden
 from tl_core.files.service import FileService
 from tl_core.intent import Intent
 from tl_core.services import proposals
 from tl_mod_correspondence.confseed import Hidden, seed_hidden_world
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 ROOT = Path(__file__).resolve().parents[3]
 ALICE = "user:alice"
@@ -65,18 +64,8 @@ def created_for(env: McpHarness, proposal_id: str) -> Any:
 
 
 def load_awp_world() -> ModuleType:
-    """The S4 awp seed (``awp_world``), loaded by path as the awp tool tests do."""
-    name = "awp_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(
-        name, ROOT / "packages" / "tl-modules" / "awp" / "tests" / "awp_world.py"
-    )
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The S4 awp seed (``awp_world``) as the awp tool tests do."""
+    return importlib.import_module("tl_testkit.awp.awp_world")
 
 
 @pytest.fixture

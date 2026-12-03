@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import ACTOR, SCOPE, McpHarness
 from tl_adapters.db import open_uow
 from tl_core.auth import accounts
 from tl_core.derivation.registry import use_extractors
@@ -19,6 +18,7 @@ from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
 from tl_mod_documents.derivation.store import use_files
 from tl_mod_documents.testing import DocumentsWorld
+from tl_testkit.mcp.mcp_harness import ACTOR, SCOPE, McpHarness
 
 ROWS = [("47-FV-1001", "Feed", "CV", "4"), ("47-FV-1002", "Return", "HV", "6")]
 KEY = "ISD-001@A/instrument-index"

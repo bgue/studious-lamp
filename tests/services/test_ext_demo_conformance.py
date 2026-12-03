@@ -27,10 +27,8 @@ from tl_core.modules import (
 from typer.testing import CliRunner
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests" / "ext_demo"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from load import ext_demo_spec  # noqa: E402  # pyright: ignore[reportMissingImports]
 from test_module_conformance import (  # noqa: E402
     Marks,
     load_exclusions,
@@ -41,6 +39,7 @@ from test_module_conformance import (  # noqa: E402
     ratchet_problems,
     word_problems,
 )
+from tl_testkit.ext_demo import ext_demo_spec  # noqa: E402
 
 NAME = "ExtDemoAddNote"
 NOT_FOUND = "error: no such note"

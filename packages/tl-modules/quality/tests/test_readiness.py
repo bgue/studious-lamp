@@ -9,7 +9,6 @@ from functools import partial
 from importlib.metadata import entry_points
 
 import pytest
-from insp_world import IWP, SCOPE, InspWorld, answers
 from sqlalchemy import Engine
 from tl_adapters.db import make_engine, open_uow
 from tl_core.readiness import (
@@ -23,6 +22,7 @@ from tl_core.readiness import (
 from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_mod_quality.checks import InspectionsPlanned
+from tl_testkit.quality.insp_world import IWP, SCOPE, InspWorld, answers
 
 # D5: a test world seeds settings as the system, not as a person who needs the layer right
 handle_change_setting = partial(_handle_change_setting, check_writer=False)

@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_forms import seed_intake
-from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from tl_core.auth.errors import ForbiddenError
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_forms import seed_intake
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.commands import APP_COMMANDS
 from tl_tui.intake_text import intake_cells, intake_page, intake_summary
@@ -120,7 +120,7 @@ def test_a_refused_read_is_the_status_line_and_no_row() -> None:
 
 
 def test_the_pure_text_names_no_secret_and_no_list_holds_an_answer() -> None:
-    from fakes_forms import intake_item
+    from tl_testkit.tui.fakes_forms import intake_item
 
     pending = intake_item(1, answers=[{"q": "topic", "value": "Need a ladder"}])
     assert "Need a ladder" not in " ".join(intake_cells(pending.row))

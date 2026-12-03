@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_engineering.document import load_standards_file
 from tl_mod_engineering.handlers.standards import AddCodeValue, handle_add_code_value
@@ -20,6 +19,7 @@ from tl_mod_engineering.handlers.tags import (
     handle_record_tag,
 )
 from tl_mod_engineering.loader import load_standards
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 ACME = (
     Path(__file__).resolve().parents[3]

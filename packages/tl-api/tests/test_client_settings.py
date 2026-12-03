@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from harness import ADMIN_EVENTS, Harness, make_admin
 from tl_api.client import ApiClient
 from tl_api.errors import ApiError
 from tl_api.tokens import add_token
@@ -24,6 +23,7 @@ from tl_core.services.errors import (
 )
 from tl_core.settings.types import SettingChange, SettingDiff
 from tl_core.settings.views import SettingView
+from tl_testkit.api.harness import ADMIN_EVENTS, Harness, make_admin
 
 from tests.pins import pin
 

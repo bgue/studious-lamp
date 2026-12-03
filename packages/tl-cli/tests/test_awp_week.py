@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
-import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
-from test_cli_awp import ROOT, Cli, load_world, seed_copy
+from test_cli_awp import Cli, load_world, seed_copy
 from tl_adapters.db import as_target, open_uow
 from tl_cli.session import session_viewer
 from tl_mod_awp import kpis
@@ -24,16 +23,8 @@ NUMBER_SQL = "SELECT key FROM cur_core_record WHERE id = :i"
 
 
 def load_progress_world() -> Any:
-    """``progress_world`` of the module tests, loaded by path (after ``load_world``)."""
-    load_world()
-    if "progress_world" not in sys.modules:
-        path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "progress_world.py"
-        spec = importlib.util.spec_from_file_location("progress_world", path)
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        sys.modules["progress_world"] = module
-        spec.loader.exec_module(module)
-    return sys.modules["progress_world"]
+    """``progress_world`` of the module tests."""
+    return importlib.import_module("tl_testkit.awp.progress_world")
 
 
 class Built:

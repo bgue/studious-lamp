@@ -6,7 +6,6 @@ Run: ``uv run python dev/accept/P2-I1/S7.py``. Prints ``PASS <check>`` per check
 from __future__ import annotations
 
 import csv
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -18,9 +17,7 @@ from tl_core.util import new_ulid
 from tl_mod_awp.errors import InUseError, WbsRuleError
 from tl_mod_awp.targets import wbs_target
 from tl_mod_legacy.model import Grid, LoaderDef
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "packages/tl-modules/awp/tests"))
-from awp_world import SCOPE, World, hidden_record, refuses  # noqa: E402
+from tl_testkit.awp.awp_world import SCOPE, World, hidden_record, refuses  # noqa: E402
 
 LD, WHO = LoaderDef("l", "acc", "t", "x", "d", ""), {"actor": "user:sue", "source": "legacy:acc"}
 SAMPLE = Path(tl_mod_awp.__file__).parent / "samples" / "wbs-sample.csv"

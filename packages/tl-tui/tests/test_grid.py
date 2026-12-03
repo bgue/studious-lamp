@@ -7,12 +7,12 @@ import threading
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.message import Message
 from textual.pilot import Pilot
 from tl_core.services.errors import ServiceError
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.display import DisplayMode
 from tl_tui.extension_columns import columns_for_type
 from tl_tui.messages import OpenRecord, RecordHighlighted, SelectionChanged, StatusMessage

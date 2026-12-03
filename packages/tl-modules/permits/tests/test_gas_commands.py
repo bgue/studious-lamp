@@ -7,12 +7,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
-from permit_world import SCOPE, World
 from pydantic import ValidationError
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_permits.errors import GasTestRuleError, PermitBlockedError, PermitStateError
 from tl_mod_permits.handlers.gas_test import MSG_FUTURE
 from tl_mod_permits.iso_commands import RecordGasTest
+from tl_testkit.permits.permit_world import SCOPE, World
 
 ISO = {
     "point_text": "Pump P-101 breaker",

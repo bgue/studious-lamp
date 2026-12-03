@@ -10,11 +10,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import rows_integration as rows
-from fakes import SCOPE, FakeClient
-from helpers import panel_of, run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable
+from tl_testkit.tui import rows_integration as rows
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.display import find_technical
 from tl_tui.integration_text import cells, detail_lines, record_name, state_words

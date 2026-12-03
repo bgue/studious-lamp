@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from fakes import FakeClient
 from tl_mod_schedule.compare import CriticalChange
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui import schedule_text as st
 
 

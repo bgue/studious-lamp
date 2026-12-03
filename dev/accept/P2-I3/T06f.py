@@ -28,10 +28,10 @@ SIZES = ((80, 30), (170, 40))
 sys.path[:0] = [str(ROOT / "packages/tl-api/tests"), str(ROOT / "packages/tl-tui/tests")]
 os.environ.setdefault("TL_ENV", "dev")  # the harness's dev token file is honoured in dev (as T04b)
 
-from fakes import FakeClient  # noqa: E402
-from harness import ALICE  # noqa: E402
-from helpers import panel_of, screen_text, settle, static_of  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
+from tl_testkit.api.harness import ALICE  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
+from tl_testkit.tui.helpers import panel_of, screen_text, settle, static_of  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 from tl_tui.materials_text import KIND_WORDS  # noqa: E402

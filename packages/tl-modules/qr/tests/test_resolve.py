@@ -8,7 +8,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from qr_world import NOW, FakeProvider, World
 from sqlalchemy import Connection, event, text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -18,6 +17,7 @@ from tl_core.util import utcnow
 from tl_mod_qr import service
 from tl_mod_qr.codes import code_hash, grouped, new_code
 from tl_mod_qr.resolve import resolve
+from tl_testkit.qr.qr_world import NOW, FakeProvider, World
 
 USER = cf.Viewer(actor="user:uma", level=0, account="user:uma")
 NO_WORD = cf.Viewer(actor="agent:bot", level=0, account="")  # an agent with no role holds no word

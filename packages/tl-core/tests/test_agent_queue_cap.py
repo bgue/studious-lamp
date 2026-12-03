@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import re
-import sys
 from collections.abc import Callable, Iterator
 from functools import partial
-from pathlib import Path
 
 import pytest
 from sqlalchemy import text
@@ -35,12 +33,7 @@ from tl_core.services.proposals import (
 from tl_core.services.records import handle_create_record
 from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
-
-_AUTH = str(Path(__file__).resolve().parents[3] / "tests" / "auth")
-if _AUTH not in sys.path:
-    sys.path.insert(0, _AUTH)
-
-from authworld import MovingClock, World  # noqa: E402
+from tl_testkit.auth.authworld import MovingClock, World  # noqa: E402
 
 # D5: a test world seeds settings as the system, not as a person who needs the layer right
 handle_change_setting = partial(_handle_change_setting, check_writer=False)

@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from tl_core.integration.contract import RecordRef
 from tl_core.links.expected import ExpectedLink, MissingLink
 from tl_core.threads.contract import DispatchOutcome, DispatchResult, ThreadMessageView
 from tl_core.threads.queries import ThreadPage, ThreadParticipant
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.display import DisplayMode, Labels, find_technical
 from tl_tui.thread_text import card_lines, header_text, message_lines, person

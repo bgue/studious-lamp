@@ -6,10 +6,10 @@ import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from forms_world import SCOPE, World
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_mod_forms import intake
+from tl_testkit.forms.forms_world import SCOPE, World
 
 RECEIVED = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)  # what ``World.stage_item`` writes
 DAYS = 30

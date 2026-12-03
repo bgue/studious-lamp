@@ -22,11 +22,9 @@ from pathlib import Path
 from typing import Any
 
 os.environ["TL_ENV"] = "test"  # dev tokens (the "no role" reader) are for dev, test and ci only
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import t04a_checks as t  # noqa: E402
-from awp_world import PASSWORD  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.backend import open_backend  # noqa: E402
@@ -35,6 +33,7 @@ from tl_api.app import create_app  # noqa: E402
 from tl_api.settings import ApiSettings  # noqa: E402
 from tl_api.tokens import TokenStore, add_token  # noqa: E402
 from tl_core.auth import module_roles, sessions  # noqa: E402
+from tl_testkit.awp.awp_world import PASSWORD  # noqa: E402
 
 PROJECT = "P123"
 CBASE = f"/projects/{PROJECT}/constraints"

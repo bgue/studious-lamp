@@ -8,21 +8,16 @@ tool. An agent reads as the lowest clearance, so a hidden note answers as a miss
 from __future__ import annotations
 
 import asyncio
-import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import SCOPE, McpHarness
 from tl_adapters.db import create_schema
 from tl_api.auth import Forbidden
 from tl_core.modules import load_modules, use_modules
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "tests" / "ext_demo"))
-
-from load import ext_demo_spec  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tl_testkit.ext_demo import ext_demo_spec  # noqa: E402
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 TOOL = "ext_demo_get_note"
 OPEN, HIDDEN, MISSING = "N-OPEN", "N-HIDDEN", "N-NONE"

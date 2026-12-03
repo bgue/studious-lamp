@@ -13,7 +13,6 @@ import html
 import io
 import json
 import re
-import sys
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -34,12 +33,7 @@ from tl_core.util import utcnow
 from tl_mod_qr import labels, service
 from tl_mod_qr.codes import new_code
 from tl_mod_qr.labels import NO_QR_NOTE
-from typer.testing import CliRunner, Result
-
-QR_TESTS = Path(__file__).resolve().parents[2] / "tl-modules" / "qr" / "tests"
-sys.path.insert(0, str(QR_TESTS))
-
-from qr_world import (  # noqa: E402
+from tl_testkit.qr.qr_world import (  # noqa: E402
     CARDED,
     PASSWORD,
     SECRET,
@@ -47,6 +41,7 @@ from qr_world import (  # noqa: E402
     World,
     providers_of,
 )
+from typer.testing import CliRunner, Result
 
 PROJECT = "P123"
 KEY = "P123-PUN-0001"

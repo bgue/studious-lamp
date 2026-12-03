@@ -83,9 +83,10 @@ def test_a_copy_has_the_sqlite_master_of_a_fresh_ext_demo_build(
 ) -> None:
     from tl_core.modules import load_modules, use_modules
 
-    sys.path.insert(0, str(REPO / "tests" / "ext_demo"))
     try:
-        from load import ext_demo_spec  # type: ignore[import-not-found]  # pyright: ignore
+        from tl_testkit.ext_demo import (
+            ext_demo_spec,  # type: ignore[import-not-found]  # pyright: ignore
+        )
     finally:
         sys.path.remove(str(REPO / "tests" / "ext_demo"))
     wrapped = _wrapped(conf, tmp_path / "tpl")

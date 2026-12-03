@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from doc_support import settle
-from fakes import SCOPE, FakeClient, valve_form_metadata
-from helpers import panel_of, run_pilot, screen_text, static_of
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input
 from tl_schema.forms import EnumValue, FieldMeta
+from tl_testkit.tui.doc_support import settle
+from tl_testkit.tui.fakes import SCOPE, FakeClient, valve_form_metadata
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, static_of
 from tl_tui.app import TlApp
 from tl_tui.display import find_technical
 from tl_tui.widgets.document_register import DocumentRegisterScreen

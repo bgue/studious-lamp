@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -35,18 +34,8 @@ HEADER = "key  point  energy  state  lock  tag  applied by  depends"
 
 
 def load_world() -> ModuleType:
-    """The ``permit_world`` helper of the permits module tests, loaded by path."""
-    name = "permit_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "permits" / "tests" / "permit_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``permit_world`` helper of the permits module tests."""
+    return importlib.import_module("tl_testkit.permits.permit_world")
 
 
 class Cli:

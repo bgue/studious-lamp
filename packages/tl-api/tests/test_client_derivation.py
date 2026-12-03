@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
-from harness import SCOPE, Harness
 from tl_api.client import ApiClient
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
@@ -15,6 +14,7 @@ from tl_mod_documents.derivation.derived import OpenDerivedDocument, StartExtrac
 from tl_mod_documents.derivation.publish import PublishDerivedTags
 from tl_mod_documents.errors import DerivedNotFoundError, PublishRefusedError
 from tl_mod_documents.testing import INDEX_MAPPING, INDEX_SCHEMA, DocumentsWorld, index_csv
+from tl_testkit.api.harness import SCOPE, Harness
 
 PASSWORD = "correct horse battery"
 PROJECT = "P123"

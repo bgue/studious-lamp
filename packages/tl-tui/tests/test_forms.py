@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient, get_path
 from tl_core.ledger import ConcurrencyError
+from tl_testkit.tui.fakes import SCOPE, FakeClient, get_path
 from tl_tui.forms import PsetBatch, pset_batches, save_record_edits
 
 EDITS: dict[str, Any] = {

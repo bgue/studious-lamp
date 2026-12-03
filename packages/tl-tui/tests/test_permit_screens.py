@@ -9,9 +9,6 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_permits import seed_permits
-from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from tl_core.services.errors import ServiceError
 from tl_mod_permits.commands import (
@@ -21,6 +18,9 @@ from tl_mod_permits.commands import (
     ResumePermit,
     SuspendPermit,
 )
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_permits import seed_permits
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.action_form import ActionFormScreen

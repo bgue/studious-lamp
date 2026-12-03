@@ -10,7 +10,6 @@ import functools
 import importlib.util
 import shutil
 import sqlite3
-import sys
 import tempfile
 from pathlib import Path
 from types import ModuleType
@@ -26,18 +25,8 @@ PROJECT = "P123"
 
 
 def load_world() -> ModuleType:
-    """The ``awp_world`` helper of the module tests (the S4 seed ledger), loaded by path."""
-    name = "awp_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "awp_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``awp_world`` helper of the module tests (the S4 seed ledger)."""
+    return importlib.import_module("tl_testkit.awp.awp_world")
 
 
 @functools.cache

@@ -5,11 +5,11 @@ Supervisor-owned: it needs all three screens, so it runs after their tickets hav
 
 from __future__ import annotations
 
-from doc_support import settle
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text, static_of
 from textual.pilot import Pilot
 from textual.widgets import Input
+from tl_testkit.tui.doc_support import settle
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text, static_of
 from tl_tui.app import TlApp
 from tl_tui.widgets.document_register import DocumentRegisterScreen
 from tl_tui.widgets.repin_dialog import RepinScreen

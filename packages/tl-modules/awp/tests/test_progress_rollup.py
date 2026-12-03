@@ -8,12 +8,12 @@ from collections.abc import Callable
 from decimal import Decimal
 
 import pytest
-from awp_world import SCOPE, World
-from progress_world import ProgressWorld, RollRig, roll_on
 from tl_adapters.db import DbTarget, create_schema, rebuild_projections
 from tl_core import confidentiality as cf
 from tl_mod_awp.names import CWP
 from tl_mod_awp.progress.export import ExportError, csv_cell
+from tl_testkit.awp.awp_world import SCOPE, World
+from tl_testkit.awp.progress_world import ProgressWorld, RollRig, roll_on
 
 LOWEST = cf.Viewer()
 D = Decimal

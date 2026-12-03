@@ -7,7 +7,7 @@ import pkgutil
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes import SCOPE, FakeClient
 from tl_tui import details
 from tl_tui.details import DetailRow, details_for
 from tl_tui.details.generic import generic_rows

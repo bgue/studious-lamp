@@ -19,14 +19,11 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 # The API's test harness (a real app on a real SQLite file, served on loopback) is shared with the
 # remote-mode tests; its module name `harness` is unique in the repository.
-_API_TESTS = str(Path(__file__).resolve().parents[2] / "tl-api" / "tests")
-if _API_TESTS not in sys.path:
-    sys.path.insert(1, _API_TESTS)
 
 from collections.abc import Iterator  # noqa: E402
 
 import pytest  # noqa: E402
-from harness import Harness  # noqa: E402
+from tl_testkit.api.harness import Harness  # noqa: E402
 
 
 @pytest.fixture

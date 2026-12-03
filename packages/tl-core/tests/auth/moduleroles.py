@@ -28,7 +28,7 @@ _AUTH = str(Path(__file__).resolve().parents[4] / "tests" / "auth")
 if _AUTH not in sys.path:
     sys.path.insert(0, _AUTH)
 
-from authworld import MovingClock, World  # noqa: E402
+from tl_testkit.auth.authworld import MovingClock, World  # noqa: E402
 
 __all__ = ["MovingClock", "P1", "P2", "Roles", "World", "spec"]
 

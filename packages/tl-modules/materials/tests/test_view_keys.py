@@ -10,7 +10,6 @@ from contextlib import contextmanager
 from decimal import Decimal
 
 import pytest
-from acc_s3 import ACTOR, Stocked, World, mv
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality
@@ -19,6 +18,7 @@ from tl_mod_materials import views, views_detail
 from tl_mod_materials.errors import MtoLineNotFoundError, ReceiptNotFoundError
 from tl_mod_materials.handlers.items import AdoptItem, handle_adopt_item
 from tl_mod_materials.handlers.movements import ReserveStock, handle_reserve_stock
+from tl_testkit.materials.acc_s3 import ACTOR, Stocked, World, mv
 
 
 @contextmanager

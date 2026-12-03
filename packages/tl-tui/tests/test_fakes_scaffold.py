@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeClient
-from fakes_scaffold import seed_scaffolds
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold.views import EXPORT_COLUMNS
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_scaffold import seed_scaffolds
 
 PROJECT = "P123"
 INSPECTED = "P123-SCF-0003"

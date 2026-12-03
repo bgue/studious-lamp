@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from harness import SCOPE, Harness
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def test_an_empty_ledger_has_no_events(harness: Harness) -> None:

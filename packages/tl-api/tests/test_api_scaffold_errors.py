@@ -10,11 +10,11 @@ import inspect
 from collections.abc import Iterator
 
 import pytest
-from harness import Harness
 from test_api_scaffold_commands import Rig, seed
 from tl_api.errors import ERROR_TABLE
 from tl_core.services.errors import ServiceError
 from tl_mod_scaffold import errors as scf
+from tl_testkit.api.harness import Harness
 
 OWN_CLASSES = {
     "ScaffoldError",

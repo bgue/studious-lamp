@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from tl_adapters.db import open_uow
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_documents.handlers.reviews import (
@@ -23,6 +22,7 @@ from tl_mod_documents.handlers.transmittals import (
     handle_create_transmittal,
 )
 from tl_mod_documents.testing import BASE, DocumentsWorld
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 NAMES = (
     "list_documents",

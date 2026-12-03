@@ -9,11 +9,11 @@ offers Verify if and only if the command run as that person succeeds on a fresh 
 from __future__ import annotations
 
 import pytest
-from insp_world import InspWorld, answers
-from punch_world import World
 from tl_adapters.db import open_uow
 from tl_core.actions import allowed_actions
 from tl_core.auth.module_roles import holder_for_actor
+from tl_testkit.quality.insp_world import InspWorld, answers
+from tl_testkit.quality.punch_world import World
 
 #: (doer, reader): the doer records or clears, the reader looks and then tries to verify.
 CASES = [

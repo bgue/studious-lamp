@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from helpers import run_pilot, screen_text
 from rich.cells import cell_len
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.widgets.footer import TlFooter, footer_lines
 from tl_tui.widgets.header import TlHeader, header_line
 

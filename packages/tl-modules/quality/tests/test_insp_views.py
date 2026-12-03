@@ -9,7 +9,6 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from insp_world import IWP, QUESTIONS, InspWorld, answers
 from sqlalchemy import event
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -29,6 +28,7 @@ from tl_mod_quality.insp_views import (
     inspection_list,
     inspections_for,
 )
+from tl_testkit.quality.insp_world import IWP, QUESTIONS, InspWorld, answers
 
 SCOPE = "project:P123"
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")

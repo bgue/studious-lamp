@@ -6,7 +6,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from permit_world import SCOPE, World
 from pydantic import ValidationError
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
@@ -26,6 +25,7 @@ from tl_mod_permits.handlers.permit import (
     MSG_UNKNOWN_PRECAUTION,
     MSG_WINDOW_OVER,
 )
+from tl_testkit.permits.permit_world import SCOPE, World
 
 
 def raises(error: type[BaseException], world: World, who: str, name: str, **fields: Any) -> str:

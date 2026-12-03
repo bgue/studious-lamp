@@ -10,7 +10,6 @@ requisition too). A hidden requisition answers the same 404 as a missing one.
 from __future__ import annotations
 
 import importlib.util
-import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +17,6 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_api.tokens import add_token
@@ -27,6 +25,7 @@ from tl_core import modules as tl_modules
 from tl_core.auth import module_roles, sessions
 from tl_core.modules import ConfidentialSource
 from tl_mod_requisitions import views
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -37,17 +36,8 @@ CLASS_TABLE = "p2i4a_t04c1_class"
 
 
 def load_world() -> ModuleType:
-    """The requisitions ``req_world`` helper, loaded by path as ``test_api_awp.load_world`` does."""
-    name = "req_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "requisitions" / "tests" / "req_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The requisitions ``req_world`` helper as ``test_api_awp.load_world`` does."""
+    return importlib.import_module("tl_testkit.requisitions.req_world")
 
 
 @dataclass

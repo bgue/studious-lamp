@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
-import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,17 +41,8 @@ OVERDUE = "2026-01-01"  # before the day the tests run
 
 
 def load_world() -> ModuleType:
-    """The quality module's ``punch_world`` helper, loaded by path (as the API punch test does)."""
-    name = "punch_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "quality" / "tests" / "punch_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The quality module's ``punch_world`` helper (as the API punch test does)."""
+    return importlib.import_module("tl_testkit.quality.punch_world")
 
 
 def plain(value: Any) -> Any:

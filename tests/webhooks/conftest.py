@@ -1,7 +1,7 @@
 """Fixtures for the webhook tests.
 
-pytest runs in importlib mode, so sibling helpers are not importable by default; this directory
-is put on ``sys.path`` so tests can write ``from world import World``; pyright resolves it too.
+The test world and scenario helpers are ``tl_testkit.webhooks`` (``world``, ``scenario``); this
+directory is put on ``sys.path`` for the sibling test helpers (pytest runs in importlib mode).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from tl_core.webhooks.testing import FakeClock, ScriptedTransport
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from world import World  # noqa: E402
+from tl_testkit.webhooks.world import World  # noqa: E402
 
 
 @pytest.fixture

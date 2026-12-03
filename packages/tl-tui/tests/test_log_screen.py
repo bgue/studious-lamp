@@ -12,12 +12,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
-from helpers import run_pilot, screen_text
 from textual.app import App
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input, Static
 from textual.worker import WorkerFailed
 from tl_core.services.errors import ServiceError
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.display import DisplayMode, mode_of
 from tl_tui.widgets.log_screen import (
     WINDOW_ROWS,

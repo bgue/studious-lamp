@@ -7,16 +7,12 @@ the documents by the documents module's own world. SQLite temp ledgers.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "awp" / "tests"))
-from awp_world import SCOPE, World  # noqa: E402  # pyright: ignore[reportMissingImports]
 from sqlalchemy import Connection, Engine, create_engine, event, text  # noqa: E402
 from tl_adapters.db import as_target, create_schema  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
@@ -31,6 +27,7 @@ from tl_core.readiness import (  # noqa: E402
 from tl_mod_awp.facts import iwp_facts  # noqa: E402
 from tl_mod_documents.resolver import links_to_documents  # noqa: E402
 from tl_mod_documents.testing import DocumentsWorld  # noqa: E402
+from tl_testkit.awp.awp_world import SCOPE, World  # noqa: E402
 
 TODAY = date(2026, 11, 7)
 RECORD_TYPES = frozenset({"awp.IWP", "documents.Document", "documents.Revision"})

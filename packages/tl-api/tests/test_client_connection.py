@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from harness import SCOPE, Harness
 from tl_core.ledger import ConcurrencyError
 from tl_core.services.commands import CreateRecord, UpdateRecord
 from tl_core.services.errors import DuplicateKeyError, RecordNotFoundError
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def test_twenty_sequential_not_found_errors_leave_the_connection_usable(harness: Harness) -> None:

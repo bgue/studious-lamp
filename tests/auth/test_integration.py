@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from authworld import World
 from tl_core.auth import accounts
 from tl_core.auth.module_grants import (
     GrantModuleRole,
@@ -18,6 +17,7 @@ from tl_core.services.commands import CreateRecord
 from tl_core.services.records import handle_create_record
 from tl_core.webhooks.dispatch import Dispatcher
 from tl_core.webhooks.subscriptions import CreateWebhookSubscription, create_subscription
+from tl_testkit.auth.authworld import World
 
 
 def make_record(world: World, key: str) -> None:

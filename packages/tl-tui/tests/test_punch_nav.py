@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_punch import seed_punch
-from helpers import run_pilot, settle
 from textual.pilot import Pilot
 from textual.widgets import Input, OptionList
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_punch import seed_punch
+from tl_testkit.tui.helpers import run_pilot, settle
 from tl_tui.app import TlApp
 from tl_tui.commands import APP_COMMANDS
 from tl_tui.widgets.punch_log import PunchLogScreen

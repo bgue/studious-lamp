@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 
 import pytest
-from fakes import FakeClient
-from fakes_punch import seed_punch
 from tl_mod_quality.views import PunchDetail
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_punch import seed_punch
 from tl_tui.display import Labels
 from tl_tui.layout import Prop, Section
 from tl_tui.punch_text import (

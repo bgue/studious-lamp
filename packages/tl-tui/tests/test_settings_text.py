@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeClient
 from tl_core.settings import get_definition
 from tl_core.settings.types import ScheduledChange
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.display import Labels
 from tl_tui.settings_text import (
     detail_lines,

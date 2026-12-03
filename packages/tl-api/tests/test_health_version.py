@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from importlib.metadata import version
 
-from harness import Harness
 from tl_api.client.auth import health
+from tl_testkit.api.harness import Harness
 
 
 def test_health_answers_status_and_the_package_version(harness: Harness) -> None:

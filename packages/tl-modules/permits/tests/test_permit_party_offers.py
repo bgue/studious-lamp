@@ -10,10 +10,10 @@ run as that person succeeds on a fresh permit in the right state.
 from __future__ import annotations
 
 import pytest
-from permit_world import World
 from tl_adapters.db import open_uow
 from tl_core.actions import allowed_actions
 from tl_core.auth.module_roles import holder_for_actor
+from tl_testkit.permits.permit_world import World
 
 FIELDS: dict[str, dict[str, object]] = {
     "RejectPermit": {"reason": "no"},

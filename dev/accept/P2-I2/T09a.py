@@ -13,13 +13,13 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
-import s4_world as sw  # noqa: E402
 import t09a_checks as t  # noqa: E402
-from awp_world import hidden_record  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core.readiness.types import RecordRef  # noqa: E402
 from tl_mod_awp import readiness as rd  # noqa: E402
+from tl_testkit.accept import s4_world as sw  # noqa: E402
+from tl_testkit.awp.awp_world import hidden_record  # noqa: E402
 
 
 def set_workflow(w: Any, record: str, state: str) -> None:

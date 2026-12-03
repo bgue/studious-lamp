@@ -3,9 +3,9 @@ T06c1). No Textual, no pilot: the rows come from ``FakeClient`` with ``seed_iwp`
 
 from __future__ import annotations
 
-from fakes import FakeClient
-from fakes_iwp import PROJECT, seed_iwp
 from tl_mod_awp.iwp_counts import IwpCountRow
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_iwp import PROJECT, seed_iwp
 from tl_tui.display import Labels
 from tl_tui.iwp_text import (
     IWP_COLUMNS,
