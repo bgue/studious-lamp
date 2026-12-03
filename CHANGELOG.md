@@ -29,6 +29,19 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   over MCP can list and run them (export and destructive ones only after you allow it on the agent chip), and scripts can call read
   and view operators with `run`.
 - **Storey heights fixed** for files whose storeys state no elevation (the height was read from the wrong axis and unit).
+- **Issue details you can edit.** Type sits next to Status and Priority, the description is editable, and every property set of
+  an issue is shown as key : value rows: edit a value, add or remove properties and sets, mark a property private. Pick several
+  issues (Ctrl or Shift click) to set a property on all of them. Each list row shows the issue's type with its pin colour.
+- **Colour and hide pins.** A Pins row is always visible: colour by type, status, level, location or any property; click a legend
+  entry to hide that group, Shift-click to show only it. Pins below 200 keep their numbers and take the colour; scripts can do the
+  same: `run issues.pinsColour(by = "Type")`, `run issues.pinsHide(where = "Type = 'RFI'")`, `run issues.pinsOnly(where = "...")`.
+- **BCF zips carry the project.** Property templates, issue types, issue sets and partitions (renamed cells, the confirmed tag
+  prefix) travel in every exported BCF zip and are merged when you open one. Private properties leave only when you tick "Include
+  private properties".
+- **More operators.** 51 in all, 19 of them on the command line without the viewer: quantities, distance, model and issue
+  summaries, rule-based classification, set and classification exports. A new manual chapter lists them all.
+- **Samples rebuilt.** A new sample, Bridge (IFC 4.3), and two sample issue lists in the Import issues dialog (a process-plant punch
+  list and a bridge inspection).
 
 ## v38 - 2026-12-02
 
