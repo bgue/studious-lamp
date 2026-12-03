@@ -1731,6 +1731,15 @@ class ClientInterface(Protocol):
         """
         ...
 
+    def author_names(self, record_ids: Sequence[str]) -> list[PersonView]:
+        """The named authors of the readable records among ``record_ids`` (at most 200).
+
+        An unkeyed set of actor id and display name; a record the person may not read adds
+        nothing, so a hidden id answers as a missing one. Nothing under ``ui.people_source =
+        admin``; never answers for an agent.
+        """
+        ...
+
     # --- the integration layer (P1-I7) --------------------------------------------------------
     # The same names and signatures as ``tl_api.client.IntegrationApi``. Rows are dicts of the
     # projection tables with their JSON columns parsed (``tl_core.integration.registry``); no

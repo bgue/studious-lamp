@@ -3497,6 +3497,27 @@
         "title": "AttachRenditionBody",
         "type": "object"
       },
+      "AuthorNamesBody": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /people/authors``: record ids and nothing else (never actor ids).",
+        "properties": {
+          "record_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Record Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "record_ids"
+        ],
+        "title": "AuthorNamesBody",
+        "type": "object"
+      },
       "BoardArea": {
         "properties": {
           "area": {
@@ -98644,6 +98665,97 @@
         "summary": "Search Linkable",
         "tags": [
           "links"
+        ]
+      }
+    },
+    "/people/authors": {
+      "post": {
+        "description": "The names of the authors of the records the caller may read: an unkeyed set of actor id\nand display name, nothing else.\n\nA record the caller may not read adds nothing, so a hidden id answers byte for byte as an id\nthat names no record. Nothing under ``ui.people_source = admin``. Closed to agents\n(`people.read` is in no agent list). At most 200 ids; more is a 422 whatever the ids are.",
+        "operationId": "author_names",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorNamesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonView"
+                  },
+                  "title": "Response Author Names",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Names Of Authors",
+        "tags": [
+          "auth"
         ]
       }
     },

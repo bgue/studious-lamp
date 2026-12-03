@@ -9,6 +9,7 @@ includes a password or a token in an exception text.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import httpx2
@@ -99,6 +100,12 @@ class AuthApi(ApiClientBase):
         """Your own roles per loaded module on ``project`` (``GET /auth/me/roles``)."""
         data = self._get_json("/auth/me/roles", {"project": project})
         return self._models(EffectiveRoleView, data)
+
+    def author_names(self, record_ids: Sequence[str]) -> list[PersonView]:
+        """The named authors of the readable records among ``record_ids``
+        (``POST /people/authors``); nothing for a hidden or missing id."""
+        data = self._post_json("/people/authors", {"record_ids": list(record_ids)})
+        return self._models(PersonView, data)
 
     def project_people(self, project: str) -> list[PersonView]:
         """The named people on ``project`` (``GET /projects/{project}/people``); the caller alone
