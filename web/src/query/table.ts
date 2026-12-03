@@ -4,6 +4,7 @@
 
 import { FACET_IDS } from '../classify/facets/defs';
 import { CONCRETE_FACET_IDS } from '../classify/concrete/defs';
+import type { PartitionScheme, PartitionSet, SchemeKind, SchemeRole } from '../partition/types';
 import type { ElementRecord, SceneModel } from '../types';
 import type { Accessor, QueryTable } from './compile';
 import type { Value } from './parser';
@@ -43,6 +44,31 @@ export const CORE_COLUMNS: ReadonlyArray<[string, string]> = [
   ['volume', 'Bounding box volume, m3'],
 ];
 
+/**
+ * Partition columns (docs/design/partitions.md): present once partitions are attached to the model (`setModelPartitions`).
+ * `unit`, `part` and `cell` are the schemes the profile put in the path for that role; `facility`, `zone` and `system` are the
+ * schemes of that kind (a facet scheme gives the first cell of an element that is in several). The value is the cell name; NULL
+ * where the element has no cell. A core column or an exact property key of the same name wins.
+ */
+export const PARTITION_COLUMNS: ReadonlyArray<[string, string]> = [
+  ['unit', 'Partition unit (facility, tag prefix or XY cluster): the cell name'],
+  ['part', 'Partition part (storey, facility part or elevation band): the cell name'],
+  ['cell', 'Partition cell (space, grid bay or chainage): the cell name'],
+  ['facility', 'IfcBuilding, IfcBridge, ... of the file: name'],
+  ['zone', 'IfcZone of the file: name'],
+  ['system', 'IfcSystem of the file: name'],
+];
+const PARTITION_BY_LOWER = new Map<string, string>(PARTITION_COLUMNS.map(([n]) => [n, n]));
+const PARTITION_KIND: Record<string, SchemeKind> = { facility: 'facility', zone: 'zone', system: 'system' };
+
+/** The scheme behind a partition column, or null. */
+function schemeOfColumn(set: PartitionSet, col: string): PartitionScheme | null {
+  const kind = PARTITION_KIND[col];
+  if (kind) return set.schemes.find((s) => s.kind === kind) ?? null;
+  const role = col as SchemeRole;
+  return set.schemes.find((s) => s.inPath && s.role === role) ?? null;
+}
+
 const ALIASES: Record<string, string> = {
   ifcclass: 'class',
   type: 'class',
@@ -68,6 +94,8 @@ export function coreColumn(name: string): string | null {
   return CORE_BY_LOWER.get(l) ?? ALIASES[l] ?? null;
 }
 
+const partitionsOf = new WeakMap<SceneModel, PartitionSet>();
+
 const kindOf = (v: Value): ColumnKind => (v === null ? 'empty' : (typeof v as ColumnKind));
 const merge = (a: ColumnKind, b: ColumnKind): ColumnKind => (a === 'empty' ? b : b === 'empty' || a === b ? a : 'mixed');
 
@@ -84,9 +112,11 @@ export class ModelTable implements QueryTable {
   private readonly propShort = new Map<string, string | null>();
   private readonly distinctCache = new Map<string, Array<{ value: Value; count: number }>>();
   private columnsCache: ColumnInfo[] | null = null;
+  private partitions: PartitionSet | null = null;
 
   constructor(model: SceneModel) {
     this.els = model.elements;
+    this.partitions = partitionsOf.get(model) ?? null;
     this.size = model.elements.length;
     const byId = new Map(model.storeys.map((s) => [s.id, s]));
     this.storeyName = new Array(this.size);
@@ -120,6 +150,21 @@ export class ModelTable implements QueryTable {
     }
   }
 
+  /** Attach the computed partitions (or detach with null): the partition columns appear or go. */
+  setPartitions(set: PartitionSet | null): void {
+    this.partitions = set;
+    this.columnsCache = null;
+    this.distinctCache.clear();
+  }
+
+  /** The partition column behind a name (any case), or null when none is attached for it. */
+  private partitionColumn(name: string): string | null {
+    const set = this.partitions;
+    if (!set) return null;
+    const col = PARTITION_BY_LOWER.get(name.toLowerCase());
+    return col && schemeOfColumn(set, col) ? col : null;
+  }
+
   /** Element id of a row. */
   idOf(row: number): number {
     return this.els[row]!.id;
@@ -150,7 +195,9 @@ export class ModelTable implements QueryTable {
     const facet = FACET_CODE_ALIAS.get(l);
     if (facet && this.propCount.has(facet)) return facet;
     // A bare property name finds the property when only one set has it: `discipline` for `XR_Classification.Discipline`.
-    return this.propLower.get(l) ?? this.propShort.get(l) ?? null;
+    const own = this.propLower.get(l);
+    if (own) return own;
+    return this.partitionColumn(name) ?? this.propShort.get(l) ?? null;
   }
 
   accessor(name: string): Accessor | null {
@@ -158,6 +205,13 @@ export class ModelTable implements QueryTable {
     if (col === null) return null;
     const els = this.els;
     const b = (k: number): Accessor => (r) => els[r]!.bounds[k]!;
+    const pcol = this.partitions && !this.propCount.has(col) ? this.partitionColumn(col) : null;
+    if (pcol) {
+      const sc = schemeOfColumn(this.partitions!, pcol)!;
+      const names = sc.cells.map((c) => c.name);
+      const of = sc.cellOf;
+      return (r) => { const k = of[r]; return k === undefined || k < 0 ? null : names[k]!; };
+    }
     switch (col) {
       case 'id':
         return (r) => els[r]!.id;
@@ -212,6 +266,7 @@ export class ModelTable implements QueryTable {
   rowOf(row: number): Record<string, Value> {
     const out: Record<string, Value> = {};
     for (const [n] of CORE_COLUMNS) out[n] = this.accessor(n)!(row);
+    if (this.partitions) for (const [n] of PARTITION_COLUMNS) { const a = this.partitionColumn(n) ? this.accessor(n) : null; if (a) out[n] = a(row); }
     const p = this.els[row]!.props;
     if (p) for (const k in p) out[k] = p[k]!;
     return out;
@@ -233,6 +288,15 @@ export class ModelTable implements QueryTable {
         }
       }
       if (count > 0 || n === 'storey' || n === 'name' || n === 'material') out.push({ name: n, core: true, count, kind, doc });
+    }
+    if (this.partitions) {
+      for (const [n, doc] of PARTITION_COLUMNS) {
+        const acc = this.partitionColumn(n) && !this.propCount.has(n) ? this.accessor(n) : null;
+        if (!acc) continue;
+        let count = 0;
+        for (let r = 0; r < this.size; r++) if (acc(r) !== null) count++;
+        if (count > 0) out.push({ name: n, core: true, count, kind: 'string', doc });
+      }
     }
     const keys = [...this.propCount.keys()].sort((a, b) => a.localeCompare(b));
     for (const k of keys) out.push({ name: k, core: false, count: this.propCount.get(k)!, kind: this.propKind.get(k) ?? 'empty' });
@@ -271,6 +335,13 @@ export class ModelTable implements QueryTable {
 }
 
 const tables = new WeakMap<SceneModel, ModelTable>();
+
+/** The partitions of a model for the query columns `unit`, `part`, `cell`, `facility`, `zone`, `system` (null: none). Survives `resetModelTable`. */
+export function setModelPartitions(model: SceneModel, set: PartitionSet | null): void {
+  if (set) partitionsOf.set(model, set);
+  else partitionsOf.delete(model);
+  tables.get(model)?.setPartitions(set);
+}
 
 /** Forget the cached table of a model. Call after properties were added or changed (the classifier writes some). */
 export function resetModelTable(model: SceneModel): void {

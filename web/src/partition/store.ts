@@ -62,9 +62,11 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const num = (v: unknown, d: number, lo = -Infinity, hi = Infinity): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
+const DERIVED_KINDS: readonly SchemeKind[] = ['tagPrefix', 'xyCluster', 'elevationBand'];
+
 export function parseParams(v: unknown): PartitionParams {
   const d = DEFAULT_PARTITION_PARAMS;
-  if (!isObj(v)) return { ...d, off: [] };
+  if (!isObj(v)) return { ...d, off: [], on: [] };
   const profile = PROFILES.includes(v.profile as PartitionProfile) ? (v.profile as PartitionProfile) : null;
   return {
     profile,
@@ -75,6 +77,7 @@ export function parseParams(v: unknown): PartitionParams {
     bandMinGap: num(v.bandMinGap, d.bandMinGap, 0.1, 100),
     tagPattern: safeTagPattern(str(v.tagPattern)),
     off: Array.isArray(v.off) ? v.off.filter((k): k is SchemeKind => KINDS.includes(k as SchemeKind)) : [],
+    on: Array.isArray(v.on) ? v.on.filter((k): k is SchemeKind => DERIVED_KINDS.includes(k as SchemeKind)) : [],
   };
 }
 

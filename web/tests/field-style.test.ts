@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NONE_COLOUR, OTHER_COLOUR, PALETTE, pinStyle } from '../src/issues/fieldStyle';
+import { NONE_COLOUR, OTHER_COLOUR, PALETTE, colourLabel, pinStyle } from '../src/issues/fieldStyle';
 import { topic } from './field-helpers-a';
 
 describe('pinStyle', () => {
@@ -43,5 +43,14 @@ describe('pinStyle', () => {
     expect(pinStyle([a, b], 'level').legend).toEqual([{ label: 'L1', colour: PALETTE[0], count: 2, hidden: false }]);
     expect(pinStyle([a, b], { column: 'Field.Area' }).legend.map((l) => l.label)).toEqual(['N', 'S']);
     expect(pinStyle([], 'type')).toEqual({ colours: new Map(), legend: [] });
+  });
+});
+
+describe('colourLabel', () => {
+  it('shows the property, not the raw key', () => {
+    expect(colourLabel({ column: 'Field.Area' })).toBe('Area');
+    expect(colourLabel({ column: 'Field.Area' }, ['Field.Area', 'Other.Specialty'])).toBe('Area');
+    expect(colourLabel({ column: 'Field.Area' }, ['Field.Area', 'Site.Area'])).toBe('Field.Area');
+    expect(colourLabel('status')).toBe('Status');
   });
 });

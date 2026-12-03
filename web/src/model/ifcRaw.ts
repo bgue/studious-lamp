@@ -690,8 +690,8 @@ async function extractModel(
       const pl = refId(l.ObjectPlacement);
       if (pl !== null) {
         try {
-          const mtx = api.GetWorldTransformMatrix(model, pl); // web-ifc frame: Y up, already in metres
-          if (mtx.length >= 14) elev = mtx[13]!;
+          const mtx = api.GetWorldTransformMatrix(model, pl); // the placement chain as written: IFC frame (Z up) in file units, column-major
+          if (mtx.length >= 15 && Number.isFinite(mtx[14]!)) elev = mtx[14]! * scale;
         } catch { /* 0 */ }
       }
     }

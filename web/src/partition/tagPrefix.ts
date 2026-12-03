@@ -9,6 +9,9 @@ import type { PartitionInput, PartitionParams } from './types';
 export const TAG_PATTERN_MAX = 200;
 const TAG_TEXT_MAX = 120;
 const MAX_SEGMENTS = 6;
+const SLICE = 4096;
+/** Two splits whose cells agree for at least this share of the elements, both ways, are one split under two spellings (unit 10 against 100). */
+export const EQUIVALENT_SHARE = 0.95;
 const TOKEN = /\p{L}+|[0-9]+/gu;
 
 /** Drive a generator to its end. */
@@ -118,6 +121,7 @@ export function* tagPrefixSteps(input: PartitionInput, params: PartitionParams):
   const tagged = new Uint8Array(n);
   let taggedCount = 0;
   for (let i = 0; i < n; i++) {
+    if (i > 0 && i % SLICE === 0) yield;
     const t = tagOf(input, i);
     tags[i] = t;
     if (t !== undefined) { tagged[i] = 1; taggedCount++; }
@@ -153,11 +157,12 @@ export function* tagPrefixSteps(input: PartitionInput, params: PartitionParams):
 
   // ---- inference
   const tok: Array<string[] | null> = new Array(n);
-  for (let i = 0; i < n; i++) { const t = tags[i]; tok[i] = t === undefined ? null : tokensOf(t); }
+  for (let i = 0; i < n; i++) { if (i > 0 && i % SLICE === 0) yield; const t = tags[i]; tok[i] = t === undefined ? null : tokensOf(t); }
   yield;
   // overall plan bounds
   const all = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = 0; i < n; i++) {
+    if (i > 0 && i % SLICE === 0) yield;
     const o = i * 6;
     const b = input.boxes;
     if (!Number.isFinite(b[o]! + b[o + 3]! + b[o + 1]! + b[o + 4]!)) continue;
@@ -177,6 +182,7 @@ export function* tagPrefixSteps(input: PartitionInput, params: PartitionParams):
     const bounds: number[][] = [];
     let withValue = 0;
     for (let i = 0; i < n; i++) {
+      if (i > 0 && i % SLICE === 0) yield;
       const t = tok[i];
       if (!t) continue;
       const v = c.pick(t);
@@ -204,25 +210,32 @@ export function* tagPrefixSteps(input: PartitionInput, params: PartitionParams):
     let weighted = 0;
     for (let k = 0; k < values; k++) weighted += counts[k]! * planArea(bounds[k]!) / allArea;
     const score = Math.max(0, 1 - weighted / withValue);
-    // partitions that are the same grouping under another candidate are one candidate
+    // partitions that are the same grouping under another candidate are one candidate (two 32-bit hashes of the relabelled assignment)
     const first = new Map<number, number>();
-    let signature = '';
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9747b28c;
     for (let i = 0; i < n; i++) {
+      if (i > 0 && i % SLICE === 0) yield;
       const a = assign[i]!;
-      if (a < 0) { signature += '-,'; continue; }
-      let r = first.get(a);
-      if (r === undefined) { r = first.size; first.set(a, r); }
-      signature += r + ',';
+      let r = -1;
+      if (a >= 0) { r = first.get(a) ?? -1; if (r < 0) { r = first.size; first.set(a, r); } }
+      h1 = Math.imul(h1 ^ (r + 1), 0x01000193); h2 = Math.imul(h2 + (r + 1), 0x85ebca6b) ^ (h2 >>> 13);
     }
-    const signatureHash = `${withValue}:${signature.length}:${signature.slice(0, 64)}:${hashText(signature)}`;
+    const signatureHash = `${withValue}:${values}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
     if (scored.some((s) => s.signature === signatureHash)) continue;
     scored.push({ c, assign, names: [...ix.keys()], counts, score, signature: signatureHash });
   }
   if (scored.length === 0) return emptyResult(tagged, taggedCount, 'no part of the tags separates the site');
   scored.sort((a, b) => b.score - a.score || (a.c.id < b.c.id ? -1 : 1));
-  const best = scored[0]!;
-  const next = scored[1]?.score ?? 0;
-  if (best.score < 0.5 || best.score - next < 0.1) return emptyResult(tagged, taggedCount, 'no part of the tags separates the site');
+  // candidates that split the elements the same way as the leader are one choice; of those the shorter segment wins (10 before 100)
+  const top = scored[0]!;
+  const same = [top];
+  const others: Scored[] = [];
+  for (const c of scored.slice(1)) (sameSplit(top.assign, c.assign) ? same : others).push(c);
+  const meanLen = (c: Scored): number => { let t = 0; let w = 0; c.names.forEach((v, k) => { t += v.length * c.counts[k]!; w += c.counts[k]!; }); return w ? t / w : 0; };
+  const best = [...same].sort((a, b) => meanLen(a) - meanLen(b) || b.score - a.score || (a.c.id < b.c.id ? -1 : 1))[0]!;
+  const next = others[0]?.score ?? 0;
+  if (best.score < 0.5 || top.score - next < 0.1) return emptyResult(tagged, taggedCount, 'no part of the tags separates the site');
 
   const examples = best.names.map(() => [] as string[]);
   const order: number[] = [];
@@ -237,6 +250,30 @@ export function* tagPrefixSteps(input: PartitionInput, params: PartitionParams):
     tagged, taggedCount, skipped: null, suggestion, rule: best.c.pattern, area: null,
     unit: { assign: best.assign, names: best.names, confirmed: false, confidence: best.score },
   };
+}
+
+/** True when each cell of one split lies for the most part inside one cell of the other, both ways (over the elements both assign). */
+export function sameSplit(a: Int32Array, b: Int32Array): boolean {
+  const pairs = new Map<number, number>();
+  let both = 0;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!; const y = b[i]!;
+    if (x < 0 || y < 0) continue;
+    both++;
+    pairs.set(x * 65536 + y, (pairs.get(x * 65536 + y) ?? 0) + 1);
+  }
+  if (both === 0) return false;
+  const bestA = new Map<number, number>();
+  const bestB = new Map<number, number>();
+  for (const [k, v] of pairs) {
+    const x = Math.floor(k / 65536); const y = k % 65536;
+    if (v > (bestA.get(x) ?? 0)) bestA.set(x, v);
+    if (v > (bestB.get(y) ?? 0)) bestB.set(y, v);
+  }
+  let sa = 0; let sb = 0;
+  for (const v of bestA.values()) sa += v;
+  for (const v of bestB.values()) sb += v;
+  return sa / both >= EQUIVALENT_SHARE && sb / both >= EQUIVALENT_SHARE;
 }
 
 function hashText(s: string): number {

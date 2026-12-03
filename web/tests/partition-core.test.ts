@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { chooseForRole, compute, computeSteps, detectProfile } from '../src/partition/compute';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { P1_PROVIDERS, chooseForRole, compute, computeSteps, detectProfile, registerFileProviders } from '../src/partition/compute';
 import type { FileSchemeProviders } from '../src/partition/compute';
 import { createLocator, locate } from '../src/partition/locate';
 import { issuePath, locationLabel, pathText } from '../src/partition/path';
@@ -8,6 +8,10 @@ import { DEFAULT_PARTITION_PARAMS as P, PARTITION_SCHEMA } from '../src/partitio
 import type { PartitionInput, PartitionScheme, StoredPartitions } from '../src/partition/types';
 import { makePlantItems, rng, toInput } from './partition-synth';
 import type { Item } from './partition-synth';
+
+// the core tests run without file schemes unless a test passes its own providers; the real P1 readers are tested on the fixtures
+beforeAll(() => registerFileProviders({}));
+afterAll(() => registerFileProviders(P1_PROVIDERS));
 
 /** A stub file scheme: cells by a function of the element index. */
 function stub(kind: PartitionScheme['kind'], id: string, input: PartitionInput, names: string[], pick: (i: number) => number, elevations?: number[]): PartitionScheme {
@@ -71,6 +75,23 @@ describe('compute', () => {
     const res2 = compute(input, P, { providers: partial });
     expect(res2.set.schemes.map((s) => s.id)).toContain('xyCluster');
     expect(res2.set.schemes.find((s) => s.id === 'xyCluster')!.inPath).toBe(true); // better coverage than the 30 % file scheme
+  });
+
+  it('params.on turns a fallback on over a strong file scheme, and the kind takes the path in its role', () => {
+    const input = plant();
+    const strong = providers((i) => [stub('facility', 'facility', i, ['A', 'B'], (k) => k % 2), stub('storey', 'storey', i, ['L1', 'L2'], (k) => k % 2, [0, 6])]);
+    const base = compute(input, P, { providers: strong });
+    expect(base.set.schemes.map((x) => x.id)).toEqual(['facility', 'storey']);
+    const on = compute(input, { ...P, on: ['xyCluster', 'elevationBand'] }, { providers: strong });
+    expect(on.set.schemes.map((x) => x.id)).toEqual(expect.arrayContaining(['facility', 'storey', 'xyCluster', 'elevationBand']));
+    expect(on.set.schemes.filter((x) => x.inPath).map((x) => x.id).sort()).toEqual(['elevationBand', 'xyCluster']);
+    expect(on.stored.params.on).toEqual(['xyCluster', 'elevationBand']);
+    // an unconfirmed tag suggestion is used when the tag prefix is turned on
+    const tagOn = compute(input, { ...P, on: ['tagPrefix'] }, { providers: strong });
+    expect(tagOn.set.schemes.find((x) => x.id === 'tagPrefix')?.inPath).toBe(true);
+    expect(tagOn.set.schemes.some((x) => x.id === 'xyCluster')).toBe(false);
+    // off wins over on
+    expect(compute(input, { ...P, on: ['xyCluster'], off: ['xyCluster'] }, { providers: strong }).set.schemes.some((x) => x.id === 'xyCluster')).toBe(false);
   });
 
   it('a storey scheme covering 80 % keeps the elevation bands out; a weak one does not', () => {

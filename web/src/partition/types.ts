@@ -141,10 +141,12 @@ export interface PartitionParams {
   tagPattern: string | null;
   /** Kinds the user turned off. */
   off: SchemeKind[];
+  /** Derived kinds (tag prefix, XY cluster, elevation band) the user turned on: they run although a file scheme covers their role (and an unconfirmed tag suggestion is used), and take the path in their role. */
+  on: SchemeKind[];
 }
 
 export const DEFAULT_PARTITION_PARAMS: PartitionParams = {
-  profile: null, clusterGap: 6, seedMaxLength: 25, chainageBin: null, corridor: 50, bandMinGap: 1, tagPattern: null, off: [],
+  profile: null, clusterGap: 6, seedMaxLength: 25, chainageBin: null, corridor: 50, bandMinGap: 1, tagPattern: null, off: [], on: [],
 };
 
 /** Input of the pure core: struct of arrays over the elements of the model set, in element index order. */
@@ -176,6 +178,8 @@ export interface PartitionSet {
   skipped: SkippedScheme[];
   /** sha256 over scheme ids, cell keys and member hashes: equal sets give equal hashes. */
   hash: string;
+  /** The regular expression behind the tag prefix (configured or suggested); `locate` maps a tag text with it. Not stored: a reload uses `params.tagPattern`. */
+  tagRule?: string | null;
 }
 
 // ------------------------------------------------------------------ storage (the side file)

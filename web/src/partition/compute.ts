@@ -2,12 +2,15 @@
 //
 // `computeSteps` is a generator that yields between steps and inside the long loops (every 10,000 elements), so that the viewer can run it
 // on the main thread in slices; `compute` drives it to the end. File-stated schemes (spatial tree, grid bays, chainage) come from P1 through
-// `FileSchemeProviders`; at the join, `registerFileProviders` wires the three P1 modules once and every caller gets them.
+// `FileSchemeProviders`; `registerFileProviders` replaces the defaults, which are the three P1 modules (`P1_PROVIDERS`).
 
 import { sha256HexSync } from '../ledger/sha256';
-import { elevationBands } from './elevationBands';
+import { chainageScheme } from './chainage';
+import { elevationBandsSteps } from './elevationBands';
 import type { UnitGrouping } from './elevationBands';
-import { assignKeys, draftsFromAssign, fnvTable, memberHashOf, nextNumberFor, sketchOf } from './stableKeys';
+import { gridBaySchemes } from './gridBays';
+import { spatialTreeSchemes } from './spatialTree';
+import { assignKeysSteps, draftsFromAssign, fnvTable, memberHashOf, nextNumberFor, sketchOf } from './stableKeys';
 import type { CellDraft } from './stableKeys';
 import { tagPrefixSteps } from './tagPrefix';
 import type { TagSuggestion } from './tagPrefix';
@@ -33,7 +36,14 @@ export interface FileSchemeProviders {
   chainage?(input: PartitionInput, params: PartitionParams): FileSchemeResult;
 }
 
-let registered: FileSchemeProviders = {};
+/** The P1 modules; `registerFileProviders` replaces them (the tests of the core register stubs and put these back with `P1_PROVIDERS`). */
+export const P1_PROVIDERS: FileSchemeProviders = {
+  spatial: (input) => spatialTreeSchemes(input),
+  gridBays: (input) => gridBaySchemes(input),
+  chainage: (input, params) => chainageScheme(input, params),
+};
+
+let registered: FileSchemeProviders = P1_PROVIDERS;
 export const registerFileProviders = (p: FileSchemeProviders): void => { registered = p; };
 
 export interface ComputeOptions {
@@ -44,6 +54,9 @@ export interface ComputeOptions {
 
 /** A set as `compute` returns it: the tag rule is the regular expression behind the tag prefix (configured or suggested). */
 export type ComputedSet = PartitionSet & { tagRule: string | null };
+
+/** The kinds of `PartitionParams.on`. */
+const DERIVED_ROLE: Partial<Record<SchemeKind, SchemeRole>> = { tagPrefix: 'unit', xyCluster: 'unit', elevationBand: 'part' };
 
 export interface ComputeExtras {
   /** The inferred tag-prefix pattern waiting for the user's confirmation (null when a pattern is configured or none fits). */
@@ -235,6 +248,7 @@ export function* computeSteps(input: PartitionInput, params: PartitionParams, op
   const perScheme: PartitionReport['perScheme'] = [];
   const nextNumber: Record<string, number> = { ...(prior?.nextNumber ?? {}) };
   const off = new Set(params.off);
+  const on = new Set(params.on.filter((k) => !off.has(k)));
   const fnv = fnvTable(input.globalIds);
   const schemes: PartitionScheme[] = [];
   const track = (s: PartitionScheme, t: number, matched = 0, added = 0, retired = 0): void => {
@@ -266,8 +280,9 @@ export function* computeSteps(input: PartitionInput, params: PartitionParams, op
   let tagUnit: { assign: Int32Array; names: readonly string[] } | undefined;
   let tagged: Uint8Array | undefined;
   let tagRule: string | null = null;
-  if (n > 0 && !strongFile('unit')) {
-    if (!off.has('tagPrefix')) {
+  const unitOpen = !strongFile('unit');
+  if (n > 0 && (unitOpen || on.has('tagPrefix') || on.has('xyCluster'))) {
+    if (!off.has('tagPrefix') && (unitOpen || on.has('tagPrefix'))) {
       const t = now();
       const r = yield* tagPrefixSteps(input, params);
       tagged = r.tagged;
@@ -277,12 +292,12 @@ export function* computeSteps(input: PartitionInput, params: PartitionParams, op
       if (r.unit) {
         const { drafts, draftOfValue } = draftsFromAssign(r.unit.assign, r.unit.names, 'tag', (v) => r.unit!.names[v]);
         const stored = prior?.schemes.find((x) => x.id === 'tagPrefix');
-        const a = assignKeys(input.globalIds, fnv, drafts, stored, nextNumberFor(stored, nextNumber.tagPrefix));
+        const a = yield* assignKeysSteps(input.globalIds, fnv, drafts, stored, nextNumberFor(stored, nextNumber.tagPrefix));
         nextNumber.tagPrefix = a.next;
         const assign = new Int32Array(n);
         for (let i = 0; i < n; i++) { const v = r.unit.assign[i]!; assign[i] = v >= 0 ? draftOfValue[v]! : -1; }
         const s = derivedScheme('tagPrefix', 'tagPrefix', 'Unit', a.cells, cellOfFromDrafts(n, assign, a.draftIndex), r.unit.confidence);
-        confirmedTag = r.unit.confirmed;
+        confirmedTag = r.unit.confirmed || on.has('tagPrefix');
         tagUnit = { assign: r.unit.assign, names: r.unit.names };
         schemes.push(s);
         track(s, t, a.matched, a.added, a.retired);
@@ -290,7 +305,7 @@ export function* computeSteps(input: PartitionInput, params: PartitionParams, op
           const t2 = now();
           const ad = draftsFromAssign(r.area.assign, r.area.names, 'tag', (v) => r.area!.names[v]);
           const st2 = prior?.schemes.find((x) => x.id === 'tagPrefix:area');
-          const a2 = assignKeys(input.globalIds, fnv, ad.drafts, st2, nextNumberFor(st2, nextNumber['tagPrefix:area']));
+          const a2 = yield* assignKeysSteps(input.globalIds, fnv, ad.drafts, st2, nextNumberFor(st2, nextNumber['tagPrefix:area']));
           nextNumber['tagPrefix:area'] = a2.next;
           const asg = new Int32Array(n);
           for (let i = 0; i < n; i++) { const v = r.area.assign[i]!; asg[i] = v >= 0 ? ad.draftOfValue[v]! : -1; }
@@ -300,9 +315,9 @@ export function* computeSteps(input: PartitionInput, params: PartitionParams, op
         }
       } else skipped.push({ kind: 'tagPrefix', reason: r.skipped ?? 'no tag prefix found' });
       yield;
-    } else skipped.push({ kind: 'tagPrefix', reason: 'turned off' });
+    } else if (off.has('tagPrefix')) skipped.push({ kind: 'tagPrefix', reason: 'turned off' });
 
-    if (!off.has('xyCluster')) {
+    if (!off.has('xyCluster') && (unitOpen || on.has('xyCluster'))) {
       const t = now();
       const r = yield* xyClustersSteps(input, params, { tagged, tagUnit });
       extras.clusterCounts = r.counts;
@@ -310,7 +325,7 @@ export function* computeSteps(input: PartitionInput, params: PartitionParams, op
       if (r.skipped) skipped.push({ kind: 'xyCluster', reason: r.skipped });
       else {
         const stored = prior?.schemes.find((x) => x.id === 'xyCluster');
-        const a = assignKeys(input.globalIds, fnv, r.drafts, stored, nextNumberFor(stored, nextNumber.xyCluster));
+        const a = yield* assignKeysSteps(input.globalIds, fnv, r.drafts, stored, nextNumberFor(stored, nextNumber.xyCluster));
         nextNumber.xyCluster = a.next;
         fillAreaNames(a.cells);
         const s = derivedScheme('xyCluster', 'xyCluster', 'Unit', a.cells, cellOfFromDrafts(n, r.assign, a.draftIndex), r.confidence);
@@ -318,20 +333,20 @@ export function* computeSteps(input: PartitionInput, params: PartitionParams, op
         track(s, t, a.matched, a.added, a.retired);
       }
       yield;
-    } else skipped.push({ kind: 'xyCluster', reason: 'turned off' });
+    } else if (off.has('xyCluster')) skipped.push({ kind: 'xyCluster', reason: 'turned off' });
   }
 
   // ---- elevation bands: only when no file-stated part scheme covers 80 %
-  if (n > 0 && !strongFile('part')) {
+  if (n > 0 && (!strongFile('part') || on.has('elevationBand'))) {
     if (!off.has('elevationBand')) {
       const t = now();
       const unit = (confirmedTag ? schemes.find((s) => s.id === 'tagPrefix') : undefined) ?? chooseForRole(schemes, 'unit', profile, (s) => s.kind !== 'tagPrefix' || confirmedTag);
       const grouping: UnitGrouping | null = unit ? { schemeId: unit.id, cellOf: unit.cellOf, keys: unit.cells.map((c) => c.key) } : null;
-      const r = elevationBands(input, params, grouping);
+      const r = yield* elevationBandsSteps(input, params, grouping);
       if (r.skipped) skipped.push({ kind: 'elevationBand', reason: r.skipped });
       else {
         const stored = prior?.schemes.find((x) => x.id === 'elevationBand');
-        const a = assignKeys(input.globalIds, fnv, r.drafts, stored, nextNumberFor(stored, nextNumber.elevationBand), { levelMatch: true });
+        const a = yield* assignKeysSteps(input.globalIds, fnv, r.drafts, stored, nextNumberFor(stored, nextNumber.elevationBand), { levelMatch: true });
         nextNumber.elevationBand = a.next;
         const s = derivedScheme('elevationBand', 'elevationBand', 'Deck', a.cells, cellOfFromDrafts(n, r.assign, a.draftIndex), r.confidence);
         schemes.push(s);
@@ -347,7 +362,9 @@ export function* computeSteps(input: PartitionInput, params: PartitionParams, op
   for (const role of ['unit', 'part', 'cell'] as const) {
     // a tag prefix the user confirmed is a deliberate choice: it takes the unit role unless a file scheme covers 80 %
     const confirmed = role === 'unit' && confirmedTag && !strongFile('unit') ? schemes.find((s) => s.id === 'tagPrefix' && s.coverage > 0) : undefined;
-    const pick = confirmed ?? chooseForRole(schemes, role, profile, (s) => s.kind !== 'tagPrefix' || (s.id === 'tagPrefix' && confirmedTag));
+    // a derived kind the user turned on takes its role even when a file scheme covers it
+    const forced = chooseForRole(schemes, role, profile, (s) => on.has(s.kind) && DERIVED_ROLE[s.kind] === role && (s.kind !== 'tagPrefix' || (s.id === 'tagPrefix' && confirmedTag)));
+    const pick = forced ?? confirmed ?? chooseForRole(schemes, role, profile, (s) => s.kind !== 'tagPrefix' || (s.id === 'tagPrefix' && confirmedTag));
     if (pick) pick.inPath = true;
   }
   const hash = setHash(schemes, fnv, input.modelSetId);

@@ -22,6 +22,7 @@ import type { BulkResult, CreateCtx } from '../issues/fieldCreate';
 import { buildFieldPanel } from '../issues/fieldPanel';
 import type { FieldPanel } from '../issues/fieldPanel';
 import { FieldPinLayer } from '../issues/fieldPins';
+import { colourLabel } from '../issues/fieldStyle';
 import { FieldState, issuesCsv } from '../issues/fieldState';
 import { deriveLevel } from '../issues/fieldLevel';
 import { cloneField, isEmptyField, setProp } from '../issues/fieldModel';
@@ -391,7 +392,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       const h = document.createElement('div');
       h.className = 'fi-lg-h';
       const by = st.colourBy;
-      h.textContent = `Pins by ${typeof by === 'string' ? by : by.column}`;
+      h.textContent = `Pins by ${colourLabel(by)}`;
       legendEl.appendChild(h);
       for (const e of entries) {
         const b = document.createElement('button');

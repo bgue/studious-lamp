@@ -13,6 +13,15 @@ export const NONE_COLOUR = '#B0B0B0';
 export const OTHER_LABEL = 'Other';
 export const NONE_LABEL = 'None';
 
+/** The name of a colouring for the legend title: `Field.Area` reads `Area`; the full key only when `all` holds another set with the same property. */
+export function colourLabel(by: ColourBy, all: readonly string[] = []): string {
+  const col = typeof by === 'string' ? by : by.column;
+  const dot = col.indexOf('.');
+  if (dot < 0) return col === '' ? col : col[0]!.toUpperCase() + col.slice(1);
+  const prop = col.slice(dot + 1);
+  return all.filter((c) => c.endsWith(`.${prop}`)).length > 1 ? col : prop;
+}
+
 /**
  * Colours for `topics` (the issues in scope; pass the filtered ones to hide the rest). `hidden` holds legend labels whose pins and rows
  * are hidden. Counts are of the topics given. Ties in frequency are broken by label order, so colours stay stable between calls.
