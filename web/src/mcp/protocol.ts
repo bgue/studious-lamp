@@ -1,6 +1,8 @@
 // Agent bridge protocol (docs/design/agent-mcp.md section 3): the shared contract between the xray-mcp server (Node, src/mcp/server)
 // and the viewer's bridge client (src/agent). Pure types and constants; no DOM, no Node imports, so both sides import it.
 
+import type { OpListArgs, OpListResult, OpRunArgs, OpRunResult } from '../ops/types';
+
 /** Protocol tag carried in hello and every request. Bump on an incompatible change. */
 export const BRIDGE_PROTOCOL = 'xray-agent-bridge/1';
 
@@ -42,7 +44,10 @@ export type ToolName =
   | 'script_stop'
   | 'issue_propose'
   | 'issue_list'
-  | 'screenshot';
+  | 'screenshot'
+  /** The operator gateway (docs/design/operators.md section 5): generated from the registry in the viewer. */
+  | 'op_list'
+  | 'op_run';
 
 /** Tools that change what the user sees or stores. They need `say` and are paced. */
 export const MUTATING_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>(['script_run', 'script_stop', 'issue_propose']);
@@ -56,7 +61,7 @@ export type ErrorCode =
   | 'no_model'
   | 'user_took_over' // the user clicked or scrolled the canvas during an agent run, or pressed Stop
   | 'limit' // proposal cap, script limits
-  | 'consent_required' // screenshot while the session toggle is off
+  | 'consent_required' // screenshot, or an export or destructive operator, while the session toggle is off
   | 'compile_error'
   | 'unknown_run'
   | 'internal';
@@ -187,6 +192,8 @@ export interface ScreenshotResult {
   height: number;
 }
 
+export type { OpListArgs, OpListResult, OpRunArgs, OpRunResult };
+
 export interface ToolArgs {
   model_info: ModelInfoArgs;
   query: QueryArgs;
@@ -197,6 +204,8 @@ export interface ToolArgs {
   issue_propose: IssueProposeArgs;
   issue_list: IssueListArgs;
   screenshot: ScreenshotArgs;
+  op_list: OpListArgs;
+  op_run: OpRunArgs;
 }
 export interface ToolResults {
   model_info: ModelInfoResult;
@@ -208,6 +217,8 @@ export interface ToolResults {
   issue_propose: IssueProposeResult;
   issue_list: IssueListResult;
   screenshot: ScreenshotResult;
+  op_list: OpListResult;
+  op_run: OpRunResult;
 }
 
 // ------------------------------------------------------------------ wire messages
@@ -236,6 +247,6 @@ export type ResultMessage =
 export function isToolName(s: string): s is ToolName {
   return (
     s === 'model_info' || s === 'query' || s === 'script_check' || s === 'script_run' || s === 'script_status' ||
-    s === 'script_stop' || s === 'issue_propose' || s === 'issue_list' || s === 'screenshot'
+    s === 'script_stop' || s === 'issue_propose' || s === 'issue_list' || s === 'screenshot' || s === 'op_list' || s === 'op_run'
   );
 }

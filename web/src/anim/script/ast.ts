@@ -146,7 +146,10 @@ export type Stmt =
   | (Base & { kind: 'collapse'; over?: Num })
   | (Base & { kind: 'focus'; target: Elements | null })
   /** `section box around <elements>|storey "name" [over N]`, or `section box off [over N]` (around null). */
-  | (Base & { kind: 'section'; around: Elements | { storey: Text } | null; over?: Num });
+  | (Base & { kind: 'section'; around: Elements | { storey: Text } | null; over?: Num })
+  // ---- operators
+  /** `run <operator id> [( name = value, ... )]`: runs a read or view operator of the registry (src/ops) at this moment. Instant. */
+  | (Base & { kind: 'run'; op: string; opSpan: Span; args: Array<{ name: string; nameSpan: Span; value: Num }> });
 
 export type StmtKind = Stmt['kind'];
 

@@ -6265,6 +6265,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Turn the switch on only for a model that you may share. The switch is off after each reload.',
     'Report: Onboarding checklist',
   ),
+  'Agent chip/Allow destructive operators': h(
+    'The switch lets the agent run actions that remove or replace stored data, or that save a file.',
+    'When the switch is off, the helper cannot do these and has to ask you. Actions that only look or move the view need no switch.',
+    'Turn the switch on only for a task that you have asked for. The switch is off after each reload.',
+    'Report: Onboarding checklist',
+  ),
   'Script tab/Run': h(
     'The button compiles the script and plays it from the first line.',
     'The model starts to move as the lines say. The line that plays lights up.',

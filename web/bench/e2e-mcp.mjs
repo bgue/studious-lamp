@@ -47,6 +47,14 @@ const il = await call('issue_list', {}); ok('issue_list has proposal', /"proposa
 ok('screenshot refused', (await call('screenshot', { say: 'look' })).text.startsWith('consent_required'));
 await page.evaluate(() => window.__xrayAgent.allowScreenshots(true));
 const shot = await call('screenshot', { say: 'Taking a look', width: 640 }); ok('screenshot allowed', /image\/png/.test(shot.text), shot.text);
+const ol = await call('op_list', { text: 'select' }); ok('op_list', !ol.err && /"select\.where"/.test(ol.text) && /"effect":\s*"view"/.test(ol.text), ol.text.slice(0, 160));
+const orr = await call('op_run', { id: 'model.info' }); ok('op_run read without say', !orr.err && /"ok":\s*true/.test(orr.text), orr.text.slice(0, 160));
+ok('op_run view needs say', (await call('op_run', { id: 'select.where', params: { criteria: 'class = IfcBeam' } })).text.startsWith('bad_args'));
+const ov = await call('op_run', { id: 'select.where', params: { criteria: 'class = IfcBeam' }, say: 'Selecting the beams' }); ok('op_run view', !ov.err && /"ok":\s*true/.test(ov.text), ov.text.slice(0, 160));
+ok('op_run bad_params', (await call('op_run', { id: 'select.where', params: { criteria: 5 }, say: 'x' })).text.startsWith('bad_params'));
+ok('op_run unknown_op', (await call('op_run', { id: 'no.such' })).text.startsWith('unknown_op'));
+ok('op_run refuses a file', (await call('op_run', { id: 'select.where', params: { criteria: { $file: 'a' } } })).text.startsWith('bad_params'));
+ok('op_run does not offer an operator without the mcp surface', (await call('op_run', { id: 'config.reset', say: 'Resetting' })).text.startsWith('unknown_op'));
 ok('bad_args without say', (await call('script_run', { text: 'wait 1' })).text.startsWith('bad_args'));
 ok('chip visible', await page.evaluate(() => [...document.querySelectorAll('*')].some(e => /Agent connected/.test(e.textContent ?? '') && e.offsetParent !== null)));
 if (process.argv[2]) await page.screenshot({ path: process.argv[2] });

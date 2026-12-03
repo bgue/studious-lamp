@@ -52,7 +52,7 @@ import type { ChunkUnit, Ease, Elements, Num, Program, QuerySub, Span, Stmt, Str
 export * from './ast';
 
 /** The statement words, in the order of the reference. */
-export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'end'] as const;
+export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'end'] as const;
 /** The colour words of `tint` and their colours (#rrggbb). */
 export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   red: '#e53935', orange: '#fb8c00', yellow: '#fdd835', green: '#43a047', teal: '#00897b', cyan: '#00acc1', blue: '#1e88e5', indigo: '#3949ab',
@@ -1169,6 +1169,28 @@ class Parser {
         } else around = parseElements(c);
         const o = parseOptions(c, ['over']);
         return { kind: 'section', around, ...(o.over ? { over: o.over } : {}), ...lineSpan() };
+      }
+      case 'run': {
+        const id = c.peek();
+        if (!id || id.type !== 'word') throw c.fail(`Expected the id of an operator after \`run\`, found ${describe(id)}.`, 'For example: run model.info, or run select.where(criteria = "class = IfcWall").');
+        c.i++;
+        const args: Array<{ name: string; nameSpan: Span; value: Num }> = [];
+        if (c.eatPunct('(')) {
+          if (!c.eatPunct(')')) {
+            for (;;) {
+              const n = c.peek();
+              if (!n || n.type !== 'word') throw c.fail(`Expected the name of a parameter, found ${describe(n)}.`, 'Write name = value, separated by commas: run select.where(criteria = "class = IfcWall").');
+              c.i++;
+              if (!c.eatPunct('=')) throw c.fail(`Expected \`=\` and a value after \`${n.text}\`, found ${describe(c.peek())}.`, `For example: ${n.text} = "text" or ${n.text} = 3.`);
+              args.push({ name: n.text, nameSpan: tspan(n), value: parseFull(c) });
+              if (c.eatPunct(',')) continue;
+              if (c.eatPunct(')')) break;
+              throw c.fail(`Expected \`,\` or \`)\`, found ${describe(c.peek())}.`, 'Separate the parameters with commas and close the list with a bracket.');
+            }
+          }
+        }
+        endOfStatement(c, [], 'A run statement is `run <operator id>` or `run <operator id>(name = value, ...)`.');
+        return { kind: 'run', op: id.text, opSpan: tspan(id), args, ...lineSpan() };
       }
       case 'fade': {
         if (!(c.eatWord('new') && c.eatWord('elements'))) throw c.fail(`Expected \`new elements\` after \`fade\`, found ${describe(c.peek())}.`, 'For example: fade new elements over 1.5 seconds, or fade new elements instantly.');

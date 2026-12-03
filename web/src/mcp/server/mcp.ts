@@ -11,6 +11,7 @@ export const SERVER_INFO = { name: 'xray-mcp', version: '0.1.0' };
 export const SERVER_INSTRUCTIONS =
   'Controls the xray IFC viewer the user has open in the browser. Show things with xrayanim scripts (script_run); read data with model_info, query and issue_list; ' +
   'record findings with issue_propose (the user must accept them). Every action that changes what the user sees takes a `say` line that is shown as a caption. ' +
+  'Everything else the viewer can do is an operator: list them with op_list and run one with op_run (read and view operators are free; export and destructive ones need the user to allow them on the agent chip). ' +
   'Read the resources xray://docs/script-grammar and xray://docs/query first.';
 
 export interface McpResource {
@@ -50,6 +51,11 @@ export function toToolResult(tool: ToolName, o: CallOutcome): { content: unknown
   const r = o.result as { data?: unknown; mimeType?: unknown } | null;
   if (tool === 'screenshot' && r && typeof r.data === 'string' && typeof r.mimeType === 'string') {
     return { content: [{ type: 'image', data: r.data, mimeType: r.mimeType }] };
+  }
+  // an operator that ran but failed (bad_params, needs_viewer, poll_refused, ...) is a tool error: `<code>: <message>`
+  if (tool === 'op_run' && r && (r as { ok?: unknown }).ok === false) {
+    const e = (r as { error?: { code?: unknown; message?: unknown } }).error;
+    return { content: [{ type: 'text', text: `${String(e?.code ?? 'internal')}: ${String(e?.message ?? 'The operator failed.')}` }], isError: true };
   }
   return { content: [{ type: 'text', text: JSON.stringify(o.result ?? null) }] };
 }

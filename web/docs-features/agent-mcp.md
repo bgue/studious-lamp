@@ -38,6 +38,7 @@ Nine tools. Everything visual and timed is an xrayanim script (`script_run`); a 
 | `model_info`, `query`, `issue_list` | Read the model set, find elements by criteria, list issues and pending proposals. |
 | `script_check`, `script_run`, `script_status`, `script_stop` | Compile, play, poll and stop an xrayanim script. `script_run` fails with `busy` if something is already playing. |
 | `issue_propose` | Stage an issue (label `agent`, status `Draft`) for you to Accept or Discard in the Issues tab. Never exported before it is accepted. |
+| `op_list`, `op_run` | List the viewer's operators (the command palette's registry) and run one. `read` runs free; `view` and `write` need `say`; `export` and `destructive` are refused (`consent_required`) unless you turn on "Allow destructive operators" on the agent chip (off by default for every session). Files cannot be given. |
 | `screenshot` | A PNG of the view. Refused (`consent_required`) unless you turn on "Allow screenshots" on the agent chip; off by default for every session. |
 
 `script_run`, `script_stop`, `issue_propose` and `screenshot` need a `say` line, shown as a caption before the action. Errors reach the agent as tool errors, `<code>: <message>` (for example `busy`, `user_took_over`, `timeout`). Resources: `xray://docs/script-grammar`, `xray://docs/script-guide`, `xray://docs/query`, `xray://model/summary`.

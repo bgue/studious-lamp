@@ -53,10 +53,10 @@ describe('initialize and basics', () => {
 });
 
 describe('tools/list', () => {
-  it('lists exactly the nine tools of protocol.ts, each with an object inputSchema', async () => {
+  it('lists the nine tools of protocol.ts unchanged plus op_list and op_run, each with an object inputSchema', async () => {
     const { rpc } = await rig();
     const { tools } = (await rpc('tools/list')).result as { tools: Array<{ name: string; description: string; inputSchema: { type: string; required?: string[]; properties: Record<string, unknown> } }> };
-    expect(tools.map((t) => t.name).sort()).toEqual([...NINE].sort());
+    expect(tools.map((t) => t.name).sort()).toEqual([...NINE, 'op_list', 'op_run'].sort());
     for (const t of tools) {
       expect(isToolName(t.name)).toBe(true);
       expect(t.inputSchema.type).toBe('object');

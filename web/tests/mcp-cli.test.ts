@@ -48,7 +48,7 @@ describe('xray-mcp CLI', () => {
       const lines = out.split('\n').filter(Boolean).map((l) => JSON.parse(l) as { id: number; result: Record<string, unknown> });
       expect(lines).toHaveLength(2);
       expect(lines[0]).toMatchObject({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-03-26', serverInfo: { name: 'xray-mcp' } } });
-      expect((lines[1]?.result['tools'] as unknown[]).length).toBe(9);
+      expect((lines[1]?.result['tools'] as unknown[]).length).toBe(11);
 
       expect(err).toContain(`http://127.0.0.1:${port}/`);
       const page = await (await fetch(`http://127.0.0.1:${port}/`)).text();

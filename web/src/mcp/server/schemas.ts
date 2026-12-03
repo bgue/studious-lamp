@@ -104,6 +104,29 @@ const DEFS: Record<ToolName, { description: string; inputSchema: ToolDef['inputS
       ['say'],
     ),
   },
+  op_list: {
+    description:
+      'List the operators of the viewer (the same registry as the command palette): id, label, group, what it does, its parameter schema, effect (read, view, write, export, destructive), ' +
+      'what it needs and, when it cannot run now, why. Read-only. Run one with op_run.',
+    inputSchema: obj({
+      text: { type: 'string', description: 'Only operators whose id, label or description contains this text.' },
+      group: { type: 'string', description: 'Only operators of this group.' },
+    }),
+  },
+  op_run: {
+    description:
+      'Run one operator (see op_list) with its parameters. `read` operators run at once. `view`, `write` operators need a `say` line (a caption, then the run). ' +
+      '`export` and `destructive` operators are refused with consent_required unless the user turned on "Allow destructive operators" on the agent chip. ' +
+      'Files cannot be given. The result says ok, a summary and a value, or an error code (unknown_op, bad_params, needs_viewer, no_model, poll_refused, ...).',
+    inputSchema: obj(
+      {
+        id: { type: 'string', description: 'The operator id from op_list, for example select.where.' },
+        params: { type: 'object', description: "The operator's parameters (its schema is in op_list). Plain JSON." },
+        say: { type: 'string', description: 'One short line shown to the user as a caption before the run. Required unless the operator is read-only.' },
+      },
+      ['id'],
+    ),
+  },
 };
 
 export const TOOLS: ToolDef[] = (Object.keys(DEFS) as ToolName[]).map((name) => ({

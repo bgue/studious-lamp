@@ -820,6 +820,18 @@ export class ViewerScoreHost implements PlayerHost {
     };
   }
 
+  /** Run an operator of the registry once, when the cue starts (scrubbing back does not run it again). */
+  private opRunner(cue: Extract<Cue, { kind: 'op' }>): CueRunner {
+    let done = false;
+    return {
+      update: () => {
+        if (done) return;
+        done = true;
+        void import('../ops/scriptRun').then((m) => m.runScriptOp(this.app, cue.op, cue.params));
+      },
+    };
+  }
+
   /** The default fade of what appears or disappears from here on (visibility cues without a duration, schedule activities). */
   private fadeDefaultRunner(cue: Extract<Cue, { kind: 'fadeDefault' }>): CueRunner {
     let done = false;
@@ -873,6 +885,8 @@ export class ViewerScoreHost implements PlayerHost {
         return this.overlaysRunner(cue);
       case 'fadeDefault':
         return this.fadeDefaultRunner(cue);
+      case 'op':
+        return this.opRunner(cue);
       default:
         return null; // cue kinds from a newer score format
     }

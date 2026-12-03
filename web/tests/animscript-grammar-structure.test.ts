@@ -120,6 +120,7 @@ const STMT_RULE: Record<string, string | string[]> = {
   collapse: 'Collapse',
   focus: 'Focus',
   section: 'Section',
+  run: 'Run',
 };
 
 /** Expression kind (`k` of `Num`) -> the rule that reads it. */

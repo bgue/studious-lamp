@@ -125,6 +125,12 @@ try {
   let st = await state(page);
   check('a good script has no errors, a status with cues and the duration', st.errors === 0 && st.cues >= 8 && Math.abs(st.duration - 8) < 0.01 && /No errors/.test(st.status), `${JSON.stringify(rows.map((r) => r.text))} ${st.status}`);
   check('repeat for each element expanded against the model (4 pumps)', await page.evaluate(() => window.__xrayScript.compile('repeat for each element in class IfcPump\n select it\nend repeat').score?.cues.length === 4));
+  check('run model.info compiles to one op cue; an unknown or a write operator is an error on its line', await page.evaluate(() => {
+    const ok = window.__xrayScript.compile('run model.info\nrun select.where(criteria = "class = IfcPump")');
+    const bad = window.__xrayScript.compile('run no.such.op');
+    const wr = window.__xrayScript.compile('run bcf.export');
+    return ok.score?.cues.length === 2 && ok.score.cues.every((c) => c.kind === 'op') && bad.errors[0]?.line === 1 && /no operator/.test(bad.errors[0].message) && wr.errors.some((e) => /cannot run from a script/.test(e.message));
+  }));
   // decisions, loops and your own commands, worked out against the loaded model (4 pumps)
   const flow = await page.evaluate(() => {
     const r = window.__xrayScript.compile('function plural n\n  if n = 1 then return n & " pump"\n  return n & " pumps"\nend plural\non visit k\n  caption "Pump " & k for 1 seconds\nend visit\nput the count of class IfcPump into pumps\nshow issues\nif there are class IfcPump and pumps = 4 then\n  caption plural(pumps) for 1 seconds\nelse\n  caption "wrong" for 1 seconds\nend if\nrepeat with i from 1 to pumps\n  visit i\nend repeat\nif there are class IfcNoSuchThing then\n  caption "never"\nend if');
@@ -321,7 +327,7 @@ try {
   // ---- the reference
   await page.locator('[data-script-reference] summary').click();
   const ref = await page.evaluate(() => ({ items: document.querySelectorAll('[data-script-reference] [data-statement]').length, hasFading: /fading over N seconds/.test(document.querySelector('[data-script-reference]').textContent) }));
-  check('the statement reference lists every statement (the 4D statements included)', ref.items === 46 && ref.hasFading, `${ref.items} statements`);
+  check('the statement reference lists every statement (the 4D statements included)', ref.items === 47 && ref.hasFading, `${ref.items} statements`);
   await setScript(page, '');
   await page.click('[data-insert=wait]');
   check('Insert example adds the example to the editor', (await page.evaluate(() => window.__xrayScript.text())) === 'wait 1.5 seconds\n');

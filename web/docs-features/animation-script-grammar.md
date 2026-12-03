@@ -87,6 +87,7 @@ Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
                 | Visibility | Overlays | SelectStmt | Caption | Label | Hover | Wait | Put | FadeNew | CallStmt | Return
                 | ExitRepeat | NextRepeat | ExitHandler | Seed                      /* section 2.2 */
                 | Schedule | At | Tint | Explode | Collapse | Focus | Section          /* the 4D statements, section 3.1 */
+                | Run                                                                    /* an operator of the registry, section 3.2 */
 
 (* A closing line holds nothing after its block word. Any other "end" line is an error. *)
 ```
@@ -293,6 +294,25 @@ Section       ::= "section" "box" ( "off" OverOpt?
                                   | "around" ( "storey" String | Elements ) OverOpt? )
 ```
 
+### 3.2 Operators
+
+`run` calls an operator of the registry (the command palette lists them; the MCP tool `op_list` too) at this moment of the score. Only
+**read and view** operators may be run: a score can be scrubbed and is restored after a demonstration, and a change of stored data
+cannot be scrubbed back. The id is one dotted word (`model.info`, `select.where`). The compiler checks the id, that the operator is
+offered to scripts, and the parameters (after working out the expressions) against the operator's schema; a fault is an error on the
+line. A parameter given twice is an error. The statement lasts nothing, counts as one step of the limit, and runs once (scrubbing
+back does not run it again). A refusal while playing (no model, nothing selected) shows as a message and the score goes on.
+
+```ebnf
+Run           ::= "run" Word ( "(" ( RunArg ( "," RunArg )* )? ")" )?
+RunArg        ::= Word "=" Full                                    /* the parameter name, then its value */
+```
+
+```xrayanim
+run model.info
+run select.where(criteria = "class = IfcWall")
+```
+
 Notes on the 4D statements:
 
 - `schedule` does not wait: the statements after it start together with it, and the script lasts at least as long as the schedule.
@@ -442,7 +462,7 @@ LoopVar       ::= "it" | "index"
    set, `compiler.ts`; tests/animscript-grammar-structure.test.ts compares this list with it). The statement words except fade are in it. *)
 ReservedName  ::= "fly" | "orbit" | "set" | "mode" | "apply" | "show" | "hide" | "isolate" | "select"
                 | "caption" | "label" | "hover" | "wait" | "together" | "repeat" | "put" | "end"
-                | "schedule" | "at" | "tint" | "explode" | "collapse" | "focus" | "section"
+                | "schedule" | "at" | "tint" | "explode" | "collapse" | "focus" | "section" | "run"
                 | "if" | "else" | "on" | "function" | "return" | "param" | "use" | "exit" | "next"
                 | "then" | "and" | "or" | "not" | "there" | "it" | "index"
                 | "over" | "ease" | "margin" | "fading" | "for" | "with" | "about"
@@ -656,6 +676,7 @@ another. The start of the script is time 0.
 | `explode`, `collapse` | `over N` seconds | 2 seconds | Eased `inout`. |
 | `section box` | `over N` seconds | 1.5 seconds | Eased `inout`. |
 | `focus` | nothing | 0 | Instant. |
+| `run` | nothing | 0 | Instant; runs once. |
 
 Example of timing. `together` runs the fly and the caption from the same moment, and the wait after it starts at 3 seconds:
 

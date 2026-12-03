@@ -129,7 +129,9 @@ export type Cue =
   | (CueBase & { kind: 'overlays'; issues?: boolean; drawings?: boolean })
   /** Additive: the default fade for elements that appear or disappear from here on (show/hide without an explicit fade, schedule
    *  activities), in seconds. 0 = at once. */
-  | (CueBase & { kind: 'fadeDefault'; seconds: number });
+  | (CueBase & { kind: 'fadeDefault'; seconds: number })
+  /** Additive (script statement `run <operator>(...)`): run a read or view operator of the registry (src/ops) at this moment, once. */
+  | (CueBase & { kind: 'op'; op: string; params: { [key: string]: import('../ops/types').OpValue } });
 
 export type CueKind = Cue['kind'];
 

@@ -23,6 +23,8 @@
 // needs the model, through the optional resolver.
 
 import { scoreEnd, SCORE_SCHEMA } from '../score';
+import { checkParams } from '../../ops/schema';
+import type { OpParams, OpSchema } from '../../ops/types';
 import type { Cue, Ease, ElementRef, Score } from '../score';
 import type { ChunkUnit, Elements, Num, Program, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
 import { ScriptError, didYouMean, nearest } from './diagnostics';
@@ -73,7 +75,15 @@ export interface ParamInfo extends ParamDecl {
   value: string | number | boolean;
 }
 
+/** What the compiler needs to know of the operator registry (src/ops) to check a `run` statement; `OpRegistry` fits. */
+export interface OpCatalog {
+  get(id: string): { effect: string; surfaces: readonly string[]; params: OpSchema } | undefined;
+  list(): ReadonlyArray<{ id: string }>;
+}
+
 export interface CompileOptions {
+  /** The operators `run` may name (the viewer passes its registry). Absent: the statement compiles unchecked and is checked when it runs. */
+  ops?: OpCatalog | null;
   /** Values for the script's `param` lines, by name (case-insensitive). A name the script does not declare gives a warning. */
   params?: Readonly<Record<string, ParamValue>>;
   /** The text of the saved script (library) called `name`, for `use "name"`; null when there is none. Absent: `use` is an error. */
@@ -801,6 +811,28 @@ class Compiler {
       case 'focus':
         this.emit({ kind: 'focus', at: t, dur: 0, elements: s.target ? this.ref(s.target) : null }, s);
         return t;
+      case 'run': {
+        const params: OpParams = {};
+        const seen = new Set<string>();
+        for (const a of s.args) {
+          if (seen.has(a.name)) throw this.err(`The parameter \`${a.name}\` is given twice.`, a.nameSpan, 'Give each parameter once.');
+          seen.add(a.name);
+          params[a.name] = this.evaluate(a.value);
+        }
+        const cat = this.opts.ops;
+        if (cat) {
+          const op = cat.get(s.op);
+          if (!op) {
+            const near = didYouMean(s.op, cat.list().map((o) => o.id));
+            throw this.err(`There is no operator "${s.op}".`, s.opSpan, near || 'Operators are listed in the command palette and by the op_list tool.');
+          }
+          if (!op.surfaces.includes('script') || (op.effect !== 'read' && op.effect !== 'view')) throw this.err(`The operator "${s.op}" cannot run from a script.`, s.opSpan, 'A script may run read and view operators only: it can be scrubbed and restored, a change of stored data cannot.');
+          const checked = checkParams(op.params, params);
+          if (!checked.ok) throw this.err(`The operator "${s.op}": ${checked.message}.`, s.args[0]?.nameSpan ?? s.opSpan);
+          this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params: checked.params }, s);
+        } else this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params }, s);
+        return t;
+      }
       case 'section': {
         const dur = this.secs(s.over, DEFAULT_SECONDS.section, 'The time');
         const around = s.around === null ? null : 'storey' in s.around ? { storey: s.around.storey.v } : this.ref(s.around);

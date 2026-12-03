@@ -23,6 +23,8 @@ import { ScriptPanel } from '../anim/scriptPanel';
 import type { ScriptPanelState } from '../anim/scriptPanel';
 import { cleanName, findScript, loadDoc, removeScript, saveDoc, upsertScript } from '../anim/scriptStore';
 import type { ScriptStorage } from '../anim/scriptStore';
+import { registerBuiltinOps } from '../ops/builtin';
+import { opRegistry } from '../ops/default';
 import { identityKey, loadedIdentity } from '../markup/scope';
 import { modelTable, runQuery } from '../query';
 import { defaultSetsFor, isCriteria, loadSets, MemoryStorage } from '../selectionSets';
@@ -197,7 +199,9 @@ export const animScriptPlugin: AppPlugin = {
         views = null;
       }
       const loaded = !!app.loaded;
+      registerBuiltinOps(opRegistry);
       return {
+        ops: opRegistry,
         resolve,
         elementField: loaded ? elementField : undefined,
         library: (name) => findScript(loadDoc(store, modelKey()), name)?.text ?? null,

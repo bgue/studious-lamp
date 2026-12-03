@@ -20,6 +20,7 @@ export interface AgentState {
   duration: number;
   say: string;
   allowScreenshots: boolean;
+  allowDestructive: boolean;
   pending: number;
   tookOver: boolean;
 }
@@ -27,13 +28,14 @@ export interface AgentState {
 export interface AgentHandle {
   state(): AgentState;
   allowScreenshots(on?: boolean): boolean;
+  allowDestructive(on?: boolean): boolean;
   /** The loaded model changed. */
   onModel(): void;
 }
 
 declare global {
   interface Window {
-    __xrayAgent?: { state(): AgentState; allowScreenshots(on?: boolean): boolean };
+    __xrayAgent?: { state(): AgentState; allowScreenshots(on?: boolean): boolean; allowDestructive(on?: boolean): boolean };
   }
 }
 
@@ -44,10 +46,14 @@ export function startAgentBridge(app: ViewerApp): AgentHandle | null {
   if (!takeToken()) return null; // reads the token and removes the meta element first
 
   let allow = false;
+  let allowDestroy = false;
   const chip = createChip({
     onStop: () => dispatcher.takeOver(),
     onToggleScreenshots: (on) => {
       allow = on;
+    },
+    onToggleDestructive: (on) => {
+      allowDestroy = on;
     },
   });
   const dispatcher: AgentDispatcher = new AgentDispatcher(
@@ -58,6 +64,7 @@ export function startAgentBridge(app: ViewerApp): AgentHandle | null {
       },
       hideSay: () => chip.hideCaption(),
       screenshotsAllowed: () => allow,
+      destructiveAllowed: () => allowDestroy,
       onChange: () => chip.setSay(dispatcher.say),
     }),
   );
@@ -96,6 +103,7 @@ export function startAgentBridge(app: ViewerApp): AgentHandle | null {
         duration: r ? r.duration : 0,
         say: dispatcher.say,
         allowScreenshots: allow,
+        allowDestructive: allowDestroy,
         pending: dispatcher.pendingCount(),
         tookOver: dispatcher.tookOver,
       };
@@ -107,12 +115,19 @@ export function startAgentBridge(app: ViewerApp): AgentHandle | null {
       }
       return allow;
     },
+    allowDestructive: (on) => {
+      if (on !== undefined) {
+        allowDestroy = on;
+        chip.setAllowDestructive(on);
+      }
+      return allowDestroy;
+    },
     onModel: () => {
       dispatcher.onModelChanged();
       void client.sendHello();
     },
   };
-  window.__xrayAgent = { state: handle.state, allowScreenshots: handle.allowScreenshots };
+  window.__xrayAgent = { state: handle.state, allowScreenshots: handle.allowScreenshots, allowDestructive: handle.allowDestructive };
   started = handle;
   void client.start();
   return handle;

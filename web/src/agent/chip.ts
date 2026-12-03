@@ -4,6 +4,7 @@
 export interface ChipOptions {
   onStop(): void;
   onToggleScreenshots?(on: boolean): void;
+  onToggleDestructive?(on: boolean): void;
 }
 
 export interface Chip {
@@ -14,6 +15,8 @@ export interface Chip {
   hideCaption(): void;
   allowScreenshots(): boolean;
   setAllowScreenshots(on: boolean): void;
+  allowDestructive(): boolean;
+  setAllowDestructive(on: boolean): void;
   destroy(): void;
 }
 
@@ -78,10 +81,20 @@ export function createChip(opts: ChipOptions): Chip {
   box.addEventListener('change', () => opts.onToggleScreenshots?.(box.checked));
   lab.append(box, document.createTextNode('Allow screenshots'));
 
+  const labD = document.createElement('label');
+  labD.setAttribute('data-help-key', 'Agent chip/Allow destructive operators');
+  labD.setAttribute('data-help-title', 'Allow destructive operators');
+  const boxD = document.createElement('input');
+  boxD.type = 'checkbox';
+  boxD.checked = false;
+  boxD.setAttribute('data-act', 'agent-destructive');
+  boxD.addEventListener('change', () => opts.onToggleDestructive?.(boxD.checked));
+  labD.append(boxD, document.createTextNode('Allow destructive operators'));
+
   const say = document.createElement('div');
   say.className = 'ag-say';
   say.setAttribute('data-role', 'agent-say');
-  el.append(row, lab, say);
+  el.append(row, lab, labD, say);
   document.body.appendChild(el);
 
   const cap = document.createElement('div');
@@ -103,6 +116,10 @@ export function createChip(opts: ChipOptions): Chip {
     allowScreenshots: () => box.checked,
     setAllowScreenshots: (on) => {
       box.checked = on;
+    },
+    allowDestructive: () => boxD.checked,
+    setAllowDestructive: (on) => {
+      boxD.checked = on;
     },
     destroy: () => {
       el.remove();

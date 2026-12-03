@@ -15,6 +15,11 @@ import { statsOf } from '../model/modelSetApp';
 import { modelSetIdOf } from '../ledger/recorder';
 import { modelSetOf } from '../ledger/host';
 import { modelTable, runQuery } from '../query';
+import { registerBuiltinOps } from '../ops/builtin';
+import { opRegistry } from '../ops/default';
+import { scrub } from '../ledger/privacy';
+import { listEntries } from '../ops/registry';
+import { viewerContext } from '../ops/viewerContext';
 import { AGENT_SCRIPT_LIMITS } from '../mcp/protocol';
 import type { ModelInfoResult, ScriptCheckResult, ScriptDiag } from '../mcp/protocol';
 import { getAgentIssues } from './issuesPort';
@@ -27,6 +32,7 @@ export interface HostUi {
   showSay(text: string): void;
   hideSay(): void;
   screenshotsAllowed(): boolean;
+  destructiveAllowed(): boolean;
   onChange(): void;
 }
 
@@ -108,7 +114,9 @@ export function createDeps(app: ViewerApp, ui: HostUi): AgentDeps {
       }
     };
     const loaded = !!app.loaded;
+    registerBuiltinOps(opRegistry);
     return {
+      ops: opRegistry,
       resolve,
       elementField: loaded ? elementField : undefined,
       paramPaths: loaded ? safe(() => w.__xrayScript?.paramPaths(), null) : null,
@@ -231,6 +239,26 @@ export function createDeps(app: ViewerApp, ui: HostUi): AgentDeps {
 
     screenshotsAllowed: () => ui.screenshotsAllowed(),
     issues: () => getAgentIssues(),
+
+    opList: (filter) => {
+      registerBuiltinOps(opRegistry);
+      return listEntries(opRegistry, { surface: 'mcp', ...filter, ctx: viewerContext(app, 'agent') });
+    },
+    opEffect: (id) => {
+      registerBuiltinOps(opRegistry);
+      const op = opRegistry.get(id);
+      return op && op.surfaces.includes('mcp') ? op.effect : undefined;
+    },
+    async opRun(id, params, confirmed) {
+      registerBuiltinOps(opRegistry);
+      const op = opRegistry.get(id);
+      if (!op || !op.surfaces.includes('mcp')) return { ok: false, error: { code: 'unknown_op', message: `No operator "${id}" is offered to agents.` } };
+      const r = await opRegistry.run(id, params, viewerContext(app, 'agent'), { confirmed });
+      if (!r.ok) return r;
+      // the same scrubbing as the ledger: no key-like fields, data URLs or pictures in what the agent reads back
+      return { ...r, value: scrub(r.value), ...(r.summary ? { summary: scrub(r.summary) } : {}) };
+    },
+    destructiveAllowed: () => ui.destructiveAllowed(),
     onChange: () => ui.onChange(),
   };
 }

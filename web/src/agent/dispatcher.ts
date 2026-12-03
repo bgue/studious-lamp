@@ -6,8 +6,9 @@
 import { AGENT_SCRIPT_LIMITS, MUTATING_TOOLS, PACING, isToolName } from '../mcp/protocol';
 import type {
   BridgeError, ErrorCode, IssueListResult, IssueProposeResult, ModelInfoResult, QueryResult, RunState, ScreenshotResult, ScriptCheckResult,
-  ScriptRunResult, ScriptStatusResult, ScriptStopResult, ToolName,
+  ScriptRunResult, ScriptStatusResult, ScriptStopResult, ToolName, OpListResult, OpRunResult,
 } from '../mcp/protocol';
+import type { OpEffect, OpListEntry, OpOutcome, OpParams } from '../ops/types';
 import { isBridgeError } from './issuesPort';
 import type { AgentIssues } from './issuesPort';
 
@@ -37,6 +38,14 @@ export interface AgentDeps {
   screenshot(width: number): Promise<{ data: string; width: number; height: number } | null>;
   screenshotsAllowed(): boolean;
   issues(): AgentIssues | null;
+  /** The operators offered to agents (surface `mcp`), with why one cannot run now. Absent: no operators. */
+  opList?(filter: { text?: string; group?: string }): OpListEntry[];
+  /** The effect of an operator, or undefined when there is none of that id. */
+  opEffect?(id: string): OpEffect | undefined;
+  /** Run an operator with via `agent`. `confirmed` is the chip toggle for export and destructive operators. The result is scrubbed by the host. */
+  opRun?(id: string, params: OpParams, confirmed: boolean): Promise<OpOutcome>;
+  /** The chip toggle "Allow destructive operators" (off by default, not persisted). */
+  destructiveAllowed?(): boolean;
   /** Something the chip shows changed (a run started or ended, a say line). */
   onChange?(): void;
 }
@@ -132,7 +141,7 @@ export class AgentDispatcher {
       if (!isObj(a)) return fail('bad_args', 'The arguments must be an object.');
       const run = async (): Promise<unknown> => this.route(tool, a);
       let result: unknown;
-      if (MUTATING_TOOLS.has(tool)) {
+      if (MUTATING_TOOLS.has(tool) || tool === 'op_run') {
         // one mutating call at a time: two narrations never overlap
         const token = {};
         const mine = this.queue.then(() => (this.cancelled.has(token) ? fail('user_took_over', 'The user took over.') : run()));
@@ -166,6 +175,8 @@ export class AgentDispatcher {
       case 'issue_propose': return this.issuePropose(a);
       case 'issue_list': return this.issueList(a);
       case 'screenshot': return this.screenshot(a);
+      case 'op_list': return this.opList(a);
+      case 'op_run': return this.opRun(a);
     }
   }
 
@@ -424,4 +435,48 @@ export class AgentDispatcher {
     done();
     return { mimeType: 'image/png', data: shot!.data, width: shot!.width, height: shot!.height };
   }
+
+  private opList(a: Record<string, unknown>): OpListResult {
+    for (const k of ['text', 'group']) if (a[k] !== undefined && typeof a[k] !== 'string') fail('bad_args', `${k} must be a string.`);
+    if (!this.deps.opList) return fail('internal', 'operators not available');
+    return {
+      ops: this.deps.opList({
+        ...(typeof a['text'] === 'string' ? { text: a['text'] } : {}),
+        ...(typeof a['group'] === 'string' ? { group: a['group'] } : {}),
+      }),
+    };
+  }
+
+  private async opRun(a: Record<string, unknown>): Promise<OpRunResult> {
+    const id = a['id'];
+    if (typeof id !== 'string' || id.trim() === '') return fail('bad_args', 'id must be the id of an operator (see op_list).');
+    const params = a['params'] === undefined ? {} : a['params'];
+    if (!isObj(params)) return fail('bad_args', 'params must be an object.');
+    if (hasFileRef(params)) return { ok: false, error: { code: 'bad_params', message: 'Files cannot be given over MCP: the user picks them in the viewer.' } };
+    if (a['say'] !== undefined && typeof a['say'] !== 'string') fail('bad_args', 'say must be a string.');
+    if (!this.deps.opRun || !this.deps.opEffect) return fail('internal', 'operators not available');
+    const effect = this.deps.opEffect(id);
+    // an unknown id goes to the registry, which answers unknown_op like any other refusal
+    const paced = effect !== undefined && effect !== 'read';
+    const gated = effect === 'export' || effect === 'destructive';
+    const allowed = (): boolean => this.deps.destructiveAllowed?.() === true;
+    if (gated && !allowed()) return fail('consent_required', `The operator ${id} is ${effect}. Ask the user to turn on "Allow destructive operators" on the agent chip.`);
+    let done = (): void => undefined;
+    if (paced) {
+      const say = this.requireSay(a);
+      done = await this.narrate(say, null);
+      if (gated && !allowed()) fail('consent_required', 'The user turned destructive operators off.');
+    }
+    const out = await this.deps.opRun(id, params as OpParams, gated && allowed());
+    done();
+    if (!out.ok) return { ok: false, error: out.error };
+    return { ok: true, ...(out.summary ? { summary: out.summary } : {}), ...(out.value !== undefined ? { value: out.value as OpRunResult['value'] } : {}) };
+  }
+}
+
+/** A `{ $file }` reference anywhere in the parameters: files are picked by the user, never named by an agent. */
+function hasFileRef(v: unknown, depth = 0): boolean {
+  if (depth > 8 || typeof v !== 'object' || v === null) return false;
+  if (Array.isArray(v)) return v.some((x) => hasFileRef(x, depth + 1));
+  return '$file' in v || Object.values(v).some((x) => hasFileRef(x, depth + 1));
 }

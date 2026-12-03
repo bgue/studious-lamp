@@ -67,6 +67,7 @@ select nothing
 - `caption "Title" ["More text"] [for N seconds]`: Show a caption. Lasts 3 seconds unless told, and the next statement waits for it.
 - `label <elements> with <field>, <field> [for N seconds]`: Pin a tag to each element (at most 12 show, with "+N more"). Fields: name, class, storey, material, globalid, type, activity, percent, finish (the last three for 4D), or a property as "Pset_X.Prop". Lasts 3 seconds.
 - `hover <elements> [for N seconds]`: Show the hover card of the first element, near it with a leader line. Lasts 2 seconds unless told.
+- `run <operator>[(name = value, ...)]`: Run a read or view operator of the registry, such as model.info or select.where. Instant. Operators that change stored data cannot run from a script.
 
 ### Timing and variables
 
@@ -204,6 +205,7 @@ the cue.
 | `tint <elements> <colour>` | `tint` with `elements`, `colour` (`#rrggbb`, null for `off`), `dur` the fading time |
 | `explode` / `collapse` | `explode` with `mode` and `factor`, `collapse`; 2 seconds, `inOut` |
 | `focus` | `focus` with `elements` (or null) |
+| `run <operator>(...)` | `op` with `op` (the id) and `params`; instant, runs once |
 | `section box ...` | `sectionBox` with `around` (elements, `{ storey }` or null); 1.5 seconds, `inOut` |
 
 Every cue has `line`, the line of the script, which the editor highlights while the cue plays. Elements stay references (a query, a set
