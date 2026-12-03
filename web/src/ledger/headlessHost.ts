@@ -18,7 +18,7 @@ import type { LedgerHeader } from './types';
 
 export interface HeadlessFile { name: string; sha256: string; model: ModelSource }
 
-export function createHeadlessReplayHost(files: readonly HeadlessFile[], schema: ClassificationSchema = defaultSchema()): ReplayHost & { settings: Record<string, unknown> } {
+export function createHeadlessReplayHost(files: readonly HeadlessFile[], schema: ClassificationSchema = defaultSchema(), runOp?: ReplayHost['runOp']): ReplayHost & { settings: Record<string, unknown> } {
   // one model over every file: the first element with a GlobalId wins
   const elements: SceneModel['elements'] = [];
   const byGlobalId = new Map<string, number>();
@@ -48,6 +48,7 @@ export function createHeadlessReplayHost(files: readonly HeadlessFile[], schema:
   const err = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   return {
     settings,
+    ...(runOp ? { runOp } : {}),
     files: () => files.map((f) => ({ name: f.name, sha256: f.sha256 })),
     hasElement: (gid) => byGlobalId.has(gid),
     checkSignature: async (gid) => (byGlobalId.has(gid) ? 'ok' : 'gone'),

@@ -2,6 +2,9 @@
 //   /?model=building|fzk-haus|plumbing|process-plant|synth5k|debris-demo|procedural
 // The sample models and their labels: src/samples.ts. The panel lists them in the "Sample Projects" folder.
 
+import { bindOp } from './ops/actionBridge';
+import { createServices } from './ops/services';
+import type { ServiceRegistry } from './ops/types';
 import GUI from 'lil-gui';
 import { loadModel, parseModel } from './model/loader';
 import type { LoadedModel } from './model/loader';
@@ -118,6 +121,8 @@ export class ViewerApp {
   private recentCpu: number[] = [];
   private unsubscribeCamera: (() => void) | null = null;
   readonly plugins: AppPlugin[] = [];
+  /** Typed seams between features (ops/services.ts); the `window.__xray*` globals of the services are aliases set here. */
+  readonly services: ServiceRegistry = createServices(typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : undefined);
 
   /** Register a plugin. Call before start(); plugins registered later get install() immediately. */
   use(plugin: AppPlugin): this {
@@ -508,18 +513,12 @@ export class ViewerApp {
     // the navigation actions. These are the viewer's own base actions; plugins/keymap.ts refines `view.frame`.
     registerAction({ id: 'xray.toggle', label: 'Toggle x-ray', group: 'Visibility', keys: ['x'], run: (app) => app.setXray(!app.settings.xray) });
     registerAction({ id: 'view.frame', label: 'Frame all', group: 'Views', keys: ['f'], run: (app) => app.frameAll() });
-    registerAction({
-      id: 'select.clear',
-      label: 'Clear selection',
-      group: 'Selection',
-      keys: ['Escape'],
-      run: (app) => {
-        if (getKeymap()?.closeOverlays()) return;
-        if (escapeStep(isAddMode()) === 'leave-add') {
-          setAddMode(false);
-          return;
-        }
-        app.clearSelection();
+    bindOp({ op: 'select.clear', keys: ['Escape'] }, {
+      // Escape first closes overlays and leaves add mode; only then does it clear the selection (the operator)
+      before: () => {
+        if (getKeymap()?.closeOverlays()) return true;
+        if (escapeStep(isAddMode()) === 'leave-add') { setAddMode(false); return true; }
+        return false;
       },
     });
   }

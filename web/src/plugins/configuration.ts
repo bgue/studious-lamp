@@ -13,6 +13,7 @@ import { bindViewerLive } from '../config/sections/viewer';
 import { ConfigSession } from '../config/session';
 import type { LoadReport, PickedFile, SaveOptions, SaveResult, StatusInfo } from '../config/session';
 import type { ConfigIssue } from '../config/registry';
+import { bindOp, runOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { getKeymap } from '../input/keymap';
 import { readDrop, readPicked, showLoadReport, showSaveDialog } from '../ui/configUi';
@@ -96,7 +97,7 @@ export const configurationPlugin: AppPlugin = {
     const done = (r: LoadReport): LoadReport => { lastReport = r; refresh(); showLoadReport(r); return r; };
     const loadFiles = async (files: PickedFile[]): Promise<LoadReport> => done(await session.load(files));
 
-    window.__xrayConfig = {
+    app.services.provide('config', {
       load: (files) => loadFiles(files),
       loadText: (text, name) => session.loadText(text, name).then((r) => { lastReport = r; refresh(); return r; }),
       status: () => session.status(),
@@ -105,7 +106,7 @@ export const configurationPlugin: AppPlugin = {
       collect: () => configRegistry.collect(),
       restoreLast: async () => { const r = await session.restoreLast(); if (r) done(r); return r; },
       get lastReport() { return lastReport; },
-    };
+    });
 
     // hidden pickers: files (several) and a folder
     const mkInput = (id: string, folder: boolean): HTMLInputElement => {
@@ -130,12 +131,12 @@ export const configurationPlugin: AppPlugin = {
       load: () => fileInput.click(),
       loadFolder: () => folderInput.click(),
       save: () => showSaveDialog(session),
-      reset: () => { void session.reset().then((issues) => { refresh(); app.showMessage(issues.length ? `Reset with ${issues.length} problem${issues.length === 1 ? '' : 's'}: ${issues[0]!.path}` : 'Settings reset to the defaults.'); setTimeout(() => app.showMessage(null), 3000); }); },
+      reset: () => { void runOp(app, 'config.reset', {}, 'ui'); },
       restore: () => { void window.__xrayConfig!.restoreLast(); },
     };
     registerAction({ id: 'config.load', label: 'Configuration: load...', group: 'Settings', keys: [], description: 'Load a configuration file, several files or a folder, and apply it', run: actions.load });
     registerAction({ id: 'config.save', label: 'Configuration: save...', group: 'Settings', keys: [], description: 'Save the settings as a configuration file, JSON or YAML', run: actions.save });
-    registerAction({ id: 'config.reset', label: 'Configuration: reset to defaults', group: 'Settings', keys: [], description: 'Put the configuration settings back to the defaults', run: actions.reset });
+    bindOp({ op: 'config.reset', keys: [] });
     registerAction({ id: 'config.restore', label: 'Configuration: restore the last loaded', group: 'Settings', keys: [], description: 'Load again the configuration last loaded in this browser', enabled: () => session.lastName() !== null, run: actions.restore });
 
     const panel = app.panel;

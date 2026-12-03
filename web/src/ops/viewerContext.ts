@@ -1,0 +1,89 @@
+// The `OpContext` of the viewer: ports over the live app (docs/design/operators.md section 4). Cheap to build: every port reads the app when
+// used, nothing is copied up front.
+
+import type { ViewerApp } from '../app';
+import type { BcfTopic } from '../bcf/model';
+import { sourcesOf } from '../ifcsave/source';
+import { modelSetIdOf } from '../ledger/recorder';
+import { runQuery } from '../query';
+import { downloadData } from '../tools/download';
+import { showToast } from '../ui/keymapView';
+import { createServices } from './services';
+import type { IoPort, IssuesPort, ModelPort, OpContext, OpVia, SelectionPort, ServiceRegistry } from './types';
+
+const never = new AbortController().signal;
+/** A viewer without `services` (a test double). */
+let fallbackServices: ServiceRegistry | undefined;
+
+function modelPort(app: ViewerApp): ModelPort | null {
+  const model = app.controller?.model;
+  if (!app.loaded || !model) return null;
+  const loaded = app.loaded;
+  const filesOf = (): Array<{ name: string; sha256: string }> => (sourcesOf.get(loaded) ?? []).map((s) => ({ name: s.fileName, sha256: s.sha256 ?? '' }));
+  return {
+    // lazy: a palette open builds a context for every poll
+    get modelSetId() { return modelSetIdOf(filesOf()); },
+    scene: model,
+    get files() { return filesOf(); },
+    query(criteria) {
+      const r = runQuery(model, criteria);
+      if (r.error) throw r.error;
+      return r.ids.map((id) => model.elements[id]!.globalId);
+    },
+  };
+}
+
+function selectionPort(app: ViewerApp): SelectionPort & { count(): number } {
+  return {
+    count: () => app.controller?.selection.size ?? 0,
+    get() {
+      const c = app.controller;
+      if (!c) return [];
+      const els = c.model.elements;
+      const out: string[] = [];
+      for (const id of c.selection) { const e = els[id]; if (e) out.push(e.globalId); }
+      return out;
+    },
+    set(globalIds) {
+      if (!app.controller) return;
+      const by = app.controller.model.byGlobalId;
+      const ids: number[] = [];
+      for (const g of globalIds) { const id = by.get(g); if (id !== undefined) ids.push(id); }
+      app.selectIds(ids);
+    },
+  };
+}
+
+function issuesPort(app: ViewerApp): IssuesPort | null {
+  const bcf = app.services?.get('issues')?.controller?.bcf;
+  if (!bcf) return null;
+  return {
+    topics: () => bcf.topics,
+    adopt(topics: readonly BcfTopic[]) {
+      const have = new Set(bcf.topics.map((t) => t.guid));
+      bcf.adoptField(topics.filter((t) => !have.has(t.guid)), topics.filter((t) => have.has(t.guid)));
+    },
+    remove(guids) { let n = 0; for (const g of guids) if (bcf.deleteTopic(g)) n++; return n; },
+  };
+}
+
+const ioPort: IoPort = {
+  read: () => Promise.reject(new Error('Files are picked in the dialog; there is no path to read here.')),
+  async write(name, data, mime) { downloadData(name, data as BlobPart, mime ?? 'application/octet-stream'); },
+};
+
+export function viewerContext(app: ViewerApp, via: OpVia, signal: AbortSignal = never): OpContext {
+  return {
+    host: 'viewer',
+    via,
+    model: modelPort(app),
+    selection: selectionPort(app),
+    issues: issuesPort(app),
+    partitions: null,
+    services: app.services ?? (fallbackServices ??= createServices()),
+    io: ioPort,
+    viewer: { app, say: (t) => showToast(t, 2500) },
+    signal,
+    progress: () => undefined,
+  };
+}

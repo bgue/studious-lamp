@@ -4,6 +4,7 @@
 
 import { Vector3 } from 'three';
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { cloneSection, defaultSection, mergeSection, PLANE_AXES } from '../section/config';
 import type { SectionConfig } from '../section/config';
@@ -426,7 +427,7 @@ export const sectionPlugin: AppPlugin = {
 
   install(app: ViewerApp): void {
     appRef = app;
-    window.__xraySection = api;
+    app.services.provide('section', api);
 
     registerAction({
       id: 'section.toggleBox',
@@ -439,9 +440,9 @@ export const sectionPlugin: AppPlugin = {
         else api.set({ box: { enabled: true } });
       },
     });
-    registerAction({ id: 'section.fitSelection', label: 'Section box: fit to selection', group: 'Modes', keys: ['Shift+c'], run: () => void doFit('selection') });
+    bindOp({ op: 'section.fitSelection', keys: ['Shift+c'] });
     registerAction({ id: 'section.togglePlane', label: 'Section plane: toggle', group: 'Modes', keys: ['Alt+c'], run: () => api.set({ plane: { enabled: !config.plane.enabled } }) });
-    registerAction({ id: 'section.clear', label: 'Section: clear', group: 'Modes', keys: [], run: () => api.clear() });
+    bindOp({ op: 'section.clear', keys: [] });
 
     registerTool({
       id: 'section',

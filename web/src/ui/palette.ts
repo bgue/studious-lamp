@@ -5,7 +5,12 @@ import type { ViewerApp } from '../app';
 import { el } from './dom';
 import { ensureKeyStyles, renderChords } from './keymapView';
 import type { Keymap, Overlay } from '../input/keymap';
-import { getActions, runAction } from '../input/actions';
+import { getAction, getActions, runAction } from '../input/actions';
+import { runOp } from '../ops/actionBridge';
+import { registerBuiltinOps } from '../ops/builtin';
+import { opRegistry } from '../ops/default';
+import { needsDialog } from '../ops/paramDialog';
+import { viewerContext } from '../ops/viewerContext';
 
 import { fuzzyScore } from '../search/fuzzy';
 
@@ -22,6 +27,8 @@ export interface PaletteItem {
   chords: string[];
   kind: 'action' | 'button' | 'toggle';
   run(): void;
+  /** An operator that cannot run now: why (one sentence). The entry is greyed and shows the sentence instead of the group. */
+  refused?: string;
 }
 
 export interface RankedItem {
@@ -85,6 +92,14 @@ export function collectItems(app: ViewerApp, km: Keymap, selfLabel = 'Command pa
     if (a.hold) continue; // held camera keys are not commands
     if (a.enabled && !a.enabled(app)) continue;
     items.push({ key: `a:${a.id}`, label: a.label, path: a.group, chords: km.bindingsOf(a.id), kind: 'action', run: () => void runAction(app, a.id) });
+  }
+  // operators offered in the palette that have no key binding of their own (the bound ones are the actions above); a refused one is greyed
+  registerBuiltinOps(opRegistry);
+  const octx = viewerContext(app, 'palette');
+  for (const op of opRegistry.list({ surface: 'palette' })) {
+    if (getAction(op.id)) continue;
+    const refused = opRegistry.poll(op.id, octx) ?? undefined;
+    items.push({ key: `o:${op.id}`, label: op.label, path: op.group, chords: [], kind: 'action', ...(refused ? { refused } : {}), run: () => void runOp(app, op.id, {}, 'palette', { ask: needsDialog(op) }) });
   }
   const ctls = (app.panel?.controllersRecursive() ?? []) as unknown as GuiCtl[];
   for (const c of ctls) {
@@ -203,7 +218,7 @@ export class PaletteView implements Overlay {
 
   private runSelected(): void {
     const r = this.shown[this.sel];
-    if (!r) return;
+    if (!r || r.item.refused) return;
     this.run(r.item);
   }
 
@@ -227,7 +242,8 @@ export class PaletteView implements Overlay {
       const li = el('li', 'kx-item', { role: 'option', 'data-key': r.item.key });
       const label = el('span', 'kx-label');
       this.highlight(label, r.item.label, r.positions);
-      const path = el('span', 'kx-path', {}, r.item.path);
+      const path = el('span', 'kx-path', {}, r.item.refused ?? r.item.path);
+      if (r.item.refused) li.classList.add('kx-dim');
       const keys = el('span', 'kx-keys');
       renderChords(keys, r.item.chords.slice(0, 2));
       if (r.item.chords.length === 0) keys.textContent = '';
@@ -240,7 +256,7 @@ export class PaletteView implements Overlay {
       });
       li.addEventListener('mousedown', (e) => {
         e.preventDefault();
-        this.run(r.item);
+        if (!r.item.refused) this.run(r.item);
       });
       list.append(li);
     });

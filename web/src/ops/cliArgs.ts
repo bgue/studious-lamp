@@ -1,0 +1,100 @@
+// Argument parsing of `xray` (tools/xray.mjs): `ops list|show`, `run <op>`. Pure; throws `CliArgError` (exit 1) on bad input.
+//   xray ops list [--json] [--surface S] [--group G] [--text T]
+//   xray ops show <id>
+//   xray run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE] [--out PATH] [--yes] [--json] <model.ifc ...>
+
+import type { OpParams, OpSchema, OpValue } from './types';
+
+export class CliArgError extends Error {}
+
+export type CliCommand =
+  | { cmd: 'help' }
+  | { cmd: 'list'; json: boolean; surface?: string; group?: string; text?: string }
+  | { cmd: 'show'; id: string; json: boolean }
+  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; out?: string; yes: boolean; json: boolean; files: string[] };
+
+const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--out', '--surface', '--group', '--text']);
+const BOOL_OPTS = new Set(['--yes', '--json', '--help']);
+
+export function parseCli(argv: readonly string[]): CliCommand {
+  if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') return { cmd: 'help' };
+  const [head, ...rest] = argv;
+  const pos: string[] = [];
+  const opt = new Map<string, string[]>();
+  const flag = new Set<string>();
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a === '-h') { flag.add('--help'); continue; }
+    if (a === '-o') { const v = rest[++i]; if (v === undefined) throw new CliArgError('-o needs a value'); opt.set('--out', [v]); continue; }
+    if (!a.startsWith('--')) { pos.push(a); continue; }
+    const eq = a.indexOf('=');
+    const name = eq >= 0 ? a.slice(0, eq) : a;
+    if (BOOL_OPTS.has(name)) { if (eq >= 0) throw new CliArgError(`${name} takes no value`); flag.add(name); continue; }
+    if (!VALUE_OPTS.has(name)) throw new CliArgError(`unknown option ${name}`);
+    const v = eq >= 0 ? a.slice(eq + 1) : rest[++i];
+    if (v === undefined) throw new CliArgError(`${name} needs a value`);
+    const l = opt.get(name) ?? [];
+    l.push(v);
+    opt.set(name, l);
+  }
+  if (flag.has('--help')) return { cmd: 'help' };
+  const one = (n: string): string | undefined => { const l = opt.get(n); if (l && l.length > 1) throw new CliArgError(`${n} given more than once`); return l?.[0]; };
+  if (head === 'ops') {
+    const sub = pos[0];
+    if (sub === 'list') {
+      const c: CliCommand = { cmd: 'list', json: flag.has('--json') };
+      for (const [k, key] of [['--surface', 'surface'], ['--group', 'group'], ['--text', 'text']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+      return c;
+    }
+    if (sub === 'show') {
+      if (!pos[1]) throw new CliArgError('ops show needs an operator id');
+      return { cmd: 'show', id: pos[1], json: flag.has('--json') };
+    }
+    throw new CliArgError(`ops needs list or show; got ${sub ? `"${sub}"` : 'nothing'}`);
+  }
+  if (head === 'run') {
+    const op = pos[0];
+    if (!op) throw new CliArgError('run needs an operator id: xray run <op> [--param k=v ...] model.ifc');
+    const params = (opt.get('--param') ?? []).map((kv): [string, string] => {
+      const eq = kv.indexOf('=');
+      if (eq <= 0) throw new CliArgError(`--param needs name=value; got "${kv}"`);
+      return [kv.slice(0, eq), kv.slice(eq + 1)];
+    });
+    const c: CliCommand = { cmd: 'run', op, params, yes: flag.has('--yes'), json: flag.has('--json'), files: pos.slice(1) };
+    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--issues', 'issues'], ['--out', 'out']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    return c;
+  }
+  throw new CliArgError(`unknown command "${head}"; try xray --help`);
+}
+
+/** A `--param` value: JSON when it parses, else the text. */
+export function parseParamValue(text: string): OpValue {
+  try { return JSON.parse(text) as OpValue; } catch { return text; }
+}
+
+/**
+ * `--param` pairs to parameters, read against the schema: a string property keeps its text even when it parses as a number or a
+ * boolean ("1"); a file property takes the text as the path of the file reference.
+ */
+export function coerceParams(schema: OpSchema, pairs: ReadonlyArray<readonly [string, string]>, base: OpParams = {}): OpParams {
+  const out: OpParams = { ...base };
+  for (const [k, raw] of pairs) {
+    const p = schema.properties?.[k];
+    let v: OpValue = parseParamValue(raw);
+    if (p?.format === 'file') v = typeof v === 'object' && v !== null && !Array.isArray(v) ? v : { $file: raw };
+    else if (p?.type === 'string' && typeof v !== 'string') v = raw;
+    out[k] = v;
+  }
+  return out;
+}
+
+/** Exit codes of the CLI, by the error code of the outcome. */
+export const EXIT = { ok: 0, input: 1, refused: 2, failed: 3 } as const;
+
+export function exitFor(code: string): number {
+  switch (code) {
+    case 'unknown_op': case 'bad_params': case 'limit': return EXIT.input;
+    case 'no_model': case 'needs_viewer': case 'poll_refused': case 'confirm_required': case 'not_allowed': return EXIT.refused;
+    default: return EXIT.failed;
+  }
+}

@@ -15,4 +15,6 @@ web/tools/xray-config/config.bundle.mjs
 web/tools/xray-replay/replay.bundle.mjs
 web/tools/xray-mcp/mcp.bundle.mjs
 web/tools/xray-replay/.build-*/
+web/tools/xray/xray.bundle.mjs
+web/tools/xray/.build-*/
 web/tools/xray-classify/.build-*/

@@ -59,6 +59,8 @@ export interface ReplayHost {
   cleanupRevert(): Promise<string | null>;
   /** The digest of the decisions in force now (decisionDigest). */
   digest(): string;
+  /** Run a recorded `op.run` again (ops/registry.ts `replayRecord`). Without it the event is counted as noted. `digest` is the digest of the new facts. */
+  runOp?(record: Record<string, unknown>): Promise<{ digest?: string; same: boolean } | { noted: true } | { problem: string }>;
 }
 
 export interface DecisionStep {
@@ -293,6 +295,16 @@ export async function replayLedger(text: string, host: ReplayHost, o: ReplayOpti
         break;
       }
       case k === 'review.import': report.noted++; break;
+      case k === 'op.run': {
+        // one case for every operator: a `rerun` operator is run again and its facts digest compared; the others are history
+        if (!host.runOp || typeof d['op'] !== 'string') { report.noted++; break; }
+        const r = await host.runOp(d);
+        if ('problem' in r) { skip(e, r.problem); break; }
+        if ('noted' in r) { report.noted++; break; }
+        report.applied++;
+        if (!r.same) report.differing.push({ seq: e.seq, kind: k, what: `${String(d['op'])} gave another result than the ledger (digest ${String(r.digest).slice(0, 12)}, recorded ${String(d['digest']).slice(0, 12)})` });
+        break;
+      }
       // outputs and their inputs of the audit: the files were written, the mapping was read; re-apply puts no file back
       case k === 'save.ifc' || k.startsWith('export.') || k.startsWith('import.'): report.noted++; break;
       default: skip(e, 'recorded for the audit, not re-applied yet'); break;

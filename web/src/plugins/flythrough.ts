@@ -596,7 +596,7 @@ export const flythroughPlugin: AppPlugin = {
     ctl = c;
     setScorePlayer(c.player);
     const api = buildApi(c);
-    window.__xrayFlythrough = api;
+    app.services.provide('flythrough', api);
     install4dApi({ model: () => (app.loaded ? app.controller.model : null), live: () => c.host.fourdLive() });
     c.overlay = new PathOverlay(app.renderer.scene, () => app.renderer.markDirty());
     c.hudLayer = new ScoreHudLayer(appHudSource(app, (ref, key) => c.host.resolveRef(ref, key)), () => c.store.hud);

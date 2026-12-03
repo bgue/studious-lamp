@@ -15,6 +15,7 @@
 import { record } from '../ledger/recorder';
 import { Vector3 } from 'three';
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { getAction, registerAction } from '../input/actions';
 import { VIEW_MOVE_MS, isPseudoOrtho, navSettings } from '../input/navigation';
 import { turnTo } from '../gizmo/camera';
@@ -885,26 +886,12 @@ export const viewsPlugin: AppPlugin = {
     const c = new ViewsController(app);
     ctl = c;
     const api = buildApi(c);
-    window.__xrayViews = api;
+    app.services.provide('views', api);
     buildPanel(c, api);
 
-    registerAction({
-      id: 'views.save',
-      label: 'Save view',
-      group: 'Views',
-      keys: ['Ctrl+Shift+s'],
-      description: 'Save the camera, cuts, modes, selection and hides as a named view (sidebar tab Views).',
-      run: () => {
-        try {
-          const v = api.save();
-          c.note(`Saved view "${v.name}". Shift+PageUp and Shift+PageDown step through the views.`, true, 3000);
-        } catch (e) {
-          c.note(e instanceof Error ? e.message : String(e), true, 4000);
-        }
-      },
-    });
-    registerAction({ id: 'views.next', label: 'Next saved view', group: 'Views', keys: ['Shift+PageDown'], run: () => void c.step(1) });
-    registerAction({ id: 'views.prev', label: 'Previous saved view', group: 'Views', keys: ['Shift+PageUp'], run: () => void c.step(-1) });
+    bindOp({ op: 'views.save', keys: ['Ctrl+Shift+s'] });
+    bindOp({ op: 'views.next', keys: ['Shift+PageDown'] });
+    bindOp({ op: 'views.prev', keys: ['Shift+PageUp'] });
     registerAction({ id: 'views.play', label: 'Play saved views', group: 'Views', keys: [], run: () => (c.playing ? c.stop() : c.play()) });
     registerAction({ id: 'views.open', label: 'Open the saved views', group: 'Views', keys: [], run: () => c.tab?.show() });
 

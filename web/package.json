@@ -9,7 +9,8 @@
     "xray-classify": "tools/xray-classify.mjs",
     "xray-config": "tools/xray-config.mjs",
     "xray-replay": "tools/xray-replay.mjs",
-    "xray-mcp": "tools/xray-mcp.mjs"
+    "xray-mcp": "tools/xray-mcp.mjs",
+    "xray": "tools/xray.mjs"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
@@ -25,6 +26,7 @@
     "classify": "node tools/xray-classify.mjs",
     "config": "node tools/xray-config.mjs",
     "mcp": "node tools/xray-mcp.mjs",
+    "xray": "node tools/xray.mjs",
     "classify:truth": "node tools/classify-truth.mjs",
     "template": "node tools/build-single-file.mjs --template",
     "smoke:fast": "node bench/run-smokes.mjs --tier fast",

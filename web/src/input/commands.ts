@@ -4,7 +4,7 @@
 import type { ViewerApp } from '../app';
 import type { ElementId } from '../types';
 import { getAction, registerAction } from './actions';
-import { showToast } from '../ui/keymapView';
+import { bindOp } from '../ops/actionBridge';
 
 /** Elements the user has not hidden: what "select all" means. */
 export function visibleIds(app: ViewerApp): ElementId[] {
@@ -36,93 +36,13 @@ export function sameClassIds(
   return out;
 }
 
-const hasSelection = (app: ViewerApp): boolean => !!app.controller && app.controller.selection.size > 0;
-
-function refreshHides(app: ViewerApp): void {
-  app.controller.refreshOverrides();
-  app.runSightlinesNow();
-}
-
 export function registerCommandActions(): void {
-  registerAction({
-    id: 'select.all',
-    label: 'Select all visible',
-    group: 'Selection',
-    keys: ['Ctrl+a'],
-    run(app) {
-      const ids = visibleIds(app);
-      app.selectIds(ids);
-      showToast(`Selected ${ids.length}`);
-    },
-  });
-  registerAction({
-    id: 'select.invert',
-    label: 'Invert selection',
-    group: 'Selection',
-    keys: ['Ctrl+i'],
-    run(app) {
-      const ids = invertIds(visibleIds(app), app.controller.selection);
-      app.selectIds(ids);
-      showToast(`Selected ${ids.length}`);
-    },
-  });
-  registerAction({
-    id: 'select.sameClass',
-    label: 'Select all of the same class',
-    group: 'Selection',
-    keys: ['Alt+s'],
-    enabled: hasSelection,
-    run(app) {
-      const ids = sameClassIds(app.controller.model.elements, app.controller.selection, app.controller.settings.overrides.userHides);
-      app.selectIds(ids);
-      showToast(`Selected ${ids.length} of the same class`);
-    },
-  });
-
-  registerAction({
-    id: 'visibility.hide',
-    label: 'Hide selected',
-    group: 'Visibility',
-    keys: ['h'],
-    enabled: hasSelection,
-    run(app) {
-      const n = app.controller.selection.size;
-      app.hideSelected();
-      showToast(`Hid ${n}`);
-    },
-  });
-  registerAction({
-    id: 'visibility.unhideAll',
-    label: 'Unhide all',
-    group: 'Visibility',
-    keys: ['Alt+h'],
-    description: 'Clears the elements you hid. Pins stay.',
-    run(app) {
-      const hides = app.controller.settings.overrides.userHides;
-      const n = hides.size;
-      hides.clear();
-      refreshHides(app);
-      showToast(n ? `Unhid ${n}` : 'Nothing was hidden');
-    },
-  });
-  registerAction({
-    id: 'visibility.isolate',
-    label: 'Hide everything not selected',
-    group: 'Visibility',
-    keys: ['Shift+h'],
-    enabled: hasSelection,
-    run(app) {
-      const c = app.controller;
-      const hides = c.settings.overrides.userHides;
-      const n = c.model.elements.length;
-      for (let i = 0; i < n; i++) {
-        if (c.selection.has(i)) hides.delete(i);
-        else hides.add(i);
-      }
-      refreshHides(app);
-      showToast(`Isolated ${c.selection.size}`);
-    },
-  });
+  bindOp({ op: 'select.all', keys: ['Ctrl+a'] });
+  bindOp({ op: 'select.invert', keys: ['Ctrl+i'] });
+  bindOp({ op: 'select.sameClass', keys: ['Alt+s'] });
+  bindOp({ op: 'visibility.hide', keys: ['h'] });
+  bindOp({ op: 'visibility.unhideAll', keys: ['Alt+h'] });
+  bindOp({ op: 'visibility.isolate', keys: ['Shift+h'] });
 
   registerAction({
     id: 'sidebar.filter',
