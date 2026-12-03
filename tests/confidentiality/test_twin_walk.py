@@ -45,6 +45,7 @@ from twin_channels import (
 from twin_world import (
     World,
     build_world,
+    fingerprint,
     freeze,
     head_seq,
     load_walk,
@@ -144,6 +145,30 @@ class TwinCache:
             mine.close()
 
 
+@pytest.fixture(autouse=True)
+def _pairs_untouched(request: pytest.FixtureRequest) -> Iterator[None]:
+    """A test that takes a shared pair only reads it: every table's row count, the head seq and the
+    lake files of each pair are the same after it as before."""
+    if "twin_cache" not in request.fixturenames:
+        yield
+        return
+    cache: TwinCache = request.getfixturevalue("twin_cache")
+    before = {k: [fingerprint(w) for w in p[:2]] for k, p in cache.pairs.items()}
+    yield
+    for key, was in before.items():
+        now = [fingerprint(w) for w in cache.pairs[key][:2]]
+        assert now == was, f"a test wrote to the shared worlds {key}: {_delta(was, now)}"
+
+
+def _delta(was: list[dict[str, int]], now: list[dict[str, int]]) -> list[str]:
+    return [
+        f"{i}:{k} {w.get(k)}->{n.get(k)}"
+        for i, (w, n) in enumerate(zip(was, now, strict=True))
+        for k in n
+        if w.get(k) != n.get(k)
+    ]
+
+
 @pytest.fixture(scope="session")
 def twin_cache(
     tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
@@ -196,6 +221,7 @@ def test_twin_walk(group: str, adapter: Any, twin_cache: TwinCache, tmp_path: Pa
     assert len(walk.get_routes(a.h)) >= walk.MIN_ROUTES
     lakes = {id(w): sync_world_lake(w) for w in (a, b)}
     hooks = {id(a): webhook_bodies(a), id(b): webhook_bodies(b)}
+    prints = [fingerprint(a), fingerprint(b)]  # the once-only writes are done: nothing moves now
     failures: list[Failure] = []
     slow: list[str] = []
     counts: dict[str, int] = {}
@@ -246,6 +272,8 @@ def test_twin_walk(group: str, adapter: Any, twin_cache: TwinCache, tmp_path: Pa
     # (which later tests of the session read again) are as long as they were
     assert per_reader == {r: WALKED[r] for r in readers}, per_reader
     assert (head_seq(a.target), head_seq(b.target)) == heads, "a read wrote to a world"
+    after = [fingerprint(a), fingerprint(b)]
+    assert after == prints, f"a read wrote to a world: {_delta(prints, after)}"
     assert not unexplained, f"{len(unexplained)} differences:\n" + "\n".join(
         map(str, unexplained[:12])
     )

@@ -114,6 +114,33 @@ def head_seq(target: DbTarget) -> int:
         )
 
 
+#: What ``lake_query`` writes on a read, by design: its query log (an audit trail, not data).
+_LAKE_READ_FILES = frozenset({"lake_query.log.jsonl"})
+
+
+def fingerprint(world: Any) -> dict[str, int]:
+    """Every table's row count, the head seq and the number of files under the world's lake: a read
+    that writes anything (a session's last-used, a projection or cache row, an idempotency key, a
+    lake file) shows as a change. Counts, not values: a timestamp that moves on a read is no write
+    the later tests could see; a row that appears is."""
+    from sqlalchemy import inspect
+
+    out: dict[str, int] = {}
+    with open_uow(world.target, readonly=True) as uow:
+        conn = uow.conn()
+        for name in sorted(inspect(conn).get_table_names()):
+            quoted = conn.dialect.identifier_preparer.quote(name)
+            out[name] = int(conn.execute(text(f"SELECT COUNT(*) FROM {quoted}")).scalar_one())
+    out["<head seq>"] = head_seq(world.target)
+    lake = world._lake
+    out["<lake files>"] = (
+        0
+        if lake is None
+        else sum(1 for f in lake.rglob("*") if f.is_file() and f.name not in _LAKE_READ_FILES)
+    )
+    return out
+
+
 class Marks:
     """The ``Twin`` of the seed. In A it records (head seq, ids used) at every step; in B it answers
     ``True`` for a step that writes a kind in ``secret`` and, before each step, pads B up to what

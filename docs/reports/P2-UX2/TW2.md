@@ -9,3 +9,6 @@ Postgres reader `test_twin_walk[postgres-ctl]`, same box: before 405 s, after 36
 Gate: `just check` green; `just gate tests/confidentiality/test_twin_walk.py` PASS (SQLite 10 passed, 4 xfailed, 408 s).
 Mutation (sqlite-amy): sentinel (pin api 1153->1152) killed; read writes a record killed; CLI command dropped killed; mcp cap 80->79 survived = not binding (no tool has more than 79 combos), no test added. 3/4 killed.
 Learning: a session fixture holding Postgres worlds must be set up after the database fixture it lives in, or teardown runs against a dropped database (first run errored at teardown).
+
+F1 (fingerprint guard): `fingerprint()` in twin_world.py counts every table's rows, head seq and lake files per world; `test_twin_walk` asserts it unchanged across the walk and an autouse fixture asserts it for every test using the shared pair. Only exemption: `lake_query.log.jsonl` (query audit log, written by design on each lake read).
+Mutant: a CREATE TABLE plus INSERT in `lake_calls` makes the guard fail (killed). sqlite gate PASS (10 passed, 4 xfailed); pg not run here.
