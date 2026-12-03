@@ -133,9 +133,8 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
             return self.empty_line()
         if self.people_only:
             name = self.names.get(row.username, row.username)
-            return render(
-                Page(identity=name, summary=f"{row.role.capitalize()} on {module_label(row.module)}")
-            )
+            held = f"{row.role.capitalize()} on {module_label(row.module)}"
+            return render(Page(identity=name, summary=held))
         return render(
             effective_page(
                 self.names.get(row.username, row.username), self.effective.get(row.account_id, [])

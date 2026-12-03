@@ -203,9 +203,8 @@ def test_project_admin_on_every_module_is_offered_and_granted() -> None:
         await fill_grant(pilot, "dora", role_steps=steps)
 
     run_pilot(app, scenario)
-    assert [(g.module, g.role) for g in client.list_module_roles(SCOPE) if g.username == "dora"] == [
-        ("*", "project_admin")
-    ]
+    held = [(g.module, g.role) for g in client.list_module_roles(SCOPE) if g.username == "dora"]
+    assert held == [("*", "project_admin")]
 
 
 def test_revoke_in_the_project_mode_is_the_same_form_and_call() -> None:
