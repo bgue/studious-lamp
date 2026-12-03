@@ -9,7 +9,7 @@ export const LEDGER_KINDS = [
   'classify.run', 'facets.run',
   'review.confirm', 'review.correct', 'review.candidate', 'review.unsure', 'review.revert', 'review.commit', 'review.import',
   'cleanup.apply', 'cleanup.revert',
-  'selection.set.save', 'issue.create', 'issue.update', 'view.save',
+  'selection.set.save', 'issue.create', 'issue.update', 'issue.import', 'issue.bulkCreate', 'view.save',
   'fourd.link', 'fourd.plan',
   'save.ifc', 'export.cleaned-ifc', 'export.manifest', 'export.concrete', 'import.rebar-mapping',
   'replay',

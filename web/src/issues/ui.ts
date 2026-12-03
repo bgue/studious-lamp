@@ -293,6 +293,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
       act(button('Open BCF', () => pickBcfFile(bcf), { title: 'Open a BCF 2.1 or 3.0 file. You can also drop it on the page.' }), 'open'),
     );
     out.push(bar);
+    if (c.field) out.push(...c.field.bar());
     out.push(...filterRow(true));
     if (c.showProposed && !c.pendingProposals().length) c.showProposed = false;
     if (c.showProposed) {
@@ -302,24 +303,30 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     const shown = c.visibleIssues();
     if (!shown.length) out.push(el('div', 'is-empty', undefined, bcf.currentTopics.length ? 'No issue matches the filter.' : 'No issues for this model. Open a BCF file, press New issue, or make an issue of a view in the Views tab.'));
     else {
-      const list = el('div', 'is-list', { 'data-issue-list': '' });
-      for (const t of shown) {
-        const item = el('button', `is-item${(c.detail?.kind === 'issue' && c.detail.id === t.guid) || bcf.selectedTopic === t.guid ? ' sel' : ''}`, { type: 'button', 'data-issue': t.guid });
-        item.appendChild(el('div', 'is-t', undefined, t.title));
+      const item = (t: BcfTopic): HTMLElement => {
+        const it = el('button', `is-item${(c.detail?.kind === 'issue' && c.detail.id === t.guid) || bcf.selectedTopic === t.guid ? ' sel' : ''}`, { type: 'button', 'data-issue': t.guid });
+        it.appendChild(el('div', 'is-t', undefined, t.title));
         const tags = el('div', 'is-tags');
         const sc = bcf.scopeOf(t);
         if (sc.tag) tags.appendChild(tag(sc.tag, 'lbl'));
         if (t.topicStatus) tags.appendChild(tag(t.topicStatus, statusClass(t.topicStatus)));
         if (t.priority) tags.appendChild(tag(t.priority, priorityClass(t.priority)));
+        if (t.field?.level) tags.appendChild(tag(t.field.level.name, 'lbl'));
         const ns = c.sketchesOf(t).length;
         if (ns) tags.appendChild(tag(`${ns} view${ns === 1 ? '' : 's'}`, 'link'));
         if (t.comments.length) tags.appendChild(tag(`${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}`, 'lbl'));
         if (t.assignedTo) tags.appendChild(tag(t.assignedTo, 'lbl'));
-        item.appendChild(tags);
-        item.addEventListener('click', () => c.openIssue(t.guid));
-        list.appendChild(item);
+        it.appendChild(tags);
+        it.addEventListener('click', () => c.openIssue(t.guid));
+        return it;
+      };
+      const custom = c.field?.list(shown, item) ?? null;
+      if (custom) out.push(custom);
+      else {
+        const list = el('div', 'is-list', { 'data-issue-list': '' });
+        for (const t of shown) list.appendChild(item(t));
+        out.push(list);
       }
-      out.push(list);
     }
     out.push(buildReportBlock(c));
     const other = otherGroup(
@@ -381,6 +388,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     if (t.topicType) tags.appendChild(tag(t.topicType, 'lbl'));
     for (const l of t.labels) tags.appendChild(tag(l, 'lbl'));
     out.push(tags);
+    if (c.field) out.push(...c.field.detail(t));
     if (t.description) out.push(el('div', undefined, undefined, t.description));
 
     // views = viewpoints

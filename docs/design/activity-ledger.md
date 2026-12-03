@@ -59,7 +59,7 @@ Event (every line):
 | `review.confirm`, `review.correct`, `review.candidate`, `review.unsure`, `review.revert`, `review.commit` | from the decision store events |
 | `review.import` | a review log or decisions read from an IFC: how many, from where |
 | `cleanup.apply`, `cleanup.revert` | rule id, elements, result digest |
-| `selection.set.save`, `issue.create`, `issue.update`, `view.save` | names and element keys (not the camera of every move) |
+| `selection.set.save`, `issue.create`, `issue.update`, `issue.import`, `issue.bulkCreate`, `view.save` | names and element keys (not the camera of every move) |
 | `fourd.link`, `fourd.plan` | schedule file sha256, link rules digest, counts |
 | `save.ifc`, `export.*` | options, output sha256 and size |
 

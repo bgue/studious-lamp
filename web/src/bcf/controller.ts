@@ -4,6 +4,7 @@
 // (CleanupHides). `clearViewpoint` removes only those, so elements the user hid by hand stay hidden. Colours are temporary
 // renderer.state.color overrides restored on clear; clipping goes through renderer.setClipPlanes when the renderer has it.
 
+import { SEED_TYPES } from '../issues/fieldModel';
 import { record } from '../ledger/recorder';
 import type { ViewerApp } from '../app';
 import { CleanupHides } from '../cleanup/hides';
@@ -129,7 +130,7 @@ const GHOST_ALPHA = 0.5;
 const SELECT_TINT: [number, number, number] = [1, 0.85, 0.2];
 const SELECT_MIX = 0.35;
 
-export const DEFAULT_TYPES = ['Issue', 'Clash', 'Request', 'Remark', 'Fault', 'Inquiry'];
+export const DEFAULT_TYPES = ['Issue', 'Clash', 'Request', 'Remark', 'Fault', 'Inquiry', ...SEED_TYPES];
 export const DEFAULT_STATUSES = ['Open', 'In Progress', 'Resolved', 'Closed'];
 export const DEFAULT_PRIORITIES = ['Low', 'Normal', 'High', 'Critical'];
 
@@ -334,6 +335,36 @@ export class BcfController {
       this.setStatus(`${n} issue${n === 1 ? '' : 's'} from the last session`);
     }
     return n;
+  }
+
+  /**
+   * Field issues (import, bulk create): add `create` and replace the topics of `update` that are already here (same guid, same place in
+   * the list) in one step. One change event, no snapshot, no viewpoint. New topics without a pin number get the next free ones.
+   */
+  adoptField(create: readonly BcfTopic[], update: readonly BcfTopic[]): { created: number; updated: number } {
+    const at = new Map(this.project.topics.map((t, i) => [t.guid, i] as const));
+    let created = 0;
+    let updated = 0;
+    for (const t of update) {
+      const i = at.get(t.guid);
+      if (i === undefined) continue;
+      this.project.topics[i] = t;
+      updated++;
+    }
+    let next = this.nextPinNumber();
+    for (const t of create) {
+      if (at.has(t.guid)) continue;
+      if (t.pinNumber === undefined) t.pinNumber = next++;
+      at.set(t.guid, this.project.topics.length);
+      this.project.topics.push(t);
+      created++;
+    }
+    if (created || updated) {
+      this.dirty = true;
+      this.markupRev++;
+      this.setStatus(`${created} issue${created === 1 ? '' : 's'} added, ${updated} updated`);
+    }
+    return { created, updated };
   }
 
   /** The model a surface outline of `topic` is drawn on: re-projected onto reshaped elements, null when detached. */

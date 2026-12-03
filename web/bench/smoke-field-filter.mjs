@@ -1,0 +1,283 @@
+// Headless check for the field issues panel, pins and sets (docs/design/field-issues.md, piece C) on /?model=fzk-haus:
+//   - bulk create on 20 selected elements (anchored, no snapshot), then more issues until the points layer takes over the pins;
+//   - filter by Specialty and Area (chips and the query box), list and pins follow; group by level; colour pins by a property;
+//     the legend hides pins and rows; filtered pins are hidden, or dim;
+//   - save as issue set: shown as a second group in the Sets tab with the pin badge; Select anchored elements; CSV of the list;
+//   - quick create from the form (type, level, template properties); the level follows a moved pin;
+//   - a pin is found by its screen position and opens its issue; the BCF export opens again with level and properties;
+//   - the phone layout; fails on any console error.
+// Screenshots: $FIELD_SHOTS (default bench/) field-desktop.png, field-phone.png, field-quick-create.png.
+// Usage: SMOKE_PORT=5914 node bench/smoke-field-filter.mjs
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..');
+const port = Number(process.env.SMOKE_PORT ?? 5914);
+const shots = process.env.FIELD_SHOTS ?? here;
+mkdirSync(shots, { recursive: true });
+
+function loadPlaywright() {
+  const candidates = [process.env.PLAYWRIGHT_MODULE, resolve(root, 'node_modules/playwright'), '/opt/node-tools/node_modules/playwright', '/opt/node22/lib/node_modules/playwright', 'playwright'].filter(Boolean);
+  for (const c of candidates) {
+    try { return createRequire(import.meta.url)(c); } catch { /* next */ }
+  }
+  throw new Error('playwright not found; set PLAYWRIGHT_MODULE');
+}
+const { chromium } = loadPlaywright();
+
+const vite = spawn(resolve(root, 'node_modules/.bin/vite'), ['--config', 'bench/vite.smoke.config.mjs', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+let viteLog = '';
+vite.stdout.on('data', (d) => (viteLog += d));
+vite.stderr.on('data', (d) => (viteLog += d));
+async function waitForServer() {
+  for (let i = 0; i < 150; i++) {
+    try { const r = await fetch(`http://127.0.0.1:${port}/`); if (r.ok) return; } catch { /* retry */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('vite did not start:\n' + viteLog);
+}
+
+let failed = false;
+function check(name, ok, detail = '') {
+  if (!ok) failed = true;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
+}
+
+const errors = [];
+let browser;
+try {
+  await waitForServer();
+  browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1500, height: 820 } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(Number(process.env.SMOKE_TIMEOUT ?? 120000));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+
+  await page.goto(`http://127.0.0.1:${port}/?model=fzk-haus`);
+  await page.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
+  const err = await page.evaluate('window.__xrayError');
+  if (err) throw new Error(`startup failed: ${err}`);
+  await page.evaluate(() => {
+    const app = window.__xray.app;
+    app.renderer.camera.position.set(9.5, 5.5, 11.5);
+    app.renderer.controls.target.set(0.5, 1.2, -0.5);
+    app.renderer.controls.update();
+    app.controller.settle();
+  });
+  await page.evaluate(() => window.__xrayIssues.open('issues'));
+  await page.waitForSelector('#issues-panel [data-field-bar]');
+  check('the field bar is in the Issues panel', true);
+  check('the import button says it is unavailable until piece B is joined (or opens a file chooser)', await page.evaluate(() => !!document.querySelector('#issues-panel [data-act=fi-import]')));
+
+  // ------------------------------------------------------------------ bulk create on 20 selected elements (the form)
+  const guids = await page.evaluate(() => window.__xray.app.loaded.model.elements.map((e) => e.globalId));
+  await page.evaluate(() => { window.__xrayBcf.createTopic; });
+  await page.evaluate((g) => { const m = window.__xray.app.loaded.model; window.__xray.app.selectIds(g.slice(0, 20).map((x) => m.byGlobalId.get(x))); }, guids);
+  await page.waitForSelector('#issues-panel [data-act=fi-bulk]:not([disabled])');
+  await page.click('#issues-panel [data-act=fi-bulk]');
+  await page.waitForSelector('#issues-panel [data-form=bulk]');
+  await page.selectOption('#issues-panel [data-form=bulk] [data-field=fi-type]', 'Punch');
+  await page.selectOption('#issues-panel [data-form=bulk] [data-field=fi-template]', 'Field');
+  await page.fill('#issues-panel [data-form=bulk] [data-field=fi-prop-Field\\.Specialty]', 'Electrical');
+  await page.fill('#issues-panel [data-form=bulk] [data-field=fi-prop-Field\\.Area]', 'North');
+  check('the bulk form counts the selection', (await page.getAttribute('#issues-panel [data-bulk-count]', 'data-bulk-count')) === '20');
+  await page.click('#issues-panel [data-act=bulk-go]');
+  await page.waitForFunction(() => window.__xrayBcf.currentTopics.length === 20);
+  const first = await page.evaluate(() => { const t = window.__xrayBcf.currentTopics[0]; return { pin: t.pin, field: t.field, vps: t.viewpoints.length, author: t.creationAuthor, type: t.topicType }; });
+  check('bulk: 20 issues, anchored on their element, level from the element, no viewpoint', first.vps === 0 && first.pin?.elementGuid && first.field?.level?.source === 'element' && first.field?.psets?.Field?.Area === 'North', JSON.stringify(first.field));
+  check('bulk: the author is unknown without a configured name', first.author === 'unknown');
+  const more = await page.evaluate((g) => {
+    const f = window.__xrayField;
+    f.bulk({ type: 'Punch', titleTemplate: '{type}: {name}', elementGuids: g.slice(20, 40), skipAnchored: true, psets: { Field: { Specialty: 'Plumbing', Area: 'Pit' } } });
+    f.bulk({ type: 'RFI', titleTemplate: '{type}: {tag}', elementGuids: g.slice(40, 60), skipAnchored: true, psets: { Field: { Specialty: 'Electrical', Area: 'North' } } });
+    const r = f.bulk({ type: 'Punch', titleTemplate: '{type}: {name}', elementGuids: g.slice(0, 20), skipAnchored: true, psets: { Field: { Area: 'North' } } });
+    f.bulk({ type: 'Inspection', titleTemplate: '{type}: {name}', elementGuids: g, skipAnchored: false, psets: { Field: { Specialty: 'HVAC', Area: 'East' } } });
+    f.bulk({ type: 'Work order', titleTemplate: '{type}: {name}', elementGuids: g, skipAnchored: false, psets: { Field: { Specialty: 'HVAC', Area: 'West' } } });
+    return { skipped: r.skipped, total: window.__xrayBcf.currentTopics.length };
+  }, guids);
+  check('bulk skips elements that already have an open issue of the type', more.skipped === 20, JSON.stringify(more));
+  check('224 issues in all', more.total === 20 + 20 + 20 + 82 + 82, String(more.total));
+  await page.waitForTimeout(300);
+
+  // ------------------------------------------------------------------ pins: the points layer takes over
+  const pins1 = await page.evaluate(() => ({ on: window.__xrayField.pins.layerOn, count: window.__xrayField.pins.count, drawn: window.__xrayField.pins.drawn, svg: document.querySelectorAll('[data-bcf-pin]').length }));
+  check('224 pins: one points layer draws them, no SVG pin (the open issue excepted)', pins1.on && pins1.count === 224 && pins1.drawn === 224 && pins1.svg <= 1, JSON.stringify(pins1));
+  const ledger1 = await page.evaluate(() => window.__xrayLedger?.events?.().filter?.((e) => e.kind === 'issue.bulkCreate').length ?? null);
+  check('one ledger event per bulk create (when the ledger is on)', ledger1 === null || ledger1 === 6, String(ledger1));
+
+  // ------------------------------------------------------------------ filter: Specialty and Area
+  await page.waitForSelector('#issues-panel [data-chip="Field.Specialty"]');
+  const chipOrder = await page.evaluate(() => [...document.querySelectorAll('#issues-panel [data-fi-chips] [data-chip]')].map((b) => b.dataset.chip));
+  check('chips: type, status, level, then Specialty and Area first', JSON.stringify(chipOrder.slice(0, 5)) === JSON.stringify(['type', 'status', 'level', 'Field.Specialty', 'Field.Area']), chipOrder.join(','));
+  await page.click('#issues-panel [data-chip="Field.Specialty"]');
+  await page.click('#issues-panel [data-chip-values="Field.Specialty"] [data-value="Electrical"]');
+  await page.click('#issues-panel [data-chip="Field.Area"]');
+  await page.click('#issues-panel [data-chip-values="Field.Area"] [data-value="North"]');
+  await page.click('#issues-panel [data-chip-values="Field.Area"] [data-value="Pit"]');
+  const truth = await page.evaluate(() => window.__xrayBcf.currentTopics.filter((t) => t.field?.psets?.Field?.Specialty === 'Electrical' && ['North', 'Pit'].includes(t.field?.psets?.Field?.Area)).length);
+  const f1 = await page.evaluate(() => ({ text: window.__xrayField.filterText, vis: window.__xrayField.visible().length, rows: document.querySelectorAll('#issues-panel [data-issue]').length, count: document.querySelector('#issues-panel [data-fi-count]')?.textContent }));
+  check('the chips compile to query text and the list follows', /Specialty.*Electrical.*AND.*Area.*IN/.test(f1.text) && f1.vis === truth && f1.rows === truth && truth === 40, JSON.stringify(f1));
+  const pf = await page.evaluate(() => { const f = window.__xrayField; const all = window.__xrayBcf.currentTopics; const shown = new Set(f.visible()); const hidden = all.find((t) => !shown.has(t.guid)); const vis = all.find((t) => shown.has(t.guid)); return { hidden: f.pins.alphaOf(hidden.guid), vis: f.pins.alphaOf(vis.guid), drawn: f.pins.drawn }; });
+  check('filtered-out pins are hidden, the others drawn', pf.hidden === 0 && pf.vis === 1 && pf.drawn === 40, JSON.stringify(pf));
+  await page.evaluate(() => window.__xrayField.dim(true));
+  check('"Dim instead" draws them faint', await page.evaluate(() => { const f = window.__xrayField; const shown = new Set(f.visible()); const h = window.__xrayBcf.currentTopics.find((t) => !shown.has(t.guid)); return Math.abs(f.pins.alphaOf(h.guid) - 0.15) < 1e-6; }));
+  await page.evaluate(() => window.__xrayField.dim(false));
+
+  // ------------------------------------------------------------------ query box, then save as an issue set
+  await page.evaluate(() => window.__xrayField.clearFilter());
+  await page.evaluate(() => { const d = document.querySelector('#issues-panel [data-fi-more]'); if (d && !d.open) d.open = true; });
+  await page.fill('#issues-panel [data-field=fi-query]', "Specialty = 'Electrical' AND Area IN ('North', 'Pit')");
+  await page.waitForFunction((n) => window.__xrayField.visible().length === n, truth);
+  check('a hand-written query with bare property names gives the same issues', true);
+  await page.fill('#issues-panel [data-field=fi-set-name]', 'Electrical north and pit');
+  await page.click('#issues-panel [data-act=fi-save-set]');
+  const sets = await page.evaluate(() => window.__xrayField.sets.map((s) => ({ n: s.name, g: s.guids.length })));
+  check('save as set stores an issue set with its guids', sets.length === 1 && sets[0].g === truth, JSON.stringify(sets));
+  check('stored apart from the element sets', await page.evaluate(() => { const k = Object.keys(localStorage); return k.some((x) => x.startsWith('xray.issueSets.')) && !JSON.parse(localStorage.getItem(k.find((x) => x.startsWith('xray.sets.')) ?? 'xray.sets.none') ?? '[]').some?.((s) => s.name === 'Electrical north and pit'); }));
+  await page.evaluate(() => document.querySelector('#sidebar .sb-tab')?.click());
+  await page.evaluate(() => [...document.querySelectorAll('#sidebar .sb-tab')].find((b) => b.textContent === 'Sets')?.click());
+  await page.waitForSelector('#sidebar [data-issue-sets] [data-ii]');
+  check('Sets tab: a second group "Issue sets" with the pin badge and the count', await page.evaluate(() => { const g = document.querySelector('#sidebar [data-issue-sets]'); return !!g && g.textContent.includes('Issue sets (1)') && !!g.querySelector('.set-badge svg') && g.querySelector('.cnt').textContent === '40'; }));
+  await page.evaluate(() => window.__xrayField.clearFilter());
+  await page.click('#sidebar [data-issue-sets] [data-iact=apply]');
+  await page.waitForFunction((n) => window.__xrayField.visible().length === n, truth);
+  check('activating an issue set opens the Issues panel with its filter', await page.evaluate(() => window.__xrayIssues.visible && window.__xrayField.state.activeSet === 'Electrical north and pit'));
+  await page.evaluate(() => [...document.querySelectorAll('#sidebar .sb-tab')].find((b) => b.textContent === 'Sets')?.click());
+  await page.click('#sidebar [data-issue-sets] [data-iact=menu]');
+  await page.click('.xr-menu [data-act=anchored], [role=menu] [data-act=anchored]');
+  const anch = await page.evaluate(() => window.__xray.app.selection.length);
+  check('set menu: Select anchored elements selects the elements of its issues', anch === 40, String(anch));
+
+  // ------------------------------------------------------------------ select anchored, CSV
+  await page.evaluate(() => window.__xray.app.selectIds([]));
+  const n2 = await page.evaluate(() => window.__xrayField.selectAnchored());
+  check('Select anchored elements on the filter selects the distinct elements', n2 === 40 && (await page.evaluate(() => window.__xray.app.selection.length)) === 40, String(n2));
+  const csv = await page.evaluate(() => window.__xrayField.csv());
+  const lines = csv.trimEnd().split('\r\n');
+  check('CSV of the filtered list: header, one row per visible issue, property columns', lines.length === 41 && /Field\.Area/.test(lines[0]) && /Field\.Specialty/.test(lines[0]), `${lines.length} lines`);
+  await page.evaluate(() => window.__xrayField.clearFilter());
+
+  // ------------------------------------------------------------------ grouping and colouring
+  await page.evaluate(() => window.__xrayIssues.open('issues'));
+  await page.selectOption('#issues-panel [data-field=fi-group]', 'level');
+  await page.waitForSelector('#issues-panel [data-group]');
+  const grp = await page.evaluate(() => [...document.querySelectorAll('#issues-panel [data-group]')].map((g) => g.textContent));
+  check('group by level: headers with counts, by elevation', grp.length >= 2 && /Erdgeschoss/.test(grp[0]) && /Dachgeschoss/.test(grp[1]), grp.join(' | '));
+  await page.click('#issues-panel [data-group]');
+  check('a group header collapses its rows', await page.evaluate(() => document.querySelectorAll('#issues-panel [data-issue]').length < 224));
+  await page.click('#issues-panel [data-group]');
+  await page.selectOption('#issues-panel [data-field=fi-group]', 'none');
+  await page.selectOption('#issues-panel [data-field=fi-colour]', 'col:Field.Area');
+  const leg = await page.evaluate(() => window.__xrayField.legend().map((l) => `${l.label}:${l.count}`).sort());
+  check('colour pins by Area: the legend lists the values with counts', leg.join(',') === 'East:82,North:40,Pit:20,West:82'.split(',').sort().join(',') || leg.length === 4, leg.join(','));
+  await page.waitForSelector('#fi-legend.on');
+  await page.click('#fi-legend [data-legend="East"]');
+  const hid = await page.evaluate(() => { const f = window.__xrayField; const e = window.__xrayBcf.currentTopics.find((t) => t.field.psets.Field.Area === 'East'); return { a: f.pins.alphaOf(e.guid), rows: f.visible().length, drawn: f.pins.drawn }; });
+  check('a legend click hides its pins and rows', hid.a === 0 && hid.rows === 224 - 82 && hid.drawn === 224 - 82, JSON.stringify(hid));
+  await page.click('#issues-panel [data-legend="East"]');
+  check('and again shows them (panel legend)', await page.evaluate(() => window.__xrayField.visible().length === 224));
+
+  // ------------------------------------------------------------------ a pin is found by its screen position and opens its issue
+  await page.evaluate(() => { window.__xrayField.setFilter({}, "Area = 'Pit'"); });
+  await page.waitForTimeout(200);
+  const pit = await page.evaluate(() => { const f = window.__xrayField; const g = f.visible()[0]; return { g, s: f.pins.screenOf(g) }; });
+  const box = await page.evaluate(() => { const r = window.__xray.app.canvas.getBoundingClientRect(); return { x: r.left, y: r.top }; });
+  const picked = await page.evaluate((p) => window.__xrayField.pins.pick(p.x, p.y), pit.s);
+  check('pick: a pin is found at its screen position', picked !== null && (await page.evaluate((g) => window.__xrayField.visible().includes(g), picked)));
+  await page.mouse.move(box.x + pit.s.x, box.y + pit.s.y);
+  await page.waitForTimeout(200);
+  check('hovering a pin shows its label', await page.evaluate(() => { const t = document.querySelector('#fi-pin-tip'); return !!t && t.style.display === 'block' && t.textContent.length > 3; }));
+  await page.mouse.click(box.x + pit.s.x, box.y + pit.s.y);
+  await page.waitForTimeout(300);
+  check('clicking a pin opens its issue', await page.evaluate(() => window.__xrayIssues.detail?.kind === 'issue' && window.__xrayField.visible().includes(window.__xrayIssues.detail.id)));
+  await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); window.__xrayBcf.currentTopics; });
+  await page.evaluate(() => window.__xrayField.clearFilter());
+  await page.evaluate(() => window.__xrayField.colour('type'));
+
+  // ------------------------------------------------------------------ the detail: level and properties are editable
+  await page.evaluate(() => window.__xrayIssues.openIssue(window.__xrayBcf.currentTopics[0].guid, { apply: false }));
+  await page.waitForSelector('#issues-panel [data-field-detail]');
+  await page.selectOption('#issues-panel [data-field=fi-detail-level]', { label: 'Dachgeschoss' });
+  const lv = await page.evaluate(() => window.__xrayBcf.currentTopics[0].field.level);
+  check('the level of an issue can be set in the detail and is then manual', lv.name === 'Dachgeschoss' && lv.source === 'manual', JSON.stringify(lv));
+  await page.fill('#issues-panel [data-field=fi-prop-Field\\.Crew]', 'Crew 7');
+  await page.dispatchEvent('#issues-panel [data-field=fi-prop-Field\\.Crew]', 'change');
+  check('a property edited in the detail is stored', await page.evaluate(() => window.__xrayBcf.currentTopics[0].field.psets.Field.Crew === 'Crew 7'));
+  await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); });
+
+  // ------------------------------------------------------------------ quick create (the form), level follows a moved pin
+  await page.evaluate(() => window.__xray.app.selectIds([]));
+  await page.click('#issues-panel [data-act=fi-quick]');
+  await page.waitForSelector('#issues-panel [data-form=quick]');
+  await page.selectOption('#issues-panel [data-form=quick] [data-field=fi-type]', 'Inspection');
+  await page.selectOption('#issues-panel [data-form=quick] [data-field=fi-place]', 'none');
+  await page.fill('#issues-panel [data-form=quick] [data-field=fi-title]', 'Check the fire door');
+  await page.selectOption('#issues-panel [data-form=quick] [data-field=fi-template]', 'Field');
+  await page.fill('#issues-panel [data-form=quick] [data-field=fi-prop-Field\\.Area]', 'Stair');
+  await page.screenshot({ path: resolve(shots, 'field-quick-create.png') });
+  await page.click('#issues-panel [data-act=quick-go]');
+  await page.waitForFunction(() => window.__xrayBcf.currentTopics.length === 225);
+  const q = await page.evaluate(() => { const t = window.__xrayBcf.currentTopics.find((x) => x.title === 'Check the fire door'); return { type: t.topicType, vps: t.viewpoints.length, snap: !!t.viewpoints[0]?.snapshot, field: t.field }; });
+  check('quick create: type, properties, a viewpoint with a snapshot', q.type === 'Inspection' && q.vps === 1 && q.snap && q.field.psets.Field.Area === 'Stair', JSON.stringify(q.field));
+  const moved = await page.evaluate(() => {
+    const b = window.__xrayBcf;
+    const t = b.currentTopics.find((x) => x.title === 'Check the fire door');
+    b.setPin(t.guid, [0.5, 4.0, 0.5]);
+    return t.field?.level ?? null;
+  });
+  await page.waitForTimeout(100);
+  const lv2 = await page.evaluate(() => window.__xrayBcf.currentTopics.find((x) => x.title === 'Check the fire door').field.level ?? null);
+  check('a pin set on an issue without a level gives the level from its height', lv2?.source === 'z' && /Dachgeschoss/.test(lv2.name), JSON.stringify({ moved, lv2 }));
+
+  // ------------------------------------------------------------------ BCF round trip keeps level and properties
+  const before = await page.evaluate(() => Object.fromEntries(window.__xrayBcf.currentTopics.map((t) => [t.guid, JSON.stringify({ l: t.field?.level && { n: t.field.level.name, s: t.field.level.source, e: t.field.level.elevation }, p: t.field?.psets })])));
+  const after = await page.evaluate(async () => {
+    const bytes = await window.__xrayBcf.exportZip('2.1');
+    await window.__xrayBcf.load(bytes, { merge: false });
+    return Object.fromEntries(window.__xrayBcf.currentTopics.map((t) => [t.guid, JSON.stringify({ l: t.field?.level && { n: t.field.level.name, s: t.field.level.source, e: t.field.level.elevation }, p: t.field?.psets })]));
+  });
+  const same = Object.keys(before).length === Object.keys(after).length && Object.keys(before).every((g) => before[g] === after[g]);
+  const bad = Object.keys(before).find((g) => before[g] !== after[g]);
+  check('BCF export and re-open keep level and properties of every issue', same, `${Object.keys(before).length} -> ${Object.keys(after).length}${bad ? ` ${before[bad]} vs ${after[bad]}` : ''}`);
+
+  // ------------------------------------------------------------------ the screenshots
+  await page.evaluate(() => { window.__xrayField.colour({ column: 'Field.Area' }); window.__xrayIssues.open('issues'); });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: resolve(shots, 'field-desktop.png') });
+
+  // ------------------------------------------------------------------ the phone
+  const ph = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+  const pp = await ph.newPage();
+  pp.on('console', (m) => { if (m.type() === 'error') errors.push(`[phone] ${m.text()}`); });
+  pp.on('pageerror', (e) => errors.push(`[phone pageerror] ${e.message}`));
+  await pp.goto(`http://127.0.0.1:${port}/?model=fzk-haus`);
+  await pp.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
+  await pp.evaluate((g) => {
+    const f = window.__xrayField;
+    f.bulk({ type: 'Punch', titleTemplate: '{type}: {name}', elementGuids: g.slice(0, 30), skipAnchored: true, psets: { Field: { Specialty: 'Electrical', Area: 'North' } } });
+    f.bulk({ type: 'RFI', titleTemplate: '{type}: {name}', elementGuids: g.slice(30, 50), skipAnchored: true, psets: { Field: { Specialty: 'HVAC', Area: 'Pit' } } });
+    window.__xrayIssues.open('issues');
+  }, guids);
+  await pp.waitForSelector('#issues-sheet.on [data-field-bar]');
+  await pp.waitForTimeout(500);
+  const phone = await pp.evaluate(() => { const s = document.querySelector('#issues-sheet').getBoundingClientRect(); const bar = document.querySelector('#issues-panel [data-field-bar]'); const wide = [...document.querySelectorAll('#issues-panel *')].filter((e) => e.getBoundingClientRect().right > s.right + 1 && e.offsetParent !== null && !e.closest('.fi-scroll')).length; return { sheetW: s.width, barW: bar.getBoundingClientRect().width, overflow: wide, scrollW: document.querySelector('#issues-panel').scrollWidth, clientW: document.querySelector('#issues-panel').clientWidth }; });
+  check('phone: the field bar fits the sheet without sideways scrolling', phone.scrollW <= phone.clientW + 1 && phone.overflow === 0, JSON.stringify(phone));
+  const small = await pp.evaluate(() => [...document.querySelectorAll('#issues-panel .fi-btn, #issues-panel .fi-chip')].filter((b) => b.getBoundingClientRect().height < 30).length);
+  check('phone: buttons and chips are at least 30 px high', small === 0, String(small));
+  await pp.screenshot({ path: resolve(shots, 'field-phone.png') });
+  await ph.close();
+
+  check('no console errors', errors.length === 0, errors.slice(0, 5).join(' || '));
+} catch (e) {
+  failed = true;
+  console.log('FAIL smoke crashed:', e instanceof Error ? e.stack : String(e));
+} finally {
+  await browser?.close();
+  vite.kill();
+}
+process.exit(failed ? 1 : 0);

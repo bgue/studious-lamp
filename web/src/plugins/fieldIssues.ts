@@ -1,0 +1,623 @@
+// Field issues plugin (docs/design/field-issues.md, piece C): joins the Issues panel, the points layer of pins, the issue sets of the Sets
+// view and the import dialog. This file is wiring only; the logic is in src/issues (fieldState, fieldCreate, fieldPanel, fieldPins).
+//
+//   - the filter bar, grouping, legend, quick and bulk create and the field part of the issue detail go into the Issues panel
+//     (`IssuesController.field`, `IssuesController.filter`);
+//   - pins: with 200 or more pins, or a filter, or a chosen colouring, ONE THREE.Points layer draws them (`bcf.pinFilter` keeps the SVG
+//     pins off those topics); hover shows a label, a click opens the issue;
+//   - the issue sets are a second group in the Sets view;
+//   - the import dialog (piece B) is mounted through one seam, `loadImportUi` below.
+//
+// Installs after the issues plugin: it asks it for the controller. window.__xrayField is for scripts and the smoke tests.
+
+import type { AppPlugin, ViewerApp } from '../app';
+import { registerAction } from '../input/actions';
+import { record } from '../ledger/recorder';
+import { scrub } from '../ledger/privacy';
+import { ifcToViewer } from '../bcf/model';
+import type { BcfPin, BcfTopic } from '../bcf/model';
+import type { BcfController } from '../bcf/controller';
+import { bulkEventData, bulkTopics, quickTopic } from '../issues/fieldCreate';
+import type { BulkResult, CreateCtx } from '../issues/fieldCreate';
+import { buildFieldPanel } from '../issues/fieldPanel';
+import type { FieldPanel } from '../issues/fieldPanel';
+import { FieldPinLayer } from '../issues/fieldPins';
+import { FieldState, issuesCsv } from '../issues/fieldState';
+import { deriveLevel } from '../issues/fieldLevel';
+import { cloneField, isEmptyField, setProp } from '../issues/fieldModel';
+import { loadTemplates, saveTemplates } from '../issues/fieldStore';
+import type { IssuesController } from '../issues/controller';
+import type { IssueSetsPort } from '../ui/setsView';
+import { setsView } from './sidebar';
+import { bcfController } from './bcf';
+import { STATUS_H } from '../ui/statusBar';
+import { boxFromTuple, requestFrame } from '../ui/fit';
+import { unionBounds } from '../selectionSets';
+import type { StorageLike } from '../selectionSets';
+import type { ColourBy, FieldHost, FieldImportPort, FieldTemplate, FieldTopic, FieldValue, GroupBy, ImportReport, IssueLevel, IssueSet, LegendEntry, QuickCreate, BulkCreate } from '../issues/fieldTypes';
+import type { ElementId } from '../types';
+
+// ---------------------------------------------------------------- the import seam (piece B)
+
+/** The part of `src/issues/importUi.ts` (piece B) that this plugin uses. */
+interface ImportUiModule {
+  createImportDialog(host: FieldHost): FieldImportPort;
+}
+/**
+ * TODO(join with piece B): replace the body with `return import('../issues/importUi');` and delete the `null`. Until importUi.ts exists
+ * the button of the panel says the import is not part of this build.
+ */
+const loadImportUi = async (): Promise<ImportUiModule | null> => null;
+
+declare global {
+  interface Window {
+    __xrayField?: {
+      readonly state: FieldState;
+      readonly panel: FieldPanel;
+      readonly host: FieldHost;
+      /** Set the filter: column -> values, and an extra query. */
+      setFilter(pick: Record<string, FieldValue[]>, query?: string): void;
+      clearFilter(): void;
+      readonly filterText: string;
+      group(by: GroupBy): void;
+      colour(by: ColourBy): void;
+      /** Hide or show the pins and rows of a legend entry. */
+      hide(label: string): void;
+      legend(): LegendEntry[];
+      dim(on: boolean): void;
+      /** Guids of the issues that pass the filter and the legend. */
+      visible(): string[];
+      saveSet(name: string): IssueSet | null;
+      readonly sets: readonly IssueSet[];
+      applySet(name: string): boolean;
+      selectAnchored(): number;
+      quick(q: QuickCreate, place?: 'selection' | 'click' | 'none'): string | null;
+      bulk(b: BulkCreate): BulkResult;
+      csv(download?: boolean): string;
+      templates(): FieldTemplate[];
+      setTemplates(t: FieldTemplate[]): void;
+      /** Open the import dialog for a file (piece B). Resolves null when the dialog is not part of this build. */
+      importFile(file: { name: string; text: string }): Promise<ImportReport | null>;
+      lastImport: ImportReport | null;
+      pins: {
+        readonly count: number;
+        /** The points layer is the one drawing the pins now. */
+        readonly layerOn: boolean;
+        /** Pins at full strength. */
+        readonly drawn: number;
+        alphaOf(guid: string): number | null;
+        screenOf(guid: string): { x: number; y: number } | null;
+        pick(x: number, y: number): string | null;
+        readonly hovered: string | null;
+      };
+    };
+  }
+}
+
+function safeStorage(): StorageLike | null {
+  try {
+    const s = window.localStorage;
+    s.getItem('xray.probe');
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+/** Pins below this count, with no filter and no chosen colouring, stay the SVG pins of the BCF view. */
+const LAYER_MIN = 200;
+const PHONE = '(max-width: 700px)';
+
+const LEGEND_CSS = `
+#fi-legend{position:absolute;left:calc(var(--sb-rail,28px) + 10px);bottom:${STATUS_H + 8}px;z-index:11;display:none;flex-direction:column;gap:2px;max-width:min(240px,60%);padding:6px 8px;border-radius:8px;background:rgba(20,24,32,.88);color:#dfe6ee;border:1px solid #2d3748;font:12px/1.3 system-ui,-apple-system,'Segoe UI',sans-serif}
+#fi-legend.on{display:flex}
+#fi-legend .fi-lg-h{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#8d99a8}
+#fi-legend button{display:flex;align-items:center;gap:6px;background:transparent;border:0;color:inherit;font:inherit;padding:2px 0;cursor:pointer;text-align:left;min-height:22px}
+#fi-legend button i{width:11px;height:11px;border-radius:50%;border:1px solid rgba(0,0,0,.6);flex:none}
+#fi-legend button.off{opacity:.45;text-decoration:line-through}
+#fi-pin-tip{position:absolute;z-index:13;pointer-events:none;display:none;max-width:260px;padding:3px 8px;border-radius:6px;background:rgba(10,14,20,.94);color:#fff;border:1px solid #3a4558;font:12px/1.3 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:700px){#fi-legend{left:8px;bottom:${STATUS_H + 4}px;max-width:46%;font-size:11px}}
+`;
+
+let state: FieldState | null = null;
+let selPoll: (() => void) | null = null;
+
+export const fieldIssuesPlugin: AppPlugin = {
+  name: 'fieldIssues',
+
+  install(app: ViewerApp): void {
+    const bcf0 = bcfController();
+    const issues: IssuesController | undefined = window.__xrayIssues?.controller;
+    if (!bcf0 || !issues) return;
+    const bcf: BcfController = bcf0;
+    const storage = safeStorage();
+    let templates = loadTemplates(storage);
+    let templateRev = 0;
+    let lastImport: ImportReport | null = null;
+    let importPort: FieldImportPort | null = null;
+    let importPresent = false;
+    const phoneMq = window.matchMedia ? window.matchMedia(PHONE) : null;
+
+    // ---- topics in scope, cached per revision (the panel asks several times per render)
+    const rev = (): string => `${bcf.markupRev}:${bcf.topics.length}:${templateRev}:${app.modelName}`;
+    let topicsAt = '';
+    let topicsCache: FieldTopic[] = [];
+    const topics = (): readonly FieldTopic[] => {
+      const r = rev();
+      if (r !== topicsAt) {
+        topicsAt = r;
+        topicsCache = bcf.currentTopics as FieldTopic[];
+      }
+      return topicsCache;
+    };
+
+    // ---- the host (what the pure cores and the dialogs need)
+    const host: FieldHost = {
+      model: () => app.loaded?.model ?? null,
+      georef: () => window.__xrayMap?.georef() ?? null,
+      topics,
+      adopt: (create, update) => {
+        bcf.adoptField(create, update);
+        state?.invalidate();
+      },
+      author: () => bcf.author.trim() || 'unknown',
+      now: () => new Date(),
+      newGuid: () => crypto.randomUUID(),
+      nextPinNumber: () => bcf.nextPinNumber(),
+      selection: () => (app.loaded ? [...app.selection] : []),
+      select: (ids, o) => {
+        app.selectIds([...ids]);
+        if (o?.frame && app.loaded) {
+          const b = unionBounds(app.controller.model, [...ids]);
+          if (b) requestFrame(app.renderer.camera, app.renderer.controls, boxFromTuple(b));
+          app.renderer.markDirty();
+        }
+      },
+      record: (kind, data) => record({ kind, data: scrub(data) }),
+      templates: () => templates,
+    };
+    const ctx: CreateCtx = { ...host, identity: () => bcf.modelIdentity(), fileName: () => app.modelName };
+
+    const st = new FieldState({ host, rev, storage, modelName: () => app.modelName });
+    state = st;
+
+    // ---- the import seam
+    void loadImportUi().then((m) => {
+      importPresent = !!m;
+      if (m) importPort = m.createImportDialog(host);
+      issues.emit();
+    });
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.csv,.json,text/csv,application/json';
+    fileInput.style.display = 'none';
+    document.body.appendChild(fileInput);
+    const importFile = async (file: { name: string; text: string }): Promise<ImportReport | null> => {
+      if (!importPort) return null;
+      const r = await importPort.open(file);
+      if (r) {
+        lastImport = r;
+        if (api) api.lastImport = r;
+      }
+      st.invalidate();
+      issues.emit();
+      return r;
+    };
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      fileInput.value = '';
+      if (f) void f.text().then((text) => importFile({ name: f.name, text }));
+    });
+
+    // ---- actions of the panel
+    const say = (t: string): void => bcf.setStatus(t);
+    const actions = {
+      quick(q: QuickCreate, place: 'selection' | 'click' | 'none'): string | null {
+        if (!app.loaded) {
+          say('No model loaded');
+          return null;
+        }
+        const base = quickTopic(ctx, place === 'click' ? { ...q, elementGuid: undefined } : q);
+        // A viewpoint and a snapshot are captured as for any single new issue; the pin and the field block come from the form.
+        const t = bcf.createTopic({ title: base.title, type: base.topicType, pin: null }) as FieldTopic;
+        if (base.pin) t.pin = base.pin;
+        if (base.field) t.field = base.field;
+        bcf.touch();
+        st.invalidate();
+        if (place === 'click') bcf.markup?.start('pin', t.guid);
+        return t.guid;
+      },
+      bulk(b: BulkCreate): { created: number; skipped: number; truncated: number } {
+        const r = bulkTopics(ctx, b);
+        if (r.topics.length) host.adopt(r.topics, []);
+        host.record('issue.bulkCreate', bulkEventData(b.type, r, b.psets));
+        return { created: r.topics.length, skipped: r.skipped, truncated: r.truncated };
+      },
+      importIssues(): boolean {
+        if (!importPort) return false;
+        fileInput.click();
+        return true;
+      },
+      importAvailable: () => importPresent,
+      setTemplates(t: FieldTemplate[]): void {
+        templates = t;
+        templateRev++;
+        saveTemplates(storage, t);
+        st.invalidate();
+        issues.emit();
+      },
+      csv(): void {
+        api.csv(true);
+      },
+      edit(t: BcfTopic, change: { level?: IssueLevel | null; set?: string; prop?: string; value?: FieldValue | null }): void {
+        const ft = t as FieldTopic;
+        let f = ft.field ? cloneField(ft.field) : {};
+        const names: string[] = [];
+        if ('level' in change) {
+          if (change.level) f.level = change.level;
+          else delete f.level;
+          names.push('level');
+        }
+        if (change.set && change.prop) {
+          f = setProp(f, change.set, change.prop, change.value ?? null);
+          names.push(`${change.set}.${change.prop}`);
+        }
+        if (isEmptyField(f)) delete ft.field;
+        else ft.field = f;
+        tracking = true;
+        try {
+          bcf.touch(t);
+        } finally {
+          tracking = false;
+        }
+        bcf.recordIssue('issue.update', t, { change: 'field', properties: names });
+        st.invalidate();
+        issues.emit();
+      },
+      say,
+      phone: () => !!phoneMq?.matches,
+      openIssue: (g: string) => void issues.openIssue(g),
+    };
+
+    // ---- the panel
+    const panel = buildFieldPanel(st, host, ctx, actions, () => issues.emit(), () => bcf.selectedTopic ?? '');
+    issues.field = { bar: panel.bar, list: panel.list, detail: panel.detail };
+    issues.filter = (t) => st.isVisible(t);
+    st.onChange(() => {
+      issues.emit();
+      scheduleSync();
+    });
+
+    // ---- the level follows the pin (design section 3): only issues that have a field block, never a manual level or one from a file
+    const pinSeen = new WeakMap<BcfTopic, BcfPin | undefined>();
+    let tracking = false;
+    const followPins = (): void => {
+      if (tracking) return;
+      const model = app.loaded?.model ?? null;
+      let changed = false;
+      for (const t of bcf.topics as FieldTopic[]) {
+        const had = pinSeen.has(t);
+        const prev = pinSeen.get(t);
+        pinSeen.set(t, t.pin);
+        if (!had || prev === t.pin || !t.field || !t.pin) continue;
+        const cur = t.field.level;
+        if (cur?.source === 'manual' || cur?.source === 'import') continue;
+        const lv = deriveLevel(model, { ...(cur ? { current: cur } : {}), ...(t.pin.elementGuid ? { elementGuid: t.pin.elementGuid } : {}), z: t.pin.position[2] });
+        if (lv && (!cur || cur.name !== lv.name)) {
+          t.field = { ...t.field, level: lv };
+          changed = true;
+        }
+      }
+      if (changed) {
+        tracking = true;
+        try {
+          bcf.touch();
+        } finally {
+          tracking = false;
+        }
+      }
+    };
+
+    // ---- the pins layer
+    const stage = app.canvas.parentElement ?? document.body;
+    if (!document.getElementById('field-issues-overlay-style')) {
+      const s = document.createElement('style');
+      s.id = 'field-issues-overlay-style';
+      s.textContent = LEGEND_CSS;
+      document.head.appendChild(s);
+    }
+    const layer = new FieldPinLayer();
+    app.renderer.scene.add(layer.object);
+    const legendEl = document.createElement('div');
+    legendEl.id = 'fi-legend';
+    stage.appendChild(legendEl);
+    const tip = document.createElement('div');
+    tip.id = 'fi-pin-tip';
+    stage.appendChild(tip);
+
+    let layerOn = false;
+    let drawn = 0;
+    let hovered: string | null = null;
+    let pinsKey = '';
+    let styleKey = '';
+    let legendKey = '';
+    let queued = false;
+    const scheduleSync = (): void => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        syncPins();
+      });
+    };
+    const inLayer = new Set<string>();
+
+    function syncPins(): void {
+      followPins();
+      const c = st.compute();
+      const pinned = c.all.filter((t) => t.pin);
+      const wanted = bcf.drawerOpen && bcf.pinsVisible && pinned.length > 0 && (pinned.length >= LAYER_MIN || st.active() || st.colourExplicit);
+      const k1 = `${rev()}|${app.modelName}|${wanted}`;
+      if (wanted && k1 !== pinsKey) {
+        pinsKey = k1;
+        const shift = bcf.shift;
+        layer.set(pinned.map((t) => ({ guid: t.guid, position: ifcToViewer(t.pin!.position, shift) })));
+        inLayer.clear();
+        for (const t of pinned) inLayer.add(t.guid);
+        styleKey = '';
+      }
+      if (!wanted && layerOn) {
+        inLayer.clear();
+        pinsKey = '';
+      }
+      layerOn = wanted;
+      layer.setVisible(wanted);
+      if (wanted) {
+        const k2 = `${pinsKey}|${[...c.visible].length}|${c.query}|${JSON.stringify(st.colourBy)}|${[...st.hidden].join('\u0001')}|${st.dim}|${bcf.selectedTopic}`;
+        if (k2 !== styleKey) {
+          styleKey = k2;
+          drawn = layer.style(c.style.colours, { dimOthers: st.dim, skip: bcf.selectedTopic });
+          app.renderer.markDirty();
+        }
+      } else {
+        drawn = 0;
+      }
+      bcf.pinFilter = wanted ? (t) => !inLayer.has(t.guid) : null;
+      renderLegend(wanted ? c.style.legend : []);
+      if (!wanted && hovered) setHover(null, 0, 0);
+    }
+
+    function renderLegend(entries: LegendEntry[]): void {
+      const key = JSON.stringify(entries);
+      if (key === legendKey) return;
+      legendKey = key;
+      legendEl.textContent = '';
+      legendEl.classList.toggle('on', entries.length > 0);
+      if (!entries.length) return;
+      const h = document.createElement('div');
+      h.className = 'fi-lg-h';
+      const by = st.colourBy;
+      h.textContent = `Pins by ${typeof by === 'string' ? by : by.column}`;
+      legendEl.appendChild(h);
+      for (const e of entries) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = e.hidden ? 'off' : '';
+        b.setAttribute('data-legend', e.label);
+        b.title = e.hidden ? 'Show these pins and rows' : 'Hide these pins and rows';
+        const i = document.createElement('i');
+        i.style.background = e.colour;
+        b.append(i, document.createTextNode(`${e.label} ${e.count}`));
+        b.addEventListener('click', () => st.toggleHidden(e.label));
+        legendEl.appendChild(b);
+      }
+    }
+
+    // ---- hover label and click on a pin
+    const canvas = app.canvas;
+    const local = (e: PointerEvent): { x: number; y: number; w: number; h: number } => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+    };
+    function setHover(guid: string | null, x: number, y: number): void {
+      hovered = guid;
+      if (!guid) {
+        tip.style.display = 'none';
+        if (canvas.dataset['fiCursor']) {
+          canvas.style.cursor = '';
+          delete canvas.dataset['fiCursor'];
+        }
+        return;
+      }
+      const t = bcf.topic(guid);
+      tip.textContent = t ? `${bcf.pinNumber(t)}. ${t.title}` : guid;
+      const cr = canvas.getBoundingClientRect();
+      const sr = stage.getBoundingClientRect();
+      tip.style.display = 'block';
+      tip.style.left = `${Math.min(cr.left - sr.left + x + 14, sr.width - 120)}px`;
+      tip.style.top = `${Math.max(4, cr.top - sr.top + y - 30)}px`;
+      if (!canvas.style.cursor) {
+        canvas.style.cursor = 'pointer';
+        canvas.dataset['fiCursor'] = '1';
+      }
+    }
+    const pickAt = (e: PointerEvent): string | null => {
+      if (!layerOn || bcf.markup?.placing) return null;
+      const p = local(e);
+      return layer.pick(p.x, p.y, app.renderer.camera, p.w, p.h);
+    };
+    canvas.addEventListener('pointermove', (e) => {
+      if (!layerOn || e.buttons) {
+        if (hovered) setHover(null, 0, 0);
+        return;
+      }
+      const g = pickAt(e);
+      if (g !== hovered) {
+        const p = local(e);
+        setHover(g, p.x, p.y);
+      }
+    });
+    canvas.addEventListener('pointerleave', () => hovered && setHover(null, 0, 0));
+    let down: { x: number; y: number } | null = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+      if (hovered) setHover(null, 0, 0);
+    }, true);
+    canvas.addEventListener('pointerup', (e) => {
+      const d = down;
+      down = null;
+      if (!d || e.button !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+      const g = pickAt(e);
+      if (!g) return;
+      try {
+        Object.defineProperty(e, 'button', { value: 2 }); // hide the click from the viewer's select handler, as the BCF pins do
+      } catch {
+        /* the event stays as is */
+      }
+      issues.openIssue(g);
+    }, true);
+
+    // ---- reactions
+    bcf.onChange(scheduleSync);
+    issues.onChange(scheduleSync);
+
+    // ---- the issue sets in the Sets view
+    const port: IssueSetsPort = {
+      list: () => st.sets.map((s) => ({ name: s.name, query: s.query, count: s.guids.length })),
+      apply: (i) => {
+        if (st.applySet(i)) window.__xrayIssues?.open('issues');
+      },
+      selectAnchored: (i) => {
+        const s = st.sets[i];
+        if (!s) return 0;
+        const model = app.loaded?.model;
+        if (!model) return 0;
+        const set = new Set(s.guids);
+        const ids: ElementId[] = [];
+        const seen = new Set<ElementId>();
+        for (const t of topics()) {
+          const g = t.pin?.elementGuid?.replace(/~\d+$/, '');
+          const id = g ? model.byGlobalId.get(g) : undefined;
+          if (set.has(t.guid) && id !== undefined && !seen.has(id)) {
+            seen.add(id);
+            ids.push(id);
+          }
+        }
+        if (ids.length) host.select(ids, { frame: true });
+        return ids.length;
+      },
+      reevaluate: () => void st.evaluateSets(),
+      remove: (i) => void st.removeSet(i),
+      onChange: (cb) => st.onSets(cb),
+    };
+    setsView()?.setIssueSets(port);
+
+    // ---- scripting
+    const api: NonNullable<Window['__xrayField']> = {
+      state: st,
+      panel,
+      host,
+      setFilter(pick, query) {
+        st.filter = { pick: Object.fromEntries(Object.entries(pick).map(([k, v]) => [k, [...v]])), ...(query ? { query } : {}) };
+        st.activeSet = null;
+        st.emit();
+      },
+      clearFilter: () => st.clearFilter(),
+      get filterText() {
+        return st.compute().query;
+      },
+      group: (by) => st.setGroup(by),
+      colour: (by) => st.setColour(by),
+      hide: (l) => st.toggleHidden(l),
+      legend: () => st.compute().style.legend,
+      dim: (on) => st.setDim(on),
+      visible: () => [...st.compute().visible],
+      saveSet: (n) => st.saveSet(n),
+      get sets() {
+        return st.sets;
+      },
+      applySet: (name) => {
+        const i = st.sets.findIndex((s) => s.name === name);
+        return i >= 0 && st.applySet(i);
+      },
+      selectAnchored: () => st.selectAnchored(),
+      quick: (q, place = 'none') => actions.quick(q, place),
+      bulk: (b) => {
+        const r = bulkTopics(ctx, b);
+        if (r.topics.length) host.adopt(r.topics, []);
+        host.record('issue.bulkCreate', bulkEventData(b.type, r, b.psets));
+        return r;
+      },
+      csv(download = false) {
+        const c = st.compute();
+        const text = issuesCsv(c.filtered.filter((t) => c.visible.has(t.guid)), templates, app.loaded?.model ?? null);
+        if (download) {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+          a.download = `field-issues-${app.modelName}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        }
+        return text;
+      },
+      templates: () => templates,
+      setTemplates: (t) => actions.setTemplates(t),
+      importFile,
+      get lastImport() {
+        return lastImport;
+      },
+      set lastImport(v) {
+        lastImport = v;
+      },
+      pins: {
+        get count() {
+          return layer.count;
+        },
+        get layerOn() {
+          return layerOn;
+        },
+        get drawn() {
+          return drawn;
+        },
+        alphaOf: (g) => layer.alphaOf(g),
+        screenOf: (g) => {
+          const r = canvas.getBoundingClientRect();
+          return layer.screenOf(g, app.renderer.camera, r.width, r.height);
+        },
+        pick: (x, y) => {
+          const r = canvas.getBoundingClientRect();
+          return layer.pick(x, y, app.renderer.camera, r.width, r.height);
+        },
+        get hovered() {
+          return hovered;
+        },
+      },
+    };
+    window.__xrayField = api;
+
+    registerAction({ id: 'field.quick', label: 'Issues: quick create a field issue', group: 'Panels', keys: [], description: 'Open the Issues tab with the quick create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('quick'); } });
+    registerAction({ id: 'field.bulk', label: 'Issues: bulk create on the selection', group: 'Panels', keys: [], description: 'Open the Issues tab with the bulk create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('bulk'); } });
+    // The bar shows the size of the selection (Bulk create): redraw the panel when it changes while the panel is up.
+    let lastSel = '';
+    selPoll = () => {
+      if (!app.loaded || !window.__xrayIssues?.visible) return;
+      const k = `${app.selection.length}:${app.selection[0] ?? ''}`;
+      if (k === lastSel) return;
+      lastSel = k;
+      issues.emit();
+    };
+    scheduleSync();
+  },
+
+  afterFrame(): void {
+    selPoll?.();
+  },
+
+  onModel(): void {
+    state?.loadSets();
+    state?.invalidate();
+    window.__xrayField?.state.emit();
+  },
+};

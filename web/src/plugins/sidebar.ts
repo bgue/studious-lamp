@@ -141,6 +141,11 @@ export function openCriteriaSetEditor(query: string, name: string): boolean {
   return true;
 }
 
+/** The Sets view of the sidebar (the field issues plugin adds its issue sets group to it). Null when the page has no sidebar. */
+export function setsView(): SetsView | null {
+  return ui?.sets ?? null;
+}
+
 /** Put a block at the top of the Model tab (the Models list). Null when the page has no sidebar. */
 export function addModelPaneBlock(node: HTMLElement): boolean {
   const u = ui;

@@ -1,0 +1,658 @@
+// Field issues: the DOM of the Issues panel (design sections 5 to 7). A bar above the list (create buttons, forms, filter chips, query,
+// grouping, colouring, legend, save as set, select anchored, CSV), the grouped list for many rows, and the field part of an issue's
+// detail. State is in fieldState.ts, actions (create, import, edit) come from the plugin: this file only draws and calls.
+// The Issues panel redraws on every change, so every control keeps its draft in the closure.
+
+import type { BcfTopic } from '../bcf/model';
+import { DEFAULT_TYPES } from '../bcf/controller';
+import { el } from '../ui/dom';
+import { BULK_CONFIRM, BULK_LIMIT, DEFAULT_TITLE_TEMPLATE, bulkTopics } from './fieldCreate';
+import type { CreateCtx } from './fieldCreate';
+import { deriveLevel } from './fieldLevel';
+import { findDef } from './fieldModel';
+import type { FieldState } from './fieldState';
+import type { FieldSlots } from './controller';
+import type { BulkCreate, ColourBy, FieldHost, FieldPropDef, FieldTemplate, FieldTopic, FieldValue, GroupBy, IssueLevel, IssuePsets, QuickCreate } from './fieldTypes';
+
+/** What the panel asks the plugin to do. */
+export interface PanelActions {
+  /** Make one issue. `place`: the pin at the selected element, at a click on the model (placement starts), or none. Returns the guid. */
+  quick(q: QuickCreate, place: 'selection' | 'click' | 'none'): string | null;
+  bulk(b: BulkCreate): { created: number; skipped: number; truncated: number };
+  /** Choose a file and import it; false when the import dialog is not part of this build. */
+  importIssues(): boolean;
+  importAvailable(): boolean;
+  setTemplates(t: FieldTemplate[]): void;
+  /** Download the filtered list as CSV. */
+  csv(): void;
+  /** Change the level or one property of an issue. */
+  edit(t: BcfTopic, change: { level?: IssueLevel | null; set?: string; prop?: string; value?: FieldValue | null }): void;
+  /** One line to the status text of the panel. */
+  say(text: string): void;
+  phone(): boolean;
+  openIssue(guid: string): void;
+}
+
+const STYLE_ID = 'field-issues-styles';
+const CSS = `
+.fi-bar { display: flex; flex-direction: column; gap: 6px; }
+.fi-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fi-row > .fi-grow { flex: 1 1 120px; min-width: 0; }
+.fi-btn { font: inherit; font-size: 12px; min-height: 30px; padding: 3px 10px; border-radius: 5px; border: 1px solid var(--is-line); background: transparent; color: var(--is-fg); cursor: pointer; }
+.fi-btn:hover:not(:disabled) { background: var(--is-hover); }
+.fi-btn.primary { background: var(--is-sel); border-color: var(--is-accent); color: #fff; }
+.fi-btn:disabled { opacity: .45; cursor: default; }
+.fi-form { border: 1px solid var(--is-line); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: rgba(255,255,255,.02); }
+.fi-form h4 { margin: 0; font-size: 12px; }
+.fi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
+.fi-lbl { color: var(--is-dim); font-size: 10.5px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fi-lbl.chk { flex-direction: row; align-items: center; gap: 6px; color: var(--is-fg); font-size: 12px; }
+.fi-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.fi-chip { font: inherit; font-size: 11px; padding: 0 9px; line-height: 22px; min-height: 24px; border-radius: 11px; border: 1px solid var(--is-line); background: transparent; color: var(--is-fg); cursor: pointer; }
+.fi-chip[aria-pressed=true], .fi-chip.on { background: var(--is-sel); border-color: var(--is-accent); }
+.fi-chip[aria-expanded=true] { border-color: var(--is-accent); }
+.fi-values { display: flex; gap: 4px; flex-wrap: wrap; border: 1px solid var(--is-line); border-radius: 6px; padding: 6px; max-height: 150px; overflow-y: auto; }
+.fi-count { color: var(--is-dim); font-size: 11px; }
+.fi-more > summary { cursor: pointer; color: var(--is-dim); font-size: 11px; padding: 2px 0; }
+.fi-more[open] > summary { margin-bottom: 4px; }
+.fi-legend { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.fi-leg { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 11px; padding: 0 8px 0 5px; line-height: 22px; min-height: 24px; border-radius: 11px; border: 1px solid var(--is-line); background: transparent; color: var(--is-fg); cursor: pointer; }
+.fi-leg i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.5); flex: none; }
+.fi-leg.off { opacity: .45; text-decoration: line-through; }
+.fi-err { color: #ffa5a5; font-size: 11px; }
+.fi-grp { display: flex; align-items: center; gap: 6px; width: 100%; background: #161c27; border: 0; border-bottom: 1px solid var(--is-line); color: var(--is-fg); font: inherit; font-weight: 700; font-size: 11px; padding: 5px 8px; cursor: pointer; text-align: left; min-height: 30px; }
+.fi-grp .fi-count { margin-left: auto; }
+.fi-scroll { position: relative; overflow-y: auto; max-height: 52vh; min-height: 120px; border: 1px solid var(--is-line); border-radius: 4px; }
+.fi-crow { display: flex; align-items: center; gap: 6px; width: 100%; height: 34px; padding: 0 8px; border: 0; border-bottom: 1px solid var(--is-line); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; position: absolute; left: 0; right: 0; box-sizing: border-box; }
+.fi-crow:hover { background: var(--is-hover); } .fi-crow.sel { background: var(--is-sel); }
+.fi-crow .is-t { flex: 1 1 auto; min-width: 0; } .fi-crow .is-meta { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-detail { border: 1px solid var(--is-line); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.fi-pin-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+@media (max-width: 700px) { .fi-btn, .fi-chip, .fi-leg { min-height: 34px; } .fi-grid { grid-template-columns: 1fr 1fr; } }
+`;
+
+function ensureStyles(): void {
+  if (document.getElementById(STYLE_ID)) return;
+  const s = document.createElement('style');
+  s.id = STYLE_ID;
+  s.textContent = CSS;
+  document.head.appendChild(s);
+}
+
+const ROW_H = 34;
+const VIRTUAL_OVER = 300;
+const LAST_TEMPLATE_KEY = 'xray.field.lastTemplate';
+
+function lastTemplates(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(LAST_TEMPLATE_KEY);
+    const j: unknown = raw ? JSON.parse(raw) : null;
+    return j && typeof j === 'object' ? (j as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+function rememberTemplate(type: string, name: string): void {
+  try {
+    window.localStorage.setItem(LAST_TEMPLATE_KEY, JSON.stringify({ ...lastTemplates(), [type]: name }));
+  } catch {
+    /* not stored */
+  }
+}
+
+interface Draft {
+  type: string;
+  title: string;
+  titleTemplate: string;
+  /** Storey guid or name; '' = automatic. */
+  level: string;
+  template: string;
+  values: Record<string, FieldValue | undefined>;
+  place: 'selection' | 'click' | 'none';
+  skipAnchored: boolean;
+  /** The bulk button was pressed once for a count above the limit that asks first. */
+  armed: boolean;
+}
+
+export interface FieldPanel extends FieldSlots {
+  /** Open or close a form from scripts and tests. */
+  openForm(f: 'quick' | 'bulk' | 'templates' | null): void;
+  readonly form: 'quick' | 'bulk' | 'templates' | null;
+  dispose(): void;
+}
+
+const valueKey = (set: string, prop: string): string => `${set}.${prop}`;
+
+export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateCtx, actions: PanelActions, requestRender: () => void, selected: () => string): FieldPanel {
+  ensureStyles();
+  let form: 'quick' | 'bulk' | 'templates' | null = null;
+  let openChip: string | null = null;
+  let moreOpen = !actions.phone();
+  let vscroll = 0;
+  const collapsed = new Set<string>();
+  const types = (): string[] => [...new Set([...DEFAULT_TYPES, ...host.topics().map((t) => t.topicType)].filter(Boolean))];
+  const draft: Draft = { type: 'Punch', title: '', titleTemplate: DEFAULT_TITLE_TEMPLATE, level: '', template: '', values: {}, place: 'selection', skipAnchored: true, armed: false };
+
+  const btn = (label: string, run: () => void, o: { primary?: boolean; title?: string; act?: string; disabled?: string | false } = {}): HTMLButtonElement => {
+    const b = el('button', `fi-btn${o.primary ? ' primary' : ''}`, { type: 'button' }, label);
+    if (o.title) b.title = o.title;
+    if (o.act) b.setAttribute('data-act', o.act);
+    if (o.disabled) {
+      b.disabled = true;
+      b.title = o.disabled;
+    }
+    b.addEventListener('click', () => { if (!b.disabled) run(); });
+    return b;
+  };
+  const stop = (e: Event): void => e.stopPropagation();
+  const text = (key: string, value: string, on: (v: string) => void, attrs: Record<string, string> = {}): HTMLInputElement => {
+    const i = el('input', 'is-in', { type: 'text', 'data-keep': `fi-${key}`, 'data-field': `fi-${key}`, ...attrs });
+    i.value = value;
+    i.addEventListener('keydown', stop);
+    i.addEventListener('input', () => on(i.value));
+    return i;
+  };
+  const labelled = (name: string, control: HTMLElement, cls = ''): HTMLLabelElement => {
+    const l = el('label', `fi-lbl ${cls}`.trim());
+    l.append(el('span', undefined, undefined, name), control);
+    return l;
+  };
+  const select = (key: string, options: Array<[string, string]>, value: string, on: (v: string) => void): HTMLSelectElement => {
+    const s = el('select', 'is-in', { 'data-field': `fi-${key}` });
+    for (const [v, l] of options) s.appendChild(el('option', undefined, { value: v }, l));
+    s.value = value;
+    s.addEventListener('change', () => on(s.value));
+    return s;
+  };
+  const rerender = (): void => requestRender();
+
+  // ---------------------------------------------------------------- templates and property inputs
+
+  const templates = (): FieldTemplate[] => host.templates();
+  const templateOf = (name: string): FieldTemplate | undefined => templates().find((t) => t.name === name);
+  const templateFor = (type: string): FieldTemplate | undefined => templateOf(draft.template) ?? templates().find((t) => !t.types?.length || t.types.includes(type));
+
+  function propInput(set: string, d: FieldPropDef, current: FieldValue | undefined, on: (v: FieldValue | undefined) => void, listId: string, hint?: string): HTMLElement {
+    const key = valueKey(set, d.name);
+    let node: HTMLElement;
+    if (d.kind === 'boolean') {
+      const c = el('input', undefined, { type: 'checkbox', 'data-field': `fi-prop-${key}` });
+      c.checked = current === true;
+      c.addEventListener('change', () => on(c.checked));
+      return labelled(d.name, c, 'chk');
+    }
+    const i = el('input', 'is-in', { type: d.kind === 'number' ? 'number' : d.kind === 'date' ? 'date' : 'text', 'data-keep': `fi-prop-${key}`, 'data-field': `fi-prop-${key}`, ...(hint ? { placeholder: hint } : {}) });
+    i.value = current === undefined ? (d.default === undefined ? '' : String(d.default)) : String(current);
+    if (current === undefined && d.default !== undefined) on(d.default);
+    i.addEventListener('keydown', stop);
+    i.addEventListener('input', () => on(i.value === '' ? undefined : d.kind === 'number' && Number.isFinite(Number(i.value)) ? Number(i.value) : i.value));
+    node = i;
+    if (d.kind === 'choice') {
+      const opts = new Set<string>(d.options ?? []);
+      for (const v of state.compute().table.values(key, 30)) opts.add(String(v.value));
+      if (opts.size) {
+        const dl = el('datalist', undefined, { id: listId });
+        for (const o of opts) dl.appendChild(el('option', undefined, { value: o }));
+        i.setAttribute('list', listId);
+        const w = el('span');
+        w.style.display = 'contents';
+        w.append(i, dl);
+        node = w;
+      }
+    }
+    return labelled(d.name + (d.fromElement ? ' (from element)' : ''), node);
+  }
+
+  const propsBlock = (set: string, vals: IssuePsets, onSet: (prop: string, v: FieldValue | undefined) => void): HTMLElement => {
+    const tpl = templateOf(set);
+    const grid = el('div', 'fi-grid', { 'data-psets': set });
+    for (const d of tpl?.props ?? []) {
+      grid.appendChild(propInput(set, d, vals[set]?.[d.name], (v) => onSet(d.name, v), `fi-dl-${set}-${d.name}`.replace(/\s+/g, '_'), d.fromElement ? `from ${d.fromElement}` : undefined));
+    }
+    return grid;
+  };
+
+  const draftPsets = (): IssuePsets => {
+    const out: IssuePsets = {};
+    const tpl = templateFor(draft.type);
+    if (!tpl) return out;
+    for (const d of tpl.props) {
+      const v = draft.values[valueKey(tpl.name, d.name)];
+      if (v !== undefined && v !== '') (out[tpl.name] ??= {})[d.name] = v;
+    }
+    return out;
+  };
+
+  const selectedGuid = (): string | undefined => {
+    const m = host.model();
+    const sel = host.selection();
+    return m && sel.length === 1 ? m.elements[sel[0]!]?.globalId : undefined;
+  };
+
+  const levelOptions = (): Array<[string, string]> => {
+    const m = host.model();
+    const g = selectedGuid();
+    const auto = m && g ? deriveLevel(m, { elementGuid: g, z: undefined }) : undefined;
+    const opts: Array<[string, string]> = [['', auto ? `Automatic (${auto.name})` : 'Automatic']];
+    for (const s of m?.storeys ?? []) opts.push([s.guid ?? s.name, `${s.name} (${s.elevation} m)`]);
+    return opts;
+  };
+  const levelFromChoice = (v: string): IssueLevel | undefined => {
+    if (!v) return undefined;
+    const s = host.model()?.storeys.find((x) => (x.guid ?? x.name) === v);
+    return s ? { name: s.name, elevation: s.elevation, ...(s.guid ? { storeyGuid: s.guid } : {}), source: 'manual' } : undefined;
+  };
+
+  // ---------------------------------------------------------------- forms
+
+  function typeAndTemplate(): HTMLElement {
+    const wrap = el('div', 'fi-grid');
+    const typeSel = select('type', types().map((t) => [t, t] as [string, string]), draft.type, (v) => {
+      draft.type = v;
+      draft.template = lastTemplates()[v] ?? '';
+      rerender();
+    });
+    const tpls = templates();
+    const cur = draft.template || templateFor(draft.type)?.name || '';
+    const tplSel = select('template', [['', 'No properties'], ...tpls.map((t) => [t.name, t.name] as [string, string])], draft.template === '' && cur === '' ? '' : cur, (v) => {
+      draft.template = v;
+      if (v) rememberTemplate(draft.type, v);
+      rerender();
+    });
+    wrap.append(labelled('Type', typeSel), labelled('Properties', tplSel));
+    return wrap;
+  }
+
+  function templateProps(): HTMLElement | null {
+    const tpl = draft.template ? templateOf(draft.template) : undefined;
+    if (!tpl) return null;
+    return propsBlock(tpl.name, Object.fromEntries([[tpl.name, Object.fromEntries(tpl.props.map((d) => [d.name, draft.values[valueKey(tpl.name, d.name)]]).filter(([, v]) => v !== undefined))]]) as IssuePsets, (p, v) => {
+      draft.values[valueKey(tpl.name, p)] = v;
+    });
+  }
+
+  function quickForm(): HTMLElement {
+    const f = el('div', 'fi-form', { 'data-form': 'quick' });
+    f.appendChild(el('h4', undefined, undefined, 'Quick create'));
+    if (!draft.template) draft.template = lastTemplates()[draft.type] ?? templateFor(draft.type)?.name ?? '';
+    f.appendChild(typeAndTemplate());
+    f.appendChild(labelled('Title', text('title', draft.title, (v) => { draft.title = v; }, { placeholder: 'What needs doing', 'aria-label': 'Title' })));
+    const one = !!selectedGuid();
+    if (!one && draft.place === 'selection') draft.place = 'click';
+    f.appendChild(
+      labelled('Pin', select('place', [['selection', one ? 'On the selected element' : 'On the selected element (select one)'], ['click', 'Click on the model'], ['none', 'No pin']], draft.place, (v) => { draft.place = v as Draft['place']; })),
+    );
+    f.appendChild(labelled('Level', select('level', levelOptions(), draft.level, (v) => { draft.level = v; })));
+    const p = templateProps();
+    if (p) f.appendChild(p);
+    const go = btn('Create', () => {
+      const q: QuickCreate = { type: draft.type, title: draft.title.trim() || draft.type, psets: draftPsets() };
+      const lv = levelFromChoice(draft.level);
+      if (lv) q.level = lv;
+      const g = selectedGuid();
+      if (g && draft.place === 'selection') q.elementGuid = g;
+      const guid = actions.quick(q, draft.place === 'selection' && !g ? 'none' : draft.place);
+      if (guid) {
+        draft.title = '';
+        draft.values = {};
+        form = null;
+        rerender();
+      }
+    }, { primary: true, act: 'quick-go' });
+    f.appendChild(el('div', 'fi-row')).append(go, btn('Cancel', () => { form = null; rerender(); }, { act: 'quick-cancel' }));
+    return f;
+  }
+
+  const bulkOf = (): BulkCreate => {
+    const m = host.model();
+    const guids = (m ? host.selection().map((id) => m.elements[id]?.globalId) : []).filter((g): g is string => !!g);
+    return { type: draft.type, titleTemplate: draft.titleTemplate, psets: draftPsets(), elementGuids: guids, skipAnchored: draft.skipAnchored };
+  };
+
+  function bulkForm(): HTMLElement {
+    const f = el('div', 'fi-form', { 'data-form': 'bulk' });
+    f.appendChild(el('h4', undefined, undefined, 'Bulk create on the selection'));
+    if (!draft.template) draft.template = lastTemplates()[draft.type] ?? templateFor(draft.type)?.name ?? '';
+    f.appendChild(typeAndTemplate());
+    f.appendChild(labelled('Title template ({type} {tag} {name} {class} {level})', text('title-template', draft.titleTemplate, (v) => { draft.titleTemplate = v; })));
+    const p = templateProps();
+    if (p) f.appendChild(p);
+    const skip = el('input', undefined, { type: 'checkbox', 'data-field': 'fi-skip' });
+    skip.checked = draft.skipAnchored;
+    skip.addEventListener('change', () => { draft.skipAnchored = skip.checked; draft.armed = false; rerender(); });
+    f.appendChild(labelled('Skip elements that already have an open issue of this type', skip, 'chk'));
+    const b = bulkOf();
+    const plan = b.elementGuids.length ? bulkTopics(ctx, b) : null;
+    const n = plan?.topics.length ?? 0;
+    f.appendChild(el('div', 'fi-count', { 'data-bulk-count': String(n) }, plan ? `${n} issue${n === 1 ? '' : 's'} will be made${plan.skipped ? `, ${plan.skipped} skipped` : ''}${plan.truncated ? `, ${plan.truncated} over the limit of ${BULK_LIMIT}` : ''}.` : 'Select elements in the model first.'));
+    const label = draft.armed ? `Click again to make ${n} issues` : 'Create';
+    const go = btn(label, () => {
+      if (n > BULK_CONFIRM && !draft.armed) {
+        draft.armed = true;
+        rerender();
+        return;
+      }
+      draft.armed = false;
+      const r = actions.bulk(bulkOf());
+      actions.say(`${r.created} issue${r.created === 1 ? '' : 's'} made${r.skipped ? `, ${r.skipped} skipped` : ''}.`);
+      form = null;
+      rerender();
+    }, { primary: true, act: 'bulk-go', disabled: n ? false : 'Select elements first' });
+    f.appendChild(el('div', 'fi-row')).append(go, btn('Cancel', () => { form = null; draft.armed = false; rerender(); }, { act: 'bulk-cancel' }));
+    return f;
+  }
+
+  const draftTpl: { name: string; props: Array<{ name: string; kind: FieldPropDef['kind']; options: string; label: boolean; private: boolean; fromElement: string }> } = { name: '', props: [] };
+  function templatesForm(): HTMLElement {
+    const f = el('div', 'fi-form', { 'data-form': 'templates' });
+    f.appendChild(el('h4', undefined, undefined, 'Templates (property sets of an issue)'));
+    for (const t of templates()) {
+      f.appendChild(el('div', 'is-meta', undefined, `${t.name}: ${t.props.map((p) => `${p.name} (${p.kind}${p.private ? ', private' : ''})`).join(', ') || 'no properties'}`));
+    }
+    f.appendChild(el('div', 'is-h', undefined, 'Add a property'));
+    const set = select('tpl-set', [...templates().map((t) => [t.name, t.name] as [string, string]), ['\u0000new', 'New template...']], draftTpl.name || templates()[0]?.name || '\u0000new', (v) => { draftTpl.name = v; rerender(); });
+    const grid = el('div', 'fi-grid');
+    const name = text('tpl-prop', draftTpl.props[0]?.name ?? '', (v) => { (draftTpl.props[0] ??= { name: '', kind: 'text', options: '', label: false, private: false, fromElement: '' }).name = v; });
+    const cur = (): (typeof draftTpl.props)[number] => (draftTpl.props[0] ??= { name: '', kind: 'text', options: '', label: false, private: false, fromElement: '' });
+    const kind = select('tpl-kind', (['text', 'number', 'boolean', 'date', 'choice', 'person'] as const).map((k) => [k, k] as [string, string]), cur().kind, (v) => { cur().kind = v as FieldPropDef['kind']; });
+    const opts = text('tpl-options', cur().options, (v) => { cur().options = v; }, { placeholder: 'North, South' });
+    grid.append(labelled('Set', set), labelled('Property', name), labelled('Kind', kind), labelled('Options (comma)', opts));
+    f.appendChild(grid);
+    const pv = el('input', undefined, { type: 'checkbox', 'data-field': 'fi-tpl-private' });
+    pv.checked = cur().private;
+    pv.addEventListener('change', () => { cur().private = pv.checked; });
+    const lb = el('input', undefined, { type: 'checkbox', 'data-field': 'fi-tpl-label' });
+    lb.checked = cur().label;
+    lb.addEventListener('change', () => { cur().label = lb.checked; });
+    f.append(labelled('Private (never in the console, the ledger, a label or an export)', pv, 'chk'), labelled('Also write as a BCF label', lb, 'chk'));
+    const add = btn('Add property', () => {
+      const p = cur();
+      const setName = draftTpl.name && draftTpl.name !== '\u0000new' ? draftTpl.name : templates()[0]?.name ?? 'Field';
+      if (!p.name.trim() || /[.'"]/.test(p.name)) return actions.say('Give the property a name without dot or quote.');
+      const all = templates().map((t) => ({ ...t, props: [...t.props] }));
+      let t = all.find((x) => x.name === setName);
+      if (!t) all.push((t = { name: setName, props: [] }));
+      if (t.props.some((x) => x.name === p.name.trim())) return actions.say(`${setName} already has ${p.name.trim()}.`);
+      const def: FieldPropDef = { name: p.name.trim(), kind: p.kind };
+      const o = p.options.split(',').map((x) => x.trim()).filter(Boolean);
+      if (o.length) def.options = o;
+      if (p.private) def.private = true;
+      if (p.label) def.label = true;
+      t.props.push(def);
+      draftTpl.props = [];
+      actions.setTemplates(all);
+      rerender();
+    }, { act: 'tpl-add' });
+    f.appendChild(el('div', 'fi-row')).append(add, btn('Close', () => { form = null; rerender(); }, { act: 'tpl-close' }));
+    return f;
+  }
+
+  // ---------------------------------------------------------------- filter
+
+  const colLabel = (col: string, all: readonly string[]): string => {
+    const dot = col.indexOf('.');
+    if (dot < 0) return col === 'level' ? 'Level' : col[0]!.toUpperCase() + col.slice(1);
+    const prop = col.slice(dot + 1);
+    return all.filter((c) => c.endsWith(`.${prop}`)).length > 1 ? col : prop;
+  };
+
+  function filterUi(out: HTMLElement[]): void {
+    const c = state.compute();
+    if (!c.all.length) return;
+    const psetCols = c.table.columns().filter((x) => x.source === 'pset').map((x) => x.name);
+    const rank = (n: string): number => (/\.Specialty$/i.test(n) ? 0 : /\.Area$/i.test(n) ? 1 : 2);
+    psetCols.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    const cols = ['type', 'status', 'level', ...psetCols];
+    const chips = el('div', 'fi-chips', { 'data-fi-chips': '', role: 'group', 'aria-label': 'Issue filters' });
+    for (const col of cols) {
+      if (col !== 'type' && col !== 'status' && !c.table.values(col, 1).length) continue;
+      const picked = state.filter.pick[col] ?? [];
+      const b = el('button', 'fi-chip', { type: 'button', 'data-chip': col, 'aria-pressed': String(picked.length > 0), 'aria-expanded': String(openChip === col) }, `${colLabel(col, psetCols)}${picked.length ? ` (${picked.length})` : ''}`);
+      b.addEventListener('click', () => { openChip = openChip === col ? null : col; rerender(); });
+      chips.appendChild(b);
+    }
+    out.push(chips);
+    if (openChip) {
+      const col = openChip;
+      const vals = c.table.values(col, 60);
+      const box = el('div', 'fi-values', { 'data-chip-values': col });
+      const picked = state.filter.pick[col] ?? [];
+      for (const v of vals) {
+        const on = picked.some((p) => p === v.value);
+        const b = el('button', 'fi-chip', { type: 'button', 'data-value': String(v.value), 'aria-pressed': String(on) }, `${String(v.value)} ${v.count}`);
+        b.addEventListener('click', () => state.togglePick(col, v.value));
+        box.appendChild(b);
+      }
+      if (!vals.length) box.appendChild(el('span', 'fi-count', undefined, 'No values'));
+      out.push(box);
+    }
+    const total = c.all.length;
+    const sum = el('div', 'fi-row');
+    const count = el('span', 'fi-count', { 'data-fi-count': String(c.visible.size) }, `${c.visible.size} of ${total} issue${total === 1 ? '' : 's'}${state.activeSet ? ` · set "${state.activeSet}"` : ''}`);
+    sum.appendChild(count);
+    if (state.active()) sum.appendChild(btn('Clear filter', () => state.clearFilter(), { act: 'fi-clear' }));
+    out.push(sum);
+    if (c.result.error) out.push(el('div', 'fi-err', { 'data-fi-error': '' }, c.result.error.message));
+    else if (c.result.unknown.length) out.push(el('div', 'fi-count', undefined, `No issue has: ${c.result.unknown.join(', ')}`));
+
+    const more = el('details', 'fi-more', { 'data-fi-more': '' });
+    more.open = moreOpen;
+    more.addEventListener('toggle', () => { moreOpen = more.open; });
+    more.appendChild(el('summary', undefined, undefined, 'Query, grouping, colours, sets'));
+    const body = el('div', 'fi-bar');
+    body.appendChild(labelled(`Query${c.query ? ` (${c.query})` : ''}`, text('query', state.filter.query ?? '', (v) => {
+      state.filter.query = v;
+      state.activeSet = null;
+      queryTimer && clearTimeout(queryTimer);
+      queryTimer = setTimeout(() => state.emit(), 300);
+    }, { placeholder: "Specialty = 'Electrical' AND Area IN ('North', 'Pit')", 'aria-label': 'Issue query' })));
+    const groupCols: Array<[string, string]> = [['none', 'No grouping'], ['type', 'Type'], ['status', 'Status'], ['level', 'Level'], ...psetCols.map((p) => [`col:${p}`, colLabel(p, psetCols)] as [string, string])];
+    const gv = typeof state.groupBy === 'string' ? state.groupBy : `col:${state.groupBy.column}`;
+    const colourCols: Array<[string, string]> = groupCols.filter(([v]) => v !== 'none');
+    const cv = typeof state.colourBy === 'string' ? state.colourBy : `col:${state.colourBy.column}`;
+    const parse = <T extends GroupBy | ColourBy>(v: string): T => (v.startsWith('col:') ? { column: v.slice(4) } : v) as T;
+    const two = el('div', 'fi-grid');
+    two.append(
+      labelled('Group by', select('group', groupCols, gv, (v) => state.setGroup(parse<GroupBy>(v)))),
+      labelled('Colour pins by', select('colour', colourCols, cv, (v) => state.setColour(parse<ColourBy>(v)))),
+    );
+    body.appendChild(two);
+    const dim = el('input', undefined, { type: 'checkbox', 'data-field': 'fi-dim' });
+    dim.checked = state.dim;
+    dim.addEventListener('change', () => state.setDim(dim.checked));
+    body.appendChild(labelled('Dim filtered-out pins instead of hiding them', dim, 'chk'));
+    let setName = '';
+    const nm = text('set-name', '', (v) => { setName = v; }, { placeholder: 'Issue set name', 'aria-label': 'Issue set name' });
+    const save = btn('Save as set', () => {
+      const s = state.saveSet(setName || nm.value);
+      actions.say(s ? `Saved the issue set "${s.name}" (${s.guids.length}). It is in the Sets tab.` : 'Give the set a name and set a filter first.');
+    }, { act: 'fi-save-set', title: 'Keep this filter as an issue search set; the Sets tab lists it under Issue sets' });
+    const r1 = el('div', 'fi-row');
+    nm.classList.add('fi-grow');
+    r1.append(nm, save);
+    body.appendChild(r1);
+    const r2 = el('div', 'fi-row');
+    r2.append(
+      btn('Select anchored elements', () => {
+        const n = state.selectAnchored();
+        actions.say(n ? `Selected ${n} anchored element${n === 1 ? '' : 's'}.` : 'The visible issues are not anchored to elements.');
+      }, { act: 'fi-select-anchored', title: 'Select and frame the elements the visible issues are pinned to' }),
+      btn('Export list (CSV)', () => actions.csv(), { act: 'fi-csv', title: 'Download the visible issues as CSV (private properties left out)' }),
+    );
+    body.appendChild(r2);
+    more.appendChild(body);
+    out.push(more);
+
+    // legend
+    const leg = c.style.legend;
+    if (leg.length) {
+      const box = el('div', 'fi-legend', { 'data-fi-legend': '', role: 'group', 'aria-label': 'Colour legend' });
+      for (const e of leg) {
+        const b = el('button', `fi-leg${e.hidden ? ' off' : ''}`, { type: 'button', 'data-legend': e.label, 'aria-pressed': String(!e.hidden), title: e.hidden ? 'Show these pins and rows' : 'Hide these pins and rows' });
+        const dot = el('i');
+        dot.style.background = e.colour;
+        b.append(dot, document.createTextNode(`${e.label} ${e.count}`));
+        b.addEventListener('click', () => state.toggleHidden(e.label));
+        box.appendChild(b);
+      }
+      // hidden entries drop out of `style.legend` counts only when no pin remains; keep the ones the user hid reachable
+      for (const h of state.hidden) {
+        if (leg.some((e) => e.label === h)) continue;
+        const b = el('button', 'fi-leg off', { type: 'button', 'data-legend': h, 'aria-pressed': 'false' }, h);
+        b.addEventListener('click', () => state.toggleHidden(h));
+        box.appendChild(b);
+      }
+      out.push(box);
+    }
+  }
+  let queryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // ---------------------------------------------------------------- bar and list
+
+  function bar(): HTMLElement[] {
+    const root = el('div', 'fi-bar', { 'data-field-bar': '' });
+    const imp = btn('Import issues…', () => { if (!actions.importIssues()) actions.say('The import dialog is not part of this build.'); }, { act: 'fi-import', title: actions.importAvailable() ? 'Import a CSV or JSON list of issues' : 'Not available in this build' });
+    const nSel = host.selection().length;
+    const row = el('div', 'fi-row', { 'data-fi-actions': '' });
+    row.append(
+      btn('Quick create', () => { form = form === 'quick' ? null : 'quick'; rerender(); }, { act: 'fi-quick', title: 'Make one issue with a type, level and properties' }),
+      btn(`Bulk create${nSel ? ` (${nSel})` : ''}`, () => { form = form === 'bulk' ? null : 'bulk'; draft.armed = false; rerender(); }, { act: 'fi-bulk', title: 'One issue per selected element, anchored to it', disabled: nSel ? false : 'Select elements in the model first' }),
+      imp,
+      btn('Templates', () => { form = form === 'templates' ? null : 'templates'; rerender(); }, { act: 'fi-templates', title: 'Property sets an issue can have' }),
+    );
+    const parts: HTMLElement[] = [row];
+    if (form === 'quick') parts.push(quickForm());
+    else if (form === 'bulk') parts.push(bulkForm());
+    else if (form === 'templates') parts.push(templatesForm());
+    filterUi(parts);
+    root.append(...parts);
+    return [root];
+  }
+
+  function compactRow(t: FieldTopic, top: number, selected: boolean, colour: string | undefined): HTMLElement {
+    const b = el('button', `fi-crow${selected ? ' sel' : ''}`, { type: 'button', 'data-issue': t.guid });
+    b.style.top = `${top}px`;
+    const dot = el('span', 'fi-pin-dot');
+    dot.style.background = colour ?? '#7f7f7f';
+    b.append(dot, el('span', 'is-t', undefined, t.title), el('span', 'is-meta', undefined, [t.topicStatus, t.field?.level?.name].filter(Boolean).join(' · ')));
+    b.addEventListener('click', () => actions.openIssue(t.guid));
+    return b;
+  }
+
+  type Flat = { kind: 'head'; key: string; label: string; n: number } | { kind: 'item'; t: FieldTopic };
+
+  function list(shown: readonly BcfTopic[], item: (t: BcfTopic) => HTMLElement): HTMLElement | null {
+    const topics = shown as readonly FieldTopic[];
+    const grouped = state.groupBy !== 'none';
+    if (!grouped && topics.length <= VIRTUAL_OVER) return null;
+    const byGuid = new Map(topics.map((t) => [t.guid, t]));
+    const flat: Flat[] = [];
+    if (grouped) {
+      for (const g of state.groups(topics)) {
+        flat.push({ kind: 'head', key: g.key, label: g.label, n: g.guids.length });
+        if (collapsed.has(g.key)) continue;
+        for (const id of g.guids) flat.push({ kind: 'item', t: byGuid.get(id)! });
+      }
+    } else for (const t of topics) flat.push({ kind: 'item', t });
+    const colours = state.compute().style.colours;
+    const wrap = el('div', 'is-list', { 'data-issue-list': '', 'data-fi-grouped': String(grouped) });
+    const headEl = (f: Extract<Flat, { kind: 'head' }>): HTMLElement => {
+      const h = el('button', 'fi-grp', { type: 'button', 'data-group': f.key, 'aria-expanded': String(!collapsed.has(f.key)) }, `${collapsed.has(f.key) ? '▸' : '▾'} ${f.label}`);
+      h.appendChild(el('span', 'fi-count', undefined, String(f.n)));
+      h.addEventListener('click', () => {
+        if (collapsed.has(f.key)) collapsed.delete(f.key);
+        else collapsed.add(f.key);
+        rerender();
+      });
+      return h;
+    };
+    const items = flat.filter((f) => f.kind === 'item').length;
+    if (items <= VIRTUAL_OVER) {
+      for (const f of flat) wrap.appendChild(f.kind === 'head' ? headEl(f) : item(f.t));
+      return wrap;
+    }
+    // Virtualised: fixed-height rows in a scroller, only the rows in view are in the DOM.
+    const scroller = el('div', 'fi-scroll', { 'data-fi-virtual': String(flat.length) });
+    const spacer = el('div');
+    spacer.style.height = `${flat.length * ROW_H}px`;
+    spacer.style.position = 'relative';
+    scroller.appendChild(spacer);
+    const sel = (t: FieldTopic): boolean => selected() === t.guid;
+    const paint = (): void => {
+      const top = scroller.scrollTop;
+      vscroll = top;
+      const h = scroller.clientHeight || 400;
+      const a = Math.max(0, Math.floor(top / ROW_H) - 4);
+      const b = Math.min(flat.length, Math.ceil((top + h) / ROW_H) + 4);
+      spacer.textContent = '';
+      for (let i = a; i < b; i++) {
+        const f = flat[i]!;
+        if (f.kind === 'head') {
+          const hd = headEl(f);
+          hd.style.cssText = `position:absolute;left:0;right:0;top:${i * ROW_H}px;height:${ROW_H}px`;
+          spacer.appendChild(hd);
+        } else spacer.appendChild(compactRow(f.t, i * ROW_H, sel(f.t), colours.get(f.t.guid)));
+      }
+    };
+    scroller.addEventListener('scroll', paint, { passive: true });
+    wrap.appendChild(scroller);
+    queueMicrotask(() => { scroller.scrollTop = vscroll; paint(); });
+    paint();
+    return wrap;
+  }
+
+  // ---------------------------------------------------------------- detail
+
+  function detail(t: BcfTopic): HTMLElement[] {
+    const ft = t as FieldTopic;
+    const box = el('div', 'fi-detail', { 'data-field-detail': t.guid });
+    box.appendChild(el('div', 'is-h', undefined, 'Field'));
+    const m = host.model();
+    const cur = ft.field?.level;
+    const opts: Array<[string, string]> = [['', 'No level']];
+    for (const s of m?.storeys ?? []) opts.push([s.guid ?? s.name, s.name]);
+    if (cur && !opts.some(([v]) => v === (cur.storeyGuid ?? cur.name))) opts.push([cur.storeyGuid ?? cur.name, cur.name]);
+    const lvl = select('detail-level', opts, cur ? cur.storeyGuid ?? cur.name : '', (v) => {
+      actions.edit(t, { level: v ? levelFromChoice(v) ?? { name: v, source: 'manual' } : null });
+    });
+    const free = text('detail-level-text', '', () => undefined, { placeholder: 'Other level name', 'aria-label': 'Level name' });
+    free.addEventListener('change', () => { if (free.value.trim()) actions.edit(t, { level: { name: free.value.trim(), source: 'manual' } }); });
+    const g = el('div', 'fi-grid');
+    g.append(labelled(`Level${cur ? ` (${cur.source})` : ''}`, lvl), labelled('Other level', free));
+    box.appendChild(g);
+    const vals = ft.field?.psets ?? {};
+    const sets = new Set<string>([...Object.keys(vals), templates()[0]?.name ?? 'Field']);
+    for (const s of sets) {
+      if (!templateOf(s)) {
+        // properties of a set that has no template: shown read-only
+        const props = vals[s];
+        if (props) box.appendChild(el('div', 'is-meta', undefined, `${s}: ${Object.entries(props).map(([k, v]) => `${k}=${String(v)}`).join(', ')}`));
+        continue;
+      }
+      box.appendChild(el('div', 'is-meta', undefined, s));
+      const grid = propsBlock(s, vals, () => undefined);
+      // commit on change, not on every key
+      for (const inp of Array.from(grid.querySelectorAll<HTMLInputElement>('input'))) {
+        const key = inp.getAttribute('data-field')?.replace('fi-prop-', '') ?? '';
+        const prop = key.slice(s.length + 1);
+        const d = findDef(templates(), s, prop);
+        inp.addEventListener('change', () => {
+          const v: FieldValue | null = inp.type === 'checkbox' ? inp.checked : inp.value === '' ? null : d?.kind === 'number' && Number.isFinite(Number(inp.value)) ? Number(inp.value) : inp.value;
+          actions.edit(t, { set: s, prop, value: v });
+        });
+      }
+      box.appendChild(grid);
+    }
+    if (ft.field?.anchor) box.appendChild(el('div', 'is-meta', undefined, `Placed: ${ft.field.anchor.how}${ft.field.anchor.tag ? ` (tag ${ft.field.anchor.tag})` : ''}${ft.field.source ? ` · source ${ft.field.source}` : ''}`));
+    return [box];
+  }
+
+  return {
+    bar,
+    list,
+    detail,
+    openForm(f) { form = f; rerender(); },
+    get form() { return form; },
+    dispose() { if (queryTimer) clearTimeout(queryTimer); },
+  };
+}

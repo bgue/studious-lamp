@@ -31,6 +31,18 @@ import { debounce, el, esc } from './dom';
 import { closeMenu, openMenu } from './popupMenu';
 import type { MenuItem } from './popupMenu';
 
+/** The issue search sets (src/plugins/fieldIssues.ts): shown as a second group under the element sets. */
+export interface IssueSetsPort {
+  list(): Array<{ name: string; query: string; count: number }>;
+  /** Open the Issues panel with the filter of this set. */
+  apply(index: number): void;
+  /** Select and frame the elements the issues of the set are anchored to. Returns how many. */
+  selectAnchored(index: number): number;
+  reevaluate(index: number): void;
+  remove(index: number): void;
+  onChange(cb: () => void): () => void;
+}
+
 export interface SetsHost {
   selection(): ElementId[];
   select(ids: ElementId[], additive: boolean): void;
@@ -59,6 +71,9 @@ const CSS = `
   cursor: pointer; color: var(--sb-dim); font-size: 15px; line-height: 18px; }
 .set-row .set-ico:hover, .set-row .set-ico[aria-expanded="true"] { color: var(--sb-fg); border-color: #3a4558; background: #1b2230; }
 .set-row .inp.rename-inp { flex: 1 1 auto; min-width: 0; height: 22px; }
+.sets-issues { padding: 4px 4px 6px; border-top: 1px solid var(--sb-line); margin-top: 4px; }
+.sets-issues-h { color: var(--sb-dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 6px; }
+.sets-issues .set-row .set-badge { color: #4fb3ff; }
 .sets-pane-editor { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 @media (hover: none) { .set-row { height: 34px; contain-intrinsic-size: auto 34px; } .set-row .set-ico { flex-basis: 32px; width: 32px; height: 30px; } }
 `;
@@ -91,6 +106,9 @@ export class SetsView {
   /** Index of the set the criteria editor changes; -1 for a new set; null when the editor is closed. */
   private editorFor: number | null = null;
   private filter = '';
+  private readonly issueBox: HTMLDivElement;
+  private issuePort: IssueSetsPort | null = null;
+  private issueOff: (() => void) | null = null;
   private readonly counts = new WeakMap<SelectionSet, { resolved: number; total: number }>();
 
   constructor(
@@ -145,7 +163,10 @@ export class SetsView {
     this.editorPane = el('div', 'sets-pane-editor');
     this.editorPane.append(this.editor.root);
     this.editorPane.style.display = 'none';
-    this.root.append(top, this.editorPane, this.filterRow, this.list);
+    this.issueBox = el('div', 'sets-issues', { 'data-issue-sets': '' });
+    this.issueBox.style.display = 'none';
+    this.issueBox.addEventListener('click', (e) => this.onIssueClick(e));
+    this.root.append(top, this.editorPane, this.filterRow, this.list, this.issueBox);
 
     const doSave = (): void => {
       const sel = this.host.selection();
@@ -218,6 +239,63 @@ export class SetsView {
     if (changed) saveSets(this.storage, modelName, this.sets);
     if (this.editorFor !== null) this.closeEditor();
     else this.render();
+  }
+
+  /** Show the issue search sets as a second group. */
+  setIssueSets(port: IssueSetsPort | null): void {
+    this.issueOff?.();
+    this.issuePort = port;
+    this.issueOff = port ? port.onChange(() => this.renderIssueSets()) : null;
+    this.renderIssueSets();
+  }
+
+  private renderIssueSets(): void {
+    const items = this.issuePort?.list() ?? [];
+    this.issueBox.style.display = items.length ? '' : 'none';
+    if (!items.length) {
+      this.issueBox.textContent = '';
+      return;
+    }
+    const pin = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a4.5 4.5 0 0 0-4.5 4.5C3.5 9 8 15 8 15s4.5-6 4.5-9.5A4.5 4.5 0 0 0 8 1zm0 6.2a1.7 1.7 0 1 1 0-3.4 1.7 1.7 0 0 1 0 3.4z"/></svg>';
+    const html = items.map(
+      (s, i) =>
+        `<div class="set-row" role="listitem" data-ii="${i}"><span class="set-badge" title="Issue set: ${esc(s.query)}">${pin}</span>` +
+        `<button type="button" class="set-name" data-iact="apply" title="${esc(s.name)}: show these issues (${esc(s.query)})">${esc(s.name)}</button>` +
+        `<span class="cnt" title="${s.count} issue${s.count === 1 ? '' : 's'}">${s.count}</span>` +
+        `<button type="button" class="set-ico" data-iact="menu" aria-haspopup="menu" aria-label="More actions for ${esc(s.name)}" title="More actions">⋯</button></div>`,
+    );
+    this.issueBox.innerHTML = `<div class="sets-issues-h">Issue sets (${items.length})</div><div role="list" aria-label="Issue sets">${html.join('')}</div>`;
+  }
+
+  private onIssueClick(e: MouseEvent): void {
+    const t = e.target as HTMLElement;
+    const btn = t.closest<HTMLElement>('[data-iact]');
+    const row = t.closest<HTMLElement>('[data-ii]');
+    const port = this.issuePort;
+    if (!btn || !row || !port) return;
+    const i = Number(row.dataset['ii']);
+    const name = port.list()[i]?.name ?? '';
+    if (btn.dataset['iact'] === 'apply') return port.apply(i);
+    openMenu({
+      at: btn,
+      items: [
+        { label: 'Select anchored elements', act: 'anchored', title: 'Select and frame the elements these issues are pinned to; then save the selection as a set' },
+        { label: 'Re-evaluate now', act: 'reeval' },
+        { label: 'Delete', act: 'delete', danger: true, confirm: 'Click again to delete' },
+      ],
+      heading: name,
+      label: `Actions for the issue set ${name}`,
+      onPick: (act) => {
+        if (act === 'anchored') {
+          const n = port.selectAnchored(i);
+          this.say(n ? `Selected ${n} anchored element${n === 1 ? '' : 's'} of "${name}".` : `"${name}" has no anchored elements.`);
+        } else if (act === 'reeval') port.reevaluate(i);
+        else if (act === 'delete') {
+          port.remove(i);
+          this.say(`Deleted the issue set "${name}".`);
+        }
+      },
+    });
   }
 
   getSets(): readonly SelectionSet[] {

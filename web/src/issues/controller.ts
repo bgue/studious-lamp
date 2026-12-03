@@ -51,6 +51,16 @@ export interface ViewsHostHook {
   updated(setId: string): void;
 }
 
+/** What the field issues plugin (src/plugins/fieldIssues.ts) puts into the Issues panel: a bar above the list, the list itself, and the field part of the detail. */
+export interface FieldSlots {
+  /** The filter bar, the colour legend and the create buttons. Drawn above the list on every render. */
+  bar(): HTMLElement[];
+  /** Take over the list (grouping, many rows): `item` makes the standard row of an issue. Null keeps the standard list. */
+  list(shown: readonly BcfTopic[], item: (t: BcfTopic) => HTMLElement): HTMLElement | null;
+  /** Level and property sets of one issue, editable. */
+  detail(t: BcfTopic): HTMLElement[];
+}
+
 /** The status chips of the issue list. */
 export type StatusFilter = 'all' | 'open' | 'closed';
 
@@ -81,6 +91,9 @@ export class IssuesController {
   editStarted: (() => void) | null = null;
   /** src/plugins/issues.ts sets this: bring a tab of the sidebar to the front (the Issues tab, or the Views tab on a filter). */
   showTab: ((tab: 'issues' | 'views', filter?: ViewFilter) => void) | null = null;
+  /** src/plugins/fieldIssues.ts sets these: an extra filter on `visibleIssues` (the field filter and the hidden legend entries) and the panel slots. */
+  filter: ((t: BcfTopic) => boolean) | null = null;
+  field: FieldSlots | null = null;
   /** The result of the last migration, for the panel and scripts. */
   lastMigration: { issues: number; failed: number } | null = null;
   private readonly listeners = new Set<() => void>();
@@ -629,6 +642,7 @@ export class IssuesController {
       .filter((t) => {
         if (this.statusFilter === 'open' && !isOpenStatus(t.topicStatus)) return false;
         if (this.statusFilter === 'closed' && isOpenStatus(t.topicStatus)) return false;
+        if (this.filter && !this.filter(t)) return false;
         if (!terms.length) return true;
         const hay = [t.title, t.description ?? '', t.topicStatus, t.priority ?? '', t.assignedTo ?? '', t.labels.join(' '), ...t.comments.map((c) => c.text)].join(' ').toLowerCase();
         return terms.every((x) => hay.includes(x));

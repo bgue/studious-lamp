@@ -171,7 +171,7 @@ Event fields: `seq` (from 1), `t` (ISO time), `kind`, `target` (`gid`, `file` = 
 the first event, of the header line). A reader checks `seq` and `prev` line by line; the first line that does not fit is the first bad line.
 Kinds: `model.load`, `model.add`, `model.remove`, `settings.change`, `classify.run`, `facets.run`, `review.confirm`, `review.correct`,
 `review.candidate`, `review.unsure`, `review.revert`, `review.commit`, `review.import`, `cleanup.apply`, `cleanup.revert`,
-`selection.set.save`, `issue.create`, `issue.update`, `view.save`, `fourd.link`, `fourd.plan`, `save.ifc`, `export.cleaned-ifc`,
+`selection.set.save`, `issue.create`, `issue.update`, `issue.import`, `issue.bulkCreate`, `view.save`, `fourd.link`, `fourd.plan`, `save.ifc`, `export.cleaned-ifc`,
 `export.manifest`, `export.concrete`, `import.rebar-mapping`, `replay`. A `classify.run` holds `results` as rows `[gid, discipline, confidence, sub, confidence, division,
 confidence, buildingElement, source, needsReview, unsure, rationale, model, section]` unless there are more than 20,000 (then `resultsStored`
 is `false`). The manifest's `ledger` field has `schema`, `events`, `head` and `modelSetId`.

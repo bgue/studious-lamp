@@ -46,7 +46,7 @@ version and the settings in force at the start (the parameters and the classifie
 | `review.confirm`, `review.correct`, `review.candidate`, `review.unsure`, `review.revert` | One decision on one element: its GlobalId, source file, signature, before and after. |
 | `review.commit`, `review.import` | A commit of the review walk (with a digest of all decisions in force) and imported or carried commits. |
 | `cleanup.apply`, `cleanup.revert` | Cleanup rules applied or restored, how many elements, a digest of which. |
-| `selection.set.save`, `issue.create`, `issue.update`, `view.save` | A set, an issue (title, status, element ids, no picture) or a view was saved. |
+| `selection.set.save`, `issue.create`, `issue.update`, `issue.import`, `issue.bulkCreate`, `view.save` | A set, an issue (title, status, element ids, no picture) or a view was saved. |
 | `fourd.link`, `fourd.plan` | 4D links made and plan built, with the schedule file's sha256. |
 | `save.ifc`, `export.cleaned-ifc`, `export.manifest` | A file written: options, size and sha256. |
 | `replay` | A replay was run on this page. |
