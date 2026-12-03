@@ -10,6 +10,8 @@ import { BULK_CONFIRM, BULK_LIMIT, DEFAULT_TITLE_TEMPLATE, bulkTopics } from './
 import type { CreateCtx } from './fieldCreate';
 import { deriveLevel } from './fieldLevel';
 import { findDef } from './fieldModel';
+import { topicPath } from './fieldLocation';
+import { ROLE_OF_KIND } from '../partition/types';
 import type { FieldState } from './fieldState';
 import type { FieldSlots } from './controller';
 import type { BulkCreate, ColourBy, FieldHost, FieldPropDef, FieldTemplate, FieldTopic, FieldValue, GroupBy, IssueLevel, IssuePsets, QuickCreate } from './fieldTypes';
@@ -22,6 +24,10 @@ export interface PanelActions {
   /** Choose a file and import it; false when the import dialog is not part of this build. */
   importIssues(): boolean;
   importAvailable(): boolean;
+  /** Open the partitions dialog (scheme list, tag prefix, cluster gap, rename). */
+  openPartitions(): void;
+  /** The first use of the partitions (the Issues panel with issues in it): compute them once, in slices. */
+  ensurePartitions(): void;
   setTemplates(t: FieldTemplate[]): void;
   /** Download the filtered list as CSV. */
   csv(): void;
@@ -396,13 +402,20 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     return all.filter((c) => c.endsWith(`.${prop}`)).length > 1 ? col : prop;
   };
 
+  /** Location roles of the path (unit, part, cell) and the facets of the anchor element. */
+  const LOCATION_COLUMNS = ['unit', 'part', 'cell', 'facility', 'zone', 'system'];
+
   function filterUi(out: HTMLElement[]): void {
     const c = state.compute();
     if (!c.all.length) return;
     const psetCols = c.table.columns().filter((x) => x.source === 'pset').map((x) => x.name);
     const rank = (n: string): number => (/\.Specialty$/i.test(n) ? 0 : /\.Area$/i.test(n) ? 1 : 2);
     psetCols.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-    const cols = ['type', 'status', 'level', ...psetCols];
+    // location roles and facets (partitions): only those some issue has a value for; `part` only when it says more than the level
+    actions.ensurePartitions();
+    const hasPart = c.all.some((t) => t.field?.location?.entries.some((e) => ROLE_OF_KIND[e.kind] === 'part'));
+    const locCols = LOCATION_COLUMNS.filter((col) => (col !== 'part' || hasPart) && c.table.values(col, 1).length);
+    const cols = ['type', 'status', 'level', ...locCols, ...psetCols];
     const chips = el('div', 'fi-chips', { 'data-fi-chips': '', role: 'group', 'aria-label': 'Issue filters' });
     for (const col of cols) {
       if (col !== 'type' && col !== 'status' && !c.table.values(col, 1).length) continue;
@@ -446,7 +459,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       queryTimer && clearTimeout(queryTimer);
       queryTimer = setTimeout(() => state.emit(), 300);
     }, { placeholder: "Specialty = 'Electrical' AND Area IN ('North', 'Pit')", 'aria-label': 'Issue query' })));
-    const groupCols: Array<[string, string]> = [['none', 'No grouping'], ['type', 'Type'], ['status', 'Status'], ['level', 'Level'], ...psetCols.map((p) => [`col:${p}`, colLabel(p, psetCols)] as [string, string])];
+    const groupCols: Array<[string, string]> = [['none', 'No grouping'], ['type', 'Type'], ['status', 'Status'], ['level', 'Level'], ...locCols.map((p) => [`col:${p}`, colLabel(p, psetCols)] as [string, string]), ...psetCols.map((p) => [`col:${p}`, colLabel(p, psetCols)] as [string, string])];
     const gv = typeof state.groupBy === 'string' ? state.groupBy : `col:${state.groupBy.column}`;
     const colourCols: Array<[string, string]> = groupCols.filter(([v]) => v !== 'none');
     const cv = typeof state.colourBy === 'string' ? state.colourBy : `col:${state.colourBy.column}`;
@@ -518,6 +531,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       btn('Quick create', () => { form = form === 'quick' ? null : 'quick'; rerender(); }, { act: 'fi-quick', title: 'Make one issue with a type, level and properties' }),
       btn(`Bulk create${nSel ? ` (${nSel})` : ''}`, () => { form = form === 'bulk' ? null : 'bulk'; draft.armed = false; rerender(); }, { act: 'fi-bulk', title: 'One issue per selected element, anchored to it', disabled: nSel ? false : 'Select elements in the model first' }),
       imp,
+      btn('Partitions…', () => actions.openPartitions(), { act: 'fi-partitions', title: 'How the model is divided: units, levels, bays, chainage. Tag prefix, cluster gap, rename' }),
       btn('Templates', () => { form = form === 'templates' ? null : 'templates'; rerender(); }, { act: 'fi-templates', title: 'Property sets an issue can have' }),
     );
     const parts: HTMLElement[] = [row];
@@ -620,6 +634,9 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     const g = el('div', 'fi-grid');
     g.append(labelled(`Level${cur ? ` (${cur.source})` : ''}`, lvl), labelled('Other level', free));
     box.appendChild(g);
+    const where = topicPath(ft);
+    const loc = el('div', 'is-meta', { 'data-fi-location': where.text, title: ft.field?.location?.entries.map((e) => `${e.name}: ${e.how}`).join('\n') ?? '' }, `Location: ${where.text || 'none found'}`);
+    box.appendChild(loc);
     const vals = ft.field?.psets ?? {};
     const sets = new Set<string>([...Object.keys(vals), templates()[0]?.name ?? 'Field']);
     for (const s of sets) {

@@ -67,8 +67,27 @@ function issuesPort(app: ViewerApp): IssuesPort | null {
   };
 }
 
+/** The viewer has no paths: a file reference opens the file picker (an operator that takes a file does not ask for it in a form). */
+function pickFile(): Promise<{ name: string; bytes: Uint8Array }> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,.json,text/csv,application/json';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    const done = (): void => input.remove();
+    input.addEventListener('change', () => {
+      const f = input.files?.[0];
+      if (!f) { done(); reject(new Error('No file was chosen.')); return; }
+      void f.arrayBuffer().then((b) => { done(); resolve({ name: f.name, bytes: new Uint8Array(b) }); }, (e: unknown) => { done(); reject(e); });
+    });
+    input.addEventListener('cancel', () => { done(); reject(new Error('No file was chosen.')); });
+    input.click();
+  });
+}
+
 const ioPort: IoPort = {
-  read: () => Promise.reject(new Error('Files are picked in the dialog; there is no path to read here.')),
+  read: () => pickFile(),
   async write(name, data, mime) { downloadData(name, data as BlobPart, mime ?? 'application/octet-stream'); },
 };
 
@@ -79,7 +98,7 @@ export function viewerContext(app: ViewerApp, via: OpVia, signal: AbortSignal = 
     model: modelPort(app),
     selection: selectionPort(app),
     issues: issuesPort(app),
-    partitions: null,
+    partitions: app.services?.get('partitions')?.runtime() ?? null,
     services: app.services ?? (fallbackServices ??= createServices()),
     io: ioPort,
     viewer: { app, say: (t) => showToast(t, 2500) },

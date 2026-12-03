@@ -2,11 +2,13 @@
 // feature code. Idempotent per registry.
 
 import { INPUT_OPS } from '../input/ops';
+import { ISSUE_OPS } from '../issues/ops';
+import { PARTITION_OPS } from '../partition/ops';
 import { PLUGIN_OPS } from '../plugins/pluginOps';
 import { CORE_OPS } from './coreOps';
 import type { OpRegistry } from './types';
 
-export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS];
+export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS, ...ISSUE_OPS, ...PARTITION_OPS];
 
 const done = new WeakSet<OpRegistry>();
 

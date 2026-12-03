@@ -8,6 +8,8 @@ import type { ModelIdentity } from '../markup/model';
 import type { ElementRecord, SceneModel } from '../types';
 import { cleanField, findDef } from './fieldModel';
 import { deriveLevel } from './fieldLevel';
+import { locationOfTopic } from './fieldLocation';
+import type { IssueLocator } from './fieldLocation';
 import type { BulkCreate, FieldHost, FieldTemplate, FieldTopic, IssueField, IssueLevel, IssuePsets, QuickCreate } from './fieldTypes';
 import { isClosedStatus } from './issueTable';
 
@@ -21,7 +23,17 @@ export const DEFAULT_TITLE_TEMPLATE = '{type}: {tag}';
 export type CreateCtx = Pick<FieldHost, 'model' | 'topics' | 'author' | 'now' | 'newGuid' | 'nextPinNumber' | 'templates'> & {
   identity?(): ModelIdentity | null;
   fileName?(): string;
+  /** The partitions when they are computed already (null: not yet; the plugin then fills the location after the first compute). */
+  locatorNow?(): IssueLocator | null;
 };
+
+/** Add `field.location` from the partitions to a new topic, when they are there. */
+function withLocation(ctx: CreateCtx, t: FieldTopic): void {
+  const loc = ctx.locatorNow?.();
+  if (!loc) return;
+  const l = locationOfTopic(t, loc);
+  if (l) t.field = { ...(t.field ?? {}), location: l };
+}
 
 // ---------------------------------------------------------------- elements
 
@@ -151,6 +163,7 @@ export function quickTopic(ctx: CreateCtx, q: QuickCreate, number = ctx.nextPinN
   const psets = tidyPsets(templates, psetsWithElement(templates, model, el, q.psets));
   const f = fieldBlock(level, psets, position ? 'manual' : 'none');
   if (f) t.field = f;
+  withLocation(ctx, t);
   return t;
 }
 
@@ -202,6 +215,7 @@ export function bulkTopics(ctx: CreateCtx, b: BulkCreate): BulkResult {
     if (centre) t.pin = { position: centre, elementGuid: el.globalId, local: [0, 0, 0] };
     const f = fieldBlock(level, tidyPsets(templates, psetsWithElement(templates, model, el, b.psets)), centre ? 'manual' : 'none');
     if (f) t.field = f;
+    withLocation(ctx, t);
     out.topics.push(t);
   }
   return out;

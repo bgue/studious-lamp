@@ -208,6 +208,8 @@ async function runOp(lib, cmd, io) {
       files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256,
       ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}),
       progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
+      // console output of an operator (the import summary): standard error, unless --json asked for the result only
+      ...(cmd.json ? {} : { log: (line) => io.err(line) }),
     });
   } catch (e) {
     if (e?.name === 'QueryError') throw bad(`--select: ${e.message}`);

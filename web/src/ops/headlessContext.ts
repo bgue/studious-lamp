@@ -8,8 +8,10 @@ import type { BcfProject, BcfTopic } from '../bcf/model';
 import { sha256HexSync } from '../ledger/sha256';
 import { buildMergedData } from '../model/ifcBuild';
 import { createIfcApi, extractIfc } from '../model/ifcRaw';
+import { spatialFromJson } from '../model/ifcSpatial';
 import { authorRefMap, normaliseRecord, normaliseRelations } from '../model/loader';
 import { runQuery } from '../query';
+import { createPartitionRuntime } from '../partition/runtime';
 import type { SceneModel } from '../types';
 import { createServices } from './services';
 import type { IoPort, IssuesPort, ModelPort, OpContext, OpFileRef, OpVia, SelectionPort } from './types';
@@ -28,6 +30,8 @@ export interface HeadlessOptions {
   via?: OpVia;
   signal?: AbortSignal;
   progress?(done: number, total: number, what?: string): void;
+  /** One line of console output (the CLI: standard error). */
+  log?(line: string): void;
   hash?(b: Uint8Array): string;
 }
 
@@ -54,6 +58,8 @@ export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath
   };
   const ar = authorRefMap(built.head.authorRefs);
   if (ar) scene.authorRefs = ar;
+  const sp = built.head.spatial ? spatialFromJson(built.head.spatial, elements.map((e) => e.globalId)) : null;
+  if (sp) scene.spatial = sp;
   return scene;
 }
 
@@ -97,18 +103,21 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
       remove(guids) { const drop = new Set(guids); const n = p.topics.length; p.topics = p.topics.filter((t) => !drop.has(t.guid)); return n - p.topics.length; },
     };
   }
+  // partitions: computed on first use, in slices, kept for the run (nothing is stored)
+  const partitions = model ? createPartitionRuntime({ scene: model.scene, modelSetId: model.modelSetId, storage: null, yielder: () => Promise.resolve() }) : null;
   const ctx: OpContext = {
     host: 'cli',
     via: o.via ?? 'cli',
     model,
     selection,
     issues,
-    partitions: null,
+    partitions,
     services: createServices(),
     io: o.io,
     viewer: null,
     signal: o.signal ?? new AbortController().signal,
     progress: (d, t, w) => o.progress?.(d, t, w),
+    ...(o.log ? { log: o.log } : {}),
   };
   return { ctx, selection: () => selection.get(), project: () => project };
 }

@@ -3,6 +3,8 @@
 
 import type { ViewerApp } from '../app';
 import type { BcfTopic } from '../bcf/model';
+import type { IssueLocator } from '../issues/fieldLocation';
+import type { ComputeRun } from '../partition/runtime';
 import type { LocateQuery, LocationPath, PartitionParams, PartitionSet } from '../partition/types';
 import type { SceneModel } from '../types';
 
@@ -90,10 +92,22 @@ export interface IssuesPort {
   remove(guids: readonly string[]): number;
 }
 
+/**
+ * The partitions of the loaded model set, computed on first use (`partition/runtime.ts`). `compute` and `ensure` run in slices; `locate`
+ * reads the current set (empty path until one is computed).
+ */
 export interface PartitionsPort {
   current(): PartitionSet | null;
-  compute(params?: Partial<PartitionParams>): Promise<PartitionSet>;
+  /** The last run with its counts and suggestions, or null. */
+  last(): ComputeRun | null;
+  /** Compute with the parameters given on top of the current ones. */
+  compute(params?: Partial<PartitionParams>): Promise<ComputeRun>;
+  /** The set, computed on first use. */
+  ensure(): Promise<PartitionSet>;
   locate(q: LocateQuery): LocationPath;
+  /** The locator for issues (null until computed). */
+  locator(): IssueLocator | null;
+  rename(scheme: string, key: string, name: string): boolean;
 }
 
 /** Files in and out. Viewer: pickers and downloads. CLI: paths, with writes only under `--out`. */
@@ -134,6 +148,8 @@ export interface OpContext {
   viewer: ViewerPort | null;
   signal: AbortSignal;
   progress(done: number, total: number, what?: string): void;
+  /** One line of console output (the CLI sends it to standard error; the viewer leaves it out and uses the browser console). */
+  log?(line: string): void;
 }
 export type ViewerOpContext = OpContext & { host: 'viewer'; viewer: ViewerPort };
 

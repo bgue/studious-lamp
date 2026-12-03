@@ -8,6 +8,9 @@
 import { modelTable, coreColumn } from '../query';
 import type { Accessor, ColumnInfo } from '../query';
 import type { Value } from '../query';
+import { issuePath } from '../partition/path';
+import type { LocationEntry } from '../partition/types';
+import { ROLE_OF_KIND } from '../partition/types';
 import type { SceneModel } from '../types';
 import type { FieldTopic, FieldValue, IssueColumn, IssueTable } from './fieldTypes';
 
@@ -33,13 +36,26 @@ export const ISSUE_COLUMNS: ReadonlyArray<readonly [string, string]> = [
   ['x', 'Pin x, IFC project coordinates, m'],
   ['y', 'Pin y, IFC project coordinates, m'],
   ['z', 'Pin z, IFC project coordinates, m'],
+  ['unit', 'Location: unit (facility, tag prefix or XY cluster)'],
+  ['part', 'Location: part (the level, else storey, facility part or elevation band)'],
+  ['cell', 'Location: cell (space, grid bay or chainage)'],
+  ['location', 'Location path, such as Unit 20 > EL +12.0 > Bay C-D / 3-4'],
+  ['facility', 'Facility of the anchor element (IfcBuilding, IfcBridge, ...)'],
+  ['zone', 'IfcZone of the anchor element'],
+  ['system', 'IfcSystem of the anchor element'],
 ];
+
 
 const CORE_LOWER = new Map<string, string>(ISSUE_COLUMNS.map(([n]) => [n.toLowerCase(), n]));
 const ALIASES: Record<string, string> = { createdate: 'created', creationdate: 'created', duedate: 'due', storey: 'level', topictype: 'type', topicstatus: 'status', pin: 'number', id: 'guid', elevation: 'levelElevation' };
 const CLOSED = /^(closed|resolved|done|completed|fixed|verified|cancel+ed)$/i;
 
 export const isClosedStatus = (s: string): boolean => CLOSED.test(s.trim());
+
+/** The entry of a role in the displayed path of an issue (the level counts as the part). */
+function roleEntry(t: FieldTopic, role: 'unit' | 'part' | 'cell'): LocationEntry | undefined {
+  return issuePath(t.field?.level?.name, t.field?.location).entries.find((e) => ROLE_OF_KIND[e.kind] === role);
+}
 
 class Table implements IssueTable {
   readonly size: number;
@@ -126,6 +142,11 @@ class Table implements IssueTable {
       case 'x': return (r) => T[r]!.pin?.position[0] ?? null;
       case 'y': return (r) => T[r]!.pin?.position[1] ?? null;
       case 'z': return (r) => T[r]!.pin?.position[2] ?? null;
+      case 'unit': return (r) => roleEntry(T[r]!, 'unit')?.name ?? null;
+      case 'part': return (r) => roleEntry(T[r]!, 'part')?.name ?? null;
+      case 'cell': return (r) => roleEntry(T[r]!, 'cell')?.name ?? null;
+      case 'location': return (r) => issuePath(T[r]!.field?.level?.name, T[r]!.field?.location).text || null;
+      case 'facility': case 'zone': case 'system': return this.facet(col);
     }
     if (col.startsWith('element.')) {
       const mt = modelTable(this.model!);
@@ -141,6 +162,18 @@ class Table implements IssueTable {
     return (r) => {
       const v = T[r]!.field?.psets?.[set]?.[prop];
       return v === undefined ? null : v;
+    };
+  }
+
+  /** A facet column: the value of the anchor element in the partitions of the model (null without partitions or element). */
+  private facet(col: string): Accessor {
+    const T = this.topics;
+    let inner: Accessor | null | undefined;
+    return (r) => {
+      if (inner === undefined) inner = this.model ? modelTable(this.model).accessor(col) : null;
+      if (!inner) return null;
+      const row = this.elementRow(T[r]!);
+      return row === null ? null : inner(row);
     };
   }
 
