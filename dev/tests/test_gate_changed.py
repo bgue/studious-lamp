@@ -127,7 +127,6 @@ def _plan(
         devtests,
         tests,
         pg,
-        "plan perf: skip (no tests/perf)",
         "gate: DRY-RUN",
     ]
 
@@ -189,11 +188,14 @@ def test_dev_change_plan_runs_dev_tests_unlocked(tmp_path: Path) -> None:
     )
 
 
-def test_default_base_is_merge_base_with_forms_branch(tmp_path: Path) -> None:
+def test_default_base_is_merge_base_with_main_and_plans_no_perf(tmp_path: Path) -> None:
     repo, base = _fixture(tmp_path, {"docs/README.md": "changed\n"})
-    _git(repo, "branch", "p2/v3-forms", base)
+    _git(repo, "branch", "main", base)
+    (repo / "tests" / "perf").mkdir(parents=True)
+    (repo / "tests" / "perf" / "budget.txt").write_text("x\n")
     lines = _dry_run(repo)
-    assert lines[0] == f"gate-changed: base {base[:7]} (merge-base with p2/v3-forms)"
+    assert lines[0] == f"gate-changed: base {base[:7]} (merge-base with main)"
+    assert not any(ln.startswith("plan perf") for ln in lines), lines
 
 
 def test_unknown_base_is_a_usage_error(tmp_path: Path) -> None:
@@ -249,7 +251,6 @@ def test_justfile_change_warns_and_runs_nothing_extra(tmp_path: Path) -> None:
         "plan devtests: skip (no dev/ change)",
         f"plan tests: {HEAVY} bash dev/gate.sh " + " ".join(WALK),
         "plan gate-pg: skip (no adapter, confidentiality or projector path)",
-        "plan perf: skip (no tests/perf)",
         "gate: DRY-RUN",
     ]
 
