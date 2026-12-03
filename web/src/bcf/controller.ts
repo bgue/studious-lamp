@@ -1040,10 +1040,24 @@ export class BcfController {
     this.emit();
   }
 
-  /** Change the priority, assignee or due date of a topic (an empty string clears it). */
-  setTopicFields(topicGuid: string, f: { priority?: string; assignedTo?: string; dueDate?: string }): boolean {
+  /**
+   * Change the priority, assignee, due date or description of a topic (an empty string clears it), or its type (never empty: an empty
+   * one is ignored; a type the project does not list yet is added to the project's topic types).
+   */
+  setTopicFields(topicGuid: string, f: { priority?: string; assignedTo?: string; dueDate?: string; description?: string; topicType?: string }): boolean {
     const t = this.topic(topicGuid);
     if (!t) return false;
+    const type = f.topicType?.trim().slice(0, 80);
+    if (type) {
+      t.topicType = type;
+      const known = this.project.extensions.topicTypes;
+      if (!DEFAULT_TYPES.includes(type) && !known.includes(type)) known.push(type);
+    }
+    if (f.description !== undefined) {
+      const d = f.description.replace(/\r\n/g, '\n').trim();
+      if (d) t.description = d;
+      else delete t.description;
+    }
     const set = (k: 'priority' | 'assignedTo' | 'dueDate', v: string | undefined): void => {
       if (v === undefined) return;
       const x = v.trim();

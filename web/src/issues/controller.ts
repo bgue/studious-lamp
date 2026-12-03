@@ -59,6 +59,11 @@ export interface FieldSlots {
   list(shown: readonly BcfTopic[], item: (t: BcfTopic) => HTMLElement): HTMLElement | null;
   /** Level and property sets of one issue, editable. */
   detail(t: BcfTopic): HTMLElement[];
+  /** A click on a list row with ctrl, meta or shift picks the issue for a many-issue edit. True when it was one (the issue does not open). */
+  pick?(guid: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean;
+  isPicked?(guid: string): boolean;
+  /** The colour of the pin of an issue under the current colouring, when it has one (the type badge of a row uses it). */
+  pinColour?(guid: string): string | undefined;
 }
 
 /** The status chips of the issue list. */

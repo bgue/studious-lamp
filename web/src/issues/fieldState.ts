@@ -10,6 +10,8 @@ import { anchoredElements, applyFilter, filterQuery, groupIssues } from './field
 import type { FilterResult } from './fieldFilter';
 import { loadIssueSets, saveIssueSets } from './fieldStore';
 import { pinStyle } from './fieldStyle';
+import { pinMask } from './pinRules';
+import type { PinRule } from './pinRules';
 import { issueTable } from './issueTable';
 import type { ColourBy, FieldHost, FieldTemplate, FieldTopic, FieldValue, GroupBy, IssueFilter, IssueGroup, IssueSet, IssueTable, PinStyle } from './fieldTypes';
 
@@ -31,6 +33,8 @@ export interface Computed {
   style: PinStyle;
   /** Guids that pass the filter and whose legend entry is not hidden: the rows of the list and the pins at full strength. */
   visible: ReadonlySet<string>;
+  /** The colours of the pins drawn: `style.colours` of the issues that have a pin, less the pins that the pin rules hide (the list is not touched by the rules). */
+  pinColours: ReadonlyMap<string, string>;
   /** The compiled filter text. */
   query: string;
 }
@@ -47,6 +51,10 @@ export class FieldState {
   readonly hidden = new Set<string>();
   /** Filtered-out pins are drawn faint instead of hidden. */
   dim = false;
+  /** Rules that hide or show pins by a query (`issues.pinsHide` and the others), applied in order. The list is not touched. */
+  rules: PinRule[] = [];
+  /** Issues picked in the list (ctrl or shift click, "Select shown") for an edit of many at once. */
+  readonly picked = new Set<string>();
   /** The issue set whose filter is applied, if any. */
   activeSet: string | null = null;
   sets: IssueSet[] = [];
@@ -103,7 +111,13 @@ export class FieldState {
     const filtered = result.rows.length === all.length ? [...all] : result.rows.map((r) => all[r]!);
     const style = pinStyle(filtered, this.colourBy, this.hidden, model);
     const visible = new Set(style.colours.keys());
-    this.cache = { table, all, filtered, result, style, visible, query };
+    const mask = pinMask(table, this.rules);
+    const index = new Map(all.map((t, i) => [t.guid, i]));
+    const pinned = new Set(all.filter((t) => t.pin).map((t) => t.guid));
+    const kept = new Map<string, string>();
+    for (const [g, col] of style.colours) if (pinned.has(g) && (!mask || mask[index.get(g) ?? -1] === 1)) kept.set(g, col);
+    const pinColours: ReadonlyMap<string, string> = kept;
+    this.cache = { table, all, filtered, result, style, visible, pinColours, query };
     this.stamp = rev;
     this.dirty = false;
     return this.cache;
@@ -111,7 +125,7 @@ export class FieldState {
 
   /** Any filter, hidden legend entry or query is in force. */
   active(): boolean {
-    return filterQuery(this.filter) !== '' || this.hidden.size > 0;
+    return filterQuery(this.filter) !== '' || this.hidden.size > 0 || this.rules.length > 0;
   }
 
   /** The list predicate: a row shows when it passes the filter and its legend entry is not hidden. */
@@ -140,6 +154,7 @@ export class FieldState {
   clearFilter(): void {
     this.filter = { pick: {} };
     this.hidden.clear();
+    this.rules = [];
     this.activeSet = null;
     this.emit();
   }
@@ -157,6 +172,37 @@ export class FieldState {
     if (this.hidden.has(label)) this.hidden.delete(label);
     else this.hidden.add(label);
     this.colourExplicit = true;
+    this.emit();
+  }
+  /** Show only one legend group: every other entry of `all` is hidden. Shift-click on a legend entry. */
+  showOnly(label: string, all: readonly string[]): void {
+    this.hidden.clear();
+    for (const l of all) if (l !== label) this.hidden.add(l);
+    this.colourExplicit = true;
+    this.emit();
+  }
+  /** Add a pin rule (`only` replaces the rules before it: it says what shows). */
+  addRule(rule: PinRule): void {
+    this.rules = rule.op === 'only' ? [rule] : [...this.rules, rule];
+    this.colourExplicit = true;
+    this.emit();
+  }
+  /** Back to the plain pins: no rules, no hidden legend entry, coloured by type. The list filter stays. */
+  resetPins(): void {
+    this.rules = [];
+    this.hidden.clear();
+    this.colourBy = 'type';
+    this.emit();
+  }
+  /** Take an issue in or out of the picked set (many-issue edits). */
+  togglePicked(guid: string): boolean {
+    if (!this.picked.delete(guid)) this.picked.add(guid);
+    this.emit();
+    return this.picked.has(guid);
+  }
+  setPicked(guids: Iterable<string>): void {
+    this.picked.clear();
+    for (const g of guids) this.picked.add(g);
     this.emit();
   }
   setDim(on: boolean): void {

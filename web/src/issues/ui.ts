@@ -5,7 +5,7 @@
 
 import { el } from '../ui/dom';
 import { button, row, select } from '../tools/ui';
-import { DEFAULT_PRIORITIES, DEFAULT_STATUSES } from '../bcf/controller';
+import { DEFAULT_PRIORITIES, DEFAULT_STATUSES, DEFAULT_TYPES } from '../bcf/controller';
 import { COLOURS, KIND_LABEL, hasLegacyReview } from '../markup/model';
 import type { Markup, MarkupSet } from '../markup/model';
 import { PDF_RESOLUTIONS } from '../markup/controller';
@@ -47,6 +47,9 @@ textarea.is-in { resize: vertical; }
 .is-tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .is-tag { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 10.5px; line-height: 16px; border: 1px solid transparent; white-space: nowrap; background: #2a303c; color: #c3ccd8; }
 .is-tag.open { background: #4a3a12; color: #ffd37a; } .is-tag.progress { background: #14365c; color: #8cc4ff; } .is-tag.done { background: #16401f; color: #8fe0a0; }
+.is-tag.typ { display: inline-flex; align-items: center; gap: 4px; border-color: var(--is-line); background: transparent; color: var(--is-fg); font-weight: 600; }
+.is-tag.typ i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(0,0,0,.5); flex: none; background: #7f7f7f; }
+.is-desc { min-height: 54px; resize: vertical; font: inherit; width: 100%; }
 .is-tag.high { background: #5a1f1f; color: #ffa5a5; } .is-tag.link { background: #14365c; color: #8cc4ff; } .is-tag.lbl { border-color: var(--is-line); background: transparent; color: var(--is-dim); }
 .is-prop { cursor: pointer; }
 .is-prop-act { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -78,6 +81,8 @@ textarea.is-in { resize: vertical; }
 .is-other-model { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--is-line); } .is-other-model:last-child { border-bottom: 0; }
 .is-status { color: var(--is-dim); font-size: 11px; min-height: 14px; }
 .is-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.is-two.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 700px) { .is-two.is-three { grid-template-columns: 1fr 1fr; } }
 .is-lbl { color: var(--is-dim); font-size: 10.5px; display: flex; flex-direction: column; gap: 2px; }
 .is-root.is-drop::after { content: 'Drop a BCF, PDF or JSON file to open'; position: absolute; inset: 0; background: rgba(31,74,122,0.85); display: flex; align-items: center; justify-content: center; font-size: 14px; border: 2px dashed var(--is-accent); text-align: center; padding: 12px; }
 `;
@@ -126,6 +131,8 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
   let otherOpen = false;
   let raiseTarget = ''; // '' = a new issue
   let bannerDismissed = false;
+  let addingType = ''; // the guid of the issue whose "Add type…" box is open
+  const ADD_TYPE = '\u0000add-type';
   let page: PageSize = 'A4';
   const bcf = c.bcf;
   const mk = c.markup;
@@ -286,6 +293,16 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     return out;
   }
 
+  /** The type of an issue as a badge with the colour its pin has now (the colouring of the pins, by type unless it was changed). */
+  function typeBadge(t: BcfTopic): HTMLElement {
+    const b = el('span', 'is-tag typ', { 'data-type-badge': t.topicType, title: `Type: ${t.topicType}` });
+    const dot = el('i');
+    const col = c.field?.pinColour?.(t.guid);
+    if (col) dot.style.background = col;
+    b.append(dot, document.createTextNode(t.topicType));
+    return b;
+  }
+
   function issuesList(): HTMLElement[] {
     const out: HTMLElement[] = [];
     const bar = row(
@@ -305,8 +322,10 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     else {
       const item = (t: BcfTopic): HTMLElement => {
         const it = el('button', `is-item${(c.detail?.kind === 'issue' && c.detail.id === t.guid) || bcf.selectedTopic === t.guid ? ' sel' : ''}`, { type: 'button', 'data-issue': t.guid });
+        if (c.field?.isPicked?.(t.guid)) it.classList.add('fi-picked');
         it.appendChild(el('div', 'is-t', undefined, t.title));
         const tags = el('div', 'is-tags');
+        if (t.topicType) tags.appendChild(typeBadge(t));
         const sc = bcf.scopeOf(t);
         if (sc.tag) tags.appendChild(tag(sc.tag, 'lbl'));
         if (t.topicStatus) tags.appendChild(tag(t.topicStatus, statusClass(t.topicStatus)));
@@ -317,7 +336,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
         if (t.comments.length) tags.appendChild(tag(`${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}`, 'lbl'));
         if (t.assignedTo) tags.appendChild(tag(t.assignedTo, 'lbl'));
         it.appendChild(tags);
-        it.addEventListener('click', () => c.openIssue(t.guid));
+        it.addEventListener('click', (e) => { if (!c.field?.pick?.(t.guid, e)) c.openIssue(t.guid); });
         return it;
       };
       const custom = c.field?.list(shown, item) ?? null;
@@ -374,9 +393,29 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     for (const p of [...new Set([...DEFAULT_PRIORITIES, ...bcf.project.extensions.priorities, t.priority ?? ''].filter(Boolean))]) prSel.appendChild(el('option', undefined, { value: p }, p));
     prSel.value = t.priority ?? '';
     prSel.addEventListener('change', () => bcf.setTopicFields(t.guid, { priority: prSel.value }));
-    const two = el('div', 'is-two');
-    two.append(labelled('Status', stSel), labelled('Priority', prSel));
-    out.push(two);
+    const typeSel = el('select', 'is-in', { 'aria-label': 'Type', 'data-field': 'type' });
+    const types = [...new Set([...DEFAULT_TYPES, ...bcf.project.extensions.topicTypes, ...bcf.currentTopics.map((x) => x.topicType), t.topicType].filter(Boolean))];
+    for (const ty of types) typeSel.appendChild(el('option', undefined, { value: ty }, ty));
+    typeSel.appendChild(el('option', undefined, { value: ADD_TYPE }, 'Add type…'));
+    typeSel.value = t.topicType || types[0] || '';
+    typeSel.addEventListener('change', () => {
+      if (typeSel.value === ADD_TYPE) { addingType = t.guid; c.emit(); }
+      else bcf.setTopicFields(t.guid, { topicType: typeSel.value });
+    });
+    const three = el('div', 'is-two is-three');
+    three.append(labelled('Type', typeSel), labelled('Status', stSel), labelled('Priority', prSel));
+    out.push(three);
+    if (addingType === t.guid) {
+      const nt = input('is-in', { type: 'text', placeholder: 'New type, such as Snag', 'aria-label': 'New type', 'data-keep': `newtype-${t.guid}`, 'data-field': 'new-type', maxlength: '80' });
+      const addIt = act(button('Add type', () => { if (nt.value.trim()) { addingType = ''; bcf.setTopicFields(t.guid, { topicType: nt.value }); } }, { primary: true }), 'type-add');
+      nt.addEventListener('keydown', (e) => { if (e.key === 'Enter' && nt.value.trim()) addIt.click(); });
+      out.push(row(nt, addIt, act(button('Cancel', () => { addingType = ''; c.emit(); }), 'type-cancel')));
+    }
+    const descBox = el('textarea', 'is-in is-desc', { rows: '3', placeholder: 'Description', 'aria-label': 'Description', 'data-keep': `desc-${t.guid}`, 'data-field': 'description' });
+    descBox.value = t.description ?? '';
+    descBox.addEventListener('keydown', (e) => e.stopPropagation());
+    descBox.addEventListener('change', () => silently(() => bcf.setTopicFields(t.guid, { description: descBox.value })));
+    out.push(labelled('Description', descBox));
     const asg = input('is-in', { type: 'text', placeholder: 'Assigned to', 'aria-label': 'Assignee', 'data-field': 'assignee' }, t.assignedTo ?? '');
     asg.addEventListener('change', () => silently(() => bcf.setTopicFields(t.guid, { assignedTo: asg.value })));
     const due = input('is-in', { type: 'date', 'aria-label': 'Due date', 'data-field': 'due' }, (t.dueDate ?? '').slice(0, 10));
@@ -385,11 +424,9 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     two2.append(labelled('Assignee', asg), labelled('Due', due));
     out.push(two2);
     const tags = el('div', 'is-tags');
-    if (t.topicType) tags.appendChild(tag(t.topicType, 'lbl'));
     for (const l of t.labels) tags.appendChild(tag(l, 'lbl'));
     out.push(tags);
     if (c.field) out.push(...c.field.detail(t));
-    if (t.description) out.push(el('div', undefined, undefined, t.description));
 
     // views = viewpoints
     out.push(el('div', 'is-h', undefined, `Views (${t.viewpoints.filter((v) => !v.derived).length})`));

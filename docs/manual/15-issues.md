@@ -47,9 +47,13 @@ selection)**. Click **Create issue**. You get a second issue with its own view.
 An issue's detail has, from top to bottom:
 
 - A snapshot with the drawings burned in.
-- **Status** and **Priority** lists. Statuses are **Open**, **In Progress**, **Resolved** and **Closed**. Priorities are
+- **Type**, **Status** and **Priority** lists. Type is the class of the issue: **RFI**, **Punch**, **Inspection**, **Work
+  order**, the types a BCF file brings, and any you add with **Add type...** at the end of the list. The list row shows the type
+  as a badge with the colour its pin has now. Statuses are **Open**, **In Progress**, **Resolved** and **Closed**. Priorities are
   **Low**, **Normal**, **High** and **Critical**. A BCF file you opened may add its own words, and they show too.
 - **Assignee** and **Due date**.
+- **Description**: a box for several lines. It is saved when you leave it, like the other fields.
+- **Properties**: the key and value sets of the issue (15.2a).
 - **The views of the issue**: one row per view with a thumbnail and the buttons **Apply**, **Clear**, **Edit drawings** and
   **Open in Views**. Where a view is tied to the model, the **3D · Plan · Section** switch sits under it (13.3).
 - **Add current view**: saves what you see now as a view and adds it to this issue. Use it when the problem looks different
@@ -75,6 +79,47 @@ rejected, cancelled, fixed or verified. Click it to open the Issues tab on the *
 (n)** below the list, with **Open**, **Move to this model** (the issue and its views) and **Delete issue**. If the model is a
 newer revision of the same file name, the issue is listed with the tag `revised model`, and drawings that can no longer sit on
 their elements are flagged as detached (14.2).
+
+## 15.2a Properties: key and value sets
+
+An issue can carry any number of property sets, such as `Field` (Specialty, Area, Crew, Due) or a set you name yourself
+(`Safety`: Risk, Check date). The **Properties** block of the detail shows every set of the issue, not only the template's:
+a heading with the set name, and one row for each property with the key, the value, a **private** box and a **×** button.
+
+- **Edit** a value in its row; it is saved when you leave the box. The value has a type, shown by the box: text, number,
+  true/false or date (`2026-12-24`). A number box refuses text. Clear a value to remove the property.
+- **+ Property** adds a row to that set: key, type, value. A key the set already has is refused; edit it instead.
+- **+ Property set** adds a set, blank or from a template (the template's defaults are filled in). **Rename** moves the values
+  of one set to another name on this issue; **Delete set** removes the set from this issue (click twice).
+- **Private** keeps a property out of the console, the ledger, a label and every export (chapter G). A private row says so.
+  It follows the property when the set is renamed.
+- **Many issues at once.** Click a list row with `Ctrl` (or `Shift`) to pick it instead of opening it, or use **Select shown
+  issues** under **Query, grouping, sets**. The panel then shows **Set property on N issues**: set, key, type, value, **Set on N**
+  and **Remove from N**.
+
+The properties are queried as `Set.Prop` (`Field.Specialty`) or by the bare key when only one set has it.
+
+## 15.2b Pins: colour, hide, show only
+
+The **Pins** row of the Issues tab is always in view. **Colour by** picks what the pin colours mean: Type, Status, Level, a
+property such as Specialty, or a location (unit, part, cell). The legend under it lists the groups with their counts. **Click**
+a group to hide its pins and rows; **Shift-click** to show only that group. **Reset pins** brings back all pins coloured by type.
+
+The same can be done in the scripting language, on any condition of the issue query (the language of the filter box):
+
+```
+run issues.pinsColour(by = "Type")
+run issues.pinsHide(where = "Type = 'RFI'")
+run issues.pinsOnly(where = "Field.Specialty = 'Electrical' AND unit = '20'")
+run issues.pinsShow(where = "Type = 'RFI'")
+run issues.pinsReset
+run issues.filter(where = "status = 'Open'")
+```
+
+`pinsColour` takes `Type`, `Status`, `Level`, `Set.Prop` or a location role. `pinsHide` takes the pins of the matching issues
+out, `pinsShow` puts them back, `pinsOnly` shows only them; they apply in the order you run them, and follow an issue that
+changes. They change the pins only; the list stays. `issues.filter` filters the list and the pins; an empty `where` clears it.
+The Pins row names the rules that are in force. The same operators are in the command palette (`Ctrl+Shift+K`) and for agents.
 
 ## 15.3 Issues from checks: penetrations and clearance, deduplicated
 
@@ -152,7 +197,7 @@ comments show read-only on the view under "Earlier comments and status".
   next export. **Update view** captures the issue's view again.
 - **Removing a view that is in an issue asks first.** The issue keeps the camera view and loses the drawings. Deleting an issue
   leaves its views as loose views.
-- In the detail you can change status, priority, assignee and due date, and add comments. The detail has no box for the title or the description of an existing issue, so write them well when you make the issue.
+- In the detail you can change type, status, priority, assignee, due date, description and properties, and add comments. The detail has no box for the title of an existing issue, so write it well when you make the issue.
 - Drawings and issues are kept in this browser, per model. Without IndexedDB (a private window) nothing is kept.
 
 ## 15.7 See also

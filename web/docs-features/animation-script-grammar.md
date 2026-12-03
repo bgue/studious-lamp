@@ -313,6 +313,18 @@ run model.info
 run select.where(criteria = "class = IfcWall")
 ```
 
+The pins of the field issues have view operators of their own. Their queries are in the language of the issue table (the columns
+of the Issues filter: `Type`, `Status`, `Level`, `unit`, `Set.Prop` such as `Field.Specialty`); see the manual, chapter Issues.
+
+```xrayanim
+run issues.pinsColour(by = "Type")
+run issues.pinsHide(where = "Type = 'RFI'")
+run issues.pinsOnly(where = "Field.Specialty = 'Electrical' AND unit = '20'")
+run issues.pinsShow(where = "Type = 'RFI'")
+run issues.filter(where = "status = 'Open'")
+run issues.pinsReset
+```
+
 Notes on the 4D statements:
 
 - `schedule` does not wait: the statements after it start together with it, and the script lasts at least as long as the schedule.

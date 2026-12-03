@@ -1,6 +1,7 @@
 // Manifest of the issue import operator (docs/design/operators.md section 7). Data only: the implementation is in `opsImpl.ts`.
 
 import type { AnyOp } from '../ops/types';
+import { PIN_OPS } from './pinOps';
 
 export const ISSUE_OPS: AnyOp[] = [
   {
@@ -25,4 +26,5 @@ export const ISSUE_OPS: AnyOp[] = [
     result: { type: 'object', properties: { counts: { type: 'object' }, tagProperties: { type: 'array' } } },
     load: () => import('./opsImpl').then((m) => m.issuesImport),
   },
+  ...PIN_OPS,
 ] as AnyOp[];

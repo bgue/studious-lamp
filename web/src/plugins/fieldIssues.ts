@@ -38,7 +38,7 @@ import { STATUS_H } from '../ui/statusBar';
 import { boxFromTuple, requestFrame } from '../ui/fit';
 import { unionBounds } from '../selectionSets';
 import type { StorageLike } from '../selectionSets';
-import type { ColourBy, FieldHost, FieldImportPort, FieldTemplate, FieldTopic, FieldValue, GroupBy, ImportReport, IssueLevel, IssueSet, LegendEntry, QuickCreate, BulkCreate } from '../issues/fieldTypes';
+import type { IssueField, ColourBy, FieldHost, FieldImportPort, FieldTemplate, FieldTopic, FieldValue, GroupBy, ImportReport, IssueLevel, IssueSet, LegendEntry, QuickCreate, BulkCreate } from '../issues/fieldTypes';
 import type { ElementId } from '../types';
 
 // ---------------------------------------------------------------- the import dialog (piece B), loaded on first use of the panel
@@ -63,6 +63,8 @@ declare global {
       dim(on: boolean): void;
       /** Guids of the issues that pass the filter and the legend. */
       visible(): string[];
+      /** Guids of the pins drawn: those that pass the filter and the legend, less the ones the pin rules hide. */
+      pinsShown(): string[];
       saveSet(name: string): IssueSet | null;
       readonly sets: readonly IssueSet[];
       applySet(name: string): boolean;
@@ -285,29 +287,38 @@ export const fieldIssuesPlugin: AppPlugin = {
         api.csv(true);
       },
       edit(t: BcfTopic, change: { level?: IssueLevel | null; set?: string; prop?: string; value?: FieldValue | null }): void {
-        const ft = t as FieldTopic;
-        let f = ft.field ? cloneField(ft.field) : {};
-        const names: string[] = [];
-        if ('level' in change) {
-          if (change.level) f.level = change.level;
-          else delete f.level;
-          names.push('level');
-        }
-        if (change.set && change.prop) {
-          f = setProp(f, change.set, change.prop, change.value ?? null);
-          names.push(`${change.set}.${change.prop}`);
-        }
-        if (isEmptyField(f)) delete ft.field;
-        else ft.field = f;
+        actions.update([t], (f) => {
+          let out: IssueField | undefined = f ? cloneField(f) : {};
+          if ('level' in change) {
+            if (change.level) out.level = change.level;
+            else delete out.level;
+          }
+          if (change.set && change.prop) out = setProp(out, change.set, change.prop, change.value ?? null);
+          return out;
+        }, [...('level' in change ? ['level'] : []), ...(change.set && change.prop ? [`${change.set}.${change.prop}`] : [])]);
+      },
+      update(topics: readonly BcfTopic[], fn: (f: IssueField | undefined, t: BcfTopic) => IssueField | undefined, names: string[]): number {
+        let n = 0;
         tracking = true;
         try {
-          bcf.touch(t);
+          for (const t of topics) {
+            const ft = t as FieldTopic;
+            const f = fn(ft.field, t);
+            if (JSON.stringify(f ?? null) === JSON.stringify(ft.field ?? null)) continue;
+            if (!f || isEmptyField(f)) delete ft.field;
+            else ft.field = f;
+            bcf.touch(t);
+            bcf.recordIssue('issue.update', t, { change: 'field', properties: names });
+            n++;
+          }
         } finally {
           tracking = false;
         }
-        bcf.recordIssue('issue.update', t, { change: 'field', properties: names });
-        st.invalidate();
-        issues.emit();
+        if (n) {
+          st.invalidate();
+          issues.emit();
+        }
+        return n;
       },
       say,
       phone: () => !!phoneMq?.matches,
@@ -408,10 +419,10 @@ export const fieldIssuesPlugin: AppPlugin = {
       layerOn = wanted;
       layer.setVisible(wanted);
       if (wanted) {
-        const k2 = `${pinsKey}|${[...c.visible].length}|${c.query}|${JSON.stringify(st.colourBy)}|${[...st.hidden].join('\u0001')}|${st.dim}|${bcf.selectedTopic}`;
+        const k2 = `${pinsKey}|${[...c.visible].length}|${c.pinColours.size}|${JSON.stringify(st.rules)}|${c.query}|${JSON.stringify(st.colourBy)}|${[...st.hidden].join('\u0001')}|${st.dim}|${bcf.selectedTopic}`;
         if (k2 !== styleKey) {
           styleKey = k2;
-          drawn = layer.style(c.style.colours, { dimOthers: st.dim, skip: bcf.selectedTopic });
+          drawn = layer.style(c.pinColours, { dimOthers: st.dim, skip: bcf.selectedTopic });
           app.renderer.markDirty();
         }
       } else {
@@ -439,11 +450,11 @@ export const fieldIssuesPlugin: AppPlugin = {
         b.type = 'button';
         b.className = e.hidden ? 'off' : '';
         b.setAttribute('data-legend', e.label);
-        b.title = e.hidden ? 'Show these pins and rows' : 'Hide these pins and rows';
+        b.title = e.hidden ? 'Show these pins and rows (shift-click: show only this group)' : 'Hide these pins and rows (shift-click: show only this group)';
         const i = document.createElement('i');
         i.style.background = e.colour;
         b.append(i, document.createTextNode(`${e.label} ${e.count}`));
-        b.addEventListener('click', () => st.toggleHidden(e.label));
+        b.addEventListener('click', (ev) => { if (ev.shiftKey) st.showOnly(e.label, entries.map((x) => x.label)); else st.toggleHidden(e.label); });
         legendEl.appendChild(b);
       }
     }
@@ -567,6 +578,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       legend: () => st.compute().style.legend,
       dim: (on) => st.setDim(on),
       visible: () => [...st.compute().visible],
+      pinsShown: () => [...st.compute().pinColours.keys()],
       saveSet: (n) => st.saveSet(n),
       get sets() {
         return st.sets;

@@ -229,6 +229,8 @@ Until A lands, B uses its own two-line level stub behind `ctx.level` and C a stu
 
 Smokes (`web/bench`): `smoke-field-import.mjs` (synth5k plus a generated 5,000-row CSV: mapping auto-detected, tag property suggested, counts in `lastImport` equal the generator's truth, console group captured and checked for the lines and for the absence of the planted person name, re-import updates and creates nothing, time under budget); `smoke-field-filter.mjs` (filter by Specialty and Area, save as issue set, group by level, colour by property, legend hide, select anchored elements, quick create, bulk create on 20 elements, BCF export and re-open keeps level and properties). Fixtures: `tests/fixtures/field/punch-small.csv`, `punch-small.json`, and a generator `tests/field-helpers.ts`.
 
+Issue detail and pins (added after the owner's review): the detail edits the description and the type (a new type joins `extensions.topicTypes`), shows a type badge with the pin colour on each list row, and a Properties block with every set of the issue as key : value rows (`propsModel.ts` pure, `propsUi.ts` DOM): typed edit, add, delete, rename and delete of a set, a private flag per property (written as `private: true` into the template of its set, so the one privacy rule stays), and `Set property on N issues` for issues picked with ctrl or shift click. The colouring and the legend sit in an always-visible Pins row; pin rules (`pinRules.ts`, `FieldState.rules`) hide, show or keep only the pins that match a query, set by the operators of `pinOps.ts`.
+
 Later, not in this build: an Excel reader; the filtered list in the PDF report; `field` on agent proposals; areas derived from spaces or zones instead of typed.
 
 ## 10. Open questions for the owner
