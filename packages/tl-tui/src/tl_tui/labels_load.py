@@ -12,6 +12,7 @@ never to an error.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import time
 import weakref
@@ -71,6 +72,33 @@ def _read_people(
         except _SKIPPED:
             people = {}
     return people, services
+
+
+#: Record ids one author-names read may carry (the server refuses more).
+AUTHOR_IDS_MAX = 200
+
+
+def with_authors(client: ClientInterface, labels: Labels, record_ids: Iterable[str]) -> Labels:
+    """``labels`` plus the names of the authors of ``record_ids`` (U1c), read in batches of at
+    most ``AUTHOR_IDS_MAX`` ids: one read per page. A read that fails, or a source that names
+    nobody (``admin``), leaves ``labels`` as they were: the author reads as ``someone``."""
+    ids = sorted({i for i in record_ids if i})
+    people: dict[str, str] = {}
+    services: dict[str, str] = {}
+    for start in range(0, len(ids), AUTHOR_IDS_MAX):
+        try:
+            found = client.author_names(ids[start : start + AUTHOR_IDS_MAX])
+        except _SKIPPED:
+            break
+        for person in found:
+            if not person.display_name:
+                continue
+            target = people if person.actor.startswith("user:") else services
+            target[person.actor] = person.display_name
+    if not people and not services:
+        return labels
+    kept = labels.with_people({**people, **labels.people})  # a name already known wins
+    return dataclasses.replace(kept, services={**services, **kept.services})
 
 
 def _code_labels(

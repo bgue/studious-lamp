@@ -69,6 +69,7 @@ from tl_core.auth.module_roles import (
     require_word,
 )
 from tl_core.auth.password import prepare_password
+from tl_core.auth.author_names import author_names
 from tl_core.auth.project_people import PersonView, project_people
 from tl_core.auth.provider import PasswordIdentityProvider
 from tl_core.auth.types import DEMO_USERNAME, AccountKind, AccountView, AgentTokenView
@@ -3117,6 +3118,12 @@ class EmbeddedClient:
         """The named people on ``project`` for this client's actor (U1b); never an agent's."""
         with self._uow(True) as uow:
             return project_people(uow.conn(), actor=self.actor, project=project)
+
+    def author_names(self, record_ids: Sequence[str]) -> list[PersonView]:
+        """The named authors of the readable records among ``record_ids`` (U1c); the unit's
+        viewer is this client's actor, so a hidden id answers as a missing one."""
+        with self._uow(True) as uow:
+            return author_names(uow.conn(), actor=self.actor, record_ids=record_ids)
 
     # --- the integration layer (P1-I7) --------------------------------------------------------
 
