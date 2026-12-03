@@ -350,6 +350,8 @@ export interface BcfProject {
   topics: BcfTopic[];
   /** Non-fatal problems met while reading. */
   warnings: string[];
+  /** The project side file `xray-project.json` of the archive (templates, issue sets, partitions), when it had one. See projectFile.ts. */
+  projectFile?: import('./projectFile').ProjectFile;
 }
 
 export function emptyExtensions(): BcfExtensions {

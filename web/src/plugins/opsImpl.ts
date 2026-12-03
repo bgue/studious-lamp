@@ -101,7 +101,10 @@ async function exportBcf(ctx: OpContext, version: BcfVersion | undefined): Promi
   }
   const { writeBcf } = await import('../bcf/write');
   const project = { ...emptyProject(v), topics: [...topics] };
-  const bytes = await writeBcf(project, v);
+  const { headlessProjectData } = await import('../bcf/projectFile');
+  const { BUILTIN_TEMPLATES } = await import('../issues/fieldModel');
+  const pd = headlessProjectData(ctx.issues, ctx.partitions as { stored?(): never } | null, BUILTIN_TEMPLATES);
+  const bytes = await writeBcf(project, v, { templates: pd.templates, project: pd });
   await ctx.io.write('issues.bcfzip', bytes, 'application/octet-stream');
   return done(`Wrote ${topics.length} issue${topics.length === 1 ? '' : 's'} as BCF ${v}`, { topics: topics.length, version: v, bytes: bytes.length });
 }

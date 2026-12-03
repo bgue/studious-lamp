@@ -245,6 +245,37 @@ try {
   const bad = Object.keys(before).find((g) => before[g] !== after[g]);
   check('BCF export and re-open keep level and properties of every issue', same, `${Object.keys(before).length} -> ${Object.keys(after).length}${bad ? ` ${before[bad]} vs ${after[bad]}` : ''}`);
 
+  // ------------------------------------------------------------------ the project file: partitions and props travel in the BCF zip
+  const renamed = await page.evaluate(async () => {
+    const rt = window.__xray.app.services.get('partitions').runtime();
+    const set = await rt.ensure();
+    const sc = set.schemes.find((x) => x.id === 'storey') ?? set.schemes[0];
+    const cell = sc.cells[0];
+    rt.rename(sc.id, cell.key, 'Renamed in zip');
+    const bytes = await window.__xrayBcf.exportZip('2.1');
+    return { scheme: sc.id, key: cell.key, n: bytes.length, arr: Array.from(bytes) };
+  });
+  const issueProps = await page.evaluate(() => JSON.stringify(window.__xrayBcf.currentTopics.map((t) => [t.guid, t.field?.level?.name, t.field?.psets]).sort()));
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/^xray\.(partitions|issueSets|field)/.test(k)) localStorage.removeItem(k); });
+  const projLog = [];
+  const p2 = await ctx.newPage();
+  p2.on('console', (m) => { if (m.type() === 'error') errors.push(`[reload] ${m.text()}`); if (/project file/.test(m.text())) projLog.push(m.text()); });
+  p2.on('pageerror', (e) => errors.push(`[reload pageerror] ${e.message}`));
+  await p2.goto(`http://127.0.0.1:${port}/?model=fzk-haus`);
+  await p2.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
+  const reopened = await p2.evaluate(async (r) => {
+    const rt = window.__xray.app.services.get('partitions').runtime();
+    await rt.ensure();
+    const before = rt.current().schemes.find((x) => x.id === r.scheme).cells.find((c) => c.key === r.key)?.name;
+    await window.__xrayBcf.load(new Uint8Array(r.arr), { merge: false });
+    const after = rt.current().schemes.find((x) => x.id === r.scheme).cells.find((c) => c.key === r.key)?.name;
+    return { before, after, props: JSON.stringify(window.__xrayBcf.currentTopics.map((t) => [t.guid, t.field?.level?.name, t.field?.psets]).sort()) };
+  }, renamed);
+  check('BCF zip carries a partition rename to a fresh page', reopened.after === 'Renamed in zip' && reopened.before !== 'Renamed in zip', JSON.stringify({ before: reopened.before, after: reopened.after }));
+  check('the reopened issues have the same level and properties', reopened.props === issueProps, `${issueProps.length} chars`);
+  check('one console line says what the project file gave', projLog.length === 1, projLog.join(' | '));
+  await p2.close();
+
   // ------------------------------------------------------------------ the screenshots
   await page.evaluate(() => { window.__xrayField.colour({ column: 'Field.Area' }); window.__xrayIssues.open('issues'); });
   await page.waitForTimeout(600);

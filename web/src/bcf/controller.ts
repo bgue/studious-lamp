@@ -10,6 +10,8 @@ import type { ViewerApp } from '../app';
 import { CleanupHides } from '../cleanup/hides';
 import { parseBcf } from './parse';
 import { writeBcf } from './write';
+import type { ProjectFile, ProjectFileData } from './projectFile';
+import type { FieldTemplate } from '../issues/fieldTypes';
 import { boxAround, captureViewpoint, frameCamera, planViewpoint, topicGlobalIds, unionBox, visibilityHides } from './plan';
 import type { Box6, PlanCamera, ViewpointPlan } from './plan';
 import { dirViewerToIfc, emptyProject, ifcToViewer, newGuid, nowIso, toIfcGuid, viewerToIfc } from './model';
@@ -202,6 +204,10 @@ export class BcfController {
   beforeExportAsync: (() => Promise<void>) | null = null;
   /** src/issues sets this: the project as exported, with the Plan and Section viewpoints of attached sketches added (not stored). */
   deriveForExport: ((project: BcfProject) => BcfProject) | null = null;
+  /** plugins/bcfProject.ts sets this: what goes into `xray-project.json` on export, and what is taken from one on load. */
+  projectHook: { collect(): ProjectFileData & { templates: readonly FieldTemplate[] }; apply(pf: ProjectFile | undefined): Promise<void> } | null = null;
+  /** Write private field properties into the side files too (export opt-in; default off). */
+  includePrivate = false;
   /** The live markup view (pins.ts), set by it; the topic dialog starts pin placement through it. */
   markup: BcfMarkupView | null = null;
   /** Re-projection of surface outlines onto reshaped elements, cached per model load. */
@@ -476,6 +482,7 @@ export class BcfController {
       }
     } else {
       this.clearViewpoint(true);
+      for (const k of ['topicTypes', 'topicStatuses', 'priorities', 'topicLabels'] as const) p.extensions[k] = [...new Set([...this.project.extensions[k], ...p.extensions[k]])];
       // Topics of other models are not "the loaded topics": opening a file leaves them in the session (hidden).
       const incoming = new Set(p.topics.map((t) => t.guid));
       const hidden = this.project.topics.filter((t) => !this.inScope(t) && !incoming.has(t.guid));
@@ -485,6 +492,7 @@ export class BcfController {
       this.selectedTopic = null;
     }
     this.assignPinNumbers();
+    try { await this.projectHook?.apply(p.projectFile); } catch (e) { this.project.warnings.push(`xray-project.json: ${e instanceof Error ? e.message : 'not applied'}`); }
     const n = p.topics.length;
     const vps = p.topics.reduce((s, t) => s + t.viewpoints.length, 0);
     const warn = this.lastImport?.message ? `. Warning: ${this.lastImport.message}` : '';
@@ -1665,7 +1673,8 @@ export class BcfController {
     this.beforeExport?.();
     await this.beforeExportAsync?.();
     const project = this.deriveForExport ? this.deriveForExport(this.project) : this.project;
-    const bytes = await writeBcf(project, version, { composeSnapshot: (t, r) => this.composeSnapshot(t, r) });
+    const ph = this.projectHook?.collect();
+    const bytes = await writeBcf(project, version, { composeSnapshot: (t, r) => this.composeSnapshot(t, r), includePrivate: this.includePrivate, ...(ph ? { templates: ph.templates, project: ph } : {}) });
     this.dirty = false;
     const n = this.project.topics.length;
     this.setStatus(`Exported BCF ${version}: ${n} issue${n === 1 ? '' : 's'}, ${(bytes.length / 1024).toFixed(0)} KB`);

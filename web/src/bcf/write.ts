@@ -15,6 +15,8 @@ import { IFC_GUID_RE, GUID_RE, newGuid, nowIso } from './model';
 import { SIDECAR_NAME, annotationGuids, baseSnapshotName, needsBurn, sidecarJson } from './sidecar';
 import { BUILTIN_TEMPLATES, mirrorLabels } from '../issues/fieldModel';
 import type { FieldTemplate } from '../issues/fieldTypes';
+import { PROJECT_FILE, buildProjectFile } from './projectFile';
+import type { ProjectFileData } from './projectFile';
 import { attachmentSegments, segmentKey } from './attach';
 import type {
   BcfColoring, BcfComment, BcfComponent, BcfProject, BcfTopic, BcfVersion, BcfViewpoint, BcfViewpointRef,
@@ -419,6 +421,8 @@ export interface WriteOptions {
   templates?: readonly FieldTemplate[];
   /** Write private field properties into the side file (default false; they never become labels). */
   includePrivate?: boolean;
+  /** The project side file (`xray-project.json`): templates, issue sets, partitions. The issue types of the project and topics are added here. */
+  project?: ProjectFileData;
 }
 
 /**
@@ -526,5 +530,15 @@ export async function writeBcf(project0: BcfProject, version: BcfVersion = '2.1'
     const side = sidecarJson(t, version, bases, { templates, includePrivate: opts.includePrivate === true });
     if (side) add(`${folder}/${SIDECAR_NAME}`, side);
   }
+  const pf = buildProjectFile({
+    ...opts.project, templates: opts.project?.templates ?? opts.templates,
+    extensions: {
+      topicTypes: uniq([...project.extensions.topicTypes, ...project.topics.map((x) => x.topicType), ...(opts.project?.extensions?.topicTypes ?? [])]),
+      topicStatuses: uniq([...project.extensions.topicStatuses, ...(opts.project?.extensions?.topicStatuses ?? [])]),
+      priorities: uniq([...project.extensions.priorities, ...(opts.project?.extensions?.priorities ?? [])]),
+      topicLabels: uniq([...project.extensions.topicLabels, ...(opts.project?.extensions?.topicLabels ?? [])]),
+    },
+  }, { includePrivate: opts.includePrivate === true });
+  if (pf) add(PROJECT_FILE, pf.text);
   return writeZip(files, opts);
 }
