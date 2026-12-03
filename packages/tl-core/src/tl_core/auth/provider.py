@@ -77,6 +77,18 @@ AGENT_ACTIONS = frozenset(
 )
 
 
+#: Actions a project admin may reach (P2-UX2-PA1): each is open to any person at this coarse gate
+#: and decided by the route (project admin of the named project, else today's refusal) before any
+#: lookup. The value is the admin action it replaces: the text of a refusal is that action's, so a
+#: refused caller reads what it read before. No agent list holds them: an agent never reaches one.
+PROJECT_ADMIN_ACTIONS = {
+    "projectadmin.grant": "admin.accounts.module_roles",
+    "projectadmin.list": "admin.accounts.list",
+    "projectadmin.find": "admin.accounts.list",
+    "projectadmin.can": "admin.accounts.list",
+}
+
+
 def agent_may(action: str, allowed: frozenset[str] = AGENT_ACTIONS) -> bool:
     return action in allowed
 
@@ -118,6 +130,11 @@ class RoleAuthorizer:
     def authorize(self, principal: Principal, action: str, resource: str) -> None:
         if not principal.roles:
             raise ForbiddenError("the account has no role")
+        legacy = PROJECT_ADMIN_ACTIONS.get(action)
+        if legacy is not None:
+            if principal.kind != "person":
+                raise ForbiddenError(f"{legacy} needs the admin role")
+            return
         if action.startswith(ADMIN_ACTION_PREFIX) and (
             principal.kind == "agent" or not principal.is_admin
         ):

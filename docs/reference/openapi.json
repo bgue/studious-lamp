@@ -17887,6 +17887,25 @@
         "title": "GeneralBody",
         "type": "object"
       },
+      "GrantCapabilityView": {
+        "description": "Whether the caller may grant and revoke module roles on a project.",
+        "properties": {
+          "may_grant": {
+            "title": "May Grant",
+            "type": "boolean"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "may_grant"
+        ],
+        "title": "GrantCapabilityView",
+        "type": "object"
+      },
       "GrantClearanceBody": {
         "additionalProperties": false,
         "properties": {
@@ -26582,6 +26601,30 @@
           "for_key"
         ],
         "title": "PermitRow",
+        "type": "object"
+      },
+      "PersonRef": {
+        "description": "What finding a person answers: enough to grant a role, nothing more.",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "username",
+          "display_name"
+        ],
+        "title": "PersonRef",
         "type": "object"
       },
       "PersonView": {
@@ -56358,6 +56401,201 @@
           }
         ],
         "summary": "List Roles",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/module-roles/can": {
+      "get": {
+        "description": "Whether the caller may grant on the project (a server answer, like `/settings/writable`).",
+        "operationId": "admin_may_grant_module_roles",
+        "parameters": [
+          {
+            "description": "`project:<id>`.",
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "`project:<id>`.",
+              "pattern": "^(company|project:[A-Za-z0-9_.-]+)$",
+              "title": "Project",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantCapabilityView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "May Grant",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/people/find": {
+      "get": {
+        "description": "One person by exact username or email address, for a grantor of the project. One fixed\n404 `account_not_found` for any name that finds no active person. No list, no search.",
+        "operationId": "admin_find_person",
+        "parameters": [
+          {
+            "description": "`project:<id>`.",
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "`project:<id>`.",
+              "pattern": "^(company|project:[A-Za-z0-9_.-]+)$",
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The exact username or email.",
+            "in": "query",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "description": "The exact username or email.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Username",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonRef"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Find A Person",
         "tags": [
           "admin"
         ]

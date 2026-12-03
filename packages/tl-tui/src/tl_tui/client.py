@@ -25,6 +25,7 @@ from tl_core.actions import RecordActions
 from tl_core.addable import AddableProperties
 from tl_core.auth.module_grants import ModuleRoleResult
 from tl_core.auth.module_role_views import EffectiveRoleView, ModuleRoleGrantView
+from tl_core.auth.project_admin import PersonRef
 from tl_core.auth.project_people import PersonView
 from tl_core.auth.types import AccountKind, AccountView, AgentTokenView
 from tl_core.extypes.service import BodyStoredOut, BodyView, TypeDetail, TypeSummary
@@ -1706,6 +1707,16 @@ class ClientInterface(Protocol):
         self, account_id: str, project: str, module: str, role: str, reason: str
     ) -> ModuleRoleResult:
         """Revoke a role; ``NoSuchGrantError`` when it is not held."""
+        ...
+
+    def may_grant_module_roles(self, project: str) -> bool:
+        """Whether the signed-in person may grant and revoke module roles on ``project``
+        (`project:<id>`): a platform admin, or that project's admin (P2-UX2-PA1)."""
+        ...
+
+    def find_person(self, project: str, username: str) -> PersonRef:
+        """One active person by exact username or email, for a grantor of ``project``; one fixed
+        refusal (`AccountNotFoundError`) for any name that finds none. No list."""
         ...
 
     def my_roles(self, project: str) -> list[EffectiveRoleView]:

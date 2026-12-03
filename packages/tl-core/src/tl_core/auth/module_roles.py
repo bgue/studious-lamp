@@ -53,6 +53,8 @@ DEFAULT_ROLE_TABLE_FILE = schema_root() / "settings" / "module-roles.yaml"
 #: Platform words: not in the table and never grantable.
 PLATFORM_WORDS = frozenset({"admin", "company"})
 ALL_MODULES = "*"
+#: The role that administers one project (P2-UX2-PA1). No words; the resolver ignores it.
+PROJECT_ADMIN_ROLE = "project_admin"
 COMPANY = "company"
 
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
@@ -282,7 +284,8 @@ def _grants(conn: Connection, account_id: str, project: str, module: str) -> fro
         ),
         {"a": account_id, "p": project, "m": module},
     ).all()
-    return frozenset(str(r[0]) for r in found)
+    # project_admin is read only by `project_admin.is_project_admin`; never a derived-role stopper
+    return frozenset(str(r[0]) for r in found) - {PROJECT_ADMIN_ROLE}
 
 
 def _derived(table: RoleTable, holder: Holder, module: str) -> frozenset[str]:

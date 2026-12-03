@@ -15,12 +15,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import Connection
 from tl_core.auth import accounts, queries
+from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import (
     GrantModuleRole,
     ModuleRoleResult,
     RevokeModuleRole,
     grant_module_role,
+    is_platform_admin_actor,
+    may_grant_on,
     revoke_module_role,
 )
 from tl_core.auth.module_role_views import (
@@ -31,6 +35,7 @@ from tl_core.auth.module_role_views import (
     list_module_roles,
 )
 from tl_core.auth.password import prepare_password
+from tl_core.auth.project_admin import PersonRef, find_person
 from tl_core.auth.types import ROLES, AccountKind, AccountView, AgentTokenView, Role
 from tl_core.util import utcnow
 
@@ -48,7 +53,12 @@ Resetter = Annotated[str, Depends(guard("admin.accounts.password"))]
 TokenLister = Annotated[str, Depends(guard("admin.tokens.list"))]
 TokenIssuer = Annotated[str, Depends(guard("admin.tokens.issue"))]
 TokenRevoker = Annotated[str, Depends(guard("admin.tokens.revoke"))]
-ModuleRoleSetter = Annotated[str, Depends(guard("admin.accounts.module_roles"))]
+# Project admins (P2-UX2-PA1): the coarse gate lets any person through; the route decides, before
+# any lookup, and refuses with the text the admin action refused with.
+ModuleRoleSetter = Annotated[str, Depends(guard("projectadmin.grant"))]
+ModuleRoleLister = Annotated[str, Depends(guard("projectadmin.list"))]
+PersonFinder = Annotated[str, Depends(guard("projectadmin.find"))]
+GrantCapability = Annotated[str, Depends(guard("projectadmin.can"))]
 MODULE_ROLE_SOURCE = "api"
 MAX_SECRET = 1024
 MAX_REASON = 500
@@ -285,6 +295,18 @@ def revoke_token(token_id: str, body: ReasonBody, ctx: Ctx, actor: TokenRevoker)
         return accounts.revoke_agent_token(uow, token_id=token_id, by=actor, reason=body.reason)
 
 
+def _require_grantor_of(conn: Connection, actor: str, project: str | None, legacy: str) -> None:
+    """Before any lookup: a platform admin, or a project's admin for that project (a list with no
+    project, or `company`, is the platform admin's). Else the text the admin action gave."""
+    allowed = (
+        is_platform_admin_actor(conn, actor)
+        if project is None
+        else may_grant_on(conn, actor, project)
+    )
+    if not allowed:
+        raise ForbiddenError(f"{legacy} needs the admin role")
+
+
 @router.post(
     "/admin/accounts/{account_id}/module-roles",
     operation_id="admin_grant_module_role",
@@ -304,6 +326,7 @@ def grant_role(
         actor=actor, source=MODULE_ROLE_SOURCE, account_id=account_id, **body.model_dump()
     )
     with ctx.backend() as uow:
+        _require_grantor_of(uow.conn(), actor, body.project, "admin.accounts.module_roles")
         return grant_module_role(uow, command)
 
 
@@ -320,6 +343,7 @@ def revoke_role(
         actor=actor, source=MODULE_ROLE_SOURCE, account_id=account_id, **body.model_dump()
     )
     with ctx.backend() as uow:
+        _require_grantor_of(uow.conn(), actor, body.project, "admin.accounts.module_roles")
         return revoke_module_role(uow, command)
 
 
@@ -330,7 +354,7 @@ def revoke_role(
 )
 def list_roles(
     ctx: Ctx,
-    actor: Lister,
+    actor: ModuleRoleLister,
     project: Annotated[
         str | None, Query(pattern=PROJECT_PATTERN, description="`company` or `project:<id>`.")
     ] = None,
@@ -339,7 +363,52 @@ def list_roles(
 ) -> list[ModuleRoleGrantView]:
     """The explicit module role grants, narrowed by any of project, module and account."""
     with ctx.backend(True) as uow:
+        _require_grantor_of(uow.conn(), actor, project, "admin.accounts.list")
         return list_module_roles(uow.conn(), project=project, module=module, account_id=account_id)
+
+
+class GrantCapabilityView(BaseModel):
+    """Whether the caller may grant and revoke module roles on a project."""
+
+    project: str
+    may_grant: bool
+
+
+@router.get(
+    "/admin/module-roles/can",
+    operation_id="admin_may_grant_module_roles",
+    response_model=GrantCapabilityView,
+)
+def may_grant(
+    ctx: Ctx,
+    actor: GrantCapability,
+    project: Annotated[str, Query(pattern=PROJECT_PATTERN, description="`project:<id>`.")],
+) -> GrantCapabilityView:
+    """Whether the caller may grant on the project (a server answer, like `/settings/writable`)."""
+    with ctx.backend(True) as uow:
+        return GrantCapabilityView(
+            project=project, may_grant=may_grant_on(uow.conn(), actor, project)
+        )
+
+
+@router.get(
+    "/admin/people/find",
+    operation_id="admin_find_person",
+    response_model=PersonRef,
+)
+def find_a_person(
+    ctx: Ctx,
+    actor: PersonFinder,
+    project: Annotated[str, Query(pattern=PROJECT_PATTERN, description="`project:<id>`.")],
+    username: Annotated[
+        str, Query(min_length=1, max_length=256, description="The exact username or email.")
+    ],
+) -> PersonRef:
+    """One person by exact username or email address, for a grantor of the project. One fixed
+    404 `account_not_found` for any name that finds no active person. No list, no search."""
+    with ctx.backend(True) as uow:
+        _require_grantor_of(uow.conn(), actor, project, "admin.accounts.list")
+        return find_person(uow.conn(), username)
 
 
 @router.get(
