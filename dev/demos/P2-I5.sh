@@ -86,6 +86,12 @@ refuse() { # refuse TEXT cmd...: the command must fail and say TEXT
   if out="$("$@" 2>&1)"; then echo "$out"; fail "this was accepted: $*"; fi
   echo "$out"; expect "$text" "$out"
 }
+last_key_of() { awk '/^raised /{print $2}' <<<"$1"; } # the key of a `raised <key>  version <v>` line
+labour_for() { # labour_for IWP: labour_requested (P2-I4B) is a real check; an approved labour requisition covers the window
+  local lab
+  lab="$(as alice tl req raise-labor --project "$PROJECT" --subject "Pipefitters for $1" --craft Pipefitter --headcount 4 --start 2026-11-02 --end 2027-02-12 --for "$1")"; echo "$lab"
+  as ada tl req approve "$(last_key_of "$lab")" --project "$PROJECT" >/dev/null
+}
 last_word() { awk '{print $NF}' <<<"$1"; } # the key a `created ...` line ends with
 run_key() { awk '/^opened /{print $2}' <<<"$1"; } # the run key a `tl load open` printed
 state_of() { # state_of NUMBER: the workflow state of an IWP
@@ -265,6 +271,7 @@ run_backend() {
     out="$(as alice tl awp iwp pin "$IWP" "$doc" --pin A --project "$PROJECT")"; echo "$out"
     expect "pin $IWP  version" "$out"
   done
+  labour_for "$IWP"
   as alice tl awp iwp move "$IWP" start-development --project "$PROJECT" >/dev/null
   as alice tl awp iwp move "$IWP" constraint-check --project "$PROJECT" >/dev/null
   evaluate
@@ -307,6 +314,7 @@ run_backend() {
   expect "commit 2026-W46" "$out"
   refuse "changed since it was read" as alice tl awp week commit 2026-W46 "$IWP" --foreman user:frank --hours 120 --expected-version "$ver" --project "$PROJECT"
   # IWP2 is the second package: it goes through the same release as IWP
+  labour_for "$IWP2"
   as alice tl awp iwp move "$IWP2" start-development --project "$PROJECT" >/dev/null
   as alice tl awp iwp move "$IWP2" constraint-check --project "$PROJECT" >/dev/null
   evaluate
@@ -391,6 +399,7 @@ run_backend() {
   out="$(as alice tl awp iwp item-create --project "$PROJECT" --commodity piping --description "Spool C1, line 49-P-1" --qty 4 --uom m --hours 2)"
   k3="$(last_word "$out")"
   as alice tl awp iwp add-scope "$IWP3" "$k3" --project "$PROJECT" >/dev/null
+  labour_for "$IWP3"
   as alice tl awp iwp move "$IWP3" start-development --project "$PROJECT" >/dev/null
   as alice tl awp iwp move "$IWP3" constraint-check --project "$PROJECT" >/dev/null
   evaluate
