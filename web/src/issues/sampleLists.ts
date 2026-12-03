@@ -29,6 +29,12 @@ export const SAMPLE_ISSUE_LISTS: readonly SampleIssueList[] = [
   },
 ];
 
+/** What the picker offers: only the lists written for the loaded sample model, or, for any other model, all of them with their model's name. */
+export function pickerLists(modelName: string): Array<{ id: string; text: string; description: string }> {
+  const own = SAMPLE_ISSUE_LISTS.filter((l) => l.model === modelName);
+  return (own.length ? own : SAMPLE_ISSUE_LISTS).map((l) => ({ id: l.id, text: own.length ? `${l.label} (${l.rows} rows)` : `${l.label} (${l.rows} rows, for ${l.model})`, description: l.description }));
+}
+
 declare global {
   interface Window {
     /** Single-file bundles: sample list file name -> gzip-compressed bytes (base64). */

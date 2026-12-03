@@ -11,6 +11,7 @@ import { ledgerData, logCancelled, logImport, reportOf } from './importLog';
 import type { LogConsole } from './importLog';
 import { DEFAULT_TIERS, modelTagSource, scanTags } from './tagIndex';
 import type { TagScanX } from './tagIndex';
+import { loadSampleIssueList, pickerLists } from './sampleLists';
 import { stepExtra } from './stepTagSource';
 import type { StepSourceFile, StepTagStats } from './stepTagSource';
 
@@ -22,6 +23,8 @@ export interface ImportDialogExtras {
   console?: LogConsole;
   /** Level derivation; default is piece A's fieldLevel. */
   level?: (model: ReturnType<FieldHost['model']>) => LevelFn;
+  /** Name of the loaded model (a sample's name selects its sample lists). Default: none, so the picker offers every list. */
+  modelName?: () => string;
   /** Where the dialog goes. Default: document.body. */
   parent?: HTMLElement;
 }
@@ -53,7 +56,7 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
   const out: LogConsole = extras.console ?? console;
   let open: HTMLElement | null = null;
 
-  return {
+  const port: FieldImportPort = {
     open(file) {
       open?.remove();
       return new Promise<ImportReport | null>((resolve) => {
@@ -81,6 +84,29 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
         back.addEventListener('mousedown', (e) => { if (e.target === back) cancel(); });
 
         box.appendChild(el('h3', undefined, undefined, `Import issue list: ${file.name}`));
+        // Sample lists: pick one to replace the file by it (the dialog is rebuilt for that list; its result is this call's result).
+        const lists = pickerLists(extras.modelName?.() ?? '');
+        if (lists.length) {
+          const row = el('label', 'xt-note', { style: 'display:block;margin:0 0 8px' }, 'Sample lists ');
+          const pick = el('select', undefined, { 'data-import': 'sample-lists', 'aria-label': 'Sample lists' });
+          pick.append(opt('', 'Choose a sample list...', true));
+          for (const l of lists) { const o = opt(l.id, l.text); o.title = l.description; pick.appendChild(o); }
+          pick.addEventListener('change', () => {
+            const id = pick.value;
+            if (!id) return;
+            pick.disabled = true;
+            void loadSampleIssueList(id).then((f) => {
+              if (!f || settled) { pick.disabled = false; pick.value = ''; if (!f) status.textContent = 'The sample list could not be loaded.'; return; }
+              settled = true;
+              back.remove();
+              document.removeEventListener('keydown', onKey, true);
+              if (open === back) open = null;
+              void port.open({ name: f.name, text: new TextDecoder().decode(f.bytes) }).then(resolve);
+            });
+          });
+          row.appendChild(pick);
+          box.appendChild(row);
+        }
         const status = el('div', 'xt-note', { 'data-import-status': '' }, 'Reading the file...');
         box.appendChild(status);
         const closeRow = (): void => {
@@ -278,4 +304,5 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
       });
     },
   };
+  return port;
 }

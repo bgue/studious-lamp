@@ -296,7 +296,9 @@ export class BcfMarkupView {
     }
     for (const t of this.c.pinnedTopics()) {
       const g = svgEl('g', { 'data-bcf-pin': t.guid });
-      renderOps(g, layoutPin(t.pin!, String(this.c.pinNumber(t)), ctx, { active: t.guid === this.c.selectedTopic, key: `pin:${t.guid}` }));
+      const active = t.guid === this.c.selectedTopic;
+      const paint = active ? null : this.c.pinPaint?.(t) ?? null;
+      renderOps(g, layoutPin(t.pin!, String(this.c.pinNumber(t)), ctx, { active, key: `pin:${t.guid}`, ...(paint ? { fill: paint.fill, faint: paint.faint } : {}) }));
       const title = svgEl('title');
       title.textContent = `${this.c.pinNumber(t)}. ${t.title}`;
       g.appendChild(title);

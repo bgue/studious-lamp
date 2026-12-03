@@ -3,7 +3,7 @@
 // behind a wall can still be found). Changing the filter or the colouring rewrites the colour buffer only. Picking projects the
 // pins on the CPU and takes the nearest within a radius. Nothing here runs per frame: the layer is static until `set` or `style`.
 
-import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, Matrix4, Points, ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Matrix4, Points, ShaderMaterial } from 'three';
 import type { Camera } from 'three';
 import type { Vec3 } from '../bcf/model';
 
@@ -164,8 +164,10 @@ export class FieldPinLayer {
   private rgb(hex: string): [number, number, number] {
     let c = this.colours.get(hex);
     if (!c) {
-      const k = new Color(hex);
-      c = [k.r, k.g, k.b];
+      // The shader writes straight to the canvas: use the sRGB components of the hex, not three's linear ones (those draw darker and more
+      // saturated, orange turns red, and the dots no longer match the legend).
+      const n = parseInt(hex.slice(1, 7), 16);
+      c = Number.isFinite(n) ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : [0.5, 0.5, 0.5];
       this.colours.set(hex, c);
     }
     return c;

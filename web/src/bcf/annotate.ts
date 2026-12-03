@@ -505,10 +505,23 @@ export function layoutAnnotation(a: BcfAnnotation, ctx: LayoutContext, opts: { s
 /** A numbered pin. Behind geometry: faded with a dashed rim. Off screen: a marker at the view edge pointing towards it.
  *  Live view: a pin whose point is under a reserved rect (the gizmo, a legend) is drawn beside it with a dashed leader
  *  line to the point, or as an edge marker when there is no free spot near; edge markers keep out of reserved rects. */
-export function layoutPin(pin: BcfPin, label: string, ctx: LayoutContext, opts: { active?: boolean; key?: string; edge?: boolean } = {}): DrawOp[] {
+/** Text colour that reads on `fill`: dark on light fills (yellow, amber, light blue, grey), white on dark ones. */
+export function pinInk(fill: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(fill);
+  if (!m) return '#ffffff';
+  const n = parseInt(m[1]!, 16);
+  const lin = (v: number): number => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return L > 0.3 ? '#0b0f14' : '#ffffff';
+}
+
+/** `fill` paints the pin (the colour rule of the issue); `faint` draws it dim (filtered out, shown dimmed). The selected pin (`active`) keeps its blue. */
+export function layoutPin(pin: BcfPin, label: string, ctx: LayoutContext, opts: { active?: boolean; key?: string; edge?: boolean; fill?: string; faint?: boolean } = {}): DrawOp[] {
   const s = ctx.scale ?? 1;
   const key = opts.key;
-  const fill = opts.active ? PIN_ACTIVE : PIN_FILL;
+  const fill = opts.active ? PIN_ACTIVE : (opts.fill ?? PIN_FILL);
+  const ink = pinInk(fill);
+  const fa = opts.faint ? 0.3 : 1;
   const anc = anchorPoint({ point: pin.position, elementGuid: pin.elementGuid, local: pin.local }, ctx);
   const pv = anc.p;
   const P = ctx.project(pv);
@@ -527,15 +540,15 @@ export function layoutPin(pin: BcfPin, label: string, ctx: LayoutContext, opts: 
     if (covered || res.some((q) => rectsOverlap(headBox, q))) {
       const spot = freeSpot(P.x, headY, 2 * r + 4 * s, 2 * r + 4 * s, res, area, { maxShift: 160 * s });
       if (spot) head = spot;
-      else if (covered) return layoutEdgeMarker(P, label, ctx, fill, key, s);
+      else if (covered) return layoutEdgeMarker(P, label, ctx, fill, key, s, ink, fa);
     }
   }
   if (!inFree) {
     if (opts.edge === false && !P.visible) return ops;
-    return layoutEdgeMarker(P, label, ctx, fill, key, s);
+    return layoutEdgeMarker(P, label, ctx, fill, key, s, ink, fa);
   }
   const hidden = !anc.displaced && (ctx.occluded?.(pv) ?? false);
-  const alpha = hidden ? 0.45 : 1;
+  const alpha = (hidden ? 0.45 : 1) * fa;
   const hx = head ? head.x : P.x;
   const cy = head ? head.y : headY;
   if (head) {
@@ -545,13 +558,13 @@ export function layoutPin(pin: BcfPin, label: string, ctx: LayoutContext, opts: 
     ops.push({ op: 'poly', points: [P.x, P.y, P.x - r * 0.62, cy + r * 0.55, P.x + r * 0.62, cy + r * 0.55], fill, stroke: HALO, width: 1 * s, key, role: 'pin', alpha });
   }
   ops.push({ op: 'circle', x: hx, y: cy, r, fill, stroke: opts.active ? '#ffffff' : '#0b0f14', width: (opts.active ? 2.5 : 1.5) * s, key, role: 'pin', alpha, ...(hidden ? { dash: [3 * s, 2 * s] } : {}) });
-  ops.push({ op: 'text', x: hx, y: cy + 4.2 * s, text: label, size: (label.length > 2 ? 10 : 12) * s, fill: '#ffffff', align: 'middle', bold: true, key, role: 'pin', alpha });
+  ops.push({ op: 'text', x: hx, y: cy + 4.2 * s, text: label, size: (label.length > 2 ? 10 : 12) * s, fill: ink, align: 'middle', bold: true, key, role: 'pin', alpha });
   ops.push({ op: 'circle', x: P.x, y: P.y, r: 2.5 * s, fill: '#ffffff', stroke: '#0b0f14', width: 1 * s, key, role: 'pin', alpha });
   return ops;
 }
 
 /** The marker at the edge of the free view (the view minus the edge chrome) in the direction of the pin. */
-function layoutEdgeMarker(P: Projected, label: string, ctx: LayoutContext, fill: string, key: string | undefined, s: number): DrawOp[] {
+function layoutEdgeMarker(P: Projected, label: string, ctx: LayoutContext, fill: string, key: string | undefined, s: number, ink = '#ffffff', fa = 1): DrawOp[] {
   const ins = ctx.insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
   const margin = 16 * s;
   const cx0 = (ins.left + ctx.width - ins.right) / 2;
@@ -575,9 +588,9 @@ function layoutEdgeMarker(P: Projected, label: string, ctx: LayoutContext, fill:
     }
   }
   return [
-    { op: 'poly', points: [x + ux * (r + 7 * s), y + uy * (r + 7 * s), x - uy * r * 0.7, y + ux * r * 0.7, x + uy * r * 0.7, y - ux * r * 0.7], fill, stroke: HALO, width: 1 * s, key, role: 'edge', alpha: 0.85 },
-    { op: 'circle', x, y, r, fill, stroke: '#ffffff', width: 1.5 * s, key, role: 'edge', alpha: 0.85 },
-    { op: 'text', x, y: y + 3.6 * s, text: label, size: 10 * s, fill: '#ffffff', align: 'middle', bold: true, key, role: 'edge', alpha: 0.85 },
+    { op: 'poly', points: [x + ux * (r + 7 * s), y + uy * (r + 7 * s), x - uy * r * 0.7, y + ux * r * 0.7, x + uy * r * 0.7, y - ux * r * 0.7], fill, stroke: HALO, width: 1 * s, key, role: 'edge', alpha: 0.85 * fa },
+    { op: 'circle', x, y, r, fill, stroke: '#ffffff', width: 1.5 * s, key, role: 'edge', alpha: 0.85 * fa },
+    { op: 'text', x, y: y + 3.6 * s, text: label, size: 10 * s, fill: ink, align: 'middle', bold: true, key, role: 'edge', alpha: 0.85 * fa },
   ];
 }
 

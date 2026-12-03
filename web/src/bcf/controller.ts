@@ -182,8 +182,8 @@ export class BcfController {
   private lastPrune = 0;
   /** Show topic pins on the model. */
   pinsVisible = true;
-  /** Which topics show a pin (the drawer sets its filter); null: all. */
-  pinFilter: ((t: BcfTopic) => boolean) | null = null;
+  /** How the SVG pin of a topic is painted (the field issues set it): null result, not drawn (the open topic always is); no hook: all, plain. */
+  pinPaint: ((t: BcfTopic) => { fill: string; faint: boolean } | null) | null = null;
   /** Open BCF drawers. Pins show while a drawer is open; with none, only the pin of the topic whose viewpoint is applied. */
   private drawers = 0;
   /** Bumped on every markup change (pins, annotations): views re-render on it. */
@@ -1196,7 +1196,7 @@ export class BcfController {
       const active = this.applied?.topic;
       return active ? this.project.topics.filter((t) => t.pin && t.guid === active && this.inScope(t)) : [];
     }
-    return this.project.topics.filter((t) => t.pin && this.inScope(t) && (!this.pinFilter || this.pinFilter(t) || t.guid === this.selectedTopic));
+    return this.project.topics.filter((t) => t.pin && this.inScope(t) && (!this.pinPaint || this.pinPaint(t) !== null || t.guid === this.selectedTopic));
   }
 
   private lastDefaultPinElement: string | undefined;

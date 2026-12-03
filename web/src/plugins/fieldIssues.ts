@@ -3,8 +3,9 @@
 //
 //   - the filter bar, grouping, legend, quick and bulk create and the field part of the issue detail go into the Issues panel
 //     (`IssuesController.field`, `IssuesController.filter`);
-//   - pins: with 200 or more pins, or a filter, or a chosen colouring, ONE THREE.Points layer draws them (`bcf.pinFilter` keeps the SVG
-//     pins off those topics); hover shows a label, a click opens the issue;
+//   - pins: one representation at a time (issues/pinDisplay.ts). Below 200 pins the numbered SVG pins of the BCF view draw them, filled
+//     with the colour of the legend (`bcf.pinPaint`); from 200 up ONE THREE.Points layer does and the SVG pins stay off. The open issue
+//     is always a highlighted SVG pin. Hover shows a label on the layer, a click opens the issue;
 //   - the issue sets are a second group in the Sets view;
 //   - the import dialog (piece B) is mounted through one seam, `loadImportUi` below.
 //
@@ -22,6 +23,7 @@ import type { BulkResult, CreateCtx } from '../issues/fieldCreate';
 import { buildFieldPanel } from '../issues/fieldPanel';
 import type { FieldPanel } from '../issues/fieldPanel';
 import { FieldPinLayer } from '../issues/fieldPins';
+import { planPins } from '../issues/pinDisplay';
 import { colourLabel } from '../issues/fieldStyle';
 import { FieldState, issuesCsv } from '../issues/fieldState';
 import { deriveLevel } from '../issues/fieldLevel';
@@ -102,8 +104,6 @@ function safeStorage(): StorageLike | null {
   }
 }
 
-/** Pins below this count, with no filter and no chosen colouring, stay the SVG pins of the BCF view. */
-const LAYER_MIN = 200;
 const PHONE = '(max-width: 700px)';
 
 const LEGEND_CSS = `
@@ -213,7 +213,7 @@ export const fieldIssuesPlugin: AppPlugin = {
     const ensureImport = async (): Promise<FieldImportPort> => {
       if (!importPort) {
         const m = await loadImportUi();
-        importPort = m.createImportDialog(host, { ifcSources: () => (app.loaded ? sourcesOf.get(app.loaded) ?? [] : []) });
+        importPort = m.createImportDialog(host, { modelName: () => app.modelName, ifcSources: () => (app.loaded ? sourcesOf.get(app.loaded) ?? [] : []) });
       }
       return importPort;
     };
@@ -396,41 +396,37 @@ export const fieldIssuesPlugin: AppPlugin = {
         syncPins();
       });
     };
-    const inLayer = new Set<string>();
 
     function syncPins(): void {
       followPins();
       const c = st.compute();
       const pinned = c.all.filter((t) => t.pin);
-      const wanted = bcf.drawerOpen && bcf.pinsVisible && pinned.length > 0 && (pinned.length >= LAYER_MIN || st.active() || st.colourExplicit);
+      // One representation at a time (issues/pinDisplay.ts): numbered SVG pins below the threshold, the points layer from it.
+      const plan = planPins(pinned.map((t) => t.guid), c.pinColours, { dim: st.dim });
+      const enabled = bcf.drawerOpen && bcf.pinsVisible && pinned.length > 0;
+      const wanted = enabled && plan.mode === 'points';
       const k1 = `${rev()}|${app.modelName}|${wanted}`;
       if (wanted && k1 !== pinsKey) {
         pinsKey = k1;
         const shift = bcf.shift;
         layer.set(pinned.map((t) => ({ guid: t.guid, position: ifcToViewer(t.pin!.position, shift) })));
-        inLayer.clear();
-        for (const t of pinned) inLayer.add(t.guid);
         styleKey = '';
       }
       if (!wanted && layerOn) {
-        inLayer.clear();
         pinsKey = '';
       }
-      if (layerOn !== wanted) app.renderer.markDirty(); // the SVG pins follow `bcf.pinFilter` on the next frame
       layerOn = wanted;
       layer.setVisible(wanted);
-      if (wanted) {
-        const k2 = `${pinsKey}|${[...c.visible].length}|${c.pinColours.size}|${JSON.stringify(st.rules)}|${c.query}|${JSON.stringify(st.colourBy)}|${[...st.hidden].join('\u0001')}|${st.dim}|${bcf.selectedTopic}`;
-        if (k2 !== styleKey) {
-          styleKey = k2;
-          drawn = layer.style(c.pinColours, { dimOthers: st.dim, skip: bcf.selectedTopic });
-          app.renderer.markDirty();
-        }
-      } else {
-        drawn = 0;
+      const k2 = `${pinsKey}|${rev()}|${plan.mode}|${enabled}|${c.pinColours.size}|${JSON.stringify(st.rules)}|${c.query}|${JSON.stringify(st.colourBy)}|${[...st.hidden].join('\u0001')}|${st.dim}|${bcf.selectedTopic}`;
+      if (k2 !== styleKey) {
+        styleKey = k2;
+        drawn = wanted ? layer.style(c.pinColours, { dimOthers: st.dim, skip: bcf.selectedTopic }) : 0;
+        // The SVG pins take the colour of the legend, or are not drawn (points mode, hidden by a rule or the filter).
+        bcf.pinPaint = !enabled ? null : plan.mode === 'svg' ? (t) => plan.svg.get(t.guid) ?? null : () => null;
+        bcf.markup?.invalidate();
+        app.renderer.markDirty();
       }
-      bcf.pinFilter = wanted ? (t) => !inLayer.has(t.guid) : null;
-      renderLegend(wanted ? c.style.legend : []);
+      renderLegend(enabled ? c.style.legend : []);
       if (!wanted && hovered) setHover(null, 0, 0);
     }
 
