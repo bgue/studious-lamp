@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-51 operators, 19 of them run without the viewer.
+57 operators, 19 of them run without the viewer.
 
 ### 4D
 
@@ -208,6 +208,53 @@ Needs: viewer, model.
 **`flythrough.stop`**: Fly-through: stop. Stops the fly-through that is playing.
 
 - No parameters.
+
+Needs: viewer.
+
+### Issues
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `issues.filter` | view | no | palette, script, mcp |
+| `issues.pinsColour` | view | no | palette, script, mcp |
+| `issues.pinsHide` | view | no | palette, script, mcp |
+| `issues.pinsOnly` | view | no | palette, script, mcp |
+| `issues.pinsReset` | view | no | palette, script, mcp |
+| `issues.pinsShow` | view | no | palette, script, mcp |
+
+**`issues.filter`**: Issues: filter where. Filter the issue list and the pins by a query. An empty query clears the filter.
+
+- `where` (string, default `""`): Issue query, such as status = 'Open' AND Field.Area = 'North'. Empty clears the filter.
+
+Needs: viewer.
+
+**`issues.pinsColour`**: Issues: colour pins by. Colour the pins of the issues by Type, Status, Level, a property (Set.Prop, such as Field.Specialty) or a location role (unit, part, cell). The legend follows.
+
+- `by` (string, required): Type, Status, Level, Set.Prop, or a location role such as unit.
+
+Needs: viewer.
+
+**`issues.pinsHide`**: Issues: hide pins where. Hide the pins of the issues that match a query. The list is not changed.
+
+- `where` (string, required): The issues to hide. Issue query, such as Type = 'RFI' or Field.Specialty = 'Electrical' AND unit = '20'.
+
+Needs: viewer.
+
+**`issues.pinsOnly`**: Issues: show only pins where. Show only the pins of the issues that match a query; every other pin is hidden. The list is not changed.
+
+- `where` (string, required): The only issues whose pins show. Issue query, such as Type = 'RFI' or Field.Specialty = 'Electrical' AND unit = '20'.
+
+Needs: viewer.
+
+**`issues.pinsReset`**: Issues: reset pins. Show all pins again and colour them by type. The list filter stays.
+
+- No parameters.
+
+Needs: viewer.
+
+**`issues.pinsShow`**: Issues: show pins where. Show the pins of the issues that match a query again (also those an earlier hide took out).
+
+- `where` (string, required): The issues to show. Issue query, such as Type = 'RFI' or Field.Specialty = 'Electrical' AND unit = '20'.
 
 Needs: viewer.
 
