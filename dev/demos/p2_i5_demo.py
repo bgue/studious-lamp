@@ -113,7 +113,8 @@ def landing(number: str) -> None:
     assert found["is_log"], f"the foreman opened {found['screen']}, not the IWP log"
     assert found["mine"] is True, "the IWP log is not filtered to the foreman's IWPs"
     name = FOREMAN.removeprefix("user:")
-    assert f"foreman {name}" in found["summary"], (
+    # the summary names the foreman by display name ("Frank"), not by key (U1a/U1c)
+    assert f"foreman {name}".lower() in found["summary"].lower(), (
         f"the summary names no foreman: {found['summary']}"
     )
     say(f"TUI as {FOREMAN}: the IWP log, mine filter on; {found['summary']}")
