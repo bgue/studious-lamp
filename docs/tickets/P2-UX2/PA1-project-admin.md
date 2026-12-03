@@ -1,32 +1,34 @@
-# P2-UX2-PA1 · project administrators: people and project settings (owner D1)
-kind: piece · review: full + security · branch `p2/ux2-pa1` · base `p2/ux2`. APPROVALS line at merge (D1).
+# P2-UX2-PA1 · project administrators: people and project settings (owner D1, D7)
+kind: piece · review: full + security · branch `p2/ux2-pa1` · base `p2/ux2`. Schema label (module-roles yaml): APPROVALS
+line at merge (owner D1). Plan check 2026-12-03 F1-F9 applied.
 
-## Today
-- Project membership = an explicit module-role grant on `project:<id>` (`tl_core/auth/module_grants.py`,
-  `cur_account_module_role`; read by `tl_core/auth/project_people.py`). Who may grant: check the admin routes/CLI.
-- Project-layer settings: `tl_core/settings/permission.py:51 may_administer_project` is the one widening point and
-  answers platform admin only (P2-TOOLS-SW1).
-## Rule (owner, 2026-12-02)
-A project admin of P may (a) grant and revoke module roles on `project:P` (adding and removing people), including
-granting and revoking project admin on P to others; (b) change P's project-layer settings, lock/unlock included.
-Platform admins keep all of this. Nothing on another project, the company layer, platform accounts, clearances or
-confidentiality; module roles still never filter records (ADR-0016). Agents never hold or use it.
+## Rule
+A project admin of P may (a) grant and revoke module roles on `project:P` (people), including `project_admin` itself,
+which is granted only as (`project:P`, module `*`); (b) write P's project-layer settings. NOT lock/unlock: locks are
+company-layer and bind every project (`settings/permission.py:93`, `resolver.py:15`); `require_lock_writer` stays
+platform-admin. Refused, same text as today's non-admin refusal: `project=company`, any `project:Q` not P, a target
+account of kind agent or service (explicit grants widen agent filing scope, P2-X2), unfiltered lists. Granting other
+roles on P, `superuser` included, to anyone (self included) is intended by (a); module roles never filter records.
+No last-admin guard (zero project admins is normal; platform admins remain).
 ## Build
-1. The notion: prefer an existing mechanism (a reserved module role on `project:P`, e.g. `core.project_admin`) over a
-   new table; if a schema change is needed, STOP and say so (APPROVALS then). One function
-   `is_project_admin(conn, actor, project)`, used by `may_administer_project` and the grant/revoke paths.
-2. Grant/revoke of roles on `project:P` open to P's admins on every surface that does it today (API, CLI, embedded,
-   MCP if any), with the same refusal text as today's non-admin refusal; a project the caller cannot see refuses like
-   a missing one. Last-admin guard: a project admin may not revoke the last project admin of P unless a platform
-   admin does it (say if you think it unneeded).
-3. Events: grants are already events; record who granted (actor) as today. Additive only.
-4. Screens: the existing people/settings screens show grant controls only when the server says the viewer may
-   (like `GET /settings/writable`).
+1. Role `project_admin: []` (no words) in `schema/settings/module-roles.yaml`; no DDL (`role` is text). One function
+   `is_project_admin(conn, actor, project)`: active person, exact actor, explicit grant on `project:P` module `*`, never
+   derived. The resolver's `_grants` (module_roles.py:333-341) and `agent_scope` IGNORE this role, so holding it never
+   replaces derived roles and never counts as an explicit grant for filing.
+2. `may_administer_project` (settings/permission.py:51) = platform admin or `is_project_admin`.
+3. Grant/revoke/list open to P's admins on every surface: core `module_grants._require_admin` / `_check_grant`; API
+   `routes/admin.py` ~289, ~311 (`guard("admin.accounts.module_roles")`) and ~327 list (`Lister`, must pass
+   `project:P`); CLI `admin_roles.py` `_change`, `ls`; embedded.py ~3056-3097; api client/admin.py ~114-155. Authorize
+   BEFORE any account or grant lookup (no 404 `account_not_found`/`no_such_grant` leak to non-admins of P).
+4. Finding a person (owner D7): by exact username or exact email address; an unknown one answers one fixed refusal; no
+   account listing or search for project admins.
+5. A capability read `may grant on P` (like `GET /settings/writable`). Screens come in follow-on ticket PA1s over it.
 ## Tests
-Readers: platform admin, admin of P1, plain member of P1, member of P2 only, agent × actions: grant/revoke on P1,
-on P2, grant project admin on P1, revoke the last admin, write P1/P2 project settings, company settings. Exactly the
-rule's cells allow. Hidden project = missing (byte-equal). Existing settings and grant tests green.
+Readers (platform admin, admin of P1, member of P1, member of P2 only, agent) × (grant/revoke on P1, on P2, on
+company; grant project_admin on P1; target an agent account; list P1, list all; write P1/P2 project settings; lock a
+key; company settings; find by username, by email, unknown). Exactly the rule's cells allow; hidden project = missing.
+A holder of only project_admin on P keeps derived `user` on P. Existing settings and grant tests green.
 ## Gate
-`just check`; named files: tl-core auth/settings tests, tests/settings, the touched api/cli/tui test files; gate-pg on
-tests/settings only (short). Mutation: sentinel + 3 (other project's admin allowed; agent allowed; last-admin guard
-off). Report `docs/reports/P2-UX2/PA1.md` ≤15 lines. Prefix `P2-UX2-PA1:`.
+`just check`; named files only (tl-core auth/settings tests, tests/settings, touched api/cli/tui files); gate-pg
+tests/settings. Mutation: sentinel + 4 (other project's admin allowed; agent target allowed; project_admin strips
+derived words; project admin may lock). Report `docs/reports/P2-UX2/PA1.md` ≤15 lines. Prefix `P2-UX2-PA1:`.
