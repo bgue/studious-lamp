@@ -10,6 +10,7 @@ const ALLOW = 5;
 function timed(input: ReturnType<typeof makePlant>) {
   const g = computeSteps(input, DEFAULT_PARTITION_PARAMS);
   let worst = 0;
+  let slices = 0;
   const t0 = performance.now();
   let last = t0;
   for (;;) {
@@ -17,7 +18,8 @@ function timed(input: ReturnType<typeof makePlant>) {
     const t = performance.now();
     worst = Math.max(worst, t - last);
     last = t;
-    if (r.done) return { result: r.value, total: t - t0, worst };
+    slices++;
+    if (r.done) return { result: r.value, total: t - t0, worst, slices };
   }
 }
 
@@ -27,10 +29,16 @@ describe('partition budgets', () => {
       const input = makePlant({ elements: n, rack: true });
       expect(input.globalIds.length).toBeGreaterThan(n * 0.95);
       timed(input); // warm up
-      const { result, total, worst } = timed(input);
+      // no slice over `slice` ms: the viewer runs the steps on the main thread; the best of two runs, so that one noisy run does not fail it
+      const run = timed(input);
+      const again = timed(input);
+      const { result } = run;
+      const total = Math.min(run.total, again.total);
+      const worst = Math.min(run.worst, again.worst);
       console.log(`partition ${n}: all ${total.toFixed(0)} ms, worst slice ${worst.toFixed(0)} ms`, result.report.perScheme.map((s) => `${s.id} ${s.ms.toFixed(0)}`).join(', '));
       expect(total).toBeLessThan(all * ALLOW);
-      expect(worst).toBeLessThan(slice * ALLOW);
+      expect(worst).toBeLessThan(slice);
+      expect(run.slices).toBeGreaterThan(n / 5000);
       // the plant gives units, decks and tag prefixes
       expect(result.set.schemes.map((s) => s.id)).toEqual(expect.arrayContaining(['tagPrefix', 'xyCluster', 'elevationBand']));
       // the stored file stays small

@@ -93,11 +93,20 @@ export function bandOfZ(peaks: readonly Peak[], zLow: number): number {
 
 export const bandName = (z: number): string => `EL ${z < 0 ? '-' : '+'}${Math.abs(z).toFixed(1)}`;
 
+/** Elements handled between two yields of `elevationBandsSteps`. */
+export const BAND_SLICE = 4000;
+
 export function elevationBands(input: PartitionInput, params: PartitionParams, units: UnitGrouping | null): BandsResult {
+  const g = elevationBandsSteps(input, params, units);
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+
+/** Generator form for the sliced core: yields about every `BAND_SLICE` elements. */
+export function* elevationBandsSteps(input: PartitionInput, params: PartitionParams, units: UnitGrouping | null): Generator<void, BandsResult> {
   const n = input.globalIds.length;
   const b = input.boxes;
   const cand: number[] = [];
-  for (let i = 0; i < n; i++) if (isDeckCandidate(input, i)) cand.push(i);
+  for (let i = 0; i < n; i++) { if (i > 0 && i % BAND_SLICE === 0) yield; if (isDeckCandidate(input, i)) cand.push(i); }
   const none = (why: string): BandsResult => ({ assign: new Int32Array(n).fill(-1), drafts: [], confidence: 0, candidates: cand.length, skipped: why });
   if (cand.length === 0) return none('the model has no deck candidates (slabs, plates, roofs, gratings or platforms up to 0.6 m thick)');
 
@@ -105,13 +114,16 @@ export function elevationBands(input: PartitionInput, params: PartitionParams, u
   const areas = (list: number[]): Float64Array => Float64Array.from(list, (i) => (b[i * 6 + 3]! - b[i * 6]!) * (b[i * 6 + 4]! - b[i * 6 + 1]!));
 
   // groups: units with enough candidates get their own peaks; everything else shares the whole-model peaks
+  yield;
   const whole = findPeaks(tops(cand), areas(cand), params.bandMinGap);
+  yield;
   const perUnit = new Map<number, { peaks: Peak[]; confidence: number; weight: number }>();
   if (units) {
     const byUnit = new Map<number, number[]>();
     for (const i of cand) { const u = units.cellOf[i]!; if (u >= 0) (byUnit.get(u) ?? byUnit.set(u, []).get(u)!).push(i); }
     for (const [u, list] of [...byUnit.entries()].sort((x, y) => x[0] - y[0])) {
       if (list.length < BAND_MIN_UNIT_CANDIDATES) continue;
+      yield;
       const r = findPeaks(tops(list), areas(list), params.bandMinGap);
       if (r.peaks.length > 0) perUnit.set(u, { ...r, weight: areas(list).reduce((s, v) => s + v, 0) });
     }
@@ -132,6 +144,7 @@ export function elevationBands(input: PartitionInput, params: PartitionParams, u
   };
   const slotOfElement = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
+    if (i > 0 && i % BAND_SLICE === 0) yield;
     const o = i * 6;
     if (!Number.isFinite(b[o + 2]!)) continue;
     const u = units ? units.cellOf[i]! : -1;
@@ -147,7 +160,10 @@ export function elevationBands(input: PartitionInput, params: PartitionParams, u
   const order = meta.map((_m, s) => s).sort((x, y) => meta[x]!.group - meta[y]!.group || meta[x]!.z - meta[y]!.z);
   const draftOfSlot = new Int32Array(members.length);
   const drafts: CellDraft[] = [];
+  let work = 0;
   for (const s of order) {
+    work += members[s]!.length + 1;
+    if (work >= BAND_SLICE) { work = 0; yield; }
     draftOfSlot[s] = drafts.length;
     const box: Box6 = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
     for (const i of members[s]!) for (let a = 0; a < 3; a++) { box[a] = Math.min(box[a]!, b[i * 6 + a]!); box[a + 3] = Math.max(box[a + 3]!, b[i * 6 + a + 3]!); }
@@ -156,6 +172,7 @@ export function elevationBands(input: PartitionInput, params: PartitionParams, u
     if (units && g >= 0) d.parent = { scheme: units.schemeId, key: units.keys[g]! };
     drafts.push(d);
   }
+  yield;
   const assign = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) if (slotOfElement[i]! >= 0) assign[i] = draftOfSlot[slotOfElement[i]!]!;
   // confidence: share of the candidate area inside the peaks, weighted by the area of each group

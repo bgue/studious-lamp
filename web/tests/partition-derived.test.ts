@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bandName, elevationBands, findPeaks, isDeckCandidate } from '../src/partition/elevationBands';
 import { assignKeys, compareKeys, fnvTable, jaccardEstimate, memberHashOf, sketchOf } from '../src/partition/stableKeys';
-import { applyTagRule, inferTagPrefix, tagOf, tokensOf } from '../src/partition/tagPrefix';
+import { applyTagRule, inferTagPrefix, sameSplit, tagOf, tokensOf } from '../src/partition/tagPrefix';
 import { DEFAULT_PARTITION_PARAMS as P } from '../src/partition/types';
 import type { PartitionParams } from '../src/partition/types';
 import { INTERCONNECTING_KEY, xyClustersSteps } from '../src/partition/xyClusters';
@@ -53,6 +53,21 @@ describe('tag prefix', () => {
     expect(t.suggestion!.cells.map((c) => c.value).sort()).toEqual(['20', '30', '40']);
     expect(applyTagRule(t.suggestion!.pattern, 'P-3015B').unit).toBe('30');
     expect(applyTagRule(t.suggestion!.pattern, 'P-2001A').unit).toBe('20');
+  });
+  it('merges candidates that split almost the same way and prefers the shorter segment (unit 10 against 100)', () => {
+    // seg1 reads 100, 200, 300 (and 10, 20, 30 for 3 % of the tags), num2 reads 10, 20, 30: one split, two spellings
+    const input = tagged((u, k) => (k % 33 === 0 ? `P-${(u + 1) * 10}-${k}` : `P-${(u + 1) * 100}-${k}`));
+    const t = inferTagPrefix(input, P);
+    expect(t.skipped).toBeNull();
+    expect(t.suggestion?.id).toBe('num2');
+    expect(t.suggestion!.cells.map((c) => c.value).sort()).toEqual(['10', '20', '30']);
+    expect(applyTagRule(t.suggestion!.pattern, 'P-300-4').unit).toBe('30');
+  });
+  it('sameSplit is true for relabelled splits and false for a refinement', () => {
+    const a = Int32Array.from([0, 0, 1, 1, 2, 2]);
+    expect(sameSplit(a, Int32Array.from([5, 5, 3, 3, 9, 9]))).toBe(true);
+    expect(sameSplit(a, Int32Array.from([0, 1, 2, 3, 4, 5]))).toBe(false);
+    expect(sameSplit(a, Int32Array.from([-1, -1, -1, -1, -1, -1]))).toBe(false);
   });
   it('handles KKS-like codes (plant digit, then system letters)', () => {
     const input = tagged((u, k) => `${u + 1}${['HLA', 'HLB', 'MAA', 'LCA'][k % 4]}${10 + (k % 40)}AP${String(k).padStart(3, '0')}`);

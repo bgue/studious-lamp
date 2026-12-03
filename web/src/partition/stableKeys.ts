@@ -121,24 +121,34 @@ export function nextNumberFor(stored: StoredScheme | undefined, counter: number 
 
 const centre = (b: Box6 | undefined): [number, number] | null => (b ? [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2] : null);
 
-export function assignKeys(
+/** Members hashed between two yields of `assignKeysSteps`. */
+export const KEYS_SLICE = 4000;
+
+/** `assignKeys` for the sliced core: yields between drafts once about `KEYS_SLICE` members have been hashed. */
+export function* assignKeysSteps(
   gids: readonly string[],
   fnv: Uint32Array,
   drafts: readonly CellDraft[],
   stored: StoredScheme | undefined,
   next: number,
   opts: AssignOptions = {},
-): AssignResult {
+): Generator<void, AssignResult> {
   const old = stored?.cells ?? [];
   const oldUsed = new Array<boolean>(old.length).fill(false);
   const keyOf = new Array<string | null>(drafts.length).fill(null);
-  const memberHash = drafts.map((d) => memberHashOf(gids, d.members));
-  const sketch = drafts.map((d) => sketchOf(fnv, d.members));
-  const minGid = drafts.map((d) => {
+  const memberHash: string[] = [];
+  const sketch: string[][] = [];
+  const minGid: string[] = [];
+  let work = 0;
+  for (const d of drafts) {
+    memberHash.push(memberHashOf(gids, d.members));
+    sketch.push(sketchOf(fnv, d.members));
     let m = '￿';
     for (let k = 0; k < d.members.length; k++) { const g = gids[d.members[k]!]!; if (g < m) m = g; }
-    return m;
-  });
+    minGid.push(m);
+    work += d.members.length + 1;
+    if (work >= KEYS_SLICE) { work = 0; yield; }
+  }
   const oldByKey = new Map<string, number>();
   old.forEach((c, i) => oldByKey.set(c.key, i));
   let matched = 0;
@@ -241,6 +251,11 @@ export function assignKeys(
     sorted.push({ ...c, count: 0, retired: true });
   }
   return { cells: sorted, draftIndex, next, matched, added: fresh.length, retired };
+}
+
+export function assignKeys(gids: readonly string[], fnv: Uint32Array, drafts: readonly CellDraft[], stored: StoredScheme | undefined, next: number, opts: AssignOptions = {}): AssignResult {
+  const g = assignKeysSteps(gids, fnv, drafts, stored, next, opts);
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
 }
 
 /** Build drafts from a per-element value index (-1 for none): one draft per value in `names`. */

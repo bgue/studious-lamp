@@ -9,7 +9,7 @@ export const OTHER_KEY = 'other';
 export const INTERCONNECTING_KEY = 'interconnecting';
 export const MIN_SEEDS = 5;
 export const MAX_CLUSTERS = 60;
-const SLICE = 10_000;
+const SLICE = 4096;
 const OVERLAP_SHARE = 0.25;
 
 /** Classes that never seed a cluster: runs of pipe, duct, cable and carrier, civil and geographic elements. */
@@ -58,10 +58,11 @@ class Dsu {
 const planDist = (a: Plan, b: Plan): number => Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
 
 /** Seeds: compact, valid, and not a run-type class. Returns element indices in order. */
-function findSeeds(input: PartitionInput, maxLen: number): number[] {
+function* findSeeds(input: PartitionInput, maxLen: number): Generator<void, number[]> {
   const b = input.boxes;
   const out: number[] = [];
   for (let i = 0; i < input.globalIds.length; i++) {
+    if (i > 0 && i % SLICE === 0) yield;
     const o = i * 6;
     const dx = b[o + 3]! - b[o]!;
     const dy = b[o + 4]! - b[o + 1]!;
@@ -74,7 +75,7 @@ function findSeeds(input: PartitionInput, maxLen: number): number[] {
 }
 
 /** Union seeds whose footprints, inflated by gap/2, overlap. Returns the component root per seed position. */
-function unionSeeds(input: PartitionInput, seeds: number[], gap: number): Int32Array {
+function* unionSeeds(input: PartitionInput, seeds: number[], gap: number): Generator<void, Int32Array> {
   const b = input.boxes;
   const m = seeds.length;
   const d = new Dsu(m);
@@ -95,6 +96,7 @@ function unionSeeds(input: PartitionInput, seeds: number[], gap: number): Int32A
   }
   const touches = (s: number, t: number): boolean => x0[s]! <= x1[t]! && x0[t]! <= x1[s]! && y0[s]! <= y1[t]! && y0[t]! <= y1[s]!;
   for (let s = 0; s < m; s++) {
+    if (s > 0 && s % SLICE === 0) yield;
     const ia = Math.floor(x0[s]! / cell);
     const ib = Math.floor(x1[s]! / cell);
     const ja = Math.floor(y0[s]! / cell);
@@ -131,10 +133,11 @@ function unionSeeds(input: PartitionInput, seeds: number[], gap: number): Int32A
 
 interface Comp { seeds: number[]; box: Plan }
 
-function components(input: PartitionInput, seeds: number[], root: Int32Array): Comp[] {
+function* components(input: PartitionInput, seeds: number[], root: Int32Array): Generator<void, Comp[]> {
   const b = input.boxes;
   const byRoot = new Map<number, Comp>();
   for (let s = 0; s < seeds.length; s++) {
+    if (s > 0 && s % SLICE === 0) yield;
     let c = byRoot.get(root[s]!);
     if (!c) { c = { seeds: [], box: [Infinity, Infinity, -Infinity, -Infinity] }; byRoot.set(root[s]!, c); }
     const i = seeds[s]!;
@@ -151,9 +154,9 @@ function components(input: PartitionInput, seeds: number[], root: Int32Array): C
 const isBig = (c: Comp, total: number): boolean => c.seeds.length >= MIN_SEEDS && c.seeds.length >= 0.01 * total;
 
 /** Number of clusters at a gap, small ones not counted (they join or become `Other`). */
-function clusterCount(input: PartitionInput, seeds: number[], gap: number): number {
+function* clusterCount(input: PartitionInput, seeds: number[], gap: number): Generator<void, number> {
   if (seeds.length === 0) return 0;
-  return components(input, seeds, unionSeeds(input, seeds, gap)).filter((c) => isBig(c, seeds.length)).length;
+  return (yield* components(input, seeds, yield* unionSeeds(input, seeds, gap))).filter((c) => isBig(c, seeds.length)).length;
 }
 
 /** Crossings of the first-family U and V axes of every straight grid, for `near C / 3` names. */
@@ -182,16 +185,18 @@ export function* xyClustersSteps(input: PartitionInput, params: PartitionParams,
   const assign = new Int32Array(n).fill(-1);
   const fail = (why: string, counts: ClusterCounts | null, seedsN: number): XyResult => ({ assign, drafts: [], confidence: 0, skipped: why, counts, seeds: seedsN, interconnecting: 0 });
 
-  const seeds = findSeeds(input, params.seedMaxLength);
+  const seeds = yield* findSeeds(input, params.seedMaxLength);
   yield;
   if (seeds.length === 0) return fail('no compact elements to seed clusters', null, 0);
-  const comps = components(input, seeds, unionSeeds(input, seeds, gap));
+  const comps = yield* components(input, seeds, yield* unionSeeds(input, seeds, gap));
   yield;
   const total = seeds.length;
   comps.sort((x, y) => y.seeds.length - x.seeds.length || x.box[0] - y.box[0] || x.box[1] - y.box[1]);
   const big = comps.filter((c) => isBig(c, total));
   const small = comps.filter((c) => !isBig(c, total));
-  const counts: ClusterCounts = { half: clusterCount(input, seeds, gap / 2), at: big.length, twice: clusterCount(input, seeds, gap * 2) };
+  const half = yield* clusterCount(input, seeds, gap / 2);
+  const twice = yield* clusterCount(input, seeds, gap * 2);
+  const counts: ClusterCounts = { half, at: big.length, twice };
   yield;
   if (big.length < 2) return fail(big.length === 0 ? 'no cluster of at least 5 seeds' : `one cluster only at a gap of ${gap} m: the plant is connected`, counts, total);
   if (big.length > MAX_CLUSTERS) return fail(`more than ${MAX_CLUSTERS} clusters at a gap of ${gap} m`, counts, total);
@@ -267,7 +272,9 @@ export function* xyClustersSteps(input: PartitionInput, params: PartitionParams,
   const otherAll = other;
   if (otherAll.length > 0) { draftOf[K] = drafts.length; drafts.push({ name: 'Other', naming: 'auto', members: otherAll, fixedKey: OTHER_KEY }); }
   if (inter.length > 0) { draftOf[K + 1] = drafts.length; drafts.push({ name: 'Interconnecting', naming: 'auto', members: inter, fixedKey: INTERCONNECTING_KEY }); }
+  yield;
   for (let i = 0; i < n; i++) {
+    if (i > 0 && i % SLICE === 0) yield;
     const m = memberOf[i]!;
     if (m >= 0) assign[i] = draftOf[m]!;
     else if (m === -1) assign[i] = draftOf[K]!;
