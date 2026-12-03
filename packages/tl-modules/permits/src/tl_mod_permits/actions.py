@@ -20,9 +20,13 @@ from sqlalchemy import Connection, text
 from tl_core.actions import ActionOffer, Holds, Level
 
 from tl_mod_permits.guards import NEEDS
-from tl_mod_permits.names import PERMIT, REQUESTED
+from tl_mod_permits.names import PERMIT, PERMIT_TABLE, REQUESTED
+from tl_mod_permits.parties import is_party, may_decide
 
 _STATE_SQL = text("SELECT type, status, voided FROM cur_core_record WHERE id = :id")
+_BY_SQL = text(f"SELECT requested_by FROM {PERMIT_TABLE} WHERE id = :id")
+_DECIDE = frozenset({"ApprovePermit", "RejectPermit", "IssuePermit"})
+_PARTY = frozenset({"RevalidatePermit", "HandBackPermit"})
 
 
 @dataclass(frozen=True)
@@ -47,16 +51,29 @@ RULES: tuple[Rule, ...] = (
 )
 
 
-def permit_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
-    """The commands the viewer may run on this permit now, in the order of ``RULES``."""
+def permit_actions(
+    conn: Connection, record_id: str, holds: Holds, *, actor: str
+) -> list[ActionOffer]:
+    """The commands ``actor`` may run on this permit now, in the order of ``RULES``: the state and
+    the access word as before, and the party rules of the commands that have one."""
     row = conn.execute(_STATE_SQL, {"id": record_id}).first()
     if row is None or row.type != PERMIT or bool(row.voided):
         return []
     state = REQUESTED if row.status is None else str(row.status)
+    requested_by = conn.execute(_BY_SQL, {"id": record_id}).scalar()
+    controller = holds("controller")
+
+    def party_ok(command: str) -> bool:
+        if command in _DECIDE:
+            return may_decide(requested_by, actor)
+        if command in _PARTY:
+            return is_party(requested_by, actor, controller)
+        return True
+
     return [
         ActionOffer(command=rule.command, label=rule.label)
         for rule in RULES
-        if state in NEEDS[rule.command] and holds(rule.level)
+        if state in NEEDS[rule.command] and holds(rule.level) and party_ok(rule.command)
     ]
 
 

@@ -19,6 +19,8 @@ from tl_mod_quality.errors import PunchStateError
 from tl_mod_quality.module import INSP_COMMANDS, spec
 from tl_mod_quality.names import INSPECTION
 
+#: A reader who recorded nothing: the party rules never apply to them.
+NEUTRAL = "user:zed"
 WORDS = {c.model.__name__: normalise_word(c.access) for c in INSP_COMMANDS}
 COMMANDS = [
     "ScheduleInspection",
@@ -63,7 +65,10 @@ def expected(key: str, held: set[Level]) -> list[str]:
 
 def offers(insp: InspWorld, item: str, held: set[Level]) -> list[str]:
     with open_uow(insp.db, readonly=True) as uow:
-        return [o.command for o in inspection_actions(uow.conn(), item, lambda lv: lv in held)]
+        return [
+            o.command
+            for o in inspection_actions(uow.conn(), item, lambda lv: lv in held, actor=NEUTRAL)
+        ]
 
 
 def real_offers(insp: InspWorld, record: str, who: str) -> list[str]:
@@ -187,8 +192,8 @@ def test_the_hook_offers_nothing_for_another_type_a_voided_one_or_no_record(
     assert offers(insp, voided, HELD["full"]) == []
     punch = insp.raise_item()
     with open_uow(insp.db, readonly=True) as uow:
-        assert inspection_actions(uow.conn(), punch, lambda lv: True) == []
-        assert inspection_actions(uow.conn(), "no-such-id", lambda lv: True) == []
+        assert inspection_actions(uow.conn(), punch, lambda lv: True, actor=NEUTRAL) == []
+        assert inspection_actions(uow.conn(), "no-such-id", lambda lv: True, actor=NEUTRAL) == []
 
 
 def test_hidden_reads_as_missing_and_an_agent_is_offered_nothing(insp: InspWorld) -> None:

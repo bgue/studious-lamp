@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from tl_core.actions import ViewerAware
 from tl_core.modules import ModuleSpec, ProposableCommand
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
@@ -122,7 +123,7 @@ def spec() -> ModuleSpec:
         record_types=RECORD_TYPES,
         projectors=projectors,
         proposable=PROPOSABLE,
-        actions={PERMIT: permit_actions},
+        actions={PERMIT: ViewerAware(permit_actions)},
         command_words={c.model.__name__: c.access for c in COMMANDS},
         commands="tl_mod_permits.module:COMMANDS",
         read_routers=("tl_mod_permits.routes:router",),

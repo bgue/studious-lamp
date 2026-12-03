@@ -67,6 +67,7 @@ from tl_mod_permits.names import (
     T_REVALIDATE,
     T_SUSPEND,
 )
+from tl_mod_permits.parties import is_party, may_decide
 from tl_mod_permits.types_table import load_types
 
 if TYPE_CHECKING:
@@ -146,14 +147,8 @@ def _is_controller(uow: UnitOfWork, cmd: Command) -> bool:
     )
 
 
-def _is_holder(permit: Permit, actor: str) -> bool:
-    """The actor is the account that requested the permit (the actor of its Permit.Requested
-    event, kept as ``requested_by``). The ``holder`` text is display only and never authorises."""
-    return actor == permit.row["requested_by"]
-
-
 def _require_party(uow: UnitOfWork, cmd: Command, permit: Permit) -> None:
-    if not _is_holder(permit, cmd.actor) and not _is_controller(uow, cmd):
+    if not is_party(permit.row["requested_by"], cmd.actor, _is_controller(uow, cmd)):
         raise ForbiddenError(MSG_NOT_PARTY)
 
 
@@ -276,7 +271,7 @@ def handle_request_permit(uow: UnitOfWork, cmd: RequestPermit) -> CommandResult:
 
 def _decide(uow: UnitOfWork, cmd: Any, name: str) -> tuple[Any, Permit]:
     cmd, permit, _at = _open(uow, cmd, name)
-    if cmd.actor == permit.row["requested_by"]:
+    if not may_decide(permit.row["requested_by"], cmd.actor):
         raise ForbiddenError(MSG_SELF_APPROVE)
     require_version(uow, permit.id, cmd.expected_version)
     return cmd, permit
@@ -298,7 +293,7 @@ def handle_issue_permit(uow: UnitOfWork, cmd: IssuePermit) -> CommandResult:
     """Approved to Active: the issue guards pass, ``valid_until`` is the end of the shift (or the
     window's end if sooner) and the ticked precautions are stored."""
     cmd, permit, at = _open(uow, cmd, "IssuePermit")
-    if cmd.actor == permit.row["requested_by"]:
+    if not may_decide(permit.row["requested_by"], cmd.actor):
         raise ForbiddenError(MSG_SELF_ISSUE)
     require_version(uow, permit.id, cmd.expected_version)
     asked = {p.id: p for p in load_types()[str(permit.row["permit_type"])].precautions}

@@ -118,7 +118,7 @@ def test_the_actions_hook_offers_what_the_state_and_level_allow(world: World) ->
             return wanted in level
 
         with open_uow(world.db, readonly=True) as uow:
-            return [o.command for o in punch_actions(uow.conn(), item, holds)]
+            return [o.command for o in punch_actions(uow.conn(), item, holds, actor="user:zed")]
 
     assert offered({"user", "controller"}) == ["EditPunchItem", "ClearPunchItem", "VoidPunchItem"]
     assert offered({"user"}) == ["EditPunchItem", "ClearPunchItem"]

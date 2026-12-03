@@ -22,7 +22,8 @@ every read.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Literal
+from dataclasses import dataclass
+from typing import Literal, Protocol
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
@@ -58,6 +59,25 @@ class RecordActions(BaseModel):
 #: ``(conn, record_id, holds)`` to the offers for a record the viewer may read.
 ActionsHook = Callable[[Connection, str, Holds], list[ActionOffer]]
 
+
+class ViewerActionsHook(Protocol):
+    """A hook that also learns who is asking, for commands whose refusal depends on the actor (a
+    party rule: not your own request, only the holder or a controller). The actor is the one
+    ``allowed_actions`` was given."""
+
+    def __call__(
+        self, conn: Connection, record_id: str, holds: Holds, *, actor: str
+    ) -> list[ActionOffer]: ...
+
+
+@dataclass(frozen=True)
+class ViewerAware:
+    """Opt-in marker: ``ModuleSpec.actions`` holds ``ViewerAware(hook)`` for a viewer-aware hook;
+    a bare 3-argument ``ActionsHook`` is called as before."""
+
+    hook: ViewerActionsHook
+
+
 _RECORD_SQL = text("SELECT type, status, voided, scope FROM cur_core_record WHERE id = :id")
 _AGENT_PREFIX = "agent:"
 
@@ -91,7 +111,10 @@ def allowed_actions(
                 if holder is None
                 else scoped_holds(conn, holder, scope=str(row.scope), module=spec.name, base=holds)
             )
-            return RecordActions(
-                record_id=record_id, state=state, actions=hook(conn, record_id, offered)
+            offers = (
+                hook.hook(conn, record_id, offered, actor=actor)
+                if isinstance(hook, ViewerAware)
+                else hook(conn, record_id, offered)
             )
+            return RecordActions(record_id=record_id, state=state, actions=offers)
     return RecordActions(record_id=record_id, state=state, actions=[])

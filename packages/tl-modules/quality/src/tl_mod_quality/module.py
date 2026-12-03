@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from tl_core.actions import ViewerAware
 from tl_core.modules import ModuleSpec, ProposableCommand
 from tl_core.projection.types import Projector
 from tl_core.services.commands import Command
@@ -169,7 +170,10 @@ def spec() -> ModuleSpec:
             **{(INSPECTION, c): not_cancelled for c in PUNCH_GENERIC_COMMANDS},
         },
         proposable=PROPOSABLE,
-        actions={PUNCH_ITEM: punch_actions, INSPECTION: inspection_actions},
+        actions={
+            PUNCH_ITEM: ViewerAware(punch_actions),
+            INSPECTION: ViewerAware(inspection_actions),
+        },
         # command name -> access word, from the module's own table (ADR-0021)
         command_words={c.model.__name__: c.access for c in QUALITY_COMMANDS},
         commands="tl_mod_quality.module:QUALITY_COMMANDS",

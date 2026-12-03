@@ -110,7 +110,10 @@ def test_the_actions_table_offers_what_the_state_and_level_allow(insp: InspWorld
 
         with open_uow(insp.db, readonly=True) as uow:
             if record == item:  # the registered hook; checklists have none, only the table
-                return [o.command for o in inspection_actions(uow.conn(), record, holds)]
+                return [
+                    o.command
+                    for o in inspection_actions(uow.conn(), record, holds, actor="user:zed")
+                ]
             return [o.command for o in offers_for(uow.conn(), record, holds, CHECKLIST)]
 
     assert offered(item, {"user", "controller"}) == ["ScheduleInspection", "CancelInspection"]
