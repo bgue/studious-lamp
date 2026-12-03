@@ -37,6 +37,8 @@ import type { ClashRef } from '../issues/clash';
 import { ANNOTATION_TYPES, IFC_GUID_RE, isShapeType, newGuid } from './model';
 import { attachGuids, cleanAttachment, cloneAttachment } from './attach';
 import { cleanIdentity, sanitizeMarkup } from '../markup/model';
+import { BUILTIN_TEMPLATES, cleanField, cloneField, exportField } from '../issues/fieldModel';
+import type { FieldTemplate, IssueField } from '../issues/fieldTypes';
 import type { Markup, ModelIdentity } from '../markup/model';
 import type { BcfAnchor, BcfAnnotation, BcfDerived, BcfMeasureLink, BcfPin, BcfSheetRef, BcfShape, BcfSnapshotView, BcfTopic, BcfVersion, BcfViewpointRef, Vec3 } from './model';
 
@@ -68,6 +70,8 @@ export interface Sidecar {
   model?: ModelIdentity;
   /** The check result the issue was raised from (src/issues/clash.ts). */
   clash?: ClashRef;
+  /** Field issue block (level, property sets, import identity, anchor). Optional: absent on ordinary issues. */
+  field?: IssueField;
   viewpoints: Record<string, SidecarViewpoint>;
 }
 
@@ -124,15 +128,24 @@ export function baseSnapshotName(viewpointGuid: string, version: BcfVersion): st
  * The side file text of a topic, or null when the topic has neither markup nor a model identity. `baseSnapshots` maps a viewpoint guid to the
  * file name of its clean snapshot (only for the snapshots that were burned).
  */
-export function sidecarJson(t: BcfTopic, version: BcfVersion, baseSnapshots: ReadonlyMap<string, string> = new Map()): string | null {
+export interface SidecarFieldOptions {
+  /** Templates that say which properties are private (default: the built-in ones). */
+  templates?: readonly FieldTemplate[];
+  /** Write private properties too (the export's "Include private properties"). Default false. */
+  includePrivate?: boolean;
+}
+
+export function sidecarJson(t: BcfTopic, version: BcfVersion, baseSnapshots: ReadonlyMap<string, string> = new Map(), fieldOpts: SidecarFieldOptions = {}): string | null {
+  const field = exportField(t.field, fieldOpts.templates ?? BUILTIN_TEMPLATES, fieldOpts.includePrivate === true);
   // The model identity alone is worth a side file: it says which model the topic belongs to.
-  if (!hasMarkup(t) && !t.model && !t.clash) return null;
+  if (!hasMarkup(t) && !t.model && !t.clash && !field) return null;
   const g = (s: string): string => (version === '3.0' ? s.toLowerCase() : s);
   const out: Sidecar = { format: SIDECAR_FORMAT, version: SIDECAR_VERSION, frame: 'ifc', units: 'm', topic: g(t.guid), viewpoints: {} };
   if (t.pinNumber !== undefined) out.pinNumber = t.pinNumber;
   if (t.pin) out.pin = clonePin(t.pin);
   if (t.model) out.model = { ...t.model };
   if (t.clash) out.clash = { ...t.clash };
+  if (field) out.field = cloneField(field);
   for (const r of t.viewpoints) {
     const v: SidecarViewpoint = {};
     if (r.annotations?.length) v.annotations = r.annotations.map(cloneAnnotation);
@@ -299,6 +312,7 @@ export interface SidecarRead {
   pin?: BcfPin;
   model?: ModelIdentity;
   clash?: ClashRef;
+  field?: IssueField;
   viewpoints: Map<string, SidecarViewpoint>;
   problems: string[];
 }
@@ -336,6 +350,8 @@ export function parseSidecar(text: string): SidecarRead {
   if (model) out.model = model;
   const clash = readClash(raw['clash']);
   if (clash) out.clash = clash;
+  const field = cleanField(raw['field']);
+  if (field) out.field = field;
   const pn = raw['pinNumber'];
   if (pn !== undefined) {
     if (fin(pn) && Number.isInteger(pn) && pn >= 1 && pn < 1e6) out.pinNumber = pn;
@@ -378,6 +394,7 @@ export function applySidecar(t: BcfTopic, s: SidecarRead): { baseSnapshots: Map<
   if (s.pin) t.pin = s.pin;
   if (s.model) t.model = s.model;
   if (s.clash) t.clash = s.clash;
+  if (s.field) t.field = s.field;
   if (s.pinNumber !== undefined) t.pinNumber = s.pinNumber;
   const baseSnapshots = new Map<string, string>();
   const seen = new Set<string>();

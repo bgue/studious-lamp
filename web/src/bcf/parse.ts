@@ -8,6 +8,8 @@ import { child, childNum, childText, childrenOf, decodeXmlBytes, parseXml, textO
 import type { XNode } from './xml';
 import { emptyExtensions, newGuid, nowIso, normaliseColor } from './model';
 import { SIDECAR_NAME, applySidecar, parseSidecar } from './sidecar';
+import { BUILTIN_TEMPLATES, fieldFromLabels, mirrorLabels } from '../issues/fieldModel';
+import type { FieldTemplate } from '../issues/fieldTypes';
 import type {
   BcfCamera, BcfClippingPlane, BcfColoring, BcfComment, BcfComponent, BcfDocument, BcfDocumentReference, BcfHeaderFile,
   BcfProject, BcfSnippet, BcfTopic, BcfViewpoint, BcfViewpointRef, BcfVisibility, Vec3,
@@ -292,6 +294,8 @@ function sniffImage(b: Uint8Array): 'image/png' | 'image/jpeg' | undefined {
 export interface ParseOptions {
   /** Load snapshot bytes (default true). */
   snapshots?: boolean;
+  /** Field issue templates: labels `<Prop>=<value>` of these fill the field block of a topic without a side file (default: the built-in ones). */
+  templates?: readonly FieldTemplate[];
 }
 
 /** Parse a .bcf / .bcfzip archive. Never throws for a broken topic: the problem goes to `warnings` and the topic is skipped. */
@@ -466,6 +470,21 @@ export async function parseBcf(data: Uint8Array | ArrayBuffer, opts: ParseOption
           }
         } catch (e) {
           warn(`topic ${topic.guid}: ${SIDECAR_NAME}: ${(e as Error).message}`);
+        }
+      }
+      // Field issues. The side file block is the authority; the mirror labels our export adds are removed so they are not doubled
+      // on the next export. Without a block, labels `Level=...` and `<Prop>=...` of a known template fill it; other labels stay.
+      {
+        const templates = opts.templates ?? BUILTIN_TEMPLATES;
+        if (topic.field) {
+          const mirror = new Set(mirrorLabels(topic.field, templates));
+          if (mirror.size) topic.labels = topic.labels.filter((l) => !mirror.has(l));
+        } else {
+          const r = fieldFromLabels(topic.labels, templates);
+          if (r.field) {
+            topic.field = r.field;
+            topic.labels = r.rest;
+          }
         }
       }
       project.topics.push(topic);

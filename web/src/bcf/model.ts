@@ -9,6 +9,8 @@
 import type { Attachment } from './attach';
 import type { ModelIdentity } from '../markup/model';
 import type { ClashRef } from '../issues/clash';
+import type { IssueField } from '../issues/fieldTypes';
+import { cloneField } from '../issues/fieldModel';
 
 export type Vec3 = [number, number, number];
 export type BcfVersion = '2.1' | '3.0';
@@ -312,6 +314,11 @@ export interface BcfTopic {
    * later run finds it instead of making a second issue. See src/issues/clash.ts.
    */
   clash?: ClashRef;
+  /**
+   * Field issue data: level, property sets, import identity, anchor (side file `field`, see issues/fieldTypes.ts). Absent on ordinary
+   * issues; every reader treats absent as empty. Labels `Level=...` and `<Prop>=...` are a mirror written on export, never stored here.
+   */
+  field?: IssueField;
 }
 
 export interface BcfExtensions {
@@ -397,5 +404,5 @@ export function normaliseColor(c: string): string | null {
 }
 
 export function cloneTopicShallow(t: BcfTopic): BcfTopic {
-  return { ...t, labels: [...t.labels], comments: [...t.comments], viewpoints: [...t.viewpoints] };
+  return { ...t, labels: [...t.labels], comments: [...t.comments], viewpoints: [...t.viewpoints], ...(t.field ? { field: cloneField(t.field) } : {}) };
 }

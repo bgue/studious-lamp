@@ -13,6 +13,8 @@ import type { ZipInput } from './zip';
 import { esc, num } from './xml';
 import { IFC_GUID_RE, GUID_RE, newGuid, nowIso } from './model';
 import { SIDECAR_NAME, annotationGuids, baseSnapshotName, needsBurn, sidecarJson } from './sidecar';
+import { BUILTIN_TEMPLATES, mirrorLabels } from '../issues/fieldModel';
+import type { FieldTemplate } from '../issues/fieldTypes';
 import { attachmentSegments, segmentKey } from './attach';
 import type {
   BcfColoring, BcfComment, BcfComponent, BcfProject, BcfTopic, BcfVersion, BcfViewpoint, BcfViewpointRef,
@@ -413,6 +415,10 @@ export interface WriteOptions {
    * Called for each viewpoint whose topic has a pin or which has annotations. Browser only (needs a canvas).
    */
   composeSnapshot?: (topic: BcfTopic, ref: BcfViewpointRef) => Promise<Uint8Array | null>;
+  /** Field issue templates: which properties are private and which are mirrored as labels (default: the built-in ones). */
+  templates?: readonly FieldTemplate[];
+  /** Write private field properties into the side file (default false; they never become labels). */
+  includePrivate?: boolean;
 }
 
 /**
@@ -450,7 +456,12 @@ export function viewpointWithMarkup(vp: BcfViewpoint, ref: BcfViewpointRef): Bcf
 }
 
 /** Serialise a project as a .bcf / .bcfzip archive of the given version. */
-export async function writeBcf(project: BcfProject, version: BcfVersion = '2.1', opts: WriteOptions = {}): Promise<Uint8Array> {
+export async function writeBcf(project0: BcfProject, version: BcfVersion = '2.1', opts: WriteOptions = {}): Promise<Uint8Array> {
+  // Field issues: labels `Level=...` and `<Prop>=...` copy the side file block for other tools. Added here, never stored on the topic.
+  const templates = opts.templates ?? BUILTIN_TEMPLATES;
+  const project: BcfProject = project0.topics.some((t) => t.field)
+    ? { ...project0, topics: project0.topics.map((t) => (t.field ? { ...t, labels: [...new Set([...t.labels, ...mirrorLabels(t.field, templates)])] } : t)) }
+    : project0;
   const enc = new TextEncoder();
   const v3 = version === '3.0';
   const files: ZipInput[] = [];
@@ -512,7 +523,7 @@ export async function writeBcf(project: BcfProject, version: BcfVersion = '2.1',
         } else files.push({ name: `${folder}/${r.snapshotFile}`, data: r.snapshot, store: true });
       }
     }
-    const side = sidecarJson(t, version, bases);
+    const side = sidecarJson(t, version, bases, { templates, includePrivate: opts.includePrivate === true });
     if (side) add(`${folder}/${SIDECAR_NAME}`, side);
   }
   return writeZip(files, opts);
