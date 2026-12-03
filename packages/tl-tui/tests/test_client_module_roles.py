@@ -232,3 +232,33 @@ def test_the_embedded_client_is_never_an_agent(tmp_path: Path) -> None:
     make_embedded(tmp_path)
     with pytest.raises(ValueError, match="agent_must_propose"):
         EmbeddedClient.for_sqlite(tmp_path / "tl.db", actor="agent:bot")
+
+
+def test_a_project_admin_through_the_embedded_client(tmp_path: Path) -> None:
+    """P2-UX2-PA1: grant, revoke, list and find for P1 only; one refusal elsewhere."""
+    boss, ids = make_embedded(tmp_path)
+    boss.grant_module_role(ids["amy"], P1, "*", "project_admin", "demo")
+    as_amy = EmbeddedClient.for_sqlite(tmp_path / "tl.db", actor="user:amy")
+    assert as_amy.may_grant_module_roles(P1) and not as_amy.may_grant_module_roles(P2)
+    assert boss.may_grant_module_roles("company") and not as_amy.may_grant_module_roles("company")
+    assert as_amy.grant_module_role(ids["dora"], P1, "documents", "user", "x").changed
+    assert [g.username for g in as_amy.list_module_roles(P1)] == ["amy", "dora"]
+    assert as_amy.find_person(P1, "dora").account_id == ids["dora"]
+    assert as_amy.revoke_module_role(ids["dora"], P1, "documents", "user", "x").changed
+    for call in (
+        lambda: as_amy.grant_module_role(ids["dora"], P2, "documents", "user", "x"),
+        lambda: as_amy.grant_module_role(ids["dora"], "company", "documents", "user", "x"),
+        lambda: as_amy.grant_module_role(ids["bot"], P1, "documents", "user", "x"),
+        lambda: as_amy.list_module_roles(),
+        lambda: as_amy.list_module_roles(P2),
+        lambda: as_amy.find_person(P2, "dora"),
+    ):
+        with pytest.raises(ForbiddenError):
+            call()
+    for who in ("nobody", "bot"):
+        with pytest.raises(AccountNotFoundError, match="^no such person$"):
+            as_amy.find_person(P1, who)
+    as_dora = EmbeddedClient.for_sqlite(tmp_path / "tl.db", actor="user:dora")
+    with pytest.raises(ForbiddenError):
+        as_dora.find_person(P1, "amy")
+    assert not as_dora.may_grant_module_roles(P1)

@@ -34,6 +34,7 @@ from tl_core.auth.module_role_views import EffectiveRoleView, ModuleRoleGrantVie
 from tl_core.auth.module_roles import COMPANY, load_role_table
 from tl_core.auth.names import MAX_DISPLAY_NAME, MAX_LABEL, check_reason, check_text, check_username
 from tl_core.auth.password import check_policy
+from tl_core.auth.project_admin import PersonRef
 from tl_core.auth.project_people import PersonView
 from tl_core.auth.types import ROLES, AccountKind, AccountView, AgentTokenView, Role
 from tl_core.modules import load_modules
@@ -378,6 +379,7 @@ class FakeAdminSupport:
             for g in self._module_grants
             if (g.account_id, g.project, g.module) == (account_id, project, module)
             and g.role in known
+            and g.role != "project_admin"
         }
 
     def _checked(self, account_id: str, module: str, role: str, project: str) -> AccountView:
@@ -426,6 +428,26 @@ class FakeAdminSupport:
         del self._module_grants[index]
         return ModuleRoleResult(
             stream_id=f"account:{account_id}", key=None, version=0, events=[], changed=True
+        )
+
+    def may_grant_module_roles(self, project: str) -> bool:
+        """Not an admin call: a platform admin may, or the holder of ``project_admin`` there."""
+        me = self._accounts.get(self.me_account_id or "")
+        if me is None:
+            me = next((a for a in self._accounts.values() if "admin" in a.roles), None)
+        if me is None or me.status != "active" or me.kind != "person":
+            return False
+        return "admin" in me.roles or (
+            self._held(me.account_id, project, "*", "project_admin") is not None
+        )
+
+    def find_person(self, project: str, username: str) -> PersonRef:
+        """Exact username only; one fixed refusal for anything else."""
+        found = next((a for a in self._accounts.values() if a.username == username.lower()), None)
+        if found is None or found.kind != "person" or found.status != "active":
+            raise AccountNotFoundError("no such person")
+        return PersonRef(
+            account_id=found.account_id, username=found.username, display_name=found.display_name
         )
 
     def project_people(self, project: str) -> list[PersonView]:

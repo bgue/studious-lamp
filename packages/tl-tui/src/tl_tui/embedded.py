@@ -54,6 +54,7 @@ from tl_core.auth.module_grants import (
     ModuleRoleResult,
     RevokeModuleRole,
     grant_module_role,
+    may_grant_on,
     revoke_module_role,
 )
 from tl_core.auth.module_role_views import (
@@ -69,6 +70,7 @@ from tl_core.auth.module_roles import (
     require_word,
 )
 from tl_core.auth.password import prepare_password
+from tl_core.auth.project_admin import PersonRef, find_person
 from tl_core.auth.project_people import PersonView, project_people
 from tl_core.auth.provider import PasswordIdentityProvider
 from tl_core.auth.types import DEMO_USERNAME, AccountKind, AccountView, AgentTokenView
@@ -2921,6 +2923,14 @@ class EmbeddedClient:
         ):
             raise ForbiddenError("this action needs the admin role")
 
+    def _grantor_gate(self, uow: UnitOfWork, project: str | None) -> None:
+        """A platform admin, or the admin of ``project`` (P2-UX2-PA1); else the admin refusal."""
+        try:
+            self._admin_gate(uow)
+        except ForbiddenError:
+            if project is None or not may_grant_on(uow.conn(), self.actor, project):
+                raise
+
     def _command_gate(self, uow: UnitOfWork, cmd: Command) -> None:
         """The module-role gate of one command: its access word for its module on its scope, held
         by this client's person (``require_command_access``, the only access function; the dev
@@ -3061,7 +3071,7 @@ class EmbeddedClient:
         account_id: str | None = None,
     ) -> list[ModuleRoleGrantView]:
         with self._uow(True) as uow:
-            self._admin_gate(uow)
+            self._grantor_gate(uow, project)
             return list_module_roles(
                 uow.conn(), project=project, module=module, account_id=account_id
             )
@@ -3075,7 +3085,7 @@ class EmbeddedClient:
         self, account_id: str, project: str, module: str, role: str, reason: str
     ) -> ModuleRoleResult:
         with self._uow(False) as uow:
-            self._admin_gate(uow)
+            self._grantor_gate(uow, project)
             return grant_module_role(
                 uow,
                 GrantModuleRole(
@@ -3093,7 +3103,7 @@ class EmbeddedClient:
         self, account_id: str, project: str, module: str, role: str, reason: str
     ) -> ModuleRoleResult:
         with self._uow(False) as uow:
-            self._admin_gate(uow)
+            self._grantor_gate(uow, project)
             return revoke_module_role(
                 uow,
                 RevokeModuleRole(
@@ -3106,6 +3116,17 @@ class EmbeddedClient:
                     reason=reason,
                 ),
             )
+
+    def may_grant_module_roles(self, project: str) -> bool:
+        """Whether this person may grant and revoke module roles on ``project`` (a capability)."""
+        with self._uow(True) as uow:
+            return may_grant_on(uow.conn(), self.actor, project)
+
+    def find_person(self, project: str, username: str) -> PersonRef:
+        """One active person by exact username or email, for a grantor of ``project``."""
+        with self._uow(True) as uow:
+            self._grantor_gate(uow, project)
+            return find_person(uow.conn(), username)
 
     def my_roles(self, project: str) -> list[EffectiveRoleView]:
         """Any signed-in person's own roles; the holder is this client's actor, not a parameter."""

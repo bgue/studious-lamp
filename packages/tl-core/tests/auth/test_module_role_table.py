@@ -24,14 +24,15 @@ def bad_copy(tmp_path: Path, old: str, new: str) -> Path:
     return path
 
 
-def test_the_shipped_table_has_three_roles_three_words_and_two_agent_roles() -> None:
+def test_the_shipped_table_has_four_roles_three_words_and_two_agent_roles() -> None:
     table = load_role_table()
     assert isinstance(table, RoleTable)
-    assert list(table.roles) == ["viewer", "user", "superuser"]
+    assert list(table.roles) == ["viewer", "user", "superuser", "project_admin"]
     assert set(table.words) == {"read", "user", "controller"}
     assert table.roles["viewer"] == ("read",)
     assert table.roles["user"] == ("read", "user")
     assert table.roles["superuser"] == ("read", "user", "controller")
+    assert table.roles["project_admin"] == ()  # P2-UX2-PA1: administers, holds no word
     assert table.agent_roles == ("viewer", "user")
 
 

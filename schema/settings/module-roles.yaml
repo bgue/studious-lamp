@@ -11,6 +11,7 @@ roles: # role -> words it holds; order = display order
   viewer: [read]
   user: [read, user]
   superuser: [read, user, controller]
+  project_admin: [] # administers a project's people and settings; holds no word, never derived (P2-UX2-PA1)
 agent_roles: [viewer, user] # roles an agent account may be granted (agents still only propose)
 derive: # account role -> module roles implied where no explicit grant applies
   user:

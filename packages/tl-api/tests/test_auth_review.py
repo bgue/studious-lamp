@@ -382,6 +382,10 @@ AGENT_MAY_NOT = {
     "admin.accounts.roles",
     "admin.accounts.state",
     "admin.accounts.module_roles",  # agents never grant or revoke module roles (RM-S3)
+    "projectadmin.grant",  # P2-UX2-PA1: a project admin's, never an agent's
+    "projectadmin.list",
+    "projectadmin.find",
+    "projectadmin.can",
     "admin.accounts.password",
     "admin.tokens.list",
     "admin.tokens.issue",
