@@ -1,0 +1,211 @@
+// Field import, step 1: read a CSV or JSON issue list into rows of text (design 4.1). Pure: no DOM, no viewer.
+// Limits are checked before any work is kept: over a limit the parse throws an ImportLimitError and nothing has changed.
+
+import { parseCsvRows } from '../identity/returned';
+import type { ImportError, ImportFormat, ParsedImport, RawRow } from './fieldTypes';
+
+export const IMPORT_LIMITS = {
+  maxBytes: 10 * 1024 * 1024,
+  maxRows: 20_000,
+  maxColumns: 200,
+  /** Characters kept of a description cell. */
+  descriptionChars: 2000,
+  /** Characters kept of every other cell. */
+  cellChars: 200,
+  /** Rows built per slice before the async parse yields. */
+  slice: 2000,
+} as const;
+
+export class ImportLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ImportLimitError';
+  }
+}
+
+const DESCRIPTION_HEADER = /^(description|desc|details?|remarks?|notes?|comments?|text|body)$/i;
+const isDescriptionColumn = (h: string): boolean => DESCRIPTION_HEADER.test(h.replace(/^.*\./, '').trim());
+const capOf = (header: string): number => (isDescriptionColumn(header) ? IMPORT_LIMITS.descriptionChars : IMPORT_LIMITS.cellChars);
+const cut = (s: string, max: number): string => (s.length > max ? s.slice(0, max) : s);
+
+export const yieldToUi = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+export function checkSize(text: string): void {
+  if (text.length > IMPORT_LIMITS.maxBytes) throw new ImportLimitError(`The file is over ${IMPORT_LIMITS.maxBytes / 1024 / 1024} MB. Nothing was imported.`);
+}
+
+/** Unique, non-empty header names: an empty header becomes `column N`, a repeated one gets `_2`, `_3`. */
+export function cleanHeaders(raw: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return raw.map((h, i) => {
+    let name = h.replace(/^\s+|\s+$/g, '') || `column ${i + 1}`;
+    if (seen.has(name)) {
+      let n = 2;
+      while (seen.has(`${name}_${n}`)) n++;
+      name = `${name}_${n}`;
+    }
+    seen.add(name);
+    return name;
+  });
+}
+
+function checkCounts(columns: number, rows: number): void {
+  if (columns > IMPORT_LIMITS.maxColumns) throw new ImportLimitError(`The file has ${columns} columns; the limit is ${IMPORT_LIMITS.maxColumns}. Nothing was imported.`);
+  if (rows > IMPORT_LIMITS.maxRows) throw new ImportLimitError(`The file has ${rows} rows; the limit is ${IMPORT_LIMITS.maxRows}. Nothing was imported.`);
+}
+
+function csvRowsOf(grid: string[][], columns: string[], from: number, to: number, errors: ImportError[], out: RawRow[]): void {
+  for (let r = from; r < to; r++) {
+    const cells = grid[r]!;
+    if (cells.length > columns.length) {
+      errors.push({ row: r + 1, problem: 'more cells than header columns' });
+      continue;
+    }
+    const o: Record<string, string> = {};
+    for (let c = 0; c < columns.length; c++) {
+      const h = columns[c]!;
+      o[h] = cut((cells[c] ?? '').trim(), capOf(h));
+    }
+    out.push({ row: r + 1, cells: o });
+  }
+}
+
+function csvStart(text: string): { grid: string[][]; columns: string[] } {
+  checkSize(text);
+  const grid = parseCsvRows(text);
+  if (grid.length === 0) throw new ImportLimitError('The file is empty.');
+  const columns = cleanHeaders(grid[0]!);
+  checkCounts(columns.length, grid.length - 1);
+  return { grid, columns };
+}
+
+/** Parse a CSV synchronously (RFC 4180, `,` or `;`, BOM allowed, header in row 1). Throws ImportLimitError over a limit. */
+export function parseIssueCsv(text: string): ParsedImport {
+  const { grid, columns } = csvStart(text);
+  const rows: RawRow[] = [];
+  const errors: ImportError[] = [];
+  csvRowsOf(grid, columns, 1, grid.length, errors, rows);
+  return { format: 'csv', columns, rows, errors };
+}
+
+// ---------------------------------------------------------------- JSON
+
+const scalarText = (v: unknown): string | null => {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  return null;
+};
+
+/** Nested objects become dotted columns; an array of scalars becomes one `;` joined cell; other arrays are dropped. */
+function flatten(obj: unknown, prefix: string, out: Record<string, string>, depth = 0): void {
+  if (obj === null || typeof obj !== 'object' || depth > 6) return;
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    const s = scalarText(v);
+    if (s !== null) out[key] = s;
+    else if (Array.isArray(v)) {
+      const parts = v.map(scalarText);
+      if (parts.every((p) => p !== null)) out[key] = (parts as string[]).join(';');
+    } else flatten(v, key, out, depth + 1);
+  }
+}
+
+function jsonItems(text: string): unknown[] {
+  checkSize(text);
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  } catch {
+    throw new ImportLimitError('The file is not valid JSON.');
+  }
+  const list = Array.isArray(doc) ? doc : doc && typeof doc === 'object' && Array.isArray((doc as { issues?: unknown }).issues) ? (doc as { issues: unknown[] }).issues : null;
+  if (!list) throw new ImportLimitError('The JSON must be an array of objects or { "issues": [...] }.');
+  if (list.length > IMPORT_LIMITS.maxRows) checkCounts(0, list.length);
+  return list;
+}
+
+function jsonRowsOf(items: unknown[], from: number, to: number, order: Map<string, true>, errors: ImportError[], out: RawRow[]): void {
+  for (let i = from; i < to; i++) {
+    const it = items[i];
+    if (it === null || typeof it !== 'object' || Array.isArray(it)) {
+      errors.push({ row: i + 2, problem: 'not an object' });
+      continue;
+    }
+    const flat: Record<string, string> = {};
+    flatten(it, '', flat);
+    const cells: Record<string, string> = {};
+    for (const [k, v] of Object.entries(flat)) {
+      if (!order.has(k)) order.set(k, true);
+      cells[k] = cut(v.trim(), capOf(k));
+    }
+    out.push({ row: i + 2, cells });
+  }
+}
+
+/** Parse a JSON issue list. Row numbers are 1-based with the first object on row 2, so they read like a CSV with a header. */
+export function parseIssueJson(text: string): ParsedImport {
+  const items = jsonItems(text);
+  const order = new Map<string, true>();
+  const rows: RawRow[] = [];
+  const errors: ImportError[] = [];
+  jsonRowsOf(items, 0, items.length, order, errors, rows);
+  return finishJson(order, rows, errors);
+}
+
+function finishJson(order: Map<string, true>, rows: RawRow[], errors: ImportError[]): ParsedImport {
+  const columns = [...order.keys()];
+  checkCounts(columns.length, rows.length);
+  return { format: 'json', columns, rows, errors };
+}
+
+/** Sliced variant of both parsers: yields to the browser between slices of 2,000 rows and reports progress. */
+export async function parseIssueListAsync(format: ImportFormat, text: string, onProgress?: (done: number, total: number) => void, yielder: () => Promise<void> = yieldToUi): Promise<ParsedImport> {
+  const step = IMPORT_LIMITS.slice;
+  const rows: RawRow[] = [];
+  const errors: ImportError[] = [];
+  if (format === 'csv') {
+    const { grid, columns } = csvStart(text);
+    for (let r = 1; r < grid.length; r += step) {
+      csvRowsOf(grid, columns, r, Math.min(grid.length, r + step), errors, rows);
+      onProgress?.(Math.min(grid.length - 1, r + step - 1), grid.length - 1);
+      await yielder();
+    }
+    return { format: 'csv', columns, rows, errors };
+  }
+  const items = jsonItems(text);
+  const order = new Map<string, true>();
+  for (let i = 0; i < items.length; i += step) {
+    jsonRowsOf(items, i, Math.min(items.length, i + step), order, errors, rows);
+    onProgress?.(Math.min(items.length, i + step), items.length);
+    await yielder();
+  }
+  return finishJson(order, rows, errors);
+}
+
+// ---------------------------------------------------------------- recognising a dropped file
+
+/** Header words that make a list look like issues (a drop of any other csv must not open the dialog). */
+const ISSUE_WORDS = /^(id|no|number|ref|item|wo|title|subject|summary|name|status|state|priority|type|category|tag|equipment|asset|mark|description|guid|globalid|level|storey|floor|assignee|due|duedate|rfino|workorder)$/;
+const wordOf = (h: string): string => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Looks at the first lines only. Returns the format when the text reads as an issue list, else null. */
+export function sniffIssueList(name: string, text: string): ImportFormat | null {
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.json')) {
+    const head = text.slice(0, 20000).replace(/^﻿/, '').trimStart();
+    if (head.startsWith('[')) return /^\[\s*\{/.test(head) ? 'json' : null;
+    if (head.startsWith('{') && /"issues"\s*:\s*\[/.test(head)) return 'json';
+    return null;
+  }
+  if (lower.endsWith('.csv') || lower.endsWith('.txt') || lower.endsWith('.tsv')) {
+    const firstLine = (text.replace(/^﻿/, '').split(/\r?\n/, 1)[0] ?? '');
+    const cells = parseCsvRows(firstLine)[0] ?? [];
+    if (cells.length < 2) return null;
+    const hits = cells.filter((c) => ISSUE_WORDS.test(wordOf(c))).length;
+    return hits >= 2 ? 'csv' : null;
+  }
+  return null;
+}
+
+export const formatOfName = (name: string): ImportFormat => (name.toLowerCase().endsWith('.json') ? 'json' : 'csv');
