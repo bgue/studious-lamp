@@ -25,6 +25,8 @@ import { FieldPinLayer } from '../issues/fieldPins';
 import { colourLabel } from '../issues/fieldStyle';
 import { FieldState, issuesCsv } from '../issues/fieldState';
 import { deriveLevel } from '../issues/fieldLevel';
+import { applyLocations } from '../issues/fieldLocation';
+import type { IssueLocator } from '../issues/fieldLocation';
 import { cloneField, isEmptyField, setProp } from '../issues/fieldModel';
 import { loadTemplates, saveTemplates } from '../issues/fieldStore';
 import type { IssuesController } from '../issues/controller';
@@ -169,8 +171,37 @@ export const fieldIssuesPlugin: AppPlugin = {
       },
       record: (kind, data) => record({ kind, data: scrub(data) }),
       templates: () => templates,
+      // the partitions are computed here, on first use, in slices; never on load
+      locator: async () => {
+        const rt = app.services.get('partitions')?.runtime();
+        if (!rt) return null;
+        try { await rt.ensure(); } catch { return null; }
+        return rt.locator();
+      },
     };
-    const ctx: CreateCtx = { ...host, identity: () => bcf.modelIdentity(), fileName: () => app.modelName };
+    const locatorNow = (): IssueLocator | null => app.services.get('partitions')?.runtime()?.locator() ?? null;
+    const ctx: CreateCtx = { ...host, identity: () => bcf.modelIdentity(), fileName: () => app.modelName, locatorNow };
+
+    /** Set or refresh `field.location` of the field issues (those with a field block) once the partitions exist. Never computes them. */
+    const syncLocations = (only?: ReadonlySet<string>): void => {
+      const loc = locatorNow();
+      if (!loc) return;
+      const list = (bcf.currentTopics as FieldTopic[]).filter((t) => t.field && (!only || only.has(t.guid)));
+      const changed = applyLocations(list, loc);
+      if (!changed.length) return;
+      tracking = true;
+      try { bcf.touch(); } finally { tracking = false; }
+      st.invalidate();
+      issues.emit();
+    };
+    /** A new issue made before the partitions existed: compute them (first use), then fill the location. */
+    const locateLater = (guids: readonly string[]): void => {
+      if (locatorNow()) return;
+      const only = new Set(guids);
+      void host.locator!().then((l) => { if (l) syncLocations(only); });
+    };
+    const partitionsAsked = new WeakSet<object>();
+    void app.services.when('partitions').then((svc) => svc.onChange(() => { syncLocations(); st.invalidate(); issues.emit(); }));
 
     const st = new FieldState({ host, rev, storage, modelName: () => app.modelName });
     state = st;
@@ -220,12 +251,14 @@ export const fieldIssuesPlugin: AppPlugin = {
         if (base.field) t.field = base.field;
         bcf.touch();
         st.invalidate();
+        locateLater([t.guid]);
         if (place === 'click') bcf.markup?.start('pin', t.guid);
         return t.guid;
       },
       bulk(b: BulkCreate): { created: number; skipped: number; truncated: number } {
         const r = bulkTopics(ctx, b);
         if (r.topics.length) host.adopt(r.topics, []);
+        locateLater(r.topics.map((t) => t.guid));
         host.record('issue.bulkCreate', bulkEventData(b.type, r, b.psets));
         return { created: r.topics.length, skipped: r.skipped, truncated: r.truncated };
       },
@@ -234,6 +267,13 @@ export const fieldIssuesPlugin: AppPlugin = {
         return true;
       },
       importAvailable: () => importPresent,
+      openPartitions: () => app.services.get('partitions')?.open(),
+      ensurePartitions: () => {
+        const rt = app.services.get('partitions')?.runtime();
+        if (!rt || partitionsAsked.has(rt)) return;
+        partitionsAsked.add(rt);
+        void host.locator!().then(() => { st.invalidate(); issues.emit(); });
+      },
       setTemplates(t: FieldTemplate[]): void {
         templates = t;
         templateRev++;
@@ -540,6 +580,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       bulk: (b) => {
         const r = bulkTopics(ctx, b);
         if (r.topics.length) host.adopt(r.topics, []);
+        locateLater(r.topics.map((t) => t.guid));
         host.record('issue.bulkCreate', bulkEventData(b.type, r, b.psets));
         return r;
       },
@@ -591,6 +632,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       },
     };
     window.__xrayField = api;
+    app.services.provide('field', api);
 
     registerAction({ id: 'field.quick', label: 'Issues: quick create a field issue', group: 'Panels', keys: [], description: 'Open the Issues tab with the quick create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('quick'); } });
     registerAction({ id: 'field.bulk', label: 'Issues: bulk create on the selection', group: 'Panels', keys: [], description: 'Open the Issues tab with the bulk create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('bulk'); } });

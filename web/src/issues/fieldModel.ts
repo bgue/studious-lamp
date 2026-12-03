@@ -4,6 +4,8 @@
 // set to false. Private values never become labels (`mirrorLabels` skips them) and leave the viewer in a side file only through
 // `exportField(field, templates, true)`.
 
+import { issuePath, locationLabel } from '../partition/path';
+import { cleanLocation } from './fieldLocation';
 import type { FieldPropDef, FieldTemplate, FieldValue, IssueAnchor, IssueField, IssueLevel, IssuePsets, LevelSource, PlacedHow, SeedIssueType, TagTier } from './fieldTypes';
 
 export const SEED_TYPES: readonly SeedIssueType[] = ['RFI', 'Punch', 'Inspection', 'Work order'];
@@ -74,6 +76,7 @@ export function cloneField(f: IssueField): IssueField {
   if (f.source !== undefined) out.source = f.source;
   if (f.externalId !== undefined) out.externalId = f.externalId;
   if (f.anchor) out.anchor = { ...f.anchor, ...(f.anchor.candidates ? { candidates: [...f.anchor.candidates] } : {}) };
+  if (f.location) out.location = { entries: f.location.entries.map((e) => ({ ...e })), ...(f.location.hash !== undefined ? { hash: f.location.hash } : {}) };
   return out;
 }
 
@@ -144,6 +147,8 @@ export function cleanField(v: unknown): IssueField | undefined {
       out.anchor = a;
     }
   }
+  const loc = cleanLocation(v['location']);
+  if (loc) out.location = loc;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -187,6 +192,10 @@ export function mirrorLabels(f: IssueField | undefined, templates: readonly Fiel
   const out: string[] = [];
   if (!f) return out;
   if (f.level?.name) out.push(`${LEVEL_LABEL}=${oneLine(f.level.name)}`);
+  if (f.location?.entries.length) {
+    const l = locationLabel(issuePath(f.level?.name, f.location));
+    if (l) out.push(oneLine(l));
+  }
   for (const [s, props] of Object.entries(f.psets ?? {})) {
     for (const [p, v] of Object.entries(props)) {
       const d = findDef(templates, s, p);
@@ -253,5 +262,5 @@ export function fieldFromLabels(labels: readonly string[], templates: readonly F
 
 /** True when the block holds nothing worth a side file entry. */
 export function isEmptyField(f: IssueField | undefined): boolean {
-  return !f || (!f.level && !f.psets && !f.source && !f.externalId && !f.anchor);
+  return !f || (!f.level && !f.psets && !f.source && !f.externalId && !f.anchor && !f.location);
 }

@@ -249,10 +249,15 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
             tagBtn.disabled = true;
             o.mapping = mapping;
             o.source = (srcIn.value.trim() || source);
+            // the partitions are computed here on first use (in slices); the issues get their location from them
+            status.textContent = 'Locating the issues...';
+            const locator = host.locator ? await host.locator() : null;
+            if (signal.cancelled) return;
             const tp = performance.now();
             const ctx = {
               topics: host.topics(), model, georef: host.georef(), level: extras.level ? extras.level(model) : levelFn(model), author: host.author(), now: host.now(),
               newGuid: () => host.newGuid(), nextPinNumber: () => host.nextPinNumber(), templates: host.templates(),
+              ...(locator ? { locator } : {}),
             };
             const plan = await planImportAsync(parsed, o, scan, ctx, { signal, onProgress: (d, n) => { status.textContent = `Planning rows ${d} of ${n}...`; } });
             if (!plan || signal.cancelled) return;

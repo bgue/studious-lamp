@@ -15,6 +15,10 @@ declare module './types' {
     script: NonNullable<Window['__xrayScript']>;
     config: NonNullable<Window['__xrayConfig']>;
     /** The measure tool's scripting object (plugins/measure.ts). */
+    /** The field issues (plugins/fieldIssues.ts): the host, the state, the panel. */
+    field: NonNullable<Window['__xrayField']>;
+    /** The partitions of the loaded model, computed on first use (plugins/partitions.ts). */
+    partitions: { runtime(): import('../partition/runtime').PartitionRuntime | null; open(): void; close(): void; onChange(cb: () => void): () => void };
     measure: { readonly list: readonly unknown[]; clear(): void; snapshot(): unknown[]; restore(list: readonly unknown[]): void };
   }
 }
@@ -30,6 +34,8 @@ export const SERVICE_ALIASES: Readonly<Record<string, string>> = {
   script: '__xrayScript',
   config: '__xrayConfig',
   measure: '__xrayMeasure',
+  field: '__xrayField',
+  partitions: '__xrayPartitions',
 };
 
 /** Where the aliases are written; the viewer passes `window`, tests nothing or a plain object. */

@@ -13,6 +13,8 @@ import type {
 } from './fieldTypes';
 import { IMPORT_LIMITS, yieldToUi } from './importParse';
 import { cleanName, numOf } from './importMap';
+import { locationOfTopic, refreshedLocation } from './fieldLocation';
+import type { IssueLocator } from './fieldLocation';
 import { levelOfElement, levelOfText, levelOfZ } from './fieldLevel';
 import { modelTagSource, normaliseTag } from './tagIndex';
 import type { TagScanX } from './tagIndex';
@@ -66,6 +68,8 @@ export interface PlanCtx {
   templates: readonly FieldTemplate[];
   /** Overrides the element source (tests); default is the model. */
   tags?: TagSource;
+  /** The computed partitions: every created or updated issue gets `field.location` (the level stays the storey authority). */
+  locator?: IssueLocator;
 }
 
 export interface ImportPlanX extends ImportPlan {
@@ -297,6 +301,7 @@ class PlanRun {
         if (a.position) topic.pin = this.pinOf(a.position, a.elementGuid);
         else delete topic.pin;
       }
+      this.locate(topic);
       this.update.push(topic);
       this.counts.updated++;
     } else {
@@ -314,6 +319,7 @@ class PlanRun {
       if (due) topic.dueDate = due;
       if (person) topic.assignedTo = person;
       if (a.position) { topic.pin = this.pinOf(a.position, a.elementGuid); topic.pinNumber = this.pin++; }
+      this.locate(topic);
       this.create.push(topic);
       this.counts.created++;
     }
@@ -322,6 +328,14 @@ class PlanRun {
     if (a.position) pr.position = a.position;
     if (a.reason) pr.reason = a.reason;
     this.rows.push(pr);
+  }
+
+  /** `field.location` of a planned topic: by its element, its point or its tag text (a row without any anchor still gets its unit from the tag). */
+  private locate(topic: FieldTopic): void {
+    const loc = this.ctx.locator;
+    if (!loc) return;
+    const l = topic.field?.location ? refreshedLocation(topic, loc) : locationOfTopic(topic, loc);
+    if (l) topic.field = { ...(topic.field ?? {}), location: l };
   }
 
   private pinOf(position: Vec3, elementGuid?: string): NonNullable<FieldTopic['pin']> {

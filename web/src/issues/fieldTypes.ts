@@ -5,6 +5,8 @@
 
 import type { BcfTopic, Vec3 } from '../bcf/model';
 import type { Georef } from '../map/geo';
+import type { IssueLocator } from './fieldLocation';
+import type { IssueLocation } from '../partition/types';
 import type { QueryTable } from '../query';
 import type { ElementId, SceneModel } from '../types';
 
@@ -52,6 +54,8 @@ export interface IssueField {
   source?: string;
   externalId?: string;
   anchor?: IssueAnchor;
+  /** The place in the partition schemes other than the storey (`level` stays the storey authority). See partition/types.ts. */
+  location?: IssueLocation;
 }
 
 /** A topic with the field block. Identical to BcfTopic once piece A has added `field` to it. */
@@ -301,6 +305,8 @@ export interface FieldHost {
   /** One ledger event (`issue.import`, `issue.bulkCreate`): counts and property names only. */
   record(kind: 'issue.import' | 'issue.bulkCreate', data: Record<string, unknown>): void;
   templates(): FieldTemplate[];
+  /** The partitions for `IssueField.location`, computed on first use (in slices); null when they are not available. */
+  locator?(): Promise<IssueLocator | null>;
 }
 
 /** The import dialog, offered by piece B to the panel of piece C. */
