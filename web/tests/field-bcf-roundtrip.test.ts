@@ -27,7 +27,7 @@ function project(version: BcfVersion): BcfProject {
 }
 async function withoutSideFile(bytes: Uint8Array): Promise<Uint8Array> {
   const files = [];
-  for (const e of readZip(bytes)) if (!e.isDirectory && !e.name.endsWith(SIDECAR_NAME)) files.push({ name: e.name, data: await e.read() });
+  for (const e of readZip(bytes)) if (!e.isDirectory && !e.name.endsWith(SIDECAR_NAME) && e.name !== 'xray-project.json') files.push({ name: e.name, data: await e.read() });
   return writeZip(files);
 }
 const find = (p: BcfProject, guid: string) => p.topics.find((t) => t.guid.toLowerCase() === guid.toLowerCase())!;

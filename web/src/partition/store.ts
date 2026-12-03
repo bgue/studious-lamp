@@ -158,3 +158,28 @@ export function parseStored(input: unknown): ParsedStored {
   if (overrides) out.overrides = overrides;
   return { value: out, problems };
 }
+
+/**
+ * Merge a stored form that arrived from a file (a BCF zip) into the local one of the same model set: the file wins on params, on the
+ * tag rule, on a cell it names (renames) and on an override; local schemes, cells and overrides it does not name stay. Null local: the file.
+ */
+export function mergeStored(local: StoredPartitions | null, incoming: StoredPartitions): StoredPartitions {
+  if (!local) return incoming;
+  const schemes = local.schemes.map((s) => {
+    const inc = incoming.schemes.find((x) => x.id === s.id);
+    if (!inc) return s;
+    const cells = [...s.cells];
+    for (const c of inc.cells) {
+      const i = cells.findIndex((x) => x.key === c.key);
+      if (i >= 0) cells[i] = c; else cells.push(c);
+    }
+    return { ...inc, cells };
+  });
+  for (const s of incoming.schemes) if (!schemes.some((x) => x.id === s.id)) schemes.push(s);
+  const nextNumber = { ...local.nextNumber };
+  for (const [k, n] of Object.entries(incoming.nextNumber)) nextNumber[k] = Math.max(nextNumber[k] ?? 1, n);
+  const overrides = { ...(local.overrides ?? {}), ...(incoming.overrides ?? {}) };
+  const out: StoredPartitions = { ...incoming, schemes, nextNumber };
+  if (Object.keys(overrides).length) out.overrides = overrides; else delete out.overrides;
+  return out;
+}

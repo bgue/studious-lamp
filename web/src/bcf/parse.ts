@@ -8,6 +8,7 @@ import { child, childNum, childText, childrenOf, decodeXmlBytes, parseXml, textO
 import type { XNode } from './xml';
 import { emptyExtensions, newGuid, nowIso, normaliseColor } from './model';
 import { SIDECAR_NAME, applySidecar, parseSidecar } from './sidecar';
+import { PROJECT_FILE, PROJECT_FILE_MAX, mergeTemplates, parseProjectFile } from './projectFile';
 import { BUILTIN_TEMPLATES, fieldFromLabels, mirrorLabels } from '../issues/fieldModel';
 import type { FieldTemplate } from '../issues/fieldTypes';
 import type {
@@ -323,6 +324,22 @@ export async function parseBcf(data: Uint8Array | ArrayBuffer, opts: ParseOption
   if (!project.versionId) project.versionId = '2.1';
   else if (!/^(1\.0|2\.0|2\.1|3\.0)/.test(project.versionId)) warn(`unknown BCF version "${project.versionId}", reading as 2.1`);
 
+  // The project side file: templates first, so that topics without a side file read their labels against them.
+  let templates: readonly FieldTemplate[] = opts.templates ?? BUILTIN_TEMPLATES;
+  const pfe = get(PROJECT_FILE);
+  if (pfe && pfe.size <= PROJECT_FILE_MAX * 2) {
+    try {
+      const r = parseProjectFile(new TextDecoder().decode(await pfe.read()));
+      for (const pr of r.problems) warn(`${PROJECT_FILE}: ${pr}`);
+      if (r.value) {
+        project.projectFile = r.value;
+        templates = mergeTemplates(templates, r.value.templates).merged;
+      }
+    } catch (e) {
+      warn(`${PROJECT_FILE}: ${(e as Error).message}`);
+    }
+  }
+
   for (const pname of ['project.bcfp', 'project.bcf']) {
     const pe = get(pname);
     if (!pe) continue;
@@ -475,7 +492,6 @@ export async function parseBcf(data: Uint8Array | ArrayBuffer, opts: ParseOption
       // Field issues. The side file block is the authority; the mirror labels our export adds are removed so they are not doubled
       // on the next export. Without a block, labels `Level=...` and `<Prop>=...` of a known template fill it; other labels stay.
       {
-        const templates = opts.templates ?? BUILTIN_TEMPLATES;
         if (topic.field) {
           const mirror = new Set(mirrorLabels(topic.field, templates));
           if (mirror.size) topic.labels = topic.labels.filter((l) => !mirror.has(l));

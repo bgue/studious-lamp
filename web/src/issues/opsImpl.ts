@@ -139,7 +139,9 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
         const topics = ctx.issues ? [...ctx.issues.topics()] : [...existing, ...plan.create];
         const { emptyProject } = await import('../bcf/model');
         const { writeBcf } = await import('../bcf/write');
-        const bytes = await writeBcf({ ...emptyProject('2.1'), topics: topics as BcfTopic[] }, '2.1');
+        const { headlessProjectData } = await import('../bcf/projectFile');
+        const pd = headlessProjectData(ctx.issues, ctx.partitions as { stored?(): never } | null, templates);
+        const bytes = await writeBcf({ ...emptyProject('2.1'), topics: topics as BcfTopic[] }, '2.1', { templates: pd.templates, project: pd });
         await ctx.io.write('issues.bcfzip', bytes, 'application/octet-stream');
         written = topics.length;
       }

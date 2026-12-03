@@ -18,7 +18,7 @@ import type { ComputeExtras, ComputedSet } from './compute';
 import { partitionInputFromModel } from './fromModel';
 import { createLocator } from './locate';
 import type { Locator, PointResolvers } from './locate';
-import { parseStored, safeTagPattern, serializeStored, toStored } from './store';
+import { mergeStored, parseStored, safeTagPattern, serializeStored, toStored } from './store';
 import { DEFAULT_PARTITION_PARAMS } from './types';
 import type { LocateQuery, LocationPath, PartitionInput, PartitionParams, PartitionReport, StoredPartitions } from './types';
 
@@ -64,6 +64,11 @@ export interface PartitionRuntime {
   /** Rename a cell: the name is the user's from now on and survives re-runs. False for an unknown cell or an empty name. */
   rename(scheme: string, key: string, name: string): boolean;
   stored(): StoredPartitions | null;
+  /**
+   * Take the stored form that came with a file (a BCF zip): params, tag rule, renames and stable keys of the file win, local cells it does not
+   * name stay. False when the file is of another model set. A computed set is recomputed; otherwise the next compute starts from it.
+   */
+  applyStored(incoming: StoredPartitions): Promise<boolean>;
   onChange(cb: () => void): () => void;
   /** Forget the result (the model changed). */
   dispose(): void;
@@ -205,6 +210,15 @@ export function createPartitionRuntime(o: RuntimeOptions): PartitionRuntime {
       return true;
     },
     stored: () => stored,
+    async applyStored(incoming) {
+      if (incoming.modelSetId !== o.modelSetId) return false;
+      stored = mergeStored(stored, incoming);
+      nextNumber = { ...stored.nextNumber };
+      persist();
+      if (set) await rt.compute({ ...incoming.params });
+      else changed();
+      return true;
+    },
     onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     dispose() { gone = true; set = null; run = null; input = null; locator = null; issueLocator = null; setModelPartitions(o.scene, null); },
   };

@@ -11,6 +11,8 @@ import { createIfcApi, extractIfc } from '../model/ifcRaw';
 import { spatialFromJson } from '../model/ifcSpatial';
 import { authorRefMap, normaliseRecord, normaliseRelations } from '../model/loader';
 import { runQuery } from '../query';
+import { rememberProjectFile } from '../bcf/projectFile';
+import type { ProjectFile } from '../bcf/projectFile';
 import { createPartitionRuntime } from '../partition/runtime';
 import type { SceneModel } from '../types';
 import { createServices } from './services';
@@ -92,8 +94,10 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
   }
   let project: BcfProject | null = null;
   let issues: IssuesPort | null = null;
+  let carried0: ProjectFile | undefined;
   if (o.issues) {
     project = await parseBcf(o.issues);
+    carried0 = project.projectFile;
     const p = project;
     issues = {
       topics: () => p.topics,
@@ -105,6 +109,8 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
   }
   // partitions: computed on first use, in slices, kept for the run (nothing is stored)
   const partitions = model ? createPartitionRuntime({ scene: model.scene, modelSetId: model.modelSetId, storage: null, yielder: () => Promise.resolve() }) : null;
+  if (issues) rememberProjectFile(issues, carried0);
+  if (partitions) for (const sp of carried0?.partitions ?? []) void partitions.applyStored(sp);
   const ctx: OpContext = {
     host: 'cli',
     via: o.via ?? 'cli',
