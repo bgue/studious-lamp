@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_adapters.db import open_uow
 from tl_api.client import ApiClient
 from tl_api.tokens import add_token
@@ -25,6 +24,7 @@ from tl_mod_documents.handlers.transmittals import (
     handle_create_transmittal,
 )
 from tl_mod_documents.testing import BASE, DocumentsWorld
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 P = "/projects/P123"

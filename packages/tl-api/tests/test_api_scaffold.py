@@ -15,7 +15,6 @@ import csv
 import importlib.util
 import io
 import json
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -24,12 +23,12 @@ from typing import Any
 
 import pytest
 import tl_api.routes.scaffold as scaffold_routes
-from harness import Harness
 from sqlalchemy import text
 from tl_core.auth import accounts, sessions
 from tl_core.auth.errors import ForbiddenError
 from tl_mod_scaffold import views as scaffold_views
 from tl_mod_scaffold.views import EXPORT_COLUMNS
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -45,18 +44,8 @@ PAST_DUE = "2026-01-01"
 
 
 def load_world() -> ModuleType:
-    """The scaffold module's ``scaffold_world`` helper, loaded by path."""
-    name = "scaffold_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "scaffold" / "tests" / "scaffold_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The scaffold module's ``scaffold_world`` helper."""
+    return importlib.import_module("tl_testkit.scaffold.scaffold_world")
 
 
 class Seeded:

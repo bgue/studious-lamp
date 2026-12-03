@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import pytest
-from awp_world import CWA, World, hidden_record, refuses
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import NoChangesError, RecordNotFoundError
 from tl_core.util import new_ulid
 from tl_mod_awp.errors import DuplicateCodeError, InUseError, RetiredError
+from tl_testkit.awp.awp_world import CWA, World, hidden_record, refuses
 
 
 @pytest.fixture

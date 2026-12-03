@@ -4,11 +4,11 @@ technical mode restores the raw cells, and the RFI details are labelled."""
 
 from __future__ import annotations
 
-from fakes import SCOPE
-from helpers import screen_text, settle
 from test_domain_screen import scenario, world, world_today  # noqa: F401  (autouse fixture)
 from textual.pilot import Pilot
 from textual.widgets import DataTable
+from tl_testkit.tui.fakes import SCOPE
+from tl_testkit.tui.helpers import screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.details import details_for
 from tl_tui.display import DisplayMode, find_technical

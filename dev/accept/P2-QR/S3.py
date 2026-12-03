@@ -10,17 +10,13 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-modules" / "qr" / "tests"))
 os.environ.update(TL_ENV="test", TL_WEB_SECRET="accept-secret-0123456789abcdef-0123456789abc")
 
 from fastapi.testclient import TestClient  # noqa: E402
-from qr_world import PASSWORD, FakeProvider, World, providers_of  # noqa: E402
 from tl_adapters.backend import open_backend  # noqa: E402
 from tl_adapters.db import as_target, create_schema  # noqa: E402
 from tl_api.app import create_app  # noqa: E402
@@ -31,6 +27,7 @@ from tl_api.tokens import TokenStore  # noqa: E402
 from tl_core.qr import registry  # noqa: E402
 from tl_core.settings import resolver  # noqa: E402
 from tl_mod_qr import service  # noqa: E402
+from tl_testkit.qr.qr_world import PASSWORD, FakeProvider, World, providers_of  # noqa: E402
 from tl_web import scan_limit  # noqa: E402
 
 OWN = "http://127.0.0.1"

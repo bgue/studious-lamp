@@ -3,13 +3,10 @@ and their bounds, the answers ``None`` must give, the five readers, and the regi
 
 from __future__ import annotations
 
-import sys
 from datetime import UTC, datetime
 from importlib.metadata import EntryPoint
-from pathlib import Path
 
 import pytest
-from insp_world import IWP, InspWorld, answers
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -17,10 +14,8 @@ from tl_core.qr.registry import load_scan_cards
 from tl_core.qr.types import MAX_LABEL_CHARS, MAX_LINES, MAX_VALUE_CHARS, SCAN_CARD_ENTRY_POINT
 from tl_mod_quality.names import INSPECTION
 from tl_mod_quality.scan_card import InspectionScanCard, provider
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests" / "contract"))
-
-from scan_card_harness import check_scan_card_contract  # noqa: E402
+from tl_testkit.contract.scan_card_harness import check_scan_card_contract  # noqa: E402
+from tl_testkit.quality.insp_world import IWP, InspWorld, answers
 
 NOW = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 MADE_UP = "01HZZZZZZZZZZZZZZZZZZZZZZZ"

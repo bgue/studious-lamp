@@ -13,7 +13,6 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi import APIRouter, Depends
-from harness import Harness
 from tl_api.app import create_app
 from tl_api.auth import guard
 from tl_api.tokens import TokenStore
@@ -25,6 +24,7 @@ from tl_api_walk import (  # noqa: F401  # pyright: ignore[reportMissingImports]
     week_seeded,
 )
 from tl_core.modules import ModuleSpec, load_modules, use_modules
+from tl_testkit.api.harness import Harness
 
 UNFILLABLE = "/0x4walk/{mystery}"
 FILLABLE = "/0x4walk/{key}"

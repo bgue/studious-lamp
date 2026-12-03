@@ -8,8 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from test_extractor_contract import check_extractor_contract, source_for  # noqa: E402
 from tl_core.derivation.testing import FakeExtractor  # noqa: E402
+from tl_testkit.contract.extractor import check_extractor_contract, source_for  # noqa: E402
 
 CSV = b"tag,service\n47-FV-1001,Feed valve\n47-FV-1002,\n"
 

@@ -20,7 +20,10 @@ from tl_core.qr.types import ScanCard, ScanLine
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from scan_card_harness import ScanCardContractViolation, check_scan_card_contract  # noqa: E402
+from tl_testkit.contract.scan_card_harness import (  # noqa: E402
+    ScanCardContractViolation,
+    check_scan_card_contract,
+)
 
 NOW = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 VISIBLE = "01HVISIBLE0000000000000001"

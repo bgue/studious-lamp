@@ -7,15 +7,10 @@ evaluation; a linked IWP that moved (related rows) and a restricted record that 
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-ACCEPT = Path(__file__).resolve().parents[4] / "dev" / "accept" / "P2-INS"
-sys.path.insert(0, str(ACCEPT))
-import s1_world as sw  # noqa: E402  # pyright: ignore[reportMissingImports]
 from sqlalchemy import event as sa_event  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
@@ -24,6 +19,7 @@ from tl_core.insights import activity as act  # noqa: E402
 from tl_core.insights.activity import record_activity  # noqa: E402
 from tl_core.insights.types import ActivityPage  # noqa: E402
 from tl_core.services import queries  # noqa: E402
+from tl_testkit.accept import s1_world as sw  # noqa: E402
 
 ALL_KINDS = {"change", "move", "link", "file", "post", "proposal", "constraint", "check"}
 CONTROLLER = cf.Viewer("user:controller", 1, "user:controller")
@@ -221,7 +217,7 @@ def test_the_candidate_cap_stops_a_call_with_a_cursor(
 
 @pytest.mark.parametrize("viewer", ["default", "user", "agent", "controller", "admin"])
 def test_the_batched_filter_keeps_what_filter_events_keeps(world: sw.World, viewer: str) -> None:
-    from c2_checks import VIEWERS  # pyright: ignore[reportMissingImports]
+    from tl_testkit.accept.c2_checks import VIEWERS
 
     with open_uow(world.w.db, readonly=True) as uow, cf.system_view():
         events = [r.event for r in record_activity(uow, world.iwp, limit=200).rows]

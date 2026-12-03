@@ -6,8 +6,6 @@ Nothing leaves the machine: the transport is a scripted one, the resolver a tabl
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,10 +21,7 @@ from tl_core.webhooks.egress import EgressPolicy
 from tl_core.webhooks.signing import SigningSecret, generate_secret, verify
 from tl_core.webhooks.testing import ScriptedTransport
 from tl_core.webhooks.transport import TransportResult
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "contract"))
-
-from test_integration_contract import check_executor_contract  # noqa: E402
+from tl_testkit.contract.integration import check_executor_contract  # noqa: E402
 
 SECRET = SigningSecret(generate_secret())
 OLD_SECRET = SigningSecret(generate_secret())

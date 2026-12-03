@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import ALICE, SCOPE, Harness, ensure_agent
 from tl_api.client import ApiClient
 from tl_api.tokens import add_token
 from tl_core.proposals.types import ProposalView
@@ -18,6 +17,7 @@ from tl_core.services.errors import (
     ProposalNotPendingError,
 )
 from tl_core.services.psets import SetPsetValues
+from tl_testkit.api.harness import ALICE, SCOPE, Harness, ensure_agent
 
 AGENT = "agent:triage"
 

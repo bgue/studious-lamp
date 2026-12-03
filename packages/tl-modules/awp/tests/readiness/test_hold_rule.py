@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
-from awp_world import SCOPE, World
-from progress_world import ProgressWorld
 from tl_adapters.db import make_uow_factory, open_uow, rebuild_projections
 from tl_core.constraints.commands import ClearConstraint, RaiseConstraint
 from tl_core.constraints.handlers import handle_clear_constraint, handle_raise_constraint
 from tl_mod_awp.readiness import hold_rule
 from tl_mod_awp.readiness.hold_rule import HoldFollower
+from tl_testkit.awp.awp_world import SCOPE, World
+from tl_testkit.awp.progress_world import ProgressWorld
 
 
 @pytest.fixture

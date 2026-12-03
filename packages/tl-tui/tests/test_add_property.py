@@ -12,13 +12,13 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from fakes import FakeClient
-from helpers import run_pilot
 from textual.app import App
 from textual.pilot import Pilot
 from textual.widgets import Input, OptionList, Static
 from tl_core.addable import AddableProperties, AddableProperty, AdoptableSet, CustomRule
 from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import run_pilot
 from tl_tui.add_property import (
     CustomTarget,
     adopt_command,

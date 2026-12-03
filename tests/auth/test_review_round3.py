@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from authworld import GOOD, OTHER, World
 from tl_core.auth import audit, sessions
 from tl_core.auth.errors import InvalidAccountError, InvalidCredentialsError
+from tl_testkit.auth.authworld import GOOD, OTHER, World
 
 DIRTY = ["a\x00b", "\ud800", "x" * 70_000]
 

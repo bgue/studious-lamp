@@ -13,31 +13,20 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import CallToolResult
-
-_ROOT = Path(__file__).resolve().parents[2]
-for _extra in (
-    _ROOT / "packages/tl-mcp/tests",
-    _ROOT / "packages/tl-modules/forms/tests",
-):
-    if str(_extra) not in sys.path:
-        sys.path.insert(0, str(_extra))
-
-from forms_world import World, answer, two_fields  # noqa: E402
-from mcp_harness import (  # noqa: E402  # pyright: ignore[reportMissingImports]
-    McpHarness,
-    grant_filing,
-)
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_mcp.server import build_server  # noqa: E402
+from tl_testkit.forms.forms_world import World, answer, two_fields  # noqa: E402
+from tl_testkit.mcp.mcp_harness import (  # noqa: E402
+    McpHarness,
+    grant_filing,
+)
 
 PROJECT = "P123"
 MISSING = "P123-FRM-9999"

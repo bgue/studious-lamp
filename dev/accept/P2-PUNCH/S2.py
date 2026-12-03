@@ -6,7 +6,6 @@ Run: ``uv run python dev/accept/P2-PUNCH/S2.py``. One ``PASS <check>`` line per 
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import threading
 import tomllib
@@ -19,8 +18,6 @@ from typing import Any
 from pydantic import ValidationError
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/quality/tests"))
-from punch_world import IWP, World  # noqa: E402
 from tl_adapters.db import as_target, create_schema, open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core.auth.errors import ForbiddenError  # noqa: E402
@@ -31,6 +28,7 @@ from tl_mod_quality import api  # noqa: E402
 from tl_mod_quality.commands import RaisePunchItem  # noqa: E402
 from tl_mod_quality.errors import PunchRuleError, PunchStateError, StaleVersionError  # noqa: E402
 from tl_mod_quality.module import PROPOSABLE, PUNCH_COMMANDS  # noqa: E402
+from tl_testkit.quality.punch_world import IWP, World  # noqa: E402
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 MSG_VOID = "a void punch item accepts no further change"

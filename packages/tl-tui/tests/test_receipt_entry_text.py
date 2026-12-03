@@ -2,15 +2,9 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parents[2] / "tl-modules" / "materials" / "tests"))
-
-import acc_t06e  # noqa: E402
-from acc_runner import point_at_seed  # noqa: E402
+from tl_testkit.materials import acc_t06e  # noqa: E402
+from tl_testkit.materials.acc_runner import point_at_seed  # noqa: E402
 
 SIZES = acc_t06e.SIZES
 

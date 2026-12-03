@@ -6,12 +6,12 @@ from typing import Any
 
 import httpx2
 import pytest
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Input, Static
 from tl_api.client.base import ApiUnavailableError
 from tl_api.errors import ApiError
 from tl_core.auth.errors import AccountLockedError, InvalidCredentialsError
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.sign_in import SignedIn, SignInApp, SignInScreen
 
 TARGET = "ledger ./dev/data/tl.db"

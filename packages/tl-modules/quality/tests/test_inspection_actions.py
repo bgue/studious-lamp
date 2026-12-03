@@ -8,7 +8,6 @@ command table) accept. A command the hook leaves out is refused by the real hand
 from __future__ import annotations
 
 import pytest
-from insp_world import InspWorld, answers
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core.actions import Level, allowed_actions
@@ -18,6 +17,7 @@ from tl_mod_quality.actions import RULES, inspection_actions, states_for
 from tl_mod_quality.errors import PunchStateError
 from tl_mod_quality.module import INSP_COMMANDS, spec
 from tl_mod_quality.names import INSPECTION
+from tl_testkit.quality.insp_world import InspWorld, answers
 
 #: A reader who recorded nothing: the party rules never apply to them.
 NEUTRAL = "user:zed"

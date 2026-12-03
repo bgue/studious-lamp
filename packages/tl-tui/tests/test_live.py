@@ -14,10 +14,10 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from fakes_live import FakeFeed
 from tl_adapters.db import DbTarget, create_schema
 from tl_core.ledger import Event
 from tl_core.services.commands import CommandResult, CreateRecord, UpdateRecord
+from tl_testkit.tui.fakes_live import FakeFeed
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.live import (
     LiveUpdates,

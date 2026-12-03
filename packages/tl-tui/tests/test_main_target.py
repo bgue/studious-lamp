@@ -9,11 +9,11 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import pytest
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from tl_adapters.backend import BackendUnavailableError
 from tl_adapters.db import DbTarget, create_schema
 from tl_core.services.commands import CreateRecord
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.main import make_app
 

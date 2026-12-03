@@ -6,7 +6,6 @@ import json
 import sys
 from typing import Any
 
-import s4_world as sw
 from sqlalchemy import text
 from tl_adapters.db import make_uow_factory, open_uow, rebuild_projections
 from tl_adapters.queue import job_queue_for
@@ -20,6 +19,7 @@ from tl_mod_awp import readiness as rd
 from tl_mod_awp.readiness import hooks, views
 from tl_mod_awp.readiness.job import ReadinessKind
 from tl_mod_awp.worker import build_worker
+from tl_testkit.accept import s4_world as sw
 
 EVAL = "IWP.ReadinessEvaluated"
 

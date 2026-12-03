@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.auth import accounts
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.password import prepare_password
 from tl_core.integration.errors import IntegrationNotFoundError, IntegrationStateError
 from tl_core.integration.rules.service import CreateRule, handle_create_rule
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.embedded import EmbeddedClient
 
 SCOPE = "project:P123"

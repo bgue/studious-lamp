@@ -9,11 +9,11 @@ import threading
 from pathlib import Path
 
 import pytest
-from harness import ALICE, BOB, Harness
 from tl_api.app import create_app
 from tl_api.auth import Forbidden
 from tl_api.settings import check_bind, is_loopback
 from tl_api.tokens import TokenStore, add_token, check_actor
+from tl_testkit.api.harness import ALICE, BOB, Harness
 
 
 def test_a_request_without_a_token_is_401(harness: Harness) -> None:

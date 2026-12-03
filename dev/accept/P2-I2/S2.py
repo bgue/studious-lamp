@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
-import s2_checks as s2  # noqa: E402
+from tl_testkit.awp import s2_checks as s2  # noqa: E402
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

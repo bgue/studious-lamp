@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from qr_world import World
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.util import new_ulid
 from tl_mod_qr.labels import LabelFields, label_fields
+from tl_testkit.qr.qr_world import World
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")

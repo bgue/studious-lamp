@@ -11,13 +11,13 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
-from mcp_harness import SCOPE, McpHarness
 from tl_adapters.objectstore.fs import FsObjectStore
 from tl_core.extypes import body, registry
 from tl_core.extypes.lock import write_lock
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services import proposals
 from tl_core.services.commands import CreateRecord
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 TYPES = Path(__file__).resolve().parents[3] / "schema" / "fixtures" / "types"
 LIFT = "co.acme.LiftPlan"

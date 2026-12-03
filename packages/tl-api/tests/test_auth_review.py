@@ -15,7 +15,6 @@ import pytest
 import uvicorn
 from fastapi import Depends
 from fastapi.testclient import TestClient
-from harness import Harness
 from starlette.types import ASGIApp, Receive, Scope, Send
 from tl_api.app import create_app
 from tl_api.auth import PRINCIPAL_KEY, current_principal, guard
@@ -26,6 +25,7 @@ from tl_core.auth import password as pw
 from tl_core.auth.password import prepare_password
 from tl_core.auth.provider import RoleAuthorizer
 from tl_core.auth.types import Principal
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 

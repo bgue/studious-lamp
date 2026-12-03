@@ -14,12 +14,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import SCOPE, Harness, ensure_agent
 from tl_api.commands import COMMAND_BODIES
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_core.services import proposals
 from tl_core.services.workflow import TransitionWorkflow
+from tl_testkit.api.harness import SCOPE, Harness, ensure_agent
 
 PASSWORD = "correct horse battery"
 AGENT = "agent:triage"

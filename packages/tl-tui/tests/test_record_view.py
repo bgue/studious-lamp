@@ -7,13 +7,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.message import Message
 from textual.pilot import Pilot
 from textual.widgets import DataTable, TabbedContent
 from tl_core.services.commands import UpdateRecord
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.details import details_for
 from tl_tui.display import DisplayMode, Labels

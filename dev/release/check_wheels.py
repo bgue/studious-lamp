@@ -75,8 +75,13 @@ DEV_SEED_ALLOWLIST: dict[tuple[str, str, str], str] = {
 }
 
 
+# Workspace members that are dev-only and never shipped (P2-UX2-TH1): no wheel is built for them.
+DEV_ONLY = frozenset({"tl-testkit"})
+
+
 def workspace_members(repo: Path) -> list[Path]:
-    """Directories named by [tool.uv.workspace] members (globs) that have a pyproject.toml."""
+    """Directories named by [tool.uv.workspace] members (globs) that have a pyproject.toml, except
+    the dev-only ones (`DEV_ONLY`)."""
     data = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
     workspace = data.get("tool", {}).get("uv", {}).get("workspace", {})
     found: set[Path] = set()
@@ -89,6 +94,7 @@ def workspace_members(repo: Path) -> list[Path]:
         path
         for path in found
         if not any(fnmatch.fnmatch(path.relative_to(repo).as_posix(), ex) for ex in excludes)
+        and path.name not in DEV_ONLY
     ]
     return sorted(kept)
 

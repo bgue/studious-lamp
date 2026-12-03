@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import FakeClient
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input, TabbedContent
 from tl_core.links.expected import ExpectedLink, MissingLink
 from tl_core.services.link_queries import LinkView
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.widgets.footer import TlFooter
 from tl_tui.widgets.links_tab import (

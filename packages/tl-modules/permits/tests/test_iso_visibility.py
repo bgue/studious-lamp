@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from permit_world import World
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -20,6 +19,7 @@ from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_permits.errors import IsolationInUseError, IsolationRuleError
 from tl_mod_permits.names import GAS_TEST, ISOLATION
+from tl_testkit.permits.permit_world import World
 
 READERS = {
     "nobody": cf.LOWEST,

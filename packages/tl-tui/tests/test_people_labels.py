@@ -12,13 +12,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes import FakeClient
-from fakes_insp import seed_inspections
-from fakes_permits import seed_permits
-from fakes_punch import seed_punch
-from fakes_requisitions import PROJECT as REQ_PROJECT
-from fakes_requisitions import seed_requisitions
 from tl_core.auth.project_people import PersonView
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_insp import seed_inspections
+from tl_testkit.tui.fakes_permits import seed_permits
+from tl_testkit.tui.fakes_punch import seed_punch
+from tl_testkit.tui.fakes_requisitions import PROJECT as REQ_PROJECT
+from tl_testkit.tui.fakes_requisitions import seed_requisitions
 from tl_tui import labels_load
 from tl_tui.display import Labels, actor_label, find_technical
 from tl_tui.inspection_text import inspection_page
@@ -364,10 +364,10 @@ def test_the_sweep_finds_people_by_name_and_the_technical_counterpart_keeps_ids(
 
 
 def _filtered_count(actor: str, name: str, text: str) -> tuple[int, str]:
-    from fakes import SCOPE
-    from fakes_punch import _item  # pyright: ignore[reportPrivateUsage]
-    from helpers import run_pilot, screen_text, settle
     from textual.widgets import Input
+    from tl_testkit.tui.fakes import SCOPE
+    from tl_testkit.tui.fakes_punch import _item  # pyright: ignore[reportPrivateUsage]
+    from tl_testkit.tui.helpers import run_pilot, screen_text, settle
     from tl_tui.app import TlApp
 
     client = FakeClient()
@@ -422,8 +422,8 @@ def test_materials_who_names_a_person_and_never_cuts_the_username() -> None:
 
 
 def test_the_receipt_page_names_the_people_of_a_receipt() -> None:
-    from fakes_materials_seed import PROJECT as MAT_PROJECT
-    from fakes_materials_seed import seed_materials
+    from tl_testkit.tui.fakes_materials_seed import PROJECT as MAT_PROJECT
+    from tl_testkit.tui.fakes_materials_seed import seed_materials
     from tl_tui.receipt_text import receipt_page
 
     fake = FakeClient()
@@ -440,13 +440,13 @@ def test_the_receipt_page_names_the_people_of_a_receipt() -> None:
 
 
 def test_the_movement_log_does_not_find_a_person_by_username() -> None:
-    from fakes import SCOPE
-    from helpers import run_pilot, screen_text, settle
     from textual.widgets import Input
+    from tl_testkit.tui.fakes import SCOPE
+    from tl_testkit.tui.helpers import run_pilot, screen_text, settle
     from tl_tui.app import TlApp
 
     def count(actor: str, text: str) -> tuple[int, str]:
-        from fakes_materials_seed import seed_materials
+        from tl_testkit.tui.fakes_materials_seed import seed_materials
 
         client = FakeClient()
         seed_materials(client)
@@ -471,8 +471,8 @@ def test_the_movement_log_does_not_find_a_person_by_username() -> None:
 
 
 def test_live_status_and_job_lines_name_people() -> None:
-    from fakes_derivation import FakeDerivationSupport  # noqa: F401
     from test_live import event
+    from tl_testkit.tui.fakes_derivation import FakeDerivationSupport  # noqa: F401
     from tl_tui.derive_text import job_detail_lines
     from tl_tui.live import describe_changes
 
@@ -492,9 +492,9 @@ def test_live_status_and_job_lines_name_people() -> None:
 
 
 def test_the_record_banner_and_edit_conflict_name_people() -> None:
-    from helpers import run_pilot, settle
     from test_record_view import Host
     from textual.widgets import Static
+    from tl_testkit.tui.helpers import run_pilot, settle
     from tl_tui.widgets.record_view import RecordView
 
     client = FakeClient.with_valve_example()
@@ -522,9 +522,9 @@ def test_the_record_banner_and_edit_conflict_name_people() -> None:
 def test_a_screen_reads_its_people_labels_off_the_ui_thread() -> None:
     import threading
 
-    from fakes import SCOPE
-    from fakes_materials_seed import seed_materials
-    from helpers import run_pilot, settle
+    from tl_testkit.tui.fakes import SCOPE
+    from tl_testkit.tui.fakes_materials_seed import seed_materials
+    from tl_testkit.tui.helpers import run_pilot, settle
     from tl_tui.app import TlApp
 
     for opener in ("action_punch", "action_movements", "action_receipts", "action_stock"):

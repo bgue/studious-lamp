@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import acc_s3
+from tl_testkit.materials import acc_s3
 
 
 def test_issue_transfer_return_refusals(world3: acc_s3.World) -> None:

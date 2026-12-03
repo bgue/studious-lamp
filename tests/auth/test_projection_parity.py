@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from authworld import MovingClock, World
 from sqlalchemy import text
 from tl_adapters.db import create_schema, make_uow_factory
 from tl_adapters.postgres import admin
 from tl_core.auth import accounts
+from tl_testkit.auth.authworld import MovingClock, World
 
 pytestmark = pytest.mark.requires_postgres
 

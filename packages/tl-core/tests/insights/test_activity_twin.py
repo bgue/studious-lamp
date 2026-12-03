@@ -11,20 +11,15 @@ filter and not because the world is empty. SQLite only: ``sw.build`` is SQLite b
 
 from __future__ import annotations
 
-import sys
 from collections import Counter
-from pathlib import Path
 from typing import Any
 
 import pytest
-
-ACCEPT = Path(__file__).resolve().parents[4] / "dev" / "accept" / "P2-INS"
-sys.path.insert(0, str(ACCEPT))
-import s1_world as sw  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core.insights.activity import record_activity  # noqa: E402
 from tl_core.insights.types import ActivityPage  # noqa: E402
+from tl_testkit.accept import s1_world as sw  # noqa: E402
 
 CONTROLLER = cf.Viewer("user:controller", 1, "user:controller")
 Normal = tuple[Any, ...]

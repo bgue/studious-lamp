@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.message import Message
 from textual.pilot import Pilot
 from tl_core.services.errors import ServiceError
 from tl_schema.forms import FieldMeta
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.messages import StatusMessage
 from tl_tui.widgets.psets_tab import PsetsTab, psets_text, rule_text, value_text
 

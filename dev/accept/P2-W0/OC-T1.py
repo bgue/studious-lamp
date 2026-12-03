@@ -8,15 +8,12 @@ check passes, 1 on the first failure. Every expectation is computed from the gen
 from __future__ import annotations
 
 import os
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any
 
 os.environ.setdefault("TL_ENV", "test")  # dev tokens and the dev ledger rule
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))  # the fake client and its helpers
 
 from fastapi.testclient import TestClient  # noqa: E402
 from tl_adapters.backend import open_backend  # noqa: E402

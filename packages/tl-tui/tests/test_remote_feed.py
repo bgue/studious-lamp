@@ -11,10 +11,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pytest
-from harness import Harness
-from remote_support import OtherWriter, RestartableServer, restartable, wait_for
 from tl_api.client import ApiClient
 from tl_core.ledger import Event
+from tl_testkit.api.harness import Harness
+from tl_testkit.tui.remote_support import OtherWriter, RestartableServer, restartable, wait_for
 from tl_tui.messages import ConnectionState
 from tl_tui.remote import RemoteClient, RemoteFeed, find_head
 

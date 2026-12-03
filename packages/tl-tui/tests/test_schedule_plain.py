@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
-from fakes import SCOPE, FakeClient
-from helpers import panel_of, run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.details import details_for
 from tl_tui.display import DisplayMode, Labels, find_technical

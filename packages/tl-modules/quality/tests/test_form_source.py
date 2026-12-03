@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from insp_world import QUESTIONS, InspWorld, answers
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.forms import rules
@@ -13,6 +12,7 @@ from tl_core.forms.registry import load_form_sources
 from tl_core.forms.types import FormBinding, FormSource
 from tl_mod_quality import insp_rules
 from tl_mod_quality.form_source import InspectionFormSource, source
+from tl_testkit.quality.insp_world import QUESTIONS, InspWorld, answers
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")

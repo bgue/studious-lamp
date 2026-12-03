@@ -7,9 +7,7 @@ quality commands and the correspondence module's own confidentiality command.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -19,12 +17,7 @@ from tl_core import confidentiality as cf
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
-
-_QUALITY_TESTS = Path(__file__).resolve().parents[2] / "packages/tl-modules/quality/tests"
-if str(_QUALITY_TESTS) not in sys.path:
-    sys.path.insert(0, str(_QUALITY_TESTS))
-
-from insp_world import IWP, InspWorld, answers  # noqa: E402
+from tl_testkit.quality.insp_world import IWP, InspWorld, answers  # noqa: E402
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
 AGENT = cf.Viewer(actor="agent:bot", level=0, account="")

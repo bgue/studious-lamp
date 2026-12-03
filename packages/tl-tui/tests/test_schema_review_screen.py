@@ -11,9 +11,6 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_schemareg import make_package
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from tl_mod_schemareg.handlers.packages import (
     AnalyseSchemaPackage,
@@ -25,6 +22,9 @@ from tl_mod_schemareg.handlers.packages import (
 from tl_mod_schemareg.impact_types import ImpactEntry, ImpactReport
 from tl_mod_schemareg.views import SampleExample, SampleTestView
 from tl_schema.classify import Change, build_report
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_schemareg import make_package
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.display import DisplayMode
 from tl_tui.widgets.prompt import PromptScreen

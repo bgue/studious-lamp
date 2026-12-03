@@ -7,8 +7,6 @@ from contextlib import contextmanager
 from decimal import Decimal
 
 import pytest
-from awp_world import SCOPE, World
-from progress_world import WeekWorld, build_week_world
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -18,6 +16,8 @@ from tl_core.services.commands import Command
 from tl_mod_awp.common import move
 from tl_mod_awp.kpis import KPI_NAMES, KpiTile, constraint_free_tile, kpi_rows, ppc_tile
 from tl_mod_awp.names import IWP
+from tl_testkit.awp.awp_world import SCOPE, World
+from tl_testkit.awp.progress_world import WeekWorld, build_week_world
 
 LOWEST = cf.Viewer(actor="user:nobody", level=0, account="user:nobody")
 #: The workflow moves from Draft to each state (schema/fixtures/workflows/awp-iwp.yaml). The first

@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness, ensure_agent
 from tl_api.tokens import add_token
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts, sessions
@@ -23,6 +22,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.services import agent_stop, proposals
 from tl_mod_correspondence.confseed import seed_hidden_world
 from tl_mod_documents.derivation.publish import PublishDerivedTags
+from tl_testkit.api.harness import Harness, ensure_agent
 
 PASSWORD = "correct horse battery"
 SCOPE = "project:P123"

@@ -23,10 +23,6 @@ from tl_cli.main import _add_module_groups, app
 from tl_core.modules import ModuleLoadError, ModuleSpec, use_modules
 from typer.testing import CliRunner
 
-ROOT = Path(__file__).resolve().parents[3]
-for tests in ("tl-api", "tl-mcp"):  # the API and MCP harnesses build a real app and server
-    sys.path.append(str(ROOT / "packages" / tests / "tests"))
-
 
 def _spec(name: str, *refs: str) -> ModuleSpec:
     return ModuleSpec(
@@ -137,7 +133,7 @@ def template_spec(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[M
 def test_the_generated_tool_is_denied_by_a_deny_all_authorizer(
     template_spec: ModuleSpec, tmp_path: Path
 ) -> None:
-    from mcp_harness import McpHarness  # pyright: ignore[reportMissingImports]  # noqa: PLC0415
+    from tl_testkit.mcp.mcp_harness import McpHarness  # noqa: PLC0415
 
     def deny_all(actor: str, action: str, resource: str) -> None:
         raise Forbidden("closed")
@@ -159,8 +155,8 @@ def test_the_generated_tool_is_denied_by_a_deny_all_authorizer(
 def test_the_generated_route_is_denied_by_a_deny_all_authorizer(
     template_spec: ModuleSpec, tmp_path: Path
 ) -> None:
-    from harness import Harness  # pyright: ignore[reportMissingImports]
     from tl_api.tokens import TokenStore
+    from tl_testkit.api.harness import Harness
 
     def deny_all(actor: str, action: str, resource: str) -> None:
         raise Forbidden("closed")

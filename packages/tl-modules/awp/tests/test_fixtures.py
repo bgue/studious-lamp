@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from awp_world import ROOT, SCOPE, World
 from tl_adapters.db import open_uow
 from tl_cli.main import app
 from tl_core.links.expected import (
@@ -13,6 +12,7 @@ from tl_core.links.expected import (
     parse_expected_links,
 )
 from tl_core.services.links import AddLink, handle_add_link
+from tl_testkit.awp.awp_world import ROOT, SCOPE, World
 from typer.testing import CliRunner
 
 RELEASED = "Released for IWP development"

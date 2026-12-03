@@ -11,12 +11,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-from harness import Harness
-from helpers import run_pilot, screen_text
-from remote_support import LIVE_TIMEOUT_S, OtherWriter, restartable
 from textual.pilot import Pilot
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.services.commands import CreateRecord, UpdateRecord
+from tl_testkit.api.harness import Harness
+from tl_testkit.tui.helpers import run_pilot, screen_text
+from tl_testkit.tui.remote_support import LIVE_TIMEOUT_S, OtherWriter, restartable
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.remote import RemoteClient, RemoteFeed

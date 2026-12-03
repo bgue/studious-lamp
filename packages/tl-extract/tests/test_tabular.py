@@ -18,7 +18,6 @@ from extractsupport import (
     xlsx_bytes,
     zip_bytes,
 )
-from test_extractor_contract import check_extractor_contract
 from tl_core.derivation import (
     MAX_CELL_CHARS,
     MAX_COLUMNS,
@@ -27,6 +26,7 @@ from tl_core.derivation import (
     ExtractionResult,
 )
 from tl_extract.tabular import TabularExtractor
+from tl_testkit.contract.extractor import check_extractor_contract
 
 EXTRACTOR = TabularExtractor()
 ROOT = Path(__file__).resolve().parents[3]

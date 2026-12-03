@@ -261,7 +261,7 @@ The impact report of a package is stored in an event the whole company can read,
   Evidence: Q4, T20 orchestrator decision. Status: active
 - **L-P2-I3-1** · 2026-11-07 · tags: tests, process
   Ported acceptance scripts live as `acc_*.py` helpers inside the module's own tests dir and are imported by test files of other packages (tl-api, tl-mcp, tl-tui, tl-cli). That cross-package import is accepted: the Worlds and check functions stay in one place. The seed ledger takes about 1 s to build in a test; the 2 m 15 s of `S3.py --keep` was the checks.
-  Evidence: T11 report Deviations, review F4. Status: active
+  Evidence: T11 report Deviations, review F4. Status: superseded (P2-UX2-TH1: the helpers moved to `packages/tl-testkit`; tests import `tl_testkit.*`; a guard test refuses a cross-directory `sys.path` insert)
 
 - **L-P2-I3-2** · 2026-11-07 · tags: tests, env
   The 4-part whole-suite gate OOMs on 16 GB once a module has this many tests. Run `just gate` per folder (one part per package directory) on the integrated branch, and name the touched test files for a ticket gate.

@@ -6,12 +6,12 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from tl_adapters.db import DbTarget, create_schema
 from tl_core.services.commands import CreateRecord
 from tl_core.services.feed import PostToFeed
 from tl_core.services.feed_actions import ReactToPost, RetractPost
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 

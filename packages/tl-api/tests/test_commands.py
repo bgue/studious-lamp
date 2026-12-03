@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import ALICE, SCOPE, Harness
 from tl_api.commands import COMMANDS, effective_access
 from tl_core.services.queries import get_record_by_id
+from tl_testkit.api.harness import ALICE, SCOPE, Harness
 
 
 def post(h: Harness, name: str, body: dict[str, Any], actor: str = ALICE) -> Any:

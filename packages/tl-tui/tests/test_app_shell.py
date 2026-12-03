@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import FakeClient
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Tree
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.messages import CloseRecord, StatusMessage, StepRecord
 from tl_tui.widgets.context_panel import ContextPanel

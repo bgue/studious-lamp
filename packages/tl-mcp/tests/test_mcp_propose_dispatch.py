@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import ACTOR, SCOPE, McpHarness
 from tl_api.thread_runner import thread_runner
 from tl_core import settings
 from tl_core.auth import accounts
@@ -16,6 +15,7 @@ from tl_core.services import proposals
 from tl_core.services.commands import UpdateRecord
 from tl_core.services.errors import ProposalAccessError
 from tl_core.services.records import handle_update_record
+from tl_testkit.mcp.mcp_harness import ACTOR, SCOPE, McpHarness
 
 ALICE = "user:alice"
 

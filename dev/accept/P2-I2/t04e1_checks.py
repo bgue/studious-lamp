@@ -8,13 +8,10 @@ import sys
 from pathlib import Path
 
 import typer
-from typer.testing import CliRunner
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/awp/tests"))
-import s3_checks as s3  # noqa: E402
-from awp_world import SCOPE, World  # noqa: E402
 from tl_cli.awp_iwp_write import register  # noqa: E402
+from tl_testkit.awp import s3_checks as s3  # noqa: E402
+from tl_testkit.awp.awp_world import SCOPE, World  # noqa: E402
+from typer.testing import CliRunner
 
 PROJECT = "P123"
 HASH_LINE = re.compile(r"^record hash ([0-9a-f]{64})$", re.M)

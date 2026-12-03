@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import pytest
-from permit_world import IWP, World
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
+from tl_testkit.permits.permit_world import IWP, World
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 

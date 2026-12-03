@@ -12,7 +12,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
-from doc_support import pdf_bytes
+from tl_testkit.tui.doc_support import pdf_bytes
 from tl_tui.preview import _worker as worker
 from tl_tui.preview import cache, render
 from tl_tui.preview.render import MAX_BYTES, render_first_page

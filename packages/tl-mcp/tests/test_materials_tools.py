@@ -30,10 +30,7 @@ from tl_core.uow import UnitOfWork
 from tl_mcp.errors import MAX_PART
 from tl_mcp.materials_tools import MATERIALS_MCP_ACTIONS
 from tl_mcp.server import build_server
-
-sys.path.insert(0, str(Path(__file__).parents[2] / "tl-modules" / "materials" / "tests"))
-
-from acc_s3 import Stocked, World  # noqa: E402
+from tl_testkit.materials.acc_s3 import Stocked, World  # noqa: E402
 
 READS = {
     "list_material_stock",

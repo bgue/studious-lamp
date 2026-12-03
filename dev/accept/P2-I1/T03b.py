@@ -20,11 +20,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))  # the fake client and its helpers
-
-from fakes import FakeClient  # noqa: E402
-from fakes_awp import seed_awp  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from tl_adapters.backend import open_backend  # noqa: E402
 from tl_api.app import create_app  # noqa: E402
@@ -33,6 +28,8 @@ from tl_api.settings import ApiSettings  # noqa: E402
 from tl_api.tokens import TokenStore  # noqa: E402
 from tl_core.auth import sessions  # noqa: E402
 from tl_core.services.errors import RecordNotFoundError  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
+from tl_testkit.tui.fakes_awp import seed_awp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 
 PASSWORD = "correct horse battery"  # the S4 seed's password for every person

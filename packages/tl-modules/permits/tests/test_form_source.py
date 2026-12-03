@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from permit_world import ALL_TICKS, World
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.forms import rules
@@ -13,6 +12,7 @@ from tl_core.forms.registry import load_form_sources
 from tl_core.forms.types import FormBinding, FormSource
 from tl_mod_permits.form_source import PermitFormSource, questions_of, source
 from tl_mod_permits.types_table import load_types
+from tl_testkit.permits.permit_world import ALL_TICKS, World
 
 NOW = datetime(2026, 12, 1, 7, tzinfo=UTC)
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")

@@ -11,7 +11,6 @@ import functools
 import importlib.util
 import shutil
 import sqlite3
-import sys
 import tempfile
 from pathlib import Path
 from types import ModuleType
@@ -28,29 +27,14 @@ PROJECT = "P123"
 IWP_TITLE = "Rack 12 piping"
 
 
-def _load(name: str, path: Path) -> ModuleType:
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def load_req_world() -> ModuleType:
-    """The ``req_world`` helper of the requisitions tests, loaded by path."""
-    return _load(
-        "req_world", ROOT / "packages" / "tl-modules" / "requisitions" / "tests" / "req_world.py"
-    )
+    """The ``req_world`` helper of the requisitions tests."""
+    return importlib.import_module("tl_testkit.requisitions.req_world")
 
 
 def load_awp_world() -> ModuleType:
-    """The ``awp_world`` helper of the awp tests, loaded by path; it makes the IWP for ``--for``."""
-    path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "awp_world.py"
-    return _load("awp_world", path)
+    """The ``awp_world`` helper of the awp tests; it makes the IWP for ``--for``."""
+    return importlib.import_module("tl_testkit.awp.awp_world")
 
 
 @functools.cache

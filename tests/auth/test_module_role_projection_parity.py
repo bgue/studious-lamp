@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from authworld import World
 from sqlalchemy import text
 from tl_core.auth.module_grants import (
     GrantModuleRole,
@@ -18,6 +17,7 @@ from tl_core.auth.module_grants import (
     grant_module_role,
     revoke_module_role,
 )
+from tl_testkit.auth.authworld import World
 
 pytestmark = pytest.mark.parity
 

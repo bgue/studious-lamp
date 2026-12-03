@@ -17,7 +17,7 @@ from tl_mod_qr import service
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from qr_world import SECRET, FakeProvider, World, providers_of  # noqa: E402
+from tl_testkit.qr.qr_world import SECRET, FakeProvider, World, providers_of  # noqa: E402
 
 
 @pytest.fixture

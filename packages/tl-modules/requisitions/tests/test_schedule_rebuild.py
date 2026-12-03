@@ -6,9 +6,9 @@ the projector reads it back from the ledger when the projections are rebuilt.
 
 from __future__ import annotations
 
-from req_world import World
 from tl_adapters.db import open_uow, rebuild_projections
 from tl_mod_requisitions import api
+from tl_testkit.requisitions.req_world import World
 
 
 def test_a_rebuild_keeps_the_planned_hours_the_schedule_wrote(world: World) -> None:

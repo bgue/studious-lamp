@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
-import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import timedelta
@@ -50,16 +49,8 @@ MISSING_ISOLATION = "P123-ISL-9999"
 
 
 def _load(name: str) -> ModuleType:
-    """A permits-module test helper, loaded by path (the module is not on the import path)."""
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "permits" / "tests" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """A permits-module test helper."""
+    return importlib.import_module(f"tl_testkit.permits.{name}")
 
 
 def plain(value: Any) -> Any:

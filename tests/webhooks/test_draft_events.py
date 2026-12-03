@@ -6,9 +6,9 @@ import json
 from typing import Any
 
 import pytest
-from scenario import payload_of
 from tl_core.webhooks.subscriptions import CreateWebhookSubscription, create_subscription
-from world import World
+from tl_testkit.webhooks.scenario import payload_of
+from tl_testkit.webhooks.world import World
 
 OWNERS = {"alice": "user:alice", "bob": "user:bob", "ci": "agent:ci"}
 SID = "01J9Z6Q4W3X2Y1V0T9S8R7Q6M1"

@@ -10,26 +10,17 @@ in the one ``no record with that id`` text, byte for byte the text of an absent 
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 from tl_adapters.db import create_schema, open_uow
 from tl_core import confidentiality as cf
+from tl_core.constraints.commands import RaiseConstraint  # noqa: E402
+from tl_core.constraints.handlers import handle_raise_constraint  # noqa: E402
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.settings import resolver
 from tl_core.util import new_ulid
-
-_PACKAGES = Path(__file__).resolve().parents[2] / "packages"
-for _tests in ("tl-modules/forms/tests", "tl-modules/qr/tests"):
-    if str(_PACKAGES / _tests) not in sys.path:
-        sys.path.insert(0, str(_PACKAGES / _tests))
-
-from forms_world import SCOPE, World, answer  # noqa: E402
-from qr_world import BASE  # noqa: E402
-from tl_core.constraints.commands import RaiseConstraint  # noqa: E402
-from tl_core.constraints.handlers import handle_raise_constraint  # noqa: E402
 from tl_mod_forms.module import FORMS_COMMANDS  # noqa: E402
 from tl_mod_permits.commands import RequestPermit  # noqa: E402
 from tl_mod_permits.handlers.isolation import handle_apply_isolation  # noqa: E402
@@ -39,6 +30,8 @@ from tl_mod_qr import service  # noqa: E402
 from tl_mod_qr.commands import IssueScanCode  # noqa: E402
 from tl_mod_quality.commands import PlanInspection  # noqa: E402
 from tl_mod_quality.handlers.inspection import handle_plan_inspection  # noqa: E402
+from tl_testkit.forms.forms_world import SCOPE, World, answer  # noqa: E402
+from tl_testkit.qr.qr_world import BASE  # noqa: E402
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
 UNKNOWN = "no record with that id"

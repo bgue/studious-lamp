@@ -1,22 +1,16 @@
 """Fixtures for the webhook parity tests: the webhook test world on SQLite or Postgres.
 
-The shared helper modules live in tests/webhooks; this directory puts them on ``sys.path`` (pyright
-finds them through ``extraPaths``).
+The shared helper modules are ``tl_testkit.webhooks``.
 """
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable, Iterator
-from pathlib import Path
 
 import pytest
 from tl_adapters.db import DbTarget, create_schema, make_uow_factory
 from tl_core.webhooks.testing import FakeClock, ScriptedTransport
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "webhooks"))
-
-from world import World  # noqa: E402
+from tl_testkit.webhooks.world import World  # noqa: E402
 
 
 @pytest.fixture

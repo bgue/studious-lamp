@@ -4,7 +4,6 @@ Run: ``uv run python dev/accept/P2-I4A/S2.py``."""
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import threading
 import tomllib
@@ -16,8 +15,6 @@ from typing import Any
 from pydantic import ValidationError
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/requisitions/tests"))
-from req_world import IWP, LABOR, World  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import as_target, create_schema, open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
@@ -29,6 +26,7 @@ from tl_core.util import new_ulid  # noqa: E402
 from tl_mod_requisitions import api  # noqa: E402
 from tl_mod_requisitions.errors import RequisitionStateError, StaleVersionError  # noqa: E402
 from tl_mod_requisitions.module import PROPOSABLE, REQUISITIONS_COMMANDS  # noqa: E402
+from tl_testkit.requisitions.req_world import IWP, LABOR, World  # noqa: E402
 
 CLEARED = cf.Viewer(actor="user:ctl", level=1, account="user:ctl")
 SCOPE = "project:P123"

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
 from textual.pilot import Pilot
+from tl_testkit.tui.fakes import SCOPE, FakeClient
 from tl_tui.app import TlApp
 from tl_tui.widgets.settings_screen import SettingsScreen
 

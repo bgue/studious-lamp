@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.app import create_app
 from tl_api.ratelimit import SourceLimiter, client_key, source_of
 from tl_api.settings import ApiSettings
@@ -15,6 +14,7 @@ from tl_api.tokens import TokenStore
 from tl_core.auth import accounts
 from tl_core.auth import password as pw
 from tl_core.auth.password import prepare_password
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 WRONG = "this is not the password"

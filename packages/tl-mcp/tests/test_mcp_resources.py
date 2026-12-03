@@ -6,9 +6,9 @@ import json
 
 import pytest
 from mcp.server.mcpserver.exceptions import ResourceError
-from mcp_harness import SCOPE, McpHarness
 from tl_core.links.provider import get_vocabulary
 from tl_core.services import link_queries, psets, queries
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 
 def test_the_record_resource_holds_the_record_and_its_links(env: McpHarness) -> None:

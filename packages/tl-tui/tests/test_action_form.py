@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
-from helpers import run_pilot, screen_text
 from textual.app import App
 from textual.pilot import Pilot
 from textual.widgets import Input, Static, TextArea
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.widgets.action_form import ActionFormScreen, ChoiceField, FormField
 
 PENDING = object()

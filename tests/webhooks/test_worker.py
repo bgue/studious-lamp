@@ -12,7 +12,7 @@ from tl_core.webhooks.dispatch import Dispatcher, DispatchStats
 from tl_core.webhooks.testing import SentRequest
 from tl_core.webhooks.transport import TransportResult
 from tl_core.webhooks.worker import CycleResult, WebhookWorker
-from world import World
+from tl_testkit.webhooks.world import World
 
 RECORDS = {"event_types": ["Record.*"]}
 

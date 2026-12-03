@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -21,19 +20,14 @@ from typing import Any
 from unittest import mock
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_cli import session as cli_session
 from tl_cli.main import app as cli_app
 from tl_core.auth import accounts, sessions
+from tl_testkit.api.harness import Harness
+from tl_testkit.forms.forms_world import PASSWORD, World, two_fields  # noqa: E402
 from typer.testing import CliRunner
-
-_FORMS_TESTS = str(Path(__file__).resolve().parents[2] / "packages/tl-modules/forms/tests")
-if _FORMS_TESTS not in sys.path:
-    sys.path.insert(0, _FORMS_TESTS)
-
-from forms_world import PASSWORD, World, two_fields  # noqa: E402
 
 PROJECT = "P123"
 FAKE_ULID = "01J000000000000000000000"

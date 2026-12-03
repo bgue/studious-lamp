@@ -6,12 +6,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import FakeClient
-from fakes_insp import seed_inspections
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_quality import insp_views
 from tl_mod_quality.commands import PlanInspection, ScheduleInspection
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_insp import seed_inspections
 
 PROJECT = "P123"
 ACTOR = "user:uma"

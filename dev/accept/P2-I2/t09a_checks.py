@@ -11,7 +11,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import s4_world as sw
 import typer
 from sqlalchemy import Connection
 from tl_adapters.db import open_uow
@@ -24,6 +23,7 @@ from tl_mod_awp.iwp_reports import (
     iwp_status,
 )
 from tl_mod_awp.reports import to_csv
+from tl_testkit.accept import s4_world as sw
 from typer.testing import CliRunner
 
 SCOPE = sw.SCOPE

@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scaffold_world import SCAFFOLD, SCOPE, World
 from sqlalchemy import Engine, event
 from tl_adapters.db import as_target, make_engine, open_uow
 from tl_core.readiness import (
@@ -21,6 +20,7 @@ from tl_core.readiness import (
 )
 from tl_core.services.links import RetractLink, handle_retract_link
 from tl_mod_scaffold.readiness import NO_SCAFFOLD, UNKNOWN, ScaffoldTagged, scaffold_tagged
+from tl_testkit.scaffold.scaffold_world import SCAFFOLD, SCOPE, World
 
 PAST = date(2000, 1, 1)
 FAR = date(2099, 1, 1)

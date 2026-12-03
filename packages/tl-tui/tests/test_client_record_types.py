@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fakes import FakeClient
-from harness import Harness
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.offline import RecordTypeRow, record_type_rows
 from tl_schema.generated.offline_classes import OFFLINE_CLASSES
+from tl_testkit.api.harness import Harness
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.remote import RemoteClient

@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import SCOPE, Harness
 from tl_api.errors import ApiError
 from tl_api.routes.records import build_spec, parse_order_by
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def keys(response: Any) -> list[str]:

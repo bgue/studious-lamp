@@ -10,7 +10,6 @@ embedded list.
 from __future__ import annotations
 
 import importlib.util
-import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
@@ -41,17 +40,8 @@ IWP_2 = "P123-IWP-PIP-0002"
 
 
 def load_world() -> ModuleType:
-    """The requisitions ``req_world`` helper, loaded by path (as the T04c1 route test does)."""
-    name = "req_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "requisitions" / "tests" / "req_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The requisitions ``req_world`` helper (as the T04c1 route test does)."""
+    return importlib.import_module("tl_testkit.requisitions.req_world")
 
 
 def plain(value: Any) -> Any:

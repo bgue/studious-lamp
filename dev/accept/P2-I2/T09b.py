@@ -23,12 +23,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import t04a_checks as t  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
-from progress_world import grant_bot  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import as_target, make_uow_factory, open_uow  # noqa: E402
 from tl_core.auth.errors import ForbiddenError  # noqa: E402
@@ -40,6 +38,7 @@ from tl_mcp.server import build_server  # noqa: E402
 from tl_mod_awp import iwp_views  # noqa: E402
 from tl_mod_awp.names import READINESS_CHECK_TABLE, READINESS_TABLE  # noqa: E402
 from tl_mod_awp.projectors._common import ddl_for  # noqa: E402
+from tl_testkit.awp.progress_world import grant_bot  # noqa: E402
 
 PROJECT = "P123"
 SCOPE = f"project:{PROJECT}"

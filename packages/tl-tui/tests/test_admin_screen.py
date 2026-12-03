@@ -5,13 +5,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fakes import FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input, Static
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.agent_stop import StoppedAgent
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.errors import describe_error
 from tl_tui.widgets.admin_screen import AdminScreen
 

@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from textual.widgets import DataTable, TabbedContent
 from tl_core.services.commands import UpdateRecord
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.display import DisplayMode, Labels, find_technical
 from tl_tui.labels_load import load_labels

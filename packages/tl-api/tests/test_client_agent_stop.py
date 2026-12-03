@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from harness import Harness, ensure_agent
 from tl_api.client import ApiClient
 from tl_api.client.auth import sign_in
 from tl_core.auth import accounts
@@ -12,6 +11,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.services import proposals
 from tl_core.services.agent_stop import StoppedAgent
 from tl_mod_documents.derivation.publish import PublishDerivedTags
+from tl_testkit.api.harness import Harness, ensure_agent
 
 PASSWORD = "correct horse battery"
 BASE = "http://testserver"

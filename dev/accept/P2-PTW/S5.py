@@ -6,19 +6,16 @@ Run: ``uv run python dev/accept/P2-PTW/S5.py``. One ``PASS <check>`` line per ch
 
 from __future__ import annotations
 
-import sys
 import tempfile
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/permits/tests"))
-from permit_world import START, World  # noqa: E402
 from tl_adapters.db import as_target, create_schema, make_uow_factory  # noqa: E402
 from tl_mod_permits.handlers import permit as handlers  # noqa: E402
 from tl_mod_permits.lapse import LIMIT, job_id, run_once  # noqa: E402
 from tl_mod_permits.names import JOB_SOURCE  # noqa: E402
+from tl_testkit.permits.permit_world import START, World  # noqa: E402
 
 LATE = START + timedelta(hours=12)
 

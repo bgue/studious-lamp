@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -28,10 +27,7 @@ from tl_core.webhooks import queries
 from tl_core.webhooks.signing import SigningSecret, verify
 from tl_core.webhooks.subscriptions import RotateWebhookSecret, rotate_secret
 from tl_core.webhooks.testing import FakeClock, ScriptedTransport
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "webhooks"))
-
-from world import SCOPE, World  # noqa: E402
+from tl_testkit.webhooks.world import SCOPE, World  # noqa: E402
 
 
 @pytest.fixture

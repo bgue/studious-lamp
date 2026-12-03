@@ -11,14 +11,14 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_permits import seed_permits
-from fakes_punch import seed_punch
-from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from tl_core.actions import ActionOffer
 from tl_mod_permits.commands import CancelPermit
 from tl_mod_quality.commands import ClearPunchItem
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_permits import seed_permits
+from tl_testkit.tui.fakes_punch import seed_punch
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.details import DetailRow
 from tl_tui.record_page_text import (

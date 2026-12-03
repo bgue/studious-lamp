@@ -14,7 +14,6 @@ import dataclasses
 import importlib.util
 import io
 import json
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -22,7 +21,6 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import Connection, text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -34,6 +32,7 @@ from tl_mod_qr import routes as qr_routes
 from tl_mod_qr import service
 from tl_mod_qr.codes import code_hash, new_code, normalise_code
 from tl_mod_qr.views import CodeRow
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -58,18 +57,8 @@ LIST_FIELDS = [
 
 
 def load_world() -> ModuleType:
-    """The QR module's ``qr_world`` helper (the ledger of the T01 and S2 tests), loaded by path."""
-    name = "qr_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "qr" / "tests" / "qr_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The QR module's ``qr_world`` helper (the ledger of the T01 and S2 tests)."""
+    return importlib.import_module("tl_testkit.qr.qr_world")
 
 
 qw = load_world()

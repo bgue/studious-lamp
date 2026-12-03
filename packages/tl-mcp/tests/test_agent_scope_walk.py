@@ -17,11 +17,11 @@ from functools import partial
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import ACTOR, SCOPE, McpHarness
 from tl_core.auth import accounts
 from tl_core.services.agent_scope import QUEUE_CAP_SETTING, QUEUE_FULL_TEXT
 from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
+from tl_testkit.mcp.mcp_harness import ACTOR, SCOPE, McpHarness
 
 # D5: a test world seeds settings as the system, not as a person who needs the layer right
 handle_change_setting = partial(_handle_change_setting, check_writer=False)

@@ -8,14 +8,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from awp_world import SCOPE, World, refuses
-from s3_checks import MINE, ROLES, build, hash_of, permit_registry, readiness
 from tl_adapters.db import open_uow, rebuild_projections
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import require_command_access
 from tl_core.links.expected import missing_expected_links
 from tl_core.settings.service import set_setting
 from tl_mod_awp import actions, errors
+from tl_testkit.awp.awp_world import SCOPE, World, refuses
+from tl_testkit.awp.s3_checks import MINE, ROLES, build, hash_of, permit_registry, readiness
 
 
 @pytest.fixture

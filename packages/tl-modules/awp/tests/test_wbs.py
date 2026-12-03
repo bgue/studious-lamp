@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from awp_world import COST, WBS, World, hidden_record, line, refuses
 from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core.auth.errors import ForbiddenError
@@ -24,6 +23,7 @@ from tl_mod_awp.errors import (
     RetiredError,
     WbsRuleError,
 )
+from tl_testkit.awp.awp_world import COST, WBS, World, hidden_record, line, refuses
 
 CODES = (
     ("4210-PIP-WLD", "Welding"),

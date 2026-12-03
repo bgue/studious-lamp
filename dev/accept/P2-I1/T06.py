@@ -23,10 +23,8 @@ from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_actor, require_command_access
 from tl_core.services import proposals
 from tl_mcp.server import build_server
-
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
-from progress_world import grant_bot  # noqa: E402
 from tl_mod_awp.commands import CreateCwp
+from tl_testkit.awp.progress_world import grant_bot  # noqa: E402
 
 SCOPE = "project:P123"
 PROJECT = "P123"

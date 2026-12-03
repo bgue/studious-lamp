@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from test_checks_walk import FAKE_ID, Seed, seed  # pyright: ignore[reportMissingImports]
 from tl_api.routes import insights as routes
 from tl_core.auth.provider import AGENT_ACTIONS, agent_may
+from tl_testkit.api.harness import Harness
 
 BODY = {"request_kind": "check", "trigger": "request", "record_type": "awp.IWP"}
 

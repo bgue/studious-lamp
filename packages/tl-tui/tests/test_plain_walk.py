@@ -11,13 +11,13 @@ from __future__ import annotations
 import re
 from typing import Any, NamedTuple
 
-import rows_integration as rows
-from fakes import SCOPE, FakeClient
-from fakes_correspondence import seed_correspondence, seed_domains
-from fakes_schemareg import make_package
-from helpers import run_pilot, screen_text
 from textual.binding import Binding
 from textual.pilot import Pilot
+from tl_testkit.tui import rows_integration as rows
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_correspondence, seed_domains
+from tl_testkit.tui.fakes_schemareg import make_package
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.display import Labels, find_technical, key_hits
 from tl_tui.keymap import KEYMAP, KeyEntry, help_text

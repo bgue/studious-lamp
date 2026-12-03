@@ -7,7 +7,6 @@ Run: ``uv run python dev/accept/P2-INSP/S2.py``. One ``PASS <check>`` line per c
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import tomllib
 from collections.abc import Callable
@@ -15,8 +14,6 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/quality/tests"))
-from insp_world import IWP, InspWorld, answers  # noqa: E402
 from tl_adapters.db import as_target, create_schema, open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core.auth.errors import ForbiddenError  # noqa: E402
@@ -25,6 +22,7 @@ from tl_core.services.errors import RecordNotFoundError  # noqa: E402
 from tl_mod_quality.errors import ChecklistRuleError, InspectionStateError  # noqa: E402
 from tl_mod_quality.handlers.inspection import MSG_SELF_VERIFY  # noqa: E402
 from tl_mod_quality.module import INSP_COMMANDS, QUALITY_COMMANDS  # noqa: E402
+from tl_testkit.quality.insp_world import IWP, InspWorld, answers  # noqa: E402
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 

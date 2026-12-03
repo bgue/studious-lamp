@@ -3,7 +3,7 @@ review, finding 1)."""
 
 from __future__ import annotations
 
-from harness import SCOPE, Harness
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def test_create_and_update_record_refuse_a_pset_under_a_read_only_root(harness: Harness) -> None:

@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_core.extypes.errors import (
     BodyHashMismatchError,
     BodyNotAllowedError,
@@ -20,6 +19,7 @@ from tl_core.services.errors import (
     RecordVoidedError,
     UnsupportedRecordTypeError,
 )
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 
 SCOPE = "project:P1"

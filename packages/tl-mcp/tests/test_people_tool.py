@@ -16,13 +16,13 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from tl_core.auth import accounts
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.password import prepare_password
 from tl_mcp.identity import MCP_ACTIONS, token_authorizer
 from tl_mcp.people_tools import CLOSED_MCP_ACTIONS
 from tl_mcp.server import build_server
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 PASSWORD = "correct horse battery"
 

@@ -12,8 +12,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import c2_checks as c2  # noqa: E402
 import t04a2_checks as t  # noqa: E402
+from tl_testkit.accept import c2_checks as c2  # noqa: E402
 
 if __name__ == "__main__":
     w, docs = c2.build(Path(tempfile.mkdtemp()) / "t04a2.db")

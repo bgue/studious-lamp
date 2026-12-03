@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeClient
 from tl_core.services.errors import (
     InvalidSettingValueError,
     ReasonRequiredError,
@@ -16,6 +15,7 @@ from tl_core.services.errors import (
     SettingScopeError,
     UnknownSettingError,
 )
+from tl_testkit.tui.fakes import FakeClient
 
 from tests.pins import pin
 

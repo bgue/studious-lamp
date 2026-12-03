@@ -23,7 +23,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness, ensure_agent
 from sqlalchemy import text
 from test_auth_review import AGENT_MAY_NOT
 from tl_api.errors import body_for
@@ -39,6 +38,7 @@ from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_mod_correspondence.confseed import TOKENS, seed_hidden_world
 from tl_mod_documents.derivation.publish import PublishDerivedTags
+from tl_testkit.api.harness import Harness, ensure_agent
 
 # D5: a test world seeds settings as the system, not as a person who needs the layer right
 handle_change_setting = partial(_handle_change_setting, check_writer=False)

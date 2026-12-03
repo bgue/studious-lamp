@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.message import Message
 from textual.pilot import Pilot
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.threads.contract import DispatchOutcome, DispatchResult
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.messages import RecordChanged, StatusMessage
 from tl_tui.widgets.thread_composer import ThreadComposer
 from tl_tui.widgets.thread_tab import ThreadTab

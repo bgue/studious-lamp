@@ -6,10 +6,10 @@ from typing import Any
 
 import httpx2
 import pytest
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_api.client.base import ApiUnavailableError
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui import main as tui_main
 from tl_tui import remote
 from tl_tui.sign_in import SignedIn, SignInApp

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.message import Message
 from textual.pilot import Pilot
 from tl_core.feed.types import FeedItem, ParsedTag
 from tl_core.services.feed_actions import ReactToPost
 from tl_core.services.feed_queries import FeedSuggestion
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.messages import OpenRecord, StatusMessage
 from tl_tui.widgets.feed_pane import (
     FeedPane,

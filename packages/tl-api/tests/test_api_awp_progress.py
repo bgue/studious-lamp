@@ -8,7 +8,6 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from test_api_awp import BASE, MADE_UP_ID, Rig, seed_awp
 from tl_adapters.db import open_uow
@@ -20,6 +19,7 @@ from tl_mod_awp.iwp_counts import iwp_counts
 from tl_mod_awp.kpis import KPI_NAMES
 from tl_mod_awp.names import IWP
 from tl_mod_awp.progress.rollup import progress_rollup
+from tl_testkit.api.harness import Harness
 
 SCOPE = "project:P123"
 CLASS_TABLE = "pr_iwp_class"

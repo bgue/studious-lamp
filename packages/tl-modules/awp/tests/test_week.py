@@ -6,8 +6,6 @@ from collections.abc import Callable
 from datetime import date
 
 import pytest
-from awp_world import SCOPE, World, refuses
-from progress_world import WeekWorld, build_week_world, week_checks
 from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -17,6 +15,8 @@ from tl_mod_awp.commands import AWP_COMMANDS, CommitIwpToWeek
 from tl_mod_awp.handlers.week import iso_week
 from tl_mod_awp.module import spec
 from tl_mod_awp.week_views import list_weeks, miss_reasons, week_detail
+from tl_testkit.awp.awp_world import SCOPE, World, refuses
+from tl_testkit.awp.progress_world import WeekWorld, build_week_world, week_checks
 
 
 @pytest.fixture

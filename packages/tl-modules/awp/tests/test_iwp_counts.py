@@ -4,8 +4,6 @@ checked against a recount from the tables, and the hidden IWP left out."""
 from __future__ import annotations
 
 import pytest
-from awp_world import SCOPE, World
-from progress_world import ProgressWorld
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -15,6 +13,8 @@ from tl_core.services.commands import Command
 from tl_mod_awp.common import move
 from tl_mod_awp.iwp_counts import IwpCountRow, iwp_counts
 from tl_mod_awp.names import IWP
+from tl_testkit.awp.awp_world import SCOPE, World
+from tl_testkit.awp.progress_world import ProgressWorld
 
 
 @pytest.fixture

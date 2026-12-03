@@ -15,14 +15,14 @@ from datetime import date
 from typing import Any
 
 import pytest
-import rows_integration as rows
-from fakes import SCOPE, FakeClient
-from fakes_correspondence import seed_correspondence, seed_domains
-from fakes_schemareg import make_package
-from helpers import run_pilot, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
 from tl_mod_schemareg.testing import fixture_text
+from tl_testkit.tui import rows_integration as rows
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_correspondence, seed_domains
+from tl_testkit.tui.fakes_schemareg import make_package
+from tl_testkit.tui.helpers import run_pilot, settle
 from tl_tui.app import TlApp
 from tl_tui.log_text import keys_row
 from tl_tui.widgets import domain_screen

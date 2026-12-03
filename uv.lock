@@ -33,6 +33,7 @@ members = [
     "tl-mod-schemareg",
     "tl-schema",
     "tl-sim",
+    "tl-testkit",
     "tl-tui",
     "tl-web",
     "tl-xer",
@@ -2733,6 +2734,7 @@ dev = [
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "tl-testkit" },
 ]
 
 [package.metadata]
@@ -2747,6 +2749,7 @@ dev = [
     { name = "pytest-timeout", specifier = ">=2.4.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff" },
+    { name = "tl-testkit", editable = "packages/tl-testkit" },
 ]
 
 [[package]]
@@ -3460,6 +3463,11 @@ requires-dist = [
     { name = "tl-xer", editable = "packages/tl-xer" },
     { name = "typer" },
 ]
+
+[[package]]
+name = "tl-testkit"
+version = "0.1.0"
+source = { editable = "packages/tl-testkit" }
 
 [[package]]
 name = "tl-tui"

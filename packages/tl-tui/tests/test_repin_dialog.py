@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Static
 from tl_mod_documents.errors import InvalidPinError
 from tl_mod_documents.resolver import RepinDocumentLink
 from tl_mod_documents.views import DocumentLinkView
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.widgets.repin_dialog import RepinScreen
 

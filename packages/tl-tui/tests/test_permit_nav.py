@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_permits import seed_permits
-from helpers import run_pilot, settle
 from textual.pilot import Pilot
 from textual.widgets import Input, OptionList
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_permits import seed_permits
+from tl_testkit.tui.helpers import run_pilot, settle
 from tl_tui.app import TlApp
 from tl_tui.commands import APP_COMMANDS
 from tl_tui.widgets.permit_log import PermitLogScreen

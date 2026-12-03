@@ -22,7 +22,7 @@ from tl_core.services.commands import Command
 from tl_core.webhooks.subscriptions import CreateWebhookSubscription, create_subscription
 from tl_mod_correspondence.handlers.create import create_item
 from tl_mod_correspondence.testing import CorrWorld, frozen_today
-from world import World
+from tl_testkit.webhooks.world import World
 
 SCOPE = "project:P123"
 

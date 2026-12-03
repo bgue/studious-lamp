@@ -11,11 +11,11 @@ from typing import Any
 
 import httpx2
 import pytest
-from harness import ALICE, BOB, SCOPE, Harness, LiveServer
 from tl_adapters.sqlite.uow import open_uow
 from tl_api.app import create_app
 from tl_api.tokens import TokenStore
 from tl_core.ledger import NewEvent
+from tl_testkit.api.harness import ALICE, BOB, SCOPE, Harness, LiveServer
 
 TIMEOUT = httpx2.Timeout(5.0, read=5.0)
 

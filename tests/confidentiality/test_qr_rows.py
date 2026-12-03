@@ -7,9 +7,7 @@ the QR service with a fake scan-card provider for each target type.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -21,18 +19,12 @@ from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.settings import resolver
 from tl_core.util import new_ulid
-
-_PACKAGES = Path(__file__).resolve().parents[2] / "packages"
-for _tests in ("tl-modules/forms/tests", "tl-modules/qr/tests"):
-    if str(_PACKAGES / _tests) not in sys.path:
-        sys.path.insert(0, str(_PACKAGES / _tests))
-
-from forms_world import SCOPE, World, answer  # noqa: E402
-from qr_world import BASE, FakeProvider, providers_of  # noqa: E402
 from tl_mod_qr import service  # noqa: E402
 from tl_mod_qr.commands import IssueScanCode  # noqa: E402
 from tl_mod_qr.labels import LabelFields, label_fields  # noqa: E402
 from tl_mod_qr.resolve import resolve  # noqa: E402
+from tl_testkit.forms.forms_world import SCOPE, World, answer  # noqa: E402
+from tl_testkit.qr.qr_world import BASE, FakeProvider, providers_of  # noqa: E402
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
 AGENT = cf.Viewer(actor="agent:bot", level=0, account="")

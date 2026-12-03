@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 import yaml
-from forms_world import World, field, two_fields
 from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core.auth.errors import ForbiddenError
@@ -31,6 +30,7 @@ from tl_mod_forms.errors import (
     FormTemplateError,
     StaleVersionError,
 )
+from tl_testkit.forms.forms_world import World, field, two_fields
 
 ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = sorted((ROOT / "schema" / "fixtures" / "forms" / "templates").rglob("*.yaml"))

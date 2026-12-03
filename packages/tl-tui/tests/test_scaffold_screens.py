@@ -11,12 +11,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_scaffold import seed_scaffolds
-from helpers import run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from tl_core.services.errors import RecordNotFoundError, ServiceError
 from tl_mod_scaffold.views import EXPORT_COLUMNS
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_scaffold import seed_scaffolds
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.widgets.scaffold_register import ScaffoldLogScreen, ScaffoldScreen
 

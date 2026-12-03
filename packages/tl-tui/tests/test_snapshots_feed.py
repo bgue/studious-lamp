@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
 from textual.app import App, ComposeResult
+from tl_testkit.tui.fakes import SCOPE, FakeClient
 from tl_tui.widgets.feed_pane import FeedPane
 
 

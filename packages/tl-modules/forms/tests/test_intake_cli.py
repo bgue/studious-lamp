@@ -9,11 +9,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from forms_world import PASSWORD, SCOPE, World
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_cli.main import app
 from tl_core.qr.codes import code_hash, normalise_code
+from tl_testkit.forms.forms_world import PASSWORD, SCOPE, World
 from typer.testing import CliRunner, Result
 
 PROJECT = SCOPE.removeprefix("project:")
@@ -231,7 +231,7 @@ def test_help_lists_the_group_and_its_verbs(cli: Cli) -> None:
 
 
 def test_show_strips_control_characters_from_the_senders_text(cli: Cli, world: World) -> None:
-    from forms_world import answer
+    from tl_testkit.forms.forms_world import answer
 
     body = json.dumps({"answers": [answer("topic\x1b[2J", "\x1b[31mred\x1b[0m ladder")]})
     item = world.stage_item(world.stage_code(world.intake_template()), body)

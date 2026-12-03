@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core.auth import accounts
 from tl_core.services.errors import (
@@ -23,6 +22,7 @@ from tl_core.services.errors import (
 )
 from tl_core.settings.types import SettingChange
 from tl_core.settings.views import SettingView
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
 

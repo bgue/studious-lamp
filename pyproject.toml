@@ -14,6 +14,7 @@ dev = [
     "moto[s3]>=5",
     "pytest-xdist>=3.8.0",
     "pytest-timeout>=2.4.0",
+    "tl-testkit",
 ]
 
 [tool.uv]
@@ -56,6 +57,7 @@ tl-mod-permits = { workspace = true }
 tl-mod-awp = { workspace = true }
 tl-mod-requisitions = { workspace = true }
 tl-mod-scaffold = { workspace = true }
+tl-testkit = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -85,33 +87,19 @@ markers = [
 include = ["packages", "tests"]
 exclude = ["**/generated", "**/.venv"]
 pythonVersion = "3.12"
-# tests/contract reuses the helper module in tests/webhooks (world.py)
+# same-directory helper modules that tests import by bare name (shared helpers are in packages/tl-testkit)
 extraPaths = [
-  "tests/webhooks",
-  "tests/settings",
   "packages/tl-api/tests",
   "tests/extypes",
-  "packages/tl-tui/tests",
   "tests/bench",
-  "tests/auth",
   "tests/jobs",
   "packages/tl-modules/engineering/tests",
   "packages/tl-modules/documents/tests",
   "packages/tl-modules/correspondence/tests",
-  "packages/tl-modules/cost/tests",
-  "packages/tl-modules/materials/tests",
-  "packages/tl-modules/quality/tests",
-  "packages/tl-modules/qr/tests",
-  "packages/tl-modules/forms/tests",
-  "packages/tl-modules/permits/tests",
-  "packages/tl-modules/scaffold/tests",
   "packages/tl-modules/schedule/tests",
-  "packages/tl-modules/schemareg/tests",
-  "packages/tl-modules/legacy/tests",
   "packages/tl-xer/tests",
   "packages/tl-extract/tests",
   "packages/tl-extract/tests/golden",
-  "tests/contract",
   "tests/threads",
 ]
 typeCheckingMode = "standard"

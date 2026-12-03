@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from fakes import SCOPE, FakeClient
 from tl_core.ledger import ConcurrencyError
 from tl_core.services.errors import (
     DuplicateLinkError,
@@ -22,6 +21,7 @@ from tl_core.services.links import (
     VerifyLink,
 )
 from tl_core.services.workflow import TransitionWorkflow
+from tl_testkit.tui.fakes import SCOPE, FakeClient
 from tl_tui.client import ClientInterface
 
 

@@ -18,7 +18,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import SCOPE, Harness
 from sqlalchemy import text
 from tl_core import confidentiality
 from tl_core.confidentiality import Viewer, hidden_event_streams, use_viewer
@@ -29,6 +28,7 @@ from tl_core.ledger import NewEvent
 from tl_core.threads.dispatch import DispatchFromThread
 from tl_core.threads.messages import post_message
 from tl_core.threads.visibility import ThreadRecord, readable_record
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def _walk() -> Any:

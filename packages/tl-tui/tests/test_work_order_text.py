@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import re
 
-from fakes import FakeClient
-from fakes_requisitions import PROJECT, seed_requisitions
 from tl_mod_requisitions.api import WorkOrderRow
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_requisitions import PROJECT, seed_requisitions
 from tl_tui.display import Labels
 from tl_tui.layout import plain_lines
 from tl_tui.text import EMPTY

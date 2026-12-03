@@ -5,12 +5,12 @@ answer alike for a scaffold that is hidden and for an id that is not there."""
 from __future__ import annotations
 
 import pytest
-from scaffold_world import World
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold.names import INSPECTION, SCAFFOLD
+from tl_testkit.scaffold.scaffold_world import World
 
 MISSING = "01J9Z6Q4W3X2Y1V0T9S8R7Q6PZ"
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")

@@ -22,8 +22,8 @@ from tl_core import confidentiality as cf  # noqa: E402
 from typer.testing import CliRunner  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
-import c2_checks as c2  # noqa: E402
-from c2_checks import ok  # noqa: E402
+from tl_testkit.accept import c2_checks as c2  # noqa: E402
+from tl_testkit.accept.c2_checks import ok  # noqa: E402
 
 APP = typer.Typer()
 cw.register(APP)
