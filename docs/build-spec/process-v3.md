@@ -31,13 +31,15 @@ re-declare itself on every surface.
    its own module without asking.
 3. **Tier by unit.** Builder tier by default; the cheapest tier only for mechanical units (docs, registrations,
    small scripts). The orchestrator writes specs; no supervisor rounds in the pilot.
-4. **One review per unit**, full, fresh context. A security review only for units that touch confidentiality,
-   access, or a public route; one wave review at DONE as before.
+4. **One review per unit**, fresh context, tiered by risk (owner, 2026-12-03): a full review for anything that
+   touches access, SQL, confidentiality, walk files, conftest or shared test setup; the middle tier for other
+   test-only and CI units; for a test-only fix of at most 30 lines the orchestrator's diff read is the review. A
+   security review only for units that touch confidentiality, access, or a public route; one wave review at DONE.
 5. **Speed budget is a gate.** Every list read and every report of the module returns in under 1 s (median of
    5, as the restricted viewer `user:treyes` and a full viewer) on the full demo project (SQLite) —
    `tests/perf/test_budget.py` on a full demo ledger cached by the hash of the generator and the schema, built
    under a file lock with an atomic rename. It also caps the size of the hidden-record statement. A unit that
-   breaks the budget is gate-red.
+   breaks the budget is gate-red. Run at release only (owner, 2026-12-03), not per unit and not in CI.
 6. **Every module ships a basic report** (owner, 2026-11-17: "a basic report per module that provides that
    module's line-level data (e.g. RFIs or inspections)"): `tl report <module>` writes the module's line-level data (one row per
    record: RFIs, letters, documents, IWPs, constraints, requisitions, work orders, punch items, scaffolds,
@@ -45,9 +47,14 @@ re-declare itself on every surface.
    its key dates. Hidden records are left out exactly like missing ones. Part of every module's definition of done.
 7. **Fast gate per unit:** `just gate-changed` = ruff and pyright on changed files, the tests of the touched
    packages, the confidentiality walk files (`tests/confidentiality/test_*walk*.py`, the twin channels and the
-   hidden-equality tests), the module's demo on SQLite, the speed budget. A diff that touches adapters,
+   hidden-equality tests), the module's demo on SQLite. A diff that touches adapters,
    `confidentiality.py` or a projection also runs `just gate-pg tests/confidentiality` with a per-test timeout. The whole suite runs
-   at DONE (and nightly when the box is idle), never two heavy runs at once.
+   in CI shards; never two heavy runs at once.
+7a. **Release proof** (owner, 2026-12-03): the CI shards (whole suite, SQLite and Postgres) green on the exact
+   release commit, plus locally on that commit: `tests/confidentiality` on both databases, the speed budget and
+   the module demos. The full local suite runs in idle time and does not block a release. Builders run named test
+   files only; runs over about 10 minutes go to CI or the orchestrator. Hand-back = a pushed report file plus five
+   lines naming its commit.
 8. **Less ceremony.** Unit report at most 15 lines (what, demo output, deviations). A commit check
    (`dev/commit-check.sh`, also run by the gate) refuses model names outside trailers; reviewers do not flag
    formatting of commit subjects. The orchestrator makes fixes of at most 30 lines itself (rulings, renumbering,
