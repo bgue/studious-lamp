@@ -676,38 +676,33 @@ def hidden_event_streams(
     if threads:
         unreadable = hidden_among(conn, sorted(set(threads.values())), who)
         hidden.update(stream for stream, record in threads.items() if record in unreadable)
-    sql = hidden_sql(who)
-    assert sql is not None
-    extra = {**params_for(sql, who)}
-
-    def about(column: str) -> str:
-        """The hidden records that ``column`` of the row under test names (a correlated test:
-        the database looks the row's record up, it does not list every hidden record)."""
-        found = hidden_sql(who, only=f"hr.id = {column}")
-        assert found is not None
-        return found
-
+    # One plain lookup per table names the records each stream is about; the records are then
+    # asked about once (``hidden_among``, which chunks and never caps) and not once per column
+    # inside each statement: Postgres planned the inlined chain again for every one (P2-UX2-TW1).
+    # A NULL column names nothing, as ``col IN (...)`` never matched it.
+    about: dict[str, set[str]] = {}  # record id -> the streams that are about it
     for start in range(0, len(ids), 500):
         chunk = ids[start : start + 500]
         queries = (
-            f"SELECT l.link_id FROM cur_links l WHERE l.link_id IN :_cf_ids "
-            f"AND (l.from_id IN ({about('l.from_id')}) OR l.to_id IN ({about('l.to_id')}))",
-            f"SELECT f.file_id FROM cur_files f WHERE f.file_id IN :_cf_ids "
-            f"AND f.record_id IN ({about('f.record_id')})",
-            f"SELECT t.item_id FROM cur_feed_tags t WHERE t.item_id IN :_cf_ids "
-            f"AND t.kind = 'record' AND t.record_id IN ({about('t.record_id')})",
+            "SELECT l.link_id, l.from_id, l.to_id FROM cur_links l WHERE l.link_id IN :_cf_ids",
+            "SELECT f.file_id, f.record_id, NULL FROM cur_files f WHERE f.file_id IN :_cf_ids",
+            "SELECT t.item_id, t.record_id, NULL FROM cur_feed_tags t "
+            "WHERE t.item_id IN :_cf_ids AND t.kind = 'record'",
             # P1-I7: an enrichment value is about its target record, an action invocation about
             # the records it ran on; their events carry the value, the parameters and the result.
-            f"SELECT v.value_id FROM cur_enrichment_value v WHERE v.value_id IN :_cf_ids "
-            f"AND v.target_id IN ({about('v.target_id')})",
-            f"SELECT g.invocation_id FROM cur_action_invocation_target g "
-            f"WHERE g.invocation_id IN :_cf_ids AND g.record_id IN ({about('g.record_id')})",
+            "SELECT v.value_id, v.target_id, NULL FROM cur_enrichment_value v "
+            "WHERE v.value_id IN :_cf_ids",
+            "SELECT g.invocation_id, g.record_id, NULL FROM cur_action_invocation_target g "
+            "WHERE g.invocation_id IN :_cf_ids",
         )
         for query in queries:
             statement = text(query).bindparams(bindparam("_cf_ids", expanding=True))
-            hidden.update(
-                str(row[0]) for row in conn.execute(statement, {"_cf_ids": chunk, **extra})
-            )
+            for row in conn.execute(statement, {"_cf_ids": chunk}):
+                for record in row[1:]:
+                    if record is not None:
+                        about.setdefault(str(record), set()).add(str(row[0]))
+    for record in hidden_among(conn, sorted(about), who):
+        hidden.update(about[record])
     return hidden
 
 
@@ -826,8 +821,31 @@ def hidden_event_ids(
         return drafts
     streams = hidden_event_streams(conn, [(e.stream_id, e.stream_type) for e in items], who)
     hidden = {e.event_id for e in items if e.stream_id in streams} | drafts
+    # the events of a scanned stream type that name records: ask about all those records at once
+    # (what ``names_hidden_record`` asks of one event), then judge each event by its own ids
+    named = {
+        e.event_id: payload_record_ids(e.payload)
+        for e in items
+        if e.event_id not in hidden and e.stream_type in SCANNED_STREAM_TYPES
+    }
+    every = sorted({i for found in named.values() for i in found})
+    if not every:
+        return hidden
+    unreadable = hidden_among(conn, every, who)
+    proposed = sorted(
+        {
+            i
+            for e in items
+            if e.event_id in named and e.stream_type == "core.Proposal"
+            for i in named[e.event_id]
+        }
+    )
+    templates: set[str] = hidden_answer_templates(conn, proposed, who) if proposed else set()
     for e in items:
-        if e.event_id not in hidden and names_hidden_record(conn, e.stream_type, e.payload, who):
+        found = named.get(e.event_id)
+        if not found:
+            continue
+        if found & unreadable or (e.stream_type == "core.Proposal" and found & templates):
             hidden.add(e.event_id)
     return hidden
 
