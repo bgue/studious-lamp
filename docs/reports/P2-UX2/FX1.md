@@ -24,3 +24,9 @@ E. Test bugs, product reads an injected `now`. qr: the test set the expiry from 
    clock to `world.at` (same two names the permits conftest patches). Assertions unchanged. Other `utcnow` expiry setups
    (qr test_commands, test_views) pass today with -1 day margins and were not touched.
 Gate: `just check` ok; `just gate` PASS on the five files above (twin-walk file not run, per instruction).
+
+## FX2
+- Item 1: `tl_testkit.api.walk` (MAY_READ, Seed, seed, seed_week, candidates, get_routes, query_variants, hidden_markers, `walk_every_get_route`) and `tl_testkit.api.awp` (seed_awp, Rig, BASE, MADE_UP_ID) hold what the tl-api tests and `twin_world` used by path. `twin_world.load_walk` returns the module; the by-path loaders in `tl_api_walk`, `test_awp_week_walk`, `test_integration_confidentiality` are gone. The walk's body is a function now; `test_module_conformance_walk` calls it instead of the test. Collect-only of packages/tl-api/tests + tests/confidentiality: 2683 ids before and after, diff empty.
+- Item 2: `dev/tests/test_no_cross_dir_sys_path.py` also reads `spec_from_file_location`, `SourceFileLoader`, `runpy.run_path` and `*.syspath_prepend`. Loaders are refused for a fixed path or a path into a test dir/`test_*.py` outside the file's own dir; scripts under dev/tools, dev/tour, dev/release, tests/bench and the root conftest are tools under test and stay allowed (13 hits at first, 12 of them such scripts); an unreadable path (tmp_path) is not judged. `syspath_prepend` is refused for any readable outside path. Only twin_world was a real hit.
+- Item 3: `thread:<rid>` streams (`core.Thread`) for every record in `_streams`, plus asserts for hidden/readable/missing. Mutant (drop the thread `hidden.update`) killed: 7 failed.
+- Gates: check ok; gate-pg batched 30 passed; gate tl-api walks + dev/tests + tl-testkit 323 passed; twin walk amy + key oracle sqlite 2 passed.

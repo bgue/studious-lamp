@@ -1,5 +1,9 @@
 """No test or conftest puts another directory on ``sys.path`` (P2-UX2-TH1, L-P2-I3-1).
 
+P2-UX2-FX2: the same holds for a module loaded by path from another directory
+(``importlib.util.spec_from_file_location``, ``SourceFileLoader``, ``runpy.run_path``) and for
+``monkeypatch.syspath_prepend``: the path may name only the file's own directory (or one below).
+
 A helper module that a test in another directory imports lives in ``packages/tl-testkit`` and is
 imported as ``tl_testkit.<group>.<module>``. The gate keys and the tool runs follow imports; a path
 inserted at run time hides them. A ``sys.path.insert`` or ``append`` in a ``test_*.py`` or
@@ -71,6 +75,14 @@ def _assignments(tree: ast.Module) -> dict[str, ast.expr | None]:
 
 
 def _eval(node: ast.expr, names: dict[str, ast.expr | None], seen: tuple[str, ...] = ()) -> _Sym:
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "with_name"
+        and len(node.args) == 1
+    ):
+        # ``Path(__file__).with_name("x.py")`` is a file in the file's own directory
+        return ("dir", 0, ()) if _eval(node.func.value, names, seen) == ("file",) else (_UNKNOWN,)
     if isinstance(node, ast.Name):
         if node.id == "__file__":
             return ("file",)
@@ -157,6 +169,37 @@ def _path_calls(tree: ast.Module) -> list[ast.Call]:
     return calls
 
 
+def _is_test_helper(parts: tuple[object, ...]) -> bool:
+    """A path into a test directory or to a ``test_*.py`` file: a script under
+    ``dev/tools`` or ``dev/tour`` is a tool under test, which a test may load by path."""
+    return any(str(p) in {"tests", "testing"} or str(p).startswith("test_") for p in parts)
+
+
+#: Calls that read a module or a script from a path, and the position of that path.
+_LOADERS = {
+    "importlib.util.spec_from_file_location": 1,
+    "util.spec_from_file_location": 1,
+    "spec_from_file_location": 1,
+    "importlib.machinery.SourceFileLoader": 1,
+    "machinery.SourceFileLoader": 1,
+    "SourceFileLoader": 1,
+    "runpy.run_path": 0,
+    "run_path": 0,
+    "monkeypatch.syspath_prepend": 0,
+    "mp.syspath_prepend": 0,
+}
+
+
+def _loader_calls(tree: ast.Module) -> list[tuple[ast.Call, int]]:
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = ast.unparse(node.func)
+            if name in _LOADERS or name.endswith(".syspath_prepend"):
+                found.append((node, _LOADERS.get(name, 0)))
+    return found
+
+
 def problems_in(source: str) -> list[str]:
     """One line per ``sys.path`` insert or append in ``source`` that names a directory outside the
     file's own directory (or cannot be read as a path)."""
@@ -174,6 +217,24 @@ def problems_in(source: str) -> list[str]:
         if sym[0] != "dir":
             out.append(f"line {call.lineno}: {ast.unparse(call)} (cannot be read as a path)")
         elif sym[1] != 0:
+            out.append(f"line {call.lineno}: {ast.unparse(call)} (outside the file's directory)")
+    for call, pos in _loader_calls(tree):
+        kw = {k.arg: k.value for k in call.keywords}
+        arg = call.args[pos] if len(call.args) > pos else kw.get("location") or kw.get("path")
+        if arg is None:
+            out.append(f"line {call.lineno}: {ast.unparse(call)} (cannot be read)")
+            continue
+        sym = _eval(arg, names)
+        if sym == ("file",):
+            continue  # the file itself
+        if sym[0] == "str":
+            out.append(f"line {call.lineno}: {ast.unparse(call)} (a fixed path)")
+            continue
+        if sym[0] != "dir":
+            continue  # a temporary directory or a computed path: nothing to compare
+        if sym[1] != 0 and (
+            ast.unparse(call.func).endswith("syspath_prepend") or _is_test_helper(tuple(sym[2]))
+        ):  # type: ignore[arg-type]
             out.append(f"line {call.lineno}: {ast.unparse(call)} (outside the file's directory)")
     for node in _other_widenings(tree):
         out.append(
@@ -207,6 +268,13 @@ def test_the_checker_allows_the_files_own_directory() -> None:
         "    sys.path.insert(0, str(_HERE))",
         "sys.path.insert(0, str(Path(__file__).parent / 'fixtures'))",
         "HERE = Path(__file__).resolve().parent\nsys.path.append(str(HERE / 'golden'))",
+        "importlib.util.spec_from_file_location('x', Path(__file__).with_name('t.py'))",
+        "importlib.util.spec_from_file_location('x', Path(__file__).parent / 't.py')",
+        "monkeypatch.syspath_prepend(str(Path(__file__).parent))",
+        "runpy.run_path(str(Path(__file__).parent / 'script.py'))",
+        "ROOT = Path(__file__).resolve().parents[2]\n"
+        "importlib.util.spec_from_file_location('x', ROOT / 'dev' / 'tools' / 'x.py')",
+        "importlib.util.spec_from_file_location('x', tmp_path / 'x.py')",
     ]
     for body in allowed:
         assert problems_in(_HEAD + body + "\n") == [], body
@@ -226,6 +294,12 @@ def test_the_checker_refuses_another_directory() -> None:
         "sys.path.extend([str(Path(__file__).parent)])",
         "sys.path.insert(0, str(Path(__file__).parent))\n"
         "sys.path.insert(0, str(Path(__file__).parents[3] / 'dev'))",
+        "ROOT = Path(__file__).resolve().parents[2]\n"
+        "importlib.util.spec_from_file_location('x', ROOT / 'packages' / 'tests' / 't.py')",
+        "importlib.util.spec_from_file_location('x', Path(__file__).parents[1] / 'tests' / 't.py')",
+        "importlib.machinery.SourceFileLoader('x', '/elsewhere/t.py')",
+        "runpy.run_path(str(Path(__file__).parents[1] / 'tests' / 't.py'))",
+        "monkeypatch.syspath_prepend(str(Path(__file__).parents[1]))",
     ]
     for body in refused:
         assert problems_in(_HEAD + body + "\n") != [], body
