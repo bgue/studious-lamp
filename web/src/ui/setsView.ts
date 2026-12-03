@@ -30,6 +30,7 @@ import { CriteriaEditor } from './criteriaEditor';
 import { debounce, el, esc } from './dom';
 import { closeMenu, openMenu } from './popupMenu';
 import type { MenuItem } from './popupMenu';
+import { downloadData } from '../tools/download';
 
 export interface SetsHost {
   selection(): ElementId[];
@@ -534,14 +535,7 @@ export class SetsView {
   // ---------------------------------------------------------------- import / export
 
   private download(): void {
-    const blob = new Blob([exportSets(this.modelName, this.sets)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `xray-sets-${this.modelName}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadData(`xray-sets-${this.modelName}.json`, exportSets(this.modelName, this.sets), 'application/json');
   }
 
   private async importFile(): Promise<void> {

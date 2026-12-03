@@ -21,6 +21,7 @@ import type { RunResult } from './script/runner';
 import { ELEMENT_HELP, EXPRESSION_HELP, STATEMENT_HELP, TIMING_NOTES } from './script/scriptHelp';
 import { cleanName, emptyDoc, exportFileName, exportText, findScript, importText, loadDoc, removeScript, saveDoc, uniqueScriptName, upsertScript } from './scriptStore';
 import type { ScriptDoc, ScriptStorage } from './scriptStore';
+import { downloadData } from '../tools/download';
 
 export interface ScriptPanelDeps {
   /** Fresh options for each compile (the model, the sets and the settings may have changed). */
@@ -845,7 +846,7 @@ export class ScriptPanel {
     const name = cleanName(this.nameIn.value) || 'script';
     const file = exportFileName(name);
     const text = exportText(this.ta.value);
-    (this.deps.download ?? defaultDownload)(file, text);
+    (this.deps.download ?? downloadScript)(file, text);
     this.setStatus(`Exported ${file}.`, '');
     return file;
   }
@@ -892,13 +893,5 @@ export class ScriptPanel {
   }
 }
 
-function defaultDownload(fileName: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
+
+const downloadScript = (fileName: string, text: string): void => downloadData(fileName, text, 'text/plain;charset=utf-8');

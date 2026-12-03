@@ -5,6 +5,7 @@
 import GUI from 'lil-gui';
 import { loadModel, parseModel } from './model/loader';
 import type { LoadedModel } from './model/loader';
+import { USER_MODELS, setUserModel } from './model/userModels';
 import { importIfc } from './model/ifcImport';
 import { SAMPLE_PROJECTS, UNAVAILABLE_HINT, bootTarget, bundleContents, inflateEmbedded, menuOptions, sampleAvailable, sampleMenu, workflowOf } from './samples';
 import { buildProceduralGlb, proceduralSidecar } from './model/procedural';
@@ -47,8 +48,6 @@ export interface AppPlugin {
 
 export const MODEL_NAMES = ['building', 'fzk-haus', 'plumbing', 'process-plant', 'synth5k', 'debris-demo', 'procedural'] as const;
 
-/** Models the user opened from a file picker or by drag and drop, in this session only. */
-export const USER_MODELS = new Map<string, LoadedModel>();
 
 /** The names that can be loaded here: the samples the page can reach (a single file: the ones it carries), then the opened models. */
 export function availableModelNames(): string[] {
@@ -83,7 +82,8 @@ declare global {
     __xrayReady?: boolean;
     __xrayError?: string;
     /** Single-file bundles register models here: name -> { glb: base64 string, json: sidecar object }. */
-    __xrayEmbeddedModels?: Record<string, { glb: string; json: unknown }>;
+    /** glb and json as plain base64 / an object (xray-pack), or glbGz and jsonGz as gzip + base64 (the single-file build). */
+    __xrayEmbeddedModels?: Record<string, { glb?: string; json?: unknown; glbGz?: string; jsonGz?: string }>;
   }
 }
 
@@ -188,7 +188,11 @@ export class ViewerApp {
       const user = USER_MODELS.get(name);
       if (user) loaded = user;
       else if (name === 'procedural') loaded = await parseModel(buildProceduralGlb(), proceduralSidecar());
-      else if (embedded) loaded = await parseModel(base64ToArrayBuffer(embedded.glb), embedded.json as Parameters<typeof parseModel>[1]);
+      else if (embedded) {
+        const glb = embedded.glbGz !== undefined ? await inflateEmbedded(embedded.glbGz) : base64ToArrayBuffer(embedded.glb ?? '');
+        const sidecar = embedded.jsonGz !== undefined ? (JSON.parse(new TextDecoder().decode(await inflateEmbedded(embedded.jsonGz))) as unknown) : embedded.json;
+        loaded = await parseModel(glb, sidecar as Parameters<typeof parseModel>[1]);
+      }
       else if (embeddedIfc) {
         // a sample embedded as gzip-compressed IFC (single file): inflated here, then read by the built-in IFC reader
         const res = await importIfc([{ name: embeddedIfc.file, data: await inflateEmbedded(embeddedIfc.gz) }], { edges: 'auto' });
@@ -211,7 +215,7 @@ export class ViewerApp {
    * USER_MODELS for the session, added to the model picker, and its settings are stored under `name`.
    */
   openLoaded(loaded: LoadedModel, name: string): void {
-    USER_MODELS.set(name, loaded);
+    setUserModel(name, loaded);
     this.rebuildModelPicker();
     this.installModel(loaded, name);
   }
@@ -250,6 +254,9 @@ export class ViewerApp {
   }
 
   private installModel(loaded: LoadedModel, name: string): void {
+    // The model being replaced keeps its buffers (a user model can be opened again) but drops its BVHs and pair caches.
+    if (this.loaded && this.loaded !== loaded) this.loaded.geometry.releaseCaches();
+    this.geometry?.clearCaches();
     this.loaded = loaded;
     this.modelName = name;
     this.renderer.setModel(loaded);

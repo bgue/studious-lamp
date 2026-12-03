@@ -28,6 +28,7 @@ import { placementStatus } from './placement';
 import type { Sheet, SheetDoc } from './model';
 import type { PdfSession } from './pdfSession';
 import { SheetStore } from './store';
+import { downloadData } from '../tools/download';
 
 export type SheetPdfLoader = () => Promise<PdfSession>;
 
@@ -48,16 +49,6 @@ const THUMB_W = 200;
 /** Thumbnails are made for the first pages only: a 300-page set must open quickly (the others show a plain card). */
 const MAX_THUMBS = 40;
 const SNAP_MAX = 1280;
-
-function download(name: string, bytes: Uint8Array, type: string): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
 
 /** The status words of a placed sheet. */
 function placementWords(sh: Sheet): string {
@@ -546,7 +537,7 @@ export class SheetsController {
 
   async downloadMarkedUp(docId: string): Promise<ExportedFile> {
     const f = await this.exportMarkedUp(docId);
-    download(f.name, f.bytes, 'application/pdf');
+    downloadData(f.name, f.bytes as Uint8Array<ArrayBuffer>, 'application/pdf');
     return f;
   }
 

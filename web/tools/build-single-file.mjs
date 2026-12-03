@@ -2,13 +2,14 @@
 //   node tools/build-single-file.mjs [--all] [--no-ifc] [--keep] [--skip-vite]
 // Reads  web/.single-build/  (index.html, one JS chunk, one CSS file)
 // Writes web/dist-single/xray-viewer.html  (web/dist-single/xray-viewer-no-ifc.html with --no-ifc)
-// Embedded models: building, fzk-haus, plumbing, debris-demo (+ synth5k with --all) as glb with their sidecar, and process-plant as
+// Embedded models: building, fzk-haus, plumbing, debris-demo (+ synth5k with --all) as glb with their sidecar (both gzip + base64), and process-plant as
 // gzip-compressed IFC (window.__xrayEmbeddedIfc, read by the built-in IFC reader; not with --no-ifc). The scratch directory is removed unless --keep.
 // IFC reader: the web-ifc wasm is embedded as base64 (window.__xrayIfcWasm) and the worker is already inside the JS chunk
 // (see src/model/ifcRuntime.single.ts). --no-ifc builds without the reader: no wasm, no worker, no web-ifc code.
 // PDF sheets (src/sheets): pdf.js, pdf-lib and the pdf.js worker are embedded as gzip + base64 (window.__xrayPdfLibsGz and
 // window.__xrayPdfWorkerGz) and unpacked on first use, like the IFC worker; the libraries are built into one ES module by
 // vite.pdflibs.config.ts, not into the app chunk. Every variant has them (templates too).
+// The build fails if pdf.js shows up in the app chunk (see the marker check below).
 // --template [--variant ifc|none] builds the templates used by tools/xray-pack.mjs instead: web/dist-single/xray-template-ifc.html
 // (with the IFC reader) and xray-template.html (without), no sample models, no footer note, and one clearly marked injection
 // block (XRAY-PACK:INJECT-BEGIN ... XRAY-PACK:INJECT-END) that holds window.__xrayEmbeddedModels = {}. Both variants are built
@@ -93,6 +94,9 @@ html = html.replace(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"[^>]*><\/s
 });
 if (inlinedJs !== 1 || jsFiles.length !== 1) die(`expected exactly one JS chunk, found ${jsFiles.length} files / ${inlinedJs} script tags`);
 const appJs = readFileSync(join(buildDir, 'assets', jsFiles[0]), 'utf8');
+// The PDF libraries belong in the gzip blob only. Minification drops the @licstart notice, so look for it and for a string that
+// survives in pdf.js (its viewer-editor l10n ids): either one in the app chunk means pdfRuntime was bundled there as well.
+if (appJs.includes('@licstart') || appJs.includes('pdfjs-editor-')) die('the app chunk contains the PDF libraries (pdf.js marker found); every importer of sheets/pdfRuntime must resolve to pdfRuntime.single.ts (vite.single.config.ts)');
 
 // ---- CSS: inline stylesheets.
 html = html.replace(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>\s*/g, (_m, href) => {
@@ -116,8 +120,13 @@ for (const m of MODELS) {
   const jsonPath = join(modelsDir, `${m.name}.json`);
   if (!existsSync(glbPath) || !existsSync(jsonPath)) die(`model ${m.name} missing in ${modelsDir}`);
   const glb = readFileSync(glbPath);
-  embedded[m.name] = { glb: glb.toString('base64'), json: JSON.parse(readFileSync(jsonPath, 'utf8')) };
-  sizes.push(`${m.name}: glb ${fmtMB(glb.length)}, json ${fmtMB(statSync(jsonPath).size)}`);
+  // glb and sidecar are gzip-compressed + base64 like the IFC samples; the page inflates them when the sample is opened (app.ts loadScene)
+  const json = readFileSync(jsonPath);
+  JSON.parse(json.toString('utf8')); // fail here, not in the browser, if a sidecar is not valid JSON
+  const glbGz = gzipSync(glb, { level: 9 }).toString('base64');
+  const jsonGz = gzipSync(json, { level: 9 }).toString('base64');
+  embedded[m.name] = { glbGz, jsonGz };
+  sizes.push(`${m.name}: glb ${fmtMB(glb.length)} -> ${fmtMB(glbGz.length)}, json ${fmtMB(json.length)} -> ${fmtMB(jsonGz.length)}`);
 }
 // The IFC samples: models/<file> (the source IFC, not the converted glb), gzip level 9, base64. The page inflates them.
 const embeddedIfc = {};

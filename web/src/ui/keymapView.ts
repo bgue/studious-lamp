@@ -5,6 +5,7 @@ import { el } from './dom';
 import { eventToChord, formatChord } from '../input/keymap';
 import type { Keymap, Overlay } from '../input/keymap';
 import { getActions } from '../input/actions';
+import { downloadData } from '../tools/download';
 
 const STYLE_ID = 'xray-keys-style';
 
@@ -163,14 +164,7 @@ export class KeymapEditor implements Overlay {
       showToast('Shortcuts reset to the defaults');
     });
     exportBtn.addEventListener('click', () => {
-      const blob = new Blob([this.km.exportJson()], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'xray-keymap.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadData('xray-keymap.json', this.km.exportJson(), 'application/json');
     });
     importBtn.addEventListener('click', () => file.click());
     file.addEventListener('change', () => {
