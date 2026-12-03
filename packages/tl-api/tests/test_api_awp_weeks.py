@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
-from test_api_awp import BASE, Rig, seed_awp
 from tl_adapters.db import DbTarget, open_uow
 from tl_core import confidentiality as cf
 from tl_core import modules as core_modules
@@ -20,6 +19,7 @@ from tl_core.modules import ConfidentialSource
 from tl_mod_awp.names import WEEKLY_PLAN
 from tl_mod_schedule.testing import BASE as SCHEDULE_BASE
 from tl_mod_schedule.testing import ScheduleWorld
+from tl_testkit.api.awp import BASE, Rig, seed_awp
 from tl_testkit.api.harness import Harness
 from tl_xer.synth import make_xer, week_pair
 

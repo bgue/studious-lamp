@@ -73,6 +73,7 @@ def _streams(conn: Connection) -> About:
     for rid in RECORDS:
         n += 1
         about[rid] = ("core.Record", [rid])
+        about[f"thread:{rid}"] = ("core.Thread", [rid])  # a record's thread is as hidden as it
         _put(conn, "cur_files", {"file_id": f"file_{rid}", "scope": SCOPE, "record_id": rid}, n)
         about[f"file_{rid}"] = ("core.File", [rid])
         tag = {"tag_row_id": f"tag_{rid}", "item_id": f"item_{rid}", "scope": SCOPE}
@@ -161,6 +162,8 @@ def test_streams_asked_at_once_are_the_streams_asked_one_by_one(
         assert not {s for s in batched if about[s][1] == [MISSING]}
         if who == "lowest":  # the world is rich enough: hidden and readable both come back
             assert {"c_res", "link_1_5", "file_d_res", "item_c_priv", "inv_wo_res"} <= batched
+            assert {"thread:c_res", "thread:d_priv"} <= batched  # a hidden record's thread
+            assert not batched & {"thread:c_int", f"thread:{MISSING}"}  # a readable, a missing
             assert not batched & {"c_int", "link_0_0", "file_other_1", "link_none", "item_user"}
 
 

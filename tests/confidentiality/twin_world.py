@@ -10,7 +10,6 @@ record, byte for byte, and the table that maps ids of A to ids of B is the ident
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -48,14 +47,10 @@ SCOPE = "project:P123"
 
 
 def load_walk() -> Any:
-    """The readers and routes of the API walk (a test file, so it is loaded by path)."""
-    path = ROOT / "packages" / "tl-api" / "tests" / "test_confidentiality_walk.py"
-    spec = importlib.util.spec_from_file_location("tl_api_confidentiality_walk", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The readers and routes of the API walk (``tl_testkit.api.walk``)."""
+    from tl_testkit.api import walk
+
+    return walk
 
 
 # --- a fixed clock and a counter for ids ---

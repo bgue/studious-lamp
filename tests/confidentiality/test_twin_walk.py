@@ -190,8 +190,9 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 
 #: What each reader walks, by channel: the walk fails if any of these changes (a route, a
 #: parameter value, a tool or a command dropped or capped would shrink the walk). Pinned from the
-#: walk as it was before P2-UX2-TW2 (the sums per group are the numbers it printed then).
-_FULL = {"api": 1153, "sse": 1, "mcp": 708, "lake": 4, "cli": 85, "webhook": 3}
+#: walk as it was before P2-UX2-TW2 (the sums per group are the numbers it printed then), plus the
+#: two GETs P2-UX2-PA1 added after that pin (/admin/module-roles/can, /admin/people/find).
+_FULL = {"api": 1155, "sse": 1, "mcp": 708, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session

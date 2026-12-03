@@ -3,14 +3,12 @@ record, and a record the viewer may not read (P2-INS-S1)."""
 
 from __future__ import annotations
 
-import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[5]
-sys.path.insert(0, str(ROOT / "dev/accept/P2-I2"))
 from tl_adapters.db import as_target, open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core import settings  # noqa: E402

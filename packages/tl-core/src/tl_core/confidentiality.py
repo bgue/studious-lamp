@@ -666,16 +666,16 @@ def hidden_event_streams(
     ids = sorted({stream for stream, _ in streams if stream})
     if who.system or not ids or hidden_sql(who) is None:
         return set()
-    hidden = hidden_among(conn, ids, who)
     # a record's thread is the stream ``thread:<record id>`` (P1-I7): as hidden as its record
     threads = {
         stream: stream.partition(":")[2]
         for stream, kind in streams
         if kind == "core.Thread" and stream.startswith("thread:")
     }
-    if threads:
-        unreadable = hidden_among(conn, sorted(set(threads.values())), who)
-        hidden.update(stream for stream, record in threads.items() if record in unreadable)
+    # the streams and the records of their threads are asked about in one statement
+    unreadable = hidden_among(conn, [*ids, *threads.values()], who)
+    hidden = {stream for stream in ids if stream in unreadable}
+    hidden.update(stream for stream, record in threads.items() if record in unreadable)
     # One plain lookup per table names the records each stream is about; the records are then
     # asked about once (``hidden_among``, which chunks and never caps) and not once per column
     # inside each statement: Postgres planned the inlined chain again for every one (P2-UX2-TW1).

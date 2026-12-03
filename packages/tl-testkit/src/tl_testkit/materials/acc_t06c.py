@@ -37,7 +37,6 @@ SECTIONS = ("Specification", "Projects")
 STANDALONE_DASH = re.compile(r"(^|\s)-(\s|$)")
 ITEM_KEYS_IN_CELLS = ("r state", "/ filter")
 
-sys.path[:0] = [str(ROOT / "packages/tl-tui/tests")]
 
 from tl_testkit.tui.helpers import screen_text, settle  # noqa: E402
 from tl_adapters.db import as_target, open_uow  # noqa: E402

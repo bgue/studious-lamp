@@ -1,39 +1,51 @@
-"""The tl-api confidentiality walk's cast and seed, loaded by path under a unique name.
+"""The tl-api confidentiality walk's cast and seed, and its three fixtures.
 
-``tl-mcp`` has a test file named ``test_confidentiality_walk``, so a bare import of that name finds
-the wrong one when both packages are collected in one pytest session. Tests import from here.
+The cast and the seed live in ``tl_testkit.api.walk``; tests here import them from this module.
 """
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
-from typing import Any
 
-_NAME = "tl_api_confidentiality_walk"
+import pytest
+from tl_testkit.api import walk
+from tl_testkit.api.harness import Harness
+from tl_testkit.api.walk import (
+    FAKE_ID,
+    MAY_READ,
+    PASSWORD,
+    Seed,
+    _person,  # pyright: ignore[reportPrivateUsage]
+    hidden_markers,
+    seed,
+    seed_week,
+)
+
+__all__ = [
+    "FAKE_ID",
+    "MAY_READ",
+    "PASSWORD",
+    "Seed",
+    "_person",
+    "hidden_markers",
+    "seed",
+    "walk",
+]
 
 
-def _load() -> Any:
-    if _NAME not in sys.modules:
-        path = Path(__file__).with_name("test_confidentiality_walk.py")
-        spec = importlib.util.spec_from_file_location(_NAME, path)
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[_NAME] = module
-        spec.loader.exec_module(module)
-    return sys.modules[_NAME]
+@pytest.fixture
+def harness(parity_harness: Harness) -> Harness:
+    """These walks run on SQLite, and on Postgres under ``--adapters postgres``."""
+    return parity_harness
 
 
-_WALK = _load()
-PASSWORD = _WALK.PASSWORD
-FAKE_ID = _WALK.FAKE_ID
-MAY_READ = _WALK.MAY_READ
-Seed = _WALK.Seed
-seed = _WALK.seed
-hidden_markers = _WALK.hidden_markers
-_person = _WALK._person  # pyright: ignore[reportPrivateUsage]
-walk = _WALK
-harness = _WALK.harness
-seeded = _WALK.seeded
-week_seeded = _WALK.week_seeded
+@pytest.fixture
+def seeded(harness: Harness, tmp_path: Path) -> Seed:
+    return seed(harness, tmp_path)
+
+
+@pytest.fixture
+def week_seeded(harness: Harness, seeded: Seed, monkeypatch: pytest.MonkeyPatch) -> Seed:
+    """``seeded`` plus a weekly plan with a hidden commitment (not for tests that seed awp)."""
+    seed_week(harness, seeded, monkeypatch)
+    return seeded
