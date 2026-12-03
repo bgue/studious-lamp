@@ -36,7 +36,8 @@ import {
   unionCentre,
 } from '../cinematic/explode';
 import type { ExplodeMode, ExplodeSource, ExplodeTable } from '../cinematic/explode';
-import { CanvasRecorder, DEFAULT_SEGMENT_S, downloadBlob } from '../cinematic/flythrough';
+import { CanvasRecorder, DEFAULT_SEGMENT_S } from '../cinematic/flythrough';
+import { downloadBlob } from '../tools/download';
 import type { Keyframe, Recording } from '../cinematic/flythrough';
 import { collectSamples, occluderSet } from '../algo';
 import { DEFAULT_GLOW_SCOPE, GLOW_SCOPES, glowIds } from '../cinematic/glow';

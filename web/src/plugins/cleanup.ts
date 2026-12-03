@@ -33,6 +33,7 @@ import {
   metricUnit, toDisplay, withUnit,
 } from '../cleanup/units';
 import type { LengthUnit } from '../cleanup/units';
+import { downloadBlob } from '../tools/download';
 
 export interface CleanupReport {
   schema: 'xray-cleanup/1';
@@ -150,16 +151,6 @@ function mergeRules(base: CleanupRules, patch: unknown): CleanupRules {
     Object.assign(out[k], sub);
   }
   return sanitiseRules(out);
-}
-
-function download(blob: Blob, name: string): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 class CleanupController {
@@ -444,7 +435,7 @@ class CleanupController {
   exportReport(): void {
     const r = this.ensureReport();
     if (!r) return;
-    download(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }), `cleanup-${this.app.modelName}.json`);
+    downloadBlob(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }), `cleanup-${this.app.modelName}.json`);
     this.setStatus(`${r.summary} (report exported)`);
   }
 
@@ -591,7 +582,7 @@ class CleanupController {
     const glb = await exportCleanedGlb(loaded.model.elements, mergedSource(loaded.geometry), plan, { stripProps });
     const fileName = `cleaned-${this.app.modelName}.glb`;
     this.lastGlb = { buffer: glb, name: `${this.app.modelName}-cleaned` };
-    download(new Blob([glb], { type: 'model/gltf-binary' }), fileName);
+    downloadBlob(new Blob([glb], { type: 'model/gltf-binary' }), fileName);
     this.setSimplifyStatus(`Saved ${fileName}, ${fmtBytes(glb.byteLength)}`);
     return { bytes: glb.byteLength, fileName, glb };
   }

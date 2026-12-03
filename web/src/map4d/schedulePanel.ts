@@ -4,7 +4,7 @@
 // (src/ui/helpText.ts). Called by buildMapPanel (panel.ts), which owns the tab's root element and styles.
 
 import type { ViewerApp } from '../app';
-import { downloadBlob } from '../cinematic/flythrough';
+import { downloadBlob } from '../tools/download';
 import { formatDate } from '../schedule/planTime';
 import type { AttributeKind, FourDStyle, SplitRule } from '../schedule/types';
 import { el } from '../ui/dom';

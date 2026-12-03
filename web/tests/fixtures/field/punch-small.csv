@@ -1,0 +1,11 @@
+ID,Title,Type,Status,Priority,Tag,X,Y,Z,Level,Assignee,Specialty,Due
+1,Leaking seal,Punch,Open,High,P-101A,,,,Level 1,Maria Example,Mechanical,2026-12-01
+2,Missing label,Punch,Open,Low,P101B,,,,,Jonas Planted,Electrical,01.12.2026
+3,Valve stuck,RFI,Closed,Medium,V-201,,,,Level 02,Maria Example,Mechanical,
+4,Which pump is it,Punch,Open,High,P-102,31,0.5,1,Level 1,Jonas Planted,Mechanical,
+5,Same tag no position,Punch,Open,Low,P-102,,,,,Maria Example,Electrical,
+6,Crack in slab,Punch,Open,Medium,,3,4,1,Level 1,Jonas Planted,Mechanical,
+7,Unknown tag,Punch,Open,Low,ZZ-999,,,,,Maria Example,Electrical,
+8,Mark holder,Punch,Open,High,M-77,,,,,Jonas Planted,Mechanical,
+1,Same id again,Punch,Open,Low,P-101A,,,,,Maria Example,Mechanical,
+10,Far away,Punch,Open,Low,,9999,0,1,,Jonas Planted,Mechanical,

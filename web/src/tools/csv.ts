@@ -1,3 +1,4 @@
+import { downloadData } from './download';
 // CSV writing shared by the tools (penetration schedule, measurements). RFC 4180 quoting; text cells that a
 // spreadsheet would read as a formula (leading = + - @ tab or CR) get a leading apostrophe-free guard: a single
 // quote prefix, which spreadsheets show as plain text.
@@ -20,14 +21,8 @@ export function toCsv(header: readonly string[], rows: ReadonlyArray<readonly Cs
   return lines.join('\r\n') + '\r\n';
 }
 
+
 /** Save text as a file through a temporary link (browser only). */
 export function downloadText(name: string, text: string, mime = 'text/csv;charset=utf-8'): void {
-  const blob = new Blob([text], { type: mime });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  downloadData(name, text, mime);
 }

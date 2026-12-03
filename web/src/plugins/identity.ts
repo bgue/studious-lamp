@@ -7,7 +7,7 @@
 
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
-import { downloadBlob } from '../cinematic/flythrough';
+import { downloadBlob } from '../tools/download';
 import { registerParamSection } from '../ui/params';
 import { el } from '../ui/dom';
 import { button, check, note, row, section } from '../tools/ui';

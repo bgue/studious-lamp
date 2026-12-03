@@ -340,6 +340,16 @@ export class MergedGeometry {
     return b;
   }
 
+  /**
+   * Free the heavy lazy caches (the whole-model BVH and every per-element sub-geometry with its BVH). Both are rebuilt on
+   * demand, so the model stays usable and can be opened again; the vertex buffers are kept.
+   */
+  releaseCaches(): void {
+    for (const g of this.subCache.values()) g.dispose();
+    this.subCache.clear();
+    this.bvhCache = null;
+  }
+
   dispose(): void {
     this.geometry.dispose();
     this.edges.dispose();

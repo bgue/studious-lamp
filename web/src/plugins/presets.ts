@@ -22,6 +22,7 @@ import { collectParams, paramSectionNames } from '../ui/params';
 import type { ParamsApp } from '../ui/params';
 import { boxFromTuple, requestFrame } from '../ui/fit';
 import { Box3 } from 'three';
+import { downloadData } from '../tools/download';
 
 export interface PresetSummary {
   id: string;
@@ -180,17 +181,6 @@ function registerKeyed(app: ViewerApp): void {
       }),
     );
   }
-}
-
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function loadOverrides(): Promise<Preset[]> {
@@ -401,7 +391,7 @@ function exportFile(app: ViewerApp): void {
     notify(app, 'No saved presets to export. Save one first.', 3000);
     return;
   }
-  download(`xray-presets-${new Date().toISOString().slice(0, 10)}.json`, st.exportJson(false));
+  downloadData(`xray-presets-${new Date().toISOString().slice(0, 10)}.json`, st.exportJson(false), 'application/json');
 }
 
 function buildGui(app: ViewerApp, st: PresetStore, host: PanelHost): void {

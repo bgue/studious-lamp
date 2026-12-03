@@ -7,6 +7,7 @@
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
 import type { ClassStyle, ClassStyles } from '../types';
+import { downloadData } from '../tools/download';
 import {
   aliasMatches,
   mergeAliases,
@@ -94,17 +95,6 @@ function setField<K extends keyof ClassStyle>(app: ViewerApp, key: string, field
   apply(app, true);
 }
 
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function buildKeys(app: ViewerApp): void {
   if (!keysFolder) return;
   for (const f of [...keysFolder.folders]) f.destroy();
@@ -170,7 +160,7 @@ export const classStylesPlugin: AppPlugin = {
       },
       export: () => {
         const { styles, aliases } = effective(app);
-        download('xray.config.json', JSON.stringify(toConfig(styles, aliases), null, 2) + '\n');
+        downloadData('xray.config.json', JSON.stringify(toConfig(styles, aliases), null, 2) + '\n', 'application/json');
       },
       import: () => fileInput?.click(),
     };

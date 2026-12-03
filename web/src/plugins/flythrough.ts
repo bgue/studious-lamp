@@ -40,6 +40,7 @@ import { FlythroughPanel } from '../views/flythroughPanel';
 import type { FlyHost, FlyState } from '../views/flythroughPanel';
 import { viewsPanel } from './views';
 import type { SavedView } from '../views/model';
+import { downloadData } from '../tools/download';
 
 export interface FlyPlayArgs {
   /** Start at this keyframe (0-based). */
@@ -122,17 +123,6 @@ function storage(): Storage | null {
   } catch {
     return null;
   }
-}
-
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function isTyping(t: EventTarget | null): boolean {
@@ -648,7 +638,7 @@ export const flythroughPlugin: AppPlugin = {
       exportFile: () => {
         const f = c.store.active;
         if (!f) return c.note('No fly-through to export.');
-        download(`xray-flythrough-${app.modelName}-${new Date().toISOString().slice(0, 10)}.json`, c.store.exportDoc(false) + '\n');
+        downloadData(`xray-flythrough-${app.modelName}-${new Date().toISOString().slice(0, 10)}.json`, c.store.exportDoc(false) + '\n', 'application/json');
       },
       importFile: (file) => {
         void file.text().then((t) => {

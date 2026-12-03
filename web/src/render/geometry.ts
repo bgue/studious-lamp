@@ -1,5 +1,6 @@
 // GeometryProvider over the merged geometry, using three-mesh-bvh.
 
+import { CappedMap, pairKeyNum } from './cappedMap';
 import { Box3, DoubleSide, Matrix4, Ray, Vector3 } from 'three';
 import type { BufferGeometry } from 'three';
 import type { MeshBVH, HitPointInfo } from 'three-mesh-bvh';
@@ -8,9 +9,8 @@ import type { MergedGeometry } from '../model/merged';
 
 const IDENTITY = new Matrix4();
 
-function pairKey(a: ElementId, b: ElementId): string {
-  return a < b ? `${a}:${b}` : `${b}:${a}`;
-}
+/** Entries each pair cache keeps before it drops its oldest half. */
+export const PAIR_CACHE_CAP = 200_000;
 
 /** mulberry32 PRNG: tiny, fast, deterministic. */
 function mulberry32(seed: number): () => number {
@@ -32,8 +32,8 @@ interface AreaTable {
 
 export class BvhGeometryProvider implements GeometryProvider {
   private readonly merged: MergedGeometry;
-  private readonly distCache = new Map<string, number>();
-  private readonly intersectCache = new Map<string, boolean>();
+  private readonly distCache = new CappedMap<number, number>(PAIR_CACHE_CAP);
+  private readonly intersectCache = new CappedMap<number, boolean>(PAIR_CACHE_CAP);
   private readonly areaCache = new Map<ElementId, AreaTable>();
   private readonly sampleCache = new Map<ElementId, Vector3[]>();
 
@@ -95,7 +95,7 @@ export class BvhGeometryProvider implements GeometryProvider {
    */
   intersects(a: ElementId, b: ElementId): boolean {
     if (a === b) return this.merged.hasGeometry(a);
-    const key = pairKey(a, b);
+    const key = pairKeyNum(a, b);
     const cached = this.intersectCache.get(key);
     if (cached !== undefined) return cached;
     const result = this.computeIntersects(a, b);
@@ -148,7 +148,7 @@ export class BvhGeometryProvider implements GeometryProvider {
 
   /**
    * Exact shortest surface-to-surface distance, 0 when the meshes intersect or one contains the other.
-   * Exact values are cached per unordered pair (`${min}:${max}`).
+   * Exact values are cached per unordered pair (see pairKeyNum).
    *
    * Optional `maxDistance`: callers that only care about distances below a threshold (the buffer
    * radius) pass it. If the Box3 lower bound already exceeds it, or the exact search finds nothing
@@ -157,7 +157,7 @@ export class BvhGeometryProvider implements GeometryProvider {
    */
   surfaceDistance(a: ElementId, b: ElementId, maxDistance = Infinity): number {
     if (a === b) return 0;
-    const key = pairKey(a, b);
+    const key = pairKeyNum(a, b);
     const cached = this.distCache.get(key);
     if (cached !== undefined) return cached;
 

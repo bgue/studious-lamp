@@ -62,6 +62,7 @@ import {
 import type { SavedView, StorageLike, Vec3, ViewCamera } from '../views/model';
 import { ViewsPanel } from '../views/panel';
 import { captureThumb } from '../views/thumb';
+import { downloadData } from '../tools/download';
 
 export interface RestoreResult {
   name: string;
@@ -192,17 +193,6 @@ function reducedMotion(): boolean {
   } catch {
     return false;
   }
-}
-
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 class ViewsController {
@@ -865,7 +855,7 @@ function buildPanel(c: ViewsController, api: ViewsApi): void {
     togglePlay: () => (c.playing ? c.stop() : c.play()),
     exportFile: () => {
       if (c.views.length === 0) return c.note('No views to export.', false);
-      download(`xray-views-${c.modelName}-${today()}.json`, c.exportJson());
+      downloadData(`xray-views-${c.modelName}-${today()}.json`, c.exportJson(), 'application/json');
     },
     importFile: (file) => {
       void file.text().then((text) => {
