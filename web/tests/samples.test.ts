@@ -16,10 +16,10 @@ async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
 const toBase64 = (bytes: Uint8Array): string => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
 
 // The `?model=` names of the app, as they were before the menu had labels. app.ts runs the viewer on import, so read its text.
-const OLD_MODEL_NAMES = ['building', 'fzk-haus', 'plumbing', 'process-plant', 'synth5k', 'debris-demo', 'procedural'];
+const OLD_MODEL_NAMES = ['building', 'fzk-haus', 'plumbing', 'process-plant', 'synth5k', 'debris-demo', 'linear-bridge', 'procedural'];
 
 // What the default single file carries: the glb samples, the IFC sample, and no synth5k (it needs --all).
-const SINGLE: BundleContents = { models: ['building', 'fzk-haus', 'plumbing', 'debris-demo', 'procedural'], ifc: ['process-plant'] };
+const SINGLE: BundleContents = { models: ['building', 'fzk-haus', 'plumbing', 'debris-demo', 'linear-bridge', 'procedural'], ifc: ['process-plant'] };
 
 describe('sample projects: names and labels', () => {
   it('keeps the ?model= names of the app, in the same order', () => {
@@ -56,7 +56,7 @@ describe('sample projects: the menu', () => {
   it('lists the samples in order with their labels when served', () => {
     const menu = sampleMenu(null);
     // the workflow sample FZK-Haus 4D sits right after FZK-Haus; every other entry is a model name, in the old order
-    expect(menu.map((e) => e.value)).toEqual(['building', 'fzk-haus', 'fzk-haus-4d', 'plumbing', 'process-plant', 'synth5k', 'debris-demo', 'procedural']);
+    expect(menu.map((e) => e.value)).toEqual(['building', 'fzk-haus', 'fzk-haus-4d', 'plumbing', 'process-plant', 'synth5k', 'debris-demo', 'linear-bridge', 'procedural']);
     expect(menu.filter((e) => !workflowOf(e.value)).map((e) => e.value)).toEqual(OLD_MODEL_NAMES);
     expect(menu.every((e) => e.available)).toBe(true);
     expect(menu.find((e) => e.value === 'fzk-haus')!.label).toBe('FZK-Haus');

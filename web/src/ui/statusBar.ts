@@ -18,6 +18,7 @@ export const MODEL_CREDITS: Record<string, string> = {
   'process-plant': 'Synthetic process unit: civil, structural, architecture, MEPI (generated)',
   synth5k: 'synthetic 5,000-element benchmark model (tools/synth_model.py)',
   'debris-demo': 'synthetic 400-element building with scattered debris for the cleanup tool (tools/synth_model.py --debris 24)',
+  'linear-bridge': 'Synthetic six-span girder bridge, IFC 4.3 with an alignment and bridge parts (tools/make_linear_ifc.py)',
   procedural: 'procedural demo model, built in the browser',
 };
 

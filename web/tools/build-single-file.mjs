@@ -2,8 +2,9 @@
 //   node tools/build-single-file.mjs [--all] [--no-ifc] [--keep] [--skip-vite]
 // Reads  web/.single-build/  (index.html, one JS chunk, one CSS file)
 // Writes web/dist-single/xray-viewer.html  (web/dist-single/xray-viewer-no-ifc.html with --no-ifc)
-// Embedded models: building, fzk-haus, plumbing, debris-demo (+ synth5k with --all) as glb with their sidecar (both gzip + base64), and process-plant as
-// gzip-compressed IFC (window.__xrayEmbeddedIfc, read by the built-in IFC reader; not with --no-ifc). The scratch directory is removed unless --keep.
+// Embedded models: building, fzk-haus, plumbing, debris-demo, linear-bridge (+ synth5k with --all) as glb with their sidecar (both gzip + base64), and process-plant as
+// gzip-compressed IFC (window.__xrayEmbeddedIfc, read by the built-in IFC reader; not with --no-ifc). The sample issue lists (CSV) go in as
+// window.__xrayEmbeddedSamples (gzip + base64). The scratch directory is removed unless --keep.
 // IFC reader: the web-ifc wasm is embedded as base64 (window.__xrayIfcWasm) and the worker is already inside the JS chunk
 // (see src/model/ifcRuntime.single.ts). --no-ifc builds without the reader: no wasm, no worker, no web-ifc code.
 // PDF sheets (src/sheets): pdf.js, pdf-lib and the pdf.js worker are embedded as gzip + base64 (window.__xrayPdfLibsGz and
@@ -46,6 +47,7 @@ const MODELS = template ? [] : [
   { name: 'building', src: 'buildingSMART Simple-Scene: Building-Structural + Building-Architecture + Building-Hvac (IFC4)' },
   { name: 'fzk-haus', src: 'KIT FZK-Haus (AC20-FZK-Haus.ifc, from the IfcOpenShell repository)' },
   { name: 'plumbing', src: 'buildingSMART Simple-Scene: Infra-Plumbing (IFC4)' },
+  { name: 'linear-bridge', src: 'Synthetic six-span girder bridge, IFC 4.3 with an alignment and bridge parts (tools/make_linear_ifc.py)' },
   { name: 'debris-demo', src: 'synthetic 400-element building with scattered debris for the cleanup tool (tools/synth_model.py --debris 24)' },
   ...(all ? [{ name: 'synth5k', src: 'synthetic 5,000-element benchmark model (tools/synth_model.py)' }] : []),
 ];
@@ -142,6 +144,18 @@ for (const m of IFC_MODELS) {
   ifcGzipBytes += gz.length;
   sizes.push(`${m.name}: ifc ${fmtMB(raw.length)} -> gzip ${fmtMB(gz.length)} (base64 ${fmtMB(gz.toString('base64').length)})`);
 }
+// Sample field-issue lists (public/samples/*.csv, listed by src/issues/sampleLists.ts): gzip level 9, base64, as window.__xrayEmbeddedSamples
+// (file name -> bytes). The Import issues dialog inflates one when it is picked. Not in the templates.
+const SAMPLE_LISTS = template ? [] : ['process-plant-punch.csv', 'bridge-inspection.csv'];
+const embeddedSamples = {};
+for (const f of SAMPLE_LISTS) {
+  const p = join(root, 'public', 'samples', f);
+  if (!existsSync(p)) die(`sample list ${f} missing in public/samples`);
+  const raw = readFileSync(p);
+  const gz = gzipSync(raw, { level: 9 }).toString('base64');
+  embeddedSamples[f] = gz;
+  sizes.push(`${f}: ${fmtMB(raw.length)} -> gzip+base64 ${fmtMB(gz.length)}`);
+}
 const configPath = join(root, 'public', 'xray.config.json');
 const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : null;
 // Presets override (public/xray.presets.json, schema xray-presets/1): entries with a built-in id replace it, new ids are added.
@@ -208,7 +222,7 @@ const embedScript = template
   ? '<script>\n/* XRAY-PACK:INJECT-BEGIN */\nwindow.__xrayEmbeddedModels = {};\n/* XRAY-PACK:INJECT-END */\n</script>\n<script>\n' +
     scriptSafe(`window.__xrayEmbeddedConfig = ${JSON.stringify(config)};\nwindow.__xrayEmbeddedPresets = ${JSON.stringify(presetsDoc)};`) + '\n' + creditScript + '</script>\n' + wasmScript + pdfScript
   : '<script>\n' +
-    scriptSafe(`window.__xrayEmbeddedModels = ${JSON.stringify(embedded)};\nwindow.__xrayEmbeddedIfc = ${JSON.stringify(embeddedIfc)};\nwindow.__xrayEmbeddedConfig = ${JSON.stringify(config)};\nwindow.__xrayEmbeddedPresets = ${JSON.stringify(presetsDoc)};`) +
+    scriptSafe(`window.__xrayEmbeddedModels = ${JSON.stringify(embedded)};\nwindow.__xrayEmbeddedIfc = ${JSON.stringify(embeddedIfc)};\nwindow.__xrayEmbeddedSamples = ${JSON.stringify(embeddedSamples)};\nwindow.__xrayEmbeddedConfig = ${JSON.stringify(config)};\nwindow.__xrayEmbeddedPresets = ${JSON.stringify(presetsDoc)};`) +
     '\n' + creditScript + '</script>\n' + wasmScript + pdfScript;
 
 // ---- Assemble: embed data first, then the app module.

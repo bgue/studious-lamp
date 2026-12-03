@@ -1,0 +1,57 @@
+// The sample field-issue lists that ship with the viewer (public/samples/*.csv, made by tools/make_sample_issue_lists.py). The Import issues
+// dialog offers them in a "Sample lists" picker. The single-file build embeds them gzip-compressed as `window.__xrayEmbeddedSamples`; the served
+// app fetches them from `/samples/`.
+//
+// HOOK for the owner of `issues/importUi.ts` (plugins/fieldIssues.ts): list `SAMPLE_ISSUE_LISTS` (those with `model` equal to the open sample's
+// name first, or all of them) in a "Sample lists" select; on pick call `loadSampleIssueList(id)` and hand the result to the same path as a
+// dropped file: `{ name, bytes }` is the shape of `OpFileRef` resolved by `IoPort.read` (`ops/types.ts`).
+// No DOM at import.
+
+export interface SampleIssueList {
+  id: string;
+  label: string;
+  /** The sample project (a `name` of SAMPLE_PROJECTS) the list is written for. */
+  model: string;
+  /** File name under public/samples. */
+  file: string;
+  rows: number;
+  description: string;
+}
+
+export const SAMPLE_ISSUE_LISTS: readonly SampleIssueList[] = [
+  {
+    id: 'process-plant-punch', label: 'Process plant: punch, RFI, inspection and work-order list', model: 'process-plant', file: 'process-plant-punch.csv', rows: 60,
+    description: 'Tags of the real equipment, valves, instruments and lines; six rows have only x, y, z; two tags are not in the model on purpose.',
+  },
+  {
+    id: 'bridge-inspection', label: 'Bridge: inspection list by chainage and part', model: 'linear-bridge', file: 'bridge-inspection.csv', rows: 20,
+    description: 'Twenty findings with chainage, bridge part and the girder, pier or slab they are on.',
+  },
+];
+
+declare global {
+  interface Window {
+    /** Single-file bundles: sample list file name -> gzip-compressed bytes (base64). */
+    __xrayEmbeddedSamples?: Record<string, string>;
+  }
+}
+
+async function inflate(base64: string): Promise<Uint8Array> {
+  const bin = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** The list with this id, as a file the importer reads: embedded in a single file, else fetched. Null for an unknown id or a failed fetch. */
+export async function loadSampleIssueList(id: string, f: typeof fetch = (...a) => fetch(...a)): Promise<{ name: string; bytes: Uint8Array } | null> {
+  const list = SAMPLE_ISSUE_LISTS.find((l) => l.id === id);
+  if (!list) return null;
+  const embedded = typeof window !== 'undefined' ? window.__xrayEmbeddedSamples?.[list.file] : undefined;
+  if (embedded) return { name: list.file, bytes: await inflate(embedded) };
+  try {
+    const r = await f(`/samples/${list.file}`);
+    return r.ok ? { name: list.file, bytes: new Uint8Array(await r.arrayBuffer()) } : null;
+  } catch {
+    return null;
+  }
+}

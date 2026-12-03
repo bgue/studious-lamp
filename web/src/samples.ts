@@ -16,6 +16,7 @@ export const SAMPLE_PROJECTS: readonly SampleProject[] = [
   { name: 'process-plant', label: 'Process plant' },
   { name: 'synth5k', label: 'Synthetic 5k' },
   { name: 'debris-demo', label: 'Debris demo' },
+  { name: 'linear-bridge', label: 'Bridge (IFC 4.3)' },
   { name: 'procedural', label: 'Procedural' },
 ];
 

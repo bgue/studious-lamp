@@ -1,0 +1,61 @@
+ID,Type,Title,Description,Status,Priority,Due,Discipline,Area,Level,Tag,X,Y,Z,Assigned to
+PP-001,Punch,Pump P-101A coupling guard missing,Coupling guard not fitted between pump and motor; fit before the first run.,Open,High,2027-01-15,Mechanical,Unit 100,Grade +0.0,P-101A,,,,Mechanical contractor
+PP-002,Punch,Pump P-101B nameplate unreadable,Nameplate is painted over; clean and re-stamp.,Open,Low,2027-02-05,Mechanical,Unit 100,Grade +0.0,P-101B,,,,Mechanical contractor
+PP-003,Inspection,Pump P-102A baseplate grout voids,Tap test found hollow sound at the drive end of the baseplate.,In progress,High,2027-01-20,Civil,Unit 100,Grade +0.0,P-102A,,,,Civil inspector
+PP-004,Work order,Align motor M-101A to pump,Laser alignment after grouting; record readings on the form.,Open,Medium,2027-01-25,Mechanical,Unit 100,Grade +0.0,M-101A,,,,Millwright crew
+PP-005,Punch,Motor M-102B terminal box cover,Cover gasket is missing; ingress risk.,Open,Medium,2027-02-10,Electrical,Unit 100,Grade +0.0,M-102B,,,,E&I contractor
+PP-006,RFI,Exchanger E-201 tube bundle pulling space,Is 1.5 m clear at the channel end enough to pull the bundle? Drawing shows 1.2 m.,Open,High,2027-01-12,Mechanical,Unit 100,Grade +0.0,E-201,,,,Process engineer
+PP-007,Inspection,Exchanger E-202 saddle bolts,Slotted holes on the sliding saddle not centred; check thermal growth allowance.,Open,Medium,2027-02-01,Mechanical,Unit 100,Grade +0.0,E-202,,,,Mechanical inspector
+PP-008,Punch,Vessel V-301 earth boss,No earthing lug on the skirt.,Open,Medium,2027-02-12,Electrical,Unit 100,Grade +0.0,V-301,,,,E&I contractor
+PP-009,RFI,Vessel V-302 nozzle N3 orientation,Nozzle N3 faces the rack; the vapour line needs it rotated 90 degrees. Confirm the vendor drawing.,Open,High,2027-01-10,Piping,Unit 100,Grade +0.0,V-302,,,,Piping lead
+PP-010,Inspection,Level transmitter LT-3001 impulse line slope,Impulse line to LT-3001 is level; needs a fall to the vessel.,Open,Medium,2027-02-03,Instrumentation,Unit 100,Grade +0.0,LT-3001,,,,Instrument inspector
+PP-011,Work order,Calibrate LT-3002,Calibrate and record 5-point check.,Open,Low,2027-02-20,Instrumentation,Unit 100,Grade +0.0,LT-3002,,,,Instrument technician
+PP-012,Punch,Valve XV-1011 handwheel direction,"Handwheel arrow shows open, but the valve closes clockwise as supplied.",Closed,Low,2026-12-18,Piping,Unit 100,Grade +0.0,XV-1011,,,,Piping contractor
+PP-013,Punch,Check valve CV-1011 flow arrow,Body arrow points against the process flow on the drawing.,Open,High,2027-01-08,Piping,Unit 100,Grade +0.0,CV-1011,,,,Piping contractor
+PP-014,RFI,Valve XV-1013 access,The handwheel is 0.2 m from the baseplate edge. Can it be turned? Request a stem extension.,Open,Medium,2027-01-30,Piping,Unit 100,Grade +0.0,XV-1013,,,,Piping lead
+PP-015,Punch,Valve CV-1021 missing tag plate,Tag plate missing.,Open,Low,2027-02-15,Piping,Unit 100,Grade +0.0,CV-1021,,,,Piping contractor
+PP-016,Inspection,Regulating valve FV-1025 actuator mounting,Actuator bracket bolts torque not recorded.,In progress,Medium,2027-01-18,Instrumentation,Unit 100,Grade +0.0,FV-1025,,,,Instrument inspector
+PP-017,Work order,Test isolating valve XV-1101 stroke,"Stroke test, record the travel time.",Open,Medium,2027-01-28,Instrumentation,Battery limit,Rack tier 1 +5.0,XV-1101,,,,Instrument technician
+PP-018,Punch,Isolating valve XV-1102 flange gasket,Gasket type differs from the line class (spiral wound required).,Open,High,2027-01-09,Piping,Battery limit,Rack tier 1 +5.0,XV-1102,,,,Piping contractor
+PP-019,RFI,Spectacle blind position at the battery limit,Which position (open or closed) should the blind be left in on hand-over?,Open,Medium,2027-02-08,Process,Battery limit,Rack tier 1 +5.0,XV-1101,,,,Process engineer
+PP-020,Punch,Pressure transmitter PT-1101 tapping,Tapping connection is 1/2 in; the data sheet says 3/4 in.,Open,Medium,2027-02-02,Instrumentation,Pipe rack,Rack tier 1 +5.0,PT-1101,,,,Instrument contractor
+PP-021,Inspection,Flow transmitter FT-1101 straight run,Only 3 diameters of straight pipe upstream; 10 needed.,Open,High,2027-01-14,Instrumentation,Pipe rack,Rack tier 1 +5.0,FT-1101,,,,Instrument inspector
+PP-022,Work order,Install gauge PG-1011,Gauge supplied but not fitted.,Open,Low,2027-02-18,Instrumentation,Unit 100,Grade +0.0,PG-1011,,,,Instrument technician
+PP-023,Punch,Temperature transmitter TT-2001 thermowell,Thermowell length shorter than the data sheet.,Open,Medium,2027-02-06,Instrumentation,Unit 100,Grade +0.0,TT-2001,,,,Instrument contractor
+PP-024,Inspection,Steam line 150-ST-1201-A1A spool 05 support,Pipe shoe not centred on the beam; check the expansion.,Open,High,2027-01-16,Piping,Pipe rack,Rack tier 2 +8.0,150-ST-1201-A1A/S05,,,,Piping inspector
+PP-025,Punch,Condensate line spool 08 insulation,Insulation gap at the support.,Open,Low,2027-02-22,Piping,Pipe rack,Rack tier 1 +5.0,080-CD-1202-A1A/S08,,,,Insulation contractor
+PP-026,Work order,Fit steam trap ST-1202 strainer,Strainer to be fitted upstream of the trap.,Open,Medium,2027-01-27,Piping,Pipe rack,Rack tier 1 +5.0,ST-1202,,,,Piping contractor
+PP-027,RFI,Cooling water line 150-CW-1203-A1A drain,Where should the low-point drain go? None is shown at spool 12.,Open,Medium,2027-01-22,Piping,Pipe rack,Rack tier 1 +5.0,150-CW-1203-A1A/S12,,,,Piping lead
+PP-028,Inspection,Cooling water return 150-CW-1204-A1A weld 33,Radiography film not yet reviewed.,In progress,High,2027-01-11,Piping,Pipe rack,Rack tier 1 +5.0,150-CW-1204-A1A/S20,,,,Welding inspector
+PP-029,Punch,Flare line 150-FL-1301-A1A sag,Visible sag between supports at spool 10.,Open,High,2027-01-13,Piping,Pipe rack,Rack tier 2 +8.0,150-FL-1301-A1A/S10,,,,Piping contractor
+PP-030,Punch,Rack column RC-03A base plate grout,Grout not finished under the base plate.,Open,Medium,2027-02-04,Structural,Pipe rack,Grade +0.0,RC-03A,,,,Steel contractor
+PP-031,Inspection,Tier 1 beam B-T1-A02 bolts,Two bolts without washers.,Closed,Low,2026-12-20,Structural,Pipe rack,Rack tier 1 +5.0,B-T1-A02,,,,Steel inspector
+PP-032,Punch,Beam B-T1-A03 paint damage,Touch up the primer.,Open,Low,2027-03-01,Structural,Pipe rack,Rack tier 1 +5.0,B-T1-A03,,,,Painting crew
+PP-033,RFI,Footing F-RC-01A anchor bolt projection,Projection is 40 mm over the drawing; accept?,Open,Medium,2027-01-19,Civil,Pipe rack,Grade +0.0,F-RC-01A,,,,Civil engineer
+PP-034,Inspection,Pipe sleeper PSL-03 level,Top level 15 mm out of tolerance.,Open,Medium,2027-02-09,Civil,Unit 100,Grade +0.0,PSL-03,,,,Civil inspector
+PP-035,Punch,Drain trench DT-02 cover,Grating cover is missing a section.,Open,Medium,2027-01-31,Civil,Unit 100,Grade +0.0,DT-02,,,,Civil contractor
+PP-036,Work order,Clean drain trench DT-05,Remove construction debris.,Open,Low,2027-02-25,Civil,Unit 100,Grade +0.0,DT-05,,,,Site crew
+PP-037,Punch,Kerb KB-S-10 chipped,"Corner broken, repair before the road is opened.",Open,Low,2027-03-05,Civil,Unit 100,Grade +0.0,KB-S-10,,,,Civil contractor
+PP-038,Punch,Door D-01 closer,Door closer does not latch the door.,Open,Medium,2027-01-24,Architecture,Control building,Grade +0.0,D-01,,,,Building contractor
+PP-039,RFI,Door D-08 MCC room fire rating,Is a rated door required between the control room and the MCC room?,Open,High,2027-01-07,Architecture,Control building,Grade +0.0,D-08,,,,Safety engineer
+PP-040,Inspection,Window WIN-04 seal,Sealant bead is discontinuous.,Open,Low,2027-03-02,Architecture,Control building,Grade +0.0,WIN-04,,,,Building inspector
+PP-041,Punch,Wall W-N crack,Hairline crack above the cable opening.,In progress,Medium,2027-02-11,Architecture,Control building,Grade +0.0,W-N,,,,Building contractor
+PP-042,Work order,Label MCC panel MCC-101,Circuit labels to match the single-line diagram.,Open,Medium,2027-01-21,Electrical,Control building,Grade +0.0,MCC-101,,,,E&I contractor
+PP-043,Inspection,Lighting panel LP-101 torque marks,Terminal torque marks missing on the incomer.,Open,Medium,2027-02-07,Electrical,Control building,Grade +0.0,LP-101,,,,Electrical inspector
+PP-044,Punch,Luminaire LU-01A not working,No light at the first column.,Open,Low,2027-02-14,Electrical,Pipe rack,Grade +0.0,LU-01A,,,,Electrical contractor
+PP-045,Work order,Re-aim luminaire LU-02B,"Beam hits the pipe, not the walkway.",Open,Low,2027-02-28,Electrical,Pipe rack,Grade +0.0,LU-02B,,,,Electrical contractor
+PP-046,Inspection,Cable tray CT-A-02 bonding,Bonding jumper missing at the joint.,Open,High,2027-01-17,Electrical,Control building,Grade +0.0,CT-A-02,,,,Electrical inspector
+PP-047,Punch,Cable tray CT-A-04 cover,Cover plate not fitted.,Open,Low,2027-02-16,Electrical,Control building,Grade +0.0,CT-A-04,,,,Electrical contractor
+PP-048,Inspection,Railing RL-05 height,Top rail measures 1.0 m; the code says 1.1 m.,Open,High,2027-01-23,Safety,Unit 100,Platform +3.5,RL-05,,,,Safety inspector
+PP-049,Punch,Valve XV-1301 hand lever,Lever fouls the pipe support when opened fully.,Open,Medium,2027-02-23,Piping,Pipe rack,Rack tier 1 +5.0,XV-1301,,,,Piping contractor
+PP-050,Inspection,Valve FV-1201 positioner air supply,Tubing to the positioner is not clipped.,Open,Low,2027-03-06,Instrumentation,Pipe rack,Rack tier 2 +8.0,FV-1201,,,,Instrument inspector
+PP-051,Work order,Paint the rack column RC-00A,Final coat after the base plate grout.,Open,Low,2027-03-12,Structural,Pipe rack,Grade +0.0,RC-00A,,,,Painting crew
+PP-052,Punch,Platform stair tread nosing,Tread nosing sticks out 12 mm on the platform stair.,Open,Medium,2027-02-13,Structural,Unit 100,Platform +3.5,,22.0,26.5,1.75,Steel contractor
+PP-053,Punch,Oil stain on the grade slab,Oil stain near the pump area; clean before the walkdown.,Open,Low,2027-02-17,Civil,Unit 100,Grade +0.0,,19.2,7.0,1.1,Site crew
+PP-054,Inspection,Scaffold left on rack tier 1,Scaffold boards left under the pipe; remove.,Open,Medium,2027-01-26,Safety,Pipe rack,Rack tier 1 +5.0,,3.0,17.0,5.17,Safety inspector
+PP-055,Work order,Install a warning sign,Fit a pipe-rack clearance sign.,Open,Low,2027-03-03,Safety,Pipe rack,Rack tier 1 +5.0,,15.0,17.5,5.17,Site crew
+PP-056,RFI,Where does the drain from the platform go?,No floor drain on the platform near the stair.,Open,Medium,2027-01-29,Civil,Unit 100,Platform +3.5,,-0.5,20.0,2.5,Civil engineer
+PP-057,Punch,Loose handrail end at the platform,Rail end not capped.,Open,Medium,2027-02-19,Safety,Unit 100,Platform +3.5,,25.0,28.5,4.0,Steel contractor
+PP-058,Inspection,Trip hazard on the walkway,Cable lying across the walkway.,Closed,Low,2026-12-15,Safety,Control building,Grade +0.0,,-9.7,13.0,4.1,Safety inspector
+PP-059,Punch,Relief valve PSV-9001 not in the model,Relief valve on the drum is on the P&ID but there is no element for it.,Open,High,2027-01-06,Piping,Unit 100,Grade +0.0,PSV-9001,,,,Piping lead
+PP-060,Work order,Replace gasket on E-299,Tag from the old unit list; the exchanger was removed from the design.,Open,Low,2027-02-27,Mechanical,Unit 100,Grade +0.0,E-299,,,,Mechanical contractor
