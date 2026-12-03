@@ -57,7 +57,7 @@ plugins (see "Development"), so every feature below is a separate module with it
 ## Quick start
 
 **Without installing anything:** open `xray-viewer-v<N>-<date>-<sha>.html` (at the root of the zip; `xray-viewer.html` in the repo) in Chromium, Edge or Chrome by double-click. It
-is one file with the app, the sample models (`building`, `fzk-haus`, `plumbing`, `debris-demo`) and the IFC reader inside; it
+is one file with the app, the sample models (`building`, `fzk-haus`, `plumbing`, `debris-demo`, `linear-bridge`) and the IFC reader inside; it
 makes no network requests. Firefox and Safari were not available for testing here.
 
 **From source** (Node 22 and npm):
@@ -68,7 +68,7 @@ npm install
 npm run dev          # http://127.0.0.1:5173/?model=building
 ```
 
-`?model=` takes `building`, `fzk-haus`, `plumbing`, `process-plant`, `synth5k`, `debris-demo` or `procedural`. The panel lists the same
+`?model=` takes `building`, `fzk-haus`, `plumbing`, `process-plant`, `synth5k`, `debris-demo`, `linear-bridge` (Bridge, IFC 4.3) or `procedural`. The panel lists the same
 models in the **Sample Projects** folder under **Open model**, with readable names (`src/samples.ts`). An unknown or unloadable value
 falls back to the in-memory procedural model and shows a red message at the top. Then: click an element (a duct is a good start),
 orbit with the left mouse button, press `X` to switch x-ray on and off, `?` for the key list.
@@ -398,6 +398,9 @@ python3 tools/make_process_plant_ifc.py -o models/Process-Plant.ifc             
 python3 tools/ifc2glb.py models/Process-Plant.ifc -o web/public/models/process-plant
 python3 tools/synth_model.py -n 5000 -o web/public/models/synth5k                    # synthetic benchmark model
 python3 tools/synth_model.py -n 400 --debris 24 -o web/public/models/debris-demo     # cleanup demo
+python3 tools/ifc2glb.py models/Linear-Bridge.ifc -o web/public/models/linear-bridge  # IFC 4.3 bridge
+python3 tools/ifc2glb.py models/Building-Structural.ifc models/Building-Architecture.ifc models/Building-Hvac.ifc --config web/public/xray.config.json -o web/public/models/building   # --config bakes the class styles and material aliases
+python3 tools/make_sample_issue_lists.py                                             # sample issue lists in web/public/samples
 python3 tools/validate_glb.py web/public/models/debris-demo                          # independent glb + sidecar check
 python3 tools/make_pointcloud.py                                                     # sample scans in web/public/samples
 python3 tools/make_pointcloud.py --phone                                             # phone LiDAR style scan of one room

@@ -313,6 +313,17 @@ export class SetsView {
     return msg;
   }
 
+  /** Save a criteria set (members from `query`) without the editor. Returns the saved name and member count, or the problem. */
+  addCriteriaSetNow(name: string, query: string): { name: string; members: number } | { error: string } {
+    if (!this.model) return { error: 'No model loaded.' };
+    const r = runQuery(this.model, query);
+    if (r.error) return { error: r.error.message };
+    this.commit(addCriteriaSet(this.sets, name, query, idsToGlobalIds(this.model, r.ids)));
+    const saved = this.sets[this.sets.length - 1]!;
+    this.say(`Saved "${saved.name}" (${saved.globalIds.length}).`);
+    return { name: saved.name, members: saved.globalIds.length };
+  }
+
   /** Open the criteria editor for a new set (prefilled) - used by the property context menu. */
   newCriteriaSet(query: string, name: string): void {
     this.openEditor(undefined, { query, name });

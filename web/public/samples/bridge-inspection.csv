@@ -1,0 +1,21 @@
+ID,Type,Title,Description,Status,Priority,Due,Chainage,Part,Element,Discipline,Assigned to
+BR-001,Inspection,Hairline cracks on the soffit,"Longitudinal cracks, up to 0.2 mm, over girder 1.2 near mid-span.",Open,Medium,2027-02-01,1+040,Deck span 1,Girder 1.2,Structure,Bridge inspector
+BR-002,Inspection,Spalling at the girder end,"Concrete spalled over 150 mm at the support, reinforcement visible.",Open,High,2027-01-15,1+022,Deck span 1,Girder 1.4,Structure,Bridge inspector
+BR-003,Work order,Seal deck joint at pier P1,Joint sealant is torn; replace over the full width.,Open,High,2027-01-20,1+060,Deck span 2,Deck slab 2,Maintenance,Maintenance crew
+BR-004,Inspection,Efflorescence on girder 2.3,White deposits show water coming through the deck.,Open,Medium,2027-02-10,1+080,Deck span 2,Girder 2.3,Structure,Bridge inspector
+BR-005,Inspection,Bearing displaced at pier P2,Bearing has moved 12 mm from its mark; measure again after a cold night.,In progress,High,2027-01-12,1+099,Pier P2,Bearing beam,Bearings,Bearing specialist
+BR-006,RFI,Allowed clearance under span 3,"What clearance is the permit for? Marked 4.5 m on site, 5.0 m on the drawing.",Open,Medium,2027-01-25,1+120,Deck span 3,Deck slab 3,Design,Design engineer
+BR-007,Punch,Drain outlet blocked on span 3,Outlet at the low point is full of silt.,Open,Medium,2027-02-05,1+130,Deck span 3,Deck slab 3,Drainage,Maintenance crew
+BR-008,Inspection,Pier column P3.1 scour,Soil around the footing is eroded on the river side.,Open,High,2027-01-10,1+140,Pier P3,Pier column P3.1,Foundations,Bridge inspector
+BR-009,Inspection,Pier column P3.2 vertical crack,"Crack 1.2 m long, 0.3 mm wide, at mid height.",Open,High,2027-01-14,1+140,Pier P3,Pier column P3.2,Structure,Bridge inspector
+BR-010,Work order,Repair the girder 4.1 coating,Rust bloom on the bottom flange; blast and recoat.,Open,Medium,2027-03-01,1+160,Deck span 4,Girder 4.1,Maintenance,Maintenance crew
+BR-011,Inspection,Deck slab 4 wearing course,Surface is polished and has lost its texture in the right lane.,Open,Low,2027-03-10,1+170,Deck span 4,Deck slab 4,Pavement,Road inspector
+BR-012,RFI,Load rating for span 5,Please confirm the rating after the extra overlay.,Open,High,2027-01-18,1+200,Deck span 5,Deck slab 5,Design,Design engineer
+BR-013,Inspection,Girder 5.2 bottom flange damage,"Vehicle impact mark, 80 mm long.",Open,Medium,2027-02-08,1+210,Deck span 5,Girder 5.2,Structure,Bridge inspector
+BR-014,Punch,Missing bolt on the pier P5 cap,One bolt missing on the bearing plate.,Open,Medium,2027-02-12,1+220,Pier P5,Pier column P5.1,Bearings,Bearing specialist
+BR-015,Inspection,Pier column P5.2 honeycombing,Honeycombing at the construction joint.,Closed,Low,2026-12-22,1+220,Pier P5,Pier column P5.2,Structure,Bridge inspector
+BR-016,Work order,Clean the expansion joint at the east abutment,Remove gravel from the joint gap.,Open,Low,2027-02-20,1+255,Deck span 6,Deck slab 6,Maintenance,Maintenance crew
+BR-017,Inspection,Girder 6.3 deflection check,Level survey shows 18 mm of sag at mid span; compare with last year.,In progress,Medium,2027-01-30,1+240,Deck span 6,Girder 6.3,Structure,Survey crew
+BR-018,RFI,Pier P6 inspection access,No ladder or platform to reach the cap of P6; how is it inspected?,Open,Medium,2027-02-15,1+260,Pier P6,Pier column P6.1,Safety,Design engineer
+BR-019,Inspection,Pier column P1.1 spall,"Small spall at 1.5 m height, reinforcement is covered.",Open,Low,2027-03-04,1+060,Pier P1,Pier column P1.1,Structure,Bridge inspector
+BR-020,Punch,Girder 2.1 identification plate,Plate missing; stencil the girder number.,Open,Low,2027-03-08,1+070,Deck span 2,Girder 2.1,Maintenance,Maintenance crew

@@ -371,6 +371,12 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
     setLevels: (l: string[]) => classTree.setLevels(l),
     roots: () => classTree.roots(),
   };
+  app.services.provide('sets', {
+    list: () => sets.getSets().map((x) => ({ name: x.name, members: x.globalIds.length, criteria: x.kind === 'criteria' ? x.query ?? null : null })),
+    members: (name) => sets.getSets().find((x) => x.name === name)?.globalIds ?? null,
+    saveIds: (name, ids) => { const n = sets.getSets().length; sets.saveIds(name, ids); const saved = sets.getSets(); return saved.length > n ? saved[saved.length - 1]!.name : null; },
+    saveCriteria: (name, query) => sets.addCriteriaSetNow(name, query),
+  });
   // A new classification (or a facet edit) refreshes the By classification tree.
   window.addEventListener('xray-classification', debounce(() => ui?.classTree.refresh(), 250));
   applyState(u);

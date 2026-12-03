@@ -1,5 +1,5 @@
 // X-ray viewer: wires the loader, renderer, XrayController, lil-gui panel and the status bar (src/ui/statusBar.ts).
-//   /?model=building|fzk-haus|plumbing|process-plant|synth5k|debris-demo|procedural
+//   /?model=building|fzk-haus|plumbing|process-plant|synth5k|debris-demo|linear-bridge|procedural
 // The sample models and their labels: src/samples.ts. The panel lists them in the "Sample Projects" folder.
 
 import { bindOp } from './ops/actionBridge';
@@ -49,7 +49,7 @@ export interface AppPlugin {
   afterFrame?(app: ViewerApp, now: number): void;
 }
 
-export const MODEL_NAMES = ['building', 'fzk-haus', 'plumbing', 'process-plant', 'synth5k', 'debris-demo', 'procedural'] as const;
+export const MODEL_NAMES = ['building', 'fzk-haus', 'plumbing', 'process-plant', 'synth5k', 'debris-demo', 'linear-bridge', 'procedural'] as const;
 
 
 /** The names that can be loaded here: the samples the page can reach (a single file: the ones it carries), then the opened models. */

@@ -4,11 +4,13 @@
 import { INPUT_OPS } from '../input/ops';
 import { ISSUE_OPS } from '../issues/ops';
 import { PARTITION_OPS } from '../partition/ops';
+import { DISPLAY_OPS } from '../plugins/displayOps';
 import { PLUGIN_OPS } from '../plugins/pluginOps';
 import { CORE_OPS } from './coreOps';
+import { DATA_OPS } from './dataOps';
 import type { OpRegistry } from './types';
 
-export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS, ...ISSUE_OPS, ...PARTITION_OPS];
+export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS, ...ISSUE_OPS, ...PARTITION_OPS, ...DATA_OPS, ...DISPLAY_OPS];
 
 const done = new WeakSet<OpRegistry>();
 

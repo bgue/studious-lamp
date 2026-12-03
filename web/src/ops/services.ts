@@ -14,6 +14,13 @@ declare module './types' {
     flythrough: NonNullable<Window['__xrayFlythrough']>;
     script: NonNullable<Window['__xrayScript']>;
     config: NonNullable<Window['__xrayConfig']>;
+    /** The selection sets of the left sidebar (plugins/sidebar.ts). Members are GlobalIds. */
+    sets: {
+      list(): Array<{ name: string; members: number; criteria: string | null }>;
+      members(name: string): readonly string[] | null;
+      saveIds(name: string, ids: readonly number[]): string | null;
+      saveCriteria(name: string, query: string): { name: string; members: number } | { error: string };
+    };
     /** The measure tool's scripting object (plugins/measure.ts). */
     /** The field issues (plugins/fieldIssues.ts): the host, the state, the panel. */
     field: NonNullable<Window['__xrayField']>;
