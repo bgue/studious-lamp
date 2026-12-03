@@ -225,6 +225,13 @@ def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:
     assert job["if"] == "github.event_name == 'workflow_dispatch'"
     run = next(st["run"] for st in job["steps"] if "dev/gate.sh" in str(st.get("run", "")))
     assert "--postgres" in run and '--part "$part"' in run and "dev/gate-red-tail.sh" in run
+    # every name is checked against the part list before anything runs
+    assert run.index("--list-parts") < run.index('dev/gate.sh "${pg[@]}"')
+    assert "grep -Fxq --" in run and "exit 2" in run.split("grep -Fxq --")[1].split("done")[0]
+    web = [st for st in job["steps"] if "tl-web" in str(st.get("if", ""))]
+    text = json.dumps(web)
+    assert "setup-node" in text and "install --with-deps chromium" in text and "NODE_PATH" in text
+    assert "PLAYWRIGHT_BROWSERS_PATH" in text and "PLAYWRIGHT_VERSION" in job["env"]
     assert "${{" not in run  # inputs reach the shell through env only
     assert "INPUT_PARTS" in job["env"] and "INPUT_POSTGRES" in job["env"]
     # a dispatch starts none of the other jobs

@@ -219,6 +219,7 @@ jobs:
       TL_PG_URL: postgresql://postgres:postgres@localhost:5432/tl_test
       INPUT_PARTS: ${{ inputs.parts }}
       INPUT_POSTGRES: ${{ inputs.postgres }}
+      PLAYWRIGHT_VERSION: "1.63.0" # same pin as the suite job
     steps:
       - uses: actions/checkout@v4
         with:
@@ -226,11 +227,27 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - uses: extractions/setup-just@v2
       - run: uv sync --all-packages --locked
+      # the tl-web screenshot tests need Chromium through node + playwright, as in the `suite` job
+      - if: contains(inputs.parts, 'tl-web')
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.12.0"
+      - if: contains(inputs.parts, 'tl-web')
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >>"$GITHUB_ENV"
+      - if: contains(inputs.parts, 'tl-web')
+        run: |
+          npm install --prefix "$RUNNER_TEMP/node-tools" "playwright@$PLAYWRIGHT_VERSION"
+          "$RUNNER_TEMP/node-tools/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/node-tools/node_modules" >>"$GITHUB_ENV"
       - name: gate parts
         run: |
           set -uo pipefail
           # inputs come in through env only; refuse anything that is not a part name
           [[ "$INPUT_PARTS" =~ ^[A-Za-z0-9_.\ -]+$ ]] || { echo "parts: names only" >&2; exit 2; }
+          known=$(bash dev/gate.sh --list-parts)
+          for part in $INPUT_PARTS; do
+            printf '%s\n' "$known" | grep -Fxq -- "$part" || { echo "unknown part: $part" >&2; exit 2; }
+          done
           pg=()
           if [ "$INPUT_POSTGRES" = true ]; then pg=(--postgres); export TL_REQUIRE_POSTGRES=1; fi
           rc=0
