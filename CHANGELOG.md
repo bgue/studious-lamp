@@ -5,6 +5,19 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Field issues.** Issues have a type (RFI, punch, inspection, work order, or your own), a level, and property sets you define with
+  templates (for example Field: Specialty, Area, Crew, Due). Filter the Issues list by type, status, level, specialty, area or any
+  property, group it, save a filter as an issue set (shown under Sets), and export the filtered list as CSV. Pins can be coloured by
+  type or by any property, with a legend that hides a group; filtered-out pins hide or dim. Quick create makes one issue; Bulk create
+  makes one per selected element, anchored to it. Level and properties survive a BCF export and re-open.
+- **Import a list of issues** from CSV or JSON (up to 20,000 rows). Columns are matched automatically. Rows are anchored to elements
+  by an engineering tag even when you do not know which property holds it: the viewer finds the properties that match, ranks them and
+  asks you to confirm; it also searches the whole IFC file, so tags in custom property sets are found. Rows that match no element
+  fall back to x, y, z or to latitude and longitude on a geo-referenced model; the rest come in unplaced. Importing the same file
+  again updates the issues instead of adding copies. Each import prints a summary to the browser console (counts per outcome and a
+  table of the rows that did not match); no names or private values are logged.
+- **Smaller and lighter.** The single-file viewer is 7.7 MB instead of 12 MB. A model you switch away from releases its caches.
+
 ## v38 - 2026-12-02
 
 - **Check one element at a time.** The review walk has a new Show option, By element: one card per element lists its classification
