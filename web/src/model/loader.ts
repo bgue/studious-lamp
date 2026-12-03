@@ -5,6 +5,7 @@ import type { BufferGeometry, Material, Mesh, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { ClassStyles, ElementRecord, MapConversion, Relations, SceneModel, SiteGeo, StoreyRecord } from '../types';
 import { cleanSiteGeo } from './ifcSite';
+import { spatialFromJson } from './ifcSpatial';
 import { MergedGeometry } from './merged';
 import { sanitizeProps } from './ifcProps';
 import type { MeshPart } from './merged';
@@ -24,6 +25,8 @@ interface SidecarJson {
   storeys?: StoreyRecord[];
   mapConversion?: MapConversion;
   siteGeo?: SiteGeo;
+  /** Spatial block (ifcSpatial.ts `SpatialJson`), validated by `spatialFromJson`. */
+  spatial?: unknown;
   elements?: Array<Partial<ElementRecord> & { id?: number }>;
   relations?: Partial<Relations>;
   /** Class styles baked in by `ifc2glb.py --config` (passed through untouched; see src/styles.ts). */
@@ -200,6 +203,10 @@ export async function parseModel(glb: ArrayBuffer, sidecar?: unknown): Promise<L
   if (sg) model.siteGeo = sg;
   const ar0 = authorRefMap((side as { authorRefs?: unknown } | undefined)?.authorRefs);
   if (ar0) model.authorRefs = ar0;
+  if (records && side?.spatial) {
+    const sp = spatialFromJson(side.spatial, elements.map((e) => e.globalId));
+    if (sp) model.spatial = sp;
+  }
   if (side?.styles) model.styles = side.styles;
   if (side?.materialAliases) model.materialAliases = side.materialAliases;
   return { model, geometry };
@@ -251,7 +258,7 @@ export function reconcileBounds(elements: ElementRecord[], geometry: MergedGeome
 
 /** A LoadedModel from a sidecar head (everything but the elements), the normalised elements and the merged geometry. */
 export function assembleLoaded(
-  head: { originShift?: [number, number, number]; storeys?: StoreyRecord[]; mapConversion?: MapConversion; siteGeo?: SiteGeo; relations?: Partial<Relations>; authorRefs?: unknown },
+  head: { originShift?: [number, number, number]; storeys?: StoreyRecord[]; mapConversion?: MapConversion; siteGeo?: SiteGeo; relations?: Partial<Relations>; authorRefs?: unknown; spatial?: unknown },
   elements: ElementRecord[], geometry: MergedGeometry,
 ): LoadedModel {
   reconcileBounds(elements, geometry, true);
@@ -272,6 +279,10 @@ export function assembleLoaded(
   if (sg) model.siteGeo = sg;
   const ar = authorRefMap(head.authorRefs);
   if (ar) model.authorRefs = ar;
+  if (head.spatial) {
+    const sp = spatialFromJson(head.spatial, elements.map((e) => e.globalId));
+    if (sp) model.spatial = sp;
+  }
   return { model, geometry };
 }
 

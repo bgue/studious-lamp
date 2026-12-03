@@ -230,6 +230,286 @@ def expand_to_exported(obj, eid_by_ent: dict, depth: int = 0) -> list:
     return out
 
 
+# ---------------------------------------------------------------- spatial structure (docs/design/partitions.md, section 2)
+# Mirrors readSpatial in web/src/model/ifcRaw.ts; the shared rules (curves, merge) live in glb_common.py.
+
+_GROUP_CLASSES = ("IfcSystem", "IfcZone")
+
+
+def _by_type(ifc, cls: str) -> list:
+    """by_type that gives [] for a class the file's schema does not have (IfcAlignment in IFC4)."""
+    try:
+        return sorted(ifc.by_type(cls), key=lambda e: e.id())
+    except Exception:
+        return []
+
+
+def _spatial_nodes(ifc) -> list:
+    for cls in ("IfcSpatialElement", "IfcSpatialStructureElement"):  # IFC4+, then IFC2X3
+        try:
+            return sorted(ifc.by_type(cls), key=lambda e: e.id())
+        except Exception:
+            continue
+    return []
+
+
+def _node_parent(e):
+    for r in attr(e, "Decomposes", ()) or ():
+        return r.RelatingObject
+    for r in attr(e, "Nests", ()) or ():
+        return r.RelatingObject
+    for r in attr(e, "ContainedInStructure", ()) or ():
+        return r.RelatingStructure
+    return None
+
+
+def _num(x):
+    try:
+        w = x.wrappedValue if hasattr(x, "wrappedValue") else x
+        return float(w)
+    except Exception:
+        return None
+
+
+def _coord(p):
+    try:
+        c = [float(x) for x in p.Coordinates]
+        return (c[0], c[1], c[2] if len(c) > 2 else 0.0) if len(c) >= 2 else None
+    except Exception:
+        return None
+
+
+def _curve_points(c, depth: int = 0):
+    """Local points (file units) of a curve of the kinds the viewer reads, or None."""
+    if c is None or depth > 4:
+        return None
+    if safe_is_a(c, "IfcPolyline"):
+        pts = [_coord(p) for p in c.Points]
+        return pts if len(pts) >= 2 and all(p is not None for p in pts) else None
+    if safe_is_a(c, "IfcIndexedPolyCurve"):
+        cl = c.Points
+        pts = []
+        for row in attr(cl, "CoordList", ()) or ():
+            row = [float(x) for x in row]
+            if len(row) < 2:
+                return None
+            pts.append((row[0], row[1], row[2] if len(row) > 2 else 0.0))
+        segs = None
+        if attr(c, "Segments"):
+            segs = [(s.is_a() == "IfcArcIndex", [int(i) for i in s.wrappedValue]) for s in c.Segments]
+        return glb_common.indexed_poly_curve_points(pts, segs)
+    if safe_is_a(c, "IfcCompositeCurve"):
+        pieces, rev = [], []
+        for seg in c.Segments:
+            p = _curve_points(attr(seg, "ParentCurve"), depth + 1)
+            if p is None:
+                return None
+            pieces.append(p)
+            rev.append(attr(seg, "SameSense") is False)
+        out = glb_common.join_pieces(pieces, rev)
+        return out if len(out) >= 2 else None
+    if safe_is_a(c, "IfcGradientCurve") or safe_is_a(c, "IfcSegmentedReferenceCurve"):
+        return _curve_points(attr(c, "BaseCurve"), depth + 1)
+    if safe_is_a(c, "IfcTrimmedCurve"):
+        bl = attr(c, "BasisCurve")
+        if bl is None or not safe_is_a(bl, "IfcLine"):
+            return None
+        org = _coord(bl.Pnt)
+        v = bl.Dir
+        dr = [float(x) for x in v.Orientation.DirectionRatios]
+        mag = float(v.Magnitude)
+        if org is None:
+            return None
+        dz = dr[2] if len(dr) > 2 else 0.0
+
+        def at(t):
+            return (org[0] + dr[0] * mag * t, org[1] + dr[1] * mag * t, org[2] + dz * mag * t)
+
+        def trim(tr):
+            for x in tr or ():
+                if hasattr(x, "Coordinates"):
+                    p = _coord(x)
+                    if p:
+                        return p
+            for x in tr or ():
+                t = _num(x)
+                if t is not None:
+                    return at(t)
+            return None
+
+        a, b = trim(c.Trim1), trim(c.Trim2)
+        if a is None or b is None:
+            return None
+        return [b, a] if attr(c, "SenseAgreement") is False else [a, b]
+    return None
+
+
+def _world(placement, scale: float, pts) -> list:
+    """Local points (file units) through an object placement, then to metres."""
+    try:
+        import ifcopenshell.util.placement as up
+        m = up.get_local_placement(placement) if placement is not None else np.eye(4)
+    except Exception:
+        m = np.eye(4)
+    return [tuple(float(x) * scale for x in (m @ np.array([p[0], p[1], p[2], 1.0]))[:3]) for p in pts]
+
+
+def read_spatial(ifc, scale: float, exported: dict, storey_elev: dict):
+    """The spatial block of one file (express ids; see glb_common.merge_spatial), or None.
+
+    exported: express id -> product of the elements in the export. storey_elev: storey express id -> elevation (m).
+    """
+    nodes_e = _spatial_nodes(ifc)
+    nidx = {e.id(): i for i, e in enumerate(nodes_e)}
+    nodes = []
+    for e in nodes_e:
+        p = _node_parent(e)
+        node = {"guid": str(attr(e, "GlobalId") or f"ifc{e.id()}"), "expressId": e.id(), "ifcClass": e.is_a(),
+                "name": str(attr(e, "Name") or ""), "parent": nidx.get(p.id(), -1) if p is not None else -1}
+        if attr(e, "LongName"):
+            node["longName"] = str(e.LongName)
+        pt = attr(e, "PredefinedType")
+        if isinstance(pt, str) and pt != "NOTDEFINED":
+            node["predefinedType"] = pt
+        if e.id() in storey_elev:
+            node["elevation"] = storey_elev[e.id()]
+        nodes.append(node)
+
+    contained = []
+    for eid in sorted(exported):
+        p = exported[eid]
+        at, cur = None, p
+        for depth in range(8):
+            if cur is None:
+                break
+            for r in attr(cur, "ContainedInStructure", ()) or ():
+                if r.RelatingStructure.id() in nidx:
+                    at = (nidx[r.RelatingStructure.id()], "contained" if depth == 0 else "aggregate")
+                    break
+            if at:
+                break
+            par = None
+            for r in list(attr(cur, "Decomposes", ()) or ()) + list(attr(cur, "Nests", ()) or ()):
+                par = r.RelatingObject
+                break
+            if par is not None and par.id() in nidx:
+                at = (nidx[par.id()], "aggregate")
+                break
+            cur = par
+        if at is None:
+            for r in attr(p, "ReferencedInStructures", ()) or ():
+                if r.RelatingStructure.id() in nidx:
+                    at = (nidx[r.RelatingStructure.id()], "referenced")
+                    break
+        if at:
+            contained.append([eid, at[0], at[1]])
+
+    grids = []
+    for g in _by_type(ifc, "IfcGrid"):
+        curved = False
+
+        def axes(lst):
+            nonlocal curved
+            out = []
+            for ax in lst or ():
+                pts = _curve_points(attr(ax, "AxisCurve"))
+                ax2 = glb_common.straight_axis(str(attr(ax, "AxisTag") or ""), _world(g.ObjectPlacement, scale, pts) if pts else None)
+                if ax2:
+                    out.append(ax2)
+                else:
+                    curved = True
+            return out
+
+        u, v = axes(g.UAxes), axes(g.VAxes)
+        if not u and not v and not curved:
+            continue
+        rec = {"guid": str(g.GlobalId), "name": str(attr(g, "Name") or ""), "u": u, "v": v}
+        if curved:
+            rec["curved"] = True
+        grids.append(rec)
+
+    alignments = []
+    for a in _by_type(ifc, "IfcAlignment"):
+        pts = None
+        for rep in attr(attr(a, "Representation"), "Representations", ()) or ():
+            if str(attr(rep, "RepresentationIdentifier") or "") != "Axis":
+                continue
+            for it in rep.Items:
+                pts = _curve_points(it)
+                if pts:
+                    break
+            if pts:
+                break
+        if not pts and attr(a, "Axis"):
+            pts = _curve_points(a.Axis)
+        if not pts:
+            continue
+        start = 0.0
+        for rel in attr(a, "IsNestedBy", ()) or ():
+            done = False
+            for ref in rel.RelatedObjects:
+                if not safe_is_a(ref, "IfcReferent"):
+                    continue
+                try:
+                    station = ue.get_psets(ref).get("Pset_Stationing", {}).get("Station")
+                except Exception:
+                    station = None
+                if station is None:
+                    continue
+                along = 0.0
+                pl = attr(ref, "ObjectPlacement")
+                if pl is not None and safe_is_a(pl, "IfcLinearPlacement"):
+                    try:
+                        along = float(pl.RelativePlacement.Location.DistanceAlong.wrappedValue)
+                    except Exception:
+                        along = 0.0
+                start = (float(station) - along) * scale
+                done = True
+                break
+            if done:
+                break
+        alignments.append({"guid": str(a.GlobalId), "name": str(attr(a, "Name") or ""), "startStation": round(start * 1000) / 1000,
+                           "points": glb_common.flat_points(_world(attr(a, "ObjectPlacement"), scale, pts))})
+
+    groups, group_at = [], {}
+    for r in ifc.by_type("IfcRelAssignsToGroup"):
+        g = r.RelatingGroup
+        if not any(safe_is_a(g, c) for c in _GROUP_CLASSES):
+            continue
+        ns, es = [], []
+        for o in r.RelatedObjects:
+            if o.id() in nidx:
+                ns.append(nidx[o.id()])
+            else:
+                es.extend(_expand_express(o, exported))
+        if not ns and not es:
+            continue
+        if g.id() not in group_at:
+            group_at[g.id()] = len(groups)
+            groups.append({"guid": str(attr(g, "GlobalId") or f"ifc{g.id()}"), "ifcClass": g.is_a(),
+                           "name": str(attr(g, "Name") or f"System #{g.id()}"), "nodes": [], "elements": []})
+        t = groups[group_at[g.id()]]
+        t["nodes"].extend(n for n in ns if n not in t["nodes"])
+        t["elements"].extend(e for e in es if e not in t["elements"])
+
+    if not (nodes or grids or alignments or groups):
+        return None
+    return {"nodes": nodes, "contained": contained, "grids": grids, "alignments": alignments, "groups": groups}
+
+
+def _expand_express(obj, exported: dict, depth: int = 0) -> list:
+    """Express ids of obj if exported, else of its exported descendants through IfcRelAggregates / IfcRelNests."""
+    if obj.id() in exported:
+        return [obj.id()]
+    if depth > 6:
+        return []
+    out = []
+    for rel in list(attr(obj, "IsDecomposedBy", ()) or ()) + list(attr(obj, "IsNestedBy", ()) or ()):
+        for ch in rel.RelatedObjects:
+            out.extend(_expand_express(ch, exported, depth + 1))
+    return out
+
+
 # ---------------------------------------------------------------- element properties (hover info)
 # Mirrors web/src/model/ifcRaw.ts readProps; the rules (keys, groups, cap, rounding) live in glb_common.py.
 
@@ -402,6 +682,7 @@ def convert(files: list[str], out_base: str, keep_markers: bool = False, config:
     pending_storey_ref: list[tuple[int, tuple | None]] = []  # (item index, storey key)
     n_fallback = 0
     seen_geom: dict[str, tuple] = {}  # globalId -> (class, rounded bounds), to drop cross-file duplicates
+    spatial_parts: list = []  # (raw spatial, file name, express id -> element index)
 
     for path in files:
         ifc = ifcopenshell.open(path)
@@ -480,6 +761,10 @@ def convert(files: list[str], out_base: str, keep_markers: bool = False, config:
             })
             pending_storey_ref.append((eid, skey))
 
+        raw_spatial = read_spatial(ifc, scale, {pid: by_id[pid] for pid in eid_by_ent}, {sid: k[1] for sid, k in st_map.items()})
+        if raw_spatial:
+            spatial_parts.append((raw_spatial, fname, eid_by_ent))
+
         # relations (per file; express ids only meaningful inside one file)
         open_host: dict[int, int] = {}
         for r in ifc.by_type("IfcRelVoidsElement"):
@@ -542,7 +827,10 @@ def convert(files: list[str], out_base: str, keep_markers: bool = False, config:
     if openings:
         relations["openings"] = openings
     os.makedirs(os.path.dirname(os.path.abspath(out_base)), exist_ok=True)
-    extra = glb_common.load_style_config(config) if config else None
+    extra = glb_common.load_style_config(config) if config else {}
+    spatial = glb_common.merge_spatial(spatial_parts) if spatial_parts else None
+    if spatial:
+        extra["spatial"] = spatial
     side = glb_common.write_model(out_base, items, storeys, relations, source, extra)
     side["_missing"] = n_missing
     side["_fallback"] = n_fallback

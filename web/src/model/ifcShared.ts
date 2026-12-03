@@ -4,6 +4,7 @@
 // Reference: tools/ifc2glb.py (SKIP_CLASSES, CLASS_COLORS, is_marker, smooth_mesh).
 
 import type { MapConversion, SiteGeo } from '../types';
+import type { RawSpatial } from './ifcSpatial';
 
 /**
  * A classification reference that the author put in the IFC (IfcRelAssociatesClassification), as the reader found it. `system` is the
@@ -93,6 +94,8 @@ export interface RawModel {
   openings?: Array<{ expressId: number; host: number; bounds: [number, number, number, number, number, number] }>;
   /** Element-level pairs [expressIdA, expressIdB], already resolved through the ports. */
   ports: Array<[number, number]>;
+  /** Spatial nodes, containment, grids, alignments, zones and systems (ifcSpatial.ts); absent when the file has none. */
+  spatial?: RawSpatial;
   /** Members are express ids of elements (already expanded through aggregates, as the converter does). */
   systems: Array<{ name: string; elements: number[] }>;
   /** Facts for Save IFC; plain numbers, no cost. */
