@@ -138,6 +138,10 @@ try {
   });
   check('if / repeat with / handler / function are decided against the model (4 pumps)', flow.errors.length === 0 && flow.caps.join('|') === '4 pumps|Pump 1|Pump 2|Pump 3|Pump 4' && flow.kinds[0] === 'overlays', JSON.stringify(flow));
   const c = await page.evaluate(() => window.__xrayScript.compile('fly to class IfcPump over 3 seconds\nset xray.alphaMx to 3'));
+  check('the pin operators compile from a script: pinsColour, pinsHide, pinsOnly', await page.evaluate(() => {
+    const r = window.__xrayScript.compile('run issues.pinsColour(by = "Type")\nrun issues.pinsHide(where = "Type = \'RFI\'")\nrun issues.pinsOnly(where = "Field.Specialty = \'Electrical\' AND unit = \'20\'")');
+    return r.errors.length === 0 && r.score?.cues.filter((c) => c.kind === 'op').length === 3;
+  }));
   check('window.__xrayScript.compile returns the score and the warnings (setting names are checked against the model)', c.score?.cues[0]?.line === 1 && c.errors.some((e) => e.severity === 'warning' && /alphaMx/.test(e.message)), JSON.stringify(c.errors.map((e) => e.message)));
   const paths = await page.evaluate(() => window.__xrayScript.paramPaths());
   check('the settings paths of the params document are listed', paths.length > 20 && paths.some((p) => p.startsWith('cinematic.')), `${paths.length} paths`);

@@ -131,6 +131,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
   let otherOpen = false;
   let raiseTarget = ''; // '' = a new issue
   let bannerDismissed = false;
+  let includePrivate = false; // opt-in for the next BCF export; not kept
   let addingType = ''; // the guid of the issue whose "Add type…" box is open
   const ADD_TYPE = '\u0000add-type';
   let page: PageSize = 'A4';
@@ -505,11 +506,21 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     out.push(el('div', 'is-h', undefined, 'Export'));
     const del = act(button('Delete issue', () => undefined, { title: 'Remove this issue. Its views stay.' }), 'delete-issue');
     arm(del, 'Delete issue', () => c.deleteIssue(t.guid));
+    const incl = el('input', undefined, { type: 'checkbox', 'data-field': 'include-private' });
+    incl.checked = includePrivate;
+    incl.addEventListener('change', () => { includePrivate = incl.checked; });
+    const exportBcf = (v: '2.1' | '3.0'): void => {
+      bcf.includePrivate = includePrivate;
+      void bcf.download(v).finally(() => { bcf.includePrivate = false; });
+    };
     out.push(row(
-      act(button('Export BCF 2.1', () => void bcf.download('2.1'), { title: 'Download every issue as BCF 2.1' }), 'export-2.1'),
-      act(button('Export BCF 3.0', () => void bcf.download('3.0'), { title: 'Download every issue as BCF 3.0' }), 'export-3.0'),
+      act(button('Export BCF 2.1', () => exportBcf('2.1'), { title: 'Download every issue as BCF 2.1' }), 'export-2.1'),
+      act(button('Export BCF 3.0', () => exportBcf('3.0'), { title: 'Download every issue as BCF 3.0' }), 'export-3.0'),
       del,
     ));
+    const lbl = el('label', 'is-meta');
+    lbl.append(incl, document.createTextNode(' Include private properties'));
+    out.push(lbl, el('div', 'is-meta', undefined, 'Off by default. When on, private values leave the viewer in the exported zip.'));
     return out;
   }
 

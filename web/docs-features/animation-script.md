@@ -67,7 +67,7 @@ select nothing
 - `caption "Title" ["More text"] [for N seconds]`: Show a caption. Lasts 3 seconds unless told, and the next statement waits for it.
 - `label <elements> with <field>, <field> [for N seconds]`: Pin a tag to each element (at most 12 show, with "+N more"). Fields: name, class, storey, material, globalid, type, activity, percent, finish (the last three for 4D), or a property as "Pset_X.Prop". Lasts 3 seconds.
 - `hover <elements> [for N seconds]`: Show the hover card of the first element, near it with a leader line. Lasts 2 seconds unless told.
-- `run <operator>[(name = value, ...)]`: Run a read or view operator of the registry, such as model.info or select.where. Instant. Operators that change stored data cannot run from a script.
+- `run <operator>[(name = value, ...)]`: Run a read or view operator of the registry, such as model.info or select.where. Instant. Operators that change stored data cannot run from a script. The pins of the issues: issues.pinsColour(by = "Type"), issues.pinsHide(where = "Type = 'RFI'"), issues.pinsShow, issues.pinsOnly, issues.pinsReset, issues.filter.
 
 ### Timing and variables
 

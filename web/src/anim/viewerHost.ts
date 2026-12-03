@@ -821,13 +821,15 @@ export class ViewerScoreHost implements PlayerHost {
   }
 
   /** Run an operator of the registry once, when the cue starts (scrubbing back does not run it again). */
+  private opChain: Promise<void> = Promise.resolve();
   private opRunner(cue: Extract<Cue, { kind: 'op' }>): CueRunner {
     let done = false;
     return {
       update: () => {
         if (done) return;
         done = true;
-        void import('../ops/scriptRun').then((m) => m.runScriptOp(this.app, cue.op, cue.params));
+        // One after the other, in the order of the script: statements that stand together (`run a`, `run b`) must not race
+        this.opChain = this.opChain.then(() => import('../ops/scriptRun').then((m) => m.runScriptOp(this.app, cue.op, cue.params))).then(() => undefined, () => undefined);
       },
     };
   }

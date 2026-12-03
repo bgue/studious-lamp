@@ -327,7 +327,7 @@ export const fieldIssuesPlugin: AppPlugin = {
 
     // ---- the panel
     const panel = buildFieldPanel(st, host, ctx, actions, () => issues.emit(), () => bcf.selectedTopic ?? '');
-    issues.field = { bar: panel.bar, list: panel.list, detail: panel.detail };
+    issues.field = { bar: panel.bar, list: panel.list, detail: panel.detail, pick: panel.pick, isPicked: panel.isPicked, pinColour: panel.pinColour };
     issues.filter = (t) => st.isVisible(t);
     st.onChange(() => {
       issues.emit();
@@ -416,6 +416,7 @@ export const fieldIssuesPlugin: AppPlugin = {
         inLayer.clear();
         pinsKey = '';
       }
+      if (layerOn !== wanted) app.renderer.markDirty(); // the SVG pins follow `bcf.pinFilter` on the next frame
       layerOn = wanted;
       layer.setVisible(wanted);
       if (wanted) {

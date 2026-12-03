@@ -208,6 +208,50 @@ try {
   await page.fill('#issues-panel [data-field=fi-prop-Field\\.Crew]', 'Crew 7');
   await page.dispatchEvent('#issues-panel [data-field=fi-prop-Field\\.Crew]', 'change');
   check('a property edited in the detail is stored', await page.evaluate(() => window.__xrayBcf.currentTopics[0].field.psets.Field.Crew === 'Crew 7'));
+  // description, type, property sets and properties, all editable in the detail
+  await page.fill('#issues-panel [data-field=description]', 'Cable tray clashes with the duct.\nCheck on site.');
+  await page.dispatchEvent('#issues-panel [data-field=description]', 'change');
+  check('the description of an issue can be edited in the detail', await page.evaluate(() => window.__xrayBcf.currentTopics[0].description === 'Cable tray clashes with the duct.\nCheck on site.'));
+  await page.selectOption('#issues-panel [data-field=type]', 'Inspection');
+  check('the type of an issue can be changed in the detail', await page.evaluate(() => window.__xrayBcf.currentTopics[0].topicType === 'Inspection'));
+  await page.click('#issues-panel [data-act=set-add]');
+  await page.fill('#issues-panel [data-form=add-set] [data-field=fi-set-name-new]', 'Safety');
+  await page.click('#issues-panel [data-act=set-add-go]');
+  await page.waitForSelector('#issues-panel [data-pset=Safety] [data-form=add-prop]');
+  await page.fill('#issues-panel [data-field=fi-add-key]', 'Risk');
+  await page.selectOption('#issues-panel [data-field=fi-add-type]', 'number');
+  await page.fill('#issues-panel [data-field=fi-add-value]', '3');
+  await page.click('#issues-panel [data-act=prop-add-go]');
+  await page.waitForFunction(() => window.__xrayBcf.currentTopics[0].field?.psets?.Safety?.Risk === 3);
+  check('a property set and a typed property can be added in the detail', true);
+  await page.click('#issues-panel [data-pset=Safety] [data-act=prop-add]');
+  await page.fill('#issues-panel [data-field=fi-add-key]', 'Check');
+  await page.selectOption('#issues-panel [data-field=fi-add-type]', 'date');
+  await page.fill('#issues-panel [data-field=fi-add-value]', '2026-12-24');
+  await page.click('#issues-panel [data-act=prop-add-go]');
+  await page.waitForFunction(() => window.__xrayBcf.currentTopics[0].field?.psets?.Safety?.Check === '2026-12-24');
+  await page.check('#issues-panel [data-field="fi-private-Safety.Risk"]');
+  check('a property can be made private', await page.evaluate(() => window.__xrayField.templates().some((t) => t.name === 'Safety' && t.props.some((p) => p.name === 'Risk' && p.private))));
+  await page.waitForTimeout(300);
+  await page.setViewportSize({ width: 1500, height: 1250 });
+  await page.evaluate(() => { document.querySelector('#issues-panel').scrollTop = 0; });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: resolve(shots, 'iui-detail-desktop.png') });
+  await page.setViewportSize({ width: 1500, height: 820 });
+  await page.uncheck('#issues-panel [data-field="fi-private-Safety.Risk"]'); // the export below keeps private values out
+  await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); });
+  // the Pins row is always visible; a script hides pins by a query
+  check('the Pins row and its colour select are visible without opening the details', await page.evaluate(() => { const p = document.querySelector('#issues-panel [data-fi-pins]'); return !!p && p.offsetParent !== null && !!p.querySelector('[data-field=fi-colour]') && !p.closest('details'); }));
+  const pinsBefore = await page.evaluate(() => window.__xrayField.pinsShown().length);
+  const shownAfter = await page.evaluate(async () => { await window.__xrayScript.run("run issues.pinsHide(where = \"Type = 'RFI'\")"); return new Promise((r) => setTimeout(() => r(window.__xrayField.pinsShown().length), 800)); });
+  const nRfi = await page.evaluate(() => window.__xrayBcf.currentTopics.filter((t) => t.topicType === 'RFI' && t.pin).length);
+  check('run issues.pinsHide(where = "Type = \'RFI\'") hides the pins of RFIs', nRfi > 0 && shownAfter === pinsBefore - nRfi, `${pinsBefore} -> ${shownAfter}, ${nRfi} RFIs`);
+  await page.evaluate(async () => { await window.__xrayScript.run('run issues.pinsReset'); });
+  await page.waitForTimeout(500);
+  check('run issues.pinsReset shows them again', (await page.evaluate(() => window.__xrayField.pinsShown().length)) === pinsBefore);
+  await page.evaluate(() => window.__xrayIssues.openIssue(window.__xrayBcf.currentTopics[0].guid, { apply: false }));
+  await page.waitForSelector('#issues-panel [data-field-detail]');
+  await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); });
   await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); });
 
   // ------------------------------------------------------------------ quick create (the form), level follows a moved pin
@@ -301,6 +345,15 @@ try {
   const small = await pp.evaluate(() => [...document.querySelectorAll('#issues-panel .fi-btn, #issues-panel .fi-chip')].filter((b) => b.getBoundingClientRect().height < 30).length);
   check('phone: buttons and chips are at least 30 px high', small === 0, String(small));
   await pp.screenshot({ path: resolve(shots, 'field-phone.png') });
+  await pp.evaluate(() => { const t = window.__xrayBcf.currentTopics[0]; t.description = 'Cable tray clashes with the duct.'; t.topicType = 'Inspection'; t.field = { psets: { Field: { Specialty: 'Electrical', Crew: 'Crew 7' }, Safety: { Risk: 3, Open: true } } }; window.__xrayIssues.openIssue(t.guid, { apply: false }); });
+  await pp.waitForSelector('#issues-panel [data-props]');
+  await pp.waitForTimeout(400);
+  const pd = await pp.evaluate(() => { const r = document.querySelector('#issues-panel'); return { sw: r.scrollWidth, cw: r.clientWidth }; });
+  check('phone: the issue detail with its property sets fits without sideways scrolling', pd.sw <= pd.cw + 1, JSON.stringify(pd));
+  await pp.evaluate(() => { document.querySelector('#issues-panel').scrollTop = 0; });
+  await pp.screenshot({ path: resolve(shots, 'iui-detail-phone.png') });
+  await pp.evaluate(() => { document.querySelector('#issues-panel [data-props]').scrollIntoView(); });
+  await pp.screenshot({ path: resolve(shots, 'iui-detail-phone-props.png') });
   await ph.close();
 
   check('no console errors', errors.length === 0, errors.slice(0, 5).join(' || '));
