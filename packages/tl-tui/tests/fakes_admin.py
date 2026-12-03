@@ -100,6 +100,15 @@ class FakeAdminSupport:
         if not self.is_admin:
             raise ForbiddenError("this action needs the admin role")
 
+    def _grantor_gate(self, method: str, project: str | None, **arguments: Any) -> None:
+        """The module role calls: a platform admin, or the holder of ``project_admin`` on the
+        project (``may_grant_module_roles``); the same refusal as ``_gate`` otherwise."""
+        self.admin_calls.append((method, {"project": project, **arguments}))
+        if self.is_admin:
+            return
+        if project is None or not self.may_grant_module_roles(project):
+            raise ForbiddenError("this action needs the admin role")
+
     def _account(self, account_id: str) -> AccountView:
         found = self._accounts.get(account_id)
         if found is None:
@@ -321,7 +330,7 @@ class FakeAdminSupport:
         module: str | None = None,
         account_id: str | None = None,
     ) -> list[ModuleRoleGrantView]:
-        self._gate("list_module_roles", project=project, module=module, account_id=account_id)
+        self._grantor_gate("list_module_roles", project, module=module, account_id=account_id)
         found = [
             g
             for g in self._module_grants
@@ -386,6 +395,8 @@ class FakeAdminSupport:
     def _checked(self, account_id: str, module: str, role: str, project: str) -> AccountView:
         view = self._account(account_id)
         table = load_role_table()
+        if role == "project_admin" and (project == COMPANY or module != "*"):
+            raise InvalidAccountError("project_admin is granted only on a project, for module *")
         if role not in table.roles:
             raise UnknownRoleError(f"unknown role {role}; roles are {', '.join(table.roles)}")
         modules = {m.name: m for m in load_modules()}
@@ -404,8 +415,8 @@ class FakeAdminSupport:
     def grant_module_role(
         self, account_id: str, project: str, module: str, role: str, reason: str
     ) -> ModuleRoleResult:
-        self._gate(
-            "grant_module_role", account_id=account_id, project=project, module=module, role=role
+        self._grantor_gate(
+            "grant_module_role", project, account_id=account_id, module=module, role=role
         )
         check_reason(reason)
         self._checked(account_id, module, role, project)
@@ -418,8 +429,8 @@ class FakeAdminSupport:
     def revoke_module_role(
         self, account_id: str, project: str, module: str, role: str, reason: str
     ) -> ModuleRoleResult:
-        self._gate(
-            "revoke_module_role", account_id=account_id, project=project, module=module, role=role
+        self._grantor_gate(
+            "revoke_module_role", project, account_id=account_id, module=module, role=role
         )
         check_reason(reason)
         self._account(account_id)
@@ -444,6 +455,7 @@ class FakeAdminSupport:
 
     def find_person(self, project: str, username: str) -> PersonRef:
         """Exact username only; one fixed refusal for anything else."""
+        self._grantor_gate("find_person", project, username=username)
         found = next((a for a in self._accounts.values() if a.username == username.lower()), None)
         if found is None or found.kind != "person" or found.status != "active":
             raise AccountNotFoundError("no such person")

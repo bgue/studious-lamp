@@ -69,6 +69,12 @@ APP_COMMANDS: tuple[AppCommand, ...] = (
     AppCommand("intake", "Intake: items the public intake received, and their fate", "", "intake"),
     AppCommand("settings", "about:config: settings and their history", "F9", "settings"),
     AppCommand("admin", "Accounts and agent tokens (admins)", "F10", "admin"),
+    AppCommand(
+        "project-people",
+        "Project people: who holds which module role here (project admins)",
+        "P",
+        "project_people",
+    ),
     AppCommand("review", "Review queue: accept or reject proposed values", "Ctrl+R", "review"),
     AppCommand(
         "integration",
