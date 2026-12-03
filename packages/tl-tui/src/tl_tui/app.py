@@ -98,6 +98,7 @@ class TlApp(App[None]):
         Binding("f8", "tags", "Tags", show=False),
         Binding("f9", "settings", "Settings", show=False),
         Binding("f10", "admin", "Accounts", show=False),
+        Binding("P", "project_people", "Project people", show=False),
         Binding("f11", "derived", "Derived documents", show=False),
         Binding("ctrl+r", "review", "Review queue", show=False),
         Binding("ctrl+e", "integration", "Integration registry", show=False),
@@ -895,6 +896,26 @@ class TlApp(App[None]):
         from tl_tui.widgets.admin_screen import AdminScreen
 
         self.push_screen(AdminScreen(self.client, self.actor))
+
+    def action_project_people(self) -> None:
+        """Project people: module roles of this project for a project admin (or a platform admin).
+
+        The server answers whether the person may grant here; a refusal reads as F10 does for a
+        non-admin: one text, nothing about the project or the role."""
+        if self._modal_open():
+            return
+        from tl_tui.errors import CLIENT_ERRORS
+
+        try:
+            may = self.client.may_grant_module_roles(self.scope)
+        except CLIENT_ERRORS:
+            may = False
+        if not may:
+            self._say("Accounts need the admin role", "warning")
+            return
+        from tl_tui.widgets.module_roles_log import ModuleRolesLog
+
+        self.push_screen(ModuleRolesLog(self.client, self.scope, self.actor, people_only=True))
 
     def action_review(self) -> None:
         """The review queue: values an enricher proposed, to accept or reject (P1-I7)."""

@@ -80,6 +80,42 @@ def test_the_embedded_client_answers_which_layers_a_person_may_write(db: Path) -
     )
 
 
+def test_a_project_admin_writes_only_the_project_layer_of_their_project(db: Path) -> None:
+    """P2-UX2-PA1s: the project layer is writable, company is not, there is no lock key; a plain
+    member of the same project sees no write."""
+    with open_uow(db) as uow:
+        for name in ("amy", "dora"):
+            accounts.create_account(
+                uow, username=name, display_name=name, kind="person", roles=["user"],
+                password=None, by="svc:test",
+            )  # fmt: skip
+    boss = EmbeddedClient.for_sqlite(db, actor="user:boss")
+    ids = {a.username: a.account_id for a in boss.list_accounts()}
+    boss.grant_module_role(ids["amy"], "project:P123", "*", "project_admin", "demo")
+    boss.grant_module_role(ids["dora"], "project:P123", "documents", "user", "demo")
+    amy = EmbeddedClient.for_sqlite(db, actor="user:amy")
+    assert amy.writable_layers(project="P123") == WritableLayers(
+        company=False, project=True, user="user:amy", lock=False
+    )
+    assert amy.writable_layers(project="OTHER") == WritableLayers(
+        company=False, project=False, user="user:amy", lock=False
+    )
+    assert amy.set_setting(KEY, layer="project:P123", value=False).effective.value is False
+    for call in (
+        lambda: amy.set_setting(KEY, layer="company", value=False),
+        lambda: amy.set_setting(KEY, layer="project:OTHER", value=False),
+        lambda: amy.lock_setting(KEY, locked=True, reason="x"),
+    ):
+        with pytest.raises(ForbiddenError, match=REFUSED):
+            call()
+    dora = EmbeddedClient.for_sqlite(db, actor="user:dora")
+    assert dora.writable_layers(project="P123") == WritableLayers(
+        company=False, project=False, user="user:dora", lock=False
+    )
+    with pytest.raises(ForbiddenError, match=REFUSED):
+        dora.set_setting(KEY, layer="project:P123", value=False)
+
+
 def _screen(client: FakeClient, steps) -> None:  # type: ignore[no-untyped-def]
     app = TlApp(client, scope=SCOPE, actor="user:kim")
 
