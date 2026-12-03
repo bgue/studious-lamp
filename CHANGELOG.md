@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v39 - 2026-12-03
 
 - **Field issues.** Issues have a type (RFI, punch, inspection, work order, or your own), a level, and property sets you define with
   templates (for example Field: Specialty, Area, Crew, Due). Filter the Issues list by type, status, level, specialty, area or any
