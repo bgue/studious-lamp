@@ -9,4 +9,4 @@ the role (derived roles stay, never explicit for filing); `may_administer_projec
 API routes, `tl admin roles`, embedded and API clients, `ClientInterface` and the fake; lock stays platform-only.
 Tests: tl-api test_project_admin.py (85, five readers x all cells), tl-core auth/test_project_admin.py (9), CLI, embedded.
 Mutation: sentinel killed; 4/4 killed (other project's admin, agent target, strips derived words, may lock).
-Gate: `just check` green; `just gate-pg` result in `.gate/summary.txt` (hand-back). Blocked: none.
+Gate: `just check` green; gate-pg (706 passed, PASS) before the U1c merge; after it named tests re-run green. Blocked: none.
