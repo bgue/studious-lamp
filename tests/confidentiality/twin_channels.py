@@ -408,6 +408,13 @@ LAKE_SQL = (
 
 
 def sync_world_lake(world: World) -> Path:
+    """The world's lake, synced once (a later call answers with the same directory)."""
+    if world._lake is None:
+        world._lake = _sync_lake(world)
+    return world._lake
+
+
+def _sync_lake(world: World) -> Path:
     lake = world.root / "lake"
     engine = make_engine(world.target)
     try:
