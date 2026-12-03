@@ -21,6 +21,7 @@
     "bundle": "tsc --noEmit && node tools/build-single-file.mjs",
     "zip": "bash ../tools/make_zip.sh",
     "docs": "node tools/gen-settings-doc.mjs",
+    "docs:operators": "node tools/gen-operators-doc.mjs",
     "pack": "node tools/xray-pack.mjs",
     "4d": "node tools/xray-4d.mjs",
     "classify": "node tools/xray-classify.mjs",

@@ -1,0 +1,546 @@
+# 36. Command line and operators [D]
+
+## 36.1 One command, many doors
+
+You want the same answer at your desk, in a nightly job and from an agent: how many elements are on each storey, which
+ones are doors, how far apart are these two pumps. Typing the question into the viewer works once. A script that opens
+a browser every night does not.
+
+### The idea
+
+Every command the viewer knows as a button, a key or a palette entry can be an **operator**: a named command with typed
+parameters, a safety class and a result. The viewer, the command palette, the `xray` command line, the agent bridge and
+animation scripts all call the same registry, so a command works the same way wherever you reach it.
+
+Each operator says what it can do at worst. **read** changes nothing. **view** changes what you see (camera, hides,
+selection, display mode). **write** changes stored project data (sets, saved views, issues, partitions). **export**
+sends data out of the viewer (a download, a file). **destructive** removes data that undo cannot bring back, so the
+command line wants `--yes`.
+
+An operator also says what it needs. Most data operators need only a model, so `xray` runs them with no browser:
+it reads the IFC files you name, with no meshes. Operators that need the camera or the geometry (the section box,
+exploded view, the penetration check) are refused with a plain reason and exit code 2.
+
+## 36.2 Try it: ask FZK-Haus and the process plant from a terminal
+
+Open a terminal in the `web` folder of the repository.
+
+1. List what exists: `node tools/xray.mjs ops list`. The third column says whether the operator runs without the viewer.
+2. Count by storey, with the volume of the bounding boxes:
+   `node tools/xray.mjs run quantities.table models/AC20-FZK-Haus.ifc --param by=storey --param sum=bounds.volume --json`
+   You see two rows, Dachgeschoss and Erdgeschoss, with 56 and 26 elements.
+3. Write the same table for the process plant as a spreadsheet:
+   `node tools/xray.mjs run quantities.export models/Process-Plant.ifc --param by=class --out out/`
+   `out/quantities.csv` appears. A command that exports writes only under `--out`.
+4. Ask which parts of the plant sit where: `node tools/xray.mjs run model.summary models/Process-Plant.ifc --json`
+   lists the storeys, units and systems with the number of elements in each cell.
+5. Classify by rules, with no decision model and no network:
+   `node tools/xray.mjs run classify.run models/Process-Plant.ifc --json` counts the disciplines (piping, structure,
+   electrical and so on). `classify.export` writes the results as `classification.csv`.
+6. Measure between two elements by GlobalId:
+   `node tools/xray.mjs run measure.distance models/AC20-FZK-Haus.ifc --param a=<id> --param b=<id> --json`
+   gives the gap between their bounding boxes and the distance of the centres.
+7. Save a criteria set for import in the Sets panel:
+   `node tools/xray.mjs run sets.export models/AC20-FZK-Haus.ifc --param name=Doors --param "criteria=class = 'IfcDoor'" --param model=fzk-haus --out out/`
+
+`--select "<criteria>"` starts the run with a selection, for operators that act on it. `--json` prints the result to
+standard output; messages go to standard error. Exit codes: 0 done, 1 bad input, 2 refused, 3 failed.
+
+## 36.3 How it works
+
+The registry checks the parameters against the operator's schema, then its needs, then its own check (the sentence you
+see greyed in the palette), then the safety class for the way you came (a key press, the palette, a script, the agent,
+the command line). Only then does it load the operator's code, so listing 50 operators costs nothing.
+
+Read and view operators leave no trace in the ledger. A write operator records one `op.run` event with the parameters
+reduced to what is safe to keep: no names, no file paths, long text and long lists as a count and a hash. Operators
+whose parameter is a name you typed mark it private, so it never reaches the ledger.
+
+Keys keep working as before. A key press is a binding of an action to an operator; hold and repeat keys, such as
+the arrow keys of walk mode, stay plain actions.
+
+## 36.4 Limits and gotchas
+
+- Headless means no geometry. Distances use bounding boxes, not meshes. The penetration check needs triangles, so it runs
+  in the viewer only.
+- `classify.run` on the command line uses the rules only. In the viewer it runs the panel's classifier, which may use the
+  decision model you configured.
+- Agents and scripts cannot run export or destructive operators on their own: the agent chip asks you each time, and a
+  script may only use read and view operators.
+
+## 36.5 Reference of every operator
+
+This part is generated from the registry (`npm run docs:operators` in `web`); do not edit it by hand.
+
+<!-- operators:begin -->
+
+51 operators, 19 of them run without the viewer.
+
+### 4D
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `fourd.seekDate` | view | no | palette, mcp, script |
+
+**`fourd.seekDate`**: 4D: go to a date. Shows the model as built on a date of the schedule (needs a linked schedule, see the 4D tab).
+
+- `date` (string, required): A date such as 2026-03-15 (ISO).
+
+Needs: viewer, model.
+
+### BCF
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `bcf.clear` | view | no | palette, cli, mcp, script |
+| `bcf.create` | write | no | palette, mcp |
+| `bcf.export` | export | yes | palette, cli, mcp |
+| `issues.import` | write | yes | palette, cli |
+| `issues.summary` | read | yes | palette, cli, mcp, script |
+
+**`bcf.clear`**: BCF: clear viewpoint. Undoes what the applied viewpoint changed: hides, colours and clip planes.
+
+- No parameters.
+
+Needs: viewer, issues.
+
+**`bcf.create`**: Issues: new issue from the current view. Opens the new issue dialog; with a title it makes the issue from the current view at once.
+
+- `title` (string, optional): Title of the issue; the dialog opens when empty.
+
+Needs: viewer, model, issues.
+
+**`bcf.export`**: BCF: export. Writes the issues as a BCF file (a download in the viewer, a file under --out on the command line).
+
+- `version` (string, `2.1` / `3.0`, optional): BCF version; the one set in the BCF settings when empty (headless: 2.1).
+
+Needs: issues.
+
+**`issues.import`**: Issues: import a CSV or JSON list. Import a punch or RFI list, anchored by tag or coordinates, with the location from the partitions. On the command line it writes the issues as BCF under --out; the console summary goes to standard error.
+
+- `file` (object, a file, optional): The list, .csv or .json. In the viewer the file picker opens when it is absent.
+- `source` (string, optional): Names the list for dedupe; the file name without date or version when absent.
+- `tagProp` (string, default `"auto"`): The element property that holds the tags: "auto" (only when one property is clearly the tag property), "none", or a property key; several separated by comma.
+- `mapping` (object, optional): Column name to target: title, description, type, status, priority, dueDate, labels, level, tag, globalId, x, y, z, externalId, ignore, or Set.Prop. Detected when absent.
+- `unit` (string, `m` / `mm` / `ft`, default `"m"`): Unit of x, y, z.
+- `frame` (string, `ifc` / `viewer`, default `"ifc"`): Frame of x, y, z.
+- `defaultType` (string, default `"Punch"`): Topic type of rows without one.
+- `updateStatus` (boolean, default `false`): Let the file overwrite the status of an issue that exists already.
+- `dryRun` (boolean, default `false`): Plan only: report the counts and change nothing.
+
+Needs: model.
+
+**`issues.summary`**: Issues: summary. The issues of the open BCF (or --issues file) counted by status, type and priority.
+
+- No parameters.
+
+Needs: issues.
+
+### Data
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `export.glb` | export | no | palette, mcp |
+| `ifc.save` | export | no | palette, mcp |
+| `ifc.saveCleaned` | export | no | palette, mcp |
+| `quantities.export` | export | yes | palette, cli, mcp |
+| `quantities.table` | read | yes | palette, cli, mcp, script |
+| `sets.export` | export | yes | palette, cli, mcp |
+
+**`export.glb`**: Export the model as glb. Builds a glb of the model as it is after cleanup and simplification, with the properties unless you strip them, and downloads it.
+
+- `stripProperties` (boolean, default `false`): Leave the properties out (a smaller file).
+
+Needs: viewer, model, geometry.
+
+**`ifc.save`**: IFC: save with the viewer's data. Writes a copy of the IFC file with the classification, review and 4D data added. Needs the IFC file the model was opened from.
+
+- `scope` (string, `all` / `reviewed`, default `"all"`): All classified elements or the reviewed ones.
+
+Needs: viewer, model.
+
+**`ifc.saveCleaned`**: IFC: save a cleaned copy. Writes a copy of the IFC file without the elements that cleanup hid. The source file is not changed. Needs the IFC file the model was opened from.
+
+- `withClassification` (boolean, default `true`): Write the classification of the elements that stay.
+
+Needs: viewer, model.
+
+**`quantities.export`**: Quantities: export as CSV. The same table as quantities.table, written as quantities.csv (a download in the viewer, a file under --out on the command line).
+
+- `by` (string, `class` / `storey` / `material` / `file` / `partition`, default `"class"`): What to group the elements by.
+- `scheme` (string, optional): With by = partition: the scheme id (storey, tagPrefix, xyCluster ...); the first scheme of the location path when empty.
+- `sum` (string, optional): A property to add up, such as Qto_WallBaseQuantities.NetVolume, or bounds.volume for the volume of the bounding boxes.
+- `where` (string, criteria, optional): Only the elements that match this criteria text.
+
+Needs: model.
+
+**`quantities.table`**: Quantities: count and sum by class, storey, material, file or partition. A table of the elements by class, storey, material, file or partition cell, with the count and, when asked, the sum of a property. Returned as rows.
+
+- `by` (string, `class` / `storey` / `material` / `file` / `partition`, default `"class"`): What to group the elements by.
+- `scheme` (string, optional): With by = partition: the scheme id (storey, tagPrefix, xyCluster ...); the first scheme of the location path when empty.
+- `sum` (string, optional): A property to add up, such as Qto_WallBaseQuantities.NetVolume, or bounds.volume for the volume of the bounding boxes.
+- `where` (string, criteria, optional): Only the elements that match this criteria text.
+
+Needs: model.
+
+**`sets.export`**: Sets: export a criteria set. Writes a selection set made from a criteria text as an xray-sets file (sets.json), ready to import in the Sets panel.
+
+- `name` (string, required): Name of the set.
+- `criteria` (string, criteria, required): Criteria text of the query language.
+- `model` (string, optional): The model name the sets file is for (the sample name, such as fzk-haus); "model" when empty.
+
+Needs: model.
+
+### Fly-through
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `flythrough.play` | view | no | palette, mcp, script |
+| `flythrough.stop` | view | no | palette, mcp, script |
+
+**`flythrough.play`**: Fly-through: play. Plays the active fly-through, or the one with this name.
+
+- `name` (string, optional): Name of the fly-through; the active one when empty.
+- `loop` (boolean, default `false`): Play again and again.
+
+Needs: viewer, model.
+
+**`flythrough.stop`**: Fly-through: stop. Stops the fly-through that is playing.
+
+- No parameters.
+
+Needs: viewer.
+
+### Model
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `model.info` | read | yes | palette, cli, mcp, script |
+| `model.summary` | read | yes | palette, cli, mcp |
+
+**`model.info`**: Model information. Files, element and storey counts and the IFC classes of the open model.
+
+- No parameters.
+
+Needs: model.
+
+**`model.summary`**: Model summary by partition. The location schemes of the model (storeys, units, bays, chainage) with their cells and the number of elements in each. Computes the partitions on first use.
+
+- `scheme` (string, optional): Only this scheme, with the three most common classes of each cell.
+
+Needs: model, partitions.
+
+### Modes
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `explode.set` | view | no | palette, mcp, script |
+| `mode.set` | view | no | palette, mcp, script |
+| `section.clear` | view | no | palette, cli, mcp, script |
+| `section.fitSelection` | view | no | palette, cli, mcp, script |
+
+**`explode.set`**: Exploded view. Explodes the selection (or the elements around a single selected element), collapses it, or toggles.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer, model.
+
+**`mode.set`**: Display mode. Switches the display mode: solid, ghost, radiograph, glow or cutaway (the buttons of the top bar).
+
+- `mode` (string, `solid` / `ghost` / `radiograph` / `glow` / `cutaway`, required): The mode.
+
+Needs: viewer, model.
+
+**`section.clear`**: Section: clear. Switches the section box and plane off.
+
+- No parameters.
+
+Needs: viewer.
+
+**`section.fitSelection`**: Section box: fit to selection. Fits the section box to the selection, else the model.
+
+- No parameters.
+
+Needs: viewer, model.
+
+### Partitions
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `partition.compute` | write | yes | palette, cli, mcp |
+| `partition.locate` | read | yes | palette, cli, mcp, script |
+| `partition.rename` | write | yes | palette, cli, mcp |
+
+**`partition.compute`**: Partitions: compute location schemes. Divide the model by storey, unit, deck level, grid bay and chainage. Only the parameters you give change; the others stay as they were.
+
+- `profile` (string, `building` / `plant` / `linear`, optional): Kind of model; detected when absent.
+- `clusterGap` (number, m, 0.5..1000, optional): XY clusters: footprints nearer than this join (6 by default).
+- `seedMaxLength` (number, m, 1..1000, optional): XY clusters: a footprint longer than this is not a seed (25 by default).
+- `chainageBin` (number, m, 1..100000, optional): Chainage bin; chosen for at most 200 bins when absent.
+- `corridor` (number, m, 1..100000, optional): Chainage: elements further from the alignment get no cell (50 by default).
+- `bandMinGap` (number, m, 0.1..100, optional): Elevation bands: peaks nearer than this merge (1 by default).
+- `tagPattern` (string, optional): Regular expression with a named group "unit" (and optionally "area") that confirms the tag prefix. Absent: keep the current one.
+- `off` (array, optional): Scheme kinds to turn off.
+- `on` (array, optional): Derived kinds to run although a file scheme covers their role.
+
+Needs: model.
+
+**`partition.locate`**: Partitions: where is it. The location path of an element, a point or a tag text. Computes the partitions on first use.
+
+- `globalId` (string, globalId, optional): IFC GlobalId of an element.
+- `point` (array, m, optional): x, y, z in IFC project coordinates.
+- `tag` (string, optional): An engineering tag text.
+
+Needs: model.
+
+**`partition.rename`**: Partitions: rename a cell. Give a cell of a scheme your own name. A name you gave survives every re-run.
+
+- `scheme` (string, required): Scheme id, such as xyCluster or tagPrefix.
+- `cell` (string, required): Cell key within the scheme (the registry refuses a parameter named key).
+- `name` (string, required): The new name.
+
+Needs: model.
+
+### Presets
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `preset.apply` | view | no | palette, mcp, script |
+| `preset.list` | read | no | palette, mcp, script |
+
+**`preset.apply`**: Apply a preset. Applies a preset by id, name or key number: a look and a set of tool settings in one step.
+
+- `preset` (string, required): Preset id, name or key number.
+
+Needs: viewer, model.
+
+**`preset.list`**: List presets. The ids, names and keys of the presets, and the one now applied.
+
+- No parameters.
+
+Needs: viewer.
+
+### Selection
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `select.all` | view | yes | palette, cli, mcp, script |
+| `select.clear` | view | yes | palette, cli, mcp, script |
+| `select.invert` | view | yes | palette, cli, mcp, script |
+| `select.sameClass` | view | yes | palette, cli, mcp, script |
+| `select.where` | view | yes | palette, cli, mcp, script |
+
+**`select.all`**: Select all visible. Selects every element you have not hidden.
+
+- No parameters.
+
+Needs: model.
+
+**`select.clear`**: Clear selection. 
+
+- No parameters.
+
+Needs nothing but itself.
+
+**`select.invert`**: Invert selection. 
+
+- No parameters.
+
+Needs: model.
+
+**`select.sameClass`**: Select all of the same class. 
+
+- No parameters.
+
+Needs: model, selection.
+
+**`select.where`**: Select where.... Select the elements that match a criteria text such as class = 'IfcWall' AND storey = 'EG'.
+
+- `criteria` (string, criteria, required): Criteria text of the query language (a SQL WHERE subset).
+- `mode` (string, `replace` / `add` / `remove`, default `"replace"`): replace the selection, add to it, or remove from it.
+
+Needs: model.
+
+### Sets
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `sets.apply` | view | no | palette, mcp, script |
+| `sets.list` | read | no | palette, mcp, script |
+| `sets.save` | write | no | palette, mcp |
+
+**`sets.apply`**: Sets: select a set. Selects the members of a saved set (replace, add to or remove from the selection).
+
+- `name` (string, required): Name of the set.
+- `mode` (string, `replace` / `add` / `remove`, default `"replace"`): replace the selection, add to it, or remove from it.
+
+Needs: viewer, model.
+
+**`sets.list`**: Sets: list. The selection sets of the open model with their member counts and criteria.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`sets.save`**: Sets: save the selection (or criteria) as a set. Saves the current selection as a named set, or, with criteria, a criteria set whose members follow the query.
+
+- `name` (string, required): Name of the set.
+- `criteria` (string, criteria, optional): Criteria text; a criteria set when given, else the selection is saved.
+
+Needs: viewer, model.
+
+### Settings
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `config.reset` | destructive | no | palette |
+
+**`config.reset`**: Configuration: reset to defaults. Put the configuration settings back to the defaults.
+
+- No parameters.
+
+Needs: viewer.
+
+### Tools
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `classify.export` | export | yes | palette, cli, mcp |
+| `classify.run` | write | yes | palette, cli, mcp |
+| `measure.clear` | view | no | palette, cli, mcp, script |
+| `measure.distance` | read | yes | palette, cli, mcp, script |
+| `penetrations.export` | export | no | palette, mcp |
+| `penetrations.run` | view | no | palette, mcp |
+
+**`classify.export`**: Classify: export results. Classifies by rules and writes the results as classification.csv or classification.json (the viewer exports the results it holds).
+
+- `format` (string, `csv` / `json`, default `"csv"`): File format.
+- `scope` (string, `all` / `selection`, default `"all"`): All elements, or the selection.
+
+Needs: model.
+
+**`classify.run`**: Classify by rules. Classifies the elements by discipline with the rules only (no decision model, no network) and counts the results. In the viewer it runs the classifier of the panel on the selection or all elements.
+
+- `scope` (string, `all` / `selection`, default `"all"`): All elements, or the selection.
+
+Needs: model.
+
+**`measure.clear`**: Measure: clear measurements. 
+
+- No parameters.
+
+Needs: viewer.
+
+**`measure.distance`**: Measure: distance between two elements. The distance between two elements by GlobalId, from their bounding boxes: the gap (0 when they touch or overlap), the distance of the centres and its parts, in metres.
+
+- `a` (string, globalId, required): GlobalId of the first element.
+- `b` (string, globalId, required): GlobalId of the second element.
+
+Needs: model.
+
+**`penetrations.export`**: Penetrations: export the report as CSV. Runs the check when it has not run and downloads the rows as CSV.
+
+- No parameters.
+
+Needs: viewer, model, geometry.
+
+**`penetrations.run`**: Penetrations: run the check. Finds where pipes, ducts and cables pass through walls, slabs and beams, and whether there is an opening. Needs the geometry of the model, so it does not run headless.
+
+- `scope` (string, `focus classes` / `focus only`, default `"focus classes"`): Which elements to test as passing through.
+- `markers` (boolean, default `true`): Draw the markers.
+
+Needs: viewer, model, geometry.
+
+### Views
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `view.frameAll` | view | no | palette, cli, mcp, script |
+| `view.frameSelection` | view | no | palette, cli, mcp, script |
+| `view.projection` | view | no | palette, cli, mcp, script |
+| `views.go` | view | no | palette, mcp, script |
+| `views.list` | read | no | palette, mcp, script |
+| `views.next` | view | no | palette, mcp, script |
+| `views.prev` | view | no | palette, mcp, script |
+| `views.save` | write | no | palette, mcp |
+
+**`view.frameAll`**: Frame all. 
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`view.frameSelection`**: Frame selection. 
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`view.projection`**: Toggle perspective / orthographic. Orthographic is an approximation: a 2 degree field of view with the camera moved back.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`views.go`**: Go to a saved view. Restores a saved view by name or 1-based position.
+
+- `view` (string, required): Name or position of the view.
+- `animate` (boolean, default `true`): Fly there (true) or jump.
+
+Needs: viewer.
+
+**`views.list`**: Saved views: list. The names of the saved views, in order.
+
+- No parameters.
+
+Needs: viewer.
+
+**`views.next`**: Next saved view. 
+
+- No parameters.
+
+Needs: viewer.
+
+**`views.prev`**: Previous saved view. 
+
+- No parameters.
+
+Needs: viewer.
+
+**`views.save`**: Save view. Save the camera, cuts, modes, selection and hides as a named view.
+
+- `name` (string, optional): Name of the view; the next free "View N" when empty.
+
+Needs: viewer, model.
+
+### Visibility
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `visibility.hide` | view | no | palette, cli, mcp, script |
+| `visibility.isolate` | view | no | palette, cli, mcp, script |
+| `visibility.unhideAll` | view | no | palette, cli, mcp, script |
+
+**`visibility.hide`**: Hide selected. 
+
+- No parameters.
+
+Needs: viewer, model, selection.
+
+**`visibility.isolate`**: Hide everything not selected. 
+
+- No parameters.
+
+Needs: viewer, model, selection.
+
+**`visibility.unhideAll`**: Unhide all. Clears the elements you hid. Pins stay.
+
+- No parameters.
+
+Needs: viewer, model.
+
+<!-- operators:end -->
+
+## See also
+
+Chapter 32 (the 4D command line), chapter 33 (the agent skill), chapter 35 (scripting hooks), chapter 18c (the ledger).
