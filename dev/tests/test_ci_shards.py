@@ -215,14 +215,15 @@ def test_no_job_pushes_so_every_checkout_drops_credentials() -> None:
 
 
 def test_the_token_reaches_only_the_base_fetch_before_any_repo_code_runs() -> None:
-    """UX2 wave security F2: the check job's one fetch carries the token itself; `uv sync` comes after."""
+    """UX2 wave security F2: only the base fetch carries the token; `uv sync` comes after."""
     wf = _workflow()
     steps = wf["jobs"]["check-and-test"]["steps"]
     names = [st.get("name") or st.get("run") or st.get("uses") for st in steps]
     assert names.index("Fetch the pin-guard base") < names.index("uv sync --all-packages --locked")
-    holders = [n for n, st in zip(names, steps) if "github.token" in str(st)]
+    holders = [n for n, st in zip(names, steps, strict=True) if "github.token" in str(st)]
     assert holders == ["Fetch the pin-guard base"]
-    assert all("github.token" not in str(job) for k, job in wf["jobs"].items() if k != "check-and-test")
+    others = [job for k, job in wf["jobs"].items() if k != "check-and-test"]
+    assert all("github.token" not in str(job) for job in others)
 
 
 def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:
