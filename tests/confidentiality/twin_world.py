@@ -201,6 +201,11 @@ class World:
     clock: FakeClock
     marks: Marks
     transport: ScriptedTransport = field(default_factory=ScriptedTransport)
+    #: what the dispatcher and the delivery engine wrote, and the lake: both are made once per
+    #: world (running them again would answer the same), so a world the walk reads is not changed
+    #: by a second reader of it.
+    _bodies: dict[tuple[str, str], list[str]] | None = None
+    _lake: Path | None = None
 
     @property
     def target(self) -> DbTarget:
@@ -332,7 +337,14 @@ def _constraint_on_open_item(target: DbTarget, hidden: Hidden, no_target: bool) 
 
 
 def webhook_bodies(world: World) -> dict[tuple[str, str], list[str]]:
-    """What each subscription was sent: the dispatcher and the delivery engine run to idle."""
+    """What each subscription was sent: the dispatcher and the delivery engine run to idle (once
+    per world; later calls answer from the first)."""
+    if world._bodies is None:
+        world._bodies = _run_webhooks(world)
+    return world._bodies
+
+
+def _run_webhooks(world: World) -> dict[tuple[str, str], list[str]]:
     Dispatcher(world.h.backend, clock=world.clock).run_until_idle()
     engine = DeliveryEngine(
         world.h.backend,
