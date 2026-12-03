@@ -62,7 +62,7 @@ clause_1() {
 }
 
 clause_2() {
-  step "clause 2: an untracked file, then a tracked edit: every key goes stale"
+  step "clause 2: an untracked file stales every key; a test edit only its own part; a helper edit every key"
   fixture
   touch "$work/go"
   gate >/dev/null
@@ -72,7 +72,14 @@ clause_2() {
   echo "scratch" >"$repo/scratch.txt"
   out="$(gate)"; echo "$out"
   refute "$out" "skip (ok)"
+  # G1 key rule (a): a test_*.py edit re-runs only its own directory's part; the others keep their keys
   echo "# edit" >>"$repo/packages/tl-a/tests/test_a.py"
+  out="$(gate)"; echo "$out"
+  expect "$out" "part tl-a: exit 0"
+  expect "$out" "part tl-b: skip (ok)"
+  expect "$out" "part tests-c: skip (ok)"
+  # a helper (conftest) edit is in every key: all three re-run
+  echo "# helper" >"$repo/packages/tl-a/tests/conftest.py"
   out="$(gate)"; echo "$out"
   refute "$out" "skip (ok)"
   expect "$out" "gate: PASS"

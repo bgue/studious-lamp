@@ -222,7 +222,8 @@ def clause6() -> None:
             command_words={"ReleaseCwp": "awp.cwp.release"},
             company_roles=True,
         )
-        with use_modules([*load_modules(), stand_in]):
+        # the stand-in replaces the real awp (it declares ReleaseCwp itself, no company_roles)
+        with use_modules([*(m for m in load_modules() if m.name != "awp"), stand_in]):
             check(command_index()["ReleaseCwp"] == ("awp", "controller"), "awp.cwp.release")
             with world.backend() as uow:
                 granted = grant_module_role(
@@ -320,6 +321,8 @@ def clause9() -> None:
     check(
         set(load_checks())
         == {
+            "constraints_cleared",
+            "documents_current",
             "inspections_planned",
             "labour_requested",
             "materials_reserved",
