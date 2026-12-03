@@ -9,8 +9,8 @@
 #   3  a constraint raised by hand, and one raised by the materials check (MTO lines assigned to
 #      the IWP, then short); need-by = planned start minus awp.iwp.ready_lead_weeks; the review
 #      groups by owner and category; the reservation clears the check's constraint;
-#   4  readiness 7/9 with documents_current and constraints_cleared blocked; re-pin and clear give
-#      9/9; IWP.Ready reaches the loopback receiver, verified;
+#   4  readiness 8/10 with documents_current and constraints_cleared blocked; re-pin and clear give
+#      10/10; IWP.Ready reaches the loopback receiver, verified;
 #   5  sign-off: a plain user refused, two distinct signers (dora, sue) accepted, the same signer
 #      again refused, a wrong record hash refused;
 #   6  issue to the foreman (user:frank): Issued; the permit to work is reported missing, not
@@ -90,6 +90,7 @@ refuse() { # refuse TEXT cmd...: the command must fail and say TEXT
   if out="$("$@" 2>&1)"; then echo "$out"; fail "this was accepted: $*"; fi
   echo "$out"; expect "$text" "$out"
 }
+last_key_of() { awk '/^raised /{print $2}' <<<"$1"; } # the key of a `raised <key>  version <v>` line
 last_word() { awk '{print $NF}' <<<"$1"; } # the key a `created ...` line ends with
 state_of() { # state_of NUMBER: the workflow state of an IWP
   as alice tl awp iwp show "$1" --project "$PROJECT" | awk '/^state /{ $1=""; sub(/^ /,""); print }'
@@ -97,8 +98,8 @@ state_of() { # state_of NUMBER: the workflow state of an IWP
 readiness_of() { as alice tl awp readiness show "$1" --project "$PROJECT"; }
 # One `worker --once` polls 100 outbox events, then runs the readiness jobs they queued. The first
 # run after the setup reads a backlog of several hundred events, so it runs the worker 8 times.
-catch_up() { local i; for i in $(seq 1 8); do as alice tl awp worker --once >/dev/null; done; }
-evaluate() { local i; for i in 1 2; do as alice tl awp worker --once >/dev/null; done; }
+catch_up() { local i; for i in $(seq 1 8); do as ada tl awp worker --once >/dev/null; done; }
+evaluate() { local i; for i in 1 2; do as ada tl awp worker --once >/dev/null; done; }
 
 run_backend() {
   local backend="$1"
@@ -163,7 +164,7 @@ run_backend() {
   as ada tl admin roles grant triage --project "$PROJECT" --module awp --role user --reason demo >/dev/null
   as ada tl admin roles grant triage --project "$PROJECT" --module materials --role user --reason demo >/dev/null
   as demo tl config set webhooks.egress.allowlist 127.0.0.1 --company --reason "the demo receiver" --accept-risk >/dev/null
-  as alice tl awp worker --once >/dev/null # the readiness follower starts at the head of the outbox
+  as ada tl awp worker --once >/dev/null # the readiness follower starts at the head of the outbox
 
   step "[$backend] clause 1: the standards, 32 scope items, 3 tags, one IWP; all scope is contains links"
   for std in "$STANDARDS" "$AWP_STANDARDS" "$DOC_STANDARDS" "$MATERIALS"; do
@@ -304,13 +305,17 @@ YAML
   expect "materials_reserved  ok" "$out"
   clause 3 "a constraint raised by hand and one by the materials check; need-by 2026-10-12 (4 weeks before 2026-11-09); the review groups by owner and category"
 
-  step "[$backend] clause 4: readiness 7/9; re-pin and clear give 9/9; IWP.Ready reaches the receiver"
+  step "[$backend] clause 4: readiness 8/10; re-pin and clear give 10/10; IWP.Ready reaches the receiver"
   rport="$(cat "$workdir/receiver.port")"
   out="$(as demo tl webhook add --name iwp-ready --url "http://127.0.0.1:$rport/iwp" --project "$PROJECT" --event-type IWP.Ready)"; echo "$out" | sed 's/secret .*/secret (hidden)/'
   awk '$1 == "secret" {print $2}' <<<"$out" >"$workdir/receiver.secret"
   [ -s "$workdir/receiver.secret" ] || fail "the webhook subscription printed no signing secret"
+  # labour_requested (P2-I4B) is a real check: an approved labour requisition covering the window
+  lab="$(as alice tl req raise-labor --project "$PROJECT" --subject "Pipefitters for the IWP" --craft Pipefitter --headcount 4 --start 2026-11-02 --end 2027-02-05 --for "$IWP")"; echo "$lab"
+  as ada tl req approve "$(last_key_of "$lab")" --project "$PROJECT" >/dev/null
+  evaluate
   out="$(readiness_of "$IWP")"; echo "$out"
-  expect "checks  7/9" "$out"
+  expect "checks  8/10" "$out"
   expect "documents_current  blocked" "$out"
   expect "constraints_cleared  blocked" "$out"
   link="$(as alice tl doc stale --project "$PROJECT" | awk '$3 == "ISO-1234" {print $NF; exit}')"
@@ -319,11 +324,11 @@ YAML
   as alice tl constraint clear "$manual" --project "$PROJECT" --reason "scaffold crew confirmed" >/dev/null
   evaluate
   out="$(readiness_of "$IWP")"; echo "$out"
-  expect "checks  9/9" "$out"
+  expect "checks  10/10" "$out"
   out="$(as demo tl webhook run --once --allow-host 127.0.0.1)"; echo "$out"
   sleep 0.5
   driver received "$workdir" "$IWP"
-  clause 4 "readiness 7/9 with documents_current and constraints_cleared blocked; re-pin and clear give 9/9; IWP.Ready verified at the receiver"
+  clause 4 "readiness 8/10 with documents_current and constraints_cleared blocked; re-pin and clear give 10/10; IWP.Ready verified at the receiver"
 
   step "[$backend] clause 5: a plain user refused; two distinct signers; the same signer twice refused; a wrong hash refused"
   out="$(as alice tl awp iwp hash "$IWP" --project "$PROJECT")"; echo "$out"
