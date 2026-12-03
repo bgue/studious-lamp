@@ -1,0 +1,47 @@
+ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');
+FILE_NAME('plant-tags.ifc','2026-12-01T00:00:00',(''),(''),'xray test','xray test','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('0000000000000000000001',$,'Plant',$,$,$,$,$,$);
+/* elements: express id -> model element: 10 Pump A, 11 Pump B, 12 Valve 1, 13 Valve 2, 14 Pump D, 15 Pump E */
+#10=IFCPUMP('0000000000000000000010',$,'Pump A',$,$,$,$,$,.CENTRIFUGAL.);
+#11=IFCPUMP('0000000000000000000011',$,'Pump B; with semicolon',$,$,$,$,$,.CENTRIFUGAL.);
+#12=IFCVALVE('0000000000000000000012',$,'Valve 1',$,$,$,$,$,.GATE.);
+#13=IFCVALVE('0000000000000000000013',$,'Valve 2',$,$,$,$,$,.GATE.);
+#14=IFCPUMP('0000000000000000000014',$,'Pump D',$,$,$,$,$,.CENTRIFUGAL.);
+#15=IFCPUMP('0000000000000000000015',$,'Pump E',$,$,$,$,$,.CENTRIFUGAL.);
+/* Pump A: tag as an identifier in a custom set */
+#20=IFCPROPERTYSINGLEVALUE('EquipmentTag',$,IFCIDENTIFIER('P-101A'),$);
+#21=IFCPROPERTYSINGLEVALUE('Manufacturer',$,IFCLABEL('Acme ''Pumps'' Ltd'),$);
+#22=IFCPROPERTYSET('0000000000000000000022',$,'Pset_PlantTag',$,(#20,#21));
+#23=IFCRELDEFINESBYPROPERTIES('0000000000000000000023',$,$,$,(#10),#22);
+/* Pump B: loose form, tag text holds a semicolon elsewhere in the set */
+#24=IFCPROPERTYSINGLEVALUE('EquipmentTag',$,IFCLABEL('P 101 B'),$);
+#25=IFCPROPERTYSINGLEVALUE('Note',$,IFCTEXT('see a;b'),$);
+#26=IFCPROPERTYSET('0000000000000000000026',$,'Pset_PlantTag',$,(#24,#25));
+#27=IFCRELDEFINESBYPROPERTIES('0000000000000000000027',$,$,$,(#11),#26);
+/* Valves: the tag sits on the type object, both valves get it through IFCRELDEFINESBYTYPE */
+#30=IFCPROPERTYSINGLEVALUE('EquipmentTag',$,IFCIDENTIFIER('V-201'),$);
+#31=IFCPROPERTYSET('0000000000000000000031',$,'Pset_PlantTag',$,(#30));
+#32=IFCVALVETYPE('0000000000000000000032',$,'Valve type',$,$,(#31),$,$,$,.GATE.);
+#33=IFCRELDEFINESBYTYPE('0000000000000000000033',$,$,$,(#12,#13),#32);
+/* Pump D: tag inside a longer text (token tier), and an integer value */
+#40=IFCPROPERTYSINGLEVALUE('Description',$,IFCTEXT('PUMP P-104B, standby'),$);
+#41=IFCPROPERTYSINGLEVALUE('Rank',$,IFCINTEGER(101),$);
+#42=IFCPROPERTYSET('0000000000000000000042',$,'Pset_Other',$,(#40,#41));
+#43=IFCRELDEFINESBYPROPERTIES('0000000000000000000043',$,$,$,(#14),#42);
+/* a set listed before its property and its relation (order must not matter) */
+#50=IFCPROPERTYSET('0000000000000000000050',$,'Pset_Late',$,(#51));
+#51=IFCPROPERTYSINGLEVALUE('LateTag',$,IFCLABEL('L-9'),$);
+#52=IFCRELDEFINESBYPROPERTIES('0000000000000000000052',$,$,$,(#15),#50);
+/* a property set no element has: its tag must not be found */
+#60=IFCPROPERTYSINGLEVALUE('EquipmentTag',$,IFCIDENTIFIER('ORPHAN-1'),$);
+#61=IFCPROPERTYSET('0000000000000000000061',$,'Pset_PlantTag',$,(#60));
+/* an object that is not in the model */
+#70=IFCSPACE('0000000000000000000070',$,'Room',$,$,$,$,$,.INTERNAL.);
+#71=IFCRELDEFINESBYPROPERTIES('0000000000000000000071',$,$,$,(#70),#22);
+ENDSEC;
+END-ISO-10303-21;

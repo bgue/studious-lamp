@@ -1,0 +1,9 @@
+{
+  "issues": [
+    { "id": "1", "title": "Leaking seal", "type": "Punch", "status": "Open", "priority": "High", "tag": "P-101A", "level": "Level 1", "psets": { "Field": { "Specialty": "Mechanical", "Cost": 120.5 } } },
+    { "id": "2", "title": "Missing label", "type": "Punch", "status": "Open", "priority": "Low", "tag": "P101B", "psets": { "Field": { "Specialty": "Electrical" } } },
+    { "id": "3", "title": "Valve stuck", "type": "RFI", "status": "Closed", "priority": "Medium", "tag": "V-201", "level": "Level 02" },
+    { "id": "4", "title": "Which pump is it", "type": "Punch", "status": "Open", "priority": "High", "tag": "P-102", "position": { "x": 31, "y": 0.5, "z": 1 } },
+    { "id": "6", "title": "Crack in slab", "type": "Punch", "status": "Open", "position": { "x": 3, "y": 4, "z": 1 }, "labels": ["wall", "paint"] }
+  ]
+}
