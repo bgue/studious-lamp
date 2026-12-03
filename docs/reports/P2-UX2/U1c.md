@@ -12,4 +12,4 @@ Deviations: edited `packages/tl-api/tests/test_module_hooks_api.py` (PEOPLE_ROUT
 - tl-web: `reads.py` shows no author today, so untouched.
 - Tests: `packages/tl-api/tests/test_people_walk.py` (extended: readers maria, rob, outsider, dora, ada, agent, no token; readable, off-project, hidden, missing, disabled, agent, admin and authors sources, cap) and `packages/tl-tui/tests/test_author_names.py`.
 - Mutation: sentinel (admin-source guard off) killed; M1 unreadable id contributes: killed; M2 extra field on PersonView: killed; M3 cap off by one: killed.
-- Merge of origin/p2/ux2: already up to date at hand-back (PA1 not yet merged).
+- Merged origin/p2/ux2 (TW1 only, clean); PA1 not yet in it, so re-merge and regenerate docs/reference/openapi.json if PA1 lands first.
