@@ -21,11 +21,13 @@ from textual.binding import Binding, BindingType
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Input, Static
+from tl_core.services.errors import RecordNotFoundError
 from tl_mod_requisitions.api import WorkOrderRow
 
 from tl_tui.display import humanize, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.layout import Page, Panel, render
+from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.log_screen import LogAction, LogScreen
 from tl_tui.widgets.people_labels import PeopleLabelled
 from tl_tui.work_order_text import WO_COLUMNS, WO_DROP, wo_cells, wo_page, wo_summary
@@ -229,6 +231,11 @@ class WorkOrderScreen(ModalScreen[None], PeopleLabelled):
         await asyncio.to_thread(self.warm_people)  # the labels, off the UI thread
         try:
             page = await asyncio.to_thread(self._read, technical)
+        except RecordNotFoundError:
+            # missing or hidden: the one not-found text every record screen shows, nothing else
+            if gen == self._gen and self.is_attached:
+                self._show(None, "", body=NOT_READ)
+            return
         except CLIENT_ERRORS as exc:
             if gen == self._gen and self.is_attached:
                 self._show(None, describe_error(exc))
@@ -240,9 +247,10 @@ class WorkOrderScreen(ModalScreen[None], PeopleLabelled):
         detail = self.client.get_work_order(self.project, self.key)
         return wo_page(detail, technical=technical, labels=self.people_labels)
 
-    def _show(self, page: Page | None, error: str) -> None:
-        body: Any = render(page) if page is not None else "This work order could not be read."
-        self.query_one("#wo-page", Static).update(body)
+    def _show(self, page: Page | None, error: str, *, body: str | None = None) -> None:
+        fallback = body or "This work order could not be read."
+        shown: Any = render(page) if page is not None else fallback
+        self.query_one("#wo-page", Static).update(shown)
         status = self.query_one("#wo-status", Static)
         status.update(("! " + error) if error else "")
 
