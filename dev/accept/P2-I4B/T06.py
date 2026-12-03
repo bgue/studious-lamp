@@ -28,14 +28,13 @@ ACTOR = "user:crib"
 CRIB = "TC1"
 ITEM_CODE = "ELB-LR-90-6-SCH40"  # the seed's elbow, in the project's library
 SIZES = ((80, 30), (170, 40))
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))  # the Textual test helpers
 
-from helpers import settle, static_of  # noqa: E402
 from textual.pilot import Pilot  # noqa: E402
 from textual.widgets import Input  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
 from tl_mod_materials.handlers.receipts import AcceptReceipt, InspectReceipt  # noqa: E402
 from tl_mod_materials.views import StockRowView  # noqa: E402
+from tl_testkit.tui.helpers import settle, static_of  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 from tl_tui.receipt_entry_text import build_command as receipt_command  # noqa: E402

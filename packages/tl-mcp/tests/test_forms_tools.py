@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -13,7 +12,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_api.auth import Forbidden
@@ -23,6 +21,7 @@ from tl_core.services import proposals
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mod_forms.names import SUBMISSION_TABLE
 from tl_mod_forms.tools import FORMS_MCP_ACTIONS
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
@@ -39,17 +38,8 @@ ANSWERS = [{"q": "topic", "value": "Ladders", "note": None}]
 
 
 def load_world() -> ModuleType:
-    name = "forms_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "forms" / "tests" / "forms_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``forms_world`` helper (``tl_testkit.forms.forms_world``)."""
+    return importlib.import_module("tl_testkit.forms.forms_world")
 
 
 @pytest.fixture

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import acc_s3
+from tl_testkit.materials import acc_s3
 
 
 def test_hidden_record_never_existed(world3: acc_s3.World) -> None:

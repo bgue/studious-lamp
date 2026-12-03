@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "dev" / "accept" / "P2-I2"))
-import s4_world as sw  # noqa: E402  # pyright: ignore[reportMissingImports]
-from awp_world import World  # noqa: E402
 from tl_adapters.db import make_uow_factory  # noqa: E402
 from tl_mod_awp.readiness.follow import CURSOR_NAME, Follower  # noqa: E402
+from tl_testkit.accept import s4_world as sw  # noqa: E402
+from tl_testkit.awp.awp_world import World  # noqa: E402
 
 
 class FailingCommit:

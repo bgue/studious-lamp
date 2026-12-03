@@ -9,7 +9,6 @@ must.
 from __future__ import annotations
 
 import importlib.util
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,9 +16,9 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from tl_core.auth import accounts, sessions
 from tl_mod_quality.handlers.punch import MSG_SELF_VERIFY
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -31,18 +30,8 @@ TODAY_OVERDUE = "2026-01-01"  # before the day the tests run, so an Open item wi
 
 
 def load_world() -> ModuleType:
-    """The quality module's ``punch_world`` helper (the ledger of the S2 tests), loaded by path."""
-    name = "punch_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "quality" / "tests" / "punch_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The quality module's ``punch_world`` helper (the ledger of the S2 tests)."""
+    return importlib.import_module("tl_testkit.quality.punch_world")
 
 
 class Seeded:

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import acc_t01b
 from tl_adapters.db import as_target, create_schema
 from tl_lake import LakeConfig
 from tl_mod_legacy.testing import LegacyWorld
+from tl_testkit.materials import acc_t01b
 
 
 def test_three_loaders_load_and_reconcile(tmp_path: Path) -> None:

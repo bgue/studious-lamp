@@ -9,8 +9,6 @@ the ``system`` viewer reads all. To the others the events look as if never recor
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,12 +21,7 @@ from tl_core.intent import redact_for_viewer
 from tl_core.ledger.types import Event
 from tl_core.services import queries
 from tl_core.webhooks.rows import OutboxRow
-
-_FORMS_TESTS = str(Path(__file__).resolve().parents[2] / "packages/tl-modules/forms/tests")
-if _FORMS_TESTS not in sys.path:
-    sys.path.insert(0, _FORMS_TESTS)
-
-from forms_world import World, answer  # noqa: E402
+from tl_testkit.forms.forms_world import World, answer  # noqa: E402
 
 
 @pytest.fixture

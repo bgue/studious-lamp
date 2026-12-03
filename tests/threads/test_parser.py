@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from hypothesis import given
 from hypothesis import strategies as st
-from test_dispatch_contract import PARSE_CASES, PROBLEM_CASES, check_parser_contract
 from tl_core.threads.contract import (
     DISPATCH_VERBS,
     DispatchArgs,
@@ -17,6 +16,7 @@ from tl_core.threads.contract import (
     RemindArgs,
 )
 from tl_core.threads.parser import CommandLineParser
+from tl_testkit.contract.dispatch import PARSE_CASES, PROBLEM_CASES, check_parser_contract
 
 PARSER = CommandLineParser()
 

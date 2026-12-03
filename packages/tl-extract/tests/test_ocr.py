@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 from extractsupport import make_jpeg, make_pdf, make_png, make_tiff, run, run_source, source_for
-from test_extractor_contract import check_extractor_contract
 from tl_core.derivation import MAX_SOURCE_BYTES, ExtractionResult
 from tl_extract.ocr import OcrExtractor
+from tl_testkit.contract.extractor import check_extractor_contract
 
 EXTRACTOR = OcrExtractor()
 

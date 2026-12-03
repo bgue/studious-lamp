@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import acc_s2
+from tl_testkit.materials import acc_s2
 
 
 def test_load_targets_plan_apply_compare_reverse(world2: acc_s2.World) -> None:

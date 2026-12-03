@@ -7,11 +7,11 @@ from typing import Any
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from harness import ADMIN_EVENTS, ALICE, BOB, Harness, ensure_agent, make_admin
 from tl_api.tokens import add_token
 from tl_core.proposals.types import ProposalView
 from tl_core.services import proposals
 from tl_core.services.settings import ChangeSetting
+from tl_testkit.api.harness import ADMIN_EVENTS, ALICE, BOB, Harness, ensure_agent, make_admin
 
 from tests.pins import pin
 

@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import FakeClient
-from fakes_live import FakeFeed
-from helpers import run_pilot
 from textual.pilot import Pilot
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_live import FakeFeed
+from tl_testkit.tui.helpers import run_pilot
 from tl_tui.app import TlApp
 from tl_tui.widgets.grid import FilterResult, RecordGrid
 

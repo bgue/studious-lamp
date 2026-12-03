@@ -15,10 +15,8 @@ from functools import partial
 from typing import Any
 from unittest import mock
 
-import c2_checks as c2
 import t04a_checks as a
 import typer
-from awp_world import PASSWORD, hidden_record
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from tl_adapters.db import DbTarget
@@ -26,6 +24,8 @@ from tl_cli import awp_iwp_read, constraint_read
 from tl_cli import session as signed
 from tl_core.auth import sessions
 from tl_core.constraints.commands import RECORD_TYPE
+from tl_testkit.accept import c2_checks as c2
+from tl_testkit.awp.awp_world import PASSWORD, hidden_record
 from typer.testing import CliRunner, Result
 
 ok = c2.ok

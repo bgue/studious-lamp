@@ -11,7 +11,7 @@ from tl_adapters.db import DbTarget, create_schema
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from scaffold_world import World  # noqa: E402
+from tl_testkit.scaffold.scaffold_world import World  # noqa: E402
 
 
 @pytest.fixture

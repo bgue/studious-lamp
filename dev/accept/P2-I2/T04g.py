@@ -11,13 +11,13 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import s4_world as sw  # noqa: E402
 from tl_adapters.db import make_uow_factory  # noqa: E402
 from tl_adapters.queue import job_queue_for  # noqa: E402
 from tl_cli.main import app  # noqa: E402
 from tl_core.jobs import JobRunner  # noqa: E402
 from tl_mod_awp.readiness.follow import Follower  # noqa: E402
 from tl_mod_awp.readiness.job import ReadinessKind  # noqa: E402
+from tl_testkit.accept import s4_world as sw  # noqa: E402
 from typer.testing import CliRunner  # noqa: E402
 
 os.environ["TL_ENV"] = "dev"  # --actor alone is accepted on a ledger file

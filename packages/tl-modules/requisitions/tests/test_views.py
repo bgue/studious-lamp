@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from req_world import IWP, SCOPE, World
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_mod_requisitions import views
+from tl_testkit.requisitions.req_world import IWP, SCOPE, World
 
 CLEARED = cf.Viewer(actor="user:ctl", level=1, account="user:ctl")
 GENERAL = {"kind": "general", "subject": "Crane lift", "general_type": "other"}

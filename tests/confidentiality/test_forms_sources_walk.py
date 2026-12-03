@@ -13,14 +13,12 @@ command's own access word decides and its refusal is its own; a failing answer s
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_cli import session as cli_session
@@ -40,13 +38,9 @@ from tl_mod_correspondence.handlers.confidentiality import (
 from tl_mod_correspondence.handlers.create import create_item
 from tl_mod_correspondence.handlers.models import Recipient
 from tl_mod_correspondence.testing import frozen_today
+from tl_testkit.api.harness import Harness
+from tl_testkit.forms.forms_world import PASSWORD, SCOPE, World  # noqa: E402
 from typer.testing import CliRunner
-
-_FORMS_TESTS = str(Path(__file__).resolve().parents[2] / "packages/tl-modules/forms/tests")
-if _FORMS_TESTS not in sys.path:
-    sys.path.insert(0, _FORMS_TESTS)
-
-from forms_world import PASSWORD, SCOPE, World  # noqa: E402
 
 PROJECT = "P123"
 MISSING = "P123-NOPE-0001"

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import SCOPE, Harness
 from tl_api.commands import COMMAND_BODIES
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_core.services import proposals
 from tl_core.services.commands import CreateRecord
 from tl_core.services.errors import ReservedIdentifierError
+from tl_testkit.api.harness import SCOPE, Harness
 
 BODY = {"scope": SCOPE, "number": "ISO-9001", "title": "A document"}
 

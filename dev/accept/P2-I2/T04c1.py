@@ -19,11 +19,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
 sys.path.insert(0, str(Path(__file__).parent))
 
 import t04a_checks as t  # noqa: E402
-from awp_world import PASSWORD  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.backend import open_backend  # noqa: E402
@@ -37,6 +35,7 @@ from tl_core.auth import sessions  # noqa: E402
 from tl_core.constraints.commands import VIEW_WORD  # noqa: E402
 from tl_mod_awp.names import READINESS_CHECK_TABLE, READINESS_TABLE  # noqa: E402
 from tl_mod_awp.projectors._common import ddl_for  # noqa: E402
+from tl_testkit.awp.awp_world import PASSWORD  # noqa: E402
 
 PROJECT = "P123"
 BASE = f"/projects/{PROJECT}/awp"

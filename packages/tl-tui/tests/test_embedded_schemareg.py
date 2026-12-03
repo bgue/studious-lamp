@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fakes import FakeClient
 from tl_adapters.sqlite.factory import SqliteUowFactory
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.auth.errors import ForbiddenError
@@ -19,6 +18,7 @@ from tl_mod_schemareg.handlers.packages import (
 )
 from tl_mod_schemareg.source import LedgerRegistrySource
 from tl_mod_schemareg.testing import add_optional_property, next_version
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.embedded import EmbeddedClient
 
 PKG = "co.acme.engineering"

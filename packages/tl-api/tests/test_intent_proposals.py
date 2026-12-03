@@ -6,12 +6,12 @@ import json
 from typing import Any
 
 import pytest
-from harness import ALICE, SCOPE, Harness, ensure_agent
 from sqlalchemy import text
 from tl_core.intent import Intent, IntentInvalid, IntentReferenceUnknown
 from tl_core.proposals.types import ProposalView
 from tl_core.services import proposals
 from tl_core.services.commands import CreateRecord
+from tl_testkit.api.harness import ALICE, SCOPE, Harness, ensure_agent
 
 AGENT = "agent:triage"
 

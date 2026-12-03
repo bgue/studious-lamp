@@ -19,15 +19,15 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_insp import seed_inspections
-from fakes_iwp import seed_iwp
-from fakes_permits import seed_permits
-from fakes_punch import seed_punch
-from fakes_requisitions import seed_requisitions
-from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from textual.screen import Screen
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_insp import seed_inspections
+from tl_testkit.tui.fakes_iwp import seed_iwp
+from tl_testkit.tui.fakes_permits import seed_permits
+from tl_testkit.tui.fakes_punch import seed_punch
+from tl_testkit.tui.fakes_requisitions import seed_requisitions
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.inspection_log import InspectionScreen

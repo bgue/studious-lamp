@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from forms_world import World
 from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core.auth.errors import ForbiddenError
@@ -24,6 +23,7 @@ from tl_mod_forms.errors import (
     FormsScopeError,
     FormStateError,
 )
+from tl_testkit.forms.forms_world import World
 
 HASH = code_hash(new_code())
 

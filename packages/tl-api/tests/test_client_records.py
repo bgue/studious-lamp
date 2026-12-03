@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import httpx2
 import pytest
-from harness import ALICE, BOB, SCOPE, Harness
 from tl_api.client import ApiClient
 from tl_api.client.records import format_order_by
 from tl_api.errors import ApiError
@@ -15,6 +14,7 @@ from tl_core.services.commands import CreateRecord, UpdateRecord
 from tl_core.services.edit import EditRecord, PsetEdit
 from tl_core.services.errors import DuplicateKeyError, UnknownPsetError
 from tl_core.services.psets import SetPsetValues
+from tl_testkit.api.harness import ALICE, BOB, SCOPE, Harness
 
 
 def create_cmd(key: str, title: str = "T", **extra: object) -> CreateRecord:

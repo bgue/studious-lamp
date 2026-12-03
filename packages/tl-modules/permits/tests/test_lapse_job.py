@@ -8,7 +8,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from permit_world import SCOPE, START, World
 from sqlalchemy import event, text
 from sqlalchemy.engine import Engine
 from tl_adapters.db import make_uow_factory, open_uow
@@ -22,6 +21,7 @@ from tl_mod_permits import lapse, views
 from tl_mod_permits.commands import RequestPermit
 from tl_mod_permits.lapse import LapseKind, job_id, parse_job_id, request, run_once
 from tl_mod_permits.names import JOB_ACTOR, JOB_KIND, JOB_SOURCE, PERMIT_TABLE
+from tl_testkit.permits.permit_world import SCOPE, START, World
 
 LATE = START + timedelta(hours=12)  # 19:00, after the first valid_until (18:00)
 PROJECT = "P123"

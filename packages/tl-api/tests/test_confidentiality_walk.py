@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import SCOPE, Harness
 from sqlalchemy import bindparam, text
 from test_api_awp import seed_awp
 from tl_adapters.db import open_uow
@@ -31,6 +30,7 @@ from tl_core.modules import ConfidentialSource
 from tl_mod_awp.names import IWP, WEEKLY_PLAN
 from tl_mod_correspondence.confseed import TOKENS, seed_hidden_world
 from tl_mod_legacy.testing import seed_restricted_run
+from tl_testkit.api.harness import SCOPE, Harness
 
 PASSWORD = "correct horse battery"
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from awp_world import World, refuses
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import NoChangesError
 from tl_mod_awp.errors import (
@@ -13,6 +12,7 @@ from tl_mod_awp.errors import (
     StaleVersionError,
     UnknownListCodeError,
 )
+from tl_testkit.awp.awp_world import World, refuses
 
 
 @pytest.fixture

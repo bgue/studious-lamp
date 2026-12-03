@@ -16,7 +16,6 @@ from extractsupport import (
     sheet_xml,
     source_for,
 )
-from test_extractor_contract import check_result_shape
 from tl_core.derivation import (
     MAX_COLUMNS,
     MAX_MESSAGE_CHARS,
@@ -30,6 +29,7 @@ from tl_core.derivation import (
 from tl_extract.ocr import OcrExtractor
 from tl_extract.pdf import PdfExtractor
 from tl_extract.tabular import TabularExtractor
+from tl_testkit.contract.extractor import check_result_shape
 
 TABULAR = TabularExtractor()
 

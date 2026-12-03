@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import FakeClient
-from helpers import run_pilot, screen_text
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.pilot import Pilot
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.keymap import CONTEXTS, KEYMAP, KeyEntry, help_text
 from tl_tui.widgets.account_forms import AccountForm

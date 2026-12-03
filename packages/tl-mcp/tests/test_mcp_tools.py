@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import SCOPE, McpHarness
 from tl_core.query import QuerySpec, parse, run_query
 from tl_core.services import link_queries, link_trace, queries
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 
 def seed(env: McpHarness) -> dict[str, str]:

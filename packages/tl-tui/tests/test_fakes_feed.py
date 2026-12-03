@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from fakes import SCOPE, FakeClient
 from tl_core.feed.types import Reaction
 from tl_core.services.errors import (
     InvalidScopeError,
@@ -13,6 +12,7 @@ from tl_core.services.errors import (
 )
 from tl_core.services.feed import EditPost, PostToFeed
 from tl_core.services.feed_actions import ReactToPost, RetractPost
+from tl_testkit.tui.fakes import SCOPE, FakeClient
 
 
 def post(client: FakeClient, body: str, actor: str = "user:mlee") -> str:

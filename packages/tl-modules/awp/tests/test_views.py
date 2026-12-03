@@ -8,11 +8,11 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from awp_world import SCOPE, World
 from sqlalchemy import Connection
 from tl_adapters.db import open_uow
 from tl_core.services.links import AddLink, handle_add_link
 from tl_mod_awp import views
+from tl_testkit.awp.awp_world import SCOPE, World
 
 WLD, ERC, CON = "4210-PIP-WLD", "4210-PIP-ERC", "4210-CIV-CON"
 NUMBERS = [

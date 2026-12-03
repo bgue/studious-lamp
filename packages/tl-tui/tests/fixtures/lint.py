@@ -154,7 +154,7 @@ CUSTOM: dict[str, Callable[[], list[tuple[str, bool, Callable[[], Any]]]]] = {}
 
 
 def _integration_calls() -> list[tuple[str, bool, Callable[[], Any]]]:
-    import rows_integration as rows
+    from tl_testkit.tui import rows_integration as rows
     from tl_tui.integration_text import detail_page
 
     samples = {

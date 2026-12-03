@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import pytest
-from fakes import FakeClient
-from fakes_awp import seed_awp
 from fastapi.testclient import TestClient
 from tl_adapters.backend import open_backend
 from tl_adapters.db import as_target, create_schema
@@ -21,6 +18,8 @@ from tl_api.settings import ApiSettings
 from tl_api.tokens import TokenStore
 from tl_core.auth import sessions
 from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_awp import seed_awp
 from tl_tui.embedded import EmbeddedClient
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -31,18 +30,8 @@ MISSING = "NO-SUCH"
 
 
 def load_world() -> ModuleType:
-    """The ``awp_world`` helper of the module tests (the S4 seed ledger), loaded by path."""
-    name = "awp_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "awp_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``awp_world`` helper of the module tests (the S4 seed ledger)."""
+    return importlib.import_module("tl_testkit.awp.awp_world")
 
 
 def plain(value: Any) -> Any:

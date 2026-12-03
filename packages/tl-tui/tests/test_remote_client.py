@@ -12,13 +12,13 @@ import inspect
 from typing import Any
 
 import pytest
-from harness import Harness
-from remote_support import LIVE_TIMEOUT_S, SCOPE, free_port
 from tl_api.client.base import ApiUnavailableError
 from tl_core.ledger import ConcurrencyError
 from tl_core.query import QuerySyntaxError
 from tl_core.services.commands import CreateRecord, UpdateRecord
 from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.api.harness import Harness
+from tl_testkit.tui.remote_support import LIVE_TIMEOUT_S, SCOPE, free_port
 from tl_tui.client import ClientInterface, RelationInfo
 from tl_tui.errors import CLIENT_ERRORS, describe_error
 from tl_tui.remote import RemoteClient
@@ -122,7 +122,7 @@ def test_an_unreachable_server_is_a_state_and_a_showable_error() -> None:
 
 
 def test_the_next_good_call_reports_live_again(harness: Harness) -> None:
-    from remote_support import restartable
+    from tl_testkit.tui.remote_support import restartable
 
     with restartable(harness) as server:
         remote = RemoteClient.connect(server.base_url, server.token, timeout=2.0)

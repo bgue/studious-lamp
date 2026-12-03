@@ -9,8 +9,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, static_of
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.message import Message
@@ -18,6 +16,8 @@ from textual.pilot import Pilot
 from textual.widgets import DataTable, Input
 from tl_core.insights.types import ActivityPage, ActivityRow
 from tl_core.services.errors import ServiceError
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, static_of
 from tl_tui.display import find_technical
 from tl_tui.messages import OpenRecord, StatusMessage
 from tl_tui.record_activity_text import (

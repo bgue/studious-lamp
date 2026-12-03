@@ -14,7 +14,6 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
-from permit_world import IWP, SCOPE, START, World
 from sqlalchemy import event
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -32,6 +31,7 @@ from tl_mod_permits.views import (
     permit_list,
     permits_for,
 )
+from tl_testkit.permits.permit_world import IWP, SCOPE, START, World
 
 EARLY = START + timedelta(hours=1)  # 08:00, inside the shift
 LATE = START + timedelta(hours=12)  # 19:00, after valid_until

@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi.testclient import TestClient
-from harness import ALICE, BOB, SCOPE, Harness, ensure_agent
 from tl_api.tokens import add_token
 from tl_core.proposals.types import ProposalView
 from tl_core.services import proposals
 from tl_core.services.commands import CreateRecord
 from tl_core.services.psets import SetPsetValues
+from tl_testkit.api.harness import ALICE, BOB, SCOPE, Harness, ensure_agent
 
 AGENT = "agent:triage"
 

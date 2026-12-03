@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from harness import SCOPE, Harness
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def post(h: Harness, body: str, scope: str = SCOPE, **extra: object) -> str:

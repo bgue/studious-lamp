@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from fakes import FakeClient
-from fakes_requisitions import PROJECT, seed_requisitions
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_requisitions import PROJECT, seed_requisitions
 from tl_tui.display import Labels
 from tl_tui.layout import Prop, plain_lines
 from tl_tui.requisition_text import (

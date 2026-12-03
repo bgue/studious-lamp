@@ -7,11 +7,11 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import s1_world as sw  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core.insights.activity import record_activity  # noqa: E402
 from tl_core.services import queries  # noqa: E402
+from tl_testkit.accept import s1_world as sw  # noqa: E402
 
 
 def check(name: str, cond: bool) -> None:

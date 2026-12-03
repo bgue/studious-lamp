@@ -6,7 +6,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from permit_world import SCOPE, World
 from pydantic import ValidationError
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
@@ -22,6 +21,7 @@ from tl_mod_permits.handlers.isolation import (
     MSG_SELF_VERIFY,
 )
 from tl_mod_permits.iso_commands import ApplyIsolation
+from tl_testkit.permits.permit_world import SCOPE, World
 
 FIELDS: dict[str, Any] = {
     "point_text": "Pump P-101 breaker",

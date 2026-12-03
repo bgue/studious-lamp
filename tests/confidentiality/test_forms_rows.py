@@ -8,7 +8,6 @@ command; the intake rows, which have no command yet, go through the ledger as ev
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -27,17 +26,11 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.links import AddLink, handle_add_link
 from tl_core.services.proposals import list_proposals, propose
 from tl_core.util import new_ulid
-
-_ROOT = Path(__file__).resolve().parents[2] / "packages"
-for _tests in ("tl-modules/forms/tests", "tl-api/tests"):
-    if str(_ROOT / _tests) not in sys.path:
-        sys.path.insert(0, str(_ROOT / _tests))
-
-from forms_world import MARKER, PASSWORD, SCOPE, World, answer  # noqa: E402
-from harness import Harness, grant_filing  # noqa: E402
 from tl_mod_forms.commands import SubmitForm  # noqa: E402
 from tl_mod_forms.module import FORMS_COMMANDS  # noqa: E402
 from tl_mod_forms.names import INTAKE_CODE, INTAKE_ITEM, SUBMISSION  # noqa: E402
+from tl_testkit.api.harness import Harness, grant_filing  # noqa: E402
+from tl_testkit.forms.forms_world import MARKER, PASSWORD, SCOPE, World, answer  # noqa: E402
 
 LOW = cf.Viewer(actor="user:vera", level=0, account="user:vera")
 AGENT = cf.Viewer(actor="agent:bot", level=0, account="")

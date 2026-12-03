@@ -22,7 +22,7 @@ from tl_core.util import new_ulid
 from tl_mod_awp.insight_checks import HIDDEN_LINE
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_checks import SOURCES, USER, world  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tl_testkit.insights.checks import SOURCES, USER, world  # noqa: E402
 
 
 def dump(findings: list[CheckFinding]) -> list[dict[str, Any]]:

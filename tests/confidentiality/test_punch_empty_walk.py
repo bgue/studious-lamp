@@ -10,25 +10,17 @@ items in A, so the equality is not a world with nothing in it.
 from __future__ import annotations
 
 import asyncio
-import sys
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import Harness
 from textual.pilot import Pilot
+from tl_testkit.api.harness import Harness
+from tl_testkit.quality.punch_world import SCOPE, World  # noqa: E402
+from tl_testkit.tui.helpers import screen_text, settle  # noqa: E402
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.widgets.punch_log import PunchLogScreen
-
-_ROOT = Path(__file__).resolve().parents[2] / "packages"
-for _tests in (_ROOT / "tl-modules/quality/tests", _ROOT / "tl-tui/tests"):
-    if str(_tests) not in sys.path:
-        sys.path.insert(0, str(_tests))
-
-from helpers import screen_text, settle  # noqa: E402
-from punch_world import SCOPE, World  # noqa: E402
 
 SIZE = (100, 40)
 PLAIN = ("uma", "vera")

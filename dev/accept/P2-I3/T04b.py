@@ -24,11 +24,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
 LEDGER = ROOT / ".accept" / "p2-i3.db"
-sys.path[:0] = [str(ROOT / "packages/tl-api/tests"), str(ROOT / "packages/tl-tui/tests")]
 os.environ.setdefault("TL_ENV", "dev")  # the harness's dev token file is honoured in dev (as S4.py)
 
-from fakes import FakeClient  # noqa: E402
-from harness import ALICE, Harness  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
@@ -37,6 +34,8 @@ from tl_core.auth.errors import ForbiddenError  # noqa: E402
 from tl_core.services.commands import Command  # noqa: E402
 from tl_mod_materials import views  # noqa: E402
 from tl_mod_materials.errors import LotNotFoundError, ReceiptNotFoundError  # noqa: E402
+from tl_testkit.api.harness import ALICE, Harness  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
 from tl_tui.client import ClientInterface  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 

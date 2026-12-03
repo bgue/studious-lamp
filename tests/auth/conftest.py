@@ -14,7 +14,7 @@ from tl_adapters.db import make_uow_factory
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from authworld import MovingClock, World  # noqa: E402
+from tl_testkit.auth.authworld import MovingClock, World  # noqa: E402
 
 
 @pytest.fixture

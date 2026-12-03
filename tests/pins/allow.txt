@@ -1,0 +1,1 @@
+assert len(w.rows("SELECT 1 FROM cur_materials_item_master")) == 50  # moved unchanged from packages/tl-modules/materials/tests/acc_s3.py (P2-UX2-TH1)

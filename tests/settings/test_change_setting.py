@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from settings_world import ALICE, P1, SRC, World, future
 from tl_adapters.db import open_uow
 from tl_core.auth import accounts
 from tl_core.auth.errors import ForbiddenError
@@ -31,6 +30,7 @@ from tl_core.services.errors import (
 from tl_core.services.settings import ChangeSetting, handle_change_setting
 from tl_core.settings.types import SETTING_CHANGED
 from tl_core.uow import UnitOfWork
+from tl_testkit.settings.settings_world import ALICE, P1, SRC, World, future
 
 AGENT = "agent:triage"
 TOOL = "propose_setting_change"

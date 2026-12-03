@@ -30,15 +30,14 @@ SHOTS = ROOT / ".accept" / "shots"
 PROJECT = "P123"
 ACTOR_AGENT = "agent:triage"
 SIZE = (100, 40)
-sys.path[:0] = [str(ROOT / "packages/tl-api/tests"), str(ROOT / "packages/tl-tui/tests")]
 os.environ.setdefault("TL_ENV", "dev")
 
-from harness import ALICE  # noqa: E402
-from helpers import settle  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
 from tl_mcp.identity import MCP_ACTIONS  # noqa: E402
 from tl_mcp.materials_tools import MATERIALS_MCP_ACTIONS  # noqa: E402
 from tl_mcp.server import build_server  # noqa: E402
+from tl_testkit.api.harness import ALICE  # noqa: E402
+from tl_testkit.tui.helpers import settle  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 from tl_tui.keymap import KEYMAP  # noqa: E402

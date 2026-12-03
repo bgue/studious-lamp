@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -33,22 +32,9 @@ HEX32 = re.compile(r"\b[0-9a-f]{32}\b")
 KEY = re.compile(r"P\d+-INS-\d{4}")
 
 
-def _module(name: str, path: Path) -> ModuleType:
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def load_insp_world() -> ModuleType:
-    """The ``insp_world`` helper of the quality module tests (``punch_world`` is loaded first)."""
-    quality = ROOT / "packages" / "tl-modules" / "quality" / "tests"
-    _module("punch_world", quality / "punch_world.py")
-    return _module("insp_world", quality / "insp_world.py")
+    """The ``insp_world`` helper of the quality module tests."""
+    return importlib.import_module("tl_testkit.quality.insp_world")
 
 
 class Cli:

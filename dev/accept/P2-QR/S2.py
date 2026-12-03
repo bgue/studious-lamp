@@ -7,7 +7,6 @@ Run: ``uv run python dev/accept/P2-QR/S2.py``.
 
 from __future__ import annotations
 
-import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,15 +17,11 @@ from tl_core import confidentiality as cf
 from tl_core.qr import registry
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.settings import resolver
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-modules" / "qr" / "tests"))
-
-from qr_world import BASE, SECRET, FakeProvider, World, providers_of  # noqa: E402
 from tl_mod_qr import service  # noqa: E402
 from tl_mod_qr.codes import code_hash, grouped  # noqa: E402
 from tl_mod_qr.errors import MSG_BASE, MSG_CAP, MSG_UNKNOWN, QrRuleError  # noqa: E402
 from tl_mod_qr.resolve import resolve  # noqa: E402
+from tl_testkit.qr.qr_world import BASE, SECRET, FakeProvider, World, providers_of  # noqa: E402
 
 USER = cf.Viewer(actor="user:uma", level=0, account="user:uma")
 NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)

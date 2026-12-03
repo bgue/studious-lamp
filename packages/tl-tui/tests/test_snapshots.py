@@ -11,10 +11,10 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from fakes import FakeClient
-from helpers import screen_text
 from textual.pilot import Pilot
 from textual.widgets import TabbedContent
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import screen_text
 from tl_tui.app import TlApp
 
 WIDE = (120, 40)

@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
-from scenario import run_scenario
 from sqlalchemy import text
 from tl_adapters.db import rebuild_projections
 from tl_core.auth.projector import ACCOUNT_EVENT_TYPES, STREAM_BUMP_EVENT_TYPES
@@ -29,7 +28,8 @@ from tl_core.webhooks.subscriptions import (
     update_subscription,
 )
 from tl_schema import catalog
-from world import SCOPE, World
+from tl_testkit.webhooks.scenario import run_scenario
+from tl_testkit.webhooks.world import SCOPE, World
 
 RECORDS = {"event_types": ["Record.*"]}
 COMMON: dict[str, Any] = {"actor": "user:alice", "source": "test", "scope": SCOPE}

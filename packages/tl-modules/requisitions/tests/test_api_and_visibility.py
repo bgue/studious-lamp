@@ -6,13 +6,13 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from req_world import IWP, LABOR, SCOPE, World
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_core import confidentiality as cf
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_requisitions import api
 from tl_mod_requisitions.names import LABOR_TABLE
+from tl_testkit.requisitions.req_world import IWP, LABOR, SCOPE, World
 
 CLEARED = cf.Viewer(actor="user:ctl", level=1, account="user:ctl")
 
@@ -129,7 +129,7 @@ def test_a_null_subject_takes_the_record_own_class(world: World) -> None:
 
 
 def test_twenty_requisitions_from_two_threads_are_numbered_without_a_gap(db: DbTarget) -> None:
-    from req_world import World as W
+    from tl_testkit.requisitions.req_world import World as W
 
     w = W(db)
     w.people()

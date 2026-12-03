@@ -12,12 +12,12 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.tokens import add_token
 from tl_core import settings
 from tl_core.auth import accounts, sessions
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.password import prepare_password
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 SECRET_EMAIL = "maria.reyes@example.test"
@@ -174,13 +174,13 @@ class Authored:
     whose record only a document controller may read; one more by an actor with no account."""
 
     def __init__(self, cast: Cast, monkeypatch: pytest.MonkeyPatch) -> None:
-        from harness import SCOPE
         from sqlalchemy import text
         from tl_core import confidentiality as cf
         from tl_core import modules as core_modules
         from tl_core.modules import ConfidentialSource
         from tl_core.services.commands import CreateRecord
         from tl_core.services.records import handle_create_record
+        from tl_testkit.api.harness import SCOPE
 
         self.cast = cast
         cast.person("old", ("user",), "person")

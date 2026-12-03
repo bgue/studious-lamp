@@ -16,8 +16,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import Harness
-from helpers import run_pilot, screen_text
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import CallToolResult
 from textual.pilot import Pilot
@@ -30,6 +28,8 @@ from tl_core.extypes.errors import (
 )
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mcp.server import build_server
+from tl_testkit.api.harness import Harness
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.remote import RemoteClient

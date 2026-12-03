@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.message import Message
 from textual.pilot import Pilot
 from textual.widgets import Input
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.messages import FilterClosed, FilterSubmitted
 from tl_tui.widgets.filter_bar import INPUT_OFFSET, FilterBar, caret_line, result_line
 from tl_tui.widgets.grid import FilterResult

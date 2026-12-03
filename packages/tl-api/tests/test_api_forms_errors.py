@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import importlib.util
 import inspect
-import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,12 +18,12 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from tl_api.client.base import ApiClientBase
 from tl_api.errors import ERROR_TABLE
 from tl_core.auth import sessions
 from tl_mod_forms import errors as forms
 from tl_mod_permits import errors as permits
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -33,17 +32,8 @@ SECRET = "zq-secret-42"  # an answer value: it must never reach the body
 
 
 def load_world() -> ModuleType:
-    """The forms module's ``forms_world`` helper, loaded by path (it is not an installed module)."""
-    name = "forms_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "forms" / "tests" / "forms_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The forms module's ``forms_world`` helper (it is not an installed module)."""
+    return importlib.import_module("tl_testkit.forms.forms_world")
 
 
 def classes_of(module: ModuleType) -> set[type[Exception]]:

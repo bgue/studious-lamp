@@ -19,13 +19,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from harness import Harness
 from test_api_permits import MISSING, NOT_FOUND, Rig, Seeded, seed
 from tl_core.auth import module_roles
 from tl_core.auth.errors import ForbiddenError
 from tl_mod_permits import iso_views
 from tl_mod_permits import routes as permit_routes
 from tl_mod_permits import views as permit_views
+from tl_testkit.api.harness import Harness
 
 NO_ISOLATION = "no isolation"
 MISSING_ISOLATION = "P123-ISL-9999"

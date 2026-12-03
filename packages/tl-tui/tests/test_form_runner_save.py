@@ -9,13 +9,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx2
-from fakes import SCOPE, FakeClient
-from fakes_forms import PROJECT, fld, seed_forms, submission, template
-from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_core.query.clock import use_clock
 from tl_mod_forms.commands import SaveFormDraft, SubmitForm
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_forms import PROJECT, fld, seed_forms, submission, template
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.widgets.forms_log import FormRunnerScreen, FormsLogScreen, FormSubmissionScreen
 

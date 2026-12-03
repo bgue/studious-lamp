@@ -7,13 +7,13 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_forms import PROJECT, seed_forms
-from helpers import run_pilot, settle, static_of
 from test_form_runner_save import SENT, add_returned, line
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_mod_forms.commands import DiscardFormDraft, SaveFormDraft
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_forms import PROJECT, seed_forms
+from tl_testkit.tui.helpers import run_pilot, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.widgets.forms_log import FormRunnerScreen, FormsLogScreen, FormSubmissionScreen
 

@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_adapters.sqlite.uow import create_schema
 from tl_core import confidentiality
 from tl_core.auth import accounts, queries
@@ -23,6 +22,7 @@ from tl_core.auth.errors import ForbiddenError, WeakPasswordError
 from tl_core.auth.password import prepare_password
 from tl_core.auth.types import AccountView, AgentTokenView
 from tl_core.services import agent_stop
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
 

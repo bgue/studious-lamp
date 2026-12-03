@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import Harness, ensure_agent
 from sqlalchemy import event as sa_event
 from tl_api_walk import (  # pyright: ignore[reportMissingImports]
     FAKE_ID,
@@ -28,6 +27,7 @@ from tl_core.insights.activity import record_activity
 from tl_core.services import proposals
 from tl_core.services.links import AddLink, handle_add_link
 from tl_core.threads.messages import PostThreadMessage, handle_post_thread_message
+from tl_testkit.api.harness import Harness, ensure_agent
 
 SCOPE = "project:P123"
 

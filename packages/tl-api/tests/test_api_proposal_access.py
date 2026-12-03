@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness, ensure_agent
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_core.services import proposals
 from tl_mod_documents.derivation.publish import PublishDerivedDocuments, PublishDerivedTags
+from tl_testkit.api.harness import Harness, ensure_agent
 
 PASSWORD = "correct horse battery"
 SCOPE = "project:P123"

@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from tl_mod_cost.testing import CostWorld, row
 from tl_mod_schedule.testing import ScheduleWorld
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 NAMES = (
     "list_schedules",

@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_adapters.db import open_uow
 from tl_api.client import ApiClient
 from tl_api.tokens import add_token
@@ -29,6 +28,7 @@ from tl_mod_schedule.handlers.publish import PublishScheduleSnapshot
 from tl_mod_schedule.handlers.schedules import DefineSchedule
 from tl_mod_schedule.handlers.snapshots import OpenScheduleSnapshot, StartScheduleSnapshot
 from tl_mod_schedule.testing import ScheduleWorld
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 P = "/projects/P123"

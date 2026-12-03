@@ -44,11 +44,10 @@ from tl_core.services.errors import ReservedIdentifierError
 from tl_core.services.reserved import refuse_reserved_fields
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "packages" / "tl-api" / "tests"))
 os.environ.pop("TL_SCHEMA_DIR", None)
 os.environ.setdefault("TL_ENV", "dev")  # as the justfile and the root conftest do
 
-from harness import Harness  # noqa: E402  (the test-client pattern of packages/tl-api/tests)
+from tl_testkit.api.harness import Harness  # noqa: E402  (the test-client pattern of tl-api)
 
 TODAY = date(2026, 10, 30)
 RECORD_TYPES = frozenset({"awp.IWP", "documents.Revision"})

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
-from fakes import SCOPE, FakeClient
-from fakes_correspondence import seed_correspondence
-from helpers import panel_of, run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
 from tl_mod_correspondence.handlers.triage import ConfirmTriage
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_correspondence
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.widgets.correspondence_screen import CorrespondenceScreen
 

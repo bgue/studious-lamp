@@ -9,7 +9,6 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
-from settings_world import ALICE, P1, SRC, World, future
 from sqlalchemy import Connection
 from tl_adapters.db import DbTarget, make_uow_factory
 from tl_core import settings as S
@@ -17,6 +16,7 @@ from tl_core.bus import InProcessBus
 from tl_core.services.errors import UnknownSettingError
 from tl_core.settings.reader import SettingsReader, conn_factory_from
 from tl_core.util import utcnow
+from tl_testkit.settings.settings_world import ALICE, P1, SRC, World, future
 
 
 class Clock:

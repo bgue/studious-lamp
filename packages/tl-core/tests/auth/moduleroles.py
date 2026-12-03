@@ -1,13 +1,11 @@
 """Helpers for the module-role tests: a world of accounts over a real ledger and the grant verbs.
 
-The ``World`` of ``tests/auth/authworld.py`` is reused. ``conftest.py`` next to this file puts both
-directories on ``sys.path`` (pytest runs in importlib mode). Do not add ``__init__.py`` here.
+The ``World`` of ``tl_testkit.auth.authworld`` is reused. ``conftest.py`` next to this file puts
+this directory on ``sys.path`` (pytest runs in importlib mode). Do not add ``__init__.py`` here.
 """
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
@@ -23,12 +21,7 @@ from tl_core.auth.projector import account_stream_id
 from tl_core.auth.types import AccountKind
 from tl_core.ledger import NewEvent
 from tl_core.modules import ModuleSpec
-
-_AUTH = str(Path(__file__).resolve().parents[4] / "tests" / "auth")
-if _AUTH not in sys.path:
-    sys.path.insert(0, _AUTH)
-
-from authworld import MovingClock, World  # noqa: E402
+from tl_testkit.auth.authworld import MovingClock, World  # noqa: E402
 
 __all__ = ["MovingClock", "P1", "P2", "Roles", "World", "spec"]
 

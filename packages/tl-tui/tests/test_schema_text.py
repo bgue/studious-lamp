@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from fakes_schemareg import make_package
 from tl_mod_schemareg.testing import fixture_text
 from tl_mod_schemareg.views import LintIssueView
+from tl_testkit.tui.fakes_schemareg import make_package
 from tl_tui.display import Labels
 from tl_tui.schema_text import (
     COLUMNS,

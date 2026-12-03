@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-import acc_s4
-from acc_s3 import PLAIN, Stocked, World, holder, mv
 from tl_adapters.db import open_uow
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import require_command_access
@@ -23,6 +21,8 @@ from tl_mod_materials.handlers.movements import (
     handle_issue_stock,
     handle_reserve_stock,
 )
+from tl_testkit.materials import acc_s4
+from tl_testkit.materials.acc_s3 import PLAIN, Stocked, World, holder, mv
 
 
 def test_d29_a_take_off_publishes_without_provenance() -> None:

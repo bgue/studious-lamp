@@ -11,7 +11,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from permit_world import World
 from sqlalchemy import Connection, text
 from tl_adapters.db import open_uow
 from tl_core.actions import Level, allowed_actions
@@ -21,6 +20,7 @@ from tl_mod_permits.actions import RULES, permit_actions
 from tl_mod_permits.errors import PermitStateError
 from tl_mod_permits.guards import NEEDS
 from tl_mod_permits.module import COMMANDS, spec
+from tl_testkit.permits.permit_world import World
 
 #: Neither the requester of any permit here nor a person with a party role.
 NEUTRAL = "user:zed"

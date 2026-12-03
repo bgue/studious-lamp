@@ -9,9 +9,7 @@ PIPE-6S agree with its stock. PO lines are not seeded, so that list stays empty.
 from __future__ import annotations
 
 import importlib.util
-import sys
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
@@ -20,21 +18,10 @@ REPO = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
 
 
-def _load(name: str, rel: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, REPO / rel)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
 @pytest.fixture
 def fake() -> Any:
-    fakes = _load("tl_web_tests_fakes_materials", "packages/tl-tui/tests/fakes_materials.py")
-    seed = _load(
-        "tl_web_tests_fakes_materials_seed", "packages/tl-tui/tests/fakes_materials_seed.py"
-    )
+    fakes = importlib.import_module("tl_testkit.tui.fakes_materials")
+    seed = importlib.import_module("tl_testkit.tui.fakes_materials_seed")
 
     class SeededFake(fakes.FakeMaterialsSupport):
         pass

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -21,10 +19,7 @@ from tl_core.integration.contract import (
 )
 from tl_core.integration.executors import job as job_module
 from tl_core.integration.executors.job import JobExecutor, use_jobs
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "contract"))
-
-from test_integration_contract import check_executor_contract  # noqa: E402
+from tl_testkit.contract.integration import check_executor_contract  # noqa: E402
 
 
 def request(job: str = "echo", **changes: Any) -> ActionRequest:

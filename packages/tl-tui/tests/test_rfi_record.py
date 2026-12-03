@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes_rfi_record import ITEM_ID, LONG_QUESTION, PROJECT, RFI_ID, rfi_world
 from tl_adapters.db import as_target, open_uow
 from tl_adapters.sqlite.factory import SqliteUowFactory
 from tl_adapters.sqlite.uow import create_schema
@@ -21,6 +20,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_correspondence.testing import CONTROLLER, CorrWorld, frozen_today
 from tl_mod_documents.derivation import store
+from tl_testkit.tui.fakes_rfi_record import ITEM_ID, LONG_QUESTION, PROJECT, RFI_ID, rfi_world
 from tl_tui.details import DetailRow, details_for
 from tl_tui.display import DisplayMode, Labels, find_technical
 from tl_tui.embedded import EmbeddedClient

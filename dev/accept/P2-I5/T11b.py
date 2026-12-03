@@ -26,15 +26,10 @@ from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from datetime import date
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
-AWP_TESTS = ROOT / "packages" / "tl-modules" / "awp" / "tests"
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))  # the fake client and its helpers
 
-from fakes import FakeClient  # noqa: E402
-from fakes_week import PROJECT, seed_week  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.backend import open_backend  # noqa: E402
@@ -55,6 +50,8 @@ from tl_mod_awp.look_ahead_view import LookAheadView  # noqa: E402
 from tl_mod_awp.names import WEEKLY_PLAN  # noqa: E402
 from tl_mod_schedule.testing import BASE as SCHEDULE_BASE  # noqa: E402
 from tl_mod_schedule.testing import ScheduleWorld  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
+from tl_testkit.tui.fakes_week import PROJECT, seed_week  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 from tl_xer.synth import make_xer, week_pair  # noqa: E402
 
@@ -88,18 +85,6 @@ def need(condition: bool, message: str) -> None:
     if not condition:
         print(f"FAIL {message}", flush=True)
         sys.exit(1)
-
-
-def load_by_path(name: str, path: Path) -> ModuleType:
-    """A test helper module loaded by its path, under the name the other helpers import it by."""
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def plain(value: Any) -> Any:
@@ -209,8 +194,8 @@ def main() -> None:
         db = work / "ledger.db"
         target = as_target(str(db))
         create_schema(target)
-        awp_world = load_by_path("awp_world", AWP_TESTS / "awp_world.py")
-        progress = load_by_path("progress_world", AWP_TESTS / "progress_world.py")
+        awp_world = importlib.import_module("tl_testkit.awp.awp_world")
+        progress = importlib.import_module("tl_testkit.awp.progress_world")
         world = awp_world.World(target)
         world.people()
         world.editions()

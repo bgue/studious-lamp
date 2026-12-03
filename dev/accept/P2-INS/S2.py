@@ -8,12 +8,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import text
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-core/tests/insights"))
-from test_checks import SOURCES, USER, record_checks, record_facts, seed_world  # noqa: E402
 from tl_adapters.db import create_schema, open_uow, rebuild_projections  # noqa: E402
 from tl_core import telemetry  # noqa: E402
+from tl_core.insights.checks import record_checks, record_facts  # noqa: E402
+from tl_testkit.insights.checks import SOURCES, USER, seed_world  # noqa: E402
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
 GOOD = dict(

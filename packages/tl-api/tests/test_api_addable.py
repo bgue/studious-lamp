@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import Harness
 from test_api_actions import FAKE_ID, World, world  # noqa: F401  (fixtures)
 from test_api_schedule import Cast
 from tl_api.client import ApiClient
@@ -31,6 +30,7 @@ from tl_mod_schemareg.handlers.packages import (
     SubmitSchemaPackage,
 )
 from tl_mod_schemareg.testing import next_version
+from tl_testkit.api.harness import Harness
 
 PKG = "co.acme.engineering"
 SCOPE = "project:P123"

@@ -21,7 +21,7 @@ from tl_core.webhooks.subscriptions import (
     rotate_secret,
     update_subscription,
 )
-from world import SCOPE, World
+from tl_testkit.webhooks.world import SCOPE, World
 
 COMMON: dict[str, Any] = {"actor": "user:alice", "source": "test", "scope": SCOPE}
 

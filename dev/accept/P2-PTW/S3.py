@@ -6,16 +6,12 @@ Run: ``uv run python dev/accept/P2-PTW/S3.py``. One ``PASS <check>`` line per ch
 
 from __future__ import annotations
 
-import sys
 import tempfile
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/permits/tests"))
-from permit_world import World  # noqa: E402
 from tl_adapters.db import as_target, create_schema  # noqa: E402
 from tl_core.auth.errors import ForbiddenError  # noqa: E402
 from tl_core.modules import hook_failures  # noqa: E402
@@ -31,6 +27,7 @@ from tl_mod_permits.handlers import common  # noqa: E402
 from tl_mod_permits.handlers import permit as permit_handlers  # noqa: E402
 from tl_mod_permits.handlers.isolation import MSG_HIDDEN_PERMIT, MSG_SELF_VERIFY  # noqa: E402
 from tl_mod_permits.module import COMMANDS  # noqa: E402
+from tl_testkit.permits.permit_world import World  # noqa: E402
 
 ISO: dict[str, Any] = {
     "point_text": "Pump P-101 breaker",

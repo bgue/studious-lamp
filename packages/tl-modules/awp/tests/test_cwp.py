@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from awp_world import World, hidden_record, line, refuses
 from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core.auth.errors import ForbiddenError
@@ -26,6 +25,7 @@ from tl_mod_awp.errors import (
     UnknownListCodeError,
     WbsRuleError,
 )
+from tl_testkit.awp.awp_world import World, hidden_record, line, refuses
 
 SPEC = {c.model.__name__: c for c in AWP_COMMANDS}
 

@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot
 from textual.pilot import Pilot
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot
 from tl_tui.app import TlApp
 
 

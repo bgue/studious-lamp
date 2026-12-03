@@ -7,11 +7,11 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_awp import PROJECT, seed_awp
-from helpers import panel_of, run_pilot, screen_text, settle, static_of
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_awp.views import WbsCwp, WbsRow
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_awp import PROJECT, seed_awp
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.layout import plain_lines
 from tl_tui.wbs_text import (

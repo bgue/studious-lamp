@@ -13,7 +13,6 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from harness import Harness
 from tl_api import commands
 from tl_api.commands import COMMANDS, CommandSpec, command_spec, run_command
 from tl_api.context import ApiContext
@@ -24,6 +23,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.auth.types import Principal
 from tl_core.services.commands import CommandResult
 from tl_core.services.errors import ReservedIdentifierError
+from tl_testkit.api.harness import Harness
 
 P1 = "project:P1"
 PASSWORD = "correct horse battery"

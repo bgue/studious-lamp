@@ -10,8 +10,6 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.pilot import Pilot
@@ -21,6 +19,8 @@ from tl_adapters.sqlite.uow import create_schema
 from tl_core.confidentiality import LOWEST, use_viewer
 from tl_core.files.service import FileService
 from tl_mod_correspondence.confseed import seed_hidden_world
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.display import DisplayMode, find_technical
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.messages import OpenRecord

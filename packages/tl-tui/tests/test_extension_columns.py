@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeClient
 from tl_core.extypes.errors import UnknownTypeError
 from tl_core.extypes.service import TypeSummary
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.extension_columns import (
     columns_for_form,
     columns_for_type,

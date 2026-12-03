@@ -16,7 +16,7 @@ _HERE = str(Path(__file__).parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from harness import Harness  # noqa: E402
+from tl_testkit.api.harness import Harness  # noqa: E402
 
 
 @pytest.fixture

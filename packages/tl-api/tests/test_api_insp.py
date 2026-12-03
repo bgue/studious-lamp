@@ -13,7 +13,6 @@ import csv
 import importlib.util
 import io
 import json
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -21,10 +20,10 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from tl_core.auth import accounts, module_roles, sessions
 from tl_mod_quality import insp_views as views
 from tl_mod_quality.insp_views import MAX_LIMIT
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -38,17 +37,8 @@ READERS = ("uma", "dora", "vera", "ada", "bot")
 
 
 def _load(name: str) -> ModuleType:
-    """A quality-module test helper, loaded by path (the module is not on the import path)."""
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "quality" / "tests" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """A quality-module test helper."""
+    return importlib.import_module(f"tl_testkit.quality.{name}")
 
 
 def insp_world() -> ModuleType:

@@ -12,19 +12,15 @@ import re
 import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))
-
-from fakes import SCOPE, FakeClient  # noqa: E402
-from fakes_iwp import PROJECT, seed_iwp  # noqa: E402
-from helpers import panel_of, run_pilot, screen_text, settle  # noqa: E402
 from textual.pilot import Pilot  # noqa: E402
 from textual.widgets import DataTable, Static  # noqa: E402
 from tl_core.services.errors import RecordNotFoundError  # noqa: E402
+from tl_testkit.tui.fakes import SCOPE, FakeClient  # noqa: E402
+from tl_testkit.tui.fakes_iwp import PROJECT, seed_iwp  # noqa: E402
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.constraint_text import order_by_group  # noqa: E402
 from tl_tui.widgets.constraint_screen import ConstraintScreen  # noqa: E402

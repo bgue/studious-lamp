@@ -15,11 +15,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/awp/tests"))
 sys.path.insert(0, str(ROOT / "dev/accept/P2-I2"))
-import c2_checks as c2  # noqa: E402
-import progress_world as pw  # noqa: E402
-from awp_world import SCOPE, World, hidden_record, refuses  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import as_target, create_schema, make_uow_factory, open_uow  # noqa: E402
@@ -35,6 +31,9 @@ from tl_core.constraints.handlers import (  # noqa: E402
 )
 from tl_core.services.errors import RecordNotFoundError  # noqa: E402
 from tl_mod_awp.readiness.hold_rule import HoldFollower  # noqa: E402
+from tl_testkit.accept import c2_checks as c2  # noqa: E402
+from tl_testkit.awp import progress_world as pw  # noqa: E402
+from tl_testkit.awp.awp_world import SCOPE, World, hidden_record, refuses  # noqa: E402
 from typer.testing import CliRunner  # noqa: E402
 
 

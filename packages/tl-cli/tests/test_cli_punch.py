@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import sys
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -32,18 +31,8 @@ HEX32 = re.compile(r"\b[0-9a-f]{32}\b")
 
 
 def load_world() -> ModuleType:
-    """The ``punch_world`` helper of the quality module tests, loaded by path."""
-    name = "punch_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "quality" / "tests" / "punch_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``punch_world`` helper of the quality module tests."""
+    return importlib.import_module("tl_testkit.quality.punch_world")
 
 
 class Cli:

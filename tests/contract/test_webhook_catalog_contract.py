@@ -13,14 +13,14 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
-from scenario import run_scenario
 from tl_core.auth.projector import ACCOUNT_EVENT_TYPES, STREAM_BUMP_EVENT_TYPES
 from tl_core.integration.streams import INTEGRATION_INTERNAL_EVENT_TYPES
 from tl_core.threads.contract import THREAD_EVENT_TYPES, THREAD_WEBHOOK_EVENT_TYPES
 from tl_core.webhooks.dispatch import DRAFT_EVENT_TYPES
 from tl_core.webhooks.signing import SigningSecret, verify
 from tl_schema import catalog
-from world import World
+from tl_testkit.webhooks.scenario import run_scenario
+from tl_testkit.webhooks.world import World
 
 #: Account events (and `Agent.Stopped`/`Agent.Resumed`, on the account stream) are in the catalog
 #: but internal: the dispatcher never delivers them (ADR-0009).

@@ -5,12 +5,12 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_forms import seed_forms
-from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input
 from tl_mod_forms.commands import SubmitForm
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_forms import seed_forms
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.commands import APP_COMMANDS
 from tl_tui.display import find_technical

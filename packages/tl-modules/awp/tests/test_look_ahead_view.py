@@ -7,8 +7,6 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from awp_world import SCOPE, World
-from progress_world import ProgressWorld
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -20,6 +18,8 @@ from tl_mod_schedule.lookahead import look_ahead
 from tl_mod_schedule.registry import SnapshotRow
 from tl_mod_schedule.testing import BASE as SCHEDULE_BASE
 from tl_mod_schedule.testing import ScheduleWorld
+from tl_testkit.awp.awp_world import SCOPE, World
+from tl_testkit.awp.progress_world import ProgressWorld
 from tl_xer.synth import make_xer, week_pair
 
 

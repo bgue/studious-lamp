@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import FakeClient
-from helpers import run_pilot, static_of
 from test_activity_tab import Host, cells_of, setup, table_of
 from test_embedded_actions import (
     SCOPE as REAL_SCOPE,  # noqa: F401  # pyright: ignore[reportMissingImports]
@@ -24,6 +22,8 @@ from tl_core import confidentiality
 from tl_core.intent import NOT_AVAILABLE, Intent, IntentRef, IntentToward, intent_scope
 from tl_core.services.commands import CreateRecord
 from tl_core.services.records import handle_create_record
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import run_pilot, static_of
 from tl_tui.display import DisplayMode
 from tl_tui.intent_text import intent_lines
 from tl_tui.record_activity_text import activity_cells

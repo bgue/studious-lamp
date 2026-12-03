@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from settings_world import ALICE, P1, SRC, World, future
 from tl_adapters.db import open_uow
 from tl_core import settings as S
 from tl_core.services.errors import (
@@ -21,6 +20,7 @@ from tl_core.services.errors import (
     UnknownSettingError,
 )
 from tl_core.settings.types import SETTING_CHANGED, SETTING_LOCKED
+from tl_testkit.settings.settings_world import ALICE, P1, SRC, World, future
 
 # --- setting a value ----------------------------------------------------------------------------
 

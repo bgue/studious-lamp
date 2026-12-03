@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from fakes import FakeClient
-from fakes_correspondence import seed_correspondence
 from tl_mod_correspondence.views import SuggestionView
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_correspondence
 from tl_tui import correspondence_text as ct
 
 

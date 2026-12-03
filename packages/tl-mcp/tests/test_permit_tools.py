@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,7 +13,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from mcp_types import CallToolResult
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
@@ -27,6 +25,7 @@ from tl_mcp.server import build_server
 from tl_mod_permits import tools as permit_tools
 from tl_mod_permits.names import PERMIT_TABLE
 from tl_mod_permits.tools import PERMIT_MCP_ACTIONS
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
@@ -45,18 +44,8 @@ PROPOSAL = {
 
 
 def load_world() -> ModuleType:
-    """The ``permit_world`` helper of the permits tests, loaded by path."""
-    name = "permit_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "permits" / "tests" / "permit_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``permit_world`` helper of the permits tests."""
+    return importlib.import_module("tl_testkit.permits.permit_world")
 
 
 @pytest.fixture

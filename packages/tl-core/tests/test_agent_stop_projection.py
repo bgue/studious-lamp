@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from sqlalchemy import text
@@ -20,12 +18,7 @@ from tl_core.services.agent_stop import (
 )
 from tl_core.services.commands import CreateRecord
 from tl_core.services.proposals import submit
-
-_AUTH = str(Path(__file__).resolve().parents[3] / "tests" / "auth")
-if _AUTH not in sys.path:
-    sys.path.insert(0, _AUTH)
-
-from authworld import MovingClock, World  # noqa: E402
+from tl_testkit.auth.authworld import MovingClock, World  # noqa: E402
 
 ADA = "user:ada"
 STOP_SQL = "SELECT agent, account_id, stopped, stopped_at, stopped_by, reason, resumed_at, resumed_by, last_seq FROM cur_agent_stop ORDER BY agent"  # noqa: E501

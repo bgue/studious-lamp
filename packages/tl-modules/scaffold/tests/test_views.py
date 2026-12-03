@@ -10,7 +10,6 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from scaffold_world import IWP, SCOPE, World
 from sqlalchemy import event, text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -24,6 +23,7 @@ from tl_mod_scaffold.views import (
     scaffold_detail,
     scaffold_list,
 )
+from tl_testkit.scaffold.scaffold_world import IWP, SCOPE, World
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 FAR = "2099-01-01"

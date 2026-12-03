@@ -6,14 +6,10 @@ not from generated files); a failed step exits with ``FAIL <what>``, which pytes
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
-
-ACCEPT = Path(__file__).resolve().parents[3] / "dev" / "accept" / "P2-I2"
-sys.path.insert(0, str(ACCEPT))
-import C1 as c1  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tl_testkit.accept import c1 as c1  # noqa: E402
 
 
 def _run(step: object) -> None:

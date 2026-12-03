@@ -4,24 +4,17 @@ need the forms controller word."""
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import ALICE, Harness
 from tl_api.client import ApiClient
 from tl_core.auth import sessions
 from tl_core.auth.errors import ForbiddenError
 from tl_core.forms.jsonschema import to_json_schema
 from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.api.harness import ALICE, Harness
+from tl_testkit.forms.forms_world import PASSWORD, SCOPE, World, answer, two_fields  # noqa: E402
 from tl_tui.embedded import EmbeddedClient
-
-_FORMS_TESTS = str(Path(__file__).resolve().parents[2] / "tl-modules/forms/tests")
-if _FORMS_TESTS not in sys.path:
-    sys.path.insert(0, _FORMS_TESTS)
-
-from forms_world import PASSWORD, SCOPE, World, answer, two_fields  # noqa: E402
 
 PROJECT = SCOPE.removeprefix("project:")
 

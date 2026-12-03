@@ -10,10 +10,10 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 
 import pytest
-from fakes import FakeClient, keys
 from tl_adapters.db import DbTarget, create_schema
 from tl_core.query import QuerySyntaxError
 from tl_core.services.commands import CommandResult, CreateRecord, UpdateRecord
+from tl_testkit.tui.fakes import FakeClient, keys
 from tl_tui.client import ClientInterface
 from tl_tui.embedded import EmbeddedClient
 

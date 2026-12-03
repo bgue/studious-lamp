@@ -9,7 +9,6 @@ internal and a restricted note: a hidden note answers as a missing one (status, 
 from __future__ import annotations
 
 import importlib
-import sys
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -18,7 +17,6 @@ from typing import Any
 import pytest
 import tl_api.commands as commands_module
 from fastapi.testclient import TestClient
-from harness import SCOPE, Harness
 from tl_adapters.db import create_schema
 from tl_core import intent
 from tl_core.auth import accounts, sessions
@@ -26,11 +24,8 @@ from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.password import prepare_password
 from tl_core.modules import load_modules, use_modules
 from tl_core.services.commands import CommandResult
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "tests" / "ext_demo"))
-
-from load import ext_demo_spec  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tl_testkit.api.harness import SCOPE, Harness
+from tl_testkit.ext_demo import ext_demo_spec  # noqa: E402
 
 PASSWORD = "correct horse battery"
 ROUTE = "/modules/ext_demo/notes"

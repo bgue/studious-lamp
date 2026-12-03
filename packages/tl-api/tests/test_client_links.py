@@ -6,7 +6,6 @@ import inspect
 from typing import Any
 
 import pytest
-from harness import SCOPE, Harness
 from tl_api.client import ApiClient
 from tl_core.links.expected import missing_expected_links
 from tl_core.links.provider import get_vocabulary
@@ -34,6 +33,7 @@ from tl_core.services.links import (
 )
 from tl_core.services.workflow import TransitionWorkflow, workflow_status
 from tl_core.workflow.engine import GuardResult
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def common(**extra: Any) -> dict[str, Any]:

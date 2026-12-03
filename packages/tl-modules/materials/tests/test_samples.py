@@ -5,8 +5,8 @@ from __future__ import annotations
 import inspect
 from collections.abc import Callable
 
-import acc_t01a
 import pytest
+from tl_testkit.materials import acc_t01a
 
 CHECKS: list[Callable[[], None]] = [
     f

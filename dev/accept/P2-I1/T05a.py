@@ -13,12 +13,11 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))
 
-from fakes import FakeClient  # noqa: E402
-from fakes_awp import PROJECT, seed_awp  # noqa: E402
 from tl_api.routes.awp import CwpDetailView  # noqa: E402
 from tl_mod_schedule.resolver import ActivityLink, Resolution  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
+from tl_testkit.tui.fakes_awp import PROJECT, seed_awp  # noqa: E402
 from tl_tui.awp_text import (  # noqa: E402
     cwp_cells,
     cwp_page,

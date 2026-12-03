@@ -13,15 +13,11 @@ from typing import Any
 import pytest
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from tl_api.auth import Forbidden
 from tl_core.modules import ModuleSpec, load_modules, use_modules
 from tl_mcp.context import McpContext
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "tests" / "ext_demo"))
-
-from load import ext_demo_spec  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tl_testkit.ext_demo import ext_demo_spec  # noqa: E402
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 
 def _fake(name: str, ref: str) -> ModuleSpec:
