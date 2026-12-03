@@ -12,7 +12,7 @@ import { makeFourDScore } from '../anim/fourd/api';
 import { mapSpan, planTimeAt, secondsAtPlan } from '../anim/fourd/timeline';
 import { getScorePlayer } from '../anim/score';
 import type { Cue, Score } from '../anim/score';
-import { downloadBlob } from '../cinematic/flythrough';
+import { downloadBlob } from '../tools/download';
 import { loadPdfLibs } from '../sheets/pdfRuntime';
 import { buildStoryboardPdf, parseEvery, planStoryboard } from '../schedule/storyboard';
 import type { PageSize } from '../schedule/storyboard';

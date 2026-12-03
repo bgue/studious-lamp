@@ -8,7 +8,8 @@
 
 import { Vector3 } from 'three';
 import type { ViewerApp } from '../../app';
-import { CanvasRecorder, downloadBlob } from '../../cinematic/flythrough';
+import { CanvasRecorder } from '../../cinematic/flythrough';
+import { downloadBlob } from '../../tools/download';
 import { getHudLayer } from '../hud';
 import type { HudFrame } from '../hud';
 import type { ScorePlayer } from '../player';

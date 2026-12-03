@@ -29,6 +29,7 @@ import { AR_SCALES } from '../xr/maths';
 import type { ArScale, V3 } from '../xr/maths';
 import { XrManager } from '../xr/session';
 import type { XrMode, XrState } from '../xr/session';
+import { downloadData } from '../tools/download';
 
 export interface XrFieldApi {
   state(): ReturnType<NonNullable<XrManager['field']>['state']> | null;
@@ -76,20 +77,6 @@ let fieldStatus = '';
 const draftMarkers: Mesh[] = [];
 const fieldListeners = new Set<() => void>();
 const fieldChanged = (): void => fieldListeners.forEach((l) => l());
-
-function download(name: string, data: BlobPart, type: string): void {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    a.remove();
-    URL.revokeObjectURL(url);
-  }, 30000);
-}
 
 function storage(): Storage | null {
   try {
@@ -391,7 +378,7 @@ function drawer(box: HTMLElement): (() => void) | void {
   add(check('snapshots to BCF', () => m.fieldConfig.notesToBcf, (v) => (m.fieldConfig.notesToBcf = v)));
   const exp = button('Export site', () => {
     const j = fieldApi.exportSite();
-    if (j) download(`${appRef?.modelName ?? 'model'}-site.json`, j, 'application/json');
+    if (j) downloadData(`${appRef?.modelName ?? 'model'}-site.json`, j, 'application/json');
   }, { title: 'Save the registration of this site as a file' });
   const imp = button('Import site', () => {
     const input = document.createElement('input');
@@ -409,7 +396,7 @@ function drawer(box: HTMLElement): (() => void) | void {
     });
     input.click();
   }, { title: 'Load a registration file' });
-  const notes = button('Download notes', () => download(`${appRef?.modelName ?? 'model'}-field-notes.json`, notesJson(m.lastNotes), 'application/json'), { title: 'Save the snapshots of the last field session' });
+  const notes = button('Download notes', () => downloadData(`${appRef?.modelName ?? 'model'}-field-notes.json`, notesJson(m.lastNotes), 'application/json'), { title: 'Save the snapshots of the last field session' });
   box.append(exp, imp, notes);
   const fst = statusLine('');
   box.appendChild(fst);

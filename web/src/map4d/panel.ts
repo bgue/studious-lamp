@@ -2,7 +2,7 @@
 // Every control carries a help key `4D tab/<name>` (src/ui/helpText.ts). Phone: the tab is a bottom sheet like the others.
 
 import type { ViewerApp } from '../app';
-import { downloadBlob } from '../cinematic/flythrough';
+import { downloadBlob } from '../tools/download';
 import { el } from '../ui/dom';
 import type { Assignment, AttributeKind } from '../schedule/types';
 import { ATTRIBUTES, ATTRIBUTE_LABEL } from './assignments';

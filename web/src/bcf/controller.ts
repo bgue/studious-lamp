@@ -34,6 +34,7 @@ import type { Measurement } from '../measure/maths';
 import { Ray, Vector3 } from 'three';
 import { castClipped, clipInterval, keptPoint, unitPlanes } from './clipRay';
 import type { ClipCast, Plane, RangeProbe } from './clipRay';
+import { downloadData } from '../tools/download';
 
 type PlaneLike = { normal: Vec3 | { x: number; y: number; z: number }; point: Vec3 | { x: number; y: number; z: number } };
 interface ClipApi {
@@ -1643,14 +1644,7 @@ export class BcfController {
   async download(version: BcfVersion = this.exportVersion): Promise<Uint8Array> {
     const bytes = await this.exportZip(version);
     const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13).replace('T', '-');
-    const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${this.app.modelName.replace(/[^\w.-]+/g, '_')}-${stamp}.bcfzip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    downloadData(`${this.app.modelName.replace(/[^\w.-]+/g, '_')}-${stamp}.bcfzip`, bytes as Uint8Array<ArrayBuffer>, 'application/octet-stream');
     return bytes;
   }
 }

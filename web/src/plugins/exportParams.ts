@@ -20,6 +20,7 @@ import {
   toPython,
 } from '../ui/params';
 import type { XrayParams } from '../ui/params';
+import { downloadData } from '../tools/download';
 
 declare global {
   interface Window {
@@ -42,17 +43,6 @@ let msgTimer: ReturnType<typeof setTimeout> | null = null;
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function download(name: string, text: string, mime: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function notify(app: ViewerApp, text: string, ms = 4000): void {
@@ -141,7 +131,7 @@ export const exportParamsPlugin: AppPlugin = {
     f.close();
     const actions = {
       exportJson: () => {
-        download(`xray-params-${app.modelName}-${today()}.json`, jsonText(), 'application/json');
+        downloadData(`xray-params-${app.modelName}-${today()}.json`, jsonText(), 'application/json');
       },
       copyJson: () => {
         void copyText(jsonText()).then((ok) => notify(app, ok ? 'Parameters copied as JSON.' : 'Could not copy to the clipboard.', 2500));
@@ -152,7 +142,7 @@ export const exportParamsPlugin: AppPlugin = {
         void copyText(url).then((ok) => notify(app, ok ? `Share URL copied (${url.length} characters).` : 'Could not copy to the clipboard.', 2500));
       },
       exportPython: () => {
-        download(`xray-params-${app.modelName}-${today()}.py`, toPython(collectParams(app)), 'text/x-python');
+        downloadData(`xray-params-${app.modelName}-${today()}.py`, toPython(collectParams(app)), 'text/x-python');
       },
       reset: () => {
         void resetToDefaults(app).then((bad) => notify(app, summary('Parameters reset to defaults', bad)));

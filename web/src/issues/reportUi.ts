@@ -8,6 +8,7 @@ import type { IssuesController } from './controller';
 import { issuesCsvOf, makeIssueReport } from './reportRender';
 import type { ReportResult } from './reportRender';
 import type { PageSize } from './reportPdf';
+import { downloadData } from '../tools/download';
 
 export const REPORT_PAGE_SIZES: readonly PageSize[] = ['A4', 'Letter'];
 
@@ -23,16 +24,6 @@ export const reportState = {
   last: null as ReportResult | null,
 };
 
-function save(name: string, data: BlobPart, type: string): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type }));
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-
 /** Make the PDF report of the current list and download it. */
 export async function exportReportPdf(c: IssuesController, o: { page?: PageSize; planSection?: boolean; download?: boolean } = {}): Promise<ReportResult> {
   if (reportState.busy) throw new Error('A report is being made');
@@ -46,7 +37,7 @@ export async function exportReportPdf(c: IssuesController, o: { page?: PageSize;
       onProgress: (text) => { reportState.message = text; c.bcf.setStatus(text); },
     });
     reportState.last = r;
-    if (o.download !== false) save(r.name, r.bytes as Uint8Array<ArrayBuffer>, 'application/pdf');
+    if (o.download !== false) downloadData(r.name, r.bytes as Uint8Array<ArrayBuffer>, 'application/pdf');
     reportState.message = `Report ready: ${r.issues} issue${r.issues === 1 ? '' : 's'}, ${r.pages} pages, ${(r.bytes.length / 1024).toFixed(0)} KB, ${(r.ms / 1000).toFixed(1)} s`;
     c.bcf.setStatus(reportState.message);
     return r;
@@ -62,7 +53,7 @@ export async function exportReportPdf(c: IssuesController, o: { page?: PageSize;
 /** Download the CSV of the current list. */
 export function exportReportCsv(c: IssuesController, o: { download?: boolean } = {}): { name: string; text: string; issues: number } {
   const r = issuesCsvOf(c);
-  if (o.download !== false) save(r.name, `﻿${r.text}`, 'text/csv;charset=utf-8');
+  if (o.download !== false) downloadData(r.name, `﻿${r.text}`, 'text/csv;charset=utf-8');
   reportState.message = `CSV ready: ${r.issues} issue${r.issues === 1 ? '' : 's'}`;
   c.bcf.setStatus(reportState.message);
   c.emit();

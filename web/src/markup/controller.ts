@@ -40,6 +40,7 @@ import type { ColourKey, Markup, MarkupKind, MarkupSet, ModelIdentity, ModelMatc
 import { extractAttachments } from './pdf';
 import { buildReport, pictureWidthFor } from './report';
 import type { PageSize, ReportImage } from './report';
+import { downloadData } from '../tools/download';
 
 export type ToolId =
   | 'select' | 'cloud' | 'cloudFree' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'polyline' | 'polygon' | 'pen'
@@ -137,16 +138,6 @@ function stamp(): string {
 }
 function slug(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'markup';
-}
-
-function download(name: string, bytes: Uint8Array, type: string): void {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 interface ViewsLike {
@@ -1242,7 +1233,7 @@ export class MarkupController {
 
   downloadJson(ids?: readonly string[]): ExportedFile {
     const f = this.exportJson(ids);
-    download(f.name, f.bytes, 'application/json');
+    downloadData(f.name, f.bytes as Uint8Array<ArrayBuffer>, 'application/json');
     return f;
   }
 
@@ -1310,7 +1301,7 @@ export class MarkupController {
 
   async downloadPdf(o: { ids?: readonly string[]; page?: PageSize; resolution?: PdfResolution } = {}): Promise<ExportedFile> {
     const f = await this.exportPdf(o);
-    download(f.name, f.bytes, 'application/pdf');
+    downloadData(f.name, f.bytes as Uint8Array<ArrayBuffer>, 'application/pdf');
     return f;
   }
 

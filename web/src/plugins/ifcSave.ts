@@ -34,7 +34,7 @@ import { duplicatesOf, makeSource, sourcesOf, checkAttach } from '../ifcsave/sou
 import type { IfcSource } from '../ifcsave/source';
 import { outputName } from '../ifcsave/run';
 import type { SaveProgress, SavedFile } from '../ifcsave/run';
-import { downloadBlob } from '../cinematic/flythrough';
+import { downloadBlob } from '../tools/download';
 import { el } from '../ui/dom';
 
 export interface SaveSummary {

@@ -4,7 +4,7 @@
 // classify service.
 
 import type { ViewerApp } from '../app';
-import { USER_MODELS } from '../app';
+import { USER_MODELS } from '../model/userModels';
 import type { ClassifyService } from '../classify/service';
 import type { ReviewCommit } from '../classify/reviewLog';
 import { loadedIdentity, identityKey } from '../markup/scope';
