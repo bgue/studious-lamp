@@ -3,6 +3,7 @@
 // loader (src/model) and the app all compile against this file.
 
 import type { Box3, Vector3 } from 'three';
+import type { SpatialData } from './partition/types';
 
 export type ElementId = number;
 
@@ -94,6 +95,8 @@ export interface SceneModel {
    * Entries are structurally `AuthorRef`s of classify/evidenceTypes.ts, with the classification's `source` and the relation name kept.
    */
   authorRefs?: Map<string, Array<{ system: string; code: string; name: string; source?: string; rel?: string }>>;
+  /** Spatial nodes, containment, grids, alignments, zones and systems as the file states them (partition/types.ts). Absent for models read before this build and for files with none of it. */
+  spatial?: SpatialData;
   /** Class styles baked into the sidecar by the converter (`--config`). Optional. */
   styles?: ClassStyles;
   /** Material-class aliases baked into the sidecar. Optional. */

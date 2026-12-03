@@ -11,6 +11,7 @@ frame) as `originShift`.
 from __future__ import annotations
 
 import json
+import math
 import re
 import struct
 from typing import Any
@@ -198,6 +199,146 @@ def load_style_config(path: str) -> dict:
     out = {"styles": styles}
     if cfg.get("materialAliases"):
         out["materialAliases"] = cfg["materialAliases"]
+    return out
+
+
+# ---------------------------------------------------------------- spatial block (mirrors web/src/model/ifcSpatial.ts)
+
+def is_straight(pts, tol: float = 1e-4) -> bool:
+    """Every point within tol of the line through the first and the last, none doubling back (plan)."""
+    if len(pts) < 2:
+        return False
+    a, b = pts[0], pts[-1]
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    ln = math.hypot(dx, dy)
+    if ln < 1e-9:
+        return False
+    for p in pts:
+        if abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / ln > tol:
+            return False
+        t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (ln * ln)
+        if t < -1e-6 or t > 1 + 1e-6:
+            return False
+    return True
+
+
+def straight_axis(tag: str, pts):
+    """{tag, a, b} of a straight axis (1 mm), or None."""
+    if not pts or not is_straight(pts):
+        return None
+    a, b = pts[0], pts[-1]
+    r = lambda x: round(x * 1000) / 1000  # noqa: E731
+    return {"tag": tag, "a": [r(a[0]), r(a[1])], "b": [r(b[0]), r(b[1])]}
+
+
+def arc_points(a, b, c, max_deg: float = 5.0) -> list:
+    """Points after a up to c of the arc a-b-c, no chord over max_deg degrees; collinear: just c."""
+    ax, ay, bx, by, cx, cy = a[0], a[1], b[0], b[1], c[0], c[1]
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1e-12:
+        return [c]
+    ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d
+    uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d
+    r = math.hypot(ax - ux, ay - uy)
+    a0 = math.atan2(ay - uy, ax - ux)
+    a1 = math.atan2(by - uy, bx - ux)
+    a2 = math.atan2(cy - uy, cx - ux)
+    two = 2 * math.pi
+    ccw_b, ccw_c = (a1 - a0) % two, (a2 - a0) % two
+    sweep = ccw_c if ccw_b <= ccw_c else -((a0 - a2) % two)
+    n = max(1, math.ceil(abs(sweep) / math.radians(max_deg) - 1e-9))
+    out = []
+    for i in range(1, n):
+        t = i / n
+        ang = a0 + sweep * t
+        out.append((ux + r * math.cos(ang), uy + r * math.sin(ang), a[2] + (c[2] - a[2]) * t))
+    out.append(c)
+    return out
+
+
+def indexed_poly_curve_points(pts, segments, max_deg: float = 5.0):
+    """IfcIndexedPolyCurve to a polyline. segments: [(is_arc, [1-based indices])] or None. None for a bad index."""
+    segs = segments if segments else [(False, list(range(1, len(pts) + 1)))]
+    out: list = []
+    for is_arc, idx in segs:
+        if any((not isinstance(i, int)) or i < 1 or i > len(pts) for i in idx):
+            return None
+        p = [pts[i - 1] for i in idx]
+        if not p:
+            continue
+        if not out or out[-1] != p[0]:
+            out.append(p[0])
+        if is_arc and len(p) == 3:
+            out.extend(arc_points(p[0], p[1], p[2], max_deg))
+        else:
+            out.extend(p[1:])
+    return out if len(out) >= 2 else None
+
+
+def join_pieces(pieces, reverse) -> list:
+    out: list = []
+    for p, rev in zip(pieces, reverse):
+        for pt in (reversed(p) if rev else p):
+            if not out or out[-1] != pt:
+                out.append(pt)
+    return out
+
+
+def flat_points(pts) -> list:
+    out = []
+    for p in pts:
+        out.extend(round(float(x) * 1000) / 1000 for x in p)
+    return out
+
+
+def merge_spatial(parts):
+    """[(raw, file, index_of)] to the sidecar `spatial` block, or None.
+
+    raw: {nodes, contained [[express id, node, how]], grids, alignments, groups [{..., elements: [express id]}]}.
+    index_of: express id -> element index. Mirrors mergeSpatial in ifcSpatial.ts.
+    """
+    out = {"nodes": [], "containers": [], "grids": [], "alignments": [], "groups": []}
+    multi = len(parts) > 1
+    by_key: dict = {}
+    group_at: dict = {}
+    for raw, fname, index_of in parts:
+        base = len(out["nodes"])
+        for n in raw["nodes"]:
+            node = dict(n)
+            node["parent"] = n["parent"] + base if n["parent"] >= 0 else -1
+            if multi:
+                node["file"] = fname
+            out["nodes"].append(node)
+        for eid, ni, how in raw["contained"]:
+            e = index_of.get(eid)
+            if e is None:
+                continue
+            key = (ni + base, how)
+            if key not in by_key:
+                by_key[key] = []
+                out["containers"].append([ni + base, how, by_key[key]])
+            by_key[key].append(e)
+        for g in raw["grids"]:
+            out["grids"].append({**g, "file": fname} if multi else g)
+        for a in raw["alignments"]:
+            out["alignments"].append({**a, "file": fname} if multi else a)
+        for g in raw["groups"]:
+            elements = [index_of[x] for x in g["elements"] if x in index_of]
+            nodes = [n + base for n in g["nodes"]]
+            if not elements and not nodes:
+                continue
+            key = (g["ifcClass"], g["guid"])
+            at = group_at.get(key) if g["guid"] else None
+            if at is not None:
+                t = out["groups"][at]
+                t["nodes"].extend(nodes)
+                t["elements"].extend(e for e in elements if e not in t["elements"])
+            else:
+                if g["guid"]:
+                    group_at[key] = len(out["groups"])
+                out["groups"].append({"guid": g["guid"], "ifcClass": g["ifcClass"], "name": g["name"], "nodes": nodes, "elements": elements})
+    if not (out["nodes"] or out["grids"] or out["alignments"] or out["groups"]):
+        return None
     return out
 
 

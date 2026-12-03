@@ -8,6 +8,8 @@ import type { ElementRecord, MapConversion, Relations, SiteGeo, StoreyRecord } f
 import { computeEdges, EDGE_THRESHOLD_DEG } from './ifcEdges';
 import { classColor, isMarker, isSkippedClass, smoothMesh } from './ifcShared';
 import type { IfcProgress, RawAuthorRef, RawElement, RawModel } from './ifcShared';
+import { mergeSpatial } from './ifcSpatial';
+import type { RawSpatial, SpatialJson } from './ifcSpatial';
 import type { MergedArrays } from './mergedArrays';
 
 export const WEB_IFC_VERSION = '0.0.78';
@@ -26,6 +28,8 @@ export interface Sidecar {
   relations: Relations;
   /** The author's classification references by GlobalId (a side table, never in `props`); absent when no element has one. */
   authorRefs?: Array<[string, RawAuthorRef[]]>;
+  /** Spatial nodes, containment, grids, alignments and groups (ifcSpatial.ts); absent when no file has any. */
+  spatial?: SpatialJson;
 }
 
 export interface BuildReport {
@@ -88,6 +92,7 @@ interface Prepared {
   mapConversion?: MapConversion;
   siteGeo?: SiteGeo;
   authorRefs: Array<[string, RawAuthorRef[]]>;
+  spatial?: SpatialJson;
 }
 
 /** Steps shared by the glb path and the direct path: skip rules, welding fallback, dedupe, storeys, relations, origin shift. */
@@ -121,6 +126,7 @@ function prepare(raws: RawModel[]): Prepared {
   const hostSeen = new Set<string>();
   const systems = new Map<string, number[]>();
   const authorRefs: Array<[string, RawAuthorRef[]]> = [];
+  const spatialParts: Array<{ spatial: RawSpatial; file: string; indexOf: ReadonlyMap<number, number> }> = [];
 
   for (const raw of raws) {
     const origin = raw.origin ?? [0, 0, 0];
@@ -180,6 +186,8 @@ function prepare(raws: RawModel[]): Prepared {
       });
     }
 
+    if (raw.spatial) spatialParts.push({ spatial: raw.spatial, file: raw.fileName, indexOf: eidByExpress });
+
     // ---- relations (express ids are only meaningful inside one file)
     const openHost = new Map<number, number>();
     for (const [h, o] of raw.voids) {
@@ -236,8 +244,10 @@ function prepare(raws: RawModel[]): Prepared {
     }
   }
   const shift: [number, number, number] = [round((glo[0]! + ghi[0]!) / 2, 6), round((glo[1]! + ghi[1]!) / 2, 6), round((glo[2]! + ghi[2]!) / 2, 6)];
+  const spatial = spatialParts.length ? mergeSpatial(spatialParts) : undefined;
   return {
     items, storeys, shift, voids, fills, hosts, openingsRaw, ports, systems, report, authorRefs,
+    ...(spatial ? { spatial } : {}),
     files: raws.map((r) => r.fileName), schemas: [...new Set(raws.map((r) => r.schema))],
     ...(raws.find((r) => r.mapConversion)?.mapConversion ? { mapConversion: raws.find((r) => r.mapConversion)!.mapConversion! } : {}),
     ...(raws.find((r) => r.siteGeo)?.siteGeo ? { siteGeo: raws.find((r) => r.siteGeo)!.siteGeo! } : {}),
@@ -309,6 +319,7 @@ function sidecarHead(pr: Prepared): Omit<Sidecar, 'elements'> {
     ...(pr.mapConversion ? { mapConversion: pr.mapConversion } : {}),
     ...(pr.siteGeo ? { siteGeo: pr.siteGeo } : {}),
     ...(pr.authorRefs.length ? { authorRefs: pr.authorRefs } : {}),
+    ...(pr.spatial ? { spatial: pr.spatial } : {}),
     relations: {
       voids: pr.voids, fills: pr.fills, hosts: pr.hosts, ports: pr.ports,
       systems: [...pr.systems].map(([name, els]) => ({ name, elements: els })),

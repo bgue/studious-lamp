@@ -15,6 +15,9 @@ import { mapConversionFrom } from './ifcMap';
 import { siteGeoFrom } from './ifcSite';
 import { isMarker, isSkippedClass, SYSTEM_CLASSES, smoothMesh } from './ifcShared';
 import type { IfcProgress, RawAuthorRef, RawElement, RawModel, RawStorey, SaveInfo } from './ifcShared';
+import { flatPoints, indexedPolyCurvePoints, joinPieces, rawSpatialIsEmpty, straightAxis, transformPoints } from './ifcSpatial';
+import type { RawSpatial } from './ifcSpatial';
+import type { AlignmentRecord, ContainerHow, GridRecord, SpatialNode } from '../partition/types';
 import { ownClassifications, tailBlockBase } from '../ifcsave/source';
 import {
   SI_SCALES, attributeEntries, finalizeProps, normalizeNumber, propertyGroup, quantityGroup,
@@ -896,10 +899,15 @@ async function extractModel(
     if (pg && kg.length) aggregateList.push([pg, kg]);
   }
 
+  const spatial = readSpatial({
+    api, model, scale, line, className, rels, exported, storeys, containerOf, parentOf, childrenOf, nestRels, expand,
+  });
+
   return {
     fileName,
     schema,
     lengthUnit: scale,
+    ...(spatial ? { spatial } : {}),
     ...(aggregateList.length ? { aggregateList } : {}),
     origin: frame.origin ?? [0, 0, 0],
     elements,
@@ -913,6 +921,276 @@ async function extractModel(
     systems: [...systems].map(([name, els]) => ({ name, elements: els })),
     stats,
   };
+}
+
+// ---------------------------------------------------------------- spatial structure (docs/design/partitions.md, section 2)
+
+interface SpatialCtx {
+  api: IfcAPI;
+  model: number;
+  scale: number;
+  line: (eid: number) => Line;
+  className: (eid: number) => string;
+  rels: (type: number) => Line[];
+  exported: Set<number>;
+  storeys: RawStorey[];
+  containerOf: Map<number, number>;
+  parentOf: Map<number, number>;
+  childrenOf: Map<number, number[]>;
+  nestRels: Line[];
+  expand: (obj: number) => number[];
+}
+
+const HOW_ORDER: readonly ContainerHow[] = ['contained', 'aggregate', 'referenced'];
+
+/**
+ * The spatial nodes (IfcSpatialElement; IFC2X3: IfcSpatialStructureElement) with their parents, how each exported element is tied to a
+ * node, the straight axes of every IfcGrid, the plan polyline of every IfcAlignment and the zones and systems with their members.
+ * Never throws: whatever cannot be read is left out. Undefined when the file has none of it.
+ */
+function readSpatial(c: SpatialCtx): RawSpatial | undefined {
+  const { api, model, scale, line, className } = c;
+  try {
+    const nodeIds = [...new Set([...ids(api, model, WebIFC.IFCSPATIALELEMENT, true), ...ids(api, model, WebIFC.IFCSPATIALSTRUCTUREELEMENT, true)])].sort((a, b) => a - b);
+    const nodeIndex = new Map<number, number>();
+    nodeIds.forEach((e, i) => nodeIndex.set(e, i));
+    const elevOf = new Map(c.storeys.map((s) => [s.expressId, s.elevation]));
+    const nodes: SpatialNode[] = nodeIds.map((eid) => {
+      const l = line(eid);
+      const pt = l?.PredefinedType && typeof l.PredefinedType === 'object' ? str(l.PredefinedType) : '';
+      const p = c.parentOf.get(eid) ?? c.containerOf.get(eid);
+      const node: SpatialNode = { guid: str(l?.GlobalId) || `ifc${eid}`, expressId: eid, ifcClass: className(eid), name: str(l?.Name), parent: p !== undefined ? (nodeIndex.get(p) ?? -1) : -1 };
+      const ln = str(l?.LongName);
+      if (ln) node.longName = ln;
+      if (pt && pt !== 'NOTDEFINED') node.predefinedType = pt;
+      const el = elevOf.get(eid);
+      if (el !== undefined) node.elevation = el;
+      return node;
+    });
+    // an element's node: its own container, else the node an ancestor is contained in or aggregated under, else a reference
+    const contained: Array<[number, number, ContainerHow]> = [];
+    const referenced = new Map<number, number>();
+    for (const r of c.rels(WebIFC.IFCRELREFERENCEDINSPATIALSTRUCTURE)) {
+      const s = nodeIndex.get(refId(r.RelatingStructure) ?? -1);
+      if (s === undefined) continue;
+      for (const e of refList(r.RelatedElements)) if (!referenced.has(e)) referenced.set(e, s);
+    }
+    for (const e of [...c.exported].sort((a, b) => a - b)) {
+      let at: [number, ContainerHow] | null = null;
+      let cur: number | undefined = e;
+      for (let depth = 0; cur !== undefined && depth < 8 && !at; depth++) {
+        const k = c.containerOf.get(cur);
+        if (k !== undefined && nodeIndex.has(k)) at = [nodeIndex.get(k)!, depth === 0 ? 'contained' : 'aggregate'];
+        else {
+          const p = c.parentOf.get(cur);
+          if (p !== undefined && nodeIndex.has(p)) at = [nodeIndex.get(p)!, 'aggregate'];
+          cur = p;
+        }
+      }
+      if (!at && referenced.has(e)) at = [referenced.get(e)!, 'referenced'];
+      if (at) contained.push([e, at[0], at[1]]);
+    }
+    contained.sort((a, b) => a[0] - b[0] || HOW_ORDER.indexOf(a[2]) - HOW_ORDER.indexOf(b[2]));
+
+    // ---- curves: local points in file units
+    type P3 = [number, number, number];
+    const coord = (pid: number | null): P3 | null => {
+      const l = pid === null ? null : line(pid);
+      const cs = l?.Coordinates;
+      if (!Array.isArray(cs) || cs.length < 2) return null;
+      const v = cs.map(num);
+      return v.every((x) => x !== null) ? [v[0]!, v[1]!, v[2] ?? 0] : null;
+    };
+    const pointList = (pid: number | null): P3[] | null => {
+      const l = pid === null ? null : line(pid);
+      const cl = l?.CoordList;
+      if (!Array.isArray(cl)) return null;
+      const out: P3[] = [];
+      for (const row of cl) {
+        const v = Array.isArray(row) ? row.map(num) : [];
+        if (v.length < 2 || v.some((x) => x === null)) return null;
+        out.push([v[0]!, v[1]!, v[2] ?? 0]);
+      }
+      return out;
+    };
+    const curve = (cid: number | null, depth = 0): P3[] | null => {
+      if (cid === null || depth > 4) return null;
+      const l = line(cid);
+      if (!l) return null;
+      switch (className(cid)) {
+        case 'IfcPolyline': {
+          const pts = refList(l.Points).map((p) => coord(p));
+          return pts.length >= 2 && pts.every((p) => p !== null) ? (pts as P3[]) : null;
+        }
+        case 'IfcIndexedPolyCurve': {
+          const pts = pointList(refId(l.Points));
+          if (!pts) return null;
+          let segs: Array<{ arc: boolean; idx: number[] }> | null = null;
+          try {
+            const raw = api.GetRawLineData(model, cid) as { arguments?: unknown[] };
+            const list = raw.arguments?.[1];
+            if (Array.isArray(list)) {
+              segs = list.map((s: Line) => ({ arc: s?.typecode === WebIFC.IFCARCINDEX, idx: Array.isArray(s?.value) ? s.value.map((x: Line) => Number(x?.value)) : [] }));
+            }
+          } catch { segs = null; }
+          return indexedPolyCurvePoints(pts, segs);
+        }
+        case 'IfcCompositeCurve': {
+          const pieces: P3[][] = [];
+          const rev: boolean[] = [];
+          for (const sid of refList(l.Segments)) {
+            const sl = line(sid);
+            const p = curve(refId(sl?.ParentCurve), depth + 1);
+            if (!p) return null;
+            pieces.push(p);
+            rev.push(val(sl?.SameSense) === false);
+          }
+          const out = joinPieces(pieces, rev);
+          return out.length >= 2 ? out : null;
+        }
+        case 'IfcGradientCurve':
+        case 'IfcSegmentedReferenceCurve':
+          return curve(refId(l.BaseCurve), depth + 1); // plan only: the vertical part is not in this build
+        case 'IfcTrimmedCurve': {
+          const bl = line(refId(l.BasisCurve) ?? -1);
+          if (!bl || className(refId(l.BasisCurve)!) !== 'IfcLine') return null;
+          const org = coord(refId(bl.Pnt));
+          const vl = line(refId(bl.Dir) ?? -1);
+          const dr = line(refId(vl?.Orientation) ?? -1)?.DirectionRatios;
+          const mag = num(vl?.Magnitude);
+          if (!org || !Array.isArray(dr) || mag === null) return null;
+          const dv = dr.map(num);
+          if (dv.some((x) => x === null)) return null;
+          const at = (t: number): P3 => [org[0] + (dv[0] as number) * mag * t, org[1] + (dv[1] as number) * mag * t, org[2] + ((dv[2] as number | undefined) ?? 0) * mag * t];
+          const trimPoint = (tr: Line): P3 | null => {
+            if (!Array.isArray(tr)) return null;
+            for (const x of tr) { const r = refId(x); if (r !== null) { const p = coord(r); if (p) return p; } }
+            for (const x of tr) { const t = num(x); if (t !== null) return at(t); }
+            return null;
+          };
+          const a = trimPoint(l.Trim1), b = trimPoint(l.Trim2);
+          return a && b ? (val(l.SenseAgreement) === false ? [b, a] : [a, b]) : null;
+        }
+        default:
+          return null;
+      }
+    };
+    const matrixOf = (pid: number | null): number[] | null => {
+      if (pid === null) return null;
+      try { const m = api.GetWorldTransformMatrix(model, pid); return m.length >= 16 ? Array.from(m) : null; } catch { return null; }
+    };
+
+    // ---- grids
+    const grids: GridRecord[] = [];
+    for (const gid of ids(api, model, WebIFC.IFCGRID).sort((a, b) => a - b)) {
+      const l = line(gid);
+      if (!l) continue;
+      const m = matrixOf(refId(l.ObjectPlacement));
+      let curved = false;
+      const axes = (list: Line): GridRecord['u'] => {
+        const out: GridRecord['u'] = [];
+        for (const aid of refList(list)) {
+          const al = line(aid);
+          const pts = al ? curve(refId(al.AxisCurve)) : null;
+          const ax = straightAxis(str(al?.AxisTag), pts ? transformPoints(m, scale, pts) : null);
+          if (ax) out.push(ax); else curved = true;
+        }
+        return out;
+      };
+      const u = axes(l.UAxes), v = axes(l.VAxes);
+      if (u.length === 0 && v.length === 0 && !curved) continue;
+      grids.push({ guid: str(l.GlobalId) || `ifc${gid}`, name: str(l.Name), u, v, ...(curved ? { curved: true } : {}) });
+    }
+
+    // ---- alignments: the Axis representation, flattened; the start station from the stationing referent
+    const alignments: AlignmentRecord[] = [];
+    const aids = ids(api, model, WebIFC.IFCALIGNMENT).sort((a, b) => a - b);
+    if (aids.length) {
+      const refs = new Map<number, number[]>(); // alignment -> nested referents
+      for (const r of c.nestRels) {
+        const o = refId(r.RelatingObject);
+        if (o === null || !aids.includes(o)) continue;
+        for (const k of refList(r.RelatedObjects)) if (className(k) === 'IfcReferent') (refs.get(o) ?? refs.set(o, []).get(o)!).push(k);
+      }
+      const station = new Map<number, number>(); // referent -> Pset_Stationing.Station, file units
+      if (refs.size) {
+        const want = new Set([...refs.values()].flat());
+        for (const r of c.rels(WebIFC.IFCRELDEFINESBYPROPERTIES)) {
+          const targets = refList(r.RelatedObjects).filter((x) => want.has(x));
+          if (targets.length === 0) continue;
+          const ps = line(refId(r.RelatingPropertyDefinition) ?? -1);
+          if (!ps || str(ps.Name) !== 'Pset_Stationing') continue;
+          for (const pid of refList(ps.HasProperties)) {
+            const p = line(pid);
+            if (p && str(p.Name) === 'Station') { const v = num(p.NominalValue); if (v !== null) for (const t of targets) station.set(t, v); }
+          }
+        }
+      }
+      for (const aid of aids) {
+        const l = line(aid);
+        if (!l) continue;
+        let pts: P3[] | null = null;
+        const rep = line(refId(l.Representation) ?? -1);
+        for (const rid of refList(rep?.Representations)) {
+          const rl = line(rid);
+          if (!rl || str(rl.RepresentationIdentifier) !== 'Axis') continue;
+          for (const item of refList(rl.Items)) { pts = curve(item); if (pts) break; }
+          if (pts) break;
+        }
+        if (!pts && l.Axis) pts = curve(refId(l.Axis));
+        if (!pts) continue;
+        let start = 0;
+        for (const rf of refs.get(aid) ?? []) {
+          const st = station.get(rf);
+          if (st === undefined) continue;
+          let along = 0;
+          const pl = line(refId(line(rf)?.ObjectPlacement) ?? -1);
+          if (pl && className(refId(line(rf)?.ObjectPlacement)!) === 'IfcLinearPlacement') {
+            const loc = line(refId(line(refId(pl.RelativePlacement) ?? -1)?.Location) ?? -1);
+            along = num(loc?.DistanceAlong) ?? 0;
+          }
+          start = (st - along) * scale;
+          break;
+        }
+        alignments.push({ guid: str(l.GlobalId) || `ifc${aid}`, name: str(l.Name), startStation: Math.round(start * 1000) / 1000, points: flatPoints(transformPoints(matrixOf(refId(l.ObjectPlacement)), scale, pts)) });
+      }
+    }
+
+    // ---- zones and systems, with their GlobalId and class
+    const groupClasses = new Set(SYSTEM_CLASSES.map((x) => x.toLowerCase()));
+    const groups: RawSpatial['groups'] = [];
+    const groupAt = new Map<number, number>();
+    for (const r of c.rels(WebIFC.IFCRELASSIGNSTOGROUP)) {
+      const gid = refId(r.RelatingGroup);
+      if (gid === null) continue;
+      const cls = className(gid);
+      if (!groupClasses.has(cls.toLowerCase())) continue;
+      const ns: number[] = [];
+      const es: number[] = [];
+      for (const o of refList(r.RelatedObjects)) {
+        const ni = nodeIndex.get(o);
+        if (ni !== undefined) ns.push(ni);
+        else for (const e of c.expand(o)) es.push(e);
+      }
+      if (ns.length === 0 && es.length === 0) continue;
+      let at = groupAt.get(gid);
+      if (at === undefined) {
+        at = groups.length;
+        groupAt.set(gid, at);
+        const gl = line(gid);
+        groups.push({ guid: str(gl?.GlobalId) || `ifc${gid}`, ifcClass: cls, name: str(gl?.Name) || `System #${gid}`, nodes: [], elements: [] });
+      }
+      const g = groups[at]!;
+      for (const n of ns) if (!g.nodes.includes(n)) g.nodes.push(n);
+      const have = new Set(g.elements);
+      for (const e of es) if (!have.has(e)) { have.add(e); g.elements.push(e); }
+    }
+
+    const out: RawSpatial = { nodes, contained, grids, alignments, groups };
+    return rawSpatialIsEmpty(out) ? undefined : out;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Every ArrayBuffer inside a RawModel, for postMessage transfer lists. */
