@@ -25,7 +25,6 @@ LEDGER = ROOT / ".accept" / "p2-i3.db"
 SHOTS = ROOT / ".accept" / "shots"
 PROJECT = "P123"
 SIZES = ((80, 30), (170, 40))
-sys.path[:0] = [str(ROOT / "packages/tl-api/tests"), str(ROOT / "packages/tl-tui/tests")]
 os.environ.setdefault("TL_ENV", "dev")  # the harness's dev token file is honoured in dev (as T04b)
 
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402

@@ -31,7 +31,6 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
 LEDGER = ROOT / ".accept" / "p2-i3.db"
-sys.path[:0] = [str(ROOT / "packages/tl-api/tests"), str(ROOT / "packages/tl-tui/tests")]
 os.environ.setdefault("TL_ENV", "dev")  # the harness's dev token file is honoured in dev (as S4.py)
 
 from pydantic import BaseModel  # noqa: E402

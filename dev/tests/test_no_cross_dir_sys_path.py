@@ -127,6 +127,26 @@ def _eval(node: ast.expr, names: dict[str, ast.expr | None], seen: tuple[str, ..
     return (_UNKNOWN,)
 
 
+def _other_widenings(tree: ast.Module) -> list[ast.AST]:
+    """``sys.path[:0] = [...]``, ``sys.path += [...]`` and ``sys.path.extend(...)``: not readable as
+    one path, so a test or conftest may not use them."""
+    found: list[ast.AST] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                base = target.value if isinstance(target, ast.Subscript) else target
+                if ast.unparse(base) == "sys.path":
+                    found.append(node)
+        elif isinstance(node, ast.AugAssign) and ast.unparse(node.target) == "sys.path":
+            found.append(node)
+        elif isinstance(node, ast.Call) and ast.unparse(node.func) in {
+            "sys.path.extend",
+            "sys.path.__iadd__",
+        }:
+            found.append(node)
+    return found
+
+
 def _path_calls(tree: ast.Module) -> list[ast.Call]:
     calls = []
     for node in ast.walk(tree):
@@ -155,6 +175,10 @@ def problems_in(source: str) -> list[str]:
             out.append(f"line {call.lineno}: {ast.unparse(call)} (cannot be read as a path)")
         elif sym[1] != 0:
             out.append(f"line {call.lineno}: {ast.unparse(call)} (outside the file's directory)")
+    for node in _other_widenings(tree):
+        out.append(
+            f"line {node.lineno}: {ast.unparse(node)} (changes sys.path in a way not checked)"
+        )  # type: ignore[attr-defined]
     return out
 
 
@@ -197,6 +221,9 @@ def test_the_checker_refuses_another_directory() -> None:
         "    sys.path.insert(0, str(p))",
         "sys.path.append(os.path.dirname(os.path.dirname(__file__)))",
         "sys.path.insert(0, '/somewhere/else')",
+        "sys.path[:0] = [str(Path(__file__).parent)]",
+        "sys.path += [str(Path(__file__).parent)]",
+        "sys.path.extend([str(Path(__file__).parent)])",
         "sys.path.insert(0, str(Path(__file__).parent))\n"
         "sys.path.insert(0, str(Path(__file__).parents[3] / 'dev'))",
     ]
@@ -208,3 +235,12 @@ def test_the_checker_reads_the_real_repo_files() -> None:
     files = files_under_test_dirs()
     assert len(files) > 500
     assert any(p.name == "conftest.py" for p in files)
+    # every kind of test directory is read: a package, a module package, tests/ and dev/tests
+    rel = [p.relative_to(REPO).as_posix() for p in files]
+    for prefix in (
+        "packages/tl-api/tests/",
+        "packages/tl-modules/awp/tests/",
+        "tests/",
+        "dev/tests/",
+    ):
+        assert any(r.startswith(prefix) for r in rel), prefix

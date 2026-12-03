@@ -34,7 +34,6 @@ SECTIONS = ("Specification", "Projects")
 STANDALONE_DASH = re.compile(r"(^|\s)-(\s|$)")
 ITEM_KEYS_IN_CELLS = ("r state", "/ filter")
 
-sys.path[:0] = [str(ROOT / "packages/tl-tui/tests")]
 
 from tl_adapters.db import as_target, open_uow  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402

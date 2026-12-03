@@ -30,7 +30,6 @@ SHOTS = ROOT / ".accept" / "shots"
 PROJECT = "P123"
 ACTOR_AGENT = "agent:triage"
 SIZE = (100, 40)
-sys.path[:0] = [str(ROOT / "packages/tl-api/tests"), str(ROOT / "packages/tl-tui/tests")]
 os.environ.setdefault("TL_ENV", "dev")
 
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
