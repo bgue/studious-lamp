@@ -12,7 +12,8 @@ import type {
   IssuePsets, LengthUnit, LevelSource, ParsedImport, PlannedRow, RawRow, TagScan, TagSource,
 } from './fieldTypes';
 import { IMPORT_LIMITS, yieldToUi } from './importParse';
-import { cleanName, normLevel, numOf } from './importMap';
+import { cleanName, numOf } from './importMap';
+import { levelOfElement, levelOfText, levelOfZ } from './fieldLevel';
 import { modelTagSource, normaliseTag } from './tagIndex';
 import type { TagScanX } from './tagIndex';
 
@@ -35,18 +36,18 @@ export interface LevelQuery {
   /** IFC project coordinates. */
   position?: Vec3;
 }
-/** Derives a level (design section 3). Piece A's `deriveLevel` replaces the stub below. */
+/** Derives a level (design section 3): by file text, by anchor element, by pin height (piece A's fieldLevel). */
 export type LevelFn = (q: LevelQuery) => IssueLevel | null;
 
-/** Stand-in for piece A's level functions: storey by text, by anchor element, by z. Removed by the joining commit. */
-export function levelStub(model: SceneModel | null): LevelFn {
-  const st = model?.storeys ?? [];
-  const mk = (s: (typeof st)[number], source: LevelSource): IssueLevel => ({ name: s.name, ...(s.guid ? { storeyGuid: s.guid } : {}), elevation: s.elevation, source });
+export function levelFn(model: SceneModel | null): LevelFn {
   return (q) => {
-    if (q.text) { const k = normLevel(q.text); const s = st.find((x) => normLevel(x.name) === k); return s ? mk(s, 'import') : { name: q.text, source: 'import' }; }
-    if (q.elementGuid && model) { const e = model.elements[model.byGlobalId.get(q.elementGuid) ?? -1]; const s = e && st.find((x) => x.id === e.storey); if (s) return mk(s, 'element'); }
-    if (q.position && st.length) { const sorted = [...st].sort((a, b) => a.elevation - b.elevation); const s = [...sorted].reverse().find((x) => x.elevation <= q.position![2] + 0.3) ?? sorted[0]!; return mk(s, 'z'); }
-    return null;
+    if (q.text) return (model ? levelOfText(model.storeys, q.text) : null) ?? { name: q.text.trim().slice(0, 200), source: 'import' };
+    if (!model || !model.storeys.length) return null;
+    if (q.elementGuid) {
+      const e = levelOfElement(model, q.elementGuid);
+      if (e) return e;
+    }
+    return q.position ? levelOfZ(model.storeys, q.position[2]) : null;
   };
 }
 
@@ -245,7 +246,7 @@ class PlanRun {
     if (prior?.field?.level?.source === 'manual') level = prior.field.level;
     else if (levelText) {
       level = this.ctx.level({ text: levelText }) ?? { name: levelText, source: 'import' };
-      if (!level.storeyGuid) this.levelNotInModel++;
+      if (level.elevation === undefined) this.levelNotInModel++; // a storey match carries its elevation (not every storey has a GlobalId)
     } else if (a.elementGuid) level = this.ctx.level({ elementGuid: a.elementGuid });
     else level = a.position ? this.ctx.level({ position: a.position }) : null;
 

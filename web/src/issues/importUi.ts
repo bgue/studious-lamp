@@ -5,7 +5,7 @@ import { el } from '../ui/dom';
 import type { ColumnMapping, FieldHost, FieldImportPort, ImportOptions, ImportReport, ImportTarget, LengthUnit, ParsedImport, TagTier } from './fieldTypes';
 import { ImportLimitError, formatOfName, parseIssueListAsync } from './importParse';
 import { CHECK_BELOW, DEFAULT_SET, cleanName, detectMapping, recallMapping, rememberMapping, samplesOf, sourceNameOf } from './importMap';
-import { levelStub, planImportAsync, tagsOf } from './importPlan';
+import { levelFn, planImportAsync, tagsOf } from './importPlan';
 import type { LevelFn } from './importPlan';
 import { ledgerData, logCancelled, logImport, reportOf } from './importLog';
 import type { LogConsole } from './importLog';
@@ -20,7 +20,7 @@ export interface ImportDialogExtras {
   /** For the remembered mapping (per source name). Default: window.localStorage when usable. */
   storage?: { getItem(k: string): string | null; setItem(k: string, v: string): void } | null;
   console?: LogConsole;
-  /** Level derivation; default is the stand-in `levelStub` until piece A lands. */
+  /** Level derivation; default is piece A's fieldLevel. */
   level?: (model: ReturnType<FieldHost['model']>) => LevelFn;
   /** Where the dialog goes. Default: document.body. */
   parent?: HTMLElement;
@@ -251,7 +251,7 @@ export function createImportDialog(host: FieldHost, extras: ImportDialogExtras =
             o.source = (srcIn.value.trim() || source);
             const tp = performance.now();
             const ctx = {
-              topics: host.topics(), model, georef: host.georef(), level: extras.level ? extras.level(model) : levelStub(model), author: host.author(), now: host.now(),
+              topics: host.topics(), model, georef: host.georef(), level: extras.level ? extras.level(model) : levelFn(model), author: host.author(), now: host.now(),
               newGuid: () => host.newGuid(), nextPinNumber: () => host.nextPinNumber(), templates: host.templates(),
             };
             const plan = await planImportAsync(parsed, o, scan, ctx, { signal, onProgress: (d, n) => { status.textContent = `Planning rows ${d} of ${n}...`; } });

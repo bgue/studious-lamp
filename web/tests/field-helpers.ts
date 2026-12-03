@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FieldHost, FieldTemplate, FieldTopic, ImportOptions, ParsedImport } from '../src/issues/fieldTypes';
 import type { PlanCtx } from '../src/issues/importPlan';
-import { levelStub } from '../src/issues/importPlan';
+import { levelFn } from '../src/issues/importPlan';
 import { parseIssueCsv } from '../src/issues/importParse';
 import { detectMapping } from '../src/issues/importMap';
 import type { ElementRecord, SceneModel } from '../src/types';
@@ -72,7 +72,7 @@ export const FIELD_TEMPLATE: FieldTemplate = {
 export function ctxOf(model: SceneModel | null, over: Partial<PlanCtx> = {}): PlanCtx {
   let g = 0;
   return {
-    topics: [], model, georef: null, level: levelStub(model), author: 'tester', now: new Date('2026-12-03T10:00:00Z'),
+    topics: [], model, georef: null, level: levelFn(model), author: 'tester', now: new Date('2026-12-03T10:00:00Z'),
     newGuid: () => `00000000-0000-4000-8000-${String(++g).padStart(12, '0')}`, nextPinNumber: () => 1, templates: [FIELD_TEMPLATE], ...over,
   };
 }

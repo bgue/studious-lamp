@@ -30,6 +30,7 @@ import type { IssuesController } from '../issues/controller';
 import type { IssueSetsPort } from '../ui/setsView';
 import { setsView } from './sidebar';
 import { bcfController } from './bcf';
+import { sourcesOf } from '../ifcsave/source';
 import { STATUS_H } from '../ui/statusBar';
 import { boxFromTuple, requestFrame } from '../ui/fit';
 import { unionBounds } from '../selectionSets';
@@ -37,17 +38,9 @@ import type { StorageLike } from '../selectionSets';
 import type { ColourBy, FieldHost, FieldImportPort, FieldTemplate, FieldTopic, FieldValue, GroupBy, ImportReport, IssueLevel, IssueSet, LegendEntry, QuickCreate, BulkCreate } from '../issues/fieldTypes';
 import type { ElementId } from '../types';
 
-// ---------------------------------------------------------------- the import seam (piece B)
+// ---------------------------------------------------------------- the import dialog (piece B), loaded on first use of the panel
 
-/** The part of `src/issues/importUi.ts` (piece B) that this plugin uses. */
-interface ImportUiModule {
-  createImportDialog(host: FieldHost): FieldImportPort;
-}
-/**
- * TODO(join with piece B): replace the body with `return import('../issues/importUi');` and delete the `null`. Until importUi.ts exists
- * the button of the panel says the import is not part of this build.
- */
-const loadImportUi = async (): Promise<ImportUiModule | null> => null;
+const loadImportUi = (): Promise<typeof import('../issues/importUi')> => import('../issues/importUi');
 
 declare global {
   interface Window {
@@ -182,19 +175,21 @@ export const fieldIssuesPlugin: AppPlugin = {
     state = st;
 
     // ---- the import seam
-    void loadImportUi().then((m) => {
-      importPresent = !!m;
-      if (m) importPort = m.createImportDialog(host);
-      issues.emit();
-    });
+    importPresent = true;
+    const ensureImport = async (): Promise<FieldImportPort> => {
+      if (!importPort) {
+        const m = await loadImportUi();
+        importPort = m.createImportDialog(host, { ifcSources: () => (app.loaded ? sourcesOf.get(app.loaded) ?? [] : []) });
+      }
+      return importPort;
+    };
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = '.csv,.json,text/csv,application/json';
     fileInput.style.display = 'none';
     document.body.appendChild(fileInput);
     const importFile = async (file: { name: string; text: string }): Promise<ImportReport | null> => {
-      if (!importPort) return null;
-      const r = await importPort.open(file);
+      const r = await (await ensureImport()).open(file);
       if (r) {
         lastImport = r;
         if (api) api.lastImport = r;
@@ -234,7 +229,6 @@ export const fieldIssuesPlugin: AppPlugin = {
         return { created: r.topics.length, skipped: r.skipped, truncated: r.truncated };
       },
       importIssues(): boolean {
-        if (!importPort) return false;
         fileInput.click();
         return true;
       },
