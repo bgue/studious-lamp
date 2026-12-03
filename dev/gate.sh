@@ -18,11 +18,14 @@
 #   (module-scoped fixtures are safe only when one worker owns a file), TL_GATE_PART_CAP seconds before an outer
 #   `timeout --signal=TERM` ends a part (default 3600; pytest-timeout ends a single test at 300 s, P2-TOOLS-T3).
 # Ok-key (per part, P2-UX2-G1): sha256 of the tree hash of every tracked and untracked non-ignored file EXCEPT
-#   (a) test_*.py files outside this part's own pytest paths, (b) docs/reports/**, docs/memory/** and docs/tickets/**
-#   (not a tickets `provided/` dir), the docs nothing loads, (c) .github/**; plus the mode (sqlite, postgres, perf),
-#   the part's pytest arguments and every TL_* variable (values of *URL*, *SECRET*, *TOKEN*, *KEY*, *PASSWORD* hashed).
+#   (a) test_*.py files under test dirs (packages/*/tests, packages/tl-modules/*/tests, tests, dev/tests) other than
+#   the directories of this part's own paths (a split directory keeps all its test_*.py in every chunk), (b) the
+#   per-unit docs nothing reads: docs/reports/*/*.md, docs/memory/** (tickets are read by
+#   demos and accept scripts: kept; .github is read by tests: kept),
+#   plus the mode (sqlite, postgres, perf), the part's pytest arguments and every TL_* variable (values of *URL*, *SECRET*, *TOKEN*, *KEY*, *PASSWORD* hashed).
 #   So helpers, conftests, fixtures, snapshots, schema, other docs and all product files stay in every key: any such
-#   change re-runs every part, while a test edit re-runs only its own part and a report or CI edit re-runs nothing.
+#   change (.github included) re-runs every part, while a test edit re-runs only its own directory's parts and a
+#   unit report or memory edit re-runs nothing.
 #   No import-graph keying.
 # Live results: each part's line ("part NAME: exit N, SUMMARY" or "skip (ok)") is printed and appended to
 #   .gate/summary-live.txt (flushed) as the part ends, so a killed run still shows what passed.
@@ -180,18 +183,19 @@ mkdir -p .gate
 tree_hash() { # tree_hash <own path>...: the working tree with untracked files, ignored files and the key's
   # exclusions out (see the header), through a temporary index; the own paths keep their test_*.py files in
   local tmp rc=0 own=() a
-  for a in "$@"; do own+=(":(exclude)$a"); done
+  for a in "$@"; do if [ -d "$a" ]; then own+=(":(exclude)$a"); else own+=(":(exclude)$(dirname "$a")"); fi; done
   tmp="$(mktemp "${TMPDIR:-/tmp}/tl-gate-index.XXXXXX")" || return 1
   cp "$(git rev-parse --git-path index)" "$tmp" 2>/dev/null || true
   GIT_INDEX_FILE="$tmp" git add -A >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then
     GIT_INDEX_FILE="$tmp" git rm -r -q --cached --ignore-unmatch -- \
-      ':(glob)**/test_*.py' ${own[@]+"${own[@]}"} >/dev/null 2>&1 || rc=$?
+      ':(glob)packages/*/tests/**/test_*.py' ':(glob)packages/tl-modules/*/tests/**/test_*.py' \
+      ':(glob)tests/**/test_*.py' ':(glob)dev/tests/**/test_*.py' ${own[@]+"${own[@]}"} >/dev/null 2>&1 || rc=$?
   fi
   if [ "$rc" -eq 0 ]; then
     GIT_INDEX_FILE="$tmp" git rm -r -q --cached --ignore-unmatch -- \
-      docs/reports docs/memory ':(glob)docs/tickets/**' ':(exclude,glob)docs/tickets/**/provided/**' \
-      .github >/dev/null 2>&1 || rc=$?
+      ':(glob)docs/reports/*/*.md' \
+      ':(glob)docs/memory/**' >/dev/null 2>&1 || rc=$?
   fi
   [ "$rc" -eq 0 ] && GIT_INDEX_FILE="$tmp" git write-tree 2>/dev/null || rc=$?
   rm -f -- "$tmp"

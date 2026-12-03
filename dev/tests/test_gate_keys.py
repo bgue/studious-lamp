@@ -7,6 +7,7 @@ and docs, and a `uv` stub that runs pytest from the current interpreter.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -64,6 +65,10 @@ class Fixture:
         self.write("docs/reports/P/r.md", "r\n")
         self.write("docs/runbooks/rb.md", "r\n")
         self.write(".github/workflows/ci.yml", "a: 1\n")
+        self.write("docs/reports/P2-TOOLS/durations-baseline.txt", "a 1\n")
+        self.write("docs/tickets/P/STATE.md", "s\n")
+        self.write("dev/tools/test_map.py", "Z = 1\n")
+        self.write("dev/tools/test_helper.py", "Z = 1\n")
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-q", "-m", "base")
 
@@ -90,11 +95,11 @@ class Fixture:
         return {p.name: p.read_text(encoding="utf-8") for p in ok.iterdir()}
 
 
-def _run_and_keys(fx: Fixture) -> dict[str, str]:
+def _run_and_keys(fx: Fixture, parts: set[str] | None = None) -> dict[str, str]:
     rc, lines = fx.gate()
     assert rc == 0, lines
     keys = fx.keys()
-    assert set(keys) == {"tl-a", "tl-b"}
+    assert set(keys) == (parts or {"tl-a", "tl-b"})
     return keys
 
 
@@ -116,6 +121,10 @@ def test_shared_inputs_change_every_key(tmp_path: Path) -> None:
         "packages/tl-a/src/prod.py",
         "schema/core/s.yaml",
         "docs/runbooks/rb.md",
+        ".github/workflows/ci.yml",
+        "docs/reports/P2-TOOLS/durations-baseline.txt",
+        "dev/tools/test_map.py",  # product code that only looks like a test
+        "dev/tools/test_helper.py",
     ):
         fx.write(rel, "# changed\n")
         after = _run_and_keys(fx)
@@ -124,20 +133,93 @@ def test_shared_inputs_change_every_key(tmp_path: Path) -> None:
         before = after
 
 
-def test_reports_tickets_memory_and_ci_edits_change_no_key(tmp_path: Path) -> None:
+def test_reports_tickets_and_memory_edits_change_no_key(tmp_path: Path) -> None:
     fx = Fixture(tmp_path)
     before = _run_and_keys(fx)
     fx.write("docs/reports/P/r.md", "changed\n")
     fx.write("docs/reports/P/new.md", "new\n")
-    fx.write("docs/tickets/P/T1.md", "t\n")
     fx.write("docs/memory/LEARNINGS.md", "m\n")
-    fx.write(".github/workflows/ci.yml", "a: 2\n")
     _git(fx.repo, "add", "-A")
     _git(fx.repo, "commit", "-q", "-m", "docs")
     assert _run_and_keys(fx) == before
     rc, lines = fx.gate()
     assert rc == 0
     assert "part tl-a: skip (ok)" in lines and "part tl-b: skip (ok)" in lines
+
+
+def test_tickets_stay_in_the_key_and_split_directories_share_a_key(tmp_path: Path) -> None:
+    fx = Fixture(tmp_path)
+    for i in range(1, 17):
+        fx.write(f"packages/tl-api/tests/test_f{i}.py", PASS_TEST)
+    parts = {"tl-a", "tl-b", *(f"tl-api-{i}" for i in range(1, 9))}
+    before = _run_and_keys(fx, parts)
+    fx.write("docs/tickets/P/STATE.md", "changed\n")  # tickets are read by demos
+    after = _run_and_keys(fx, parts)
+    assert all(after[k] != before[k] for k in parts)
+    before = after
+    fx.write("packages/tl-api/tests/test_f16.py", PASS_TEST + "# edit\n")  # last chunk's file
+    after = _run_and_keys(fx, parts)
+    for (
+        k
+    ) in parts:  # every chunk of the split directory sees it (sibling imports); other parts do not
+        assert (after[k] != before[k]) == k.startswith("tl-api-"), k
+
+
+def test_no_code_or_test_reads_an_excluded_doc() -> None:
+    """Every `docs/...` path literal in code, scripts, tests and CI that names an existing file or
+    directory must not hold a file the key leaves out (docs/reports/*/*.md, docs/memory/**).
+    Tools that only walk git history or build paths from placeholders are listed."""
+    files = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True
+    ).stdout.split("\0")
+    tracked = {f for f in files if f}
+
+    def excluded(f: str) -> bool:
+        parts = f.split("/")
+        if f.startswith("docs/memory/"):
+            return True
+        if f.startswith("docs/reports/") and len(parts) == 4 and f.endswith(".md"):
+            return True
+        return False
+
+    gone = sorted(f for f in tracked if excluded(f))
+    assert gone, "the exclusion matches nothing: the guard is stale"
+    allowed = {  # (reader, literal): reads history or placeholders, not the working tree of a part
+        ("dev/perf/ux_bench.py", "docs/reports/perf/P1-UX-perf.md"),  # written, not read
+        ("justfile", "docs/reports/perf/P1-UX-perf.md"),  # the same file, named as the bench output
+    }
+    skipped = {  # git-history tools and the gate itself: they name the dirs only
+        "dev/gate.sh",
+        "dev/gate-changed.sh",
+        "dev/commit-check.sh",
+        "dev/review-pack.sh",
+        "dev/state.sh",
+        "dev/tests/test_commit_check.py",  # paths inside its own fixture repo
+    }
+    literal = re.compile(r"docs/[A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)*")
+    readers = [
+        f
+        for f in sorted(tracked)
+        if (f.endswith((".py", ".sh", ".yml")) or f == "justfile")
+        and not f.startswith(("docs/", "dev/tests/test_gate_keys.py"))
+        and (
+            f.startswith(("dev/", ".github/", "tests/", "packages/"))
+            or f == "justfile"
+            or f == "conftest.py"
+        )
+    ]
+    bad: list[str] = []
+    for rd in readers:
+        if rd in skipped:
+            continue
+        text = (REPO / rd).read_text(encoding="utf-8", errors="ignore")
+        for lit in set(literal.findall(text)):
+            if (rd, lit) in allowed:
+                continue
+            hit = [g for g in gone if g == lit or g.startswith(lit.rstrip("/") + "/")]
+            if hit:
+                bad.append(f"{rd}: {lit} -> {hit[0]}")
+    assert not bad, "\n".join(bad[:20])
 
 
 def test_live_lines_and_dead_scratch_cleanup(tmp_path: Path) -> None:
