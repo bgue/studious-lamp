@@ -14,7 +14,6 @@ from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.qr import registry
 from tl_core.qr.types import ScanCard
-from tl_core.util import utcnow
 from tl_mod_qr import service
 from tl_mod_qr.codes import code_hash, grouped, new_code
 from tl_mod_qr.resolve import resolve
@@ -67,7 +66,7 @@ def test_every_miss_is_the_same_value(world: World, provider: FakeProvider) -> N
     with open_uow(world.db) as uow:
         uow.conn().execute(
             text("UPDATE cur_qr_scan_code SET expires_on = :d WHERE id = :i"),
-            {"d": (utcnow().date() - timedelta(days=2)).isoformat(), "i": expired_id},
+            {"d": (NOW.date() - timedelta(days=2)).isoformat(), "i": expired_id},
         )
     secret = world.hidden_record()
     hidden = world.serve(service.issue, "dora", "IssueScanCode", target_id=secret).code

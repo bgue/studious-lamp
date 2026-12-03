@@ -25,6 +25,8 @@ from tl_core.services import proposals
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.server import build_server
 from tl_mod_permits import tools as permit_tools
+from tl_mod_permits.handlers import common as common_handlers
+from tl_mod_permits.handlers import permit as permit_handlers
 from tl_mod_permits.names import PERMIT_TABLE
 from tl_mod_permits.tools import PERMIT_MCP_ACTIONS
 
@@ -238,6 +240,10 @@ def test_no_tool_approves_issues_suspends_resumes_hands_back_closes_or_cancels(
 def test_a_lapsed_permit_shows_lapsed_in_every_read(
     env: McpHarness, world: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # the handlers issue on the world's own day (a shift that ends that evening), not on the day
+    # the suite runs, so "later" is past the permit's end whatever today is
+    monkeypatch.setattr(permit_handlers, "now", lambda: world.at)  # as the module's own conftest
+    monkeypatch.setattr(common_handlers, "now", lambda: world.at)
     world.active("general")
     later = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(permit_tools, "utcnow", lambda: later)
