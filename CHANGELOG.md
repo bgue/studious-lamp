@@ -17,6 +17,18 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   again updates the issues instead of adding copies. Each import prints a summary to the browser console (counts per outcome and a
   table of the rows that did not match); no names or private values are logged.
 - **Smaller and lighter.** The single-file viewer is 7.7 MB instead of 12 MB. A model you switch away from releases its caches.
+- **Where an issue is, beyond storeys.** Issues and elements get a location path from the file's own structure (storeys, bridge,
+  road and railway parts, zones, systems, grids, an alignment's chainage) and, where the file says nothing, from the model itself:
+  a unit from the engineering tag prefix (you confirm which part of the tag), elevation bands such as decks and rack tiers, and
+  clusters of equipment in plan (a pipe rack does not merge the plant into one). Partitions… in the Issues panel shows every scheme
+  with its coverage; cells can be renamed and keep their name through re-runs. Unit, part, cell, zone, system and facility are
+  filters, groups and pin colours for issues, and columns for criteria sets. Worked out the first time they are needed, not on load.
+- **Operators and the xray command line.** Commands now share one registry with typed parameters: the palette greys out a command
+  that cannot run and says why. `xray ops list` and `xray run <operator> --param name=value model.ifc` run them without the viewer,
+  for example `xray run issues.import --param file=punch.csv --param tagProp=auto model.ifc --out issues.bcf`. An agent connected
+  over MCP can list and run them (export and destructive ones only after you allow it on the agent chip), and scripts can call read
+  and view operators with `run`.
+- **Storey heights fixed** for files whose storeys state no elevation (the height was read from the wrong axis and unit).
 
 ## v38 - 2026-12-02
 
