@@ -314,3 +314,13 @@ def test_the_pin_guard_gets_a_fetched_base_in_the_check_job() -> None:
     fetch = next(st for st in steps if st.get("name") == "Fetch the pin-guard base")
     assert "git fetch" in fetch["run"] and "PIN_BASE" in fetch["run"]
     assert "${{" not in fetch["run"]  # event text only through env
+
+
+def test_every_action_is_pinned_to_a_commit() -> None:
+    """Every `uses:` names a full 40-hex commit, tag in a comment (TOOLS wave security F3)."""
+    import re
+
+    uses = re.findall(r"uses:\s*(\S+)", WORKFLOW.read_text())
+    assert uses, "no actions found"
+    unpinned = [u for u in uses if not re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u)]
+    assert unpinned == [], f"actions not pinned to a commit: {unpinned}"
