@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v40 - 2026-12-04
 
 - **The issue import has a published format, `xray-issue-import/1`.** A JSON Schema (draft 2020-12, `public/schemas/`), canonical column and key
   names, `Set.Prop` property columns, and a guide (`docs-features/issue-import.md`, manual 15.3a). A JSON file that declares the format is
