@@ -5,11 +5,13 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
-- **Glow mode keeps its depth.** The walls and slabs in front of the selection keep their faint ghost fill and now also get thin
-  cool blue-grey silhouette and crease lines, crisp next to the selection and nearly gone far away (setting `Occluder edges`: `off`,
-  `faint`, `strong`; Glow uses `faint`, other modes `off`). Where the glowing outline passes behind such a part it is drawn dashed
-  (`Hidden outline`: `dashed`, `dim`, `off`; Glow uses `dashed`), as a hidden line in a drawing. Both settings are in the Edge glow
-  folder for every x-ray mode and are saved with views, links and presets (`cinematic.occEdges`, `cinematic.hiddenOutline`).
+- **Glow mode keeps its depth.** The walls, slabs and beams in front of the selection keep their faint ghost fill and now also get thin
+  silhouette and crease lines in a cool neutral: a light blue tint over a mid or dark fill, a dark slate over a light one. The lines are
+  crisp within a few metres of the selection and fade far away (setting `Occluder edges`: `off`, `faint`, `strong`; `strong` is bolder and
+  about 2 px wide; Glow uses `faint`, other modes `off`). The part of the selection behind such a part glows a quarter as much, and its
+  outline is drawn dashed on top of the halo (`Hidden outline`: `dashed`, `dim` at 40 %, `off`; Glow uses `dashed`), like a hidden line in a
+  drawing. Both settings are in the Edge glow folder for every x-ray mode and are saved with views, links and presets
+  (`cinematic.occEdges`, `cinematic.hiddenOutline`). One extra depth-only pass over the occluders runs while the hidden outline is on.
 
 ## v41 - 2026-12-04
 

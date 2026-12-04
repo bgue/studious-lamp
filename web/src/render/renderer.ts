@@ -50,7 +50,7 @@ import type { IUniform, TextureDataType } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Classification, ElementId, RenderState } from '../types';
 import { FLAG_FOCUS, FLAG_HIDDEN } from '../types';
-import { DASH_PERIOD_CSS_PX, OCC_EDGE_COLOUR, OCC_EDGE_PEAK } from '../cinematic/occluderEdges';
+import { DASH_PERIOD_CSS_PX, OCC_EDGE_DARK, OCC_EDGE_LIGHT, OCC_EDGE_PEAK, OCC_EDGE_WIDE_OFFSET } from '../cinematic/occluderEdges';
 import type { HiddenOutlineMode, OccEdgeLevel } from '../cinematic/occluderEdges';
 import type { LoadedModel } from '../model/loader';
 import { EDGE_FRAG, EDGE_VERT, MESH_FRAG, MESH_VERT, OIT_COMPOSITE_FRAG, OIT_COMPOSITE_VERT } from './shaders';
@@ -199,6 +199,13 @@ export class XrayRenderer {
   private occDepthMesh: Mesh | null = null;
   private readonly occScene = new Scene();
   private occDepthDrawn = false;
+  /** Strong occluder edges: two extra offset copies of the context edges, drawn for the occluders only. */
+  private edgesOccWide: LineSegments[] = [];
+  /** The dashed hidden outline again, drawn after the bloom composite (renderHiddenOutlineLate). */
+  private edgesGlowLate: LineSegments[] = [];
+  private readonly lateScene = new Scene();
+  private lateWanted = false;
+  private occLevel: OccEdgeLevel = 'off';
   private vmGhost = false;
   private readonly peelScene = new Scene();
   private readonly peelPassScene = new Scene();
@@ -403,7 +410,10 @@ export class XrayRenderer {
       glowAccent: { value: new Vector3(1, 0.18, 0.18) },
       glowRes: { value: new Vector2(1, 1) },
       occEdgeK: { value: 0 },
-      occEdgeCol: { value: new Vector3(...OCC_EDGE_COLOUR) },
+      occEdgeLight: { value: new Vector3(...OCC_EDGE_LIGHT) },
+      occEdgeDark: { value: new Vector3(...OCC_EDGE_DARK) },
+      occLate: { value: 0 },
+      occScale: { value: 1 },
       occFocus: { value: new Vector4(0, 0, 0, 0) },
       occBuffer: { value: 1 },
       occHid: { value: 0 },
@@ -608,17 +618,33 @@ export class XrayRenderer {
     return m;
   }
 
-  private glowMaterial(offset: [number, number]): ShaderMaterial {
+  private glowMaterial(offset: [number, number], late = false): ShaderMaterial {
     const m = new ShaderMaterial({
       vertexShader: EDGE_VERT,
       fragmentShader: EDGE_FRAG,
       uniforms: { ...this.shared, glowOffset: { value: new Vector2(offset[0], offset[1]) } },
-      defines: { EDGES_GLOW: '' },
+      defines: late ? { EDGES_GLOW: '', EDGES_LATE: '' } : { EDGES_GLOW: '' },
       transparent: true,
       premultipliedAlpha: true,
       blending: CustomBlending,
       blendSrc: OneFactor,
       blendDst: OneFactor,
+      depthTest: true,
+      depthWrite: false,
+    });
+    this.materials.push(m);
+    return m;
+  }
+
+  private occWideMaterial(offset: number): ShaderMaterial {
+    const m = new ShaderMaterial({
+      vertexShader: EDGE_VERT,
+      fragmentShader: EDGE_FRAG,
+      uniforms: { ...this.shared, occWideOffset: { value: new Vector2(offset, offset) } },
+      defines: { EDGES_CTX: '', OCC_WIDE: '' },
+      transparent: true,
+      premultipliedAlpha: true,
+      blending: NormalBlending,
       depthTest: true,
       depthWrite: false,
     });
@@ -650,6 +676,21 @@ export class XrayRenderer {
       l.renderOrder = 5;
       l.name = `xray-edges-glow-${i}`;
       this.scene.add(l);
+      return l;
+    });
+    this.edgesOccWide = [OCC_EDGE_WIDE_OFFSET, -OCC_EDGE_WIDE_OFFSET].map((o, i) => {
+      const l = new LineSegments(g.edges, this.occWideMaterial(o));
+      l.frustumCulled = false;
+      l.visible = false;
+      l.name = `xray-edges-occ-wide-${i}`;
+      this.scene.add(l);
+      return l;
+    });
+    this.edgesGlowLate = GLOW_OFFSETS.map((o, i) => {
+      const l = new LineSegments(g.edges, this.glowMaterial(o, true));
+      l.frustumCulled = false;
+      l.name = `xray-edges-glow-late-${i}`;
+      this.lateScene.add(l);
       return l;
     });
     const dOpaque = new Mesh(g.geometry, this.depthMaterial('PASS_OPAQUE'));
@@ -712,10 +753,13 @@ export class XrayRenderer {
   }
 
   private disposeMeshes(): void {
-    for (const o of [this.opaqueMesh, this.ghostMesh, this.focusMesh, this.edgesCtx, this.edgesFocus, ...this.edgesGlow]) {
+    for (const o of [this.opaqueMesh, this.ghostMesh, this.focusMesh, this.edgesCtx, this.edgesFocus, ...this.edgesGlow, ...this.edgesOccWide]) {
       if (o) this.scene.remove(o);
     }
+    for (const o of this.edgesGlowLate) this.lateScene.remove(o);
     this.edgesGlow = [];
+    this.edgesOccWide = [];
+    this.edgesGlowLate = [];
     if (this.occDepthMesh) this.occScene.remove(this.occDepthMesh);
     this.occDepthMesh = null;
     if (this.peelMaskMesh) this.peelScene.remove(this.peelMaskMesh);
@@ -760,6 +804,7 @@ export class XrayRenderer {
       this.edgesCtx.renderOrder = 3;
     }
     this.edgesFocus.renderOrder = 4;
+    for (const l of this.edgesOccWide) l.renderOrder = this.edgesCtx.renderOrder;
     if (this.focusDepthReset) this.focusDepthReset.renderOrder = this.focusMesh.renderOrder - 0.5;
     // The OIT composite takes the ghost pass's slot, so edges and the (in front) focus draw over it.
     this.oitQuad.renderOrder = this.ghostMesh.renderOrder;
@@ -1321,8 +1366,9 @@ export class XrayRenderer {
   }
 
   /** Emissive boost on the focus pass (0 = off). Used by the selective bloom mask render. */
-  setFocusBoost(v: number): void {
+  setFocusBoost(v: number, targetScale = 1): void {
     this.shared.focusBoost!.value = v;
+    this.shared.occScale!.value = v > 0 ? targetScale : 1;
   }
 
   /**
@@ -1382,8 +1428,8 @@ export class XrayRenderer {
     (this.shared.glowColor!.value as Vector3).set(color[0], color[1], color[2]);
     this.shared.glowStrength!.value = opts.strength ?? 0.3;
     const additive = opts.additive ?? true;
-    for (const l of this.edgesGlow) {
-      l.visible = on;
+    for (const l of [...this.edgesGlow, ...this.edgesGlowLate]) {
+      if (this.edgesGlow.includes(l)) l.visible = on;
       const m = l.material as ShaderMaterial;
       const bd = additive ? OneFactor : OneMinusSrcAlphaFactor;
       if (m.blendDst !== bd) {
@@ -1425,6 +1471,8 @@ export class XrayRenderer {
       (u.occFocus!.value as Vector4).set(focus.centre.x, focus.centre.y, focus.centre.z, focus.radius);
       u.occBuffer!.value = Math.max(focus.buffer, 1e-3);
     }
+    this.occLevel = on ? level : 'off';
+    for (const l of this.edgesOccWide) l.visible = this.occLevel === 'strong';
     this.occHiddenMode = on ? hidden : 'off';
     if (this.occHiddenMode !== 'off') this.ensureEdgeOther();
     else this.freeOccDepth();
@@ -1454,10 +1502,29 @@ export class XrayRenderer {
     this.shared.tOccDepth!.value = null;
   }
 
+  /** The caller (the bloom) will draw the dashed hidden outline itself, after its composite: the scene pass leaves those dashes out. */
+  setLateHiddenOutline(on: boolean): void {
+    this.lateWanted = on;
+  }
+
+  /**
+   * The dashed hidden outline, drawn over the finished frame (after the bloom composite) into the current target, depth-tested
+   * against the scene depth the frame left there. Only when the scene pass left the dashes out (setLateHiddenOutline).
+   */
+  renderHiddenOutlineLate(): void {
+    if (!this.shared.occLate!.value || this.shared.occHid!.value !== 1) return;
+    const r = this.renderer;
+    const autoClear = r.autoClear;
+    r.autoClear = false;
+    r.render(this.lateScene, this.camera);
+    r.autoClear = autoClear;
+  }
+
   /** Depth of the occluders alone, at the size of the current target, for the hidden outline test. One depth-only pass, skipped when unused. */
   private drawOccluderDepth(): void {
     const u = this.shared;
     u.occHid!.value = 0;
+    u.occLate!.value = 0;
     if (this.occHiddenMode === 'off' || !this.occMask || !this.occDepthMesh || !this.edgesGlow[0]?.visible) return;
     const r = this.renderer;
     const dst = r.getRenderTarget();
@@ -1491,6 +1558,7 @@ export class XrayRenderer {
     (u.occNF!.value as Vector2).set(this.camera.near, this.camera.far);
     u.occDashPx!.value = DASH_PERIOD_CSS_PX * r.getPixelRatio();
     u.occHid!.value = this.occHiddenMode === 'dashed' ? 1 : 2;
+    u.occLate!.value = this.lateWanted && this.occHiddenMode === 'dashed' ? 1 : 0;
   }
 
   // ------------------------------------------------------------------ view modes

@@ -103,9 +103,14 @@ export class SelectiveBloom {
 
   /** The bloom alone: draw the frame to the canvas, then add the blurred glow over it. */
   renderDirect(): void {
+    this.r.setLateHiddenOutline(true);
     this.r.renderScene();
+    this.r.setLateHiddenOutline(false);
     const glow = this.glowTexture();
-    if (!glow) return;
+    if (!glow) {
+      this.r.renderHiddenOutlineLate();
+      return;
+    }
     const renderer = this.r.renderer;
     this.addMaterial!.uniforms.tDiffuse!.value = glow;
     const autoClear = renderer.autoClear;
@@ -113,6 +118,7 @@ export class SelectiveBloom {
     renderer.setRenderTarget(null);
     this.quad!.render(renderer);
     renderer.autoClear = autoClear;
+    this.r.renderHiddenOutlineLate(); // the dashed hidden outline sits on top of the halo
   }
 
   /**
@@ -138,7 +144,7 @@ export class SelectiveBloom {
     bloom.radius = this.settings.radius;
 
     r.setFocusOnly(true);
-    r.setFocusBoost(this.settings.boost);
+    r.setFocusBoost(this.settings.boost, this.settings.scale);
     composer.render(1 / 60);
     r.setFocusBoost(0);
     r.setFocusOnly(false);
