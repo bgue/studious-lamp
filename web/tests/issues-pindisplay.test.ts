@@ -52,12 +52,12 @@ describe('pin display decision', () => {
 import { pickerLists } from '../src/issues/sampleLists';
 describe('sample list picker', () => {
   it('offers only the lists of the loaded sample model', () => {
-    expect(pickerLists('process-plant').map((l) => l.id)).toEqual(['process-plant-punch']);
+    expect(pickerLists('process-plant').map((l) => l.id)).toEqual(['process-plant-punch', 'process-plant-punch-json']);
     expect(pickerLists('linear-bridge').map((l) => l.id)).toEqual(['bridge-inspection']);
   });
   it('offers all of them, with the model name, for any other model', () => {
     const l = pickerLists('my-file.ifc');
-    expect(l.map((x) => x.id)).toEqual(['process-plant-punch', 'bridge-inspection']);
+    expect(l.map((x) => x.id)).toEqual(['process-plant-punch', 'process-plant-punch-json', 'bridge-inspection']);
     expect(l[0]!.text).toContain('for process-plant');
   });
 });

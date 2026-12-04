@@ -2,19 +2,12 @@
 // Limits are checked before any work is kept: over a limit the parse throws an ImportLimitError and nothing has changed.
 
 import { parseCsvRows } from '../identity/returned';
-import type { ImportError, ImportFormat, ParsedImport, RawRow } from './fieldTypes';
+import { IMPORT_LIMITS } from './importLimits';
+import { ISSUE_IMPORT_FORMAT } from './importSchema';
+import { declaredFormat, validateImportDocument } from './importValidate';
+import type { ImportError, ImportFormat, ImportMeta, LengthUnit, ParsedImport, RawRow } from './fieldTypes';
 
-export const IMPORT_LIMITS = {
-  maxBytes: 10 * 1024 * 1024,
-  maxRows: 20_000,
-  maxColumns: 200,
-  /** Characters kept of a description cell. */
-  descriptionChars: 2000,
-  /** Characters kept of every other cell. */
-  cellChars: 200,
-  /** Rows built per slice before the async parse yields. */
-  slice: 2000,
-} as const;
+export { IMPORT_LIMITS };
 
 export class ImportLimitError extends Error {
   constructor(message: string) {
@@ -111,7 +104,19 @@ function flatten(obj: unknown, prefix: string, out: Record<string, string>, dept
   }
 }
 
-function jsonItems(text: string): unknown[] {
+interface JsonRead {
+  items: unknown[];
+  meta?: ImportMeta;
+  /** Problems found by the schema check, as import errors (column holds the JSON pointer). */
+  errors: ImportError[];
+  /** Zero-based indexes of issues left out because the schema check found a problem in them. */
+  skip: ReadonlySet<number>;
+}
+
+const NO_SKIP: ReadonlySet<number> = new Set();
+
+/** Read the JSON. A document that declares `format` is checked against the schema first (importValidate); a bare array or a document without `format` is not. */
+function jsonItems(text: string): JsonRead {
   checkSize(text);
   let doc: unknown;
   try {
@@ -119,14 +124,31 @@ function jsonItems(text: string): unknown[] {
   } catch {
     throw new ImportLimitError('The file is not valid JSON.');
   }
+  const declared = declaredFormat(doc);
+  let meta: ImportMeta | undefined;
+  const errors: ImportError[] = [];
+  let skip = NO_SKIP;
+  if (declared !== undefined) {
+    if (declared !== ISSUE_IMPORT_FORMAT) throw new ImportLimitError(`The file declares the format ${declared === null ? 'in a form this viewer cannot read' : `"${declared}"`}; this viewer reads ${ISSUE_IMPORT_FORMAT}. Nothing was imported.`);
+    const v = validateImportDocument(doc);
+    if (v.documentProblems.length) {
+      const first = v.documentProblems.slice(0, 5).map((p) => `${p.pointer || '/'} ${p.problem}`).join('; ');
+      throw new ImportLimitError(`The file does not match ${ISSUE_IMPORT_FORMAT}: ${first}${v.documentProblems.length > 5 ? `; and ${v.documentProblems.length - 5} more` : ''}. Nothing was imported.`);
+    }
+    for (const p of v.problems) errors.push({ row: p.row, column: p.pointer, problem: p.problem });
+    skip = v.invalid;
+    const d = doc as { source?: { name?: string }; frame?: 'ifc' | 'viewer'; units?: LengthUnit };
+    meta = { declared: true, format: declared, validation: v.summary, ...(d.source?.name ? { sourceName: d.source.name } : {}), ...(d.frame ? { frame: d.frame } : {}), ...(d.units ? { units: d.units } : {}) };
+  }
   const list = Array.isArray(doc) ? doc : doc && typeof doc === 'object' && Array.isArray((doc as { issues?: unknown }).issues) ? (doc as { issues: unknown[] }).issues : null;
   if (!list) throw new ImportLimitError('The JSON must be an array of objects or { "issues": [...] }.');
   if (list.length > IMPORT_LIMITS.maxRows) checkCounts(0, list.length);
-  return list;
+  return { items: list, ...(meta ? { meta } : {}), errors, skip };
 }
 
-function jsonRowsOf(items: unknown[], from: number, to: number, order: Map<string, true>, errors: ImportError[], out: RawRow[]): void {
+function jsonRowsOf(items: unknown[], from: number, to: number, order: Map<string, true>, errors: ImportError[], out: RawRow[], skip: ReadonlySet<number> = NO_SKIP): void {
   for (let i = from; i < to; i++) {
+    if (skip.has(i)) continue;
     const it = items[i];
     if (it === null || typeof it !== 'object' || Array.isArray(it)) {
       errors.push({ row: i + 2, problem: 'not an object' });
@@ -145,18 +167,18 @@ function jsonRowsOf(items: unknown[], from: number, to: number, order: Map<strin
 
 /** Parse a JSON issue list. Row numbers are 1-based with the first object on row 2, so they read like a CSV with a header. */
 export function parseIssueJson(text: string): ParsedImport {
-  const items = jsonItems(text);
+  const read = jsonItems(text);
   const order = new Map<string, true>();
   const rows: RawRow[] = [];
-  const errors: ImportError[] = [];
-  jsonRowsOf(items, 0, items.length, order, errors, rows);
-  return finishJson(order, rows, errors);
+  const errors: ImportError[] = [...read.errors];
+  jsonRowsOf(read.items, 0, read.items.length, order, errors, rows, read.skip);
+  return finishJson(order, rows, errors, read.meta);
 }
 
-function finishJson(order: Map<string, true>, rows: RawRow[], errors: ImportError[]): ParsedImport {
+function finishJson(order: Map<string, true>, rows: RawRow[], errors: ImportError[], meta?: ImportMeta): ParsedImport {
   const columns = [...order.keys()];
   checkCounts(columns.length, rows.length);
-  return { format: 'json', columns, rows, errors };
+  return { format: 'json', columns, rows, errors, ...(meta ? { meta } : {}) };
 }
 
 /** Sliced variant of both parsers: yields to the browser between slices of 2,000 rows and reports progress. */
@@ -173,14 +195,16 @@ export async function parseIssueListAsync(format: ImportFormat, text: string, on
     }
     return { format: 'csv', columns, rows, errors };
   }
-  const items = jsonItems(text);
+  const read = jsonItems(text);
+  const items = read.items;
+  errors.push(...read.errors);
   const order = new Map<string, true>();
   for (let i = 0; i < items.length; i += step) {
-    jsonRowsOf(items, i, Math.min(items.length, i + step), order, errors, rows);
+    jsonRowsOf(items, i, Math.min(items.length, i + step), order, errors, rows, read.skip);
     onProgress?.(Math.min(items.length, i + step), items.length);
     await yielder();
   }
-  return finishJson(order, rows, errors);
+  return finishJson(order, rows, errors, read.meta);
 }
 
 // ---------------------------------------------------------------- recognising a dropped file

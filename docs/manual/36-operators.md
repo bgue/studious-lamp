@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-59 operators, 21 of them run without the viewer.
+60 operators, 22 of them run without the viewer.
 
 ### 4D
 
@@ -96,6 +96,7 @@ Needs: viewer, model.
 | `bcf.create` | write | no | palette, mcp |
 | `bcf.export` | export | yes | palette, cli, mcp |
 | `issues.import` | write | yes | palette, cli |
+| `issues.importSchema` | read | yes | palette, cli, mcp |
 | `issues.summary` | read | yes | palette, cli, mcp, script |
 
 **`bcf.clear`**: BCF: clear viewpoint. Undoes what the applied viewpoint changed: hides, colours and clip planes.
@@ -129,6 +130,13 @@ Needs: issues.
 - `dryRun` (boolean, default `false`): Plan only: report the counts and change nothing.
 
 Needs: model.
+
+**`issues.importSchema`**: Issues: import format and schema. The published format of the issue import, xray-issue-import/1: the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.
+
+- `format` (string, `json-schema` / `csv-template` / `markdown`, default `"json-schema"`): Which text.
+- `write` (boolean, default `true`): Write the text as a file (--out on the command line). Off: only the result holds it.
+
+Needs nothing but itself.
 
 **`issues.summary`**: Issues: summary. The issues of the open BCF (or --issues file) counted by status, type and priority.
 

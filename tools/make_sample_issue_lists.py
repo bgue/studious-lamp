@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Write the sample field-issue lists of the viewer: web/public/samples/process-plant-punch.csv and bridge-inspection.csv.
+"""Write the sample field-issue lists of the viewer: web/public/samples/process-plant-punch.csv (and the same list as
+process-plant-punch.json in format xray-issue-import/1) and bridge-inspection.csv.
 
     python3 tools/make_sample_issue_lists.py            # reads web/public/models/{process-plant,linear-bridge}.json
 
@@ -165,11 +166,42 @@ def bridge(model: dict) -> list[list]:
     return [[f"BR-{i:03d}"] + r for i, r in enumerate(rows, 1)]
 
 
+def write_json_plant(path: Path, header: list[str], rows: list[list]) -> None:
+    """The plant list in format xray-issue-import/1 (docs-features/issue-import.md): canonical keys, Discipline and Area as props.Field."""
+    keys = {"ID": "externalId", "Type": "type", "Title": "title", "Description": "description", "Status": "status", "Priority": "priority", "Due": "due",
+            "Level": "level", "Tag": "tag", "X": "x", "Y": "y", "Z": "z", "Assigned to": "assignee"}
+    issues = []
+    for r in rows:
+        o: dict = {}
+        props: dict = {}
+        for h, v in zip(header, r):
+            if v == "":
+                continue
+            if h in keys:
+                o[keys[h]] = float(v) if h in ("X", "Y", "Z") else v
+            else:
+                props[h] = v
+        if props:
+            o["props"] = {"Field": props}
+        issues.append(o)
+    doc = {
+        "$schema": "https://xray-viewer.example/schemas/xray-issue-import-1.schema.json",
+        "format": "xray-issue-import/1",
+        "source": {"name": "process-plant-punch", "system": "tools/make_sample_issue_lists.py"},
+        "frame": "ifc",
+        "units": "m",
+        "issues": issues,
+    }
+    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{path.relative_to(ROOT)}: {len(issues)} issues")
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    write(OUT / "process-plant-punch.csv",
-          ["ID", "Type", "Title", "Description", "Status", "Priority", "Due", "Discipline", "Area", "Level", "Tag", "X", "Y", "Z", "Assigned to"],
-          plant(load("process-plant")))
+    plant_header = ["ID", "Type", "Title", "Description", "Status", "Priority", "Due", "Discipline", "Area", "Level", "Tag", "X", "Y", "Z", "Assigned to"]
+    plant_rows = plant(load("process-plant"))
+    write(OUT / "process-plant-punch.csv", plant_header, plant_rows)
+    write_json_plant(OUT / "process-plant-punch.json", plant_header, plant_rows)
     write(OUT / "bridge-inspection.csv",
           ["ID", "Type", "Title", "Description", "Status", "Priority", "Due", "Chainage", "Part", "Element", "Discipline", "Assigned to"],
           bridge(load("linear-bridge")))

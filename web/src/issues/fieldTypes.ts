@@ -157,6 +157,25 @@ export interface ParsedImport {
   rows: RawRow[];
   /** Rows that could not be read at all. */
   errors: ImportError[];
+  /** JSON only: what the document says about itself (format `xray-issue-import/1`). */
+  meta?: ImportMeta;
+}
+/** The header of a JSON document that declares `format`, and the result of checking it against the schema. */
+export interface ImportMeta {
+  /** The document declares `format`; its keys are the canonical names. */
+  declared: boolean;
+  format?: string;
+  sourceName?: string;
+  frame?: 'ifc' | 'viewer';
+  units?: LengthUnit;
+  validation?: ImportValidation;
+}
+export interface ImportValidation {
+  format: string;
+  /** Issues looked at, issues with at least one error (they are not imported), errors in all (document level ones too). */
+  issues: number;
+  invalid: number;
+  errors: number;
 }
 
 export type ImportTarget =
@@ -283,6 +302,7 @@ export interface ImportReport {
   /** Rows without an element: unplaced, ambiguous, or placed by coordinates after a tag miss. */
   unmatched: Array<{ row: number; externalId: string; tag: string; placed: PlacedHow; reason: string; candidates: number }>;
   errors: ImportError[];
+  validation?: ImportValidation;
 }
 
 // ---------------------------------------------------------------- seams to the viewer

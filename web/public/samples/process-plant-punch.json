@@ -1,0 +1,1106 @@
+{
+  "$schema": "https://xray-viewer.example/schemas/xray-issue-import-1.schema.json",
+  "format": "xray-issue-import/1",
+  "source": {
+    "name": "process-plant-punch",
+    "system": "tools/make_sample_issue_lists.py"
+  },
+  "frame": "ifc",
+  "units": "m",
+  "issues": [
+    {
+      "externalId": "PP-001",
+      "type": "Punch",
+      "title": "Pump P-101A coupling guard missing",
+      "description": "Coupling guard not fitted between pump and motor; fit before the first run.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-15",
+      "level": "Grade +0.0",
+      "tag": "P-101A",
+      "assignee": "Mechanical contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-002",
+      "type": "Punch",
+      "title": "Pump P-101B nameplate unreadable",
+      "description": "Nameplate is painted over; clean and re-stamp.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-05",
+      "level": "Grade +0.0",
+      "tag": "P-101B",
+      "assignee": "Mechanical contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-003",
+      "type": "Inspection",
+      "title": "Pump P-102A baseplate grout voids",
+      "description": "Tap test found hollow sound at the drive end of the baseplate.",
+      "status": "In progress",
+      "priority": "High",
+      "due": "2027-01-20",
+      "level": "Grade +0.0",
+      "tag": "P-102A",
+      "assignee": "Civil inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Civil",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-004",
+      "type": "Work order",
+      "title": "Align motor M-101A to pump",
+      "description": "Laser alignment after grouting; record readings on the form.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-25",
+      "level": "Grade +0.0",
+      "tag": "M-101A",
+      "assignee": "Millwright crew",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-005",
+      "type": "Punch",
+      "title": "Motor M-102B terminal box cover",
+      "description": "Cover gasket is missing; ingress risk.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-10",
+      "level": "Grade +0.0",
+      "tag": "M-102B",
+      "assignee": "E&I contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-006",
+      "type": "RFI",
+      "title": "Exchanger E-201 tube bundle pulling space",
+      "description": "Is 1.5 m clear at the channel end enough to pull the bundle? Drawing shows 1.2 m.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-12",
+      "level": "Grade +0.0",
+      "tag": "E-201",
+      "assignee": "Process engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-007",
+      "type": "Inspection",
+      "title": "Exchanger E-202 saddle bolts",
+      "description": "Slotted holes on the sliding saddle not centred; check thermal growth allowance.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-01",
+      "level": "Grade +0.0",
+      "tag": "E-202",
+      "assignee": "Mechanical inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-008",
+      "type": "Punch",
+      "title": "Vessel V-301 earth boss",
+      "description": "No earthing lug on the skirt.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-12",
+      "level": "Grade +0.0",
+      "tag": "V-301",
+      "assignee": "E&I contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-009",
+      "type": "RFI",
+      "title": "Vessel V-302 nozzle N3 orientation",
+      "description": "Nozzle N3 faces the rack; the vapour line needs it rotated 90 degrees. Confirm the vendor drawing.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-10",
+      "level": "Grade +0.0",
+      "tag": "V-302",
+      "assignee": "Piping lead",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-010",
+      "type": "Inspection",
+      "title": "Level transmitter LT-3001 impulse line slope",
+      "description": "Impulse line to LT-3001 is level; needs a fall to the vessel.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-03",
+      "level": "Grade +0.0",
+      "tag": "LT-3001",
+      "assignee": "Instrument inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-011",
+      "type": "Work order",
+      "title": "Calibrate LT-3002",
+      "description": "Calibrate and record 5-point check.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-20",
+      "level": "Grade +0.0",
+      "tag": "LT-3002",
+      "assignee": "Instrument technician",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-012",
+      "type": "Punch",
+      "title": "Valve XV-1011 handwheel direction",
+      "description": "Handwheel arrow shows open, but the valve closes clockwise as supplied.",
+      "status": "Closed",
+      "priority": "Low",
+      "due": "2026-12-18",
+      "level": "Grade +0.0",
+      "tag": "XV-1011",
+      "assignee": "Piping contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-013",
+      "type": "Punch",
+      "title": "Check valve CV-1011 flow arrow",
+      "description": "Body arrow points against the process flow on the drawing.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-08",
+      "level": "Grade +0.0",
+      "tag": "CV-1011",
+      "assignee": "Piping contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-014",
+      "type": "RFI",
+      "title": "Valve XV-1013 access",
+      "description": "The handwheel is 0.2 m from the baseplate edge. Can it be turned? Request a stem extension.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-30",
+      "level": "Grade +0.0",
+      "tag": "XV-1013",
+      "assignee": "Piping lead",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-015",
+      "type": "Punch",
+      "title": "Valve CV-1021 missing tag plate",
+      "description": "Tag plate missing.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-15",
+      "level": "Grade +0.0",
+      "tag": "CV-1021",
+      "assignee": "Piping contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-016",
+      "type": "Inspection",
+      "title": "Regulating valve FV-1025 actuator mounting",
+      "description": "Actuator bracket bolts torque not recorded.",
+      "status": "In progress",
+      "priority": "Medium",
+      "due": "2027-01-18",
+      "level": "Grade +0.0",
+      "tag": "FV-1025",
+      "assignee": "Instrument inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-017",
+      "type": "Work order",
+      "title": "Test isolating valve XV-1101 stroke",
+      "description": "Stroke test, record the travel time.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-28",
+      "level": "Rack tier 1 +5.0",
+      "tag": "XV-1101",
+      "assignee": "Instrument technician",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Battery limit"
+        }
+      }
+    },
+    {
+      "externalId": "PP-018",
+      "type": "Punch",
+      "title": "Isolating valve XV-1102 flange gasket",
+      "description": "Gasket type differs from the line class (spiral wound required).",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-09",
+      "level": "Rack tier 1 +5.0",
+      "tag": "XV-1102",
+      "assignee": "Piping contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Battery limit"
+        }
+      }
+    },
+    {
+      "externalId": "PP-019",
+      "type": "RFI",
+      "title": "Spectacle blind position at the battery limit",
+      "description": "Which position (open or closed) should the blind be left in on hand-over?",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-08",
+      "level": "Rack tier 1 +5.0",
+      "tag": "XV-1101",
+      "assignee": "Process engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Process",
+          "Area": "Battery limit"
+        }
+      }
+    },
+    {
+      "externalId": "PP-020",
+      "type": "Punch",
+      "title": "Pressure transmitter PT-1101 tapping",
+      "description": "Tapping connection is 1/2 in; the data sheet says 3/4 in.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-02",
+      "level": "Rack tier 1 +5.0",
+      "tag": "PT-1101",
+      "assignee": "Instrument contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-021",
+      "type": "Inspection",
+      "title": "Flow transmitter FT-1101 straight run",
+      "description": "Only 3 diameters of straight pipe upstream; 10 needed.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-14",
+      "level": "Rack tier 1 +5.0",
+      "tag": "FT-1101",
+      "assignee": "Instrument inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-022",
+      "type": "Work order",
+      "title": "Install gauge PG-1011",
+      "description": "Gauge supplied but not fitted.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-18",
+      "level": "Grade +0.0",
+      "tag": "PG-1011",
+      "assignee": "Instrument technician",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-023",
+      "type": "Punch",
+      "title": "Temperature transmitter TT-2001 thermowell",
+      "description": "Thermowell length shorter than the data sheet.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-06",
+      "level": "Grade +0.0",
+      "tag": "TT-2001",
+      "assignee": "Instrument contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-024",
+      "type": "Inspection",
+      "title": "Steam line 150-ST-1201-A1A spool 05 support",
+      "description": "Pipe shoe not centred on the beam; check the expansion.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-16",
+      "level": "Rack tier 2 +8.0",
+      "tag": "150-ST-1201-A1A/S05",
+      "assignee": "Piping inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-025",
+      "type": "Punch",
+      "title": "Condensate line spool 08 insulation",
+      "description": "Insulation gap at the support.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-22",
+      "level": "Rack tier 1 +5.0",
+      "tag": "080-CD-1202-A1A/S08",
+      "assignee": "Insulation contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-026",
+      "type": "Work order",
+      "title": "Fit steam trap ST-1202 strainer",
+      "description": "Strainer to be fitted upstream of the trap.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-27",
+      "level": "Rack tier 1 +5.0",
+      "tag": "ST-1202",
+      "assignee": "Piping contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-027",
+      "type": "RFI",
+      "title": "Cooling water line 150-CW-1203-A1A drain",
+      "description": "Where should the low-point drain go? None is shown at spool 12.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-22",
+      "level": "Rack tier 1 +5.0",
+      "tag": "150-CW-1203-A1A/S12",
+      "assignee": "Piping lead",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-028",
+      "type": "Inspection",
+      "title": "Cooling water return 150-CW-1204-A1A weld 33",
+      "description": "Radiography film not yet reviewed.",
+      "status": "In progress",
+      "priority": "High",
+      "due": "2027-01-11",
+      "level": "Rack tier 1 +5.0",
+      "tag": "150-CW-1204-A1A/S20",
+      "assignee": "Welding inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-029",
+      "type": "Punch",
+      "title": "Flare line 150-FL-1301-A1A sag",
+      "description": "Visible sag between supports at spool 10.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-13",
+      "level": "Rack tier 2 +8.0",
+      "tag": "150-FL-1301-A1A/S10",
+      "assignee": "Piping contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-030",
+      "type": "Punch",
+      "title": "Rack column RC-03A base plate grout",
+      "description": "Grout not finished under the base plate.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-04",
+      "level": "Grade +0.0",
+      "tag": "RC-03A",
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-031",
+      "type": "Inspection",
+      "title": "Tier 1 beam B-T1-A02 bolts",
+      "description": "Two bolts without washers.",
+      "status": "Closed",
+      "priority": "Low",
+      "due": "2026-12-20",
+      "level": "Rack tier 1 +5.0",
+      "tag": "B-T1-A02",
+      "assignee": "Steel inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-032",
+      "type": "Punch",
+      "title": "Beam B-T1-A03 paint damage",
+      "description": "Touch up the primer.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-01",
+      "level": "Rack tier 1 +5.0",
+      "tag": "B-T1-A03",
+      "assignee": "Painting crew",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-033",
+      "type": "RFI",
+      "title": "Footing F-RC-01A anchor bolt projection",
+      "description": "Projection is 40 mm over the drawing; accept?",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-19",
+      "level": "Grade +0.0",
+      "tag": "F-RC-01A",
+      "assignee": "Civil engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Civil",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-034",
+      "type": "Inspection",
+      "title": "Pipe sleeper PSL-03 level",
+      "description": "Top level 15 mm out of tolerance.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-09",
+      "level": "Grade +0.0",
+      "tag": "PSL-03",
+      "assignee": "Civil inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Civil",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-035",
+      "type": "Punch",
+      "title": "Drain trench DT-02 cover",
+      "description": "Grating cover is missing a section.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-31",
+      "level": "Grade +0.0",
+      "tag": "DT-02",
+      "assignee": "Civil contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Civil",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-036",
+      "type": "Work order",
+      "title": "Clean drain trench DT-05",
+      "description": "Remove construction debris.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-25",
+      "level": "Grade +0.0",
+      "tag": "DT-05",
+      "assignee": "Site crew",
+      "props": {
+        "Field": {
+          "Discipline": "Civil",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-037",
+      "type": "Punch",
+      "title": "Kerb KB-S-10 chipped",
+      "description": "Corner broken, repair before the road is opened.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-05",
+      "level": "Grade +0.0",
+      "tag": "KB-S-10",
+      "assignee": "Civil contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Civil",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-038",
+      "type": "Punch",
+      "title": "Door D-01 closer",
+      "description": "Door closer does not latch the door.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-24",
+      "level": "Grade +0.0",
+      "tag": "D-01",
+      "assignee": "Building contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-039",
+      "type": "RFI",
+      "title": "Door D-08 MCC room fire rating",
+      "description": "Is a rated door required between the control room and the MCC room?",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-07",
+      "level": "Grade +0.0",
+      "tag": "D-08",
+      "assignee": "Safety engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-040",
+      "type": "Inspection",
+      "title": "Window WIN-04 seal",
+      "description": "Sealant bead is discontinuous.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-02",
+      "level": "Grade +0.0",
+      "tag": "WIN-04",
+      "assignee": "Building inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-041",
+      "type": "Punch",
+      "title": "Wall W-N crack",
+      "description": "Hairline crack above the cable opening.",
+      "status": "In progress",
+      "priority": "Medium",
+      "due": "2027-02-11",
+      "level": "Grade +0.0",
+      "tag": "W-N",
+      "assignee": "Building contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-042",
+      "type": "Work order",
+      "title": "Label MCC panel MCC-101",
+      "description": "Circuit labels to match the single-line diagram.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-21",
+      "level": "Grade +0.0",
+      "tag": "MCC-101",
+      "assignee": "E&I contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-043",
+      "type": "Inspection",
+      "title": "Lighting panel LP-101 torque marks",
+      "description": "Terminal torque marks missing on the incomer.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-07",
+      "level": "Grade +0.0",
+      "tag": "LP-101",
+      "assignee": "Electrical inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-044",
+      "type": "Punch",
+      "title": "Luminaire LU-01A not working",
+      "description": "No light at the first column.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-14",
+      "level": "Grade +0.0",
+      "tag": "LU-01A",
+      "assignee": "Electrical contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-045",
+      "type": "Work order",
+      "title": "Re-aim luminaire LU-02B",
+      "description": "Beam hits the pipe, not the walkway.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-28",
+      "level": "Grade +0.0",
+      "tag": "LU-02B",
+      "assignee": "Electrical contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-046",
+      "type": "Inspection",
+      "title": "Cable tray CT-A-02 bonding",
+      "description": "Bonding jumper missing at the joint.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-17",
+      "level": "Grade +0.0",
+      "tag": "CT-A-02",
+      "assignee": "Electrical inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-047",
+      "type": "Punch",
+      "title": "Cable tray CT-A-04 cover",
+      "description": "Cover plate not fitted.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-16",
+      "level": "Grade +0.0",
+      "tag": "CT-A-04",
+      "assignee": "Electrical contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-048",
+      "type": "Inspection",
+      "title": "Railing RL-05 height",
+      "description": "Top rail measures 1.0 m; the code says 1.1 m.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-23",
+      "level": "Platform +3.5",
+      "tag": "RL-05",
+      "assignee": "Safety inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-049",
+      "type": "Punch",
+      "title": "Valve XV-1301 hand lever",
+      "description": "Lever fouls the pipe support when opened fully.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-23",
+      "level": "Rack tier 1 +5.0",
+      "tag": "XV-1301",
+      "assignee": "Piping contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-050",
+      "type": "Inspection",
+      "title": "Valve FV-1201 positioner air supply",
+      "description": "Tubing to the positioner is not clipped.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-06",
+      "level": "Rack tier 2 +8.0",
+      "tag": "FV-1201",
+      "assignee": "Instrument inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Instrumentation",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-051",
+      "type": "Work order",
+      "title": "Paint the rack column RC-00A",
+      "description": "Final coat after the base plate grout.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-12",
+      "level": "Grade +0.0",
+      "tag": "RC-00A",
+      "assignee": "Painting crew",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-052",
+      "type": "Punch",
+      "title": "Platform stair tread nosing",
+      "description": "Tread nosing sticks out 12 mm on the platform stair.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-13",
+      "level": "Platform +3.5",
+      "x": 22.0,
+      "y": 26.5,
+      "z": 1.75,
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-053",
+      "type": "Punch",
+      "title": "Oil stain on the grade slab",
+      "description": "Oil stain near the pump area; clean before the walkdown.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-17",
+      "level": "Grade +0.0",
+      "x": 19.2,
+      "y": 7.0,
+      "z": 1.1,
+      "assignee": "Site crew",
+      "props": {
+        "Field": {
+          "Discipline": "Civil",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-054",
+      "type": "Inspection",
+      "title": "Scaffold left on rack tier 1",
+      "description": "Scaffold boards left under the pipe; remove.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-26",
+      "level": "Rack tier 1 +5.0",
+      "x": 3.0,
+      "y": 17.0,
+      "z": 5.17,
+      "assignee": "Safety inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-055",
+      "type": "Work order",
+      "title": "Install a warning sign",
+      "description": "Fit a pipe-rack clearance sign.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-03",
+      "level": "Rack tier 1 +5.0",
+      "x": 15.0,
+      "y": 17.5,
+      "z": 5.17,
+      "assignee": "Site crew",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-056",
+      "type": "RFI",
+      "title": "Where does the drain from the platform go?",
+      "description": "No floor drain on the platform near the stair.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-29",
+      "level": "Platform +3.5",
+      "x": -0.5,
+      "y": 20.0,
+      "z": 2.5,
+      "assignee": "Civil engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Civil",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-057",
+      "type": "Punch",
+      "title": "Loose handrail end at the platform",
+      "description": "Rail end not capped.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-19",
+      "level": "Platform +3.5",
+      "x": 25.0,
+      "y": 28.5,
+      "z": 4.0,
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-058",
+      "type": "Inspection",
+      "title": "Trip hazard on the walkway",
+      "description": "Cable lying across the walkway.",
+      "status": "Closed",
+      "priority": "Low",
+      "due": "2026-12-15",
+      "level": "Grade +0.0",
+      "x": -9.7,
+      "y": 13.0,
+      "z": 4.1,
+      "assignee": "Safety inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-059",
+      "type": "Punch",
+      "title": "Relief valve PSV-9001 not in the model",
+      "description": "Relief valve on the drum is on the P&ID but there is no element for it.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-06",
+      "level": "Grade +0.0",
+      "tag": "PSV-9001",
+      "assignee": "Piping lead",
+      "props": {
+        "Field": {
+          "Discipline": "Piping",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-060",
+      "type": "Work order",
+      "title": "Replace gasket on E-299",
+      "description": "Tag from the old unit list; the exchanger was removed from the design.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-27",
+      "level": "Grade +0.0",
+      "tag": "E-299",
+      "assignee": "Mechanical contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Unit 100"
+        }
+      }
+    }
+  ]
+}

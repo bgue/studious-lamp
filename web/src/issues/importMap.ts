@@ -29,7 +29,15 @@ export const SYNONYMS: Readonly<Record<Singular, readonly string[]>> = {
   lat: ['lat', 'latitude', 'breite'],
   lon: ['lon', 'lng', 'long', 'longitude', 'laenge'],
 };
-const PERSON = ['assignee', 'assignedto', 'owner', 'inspector', 'raisedby', 'author', 'reporter', 'responsible', 'createdby', 'zustaendig'];
+export const PERSON_SYNONYMS = ['assignee', 'assignedto', 'owner', 'inspector', 'raisedby', 'author', 'reporter', 'responsible', 'createdby', 'zustaendig'];
+/** The canonical names of format `xray-issue-import/1` (a JSON key or a CSV header) and what each is. Exact, case sensitive, confidence 1 in a file that declares the format. */
+export const CANONICAL: Readonly<Record<string, Singular | 'person'>> = {
+  externalId: 'externalId', title: 'title', type: 'type', status: 'status', priority: 'priority', description: 'description', due: 'dueDate', level: 'level', tag: 'tag',
+  globalId: 'globalId', x: 'x', y: 'y', z: 'z', lat: 'lat', lon: 'lon', elevation: 'elevation', assignee: 'person', labels: 'labels',
+};
+/** `Set.Prop`, `props.Set.Prop` and `psets.Set.Prop` name a property of a set. The prefixes `props.` and `psets.` are not part of the set name. */
+export const PROP_PREFIX = /^(?:psets?|props)\./i;
+const SET_PROP = /^([^.\s]+)\.([^.\s].*)$/;
 /** One-letter words match only the whole header. */
 const WHOLE_ONLY = new Set(['x', 'y', 'z', 'no', 'id']);
 
@@ -126,10 +134,13 @@ export function detectMapping(parsed: ParsedImport, ctx: MapContext): ColumnMapp
   const setName = cleanName(ctx.setName ?? DEFAULT_SET) || DEFAULT_SET;
   interface Cand { column: string; target: Singular | 'person'; conf: number; rank: number }
   const cands: Cand[] = [];
+  // a file that declares the format uses the canonical names: taken as they are
+  const canonical = new Map<string, Singular | 'person'>();
+  if (parsed.meta?.declared) for (const c of parsed.columns) if (Object.hasOwn(CANONICAL, c)) canonical.set(c, CANONICAL[c]!);
   for (const column of parsed.columns) {
-    if (/^psets?\./i.test(column)) continue;
+    if (PROP_PREFIX.test(column) || canonical.has(column)) continue;
     const vals = sampleOf(parsed, column);
-    const personH = headerScore(column, PERSON);
+    const personH = headerScore(column, PERSON_SYNONYMS);
     if (personH > 0) cands.push({ column, target: 'person', conf: 0.5 * personH + 0.5, rank: -1 });
     TARGET_ORDER.forEach((target, rank) => {
       const h = headerScore(column, SYNONYMS[target]);
@@ -142,6 +153,10 @@ export function detectMapping(parsed: ParsedImport, ctx: MapContext): ColumnMapp
   cands.sort((a, b) => b.conf - a.conf || a.rank - b.rank);
   const byColumn = new Map<string, ColumnMapping>();
   const taken = new Set<string>();
+  for (const [column, target] of canonical) {
+    if (target !== 'person') taken.add(target);
+    byColumn.set(column, { column, target, confidence: 1 });
+  }
   for (const c of cands) {
     if (byColumn.has(c.column)) continue;
     if (c.target !== 'person') {
@@ -155,8 +170,8 @@ export function detectMapping(parsed: ParsedImport, ctx: MapContext): ColumnMapp
   return parsed.columns.map((column): ColumnMapping => {
     const got = byColumn.get(column);
     if (got) return got;
-    const dotted = /^psets?\.([^.]+)\.(.+)$/i.exec(column);
-    if (dotted) return { column, target: { pset: cleanName(dotted[1]!), prop: cleanName(dotted[2]!) }, confidence: 1 };
+    const dotted = /^(?:psets?|props)\.([^.]+)\.(.+)$/i.exec(column) ?? SET_PROP.exec(column);
+    if (dotted && cleanName(dotted[1]!) && cleanName(dotted[2]!)) return { column, target: { pset: cleanName(dotted[1]!), prop: cleanName(dotted[2]!) }, confidence: 1 };
     const tp = templateProp.get(joined(column));
     if (tp) return { column, target: tp, confidence: 0.9 };
     const prop = cleanName(column);

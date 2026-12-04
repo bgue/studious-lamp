@@ -27,6 +27,21 @@ export const ISSUE_OPS: AnyOp[] = [
     load: () => import('./opsImpl').then((m) => m.issuesImport),
   },
   {
+    id: 'issues.importSchema', label: 'Issues: import format and schema', group: 'BCF', version: 1, effect: 'read', needs: [], undo: 'none',
+    surfaces: ['palette', 'cli', 'mcp'], ledger: 'never', replay: 'note',
+    description: 'The published format of the issue import, xray-issue-import/1: the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.',
+    params: {
+      type: 'object',
+      properties: {
+        format: { type: 'string', enum: ['json-schema', 'csv-template', 'markdown'], default: 'json-schema', description: 'Which text.' },
+        write: { type: 'boolean', default: true, description: 'Write the text as a file (--out on the command line). Off: only the result holds it.' },
+      },
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { format: { type: 'string' }, name: { type: 'string' }, text: { type: 'string' }, bytes: { type: 'integer' } } },
+    load: () => import('./importSchemaOp').then((m) => m.issuesImportSchema),
+  },
+  {
     id: 'issues.createOn', label: 'Issues: create on elements', group: 'Issues', version: 1, effect: 'write', needs: ['model'], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp'], ledger: 'run', replay: 'note',
     description: 'Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.',

@@ -2,7 +2,7 @@
 // The log holds row numbers, external ids, tags, property names and counts. Never a title, a description, a person, an author or a
 // property value. `problem` and `reason` are fixed phrases.
 
-import type { ImportError, ImportFormat, ImportReport, LevelSource, PlacedHow, TagTier } from './fieldTypes';
+import type { ImportError, ImportFormat, ImportReport, ImportValidation, LevelSource, PlacedHow, TagTier } from './fieldTypes';
 import type { ImportPlanX } from './importPlan';
 
 export const LOG_ROW_CAP = 200;
@@ -17,6 +17,8 @@ export interface ReportMeta {
   format: ImportFormat;
   source: string;
   ms: { parse: number; scan: number; plan: number; adopt: number };
+  /** The schema check of a JSON file that declares its format. */
+  validation?: ImportValidation;
 }
 
 export function reportOf(plan: ImportPlanX, meta: ReportMeta): ImportReportX {
@@ -46,6 +48,7 @@ export function reportOf(plan: ImportPlanX, meta: ReportMeta): ImportReportX {
     unmatched,
     errors: plan.errors.map((e) => ({ ...e })),
     levelNotInModel: plan.levelNotInModel,
+    ...(meta.validation ? { validation: { ...meta.validation } } : {}),
   };
 }
 
@@ -64,6 +67,7 @@ export function logImport(r: ImportReportX, c: LogConsole): void {
   const k = r.counts;
   c.group(`[field-import] ${r.file}: ${k.rows} rows, ${k.created} created, ${k.updated} updated, ${k.errors} errors (${total(r.ms)} ms)`);
   c.log(`source "${r.source}", format ${r.format}`);
+  if (r.validation) c.log(`schema ${r.validation.format}: ${r.validation.issues} issues checked, ${r.validation.invalid} with problems (not imported), ${r.validation.errors} problems`);
   const anchored = k.byTag + k.byTagXyz;
   const props = r.tagProperties.map((p) => `${p.property} ${p.matched}`).join(', ');
   const tiers = (['exact', 'loose', 'zeros', 'token'] as const).map((t) => `${t} ${r.tiers[t]}`).join(', ');

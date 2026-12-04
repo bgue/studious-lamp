@@ -89,8 +89,11 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
     const detected = detectMapping(parsed, { storeys: scene.storeys.map((s) => s.name), templates });
     const { mapping, unknown } = applyMapping(detected, p.mapping);
     if (unknown.length) return fail('bad_params', `mapping: the file has no column ${unknown.map((c) => `"${c}"`).join(', ')}`);
-    const source = (p.source ?? '').trim() || sourceNameOf(file.name);
-    const options: ImportOptions = { source, mapping, frame: p.frame, unit: p.unit, defaultType: p.defaultType, tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: p.updateStatus, keepPeople: false };
+    const source = (p.source ?? '').trim() || parsed.meta?.sourceName || sourceNameOf(file.name);
+    // a document that declares frame or units gives them when the parameter was left at its default
+    const frame = p.frame === 'ifc' && parsed.meta?.frame ? parsed.meta.frame : p.frame;
+    const unit = p.unit === 'm' && parsed.meta?.units ? parsed.meta.units : p.unit;
+    const options: ImportOptions = { source, mapping, frame, unit, defaultType: p.defaultType, tagProperties: [], tiers: [...DEFAULT_TIERS], updateStatus: p.updateStatus, keepPeople: false };
     // ---- the tag property
     let scan: TagScan | null = null;
     let scanMs = 0;
@@ -146,7 +149,7 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
         written = topics.length;
       }
     }
-    const report = reportOf(plan, { file: file.name, format: parsed.format, source, ms: { parse: parseMs, scan: scanMs, plan: planMs, adopt: Date.now() - t3 } });
+    const report = reportOf(plan, { file: file.name, format: parsed.format, source, ms: { parse: parseMs, scan: scanMs, plan: planMs, adopt: Date.now() - t3 }, ...(parsed.meta?.validation ? { validation: parsed.meta.validation } : {}) });
     logImport(report, out);
     if (!p.dryRun) field?.record('issue.import', ledgerData(report));
     const k = report.counts;
@@ -158,6 +161,7 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
       located,
       dryRun: p.dryRun,
       written,
+      ...(report.validation ? { validation: { ...report.validation } } : {}),
     };
     return {
       ok: true,

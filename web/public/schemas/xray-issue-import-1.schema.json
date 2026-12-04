@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xray-viewer.example/schemas/xray-issue-import-1.schema.json",
+  "title": "X-ray issue import, version 1",
+  "description": "A list of issues (punch, RFI, inspection, work order) for the Import issues dialog and the issues.import operator. The document form is an object with \"format\": \"xray-issue-import/1\"; a bare array of issues is read too and is not validated. At most 20,000 issues and 10 MB. An issue with a key this schema does not name keeps its value as a property of the set \"Field\".",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/document"
+    },
+    {
+      "$ref": "#/$defs/issues"
+    }
+  ],
+  "examples": [
+    {
+      "$schema": "https://xray-viewer.example/schemas/xray-issue-import-1.schema.json",
+      "format": "xray-issue-import/1",
+      "source": {
+        "name": "process-plant-punch",
+        "system": "Site punch tool",
+        "exported": "2026-12-01"
+      },
+      "frame": "ifc",
+      "units": "m",
+      "issues": [
+        {
+          "externalId": "PP-001",
+          "title": "Pump P-101A coupling guard missing",
+          "type": "Punch",
+          "status": "Open",
+          "priority": "High",
+          "due": "2027-01-15",
+          "level": "Grade +0.0",
+          "tag": "P-101A",
+          "labels": [
+            "pump"
+          ],
+          "props": {
+            "Field": {
+              "Specialty": "Mechanical"
+            }
+          }
+        },
+        {
+          "externalId": "PP-052",
+          "title": "Oil stain on the grade slab",
+          "type": "Punch",
+          "status": "Open",
+          "x": 12.4,
+          "y": 3.1,
+          "z": 0
+        }
+      ]
+    }
+  ],
+  "$defs": {
+    "document": {
+      "type": "object",
+      "required": [
+        "format",
+        "issues"
+      ],
+      "properties": {
+        "$schema": {
+          "type": "string",
+          "description": "The id of this schema; informative."
+        },
+        "format": {
+          "const": "xray-issue-import/1",
+          "description": "Declares the format. A document with this key is checked against this schema before it is imported."
+        },
+        "source": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Names the list for the dedupe rule (source + externalId). Default: the file name without date or version."
+            },
+            "system": {
+              "type": "string",
+              "description": "The system that wrote the file; informative."
+            },
+            "exported": {
+              "type": "string",
+              "description": "When the file was written, ISO 8601; informative."
+            }
+          },
+          "additionalProperties": true,
+          "description": "Where the list comes from."
+        },
+        "frame": {
+          "enum": [
+            "ifc",
+            "viewer"
+          ],
+          "description": "Frame of x, y, z: IFC project coordinates (default) or the viewer frame. The dialog starts with this value."
+        },
+        "units": {
+          "enum": [
+            "m",
+            "mm",
+            "ft"
+          ],
+          "description": "Unit of x, y, z and elevation (default m). The dialog starts with this value."
+        },
+        "issues": {
+          "$ref": "#/$defs/issues"
+        }
+      },
+      "additionalProperties": true
+    },
+    "issues": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "$ref": "#/$defs/issue"
+      },
+      "description": "The issues."
+    },
+    "issue": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "externalId": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "minLength": 1,
+          "description": "Your own id of the issue. With the source name it is the dedupe key: a second import updates the issue instead of adding one. Without it every import adds the issue again."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The title (cut at 200 characters). Required in JSON; without one the issue is titled from its type and id."
+        },
+        "type": {
+          "type": "string",
+          "description": "RFI, Punch, Inspection, Work order or any type of your project. Empty: the default type of the import (Punch)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Open, In progress, Closed or a status of your project. Empty: Open. An issue that exists already keeps its status unless \"Update status from file\" is ticked."
+        },
+        "priority": {
+          "type": "string",
+          "description": "For example Low, Medium, High."
+        },
+        "description": {
+          "type": "string",
+          "description": "Longer text (cut at 2,000 characters)."
+        },
+        "due": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}([T ].*)?$",
+          "description": "Due date, ISO 8601: 2027-01-15 or 2027-01-15T08:00:00Z. A CSV also takes 15.01.2027 (day first with dots) and 1/15/2027 (month first with slashes)."
+        },
+        "level": {
+          "type": "string",
+          "description": "Storey name or number: Level 02, LVL2, L2, 2 all mean the same. Empty: taken from the element, else from z."
+        },
+        "tag": {
+          "type": "string",
+          "description": "The tag of the element (P-101A, a KKS code, a line number). Found in the model through the property you confirm in the dialog."
+        },
+        "globalId": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z_$]{22}$",
+          "description": "The 22 character IFC GlobalId of the element. The strongest anchor."
+        },
+        "x": {
+          "type": "number",
+          "description": "Easting of the pin in the unit and frame of the document (or of the dialog)."
+        },
+        "y": {
+          "type": "number",
+          "description": "Northing of the pin."
+        },
+        "z": {
+          "type": "number",
+          "description": "Height of the pin. Without z the level, then the elevation, then the middle of the model gives it."
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "Latitude in degrees (WGS 84). Needs a georeferenced model and lon."
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "Longitude in degrees (WGS 84)."
+        },
+        "elevation": {
+          "type": "number",
+          "description": "Height for a row that has x and y or lat and lon but no z, in the unit of the document."
+        },
+        "assignee": {
+          "type": "string",
+          "description": "A person. Dropped on import unless \"Keep people's names\" is ticked; never written to the log."
+        },
+        "labels": {
+          "type": [
+            "array",
+            "string"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Labels. In JSON a list, or one text with ; , or | between the labels. In CSV one cell with ; , or | between them."
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "description": "Properties in sets: { \"Field\": { \"Specialty\": \"Mechanical\", \"Cost\": 120.5 } }. In CSV one column per property named Set.Prop. Values are text unless the set's template says number, yes/no or date."
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

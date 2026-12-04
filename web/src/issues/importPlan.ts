@@ -182,7 +182,7 @@ class PlanRun {
     this.hi = hi;
     this.pin = ctx.nextPinNumber();
     this.counts.rows = parsed.rows.length;
-    for (const e of parsed.errors) this.error(e.row, undefined, e.problem);
+    for (const e of parsed.errors) this.error(e.row, e.column, e.problem);
   }
 
   private error(row: number, column: string | undefined, problem: string): void {

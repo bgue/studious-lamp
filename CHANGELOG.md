@@ -5,6 +5,11 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **The issue import has a published format, `xray-issue-import/1`.** A JSON Schema (draft 2020-12, `public/schemas/`), canonical column and key
+  names, `Set.Prop` property columns, and a guide (`docs-features/issue-import.md`, manual 15.3a). A JSON file that declares the format is
+  checked before import: problems are listed with JSON pointer and row, bad issues are left out, the console summary counts them. Older files
+  import as before. The Import dialog has **Format and schema...**, **Download schema** and **Download CSV template**; the punch list is also
+  a JSON sample; `xray run issues.importSchema --param format=json-schema --out schema.json` writes the schema.
 - **The Issues list is a collapsible tree.** Groups (Level › Type by default; also Status, Priority, unit, part, cell, zone, system, any
   property, Assignee when you allow it) nest up to 3 levels with a count and an eye that hides or shows their pins; each issue is one
   line (pin number, type dot, title, status, priority, distance). Arrow keys, Home/End, Space, type-ahead, Ctrl/Shift pick, and a row

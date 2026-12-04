@@ -24,6 +24,10 @@ export const SAMPLE_ISSUE_LISTS: readonly SampleIssueList[] = [
     description: 'Tags of the real equipment, valves, instruments and lines; six rows have only x, y, z; two tags are not in the model on purpose.',
   },
   {
+    id: 'process-plant-punch-json', label: 'Process plant: the same list as JSON (xray-issue-import/1)', model: 'process-plant', file: 'process-plant-punch.json', rows: 60,
+    description: 'The punch list in the published JSON format: canonical keys, properties under props.Field. Checked against the schema on import.',
+  },
+  {
     id: 'bridge-inspection', label: 'Bridge: inspection list by chainage and part', model: 'linear-bridge', file: 'bridge-inspection.csv', rows: 20,
     description: 'Twenty findings with chainage, bridge part and the girder, pier or slab they are on.',
   },

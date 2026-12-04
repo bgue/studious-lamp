@@ -115,6 +115,31 @@ try {
   check('re-import (same source and ids) updates and creates nothing new', r2.counts.created === 0 && r2.counts.updated === 5000 && r2.counts.duplicatesInFile === 0, JSON.stringify(r2.counts));
   check('the list still has 5,000 issues', (await page.evaluate(() => window.__xrayBcf.currentTopics.length)) === 5000);
   check('the second console group says 0 created, 5000 updated', logs.some((l) => /^\[field-import\] punch-2026-12-02\.csv: 5000 rows, 0 created, 5000 updated/.test(l)));
+
+  // the published JSON format: the sample list validates and imports; a bad file shows its problems with JSON pointers
+  async function importJson(name, text) {
+    const p = page.evaluate(([n, t]) => window.__xrayField.importFile({ name: n, text: t }), [name, text]);
+    await page.waitForSelector('[data-field-import] [data-import=mapping]');
+    const ui = await page.evaluate(() => ({
+      src: document.querySelector('[data-field-import] [data-import=source]').value,
+      buttons: ['import-format', 'import-schema', 'import-template'].map((a) => !!document.querySelector(`[data-field-import] [data-act=${a}]`)),
+    }));
+    await page.click('[data-field-import] [data-act=import-format]');
+    const help = await page.evaluate(() => { const e = document.querySelector('[data-field-import] [data-import=format-help]'); return { shown: getComputedStyle(e).display !== 'none', text: e.textContent }; });
+    await page.click('[data-field-import] [data-act=import-format]'); // fold the help again so the Import button stays in view
+    await page.click('[data-field-import] [data-act=import-go]');
+    return { ui, help, report: await p };
+  }
+  const sample = await page.evaluate(async () => (await fetch('/samples/process-plant-punch.json')).text());
+  const ok = await importJson('process-plant-punch.json', sample);
+  check('JSON sample: source name from the file, format row and help in the dialog', ok.ui.src === 'process-plant-punch' && ok.ui.buttons.every(Boolean) && ok.help.shown && ok.help.text.includes('xray-issue-import/1'), JSON.stringify(ok.ui));
+  check('JSON sample validates: 60 issues checked, none invalid', ok.report.format === 'json' && ok.report.validation?.issues === 60 && ok.report.validation.invalid === 0 && ok.report.counts.rows === 60, JSON.stringify(ok.report.validation));
+  check('the console summary has the schema line', logs.some((l) => /^schema xray-issue-import\/1: 60 issues checked, 0 with problems/.test(l)));
+  const bad = JSON.stringify({ format: 'xray-issue-import/1', source: { name: 'bad-list' }, issues: [{ externalId: 'B-1', title: 'Fine', x: 12, y: 12, z: 1 }, { externalId: 'B-2', title: 'Bad latitude', lat: 120 }, { externalId: 'B-3' }] });
+  const nope = await importJson('bad-list.json', bad);
+  const cols = nope.report.errors.map((e) => `${e.row} ${e.column}`);
+  check('bad JSON: invalid issues are left out and listed with row and JSON pointer', nope.report.counts.rows === 1 && nope.report.validation?.invalid === 2 && cols.includes('3 /issues/1/lat') && cols.includes('4 /issues/2/title'), JSON.stringify(nope.report.validation) + cols.join('|'));
+  check('the console summary counts the problems', logs.some((l) => /^schema xray-issue-import\/1: 3 issues checked, 2 with problems \(not imported\), 2 problems/.test(l)));
   check('no planted person name after the re-import either', !logs.some((l) => l.includes(PERSON)));
   check('no console errors', errors.length === 0, errors.slice(0, 5).join(' || '));
 } catch (e) {

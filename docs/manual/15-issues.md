@@ -175,6 +175,82 @@ a different focus or scope says nothing about it.
 **Batch limit.** Above 200 new results the block asks first: **Raise top 200 by severity**, **Raise all n** or **Cancel**. While
 it works it shows `Raising issues d / n` and a **Stop** button.
 
+## 15.3a Importing a list: the published format
+
+**The problem.** The punch list lives in a spreadsheet, or in the export of the site tool, and you want it in the viewer as issues, pinned to the right pump or valve. Every tool names its columns differently. Without a written format, you find out what the importer accepts by trying.
+
+**The idea.** The importer reads CSV and JSON. Its format has a name and a version, `xray-issue-import/1`, and a JSON Schema that says exactly what a file may hold. A CSV uses the same names as column headers. The importer still guesses other header words (`Subject`, `Equipment`, `Due date`), but the names below always work and need no guessing.
+
+**Try it.**
+
+1. Open the Process plant sample, then **Import list** in the Issues tab, and pick **Process plant: punch, RFI, inspection and work-order list** under **Sample lists**. The same 60 issues are also there as JSON.
+2. Press **Format and schema...** to read the field reference in the dialog. **Download schema** saves the JSON Schema; **Download CSV template** saves a CSV with all columns and one example row.
+3. Press **Find the tag property**, then **Import**. Pins appear on the equipment whose tag the list names.
+
+From the command line: `xray run issues.importSchema --param format=json-schema --out schema.json` (also `csv-template` and `markdown`).
+
+**A JSON file** is an object that declares its format:
+
+```json
+{
+  "format": "xray-issue-import/1",
+  "source": { "name": "process-plant-punch", "system": "Site punch tool" },
+  "frame": "ifc",
+  "units": "m",
+  "issues": [
+    { "externalId": "PP-001", "title": "Pump P-101A coupling guard missing", "type": "Punch",
+      "status": "Open", "priority": "High", "due": "2027-01-15", "level": "Grade +0.0", "tag": "P-101A",
+      "props": { "Field": { "Discipline": "Mechanical" } } },
+    { "externalId": "PP-052", "title": "Oil stain on the grade slab", "type": "Punch", "x": 12.4, "y": 3.1, "z": 0 }
+  ]
+}
+```
+
+**A CSV file** with the same two issues (a column `Field.Discipline` is the property `Discipline` of the set `Field`):
+
+```
+externalId,title,type,status,priority,due,level,tag,x,y,z,Field.Discipline
+PP-001,Pump P-101A coupling guard missing,Punch,Open,High,2027-01-15,Grade +0.0,P-101A,,,,Mechanical
+PP-052,Oil stain on the grade slab,Punch,Open,,,,,12.4,3.1,0,
+```
+
+A bare list of issues, `[ {...}, {...} ]`, and a JSON object without `format` are still read, as before.
+
+**The fields.** `title` is the only one a JSON issue must have. Give an `externalId` as well: it is what lets a second import update the issues instead of adding them again.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `externalId` | text or integer | Your own id. With the source name it is the dedupe key. |
+| `title` | text | The title. |
+| `type` | text | RFI, Punch, Inspection, Work order or your own type. Empty: Punch. |
+| `status` | text | Open, In progress, Closed or your own. Empty: Open. |
+| `priority` | text | For example Low, Medium, High. |
+| `description` | text | Longer text. |
+| `due` | date | `2027-01-15`. A CSV also takes `15.01.2027` and `1/15/2027`. |
+| `level` | text | Storey name or number: `Level 02`, `L2` and `2` are the same. |
+| `tag` | text | Tag of the element: `P-101A`. |
+| `globalId` | IFC GlobalId | 22 characters. The strongest anchor. |
+| `x`, `y`, `z` | number | Pin position in the unit and frame of the file or the dialog. |
+| `lat`, `lon` | number | Degrees. Needs a model with a map location. |
+| `elevation` | number | Height for a row with x, y but no z. |
+| `assignee` | text | A person. Dropped unless **Keep people's names** is ticked. |
+| `labels` | list of text | In CSV, one cell with `;`, `,` or `|` between labels. |
+| `props` | object | `{ "Set": { "Prop": value } }`. In CSV one column `Set.Prop` for each property. |
+
+The full table, with the other header words each field accepts, is in `docs-features/issue-import.md`.
+
+**How it works.** A JSON file that declares `format` is checked against the schema before anything is imported. A wrong format version, or a mistake in the header of the document, stops the import with the first problems. A mistake in one issue (a latitude of 120, a missing title) leaves that issue out and imports the rest. Every problem is listed with its JSON pointer and row, for example `/issues/3/lat must be at most 90` on row 5, and the console summary says how many issues were checked and how many had problems. The log never holds a title, a person or a value. A file without `format` is not checked.
+
+Each issue is placed by the first of these that works: its `globalId`; its `tag`, through the element property you confirm in the dialog; `x`, `y` and `z`; `lat` and `lon`; otherwise it is created without a pin and the report says why. Dedupe is by source name plus `externalId`, trimmed and case-folded; the first row of a file wins.
+
+**Limits and gotchas.**
+
+- 10 MB, 20,000 rows and 200 columns per file. Over a limit nothing is imported.
+- CSV: UTF-8 (a byte order mark is fine), separator `,` or `;`. A tab separated file or Windows-1252 text is not read right: save as UTF-8 CSV.
+- Frame (IFC project or viewer coordinates) and unit (m, mm, ft) are one setting for the whole file: in JSON the keys `frame` and `units`, in CSV the dialog.
+- A column or key the format does not name becomes a property of the set `Field`.
+- Version 1 has no per-issue unit or frame, and no templates or private flags in the file.
+
 ## 15.4 Reports: PDF and CSV for a meeting
 
 At the bottom of the Issues list, the collapsed block **Export report** has **Page size** (A4 or Letter, portrait) and
@@ -224,4 +300,4 @@ comments show read-only on the view under "Earlier comments and status".
 
 ## 15.7 See also
 
-Chapter 13 (views), chapter 14 (drawings), chapter 17 (BCF files), chapters 10 and 11 (the checks that raise issues).
+Chapter 13 (views), chapter 14 (drawings), chapter 17 (BCF files), chapters 10 and 11 (the checks that raise issues), chapter 36 (operators: `issues.import`, `issues.importSchema`).
