@@ -77,5 +77,22 @@ export const ISSUE_OPS: AnyOp[] = [
     result: { type: 'object', properties: { query: { type: 'string' }, reference: { type: 'object' }, count: { type: 'integer' }, issues: { type: 'array' } } },
     load: () => import('./relatedOpImpl').then((m) => m.issuesRelated),
   },
+  {
+    id: 'issues.overhead', label: 'Issues: export overhead view (SVG or HTML)', group: 'Issues', version: 1, effect: 'export', needs: ['model'], undo: 'none',
+    surfaces: ['palette', 'cli', 'mcp'], ledger: 'never', replay: 'note',
+    description: 'A plan seen from above, north up: the footprints of the model in light greys, the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row). The file name is <model>-issues-<region>.<svg|html>. No private properties and no names of people. On the command line the issues come from --issues FILE.bcfzip and the footprints from the element bounds of the model; there is no filter state, so every issue is used.',
+    params: {
+      type: 'object',
+      properties: {
+        region: { type: 'string', maxLength: 200, default: 'model', description: 'model, level:<storey name>, cell:<scheme>/<key> (a partition cell, such as cell:tagPrefix/20), or box (the section box, in the viewer).' },
+        filter: { type: 'boolean', default: true, description: 'Apply the current filter and pin rules of the Issues panel (viewer). False: every issue in the region.' },
+        format: { type: 'string', enum: ['svg', 'html'], default: 'svg', description: 'svg: the plan alone with its title block. html: the SVG and a sortable table in one file that works offline.' },
+        props: { type: 'array', items: { type: 'string', maxLength: 120 }, maxItems: 12, description: 'Issue properties for the table of the HTML, such as Field.Specialty. Private properties are left out.' },
+      },
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { file: { type: 'string' }, region: { type: 'string' }, issues: { type: 'integer' }, bytes: { type: 'integer' } } },
+    load: () => import('./overheadOpImpl').then((m) => m.issuesOverhead),
+  },
   ...PIN_OPS,
 ] as AnyOp[];

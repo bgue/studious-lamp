@@ -1,0 +1,284 @@
+// Overhead view: everything the plan says, as data (`OverheadData`): the footprints, the grid, the partition outlines, the pins with their
+// numbers and colours, the legend and the counts. The SVG and the HTML are written from it (overheadSvg.ts); the viewer view draws the
+// same data. Pure: the viewer and `xray run` give it an `OverheadSource`. Tested in tests/issues-overhead.test.ts.
+//
+// Privacy: a pin carries number, type, status, priority, title, place and the chosen properties. Never the description, comments,
+// authors, labels or links. The assignee only with `people` (the Issues panel's assignee opt-in). A property that a template marks
+// private (a `person` property is private unless the template says otherwise) is dropped from the table even when it is asked for.
+
+import type { LegendEntry, FieldTopic } from './fieldTypes';
+import type { PartitionSet } from '../partition/types';
+import type { SceneModel } from '../types';
+import { buildFootprints, footNote, prepareFootprints } from './overheadFootprints';
+import type { FootLayer, FootStats, PreparedPlan, Rect } from './overheadFootprints';
+import { cellExtents, placeText, regionText, resolveRegion, withRect } from './overheadRegion';
+import type { Region, RegionSpec } from './overheadRegion';
+import { pinStyle } from './fieldStyle';
+
+export interface OverheadIssueSet {
+  /** The issues in scope. With the filter on: those that pass it, pin rules and legend hiding included, are the ones with a colour. */
+  topics: readonly FieldTopic[];
+  /** Guid -> colour of the pins that show. A topic without an entry is not drawn. */
+  colours: ReadonlyMap<string, string>;
+  legend: readonly LegendEntry[];
+  /** "Pins by Type". */
+  legendBy: string;
+  /** The filter in words, for the title block. */
+  filterText: string;
+}
+
+export interface OverheadSource {
+  modelName: string;
+  scene: SceneModel;
+  partition: PartitionSet | null;
+  /** The section box in the viewer frame, when one is on. */
+  box: readonly [number, number, number, number, number, number] | null;
+  /** The issues to draw: `filter` true takes the filter and the pin rules of the Issues panel, false takes every issue. */
+  issues(filter: boolean): OverheadIssueSet;
+  /** Is `Set.Prop` private (never exported)? */
+  isPrivate(set: string, prop: string): boolean;
+  /** The assignee column is allowed (the opt-in of the Issues panel). */
+  people: boolean;
+  /** The pin number shown for a topic. */
+  numberOf(t: FieldTopic): number;
+}
+
+export interface OverheadOptions {
+  region: RegionSpec;
+  /** A rectangle dragged in the view, plan frame, on top of the region. */
+  rect?: Rect | null;
+  filter: boolean;
+  grid?: boolean;
+  units?: boolean;
+  cells?: boolean;
+  /** Property columns for the table, `Set.Prop`. */
+  props?: readonly string[];
+  maxRects?: number;
+  date?: Date;
+}
+
+export interface OverheadPin {
+  n: number;
+  guid: string;
+  /** IFC frame, metres. */
+  x: number;
+  y: number;
+  colour: string;
+  /** The legend entry of the colour. */
+  group: string;
+  type: string;
+  status: string;
+  priority: string;
+  title: string;
+  place: string;
+  assignee: string;
+  /** One cell per entry of `propNames`. */
+  props: string[];
+}
+
+export interface OverheadOutline { kind: 'unit' | 'cell'; label: string; rect: Rect }
+export interface OverheadAxis { tag: string; a: [number, number]; b: [number, number] }
+
+export interface OverheadData {
+  modelName: string;
+  regionLabel: string;
+  regionSlug: string;
+  regionText: string;
+  filterText: string;
+  filtered: boolean;
+  date: Date;
+  /** The plan rectangle shown. */
+  bounds: Rect;
+  layers: FootLayer[];
+  footStats: FootStats;
+  footNote: string;
+  grid: OverheadAxis[];
+  outlines: OverheadOutline[];
+  pins: OverheadPin[];
+  /** Legend entries with the pins of this region only (empty groups left out). */
+  legend: Array<{ label: string; colour: string; count: number }>;
+  legendBy: string;
+  byType: Array<[string, number]>;
+  /** Issues of the region with no pin, so not on the plan or in the table. */
+  noPin: number;
+  propNames: string[];
+  /** Properties that were asked for and left out as private or unknown. */
+  droppedProps: string[];
+  people: boolean;
+  /** Degrees counter-clockwise from the top of the plan to true north. */
+  northDeg: number;
+}
+
+/** The most outlines of one kind: the cells with the most members first. */
+const MAX_OUTLINES = 40;
+const MAX_AXES = 120;
+
+export function northOf(scene: SceneModel): number {
+  const t = scene.siteGeo?.trueNorth;
+  return typeof t === 'number' && Number.isFinite(t) ? t : 0;
+}
+
+function pad(r: Rect): Rect {
+  const w = r[2] - r[0];
+  const h = r[3] - r[1];
+  const m = Math.max(2, 0.04 * Math.max(w, h));
+  return [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
+}
+
+const hits = (a: Rect, b: Rect): boolean => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
+
+/** Resolve a property name against the issues: exact `Set.Prop` first, then a bare name that only one set has. */
+function resolveProps(topics: readonly FieldTopic[], asked: readonly string[], isPrivate: (s: string, p: string) => boolean): { names: string[]; dropped: string[] } {
+  const keys = new Map<string, [string, string]>();
+  for (const t of topics) {
+    const ps = t.field?.psets;
+    if (!ps) continue;
+    for (const s in ps) for (const p in ps[s]!) keys.set(`${s}.${p}`.toLowerCase(), [s, p]);
+  }
+  const names: string[] = [];
+  const dropped: string[] = [];
+  for (const a of asked) {
+    const l = a.trim().toLowerCase();
+    if (!l) continue;
+    let hit = keys.get(l);
+    if (!hit) {
+      const short = [...keys.entries()].filter(([k]) => k.endsWith(`.${l}`));
+      if (short.length === 1) hit = short[0]![1];
+    }
+    if (!hit || isPrivate(hit[0], hit[1])) { dropped.push(a); continue; }
+    const name = `${hit[0]}.${hit[1]}`;
+    if (!names.includes(name)) names.push(name);
+  }
+  return { names, dropped };
+}
+
+export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: PreparedPlan): OverheadData {
+  const shift = src.scene.originShift ?? [0, 0, 0];
+  const prep = plan ?? prepareFootprints(src.scene.elements, shift);
+  let region: Region = resolveRegion(o.region, { scene: src.scene, partition: src.partition, box: src.box }, prep);
+  if (o.rect) region = withRect(region, o.rect, prep);
+  const set = src.issues(o.filter);
+
+  // the issues of the region that have a pin and show
+  const inRegion = set.topics.filter((t) => set.colours.has(t.guid) && region.issue(t));
+  const placed = inRegion.filter((t) => t.pin);
+  const noPin = inRegion.length - placed.length;
+  const { names: propNames, dropped } = resolveProps(placed, o.props ?? [], src.isPrivate);
+
+  const colourGroup = new Map<string, string>();
+  for (const e of set.legend) if (!colourGroup.has(e.colour)) colourGroup.set(e.colour, e.label);
+  const pins: OverheadPin[] = placed.map((t) => ({
+    n: src.numberOf(t),
+    guid: t.guid,
+    x: t.pin!.position[0],
+    y: t.pin!.position[1],
+    colour: set.colours.get(t.guid)!,
+    group: colourGroup.get(set.colours.get(t.guid)!) ?? '',
+    type: t.topicType,
+    status: t.topicStatus,
+    priority: t.priority ?? '',
+    title: t.title,
+    place: placeText(t),
+    assignee: src.people ? (t.assignedTo ?? '') : '',
+    props: propNames.map((k) => {
+      const dot = k.indexOf('.');
+      const v = t.field?.psets?.[k.slice(0, dot)]?.[k.slice(dot + 1)];
+      return v === undefined ? '' : String(v);
+    }),
+  })).sort((a, b) => a.n - b.n);
+
+  // the rectangle: the dragged one, else the elements of the region and the pins
+  let rect: Rect | null = o.rect ? region.footprint : null;
+  if (!rect) {
+    rect = region.footprint ? [...region.footprint] as Rect : null;
+    for (const p of pins) {
+      if (!rect) rect = [p.x, p.y, p.x, p.y];
+      else {
+        if (p.x < rect[0]) rect[0] = p.x;
+        if (p.y < rect[1]) rect[1] = p.y;
+        if (p.x > rect[2]) rect[2] = p.x;
+        if (p.y > rect[3]) rect[3] = p.y;
+      }
+    }
+    rect = rect ? pad(rect) : [0, 0, 10, 10];
+  }
+  const bounds = rect;
+
+  const foot = buildFootprints(prep, bounds, region.element, o.maxRects !== undefined ? { maxRects: o.maxRects } : {});
+
+  // grid axes inside the rectangle
+  const grid: OverheadAxis[] = [];
+  if (o.grid) {
+    for (const g of src.scene.spatial?.grids ?? []) {
+      for (const ax of [...g.u, ...g.v]) {
+        const box: Rect = [Math.min(ax.a[0], ax.b[0]), Math.min(ax.a[1], ax.b[1]), Math.max(ax.a[0], ax.b[0]), Math.max(ax.a[1], ax.b[1])];
+        if (hits(box, bounds) && grid.length < MAX_AXES) grid.push({ tag: ax.tag, a: [ax.a[0], ax.a[1]], b: [ax.b[0], ax.b[1]] });
+      }
+    }
+  }
+
+  // partition outlines: the unit and cell schemes of the path
+  const outlines: OverheadOutline[] = [];
+  const outline = (role: 'unit' | 'cell'): void => {
+    const s = src.partition?.schemes.find((x) => x.role === role && x.inPath) ?? src.partition?.schemes.find((x) => x.role === role);
+    if (!s) return;
+    const ext = cellExtents(s, prep);
+    for (const [ci, c] of [...s.cells.entries()].sort((a, b) => b[1].count - a[1].count || a[0] - b[0])) {
+      const box = ext[ci];
+      if (!box || c.retired || !c.count || outlines.length >= MAX_OUTLINES * 2) continue;
+      const r: Rect = [box[0], box[1], box[3], box[4]];
+      if (hits(r, bounds) && outlines.filter((x) => x.kind === role).length < MAX_OUTLINES) outlines.push({ kind: role, label: c.name, rect: r });
+    }
+  };
+  if (o.units) outline('unit');
+  if (o.cells) outline('cell');
+
+  // legend: the entries of the pins that are here
+  const counts = new Map<string, number>();
+  for (const p of pins) counts.set(p.colour, (counts.get(p.colour) ?? 0) + 1);
+  const seen = new Set<string>();
+  const legend: OverheadData['legend'] = [];
+  for (const e of set.legend) {
+    const n = counts.get(e.colour) ?? 0;
+    if (n && !seen.has(e.colour)) { seen.add(e.colour); legend.push({ label: e.label, colour: e.colour, count: n }); }
+  }
+  const byTypeMap = new Map<string, number>();
+  for (const p of pins) byTypeMap.set(p.type, (byTypeMap.get(p.type) ?? 0) + 1);
+
+  return {
+    modelName: src.modelName,
+    regionLabel: region.label,
+    regionSlug: region.slug,
+    regionText: `${regionText(o.region)}${o.rect ? '+area' : ''}`,
+    filterText: set.filterText,
+    filtered: o.filter,
+    date: o.date ?? new Date(),
+    bounds,
+    layers: foot.layers,
+    footStats: foot.stats,
+    footNote: footNote(foot.stats),
+    grid,
+    outlines,
+    pins,
+    legend,
+    legendBy: set.legendBy,
+    byType: [...byTypeMap.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    noPin,
+    propNames,
+    droppedProps: dropped,
+    people: src.people,
+    northDeg: northOf(src.scene),
+  };
+}
+
+/** The issue set of a source that has no filter of its own (the command line): every issue, coloured by type. */
+export function plainIssueSet(topics: readonly FieldTopic[], scene: SceneModel | null): OverheadIssueSet {
+  const st = pinStyle(topics, 'type', new Set(), scene);
+  return { topics, colours: st.colours, legend: st.legend, legendBy: 'Type', filterText: 'No filter (all issues)' };
+}
+
+/** `<model>-issues-<region>.<ext>`: the model name without its extension, safe characters only. */
+export function overheadFileName(modelName: string, regionSlug: string, ext: 'svg' | 'html'): string {
+  const m = modelName.replace(/\.[a-z0-9]+$/i, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'model';
+  return `${m}-issues-${regionSlug}.${ext}`;
+}

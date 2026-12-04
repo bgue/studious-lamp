@@ -1,0 +1,307 @@
+// Overhead view: the SVG and the HTML written from `OverheadData`. Pure strings, no DOM. Tested in tests/issues-overhead.test.ts.
+//
+//   buildOverheadSvg  a standalone SVG: title block (model, region, filter, date, counts per type), the plan, the legend, a scale bar,
+//                     the north arrow and the footprint note. Styles are embedded; nothing is loaded from outside.
+//   buildOverheadHtml one file: that SVG plus a sortable table of the pins' issues. Hovering a row marks its pin, clicking a pin scrolls to
+//                     its row. A few lines of inline script, no external script, style or font.
+//   mapContent        the plan alone in plan coordinates, for the viewer's own view (which pans and zooms by changing the viewBox).
+//
+// The plan group is flipped (`scale(1 -1)`) so that plan coordinates (y north) can be written as they are; everything with text or a fixed
+// pixel size (pins, labels) sits at the flipped position inside a group that is scaled by the metres per pixel, so it keeps its size.
+
+import { FOOT_FILL } from './overheadFootprints';
+import type { OverheadData, OverheadPin } from './overheadModel';
+
+/** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
+export function xml(s: string): string {
+  return s
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const f2 = (n: number): string => {
+  const r = Math.round(n * 100) / 100;
+  return Object.is(r, -0) ? '0' : String(r);
+};
+const trunc = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const FONT = "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
+
+/** Dark text on light colours, white on dark ones. */
+export function inkFor(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#fff';
+  const n = parseInt(m[1]!, 16);
+  const lin = (c: number): number => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return L > 0.4 ? '#10151c' : '#fff';
+}
+
+/** A length of 1, 2 or 5 times a power of ten metres that is 80 to 160 pixels long at `upx` metres per pixel, with its text. */
+export function niceScale(upx: number): { metres: number; px: number; text: string } {
+  const target = upx * 120;
+  const p = 10 ** Math.floor(Math.log10(target));
+  const metres = [1, 2, 5, 10].map((k) => k * p).reduce((best, v) => (Math.abs(v - target) < Math.abs(best - target) ? v : best));
+  return { metres, px: metres / upx, text: metres >= 1000 ? `${metres / 1000} km` : metres >= 1 ? `${metres} m` : `${Math.round(metres * 100)} cm` };
+}
+
+/** The north arrow, drawn in a 40 x 40 box centred on 0,0, turned to true north. */
+export function northArrow(deg: number): string {
+  return `<g transform="rotate(${f2(-deg)})"><path d="M0 -17L7 10L0 5L-7 10z" fill="#27303b"/><text y="-21" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#27303b">N</text></g>`;
+}
+
+const PIN_R = 9;
+
+/** The group of a pin, label or other thing of fixed pixel size at plan point (x, y): placed at the flipped point, scaled by `upx` or, when `dynamic`, by the CSS variable --u. */
+function fixed(x: number, y: number, upx: number, dynamic: boolean, inner: string, attrs = ''): string {
+  return dynamic
+    ? `<g transform="translate(${f2(x)} ${f2(-y)})"${attrs}><g class="xo-u">${inner}</g></g>`
+    : `<g transform="translate(${f2(x)} ${f2(-y)}) scale(${Number(upx.toPrecision(5))})"${attrs}>${inner}</g>`;
+}
+
+function pinShape(p: OverheadPin, dx: number, dy: number): string {
+  const s = String(p.n);
+  const fs = s.length <= 2 ? 9.5 : s.length === 3 ? 8 : 6.5;
+  const tip = `${p.n}. ${p.title} (${p.type}, ${p.status})`;
+  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title><circle r="${PIN_R}" fill="${p.colour}"/><text dy=".35em" font-size="${fs}" fill="${inkFor(p.colour)}">${s}</text></g>`;
+}
+
+/** Pins at one place fan out in pixels (a sunflower) so that none hides another. */
+function pinOffsets(pins: readonly OverheadPin[]): Array<[number, number]> {
+  const at = new Map<string, number>();
+  return pins.map((p) => {
+    const k = `${Math.round(p.x * 10)}/${Math.round(p.y * 10)}`;
+    const i = at.get(k) ?? 0;
+    at.set(k, i + 1);
+    if (!i) return [0, 0];
+    const a = i * 2.39996;
+    const r = 8 + 5 * Math.sqrt(i);
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
+}
+
+/** The plan alone, in plan coordinates (inside a viewBox of x0, -y1, w, h). `upx`: metres per pixel; `dynamic`: size pins by --u instead. */
+export function mapContent(d: OverheadData, upx: number, dynamic: boolean): string {
+  const out: string[] = [];
+  const flip: string[] = [];
+  for (const l of d.layers) {
+    if (l.kind === 'line') {
+      let s = '';
+      for (let i = 0; i < l.data.length; i += 4) s += `M${f2(l.data[i]!)} ${f2(l.data[i + 1]!)}L${f2(l.data[i + 2]!)} ${f2(l.data[i + 3]!)}`;
+      flip.push(`<path class="xo-line" fill="none" stroke="${FOOT_FILL.line}" stroke-width="1.3" vector-effect="non-scaling-stroke" d="${s}"/>`);
+    } else {
+      let s = '';
+      for (let i = 0; i < l.data.length; i += 4) s += `M${f2(l.data[i]!)} ${f2(l.data[i + 1]!)}h${f2(l.data[i + 2]!)}v${f2(l.data[i + 3]!)}h${f2(-l.data[i + 2]!)}z`;
+      flip.push(`<path class="xo-f xo-f-${l.kind}" fill="${FOOT_FILL[l.kind]}" d="${s}"/>`);
+    }
+  }
+  if (d.grid.length) {
+    let s = '';
+    for (const a of d.grid) s += `M${f2(a.a[0])} ${f2(a.a[1])}L${f2(a.b[0])} ${f2(a.b[1])}`;
+    flip.push(`<path class="xo-grid" fill="none" stroke="#6f9fd6" stroke-width="0.8" stroke-dasharray="7 3 1.5 3" vector-effect="non-scaling-stroke" d="${s}"/>`);
+  }
+  for (const k of ['unit', 'cell'] as const) {
+    const list = d.outlines.filter((o) => o.kind === k);
+    if (!list.length) continue;
+    let s = '';
+    for (const o of list) s += `M${f2(o.rect[0])} ${f2(o.rect[1])}h${f2(o.rect[2] - o.rect[0])}v${f2(o.rect[3] - o.rect[1])}h${f2(o.rect[0] - o.rect[2])}z`;
+    flip.push(`<path class="xo-out xo-out-${k}" fill="none" stroke="${k === 'unit' ? '#b8741a' : '#3f8c68'}" stroke-width="1.1" stroke-dasharray="${k === 'unit' ? '7 3' : '3 3'}" vector-effect="non-scaling-stroke" d="${s}"/>`);
+  }
+  out.push(`<g class="xo-plan" transform="scale(1 -1)">${flip.join('')}</g>`);
+  // labels of the grid and the partitions: fixed size
+  const labels: string[] = [];
+  for (const a of d.grid) labels.push(fixed(a.b[0], a.b[1], upx, dynamic, `<text class="xo-lbl xo-lbl-grid" dy="-4" text-anchor="middle">${xml(trunc(a.tag, 8))}</text>`));
+  for (const o of d.outlines) labels.push(fixed(o.rect[0], o.rect[3], upx, dynamic, `<text class="xo-lbl xo-lbl-${o.kind}" x="3" dy="11">${xml(trunc(o.label, 26))}</text>`));
+  if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
+  const off = pinOffsets(d.pins);
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1]), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}" data-g="${xml(p.guid)}"`)).join('')}</g>`);
+  return out.join('');
+}
+
+const STYLE = `.xo-bg{fill:#fff}
+.xo-title{font:700 19px ${FONT};fill:#10151c}
+.xo-meta{font:13px ${FONT};fill:#2b3440}
+.xo-key{font:600 11px ${FONT};fill:#667283;text-transform:uppercase;letter-spacing:.04em}
+.xo-small{font:11px ${FONT};fill:#667283}
+.xo-leg{font:12px ${FONT};fill:#1c2430}
+.xo-frame{fill:#fbfbfc;stroke:#c9ced6;stroke-width:1}
+.xo-pin{cursor:pointer}
+.xo-pin circle{stroke:#10151c;stroke-width:1.3}
+.xo-pin text{font-family:${FONT};font-weight:700;text-anchor:middle;pointer-events:none}
+.xo-pin.hl circle,.xo-pin.sel circle{stroke:#e5322d;stroke-width:3.2}
+.xo-lbl{font:600 10px ${FONT};paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.xo-lbl-grid{fill:#3d6ea8}.xo-lbl-unit{fill:#8f5710}.xo-lbl-cell{fill:#2c6b4d}
+.xo-scale{font:11px ${FONT};fill:#27303b}`;
+
+export { STYLE as OVERHEAD_STYLE };
+
+/** The title block and the legend: text lines and swatches, in a box `w` wide. Returns the markup and its height. */
+function header(d: OverheadData, w: number): { svg: string; h: number } {
+  const s: string[] = [];
+  let y = 30;
+  s.push(`<text class="xo-title" x="0" y="${y}">${xml(trunc(`${d.modelName} · issues overhead view`, 90))}</text>`);
+  const date = d.date.toISOString().slice(0, 10);
+  const meta = (k: string, v: string): void => {
+    y += 20;
+    s.push(`<text x="0" y="${y}"><tspan class="xo-key">${xml(k)}</tspan><tspan class="xo-meta" dx="8">${xml(trunc(v, 150))}</tspan></text>`);
+  };
+  meta('Region', d.regionLabel);
+  meta('Filter', d.filtered ? d.filterText : 'Not applied: every issue in the region');
+  meta('Date', date);
+  const counts = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
+  meta('Count', counts);
+  // counts per type, wrapped
+  let line = '';
+  const lines: string[] = [];
+  for (const [t, n] of d.byType) {
+    const part = `${t} ${n}`;
+    if ((line + part).length > 120 && line) { lines.push(line); line = ''; }
+    line += `${line ? '   ·   ' : ''}${part}`;
+  }
+  if (line) lines.push(line);
+  lines.slice(0, 3).forEach((l, i) => {
+    y += i === 0 ? 20 : 17;
+    s.push(`<text x="0" y="${y}">${i === 0 ? '<tspan class="xo-key">By type</tspan>' : ''}<tspan class="xo-meta" dx="${i === 0 ? 8 : 0}"${i === 0 ? '' : ' x="64"'}>${xml(l)}</tspan></text>`);
+  });
+  // legend
+  y += 44;
+  s.push(`<text class="xo-key" x="0" y="${y - 26}">Pins by ${xml(d.legendBy)}</text>`);
+  let lx = 0;
+  for (const e of d.legend) {
+    const label = `${trunc(e.label, 28)} ${e.count}`;
+    const ew = 22 + label.length * 6.6 + 14;
+    if (lx + ew > w && lx > 0) { lx = 0; y += 20; }
+    s.push(`<g transform="translate(${f2(lx)} ${f2(y)})"><circle cx="7" cy="-4" r="6" fill="${e.colour}" stroke="#10151c" stroke-width="1"/><text class="xo-leg" x="19">${xml(label)}</text></g>`);
+    lx += ew;
+  }
+  if (!d.legend.length) s.push(`<text class="xo-small" x="0" y="${y}">No pins</text>`);
+  return { svg: s.join(''), h: y + 10 };
+}
+
+/** Wrap a text at about `n` characters. */
+function wrap(text: string, n: number): string[] {
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if ((cur + ' ' + w).trim().length > n && cur) { lines.push(cur); cur = w; } else cur = `${cur} ${w}`.trim();
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+export interface SvgOptions {
+  /** For a page: no XML declaration and no xmlns. */
+  inline?: boolean;
+  /** Width in pixels of the drawing. */
+  width?: number;
+}
+
+export function buildOverheadSvg(d: OverheadData, o: SvgOptions = {}): string {
+  const W = o.width ?? 1200;
+  const M = 24;
+  const inner = W - 2 * M;
+  const hd = header(d, inner);
+  const bw = Math.max(1e-6, d.bounds[2] - d.bounds[0]);
+  const bh = Math.max(1e-6, d.bounds[3] - d.bounds[1]);
+  const mapW = inner;
+  const mapH = Math.round(Math.max(220, Math.min(1100, (mapW * bh) / bw)));
+  const upx = Math.max(bw / mapW, bh / mapH);
+  const mapY = M + hd.h + 14;
+  const sb = niceScale(upx);
+  const noteLines = wrap(d.footNote, Math.floor(inner / 6.3));
+  const footY = mapY + mapH + 22;
+  const H = footY + 18 * noteLines.length + 20 + (d.droppedProps.length ? 18 : 0);
+  const vb = `${f2(d.bounds[0])} ${f2(-d.bounds[3])} ${f2(bw)} ${f2(bh)}`;
+  const frame = `<rect class="xo-frame" x="0" y="0" width="${mapW}" height="${mapH}"/>`;
+  const scale = `<g transform="translate(14 ${mapH - 26})"><rect class="xo-bg" x="-6" y="-14" width="${f2(sb.px + 56)}" height="38" opacity=".85"/><path d="M0 4v6h${f2(sb.px)}v-6M${f2(sb.px / 2)} 7v3" fill="none" stroke="#27303b" stroke-width="1.4"/><text class="xo-scale" x="0" y="-2">0</text><text class="xo-scale" x="${f2(sb.px + 6)}" y="10">${xml(sb.text)}</text></g>`;
+  const north = `<g transform="translate(${mapW - 34} 46)"><circle r="23" fill="#fff" opacity=".85"/>${northArrow(d.northDeg)}</g>`;
+  const note = noteLines.map((l, i) => `<text class="xo-small" x="${M}" y="${footY + 18 * i}">${xml(l)}</text>`).join('');
+  const dropped = d.droppedProps.length ? `<text class="xo-small" x="${M}" y="${footY + 18 * noteLines.length}">Properties left out (private or not on any issue): ${xml(d.droppedProps.join(', '))}</text>` : '';
+  const head = o.inline ? '' : '<?xml version="1.0" encoding="UTF-8"?>\n';
+  const ns = o.inline ? '' : ' xmlns="http://www.w3.org/2000/svg"';
+  return `${head}<svg${ns} viewBox="0 0 ${W} ${f2(H)}" width="${W}" height="${f2(H)}" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}"${o.inline ? ' style="max-width:100%;height:auto"' : ''}>`
+    + `<title>${xml(`${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${STYLE}</style>`
+    + `<rect class="xo-bg" width="${W}" height="${f2(H)}"/>`
+    + `<g transform="translate(${M} ${M})">${hd.svg}</g>`
+    + `<g transform="translate(${M} ${mapY})">${frame}`
+    + `<svg x="0" y="0" width="${mapW}" height="${mapH}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" overflow="hidden">${mapContent(d, upx, false)}</svg>`
+    + `${scale}${north}</g>${note}${dropped}</svg>\n`;
+}
+
+// ---------------------------------------------------------------- HTML
+
+const HTML_CSS = `body{margin:0;background:#eef0f3;color:#1c2430;font:14px/1.45 ${FONT}}
+main{max-width:1280px;margin:0 auto;padding:16px}
+.plan{background:#fff;border:1px solid #d3d8df;border-radius:6px;padding:8px;overflow:auto}
+h2{font-size:16px;margin:22px 0 8px}
+.tw{overflow:auto;background:#fff;border:1px solid #d3d8df;border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{padding:6px 10px;border-bottom:1px solid #e6e9ee;text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:#f5f6f8;font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:#4a5667;white-space:nowrap}
+th button{all:inherit;cursor:pointer;padding:0}
+th button:focus-visible{outline:2px solid #2a6df4}
+th[aria-sort=ascending] button::after{content:" \\25B2"}
+th[aria-sort=descending] button::after{content:" \\25BC"}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.n i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #10151c;margin-right:6px;vertical-align:-1px}
+tbody tr{cursor:pointer}
+tbody tr:hover,tbody tr.hl{background:#fff3d6}
+tbody tr.flash{animation:xo-flash 1.6s}
+@keyframes xo-flash{0%,60%{background:#ffd9d6}100%{background:transparent}}
+p.note{color:#667283;font-size:12px;margin:10px 0}
+@media (max-width:700px){main{padding:8px}th,td{padding:6px}}
+@media print{body{background:#fff}.plan,.tw{border:0}tbody tr{cursor:auto}}`;
+
+const SCRIPT = `(function(){
+var tb=document.querySelector('#xo-table tbody');if(!tb)return;
+function $(id){return document.getElementById(id)}
+function on(el,c,v){if(el)el.classList[v?'add':'remove'](c)}
+tb.addEventListener('mouseover',function(e){var r=e.target.closest('tr');if(r)on($('xo-p'+r.getAttribute('data-n')),'hl',1)});
+tb.addEventListener('mouseout',function(e){var r=e.target.closest('tr');if(r)on($('xo-p'+r.getAttribute('data-n')),'hl',0)});
+tb.addEventListener('click',function(e){var r=e.target.closest('tr');if(!r)return;var p=$('xo-p'+r.getAttribute('data-n'));var s=p&&p.classList.contains('sel');
+Array.prototype.forEach.call(document.querySelectorAll('.xo-pin.sel'),function(x){x.classList.remove('sel')});on(p,'sel',!s);if(p&&!s&&p.scrollIntoView)p.scrollIntoView({block:'nearest',inline:'nearest'})});
+Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){
+p.addEventListener('mouseover',function(){on($('xo-r'+p.getAttribute('data-n')),'hl',1)});
+p.addEventListener('mouseout',function(){on($('xo-r'+p.getAttribute('data-n')),'hl',0)});
+p.addEventListener('click',function(){var r=$('xo-r'+p.getAttribute('data-n'));if(!r)return;r.scrollIntoView({block:'center',behavior:'smooth'});r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')})});
+var ths=document.querySelectorAll('#xo-table th');
+Array.prototype.forEach.call(ths,function(th,i){th.querySelector('button').addEventListener('click',function(){
+var dir=th.getAttribute('aria-sort')==='ascending'?-1:1;Array.prototype.forEach.call(ths,function(x){x.removeAttribute('aria-sort')});
+th.setAttribute('aria-sort',dir===1?'ascending':'descending');
+var num=th.getAttribute('data-num')==='1';var rows=Array.prototype.slice.call(tb.rows);
+rows.sort(function(a,b){var x=a.cells[i].getAttribute('data-v'),y=b.cells[i].getAttribute('data-v');
+if(num){return (parseFloat(x)-parseFloat(y))*dir}return x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'})*dir});
+rows.forEach(function(r){tb.appendChild(r)})})});
+})();`;
+
+/** One file: the SVG and a sortable table of the issues on it. */
+export function buildOverheadHtml(d: OverheadData): string {
+  const cols: Array<{ h: string; num?: boolean; cell: (p: OverheadPin) => string }> = [
+    { h: '#', num: true, cell: (p) => String(p.n) },
+    { h: 'Type', cell: (p) => p.type },
+    { h: 'Status', cell: (p) => p.status },
+    { h: 'Priority', cell: (p) => p.priority },
+    { h: 'Title', cell: (p) => p.title },
+    { h: 'Level / location', cell: (p) => p.place },
+    ...(d.people ? [{ h: 'Assignee', cell: (p: OverheadPin) => p.assignee }] : []),
+    ...d.propNames.map((k, i) => ({ h: k, cell: (p: OverheadPin) => p.props[i] ?? '' })),
+  ];
+  const head = cols.map((c) => `<th scope="col"${c.num ? ' data-num="1"' : ''}><button type="button">${xml(c.h)}</button></th>`).join('');
+  const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}">${cols.map((c, i) => {
+    const v = c.cell(p);
+    return `<td${i === 0 ? ' class="n"' : ''} data-v="${xml(v)}">${i === 0 ? `<i style="background:${p.colour}"></i>` : ''}${xml(v)}</td>`;
+  }).join('')}</tr>`).join('\n');
+  const title = `${d.modelName}: issues, ${d.regionLabel}`;
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
+<style>${HTML_CSS}</style></head><body><main>
+<div class="plan">${buildOverheadSvg(d, { inline: true })}</div>
+<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
+<div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
+${rows}
+</tbody></table></div>
+<p class="note">Hover a row to mark its pin; click a pin to jump to its row; click a heading to sort. ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
+</main><script>${SCRIPT}</script></body></html>
+`;
+}

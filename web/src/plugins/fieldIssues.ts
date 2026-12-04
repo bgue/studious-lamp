@@ -30,12 +30,15 @@ import { parseRelationPhrase } from '../issues/relationPhrase';
 import { relatedIssues, relationQuery } from '../issues/relationQuery';
 import { formatDistance } from '../issues/fieldPanel';
 import { planPins } from '../issues/pinDisplay';
-import { colourLabel } from '../issues/fieldStyle';
+import { colourLabel, pinStyle } from '../issues/fieldStyle';
+import { ruleText } from '../issues/pinRules';
+import type { OverheadView } from '../issues/overheadUi';
+import type { OverheadSource } from '../issues/overheadModel';
 import { FieldState, issuesCsv } from '../issues/fieldState';
 import { deriveLevel } from '../issues/fieldLevel';
 import { applyLocations } from '../issues/fieldLocation';
 import type { IssueLocator } from '../issues/fieldLocation';
-import { cloneField, isEmptyField, setProp } from '../issues/fieldModel';
+import { cloneField, isEmptyField, isPrivateProp, setProp } from '../issues/fieldModel';
 import { loadTemplates, saveTemplates } from '../issues/fieldStore';
 import type { IssuesController } from '../issues/controller';
 import type { IssueSetsPort } from '../ui/setsView';
@@ -88,6 +91,13 @@ declare global {
       /** The tree menu: filter the Issues list and the pins to the issues anchored to these elements, and open the Issues tab. Returns the number shown. */
       filterAnchored(globalIds: readonly string[]): number;
       csv(download?: boolean): string;
+      /** The overhead view (issues/overheadUi.ts): a plan of the pins over the stage, exported as SVG or HTML. `open` loads it on first use. */
+      overhead: {
+        open(o?: { region?: string; filter?: boolean; grid?: boolean; units?: boolean; cells?: boolean; props?: string[] }): Promise<OverheadView>;
+        readonly view: OverheadView | null;
+        /** What the view and `issues.overhead` draw from: the model, the issues with the live filter and colouring, the partitions, the section box. */
+        source(): OverheadSource | null;
+      };
       templates(): FieldTemplate[];
       setTemplates(t: FieldTemplate[]): void;
       /** Open the import dialog for a file (piece B). Resolves null when the dialog is not part of this build. */
@@ -303,6 +313,9 @@ export const fieldIssuesPlugin: AppPlugin = {
       },
       csv(): void {
         api.csv(true);
+      },
+      openOverhead(): void {
+        void api.overhead.open().catch((e: unknown) => say(`Overhead view: ${e instanceof Error ? e.message : String(e)}`));
       },
       edit(t: BcfTopic, change: { level?: IssueLevel | null; set?: string; prop?: string; value?: FieldValue | null }): void {
         actions.update([t], (f) => {
@@ -636,6 +649,46 @@ export const fieldIssuesPlugin: AppPlugin = {
       }
     };
 
+    // ---- the overhead view: what it draws from
+    let overheadView: OverheadView | null = null;
+    const isPrivateColumn = (name: string): boolean => {
+      const dot = name.indexOf('.');
+      return dot > 0 && isPrivateProp(templates, name.slice(0, dot), name.slice(dot + 1));
+    };
+    /** The filter in words for a title block. A query that names a private property is not printed. */
+    const filterWords = (c: ReturnType<FieldState['compute']>): string => {
+      const parts: string[] = [];
+      if (c.query) parts.push(c.query);
+      if (st.hidden.size) parts.push(`legend hides ${[...st.hidden].join(', ')}`);
+      for (const r of st.rules) parts.push(`pin rule: ${ruleText(r)}`);
+      const text = parts.join('; ');
+      const lower = text.toLowerCase();
+      const priv = templates.some((t) => t.props.some((p) => (p.private === true || (p.kind === 'person' && p.private !== false)) && (lower.includes(`${t.name}.${p.name}`.toLowerCase()) || new RegExp(`\\b${p.name.toLowerCase().replace(/[^a-z0-9]/g, '')}\\b`).test(lower))));
+      return priv ? 'Filtered (the filter uses private properties)' : text || 'No filter (all issues)';
+    };
+    function overheadSource(): OverheadSource | null {
+      const model = app.loaded?.model;
+      if (!model) return null;
+      const c = st.compute();
+      const sec = app.services.get('section')?.config.box;
+      const box: OverheadSource['box'] = sec?.enabled && sec.min && sec.max ? [sec.min[0], sec.min[1], sec.min[2], sec.max[0], sec.max[1], sec.max[2]] : null;
+      const colourBy = colourLabel(st.colourBy, c.table.columns().map((x) => x.name));
+      return {
+        modelName: app.modelName,
+        scene: model,
+        partition: app.services.get('partitions')?.runtime()?.current() ?? null,
+        box,
+        issues: (filter) => {
+          if (filter) return { topics: c.all, colours: c.pinColours, legend: c.style.legend, legendBy: colourBy, filterText: filterWords(c) };
+          const all = pinStyle(c.all, st.colourBy, new Set(), model);
+          return { topics: c.all, colours: all.colours, legend: all.legend, legendBy: colourBy, filterText: 'Not applied' };
+        },
+        isPrivate: (s, p) => isPrivateProp(templates, s, p),
+        people: st.tree.assignee,
+        numberOf: (t) => bcf.pinNumber(t),
+      };
+    }
+
     // ---- scripting
     const api: NonNullable<Window['__xrayField']> = {
       state: st,
@@ -727,6 +780,25 @@ export const fieldIssuesPlugin: AppPlugin = {
         }
         return text;
       },
+      overhead: {
+        async open(o) {
+          if (!overheadView) {
+            const m = await import('../issues/overheadUi');
+            overheadView = m.createOverheadView({
+              stage,
+              source: overheadSource,
+              ensurePartitions: async () => { await host.locator?.(); },
+              propColumns: () => st.compute().table.columns().filter((c) => c.source === 'pset' && !isPrivateColumn(c.name)).map((c) => c.name),
+              onChange: (cb) => st.onChange(cb),
+              say,
+            });
+          }
+          overheadView.open(o ?? {});
+          return overheadView;
+        },
+        get view() { return overheadView; },
+        source: overheadSource,
+      },
       templates: () => templates,
       setTemplates: (t) => actions.setTemplates(t),
       importFile,
@@ -790,6 +862,7 @@ export const fieldIssuesPlugin: AppPlugin = {
     app.services.provide('field', api);
 
     registerAction({ id: 'field.quick', label: 'Issues: quick create a field issue', group: 'Panels', keys: [], description: 'Open the Issues tab with the quick create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('quick'); } });
+    registerAction({ id: 'issues.overhead', label: 'Issues: overhead view (plan of the pins)', group: 'Panels', keys: [], description: 'Open the overhead view: the pins on a plan seen from above, for a region, with SVG and HTML export', run: () => { app.services.get('issues')?.open('issues'); actions.openOverhead(); } });
     registerAction({ id: 'field.bulk', label: 'Issues: bulk create on the selection', group: 'Panels', keys: [], description: 'Open the Issues tab with the bulk create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('bulk'); } });
     // The bar shows the size of the selection (Bulk create): redraw the panel when it changes while the panel is up.
     let lastSel = '';
