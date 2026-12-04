@@ -1,4 +1,5 @@
 sha,date,subject
+b2658b02,2026-12-04,"Release: P2-UX2 (project admins and their screen, authors by name, viewer-aware actions, faster confidentiality walk, shared test helpers, CI and gate keys) to trunk"
 ee4cce86,2026-12-02,"Release: P2-TOOLS (CI and gate tooling, confidentiality planning, webhook and stream fixes) and P2-UX1 (screens wave, settings and people) to trunk"
 b921115b,2026-11-30,"Release: P2-IP (inspections, permits, QR) and P2-FORMS (process v3 pilot) to trunk"
 4c20ce53,2026-11-16,Merge P2-I4B: scaffold module on the P2-X4 hooks (DONE)
