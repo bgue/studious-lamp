@@ -83,6 +83,7 @@ export function coerceParams(schema: OpSchema, pairs: ReadonlyArray<readonly [st
     let v: OpValue = parseParamValue(raw);
     if (p?.format === 'file') v = typeof v === 'object' && v !== null && !Array.isArray(v) ? v : { $file: raw };
     else if (p?.type === 'string' && typeof v !== 'string') v = raw;
+    else if (p?.type === 'array' && !Array.isArray(v)) v = raw.split(',').map((x) => x.trim()).filter(Boolean);
     out[k] = v;
   }
   return out;

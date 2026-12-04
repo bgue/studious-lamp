@@ -26,5 +26,23 @@ export const ISSUE_OPS: AnyOp[] = [
     result: { type: 'object', properties: { counts: { type: 'object' }, tagProperties: { type: 'array' } } },
     load: () => import('./opsImpl').then((m) => m.issuesImport),
   },
+  {
+    id: 'issues.createOn', label: 'Issues: create on elements', group: 'Issues', version: 1, effect: 'write', needs: ['model'], undo: 'none',
+    surfaces: ['palette', 'cli', 'mcp'], ledger: 'run', replay: 'note',
+    description: 'Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.',
+    poll: (ctx) => (ctx.viewer && !ctx.services.has('field') ? 'The field issues are not installed.' : null),
+    params: {
+      type: 'object',
+      properties: {
+        globalIds: { type: 'array', items: { type: 'string', format: 'globalId' }, maxItems: 2000, description: 'The elements, by GlobalId (up to 2000). On the command line a comma separated list.' },
+        type: { type: 'string', maxLength: 80, description: 'The issue type: RFI, Punch, Inspection, Work order or a type of the project.' },
+        title: { type: 'string', maxLength: 200, 'x-private': true, description: 'Title, or a template with {type}, {tag}, {name}, {class}, {level}. Default {type}: {tag}.' },
+      },
+      required: ['globalIds', 'type'],
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { created: { type: 'integer' }, guids: { type: 'array' }, missing: { type: 'integer' } } },
+    load: () => import('./createOnImpl').then((m) => m.issuesCreateOn),
+  },
   ...PIN_OPS,
 ] as AnyOp[];

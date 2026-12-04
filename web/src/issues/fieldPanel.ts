@@ -142,7 +142,7 @@ interface Draft {
 
 export interface FieldPanel extends FieldSlots {
   /** Open or close a form from scripts and tests. */
-  openForm(f: 'quick' | 'bulk' | 'templates' | null): void;
+  openForm(f: 'quick' | 'bulk' | 'templates' | null, prefill?: { type?: string; title?: string }): void;
   readonly form: 'quick' | 'bulk' | 'templates' | null;
   dispose(): void;
 }
@@ -708,7 +708,18 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     pick,
     isPicked: (g) => state.picked.has(g),
     pinColour: (g) => state.compute().style.colours.get(g),
-    openForm(f) { form = f; rerender(); },
+    openForm(f, prefill) {
+      form = f;
+      if (prefill?.type && prefill.type !== draft.type) {
+        draft.type = prefill.type;
+        draft.template = lastTemplates()[prefill.type] ?? '';
+        draft.values = {};
+      }
+      if (prefill?.title !== undefined) draft.title = prefill.title;
+      if (f === 'quick' && prefill) draft.place = 'selection';
+      if (f === 'bulk') draft.armed = false;
+      rerender();
+    },
     get form() { return form; },
     dispose() { if (queryTimer) clearTimeout(queryTimer); },
   };

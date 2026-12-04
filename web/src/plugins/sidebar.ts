@@ -19,6 +19,8 @@ import type { StorageLike } from '../selectionSets';
 import { unionBounds } from '../selectionSets';
 import { SetsView } from '../ui/setsView';
 import { TreeView } from '../ui/treeView';
+import { openElementMenu } from '../ui/elementMenu';
+import { elementTarget, targetOf } from '../ui/treeMenuModel';
 import { createClassTreePanel } from '../ui/classTreePanel';
 import type { ClassSource, ClassTreePanel } from '../ui/classTreePanel';
 import { boxFromTuple, requestFrame } from '../ui/fit';
@@ -280,6 +282,10 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
     },
     isGlobalKey: (e) => (window.__keymap?.lookup(e) ?? []).some((a) => !a.enabled || a.enabled(app)),
     saveSet: (n) => ui?.classTree.save(n),
+    rowMenu: (req) => {
+      const target = targetOf(req.node, app.selection);
+      if (target) openElementMenu({ app, target, at: req.at, returnFocus: req.returnFocus, select: (ids) => selectFromUi(ui!, ids, false) });
+    },
   });
   const classTree = createClassTreePanel(tree, {
     source: () => (window as unknown as { __xrayClassSource?: ClassSource }).__xrayClassSource ?? null,
@@ -383,6 +389,38 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
   return u;
 }
 
+/**
+ * A right-click on an element in the 3D view opens the element menu. Right-drag pans, so only a right-click that did not move (5 px) counts;
+ * a touch long press never does (the phone menu is the tree's). A click on empty space leaves the browser's default alone.
+ */
+function bindCanvasMenu(app: ViewerApp): void {
+  const canvas = app.canvas;
+  let down: { x: number; y: number; moved: boolean } | null = null;
+  let touch = false;
+  canvas.addEventListener('pointerdown', (e) => {
+    touch = e.pointerType !== 'mouse';
+    down = e.button === 2 ? { x: e.clientX, y: e.clientY, moved: false } : null;
+  }, true);
+  canvas.addEventListener('pointermove', (e) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
+  }, true);
+  canvas.addEventListener('contextmenu', (e) => {
+    const d = down;
+    down = null;
+    if (touch || !app.loaded || (d && d.moved) || Math.hypot(e.clientX - (d?.x ?? e.clientX), e.clientY - (d?.y ?? e.clientY)) > 5) return;
+    const r = canvas.getBoundingClientRect();
+    const id = app.renderer.pick(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    if (id === null) return;
+    e.preventDefault();
+    const el = app.loaded.model.elements[id];
+    const sel = app.selection;
+    const target = sel.length > 1 && sel.includes(id) ? targetOf({ label: '', ids: [id], elementId: id, count: 1 }, sel) : elementTarget(id, el?.name || el?.ifcClass || el?.globalId || 'Element');
+    if (!target) return;
+    openElementMenu({ app, target, at: { x: e.clientX, y: e.clientY }, returnFocus: canvas, ...(target.kind === 'element' ? { select: (ids: ElementId[]) => app.selectIds([...ids]) } : {}) });
+    if (target.kind === 'element') app.selectIds([id]);
+  });
+}
+
 export const sidebarPlugin: AppPlugin = {
   name: 'sidebar',
 
@@ -394,6 +432,7 @@ export const sidebarPlugin: AppPlugin = {
     }
     ui = buildDom(app, sidebar);
     resizeRenderer(app);
+    bindCanvasMenu(app);
   },
 
   onModel(app) {

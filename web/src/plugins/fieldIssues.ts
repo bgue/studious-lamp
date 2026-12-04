@@ -18,7 +18,7 @@ import { scrub } from '../ledger/privacy';
 import { ifcToViewer } from '../bcf/model';
 import type { BcfPin, BcfTopic } from '../bcf/model';
 import type { BcfController } from '../bcf/controller';
-import { bulkEventData, bulkTopics, quickTopic } from '../issues/fieldCreate';
+import { DEFAULT_TITLE_TEMPLATE, bulkEventData, createOnTopics, bulkTopics, elementColumn, quickTopic, titleOf } from '../issues/fieldCreate';
 import type { BulkResult, CreateCtx } from '../issues/fieldCreate';
 import { buildFieldPanel } from '../issues/fieldPanel';
 import type { FieldPanel } from '../issues/fieldPanel';
@@ -73,6 +73,14 @@ declare global {
       selectAnchored(): number;
       quick(q: QuickCreate, place?: 'selection' | 'click' | 'none'): string | null;
       bulk(b: BulkCreate): BulkResult;
+      /** `issues.createOn`: one anchored issue per element, adopted in one step (no snapshot, no viewpoint). The operator records the ledger event. */
+      createOn(p: { globalIds: string[]; type: string; title?: string }): { guids: string[]; missing: number; unplaced: number };
+      /** The tree menu: select the element, open the Issues tab with the quick create form filled for it. False without a model or element. */
+      openQuick(o: { elementGuid: string; type?: string; title?: string }): boolean;
+      /** The tree menu: select the elements and open the bulk create form (its confirm applies above 50). */
+      openBulk(globalIds: readonly string[]): boolean;
+      /** The tree menu: filter the Issues list and the pins to the issues anchored to these elements, and open the Issues tab. Returns the number shown. */
+      filterAnchored(globalIds: readonly string[]): number;
       csv(download?: boolean): string;
       templates(): FieldTemplate[];
       setTemplates(t: FieldTemplate[]): void;
@@ -555,6 +563,14 @@ export const fieldIssuesPlugin: AppPlugin = {
     };
     setsView()?.setIssueSets(port);
 
+    /** The forms and the filter are in the list: leave an issue detail that is open. */
+    const showList = (): void => {
+      if (issues.detail?.kind === 'issue') {
+        issues.detail = null;
+        issues.emit();
+      }
+    };
+
     // ---- scripting
     const api: NonNullable<Window['__xrayField']> = {
       state: st,
@@ -592,6 +608,45 @@ export const fieldIssuesPlugin: AppPlugin = {
         locateLater(r.topics.map((t) => t.guid));
         host.record('issue.bulkCreate', bulkEventData(b.type, r, b.psets));
         return r;
+      },
+      createOn: (p) => {
+        const r = createOnTopics(ctx, p);
+        if (r.topics.length) host.adopt(r.topics, []);
+        locateLater(r.topics.map((t) => t.guid));
+        return { guids: r.topics.map((t) => t.guid), missing: r.missing, unplaced: r.unplaced };
+      },
+      openQuick: (o) => {
+        const model = app.loaded?.model;
+        const id = model?.byGlobalId.get(o.elementGuid.replace(/~\d+$/, ''));
+        if (!model || id === undefined) return false;
+        const el = model.elements[id]!;
+        const type = o.type ?? 'Inspection';
+        const title = o.title ?? titleOf(DEFAULT_TITLE_TEMPLATE, { type, name: el.name, tag: String(elementColumn(model, el, 'tag') ?? '') });
+        host.select([id], { frame: false });
+        showList();
+        app.services.get('issues')?.open('issues');
+        panel.openForm('quick', { type, title });
+        return true;
+      },
+      openBulk: (gids) => {
+        const model = app.loaded?.model;
+        if (!model) return false;
+        const ids = gids.map((g) => model.byGlobalId.get(g.replace(/~\d+$/, ''))).filter((x): x is ElementId => x !== undefined);
+        if (!ids.length) return false;
+        host.select(ids, { frame: false });
+        showList();
+        app.services.get('issues')?.open('issues');
+        panel.openForm('bulk');
+        return true;
+      },
+      filterAnchored: (gids) => {
+        if (!gids.length) return 0;
+        st.filter = { pick: { 'element.globalId': [...new Set(gids)] } };
+        st.activeSet = null;
+        st.emit();
+        showList();
+        app.services.get('issues')?.open('issues');
+        return st.compute().filtered.length;
       },
       csv(download = false) {
         const c = st.compute();

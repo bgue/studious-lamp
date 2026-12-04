@@ -10,6 +10,8 @@ import type { TypeAheadState } from './treeKeys';
 
 export const ROW_H = 22;
 const OVERSCAN = 6;
+/** A touch press this long opens the row menu. */
+export const LONG_PRESS_MS = 500;
 
 export interface TreeHost {
   selection(): ReadonlySet<ElementId>;
@@ -22,6 +24,11 @@ export interface TreeHost {
   hover(id: ElementId | null): void;
   /** Classification tree: "Save as set" on a group row. */
   saveSet?(node: TreeNode): void;
+  /**
+   * The context menu of a row: right-click, a long press on touch, the ContextMenu key or Shift+F10. The tree has made the row active and
+   * selected it when it was not (a row of a selection keeps the selection). `at` is a viewport point; focus goes back to `returnFocus`.
+   */
+  rowMenu?(req: { node: TreeNode; at: { x: number; y: number }; returnFocus: HTMLElement; via: 'mouse' | 'touch' | 'key' }): void;
   /** True when an enabled global action would take this key: the tree then leaves the letter to it instead of type-ahead. */
   isGlobalKey?(e: KeyboardEvent): boolean;
 }
@@ -87,6 +94,11 @@ export class TreeView {
       if (key) this.activeKey = key;
     });
     this.win.addEventListener('click', (e) => this.onClick(e));
+    this.win.addEventListener('contextmenu', (e) => this.onContextMenu(e));
+    this.win.addEventListener('pointerdown', (e) => this.onPressDown(e));
+    this.win.addEventListener('pointermove', (e) => this.onPressMove(e));
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) this.win.addEventListener(t, () => this.cancelPress());
+    this.scroller.addEventListener('scroll', () => this.cancelPress());
     this.win.addEventListener('mouseover', (e) => this.onHover(e));
     this.scroller.addEventListener('mouseleave', () => host.hover(null));
   }
@@ -311,6 +323,11 @@ export class TreeView {
     const k = e.key;
     if (this.ensureActive() < 0) return;
     const i = this.activeIndex();
+    if (this.host.rowMenu && (k === 'ContextMenu' || (k === 'F10' && e.shiftKey && !e.altKey))) {
+      this.consume(e);
+      this.openActiveRowMenu();
+      return;
+    }
     if (e.altKey) {
       if (isTypeAheadChar(k) && !this.host.isGlobalKey?.(e)) this.typeAheadKey(e, i);
       return;
@@ -480,7 +497,85 @@ export class TreeView {
     return { row, act: a ? (a.dataset['act'] ?? null) : null };
   }
 
+  // ---------------------------------------------------------------- context menu
+
+  private press: { x: number; y: number; key: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  private menuAt = 0;
+  private longPressed = false;
+
+  private cancelPress(): void {
+    if (!this.press) return;
+    clearTimeout(this.press.timer);
+    this.press = null;
+  }
+
+  /** Touch: a press that stays put for 500 ms opens the menu. */
+  private onPressDown(e: PointerEvent): void {
+    this.cancelPress();
+    if (e.pointerType === 'mouse' || !e.isPrimary || !this.host.rowMenu) return;
+    const key = (e.target as HTMLElement | null)?.closest<HTMLElement>('.tr')?.dataset['key'];
+    if (!key) return;
+    const x = e.clientX;
+    const y = e.clientY;
+    const timer = setTimeout(() => {
+      this.press = null;
+      if (performance.now() - this.menuAt < 800) return;
+      this.longPressed = true;
+      setTimeout(() => (this.longPressed = false), 600);
+      this.openRowMenu(key, { x, y }, 'touch');
+    }, LONG_PRESS_MS);
+    this.press = { x, y, key, timer };
+  }
+
+  private onPressMove(e: PointerEvent): void {
+    if (this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 10) this.cancelPress();
+  }
+
+  private onContextMenu(e: MouseEvent): void {
+    const key = (e.target as HTMLElement | null)?.closest<HTMLElement>('.tr')?.dataset['key'];
+    if (!key || !this.host.rowMenu) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (performance.now() - this.menuAt < 800) return; // the long press made it already
+    this.cancelPress();
+    this.openRowMenu(key, { x: e.clientX, y: e.clientY }, 'mouse');
+  }
+
+  /** The menu of the row with this key: the row becomes active, and selected unless it is part of the selection already. */
+  private openRowMenu(key: string, at: { x: number; y: number }, via: 'mouse' | 'touch' | 'key'): void {
+    const i = this.rows.findIndex((r) => r.node.key === key);
+    const node = this.rows[i]?.node;
+    if (!node || node.ids.length === 0) return;
+    this.activeKey = key;
+    const sel = this.host.selection();
+    if (!node.ids.every((id) => sel.has(id))) this.host.select(node.ids, false);
+    this.render(true);
+    this.menuAt = performance.now();
+    this.host.rowMenu?.({ node, at, returnFocus: this.scroller, via });
+  }
+
+  /** ContextMenu key or Shift+F10 on the active row. */
+  private openActiveRowMenu(): void {
+    const i = this.activeIndex();
+    if (i < 0) return;
+    const before = this.scroller.scrollTop;
+    this.ensureVisible(i);
+    this.render(true);
+    const open = (): void => {
+      const rowEl = Array.from(this.win.querySelectorAll<HTMLElement>('.tr')).find((r) => r.dataset['key'] === this.activeKey);
+      const r = rowEl?.getBoundingClientRect() ?? this.scroller.getBoundingClientRect();
+      this.openRowMenu(this.activeKey!, { x: Math.round(r.left + 28), y: Math.round(rowEl ? r.bottom : r.top + 8) }, 'key');
+    };
+    // A scroll event is on its way when the row was brought into view; the menu closes on scroll, so it opens after it.
+    if (this.scroller.scrollTop !== before) setTimeout(open, 60);
+    else open();
+  }
+
   private onClick(e: MouseEvent): void {
+    if (this.longPressed) {
+      this.longPressed = false;
+      return;
+    }
     const hit = this.rowOf(e.target);
     if (!hit) return;
     const { row, act } = hit;

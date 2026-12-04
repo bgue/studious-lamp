@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-57 operators, 19 of them run without the viewer.
+58 operators, 20 of them run without the viewer.
 
 ### 4D
 
@@ -215,12 +215,21 @@ Needs: viewer.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `issues.createOn` | write | yes | palette, cli, mcp |
 | `issues.filter` | view | no | palette, script, mcp |
 | `issues.pinsColour` | view | no | palette, script, mcp |
 | `issues.pinsHide` | view | no | palette, script, mcp |
 | `issues.pinsOnly` | view | no | palette, script, mcp |
 | `issues.pinsReset` | view | no | palette, script, mcp |
 | `issues.pinsShow` | view | no | palette, script, mcp |
+
+**`issues.createOn`**: Issues: create on elements. Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.
+
+- `globalIds` (array, required): The elements, by GlobalId (up to 2000). On the command line a comma separated list.
+- `type` (string, required): The issue type: RFI, Punch, Inspection, Work order or a type of the project.
+- `title` (string, optional): Title, or a template with {type}, {tag}, {name}, {class}, {level}. Default {type}: {tag}.
+
+Needs: model.
 
 **`issues.filter`**: Issues: filter where. Filter the issue list and the pins by a query. An empty query clears the filter.
 

@@ -16,6 +16,19 @@ The other side of the link is in the Views tab: a view that is in an issue shows
 
 Phone (up to 700 px wide): the sidebar collapses and the Issues panel is a **bottom sheet** (like the classification review walk). It steps aside while drawings are edited and comes back on `Done`; the cross closes it, `N open issues` in the status bar opens it.
 
+## Issue on an element (context menu)
+
+Right-click an element row of the model tree or the By classification tree, or an element in the 3D view, to open the element menu
+(a right-drag still pans). On a phone press and hold a tree row for half a second; with the keyboard use the ContextMenu key or
+Shift+F10 on the focused row, arrows to move, Right to open the New issue submenu, Escape to close (focus returns to the row).
+Items: New issue on this element... (the quick form, filled in and anchored), New issue > type (made at once at the element centre,
+with its level and location, then opened), Issues on this element (N) (filters the list and the pins; off at 0), then Select, Frame,
+Isolate, Hide, Copy GlobalId and Copy tag. A group row (storey, class, system, classification group) offers New issue on each of N
+elements... (the bulk form and its confirm) and Issues in this group (N). With several rows selected the menu acts on the selection.
+The menu is `ui/elementMenu.ts` over the pure `ui/treeMenuModel.ts`; the creation is the operator `issues.createOn` (`globalIds`, `type`,
+`title`), which also runs headless: `xray run issues.createOn --param globalIds=<GlobalId> --param type=Inspection model.ifc --out out.bcf`.
+The Issues-on filter is the existing query `element.globalId IN (...)`. Smoke: `bench/smoke-tree-issue-menu.mjs`.
+
 ## Plan and Section views
 
 A view whose drawings are **tied to a 3D construct** has a switch `3D · Plan · Section`. A drawing is tied when its attachment is `surface`, `elements`, `measurement`, `penetration`, `region` or `point` ([markup.md](markup.md), "Attachments"). View-locked drawings (`none`) and foreign `lines` do not tie a view, so a view with only those has no switch. The same control sits in the issue detail (under the row of each tied view), in the view detail and in the drawing toolbar (when the active view is tied). On a phone it fits 360 px.

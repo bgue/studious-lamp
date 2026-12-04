@@ -221,6 +221,12 @@ export function bulkTopics(ctx: CreateCtx, b: BulkCreate): BulkResult {
   return out;
 }
 
+/** Pure core shared by the viewer and the CLI: the topics for these GlobalIds. `title` is a template (`{type}`, `{tag}`, `{name}`, ...). */
+export function createOnTopics(ctx: CreateCtx, p: { globalIds: string[]; type: string; title?: string }): { topics: FieldTopic[]; missing: number; unplaced: number } {
+  const r = bulkTopics(ctx, { type: p.type, titleTemplate: p.title?.trim() || DEFAULT_TITLE_TEMPLATE, elementGuids: p.globalIds, skipAnchored: false });
+  return { topics: r.topics, missing: r.missing, unplaced: r.topics.filter((t) => !t.pin).length };
+}
+
 /** The ledger data of one bulk create: counts, the type and property names. No titles, no values. */
 export function bulkEventData(type: string, r: BulkResult, psets: IssuePsets | undefined): Record<string, unknown> {
   const props = new Set<string>();

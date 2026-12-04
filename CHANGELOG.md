@@ -5,6 +5,13 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Element menu for issues.** Right-click an element in the model tree, the By classification tree or the 3D view (long press in the tree on
+  a phone; the ContextMenu key or Shift+F10 on the focused row) to make an issue on it: New issue on this element... opens the quick form
+  filled in, New issue > RFI / Punch / Inspection / Work order (or one of your types) creates it at once, anchored, and opens it, and
+  Issues on this element filters the list and the pins. A storey, class or group row offers one issue on each element and the issues of
+  the group; with several rows selected the menu acts on the selection. The same is the operator `issues.createOn`, also from the
+  command line: `xray run issues.createOn --param globalIds=<GlobalId> --param type=Inspection model.ifc --out issues.bcf`.
+
 ## v39 - 2026-12-03
 
 - **Field issues.** Issues have a type (RFI, punch, inspection, work order, or your own), a level, and property sets you define with
