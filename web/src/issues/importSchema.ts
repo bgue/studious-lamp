@@ -7,7 +7,7 @@ import { CANONICAL, PERSON_SYNONYMS, SYNONYMS } from './importMap';
 import { IMPORT_LIMITS } from './importLimits';
 
 export const ISSUE_IMPORT_FORMAT = 'xray-issue-import/1';
-export const ISSUE_IMPORT_SCHEMA_ID = 'https://xray-viewer.example/schemas/xray-issue-import-1.schema.json';
+export const ISSUE_IMPORT_SCHEMA_ID = 'urn:xray:schema:issue-import:1';
 export const ISSUE_IMPORT_SCHEMA_FILE = 'xray-issue-import-1.schema.json';
 
 export interface ImportFieldDoc {

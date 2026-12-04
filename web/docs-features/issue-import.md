@@ -1,6 +1,6 @@
 # Issue import format: xray-issue-import/1
 
-The Import issues dialog (Issues tab, or drop a `.csv` or `.json` on the viewer) and the operator `issues.import` read a list of issues from CSV or JSON. This page is the published format. Its machine-readable form is the JSON Schema `public/schemas/xray-issue-import-1.schema.json` (draft 2020-12, `$id` `https://xray-viewer.example/schemas/xray-issue-import-1.schema.json`; replace the host when you publish it under your own address). The dialog has **Format and schema...** (this reference), **Download schema** and **Download CSV template**; the same texts come from the operator:
+The Import issues dialog (Issues tab, or drop a `.csv` or `.json` on the viewer) and the operator `issues.import` read a list of issues from CSV or JSON. This page is the published format. Its machine-readable form is the JSON Schema `public/schemas/xray-issue-import-1.schema.json` (draft 2020-12, `$id` `urn:xray:schema:issue-import:1`; replace the host when you publish it under your own address). The dialog has **Format and schema...** (this reference), **Download schema** and **Download CSV template**; the same texts come from the operator:
 
 ```
 xray run issues.importSchema --param format=json-schema --out schema.json
@@ -46,7 +46,7 @@ A document is an object that declares `"format": "xray-issue-import/1"`:
 
 ```json
 {
-  "$schema": "https://xray-viewer.example/schemas/xray-issue-import-1.schema.json",
+  "$schema": "urn:xray:schema:issue-import:1",
   "format": "xray-issue-import/1",
   "source": { "name": "process-plant-punch", "system": "Site punch tool", "exported": "2026-12-01" },
   "frame": "ifc",

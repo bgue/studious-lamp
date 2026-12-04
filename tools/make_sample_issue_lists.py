@@ -185,7 +185,7 @@ def write_json_plant(path: Path, header: list[str], rows: list[list]) -> None:
             o["props"] = {"Field": props}
         issues.append(o)
     doc = {
-        "$schema": "https://xray-viewer.example/schemas/xray-issue-import-1.schema.json",
+        "$schema": "urn:xray:schema:issue-import:1",
         "format": "xray-issue-import/1",
         "source": {"name": "process-plant-punch", "system": "tools/make_sample_issue_lists.py"},
         "frame": "ifc",

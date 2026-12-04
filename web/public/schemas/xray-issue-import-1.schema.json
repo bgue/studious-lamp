@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xray-viewer.example/schemas/xray-issue-import-1.schema.json",
+  "$id": "urn:xray:schema:issue-import:1",
   "title": "X-ray issue import, version 1",
   "description": "A list of issues (punch, RFI, inspection, work order) for the Import issues dialog and the issues.import operator. The document form is an object with \"format\": \"xray-issue-import/1\"; a bare array of issues is read too and is not validated. At most 20,000 issues and 10 MB. An issue with a key this schema does not name keeps its value as a property of the set \"Field\".",
   "oneOf": [
@@ -13,7 +13,7 @@
   ],
   "examples": [
     {
-      "$schema": "https://xray-viewer.example/schemas/xray-issue-import-1.schema.json",
+      "$schema": "urn:xray:schema:issue-import:1",
       "format": "xray-issue-import/1",
       "source": {
         "name": "process-plant-punch",

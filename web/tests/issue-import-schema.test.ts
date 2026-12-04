@@ -42,7 +42,7 @@ describe('the schema file', () => {
   it('is a valid draft 2020-12 schema in the subset the validator knows', () => {
     const s = buildSchema() as Record<string, unknown>;
     expect(s.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
-    expect(s.$id).toMatch(/^https:\/\/.+\/xray-issue-import-1\.schema\.json$/);
+    expect(s.$id).toBe('urn:xray:schema:issue-import:1');
     expect(typeof s.title).toBe('string');
     expect(typeof s.description).toBe('string');
     const known = new Set(['$schema', '$id', '$ref', '$defs', 'title', 'description', 'examples', 'oneOf', 'type', 'enum', 'const', 'required', 'properties', 'additionalProperties', 'items', 'minItems', 'maxItems', 'minLength', 'minimum', 'maximum', 'pattern']);
