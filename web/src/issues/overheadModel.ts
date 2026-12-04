@@ -14,6 +14,9 @@ import type { FootLayer, FootStats, PreparedPlan, Rect } from './overheadFootpri
 import { cellExtents, placeText, regionText, resolveRegion, withRect } from './overheadRegion';
 import type { Region, RegionSpec } from './overheadRegion';
 import { pinStyle } from './fieldStyle';
+import { geoOf, planToLatLon } from './overheadGps';
+import type { OverheadGeo } from './overheadGps';
+import type { Georef } from '../map/geo';
 
 export interface OverheadIssueSet {
   /** The issues in scope. With the filter on: those that pass it, pin rules and legend hiding included, are the ones with a colour. */
@@ -41,6 +44,10 @@ export interface OverheadSource {
   people: boolean;
   /** The pin number shown for a topic. */
   numberOf(t: FieldTopic): number;
+  /** Where the model is on Earth (the map's location: the file's own or the one set by hand), or null. Enables the GPS export. */
+  georef?: Georef | null;
+  /** The line that says where `georef` comes from ("From IfcSite", "Manual"). */
+  geoStatus?: string;
 }
 
 export interface OverheadOptions {
@@ -63,6 +70,9 @@ export interface OverheadPin {
   /** IFC frame, metres. */
   x: number;
   y: number;
+  /** Latitude and longitude, degrees, when the model has a location. */
+  lat?: number;
+  lon?: number;
   colour: string;
   /** The legend entry of the colour. */
   group: string;
@@ -107,6 +117,8 @@ export interface OverheadData {
   people: boolean;
   /** Degrees counter-clockwise from the top of the plan to true north. */
   northDeg: number;
+  /** The place of the plan on Earth, when the model has one. */
+  geo?: OverheadGeo;
 }
 
 /** The most outlines of one kind: the cells with the most members first. */
@@ -167,11 +179,13 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
 
   const colourGroup = new Map<string, string>();
   for (const e of set.legend) if (!colourGroup.has(e.colour)) colourGroup.set(e.colour, e.label);
+  const geo = src.georef ? geoOf(src.georef, shift, src.geoStatus ?? 'Location of the model') : undefined;
   const pins: OverheadPin[] = placed.map((t) => ({
     n: src.numberOf(t),
     guid: t.guid,
     x: t.pin!.position[0],
     y: t.pin!.position[1],
+    ...(geo ? (() => { const [lat, lon] = planToLatLon(geo, t.pin!.position[0], t.pin!.position[1]); return { lat: Math.round(lat * 1e7) / 1e7, lon: Math.round(lon * 1e7) / 1e7 }; })() : {}),
     colour: set.colours.get(t.guid)!,
     group: colourGroup.get(set.colours.get(t.guid)!) ?? '',
     type: t.topicType,
@@ -267,7 +281,8 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     propNames,
     droppedProps: dropped,
     people: src.people,
-    northDeg: northOf(src.scene),
+    northDeg: src.georef ? src.georef.rotation : northOf(src.scene),
+    ...(geo ? { geo } : {}),
   };
 }
 

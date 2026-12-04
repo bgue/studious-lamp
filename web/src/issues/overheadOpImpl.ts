@@ -11,8 +11,11 @@ import { buildOverhead, overheadFileName, plainIssueSet } from './overheadModel'
 import type { OverheadSource } from './overheadModel';
 import { parseRegion } from './overheadRegion';
 import { buildOverheadHtml, buildOverheadSvg } from './overheadSvg';
+import type { BasemapId } from './overheadGps';
+import { resolveGeoref } from '../map/geo';
+import type { MapConversion, SiteGeo } from '../types';
 
-export type IssuesOverheadParams = { region?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[] };
+export type IssuesOverheadParams = { region?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean; basemap?: string };
 
 const fail = (code: 'bad_params' | 'failed' | 'no_model', message: string): OpOutcome => ({ ok: false, error: { code, message } });
 
@@ -27,7 +30,14 @@ export function headlessSource(ctx: OpContext): OverheadSource | null {
   for (const t of topics) if (t.pinNumber !== undefined && !used.has(t.pinNumber)) { used.add(t.pinNumber); numbers.set(t.guid, t.pinNumber); }
   let next = Math.max(0, ...used) + 1;
   for (const t of topics) if (!numbers.has(t.guid)) numbers.set(t.guid, next++);
+  const loc = resolveGeoref({
+    ...(m.scene.mapConversion ? { mapConversion: m.scene.mapConversion as MapConversion } : {}),
+    ...(m.scene.siteGeo ? { siteGeo: m.scene.siteGeo as SiteGeo } : {}),
+    shift: m.scene.originShift,
+  });
   return {
+    georef: loc.georef,
+    geoStatus: loc.status,
     modelName: m.files.map((f) => f.name).join(', ') || 'model',
     scene: m.scene,
     partition: ctx.partitions?.current() ?? null,
@@ -46,6 +56,10 @@ export const issuesOverhead: OpImpl<IssuesOverheadParams> = {
     try { region = parseRegion(p.region ?? 'model'); } catch (e) { return fail('bad_params', e instanceof Error ? e.message : String(e)); }
     const format = p.format ?? 'svg';
     if (format !== 'svg' && format !== 'html') return fail('bad_params', 'format: svg or html');
+    const gps = p.gps === true;
+    const basemap = (p.basemap ?? 'none') as BasemapId;
+    if (basemap !== 'none' && basemap !== 'esri' && basemap !== 'osm') return fail('bad_params', 'basemap: none, esri or osm');
+    if ((gps || basemap !== 'none') && format !== 'html') return fail('bad_params', 'gps and basemap are for format html');
     const filter = p.filter !== false;
     const field = ctx.viewer ? ctx.services.get('field') : undefined;
     // the partitions are computed on first use when the region is a cell; the outlines only show when they are there already
@@ -58,7 +72,8 @@ export const issuesOverhead: OpImpl<IssuesOverheadParams> = {
     } catch (e) {
       return fail('bad_params', e instanceof Error ? e.message : String(e));
     }
-    const text = format === 'html' ? buildOverheadHtml(data) : buildOverheadSvg(data);
+    if ((gps || basemap !== 'none') && !data.geo) return fail('bad_params', 'The model has no location (no IfcMapConversion in a UTM system and no IfcSite latitude and longitude), so gps and basemap are not possible. In the viewer, set a map location (Settings > Map > Align manually) and export from there.');
+    const text = format === 'html' ? buildOverheadHtml(data, { gps, basemap }) : buildOverheadSvg(data);
     const name = overheadFileName(src.modelName, data.regionSlug, format);
     await ctx.io.write(name, text, format === 'html' ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
     ctx.log?.(`[overhead] ${name}: ${data.regionLabel}, ${data.pins.length} issues, ${(text.length / 1024).toFixed(0)} KB. ${data.footNote}`);
@@ -67,7 +82,7 @@ export const issuesOverhead: OpImpl<IssuesOverheadParams> = {
       ok: true,
       value: { file: name, region: data.regionText, issues: data.pins.length, withoutPin: data.noPin, bytes: text.length, shapes: data.footStats.drawn, elements: data.footStats.input, filter: data.filtered ? data.filterText : 'none', types: Object.fromEntries(data.byType) },
       summary: `Wrote ${name}: ${data.pins.length} issue${data.pins.length === 1 ? '' : 's'}, ${data.regionLabel}, ${(text.length / 1024).toFixed(0)} KB`,
-      facts: { issues: data.pins.length, bytes: text.length, shapes: data.footStats.drawn, format },
+      facts: { issues: data.pins.length, bytes: text.length, shapes: data.footStats.drawn, format, gps, basemap },
     };
   },
 };

@@ -148,10 +148,33 @@ and coloured by the active colour rule, with a legend; hidden pins stay hidden. 
   unless it says otherwise), no description, comments, authors or labels; the assignee column only when the assignee opt-in of the
   Issues panel is on. A filter that names a private property is not printed.
 - **Phone**: the bar wraps, buttons are 36 px, pinch and drag pan and zoom the plan, the export buttons stay in view.
-- **Operator** `issues.overhead {region, filter, format, props}` (effect export; palette, cli, mcp): `region` is `model`,
+- **GPS and map in the HTML** (opt-in under **GPS and map (HTML)**; `overheadGps.ts`, `overheadGpsPage.ts`). Needs a location for the model:
+  IfcMapConversion in a UTM system, IfcSite latitude/longitude with TrueNorth, or one set by hand (Settings > Map > Align manually...).
+  Without one both options are disabled and the dialog says why and where to set it. With **GPS** the file embeds the transform (plan
+  metres <-> latitude/longitude, the same local frame as the 3D map layer) and each issue's place, and becomes a live map page (pan,
+  pinch, wheel, fit; pins keep their pixel size):
+  - **You are here**: `watchPosition` with high accuracy; a dot with its accuracy circle; a cone from the compass (`webkitCompassHeading` on
+    iOS after the permission tap, `deviceorientationabsolute` elsewhere, the GPS course when moving); **Follow me** keeps the dot centred.
+    Messages for: no location service, permission denied, a page that is not a secure context (http; `file://` is tried), accuracy worse
+    than 25 m, and a position more than 500 m outside the plan ("You are 2.2 km from the site": no dot, but distance and Directions work).
+  - **Navigate**: select a pin or a row for "38 m, NE (47°)" and an arrow on the plan, updated as you move; a Distance column in the table;
+    **Next nearest open issue** (open = not resolved, closed, done...; press again for the next one); **Directions** per row and for the
+    selection: `geo:` on Android, maps.apple.com on iOS, Google Maps web elsewhere, with the issue's place only.
+  - **Calibrate**: stand at a pin, select it, **I'm at this pin**: the plan's place is shifted by the offset; at a second pin 5 m or more
+    away the rotation is fixed too. Shown in metres, **Reset calibration** clears it; kept in `localStorage` of that file (try/catch) only.
+  - **Basemap** (`none` default, `esri`, `osm`; the viewer's map providers): tiles under the plan, drawn as images placed by the same
+    transform (so a calibration moves them with the dot), with the attribution. They are requested from the provider when the file is
+    opened, which tells it the site area (tile numbers only); the dialog and the page say so. Offline the plan shows without tiles.
+  - **Privacy**: no tracking, no analytics. The file carries a Content-Security-Policy: `connect-src 'none'`, images only from the one
+    tile host (none without a basemap). The position is kept in memory; nothing sends it; only the calibration offset is stored.
+  - Browser notes: iOS Safari needs https and a tap for the compass; Chrome treats `file://` as secure but Safari and some Android
+    file viewers do not give a location to a file (host it over https or use the browser's own file open); Firefox asks each time.
+- **Operator** `issues.overhead {region, filter, format, props, gps, basemap}` (effect export; palette, cli, mcp): `region` is `model`,
   `level:<name>`, `cell:<scheme>/<key>` or `box`; `format` `svg` or `html`. Headless (`xray run issues.overhead --param region=level:Grade
   --param format=html model.ifc --issues x.bcfzip --out plan.html`) the footprints come from the model's element bounds, every issue of
-  the BCF is used (there is no filter state) and colours are by type; `box` needs the viewer.
+  the BCF is used (there is no filter state) and colours are by type; `box` needs the viewer. `gps` (boolean) and `basemap` (`none`, `esri`, `osm`) are for `format=html` and need a located model: on the command
+  line FZK-Haus (IfcSite) works, Process-Plant (no coordinates) is refused with the reason (`xray run issues.overhead --param format=html
+  --param gps=true --param basemap=osm AC20-FZK-Haus.ifc --issues x.bcfzip --out plan.html`).
 
 ## Search and status bar
 

@@ -80,7 +80,7 @@ export const ISSUE_OPS: AnyOp[] = [
   {
     id: 'issues.overhead', label: 'Issues: export overhead view (SVG or HTML)', group: 'Issues', version: 1, effect: 'export', needs: ['model'], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp'], ledger: 'never', replay: 'note',
-    description: 'A plan seen from above, north up: the footprints of the model in light greys, the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row). The file name is <model>-issues-<region>.<svg|html>. No private properties and no names of people. On the command line the issues come from --issues FILE.bcfzip and the footprints from the element bounds of the model; there is no filter state, so every issue is used.',
+    description: 'A plan seen from above, north up: the footprints of the model in light greys, the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row); with gps and/or basemap (html, georeferenced models only) the HTML is a live map page: device position, distance and bearing to an issue, directions, optional online map tiles. The file name is <model>-issues-<region>.<svg|html>. No private properties and no names of people. On the command line the issues come from --issues FILE.bcfzip and the footprints from the element bounds of the model; there is no filter state, so every issue is used.',
     params: {
       type: 'object',
       properties: {
@@ -88,6 +88,8 @@ export const ISSUE_OPS: AnyOp[] = [
         filter: { type: 'boolean', default: true, description: 'Apply the current filter and pin rules of the Issues panel (viewer). False: every issue in the region.' },
         format: { type: 'string', enum: ['svg', 'html'], default: 'svg', description: 'svg: the plan alone with its title block. html: the SVG and a sortable table in one file that works offline.' },
         props: { type: 'array', items: { type: 'string', maxLength: 120 }, maxItems: 12, description: 'Issue properties for the table of the HTML, such as Field.Specialty. Private properties are left out.' },
+        gps: { type: 'boolean', default: false, description: 'html only, needs a model with a location (IfcMapConversion in a UTM system, IfcSite latitude and longitude, or in the viewer a map location set by hand): the page embeds the transform and each issue\'s latitude and longitude and gets You are here (the device position, drawn on the plan with its accuracy and heading), distance and bearing to a selected issue, Next nearest open issue, a Directions link per issue, and a calibration (I\'m at this pin). The position stays in the page.' },
+        basemap: { type: 'string', enum: ['none', 'esri', 'osm'], default: 'none', description: 'html only, needs a model with a location: online map tiles under the plan (esri: Esri World Imagery, osm: OpenStreetMap), fetched from the provider when the file is opened, which tells it the site area. none: the file loads nothing. Offline the plan shows without tiles.' },
       },
       additionalProperties: false,
     },

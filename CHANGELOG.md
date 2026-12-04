@@ -5,6 +5,13 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **GPS and map in the overhead HTML.** For a model with a location (IfcSite, IfcMapConversion, or a map location set by hand) the HTML export
+  can embed the transform and each issue's latitude and longitude: "You are here" (device position and accuracy on the plan, a compass cone,
+  Follow me), distance and bearing to a selected issue with an arrow, Next nearest open issue, a Directions link per issue (geo: on Android,
+  Apple Maps on iOS), and "I'm at this pin" calibration for one or two pins. An optional basemap (Esri or OpenStreetMap, off by default) puts
+  map tiles under the plan; they are fetched from the provider, which says so in the dialog and the file. The position never leaves the page
+  (CSP, no requests but the tiles). Operator `issues.overhead` gets `gps` and `basemap`. Headless runs now carry IfcSite and IfcMapConversion.
+
 ## v40 - 2026-12-04
 
 - **The issue import has a published format, `xray-issue-import/1`.** A JSON Schema (draft 2020-12, `public/schemas/`), canonical column and key

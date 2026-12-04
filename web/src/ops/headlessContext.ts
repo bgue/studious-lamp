@@ -62,6 +62,8 @@ export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath
   if (ar) scene.authorRefs = ar;
   const sp = built.head.spatial ? spatialFromJson(built.head.spatial, elements.map((e) => e.globalId)) : null;
   if (sp) scene.spatial = sp;
+  if (built.head.mapConversion) scene.mapConversion = built.head.mapConversion;
+  if (built.head.siteGeo) scene.siteGeo = built.head.siteGeo;
   return scene;
 }
 
