@@ -10,7 +10,7 @@
 //   characters, _ is one character, and a backslash makes the next % or _ literal.
 
 import { QueryError } from './lexer';
-import type { CmpOp, Expr, Operand, Value } from './parser';
+import type { CallArg, CmpOp, Expr, Operand, Value } from './parser';
 
 /** Row access by row index. A table resolves column names to accessors. */
 export type Accessor = (row: number) => Value;
@@ -19,6 +19,12 @@ export interface QueryTable {
   readonly size: number;
   /** Accessor for a column (name as written in the query), or null when no row has that column. */
   accessor(name: string): Accessor | null;
+  /**
+   * A function of the table (`sameLevel('ABC-123')`): an accessor over the rows, built once when the query is compiled. Throws QueryError
+   * (with the position of the argument) for an unknown function, a wrong argument or a reference that does not resolve. Tables without
+   * functions leave it out: the query is then refused with "works in issue queries only".
+   */
+  call?(name: string, args: readonly CallArg[], pos: number): Accessor;
 }
 
 type Tri = boolean | null;
@@ -107,6 +113,10 @@ export function compile(ast: Expr, table: QueryTable): Compiled {
     if (o.kind === 'lit') {
       const v = o.value;
       return () => v;
+    }
+    if (o.kind === 'call') {
+      if (!table.call) throw new QueryError(`${o.name}( ) works in issue queries only, not on elements`, o.pos);
+      return table.call(o.name, o.args, o.pos);
     }
     const acc = table.accessor(o.name);
     if (acc) return acc;

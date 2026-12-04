@@ -99,6 +99,18 @@ Old sets kept review data on their markups: a comment thread, a resolved status,
 - Opening an old markup JSON (or a PDF that carries one) works as before and shows the same banner.
 - `window.__xrayMarkup.comment` and the status, assignee and due fields of `update` and `add` no longer change a view (`comment` returns false); the data of old documents is still read and written.
 
+## Related issues
+
+In an issue's detail, **Find related...** asks for the types (any, or one or more), the relation (on the same level, in the same
+unit, part or cell, within N metres, within N metres in plan) and the reference (filled with this issue: its external id when
+unique, else `#pin number`). **Show related** writes the query into the filter, for example
+`type = 'Inspection' AND sameLevel('ABC-123')`, and goes to the list. The list, the pins and **Save as set** all use that
+query. While a distance relation is in the filter the list shows a **Distance** at the right of each row, nearest first, the
+reference issue is marked in amber, and a translucent sphere (3D) or disc (plan) of the radius is drawn around the reference
+pin; **Clear filter** removes all of it. The language is in [sets-query.md](sets-query.md#issue-queries-relations); the
+top-bar phrase in [search.md](search.md); the operator is `issues.related` (`xray run issues.related --param ref=ABC-123
+--param relation=level --param types=Inspection model.ifc --bcf issues.bcf`). Design: `docs/design/issue-relations.md`.
+
 ## Search and status bar
 
 The top-bar search has a section **Issues** ([search.md](search.md)): title, description and comment text, every word must match, a title hit ranks above a description hit above a comment hit; the row says which field matched. Enter opens the issue and brings its view back. Views have their own section **Views** (name, note, issue title). `searchIssues` in `src/issues/search.ts` is pure.

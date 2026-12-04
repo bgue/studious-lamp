@@ -70,7 +70,8 @@ primary   := ( or ) | operand [ tail ]
 tail      := cmpOp operand | [NOT] LIKE operand | [NOT] IN ( operand, ... )
            | [NOT] BETWEEN operand AND operand | IS [NOT] NULL
            | CONTAINS 'text'
-operand   := column | 'text' | number | -number | TRUE | FALSE | NULL
+operand   := column | call | 'text' | number | -number | TRUE | FALSE | NULL
+call      := name ( [ 'text' | number , ... ] )      -- issue queries only, see "Issue queries: relations"
 number    := digits [ . [digits] ] [ e|E [+|-] digits ]  |  . digits [ e|E [+|-] digits ]
 cmpOp     := = | == | != | <> | < | <= | > | >=
 ```
@@ -132,6 +133,45 @@ A name that matches nothing is not an error in a query: the column reads as NULL
 - `BETWEEN a AND b` is inclusive. `IN` with a NULL member follows SQL (`x NOT IN ('a', NULL)` matches nothing).
 - Errors name the character position: `Expected ")" to close the "(" at character 23, found the end of the query (at
   character 38)`.
+
+### Issue queries: relations
+
+The issue filter (Issues tab, [issues.md](issues.md); the columns are in `docs/design/field-issues.md`) uses the same language
+over the issues, with four functions for "the issues that stand in a relation to another issue or element". They are not
+part of element criteria (`sameLevel('x')` on elements is the error `sameLevel( ) works in issue queries only, not on elements`).
+Names of functions ignore case; arguments are texts in single quotes (or numbers). The **reference** is one of:
+
+| Reference | Matches |
+| --- | --- |
+| `#12` | the pin number |
+| `ABC-123` | the external id of an imported issue |
+| `7`, `SRV-9` | the BCF index or server assigned id |
+| a guid, or a title | the topic guid, or the exact title |
+| a tag, a name or a GlobalId | an element of the model (its centre, storey and cells are used) |
+
+Issue references are tried before elements, in the order above; the first group with a match decides. Two matches in one
+group is an error that lists them (`"dup-1" is ambiguous (2 external id match): #6 "Twin" (DUP-1); #7 ...`), never a guess.
+
+| Call | Value |
+| --- | --- |
+| `sameLevel('ABC-123')` | TRUE when the issue's level is the reference's level |
+| `same('ABC-123', key)` | TRUE when the issue has the reference's value of `key`: `unit`, `part`, `cell`, `level`, `zone`, `system`, `Set.Prop`, or any issue column |
+| `distance('ABC-123')` | metres between the pin and the reference pin, in 3D (IFC project frame); NULL for an issue without a pin |
+| `planDistance('ABC-123')` | the same in plan (x and y only) |
+
+```sql
+Type = 'Inspection' AND sameLevel('ABC-123')
+Type IN ('RFI', 'Punch') AND same('#12', 'unit')
+Type = 'Inspection' AND distance('ABC-123') <= 10
+planDistance('#12') BETWEEN 2 AND 5
+```
+
+The reference issue is itself in the result (distance 0). NULL never matches: an issue without a pin is never "within"
+anything, one without a level is never on a level. A reference that lacks what the relation needs (no pin, no level, no
+value of the key) is an error that names it. The reference is resolved when the query is read, so a typo is reported
+at its position (`sameLevel( ): No issue or element matches "NOPE" ... (at character 10)`). The Issues tab offers the
+same queries as a form ("Find related...") and the top-bar search as a phrase; `issues.related` runs them from a script or
+the command line ([search.md](search.md), [issues.md](issues.md)).
 
 Examples:
 

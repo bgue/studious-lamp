@@ -23,6 +23,10 @@ import type { BulkResult, CreateCtx } from '../issues/fieldCreate';
 import { buildFieldPanel } from '../issues/fieldPanel';
 import type { FieldPanel } from '../issues/fieldPanel';
 import { FieldPinLayer } from '../issues/fieldPins';
+import { RelationRing } from '../issues/relationRing';
+import { parseRelationPhrase } from '../issues/relationPhrase';
+import { relatedIssues, relationQuery } from '../issues/relationQuery';
+import { formatDistance } from '../issues/fieldPanel';
 import { planPins } from '../issues/pinDisplay';
 import { colourLabel } from '../issues/fieldStyle';
 import { FieldState, issuesCsv } from '../issues/fieldState';
@@ -79,6 +83,10 @@ declare global {
       /** Open the import dialog for a file (piece B). Resolves null when the dialog is not part of this build. */
       importFile(file: { name: string; text: string }): Promise<ImportReport | null>;
       lastImport: ImportReport | null;
+      /** The active relation of the filter (sameLevel, same, distance, planDistance): the reference, distances and the radius ring. */
+      relation: { readonly active: string | null; readonly refGuid: string | null; readonly ringOn: boolean; readonly ringRadius: number | null; distance(guid: string): number | null };
+      /** The top-bar phrase ("inspections same level as ABC-123") as a hit that applies the query; null when the text is not one or does not resolve. */
+      relatedSearch(text: string): { title: string; sub: string; query: string; count: number; apply(): void } | null;
       pins: {
         readonly count: number;
         /** The points layer is the one drawing the pins now. */
@@ -323,11 +331,12 @@ export const fieldIssuesPlugin: AppPlugin = {
       say,
       phone: () => !!phoneMq?.matches,
       openIssue: (g: string) => void issues.openIssue(g),
+      showList: () => { issues.detail = null; issues.emit(); },
     };
 
     // ---- the panel
     const panel = buildFieldPanel(st, host, ctx, actions, () => issues.emit(), () => bcf.selectedTopic ?? '');
-    issues.field = { bar: panel.bar, list: panel.list, detail: panel.detail, pick: panel.pick, isPicked: panel.isPicked, pinColour: panel.pinColour };
+    issues.field = { bar: panel.bar, list: panel.list, detail: panel.detail, pick: panel.pick, isPicked: panel.isPicked, pinColour: panel.pinColour, order: panel.order, relationRow: panel.relationRow };
     issues.filter = (t) => st.isVisible(t);
     st.onChange(() => {
       issues.emit();
@@ -374,6 +383,9 @@ export const fieldIssuesPlugin: AppPlugin = {
     }
     const layer = new FieldPinLayer();
     app.renderer.scene.add(layer.object);
+    const ring = new RelationRing();
+    app.renderer.scene.add(ring.object);
+    let ringRadius: number | null = null;
     const legendEl = document.createElement('div');
     legendEl.id = 'fi-legend';
     stage.appendChild(legendEl);
@@ -397,9 +409,26 @@ export const fieldIssuesPlugin: AppPlugin = {
       });
     };
 
+    /** The radius around the reference pin of a "within N m" relation; gone when the filter clears. */
+    function syncRing(c: ReturnType<FieldState['compute']>): void {
+      const r = c.relation;
+      const within = r?.relation.within;
+      const on = !!r && within !== undefined && !!r.refPosition && bcf.drawerOpen && bcf.pinsVisible && (r.relation.fn === 'distance' || r.relation.fn === 'planDistance');
+      const was = ring.visible;
+      if (on) {
+        ring.set(ifcToViewer(r!.refPosition!, bcf.shift), within!, r!.relation.fn === 'planDistance');
+        ringRadius = within!;
+      } else {
+        ring.clear();
+        ringRadius = null;
+      }
+      if (was !== ring.visible || on) app.renderer.markDirty();
+    }
+
     function syncPins(): void {
       followPins();
       const c = st.compute();
+      syncRing(c);
       const pinned = c.all.filter((t) => t.pin);
       // One representation at a time (issues/pinDisplay.ts): numbered SVG pins below the threshold, the points layer from it.
       const plan = planPins(pinned.map((t) => t.guid), c.pinColours, { dim: st.dim });
@@ -615,6 +644,32 @@ export const fieldIssuesPlugin: AppPlugin = {
       },
       set lastImport(v) {
         lastImport = v;
+      },
+      relation: {
+        get active() { return st.compute().relation?.relation.fn ?? null; },
+        get refGuid() { return st.compute().relation?.refGuid ?? null; },
+        get ringOn() { return ring.visible; },
+        get ringRadius() { return ringRadius; },
+        distance: (g) => st.distanceOf(g),
+      },
+      relatedSearch(text) {
+        const p = parseRelationPhrase(text);
+        if (!p) return null;
+        const table = st.compute().table;
+        const model = host.model();
+        for (const ref of [p.spec.ref, ...p.refAlts]) {
+          try {
+            const spec = { ...p.spec, ref };
+            const r = relatedIssues(table, model, spec);
+            const near = r.rows[0]?.distance;
+            return {
+              title: p.title.replace(p.spec.ref, ref), query: r.query, count: r.rows.length,
+              sub: `${r.rows.length} issue${r.rows.length === 1 ? '' : 's'}${near !== null && near !== undefined ? `, nearest ${formatDistance(near)}` : ''}. Enter puts the query in the Issues filter: ${r.query}`,
+              apply: () => { st.applyRelated(relationQuery(spec)); issues.detail = null; app.services.get('issues')?.open('issues'); issues.emit(); },
+            };
+          } catch { /* the reference does not resolve: try the next reading */ }
+        }
+        return null;
       },
       pins: {
         get count() {

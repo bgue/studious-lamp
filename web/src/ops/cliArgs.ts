@@ -13,7 +13,7 @@ export type CliCommand =
   | { cmd: 'show'; id: string; json: boolean }
   | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; out?: string; yes: boolean; json: boolean; files: string[] };
 
-const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--out', '--surface', '--group', '--text']);
+const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--surface', '--group', '--text']);
 const BOOL_OPTS = new Set(['--yes', '--json', '--help']);
 
 export function parseCli(argv: readonly string[]): CliCommand {
@@ -61,7 +61,7 @@ export function parseCli(argv: readonly string[]): CliCommand {
       return [kv.slice(0, eq), kv.slice(eq + 1)];
     });
     const c: CliCommand = { cmd: 'run', op, params, yes: flag.has('--yes'), json: flag.has('--json'), files: pos.slice(1) };
-    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--issues', 'issues'], ['--out', 'out']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     return c;
   }
   throw new CliArgError(`unknown command "${head}"; try xray --help`);
@@ -83,6 +83,8 @@ export function coerceParams(schema: OpSchema, pairs: ReadonlyArray<readonly [st
     let v: OpValue = parseParamValue(raw);
     if (p?.format === 'file') v = typeof v === 'object' && v !== null && !Array.isArray(v) ? v : { $file: raw };
     else if (p?.type === 'string' && typeof v !== 'string') v = raw;
+    // an array of texts may be given as `a,b` (or one text): `--param types=Inspection,RFI`
+    else if (p?.type === 'array' && p.items?.type === 'string' && !Array.isArray(v)) v = raw.split(',').map((x) => x.trim()).filter(Boolean);
     out[k] = v;
   }
   return out;

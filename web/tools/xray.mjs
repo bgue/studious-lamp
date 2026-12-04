@@ -96,7 +96,7 @@ Options of run:
   --param k=v    a parameter; the value is read as JSON when it parses, else as text (repeatable)
   --params FILE  parameters from a JSON file (--param wins)
   --select C     start the selection from criteria text, e.g. --select "class = 'IfcWall'"
-  --issues FILE  the issues of a .bcf / .bcfzip, for the operators that read or write issues
+  --issues FILE  the issues of a .bcf / .bcfzip (alias --bcf), for the operators that read or write issues
   --out PATH     where results go. A directory (existing, or ending in /): result.json, selection.json and any file the
                  operator writes. Otherwise one file: the file the operator writes, or else the JSON result.
   --yes          confirm a destructive operator

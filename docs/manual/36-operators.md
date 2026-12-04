@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-57 operators, 19 of them run without the viewer.
+58 operators, 20 of them run without the viewer.
 
 ### 4D
 
@@ -221,6 +221,7 @@ Needs: viewer.
 | `issues.pinsOnly` | view | no | palette, script, mcp |
 | `issues.pinsReset` | view | no | palette, script, mcp |
 | `issues.pinsShow` | view | no | palette, script, mcp |
+| `issues.related` | read | yes | palette, cli, mcp, script |
 
 **`issues.filter`**: Issues: filter where. Filter the issue list and the pins by a query. An empty query clears the filter.
 
@@ -257,6 +258,15 @@ Needs: viewer.
 - `where` (string, required): The issues to show. Issue query, such as Type = 'RFI' or Field.Specialty = 'Electrical' AND unit = '20'.
 
 Needs: viewer.
+
+**`issues.related`**: Issues: find related to. The issues of a type that stand in a relation to a reference issue or element: on the same level, unit, part, cell, zone or system, with the same value of a property (Set.Prop), or within N metres (3D, or in plan). The reference is an external id (ABC-123), a pin number (#12), a BCF index, a guid, a title, or an element tag, name or GlobalId. On the command line the issues come from --issues FILE.bcfzip (alias --bcf) and a table with the distance goes to standard error.
+
+- `ref` (string, required): The reference: ABC-123, #12, a title, or an element tag, name or GlobalId. Two matches is an error that lists them.
+- `relation` (string, required): level, unit, part, cell, zone, system, distance, planDistance, or a property such as Field.Area.
+- `within` (number, 0.., optional): Metres, for distance and planDistance.
+- `types` (array, optional): Topic types to keep, such as Inspection. All types when absent.
+
+Needs: model, issues.
 
 ### Model
 

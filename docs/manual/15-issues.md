@@ -121,6 +121,28 @@ out, `pinsShow` puts them back, `pinsOnly` shows only them; they apply in the or
 changes. They change the pins only; the list stays. `issues.filter` filters the list and the pins; an empty `where` clears it.
 The Pins row names the rules that are in force. The same operators are in the command palette (`Ctrl+Shift+K`) and for agents.
 
+## 15.2c Related issues: same level, same unit, within N metres
+
+To see "all inspections on the same level as ABC-123", open ABC-123 and use **Find related...** in its detail. Choose the types
+(Any type, or one or more), the relation (on the same level; in the same unit, part or cell; within N metres; within N metres
+in plan) and the reference (it starts as this issue: its id, else `#` and its pin number). **Show related** puts the query in the
+filter and goes to the list: `type = 'Inspection' AND sameLevel('ABC-123')`. The list, the pins and **Save as set** all use it.
+
+When the relation is a distance, each row shows its **Distance**, the nearest first, the reference issue is marked in amber, and a
+translucent sphere (or, in plan, a disc) of that radius is drawn around the reference pin. **Clear filter** takes all of it away.
+An issue without a pin has no distance and is never "within". You can write the same in the query box:
+
+```
+Type = 'Inspection' AND sameLevel('ABC-123')
+Type = 'Inspection' AND distance('ABC-123') <= 10
+same('#12', 'unit') AND Type IN ('RFI', 'Punch')
+```
+
+`ABC-123` can be an external id, a pin number (`#12`), a title, or the tag, name or GlobalId of an element. Two matches is an
+error that lists both. The top-bar search takes the phrases `inspections same level as ABC-123` and `RFI within 5 m of #12`.
+In a script or on the command line: `xray run issues.related --param ref=ABC-123 --param relation=level --param types=Inspection
+model.ifc --bcf issues.bcf` prints the matching issues with their distances.
+
 ## 15.3 Issues from checks: penetrations and clearance, deduplicated
 
 **The problem.** The penetration check lists 140 places where pipes cross walls with no opening. You do not want to type 140

@@ -6,7 +6,8 @@
 // and the table is never written anywhere. `values()` serves filter chips: callers must not show private columns (see `isPrivateProp`).
 
 import { modelTable, coreColumn } from '../query';
-import type { Accessor, ColumnInfo } from '../query';
+import type { Accessor, CallArg, ColumnInfo } from '../query';
+import { relationCall } from './relations';
 import type { Value } from '../query';
 import { issuePath } from '../partition/path';
 import type { LocationEntry } from '../partition/types';
@@ -115,6 +116,11 @@ class Table implements IssueTable {
     a = this.build(col);
     this.cache.set(col, a);
     return a;
+  }
+
+  /** `sameLevel('ABC-123')`, `same(ref, key)`, `distance(ref)`, `planDistance(ref)` (docs/design/issue-relations.md). */
+  call(name: string, args: readonly CallArg[], pos: number): Accessor {
+    return relationCall(this, this.model, name, args, pos);
   }
 
   private build(col: string): Accessor {

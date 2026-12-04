@@ -12,7 +12,7 @@ import type { ColumnKind } from './table';
 
 export { QueryError, tokenize } from './lexer';
 export { parseQuery, columnsOf } from './parser';
-export type { Expr, Operand, Value, CmpOp } from './parser';
+export type { Expr, Operand, Value, CmpOp, CallArg } from './parser';
 export { compile, compareValues, likeToRegExp } from './compile';
 export type { Compiled, QueryTable, Accessor } from './compile';
 export { ModelTable, modelTable, resetModelTable, CORE_COLUMNS, coreColumn } from './table';

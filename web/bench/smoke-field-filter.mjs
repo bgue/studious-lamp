@@ -320,6 +320,82 @@ try {
   check('one console line says what the project file gave', projLog.length === 1, projLog.join(' | '));
   await p2.close();
 
+  // ------------------------------------------------------------------ related issues: Find related, the Distance column, the ring, the top-bar phrase
+  await page.evaluate(() => {
+    window.__xrayField.clearFilter();
+    window.__xrayField.group('none');
+    const ts = window.__xrayBcf.currentTopics;
+    ts.forEach((t, i) => { if (i < 14) { t.topicType = i < 10 ? 'Inspection' : 'RFI'; t.field = { ...(t.field ?? {}), externalId: i === 0 ? 'ABC-123' : `ABC-${200 + i}` }; } });
+    window.__xrayIssues.controller.bcf.touch();
+    window.__xrayField.state.invalidate();
+  });
+  const rel0 = await page.evaluate(() => {
+    const ts = window.__xrayBcf.currentTopics;
+    const ref = ts[0];
+    return { level: ref.field?.level?.name ?? null, sameLevel: ts.filter((t) => t.topicType === 'Inspection' && t.field?.level?.name === ref.field?.level?.name).length, guid: ref.guid };
+  });
+  check('related: the reference issue has a level to compare', !!rel0.level, JSON.stringify(rel0));
+  await page.evaluate((g) => window.__xrayIssues.openIssue(g, { apply: false }), rel0.guid);
+  await page.waitForSelector('#issues-panel [data-fi-related]');
+  await page.evaluate(() => { document.querySelector('#issues-panel [data-fi-related] summary').click(); });
+  await page.waitForSelector('#issues-panel [data-fi-related] [data-rel-type="Inspection"]');
+  check('related: the form is prefilled with the id of this issue', await page.evaluate(() => document.querySelector('#issues-panel [data-field=fi-related-ref]').value === 'ABC-123'));
+  await page.click('#issues-panel [data-fi-related] [data-rel-type="Inspection"]');
+  await page.waitForSelector('#issues-panel [data-fi-related] [data-rel-type="Inspection"][aria-pressed=true]');
+  await page.click('#issues-panel [data-act=fi-related-go]');
+  await page.waitForSelector('#issues-panel [data-issue-list], #issues-panel [data-issue]');
+  const rLv = await page.evaluate(() => ({ q: window.__xrayField.filterText, n: window.__xrayField.visible().length, ref: !!document.querySelector('#issues-panel [data-fi-reference]'), types: [...new Set(window.__xrayField.visible().map((g) => window.__xrayIssues.controller.bcf.topic(g).topicType))], rel: window.__xrayField.relation.active }));
+  check('related: Find related (same level + Inspection) writes the query into the filter', rLv.q === "type = 'Inspection' AND sameLevel('ABC-123')", rLv.q);
+  check('related: the list holds the inspections of that level only, the reference is highlighted', rLv.n === rel0.sameLevel && rLv.types.length === 1 && rLv.types[0] === 'Inspection' && rLv.ref && rLv.rel === 'sameLevel', JSON.stringify({ ...rLv, want: rel0.sameLevel }));
+  await page.evaluate(() => window.__xrayField.saveSet('Inspections on the level'));
+  check('related: the filter can be saved as an issue set', await page.evaluate(() => window.__xrayField.sets.some((x) => x.name === 'Inspections on the level' && x.query.includes('sameLevel'))));
+  // within 5 m: ring and Distance column
+  await page.evaluate((g) => window.__xrayIssues.openIssue(g, { apply: false }), rel0.guid);
+  await page.waitForSelector('#issues-panel [data-fi-related]');
+  await page.evaluate(() => { const d = document.querySelector('#issues-panel [data-fi-related]'); if (!d.open) d.querySelector('summary').click(); });
+  await page.selectOption('#issues-panel [data-field=fi-related-relation]', 'distance');
+  await page.waitForSelector('#issues-panel [data-field=fi-related-within]');
+  await page.fill('#issues-panel [data-field=fi-related-within]', '5');
+  await page.click('#issues-panel [data-act=fi-related-go]');
+  await page.waitForSelector('#issues-panel [data-fi-distance]');
+  await page.waitForTimeout(500);
+  const dist = await page.evaluate(() => {
+    const ds = [...document.querySelectorAll('#issues-panel .is-item [data-fi-distance]')].map((e) => parseFloat(e.getAttribute('data-fi-distance')));
+    const r = window.__xrayField.relation;
+    return { q: window.__xrayField.filterText, ds, sorted: ds.every((d, i) => i === 0 || ds[i - 1] <= d), ring: r.ringOn, radius: r.ringRadius, within: ds.every((d) => d <= 5.05), first: ds[0], label: document.querySelector('#issues-panel [data-fi-relation]')?.textContent };
+  });
+  check('related: within 5 m shows a Distance column, nearest first, all within 5 m', dist.ds.length >= 1 && dist.sorted && dist.within && dist.first === 0, JSON.stringify(dist));
+  check('related: the ring of 5 m is drawn around the reference pin', dist.ring && dist.radius === 5, JSON.stringify(dist));
+  check('related: the list says what the relation is', /within 5 m of/.test(dist.label ?? ''), dist.label);
+  await page.screenshot({ path: resolve(shots, 'rel-within.png') });
+  await page.evaluate(() => window.__xrayField.clearFilter());
+  await page.waitForTimeout(200);
+  check('related: clearing the filter removes the ring and the column', await page.evaluate(() => !window.__xrayField.relation.ringOn && !document.querySelector('#issues-panel [data-fi-distance]')));
+  // the top-bar phrase
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('/');
+  await page.locator('.ab-input').fill('inspections same level as ABC-123');
+  await page.waitForFunction(() => [...document.querySelectorAll('.ab-opt')].some((o) => /same level as ABC-123/.test(o.textContent)));
+  check('top bar: "inspections same level as ABC-123" offers a query hit with the count', await page.evaluate((n) => [...document.querySelectorAll('.ab-opt')].some((o) => /same level as ABC-123/.test(o.textContent) && o.textContent.includes(`${n} issue`)), rel0.sameLevel));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  check('top bar: choosing it applies the filter', await page.evaluate(() => window.__xrayField.filterText === "type = 'Inspection' AND sameLevel('ABC-123')"));
+  await page.evaluate(() => window.__xrayField.clearFilter());
+  await page.keyboard.press('/');
+  await page.locator('.ab-input').fill('RFI within 5 m of #1');
+  await page.waitForFunction(() => [...document.querySelectorAll('.ab-opt')].some((o) => /within 5 m of #1/.test(o.textContent)));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  const ph1 = await page.evaluate(() => ({ q: window.__xrayField.filterText, ring: window.__xrayField.relation.ringOn }));
+  check('top bar: "RFI within 5 m of #1" applies a distance filter with the ring', ph1.q === "type = 'RFI' AND distance('#1') <= 5" && ph1.ring, JSON.stringify(ph1));
+  await page.evaluate(() => window.__xrayField.clearFilter());
+  await page.keyboard.press('/');
+  await page.locator('.ab-input').fill('inspections same level as NOPE-9');
+  await page.waitForTimeout(300);
+  check('top bar: a reference that does not resolve falls back to normal search', await page.evaluate(() => ![...document.querySelectorAll('.ab-opt')].some((o) => /same level as NOPE-9/.test(o.textContent))));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__xrayField.clearFilter(); });
+
   // ------------------------------------------------------------------ the screenshots
   await page.evaluate(() => { window.__xrayField.colour({ column: 'Field.Area' }); window.__xrayIssues.open('issues'); });
   await page.waitForTimeout(600);
