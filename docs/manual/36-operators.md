@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-60 operators, 22 of them run without the viewer.
+61 operators, 23 of them run without the viewer.
 
 ### 4D
 

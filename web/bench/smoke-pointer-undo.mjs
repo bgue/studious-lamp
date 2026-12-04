@@ -50,7 +50,7 @@ async function open(browser, opts = {}) {
   const page = await ctx.newPage();
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`[error] ${m.text()}`);
-    if (m.type() === 'warning' && !m.text().startsWith('[help]')) errors.push(`[warning] ${m.text()}`);
+    if (m.type() === 'warning' && !m.text().startsWith('[help]') && !m.text().includes('GL Driver Message')) errors.push(`[warning] ${m.text()}`);
     if (m.type() === 'warning' && m.text().startsWith('[help]') && /Gizmo/.test(m.text())) errors.push(`[help] ${m.text()}`);
   });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));

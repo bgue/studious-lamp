@@ -395,29 +395,49 @@ function buildDom(app: ViewerApp, sidebar: HTMLElement): Ui {
  */
 function bindCanvasMenu(app: ViewerApp): void {
   const canvas = app.canvas;
-  let down: { x: number; y: number; moved: boolean } | null = null;
+  // macOS and Linux fire contextmenu when the right button goes down, Windows when it comes up: the menu opens on release, and only when
+  // the pointer did not move (a right drag pans the camera). Listeners sit on the window in the capture phase: canvas tools may stop
+  // the canvas's own pointer events.
+  let down: { x: number; y: number; moved: boolean; pending: boolean } | null = null;
   let touch = false;
-  canvas.addEventListener('pointerdown', (e) => {
-    touch = e.pointerType !== 'mouse';
-    down = e.button === 2 ? { x: e.clientX, y: e.clientY, moved: false } : null;
-  }, true);
-  canvas.addEventListener('pointermove', (e) => {
-    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
-  }, true);
-  canvas.addEventListener('contextmenu', (e) => {
-    const d = down;
-    down = null;
-    if (touch || !app.loaded || (d && d.moved) || Math.hypot(e.clientX - (d?.x ?? e.clientX), e.clientY - (d?.y ?? e.clientY)) > 5) return;
+  const openAt = (x: number, y: number): boolean => {
+    if (!app.loaded) return false;
     const r = canvas.getBoundingClientRect();
-    const id = app.renderer.pick(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    if (id === null) return;
-    e.preventDefault();
+    const id = app.renderer.pick(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    if (id === null) return false;
     const el = app.loaded.model.elements[id];
     const sel = app.selection;
     const target = sel.length > 1 && sel.includes(id) ? targetOf({ label: '', ids: [id], elementId: id, count: 1 }, sel) : elementTarget(id, el?.name || el?.ifcClass || el?.globalId || 'Element');
-    if (!target) return;
-    openElementMenu({ app, target, at: { x: e.clientX, y: e.clientY }, returnFocus: canvas, ...(target.kind === 'element' ? { select: (ids: ElementId[]) => app.selectIds([...ids]) } : {}) });
+    if (!target) return false;
+    openElementMenu({ app, target, at: { x, y }, returnFocus: canvas, ...(target.kind === 'element' ? { select: (ids: ElementId[]) => app.selectIds([...ids]) } : {}) });
     if (target.kind === 'element') app.selectIds([id]);
+    return true;
+  };
+  window.addEventListener('pointerdown', (e) => {
+    if (e.target !== canvas) { down = null; return; }
+    touch = e.pointerType !== 'mouse';
+    down = e.button === 2 ? { x: e.clientX, y: e.clientY, moved: false, pending: false } : null;
+  }, true);
+  window.addEventListener('pointermove', (e) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
+  }, true);
+  window.addEventListener('pointerup', (e) => {
+    const d = down;
+    if (!d || e.button !== 2) return;
+    down = null;
+    if (d.pending && !d.moved) openAt(d.x, d.y);
+  }, true);
+  canvas.addEventListener('contextmenu', (e) => {
+    if (touch || !app.loaded) return;
+    const d = down;
+    if (d && (e.buttons & 2)) { // button still held (macOS, Linux): decide on release
+      e.preventDefault();
+      d.pending = true;
+      return;
+    }
+    down = null;
+    if ((d && d.moved) || Math.hypot(e.clientX - (d?.x ?? e.clientX), e.clientY - (d?.y ?? e.clientY)) > 5) return;
+    if (openAt(e.clientX, e.clientY)) e.preventDefault();
   });
 }
 

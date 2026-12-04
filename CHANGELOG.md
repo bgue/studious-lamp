@@ -35,6 +35,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   (hover a row to mark its pin, click a pin to jump to its row). Private properties and names of people are left out. The same is the
   operator `issues.overhead` (`xray run issues.overhead --param region=level:Grade --param format=html model.ifc --issues x.bcfzip
   --out plan.html`). Works on a phone with pinch and drag.
+- **Fixed:** on macOS and Linux a right drag in the 3D view (which pans) selected the element under the pointer and opened its menu;
+  the menu now opens when the right button is released without moving.
 - **Fixed:** importing a list in which some rows had no place gave those issues pin numbers already used by placed ones.
 
 ## v39 - 2026-12-03
