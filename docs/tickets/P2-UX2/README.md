@@ -14,6 +14,8 @@ Integration branch `p2/ux2` from main 522f9dc5. Process: `docs/build-spec/proces
   disabled accounts included. Punch Verify gets the same viewer-aware fix as permits (AH1).
 - D6 Advice pass adopted (planner tier, 2026-12-03): per-part gate keys, gate-changed base fix, CI on main and a manual
   parts trigger, hand-back = pushed report, builders run named files only, fresh agent for fix rounds.
+- D9 (owner, 2026-12-04) Find-a-person stays exact username only until accounts get an email field (future wave;
+  DEFERRED). Security F1 accepted as is: a project admin may learn that an account is disabled.
 
 ## Units
 | Step | Unit | What | Review | Sec |
