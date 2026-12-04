@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-59 operators, 21 of them run without the viewer.
+60 operators, 22 of them run without the viewer.
 
 ### 4D
 
@@ -217,6 +217,7 @@ Needs: viewer.
 | --- | --- | --- | --- |
 | `issues.createOn` | write | yes | palette, cli, mcp |
 | `issues.filter` | view | no | palette, script, mcp |
+| `issues.overhead` | export | yes | palette, cli, mcp |
 | `issues.pinsColour` | view | no | palette, script, mcp |
 | `issues.pinsHide` | view | no | palette, script, mcp |
 | `issues.pinsOnly` | view | no | palette, script, mcp |
@@ -237,6 +238,15 @@ Needs: model.
 - `where` (string, default `""`): Issue query, such as status = 'Open' AND Field.Area = 'North'. Empty clears the filter.
 
 Needs: viewer.
+
+**`issues.overhead`**: Issues: export overhead view (SVG or HTML). A plan seen from above, north up: the footprints of the model in light greys, the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row). The file name is <model>-issues-<region>.<svg\|html>. No private properties and no names of people. On the command line the issues come from --issues FILE.bcfzip and the footprints from the element bounds of the model; there is no filter state, so every issue is used.
+
+- `region` (string, default `"model"`): model, level:<storey name>, cell:<scheme>/<key> (a partition cell, such as cell:tagPrefix/20), or box (the section box, in the viewer).
+- `filter` (boolean, default `true`): Apply the current filter and pin rules of the Issues panel (viewer). False: every issue in the region.
+- `format` (string, `svg` / `html`, default `"svg"`): svg: the plan alone with its title block. html: the SVG and a sortable table in one file that works offline.
+- `props` (array, optional): Issue properties for the table of the HTML, such as Field.Specialty. Private properties are left out.
+
+Needs: model.
 
 **`issues.pinsColour`**: Issues: colour pins by. Colour the pins of the issues by Type, Status, Level, a property (Set.Prop, such as Field.Specialty) or a location role (unit, part, cell). The legend follows.
 

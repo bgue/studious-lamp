@@ -124,6 +124,35 @@ pin; **Clear filter** removes all of it. The language is in [sets-query.md](sets
 top-bar phrase in [search.md](search.md); the operator is `issues.related` (`xray run issues.related --param ref=ABC-123
 --param relation=level --param types=Inspection model.ifc --bcf issues.bcf`). Design: `docs/design/issue-relations.md`.
 
+## Overhead view
+
+**Issues > ⋯ > Overhead view...** (also the palette action `issues.overhead`, and the operator below) opens a plan seen from above over
+the 3D stage: north up, the footprints of the model in light greys, optional grid axes and the outlines and names of the units and
+cells of the partitions, a scale bar and a north arrow (turned to the site's true north when the file states it). The pins are numbered
+and coloured by the active colour rule, with a legend; hidden pins stay hidden. Drag pans, the wheel or a pinch zooms, double-click fits.
+
+- **Region.** Whole model, a level (the elements of its height band: a slab belongs to the level it is the floor of, a wall or machine to
+  the level it stands on), a partition cell (unit, part or cell; its members, its location entry, or its box), the section box, or a
+  rectangle: **Select area** (or Shift-drag) draws one on top of the region. Issues without a pin are not on a plan; the title block and
+  status count them.
+- **Apply current filter** (on by default): the Issues filter, the pin rules and the hidden legend entries decide which pins show. Off:
+  every issue in the region, coloured by the same rule.
+- **Footprints stay small** (`overheadFootprints.ts`): the bounds of each element seen from above, in four layers (slabs, walls and
+  columns, equipment and other, pipes as centre lines). Under a pixel is left out, equal shapes are drawn once, and over the cap (6,000
+  shapes) each layer is rasterised on a grid of up to 1,024 cells, runs are merged, so touching parts fuse and shapes grow by at most a
+  thousandth of the region. 50,000 synthetic elements become at most the cap in well under a second. The export says what it did.
+- **Export SVG**: one standalone file with embedded styles and a title block (model, region, filter text, date, counts per type, legend),
+  `<model>-issues-<region>.svg`. **Export HTML**: that SVG plus a sortable table (number, type, status, priority, title, level and
+  location, the properties picked under **Table columns**); hovering a row marks its pin, clicking a pin scrolls to its row; one file,
+  a few lines of inline script, nothing loaded from outside. No private properties (a template marks them; person properties are private
+  unless it says otherwise), no description, comments, authors or labels; the assignee column only when the assignee opt-in of the
+  Issues panel is on. A filter that names a private property is not printed.
+- **Phone**: the bar wraps, buttons are 36 px, pinch and drag pan and zoom the plan, the export buttons stay in view.
+- **Operator** `issues.overhead {region, filter, format, props}` (effect export; palette, cli, mcp): `region` is `model`,
+  `level:<name>`, `cell:<scheme>/<key>` or `box`; `format` `svg` or `html`. Headless (`xray run issues.overhead --param region=level:Grade
+  --param format=html model.ifc --issues x.bcfzip --out plan.html`) the footprints come from the model's element bounds, every issue of
+  the BCF is used (there is no filter state) and colours are by type; `box` needs the viewer.
+
 ## Search and status bar
 
 The top-bar search has a section **Issues** ([search.md](search.md)): title, description and comment text, every word must match, a title hit ranks above a description hit above a comment hit; the row says which field matched. Enter opens the issue and brings its view back. Views have their own section **Views** (name, note, issue title). `searchIssues` in `src/issues/search.ts` is pure.

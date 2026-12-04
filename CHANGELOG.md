@@ -23,6 +23,13 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   `same('ABC-123', 'unit')`, `distance('#12') <= 10` and `planDistance(...)`; the reference is an external id, a pin number, a title,
   or an element tag, name or GlobalId. The search bar understands "inspections same level as ABC-123" and "RFI within 5 m of #12",
   and `xray run issues.related` does the same on the command line.
+- **Overhead view of the issues.** Issues > ⋯ > Overhead view... (also in the palette) shows the pins on a plan seen from above, north up,
+  over light-grey footprints of the model, with grid axes, unit and cell outlines, a legend, scale bar and north arrow. Pick the whole
+  model, a level, a partition cell, the section box, or drag a rectangle; "Apply current filter" uses the Issues filter and pin rules.
+  Export SVG gives a standalone picture with a title block; Export HTML gives one offline file with the picture and a sortable table
+  (hover a row to mark its pin, click a pin to jump to its row). Private properties and names of people are left out. The same is the
+  operator `issues.overhead` (`xray run issues.overhead --param region=level:Grade --param format=html model.ifc --issues x.bcfzip
+  --out plan.html`). Works on a phone with pinch and drag.
 - **Fixed:** importing a list in which some rows had no place gave those issues pin numbers already used by placed ones.
 
 ## v39 - 2026-12-03

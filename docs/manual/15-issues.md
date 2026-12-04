@@ -202,6 +202,29 @@ File names are `xray-issues-<model>-<yyyymmdd-hhmm>.pdf` and `.csv`.
 The reports carry comment authors on purpose: you export the file to hand it on. Names never go into share links, presets,
 parameters or packed pages.
 
+## 15.4a Overhead view: the pins on a plan
+
+When a meeting is about where things are, not which issue is next, open **Issues > ⋯ > Overhead view...**. It draws a plan from
+above, north up: the footprints of the model in light greys (slabs lightest, equipment darkest), the grid axes, and, if you switch
+them on, the outlines and names of the units and cells. The pins are numbered like the pins in 3D and coloured by the colour rule you
+set (Type unless you changed it), with a legend. Drag to pan, wheel or pinch to zoom, double-click to fit.
+
+Pick the **Region**: the whole model, a level, a unit or cell of the partitions, or the section box. To take less, press **Select
+area** and drag a rectangle (Shift-drag does the same). **Apply current filter** is on: the pins are the ones the Issues list and the pin
+rules show. Turn it off to see every issue in the region.
+
+**Export SVG** writes one picture with a title block (model, region, filter, date, counts per type) and the legend, ready for a
+drawing set. **Export HTML** writes one file with that picture and a table of the issues that you can sort; hover a row to see its pin,
+click a pin to jump to its row. It opens offline and loads nothing from the web. Under **Table columns** pick the properties to
+add. Private properties, descriptions, comments and the names of people are never written; the assignee column appears only if you
+allowed assignees in the Issues panel. Files are named `<model>-issues-<region>.svg` or `.html`.
+
+To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
+--issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF, coloured by type.
+
+Large models stay light: the footprints are the bounds of each element seen from above, tiny parts are left out, equal ones are drawn
+once, and above 6,000 shapes touching parts are merged on a fine grid. The file's last line says how many elements became how many shapes.
+
 ## 15.5 Older files
 
 Drawing sets from before the two-noun change could carry comments, a resolved flag, an assignee and a due date. A view has none
