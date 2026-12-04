@@ -1112,6 +1112,18 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Turn the switch on for a bright glow on dark ghosts. Turn it off for a flat outline.',
     'Report: Appendix B, WebGL',
   ),
+  'Edge glow/Occluder edges': h(
+    'The list adds thin lines to the objects in front of the selection. The value faint draws light lines. The value strong draws bold lines.',
+    'The walls and slabs in front keep their faint fill and gain a thin cool grey line. The line is sharp next to the selection and fades away from it.',
+    'Select faint with the edge glow for a calm picture. Select strong to count the layers in front. Select off for ghosts without lines.',
+    'Report: Terminology, host',
+  ),
+  'Edge glow/Hidden outline': h(
+    'The list sets how the glowing outline looks where an object in front hides it. The value dashed draws a dashed line. The value dim draws a weak line.',
+    'Where a wall covers the bright line, you see dashes or a weak line instead of a full one. This is the broken line of a technical drawing.',
+    'Select dashed to show that the part lies behind a wall. Select dim for a quieter look. Select off for a full line everywhere.',
+    'Report: Terminology, focus',
+  ),
   'Edge glow/Strength': h(
     'The slider sets the brightness of the edge glow.',
     'Move the slider right and the bright line gets bolder and brighter. Move it left and it almost disappears.',

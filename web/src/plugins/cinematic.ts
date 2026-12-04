@@ -42,6 +42,9 @@ import type { Keyframe, Recording } from '../cinematic/flythrough';
 import { collectSamples, occluderSet } from '../algo';
 import { DEFAULT_GLOW_SCOPE, GLOW_SCOPES, glowIds } from '../cinematic/glow';
 import type { GlowScope } from '../cinematic/glow';
+import { DEFAULT_HIDDEN_OUTLINE, DEFAULT_OCC_EDGES, HIDDEN_OUTLINE_MODES, OCC_EDGE_LEVELS } from '../cinematic/occluderEdges';
+import type { HiddenOutlineMode, OccEdgeLevel } from '../cinematic/occluderEdges';
+import { occluderMask } from '../viewModes/occluders';
 
 /** The strongest the focus halo (Focus bloom) goes: a quarter of the old default of 0.7, which was too strong. */
 export const BLOOM_MAX = DEFAULT_BLOOM.strength;
@@ -82,6 +85,10 @@ export interface CinematicConfig {
   /** Which elements glow: the focus, focus + host + near, or every visible element. Replaces the old `glowNear` switch. */
   glowScope: GlowScope;
   glowAdditive: boolean;
+  /** Glow mode: cool silhouette and crease lines on the occluders, fading with the distance from the focus. */
+  occEdges: OccEdgeLevel;
+  /** Glow mode: how the part of the glowing outline behind an occluder is drawn. */
+  hiddenOutline: HiddenOutlineMode;
   /** Sweep reveal: a plane travels from the camera through the occluders. */
   sweep: { enabled: boolean; mode: RevealMode; durationMs: number; bandWidth: number };
   /** Depth-graded ghosting. */
@@ -122,6 +129,8 @@ export function defaultConfig(allOff = false, newOff = allOff): CinematicConfig 
     glowColor: '#ff7a1a',
     glowScope: DEFAULT_GLOW_SCOPE,
     glowAdditive: true,
+    occEdges: DEFAULT_OCC_EDGES,
+    hiddenOutline: DEFAULT_HIDDEN_OUTLINE,
     sweep: { enabled: !newOff, mode: 'both', durationMs: DEFAULT_SWEEP_MS, bandWidth: DEFAULT_BAND_M },
     grade: { enabled: !newOff, strength: 0.5 },
     sightlines: { autoOnSelect: false, style: 'lines', which: 'all', colorByHit: true, max: 200, durationS: 1.5 },
@@ -816,7 +825,12 @@ export class Cinematic {
 
   applyGlow(): void {
     const app = this.app;
-    if (!this.cfg.edgeGlow || !app.controller) {
+    if (!app.controller) {
+      this.r.setEdgeGlow(null);
+      return;
+    }
+    this.applyOccluders();
+    if (!this.cfg.edgeGlow) {
       this.r.setEdgeGlow(null);
       return;
     }
@@ -824,6 +838,20 @@ export class Cinematic {
     // Hidden elements need no filter here: the glow shader skips them, also after a later hide or unhide.
     const ids = glowIds(this.cfg.glowScope, ctl.classification, ctl.model.elements.length);
     this.r.setEdgeGlow(ids, hexToRgb(this.cfg.glowColor), { strength: this.cfg.glowStrength, additive: this.cfg.glowAdditive });
+  }
+
+  /** Occluder edges and the hidden-outline depth: only while the edge glow is on and something is selected. */
+  private applyOccluders(): void {
+    const app = this.app;
+    const c = app.controller;
+    const cfg = this.cfg;
+    const fr = cfg.edgeGlow && app.loaded && (cfg.occEdges !== 'off' || cfg.hiddenOutline !== 'off') ? this.focusReach() : null;
+    if (!fr || !c || !app.loaded || c.classification.focus.size === 0) {
+      this.r.setOccluders(null, null, 'off', 'off');
+      return;
+    }
+    const mask = occluderMask(app.loaded.model.elements.length, c.classification, c.result.occlusion);
+    this.r.setOccluders(mask, { centre: fr.centre, radius: fr.radius, buffer: fr.reach - fr.radius }, cfg.occEdges, cfg.hiddenOutline);
   }
 
   // ------------------------------------------------------------------ input
@@ -907,6 +935,8 @@ export class Cinematic {
     eg.add(cfg, 'edgeGlow').name('Edge glow').onChange(() => this.applyGlow());
     eg.add(cfg, 'glowScope', [...GLOW_SCOPES]).name('glow scope').onChange(() => this.applyGlow());
     eg.add(cfg, 'glowAdditive').name('Additive').onChange(() => this.applyGlow());
+    eg.add(cfg, 'occEdges', [...OCC_EDGE_LEVELS]).name('Occluder edges').onChange(() => this.applyGlow());
+    eg.add(cfg, 'hiddenOutline', [...HIDDEN_OUTLINE_MODES]).name('Hidden outline').onChange(() => this.applyGlow());
     eg.add(cfg, 'glowStrength', 0, 2, 0.01).name('Strength').onChange(() => this.applyGlow());
     eg.add(cfg, 'glowPulse').name('Subtle pulse').onChange(() => this.applyGlow());
     eg.addColor(cfg, 'glowColor').name('Colour').onChange(() => this.applyGlow());

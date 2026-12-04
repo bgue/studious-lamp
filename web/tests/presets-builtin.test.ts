@@ -14,7 +14,7 @@ const ALLOWED_ABSENT = new Set(['viewModes', 'imaging', 'section', 'clearance', 
 const IMAGING_KEYS = ['style', 'palette', 'exposure', 'contrast', 'boneGlow', 'tissueEdges', 'mri'];
 const MRI_KEYS = ['axis', 'thickness', 'position', 'scan', 'scanSpeed'];
 const SECTION_KEYS = ['box', 'plane', 'caps', 'capColor'];
-const CINEMATIC_KEYS = ['flyTo', 'reveal', 'dressing', 'bloom', 'edgeGlow', 'autoOrbit', 'sweep', 'grade', 'glowScope'];
+const CINEMATIC_KEYS = ['flyTo', 'reveal', 'dressing', 'bloom', 'edgeGlow', 'autoOrbit', 'sweep', 'grade', 'glowScope', 'occEdges', 'hiddenOutline'];
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -106,7 +106,7 @@ describe('built-in presets', () => {
     expect(by('section-focus').actions).toEqual(['section.fitSelection']);
     expect(by('presentation').params['cinematic']).toMatchObject({ dressing: true, bloom: true, flyTo: true });
     expect(by('clearance-review').params['clearance']).toMatchObject({ enabled: true });
-    expect(by('focus-glow').params['cinematic']).toEqual({ bloom: true, edgeGlow: true, glowScope: 'focus' });
+    expect(by('focus-glow').params['cinematic']).toEqual({ bloom: true, edgeGlow: true, glowScope: 'focus', occEdges: 'faint', hiddenOutline: 'dashed' });
     expect(by('plain').params['xray']).toBe(false);
     expect(by('coordination').base).toBe('defaults');
   });

@@ -58,6 +58,8 @@ Switch the tooltips off with `window.__xrayHelp.disable()` or `localStorage["xra
 - [Drawings](#drawings)
 - [Sidebar/Issues tab](#sidebarissues-tab)
 - [Issues panel](#issues-panel)
+- [Issues panel/Tree](#issues-paneltree)
+- [Issues panel/Agent proposals](#issues-panelagent-proposals)
 - [Issues panel/Phone sheet](#issues-panelphone-sheet)
 - [Drawing toolbar](#drawing-toolbar)
 - [Issues panel/Clear everything](#issues-panelclear-everything)
@@ -123,12 +125,19 @@ Switch the tooltips off with `window.__xrayHelp.disable()` or `localStorage["xra
 - [Release notes](#release-notes)
 - [Status ba](#status-ba)
 - [Status bar](#status-bar)
+- [Review walk](#review-walk)
 - [4D tab](#4d-tab)
 - [Save IFC](#save-ifc)
 - [Revision banner](#revision-banner)
 - [Revision walk](#revision-walk)
+- [Agent chi](#agent-chi)
+- [Agent chip](#agent-chip)
 - [Script tab](#script-tab)
 - [Record dialog](#record-dialog)
+- [Concrete drawe](#concrete-drawe)
+- [Concrete too](#concrete-too)
+- [Concrete tool](#concrete-tool)
+- [Concrete drawer](#concrete-drawer)
 
 ## Glossary
 
@@ -352,6 +361,8 @@ Impact follows the same sentence rules and adds these:
 | Edge glow | The switch adds a glowing outline to the objects of the glow scope. The default scope is the focus. | On: a bright line shows around the item you picked. Off: it looks normal. | Turn the switch on to find the selection quickly in a busy model. | Report: Terminology, focus |
 | glow scope | The list sets which objects glow. The value focus glows the focus. The value near adds the host and near objects. The value all glows every visible object. | Choose the first and only the item you picked gets a bright line. The middle choice adds the walls and slabs close to it. The last choice lines every part. | Select focus for a clear view. Select near to see the penetrations. Select all for a line drawing of the model. | Report: Terminology, host |
 | Additive | The switch adds the glow colour to the image instead of replacing the colour below. | On: the line adds light to what lies behind it, so it shines on dark parts. Off: it looks flat and solid. | Turn the switch on for a bright glow on dark ghosts. Turn it off for a flat outline. | Report: Appendix B, WebGL |
+| Occluder edges | The list adds thin lines to the objects in front of the selection. The value faint draws light lines. The value strong draws bold lines. | The walls and slabs in front keep their faint fill and gain a thin cool grey line. The line is sharp next to the selection and fades away from it. | Select faint with the edge glow for a calm picture. Select strong to count the layers in front. Select off for ghosts without lines. | Report: Terminology, host |
+| Hidden outline | The list sets how the glowing outline looks where an object in front hides it. The value dashed draws a dashed line. The value dim draws a weak line. | Where a wall covers the bright line, you see dashes or a weak line instead of a full one. This is the broken line of a technical drawing. | Select dashed to show that the part lies behind a wall. Select dim for a quieter look. Select off for a full line everywhere. | Report: Terminology, focus |
 | Strength | The slider sets the brightness of the edge glow. | Move the slider right and the bright line gets bolder and brighter. Move it left and it almost disappears. | Increase the value to make the outline stand out. Decrease the value for a quiet outline. | Report: Limitations and extensions |
 | Subtle pulse | The box makes the bright outline breathe slowly. | The outline eases between a little over half and full strength about every 3 seconds, in step with the halo. | Tick it to draw the eye to the outline. Clear it for a still outline. | Report: Limitations and extensions |
 | Colour | The colour box sets the colour of the edge glow. | Pick a shade for the bright line. A shade unlike the selected item makes it stand out. | Click the box. Pick a colour that differs from the focus colour. | Report: Limitations and extensions |
@@ -607,8 +618,10 @@ Impact follows the same sentence rules and adds these:
 | Delete view | The command removes the view from the list. The command asks for a second click. | Click twice and the bookmark disappears from the list for good. | Click the command 2 times to remove the view. | Report: Onboarding checklist |
 | Model tree view | The button shows the usual model tree. The tree follows the storeys and the classes of the file. | The left side lists the building in the order of the file, level by level. | Click the button to see the file order. Click By classification to leave it. | Report: Limitations and extensions, classification |
 | By classification view | The button shows a tree that the classifier builds. The groups come from the answers about each element. | The left side regroups the same parts by work stage, trade, place or material. Parts with no answer wait in a Not classified group. | Click the button after a run. Pick a grouping below it. | Report: Limitations and extensions, classification |
-| Group by preset | The list picks a ready grouping for the tree. Each grouping has up to 4 levels. | The tree reorders at once. Construction follows the job, Ownership follows who designs it, Envelope follows the weather skin. | Pick a grouping from the list. Pick Custom to choose your own levels. | Report: Limitations and extensions, classification |
-| Group level | Each list picks the grouping of a single level of the tree. A level can be phase, discipline, trade, place, material, direction, storey or class. | The tree rearranges at that step. Parts without an answer move to a Not classified row. | Pick a value in each list. Pick none to drop the levels below. | Report: Limitations and extensions, classification |
+| Group by | The button shows the order of steps that shapes the tree, as a path such as Phase, Trade, IFC class. | A panel opens with ready choices and the list of steps. The tree changes at once and your choice stays. | Click the button, or press Enter or the Down arrow on it. Press Escape to close the panel. | Report: Limitations and extensions, classification |
+| Group by preset | The chips pick a ready grouping for the tree. Each grouping has up to 4 levels. | The tree reorders at once. Construction follows the job, Ownership follows who designs it, Envelope follows the weather skin. | Click a chip, or use the arrow keys. No chip is lit when you changed the levels by hand. | Report: Limitations and extensions, classification |
+| Group level | Each row is a single level of the tree, from the top down. A level can be phase, discipline, trade, place, material, direction, storey or class. | The tree rearranges at that step. Parts without an answer move to a Not classified row. | Use the arrow buttons, or Alt with the Up and Down keys, to move a level. Use the cross, or Delete, to remove it. You can also drag the handle. | Report: Limitations and extensions, classification |
+| Add level | The button adds a step at the bottom of the list. The menu offers the fields not used yet. | The tree gets another step. It stops at 4 steps, and the button goes away. | Click the button and pick a field. | Report: Limitations and extensions, classification |
 | UniFormat mapping | The buttons load or reset the table that maps elements to UniFormat II codes. The table is a JSON file. | The Standard grouping follows your own rules instead of the shipped ones. | Click Mapping and choose a file. Click Reset to return to the shipped table. | Report: Limitations and extensions, classification |
 | Review share | The amber number shows how many elements of the group need a second look, as a share of the group. | A group with a high number holds many doubtful parts. Open it to find them. | Read the number. Open the group and check its parts. | Report: Limitations and extensions, classification |
 | Save as set | The small button saves the group as a criteria set. The set keeps the query of the group. | A named list of parts appears in the second tab. It finds the same parts again later. | Hover a row and click the button. Confirm the name in the editor. | Report: Limitations and extensions, classification |
@@ -823,7 +836,19 @@ Impact follows the same sentence rules and adds these:
 
 | Setting | Intent | Impact | Use | Ref |
 | --- | --- | --- | --- | --- |
-| *Folder: Issues panel* | The panel holds the issue list and the detail of the chosen issue. The detail lists the views of the issue. | This column shows what is wrong, who owns it and where it sits. | Search or filter. Click an issue to read it. | Report: Appendix J, Coordination tools |
+| *Folder: Issues panel* | The panel holds the issue list and the detail of the chosen issue. The detail lists the views of the issue. | This column shows what is wrong, who owns it and where it sits. | Search, filter, or open a group. Click an issue to show its pin. Double click it, or press Enter, to read it. | Report: Appendix J, Coordination tools |
+
+## Issues panel/Tree
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| *Folder: Issues panel/Tree* | The list is a tree, like the model tree. Groups follow the Group by levels, Level then Type by default. Each group shows a count and an eye for its pins. | You find the work of one place or one kind without scrolling the rest. Close a group and its rows leave the list. | Use the arrow keys, Home and End. Space opens or closes a group. Ctrl or Shift click picks several issues. Right-click for the row menu. | Report: Appendix J, Coordination tools |
+
+## Issues panel/Agent proposals
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| *Folder: Issues panel/Agent proposals* | The segment lists issues the agent suggested. They stay outside the project until you accept them. | Suggestions stay out of your exported files and your task list until you say yes. | Click a row to see its view. Click Accept to keep it as a Draft, or Discard to drop it. | Report: Appendix J, Coordination tools |
 
 ## Issues panel/Phone sheet
 
@@ -1125,6 +1150,7 @@ Impact follows the same sentence rules and adds these:
 | Scan | The button opens the drawer of the point cloud tool. The drawer opens a scan and checks it against the model. | Click to open helpers that bring in dots from a site survey and check them against the building. | Click the button. Click Open point cloud. Click Compute deviation. | Report: Appendix K, Packaging, point clouds and large models |
 | WebXR | The button opens the drawer of the WebXR tool. The button shows blue while a session runs. It shows only on a device that supports virtual or augmented reality, or AR Quick Look. | Click to open the buttons that start a session on a headset or a phone. | Click the button. Click Enter VR or Enter AR. | Report: Appendix M, WebXR |
 | Classify | The button opens the drawer of the Classify tool. The tool labels elements by discipline, sub-discipline and MasterFormat division. | Click to open the panel that tags each part with its trade. | Click the button. Choose a provider. Click Classify selection. | Report: Limitations and extensions, classification |
+| Concrete | The button opens the experimental Concrete tool: the concrete sets of the elements and the rebar mapping round trip. | Click and the panel opens beside the picture. The model stays as it is until you press a run button. | Click the button. Turn on Work out concrete sets, then run. | Report: Limitations and extensions, classification |
 
 ## Tool drawer
 
@@ -1361,6 +1387,11 @@ Impact follows the same sentence rules and adds these:
 | Setting | Intent | Impact | Use | Ref |
 | --- | --- | --- | --- | --- |
 | *Folder: Classify drawer* | The heading names the Classify drawer. The drawer sets how the viewer labels each element by discipline and division. | This panel puts a trade and a work section on every part of the building. | Choose a provider. Click Classify selection or Classify all. Check the table. | Report: Limitations and extensions, classification |
+| Colour (heading) | The heading starts the block that tints the model by the classification. | The controls below pick what the tint shows. A legend lists the values. | Choose a value in the list. | Report: Limitations and extensions, classification |
+| Column: Code | The column gives the codes of the row together: discipline, sub-discipline and MasterFormat division, such as STR·BRC·05. | It shows the answer for the part in a short form. | Hover over the cell to read the full names. | Report: Limitations and extensions, classification |
+| Settings… | The button jumps to the groups at the bottom of the tab. | The groups hold the provider, the schema, the run options, the facets, the calibration and the data. | Click the button. Open a group to change it. | Report: Limitations and extensions, classification |
+| Export… | The button opens a menu with every export and import of the classification. | The menu saves the results and the review, and loads a review log, a review package or a ledger. | Click the button. Choose an item. | Report: Limitations and extensions, classification |
+| Override… | The button opens the form that sets the codes of the selected element by hand. | Your choice replaces the answer of the rules and the language model for this part. | Select an element. Click the button. Choose the codes and click Apply override. | Report: Limitations and extensions, classification |
 | Provider (heading) | The heading starts the section for the decision provider. | The block below picks who answers the questions about each part. | Read the block. Choose a provider in the list. | Report: Limitations and extensions, classification |
 | Schema (heading) | The heading starts the section for the code lists. | The block below shows the lists of codes that every answer must use. | Read the block. Load your own file when you have it. | Report: Limitations and extensions, classification |
 | Trade | Switches the facet that tells who builds the element. | On: each element gets a work package such as concrete or plumbing. Off: the element gets no such answer. | Tick or untick the box, then classify. | Report: Limitations and extensions, classification |
@@ -1368,13 +1399,13 @@ Impact follows the same sentence rules and adds these:
 | Material | Switches the facet that tells what an element is mainly made of. | On: each element gets a main substance such as concrete or timber. Off: the element gets no such answer. | Tick or untick the box, then classify. | Report: Limitations and extensions, classification |
 | Phase | Switches the facet that tells when in the job an element is built. | On: each element gets a stage such as frame or fit-out. Off: the element gets no such answer. | Tick or untick the box, then classify. | Report: Limitations and extensions, classification |
 | Orientation | Switches the facet that tells which way an element points, measured from its shape. | On: the viewer flags a wall lying flat or a door upside down. Off: the element gets no such answer. | Tick or untick the box, then classify. | Report: Limitations and extensions, classification |
-| ClassRepair (suggestions only) | Switches the facet that suggests a better class for generic elements. | On: the viewer offers a better name for a generic element and changes nothing in the model. Off: the viewer offers nothing. | Tick or untick the box, then classify. | Report: Limitations and extensions, classification |
+| Class repair (suggestions) | Switches the facet that suggests a better class for generic elements. | On: the viewer offers a better name for a generic element and changes nothing in the model. Off: the viewer offers nothing. | Tick or untick the box, then classify. | Report: Limitations and extensions, classification |
 | Concrete | Switches the concrete sets: role, mark, method, strength, cover, reinforcement intent and measured geometry of concrete elements. | On: each poured element gets a volume, a formwork area, a role and a stable mark. Off: it gets none of these. | Tick or untick the box, then classify. Exposure classes are only suggestions and always need review. | Report: Limitations and extensions, classification |
 | Element id resolution (mm) | Sets the cell size in millimetres of the spatial id that each concrete part gets. | A smaller size splits parts that sit close together. A small move then gives a part a new id. Every id changes when you change the size. | Type a whole number from 1 to 1000. Keep 10 unless a tool needs another size. | Report: Limitations and extensions, classification |
 | Export for rebar mapping… | Writes the IFC with an id on each concrete part. A sidecar file lists every id with its exact box. | The detailing tool gets parts it can tell apart. Your own file stays as it is, and one block goes in at the end. No data leaves your computer. | Click the button. Read the checks in the dialog, confirm any problem, then press Export. | Report: Limitations and extensions, classification |
 | Import rebar mapping… | Reads the rebar details that the other tool returned, from an IFC or a CSV. Shows how much of the model they cover. | Each part shows as done, missing, changed since the export, in conflict or unknown. You can pick these parts in the model and colour them. | Click the button, pick the returned file and read the counts in the panel. | Report: Limitations and extensions, classification |
-| Facets: selection | Works out the facets of the selected elements without running the discipline again. | The viewer fills in the extra answers for the selected elements and shows them in the panel. | Click the button. | Report: Limitations and extensions, classification |
-| Facets: all | Works out the facets of every element without running the discipline again. | The viewer fills in the extra answers for every element and shows them in the panel. | Click the button. | Report: Limitations and extensions, classification |
+| Re-run facets: selection | Works out the facets of the selected elements without running the discipline again. | The viewer fills in the extra answers for the selected elements and shows them in the panel. | Click the button. | Report: Limitations and extensions, classification |
+| Re-run facets: all | Works out the facets of every element without running the discipline again. | The viewer fills in the extra answers for every element and shows them in the panel. | Click the button. | Report: Limitations and extensions, classification |
 | Run (heading) | The heading starts the section that runs the classification. | The block below starts and stops the work and tells you how many calls it needs. | Read the estimate. Click a button to start. | Report: Limitations and extensions, classification |
 | Results (heading) | The heading starts the section for the result table. | The block below lists what each part got and lets you correct it. | Filter the table. Click a row to select the part. | Report: Limitations and extensions, classification |
 | Review (heading) | The section holds the review walk and the review log. | You confirm or correct labels here, and the choices become part of a record. | Click Review walk to start. Use the log buttons to share your work. | Report: Limitations and extensions, classification |
@@ -1385,6 +1416,8 @@ Impact follows the same sentence rules and adds these:
 | Export ledger | The button saves a diary of what was done to the open files, in order. It can hold the whole session or only the classification steps. | You get a file that lets someone repeat your session on the same files. It holds no keys and, by default, no names. | Click the button and choose the scope. Tick the box for names only when you want them in the file. | Report: Limitations and extensions, classification |
 | Replay ledger | The button reads a diary file and applies its settings, runs and decisions to the open files. | The model takes the same results and decisions as the diary. A report lists what it applied, what it skipped and why. | Click the button and choose a diary file. When a file has changed, answer the question about a revision. | Report: Limitations and extensions, classification |
 | Import review log | The button replays the commits of a review log file for this model. | New commits join the record and become results. The tool skips commits that it holds already. It refuses a file of another model. | Click the button and choose a file that you exported from the same model. | Report: Limitations and extensions, classification |
+| Open review package… | The button loads a file from xray-classify, a .xrc.json file, and shows its results as proposals. | Each result waits for your decision. The viewer refuses a file from another model. | Click the button and choose the file. Then start the review walk. | Report: Limitations and extensions, classification |
+| Export decisions | The button saves what you confirmed or corrected as a .xrd.json file for xray-classify. | The file lists your choices only. It never holds reviewer names. The tool that made the file can apply your choices. | Click the button after the review walk, then save the file. | Report: Limitations and extensions, classification |
 | Calibrate on confirmed | The button fits a temperature for each question. It uses the labels that you committed in the review walk as truth. | Changes that you flag as unsure are guesses, so the fit leaves them out. The message counts the labels it uses and the unsure ones it skips. The model runs once for each kind of part. | Commit at least 8 kinds of part in the review walk first. Then click the button. | Report: Limitations and extensions, classification |
 | Output (heading) | The heading starts the section for the output. | The block below shows the labels in the picture and saves them to files. | Turn on the colours. Export the table when the check is done. | Report: Limitations and extensions, classification |
 | Provider | The list chooses who decides. Off uses the rules and the stored decisions only. Decision model runs a small model in the browser. Decision 3.0 d3-edge runs in the browser or on a server. Browser chat model runs a chat model on your graphics card. Jev calls a web service. Mock gives test answers. | With Off, only the clear cases get a label. With a local model or the web service, unclear cases get a label too. | Choose Decision model to stay offline with the best local choice. Choose Jev for the best answers. Choose Off to use rules only. | Report: Limitations and extensions, classification |
@@ -1485,6 +1518,8 @@ Impact follows the same sentence rules and adds these:
 | Calibrate on rules | The button fits a temperature for each question. It uses the parts that the rules label with confidence as proxy labels. | The model runs once for each kind of part. Afterwards the table shows the numbers before and after for a held-out share. | Click the button on a model with many parts that the rules know. Read the table. A rule can be wrong. | Report: Limitations and extensions, classification |
 | Forget fit | The button deletes the fitted temperatures of the chosen model from this browser. | The list then falls back to the shipped numbers. Stored answers stay. | Click the button before you fit again on other data. | Report: Limitations and extensions, classification |
 | Status line | The line shows the last message, such as the number of results and calls. | It tells you what happened and whether something failed. | Read the line after each run. | Report: Limitations and extensions, classification |
+| Answer mode | The list chooses what happens when the file and our other sources disagree. The file holds its own values, its material and the labels that its author added. | The first choice keeps the label of earlier versions. The second lets every source vote and takes the label with the most support. A strong disagreement needs review. Both choices mark the difference on the part. | Keep the first choice for repeatable results. Choose the second to let the labels of the author weigh in, then open the list of differences. | Report: Limitations and extensions, classification |
+| IFC property conflicts | The button lists where the file holds a value or a label that differs from our label. | You get a table by question, with both values, the kind of part and a count. A click on a row selects those parts. The saved list holds only identifiers and values of the model. | Click the button after a run. Click a row to select the parts. Click Save CSV to share the list. | Report: Limitations and extensions, classification |
 
 ## Configuratio
 
@@ -1635,6 +1670,15 @@ Impact follows the same sentence rules and adds these:
 | Model name | The segment names the model and counts its elements. A click opens the details and the credits of the models. | It tells you which building you look at and how many parts it has. Click it to see where it comes from. | Click the segment to read the credits of the built-in models. | Report: Onboarding checklist |
 | Details button | The button opens a panel with the timings of Algorithm 1 and 2, the ray count and the model credits. | Click it and a small box opens with every number and the source of each demo building. | Click the button to open the box. Click it again or outside the box to close it. | Report: Algorithm 2 |
 | Dismiss button | The button removes the red message from the bar. | Click the cross and the red text goes away. The rest stays as it is. | Click the cross after you read the message. | Report: Onboarding checklist |
+
+## Review walk
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| By element | The choice shows a card for each part. A single table holds every question about it: the class, the facets and the concrete sets. | You check a part once and see which answers are sure. A part counts as verified when no answer is left in doubt. | Choose By element in the Show list. Press Enter to take the answers and the arrows to move between questions. | Report: Limitations and extensions, classification |
+| Card row | The line holds a question about the part, with its answer, confidence, source and the sources that said so. | Answers in doubt stand out and automatic ones fade. A click or the arrow keys pick the line you work on. | Click a line. Then press 1 to confirm it, 2 to 9 to take a candidate or E to pick by hand. | Report: Limitations and extensions, classification |
+| Accept card | The button takes every answer in doubt, and each you changed, as pending changes. The class is always taken. | You get one pending entry per part. Automatic answers stay untouched unless you changed them. Undo takes the whole entry back. | Click the button or press Enter. Then click Commit in the footer to write the changes to the log. | Report: Limitations and extensions, classification |
+| Accept like this | The button takes the answers for every part with the same signature and the same answers in every line. | You settle a whole group in one step. Each part keeps its own pending entry, so you can undo one at a time. | Check the answers on screen first. Then click the button or press A. | Report: Limitations and extensions, classification |
 
 ## 4D tab
 
@@ -1803,6 +1847,20 @@ Impact follows the same sentence rules and adds these:
 | Commit | The button writes your accepted changes to the review log. | Accepted decisions become results. Matched elements bring their earlier decisions along. | Enter your name once. Click the button when you finish a stretch. | Report: Limitations and extensions, revision walk |
 | Export report | The button saves a table of every change and a short summary. | You get two files with the verdict, the person and the time for each change. | Click the button when the walk is done, or any time before. | Report: Limitations and extensions, revision walk |
 
+## Agent chi
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+|  | The chip shows that an AI agent is connected to this viewer. It shows the last line that the agent said. | You see a small box at the top right. It tells you what the helper does while it moves the view. | Watch the caption. Click Stop at any time to end the agent run. | Report: Onboarding checklist |
+
+## Agent chip
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| Stop | The button ends the run of the agent. The view stays where it is. | The moves end at once and the helper has to ask again. You keep the view that you see. | Click the button to take over. You can also click or scroll in the 3D view. | Report: Onboarding checklist |
+| Allow screenshots | The switch lets the agent take a picture of the 3D view. The picture goes to the AI provider of the agent. | When the switch is off, the helper gets no picture. When it is on, the helper can see what you see. | Turn the switch on only for a model that you may share. The switch is off after each reload. | Report: Onboarding checklist |
+| Allow destructive operators | The switch lets the agent run actions that remove or replace stored data, or that save a file. | When the switch is off, the helper cannot do these and has to ask you. Actions that only look or move the view need no switch. | Turn the switch on only for a task that you have asked for. The switch is off after each reload. | Report: Onboarding checklist |
+
 ## Script tab
 
 | Setting | Intent | Impact | Use | Ref |
@@ -1838,3 +1896,40 @@ Impact follows the same sentence rules and adds these:
 | Cancel | The button closes the dialog and starts nothing. | The view stays as it is and the browser saves no file. | Click the button or press Escape. | Report: Onboarding checklist |
 | Record | The button starts the work with the chosen settings. The browser then saves the file. | The viewer stops answering to the mouse and the keys. A bar shows how much work remains. | Check the settings. Click the button. Wait for the download. | Report: Onboarding checklist |
 | Cancel recording | The button stops the work before it ends and throws the pictures away. | The bar goes away and the view returns to the state before the start. The browser saves no file. | Click the button or press Escape. | Report: Onboarding checklist |
+
+## Concrete drawe
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+|  | The heading of the experimental Concrete tool. | The panel holds the switch, the run buttons and the id export. Results may change in later versions. | Turn on Work out concrete sets, run, then use the export and import buttons. | Report: Limitations and extensions, classification |
+
+## Concrete too
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+|  | The folder holds the experimental concrete controls: the switch, the run buttons and the rebar mapping. | The controls fill in role, method and geometry of poured parts and swap ids with a rebar detailing program. | Open the tool from the strip. Turn on the switch, then press a run button. | Report: Limitations and extensions, classification |
+
+## Concrete tool
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| Work out concrete sets | Switches the concrete sets: role, mark, method, strength, cover, reinforcement intent and measured geometry of concrete elements. | On: each poured part gets a volume, a formwork area, a role and a stable mark after a run. Off: it gets none and the old values leave the model. | Tick or untick the box, then press Run. Exposure classes are only suggestions and always need review. | Report: Limitations and extensions, classification |
+| Run: selection | Works out the concrete sets of the selected elements. | The viewer fills in role, method and geometry for the chosen parts and shows them below. | Select elements in the model, then click the button. | Report: Limitations and extensions, classification |
+| Run: all | Works out the concrete sets of every element. | The viewer fills in role, method and geometry for every part and writes them to the model. | Click the button. | Report: Limitations and extensions, classification |
+| Concrete element ids | The group holds the element ids of the concrete parts and the rebar mapping. | Each poured part gets a stable mark. You send the parts out and read the rebar details back. | Run the concrete sets first, then export. | Report: Limitations and extensions, classification |
+| Select unmapped | Selects the concrete parts that have no rebar detail yet. | The model selection becomes those parts. | Click the button after an import. | Report: Limitations and extensions, classification |
+| Select stale | Selects the parts whose rebar detail was matched to an older shape. | The model selection becomes those parts. Their details need a check. | Click the button after an import. | Report: Limitations and extensions, classification |
+| Select conflicts | Selects the parts that got rival rebar details. | The model selection becomes those parts. | Click the button after an import. | Report: Limitations and extensions, classification |
+| Colour by mapping status | Colours the parts by their rebar mapping status. | On: each part gets a tint for done, missing, changed or in conflict. Off: the usual tints come back. | Tick the box after an import. | Report: Limitations and extensions, classification |
+| Mark selected as intentionally none | Marks the selected unmapped parts as parts that need no rebar. | These parts no longer count as missing. The reason you type stays with them. | Select unmapped parts in the model, type a reason and click the button. | Report: Limitations and extensions, classification |
+| Export for rebar mapping… | Writes the IFC with an id on each concrete part. A sidecar file lists every id with its exact box. | The detailing program gets parts it can tell apart. Your own file stays as it is, and one block goes in at the end. No data leaves your computer. | Click the button. Read the checks in the dialog, confirm any problem, then press Export. | Report: Limitations and extensions, classification |
+| Import rebar mapping… | Reads the rebar details that the other program returned, from an IFC or a CSV. Shows how much of the model they cover. | Each part shows as done, missing, changed since the export, in conflict or unknown. You can pick these parts in the model and tint them. | Click the button, pick the returned file and read the counts in the panel. | Report: Limitations and extensions, classification |
+| Element id resolution (mm) | Sets the cell size in millimetres of the spatial id that each concrete part gets. | A smaller size splits parts that sit close together. A small move then gives a part a new id. Every id changes when you change the size. | Type a whole number from 1 to 1000. Keep 10 unless a tool needs another size. | Report: Limitations and extensions, classification |
+
+## Concrete drawer
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| Selected element (heading) | The heading starts the concrete sets of the selected element. | The rows below show role, method, spec and geometry of one part. | Click a single part in the model. | Report: Limitations and extensions, classification |
+| Coverage (heading) | The heading starts the coverage of the last rebar import. | The chips and the table count the parts with a detail, without one, changed or in conflict. | Import a rebar mapping to fill it. | Report: Limitations and extensions, classification |
+| Status line | The line tells how many concrete parts the last run found and how many need review. | The text changes after each run. A tooltip lists any errors. | Read the line after a run. | Report: Limitations and extensions, classification |

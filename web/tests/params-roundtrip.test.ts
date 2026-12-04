@@ -59,6 +59,8 @@ function fakeApp(reverse = false, model = 'building'): Fake {
   const cfg = {
     flyTo: true,
     flyMs: 900,
+    occEdges: 'off',
+    hiddenOutline: 'off',
     fogStrength: 0.4,
     dollyPlaying: false,
     dollyProgress: 0,
@@ -332,6 +334,20 @@ describe('cinematic edge glow scope', () => {
     expect((f.cfg as Record<string, unknown>)['glowScope']).toBe('all');
     expect(applyParams(f.app, { schema: PARAMS_SCHEMA, cinematic: { glowScope: 'host' } }, { env: f.env })).toEqual(['cinematic.glowScope']);
     expect((f.cfg as Record<string, unknown>)['glowScope']).toBe('all');
+  });
+});
+
+describe('cinematic occluder edges and hidden outline', () => {
+  it('round-trips both settings and rejects unknown values', () => {
+    const f = fresh();
+    const cfg = f.cfg as Record<string, unknown>;
+    expect(applyParams(f.app, { schema: PARAMS_SCHEMA, cinematic: { occEdges: 'strong', hiddenOutline: 'dim' } }, { env: f.env })).toEqual([]);
+    expect([cfg['occEdges'], cfg['hiddenOutline']]).toEqual(['strong', 'dim']);
+    const out = collectParams(f.app, f.env) as { cinematic: Record<string, unknown> };
+    expect([out.cinematic['occEdges'], out.cinematic['hiddenOutline']]).toEqual(['strong', 'dim']);
+    expect(applyParams(f.app, { schema: PARAMS_SCHEMA, cinematic: { occEdges: 'bold' } }, { env: f.env })).toEqual(['cinematic.occEdges']);
+    expect(applyParams(f.app, { schema: PARAMS_SCHEMA, cinematic: { hiddenOutline: true } }, { env: f.env })).toEqual(['cinematic.hiddenOutline']);
+    expect([cfg['occEdges'], cfg['hiddenOutline']]).toEqual(['strong', 'dim']);
   });
 });
 

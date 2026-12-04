@@ -5,6 +5,14 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Glow mode keeps its depth.** The walls, slabs and beams in front of the selection keep their faint ghost fill and now also get thin
+  silhouette and crease lines in a cool neutral: a light blue tint over a mid or dark fill, a dark slate over a light one. The lines are
+  crisp within a few metres of the selection and fade far away (setting `Occluder edges`: `off`, `faint`, `strong`; `strong` is bolder and
+  about 2 px wide; Glow uses `faint`, other modes `off`). The part of the selection behind such a part glows at 60 %, and its
+  outline is drawn dashed on top of the halo (`Hidden outline`: `dashed`, `dim` at 40 %, `off`; Glow uses `dashed`), like a hidden line in a
+  drawing. Both settings are in the Edge glow folder for every x-ray mode and are saved with views, links and presets
+  (`cinematic.occEdges`, `cinematic.hiddenOutline`). One extra depth-only pass over the occluders runs while the hidden outline is on.
+
 ## v41 - 2026-12-04
 
 - **GPS and map in the overhead HTML.** For a model with a location (IfcSite, IfcMapConversion, or a map location set by hand) the HTML export

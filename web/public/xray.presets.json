@@ -20,6 +20,8 @@
         "cinematic": {
           "bloom": false,
           "edgeGlow": false,
+          "occEdges": "off",
+          "hiddenOutline": "off",
           "autoOrbit": false
         }
       }
@@ -119,7 +121,9 @@
         "clearance": {},
         "cinematic": {
           "bloom": false,
-          "edgeGlow": false
+          "edgeGlow": false,
+          "occEdges": "off",
+          "hiddenOutline": "off"
         }
       },
       "frame": "selection"
@@ -170,7 +174,9 @@
         "clearance": {},
         "cinematic": {
           "bloom": false,
-          "edgeGlow": false
+          "edgeGlow": false,
+          "occEdges": "off",
+          "hiddenOutline": "off"
         }
       }
     },
@@ -286,7 +292,9 @@
         "clearance": {},
         "cinematic": {
           "bloom": false,
-          "edgeGlow": false
+          "edgeGlow": false,
+          "occEdges": "off",
+          "hiddenOutline": "off"
         }
       }
     },
@@ -308,7 +316,9 @@
         "cinematic": {
           "bloom": true,
           "edgeGlow": true,
-          "glowScope": "focus"
+          "glowScope": "focus",
+          "occEdges": "faint",
+          "hiddenOutline": "dashed"
         }
       }
     },
@@ -326,6 +336,8 @@
         "cinematic": {
           "bloom": false,
           "edgeGlow": false,
+          "occEdges": "off",
+          "hiddenOutline": "off",
           "autoOrbit": false
         }
       }
