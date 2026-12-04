@@ -44,5 +44,23 @@ export const ISSUE_OPS: AnyOp[] = [
     result: { type: 'object', properties: { created: { type: 'integer' }, guids: { type: 'array' }, missing: { type: 'integer' } } },
     load: () => import('./createOnImpl').then((m) => m.issuesCreateOn),
   },
+  {
+    id: 'issues.related', label: 'Issues: find related to', group: 'Issues', version: 1, effect: 'read', needs: ['model', 'issues'], undo: 'none',
+    surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
+    description: 'The issues of a type that stand in a relation to a reference issue or element: on the same level, unit, part, cell, zone or system, with the same value of a property (Set.Prop), or within N metres (3D, or in plan). The reference is an external id (ABC-123), a pin number (#12), a BCF index, a guid, a title, or an element tag, name or GlobalId. On the command line the issues come from --issues FILE.bcfzip (alias --bcf) and a table with the distance goes to standard error.',
+    params: {
+      type: 'object',
+      properties: {
+        ref: { type: 'string', maxLength: 200, description: 'The reference: ABC-123, #12, a title, or an element tag, name or GlobalId. Two matches is an error that lists them.' },
+        relation: { type: 'string', maxLength: 120, description: 'level, unit, part, cell, zone, system, distance, planDistance, or a property such as Field.Area.' },
+        within: { type: 'number', minimum: 0, description: 'Metres, for distance and planDistance.' },
+        types: { type: 'array', items: { type: 'string', maxLength: 80 }, maxItems: 20, description: 'Topic types to keep, such as Inspection. All types when absent.' },
+      },
+      required: ['ref', 'relation'],
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { query: { type: 'string' }, reference: { type: 'object' }, count: { type: 'integer' }, issues: { type: 'array' } } },
+    load: () => import('./relatedOpImpl').then((m) => m.issuesRelated),
+  },
   ...PIN_OPS,
 ] as AnyOp[];

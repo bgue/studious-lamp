@@ -14,6 +14,9 @@ import { ruleText } from './pinRules';
 import { topicPath } from './fieldLocation';
 import { ROLE_OF_KIND } from '../partition/types';
 import type { FieldState } from './fieldState';
+import { applyFilter } from './fieldFilter';
+import { relationQuery } from './relationQuery';
+import type { RelationName } from './relationQuery';
 import type { FieldSlots } from './controller';
 import type { BulkCreate, ColourBy, FieldHost, FieldPropDef, FieldTemplate, FieldTopic, FieldValue, GroupBy, IssueField, IssueLevel, IssuePsets, QuickCreate } from './fieldTypes';
 
@@ -40,6 +43,8 @@ export interface PanelActions {
   say(text: string): void;
   phone(): boolean;
   openIssue(guid: string): void;
+  /** Leave the issue detail for the list (after "Find related"). */
+  showList(): void;
 }
 
 const STYLE_ID = 'field-issues-styles';
@@ -93,6 +98,11 @@ const CSS = `
 .fi-crow.fi-picked, .is-item.fi-picked { box-shadow: inset 3px 0 0 var(--is-accent); }
 .fi-pinsrow { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--is-line); border-radius: 6px; padding: 5px 6px; }
 .fi-pinsrow > .fi-row > .fi-lbl-inline { color: var(--is-dim); font-size: 11px; font-weight: 700; }
+.fi-dist { position: absolute; right: 8px; top: 6px; font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--is-accent); }
+.is-item.fi-hasdist .is-t { padding-right: 64px; }
+.is-item.fi-ref, .fi-crow.fi-ref { background: rgba(255,196,61,.14); box-shadow: inset 3px 0 0 #ffc43d; }
+.fi-reflbl { color: #ffc43d; font-size: 11px; }
+.fi-dist-c { flex: none; font-weight: 700; color: var(--is-accent); font-variant-numeric: tabular-nums; }
 .fi-pin-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 @media (max-width: 700px) { .fi-btn, .fi-chip, .fi-leg { min-height: 34px; } .fi-grid { grid-template-columns: 1fr 1fr; } .fi-prow { grid-template-columns: minmax(0, 1fr) auto auto; } .fi-prow .fi-pkey { grid-column: 1 / -1; } .fi-prow .fi-btn { min-height: 34px; } .fi-prow .is-in { min-height: 34px; } }
 `;
@@ -106,6 +116,8 @@ function ensureStyles(): void {
 }
 
 const ROW_H = 34;
+/** Metres for a list: 0.4 m, 12.3 m, 140 m. */
+export const formatDistance = (m: number): string => `${m < 10 ? Math.round(m * 10) / 10 : Math.round(m)} m`;
 const VIRTUAL_OVER = 300;
 const LAST_TEMPLATE_KEY = 'xray.field.lastTemplate';
 
@@ -157,6 +169,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
   let vscroll = 0;
   const collapsed = new Set<string>();
   const types = (): string[] => [...new Set([...DEFAULT_TYPES, ...host.topics().map((t) => t.topicType)].filter(Boolean))];
+  const related: { types: string[]; relation: RelationName; within: string; ref: string; forGuid: string; open: boolean; error: string } = { types: [], relation: 'level', within: '10', ref: '', forGuid: '', open: false, error: '' };
   const draft: Draft = { type: 'Punch', title: '', titleTemplate: DEFAULT_TITLE_TEMPLATE, level: '', template: '', values: {}, place: 'selection', skipAnchored: true, armed: false };
 
   const btn = (label: string, run: () => void, o: { primary?: boolean; title?: string; act?: string; disabled?: string | false } = {}): HTMLButtonElement => {
@@ -475,6 +488,11 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     sum.appendChild(count);
     if (state.active()) sum.appendChild(btn('Clear filter', () => state.clearFilter(), { act: 'fi-clear' }));
     out.push(sum);
+    if (c.relation) {
+      const r = c.relation;
+      const how = r.relation.fn === 'sameLevel' ? 'same level as' : r.relation.fn === 'same' ? `same ${r.relation.key ?? 'value'} as` : r.relation.fn === 'distance' ? `${r.relation.within !== undefined ? `within ${r.relation.within} m of` : 'distance to'}` : `${r.relation.within !== undefined ? `within ${r.relation.within} m in plan of` : 'plan distance to'}`;
+      out.push(el('div', 'fi-reflbl', { 'data-fi-relation': r.relation.fn }, `${how} ${r.refLabel ?? r.relation.ref}${r.distances.size ? ' · nearest first' : ''}`));
+    }
     if (c.result.error) out.push(el('div', 'fi-err', { 'data-fi-error': '' }, c.result.error.message));
     else if (c.result.unknown.length) out.push(el('div', 'fi-count', undefined, `No issue has: ${c.result.unknown.join(', ')}`));
 
@@ -600,7 +618,11 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     b.style.top = `${top}px`;
     const dot = el('span', 'fi-pin-dot');
     dot.style.background = colour ?? '#7f7f7f';
+    const rel = state.compute().relation;
+    const dist = rel?.distances.get(t.guid);
+    if (rel?.refGuid === t.guid) b.classList.add('fi-ref');
     b.append(dot, el('span', 'is-t', undefined, t.title), el('span', 'is-meta', undefined, [t.topicStatus, t.field?.level?.name].filter(Boolean).join(' · ')));
+    if (dist !== undefined) b.appendChild(el('span', 'fi-dist-c', { 'data-fi-distance': formatDistance(dist) }, formatDistance(dist)));
     b.addEventListener('click', (e) => { if (!pick(t.guid, e)) actions.openIssue(t.guid); });
     return b;
   }
@@ -676,6 +698,52 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
 
   // ---------------------------------------------------------------- detail
 
+  /** The reference text that finds this issue again: its external id when that is unique, else #pin number, else the guid. */
+  function refOf(t: FieldTopic): string {
+    const ext = t.field?.externalId?.trim();
+    if (ext && host.topics().filter((x) => (x.field?.externalId ?? '').trim().toLowerCase() === ext.toLowerCase()).length === 1 && !/^#\d+$/.test(ext)) return ext;
+    return t.pinNumber !== undefined ? `#${t.pinNumber}` : t.guid;
+  }
+
+  /** "Find related…": type, relation and reference become a query in the filter (list, pins and issue sets use it). */
+  function relatedForm(t: FieldTopic): HTMLElement {
+    if (related.forGuid !== t.guid) { related.forGuid = t.guid; related.ref = refOf(t); related.error = ''; }
+    const box = el('details', 'fi-form fi-related', { 'data-fi-related': '' });
+    box.open = related.open;
+    box.addEventListener('toggle', () => { related.open = box.open; });
+    box.appendChild(el('summary', undefined, undefined, 'Find related…'));
+    const chips = el('div', 'fi-chips', { role: 'group', 'aria-label': 'Types' });
+    const chip = (label: string, on: boolean, toggle: () => void, key: string): void => {
+      const b = el('button', 'fi-chip', { type: 'button', 'aria-pressed': String(on), 'data-rel-type': key }, label);
+      b.addEventListener('click', toggle);
+      chips.appendChild(b);
+    };
+    chip('Any type', related.types.length === 0, () => { related.types = []; rerender(); }, '');
+    for (const ty of types()) chip(ty, related.types.includes(ty), () => { related.types = related.types.includes(ty) ? related.types.filter((x) => x !== ty) : [...related.types, ty]; rerender(); }, ty);
+    const rels: Array<[string, string]> = [['level', 'On the same level'], ['unit', 'In the same unit'], ['part', 'In the same part'], ['cell', 'In the same cell'], ['distance', 'Within N metres'], ['planDistance', 'Within N metres in plan']];
+    const sel = select('related-relation', rels, related.relation, (v) => { related.relation = v as RelationName; rerender(); });
+    const dist = related.relation === 'distance' || related.relation === 'planDistance';
+    const n = text('related-within', related.within, (v) => { related.within = v; }, { type: 'number', min: '0', step: 'any', 'aria-label': 'Distance in metres' });
+    const ref = text('related-ref', related.ref, (v) => { related.ref = v; }, { 'aria-label': 'Reference issue', placeholder: 'ABC-123, #12 or an element tag' });
+    const g = el('div', 'fi-grid');
+    g.append(labelled('Relation', sel), ...(dist ? [labelled('Metres', n)] : []), labelled('Of the reference', ref));
+    const go = btn('Show related', () => {
+      const w = Number(n.value || related.within);
+      let q: string;
+      try { q = relationQuery({ ref: ref.value || related.ref, relation: related.relation, ...(dist ? { within: w } : {}), types: related.types }); } catch (e) { related.error = e instanceof Error ? e.message : 'Check the form'; rerender(); return; }
+      const hit = applyFilter(state.compute().table, q);
+      if (hit.error) { related.error = hit.error.bare; rerender(); return; }
+      related.error = '';
+      state.applyRelated(q);
+      actions.say(`${hit.rows.length} related issue${hit.rows.length === 1 ? '' : 's'}. The filter holds the query; Clear filter removes it.`);
+      actions.showList();
+    }, { primary: true, act: 'fi-related-go', title: 'Put the query in the filter: the list, the pins and "Save as set" use it' });
+    box.append(el('div', 'fi-count', undefined, 'Issues of these types that stand in this relation to the reference.'), chips, g);
+    if (related.error) box.appendChild(el('div', 'fi-err', { 'data-fi-related-error': '' }, related.error));
+    box.appendChild(go);
+    return box;
+  }
+
   function detail(t: BcfTopic): HTMLElement[] {
     const ft = t as FieldTopic;
     const box = el('div', 'fi-detail', { 'data-field-detail': t.guid });
@@ -697,6 +765,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     const loc = el('div', 'is-meta', { 'data-fi-location': where.text, title: ft.field?.location?.entries.map((e) => `${e.name}: ${e.how}`).join('\n') ?? '' }, `Location: ${where.text || 'none found'}`);
     box.appendChild(loc);
     box.appendChild(props.section(ft));
+    box.appendChild(relatedForm(ft));
     if (ft.field?.anchor) box.appendChild(el('div', 'is-meta', undefined, `Placed: ${ft.field.anchor.how}${ft.field.anchor.tag ? ` (tag ${ft.field.anchor.tag})` : ''}${ft.field.source ? ` · source ${ft.field.source}` : ''}`));
     return [box];
   }
@@ -706,6 +775,13 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     list,
     detail,
     pick,
+    order: (shown) => state.order(shown),
+    relationRow(g) {
+      const rel = state.compute().relation;
+      if (!rel) return null;
+      const d = rel.distances.get(g);
+      return { ...(d !== undefined ? { distance: formatDistance(d) } : {}), ...(rel.refGuid === g ? { reference: true } : {}) };
+    },
     isPicked: (g) => state.picked.has(g),
     pinColour: (g) => state.compute().style.colours.get(g),
     openForm(f, prefill) {

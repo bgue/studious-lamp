@@ -51,6 +51,27 @@ The list shows one row, `N elements match`, with the top classes, and the footer
 as empty and is named in a note. With `where` or `?` only the query is shown; a bare expression that fails to parse also
 searches as text below the note, so a name with an `=` in it still works.
 
+## Related issues phrase
+
+A short phrase about issues and a reference offers one row in the **Issues** section that puts the relation query in the
+Issues filter (Enter applies it, opens the Issues tab, and the list, the pins and "Save as set" use it):
+
+```
+inspections same level as ABC-123
+all inspections on the same level as ABC-123 inspection
+RFIs and punch items in the same unit as #12
+work orders same cell as "Boiler check"
+RFI within 5 m of #12
+punches within 2.5 metres in plan of ABC-1
+```
+
+Type words: inspection(s), RFI(s), punch (items), work order(s); `issues` means any type. Relations: same level (also
+storey, floor), unit, part, cell, zone, system; within N m (also `metres`, `meters`, `10m`), optionally `in plan`. The reference
+is anything the query functions take (external id, `#pin`, title, element tag; see [sets-query.md](sets-query.md#issue-queries-relations)).
+The whole text must fit and the reference must resolve to one issue or element; otherwise nothing changes and the text is
+searched as usual. The row says the count and, for a distance, the nearest. `parseRelationPhrase` (`src/issues/relationPhrase.ts`)
+is pure; `window.__xrayField.relatedSearch(text)` is the hook.
+
 ## Quantity summaries
 
 A text that starts with `count`, `sum`, `avg`, `min` or `max` gives a quantity summary instead of a list of elements. The

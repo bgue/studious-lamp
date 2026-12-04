@@ -11,7 +11,9 @@
 //              | [NOT] IN '(' operand ( ',' operand )* ')'
 //              | [NOT] BETWEEN operand AND operand
 //              | IS [NOT] NULL
-//   operand   := column | 'string' | number | '-' number | TRUE | FALSE | NULL
+//   operand   := column | call | 'string' | number | '-' number | TRUE | FALSE | NULL
+//   call      := ident '(' [ arg ( ',' arg )* ] ')'      arg := 'string' | number | '-' number
+//                (issue queries only: sameLevel('ABC-123'), same('#12', 'unit'), distance('ABC-123') <= 10; see docs-features/sets-query.md)
 //   column    := ident ( '.' ident )* | "quoted name"
 //   cmpOp     := = | == | != | <> | < | <= | > | >=
 // An operand with no tail is a test for TRUE: `"Pset_WallCommon.IsExternal"` equals `"Pset_WallCommon.IsExternal" = TRUE`.
@@ -22,7 +24,13 @@ import type { Token } from './lexer';
 export type Value = string | number | boolean | null;
 export type CmpOp = '=' | '!=' | '<' | '<=' | '>' | '>=';
 
-export type Operand = { kind: 'col'; name: string; quoted: boolean; pos: number } | { kind: 'lit'; value: Value; pos: number };
+/** One argument of a function call: a text or number literal and where it stands. */
+export interface CallArg { value: string | number; pos: number }
+export type Operand =
+  | { kind: 'col'; name: string; quoted: boolean; pos: number }
+  | { kind: 'lit'; value: Value; pos: number }
+  /** `name( 'text', 12 )`: a function of the table (issue queries: sameLevel, same, distance, planDistance). */
+  | { kind: 'call'; name: string; args: CallArg[]; pos: number; end: number };
 
 export type Expr =
   | { kind: 'and' | 'or'; items: Expr[] }
@@ -165,10 +173,33 @@ class Parser {
     return { kind: 'truthy', operand: left };
   }
 
+  private call(): Operand {
+    const id = this.next();
+    this.next(); // (
+    const args: CallArg[] = [];
+    if (!this.isPunct(')')) {
+      for (;;) {
+        const t = this.t;
+        if (t.type === 'string') { this.next(); args.push({ value: t.value, pos: t.pos }); }
+        else if (t.type === 'number') { this.next(); args.push({ value: t.num!, pos: t.pos }); }
+        else if (t.type === 'punct' && t.value === '-' && this.toks[this.i + 1]?.type === 'number') { this.next(); args.push({ value: -this.next().num!, pos: t.pos }); }
+        else throw new QueryError(`Expected a text or a number in ${id.value}( ), found ${describe(t)}`, t.pos);
+        if (this.isPunct(',')) { this.next(); continue; }
+        break;
+      }
+    }
+    if (!this.isPunct(')')) throw new QueryError(`Expected "," or ")" in ${id.value}( ), found ${describe(this.t)}`, this.t.pos);
+    const close = this.next();
+    return { kind: 'call', name: id.value, args, pos: id.pos, end: close.end };
+  }
+
   private operand(after: string): Operand {
     const t = this.t;
     switch (t.type) {
       case 'ident':
+        if (this.toks[this.i + 1]?.type === 'punct' && this.toks[this.i + 1]!.value === '(') return this.call();
+        this.next();
+        return { kind: 'col', name: t.value, quoted: false, pos: t.pos };
       case 'qident':
         this.next();
         return { kind: 'col', name: t.value, quoted: t.type === 'qident', pos: t.pos };

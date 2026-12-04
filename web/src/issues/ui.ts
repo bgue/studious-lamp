@@ -42,6 +42,7 @@ textarea.is-in { resize: vertical; }
 .is-item:last-child { border-bottom: 0; }
 .is-item:hover { background: var(--is-hover); }
 .is-item.sel { background: var(--is-sel); }
+.is-item { position: relative; }
 .is-t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-meta { color: var(--is-dim); font-size: 11px; }
 .is-tags { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -324,6 +325,9 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
       const item = (t: BcfTopic): HTMLElement => {
         const it = el('button', `is-item${(c.detail?.kind === 'issue' && c.detail.id === t.guid) || bcf.selectedTopic === t.guid ? ' sel' : ''}`, { type: 'button', 'data-issue': t.guid });
         if (c.field?.isPicked?.(t.guid)) it.classList.add('fi-picked');
+        const rel = c.field?.relationRow?.(t.guid);
+        if (rel?.reference) { it.classList.add('fi-ref'); it.setAttribute('data-fi-reference', ''); }
+        if (rel?.distance) { it.classList.add('fi-hasdist'); it.appendChild(el('span', 'fi-dist', { 'data-fi-distance': rel.distance }, rel.distance)); }
         it.appendChild(el('div', 'is-t', undefined, t.title));
         const tags = el('div', 'is-tags');
         if (t.topicType) tags.appendChild(typeBadge(t));

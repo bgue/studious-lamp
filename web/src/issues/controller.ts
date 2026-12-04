@@ -64,6 +64,10 @@ export interface FieldSlots {
   isPicked?(guid: string): boolean;
   /** The colour of the pin of an issue under the current colouring, when it has one (the type badge of a row uses it). */
   pinColour?(guid: string): string | undefined;
+  /** Put the shown issues in order (nearest first while a distance relation is active). */
+  order?(shown: BcfTopic[]): BcfTopic[];
+  /** What a row shows of an active relation: the distance text (a Distance column) and whether it is the reference issue. */
+  relationRow?(guid: string): { distance?: string; reference?: boolean } | null;
 }
 
 /** The status chips of the issue list. */
@@ -643,7 +647,7 @@ export class IssuesController {
   visibleIssues(): BcfTopic[] {
     const q = this.query.trim().toLowerCase();
     const terms = q.split(/\s+/).filter(Boolean);
-    return this.bcf.currentTopics
+    const list = this.bcf.currentTopics
       .filter((t) => {
         if (this.statusFilter === 'open' && !isOpenStatus(t.topicStatus)) return false;
         if (this.statusFilter === 'closed' && isOpenStatus(t.topicStatus)) return false;
@@ -653,6 +657,7 @@ export class IssuesController {
         return terms.every((x) => hay.includes(x));
       })
       .sort((a, b) => (b.creationDate || '').localeCompare(a.creationDate || ''));
+    return this.field?.order ? this.field.order(list) : list;
   }
 
   visibleSketches(): MarkupSet[] {

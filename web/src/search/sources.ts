@@ -271,6 +271,24 @@ export class SearchSources {
     return api.search(query).map((h) => this.issueRow(h));
   }
 
+  /**
+   * A phrase such as "inspections same level as ABC-123" or "RFI within 5 m of #12": one row that puts the relation query in the Issues
+   * filter. Only a phrase that parses whole and whose reference resolves; any other text is searched as usual.
+   */
+  related(query: string): Row[] {
+    const hit = this.app.services.get('field')?.relatedSearch(query);
+    if (!hit) return [];
+    return [{
+      key: `r:${hit.query}`,
+      section: 'issues' as const,
+      label: hit.title,
+      positions: [],
+      sub: hit.sub,
+      score: 99,
+      run: () => hit.apply(),
+    }];
+  }
+
   private issueRow(h: IssueHit): Row {
     return {
       key: `i:${h.kind}:${h.id}`,

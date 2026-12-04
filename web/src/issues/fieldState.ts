@@ -13,6 +13,8 @@ import { pinStyle } from './fieldStyle';
 import { pinMask } from './pinRules';
 import type { PinRule } from './pinRules';
 import { issueTable } from './issueTable';
+import { relationOf, relationView } from './relationQuery';
+import type { RelationView } from './relationQuery';
 import type { ColourBy, FieldHost, FieldTemplate, FieldTopic, FieldValue, GroupBy, IssueFilter, IssueGroup, IssueSet, IssueTable, PinStyle } from './fieldTypes';
 
 export interface StateDeps {
@@ -37,6 +39,8 @@ export interface Computed {
   pinColours: ReadonlyMap<string, string>;
   /** The compiled filter text. */
   query: string;
+  /** The first relation function in the query (sameLevel, same, distance, planDistance) with what the list and the ring need; null without one. */
+  relation: RelationView | null;
 }
 
 const EVAL_DELAY_MS = 200;
@@ -117,7 +121,9 @@ export class FieldState {
     const kept = new Map<string, string>();
     for (const [g, col] of style.colours) if (pinned.has(g) && (!mask || mask[index.get(g) ?? -1] === 1)) kept.set(g, col);
     const pinColours: ReadonlyMap<string, string> = kept;
-    this.cache = { table, all, filtered, result, style, visible, pinColours, query };
+    const rel = result.error ? null : relationOf(query);
+    const relation = rel ? relationView(rel, table, model) : null;
+    this.cache = { table, all, filtered, result, style, visible, pinColours, query, relation };
     this.stamp = rev;
     this.dirty = false;
     return this.cache;
@@ -150,6 +156,23 @@ export class FieldState {
     this.filter.query = q;
     this.activeSet = null;
     this.emit();
+  }
+  /** Replace the filter by a relation query ("Find related", the top-bar phrase): the list, the pins and saved sets use it. */
+  applyRelated(query: string): void {
+    this.filter = { pick: {}, query };
+    this.hidden.clear();
+    this.activeSet = null;
+    this.emit();
+  }
+  /** The distance of an issue to the reference of an active distance relation, metres; null when there is none or the issue has no pin. */
+  distanceOf(guid: string): number | null {
+    return this.compute().relation?.distances.get(guid) ?? null;
+  }
+  /** Nearest first when a distance relation is active (issues without a pin last, the rest keeps its order); else the list as it is. */
+  order<T extends { guid: string }>(list: T[]): T[] {
+    const d = this.compute().relation?.distances;
+    if (!d || !d.size) return list;
+    return list.map((t, i) => ({ t, i, d: d.get(t.guid) ?? Infinity })).sort((a, b) => a.d - b.d || a.i - b.i).map((x) => x.t);
   }
   clearFilter(): void {
     this.filter = { pick: {} };
