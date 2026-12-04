@@ -200,6 +200,8 @@ try {
     check('3D menu has the issue items', (await menuActs(page)).includes('new-form'));
     await page.keyboard.press('Escape');
   }
+  // the menu above must be gone before the drag, or a slow close reads as a menu opened by the drag
+  await page.locator('.xm-menu').first().waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
   await page.mouse.move(sp.x, sp.y);
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(sp.x + 60, sp.y + 30, { steps: 6 });

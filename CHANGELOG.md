@@ -11,6 +11,12 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   Issues on this element filters the list and the pins. A storey, class or group row offers one issue on each element and the issues of
   the group; with several rows selected the menu acts on the selection. The same is the operator `issues.createOn`, also from the
   command line: `xray run issues.createOn --param globalIds=<GlobalId> --param type=Inspection model.ifc --out issues.bcf`.
+- **Find related issues.** "All inspections on the same level as ABC-123": in an issue, Find related… picks the types and the
+  relation (same level, unit, part, cell, or within N m, in 3D or in plan) and filters the list and the pins; distance searches list
+  the nearest first with the distance and draw a ring around the reference. The query language gains `sameLevel('ABC-123')`,
+  `same('ABC-123', 'unit')`, `distance('#12') <= 10` and `planDistance(...)`; the reference is an external id, a pin number, a title,
+  or an element tag, name or GlobalId. The search bar understands "inspections same level as ABC-123" and "RFI within 5 m of #12",
+  and `xray run issues.related` does the same on the command line.
 
 ## v39 - 2026-12-03
 
