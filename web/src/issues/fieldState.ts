@@ -15,6 +15,10 @@ import type { PinRule } from './pinRules';
 import { issueTable } from './issueTable';
 import { relationOf, relationView } from './relationQuery';
 import type { RelationView } from './relationQuery';
+import { groupPinRules, groupWhere, legendLabelOf } from './issueTree';
+import type { GroupNode, SortKey } from './issueTree';
+import { groupingSig, loadCollapsed, loadState, saveCollapsed, saveState } from './issueTreeState';
+import type { IssueTreeState } from './issueTreeState';
 import type { ColourBy, FieldHost, FieldTemplate, FieldTopic, FieldValue, GroupBy, IssueFilter, IssueGroup, IssueSet, IssueTable, PinStyle } from './fieldTypes';
 
 export interface StateDeps {
@@ -31,6 +35,8 @@ export interface Computed {
   all: readonly FieldTopic[];
   /** The issues that pass the filter (before the legend). */
   filtered: FieldTopic[];
+  /** Their guids. */
+  passing: ReadonlySet<string>;
   result: FilterResult;
   style: PinStyle;
   /** Guids that pass the filter and whose legend entry is not hidden: the rows of the list and the pins at full strength. */
@@ -47,7 +53,10 @@ const EVAL_DELAY_MS = 200;
 
 export class FieldState {
   filter: IssueFilter = { pick: {} };
-  groupBy: GroupBy = 'none';
+  /** The Group by levels of the tree (column names, top first; empty: a flat list), the sort and the assignee opt-in. Remembered in the browser. */
+  tree: IssueTreeState;
+  /** Keys of the closed groups of the current grouping; remembered per grouping. */
+  collapsed: Set<string>;
   colourBy: ColourBy = 'type';
   /** The user chose a colouring or hid a legend entry: the points layer shows even with few pins. */
   colourExplicit = false;
@@ -71,7 +80,18 @@ export class FieldState {
   private lastSetsRev: number | string = -1;
   private loadedFor = '';
 
-  constructor(readonly deps: StateDeps) {}
+  constructor(readonly deps: StateDeps) {
+    this.tree = loadState(deps.storage);
+    this.collapsed = loadCollapsed(deps.storage, groupingSig(this.tree.levels));
+  }
+
+  /** The grouping as the older single-level API knew it. */
+  get groupBy(): GroupBy {
+    const l = this.tree.levels;
+    if (l.length === 0) return 'none';
+    const f = l[0]!;
+    return l.length === 1 && (f === 'type' || f === 'status' || f === 'level') ? f : { column: f };
+  }
 
   onChange(cb: () => void): () => void {
     this.listeners.add(cb);
@@ -123,7 +143,7 @@ export class FieldState {
     const pinColours: ReadonlyMap<string, string> = kept;
     const rel = result.error ? null : relationOf(query);
     const relation = rel ? relationView(rel, table, model) : null;
-    this.cache = { table, all, filtered, result, style, visible, pinColours, query, relation };
+    this.cache = { table, all, filtered, passing: new Set(filtered.map((t) => t.guid)), result, style, visible, pinColours, query, relation };
     this.stamp = rev;
     this.dirty = false;
     return this.cache;
@@ -181,8 +201,55 @@ export class FieldState {
     this.activeSet = null;
     this.emit();
   }
+  /** The single-level API (`__xrayField.group`): one column, or none. */
   setGroup(g: GroupBy): void {
-    this.groupBy = g;
+    this.setLevels(g === 'none' ? [] : [typeof g === 'string' ? g : g.column]);
+  }
+  /** Group by these columns (at most 3, top first); none is the flat list. The collapse state of that grouping comes back. */
+  setLevels(levels: readonly string[]): void {
+    this.tree = { ...this.tree, levels: levels.slice(0, 3) };
+    this.collapsed = loadCollapsed(this.deps.storage, groupingSig(this.tree.levels));
+    saveState(this.deps.storage, this.tree);
+    this.emit();
+  }
+  setSort(sort: SortKey): void {
+    this.tree = { ...this.tree, sort };
+    saveState(this.deps.storage, this.tree);
+    this.emit();
+  }
+  setAssigneeOptIn(on: boolean): void {
+    this.tree = { ...this.tree, assignee: on, levels: on ? this.tree.levels : this.tree.levels.filter((l) => l !== 'assignee') };
+    if (!on) this.collapsed = loadCollapsed(this.deps.storage, groupingSig(this.tree.levels));
+    saveState(this.deps.storage, this.tree);
+    this.emit();
+  }
+  /** Open or close groups (by key) and remember it for this grouping. */
+  setCollapsed(keys: Iterable<string>): void {
+    this.collapsed = new Set(keys);
+    saveCollapsed(this.deps.storage, groupingSig(this.tree.levels), this.collapsed);
+    this.emit();
+  }
+  toggleCollapsed(key: string): void {
+    const next = new Set(this.collapsed);
+    if (!next.delete(key)) next.add(key);
+    this.setCollapsed(next);
+  }
+  /**
+   * The eye of a group row. A top-level group on the pin colour key hides like the legend entry; any other group hides or shows its
+   * pins by a pin rule on its path (the rows stay). `show`: the pins should show afterwards.
+   */
+  setGroupPins(g: GroupNode, show: boolean): void {
+    const c = this.compute();
+    const col = typeof this.colourBy === 'string' ? this.colourBy : this.colourBy.column;
+    const label = legendLabelOf(g, col, c.style.legend);
+    if (label !== null) {
+      if (show) this.rules = groupPinRules(this.rules, groupWhere(g), true); // a rule may hide it too
+      if (this.hidden.has(label) === show) this.toggleHidden(label);
+      else this.emit();
+      return;
+    }
+    this.rules = groupPinRules(this.rules, groupWhere(g), show);
+    this.colourExplicit = true;
     this.emit();
   }
   setColour(c: ColourBy): void {

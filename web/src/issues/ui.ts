@@ -16,14 +16,16 @@ import { buildViewSwitch } from './viewSwitchUi';
 import { openTopicDialog, pickBcfFile } from '../bcf/ui';
 import { pickMarkupFile } from '../markup/ui';
 import type { BcfTopic, BcfViewpointRef } from '../bcf/model';
-import type { IssuesController, StatusFilter } from './controller';
+import type { FieldSlots, IssuesController, StatusFilter } from './controller';
+import { openMenu } from '../ui/popupMenu';
+import type { MenuItem } from '../ui/popupMenu';
 import { isOpenStatus } from './controller';
 import { buildReportBlock } from './reportUi';
 
 const STYLE_ID = 'issues-styles';
 const CSS = `
 .is-root { --is-fg: var(--sb-fg, #dfe6ee); --is-dim: var(--sb-dim, #8d99a8); --is-line: var(--sb-line, #262d3a); --is-hover: var(--sb-hover, #1c2230); --is-sel: var(--sb-sel, #1f4a7a); --is-accent: var(--sb-accent, #3b9cff);
-  color: var(--is-fg); font: 12px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; padding: 8px; min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+  color: var(--is-fg); font: 12px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; padding: 6px; min-height: 0; flex: 1 1 auto; overflow-y: auto; }
 .is-root * { box-sizing: border-box; }
 .is-root.is-embedded { flex: 0 0 auto; overflow: visible; }
 .is-vthumb { width: 56px; height: 35px; object-fit: cover; border-radius: 3px; background: #1b2230; flex: 0 0 auto; }
@@ -37,6 +39,15 @@ textarea.is-in { resize: vertical; }
 .is-chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .is-fchip { font: inherit; font-size: 11px; padding: 0 9px; line-height: 20px; border-radius: 10px; border: 1px solid var(--is-line); background: transparent; color: var(--is-fg); cursor: pointer; }
 .is-fchip[aria-pressed=true] { background: var(--is-sel); border-color: var(--is-accent); }
+.is-hdr { display: flex; gap: 4px; align-items: center; flex: 0 0 auto; }
+.is-hdr .is-in { flex: 1 1 90px; min-width: 0; height: 26px; padding: 2px 6px; }
+.is-hbtn { position: relative; font: inherit; font-size: 12px; height: 26px; min-width: 26px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--is-line); background: transparent; color: var(--is-fg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 auto; }
+.is-hbtn:hover { background: var(--is-hover); }
+.is-hbtn[aria-expanded=true] { border-color: var(--is-accent); }
+.is-hbtn.is-icon { font-weight: 700; font-size: 15px; line-height: 1; }
+.is-badge { background: var(--is-accent); color: #fff; border-radius: 8px; min-width: 16px; height: 16px; line-height: 16px; font-size: 10.5px; text-align: center; padding: 0 4px; font-weight: 700; }
+.is-filter { flex: 0 0 auto; }
+@media (max-width: 700px) { .is-hdr .is-in, .is-hbtn { height: 40px; } .is-hbtn { min-width: 40px; } .is-fchip { line-height: 30px; padding: 0 12px; } }
 .is-list { display: flex; flex-direction: column; border: 1px solid var(--is-line); border-radius: 4px; }
 .is-item { padding: 6px 8px; border-bottom: 1px solid var(--is-line); display: flex; flex-direction: column; gap: 3px; cursor: pointer; background: transparent; color: inherit; font: inherit; text-align: left; border-left: 0; border-right: 0; border-top: 0; width: 100%; }
 .is-item:last-child { border-bottom: 0; }
@@ -132,6 +143,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
   let otherOpen = false;
   let raiseTarget = ''; // '' = a new issue
   let bannerDismissed = false;
+  let filterOpen = false; // the Filter section under the header
   let includePrivate = false; // opt-in for the next BCF export; not kept
   let addingType = ''; // the guid of the issue whose "Add type…" box is open
   const ADD_TYPE = '\u0000add-type';
@@ -299,60 +311,115 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
   function typeBadge(t: BcfTopic): HTMLElement {
     const b = el('span', 'is-tag typ', { 'data-type-badge': t.topicType, title: `Type: ${t.topicType}` });
     const dot = el('i');
-    const col = c.field?.pinColour?.(t.guid);
-    if (col) dot.style.background = col;
     b.append(dot, document.createTextNode(t.topicType));
     return b;
   }
 
+  // ---- the compact header: search, Filter, "+" and "⋯"
+
+  /** All / Open / Closed chips of the Filter section. */
+  function statusChips(): HTMLElement {
+    const chips = el('div', 'is-chips', { 'data-chips': 'status', role: 'group', 'aria-label': 'Status' });
+    const n = (f: StatusFilter): number => (f === 'all' ? bcf.currentTopics.length : bcf.currentTopics.filter((t) => isOpenStatus(t.topicStatus) === (f === 'open')).length);
+    for (const [f, label] of [['all', 'All'], ['open', 'Open'], ['closed', 'Closed']] as const) {
+      const b = el('button', 'is-fchip', { type: 'button', 'data-status-filter': f, 'aria-pressed': String(c.statusFilter === f) }, `${label} ${n(f)}`);
+      b.addEventListener('click', () => { c.statusFilter = f; c.emit(); });
+      chips.appendChild(b);
+    }
+    return chips;
+  }
+
+  interface MenuEntry { menu: 'plus' | 'more'; order: number; item: MenuItem; run: () => void }
+
+  /** The items of the "+" and "⋯" menus: this file's own and those the field issues plugin adds, in order. */
+  function menuEntries(f: FieldSlots): MenuEntry[] {
+    const out: MenuEntry[] = [
+      { menu: 'plus', order: 0, item: { label: 'New issue', act: 'new', title: 'Capture the current view and make an issue of it' }, run: () => openTopicDialog(bcf, (t) => { c.adoptNewIssue(t); }) },
+      { menu: 'more', order: 25, item: { label: 'Open BCF…', act: 'open', title: 'Open a BCF 2.1 or 3.0 file. You can also drop it on the page.' }, run: () => pickBcfFile(bcf) },
+    ];
+    const exp = (v: '2.1' | '3.0'): MenuEntry => ({ menu: 'more', order: 28, item: { label: `BCF ${v}`, act: `export-list-${v}`, title: `Download every issue as BCF ${v}` }, run: () => { bcf.includePrivate = false; void bcf.download(v); } });
+    out.push(exp('2.1'), exp('3.0'));
+    const n = c.work?.counts();
+    const some = !!n && (n.sketches > 0 || n.issues > 0);
+    out.push({
+      menu: 'more', order: 99,
+      item: {
+        label: 'Clear all…', act: 'clear-all', danger: true, sepBefore: true, disabled: !some,
+        ...(some ? { confirm: `Click again to delete ${n!.sketches} view${n!.sketches === 1 ? '' : 's'} with drawings and ${n!.issues} issue${n!.issues === 1 ? '' : 's'}` } : {}),
+        title: 'Delete the drawings of the 3D views and the issues of this model, here and in the copy this browser keeps. The saved views and the sheet drawings stay.',
+      },
+      run: () => { void c.work?.clear().then(() => c.emit()); },
+    });
+    for (const k of f.commands()) out.push({ menu: k.menu, order: k.order, item: { label: k.label, act: k.act, ...(k.title ? { title: k.title } : {}), ...(k.disabled ? { disabled: true, title: k.disabled } : {}) }, run: k.run });
+    return out.sort((a, b) => a.order - b.order);
+  }
+
+  function showMenu(anchor: HTMLElement, which: 'plus' | 'more', f: FieldSlots): void {
+    const all = menuEntries(f).filter((e) => e.menu === which);
+    const items: MenuItem[] = [];
+    const exports = all.filter((e) => e.item.act.startsWith('export-list-'));
+    for (const e of all) {
+      if (e.item.act.startsWith('export-list-')) {
+        if (e === exports[0]) items.push({ label: 'Export BCF ▸', act: '', sub: exports.map((x) => x.item) });
+        continue;
+      }
+      items.push(e.item);
+    }
+    openMenu({
+      at: anchor, items, label: which === 'plus' ? 'Add issues' : 'More', returnFocus: anchor,
+      onPick: (act) => { all.find((e) => e.item.act === act)?.run(); },
+    });
+  }
+
+  function header(f: FieldSlots): HTMLElement {
+    const hdr = el('div', 'is-hdr', { 'data-issues-header': '', 'data-field-bar': '' });
+    const q = input('is-in', { type: 'search', placeholder: 'Search issues', 'aria-label': 'Search', 'data-keep': 'query', 'data-field': 'query' }, c.query);
+    q.addEventListener('input', () => { c.query = q.value; c.emit(); });
+    const nf = f.filterCount() + (c.statusFilter !== 'all' ? 1 : 0);
+    const fb = el('button', 'is-hbtn', { type: 'button', 'data-act': 'fi-filter', 'aria-expanded': String(filterOpen), 'aria-label': nf ? `Filter, ${nf} active` : 'Filter', title: 'Filter by status, type, level, properties or a query', 'data-keep': 'fi-filter-btn' }, 'Filter');
+    if (nf) fb.appendChild(el('span', 'is-badge', { 'data-fi-filter-count': String(nf) }, String(nf)));
+    fb.addEventListener('click', () => { filterOpen = !filterOpen; c.emit(); });
+    const plus = el('button', 'is-hbtn is-icon', { type: 'button', 'data-act': 'fi-menu-plus', 'aria-haspopup': 'menu', 'aria-label': 'Add issues', title: 'New issue, Quick create, Bulk create, Import issues', 'data-keep': 'fi-plus-btn' }, '+');
+    plus.addEventListener('click', () => showMenu(plus, 'plus', f));
+    const more = el('button', 'is-hbtn is-icon', { type: 'button', 'data-act': 'fi-menu-more', 'aria-haspopup': 'menu', 'aria-label': 'More', title: 'Templates, Partitions, exports, select issues, save the filter, clear all', 'data-keep': 'fi-more-btn' }, '⋯');
+    more.addEventListener('click', () => showMenu(more, 'more', f));
+    hdr.append(q, fb, plus, more);
+    return hdr;
+  }
+
   function issuesList(): HTMLElement[] {
-    const out: HTMLElement[] = [];
-    const bar = row(
-      act(button('New issue', () => openTopicDialog(bcf, (t) => { c.adoptNewIssue(t); }), { primary: true, title: 'Capture the current view and make an issue of it' }), 'new'),
-      act(button('Open BCF', () => pickBcfFile(bcf), { title: 'Open a BCF 2.1 or 3.0 file. You can also drop it on the page.' }), 'open'),
-    );
-    out.push(bar);
-    if (c.field) out.push(...c.field.bar());
-    out.push(...filterRow(true));
-    if (c.showProposed && !c.pendingProposals().length) c.showProposed = false;
+    const f = c.field;
+    if (!f) return plainList();
+    const out: HTMLElement[] = [header(f)];
+    const np = c.pendingProposals().length;
+    if (np > 0) {
+      const b = el('button', 'is-fchip', { type: 'button', 'data-proposed-filter': '', 'aria-pressed': String(c.showProposed), 'data-help-key': 'Issues panel/Agent proposals' }, `Proposed by agent (${np})`);
+      b.addEventListener('click', () => { c.showProposed = !c.showProposed; c.emit(); });
+      out.push(b);
+    }
+    if (filterOpen) {
+      const sec = el('div', 'fi-form is-filter', { 'data-fi-filter-section': '' });
+      sec.append(statusChips(), ...f.filterBody());
+      out.push(sec);
+    }
+    out.push(...f.forms(), ...f.notes());
+    const gb = f.groupBar();
+    if (gb) out.push(gb);
+    const pins = f.pinsRow();
+    if (pins) out.push(pins);
+    if (c.showProposed && !np) c.showProposed = false;
     if (c.showProposed) {
       out.push(...proposalsList());
       return out;
     }
-    const shown = c.visibleIssues();
-    if (!shown.length) out.push(el('div', 'is-empty', undefined, bcf.currentTopics.length ? 'No issue matches the filter.' : 'No issues for this model. Open a BCF file, press New issue, or make an issue of a view in the Views tab.'));
-    else {
-      const item = (t: BcfTopic): HTMLElement => {
-        const it = el('button', `is-item${(c.detail?.kind === 'issue' && c.detail.id === t.guid) || bcf.selectedTopic === t.guid ? ' sel' : ''}`, { type: 'button', 'data-issue': t.guid });
-        if (c.field?.isPicked?.(t.guid)) it.classList.add('fi-picked');
-        const rel = c.field?.relationRow?.(t.guid);
-        if (rel?.reference) { it.classList.add('fi-ref'); it.setAttribute('data-fi-reference', ''); }
-        if (rel?.distance) { it.classList.add('fi-hasdist'); it.appendChild(el('span', 'fi-dist', { 'data-fi-distance': rel.distance }, rel.distance)); }
-        it.appendChild(el('div', 'is-t', undefined, t.title));
-        const tags = el('div', 'is-tags');
-        if (t.topicType) tags.appendChild(typeBadge(t));
-        const sc = bcf.scopeOf(t);
-        if (sc.tag) tags.appendChild(tag(sc.tag, 'lbl'));
-        if (t.topicStatus) tags.appendChild(tag(t.topicStatus, statusClass(t.topicStatus)));
-        if (t.priority) tags.appendChild(tag(t.priority, priorityClass(t.priority)));
-        if (t.field?.level) tags.appendChild(tag(t.field.level.name, 'lbl'));
-        const ns = c.sketchesOf(t).length;
-        if (ns) tags.appendChild(tag(`${ns} view${ns === 1 ? '' : 's'}`, 'link'));
-        if (t.comments.length) tags.appendChild(tag(`${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}`, 'lbl'));
-        if (t.assignedTo) tags.appendChild(tag(t.assignedTo, 'lbl'));
-        it.appendChild(tags);
-        it.addEventListener('click', (e) => { if (!c.field?.pick?.(t.guid, e)) c.openIssue(t.guid); });
-        return it;
-      };
-      const custom = c.field?.list(shown, item) ?? null;
-      if (custom) out.push(custom);
-      else {
-        const list = el('div', 'is-list', { 'data-issue-list': '' });
-        for (const t of shown) list.appendChild(item(t));
-        out.push(list);
-      }
-    }
-    out.push(buildReportBlock(c));
+    out.push(f.tree(c.visibleIssues({ hidden: true }), bcf.currentTopics.length ? 'No issue matches the filter.' : 'No issues for this model. Press + to make one or import a list.'));
+    out.push(...listFoot());
+    return out;
+  }
+
+  /** The report block and "Other models (n)" under the list. */
+  function listFoot(): HTMLElement[] {
+    const out: HTMLElement[] = [buildReportBlock(c)];
     const other = otherGroup(
       bcf.otherModels().map((g) => ({ label: `${g.model.name} (${g.model.elementCount} elements)`, key: g.key, items: g.items })),
       (t) => {
@@ -369,6 +436,40 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
       },
     );
     if (other) out.push(other);
+    return out;
+  }
+
+  /** The list without the field issues plugin: two buttons, search, status chips and one line per issue. */
+  function plainList(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    out.push(row(
+      act(button('New issue', () => openTopicDialog(bcf, (t) => { c.adoptNewIssue(t); }), { primary: true, title: 'Capture the current view and make an issue of it' }), 'new'),
+      act(button('Open BCF', () => pickBcfFile(bcf), { title: 'Open a BCF 2.1 or 3.0 file. You can also drop it on the page.' }), 'open'),
+    ));
+    out.push(...filterRow(true));
+    if (c.showProposed && !c.pendingProposals().length) c.showProposed = false;
+    if (c.showProposed) {
+      out.push(...proposalsList());
+      return out;
+    }
+    const shown = c.visibleIssues();
+    if (!shown.length) out.push(el('div', 'is-empty', undefined, bcf.currentTopics.length ? 'No issue matches the filter.' : 'No issues for this model. Open a BCF file, press New issue, or make an issue of a view in the Views tab.'));
+    else {
+      const list = el('div', 'is-list', { 'data-issue-list': '' });
+      for (const t of shown) {
+        const it = el('button', `is-item${(c.detail?.kind === 'issue' && c.detail.id === t.guid) || bcf.selectedTopic === t.guid ? ' sel' : ''}`, { type: 'button', 'data-issue': t.guid });
+        it.appendChild(el('div', 'is-t', undefined, t.title));
+        const tags = el('div', 'is-tags');
+        if (t.topicType) tags.appendChild(typeBadge(t));
+        if (t.topicStatus) tags.appendChild(tag(t.topicStatus, statusClass(t.topicStatus)));
+        if (t.priority) tags.appendChild(tag(t.priority, priorityClass(t.priority)));
+        it.appendChild(tags);
+        it.addEventListener('click', () => c.openIssue(t.guid));
+        list.appendChild(it);
+      }
+      out.push(list);
+    }
+    out.push(...listFoot());
     return out;
   }
 
@@ -736,6 +837,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     const keep = focus && root.contains(focus) ? focus.getAttribute('data-keep') : null;
     const pos = focus && root.contains(focus) && 'selectionStart' in focus ? (focus as HTMLInputElement).selectionStart : null;
     const top = root.scrollTop;
+    const treeFocus = mode === 'issues' && !!c.field?.treeHasFocus();
     root.textContent = '';
     const kids: HTMLElement[] = [];
     const d = c.detail;
@@ -751,13 +853,14 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
       else kids.push(...viewsExtras());
     }
     for (const k of kids) root.appendChild(k);
-    const clear = clearAll();
+    const clear = mode === 'issues' && c.field ? null : clearAll(); // in the Issues tab "Clear all…" is in the ⋯ menu
     if (clear) root.appendChild(clear);
     root.appendChild(el('div', 'is-status', { role: 'status', 'data-issues-status': '' }, statusText()));
     const au = input('is-in', { type: 'text', placeholder: 'Your name (author of drawings and comments)', 'aria-label': 'Author', 'data-keep': 'author' }, mk.author);
     au.addEventListener('change', () => silently(() => mk.setAuthor(au.value)));
     root.appendChild(au);
     root.scrollTop = top;
+    if (treeFocus) c.field?.focusTree();
     if (keep) {
       const f = root.querySelector<HTMLInputElement>(`[data-keep="${keep}"]`);
       if (f) {

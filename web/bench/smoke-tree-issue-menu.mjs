@@ -129,8 +129,8 @@ try {
   await settle(page);
   await page.evaluate(() => window.__xray.app.clearSelection());
   await rowFor(page, door2.name).click();
-  await page.waitForFunction((n) => document.querySelector('.tr.act .lbl')?.textContent === n, door2.name, { timeout: 5000 }).catch(() => {});
-  await page.locator('.tv-scroll').focus();
+  await page.waitForFunction((n) => document.querySelector('.tr.k-element.act .lbl')?.textContent === n, door2.name, { timeout: 5000 }).catch(() => {});
+  await page.locator('.tv-scroll[aria-label="Model tree"]').focus();
   await page.keyboard.press('Shift+F10');
   await page.locator('.xm-menu').first().waitFor({ state: 'visible', timeout: 5000 });
   check('Shift+F10 opens the menu on the focused row', (await page.locator('.xm-menu .xm-head').first().textContent()).includes(door2.name));
@@ -155,8 +155,8 @@ try {
 
   await toModel(page);
   // "New issue on this element..." opens the quick form prefilled, anchored to the selection
-  await page.locator('.tv-scroll').focus();
-  await page.locator('.tv-scroll').focus();
+  await page.locator('.tv-scroll[aria-label="Model tree"]').focus();
+  await page.locator('.tv-scroll[aria-label="Model tree"]').focus();
   await rowFor(page, door2.name).click({ button: 'right' });
   await page.locator('.xm-menu [data-act="new-form"]').click();
   await page.locator('[data-form="quick"]').waitFor({ state: 'visible', timeout: 5000 });

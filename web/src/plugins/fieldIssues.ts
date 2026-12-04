@@ -18,6 +18,8 @@ import { scrub } from '../ledger/privacy';
 import { ifcToViewer } from '../bcf/model';
 import type { BcfPin, BcfTopic } from '../bcf/model';
 import type { BcfController } from '../bcf/controller';
+import { DEFAULT_STATUSES, DEFAULT_TYPES } from '../bcf/controller';
+import { anchoredElements } from '../issues/fieldFilter';
 import { DEFAULT_TITLE_TEMPLATE, bulkEventData, createOnTopics, bulkTopics, elementColumn, quickTopic, titleOf } from '../issues/fieldCreate';
 import type { BulkResult, CreateCtx } from '../issues/fieldCreate';
 import { buildFieldPanel } from '../issues/fieldPanel';
@@ -338,14 +340,48 @@ export const fieldIssuesPlugin: AppPlugin = {
       },
       say,
       phone: () => !!phoneMq?.matches,
-      openIssue: (g: string) => void issues.openIssue(g),
+      openIssue: (g: string, o?: { apply?: boolean }) => void issues.openIssue(g, o),
+      select(g: string): void {
+        bcf.select(g);
+        actions.frame(g);
+      },
+      frame(g: string): void {
+        const t = bcf.topic(g);
+        if (!t?.pin) return;
+        const [x, y, z] = ifcToViewer(t.pin.position, bcf.shift);
+        const r = 1.5;
+        requestFrame(app.renderer.camera, app.renderer.controls, boxFromTuple([x - r, y - r, z - r, x + r, y + r, z + r]));
+        app.renderer.markDirty();
+      },
+      selectAnchoredOf(guids: readonly string[]): number {
+        const model = app.loaded?.model;
+        if (!model) return 0;
+        const ids = anchoredElements(guids.map((g) => bcf.topic(g)).filter((t): t is BcfTopic => !!t), model);
+        if (ids.length) host.select(ids, { frame: true });
+        return ids.length;
+      },
+      setType(guids: readonly string[], type: string): void {
+        for (const g of guids) bcf.setTopicFields(g, { topicType: type });
+      },
+      setStatus(guids: readonly string[], status: string): void {
+        for (const g of guids) bcf.setTopicStatus(g, status);
+      },
+      remove(guids: readonly string[]): void {
+        for (const g of guids) issues.deleteIssue(g);
+      },
+      typeNames: () => [...new Set([...DEFAULT_TYPES, ...bcf.project.extensions.topicTypes, ...bcf.currentTopics.map((x) => x.topicType)].filter(Boolean))],
+      statusNames: () => [...new Set([...DEFAULT_STATUSES, ...bcf.project.extensions.topicStatuses, ...bcf.currentTopics.map((x) => x.topicStatus)].filter(Boolean))],
       showList: () => { issues.detail = null; issues.emit(); },
     };
 
     // ---- the panel
     const panel = buildFieldPanel(st, host, ctx, actions, () => issues.emit(), () => bcf.selectedTopic ?? '');
-    issues.field = { bar: panel.bar, list: panel.list, detail: panel.detail, pick: panel.pick, isPicked: panel.isPicked, pinColour: panel.pinColour, order: panel.order, relationRow: panel.relationRow };
+    issues.field = {
+      commands: panel.commands, filterCount: panel.filterCount, filterBody: panel.filterBody, notes: panel.notes, forms: panel.forms, groupBar: panel.groupBar,
+      pinsRow: panel.pinsRow, tree: panel.tree, detail: panel.detail, treeHasFocus: panel.treeHasFocus, focusTree: panel.focusTree, order: panel.order,
+    };
     issues.filter = (t) => st.isVisible(t);
+    issues.filterKeep = (t) => st.compute().passing.has(t.guid);
     st.onChange(() => {
       issues.emit();
       scheduleSync();

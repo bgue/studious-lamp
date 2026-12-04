@@ -51,23 +51,44 @@ export interface ViewsHostHook {
   updated(setId: string): void;
 }
 
-/** What the field issues plugin (src/plugins/fieldIssues.ts) puts into the Issues panel: a bar above the list, the list itself, and the field part of the detail. */
+/** A command of the "+" or "\u22EF" menu of the Issues header that the field issues plugin adds (the panel puts it in order by `order`). */
+export interface FieldCommand {
+  menu: 'plus' | 'more';
+  order: number;
+  label: string;
+  /** The data-act of the menu item (the old button's name). */
+  act: string;
+  run(): void;
+  /** Why it is off, or false. */
+  disabled?: string | false;
+  title?: string;
+}
+
+/** What the field issues plugin (src/plugins/fieldIssues.ts) puts into the Issues panel: the pieces of the compact header and the tree itself. */
 export interface FieldSlots {
-  /** The filter bar, the colour legend and the create buttons. Drawn above the list on every render. */
-  bar(): HTMLElement[];
-  /** Take over the list (grouping, many rows): `item` makes the standard row of an issue. Null keeps the standard list. */
-  list(shown: readonly BcfTopic[], item: (t: BcfTopic) => HTMLElement): HTMLElement | null;
+  /** Commands for the "+" and "\u22EF" menus. */
+  commands(): FieldCommand[];
+  /** Number of active field filters (a picked column, a query), for the badge of the Filter button. */
+  filterCount(): number;
+  /** The body of the Filter section: field chips and their values, the query, dimming. */
+  filterBody(): HTMLElement[];
+  /** Lines under the header while a filter, relation or error is in force. */
+  notes(): HTMLElement[];
+  /** Open forms (quick, bulk, templates, save as set) and the bar of the issues picked in the list. */
+  forms(): HTMLElement[];
+  /** "Group by" breadcrumb with the count and collapse buttons. Null while there are no issues. */
+  groupBar(): HTMLElement | null;
+  /** One line: colour select and legend toggle, the legend under it when open. Null while there are no issues. */
+  pinsRow(): HTMLElement | null;
+  /** The tree of the issues (`shown` keeps the issues whose legend entry is hidden: their rows are dim). */
+  tree(shown: readonly BcfTopic[], emptyText: string): HTMLElement;
   /** Level and property sets of one issue, editable. */
   detail(t: BcfTopic): HTMLElement[];
-  /** A click on a list row with ctrl, meta or shift picks the issue for a many-issue edit. True when it was one (the issue does not open). */
-  pick?(guid: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean;
-  isPicked?(guid: string): boolean;
-  /** The colour of the pin of an issue under the current colouring, when it has one (the type badge of a row uses it). */
-  pinColour?(guid: string): string | undefined;
-  /** Put the shown issues in order (nearest first while a distance relation is active). */
+  /** The tree holds the keyboard: the panel puts it back there after drawing again. */
+  treeHasFocus(): boolean;
+  focusTree(): void;
+  /** Put the issues in order (nearest first while a distance relation is active). */
   order?(shown: BcfTopic[]): BcfTopic[];
-  /** What a row shows of an active relation: the distance text (a Distance column) and whether it is the reference issue. */
-  relationRow?(guid: string): { distance?: string; reference?: boolean } | null;
 }
 
 /** The status chips of the issue list. */
@@ -102,6 +123,8 @@ export class IssuesController {
   showTab: ((tab: 'issues' | 'views', filter?: ViewFilter) => void) | null = null;
   /** src/plugins/fieldIssues.ts sets these: an extra filter on `visibleIssues` (the field filter and the hidden legend entries) and the panel slots. */
   filter: ((t: BcfTopic) => boolean) | null = null;
+  /** The field filter without the hidden legend entries: the tree keeps those issues (dim) so their groups stay. */
+  filterKeep: ((t: BcfTopic) => boolean) | null = null;
   field: FieldSlots | null = null;
   /** The result of the last migration, for the panel and scripts. */
   lastMigration: { issues: number; failed: number } | null = null;
@@ -644,14 +667,15 @@ export class IssuesController {
   // ---------------------------------------------------------------- lists, counts, search
 
   /** The issues of the loaded model (and those opened from other models), filtered by the chips and the search field. */
-  visibleIssues(): BcfTopic[] {
+  visibleIssues(o: { hidden?: boolean } = {}): BcfTopic[] {
     const q = this.query.trim().toLowerCase();
     const terms = q.split(/\s+/).filter(Boolean);
     const list = this.bcf.currentTopics
       .filter((t) => {
         if (this.statusFilter === 'open' && !isOpenStatus(t.topicStatus)) return false;
         if (this.statusFilter === 'closed' && isOpenStatus(t.topicStatus)) return false;
-        if (this.filter && !this.filter(t)) return false;
+        const pass = o.hidden ? this.filterKeep ?? this.filter : this.filter;
+        if (pass && !pass(t)) return false;
         if (!terms.length) return true;
         const hay = [t.title, t.description ?? '', t.topicStatus, t.priority ?? '', t.assignedTo ?? '', t.labels.join(' '), ...t.comments.map((c) => c.text)].join(' ').toLowerCase();
         return terms.every((x) => hay.includes(x));

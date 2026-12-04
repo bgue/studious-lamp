@@ -374,7 +374,13 @@ export const FOLDER_HELP: Record<string, HelpEntry> = {
   'Issues panel': h(
     'The panel holds the issue list and the detail of the chosen issue. The detail lists the views of the issue.',
     'This column shows what is wrong, who owns it and where it sits.',
-    'Search or filter. Click an issue to read it.',
+    'Search, filter, or open a group. Click an issue to show its pin. Double click it, or press Enter, to read it.',
+    'Report: Appendix J, Coordination tools',
+  ),
+  'Issues panel/Tree': h(
+    'The list is a tree, like the model tree. Groups follow the Group by levels, Level then Type by default. Each group shows a count and an eye for its pins.',
+    'You find the work of one place or one kind without scrolling the rest. Close a group and its rows leave the list.',
+    'Use the arrow keys, Home and End. Space opens or closes a group. Ctrl or Shift click picks several issues. Right-click for the row menu.',
     'Report: Appendix J, Coordination tools',
   ),
 

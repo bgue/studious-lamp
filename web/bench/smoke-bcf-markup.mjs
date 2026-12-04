@@ -127,7 +127,8 @@ try {
     app.renderer.controls.update();
     app.controller.settle();
   });
-  await page.click('#issues-panel [data-act=new]');
+  await page.click('#issues-panel [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
+  await page.click('.xm-menu [data-act=new]');
   await page.fill('#bcf-f-title', 'Window reveal too small');
   await page.fill('#bcf-f-author', 'smoke@example.org');
   await page.check('#bcf-f-pinpick');
@@ -272,7 +273,7 @@ try {
   if (pinEl) await page.mouse.click(pinEl.x, pinEl.y);
   await page.waitForTimeout(2500);
   await settle();
-  const act = await page.evaluate(() => ({ status: window.__xrayBcf.status, drawn: document.querySelectorAll('svg.xray-svg-overlay [data-mk]').length, sel: document.querySelector('#issues-panel .is-item.sel') !== null }));
+  const act = await page.evaluate(() => ({ status: window.__xrayBcf.status, drawn: document.querySelectorAll('svg.xray-svg-overlay [data-mk]').length, sel: document.querySelector('#issues-panel .tr[data-issue].sel') !== null }));
   // Assertion changed: the imported viewpoint became a view; once the viewpoint is applied the markup view draws it.
   check('clicking the pin applies the viewpoint and shows the annotations', /Viewpoint applied/.test(act.status) && act.drawn === 3 && act.sel, `${act.status}; drawn ${act.drawn}`);
   await page.waitForTimeout(400);

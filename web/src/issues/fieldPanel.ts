@@ -17,7 +17,16 @@ import type { FieldState } from './fieldState';
 import { applyFilter } from './fieldFilter';
 import { relationQuery } from './relationQuery';
 import type { RelationName } from './relationQuery';
-import type { FieldSlots } from './controller';
+import type { FieldCommand, FieldSlots } from './controller';
+import { openMenu } from '../ui/popupMenu';
+import type { MenuItem } from '../ui/popupMenu';
+import { buildIssueTree, eyeState, groupKeys, legendLabelOf, pruneCollapsed } from './issueTree';
+import type { TreeNode } from './issueTree';
+import { IssueTreeView } from './issueTreeView';
+import type { IssueTreeHost, RowMenuRequest } from './issueTreeView';
+import { buildGroupByRow } from './issueGroupBy';
+import type { GroupByHost, GroupByView } from './issueGroupBy';
+import { groupFields, usablePresets } from './issueTreeState';
 import type { BulkCreate, ColourBy, FieldHost, FieldPropDef, FieldTemplate, FieldTopic, FieldValue, GroupBy, IssueField, IssueLevel, IssuePsets, QuickCreate } from './fieldTypes';
 
 /** What the panel asks the plugin to do. */
@@ -42,7 +51,19 @@ export interface PanelActions {
   /** One line to the status text of the panel. */
   say(text: string): void;
   phone(): boolean;
-  openIssue(guid: string): void;
+  /** Open the detail of an issue (its viewpoint is applied unless `apply` is false). */
+  openIssue(guid: string, o?: { apply?: boolean }): void;
+  /** A plain click on a row: select the issue (its pin is highlighted) and frame the pin. */
+  select(guid: string): void;
+  /** Frame the pin of an issue. */
+  frame(guid: string): void;
+  /** Select (and frame) the elements these issues are pinned to; returns how many. */
+  selectAnchoredOf(guids: readonly string[]): number;
+  setType(guids: readonly string[], type: string): void;
+  setStatus(guids: readonly string[], status: string): void;
+  remove(guids: readonly string[]): void;
+  typeNames(): string[];
+  statusNames(): string[];
   /** Leave the issue detail for the list (after "Find related"). */
   showList(): void;
 }
@@ -103,6 +124,20 @@ const CSS = `
 .is-item.fi-ref, .fi-crow.fi-ref { background: rgba(255,196,61,.14); box-shadow: inset 3px 0 0 #ffc43d; }
 .fi-reflbl { color: #ffc43d; font-size: 11px; }
 .fi-dist-c { flex: none; font-weight: 700; color: var(--is-accent); font-variant-numeric: tabular-nums; }
+.fi-gbar { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; position: relative; }
+.fi-gbar .ct-row { min-width: 0; }
+.fi-ib { width: 24px; height: 24px; padding: 0; border-radius: 4px; border: 1px solid var(--is-line); background: transparent; color: var(--is-fg); cursor: pointer; font: inherit; line-height: 1; flex: 0 0 auto; }
+.fi-ib:hover { background: var(--is-hover); }
+.fi-total { flex: 0 0 auto; min-width: 22px; text-align: right; }
+.fi-nowrap { flex-wrap: nowrap; }
+.fi-pins1 { padding: 2px 4px; }
+.fi-pins1 .is-in { height: 24px; padding: 0 4px; }
+.fi-pins1 .fi-btn { min-height: 24px; height: 24px; padding: 0 8px; white-space: nowrap; }
+.fi-pins1 .fi-grow { flex: 1 1 60px; min-width: 0; }
+.fi-pins1 .fi-legend { margin-top: 2px; }
+.fi-active { padding: 0 2px; }
+.fi-active .fi-btn { min-height: 22px; padding: 0 8px; }
+@media (max-width: 700px) { .fi-ib { width: 40px; height: 40px; } .fi-pins1 .is-in, .fi-pins1 .fi-btn { height: 40px; } }
 .fi-pin-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 @media (max-width: 700px) { .fi-btn, .fi-chip, .fi-leg { min-height: 34px; } .fi-grid { grid-template-columns: 1fr 1fr; } .fi-prow { grid-template-columns: minmax(0, 1fr) auto auto; } .fi-prow .fi-pkey { grid-column: 1 / -1; } .fi-prow .fi-btn { min-height: 34px; } .fi-prow .is-in { min-height: 34px; } }
 `;
@@ -154,8 +189,12 @@ interface Draft {
 
 export interface FieldPanel extends FieldSlots {
   /** Open or close a form from scripts and tests. */
-  openForm(f: 'quick' | 'bulk' | 'templates' | null, prefill?: { type?: string; title?: string }): void;
-  readonly form: 'quick' | 'bulk' | 'templates' | null;
+  openForm(f: 'quick' | 'bulk' | 'templates' | 'saveset' | null, prefill?: { type?: string; title?: string }): void;
+  readonly form: 'quick' | 'bulk' | 'templates' | 'saveset' | null;
+  /** The tree view (scripts and tests). */
+  readonly tree_: IssueTreeView;
+  /** "Find related…" on an issue: open it with the form unfolded. */
+  openRelated(guid: string): void;
   dispose(): void;
 }
 
@@ -163,12 +202,9 @@ const valueKey = (set: string, prop: string): string => `${set}.${prop}`;
 
 export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateCtx, actions: PanelActions, requestRender: () => void, selected: () => string): FieldPanel {
   ensureStyles();
-  let form: 'quick' | 'bulk' | 'templates' | null = null;
+  let form: 'quick' | 'bulk' | 'templates' | 'saveset' | null = null;
   let openChip: string | null = null;
-  let moreOpen = !actions.phone();
-  let vscroll = 0;
-  const collapsed = new Set<string>();
-  const types = (): string[] => [...new Set([...DEFAULT_TYPES, ...host.topics().map((t) => t.topicType)].filter(Boolean))];
+    const types = (): string[] => [...new Set([...DEFAULT_TYPES, ...host.topics().map((t) => t.topicType)].filter(Boolean))];
   const related: { types: string[]; relation: RelationName; within: string; ref: string; forGuid: string; open: boolean; error: string } = { types: [], relation: 'level', within: '10', ref: '', forGuid: '', open: false, error: '' };
   const draft: Draft = { type: 'Punch', title: '', titleTemplate: DEFAULT_TITLE_TEMPLATE, level: '', template: '', values: {}, place: 'selection', skipAnchored: true, armed: false };
 
@@ -447,18 +483,27 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
   /** Location roles of the path (unit, part, cell) and the facets of the anchor element. */
   const LOCATION_COLUMNS = ['unit', 'part', 'cell', 'facility', 'zone', 'system'];
 
-  function filterUi(out: HTMLElement[]): void {
+  /** The columns the chips, the colouring and the grouping offer. */
+  function columnsInfo(): { c: ReturnType<FieldState['compute']>; psetCols: string[]; locCols: string[] } {
     const c = state.compute();
-    if (!c.all.length) return;
     const psetCols = c.table.columns().filter((x) => x.source === 'pset').map((x) => x.name);
     const rank = (n: string): number => (/\.Specialty$/i.test(n) ? 0 : /\.Area$/i.test(n) ? 1 : 2);
     psetCols.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
     // location roles and facets (partitions): only those some issue has a value for; `part` only when it says more than the level
-    actions.ensurePartitions();
+    if (c.all.length) actions.ensurePartitions();
     const hasPart = c.all.some((t) => t.field?.location?.entries.some((e) => ROLE_OF_KIND[e.kind] === 'part'));
     const locCols = LOCATION_COLUMNS.filter((col) => (col !== 'part' || hasPart) && c.table.values(col, 1).length);
+    return { c, psetCols, locCols };
+  }
+
+  const filterCount = (): number => Object.values(state.filter.pick).filter((v) => v.length > 0).length + (state.filter.query?.trim() ? 1 : 0);
+
+  /** The Filter section: field chips and their values, the query box, dimming. (Status chips and the text search are the panel's own.) */
+  function filterBody(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const { c, psetCols, locCols } = columnsInfo();
+    if (!c.all.length) return out;
     const cols = ['type', 'status', 'level', ...locCols, ...psetCols];
-    const parse2 = <T extends GroupBy | ColourBy>(v: string): T => (v.startsWith('col:') ? { column: v.slice(4) } : v) as T;
     const chips = el('div', 'fi-chips', { 'data-fi-chips': '', role: 'group', 'aria-label': 'Issue filters' });
     for (const col of cols) {
       if (col !== 'type' && col !== 'status' && !c.table.values(col, 1).length) continue;
@@ -482,12 +527,25 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       if (!vals.length) box.appendChild(el('span', 'fi-count', undefined, 'No values'));
       out.push(box);
     }
-    const total = c.all.length;
-    const sum = el('div', 'fi-row');
-    const count = el('span', 'fi-count', { 'data-fi-count': String(c.visible.size) }, `${c.visible.size} of ${total} issue${total === 1 ? '' : 's'}${state.activeSet ? ` · set "${state.activeSet}"` : ''}`);
-    sum.appendChild(count);
-    if (state.active()) sum.appendChild(btn('Clear filter', () => state.clearFilter(), { act: 'fi-clear' }));
-    out.push(sum);
+    out.push(labelled(`Query${c.query ? ` (${c.query})` : ''}`, text('query', state.filter.query ?? '', (v) => {
+      state.filter.query = v;
+      state.activeSet = null;
+      queryTimer && clearTimeout(queryTimer);
+      queryTimer = setTimeout(() => state.emit(), 300);
+    }, { placeholder: "Specialty = 'Electrical' AND Area IN ('North', 'Pit')", 'aria-label': 'Issue query' })));
+    const dim = el('input', undefined, { type: 'checkbox', 'data-field': 'fi-dim' });
+    dim.checked = state.dim;
+    dim.addEventListener('change', () => state.setDim(dim.checked));
+    out.push(labelled('Dim filtered-out pins instead of hiding them', dim, 'chk'));
+    return out;
+  }
+  let queryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Lines under the header: the relation in force, a query error, and "Clear filter" while any filter is on. */
+  function notes(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const c = state.compute();
+    if (!c.all.length) return out;
     if (c.relation) {
       const r = c.relation;
       const how = r.relation.fn === 'sameLevel' ? 'same level as' : r.relation.fn === 'same' ? `same ${r.relation.key ?? 'value'} as` : r.relation.fn === 'distance' ? `${r.relation.within !== undefined ? `within ${r.relation.within} m of` : 'distance to'}` : `${r.relation.within !== undefined ? `within ${r.relation.within} m in plan of` : 'plan distance to'}`;
@@ -495,90 +553,111 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     }
     if (c.result.error) out.push(el('div', 'fi-err', { 'data-fi-error': '' }, c.result.error.message));
     else if (c.result.unknown.length) out.push(el('div', 'fi-count', undefined, `No issue has: ${c.result.unknown.join(', ')}`));
+    if (state.active()) {
+      const r = el('div', 'fi-row fi-active', { 'data-fi-active': '' });
+      r.append(el('span', 'fi-count fi-grow', undefined, state.activeSet ? `Issue set "${state.activeSet}"` : 'Filter on'), btn('Clear filter', () => state.clearFilter(), { act: 'fi-clear' }));
+      out.push(r);
+    }
+    return out;
+  }
 
-    // ---- the Pins row: colouring, legend and the rules a script set; always visible (not in the collapsed details)
+  // ---------------------------------------------------------------- pins row
+
+  /** One line: Pins, colour by, legend toggle. The legend (hide and show groups) and the rules are under it while it is open. */
+  function pinsRow(): HTMLElement | null {
+    const { c, psetCols, locCols } = columnsInfo();
+    if (!c.all.length) return null;
     const colourCols: Array<[string, string]> = [['type', 'Type'], ['status', 'Status'], ['level', 'Level'], ...locCols.map((p) => [`col:${p}`, colLabel(p, psetCols)] as [string, string]), ...psetCols.map((p) => [`col:${p}`, colLabel(p, psetCols)] as [string, string])];
     const cv = typeof state.colourBy === 'string' ? state.colourBy : `col:${state.colourBy.column}`;
     if (!colourCols.some(([v]) => v === cv)) colourCols.push([cv, typeof state.colourBy === 'string' ? state.colourBy : state.colourBy.column]);
-    const pinsRow = el('div', 'fi-pinsrow', { 'data-fi-pins': '' });
-    const pr = el('div', 'fi-row');
-    const colourSel = select('colour', colourCols, cv, (v) => state.setColour(parse2<ColourBy>(v)));
+    const parse = (v: string): ColourBy => (v.startsWith('col:') ? { column: v.slice(4) } : v) as ColourBy;
+    const box = el('div', 'fi-pinsrow fi-pins1', { 'data-fi-pins': '' });
+    const pr = el('div', 'fi-row fi-nowrap');
+    const colourSel = select('colour', colourCols, cv, (v) => state.setColour(parse(v)));
     colourSel.setAttribute('aria-label', 'Colour pins by');
     colourSel.classList.add('fi-grow');
-    pr.append(el('span', 'fi-lbl-inline', undefined, 'Pins'), el('span', 'fi-count', undefined, 'colour by'), colourSel);
-    if (state.rules.length || state.hidden.size || cv !== 'type') pr.appendChild(btn('Reset pins', () => state.resetPins(), { act: 'fi-pins-reset', title: 'Show all pins again, coloured by type' }));
-    pinsRow.appendChild(pr);
     const leg = c.style.legend;
-    if (leg.length) {
-      const box = el('div', 'fi-legend', { 'data-fi-legend': '', role: 'group', 'aria-label': 'Colour legend' });
-      for (const e of leg) {
-        const b = el('button', `fi-leg${e.hidden ? ' off' : ''}`, { type: 'button', 'data-legend': e.label, 'aria-pressed': String(!e.hidden), title: e.hidden ? 'Show these pins and rows (shift-click: show only this group)' : 'Hide these pins and rows (shift-click: show only this group)' });
-        const dot = el('i');
-        dot.style.background = e.colour;
-        b.append(dot, document.createTextNode(`${e.label} ${e.count}`));
-        b.addEventListener('click', (ev) => {
-          if (ev.shiftKey) state.showOnly(e.label, leg.map((x) => x.label));
-          else state.toggleHidden(e.label);
-        });
-        box.appendChild(b);
+    const off = state.hidden.size + state.rules.length;
+    const lt = el('button', 'fi-btn fi-legtoggle', { type: 'button', 'data-act': 'fi-legend-toggle', 'aria-expanded': String(legendOpen), title: 'Show the legend: hide or show the pins of a colour group' }, `Legend${off ? ` · ${off} hidden` : ''} ${legendOpen ? '▴' : '▾'}`);
+    lt.addEventListener('click', () => { legendOpen = !legendOpen; rerender(); });
+    pr.append(el('span', 'fi-lbl-inline', undefined, 'Pins'), colourSel, lt);
+    if (state.rules.length || state.hidden.size || cv !== 'type') pr.appendChild(btn('Reset', () => state.resetPins(), { act: 'fi-pins-reset', title: 'Show all pins again, coloured by type' }));
+    box.appendChild(pr);
+    if (legendOpen) {
+      if (leg.length || state.hidden.size) {
+        const lg = el('div', 'fi-legend', { 'data-fi-legend': '', role: 'group', 'aria-label': 'Colour legend' });
+        for (const e of leg) {
+          const b = el('button', `fi-leg${e.hidden ? ' off' : ''}`, { type: 'button', 'data-legend': e.label, 'aria-pressed': String(!e.hidden), title: e.hidden ? 'Show these pins and rows (shift-click: show only this group)' : 'Hide these pins and rows (shift-click: show only this group)' });
+          const dot = el('i');
+          dot.style.background = e.colour;
+          b.append(dot, document.createTextNode(`${e.label} ${e.count}`));
+          b.addEventListener('click', (ev) => {
+            if (ev.shiftKey) state.showOnly(e.label, leg.map((x) => x.label));
+            else state.toggleHidden(e.label);
+          });
+          lg.appendChild(b);
+        }
+        // hidden entries drop out of `style.legend` counts only when no pin remains; keep the ones the user hid reachable
+        for (const h of state.hidden) {
+          if (leg.some((e) => e.label === h)) continue;
+          const b = el('button', 'fi-leg off', { type: 'button', 'data-legend': h, 'aria-pressed': 'false' }, h);
+          b.addEventListener('click', () => state.toggleHidden(h));
+          lg.appendChild(b);
+        }
+        box.appendChild(lg);
       }
-      // hidden entries drop out of `style.legend` counts only when no pin remains; keep the ones the user hid reachable
-      for (const h of state.hidden) {
-        if (leg.some((e) => e.label === h)) continue;
-        const b = el('button', 'fi-leg off', { type: 'button', 'data-legend': h, 'aria-pressed': 'false' }, h);
-        b.addEventListener('click', () => state.toggleHidden(h));
-        box.appendChild(b);
-      }
-      pinsRow.appendChild(box);
+      if (state.rules.length) box.appendChild(el('div', 'fi-count', { 'data-fi-rules': String(state.rules.length), title: state.rules.map(ruleText).join('\n') }, `${c.pinColours.size} pin${c.pinColours.size === 1 ? '' : 's'} shown · rules: ${state.rules.map(ruleText).join('; ')}`));
     }
-    if (state.rules.length) pinsRow.appendChild(el('div', 'fi-count', { 'data-fi-rules': String(state.rules.length), title: state.rules.map(ruleText).join('\n') }, `${c.pinColours.size} pin${c.pinColours.size === 1 ? '' : 's'} shown · rules: ${state.rules.map(ruleText).join('; ')}`));
-    out.push(pinsRow);
-
-    const more = el('details', 'fi-more', { 'data-fi-more': '' });
-    more.open = moreOpen;
-    more.addEventListener('toggle', () => { moreOpen = more.open; });
-    more.appendChild(el('summary', undefined, undefined, 'Query, grouping, sets'));
-    const body = el('div', 'fi-bar');
-    body.appendChild(labelled(`Query${c.query ? ` (${c.query})` : ''}`, text('query', state.filter.query ?? '', (v) => {
-      state.filter.query = v;
-      state.activeSet = null;
-      queryTimer && clearTimeout(queryTimer);
-      queryTimer = setTimeout(() => state.emit(), 300);
-    }, { placeholder: "Specialty = 'Electrical' AND Area IN ('North', 'Pit')", 'aria-label': 'Issue query' })));
-    const groupCols: Array<[string, string]> = [['none', 'No grouping'], ['type', 'Type'], ['status', 'Status'], ['level', 'Level'], ...locCols.map((p) => [`col:${p}`, colLabel(p, psetCols)] as [string, string]), ...psetCols.map((p) => [`col:${p}`, colLabel(p, psetCols)] as [string, string])];
-    const gv = typeof state.groupBy === 'string' ? state.groupBy : `col:${state.groupBy.column}`;
-    const parse = <T extends GroupBy | ColourBy>(v: string): T => (v.startsWith('col:') ? { column: v.slice(4) } : v) as T;
-    body.appendChild(labelled('Group by', select('group', groupCols, gv, (v) => state.setGroup(parse<GroupBy>(v)))));
-    const dim = el('input', undefined, { type: 'checkbox', 'data-field': 'fi-dim' });
-    dim.checked = state.dim;
-    dim.addEventListener('change', () => state.setDim(dim.checked));
-    body.appendChild(labelled('Dim filtered-out pins instead of hiding them', dim, 'chk'));
-    let setName = '';
-    const nm = text('set-name', '', (v) => { setName = v; }, { placeholder: 'Issue set name', 'aria-label': 'Issue set name' });
-    const save = btn('Save as set', () => {
-      const s = state.saveSet(setName || nm.value);
-      actions.say(s ? `Saved the issue set "${s.name}" (${s.guids.length}). It is in the Sets tab.` : 'Give the set a name and set a filter first.');
-    }, { act: 'fi-save-set', title: 'Keep this filter as an issue search set; the Sets tab lists it under Issue sets' });
-    const r1 = el('div', 'fi-row');
-    nm.classList.add('fi-grow');
-    r1.append(nm, save);
-    body.appendChild(r1);
-    const r2 = el('div', 'fi-row');
-    r2.append(
-      btn('Select anchored elements', () => {
-        const n = state.selectAnchored();
-        actions.say(n ? `Selected ${n} anchored element${n === 1 ? '' : 's'}.` : 'The visible issues are not anchored to elements.');
-      }, { act: 'fi-select-anchored', title: 'Select and frame the elements the visible issues are pinned to' }),
-      btn('Select shown issues', () => { const c2 = state.compute(); state.setPicked(c2.filtered.filter((t) => c2.visible.has(t.guid)).map((t) => t.guid)); }, { act: 'fi-pick-shown', title: 'Pick the shown issues in the list, to set a property on all of them' }),
-      btn('Export list (CSV)', () => actions.csv(), { act: 'fi-csv', title: 'Download the visible issues as CSV (private properties left out)' }),
-    );
-    body.appendChild(r2);
-    more.appendChild(body);
-    out.push(more);
+    return box;
   }
-  let queryTimer: ReturnType<typeof setTimeout> | null = null;
+  let legendOpen = false;
 
-  // ---------------------------------------------------------------- bar and list
+  // ---------------------------------------------------------------- the group bar
+
+  const groupView: GroupByView = { open: false };
+  const groupHost = (): GroupByHost => {
+    const { c, psetCols } = columnsInfo();
+    const fields = groupFields(c.table.columns(), state.tree.assignee);
+    return {
+      levels: () => state.tree.levels,
+      fields: () => fields,
+      columns: () => [...psetCols],
+      presets: () => usablePresets((n) => !!c.table.accessor(n)),
+      assignee: () => state.tree.assignee,
+      setAssignee: (on) => state.setAssigneeOptIn(on),
+      setLevels: (l) => state.setLevels(l),
+      sort: () => state.tree.sort,
+      setSort: (s) => state.setSort(s),
+    };
+  };
+  let lastRoots: TreeNode[] = [];
+
+  function groupBar(): HTMLElement | null {
+    const c = state.compute();
+    if (!c.all.length) return null;
+    const bar = el('div', 'fi-gbar', { 'data-fi-groupbar': '' });
+    const row = buildGroupByRow(groupHost(), groupView, rerender);
+    row.classList.add('fi-grow');
+    bar.appendChild(row);
+    const flat = state.tree.levels.length === 0;
+    if (!flat) {
+      const mk = (act: string, glyph: string, label: string, run: () => void): HTMLButtonElement => {
+        const b = el('button', 'fi-ib', { type: 'button', 'data-act': act, 'aria-label': label, title: label }, glyph);
+        b.addEventListener('click', run);
+        return b;
+      };
+      bar.append(
+        mk('fi-collapse-all', '⊟', 'Collapse all groups', () => state.setCollapsed(groupKeys(lastRoots))),
+        mk('fi-expand-all', '⊞', 'Expand all groups', () => state.setCollapsed([])),
+      );
+    }
+    const n = c.visible.size;
+    const total = c.all.length;
+    bar.appendChild(el('span', 'fi-count fi-total', { 'data-fi-count': String(n), title: `${n} of ${total} issue${total === 1 ? '' : 's'}${state.activeSet ? ` · set "${state.activeSet}"` : ''}` }, n === total ? String(total) : `${n}/${total}`));
+    return bar;
+  }
+
+  // ---------------------------------------------------------------- forms, commands
 
   /** The issues picked in the list (ctrl or shift click on a row, or "Select shown"): count, clear, and the property form for all of them. */
   function pickedBar(): HTMLElement {
@@ -591,109 +670,182 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     return box;
   }
 
-  function bar(): HTMLElement[] {
-    const root = el('div', 'fi-bar', { 'data-field-bar': '' });
-    const imp = btn('Import issues…', () => { if (!actions.importIssues()) actions.say('The import dialog is not part of this build.'); }, { act: 'fi-import', title: actions.importAvailable() ? 'Import a CSV or JSON list of issues' : 'Not available in this build' });
-    const nSel = host.selection().length;
-    const row = el('div', 'fi-row', { 'data-fi-actions': '' });
-    row.append(
-      btn('Quick create', () => { form = form === 'quick' ? null : 'quick'; rerender(); }, { act: 'fi-quick', title: 'Make one issue with a type, level and properties' }),
-      btn(`Bulk create${nSel ? ` (${nSel})` : ''}`, () => { form = form === 'bulk' ? null : 'bulk'; draft.armed = false; rerender(); }, { act: 'fi-bulk', title: 'One issue per selected element, anchored to it', disabled: nSel ? false : 'Select elements in the model first' }),
-      imp,
-      btn('Partitions…', () => actions.openPartitions(), { act: 'fi-partitions', title: 'How the model is divided: units, levels, bays, chainage. Tag prefix, cluster gap, rename' }),
-      btn('Templates', () => { form = form === 'templates' ? null : 'templates'; rerender(); }, { act: 'fi-templates', title: 'Property sets an issue can have' }),
-    );
-    const parts: HTMLElement[] = [row];
+  function saveSetForm(): HTMLElement {
+    const f = el('div', 'fi-form', { 'data-form': 'saveset' });
+    f.appendChild(el('h4', undefined, undefined, 'Save the filter as an issue set'));
+    const q = state.compute().query;
+    f.appendChild(el('div', 'fi-count', undefined, q ? `Filter: ${q}` : 'No filter is set. Pick a chip or write a query first.'));
+    let setName = '';
+    const nm = text('set-name', '', (v) => { setName = v; }, { placeholder: 'Issue set name', 'aria-label': 'Issue set name' });
+    nm.classList.add('fi-grow');
+    const save = btn('Save as set', () => {
+      const s = state.saveSet(setName || nm.value);
+      actions.say(s ? `Saved the issue set "${s.name}" (${s.guids.length}). It is in the Sets tab.` : 'Give the set a name and set a filter first.');
+      if (s) { form = null; rerender(); }
+    }, { act: 'fi-save-set', primary: true, title: 'Keep this filter as an issue search set; the Sets tab lists it under Issue sets' });
+    const r = el('div', 'fi-row');
+    r.append(nm, save, btn('Cancel', () => { form = null; rerender(); }, { act: 'fi-save-set-cancel' }));
+    f.appendChild(r);
+    return f;
+  }
+
+  function forms(): HTMLElement[] {
+    const parts: HTMLElement[] = [];
     if (form === 'quick') parts.push(quickForm());
     else if (form === 'bulk') parts.push(bulkForm());
     else if (form === 'templates') parts.push(templatesForm());
+    else if (form === 'saveset') parts.push(saveSetForm());
     if (state.picked.size) parts.push(pickedBar());
-    filterUi(parts);
-    root.append(...parts);
-    return [root];
+    return parts;
   }
 
-  function compactRow(t: FieldTopic, top: number, selected: boolean, colour: string | undefined): HTMLElement {
-    const b = el('button', `fi-crow${selected ? ' sel' : ''}${state.picked.has(t.guid) ? ' fi-picked' : ''}`, { type: 'button', 'data-issue': t.guid });
-    b.style.top = `${top}px`;
-    const dot = el('span', 'fi-pin-dot');
-    dot.style.background = colour ?? '#7f7f7f';
-    const rel = state.compute().relation;
-    const dist = rel?.distances.get(t.guid);
-    if (rel?.refGuid === t.guid) b.classList.add('fi-ref');
-    b.append(dot, el('span', 'is-t', undefined, t.title), el('span', 'is-meta', undefined, [t.topicStatus, t.field?.level?.name].filter(Boolean).join(' · ')));
-    if (dist !== undefined) b.appendChild(el('span', 'fi-dist-c', { 'data-fi-distance': formatDistance(dist) }, formatDistance(dist)));
-    b.addEventListener('click', (e) => { if (!pick(t.guid, e)) actions.openIssue(t.guid); });
-    return b;
+  function commands(): FieldCommand[] {
+    const nSel = host.selection().length;
+    const toggle = (f: 'quick' | 'bulk' | 'templates' | 'saveset'): void => { form = form === f ? null : f; draft.armed = false; rerender(); };
+    return [
+      { menu: 'plus', order: 10, label: 'Quick create', act: 'fi-quick', title: 'Make one issue with a type, level and properties', run: () => toggle('quick') },
+      { menu: 'plus', order: 11, label: `Bulk create${nSel ? ` (${nSel})` : ''}`, act: 'fi-bulk', title: 'One issue per selected element, anchored to it', disabled: nSel ? false : 'Select elements in the model first', run: () => toggle('bulk') },
+      { menu: 'plus', order: 12, label: 'Import issues…', act: 'fi-import', title: actions.importAvailable() ? 'Import a CSV or JSON list of issues' : 'Not available in this build', run: () => { if (!actions.importIssues()) actions.say('The import dialog is not part of this build.'); } },
+      { menu: 'more', order: 20, label: 'Templates', act: 'fi-templates', title: 'Property sets an issue can have', run: () => toggle('templates') },
+      { menu: 'more', order: 21, label: 'Partitions…', act: 'fi-partitions', title: 'How the model is divided: units, levels, bays, chainage. Tag prefix, cluster gap, rename', run: () => actions.openPartitions() },
+      { menu: 'more', order: 30, label: 'Export list (CSV)', act: 'fi-csv', title: 'Download the visible issues as CSV (private properties left out)', run: () => actions.csv() },
+      {
+        menu: 'more', order: 40, label: 'Select anchored elements', act: 'fi-select-anchored', title: 'Select and frame the elements the visible issues are pinned to',
+        run: () => {
+          const n = state.selectAnchored();
+          actions.say(n ? `Selected ${n} anchored element${n === 1 ? '' : 's'}.` : 'The visible issues are not anchored to elements.');
+        },
+      },
+      { menu: 'more', order: 41, label: 'Select shown issues', act: 'fi-pick-shown', title: 'Pick the shown issues in the list, to set a property on all of them', run: () => { const c2 = state.compute(); state.setPicked(c2.filtered.filter((t) => c2.visible.has(t.guid)).map((t) => t.guid)); } },
+      { menu: 'more', order: 42, label: 'Save filter as issue set…', act: 'fi-save-set-open', title: 'Keep this filter as an issue search set; the Sets tab lists it under Issue sets', run: () => toggle('saveset') },
+    ];
   }
 
-  /** A click with ctrl, meta or shift picks the issue for a many-issue edit instead of opening it. True when it did. */
-  function pick(guid: string, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean {
-    if (!e.ctrlKey && !e.metaKey && !e.shiftKey) return false;
-    state.togglePicked(guid);
-    return true;
-  }
+  // ---------------------------------------------------------------- the tree
 
-  type Flat = { kind: 'head'; key: string; label: string; n: number } | { kind: 'item'; t: FieldTopic };
+  let byGuidAt: { all: readonly FieldTopic[]; map: Map<string, FieldTopic> } | null = null;
+  const byGuid = (g: string): FieldTopic | undefined => {
+    const all = state.compute().all;
+    if (!byGuidAt || byGuidAt.all !== all) byGuidAt = { all, map: new Map(all.map((t) => [t.guid, t])) };
+    return byGuidAt.map.get(g);
+  };
 
-  function list(shown: readonly BcfTopic[], item: (t: BcfTopic) => HTMLElement): HTMLElement | null {
-    const topics = shown as readonly FieldTopic[];
-    const grouped = state.groupBy !== 'none';
-    if (!grouped && topics.length <= VIRTUAL_OVER) return null;
-    const byGuid = new Map(topics.map((t) => [t.guid, t]));
-    const flat: Flat[] = [];
-    if (grouped) {
-      for (const g of state.groups(topics)) {
-        flat.push({ kind: 'head', key: g.key, label: g.label, n: g.guids.length });
-        if (collapsed.has(g.key)) continue;
-        for (const id of g.guids) flat.push({ kind: 'item', t: byGuid.get(id)! });
-      }
-    } else for (const t of topics) flat.push({ kind: 'item', t });
-    const colours = state.compute().style.colours;
-    const wrap = el('div', 'is-list', { 'data-issue-list': '', 'data-fi-grouped': String(grouped) });
-    const headEl = (f: Extract<Flat, { kind: 'head' }>): HTMLElement => {
-      const h = el('button', 'fi-grp', { type: 'button', 'data-group': f.key, 'aria-expanded': String(!collapsed.has(f.key)) }, `${collapsed.has(f.key) ? '▸' : '▾'} ${f.label}`);
-      h.appendChild(el('span', 'fi-count', undefined, String(f.n)));
-      h.addEventListener('click', () => {
-        if (collapsed.has(f.key)) collapsed.delete(f.key);
-        else collapsed.add(f.key);
-        rerender();
+  /** Issues the menu of a row acts on: the picked ones when the row is one of several picked, else the row's own. */
+  const targetsOf = (guid: string): string[] => (state.picked.size > 1 && state.picked.has(guid) ? [...state.picked] : [guid]);
+  const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  function rowMenu(req: RowMenuRequest): void {
+    const n = req.node;
+    if (n.kind === 'group') {
+      const eye = treeHost.eye(n);
+      const items: MenuItem[] = [
+        { label: eye === 'hidden' ? 'Show pins' : 'Hide pins', act: 'eye', disabled: eye === 'none', title: eye === 'none' ? 'No issue of this group has a pin' : undefined },
+        { label: 'Select issues', act: 'select', title: 'Pick the issues of this group in the list' },
+        { label: 'Set property on group…', act: 'props', title: `Set a property on all ${n.count} issues of this group` },
+        { label: state.collapsed.has(n.key) ? 'Expand' : 'Collapse', act: 'toggle', sepBefore: true },
+      ];
+      openMenu({
+        at: req.at, items, heading: `${n.label} (${plural(n.count, 'issue')})`, label: 'Issue group', returnFocus: req.returnFocus,
+        onPick: (act) => {
+          if (act === 'eye') state.setGroupPins(n, eye === 'hidden');
+          else if (act === 'select') state.setPicked(n.guids);
+          else if (act === 'props') { form = null; state.setPicked(n.guids); }
+          else if (act === 'toggle') state.toggleCollapsed(n.key);
+        },
       });
-      return h;
-    };
-    const items = flat.filter((f) => f.kind === 'item').length;
-    if (items <= VIRTUAL_OVER) {
-      for (const f of flat) wrap.appendChild(f.kind === 'head' ? headEl(f) : item(f.t));
-      return wrap;
+      return;
     }
-    // Virtualised: fixed-height rows in a scroller, only the rows in view are in the DOM.
-    const scroller = el('div', 'fi-scroll', { 'data-fi-virtual': String(flat.length) });
-    const spacer = el('div');
-    spacer.style.height = `${flat.length * ROW_H}px`;
-    spacer.style.position = 'relative';
-    scroller.appendChild(spacer);
-    const sel = (t: FieldTopic): boolean => selected() === t.guid;
-    const paint = (): void => {
-      const top = scroller.scrollTop;
-      vscroll = top;
-      const h = scroller.clientHeight || 400;
-      const a = Math.max(0, Math.floor(top / ROW_H) - 4);
-      const b = Math.min(flat.length, Math.ceil((top + h) / ROW_H) + 4);
-      spacer.textContent = '';
-      for (let i = a; i < b; i++) {
-        const f = flat[i]!;
-        if (f.kind === 'head') {
-          const hd = headEl(f);
-          hd.style.cssText = `position:absolute;left:0;right:0;top:${i * ROW_H}px;height:${ROW_H}px`;
-          spacer.appendChild(hd);
-        } else spacer.appendChild(compactRow(f.t, i * ROW_H, sel(f.t), colours.get(f.t.guid)));
-      }
-    };
-    scroller.addEventListener('scroll', paint, { passive: true });
-    wrap.appendChild(scroller);
-    queueMicrotask(() => { scroller.scrollTop = vscroll; paint(); });
-    paint();
-    return wrap;
+    const t = byGuid(n.guid);
+    if (!t) return;
+    const targets = targetsOf(n.guid);
+    const many = targets.length > 1;
+    const anchored = !!t.pin?.elementGuid;
+    const items: MenuItem[] = [
+      { label: 'Open', act: 'open' },
+      { label: 'Frame pin', act: 'frame', disabled: !t.pin, title: t.pin ? undefined : 'This issue has no pin' },
+      { label: 'Select anchored element', act: 'anchor', disabled: !anchored, title: anchored ? undefined : 'This issue is not pinned to an element' },
+      { label: many ? `Set type (${targets.length}) ▸` : 'Set type ▸', act: '', sub: actions.typeNames().map((x) => ({ label: x, act: `type:${x}` })), sepBefore: true },
+      { label: many ? `Set status (${targets.length}) ▸` : 'Set status ▸', act: '', sub: actions.statusNames().map((x) => ({ label: x, act: `status:${x}` })) },
+      { label: 'Find related…', act: 'related', sepBefore: true },
+      { label: many ? `Delete ${targets.length} issues` : 'Delete', act: 'delete', danger: true, confirm: many ? `Click again to delete ${targets.length} issues` : 'Click again to delete', sepBefore: true },
+    ];
+    openMenu({
+      at: req.at, items, heading: many ? plural(targets.length, 'issue') : `${t.pinNumber !== undefined ? `${t.pinNumber}. ` : ''}${t.title}`, label: 'Issue', returnFocus: req.returnFocus,
+      onPick: (act) => {
+        if (act === 'open') actions.openIssue(n.guid);
+        else if (act === 'frame') actions.frame(n.guid);
+        else if (act === 'anchor') { const k = actions.selectAnchoredOf([n.guid]); actions.say(k ? 'Selected the anchored element.' : 'This issue is not anchored to an element.'); }
+        else if (act === 'related') openRelated(n.guid);
+        else if (act === 'delete') actions.remove(targets);
+        else if (act.startsWith('type:')) actions.setType(targets, act.slice(5));
+        else if (act.startsWith('status:')) actions.setStatus(targets, act.slice(7));
+      },
+    });
+  }
+
+  /** "Find related…": open the issue with its form unfolded. */
+  function openRelated(guid: string): void {
+    related.forGuid = '';
+    related.open = true;
+    actions.openIssue(guid, { apply: false });
+  }
+
+  const treeHost: IssueTreeHost = {
+    topic: (g) => byGuid(g),
+    colour: (g) => state.compute().style.colours.get(g),
+    groupColour: (g) => {
+      const c = state.compute();
+      const col = typeof state.colourBy === 'string' ? state.colourBy : state.colourBy.column;
+      const label = legendLabelOf(g, col, c.style.legend);
+      return label === null ? undefined : c.style.legend.find((e) => e.label === label)?.colour;
+    },
+    eye: (g) => {
+      const c = state.compute();
+      if (!pinnedAt || pinnedAt.all !== c.all) pinnedAt = { all: c.all, set: new Set(c.all.filter((t) => t.pin).map((t) => t.guid)) };
+      return eyeState(g, pinnedAt.set, c.pinColours);
+    },
+    relation: (g) => {
+      const rel = state.compute().relation;
+      if (!rel) return null;
+      const d = rel.distances.get(g);
+      return { ...(d !== undefined ? { distance: formatDistance(d) } : {}), ...(rel.refGuid === g ? { reference: true } : {}) };
+    },
+    selected: () => selected(),
+    picked: () => state.picked,
+    hiddenIssue: (g) => !state.compute().visible.has(g),
+    phone: () => actions.phone(),
+    collapsed: () => state.collapsed,
+    setCollapsed: (keys) => state.setCollapsed(keys),
+    select: (g) => actions.select(g),
+    open: (g) => actions.openIssue(g),
+    pick: (guids, mode) => {
+      if (mode === 'toggle') for (const g of guids) state.togglePicked(g);
+      else state.setPicked(guids);
+    },
+    eyeClick: (g) => {
+      const eye = treeHost.eye(g);
+      if (eye !== 'none') state.setGroupPins(g, eye === 'hidden');
+    },
+    rowMenu,
+  };
+  let pinnedAt: { all: readonly FieldTopic[]; set: Set<string> } | null = null;
+  const treeView = new IssueTreeView(treeHost);
+
+  function tree(shown: readonly BcfTopic[], emptyText: string): HTMLElement {
+    const c = state.compute();
+    const topics = shown as readonly FieldTopic[];
+    const dist = c.relation?.distances;
+    // A distance relation lists the nearest first: one flat list, whatever the grouping (it comes back when the filter clears).
+    const flatByDistance = !!dist && dist.size > 0;
+    const roots = buildIssueTree(topics, { levels: flatByDistance ? [] : state.tree.levels, sort: state.tree.sort, model: host.model(), table: c.table, ...(dist ? { distances: dist } : {}) });
+    lastRoots = roots;
+    // a stored collapse set outlives the issues it was made for: forget keys that name no group any more (not while the list is empty)
+    if (!flatByDistance && roots.length && state.collapsed.size) {
+      const kept = pruneCollapsed(state.collapsed, roots);
+      if (kept.size !== state.collapsed.size) state.collapsed = kept;
+    }
+    treeView.update(roots, emptyText);
+    return treeView.root;
   }
 
   // ---------------------------------------------------------------- detail
@@ -771,19 +923,19 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
   }
 
   return {
-    bar,
-    list,
+    commands,
+    filterCount,
+    filterBody,
+    notes,
+    forms,
+    groupBar,
+    pinsRow,
+    tree,
     detail,
-    pick,
+    treeHasFocus: () => treeView.hasFocus,
+    focusTree: () => treeView.focus(),
     order: (shown) => state.order(shown),
-    relationRow(g) {
-      const rel = state.compute().relation;
-      if (!rel) return null;
-      const d = rel.distances.get(g);
-      return { ...(d !== undefined ? { distance: formatDistance(d) } : {}), ...(rel.refGuid === g ? { reference: true } : {}) };
-    },
-    isPicked: (g) => state.picked.has(g),
-    pinColour: (g) => state.compute().style.colours.get(g),
+    get tree_(): IssueTreeView { return treeView; },
     openForm(f, prefill) {
       form = f;
       if (prefill?.type && prefill.type !== draft.type) {
@@ -797,6 +949,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       rerender();
     },
     get form() { return form; },
+    openRelated,
     dispose() { if (queryTimer) clearTimeout(queryTimer); },
   };
 }

@@ -1,14 +1,20 @@
 // Pure keyboard navigation over the flat rows of the model tree (WAI-ARIA tree pattern). No DOM: the view feeds the rows
 // and the active index and applies the result. Docs: docs-features/right-sidebar.md (Model tree keyboard).
 
-import type { FlatRow } from './treeModel';
+/** What the keyboard model reads of a row: the model tree's FlatRow and the rows of the issues tree both fit. */
+export interface KeyRow {
+  node: { key: string; label: string };
+  depth: number;
+  expanded: boolean;
+  hasChildren: boolean;
+}
 
 export const TYPE_AHEAD_MS = 500;
 
 const clamp = (i: number, n: number): number => Math.max(0, Math.min(n - 1, i));
 
 /** Up, Down, Home, End, PageUp, PageDown: the new active index (the same index when nothing moves). */
-export function moveActive(rows: readonly FlatRow[], active: number, key: string, page: number): number {
+export function moveActive(rows: readonly KeyRow[], active: number, key: string, page: number): number {
   const n = rows.length;
   if (n === 0) return -1;
   const a = clamp(active, n);
@@ -32,7 +38,7 @@ export function moveActive(rows: readonly FlatRow[], active: number, key: string
 }
 
 /** Index of the parent row (the nearest earlier row one level up), or -1 for a root row. */
-export function parentIndex(rows: readonly FlatRow[], i: number): number {
+export function parentIndex(rows: readonly KeyRow[], i: number): number {
   const r = rows[i];
   if (!r || r.depth === 0) return -1;
   for (let j = i - 1; j >= 0; j--) if (rows[j]!.depth < r.depth) return j;
@@ -42,7 +48,7 @@ export function parentIndex(rows: readonly FlatRow[], i: number): number {
 export type BranchMove = { type: 'open'; key: string } | { type: 'close'; key: string } | { type: 'move'; index: number } | { type: 'none' };
 
 /** ArrowRight: open a closed row, else go to the first child of an open one (nothing on a leaf). */
-export function rightMove(rows: readonly FlatRow[], i: number): BranchMove {
+export function rightMove(rows: readonly KeyRow[], i: number): BranchMove {
   const r = rows[i];
   if (!r || !r.hasChildren) return { type: 'none' };
   if (!r.expanded) return { type: 'open', key: r.node.key };
@@ -50,7 +56,7 @@ export function rightMove(rows: readonly FlatRow[], i: number): BranchMove {
 }
 
 /** ArrowLeft: close an open row, else go to the parent (nothing on a root row that is closed or a leaf). */
-export function leftMove(rows: readonly FlatRow[], i: number): BranchMove {
+export function leftMove(rows: readonly KeyRow[], i: number): BranchMove {
   const r = rows[i];
   if (!r) return { type: 'none' };
   if (r.hasChildren && r.expanded) return { type: 'close', key: r.node.key };
@@ -59,7 +65,7 @@ export function leftMove(rows: readonly FlatRow[], i: number): BranchMove {
 }
 
 /** `*`: keys of the closed siblings of the row (including itself) that have children. */
-export function siblingKeysToOpen(rows: readonly FlatRow[], i: number): string[] {
+export function siblingKeysToOpen(rows: readonly KeyRow[], i: number): string[] {
   const r = rows[i];
   if (!r) return [];
   const d = r.depth;
@@ -87,7 +93,7 @@ export const EMPTY_TYPE_AHEAD: TypeAheadState = { buffer: '', at: 0 };
  * with it. A first letter searches after the active row; a longer buffer includes the active row, so "do" stays on "Door";
  * the same letter repeated cycles through the rows that start with it. Returns the new buffer and the matched index (-1: none).
  */
-export function typeAhead(rows: readonly FlatRow[], active: number, st: TypeAheadState, ch: string, now: number): { state: TypeAheadState; index: number } {
+export function typeAhead(rows: readonly KeyRow[], active: number, st: TypeAheadState, ch: string, now: number): { state: TypeAheadState; index: number } {
   const fresh = now - st.at > TYPE_AHEAD_MS || st.buffer === '';
   const c = ch.toLowerCase();
   let buffer = fresh ? c : st.buffer + c;

@@ -5,6 +5,12 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **The Issues list is a collapsible tree.** Groups (Level › Type by default; also Status, Priority, unit, part, cell, zone, system, any
+  property, Assignee when you allow it) nest up to 3 levels with a count and an eye that hides or shows their pins; each issue is one
+  line (pin number, type dot, title, status, priority, distance). Arrow keys, Home/End, Space, type-ahead, Ctrl/Shift pick, and a row
+  menu (Open, Frame pin, Select anchored element, Set type, Set status, Find related…, Delete). The header is one row: search, Filter,
+  "+" (New issue, Quick create, Bulk create, Import) and "⋯" (Templates, Partitions, exports, selections, Clear all). Long lists
+  scroll in a window; rows are 40 px on a phone. The grouping and the closed groups are remembered per browser.
 - **Element menu for issues.** Right-click an element in the model tree, the By classification tree or the 3D view (long press in the tree on
   a phone; the ContextMenu key or Shift+F10 on the focused row) to make an issue on it: New issue on this element... opens the quick form
   filled in, New issue > RFI / Punch / Inspection / Work order (or one of your types) creates it at once, anchored, and opens it, and

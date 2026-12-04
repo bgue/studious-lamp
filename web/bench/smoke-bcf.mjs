@@ -108,7 +108,8 @@ try {
   });
   check('two windows selected', setup.winIds.length === 2, `ids ${setup.winIds}`);
 
-  await page.click('#issues-panel [data-act=new]');
+  await page.click('#issues-panel [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
+  await page.click('.xm-menu [data-act=new]');
   await page.fill('#bcf-f-title', 'Window reveal too small');
   await page.fill('#bcf-f-description', 'Check both windows & the reveal.');
   await page.fill('#bcf-f-type', 'Issue');
@@ -145,7 +146,7 @@ try {
   check('reloaded page starts clean', fresh.sel === 0 && fresh.hides === 0 && fresh.n === 0);
   await page.setInputFiles('input[data-bcf=open]', file21);
   await page.waitForFunction(() => window.__xrayBcf.topics.length === 1, null, { timeout: 15000 });
-  const listed = await page.evaluate(() => ({ items: document.querySelectorAll('#issues-panel [data-issue]').length, title: document.querySelector('#issues-panel [data-issue] .is-t')?.textContent, chips: [...document.querySelectorAll('#issues-panel [data-issue] .is-tag')].map((c) => c.textContent) }));
+  const listed = await page.evaluate(() => ({ items: document.querySelectorAll('#issues-panel [data-issue]').length, title: document.querySelector('#issues-panel [data-issue] .lbl')?.textContent, chips: [...document.querySelectorAll('#issues-panel [data-issue] .it-st, #issues-panel [data-issue] .it-pr')].map((c) => c.title) }));
   check('imported topic is listed with chips', listed.items === 1 && listed.title === 'Window reveal too small' && listed.chips.includes('Open') && listed.chips.includes('High'), JSON.stringify(listed.chips));
 
   // user hides another element first: it must survive Clear viewpoint
@@ -156,7 +157,7 @@ try {
     app.controller.refreshOverrides();
     return other;
   }, setup.hideId);
-  await page.click('#issues-panel [data-issue]'); // opens the issue and applies its view (the viewpoint of its first sketch)
+  await page.dblclick('#issues-panel [data-issue]'); // double click opens the issue (a click selects it) and applies its view (the viewpoint of its first sketch)
   await page.waitForTimeout(2500); // a selection fly-to (cinematic plugin) must not move the applied camera
   const applied = await page.evaluate(() => {
     const app = window.__xray.app;

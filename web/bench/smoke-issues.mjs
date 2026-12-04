@@ -327,8 +327,9 @@ try {
   // ------------------------------------------------------------------ part 5c: New issue and Add current view put views into the list
   await setCamera();
   await page.evaluate(() => window.__xrayIssues.open('issues'));
-  await page.waitForSelector('#issues-panel [data-act=new]');
-  await page.click('#issues-panel [data-act=new]');
+  await page.waitForSelector('#issues-panel [data-act=fi-menu-plus]');
+  await page.click('#issues-panel [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
+  await page.click('.xm-menu [data-act=new]');
   await page.fill('#bcf-f-title', 'Door swing');
   await page.click('#bcf-f-create');
   await page.waitForFunction(() => window.__xrayBcf.topics.length === 1 && window.__xrayViews.entries('issue').length === 1);
