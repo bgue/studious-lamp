@@ -15,6 +15,7 @@ import { defaultSettings } from '../controller';
 import type { ClassStyles } from '../types';
 import { mergeAliases, mergeStyles, parseConfig } from '../styles';
 import { glowScopeFromLegacy, isGlowScope } from '../cinematic/glow';
+import { isHiddenOutlineMode, isOccEdgeLevel } from '../cinematic/occluderEdges';
 import type { MaterialAliases } from '../styles';
 
 export const PARAMS_SCHEMA = 'xray-params/1';
@@ -368,6 +369,10 @@ function applyCinematic(cfg: Record<string, unknown>, src: unknown, path: string
       v = glowScopeFromLegacy(v);
     }
     if (path === 'cinematic' && k === 'glowScope' && !isGlowScope(v)) {
+      bad.push(`${path}.${k}`);
+      continue;
+    }
+    if (path === 'cinematic' && ((k === 'occEdges' && !isOccEdgeLevel(v)) || (k === 'hiddenOutline' && !isHiddenOutlineMode(v)))) {
       bad.push(`${path}.${k}`);
       continue;
     }

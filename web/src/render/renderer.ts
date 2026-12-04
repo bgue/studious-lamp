@@ -18,6 +18,7 @@ import {
   Box3,
   Color,
   DataTexture,
+  DepthTexture,
   DoubleSide,
   FloatType,
   FrontSide,
@@ -49,6 +50,8 @@ import type { IUniform, TextureDataType } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Classification, ElementId, RenderState } from '../types';
 import { FLAG_FOCUS, FLAG_HIDDEN } from '../types';
+import { DASH_PERIOD_CSS_PX, OCC_EDGE_COLOUR, OCC_EDGE_PEAK } from '../cinematic/occluderEdges';
+import type { HiddenOutlineMode, OccEdgeLevel } from '../cinematic/occluderEdges';
 import type { LoadedModel } from '../model/loader';
 import { EDGE_FRAG, EDGE_VERT, MESH_FRAG, MESH_VERT, OIT_COMPOSITE_FRAG, OIT_COMPOSITE_VERT } from './shaders';
 import { PEEL_FULLSCREEN_VERT, PEEL_INIT_FRAG, PEEL_MASK_FRAG, PEEL_STEP_FRAG } from './viewModeGlsl';
@@ -125,6 +128,8 @@ const MAX_TEX_WIDTH = 4096;
 
 /** Bit 4 of the flags channel in the state texture: the element is a closed solid (set at upload, never in RenderState.flags). */
 const CLOSED_BIT = 16;
+/** Occluder of the focus (glow mode): the occluder edges and the hidden-outline depth pass use it. */
+const OCC_BIT = 32;
 
 const FOCUS_CATEGORY_COLORS: Array<[string, [number, number, number]]> = [
   ['Duct', [0.15, 0.6, 0.95]],
@@ -188,6 +193,12 @@ export class XrayRenderer {
   private behind: BehindRender | null = null;
   private peel: PeelRender | null = null;
   private vmMask: Uint8Array | null = null;
+  private occMask: Uint8Array | null = null;
+  private occHiddenMode: HiddenOutlineMode = 'off';
+  private occDepthRT: WebGLRenderTarget | null = null;
+  private occDepthMesh: Mesh | null = null;
+  private readonly occScene = new Scene();
+  private occDepthDrawn = false;
   private vmGhost = false;
   private readonly peelScene = new Scene();
   private readonly peelPassScene = new Scene();
@@ -391,6 +402,14 @@ export class XrayRenderer {
       glowStrength: { value: 0.3 },
       glowAccent: { value: new Vector3(1, 0.18, 0.18) },
       glowRes: { value: new Vector2(1, 1) },
+      occEdgeK: { value: 0 },
+      occEdgeCol: { value: new Vector3(...OCC_EDGE_COLOUR) },
+      occFocus: { value: new Vector4(0, 0, 0, 0) },
+      occBuffer: { value: 1 },
+      occHid: { value: 0 },
+      occDashPx: { value: DASH_PERIOD_CSS_PX },
+      occNF: { value: new Vector2(0.1, 1000) },
+      tOccDepth: { value: null },
       oitFlat: { value: 0 },
       vmAny: { value: 0 },
       bhOn: { value: 0 },
@@ -481,6 +500,9 @@ export class XrayRenderer {
     this.offsetsDirty = false;
     this.shared.texWidth!.value = this.texWidth;
     this.glowMask = null;
+    this.occMask = null;
+    this.shared.occEdgeK!.value = 0;
+    this.shared.occHid!.value = 0;
 
     this.buildMeshes(loaded);
     this.dirty = true;
@@ -663,6 +685,23 @@ export class XrayRenderer {
     maskMesh.name = 'xray-peel-mask';
     this.peelScene.add(maskMesh);
     this.peelMaskMesh = maskMesh;
+    const occMat = new ShaderMaterial({
+      vertexShader: MESH_VERT,
+      fragmentShader: MESH_FRAG,
+      uniforms: this.shared,
+      defines: { PASS_OCC: '' },
+      side: DoubleSide,
+      colorWrite: false,
+      depthWrite: true,
+      depthTest: true,
+      blending: NoBlending,
+    });
+    this.materials.push(occMat);
+    const occMesh = new Mesh(g.geometry, occMat);
+    occMesh.frustumCulled = false;
+    occMesh.name = 'xray-occluder-depth';
+    this.occScene.add(occMesh);
+    this.occDepthMesh = occMesh;
     this.opaqueMesh = opaque;
     this.ghostMesh = ghost;
     this.focusMesh = focus;
@@ -677,6 +716,8 @@ export class XrayRenderer {
       if (o) this.scene.remove(o);
     }
     this.edgesGlow = [];
+    if (this.occDepthMesh) this.occScene.remove(this.occDepthMesh);
+    this.occDepthMesh = null;
     if (this.peelMaskMesh) this.peelScene.remove(this.peelMaskMesh);
     this.peelMaskMesh = null;
     this.peelStale = true;
@@ -786,6 +827,7 @@ export class XrayRenderer {
     const hold = this.sweepHold;
     const vmMask = this.vmMask && this.vmMask.length === this.n ? this.vmMask : null;
     const closed = this.closed.length === this.n ? this.closed : null;
+    const occ = this.occMask && this.occMask.length === this.n ? this.occMask : null;
     let ghost = false;
     let fsig = 0; // signature of what the peel mask depends on: the focus and hidden flags
     const peelBits = FLAG_FOCUS | FLAG_HIDDEN;
@@ -797,7 +839,7 @@ export class XrayRenderer {
       const a = alpha[i]!;
       A[o + 3] = a;
       // alpha < 0 (types.HIDDEN) also means hidden
-      B[o] = (a < 0 ? flags[i]! | FLAG_HIDDEN : flags[i]!) | (closed && closed[i] ? CLOSED_BIT : 0);
+      B[o] = (a < 0 ? flags[i]! | FLAG_HIDDEN : flags[i]!) | (closed && closed[i] ? CLOSED_BIT : 0) | (occ && occ[i] ? OCC_BIT : 0);
       fsig = (Math.imul(fsig, 31) + (B[o]! & peelBits)) | 0;
       B[o + 1] = glow ? glow[i]! : 0; // edge-glow membership
       B[o + 2] = hold ? hold[i]! : 0; // sweep hold alpha (0: not in the sweep)
@@ -1119,6 +1161,7 @@ export class XrayRenderer {
       const compose = oit && (this.anyGhost || this.vmGhost) && this.renderOitTarget();
       if (this.ghostMesh) this.ghostMesh.visible = !oit;
       this.oitQuad.visible = compose;
+      this.drawOccluderDepth();
     }
     this.renderer.render(this.scene, this.camera);
   }
@@ -1349,6 +1392,105 @@ export class XrayRenderer {
       }
     }
     this.dirty = true;
+  }
+
+
+  // ------------------------------------------------------------------ glow mode depth cues
+
+  /**
+   * The occluders of the focus (glow mode): `ids` get cool silhouette and crease lines (`level`) whose opacity falls off with the
+   * distance from the focus sphere (`centre`, `radius`, normalised by `buffer`), and are the depth the hidden outline tests against.
+   * null (or a level of off with the hidden outline off) turns everything off.
+   */
+  setOccluders(
+    ids: ReadonlySet<number> | Uint8Array | null,
+    focus: { centre: Vector3; radius: number; buffer: number } | null,
+    level: OccEdgeLevel,
+    hidden: HiddenOutlineMode,
+  ): void {
+    let mask: Uint8Array | null = null;
+    if (ids && focus) {
+      mask = this.occMask && this.occMask.length === this.n ? this.occMask : new Uint8Array(this.n);
+      if (ids instanceof Uint8Array) mask.set(ids.length === this.n ? ids : new Uint8Array(this.n));
+      else {
+        mask.fill(0);
+        for (const id of ids) if (id >= 0 && id < this.n) mask[id] = 1;
+      }
+    }
+    this.occMask = mask;
+    const u = this.shared;
+    const on = mask !== null && focus !== null;
+    u.occEdgeK!.value = on ? OCC_EDGE_PEAK[level] : 0;
+    if (focus) {
+      (u.occFocus!.value as Vector4).set(focus.centre.x, focus.centre.y, focus.centre.z, focus.radius);
+      u.occBuffer!.value = Math.max(focus.buffer, 1e-3);
+    }
+    this.occHiddenMode = on ? hidden : 'off';
+    if (this.occHiddenMode !== 'off') this.ensureEdgeOther();
+    else this.freeOccDepth();
+    u.occHid!.value = 0; // set per frame by drawOccluderDepth, once the depth exists
+    this.dirty = true;
+  }
+
+  /** The `edgeOther` attribute of the edge lines: the far end point of each segment (the dashes run along it). Built once, on demand. */
+  private ensureEdgeOther(): void {
+    const e = this.loaded?.geometry.edges;
+    if (!e || e.getAttribute('edgeOther')) return;
+    const pos = e.getAttribute('position').array as Float32Array;
+    const other = new Float32Array(pos.length);
+    for (let v = 0; v + 5 < pos.length; v += 6) {
+      for (let k = 0; k < 3; k++) {
+        other[v + k] = pos[v + 3 + k]!;
+        other[v + 3 + k] = pos[v + k]!;
+      }
+    }
+    e.setAttribute('edgeOther', new BufferAttribute(other, 3));
+  }
+
+  private freeOccDepth(): void {
+    this.occDepthRT?.dispose();
+    this.occDepthRT?.depthTexture?.dispose();
+    this.occDepthRT = null;
+    this.shared.tOccDepth!.value = null;
+  }
+
+  /** Depth of the occluders alone, at the size of the current target, for the hidden outline test. One depth-only pass, skipped when unused. */
+  private drawOccluderDepth(): void {
+    const u = this.shared;
+    u.occHid!.value = 0;
+    if (this.occHiddenMode === 'off' || !this.occMask || !this.occDepthMesh || !this.edgesGlow[0]?.visible) return;
+    const r = this.renderer;
+    const dst = r.getRenderTarget();
+    let w: number;
+    let h: number;
+    if (dst) {
+      w = dst.width;
+      h = dst.height;
+    } else {
+      r.getDrawingBufferSize(this.tmpSize);
+      w = Math.max(1, Math.floor(this.tmpSize.x));
+      h = Math.max(1, Math.floor(this.tmpSize.y));
+    }
+    let rt = this.occDepthRT;
+    if (!rt) {
+      rt = new WebGLRenderTarget(w, h, { depthBuffer: true, samples: 0 });
+      const dt = new DepthTexture(w, h);
+      dt.minFilter = dt.magFilter = NearestFilter;
+      rt.depthTexture = dt;
+      this.occDepthRT = rt;
+    } else if (rt.width !== w || rt.height !== h) {
+      rt.setSize(w, h);
+    }
+    const autoClear = r.autoClear;
+    r.setRenderTarget(rt);
+    r.autoClear = true;
+    r.render(this.occScene, this.camera);
+    r.autoClear = autoClear;
+    r.setRenderTarget(dst);
+    u.tOccDepth!.value = rt.depthTexture!;
+    (u.occNF!.value as Vector2).set(this.camera.near, this.camera.far);
+    u.occDashPx!.value = DASH_PERIOD_CSS_PX * r.getPixelRatio();
+    u.occHid!.value = this.occHiddenMode === 'dashed' ? 1 : 2;
   }
 
   // ------------------------------------------------------------------ view modes

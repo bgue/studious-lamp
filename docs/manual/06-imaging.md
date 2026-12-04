@@ -125,7 +125,7 @@ All are in the **Cinematic** folder of the **Parameters** tab. Several are on by
 | **Scene dressing** | A gradient sky, distance fog, key and fill light, an optional ground shadow. | Yes |
 | **Depth grading** | Ghosts well in front of the focus are tinted darker and bluer. | Yes |
 | **Focus bloom** | A soft halo around the selection only. | No |
-| **Edge glow** | A glowing outline. `glow scope`: the focus, the focus with host and near parts, or all. The Glow mode of the top bar uses `focus`. | No |
+| **Edge glow** | A glowing outline. `glow scope`: the focus, the focus with host and near parts, or all. The Glow mode of the top bar uses `focus`. `Occluder edges` (`off`, `faint`, `strong`) draws thin cool-grey silhouette and crease lines on the parts in front of the selection, crisp next to it and nearly gone far away. `Hidden outline` (`dashed`, `dim`, `off`) draws the part of the glowing outline that lies behind such a part dashed or dim, as a hidden line in a technical drawing. The Glow mode uses `faint` and `dashed`; all other modes keep both off. | No |
 | **AO + vignette** | Soft shading in creases, and darker corners. These cost frame rate. | No |
 | **Exploded view** | Parts slide apart (5.3). | Off until you click |
 
@@ -136,7 +136,7 @@ and a bright outline. Or click **Glow** in the top bar, which does both with a g
 camera glides, and the walls fade in a ripple. Now apply the preset `presentation` (open the **Presets** tool and choose
 it). It switches on scene dressing, bloom, fly-to, reveal and the sweep in one step.
 
-**How it works.** The glow is drawn from a mask of the focus only, so context never glows. The bloom strength is held at a
+**How it works.** The glow is drawn from a mask of the focus only, so context never glows. The occluder edges reuse the context edge pass (no extra pass). The hidden outline needs one depth-only pass over the occluders; it is skipped when the setting is off. The dashes are laid out in screen pixels along each line, so they stay still when the camera stops and may crawl a little while you orbit. The bloom strength is held at a
 maximum of 0.175, because larger values washed the selection out. A link or view that stores a stronger value is held at
 that value. Effects that need more graphics work (AO, bloom) lower the frame rate on a weak machine.
 

@@ -5,6 +5,9 @@
 import { GHOST_GLSL } from './ghostMath';
 import { OIT_GLSL } from './oitMath';
 import { VIEWMODE_GLSL } from './viewModeGlsl';
+import { DASH_ON_FRACTION, FALL_FAR, FALL_FLOOR, FALL_NEAR, HIDDEN_DIM_SHARE } from '../cinematic/occluderEdges';
+
+const fl = (x: number): string => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 
 const STATE_FETCH = /* glsl */ `
 uniform sampler2D stateA; // rgb = colour (sRGB, 0..1), a = alpha
@@ -49,6 +52,7 @@ bool flagFocus(float f)    { return (int(f + 0.5) & 1) != 0; }
 bool flagHidden(float f)   { return (int(f + 0.5) & 2) != 0; }
 bool flagSelected(float f) { return (int(f + 0.5) & 8) != 0; }
 bool flagClosed(float f)   { return (int(f + 0.5) & 16) != 0; } // closed solid: caps are painted for these only
+bool flagOcc(float f)      { return (int(f + 0.5) & 32) != 0; } // occluder of the focus (glow mode edges, hidden outline depth)
 `;
 
 const FOG_HELPERS = /* glsl */ `
@@ -109,6 +113,8 @@ void main() {
   reject = reject || focus || (vAlpha >= OPAQUE_ALPHA && vmAny < 0.5);
 #elif defined( PASS_FOCUS )
   reject = reject || !focus;
+#elif defined( PASS_OCC )
+  reject = reject || focus || (f & 32) == 0; // occluder depth for the hidden outline
 #endif
   if (reject) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
@@ -267,6 +273,9 @@ void main() {
   gl_FragColor = vec4(col * a, a); // premultiplied
 #endif
 
+#elif defined( PASS_OCC )
+  gl_FragColor = vec4(0.0); // depth only (the target has no use for colour)
+
 #else // PASS_FOCUS
   if (!focus) discard;
 #if defined( DEPTH_ONLY )
@@ -293,6 +302,10 @@ varying vec3 vWorldPos;
 #if defined( EDGES_GLOW )
 uniform vec2 glowOffset; // pixels
 uniform vec2 glowRes;    // drawing buffer size in pixels
+uniform float occHid;    // hidden outline: 0 off, 1 dashed, 2 dim
+attribute vec3 edgeOther; // the other end point of the segment (only built while the hidden outline is on)
+varying float vLineTW;   // screen-linear distance along the segment in pixels, times w (see EDGE_FRAG)
+varying float vLineW;
 #endif
 
 void main() {
@@ -307,6 +320,17 @@ void main() {
   gl_Position = projectionMatrix * mv;
   bool reject = hidden;
 #if defined( EDGES_GLOW )
+  vLineTW = 0.0;
+  vLineW = max(gl_Position.w, 1e-4);
+  if (occHid > 0.5 && occHid < 1.5) {
+    vec4 wo = modelMatrix * vec4(edgeOther, 1.0);
+    wo.xyz += gOffset;
+    vec4 co = projectionMatrix * viewMatrix * wo;
+    if (gl_Position.w > 1e-3 && co.w > 1e-3) {
+      float len = length((gl_Position.xy / gl_Position.w - co.xy / co.w) * 0.5 * glowRes);
+      vLineTW = (((gl_VertexID & 1) == 0) ? 0.0 : len) * gl_Position.w;
+    }
+  }
   gl_Position.xy += glowOffset * (2.0 / glowRes) * gl_Position.w;
   reject = reject || vGlow < 0.5; // the focus may glow too (glow scope 'focus', plugins/cinematic.ts)
 #elif defined( EDGES_FOCUS )
@@ -339,6 +363,20 @@ uniform vec3 glowAccent;   // glow colour of the elements whose glow mask is 2 (
 uniform float glowStrength;
 uniform vec3 imgEdgeCol;   // imaging: faint tissue edges
 uniform float imgEdgeAlpha;
+uniform float occEdgeK;    // glow mode occluder edges: peak opacity (0 = off)
+uniform vec3 occEdgeCol;
+uniform vec4 occFocus;     // focus bounding sphere (centre, radius)
+uniform float occBuffer;   // metres that normalise the distance falloff
+uniform float occHid;      // hidden outline: 0 off, 1 dashed, 2 dim
+uniform float occDashPx;   // dash period in drawing-buffer pixels
+uniform vec2 occNF;        // camera near, far
+uniform sampler2D tOccDepth;
+varying float vLineTW;
+varying float vLineW;
+const float FALL_NEAR = ${fl(FALL_NEAR)};
+const float FALL_FAR = ${fl(FALL_FAR)};
+const float FALL_FLOOR = ${fl(FALL_FLOOR)};
+float linDepth(float z) { return 2.0 * occNF.x * occNF.y / ((occNF.y + occNF.x) - (2.0 * z - 1.0) * (occNF.y - occNF.x)); }
 
 void main() {
   if (flagHidden(vFlags)) discard;
@@ -356,7 +394,23 @@ void main() {
   gl_FragColor = vec4(imgEdgeCol * ia, ia);
 #elif defined( EDGES_GLOW )
   if (vGlow < 0.5) discard;
-  gl_FragColor = vec4((vGlow > 1.5 ? glowAccent : glowColor) * glowStrength, glowStrength); // premultiplied; additive or over
+  float ga = glowStrength;
+  if (occHid > 0.5) {
+    // Hidden outline: the part behind an occluder is dashed (screen-space dashes along the segment) or dim.
+    float zo = texelFetch(tOccDepth, ivec2(gl_FragCoord.xy), 0).r;
+    if (zo < 1.0) {
+      float lo = linDepth(zo);
+      float lf = linDepth(gl_FragCoord.z);
+      if (lo < lf - (0.05 + 0.004 * lf)) {
+        if (occHid < 1.5) {
+          if (fract(vLineTW / vLineW / occDashPx) > ${fl(DASH_ON_FRACTION)}) discard;
+        } else {
+          ga *= ${fl(HIDDEN_DIM_SHARE)};
+        }
+      }
+    }
+  }
+  gl_FragColor = vec4((vGlow > 1.5 ? glowAccent : glowColor) * ga, ga); // premultiplied; additive or over
 #else
 #if defined( EDGES_FOCUS )
   if (!focus) discard;
@@ -391,6 +445,14 @@ void main() {
     col = mix(col, sweepColor, band);
     a = mix(a, 1.0, band);
   }
+#if defined( EDGES_CTX )
+  if (occEdgeK > 0.0 && flagOcc(vFlags)) {
+    // Glow mode: occluders get cool silhouette and crease lines whose opacity falls off with the distance from the focus.
+    float od = max(distance(vWorldPos, occFocus.xyz) - occFocus.w, 0.0) / max(occBuffer, 1e-4);
+    a = occEdgeK * (FALL_FLOOR + (1.0 - FALL_FLOOR) * (1.0 - smoothstep(FALL_NEAR, FALL_FAR, od)));
+    col = occEdgeCol;
+  }
+#endif
   if (vmFront) a *= 0.35;
   if (vmRim > 0.0) col = mix(col, peelRimCol, 0.85 * vmRim);
   a *= cover;

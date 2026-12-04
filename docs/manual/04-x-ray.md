@@ -145,7 +145,7 @@ The five buttons at the top left of the canvas change the whole look in one clic
 | **Solid** | `Shift+0` | Everything opaque. X-ray, imaging, peel and behind-only off. A section cut stays. |
 | **Ghost** | `Shift+1` | The classic x-ray of this chapter, at factory settings. |
 | **Radiograph** | `Shift+2` | A medical x-ray picture: the model as shades of material thickness, the selection as bright bone (6.1). |
-| **Glow** | `Shift+3` | The selection gets a soft halo and a bright outline. The context stays ghosted. |
+| **Glow** | `Shift+3` | The selection gets a soft halo and a bright outline. The context stays ghosted, and the walls in front gain thin cool-grey edges that fade with distance from the selection (`Occluder edges: faint`). Where the outline passes behind one of them it is dashed (`Hidden outline: dashed`). |
 | **Cutaway** | `Shift+4` | A window shaped like the selection is cut through whatever blocks it. Everything else stays solid (5.1). |
 
 **Try it.** Select a duct in the Building. Click each mode in turn. Click a lit mode again: you go to **Solid**, so there

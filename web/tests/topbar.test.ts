@@ -38,7 +38,7 @@ describe('mode to preset mapping', () => {
     expect(p.params['xray']).toBe(false);
     expect(p.params['viewModes']).toEqual({});
     expect(p.params['imaging']).toEqual({});
-    expect(p.params['cinematic']).toEqual({ bloom: false, edgeGlow: false, autoOrbit: false });
+    expect(p.params['cinematic']).toEqual({ bloom: false, edgeGlow: false, autoOrbit: false, occEdges: 'off', hiddenOutline: 'off' });
     expect(p.params).not.toHaveProperty('section');
     expect(p.params).not.toHaveProperty('clearance');
     expect(preset('plain').params).toHaveProperty('section');
@@ -47,7 +47,7 @@ describe('mode to preset mapping', () => {
   it('what each mode sets', () => {
     expect(preset('coordination').params['xray']).toBe(true);
     expect(preset('radiograph').params['imaging']).toMatchObject({ style: 'radiograph' });
-    expect(preset('focus-glow').params['cinematic']).toEqual({ bloom: true, edgeGlow: true, glowScope: 'focus' });
+    expect(preset('focus-glow').params['cinematic']).toEqual({ bloom: true, edgeGlow: true, glowScope: 'focus', occEdges: 'faint', hiddenOutline: 'dashed' });
     expect(preset('peel-only').params['viewModes']).toMatchObject({ peel: { enabled: true, outside: 'solid' } });
     expect(preset('peel-only').frame).toBe('selection');
   });

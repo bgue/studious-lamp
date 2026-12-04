@@ -33,6 +33,8 @@ export function fakeApp(): Fake {
     bloom: false,
     edgeGlow: false,
     glowScope: 'focus',
+    occEdges: 'off',
+    hiddenOutline: 'off',
     autoOrbit: false,
     dressing: true,
     reveal: true,
