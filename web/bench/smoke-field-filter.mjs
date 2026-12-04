@@ -256,7 +256,10 @@ try {
   // the Pins row is always visible; a script hides pins by a query
   check('the Pins row and its colour select are visible without opening the details', await page.evaluate(() => { const p = document.querySelector('#issues-panel [data-fi-pins]'); return !!p && p.offsetParent !== null && !!p.querySelector('[data-field=fi-colour]') && !p.closest('details'); }));
   const pinsBefore = await page.evaluate(() => window.__xrayField.pinsShown().length);
-  const shownAfter = await page.evaluate(async () => { await window.__xrayScript.run("run issues.pinsHide(where = \"Type = 'RFI'\")"); return new Promise((r) => setTimeout(() => r(window.__xrayField.pinsShown().length), 800)); });
+  const shownAfter = await page.evaluate(async () => { await window.__xrayScript.run("run issues.pinsHide(where = \"Type = 'RFI'\")"); // the script may still be compiling or loading the operator: wait up to 5 s for the pin count to change
+    const n0 = window.__xrayField.pinsShown().length;
+    for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); if (window.__xrayField.pinsShown().length !== n0) break; }
+    return window.__xrayField.pinsShown().length; });
   const nRfi = await page.evaluate(() => window.__xrayBcf.currentTopics.filter((t) => t.topicType === 'RFI' && t.pin).length);
   check('run issues.pinsHide(where = "Type = \'RFI\'") hides the pins of RFIs', nRfi > 0 && shownAfter === pinsBefore - nRfi, `${pinsBefore} -> ${shownAfter}, ${nRfi} RFIs`);
   await page.evaluate(async () => { await window.__xrayScript.run('run issues.pinsReset'); });

@@ -23,6 +23,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   `same('ABC-123', 'unit')`, `distance('#12') <= 10` and `planDistance(...)`; the reference is an external id, a pin number, a title,
   or an element tag, name or GlobalId. The search bar understands "inspections same level as ABC-123" and "RFI within 5 m of #12",
   and `xray run issues.related` does the same on the command line.
+- **Fixed:** importing a list in which some rows had no place gave those issues pin numbers already used by placed ones.
 
 ## v39 - 2026-12-03
 

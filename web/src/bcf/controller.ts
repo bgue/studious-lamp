@@ -358,7 +358,9 @@ export class BcfController {
       this.project.topics[i] = t;
       updated++;
     }
+    // after every number in use, including those the new topics already carry (an import numbers its placed rows first)
     let next = this.nextPinNumber();
+    for (const t of create) if (t.pinNumber !== undefined && t.pinNumber >= next) next = t.pinNumber + 1;
     for (const t of create) {
       if (at.has(t.guid)) continue;
       if (t.pinNumber === undefined) t.pinNumber = next++;

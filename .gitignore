@@ -18,3 +18,9 @@ web/tools/xray-replay/.build-*/
 web/tools/xray/xray.bundle.mjs
 web/tools/xray/.build-*/
 web/tools/xray-classify/.build-*/
+# screenshots written by smoke-field-filter (not tracked)
+web/bench/field-desktop.png
+web/bench/field-phone.png
+web/bench/field-quick-create.png
+web/bench/iui-detail-*.png
+web/bench/rel-within.png
