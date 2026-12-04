@@ -11,6 +11,9 @@
 
 import { FOOT_FILL } from './overheadFootprints';
 import type { OverheadData, OverheadPin } from './overheadModel';
+import { contentSecurityPolicy } from './overheadGps';
+import type { HtmlOptions } from './overheadGps';
+import { buildLiveHtml } from './overheadGpsPage';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export function xml(s: string): string {
@@ -231,7 +234,7 @@ export function buildOverheadSvg(d: OverheadData, o: SvgOptions = {}): string {
 
 // ---------------------------------------------------------------- HTML
 
-const HTML_CSS = `body{margin:0;background:#eef0f3;color:#1c2430;font:14px/1.45 ${FONT}}
+export const HTML_CSS = `body{margin:0;background:#eef0f3;color:#1c2430;font:14px/1.45 ${FONT}}
 main{max-width:1280px;margin:0 auto;padding:16px}
 .plan{background:#fff;border:1px solid #d3d8df;border-radius:6px;padding:8px;overflow:auto}
 h2{font-size:16px;margin:22px 0 8px}
@@ -253,18 +256,18 @@ p.note{color:#667283;font-size:12px;margin:10px 0}
 @media (max-width:700px){main{padding:8px}th,td{padding:6px}}
 @media print{body{background:#fff}.plan,.tw{border:0}tbody tr{cursor:auto}}`;
 
-const SCRIPT = `(function(){
+export const TABLE_SCRIPT = `(function(){
 var tb=document.querySelector('#xo-table tbody');if(!tb)return;
 function $(id){return document.getElementById(id)}
 function on(el,c,v){if(el)el.classList[v?'add':'remove'](c)}
 tb.addEventListener('mouseover',function(e){var r=e.target.closest('tr');if(r)on($('xo-p'+r.getAttribute('data-n')),'hl',1)});
 tb.addEventListener('mouseout',function(e){var r=e.target.closest('tr');if(r)on($('xo-p'+r.getAttribute('data-n')),'hl',0)});
-tb.addEventListener('click',function(e){var r=e.target.closest('tr');if(!r)return;var p=$('xo-p'+r.getAttribute('data-n'));var s=p&&p.classList.contains('sel');
+tb.addEventListener('click',function(e){if(window.XO_GPS)return;var r=e.target.closest('tr');if(!r)return;var p=$('xo-p'+r.getAttribute('data-n'));var s=p&&p.classList.contains('sel');
 Array.prototype.forEach.call(document.querySelectorAll('.xo-pin.sel'),function(x){x.classList.remove('sel')});on(p,'sel',!s);if(p&&!s&&p.scrollIntoView)p.scrollIntoView({block:'nearest',inline:'nearest'})});
 Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){
 p.addEventListener('mouseover',function(){on($('xo-r'+p.getAttribute('data-n')),'hl',1)});
 p.addEventListener('mouseout',function(){on($('xo-r'+p.getAttribute('data-n')),'hl',0)});
-p.addEventListener('click',function(){var r=$('xo-r'+p.getAttribute('data-n'));if(!r)return;r.scrollIntoView({block:'center',behavior:'smooth'});r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')})});
+p.addEventListener('click',function(){if(window.XO_GPS)return;var r=$('xo-r'+p.getAttribute('data-n'));if(!r)return;r.scrollIntoView({block:'center',behavior:'smooth'});r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')})});
 var ths=document.querySelectorAll('#xo-table th');
 Array.prototype.forEach.call(ths,function(th,i){th.querySelector('button').addEventListener('click',function(){
 var dir=th.getAttribute('aria-sort')==='ascending'?-1:1;Array.prototype.forEach.call(ths,function(x){x.removeAttribute('aria-sort')});
@@ -275,8 +278,8 @@ if(num){return (parseFloat(x)-parseFloat(y))*dir}return x.localeCompare(y,undefi
 rows.forEach(function(r){tb.appendChild(r)})})});
 })();`;
 
-/** One file: the SVG and a sortable table of the issues on it. */
-export function buildOverheadHtml(d: OverheadData): string {
+/** The head and the rows of the table of the issues. `live`: two more columns, the distance from you (filled by the page) and Directions. */
+export function tableParts(d: OverheadData, live = false): { head: string; rows: string } {
   const cols: Array<{ h: string; num?: boolean; cell: (p: OverheadPin) => string }> = [
     { h: '#', num: true, cell: (p) => String(p.n) },
     { h: 'Type', cell: (p) => p.type },
@@ -287,14 +290,27 @@ export function buildOverheadHtml(d: OverheadData): string {
     ...(d.people ? [{ h: 'Assignee', cell: (p: OverheadPin) => p.assignee }] : []),
     ...d.propNames.map((k, i) => ({ h: k, cell: (p: OverheadPin) => p.props[i] ?? '' })),
   ];
+  if (live) {
+    cols.push({ h: 'Distance', num: true, cell: () => '' }, { h: 'Directions', cell: () => '' });
+  }
   const head = cols.map((c) => `<th scope="col"${c.num ? ' data-num="1"' : ''}><button type="button">${xml(c.h)}</button></th>`).join('');
   const rows = d.pins.map((p) => `<tr id="xo-r${p.n}" data-n="${p.n}">${cols.map((c, i) => {
+    if (live && i === cols.length - 2) return '<td class="xg-d" data-v="1000000000"></td>';
+    if (live && i === cols.length - 1) return `<td class="xg-l" data-v=""><a class="xg-dir" data-n="${p.n}" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${p.lat ?? 0},${p.lon ?? 0}&amp;travelmode=walking">Directions</a></td>`;
     const v = c.cell(p);
     return `<td${i === 0 ? ' class="n"' : ''} data-v="${xml(v)}">${i === 0 ? `<i style="background:${p.colour}"></i>` : ''}${xml(v)}</td>`;
   }).join('')}</tr>`).join('\n');
+  return { head, rows };
+}
+
+/** One file: the SVG and a sortable table of the issues on it; with `gps` or a `basemap`, the live map page of overheadGpsPage.ts. */
+export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string {
+  const basemap = o.basemap ?? 'none';
+  if (o.gps || basemap !== 'none') return buildLiveHtml(d, { gps: !!o.gps, basemap });
+  const { head, rows } = tableParts(d);
   const title = `${d.modelName}: issues, ${d.regionLabel}`;
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy('none')}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${HTML_CSS}</style></head><body><main>
 <div class="plan">${buildOverheadSvg(d, { inline: true })}</div>
 <h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
@@ -302,6 +318,6 @@ export function buildOverheadHtml(d: OverheadData): string {
 ${rows}
 </tbody></table></div>
 <p class="note">Hover a row to mark its pin; click a pin to jump to its row; click a heading to sort. ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main><script>${SCRIPT}</script></body></html>
+</main><script>${TABLE_SCRIPT}</script></body></html>
 `;
 }

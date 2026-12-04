@@ -298,6 +298,18 @@ allowed assignees in the Issues panel. Files are named `<model>-issues-<region>.
 To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
 --issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF, coloured by type.
 
+**GPS and map (HTML).** If the model knows where it is (IfcSite coordinates, IfcMapConversion, or a place you set under Settings > Map >
+Align manually...), the **GPS and map (HTML)** list in the bar turns the HTML export into a page for walking the site. Tick **GPS** and the
+file shows **You are here** (your phone's position as a dot with a circle for how sure it is, and a cone that points the way the phone
+points), **Follow me**, the distance and direction to the pin or row you select ("38 m, NE") with an arrow on the plan, **Next nearest
+open issue**, and **Directions** on every row to open the maps app. If the dot is not where you stand, stand at a pin, select it and press
+**I'm at this pin**; at a second pin the rotation is corrected too. **Reset calibration** undoes it. The file warns when the phone is only
+sure to 25 m or worse, when you are far from the site, when the browser refused the location, and when the page is not on https (some
+browsers give no location to a file opened from disk: put it on an https address). **Basemap** is off by default; pick Esri or OpenStreetMap
+and the file draws map tiles under the plan. Those tiles are fetched from that provider whenever the file is opened, so the provider learns
+the area of the site (not your position); with no network the plan shows without tiles. Your position stays in the page: it is never
+sent, stored or tracked. From the command line add `--param gps=true --param basemap=osm` (HTML only, located models only).
+
 Large models stay light: the footprints are the bounds of each element seen from above, tiny parts are left out, equal ones are drawn
 once, and above 6,000 shapes touching parts are merged on a fine grid. The file's last line says how many elements became how many shapes.
 

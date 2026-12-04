@@ -93,7 +93,7 @@ declare global {
       csv(download?: boolean): string;
       /** The overhead view (issues/overheadUi.ts): a plan of the pins over the stage, exported as SVG or HTML. `open` loads it on first use. */
       overhead: {
-        open(o?: { region?: string; filter?: boolean; grid?: boolean; units?: boolean; cells?: boolean; props?: string[] }): Promise<OverheadView>;
+        open(o?: { region?: string; filter?: boolean; grid?: boolean; units?: boolean; cells?: boolean; props?: string[]; gps?: boolean; basemap?: 'none' | 'esri' | 'osm' }): Promise<OverheadView>;
         readonly view: OverheadView | null;
         /** What the view and `issues.overhead` draw from: the model, the issues with the live filter and colouring, the partitions, the section box. */
         source(): OverheadSource | null;
@@ -686,6 +686,8 @@ export const fieldIssuesPlugin: AppPlugin = {
         isPrivate: (s, p) => isPrivateProp(templates, s, p),
         people: st.tree.assignee,
         numberOf: (t) => bcf.pinNumber(t),
+        georef: window.__xrayMap?.georef() ?? null,
+        geoStatus: window.__xrayMap?.state().status ?? 'Location of the model',
       };
     }
 

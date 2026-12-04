@@ -35,6 +35,12 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   (hover a row to mark its pin, click a pin to jump to its row). Private properties and names of people are left out. The same is the
   operator `issues.overhead` (`xray run issues.overhead --param region=level:Grade --param format=html model.ifc --issues x.bcfzip
   --out plan.html`). Works on a phone with pinch and drag.
+- **GPS and map in the overhead HTML.** For a model with a location (IfcSite, IfcMapConversion, or a map location set by hand) the HTML export
+  can embed the transform and each issue's latitude and longitude: "You are here" (device position and accuracy on the plan, a compass cone,
+  Follow me), distance and bearing to a selected issue with an arrow, Next nearest open issue, a Directions link per issue (geo: on Android,
+  Apple Maps on iOS), and "I'm at this pin" calibration for one or two pins. An optional basemap (Esri or OpenStreetMap, off by default) puts
+  map tiles under the plan; they are fetched from the provider, which says so in the dialog and the file. The position never leaves the page
+  (CSP, no requests but the tiles). Operator `issues.overhead` gets `gps` and `basemap`. Headless runs now carry IfcSite and IfcMapConversion.
 - **Fixed:** importing a list in which some rows had no place gave those issues pin numbers already used by placed ones.
 
 ## v39 - 2026-12-03
