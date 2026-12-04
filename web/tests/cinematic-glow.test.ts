@@ -97,8 +97,8 @@ describe('glow mode depth cues', () => {
     }
   });
 
-  it('the hidden part keeps a quarter of its halo and 40 % of its dim outline', () => {
-    expect(HIDDEN_BLOOM_SHARE).toBe(0.25);
+  it('the hidden part keeps 60 % of its halo and 40 % of its dim outline', () => {
+    expect(HIDDEN_BLOOM_SHARE).toBe(0.6);
     expect(HIDDEN_DIM_SHARE).toBe(0.4);
   });
 });

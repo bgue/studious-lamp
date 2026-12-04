@@ -65,4 +65,4 @@ export const DASH_ON_FRACTION = 0.55;
 /** Hidden outline strength: dim mode keeps this share of the glow outline; the dashed mode draws full dashes with empty gaps. */
 export const HIDDEN_DIM_SHARE = 0.4;
 /** The halo (bloom) of the part of the focus behind an occluder keeps this share: the dimming is itself the depth cue. */
-export const HIDDEN_BLOOM_SHARE = 0.25;
+export const HIDDEN_BLOOM_SHARE = 0.6;
