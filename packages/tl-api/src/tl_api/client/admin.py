@@ -12,6 +12,7 @@ from collections.abc import Sequence
 
 from tl_core.auth.module_grants import ModuleRoleResult
 from tl_core.auth.module_role_views import EffectiveRoleView, ModuleRoleGrantView
+from tl_core.auth.project_admin import PersonRef
 from tl_core.auth.types import AccountKind, AccountView, AgentTokenView
 
 from tl_api.client.base import ApiClientBase, quote
@@ -126,6 +127,16 @@ class AdminApi(ApiClientBase):
             "/admin/module-roles", {"project": project, "module": module, "account_id": account_id}
         )
         return self._models(ModuleRoleGrantView, data)
+
+    def may_grant_module_roles(self, project: str) -> bool:
+        """Whether the caller may grant on ``project`` (``GET /admin/module-roles/can``)."""
+        data = self._get_json("/admin/module-roles/can", {"project": project})
+        return bool(data["may_grant"])
+
+    def find_person(self, project: str, username: str) -> PersonRef:
+        """One person by exact username or email (``GET /admin/people/find``); one fixed 404."""
+        data = self._get_json("/admin/people/find", {"project": project, "username": username})
+        return self._model(PersonRef, data)
 
     def effective_roles(self, account_id: str, project: str) -> list[EffectiveRoleView]:
         """What the account holds per loaded module on ``project``

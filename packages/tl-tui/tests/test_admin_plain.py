@@ -9,11 +9,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fakes import FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App
 from textual.pilot import Pilot
 from textual.widgets import DataTable
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.admin_text import TECHNICAL_TOKEN_COLUMNS, TOKEN_COLUMNS
 from tl_tui.display import DisplayMode, find_technical
 from tl_tui.settings_text import HISTORY_COLUMNS, TECHNICAL_HISTORY_COLUMNS

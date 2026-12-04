@@ -13,7 +13,6 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi import APIRouter, Depends
-from harness import Harness
 from tl_api.app import create_app
 from tl_api.auth import guard
 from tl_api.tokens import TokenStore
@@ -25,6 +24,7 @@ from tl_api_walk import (  # noqa: F401  # pyright: ignore[reportMissingImports]
     week_seeded,
 )
 from tl_core.modules import ModuleSpec, load_modules, use_modules
+from tl_testkit.api.harness import Harness
 
 UNFILLABLE = "/0x4walk/{mystery}"
 FILLABLE = "/0x4walk/{key}"
@@ -84,9 +84,7 @@ def test_the_walk_lists_an_added_module_route_and_fails_on_one_it_cannot_fill(
     with use_modules([*load_modules(), spec_with("UNFILLABLE_ROUTER")]):
         assert UNFILLABLE in rebuilt_paths(harness)
         with pytest.raises(AssertionError, match="add values for the path parameter 'mystery'"):
-            walk.test_no_get_route_shows_a_reader_what_they_may_not_read(
-                harness, week_seeded, "bob"
-            )
+            walk.walk_every_get_route(harness, week_seeded, "bob")
 
 
 def test_the_walk_lists_an_added_module_route_it_can_fill_and_passes_it(
@@ -97,4 +95,4 @@ def test_the_walk_lists_an_added_module_route_it_can_fill_and_passes_it(
     with use_modules([*load_modules(), spec_with("FILLABLE_ROUTER")]):
         paths = rebuilt_paths(harness)
         assert FILLABLE in paths and UNFILLABLE not in paths
-        walk.test_no_get_route_shows_a_reader_what_they_may_not_read(harness, week_seeded, "bob")
+        walk.walk_every_get_route(harness, week_seeded, "bob")

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,7 +17,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_api.auth import Forbidden
@@ -28,6 +26,7 @@ from tl_core.modules import ConfidentialSource
 from tl_mcp.awp_week_tools import WEEK_MCP_ACTIONS
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mod_awp.names import IWP
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
@@ -40,22 +39,10 @@ WEEK_TOOLS = {
 }
 
 
-def _load(name: str, path: Path) -> ModuleType:
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def load_worlds() -> tuple[ModuleType, ModuleType]:
-    """``awp_world`` first (``progress_world`` imports it by that name), then ``progress_world``."""
-    tests = ROOT / "packages" / "tl-modules" / "awp" / "tests"
-    awp = _load("awp_world", tests / "awp_world.py")
-    progress = _load("progress_world", tests / "progress_world.py")
+    """``awp_world`` and ``progress_world`` of ``tl_testkit.awp``."""
+    awp = importlib.import_module("tl_testkit.awp.awp_world")
+    progress = importlib.import_module("tl_testkit.awp.progress_world")
     return awp, progress
 
 

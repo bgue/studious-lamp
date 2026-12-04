@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_core.auth.errors import ForbiddenError
 from tl_mod_documents.derivation.derived import CancelJob, StartExtraction
 from tl_mod_documents.derivation.publish import (
@@ -20,6 +19,7 @@ from tl_mod_documents.errors import (
     JobStateError,
     PublishRefusedError,
 )
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.client import ClientInterface
 
 P = "P123"

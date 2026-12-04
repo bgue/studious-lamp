@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
-import s3_checks as s3  # noqa: E402
+from tl_testkit.awp import s3_checks as s3  # noqa: E402
 
 if __name__ == "__main__":
     s3.checks(s3.build(Path(tempfile.mkdtemp()) / "s3.db"))

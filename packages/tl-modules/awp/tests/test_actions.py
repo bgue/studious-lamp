@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import pytest
-from awp_world import World
 from tl_adapters.db import open_uow
 from tl_core.actions import allowed_actions
 from tl_mod_awp.actions import RULES, level_of, states_for
 from tl_mod_awp.commands import AWP_COMMANDS
 from tl_mod_awp.names import IWP
+from tl_testkit.awp.awp_world import World
 
 SPEC = {c.model.__name__: c for c in AWP_COMMANDS}
 

@@ -8,19 +8,12 @@ answers 422 ``reserved_identifier``.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-_API_TESTS = str(Path(__file__).resolve().parents[2] / "packages" / "tl-api" / "tests")
-if _API_TESTS not in sys.path:
-    sys.path.insert(1, _API_TESTS)
-
 from fastapi.testclient import TestClient  # noqa: E402
-from harness import SCOPE, Harness  # noqa: E402
 from tl_api.commands import COMMAND_BODIES  # noqa: E402
 from tl_core.auth import accounts, sessions  # noqa: E402
 from tl_core.auth.password import prepare_password  # noqa: E402
@@ -34,6 +27,7 @@ from tl_core.services.reserved import (  # noqa: E402
     refuse_reserved,
     refuse_reserved_fields,
 )
+from tl_testkit.api.harness import SCOPE, Harness  # noqa: E402
 
 ULID = "01J9Z6Q4W3X2Y1V0T9S8R7Q6PB"
 PASSWORD = "correct horse battery"

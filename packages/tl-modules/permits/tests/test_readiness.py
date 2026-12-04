@@ -9,7 +9,6 @@ from functools import partial
 from importlib.metadata import entry_points
 
 import pytest
-from permit_world import IWP, SCOPE, World
 from sqlalchemy import Engine
 from tl_adapters.db import make_engine, open_uow
 from tl_core.readiness import (
@@ -24,6 +23,7 @@ from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
 from tl_mod_permits import views
 from tl_mod_permits.checks import PermitsPlanned
+from tl_testkit.permits.permit_world import IWP, SCOPE, World
 
 # D5: a test world seeds settings as the system, not as a person who needs the layer right
 handle_change_setting = partial(_handle_change_setting, check_writer=False)

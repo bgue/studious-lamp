@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from fakes import FakeClient
-from fakes_correspondence import seed_domains
 from tl_mod_correspondence.reports_commercial import CurrencyTotal
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_domains
 from tl_tui import commercial_text as ct
 
 

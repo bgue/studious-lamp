@@ -19,7 +19,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import SCOPE, McpHarness
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
 from tl_adapters.objectstore.fs import FsObjectStore
@@ -31,6 +30,7 @@ from tl_mcp.server import build_server
 from tl_mod_awp.names import IWP, WEEKLY_PLAN
 from tl_mod_correspondence.confseed import TOKENS, Hidden, seed_hidden_world
 from tl_mod_legacy.testing import seed_restricted_run
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 FAKE_ID = "01J000000000000000000000"
 #: Tools that change nothing and are not walked here, and why (the proposing tools are tested in

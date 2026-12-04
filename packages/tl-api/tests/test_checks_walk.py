@@ -10,26 +10,19 @@ on either adapter.
 
 from __future__ import annotations
 
-import importlib.util
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import Connection, Engine, event, text
 from tl_api_walk import PASSWORD, _person  # pyright: ignore[reportMissingImports]
 from tl_core.auth import accounts, module_roles, sessions
 from tl_core.util import new_ulid
+from tl_testkit.api.harness import Harness
+from tl_testkit.insights.checks import SCOPE, record, seed_world
 
-_SEED = Path(__file__).resolve().parents[2] / "tl-core/tests/insights/test_checks.py"
-_spec = importlib.util.spec_from_file_location("insights_world", _SEED)
-assert _spec is not None and _spec.loader is not None
-_world = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_world)
-seed_world = _world.seed_world
-SCOPE = _world.SCOPE
 FAKE_ID = "01J000000000000000000000"
 
 #: What each reader may read, by kind. ``iwp`` is not confidential; ``hidden`` is read by nobody.
@@ -49,7 +42,7 @@ class Seed:
 
 
 def _item(conn: Connection, key: str, klass: str) -> str:
-    rid = _world.record(conn, "correspondence.Correspondence", key)
+    rid = record(conn, "correspondence.Correspondence", key)
     conn.execute(
         text(
             "INSERT INTO cur_correspondence_correspondence (id, scope, number, direction, medium, "

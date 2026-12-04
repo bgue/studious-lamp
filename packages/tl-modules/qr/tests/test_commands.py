@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
-from qr_world import BASE, CARDED, CARDLESS, NOW, SCOPE, FakeProvider, World
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -28,6 +27,7 @@ from tl_mod_qr.errors import (
     QrStateError,
 )
 from tl_mod_qr.resolve import resolve
+from tl_testkit.qr.qr_world import BASE, CARDED, CARDLESS, NOW, SCOPE, FakeProvider, World
 
 ROWS_ = {"IssueScanCode": IssueScanCode, "RotateScanCode": RotateScanCode}
 ISSUE = "IssueScanCode"

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -12,7 +11,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from mcp_types import CallToolResult
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
@@ -22,6 +20,7 @@ from tl_core.services import proposals
 from tl_core.services.errors import ProposalAccessError
 from tl_mcp.server import build_server
 from tl_mod_awp.commands import CreateCwp
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
@@ -30,18 +29,8 @@ AGENT = "agent:triage"
 
 
 def load_world() -> ModuleType:
-    """The ``awp_world`` helper of the module tests (the S4 seed ledger), loaded by path."""
-    name = "awp_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "awp_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``awp_world`` helper of the module tests (the S4 seed ledger)."""
+    return importlib.import_module("tl_testkit.awp.awp_world")
 
 
 def seed_awp(db: DbTarget) -> Any:

@@ -6,12 +6,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import FakeClient
-from fakes_permits import seed_permits
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_permits.commands import ApprovePermit, RequestPermit
 from tl_mod_permits.iso_commands import RecordGasTest
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_permits import seed_permits
 
 PROJECT = "P123"
 ACTOR = "user:pam"

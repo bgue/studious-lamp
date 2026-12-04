@@ -5,11 +5,11 @@ from __future__ import annotations
 import threading
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_punch import seed_punch
-from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from tl_core.services.errors import ServiceError
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_punch import seed_punch
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.widgets.admin_screen import AdminScreen
 from tl_tui.widgets.module_roles_log import ModuleRolesLog

@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import valve_form_metadata
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from textual.widgets import Input, Select, Switch
 from tl_schema.forms import EnumValue, FieldKind, FieldMeta
+from tl_testkit.tui.fakes import valve_form_metadata
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.widgets.form_fields import (
     FieldEditor,
     ParseResult,

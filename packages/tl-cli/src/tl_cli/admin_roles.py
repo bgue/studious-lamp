@@ -1,7 +1,9 @@
 """`tl admin roles ...`: grant, revoke, list and read module roles (RM-S3; ADR-0021).
 
-Needs a signed-in admin (`tl login`). Each command is one call into `tl_core.auth`: a grant or a
-revoke runs the RM-S1 handler as the admin, a list or an effective read the RM-S3 views.
+Needs a signed-in admin (`tl login`), or for grant, revoke and ls on `project:P` that project's
+admin (P2-UX2-PA1; the target is found by exact username only). Each command is one call into
+`tl_core.auth`: a grant or a revoke runs the RM-S1 handler as the admin, a list or an effective
+read the RM-S3 views.
 ``--project`` is a project id (``P1`` means ``project:P1``) or ``company``. No decision is made
 here: the handlers refuse an unknown role or module, a company grant for a module without company
 roles, an agent holding a role outside the agent roles, and a revoke of a role not held.
@@ -14,17 +16,21 @@ from typing import Annotated, Any
 
 import typer
 from pydantic import ValidationError
+from tl_core.auth.errors import AccountNotFoundError
 from tl_core.auth.module_grants import (
     GrantModuleRole,
     ModuleRoleResult,
     RevokeModuleRole,
     grant_module_role,
+    may_grant_on,
     revoke_module_role,
 )
 from tl_core.auth.module_role_views import effective_role_views, list_module_roles
+from tl_core.auth.project_admin import find_person
+from tl_core.auth.types import AccountView, Principal
 
 from tl_cli.admin import backend_of, find_account
-from tl_cli.session import fail, require_admin, service_errors
+from tl_cli.session import fail, require_admin, require_session, service_errors
 
 app = typer.Typer(help="Module roles: grant, revoke, list, effective.", no_args_is_help=True)
 
@@ -47,6 +53,32 @@ def scope_of(project: str) -> str:
     return f"{PROJECT_PREFIX}{project}"
 
 
+def _grantor(backend: Any, principal: Principal, scope: str | None) -> bool:
+    """Before any lookup: True for a platform admin; False for the admin of ``scope``; else exit 1
+    with today's refusal (a project admin never gets ``company`` or another project)."""
+    if principal.is_admin:
+        return True
+    if scope is not None:
+        with backend(readonly=True) as uow:
+            if may_grant_on(uow.conn(), principal.actor, scope):
+                return False
+    fail("forbidden: this command needs the admin role")
+    raise AssertionError("unreachable")
+
+
+def _target_of(backend: Any, principal: Principal, scope: str, username: str) -> AccountView:
+    """The account to change: any for a platform admin; a project admin finds a person by exact
+    username or email only, and learns nothing else (one fixed refusal)."""
+    if _grantor(backend, principal, scope):
+        return find_account(backend, username)
+    with backend(readonly=True) as uow:
+        try:
+            person = find_person(uow.conn(), username)
+        except AccountNotFoundError:
+            fail("forbidden: this command needs the admin role")
+    return find_account(backend, person.username)
+
+
 def _change(
     ctx: typer.Context,
     username: str,
@@ -58,11 +90,11 @@ def _change(
     grant: bool,
 ) -> tuple[ModuleRoleResult, str]:
     """Run the grant or revoke handler as the signed-in admin; the result and the scope used."""
-    admin = require_admin(ctx.obj)
+    admin = require_session(ctx.obj)
     backend = backend_of(ctx)
     scope = scope_of(project)
     with service_errors():
-        target = find_account(backend, username)
+        target = _target_of(backend, admin, scope, username)
         fields: dict[str, Any] = {
             "actor": admin.actor,
             "source": "cli",
@@ -121,10 +153,18 @@ def ls(
     as_json: Annotated[bool, typer.Option("--json", help="Print a JSON list.")] = False,
 ) -> None:
     """List the explicit module role grants: who, where, which role, granted by whom and when."""
-    require_admin(ctx.obj)
+    principal = require_session(ctx.obj)
     backend = backend_of(ctx)
+    scope = None if project is None else scope_of(project)
     with service_errors():
-        owner = None if user is None else find_account(backend, user).account_id
+        platform = _grantor(backend, principal, scope)
+        owner = None
+        if user is not None:
+            owner = (
+                find_account(backend, user).account_id
+                if platform
+                else _target_of(backend, principal, str(scope), user).account_id
+            )
         with backend(readonly=True) as uow:
             grants = list_module_roles(
                 uow.conn(),

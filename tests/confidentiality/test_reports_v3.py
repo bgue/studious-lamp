@@ -11,7 +11,6 @@ import csv
 import io
 import json
 import os
-import sys
 from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
@@ -22,13 +21,7 @@ from tl_core import confidentiality as cf
 from tl_core.modules import module_reports
 from tl_core.report_out import render
 from tl_mod_forms import views as forms_views
-
-_ROOT = Path(__file__).resolve().parents[2] / "packages"
-for _tests in ("tl-modules/forms/tests", "tl-api/tests"):
-    if str(_ROOT / _tests) not in sys.path:
-        sys.path.insert(0, str(_ROOT / _tests))
-
-from forms_world import SCOPE, World  # noqa: E402
+from tl_testkit.forms.forms_world import SCOPE, World  # noqa: E402
 
 SUBMISSION_HEADER = (
     "key,state,template,template_version,subject,answer_class,author,submitted_on,reviewed_by,"

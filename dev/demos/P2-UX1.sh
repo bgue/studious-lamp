@@ -48,6 +48,10 @@ world() {
       as ada tl admin roles grant "$who" --project "$PROJECT" --module "$module" --role superuser --reason demo >/dev/null
     done
   done
+  # Rob is a member of the project, so under the default source (`members`, U1b; D8) he is named Maria.
+  # Clause 1 is about the viewer who may not name her: the `admin` source names people from the accounts
+  # list only, which Rob cannot read. (Clause text unchanged; the setting is the world's.)
+  as ada tl config set ui.people_source admin --company >/dev/null
   as rob tl punch raise --project "$PROJECT" --subject "Gasket missing on F12" --assignee user:mreyes >/dev/null
   as mreyes tl permit request --project "$PROJECT" --type general --area A1 --location "Pump room" \
     --description "Weld repair, rack 12" --holder "Pump crew" --from 2026-12-01 --until 2026-12-31 >/dev/null

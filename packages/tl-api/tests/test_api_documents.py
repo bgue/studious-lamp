@@ -12,12 +12,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.tokens import add_token
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_mod_documents.commands import API_COMMANDS
 from tl_mod_documents.testing import DocumentsWorld
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 SCOPE = "project:P123"

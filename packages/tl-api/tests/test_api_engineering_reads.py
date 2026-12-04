@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import ALICE, Harness
 from tl_core.auth import accounts
 from tl_core.services.commands import CommandResult
 from tl_mod_engineering import registry
@@ -29,6 +28,7 @@ from tl_mod_engineering.handlers.tags import (
 )
 from tl_mod_engineering.loader import load_standards
 from tl_mod_engineering.names import COMPANY
+from tl_testkit.api.harness import ALICE, Harness
 
 ACME = (
     Path(__file__).resolve().parents[3]

@@ -12,15 +12,15 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_schemareg import make_package
-from helpers import panel_of, run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.screen import ModalScreen
 from textual.widgets import DataTable
 from tl_core.services.errors import ServiceError
 from tl_mod_schemareg.testing import fixture_text
 from tl_mod_schemareg.views import LintIssueView
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_schemareg import make_package
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.client import ClientInterface
 from tl_tui.display import DisplayMode

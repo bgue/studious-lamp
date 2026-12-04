@@ -34,8 +34,9 @@ from tl_mod_forms.views import SubmissionDetail, SubmissionRow, TemplateRow
 from tl_tui import form_runner_text as text
 from tl_tui.busy_text import still_working_text
 from tl_tui.client import ClientInterface
-from tl_tui.display import mode_of
+from tl_tui.display import Labels, mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
+from tl_tui.labels_load import load_labels, with_authors
 from tl_tui.layout import Adaptive, Page, Panel, render
 from tl_tui.widgets.busy import busy_of, run_command
 from tl_tui.widgets.log_screen import LogAction, LogScreen
@@ -77,6 +78,7 @@ class FormsLogScreen(LogScreen[Row]):
         self.total = 0
         self._summary = ""
         self._sent = ""  # the number just sent, named in the status line until the view changes
+        self._labels = Labels()  # names of the page's authors (U1c), read once per page
 
     # --- the log's hooks -----------------------------------------------------------------
 
@@ -112,6 +114,11 @@ class FormsLogScreen(LogScreen[Row]):
             self.templates = {}  # the titles are a convenience; the submissions still list
         subs = self.client.list_form_submissions(self.project, limit=LIST_LIMIT)
         self.total = subs.total
+        self._labels = with_authors(
+            self.client,
+            load_labels(self.client, f"project:{self.project}"),
+            [r.id for r in subs.rows],
+        )
         self._summary = text.submission_summary(
             text.counts_of(subs.rows), subs.total, len(subs.rows)
         )
@@ -123,7 +130,7 @@ class FormsLogScreen(LogScreen[Row]):
     def row_cells(self, row: Row) -> Sequence[str]:
         if isinstance(row, SubmissionRow):
             titles = {i: t.title or "" for i, t in self.templates.items()}
-            return text.submission_cells(row, titles)
+            return text.submission_cells(row, titles, self._labels)
         return text.template_cells(row)
 
     def row_record(self, row: Row) -> tuple[str, str]:
@@ -144,7 +151,11 @@ class FormsLogScreen(LogScreen[Row]):
             self.say(describe_error(exc), error=True)
             return "This form could not be read."
         template = self.templates.get(row.template_id or "")
-        return render(text.submission_page(detail, template, technical=technical, panel=True))
+        return render(
+            text.submission_page(
+                detail, template, labels=self._labels, technical=technical, panel=True
+            )
+        )
 
     def actions_for(self, row: Row) -> Sequence[LogAction]:
         """A published template is filled with ``f``; a submission has no action in the log."""
@@ -266,7 +277,9 @@ class FormSubmissionScreen(ModalScreen[None]):
             self._load(self._gen, mode_of(self.app).technical), group="form", exclusive=True
         )
 
-    def _read(self) -> tuple[SubmissionDetail, TemplateRow | None, list[dict[str, Any]]]:
+    def _read(
+        self,
+    ) -> tuple[SubmissionDetail, TemplateRow | None, list[dict[str, Any]], Labels]:
         detail = self.client.get_form_submission(self.project, self.key)
         template: TemplateRow | None = None
         fields: list[dict[str, Any]] = []
@@ -280,11 +293,14 @@ class FormSubmissionScreen(ModalScreen[None]):
                 fields = list(body["fields"])
         except CLIENT_ERRORS:
             pass  # the questions' words are a convenience; the answers still show by id
-        return detail, template, fields
+        names = with_authors(
+            self.client, load_labels(self.client, f"project:{self.project}"), [detail.row.id]
+        )
+        return detail, template, fields, names
 
     async def _load(self, gen: int, technical: bool) -> None:
         try:
-            detail, template, fields = await asyncio.to_thread(self._read)
+            detail, template, fields, names = await asyncio.to_thread(self._read)
         except CLIENT_ERRORS as exc:
             if gen == self._gen and self.is_attached:
                 self.detail = None
@@ -292,7 +308,9 @@ class FormSubmissionScreen(ModalScreen[None]):
             return
         if gen == self._gen and self.is_attached:
             self.detail = detail
-            self._show(text.submission_page(detail, template, fields, technical=technical), "")
+            self._show(
+                text.submission_page(detail, template, fields, names, technical=technical), ""
+            )
 
     def _show(self, page: Page | None, error: str) -> None:
         body: Adaptive | str = render(page) if page is not None else "This form could not be read."

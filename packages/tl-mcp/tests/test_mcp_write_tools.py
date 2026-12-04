@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import ACTOR, SCOPE, McpHarness
 from mcp_types import CallToolResult
 from sqlalchemy import text
 from tl_api.auth import Forbidden
@@ -20,6 +19,7 @@ from tl_mcp.main import main
 from tl_mcp.modes import HUMAN_GATE_MESSAGE, ToolModeError, resolve_tool_modes
 from tl_mcp.server import build_server
 from tl_mcp.write_tools import MAX_JSON_CHARS
+from tl_testkit.mcp.mcp_harness import ACTOR, SCOPE, McpHarness
 
 ALICE = "user:alice"
 PROPOSING = (

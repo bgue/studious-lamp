@@ -12,9 +12,6 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_correspondence import seed_domains
-from helpers import run_pilot, settle
 from textual.pilot import Pilot
 from textual.screen import Screen
 from textual.widgets import Static
@@ -23,6 +20,9 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_correspondence.handlers.commercial import ReviewCommercial
 from tl_mod_correspondence.handlers.technical_flow import AnswerTechnical, CloseTechnical
 from tl_mod_engineering.handlers.tags import RenameTag
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_domains
+from tl_testkit.tui.helpers import run_pilot, settle
 from tl_tui import log_actions
 from tl_tui.app import TlApp
 from tl_tui.log_actions import ACTION_UI, ENVELOPE, ActionUi

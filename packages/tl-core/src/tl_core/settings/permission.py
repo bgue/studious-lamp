@@ -5,9 +5,8 @@ Everyone else: personal." So:
 
 * ``company`` (and with it a lock or unlock, which is the company layer's): a platform admin
   (an active person account with the ``admin`` role) and nobody else;
-* ``project:<id>``: whoever :func:`may_administer_project` says. There is no project-administrator
-  role in the access model yet (the owner is asked), so today that is a platform admin only. It is
-  the one function a real project-admin rule widens;
+* ``project:<id>``: whoever :func:`may_administer_project` says: a platform admin, or an admin of
+  that project (``project_admin``, P2-UX2-PA1). A lock is never a project admin's;
 * ``user:<id>``: the person themself, for the keys the user layer allows (the service still checks
   ``ui.*``/``tui.*``);
 * an ``agent:`` actor: never; an agent proposes and a person accepts (the accepting person's rights
@@ -29,6 +28,7 @@ from sqlalchemy import Connection
 
 from tl_core.auth import queries as account_queries
 from tl_core.auth.errors import ForbiddenError
+from tl_core.auth.project_admin import is_project_admin
 from tl_core.settings.layers import COMPANY, LayerRef, parse_layer
 
 REFUSED = "you may not change settings at this layer"
@@ -48,19 +48,10 @@ def is_platform_admin(conn: Connection, actor: str) -> bool:
     )
 
 
-def may_administer_project(
-    conn: Connection,  # noqa: ARG001 - the rule that widens this reads the ledger
-    actor: str,  # noqa: ARG001
-    project: str,  # noqa: ARG001
-    *,
-    admin: bool,
-) -> bool:
-    """Whether ``actor`` administers ``project`` for settings.
-
-    No project-administrator notion exists yet, so only a platform admin does. Widen here, and
-    nowhere else, when the owner defines one.
-    """
-    return admin
+def may_administer_project(conn: Connection, actor: str, project: str, *, admin: bool) -> bool:
+    """Whether ``actor`` administers ``project`` for settings: a platform admin, or an admin of
+    that project (``project_admin`` granted on ``project:<id>``, module ``*``; P2-UX2-PA1)."""
+    return admin or is_project_admin(conn, actor, project)
 
 
 def may_write_layer(

@@ -6,13 +6,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
 sys.path.insert(0, str(Path(__file__).parent))
 import t04a_checks as t  # noqa: E402
-from awp_world import SCOPE  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_mod_awp import iwp_views as v  # noqa: E402
+from tl_testkit.awp.awp_world import SCOPE  # noqa: E402
 
 PIP1, PIP2, CIV1 = "P123-IWP-PIP-0001", "P123-IWP-PIP-0002", "P123-IWP-CIV-0001"
 

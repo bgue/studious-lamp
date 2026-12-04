@@ -27,10 +27,8 @@ from tl_core.modules import (
 from typer.testing import CliRunner
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests" / "ext_demo"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from load import ext_demo_spec  # noqa: E402  # pyright: ignore[reportMissingImports]
 from test_module_conformance import (  # noqa: E402
     Marks,
     load_exclusions,
@@ -41,6 +39,7 @@ from test_module_conformance import (  # noqa: E402
     ratchet_problems,
     word_problems,
 )
+from tl_testkit.ext_demo import ext_demo_spec  # noqa: E402
 
 NAME = "ExtDemoAddNote"
 NOT_FOUND = "error: no such note"
@@ -98,7 +97,11 @@ def test_every_hook_ref_names_the_modules_own_package(spec: ModuleSpec) -> None:
 
 
 def test_no_platform_source_file_names_the_module() -> None:
-    sources = [*ROOT.glob("packages/*/src"), *ROOT.glob("packages/tl-modules/*/src")]
+    # tl-testkit is dev-only test support (it holds the ext_demo loader), not platform source
+    sources = [
+        *(p for p in ROOT.glob("packages/*/src") if p.parent.name != "tl-testkit"),
+        *ROOT.glob("packages/tl-modules/*/src"),
+    ]
     named = [
         str(path.relative_to(ROOT))
         for src in sources

@@ -34,12 +34,8 @@ from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import find_account
 from tl_core.modules import load_modules, use_modules
+from tl_testkit.ext_demo import ext_demo_spec  # noqa: E402
 from typer.testing import CliRunner
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tests" / "ext_demo"))
-
-from load import ext_demo_spec  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 PASSWORD = "correct horse battery"  # the dev password the seeding gives every demo person
 SCOPE = "project:P123"

@@ -13,13 +13,12 @@ import tempfile
 from decimal import Decimal as D
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "packages/tl-modules/awp/tests"))
-from progress_world import build_roll  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_mod_awp.names import CWP  # noqa: E402
 from tl_mod_awp.progress.export import ExportError  # noqa: E402
+from tl_testkit.awp.progress_world import build_roll  # noqa: E402
 
 
 def check(name: str, ok: bool) -> None:

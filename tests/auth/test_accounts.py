@@ -6,7 +6,6 @@ import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from authworld import GOOD, OTHER, World
 from tl_adapters.db import rebuild_projections
 from tl_core.auth import accounts, queries, sessions
 from tl_core.auth.errors import (
@@ -21,6 +20,7 @@ from tl_core.auth.errors import (
 )
 from tl_core.auth.password import prepare_password
 from tl_core.ledger import ConcurrencyError
+from tl_testkit.auth.authworld import GOOD, OTHER, World
 
 
 def test_creating_an_account_appends_one_metadata_event_and_a_projection_row(world: World) -> None:

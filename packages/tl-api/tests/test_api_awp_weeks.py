@@ -4,7 +4,6 @@ routes as the viewer ``vera`` reads them (the ``Rig`` and ``seed_awp`` of test_a
 from __future__ import annotations
 
 import importlib.util
-import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,9 +11,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
-from test_api_awp import BASE, Rig, load_world, seed_awp
 from tl_adapters.db import DbTarget, open_uow
 from tl_core import confidentiality as cf
 from tl_core import modules as core_modules
@@ -22,6 +19,8 @@ from tl_core.modules import ConfidentialSource
 from tl_mod_awp.names import WEEKLY_PLAN
 from tl_mod_schedule.testing import BASE as SCHEDULE_BASE
 from tl_mod_schedule.testing import ScheduleWorld
+from tl_testkit.api.awp import BASE, Rig, seed_awp
+from tl_testkit.api.harness import Harness
 from tl_xer.synth import make_xer, week_pair
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -54,18 +53,8 @@ LOOK_AHEAD_IWP_KEYS = {
 
 
 def _progress_world() -> ModuleType:
-    """``progress_world`` loaded by path (it imports ``awp_world`` by that name)."""
-    name = "progress_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    load_world()
-    path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "progress_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """``progress_world`` (it imports ``awp_world`` by that name)."""
+    return importlib.import_module("tl_testkit.awp.progress_world")
 
 
 @pytest.fixture(scope="module")

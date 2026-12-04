@@ -6,8 +6,6 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Input, Select
 from tl_adapters.objectstore.fs import FsObjectStore
@@ -15,6 +13,8 @@ from tl_adapters.sqlite.factory import SqliteUowFactory
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.extypes import registry
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.extension_columns import type_warning

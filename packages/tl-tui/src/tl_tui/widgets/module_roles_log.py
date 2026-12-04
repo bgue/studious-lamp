@@ -33,7 +33,7 @@ from tl_tui.admin_text import (
 from tl_tui.client import ClientInterface
 from tl_tui.display import mode_of
 from tl_tui.errors import CLIENT_ERRORS, describe_error
-from tl_tui.layout import Panel, render
+from tl_tui.layout import Page, Panel, render
 from tl_tui.log_text import actions_text
 from tl_tui.widgets.action_form import ActionFormScreen, FormField
 from tl_tui.widgets.log_screen import LogAction, LogScreen
@@ -59,8 +59,15 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
         Binding("n", "new_grant", "New grant", show=False),
     ]
 
-    def __init__(self, client: ClientInterface, project: str, actor: str) -> None:
+    def __init__(
+        self, client: ClientInterface, project: str, actor: str, *, people_only: bool = False
+    ) -> None:
+        """``people_only`` is the project admin's mode (``P`` on the main app): no accounts list and
+        no effective-roles reads (both are platform-admin calls); the account is typed as a
+        username or email and found by ``find_person``; the capability decides ``can_create``."""
         super().__init__()
+        self.people_only = people_only
+        self.may_grant = False
         self.client = client
         self.project = project  # "project:<id>" or "company"
         self.actor = actor
@@ -75,7 +82,10 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
         return "n"
 
     def can_create(self) -> bool:
-        """Admins grant roles: the role word of the signed-in person, no read of any record."""
+        """Admins grant roles: the role word of the signed-in person, no read of any record. In
+        project admin mode the server's capability answer decides."""
+        if self.people_only:
+            return self.may_grant
         return bool(getattr(self.app, "is_admin", False))
 
     def log_project(self) -> str:
@@ -92,6 +102,10 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
 
     def load_rows(self) -> Sequence[ModuleRoleGrantView]:
         found = self.client.list_module_roles(self.project)
+        if self.people_only:
+            self.may_grant = self.client.may_grant_module_roles(self.project)
+            self.names = {g.username: g.username for g in found}
+            return found
         accounts = self.client.list_accounts()
         self.names = {a.username: a.display_name for a in accounts}
         self.accounts = {a.username: a.account_id for a in accounts if a.status == "active"}
@@ -117,6 +131,10 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
     def panel_text(self, row: ModuleRoleGrantView | None) -> Panel:
         if row is None:
             return self.empty_line()
+        if self.people_only:
+            name = self.names.get(row.username, row.username)
+            held = f"{row.role.capitalize()} on {module_label(row.module)}"
+            return render(Page(identity=name, summary=held))
         return render(
             effective_page(
                 self.names.get(row.username, row.username), self.effective.get(row.account_id, [])
@@ -194,13 +212,19 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
         """Ask for account, module, role and reason, then grant."""
         if isinstance(self.focused, Input):
             return  # the key is text
-        if not self.accounts:
+        row = self.current()
+        if self.people_only:
+            account_field = FormField("account", "Username or email")
+        elif not self.accounts:
             self.say("There are no accounts to grant a role to.", error=True)
             return
-        row = self.current()
-        first = row.username if row is not None and row.username in self.accounts else ""
+        else:
+            first = row.username if row is not None and row.username in self.accounts else ""
+            account_field = FormField(
+                "account", "Account", "choice", tuple(self.accounts), default=first
+            )
         fields = (
-            FormField("account", "Account", "choice", tuple(self.accounts), default=first),
+            account_field,
             FormField(
                 "module",
                 "Module",
@@ -215,6 +239,9 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
         def answered(answer: dict[str, str] | None) -> None:
             if answer is None:  # cancelled: nothing is changed
                 return
+            if self.people_only:
+                self.attempt(lambda: self._send_found(answer))
+                return
             account_id = self.accounts[answer["account"]]
             self.attempt(
                 lambda: self._send(
@@ -225,6 +252,22 @@ class ModuleRolesLog(LogScreen[ModuleRoleGrantView]):
             )
 
         self.app.push_screen(ActionFormScreen("New module role grant", fields), answered)
+
+    def _send_found(self, answer: dict[str, str]) -> None:
+        """Project admin mode: find the person by the typed name, then grant. A name that finds
+        no one shows the server's one fixed text and nothing is granted."""
+        typed = answer["account"]
+        try:
+            person = self.client.find_person(self.project, typed)
+        except CLIENT_ERRORS as exc:
+            self._flash = "! " + describe_error(exc)
+            return
+        self.names[person.username] = person.display_name
+        shown = person.display_name or person.username
+        self._send(
+            f"Granted {answer['role']} on {module_label(answer['module'])} to {shown}",
+            lambda: self._grant(person.account_id, {**answer, "account": person.username}),
+        )
 
     def _grant(self, account_id: str, answer: dict[str, str]) -> str | None:
         result = self.client.grant_module_role(

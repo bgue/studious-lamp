@@ -12,13 +12,13 @@ from pathlib import Path
 import pytest
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from tl_api.auth import Forbidden
 from tl_core import modules as core_modules
 from tl_core.modules import ModuleSpec, load_modules, resolve_hook, use_modules
 from tl_mcp import server as server_module
 from tl_mcp.context import McpContext
 from tl_mcp.errors import guarded
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 # Captured before P2-X4 S3 (hand-listed registrars); names only, order is not pinned.
 OLD_TOOL_NAMES = frozenset(

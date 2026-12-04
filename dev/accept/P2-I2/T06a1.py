@@ -24,10 +24,6 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-modules" / "awp" / "tests"))
-
-from awp_world import SCOPE, World
 from sqlalchemy import Connection, create_engine, event, text
 from tl_adapters.db import as_target, create_schema
 from tl_core import confidentiality as cf
@@ -42,6 +38,7 @@ from tl_core.readiness import (
 from tl_mod_awp.facts import iwp_facts
 from tl_mod_documents.resolver import links_to_documents
 from tl_mod_documents.testing import DocumentsWorld
+from tl_testkit.awp.awp_world import SCOPE, World
 
 TODAY = date(2026, 11, 7)
 RECORD_TYPES = frozenset({"awp.IWP", "documents.Document", "documents.Revision"})

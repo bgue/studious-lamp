@@ -6,7 +6,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from harness import Harness
 from test_api_schedule import Cast
 from tl_api.client import ApiClient
 from tl_core.auth.errors import ForbiddenError
@@ -26,6 +25,7 @@ from tl_mod_schemareg.handlers.packages import (
 )
 from tl_mod_schemareg.handlers.waivers import ApproveWaiver, RequestWaiver
 from tl_mod_schemareg.testing import add_optional_property, next_version
+from tl_testkit.api.harness import Harness
 
 PKG = "co.acme.engineering"
 BASE: dict[str, Any] = {"source": "test", "scope": "company"}

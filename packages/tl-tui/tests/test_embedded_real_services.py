@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Input, TabbedContent
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.schema_provider import DirectorySchemaProvider, get_provider, use_provider
 from tl_core.services.commands import CreateRecord
 from tl_core.services.psets import SetPsetValues
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.forms import save_record_edits

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from harness import Harness
 from tl_core.auth import accounts
 from tl_core.auth.password import prepare_password
+from tl_testkit.api.harness import Harness
 from tl_tui import main as tui_main
 from tl_tui.remote import RemoteAuthenticator
 

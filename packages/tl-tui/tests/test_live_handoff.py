@@ -19,15 +19,15 @@ from typing import Any
 
 import httpx2
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_live import FakeFeed, make_event
-from harness import Harness
-from helpers import run_pilot, screen_text
-from remote_support import LIVE_TIMEOUT_S, OtherWriter, wait_for
 from textual.pilot import Pilot
 from tl_adapters.sqlite.uow import create_schema
 from tl_core.ledger import Event
 from tl_core.services.commands import CreateRecord, UpdateRecord
+from tl_testkit.api.harness import Harness
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_live import FakeFeed, make_event
+from tl_testkit.tui.helpers import run_pilot, screen_text
+from tl_testkit.tui.remote_support import LIVE_TIMEOUT_S, OtherWriter, wait_for
 from tl_tui.app import TlApp
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.live import OwnWrites

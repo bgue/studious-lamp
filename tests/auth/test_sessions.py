@@ -7,7 +7,6 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from authworld import GOOD, OTHER, World
 from tl_core.auth import accounts, sessions
 from tl_core.auth import password as pw
 from tl_core.auth.errors import (
@@ -18,6 +17,7 @@ from tl_core.auth.errors import (
 )
 from tl_core.auth.password import prepare_password
 from tl_core.auth.provider import PasswordIdentityProvider
+from tl_testkit.auth.authworld import GOOD, OTHER, World
 
 WRONG = "this is not the password"
 

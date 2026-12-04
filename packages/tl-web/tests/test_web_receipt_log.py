@@ -11,12 +11,10 @@ from __future__ import annotations
 import importlib.util
 import os
 import subprocess
-import sys
 import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 from unittest import mock
 
@@ -81,19 +79,9 @@ def shoot(app: Any, token: str, path: str, name: str) -> Path:
     return out
 
 
-def _load(name: str, rel: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, REPO / rel)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def load_fake() -> Any:
-    base = "packages/tl-tui/tests"
-    fake_mod = _load("tl_web_tests_fakes_materials", f"{base}/fakes_materials.py")
-    seed_mod = _load("tl_web_tests_fakes_materials_seed", f"{base}/fakes_materials_seed.py")
+    fake_mod = importlib.import_module("tl_testkit.tui.fakes_materials")
+    seed_mod = importlib.import_module("tl_testkit.tui.fakes_materials_seed")
     fake = fake_mod.FakeMaterialsSupport()
     fake._init_materials()
     seed_mod.seed_materials(fake, PROJECT)

@@ -24,7 +24,7 @@ from tl_core.integration.inbound.mapping import JsonataRestricted
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_integration_contract import check_mapping_runtime_contract  # noqa: E402
+from tl_testkit.contract.integration import check_mapping_runtime_contract  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parents[1] / "golden" / "inbound" / "mappings.json"
 #: category -> least number of evaluation cases

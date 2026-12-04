@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
-from harness import Harness
 from tl_core.derivation.registry import use_extractors
 from tl_core.derivation.testing import make_extractors
 from tl_mod_documents.derivation import store
 from tl_mod_documents.testing import DocumentsWorld, index_csv
+from tl_testkit.api.harness import Harness
 
 P = "/projects/P123"
 ONE = [("47-FV-1001", "Feed", "CV", "4"), ("47-FV-1002", "Return", "HV", "6")]

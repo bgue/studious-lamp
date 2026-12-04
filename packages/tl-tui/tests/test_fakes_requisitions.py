@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeClient
-from fakes_requisitions import PROJECT, seed_requisitions
 from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_requisitions import PROJECT, seed_requisitions
 from tl_tui.client import ClientInterface
 
 

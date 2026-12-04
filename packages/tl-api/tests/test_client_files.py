@@ -9,7 +9,6 @@ from typing import BinaryIO
 
 import httpx2
 import pytest
-from harness import BOB, SCOPE, Harness
 from tl_api.client import ApiClient
 from tl_api.errors import ApiError
 from tl_core.files.scan import ScanResult
@@ -20,6 +19,7 @@ from tl_core.services.errors import (
     UnknownFileError,
     UploadVerificationError,
 )
+from tl_testkit.api.harness import BOB, SCOPE, Harness
 
 PDF = b"%PDF-1.7 client test body"
 

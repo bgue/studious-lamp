@@ -17,9 +17,9 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver import MCPServer
-from mcp_harness import McpHarness
 from tl_core.modules import ModuleSpec, load_modules, use_modules
 from tl_mcp.server import READ_ONLY, build_server
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 
 def _load_walk() -> Any:

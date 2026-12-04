@@ -19,7 +19,6 @@ import pytest
 import yaml
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
-from harness import Harness
 from pydantic import ConfigDict, create_model
 from tl_api import commands
 from tl_api.app import create_app
@@ -38,6 +37,7 @@ from tl_core.auth.password import prepare_password
 from tl_core.auth.provider import RoleAuthorizer
 from tl_core.auth.types import Principal
 from tl_core.services.commands import Command, CommandResult
+from tl_testkit.api.harness import Harness
 
 P1, P2 = "project:P1", "project:P2"
 PROJECTS = (P1, P2)

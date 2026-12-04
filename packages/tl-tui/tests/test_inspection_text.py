@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 
 import pytest
-from fakes import FakeClient
-from fakes_insp import seed_inspections
 from tl_mod_quality import insp_views
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_insp import seed_inspections
 from tl_tui.inspection_text import (
     INSPECTION_COLUMNS,
     INSPECTION_DROP,

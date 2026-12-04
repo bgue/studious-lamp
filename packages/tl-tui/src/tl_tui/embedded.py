@@ -47,6 +47,7 @@ from tl_core.actions import ActionOffer, Holds, Level, RecordActions, allowed_ac
 from tl_core.addable import AddableProperties, addable_properties
 from tl_core.auth import accounts as account_services
 from tl_core.auth import queries as account_queries
+from tl_core.auth.author_names import author_names
 from tl_core.auth.env import current_env, demo_allowed
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_grants import (
@@ -54,6 +55,7 @@ from tl_core.auth.module_grants import (
     ModuleRoleResult,
     RevokeModuleRole,
     grant_module_role,
+    may_grant_on,
     revoke_module_role,
 )
 from tl_core.auth.module_role_views import (
@@ -69,6 +71,7 @@ from tl_core.auth.module_roles import (
     require_word,
 )
 from tl_core.auth.password import prepare_password
+from tl_core.auth.project_admin import PersonRef, find_person
 from tl_core.auth.project_people import PersonView, project_people
 from tl_core.auth.provider import PasswordIdentityProvider
 from tl_core.auth.types import DEMO_USERNAME, AccountKind, AccountView, AgentTokenView
@@ -2921,6 +2924,14 @@ class EmbeddedClient:
         ):
             raise ForbiddenError("this action needs the admin role")
 
+    def _grantor_gate(self, uow: UnitOfWork, project: str | None) -> None:
+        """A platform admin, or the admin of ``project`` (P2-UX2-PA1); else the admin refusal."""
+        try:
+            self._admin_gate(uow)
+        except ForbiddenError:
+            if project is None or not may_grant_on(uow.conn(), self.actor, project):
+                raise
+
     def _command_gate(self, uow: UnitOfWork, cmd: Command) -> None:
         """The module-role gate of one command: its access word for its module on its scope, held
         by this client's person (``require_command_access``, the only access function; the dev
@@ -3061,7 +3072,7 @@ class EmbeddedClient:
         account_id: str | None = None,
     ) -> list[ModuleRoleGrantView]:
         with self._uow(True) as uow:
-            self._admin_gate(uow)
+            self._grantor_gate(uow, project)
             return list_module_roles(
                 uow.conn(), project=project, module=module, account_id=account_id
             )
@@ -3075,7 +3086,7 @@ class EmbeddedClient:
         self, account_id: str, project: str, module: str, role: str, reason: str
     ) -> ModuleRoleResult:
         with self._uow(False) as uow:
-            self._admin_gate(uow)
+            self._grantor_gate(uow, project)
             return grant_module_role(
                 uow,
                 GrantModuleRole(
@@ -3093,7 +3104,7 @@ class EmbeddedClient:
         self, account_id: str, project: str, module: str, role: str, reason: str
     ) -> ModuleRoleResult:
         with self._uow(False) as uow:
-            self._admin_gate(uow)
+            self._grantor_gate(uow, project)
             return revoke_module_role(
                 uow,
                 RevokeModuleRole(
@@ -3107,6 +3118,17 @@ class EmbeddedClient:
                 ),
             )
 
+    def may_grant_module_roles(self, project: str) -> bool:
+        """Whether this person may grant and revoke module roles on ``project`` (a capability)."""
+        with self._uow(True) as uow:
+            return may_grant_on(uow.conn(), self.actor, project)
+
+    def find_person(self, project: str, username: str) -> PersonRef:
+        """One active person by exact username or email, for a grantor of ``project``."""
+        with self._uow(True) as uow:
+            self._grantor_gate(uow, project)
+            return find_person(uow.conn(), username)
+
     def my_roles(self, project: str) -> list[EffectiveRoleView]:
         """Any signed-in person's own roles; the holder is this client's actor, not a parameter."""
         with self._uow(True) as uow:
@@ -3117,6 +3139,12 @@ class EmbeddedClient:
         """The named people on ``project`` for this client's actor (U1b); never an agent's."""
         with self._uow(True) as uow:
             return project_people(uow.conn(), actor=self.actor, project=project)
+
+    def author_names(self, record_ids: Sequence[str]) -> list[PersonView]:
+        """The named authors of the readable records among ``record_ids`` (U1c); the unit's
+        viewer is this client's actor, so a hidden id answers as a missing one."""
+        with self._uow(True) as uow:
+            return author_names(uow.conn(), actor=self.actor, record_ids=record_ids)
 
     # --- the integration layer (P1-I7) --------------------------------------------------------
 

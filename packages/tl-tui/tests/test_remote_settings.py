@@ -8,9 +8,6 @@ the classes and messages of the embedded client.
 from __future__ import annotations
 
 import pytest
-from harness import Harness, make_admin
-from helpers import run_pilot, screen_text
-from remote_support import LIVE_TIMEOUT_S, SCOPE, restartable
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input
 from tl_core.services.errors import (
@@ -20,6 +17,9 @@ from tl_core.services.errors import (
     SettingRevertNotLatestError,
     UnknownSettingError,
 )
+from tl_testkit.api.harness import Harness, make_admin
+from tl_testkit.tui.helpers import run_pilot, screen_text
+from tl_testkit.tui.remote_support import LIVE_TIMEOUT_S, SCOPE, restartable
 from tl_tui.app import TlApp
 from tl_tui.display import DisplayMode
 from tl_tui.labels_load import set_signed_in

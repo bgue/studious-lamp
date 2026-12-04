@@ -14,7 +14,6 @@ from __future__ import annotations
 import importlib.util
 import os
 import subprocess
-import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -53,13 +52,7 @@ const { chromium } = require('playwright');
 
 def load_fake() -> Any:
     """The tl-tui fake of the awp reads, seeded with one EWP and one PWP for project P123."""
-    spec = importlib.util.spec_from_file_location(
-        "tl_web_tests_fakes_awp", REPO / "packages/tl-tui/tests/fakes_awp.py"
-    )
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
+    mod = importlib.import_module("tl_testkit.tui.fakes_awp")
     fake = mod.FakeAwpSupport()
     fake._init_awp()
     mod.seed_awp(fake, "P123")

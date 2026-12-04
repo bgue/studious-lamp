@@ -28,9 +28,7 @@ RECEIPT = "P123-RCPT-0001"
 ACTOR = "user:alice"
 SIZES = ((80, 30), (170, 40))
 HEADINGS = ("Lines", "Delivery", "Inspection", "Files")
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))  # the Textual test helpers
 
-from helpers import panel_of, screen_text, settle  # noqa: E402
 from rich.cells import cell_len  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
 from tl_mod_materials.limits import MAX_VIEW_ROWS  # noqa: E402
@@ -40,6 +38,7 @@ from tl_mod_materials.views import (  # noqa: E402
     ReceiptLineView,
     ReceiptView,
 )
+from tl_testkit.tui.helpers import panel_of, screen_text, settle  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 from tl_tui.layout import WAITING_STYLE, Note, Page, Section, page_lines  # noqa: E402

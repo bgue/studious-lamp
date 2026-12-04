@@ -10,9 +10,9 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fakes import FakeClient
-from helpers import screen_text
 from textual.pilot import Pilot
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.helpers import screen_text
 from tl_tui.app import TlApp
 
 WIDE = (120, 40)

@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
-from scaffold_world import SCOPE, World
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_scaffold.errors import (
@@ -22,6 +21,7 @@ from tl_mod_scaffold.handlers.scaffold import (
     MSG_ONE_PER_REQUEST,
     MSG_REQUEST_STATE,
 )
+from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
 
 def refuses(error: type[BaseException], world: World, who: str, name: str, **fields: object) -> str:

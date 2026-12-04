@@ -168,3 +168,33 @@ def test_a_grant_changes_what_effective_says_for_that_project_only(env: dict[str
     on_p2 = tl(env, *ROLES, "effective", "bob", "--project", "P2").stdout
     assert "documents  viewer  granted" in on_p1
     assert "documents  user  derived" in on_p2
+
+
+def test_a_project_admin_grants_on_its_project_only(env: dict[str, str], tmp_path: Path) -> None:
+    """P2-UX2-PA1: the admin of P1 grants, lists and revokes on P1; every other cell is refused."""
+    assert grant(env, "alice", "project_admin", module="*").exit_code == 0
+    amy = separate_session(env, tmp_path, "alice")
+    sign_in(amy, "alice")
+    assert grant(amy, "bob", "user").exit_code == 0
+    assert "bob" in tl(amy, *ROLES, "ls", "--project", "P1").output
+    refused = [
+        grant(amy, "bob", "user", project="P2"),
+        grant(amy, "bob", "user", project="company"),
+        grant(amy, "nobody", "user"),
+        tl(amy, *ROLES, "ls"),
+        tl(amy, *ROLES, "ls", "--project", "P2"),
+        revoke(amy, "bob", "user", project="P2"),
+    ]
+    for got in refused:
+        assert got.exit_code == 1 and "needs the admin role" in got.output, got.output
+    assert len({r.output for r in refused}) == 1
+    before = held(env)
+    assert revoke(amy, "bob", "user").exit_code == 0
+    assert len(held(env)) == len(before) - 1
+    assert tl(env, "admin", "user", "add", "robot", "--kind", "agent").exit_code == 0
+    assert grant(env, "robot", "user").exit_code == 0  # a platform admin may
+    agent = grant(amy, "robot", "user", module="cost")
+    assert agent.exit_code == 1 and "needs the admin role" in agent.output
+    plain = separate_session(env, tmp_path, "bob")
+    sign_in(plain, "bob")
+    assert grant(plain, "alice", "user").exit_code == 1

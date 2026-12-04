@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
@@ -13,7 +12,6 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import McpHarness
 from mcp_types import CallToolResult
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, open_uow
@@ -24,6 +22,7 @@ from tl_core.services.errors import ProposalAccessError
 from tl_mcp.identity import MCP_ACTIONS
 from tl_mcp.punch_tools import PUNCH_MCP_ACTIONS
 from tl_mcp.server import build_server
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT = "P123"
@@ -31,18 +30,8 @@ AGENT = "agent:triage"
 
 
 def load_world() -> ModuleType:
-    """The ``punch_world`` helper of the quality tests, loaded by path."""
-    name = "punch_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "quality" / "tests" / "punch_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The ``punch_world`` helper of the quality tests."""
+    return importlib.import_module("tl_testkit.quality.punch_world")
 
 
 @pytest.fixture

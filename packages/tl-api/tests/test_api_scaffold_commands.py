@@ -9,7 +9,6 @@ module's own world helper (``scaffold_world.py``, loaded by path as ``test_api_p
 from __future__ import annotations
 
 import importlib.util
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,10 +16,10 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from tl_adapters.db import open_uow
 from tl_core.auth import accounts, sessions
 from tl_mod_scaffold.views import scaffold_list
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -40,18 +39,8 @@ MESSAGE = "agents propose record changes through MCP (P0-I6 D4); a human accepts
 
 
 def load_world() -> ModuleType:
-    """The scaffold module's ``scaffold_world`` helper (the S1 ledger), loaded by path."""
-    name = "scaffold_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "scaffold" / "tests" / "scaffold_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The scaffold module's ``scaffold_world`` helper (the S1 ledger)."""
+    return importlib.import_module("tl_testkit.scaffold.scaffold_world")
 
 
 class Seeded:

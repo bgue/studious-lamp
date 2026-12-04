@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from punch_world import IWP, World
 from sqlalchemy import Connection
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -16,6 +15,7 @@ from tl_mod_quality.actions import RULES, punch_actions, states_for
 from tl_mod_quality.errors import PunchRuleError
 from tl_mod_quality.handlers.punch import MSG_SOURCE_LINKED, SOURCE_REFUSED
 from tl_mod_quality.module import INSP_COMMANDS, PUNCH_COMMANDS, spec
+from tl_testkit.quality.punch_world import IWP, World
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 
@@ -118,7 +118,7 @@ def test_the_actions_hook_offers_what_the_state_and_level_allow(world: World) ->
             return wanted in level
 
         with open_uow(world.db, readonly=True) as uow:
-            return [o.command for o in punch_actions(uow.conn(), item, holds)]
+            return [o.command for o in punch_actions(uow.conn(), item, holds, actor="user:zed")]
 
     assert offered({"user", "controller"}) == ["EditPunchItem", "ClearPunchItem", "VoidPunchItem"]
     assert offered({"user"}) == ["EditPunchItem", "ClearPunchItem"]

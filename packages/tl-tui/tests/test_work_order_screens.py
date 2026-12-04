@@ -7,12 +7,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import FakeClient
-from fakes_requisitions import PROJECT, seed_requisitions
-from helpers import run_pilot, screen_text
 from textual.app import App
 from textual.pilot import Pilot
 from textual.screen import Screen
+from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_requisitions import PROJECT, seed_requisitions
+from tl_testkit.tui.helpers import run_pilot, screen_text
+from tl_tui.record_page_text import NOT_READ
 from tl_tui.widgets.work_order_backlog import WorkOrderBacklogScreen, WorkOrderScreen
 
 ACTOR = "user:uma"
@@ -100,14 +102,44 @@ def test_enter_pushes_the_work_order_screen() -> None:
     assert pushed == [WorkOrderScreen.__name__]
 
 
-def test_a_missing_key_shows_an_error_status_and_no_traceback() -> None:
+HIDDEN_KEY = f"{PROJECT}-WO-0001"
+MISSING_KEY = f"{PROJECT}-WO-9999"
+
+
+class HiddenWorkOrderClient(FakeClient):
+    """The fake with one work order the viewer may not read: it reads as missing."""
+
+    def __init__(self, hidden: str) -> None:
+        super().__init__()
+        self.hidden = hidden
+
+    def get_work_order(self, project: str, key: str) -> Any:
+        if key == self.hidden:
+            raise RecordNotFoundError(f"no work order {key!r}")
+        return super().get_work_order(project, key)
+
+
+def _screen_for(client: FakeClient, key: str) -> str:
     seen: dict[str, str] = {}
 
     async def steps(pilot: Pilot[Any], app: HostApp) -> None:
         await _settle(pilot)
         seen["text"] = screen_text(app)
 
-    _drive(WorkOrderScreen(_client(), PROJECT, f"{PROJECT}-WO-9999"), steps)
-    assert "could not be read" in seen["text"]
-    assert "no work order" in seen["text"]
-    assert "Traceback" not in seen["text"]
+    _drive(WorkOrderScreen(client, PROJECT, key), steps)
+    return seen["text"]
+
+
+def test_a_missing_key_shows_the_shared_not_found_text_and_no_traceback() -> None:
+    text = _screen_for(_client(), MISSING_KEY)
+    assert NOT_READ in text
+    assert "Traceback" not in text
+
+
+def test_a_hidden_and_a_missing_work_order_read_the_same_screen() -> None:
+    hidden = _screen_for(HiddenWorkOrderClient(HIDDEN_KEY), HIDDEN_KEY)
+    missing = _screen_for(_client(), MISSING_KEY)
+    assert hidden == missing
+    assert NOT_READ in hidden
+    assert HIDDEN_KEY not in hidden  # the requested key is not echoed back
+    assert MISSING_KEY not in missing

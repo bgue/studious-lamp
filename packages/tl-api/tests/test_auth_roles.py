@@ -8,7 +8,6 @@ from typing import Annotated, Any
 import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.app import create_app
 from tl_api.auth import current_principal, guard
 from tl_api.errors import ERROR_TABLE, HTTP_ERRORS, body_for, exception_for
@@ -18,6 +17,7 @@ from tl_core.auth.errors import AccountLockedError, ForbiddenError, WeakPassword
 from tl_core.auth.password import prepare_password
 from tl_core.auth.queries import list_accounts
 from tl_core.auth.types import Principal
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 

@@ -12,12 +12,12 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.tokens import add_token
 from tl_core import settings
 from tl_core.auth import accounts, sessions
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.password import prepare_password
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 SECRET_EMAIL = "maria.reyes@example.test"
@@ -161,3 +161,163 @@ def test_under_the_admin_source_a_member_reads_only_themself_on_the_api(cast: Ca
     assert real.status_code == missing.status_code == 200
     assert real.json() == missing.json() == [{"actor": "user:maria", "display_name": "Maria"}]
     assert len(cast.read("ada", "P1").json()) == 3  # an admin still reads the members
+
+
+# --- U1c: the names of the authors of records the reader can read -----------------------------
+
+FAKE_ID = "01J000000000000000000000"
+CLASS_TABLE = "walk_author_class"
+
+
+class Authored:
+    """Records made by a member, an off-project person, a disabled person, an agent and a person
+    whose record only a document controller may read; one more by an actor with no account."""
+
+    def __init__(self, cast: Cast, monkeypatch: pytest.MonkeyPatch) -> None:
+        from sqlalchemy import text
+        from tl_core import confidentiality as cf
+        from tl_core import modules as core_modules
+        from tl_core.modules import ConfidentialSource
+        from tl_core.services.commands import CreateRecord
+        from tl_core.services.records import handle_create_record
+        from tl_testkit.api.harness import SCOPE
+
+        self.cast = cast
+        cast.person("old", ("user",), "person")
+        cast.person("hush", ("user",), "person")
+        with cast.harness.backend(False) as uow:
+            accounts.disable(uow, account_id=cast.ids["old"], by="svc:test", reason="left")
+        self.ids: dict[str, str] = {}
+        classes: dict[str, str] = {}
+        for kind, who, cls in (
+            ("member", "user:maria", "internal"),
+            ("offproject", "user:outsider", "internal"),
+            ("disabled", "user:old", "internal"),
+            ("agent", "agent:triage", "internal"),
+            ("hidden", "user:hush", "restricted"),
+            ("noaccount", "user:seed", "internal"),
+        ):
+            with cast.harness.backend(False) as uow:
+                made = handle_create_record(
+                    uow,
+                    CreateRecord(
+                        actor=who, source="test", scope=SCOPE, record_type="core.Record",
+                        title=f"T {kind}", key=f"AU-{kind}",
+                    ),
+                )  # fmt: skip
+            self.ids[kind] = made.stream_id
+            classes[made.stream_id] = cls
+        with cast.harness.backend(False) as uow:
+            conn = uow.conn()
+            conn.execute(
+                text(f"CREATE TABLE {CLASS_TABLE} (id TEXT PRIMARY KEY, cls TEXT NOT NULL)")
+            )
+            for rid, cls in classes.items():
+                conn.execute(
+                    text(f"INSERT INTO {CLASS_TABLE} (id, cls) VALUES (:i, :c)"),
+                    {"i": rid, "c": cls},
+                )
+        source = ConfidentialSource(
+            record_types=frozenset({"core.Record"}), table=CLASS_TABLE, id_column="id",
+            class_column="cls",
+        )  # fmt: skip
+        real = core_modules.confidential_sources
+        monkeypatch.setattr(cf, "confidential_sources", lambda: [*real(), source])
+
+    def ask(self, who: str, ids: list[str]):  # type: ignore[no-untyped-def]
+        return self.cast.clients[who].post("/people/authors", json={"record_ids": ids})
+
+
+@pytest.fixture
+def authored(cast: Cast, monkeypatch: pytest.MonkeyPatch) -> Authored:
+    return Authored(cast, monkeypatch)
+
+
+def everyone(a: Authored) -> list[str]:
+    return list(a.ids.values())
+
+
+@pytest.mark.parametrize("reader", ["maria", "rob", "outsider"])
+def test_a_reader_is_told_the_names_of_the_authors_of_the_records_they_can_read(
+    authored: Authored, reader: str
+) -> None:
+    found = authored.ask(reader, everyone(authored))
+    assert found.status_code == 200, found.text
+    assert sorted(names(found)) == [
+        ("agent:triage", "Triage"),
+        ("user:maria", "Maria"),
+        ("user:old", "Old"),  # a disabled account is named
+        ("user:outsider", "Outsider"),  # an off-project author is named
+    ]
+    assert "Hush" not in found.text and "user:seed" not in found.text
+
+
+@pytest.mark.parametrize("reader", ["dora", "ada"])
+def test_a_document_controller_reads_the_restricted_record_and_its_author_is_named(
+    authored: Authored, reader: str
+) -> None:
+    assert ("user:hush", "Hush") in names(authored.ask(reader, everyone(authored)))
+
+
+@pytest.mark.parametrize("reader", ["maria", "rob", "outsider"])
+def test_a_hidden_id_answers_byte_for_byte_as_a_missing_one(
+    authored: Authored, reader: str
+) -> None:
+    for alone in ([], [authored.ids["member"]]):
+        hidden = authored.ask(reader, [*alone, authored.ids["hidden"]])
+        missing = authored.ask(reader, [*alone, FAKE_ID])
+        assert hidden.status_code == missing.status_code == 200
+        assert hidden.content == missing.content
+        assert hidden.headers["content-type"] == missing.headers["content-type"]
+
+
+def test_the_answer_holds_an_actor_and_a_name_and_nothing_else_and_is_unkeyed(
+    authored: Authored,
+) -> None:
+    body = authored.ask("maria", everyone(authored)).json()
+    assert isinstance(body, list) and body
+    assert all(set(item) == {"actor", "display_name"} for item in body)
+    text = json.dumps(body)
+    for word in ("email", "role", "admin", "account_id", "status", "kind", *authored.ids.values()):
+        assert word not in text
+
+
+def test_an_actor_id_is_not_a_record_id_and_the_body_takes_no_other_field(
+    authored: Authored,
+) -> None:
+    assert authored.ask("maria", ["user:maria", "agent:triage"]).json() == []
+    extra = authored.cast.clients["maria"].post(
+        "/people/authors", json={"record_ids": [], "actors": ["user:maria"]}
+    )
+    assert extra.status_code == 422
+
+
+def test_at_most_two_hundred_ids_and_an_agent_or_no_token_is_refused(
+    authored: Authored, cast: Cast
+) -> None:
+    assert authored.ask("maria", [FAKE_ID] * 200).status_code == 200
+    assert authored.ask("maria", [FAKE_ID] * 201).status_code == 422
+    assert cast.clients["agent"].post("/people/authors", json={"record_ids": []}).status_code == 403
+    agent = cast.clients["agent"].post("/people/authors", json={"record_ids": everyone(authored)})
+    assert agent.status_code == 403 and "Maria" not in agent.text
+    bare = cast.harness.client_for(None).post("/people/authors", json={"record_ids": []})
+    assert bare.status_code == 401
+
+
+def test_under_the_admin_source_nobody_is_named(authored: Authored, cast: Cast) -> None:
+    with cast.harness.backend(False) as uow:
+        settings.set_setting(
+            uow, key="ui.people_source", layer="company", value="admin", actor="user:ada",
+            source="test",
+        )  # fmt: skip
+    for reader in ("maria", "ada", "dora"):
+        assert authored.ask(reader, everyone(authored)).json() == []
+
+
+def test_under_the_authors_source_authors_are_named(authored: Authored, cast: Cast) -> None:
+    with cast.harness.backend(False) as uow:
+        settings.set_setting(
+            uow, key="ui.people_source", layer="company", value="authors", actor="user:ada",
+            source="test",
+        )  # fmt: skip
+    assert ("user:maria", "Maria") in names(authored.ask("rob", everyone(authored)))

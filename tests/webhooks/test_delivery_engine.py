@@ -11,7 +11,7 @@ from tl_core.webhooks.egress import EgressPolicy
 from tl_core.webhooks.retry import HealthPolicy, RetryPolicy
 from tl_core.webhooks.signing import SigningSecret, verify
 from tl_core.webhooks.transport import TransportResult
-from world import World
+from tl_testkit.webhooks.world import World
 
 RECORDS = {"event_types": ["Record.*"]}
 

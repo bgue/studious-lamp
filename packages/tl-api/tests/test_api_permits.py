@@ -14,7 +14,6 @@ import csv
 import importlib.util
 import io
 import json
-import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -22,11 +21,11 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from tl_core.auth import accounts, module_roles, sessions
 from tl_core.auth.errors import ForbiddenError
 from tl_mod_permits import routes as permit_routes
 from tl_mod_permits import views as permit_views
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 PASSWORD = "correct horse battery"
@@ -39,18 +38,8 @@ NOT_FOUND = "no permit"
 
 
 def load_world() -> ModuleType:
-    """The permits module's ``permit_world`` helper (the ledger of its tests), loaded by path."""
-    name = "permit_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "permits" / "tests" / "permit_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The permits module's ``permit_world`` helper (the ledger of its tests)."""
+    return importlib.import_module("tl_testkit.permits.permit_world")
 
 
 class Seeded:
@@ -112,7 +101,7 @@ def seed(h: Harness) -> Seeded:
     s = Seeded(h, world)
     s.tokens = {
         name: sessions.sign_in(h.backend, username=name, password=PASSWORD)[1]
-        for name in ("uma", "dora", "sue")
+        for name in ("uma", "dora", "sue", "rob")
     }
     s.tokens["bot"] = agent_token
 
@@ -325,7 +314,9 @@ def test_the_detail_carries_the_offers_the_caller_may_take_now(rig: Rig) -> None
     hidden permit gives no offers because it gives no detail."""
     for name, who, want in (
         ("requested", "uma", []),
-        ("active", "uma", ["RevalidatePermit", "SuspendPermit", "HandBackPermit"]),
+        # uma is not the requester and not a controller: not a party to revalidate or hand back
+        ("active", "uma", ["SuspendPermit"]),
+        ("active", "rob", ["RevalidatePermit", "SuspendPermit", "HandBackPermit"]),
     ):
         detail = rig.ok(who, f"/permits/{rig.s.keys[name]}")
         assert [a["command"] for a in detail["actions"]] == want, name

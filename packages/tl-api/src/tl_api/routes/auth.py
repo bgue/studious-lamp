@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from tl_core.auth import sessions
+from tl_core.auth.author_names import MAX_IDS, author_names
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_role_views import PROJECT_PATTERN, EffectiveRoleView, effective_role_views
 from tl_core.auth.module_roles import holder_for_principal
@@ -165,3 +166,35 @@ def people_of_project(
     """
     with ctx.backend(True) as uow:
         return project_people(uow.conn(), actor=me.actor, project=project)
+
+
+class AuthorNamesBody(BaseModel):
+    """Body of ``POST /people/authors``: record ids and nothing else (never actor ids)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    record_ids: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=64)]], Field(max_length=MAX_IDS)
+    ]
+
+
+@router.post(
+    "/people/authors",
+    operation_id="author_names",
+    response_model=list[PersonView],
+)
+def names_of_authors(
+    body: AuthorNamesBody,
+    me: Me,
+    ctx: Ctx,
+    actor: Annotated[str, Depends(guard("people.read"))],
+) -> list[PersonView]:
+    """The names of the authors of the records the caller may read: an unkeyed set of actor id
+    and display name, nothing else.
+
+    A record the caller may not read adds nothing, so a hidden id answers byte for byte as an id
+    that names no record. Nothing under ``ui.people_source = admin``. Closed to agents
+    (`people.read` is in no agent list). At most 200 ids; more is a 422 whatever the ids are.
+    """
+    with ctx.backend(True) as uow:
+        return author_names(uow.conn(), actor=me.actor, record_ids=body.record_ids)

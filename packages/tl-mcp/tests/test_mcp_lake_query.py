@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
-from mcp_harness import ACTOR, SCOPE, McpHarness
 from tl_adapters.db import make_engine
 from tl_lake import LakeError, LakeQueryService, read_snapshot, sync_lake
 from tl_lake.config import LakeConfig
 from tl_lake.duck import open_lake
 from tl_lake.errors import LakeLockTimeout
 from tl_mcp.errors import describe
+from tl_testkit.mcp.mcp_harness import ACTOR, SCOPE, McpHarness
 
 
 def sync(env: McpHarness, lake_dir: Path) -> None:

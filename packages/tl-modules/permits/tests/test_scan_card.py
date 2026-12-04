@@ -3,13 +3,10 @@ the answers ``None`` must give, the five readers, and the registry entry point."
 
 from __future__ import annotations
 
-import sys
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import EntryPoint
-from pathlib import Path
 
 import pytest
-from permit_world import World
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -24,10 +21,8 @@ from tl_core.qr.types import (
 from tl_mod_permits import views
 from tl_mod_permits.names import PERMIT
 from tl_mod_permits.scan_card import PermitScanCard, provider
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests" / "contract"))
-
-from scan_card_harness import check_scan_card_contract  # noqa: E402
+from tl_testkit.contract.scan_card_harness import check_scan_card_contract  # noqa: E402
+from tl_testkit.permits.permit_world import World
 
 READERS = {
     "bob": cf.Viewer(actor="user:bob", level=0, account="user:bob"),

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from awp_world import EWP, PWP, World, refuses
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import NoChangesError, RecordNotFoundError
 from tl_mod_awp.errors import DuplicateCodeError
+from tl_testkit.awp.awp_world import EWP, PWP, World, refuses
 
 KINDS = (("ewp", "EWP-0042", EWP, "cur_awp_ewp_ref"), ("pwp", "PWP-0042", PWP, "cur_awp_pwp_ref"))
 

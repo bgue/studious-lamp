@@ -7,10 +7,8 @@ a projection and must survive the rebuild. Run with ``pytest tests/property -k s
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
 from datetime import timedelta
-from pathlib import Path
 from typing import Any
 
 from hypothesis import HealthCheck, given, settings
@@ -21,10 +19,7 @@ from tl_core import settings as S
 from tl_core.services.errors import SettingError
 from tl_core.settings.effects import mark_applied
 from tl_core.util import utcnow
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "settings"))
-
-from settings_world import ALICE, SRC, World, definitions_in_force  # noqa: E402
+from tl_testkit.settings.settings_world import ALICE, SRC, World, definitions_in_force  # noqa: E402
 
 LAYERS = ["company", "project:P1", "project:P2"]
 KEYS = ["t.limit", "t.plain", "t.advanced"]

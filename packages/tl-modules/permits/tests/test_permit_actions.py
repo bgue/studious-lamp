@@ -11,7 +11,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from permit_world import World
 from sqlalchemy import Connection, text
 from tl_adapters.db import open_uow
 from tl_core.actions import Level, allowed_actions
@@ -21,7 +20,10 @@ from tl_mod_permits.actions import RULES, permit_actions
 from tl_mod_permits.errors import PermitStateError
 from tl_mod_permits.guards import NEEDS
 from tl_mod_permits.module import COMMANDS, spec
+from tl_testkit.permits.permit_world import World
 
+#: Neither the requester of any permit here nor a person with a party role.
+NEUTRAL = "user:zed"
 WORDS = {c.model.__name__: normalise_word(c.access) for c in COMMANDS}
 #: The five readers by what they hold: nothing, user, user and controller, admin, an agent.
 #: What a reader holds, as inputs to the hook: nothing, user, user and controller, everything.
@@ -50,15 +52,27 @@ FIELDS = {
 }
 
 
-def expected(state: str, held: set[Level]) -> list[str]:
-    """What the guards accept, read from the guard table and the command words, not ``RULES``."""
-    return [name for name in NEEDS if state in NEEDS[name] and WORDS[name] in held]
+DECIDE = {"ApprovePermit", "RejectPermit", "IssuePermit"}
+PARTY = {"RevalidatePermit", "HandBackPermit"}
 
 
-def offers(world: World, permit: str, held: set[Level]) -> list[str]:
+def expected(state: str, held: set[Level], who: str = "zed") -> list[str]:
+    """What the guards accept, read from the guard table, the command words and the party rules
+    (``rob`` requested every permit here), not ``RULES``."""
+    return [
+        name
+        for name in NEEDS
+        if state in NEEDS[name]
+        and WORDS[name] in held
+        and not (name in DECIDE and who == "rob")
+        and not (name in PARTY and who != "rob" and "controller" not in held)
+    ]
+
+
+def offers(world: World, permit: str, held: set[Level], actor: str = NEUTRAL) -> list[str]:
     with open_uow(world.db, readonly=True) as uow:
         conn: Connection = uow.conn()
-        return [o.command for o in permit_actions(conn, permit, lambda lv: lv in held)]
+        return [o.command for o in permit_actions(conn, permit, lambda lv: lv in held, actor=actor)]
 
 
 def real_offers(world: World, record: str, who: str) -> list[str]:
@@ -117,7 +131,8 @@ def test_offers_equal_what_the_guards_accept_for_every_state_and_reader(world: W
             assert offers(world, permit, held) == expected(state, held), (state, kind)
     world.at += timedelta(days=2)  # the shift ends: the Active permit is shown Lapsed
     assert offers(world, lapsed, HELD["full"]) == expected("Lapsed", HELD["full"])
-    assert offers(world, lapsed, HELD["user"]) == [
+    assert offers(world, lapsed, HELD["user"]) == ["SuspendPermit"]  # not a party
+    assert offers(world, lapsed, HELD["user"], actor="user:rob") == [  # the requester is
         "RevalidatePermit",
         "SuspendPermit",
         "HandBackPermit",
@@ -129,7 +144,7 @@ def test_real_readers_are_offered_what_their_roles_and_the_state_allow(world: Wo
         if state == "Lapsed":
             continue
         for who, held in REAL.items():
-            want = [] if who == "bot" else expected(state, held)
+            want = [] if who == "bot" else expected(state, held, who)
             assert real_offers(world, permit, who) == want, (state, who)
 
 
@@ -164,8 +179,8 @@ def test_the_hook_offers_nothing_for_another_type_a_voided_permit_or_no_record(
     other = world.hidden_record()
     with open_uow(world.db, readonly=True) as uow:
         conn = uow.conn()
-        assert permit_actions(conn, other, lambda lv: True) == []  # not a permit
-        assert permit_actions(conn, "no-such-id", lambda lv: True) == []
+        assert permit_actions(conn, other, lambda lv: True, actor=NEUTRAL) == []  # not a permit
+        assert permit_actions(conn, "no-such-id", lambda lv: True, actor=NEUTRAL) == []
 
 
 def test_the_core_answers_a_hidden_record_as_a_missing_one_and_an_agent_nothing(

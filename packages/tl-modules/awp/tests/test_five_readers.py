@@ -12,12 +12,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from awp_world import SCOPE, World, link_activity
 from sqlalchemy import bindparam, text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.modules import ConfidentialSource, confidential_sources
 from tl_mod_awp import views
+from tl_testkit.awp.awp_world import SCOPE, World, link_activity
 
 READERS = {
     "bob": cf.Viewer(actor="user:bob", level=0, account="user:bob"),

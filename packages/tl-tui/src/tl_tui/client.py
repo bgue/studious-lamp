@@ -25,6 +25,7 @@ from tl_core.actions import RecordActions
 from tl_core.addable import AddableProperties
 from tl_core.auth.module_grants import ModuleRoleResult
 from tl_core.auth.module_role_views import EffectiveRoleView, ModuleRoleGrantView
+from tl_core.auth.project_admin import PersonRef
 from tl_core.auth.project_people import PersonView
 from tl_core.auth.types import AccountKind, AccountView, AgentTokenView
 from tl_core.extypes.service import BodyStoredOut, BodyView, TypeDetail, TypeSummary
@@ -1708,6 +1709,16 @@ class ClientInterface(Protocol):
         """Revoke a role; ``NoSuchGrantError`` when it is not held."""
         ...
 
+    def may_grant_module_roles(self, project: str) -> bool:
+        """Whether the signed-in person may grant and revoke module roles on ``project``
+        (`project:<id>`): a platform admin, or that project's admin (P2-UX2-PA1)."""
+        ...
+
+    def find_person(self, project: str, username: str) -> PersonRef:
+        """One active person by exact username or email, for a grantor of ``project``; one fixed
+        refusal (`AccountNotFoundError`) for any name that finds none. No list."""
+        ...
+
     def my_roles(self, project: str) -> list[EffectiveRoleView]:
         """The signed-in person's own roles per loaded module on ``project``."""
         ...
@@ -1717,6 +1728,15 @@ class ClientInterface(Protocol):
 
         Not an admin read. A project the person is not on answers as a project that does not
         exist: the person alone. Never answers for an agent.
+        """
+        ...
+
+    def author_names(self, record_ids: Sequence[str]) -> list[PersonView]:
+        """The named authors of the readable records among ``record_ids`` (at most 200).
+
+        An unkeyed set of actor id and display name; a record the person may not read adds
+        nothing, so a hidden id answers as a missing one. Nothing under ``ui.people_source =
+        admin``; never answers for an agent.
         """
         ...
 

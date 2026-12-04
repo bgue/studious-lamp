@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import SCOPE, McpHarness
 from tl_mcp.server import build_server
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 OTHER_ACTOR = "agent:other"
 KEY = "weld-ncr-0042-r1"

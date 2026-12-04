@@ -16,7 +16,7 @@ from tl_adapters.db import DbTarget
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from settings_world import World, definitions_in_force  # noqa: E402
+from tl_testkit.settings.settings_world import World, definitions_in_force  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

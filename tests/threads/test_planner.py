@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
-from test_dispatch_contract import check_preview_shape
 from thread_world import (
     P1,
     TableRunner,
@@ -30,6 +29,7 @@ from tl_core.threads.errors import (
 from tl_core.threads.messages import PostThreadMessage, handle_post_thread_message
 from tl_core.threads.planner import DispatchPlan, ThreadPlanner
 from tl_core.threads.targets import TargetRegistry, core_targets
+from tl_testkit.contract.dispatch import check_preview_shape
 
 RUNNER = TableRunner()
 

@@ -11,13 +11,13 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import s4_world as sw  # noqa: E402
 import typer  # noqa: E402
-from awp_world import hidden_record  # noqa: E402
 from tl_cli.awp_readiness_read import register  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core.readiness.types import RecordRef  # noqa: E402
 from tl_mod_awp import readiness as rd  # noqa: E402
+from tl_testkit.accept import s4_world as sw  # noqa: E402
+from tl_testkit.awp.awp_world import hidden_record  # noqa: E402
 from typer.testing import CliRunner  # noqa: E402
 
 ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")

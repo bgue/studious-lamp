@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from scaffold_world import SCOPE, World
 from sqlalchemy import text
 from tl_adapters.db import make_uow_factory, open_uow
 from tl_adapters.queue import job_queue_for
@@ -14,6 +13,7 @@ from tl_core.jobs.types import Claim
 from tl_mod_scaffold import inspections_due
 from tl_mod_scaffold.inspections_due import InspectionsDueKind, job_id, parse_job_id, request
 from tl_mod_scaffold.names import JOB_KIND, JOB_SOURCE
+from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
 TODAY = datetime.now(UTC).date()
 

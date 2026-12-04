@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import Harness
 from test_api_schedule import Cast
 from tl_adapters.db import open_uow
 from tl_mod_cost import views
 from tl_mod_cost.errors import CostCodeNotFoundError, CostImportRefusedError
 from tl_mod_cost.handlers.snapshots import ImportCostSnapshot
 from tl_mod_cost.testing import CostWorld, row
+from tl_testkit.api.harness import Harness
 
 P = "/projects/P123"
 SCOPE = "project:P123"

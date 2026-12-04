@@ -4,7 +4,6 @@ every GET route as five kinds of reader over classified records (ADR-0016)."""
 from __future__ import annotations
 
 import dataclasses
-import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -12,16 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from tl_adapters.db import as_target, open_uow
 from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_core.modules import ConfidentialSource, load_modules, use_modules
-
-sys.path.insert(0, str(Path(__file__).parents[2] / "tl-modules" / "materials" / "tests"))
-
-from acc_s3 import Stocked, World  # noqa: E402
+from tl_testkit.api.harness import Harness
+from tl_testkit.materials.acc_s3 import Stocked, World  # noqa: E402
 
 PASSWORD = "correct horse battery"
 MIN_ROUTES = 12  # nine reads, the report, mto-line and item-projects

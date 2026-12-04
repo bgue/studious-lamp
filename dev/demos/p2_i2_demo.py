@@ -214,8 +214,11 @@ async def _readiness_tui(number: str) -> bool:
             await pilot.press("enter")
             await pilot.pause()
             assert isinstance(app.screen, IwpScreen), f"enter opened {type(app.screen).__name__}"
-            await pilot.press("r")
-            await pilot.pause()
+            for _ in range(40):  # Postgres loads slower: press `r` again until the screen takes it
+                await pilot.press("r")
+                await pilot.pause(0.25)
+                if isinstance(app.screen, ReadinessScreen):
+                    break
             screen = app.screen
             assert isinstance(screen, ReadinessScreen), f"r opened {type(screen).__name__}"
             for _ in range(100):
@@ -305,7 +308,10 @@ def backlog() -> None:
 
     shown = asyncio.run(_tui("backlog", 1, tile))
     text = " ".join(" ".join(c) for c in shown["rows"]) + shown["panel"]
-    assert "user:frank" in text or "frank" in text, f"the backlog shows no foreman: {text[:200]}"
+    # plain mode names a person by label (U1a/U1c); frank holds no project role, so he reads as
+    # `someone`: the row and the "1 foreman" summary still prove one foreman is shown
+    named = "frank" in text or "someone" in text
+    assert named and "1 foreman" in text, f"the backlog shows no foreman: {text[:200]}"
     assert "weeks" in text, "the backlog shows no weeks"
     say("backlog tile: weeks of ready work per foreman, from the palette")
 

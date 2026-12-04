@@ -8,8 +8,6 @@ says who the author is (``is_author``) on the read the form runner uses.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,12 +16,7 @@ from tl_core import confidentiality as cf
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_forms import views
 from tl_mod_forms.errors import FormStateError
-
-_FORMS_TESTS = str(Path(__file__).resolve().parents[2] / "packages/tl-modules/forms/tests")
-if _FORMS_TESTS not in sys.path:
-    sys.path.insert(0, _FORMS_TESTS)
-
-from forms_world import SCOPE, World, answer  # noqa: E402
+from tl_testkit.forms.forms_world import SCOPE, World, answer  # noqa: E402
 
 
 @pytest.fixture

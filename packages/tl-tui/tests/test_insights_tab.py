@@ -8,8 +8,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, static_of
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.message import Message
@@ -18,6 +16,8 @@ from textual.widgets import Static
 from tl_core.insights.types import CheckFinding
 from tl_core.readiness.types import RecordRef
 from tl_core.services.errors import ServiceError
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, static_of
 from tl_tui.display import DisplayMode, Labels, find_technical
 from tl_tui.messages import OpenRecord, StatusMessage
 from tl_tui.widgets.insights_tab import InsightsTab

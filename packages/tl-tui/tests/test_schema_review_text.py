@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from fakes_schemareg import make_package
 from tl_mod_schemareg.impact_types import ImpactEntry, ImpactReport, empty_report
 from tl_mod_schemareg.views import SampleExample, SampleTestView
 from tl_schema.classify import Change, build_report
+from tl_testkit.tui.fakes_schemareg import make_package
 from tl_tui.schema_review_text import (
     MAX_LINES,
     NEXT_STEPS,

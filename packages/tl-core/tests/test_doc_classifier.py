@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -19,9 +18,8 @@ from tl_core.integration.contract import (
 from tl_core.integration.enrichers.doc_classifier import DocClassifier
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "tests" / "contract"))
 
-from test_integration_contract import check_enricher_contract  # noqa: E402
+from tl_testkit.contract.integration import check_enricher_contract  # noqa: E402
 
 GOLDEN = json.loads((ROOT / "tests/golden/enrichment/doc_classifier.json").read_text("utf-8"))
 STANDARDS = yaml.safe_load(

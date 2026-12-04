@@ -11,7 +11,7 @@ from tl_core.webhooks import queries
 from tl_core.webhooks.delivery import DeliveryEngine
 from tl_core.webhooks.egress import EgressPolicy
 from tl_core.webhooks.signing import SigningSecret, verify
-from world import World
+from tl_testkit.webhooks.world import World
 
 RECORDS = {"event_types": ["Record.*"]}
 

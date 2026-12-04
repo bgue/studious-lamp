@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scaffold_world import SCOPE, World
 from sqlalchemy import Engine, event
 from tl_adapters.db import as_target, make_engine
 from tl_core.readiness import (
@@ -30,6 +29,7 @@ from tl_mod_scaffold.labour import (
     LabourRequested,
     labour_requested,
 )
+from tl_testkit.scaffold.scaffold_world import SCOPE, World
 
 TODAY = date(2026, 11, 1)
 START, FINISH = date(2026, 11, 2), date(2026, 11, 13)

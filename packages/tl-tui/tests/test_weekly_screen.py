@@ -7,10 +7,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_iwp import seed_iwp
-from fakes_week import PROJECT, seed_week
-from helpers import run_pilot, screen_text, settle, static_of
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_api.routes.awp_progress import IwpHash
@@ -19,6 +15,10 @@ from tl_core.constraints.commands import ClearConstraint
 from tl_mod_awp.commands import IssueIwp, SignOffIwp
 from tl_mod_awp.look_ahead_view import LookAheadItem, LookAheadIwp, LookAheadView
 from tl_mod_schedule.lookahead import LookAheadRow
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_iwp import seed_iwp
+from tl_testkit.tui.fakes_week import PROJECT, seed_week
+from tl_testkit.tui.helpers import run_pilot, screen_text, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.commands import APP_COMMANDS
 from tl_tui.errors import describe_error

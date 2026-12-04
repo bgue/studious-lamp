@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_extractor_contract import check_extractor_contract
+from tl_testkit.contract.extractor import check_extractor_contract
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
 sys.path.insert(0, str(GOLDEN))

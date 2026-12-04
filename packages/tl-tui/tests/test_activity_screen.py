@@ -5,12 +5,12 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 
 import pytest
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input, Static
 from tl_mod_schedule.errors import ScheduleNotFoundError
 from tl_mod_schedule.testing import make_activity
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.widgets import activity_screen
 from tl_tui.widgets.activity_screen import ActivityScreen

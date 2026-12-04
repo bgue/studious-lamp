@@ -6,8 +6,8 @@ import inspect
 from collections.abc import Callable
 from pathlib import Path
 
-import acc_t03
 import pytest
+from tl_testkit.materials import acc_t03
 
 CHECKS: list[Callable[[], None]] = [
     f

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot
 from textual.pilot import Pilot
 from textual.widgets import Static
 from tl_mod_documents.derivation.derived import StartExtraction
 from tl_mod_documents.errors import JobStateError
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot
 from tl_tui.app import TlApp
 from tl_tui.widgets.job_monitor import JobMonitorScreen
 

@@ -6,8 +6,21 @@ name: ci
 on:
   pull_request:
   push:
-    # main keeps its jobs as before; the three integration branches also run the sharded suite (P2-TOOLS-T2)
-    branches: [main, p2/v3-forms, p2/tools, p2/ux1]
+    # THE list of branches that run on push: main and the integration branches. Unit branches (p2/ux2-c1 ...) stay
+    # out and are covered by their pull request. Every push run is therefore one of these (P2-UX2-C1).
+    branches: [main, p2/v3-forms, p2/tools, p2/ux1, p2/ux2]
+  # Run named gate parts by hand, e.g. parts "tl-core tests-api", postgres true (P2-UX2-C1).
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: "Space-separated gate part names (dev/gate.sh --list-parts)"
+        required: true
+        type: string
+      postgres:
+        description: "Run the parts against Postgres (dev/gate.sh --postgres)"
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: "17 3 * * *" # nightly: the gates that are path-conditional on a PR run unconditionally
 
@@ -16,8 +29,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # the three integration branches are never cancelled: a merge train must not cancel running shards
-  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/p2/v3-forms","refs/heads/p2/tools","refs/heads/p2/ux1"]'), github.ref) }}
+  # a push run (main or an integration branch, see `on.push.branches`) is never cancelled: a merge train must not
+  # cancel running shards, and the release commit's run must finish. Only a pull request run is superseded.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   TL_ENV: dev # the dev object-store secret is public; never set this to anything real in CI
@@ -34,21 +48,26 @@ env:
 jobs:
   # Lint, format, types, codegen drift, OpenAPI drift, licences (just check), then the SQLite suite.
   check-and-test:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: extractions/setup-just@v2
-      - run: uv sync --all-packages --locked
+      # no stored credentials while PR code runs (`uv sync`, `just check`): the one fetch below passes the
+      # token on its own command line, before any of that code runs (UX2 wave security F2)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       # the pin guard (dev/check-pins.sh) compares against a base; a shallow checkout has none (P2-TOOLS-TF1)
       - name: Fetch the pin-guard base
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git() { command git -c "http.https://github.com/.extraheader=$auth" "$@"; }
           if [ "$EVENT" = pull_request ]; then
             git fetch --no-tags --depth=1000 origin "$BASE_REF"
             echo "PIN_BASE=$(git merge-base HEAD FETCH_HEAD)" >> "$GITHUB_ENV"
@@ -58,20 +77,25 @@ jobs:
           else
             echo "PIN_BASE=HEAD" >> "$GITHUB_ENV" # a schedule or a new branch: nothing to compare, on purpose
           fi
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
+      - run: uv sync --all-packages --locked
       - run: just check
-      # On the integration branches the `suite` shards replace this run.
-      - if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+      # On a push the `suite` shards replace this run (main included).
+      - if: github.event_name != 'push' && github.event_name != 'workflow_dispatch'
         run: just test
 
   # The shard matrix, from dev/ci-shards.sh (which groups `dev/gate.sh --list-parts`; no second list).
   plan:
-    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - id: plan
         run: echo "shards=$(bash dev/ci-shards.sh)" >>"$GITHUB_OUTPUT"
 
@@ -109,17 +133,19 @@ jobs:
       SHARD_PARTS: ${{ matrix.shard.parts }}
       PLAYWRIGHT_VERSION: "1.63.0" # the version the developer box runs
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - uses: extractions/setup-just@v2
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
       - run: uv sync --all-packages --locked
       # The tl-web `test_the_screenshot*` tests drive Chromium through node + playwright (run 46492942345:
       # CalledProcessError on require('playwright')). Pinned, cached; only the shards that run tl-web. T2e.
       - if: contains(matrix.shard.parts, 'tl-web')
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22.12.0"
       # The tl-web tests set XDG_CACHE_HOME to a temp dir, and playwright looks for its browsers under it unless
@@ -129,7 +155,7 @@ jobs:
         run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >>"$GITHUB_ENV"
       - if: contains(matrix.shard.parts, 'tl-web')
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ${{ runner.temp }}/ms-playwright
@@ -167,7 +193,7 @@ jobs:
             echo "::group::$f"; head -n 12 "$f"; echo "::endgroup::"
           done
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: gate-${{ matrix.shard.id }}
           path: |
@@ -177,10 +203,82 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
+  # Run named gate parts by hand (workflow_dispatch): dev/gate.sh [--postgres] --part P for each, then the red-part tail.
+  parts:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TL_PG_URL: postgresql://postgres:postgres@localhost:5432/tl_test
+      INPUT_PARTS: ${{ inputs.parts }}
+      INPUT_POSTGRES: ${{ inputs.postgres }}
+      PLAYWRIGHT_VERSION: "1.63.0" # same pin as the suite job
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
+      - run: uv sync --all-packages --locked
+      # the tl-web screenshot tests need Chromium through node + playwright, as in the `suite` job
+      - if: contains(inputs.parts, 'tl-web')
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.12.0"
+      - if: contains(inputs.parts, 'tl-web')
+        run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/ms-playwright" >>"$GITHUB_ENV"
+      - if: contains(inputs.parts, 'tl-web')
+        run: |
+          npm install --prefix "$RUNNER_TEMP/node-tools" "playwright@$PLAYWRIGHT_VERSION"
+          "$RUNNER_TEMP/node-tools/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/node-tools/node_modules" >>"$GITHUB_ENV"
+      - name: gate parts
+        run: |
+          set -uo pipefail
+          # inputs come in through env only; refuse anything that is not a part name
+          [[ "$INPUT_PARTS" =~ ^[A-Za-z0-9_.\ -]+$ ]] || { echo "parts: names only" >&2; exit 2; }
+          known=$(bash dev/gate.sh --list-parts)
+          for part in $INPUT_PARTS; do
+            printf '%s\n' "$known" | grep -Fxq -- "$part" || { echo "unknown part: $part" >&2; exit 2; }
+          done
+          pg=()
+          if [ "$INPUT_POSTGRES" = true ]; then pg=(--postgres); export TL_REQUIRE_POSTGRES=1; fi
+          rc=0
+          for part in $INPUT_PARTS; do
+            if ! bash dev/gate.sh "${pg[@]}" --part "$part"; then
+              rc=1
+              bash dev/gate-red-tail.sh "$part" || true
+            fi
+          done
+          exit "$rc"
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gate-parts
+          path: |
+            .gate/*.log
+            .gate/durations/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   # SQLite and Postgres run the same tests. Required when packages/tl-adapters or tl_core/ledger
   # changed (a PR cannot skip it by path, so it always runs); budget from L-P0-I5-A9.
   parity:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    # a push runs the shards (Postgres, every part) instead
+    if: github.event_name != 'push' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -199,59 +297,72 @@ jobs:
     env:
       TL_PG_URL: postgresql://postgres:postgres@localhost:5432/tl_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: extractions/setup-just@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
       - run: uv sync --all-packages --locked
       - run: just test-parity
 
   # TUI widget and snapshot tests (gate "TUI snapshots").
   test-tui:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    # a push runs the tl-tui parts in the shards instead
+    if: github.event_name != 'push' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: extractions/setup-just@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
       - run: uv sync --all-packages --locked
       - run: just test-tui
 
   # Gate "Projection determinism": replay twice gives identical projections.
   projection-determinism:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    # kept on main (and on every PR), not on the integration branches
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: extractions/setup-just@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
       - run: uv sync --all-packages --locked
       - run: just test tests/property -k projection
 
   # Gate "Contract tests": API, MCP and webhooks against the event catalog.
   contract:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    # kept on main (and on every PR), not on the integration branches
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: extractions/setup-just@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
       - run: uv sync --all-packages --locked
       - run: just test tests/contract
 
   # Gate "Security scan": a secret tripwire over tracked files and a dependency audit. The licence
   # check (GPL/LGPL/AGPL, missing licence) is part of `just check`.
   security:
-    # main and the three integration branches (P2-TOOLS-TF1): new lock deps are audited at the push, not only at a PR to main
-    if: github.event_name != 'push' || contains(fromJSON('["refs/heads/main","refs/heads/p2/v3-forms","refs/heads/p2/tools","refs/heads/p2/ux1"]'), github.ref)
+    # every push run (main and the integration branches; P2-TOOLS-TF1): new lock deps are audited at the push
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: extractions/setup-just@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2
       - run: uv sync --all-packages --locked
       - run: just scan-secrets
       - run: just audit-deps

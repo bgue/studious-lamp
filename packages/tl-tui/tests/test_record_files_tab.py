@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from doc_support import pdf_bytes, settle
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App
 from textual.pilot import Pilot
 from textual.widgets import TabbedContent
+from tl_testkit.tui.doc_support import pdf_bytes, settle
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.display import DisplayMode
 from tl_tui.file_text import human_size
 from tl_tui.widgets.file_panel import FilePanel

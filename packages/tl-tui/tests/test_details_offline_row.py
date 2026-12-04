@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_core.offline import record_type_rows
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui import details
 from tl_tui.details import TECHNICAL_SECTION, DetailRow, details_for, rows_page
 from tl_tui.details.generic import offline_rows

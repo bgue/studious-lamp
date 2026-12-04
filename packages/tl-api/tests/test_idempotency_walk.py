@@ -18,13 +18,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import ALICE, BOB, SCOPE, Harness
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_api_walk import FAKE_ID, MAY_READ, Seed, seed  # pyright: ignore[reportMissingImports]
 from tl_core import confidentiality as cf
 from tl_core import modules as core_modules
 from tl_core.modules import ConfidentialSource
+from tl_testkit.api.harness import ALICE, BOB, SCOPE, Harness
 
 KEY = "walk-key-5e2b91"
 CLASS_TABLE = "walk_idem_class"

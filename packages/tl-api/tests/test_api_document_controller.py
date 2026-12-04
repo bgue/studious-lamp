@@ -17,7 +17,6 @@ from typing import Any, Literal, get_args, get_origin
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.commands import COMMANDS, controller_actions
 from tl_api.tokens import add_token
 from tl_core.auth import accounts, sessions
@@ -30,6 +29,7 @@ from tl_mod_documents.commands import API_COMMANDS
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
 from tl_mod_schedule.commands import API_COMMANDS as SCHEDULE_COMMANDS
 from tl_mod_schemareg.commands import API_COMMANDS as SCHEMAREG_COMMANDS
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 SCOPE = "project:P123"

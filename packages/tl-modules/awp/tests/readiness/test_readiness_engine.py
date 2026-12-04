@@ -8,16 +8,10 @@ the end of the file.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-ACCEPT = Path(__file__).resolve().parents[5] / "dev" / "accept" / "P2-I2"
-sys.path.insert(0, str(ACCEPT))
-import s4_world as sw  # noqa: E402  # pyright: ignore[reportMissingImports]
-from awp_world import SCOPE, World, hidden_record  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from tl_adapters.db import make_uow_factory, open_uow, rebuild_projections  # noqa: E402
 from tl_adapters.queue import job_queue_for  # noqa: E402
@@ -32,6 +26,8 @@ from tl_mod_awp import readiness as rd  # noqa: E402
 from tl_mod_awp.readiness import engine, hooks, views  # noqa: E402
 from tl_mod_awp.readiness.job import ReadinessKind  # noqa: E402
 from tl_mod_awp.worker import build_worker  # noqa: E402
+from tl_testkit.accept import s4_world as sw  # noqa: E402
+from tl_testkit.awp.awp_world import SCOPE, World, hidden_record  # noqa: E402
 
 EVAL = "IWP.ReadinessEvaluated"
 READY = "IWP.Ready"

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from fakes import FakeClient
-from fakes_correspondence import seed_domains
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_domains
 from tl_tui import evidence_text as et
 
 

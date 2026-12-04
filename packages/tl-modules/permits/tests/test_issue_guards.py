@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
-from permit_world import World
 from tl_adapters.db import open_uow
 from tl_mod_permits import guards
 from tl_mod_permits.guards import issue_guards
+from tl_testkit.permits.permit_world import World
 
 
 def blockers(world: World, permit: str, ticks: list[str] | None = None) -> list[str]:

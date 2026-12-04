@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build one wheel per workspace package into dist/release-<version>/ and write SHA256SUMS (P2-REL-T03).
+# Build one wheel per shipped workspace package (all but the dev-only tl-testkit) into dist/release-<version>/ and write SHA256SUMS (P2-REL-T03).
 #
 # Usage: dev/release/build.sh
 #   The version is the [project] version of packages/tl-cli/pyproject.toml (set by dev/release/set_version.sh).
@@ -28,6 +28,8 @@ mkdir -p "$out"
 
 cd "$root"
 uv build --all-packages --wheel --out-dir "$out"
+# tl-testkit (shared test helpers, P2-UX2-TH1) is a dev-only workspace member: it is built with the rest and not shipped.
+rm -f "$out"/tl_testkit-*.whl
 
 shopt -s nullglob
 wheels=("$out"/*.whl)

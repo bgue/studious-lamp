@@ -49,7 +49,7 @@ def grant_agent(db: str, agent: str, projects: list[str]) -> None:
                     role="user", reason="demo agent may file proposals",
                 ),
             )  # fmt: skip
-    factory.close()
+    factory.dispose()  # both adapters have dispose (Postgres has no close)
 
 
 if __name__ == "__main__":

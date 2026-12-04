@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App
 from textual.pilot import Pilot
 from textual.widgets import Input, OptionList, Static
@@ -18,6 +16,8 @@ from tl_core.threads.contract import DispatchPreview, ParseProblem
 from tl_core.threads.dispatch import DispatchFromThread
 from tl_core.threads.messages import PostThreadMessage
 from tl_core.threads.parser import CommandLineParser
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.widgets.thread_composer import ThreadComposer, verb_token
 
 

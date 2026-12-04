@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from harness import SCOPE, Harness
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def test_relations_are_the_vocabulary_in_display_order(harness: Harness) -> None:

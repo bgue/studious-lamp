@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_core.auth import accounts, sessions
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.password import prepare_password
 from tl_core.settings.permission import REFUSED, may_administer_project
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 KEY = "feed.reactions.enabled"

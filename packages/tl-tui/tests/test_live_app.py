@@ -13,13 +13,13 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_live import FakeFeed
-from helpers import run_pilot, screen_text
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_core.ledger import Event
 from tl_core.services.commands import UpdateRecord
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_live import FakeFeed
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.live import OwnWrites
 from tl_tui.messages import RecordChanged
@@ -464,7 +464,7 @@ def test_a_change_to_another_record_does_not_flag_the_open_form() -> None:
 
 
 def test_an_open_feed_shows_a_post_made_elsewhere_as_it_happens() -> None:
-    from fakes_live import make_event
+    from tl_testkit.tui.fakes_live import make_event
     from tl_tui.widgets.feed_pane import FeedPane
 
     app, client, feed = build()

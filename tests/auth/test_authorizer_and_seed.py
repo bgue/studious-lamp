@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from authworld import GOOD, OTHER, World
 from sqlalchemy import text
 from tl_core.auth import accounts, queries, seed, sessions
 from tl_core.auth.errors import (
@@ -17,6 +16,7 @@ from tl_core.auth.errors import (
 from tl_core.auth.password import prepare_password
 from tl_core.auth.provider import RoleAuthorizer
 from tl_core.auth.types import DEMO_PASSWORD, DEMO_USERNAME, AccountKind, Principal, Role
+from tl_testkit.auth.authworld import GOOD, OTHER, World
 
 
 def principal(kind: AccountKind = "person", roles: tuple[Role, ...] = ("user",)) -> Principal:

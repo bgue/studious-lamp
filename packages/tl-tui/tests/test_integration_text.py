@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-import rows_integration as rows
+from tl_testkit.tui import rows_integration as rows
 from tl_tui.integration_text import (
     COLUMNS,
     KINDS,

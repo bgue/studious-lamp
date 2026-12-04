@@ -51,7 +51,7 @@ from tl_core.uow import UnitOfWork
 _log = logging.getLogger("tl_core.modules")
 
 if TYPE_CHECKING:
-    from tl_core.actions import ActionsHook
+    from tl_core.actions import ActionsHook, ViewerAware
     from tl_core.confidentiality import Viewer
     from tl_core.extypes.registry import UowFactory
     from tl_core.schema_provider import RegistrySource
@@ -253,7 +253,7 @@ def _no_guards() -> dict[tuple[str, str], GenericGuard]:
     return {}
 
 
-def _no_actions() -> dict[str, ActionsHook]:
+def _no_actions() -> dict[str, ActionsHook | ViewerAware]:
     return {}
 
 
@@ -317,7 +317,7 @@ class ModuleSpec:
     #: ``holds`` the caller passes; the table it reads (command, record types, states, level) is the
     #: one the command handlers read, so the offer and the refusal cannot drift. A type that is not
     #: a key is offered nothing.
-    actions: Mapping[str, ActionsHook] = field(default_factory=_no_actions)
+    actions: Mapping[str, ActionsHook | ViewerAware] = field(default_factory=_no_actions)
     #: Command class name -> access word, for the module's own commands (ADR-0021, module roles).
     #: A word is declared as the module's ``CommandSpec`` has it: a table word, a platform word, or
     #: a fine word (``awp.cwp.release``) that ``command_index()`` reads as its table word, once.

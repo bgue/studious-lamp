@@ -8,7 +8,6 @@ import re
 import sys
 import types
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,18 +15,14 @@ import tl_api.commands as commands_module
 from fastapi import APIRouter, Depends
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.app import create_app
 from tl_api.auth import Forbidden, guard
 from tl_api.tokens import TokenStore
 from tl_core import intent
 from tl_core.modules import ModuleSpec, load_modules, resolve_hook, use_modules
 from tl_core.services.commands import Command
-
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "tests" / "ext_demo"))
-
-from load import ext_demo_spec  # noqa: E402  # pyright: ignore[reportMissingImports]
+from tl_testkit.api.harness import Harness
+from tl_testkit.ext_demo import ext_demo_spec  # noqa: E402
 
 
 class ChangeSetting(Command):  # the name of a core command

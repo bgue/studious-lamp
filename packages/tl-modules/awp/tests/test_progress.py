@@ -5,8 +5,6 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from awp_world import SCOPE, World, refuses
-from progress_world import ProgressWorld, checks
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_core.auth.errors import ForbiddenError
@@ -15,6 +13,8 @@ from tl_mod_awp import errors
 from tl_mod_awp.commands import AWP_COMMANDS
 from tl_mod_awp.module import spec
 from tl_mod_awp.progress import engine
+from tl_testkit.awp.awp_world import SCOPE, World, refuses
+from tl_testkit.awp.progress_world import ProgressWorld, checks
 
 
 @pytest.fixture

@@ -11,9 +11,9 @@ from tl_adapters.db import DbTarget, create_schema
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from permit_world import World  # noqa: E402
 from tl_mod_permits.handlers import common as common_handlers  # noqa: E402
 from tl_mod_permits.handlers import permit as permit_handlers  # noqa: E402
+from tl_testkit.permits.permit_world import World  # noqa: E402
 
 
 @pytest.fixture

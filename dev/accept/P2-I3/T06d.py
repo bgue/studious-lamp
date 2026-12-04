@@ -33,14 +33,13 @@ WIDTHS = (80, 170)
 SECTIONS = ("Source", "Coverage", "Reservations", "Open receipts")
 STANDALONE_DASH = re.compile(r"(^|\s)-(\s|$)")
 
-sys.path[:0] = [str(ROOT / "packages/tl-tui/tests")]
 
-from helpers import screen_text, settle  # noqa: E402
 from tl_adapters.db import as_target, open_uow  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
 from tl_mod_materials import views  # noqa: E402
 from tl_mod_materials import views_detail as detail_views  # noqa: E402
 from tl_mod_materials.views import MtoLineView  # noqa: E402
+from tl_testkit.tui.helpers import screen_text, settle  # noqa: E402
 from tl_tui import materials_text as mt  # noqa: E402
 from tl_tui import mto_text as mto  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402

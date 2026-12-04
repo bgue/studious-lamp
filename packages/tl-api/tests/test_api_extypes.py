@@ -8,11 +8,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import ALICE, Harness
 from tl_api.tokens import add_token
 from tl_core.extypes import registry
 from tl_core.extypes.lock import write_lock
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
+from tl_testkit.api.harness import ALICE, Harness
 
 SCOPE = "project:P123"
 TYPES = Path(__file__).resolve().parents[3] / "schema" / "fixtures" / "types"

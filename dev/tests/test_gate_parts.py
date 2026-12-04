@@ -144,7 +144,8 @@ def test_changed_tracked_file_invalidates(tmp_path: Path) -> None:
     assert fx.run()[0] == 0
     _write(fx.repo, "packages/tl-a/tests/test_a.py", PASS_TEST + "\n# edit\n")
     rc, lines = fx.run()
-    assert rc == 0 and _skipped(lines) == []
+    # a test file re-runs only its own part (per-part keys, P2-UX2-G1: see test_gate_keys.py)
+    assert rc == 0 and _skipped(lines) == ["tl-b", "tests-c"]
 
 
 def test_new_untracked_file_invalidates(tmp_path: Path) -> None:

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from fakes_rfi_record import answered_history, clock, event, transition
 from tl_mod_correspondence.names import COMMERCIAL
+from tl_testkit.tui.fakes_rfi_record import answered_history, clock, event, transition
 from tl_tui.display import Labels, find_technical
 from tl_tui.timeline_text import TimelineRow, person, timeline_lines, timeline_rows
 

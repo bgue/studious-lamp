@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parents[2] / "tl-modules" / "materials" / "tests"))
-
-import acc_t06f  # noqa: E402
-import acc_t06g  # noqa: E402
-from acc_runner import ledger_copy, point_at_seed  # noqa: E402
 from tl_adapters.sqlite.factory import SqliteUowFactory  # noqa: E402
+from tl_testkit.materials import (
+    acc_t06f,  # noqa: E402
+    acc_t06g,  # noqa: E402
+)
+from tl_testkit.materials.acc_runner import ledger_copy, point_at_seed  # noqa: E402
 from tl_tui.embedded import EmbeddedClient  # noqa: E402
 
 SIZES = acc_t06f.SIZES

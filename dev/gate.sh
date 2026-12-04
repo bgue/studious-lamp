@@ -17,8 +17,19 @@
 #   other heavy slot is taken: two slots x 2 workers = the four cores; 1 runs serially), always `--dist loadfile`
 #   (module-scoped fixtures are safe only when one worker owns a file), TL_GATE_PART_CAP seconds before an outer
 #   `timeout --signal=TERM` ends a part (default 3600; pytest-timeout ends a single test at 300 s, P2-TOOLS-T3).
-# Ok-key: sha256 of the working-tree hash (untracked files in, ignored out), the mode (sqlite, postgres, perf),
-#   the part's pytest arguments and every TL_* variable (values of *URL*, *SECRET*, *TOKEN*, *KEY*, *PASSWORD* hashed).
+# Ok-key (per part, P2-UX2-G1): sha256 of the tree hash of every tracked and untracked non-ignored file EXCEPT
+#   (a) test_*.py files under test dirs (packages/*/tests, packages/tl-modules/*/tests, tests, dev/tests) other than
+#   the directories of this part's own paths (a split directory keeps all its test_*.py in every chunk), (b) the
+#   per-unit docs nothing reads: docs/reports/*/*.md, docs/memory/** (tickets are read by
+#   demos and accept scripts: kept; .github is read by tests: kept),
+#   plus the mode (sqlite, postgres, perf), the part's pytest arguments and every TL_* variable (values of *URL*, *SECRET*, *TOKEN*, *KEY*, *PASSWORD* hashed).
+#   So helpers, conftests, fixtures, snapshots, schema, other docs and all product files stay in every key: any such
+#   change (.github included) re-runs every part, while a test edit re-runs only its own directory's parts and a
+#   unit report or memory edit re-runs nothing.
+#   No import-graph keying.
+# Live results: each part's line ("part NAME: exit N, SUMMARY" or "skip (ok)") is printed and appended to
+#   .gate/summary-live.txt (flushed) as the part ends, so a killed run still shows what passed.
+# Scratch: at start, /tmp/pt-gate-<pid>-* dirs (under TMPDIR) whose pid is not alive are removed, each logged.
 # Exit 0 only if every part is green (pytest exit 5, no tests collected, counts as a pass). Exit 1 on a test
 # failure, 4 when a part died of memory (exit 137 or a crashed xdist worker: an environment error, `ge`), none red.
 set -u
@@ -169,11 +180,23 @@ mkdir -p .gate
 [ "$fresh" -eq 0 ] || rm -rf .gate/ok
 
 # --- the ok-key --------------------------------------------------------------------------------------------
-tree_hash() { # the working tree including untracked files, ignored files out, through a temporary index
-  local tmp rc=0
+tree_hash() { # tree_hash <own path>...: the working tree with untracked files, ignored files and the key's
+  # exclusions out (see the header), through a temporary index; the own paths keep their test_*.py files in
+  local tmp rc=0 own=() a
+  for a in "$@"; do if [ -d "$a" ]; then own+=(":(exclude)$a"); else own+=(":(exclude)$(dirname "$a")"); fi; done
   tmp="$(mktemp "${TMPDIR:-/tmp}/tl-gate-index.XXXXXX")" || return 1
   cp "$(git rev-parse --git-path index)" "$tmp" 2>/dev/null || true
   GIT_INDEX_FILE="$tmp" git add -A >/dev/null 2>&1 || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    GIT_INDEX_FILE="$tmp" git rm -r -q --cached --ignore-unmatch -- \
+      ':(glob)packages/*/tests/**/test_*.py' ':(glob)packages/tl-modules/*/tests/**/test_*.py' \
+      ':(glob)tests/**/test_*.py' ':(glob)dev/tests/**/test_*.py' ${own[@]+"${own[@]}"} >/dev/null 2>&1 || rc=$?
+  fi
+  if [ "$rc" -eq 0 ]; then
+    GIT_INDEX_FILE="$tmp" git rm -r -q --cached --ignore-unmatch -- \
+      ':(glob)docs/reports/*/*.md' \
+      ':(glob)docs/memory/**' >/dev/null 2>&1 || rc=$?
+  fi
   [ "$rc" -eq 0 ] && GIT_INDEX_FILE="$tmp" git write-tree 2>/dev/null || rc=$?
   rm -f -- "$tmp"
   return "$rc"
@@ -205,6 +228,21 @@ case "$part_cap" in '' | *[!0-9]*) echo "gate: TL_GATE_PART_CAP must be whole se
 extra=()
 [ "$postgres" -eq 0 ] || extra=(--adapters sqlite,postgres)
 
+# --- scratch of dead runs, and the live summary -------------------------------------------------------------
+for d in "${TMPDIR:-/tmp}"/pt-gate-[0-9]*-*; do
+  [ -d "$d" ] || continue
+  dpid="${d##*/pt-gate-}"; dpid="${dpid%%-*}"
+  case "$dpid" in '' | *[!0-9]*) continue ;; esac
+  [ ! -d "/proc/$dpid" ] || continue
+  rm -rf -- "$d" && echo "gate: removed dead scratch $d"
+done
+live=.gate/summary-live.txt
+emit() { # emit <line>: to the terminal and the live file, at once
+  printf '%s\n' "$1"
+  printf '%s\n' "$1" >>"$live"
+}
+printf '== %s gate.sh %s\n' "$(date +%T)" "${orig_args[*]:-}" >>"$live"
+
 part_rc=(); part_label=(); part_summary=(); failures=(); verdict=0; memory=0
 
 for nm in "${queue[@]}"; do
@@ -227,11 +265,11 @@ for nm in "${queue[@]}"; do
 
   keyfile=""
   if [ -n "$mode" ]; then
-    th="$(tree_hash)" || th="no-tree-$$-$RANDOM"
+    th="$(tree_hash "${targets[@]}")" || th="no-tree-$$-$RANDOM"
     key="$({ printf 'tree=%s\nmode=%s\nargs=%s\n' "$th" "$mode" "${args[*]/--basetemp=*/}"; env_line; } | sha)"
     keyfile=".gate/ok/$mode/$nm"
     if [ -f "$keyfile" ] && [ "$(cat "$keyfile")" = "$key" ]; then
-      echo "part $nm: skip (ok)"
+      emit "part $nm: skip (ok)"
       part_rc+=(0); part_label+=("$nm"); part_summary+=("skip (ok)")
       continue
     fi
@@ -319,19 +357,13 @@ for nm in "${queue[@]}"; do
   [ "$mem" -eq 0 ] || part_summary[${#part_summary[@]}-1]="(memory) $summary"
   [ "$crash" -eq 0 ] || part_summary[${#part_summary[@]}-1]="(crash) $summary"
   [ "$timed_out" -eq 0 ] || part_summary[${#part_summary[@]}-1]="(part timeout after ${part_cap}s) $summary"
+  case "${part_summary[${#part_summary[@]}-1]}" in
+    "(memory) "*) emit "part $label: exit $rc (memory)" ;;
+    *) emit "part $label: exit $rc, ${part_summary[${#part_summary[@]}-1]}" ;;
+  esac
   while IFS= read -r line; do
     failures+=("$(printf '%s' "$line" | cut -c1-160)")
   done < <(grep -E '^(FAILED|ERROR) ' "$log")
-done
-
-for ((k = 0; k < ${#part_label[@]}; k++)); do
-  if [ "${part_summary[k]}" = "skip (ok)" ]; then
-    continue # printed when skipped
-  fi
-  case "${part_summary[k]}" in
-    "(memory) "*) echo "part ${part_label[k]}: exit ${part_rc[k]} (memory)" ;;
-    *) echo "part ${part_label[k]}: exit ${part_rc[k]}, ${part_summary[k]}" ;;
-  esac
 done
 
 nfail=${#failures[@]}

@@ -6,7 +6,6 @@ import threading
 from typing import Any
 
 import pytest
-from authworld import GOOD, OTHER, World
 from tl_core.auth import accounts, audit, queries, seed, sessions
 from tl_core.auth import password as pw
 from tl_core.auth.errors import (
@@ -17,6 +16,7 @@ from tl_core.auth.errors import (
     InvalidCredentialsError,
 )
 from tl_core.auth.names import INVALID_KEY
+from tl_testkit.auth.authworld import GOOD, OTHER, World
 
 WRONG = "this is not the password"
 DIRTY = ["a\x00b", "\ud800", "x" * 70_000]

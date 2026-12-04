@@ -17,7 +17,6 @@ from typing import Any
 import pytest
 import tl_api.commands as commands_module
 from fastapi import APIRouter, Depends
-from harness import Harness
 from test_api_requisitions import PROJECT, Rig, load_world, rig  # noqa: F401
 from tl_api.app import create_app
 from tl_api.auth import guard
@@ -28,6 +27,7 @@ from tl_core.modules import ModuleSpec, use_modules
 from tl_core.services.commands import Command
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
+from tl_testkit.api.harness import Harness
 
 ORDER_FILE = Path(__file__).parent / "expected" / "route_order.txt"
 REQUISITION_NAMES = [
@@ -47,6 +47,8 @@ REQUISITION_NAMES = [
 SCAFFOLD_NAMES = sorted(c.model.__name__ for c in SCAFFOLD_COMMANDS)
 # P2-TOOLS-SW1: the settings form asks which layers the signed-in person may write.
 SETTINGS_ROUTES = {"GET /settings/writable"}
+# P2-UX2-PA1: the grant capability and the exact-name person find.
+PROJECT_ADMIN_ROUTES = {"GET /admin/module-roles/can", "GET /admin/people/find"}
 FORMS_ROUTES = {
     "GET /forms/for/{key}",
     "GET /forms/intake/codes",
@@ -416,7 +418,7 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
 
 
 #: P2-UX1-U1b: the names of the people on a project (closed to agents).
-PEOPLE_ROUTES = {"GET /projects/{project}/people"}
+PEOPLE_ROUTES = {"GET /projects/{project}/people", "POST /people/authors"}
 
 
 def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
@@ -432,10 +434,11 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | FORMS_ROUTES
         | PEOPLE_ROUTES
         | SETTINGS_ROUTES
+        | PROJECT_ADMIN_ROUTES
     )
     assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
         SCAFFOLD_ROUTES
-    ) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(SETTINGS_ROUTES)
+    ) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(SETTINGS_ROUTES) + len(PROJECT_ADMIN_ROUTES)
 
 
 # --- 3: the requisitions commands are served ---

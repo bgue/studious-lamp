@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from textual.widgets import Input, Select, Switch
 from tl_core.extypes.forms import TypeForm, TypeFormField
 from tl_core.services.commands import CommandResult
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.widgets.extension_form import ExtensionRecordForm
 
 SIZE = (110, 110)

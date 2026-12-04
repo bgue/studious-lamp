@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import Harness
 from tl_core import confidentiality as cf
 from tl_core.auth import accounts
 from tl_core.auth.password import prepare_password
@@ -31,6 +30,7 @@ from tl_core.services import proposals
 from tl_core.services.errors import ProposalNotFoundError
 from tl_mod_correspondence.names import COMMERCIAL_TABLE
 from tl_mod_correspondence.testing import CONTROLLER, CorrWorld, frozen_today
+from tl_testkit.api.harness import Harness
 
 RULE_FILE = Path(__file__).resolve().parents[3] / "dev" / "seed" / "rules" / "rfi-escalation.json"
 SCOPE = "project:P123"

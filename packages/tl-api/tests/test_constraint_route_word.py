@@ -10,7 +10,7 @@ high clearance). The agent case uses a dev agent token.
 
 from __future__ import annotations
 
-import sys
+import importlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +18,6 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from tl_adapters.db import open_uow
@@ -30,6 +29,7 @@ from tl_core.auth import module_roles, sessions
 from tl_core.constraints import command_table
 from tl_core.modules import ConfidentialSource
 from tl_mod_awp.names import IWP
+from tl_testkit.api.harness import Harness
 
 PASSWORD = "correct horse battery"
 SCOPE = "project:P123"
@@ -40,19 +40,8 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def load_world() -> ModuleType:
-    """The awp test world (``awp_world``), loaded by path as ``test_api_awp.load_world`` does."""
-    name = "awp_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    import importlib.util
-
-    path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "awp_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    """The awp test world (``awp_world``) as ``test_api_awp.load_world`` does."""
+    return importlib.import_module("tl_testkit.awp.awp_world")
 
 
 @dataclass

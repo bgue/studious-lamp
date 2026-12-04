@@ -8,7 +8,6 @@ from typing import Any
 
 import httpx2
 import pytest
-from harness import Harness
 from tl_adapters.db import make_uow_factory
 from tl_adapters.sqlite.uow import create_schema
 from tl_api.client import ApiClient
@@ -17,6 +16,7 @@ from tl_api.errors import ApiError
 from tl_core.auth import accounts, seed
 from tl_core.auth.errors import AccountLockedError, InvalidCredentialsError
 from tl_core.auth.password import prepare_password
+from tl_testkit.api.harness import Harness
 from tl_tui import main as tui_main
 from tl_tui.embedded import EmbeddedAuthenticator, target_uow_factory
 from tl_tui.labels_load import signed_in_name

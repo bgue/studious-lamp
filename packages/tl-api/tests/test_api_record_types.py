@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from harness import Harness
 from tl_api.client import ApiClient
 from tl_core.auth import accounts
 from tl_core.offline import RecordTypeRow, record_type_rows
 from tl_schema.generated.offline_classes import OFFLINE_CLASSES
+from tl_testkit.api.harness import Harness
 
 FIELDS = {"record_type", "label", "module", "offline", "drafting_commands"}
 

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from fakes import FakeClient
-from fakes_awp import PROJECT, seed_awp
 from tl_api.routes.awp import CwpDetailView, TimelineRow
 from tl_mod_schedule.resolver import ActivityLink, Resolution
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_awp import PROJECT, seed_awp
 from tl_tui.awp_text import (
     cwp_cells,
     cwp_page,

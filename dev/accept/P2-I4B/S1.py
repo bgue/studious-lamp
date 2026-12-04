@@ -8,16 +8,12 @@ dismantle check; the inspections-due job; the ten words; the register refusals.
 
 from __future__ import annotations
 
-import sys
 import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-modules/scaffold/tests"))
-from scaffold_world import World  # noqa: E402
 from tl_adapters.db import as_target, create_schema, make_uow_factory  # noqa: E402
 from tl_adapters.queue import job_queue_for  # noqa: E402
 from tl_core.auth.access_words import load_access_words, table_word  # noqa: E402
@@ -29,6 +25,7 @@ from tl_mod_scaffold.errors import (  # noqa: E402
 )
 from tl_mod_scaffold.inspections_due import InspectionsDueKind, request  # noqa: E402
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS  # noqa: E402
+from tl_testkit.scaffold.scaffold_world import World  # noqa: E402
 
 TODAY = datetime.now(UTC).date()
 

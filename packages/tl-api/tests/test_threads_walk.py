@@ -7,13 +7,13 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import SCOPE, Harness
 from test_api_threads import make_account, switch_on
 from tl_core.integration.contract import (
     RESERVED_CORRELATION_PREFIXES,
     RESERVED_LINK_SOURCES,
     RESERVED_SOURCE_PREFIXES,
 )
+from tl_testkit.api.harness import SCOPE, Harness
 
 #: (method, path template) of every thread route with a body.
 ENTRY_POINTS = {

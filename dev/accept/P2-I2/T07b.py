@@ -14,17 +14,13 @@ from __future__ import annotations
 
 import re
 import sys
-from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages/tl-tui/tests"))
-
-from fakes import SCOPE, FakeClient  # noqa: E402
-from fakes_iwp import PROJECT, seed_iwp  # noqa: E402
-from helpers import panel_of, run_pilot, screen_text, settle  # noqa: E402
 from textual.pilot import Pilot  # noqa: E402
 from textual.widgets import DataTable, Static  # noqa: E402
+from tl_testkit.tui.fakes import SCOPE, FakeClient  # noqa: E402
+from tl_testkit.tui.fakes_iwp import PROJECT, seed_iwp  # noqa: E402
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle  # noqa: E402
 from tl_tui.app import TlApp  # noqa: E402
 from tl_tui.widgets.iwp_register import IwpRegisterScreen, IwpScreen  # noqa: E402
 

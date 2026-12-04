@@ -9,9 +9,7 @@ who asked for the permit; the cleared reader sees all of it.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
-from pathlib import Path
 
 import pytest
 from sqlalchemy import text
@@ -21,16 +19,9 @@ from tl_core.modules import load_modules
 from tl_core.services import queries
 from tl_core.services.errors import RecordNotFoundError
 from tl_core.util import new_ulid
-
-_PERMITS_TESTS = (
-    Path(__file__).resolve().parents[2] / "packages" / "tl-modules" / "permits" / "tests"
-)
-if str(_PERMITS_TESTS) not in sys.path:
-    sys.path.insert(0, str(_PERMITS_TESTS))
-
-from permit_world import SCOPE, World  # noqa: E402
 from tl_mod_permits.handlers import permit as permit_handlers  # noqa: E402
 from tl_mod_permits.names import GAS_TEST, ISOLATION, PERMIT  # noqa: E402
+from tl_testkit.permits.permit_world import SCOPE, World  # noqa: E402
 
 READERS = {
     "nobody": cf.LOWEST,

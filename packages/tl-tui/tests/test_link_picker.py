@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from textual.widgets import Input, Select
 from tl_core.services.link_queries import LinkTarget
 from tl_core.services.links import AddLink
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.widgets.footer import TlFooter
 from tl_tui.widgets.grid import RecordGrid

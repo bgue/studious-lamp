@@ -7,13 +7,9 @@ Runs on every adapter the root conftest offers (Postgres under `--adapters sqlit
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-ACCEPT = Path(__file__).resolve().parents[4] / "dev" / "accept" / "P2-INS"
-sys.path.insert(0, str(ACCEPT))
 import pytest  # noqa: E402
-import s1_world as sw  # noqa: E402  # pyright: ignore[reportMissingImports]
 from tl_adapters.db import open_uow  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
 from tl_core.insights.activity import record_activity  # noqa: E402
@@ -24,6 +20,7 @@ from tl_core.intent import (  # noqa: E402
     IntentToward,
     intent_scope,
 )
+from tl_testkit.accept import s1_world as sw  # noqa: E402
 
 CONTROLLER = cf.Viewer("user:controller", 1, "user:controller")
 

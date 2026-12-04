@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import ALICE, Harness
-from helpers import run_pilot, screen_text
-from remote_support import LIVE_TIMEOUT_S, SCOPE
 from textual.app import App
 from textual.pilot import Pilot
 from tl_core.confidentiality import LOWEST, use_viewer
 from tl_mod_correspondence.confseed import Hidden, seed_hidden_world
+from tl_testkit.api.harness import ALICE, Harness
+from tl_testkit.tui.helpers import run_pilot, screen_text
+from tl_testkit.tui.remote_support import LIVE_TIMEOUT_S, SCOPE
 from tl_tui.client import ClientInterface
 from tl_tui.display import DisplayMode
 from tl_tui.remote import RemoteClient

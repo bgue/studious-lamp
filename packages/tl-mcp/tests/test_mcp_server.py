@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
-from mcp_harness import ACTOR, McpHarness
 from tl_api.auth import Forbidden
 from tl_lake import LakeConfig, LakeQueryService
 from tl_mcp.context import McpContext
 from tl_mcp.errors import guarded, resource_name
 from tl_mcp.main import main, parse_args
 from tl_mcp.server import build_server
+from tl_testkit.mcp.mcp_harness import ACTOR, McpHarness
 
 READ_TOOLS = {
     "search_records",

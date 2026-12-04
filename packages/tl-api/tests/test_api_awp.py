@@ -3,73 +3,16 @@
 from __future__ import annotations
 
 import csv
-import importlib.util
 import io
-import sys
 from collections.abc import Iterator
 from pathlib import Path
-from types import ModuleType
-from typing import Any
 
 import pytest
-from harness import Harness
 from tl_adapters.db import open_uow
 from tl_api.routes import awp as routes
-from tl_core.auth import sessions
 from tl_mod_awp import reports
-from tl_mod_awp.worker import build_worker, requeue_orphans
-
-ROOT = Path(__file__).resolve().parents[3]
-PASSWORD = "correct horse battery"
-BASE = "/projects/P123/awp"
-MADE_UP_ID = "01J0000000000000000000000Z"
-
-
-def load_world() -> ModuleType:
-    """The ``awp_world`` helper of the module tests (the seed ledger of S4), loaded by path."""
-    name = "awp_world"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "awp_world.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def seed_awp(h: Harness, *, rollup: bool) -> Any:
-    """The S4 seed on the harness ledger; ``rollup`` runs the worker on it as well."""
-    target = h.target or h.db
-    world = load_world().World(target)
-    world.people()
-    world.editions()
-    world.seed()
-    if rollup:
-        requeue_orphans(target)
-        with build_worker(target) as worker:
-            worker.runner.run_until_idle()
-    return world
-
-
-class Rig:
-    def __init__(self, h: Harness, world: Any) -> None:
-        self.h = h
-        self.world = world
-        _, token = sessions.sign_in(h.backend, username="vera", password=PASSWORD)
-        self.client = h.client_for(None)
-        self.client.headers.update({"Authorization": f"Bearer {token}"})
-        self.anonymous = h.client_for(None)
-
-    def get(self, path: str, **params: Any) -> Any:
-        return self.client.get(f"{BASE}{path}", params=params)
-
-    def ok(self, path: str, **params: Any) -> Any:
-        response = self.get(path, **params)
-        assert response.status_code == 200, (path, response.text)
-        return response.json()
+from tl_testkit.api.awp import BASE, MADE_UP_ID, PASSWORD, Rig, load_world, seed_awp  # noqa: F401
+from tl_testkit.api.harness import Harness
 
 
 @pytest.fixture(scope="module")

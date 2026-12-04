@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import acc_s4
 from tl_core.derivation.registry import use_extractors
 from tl_core.derivation.testing import make_extractors
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_mod_documents.derivation.store import use_files
+from tl_testkit.materials import acc_s4
 
 
 def test_publish_assign_compensate_republish(world4: acc_s4.World) -> None:

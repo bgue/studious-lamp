@@ -10,17 +10,13 @@ here, not read back from the code.
 from __future__ import annotations
 
 import os
-import sys
-from pathlib import Path
 from typing import Any
 
 os.environ.setdefault("TL_ENV", "test")  # the same test environment as the other acceptance runs
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "packages" / "tl-tui" / "tests"))  # the fake client and its helpers
 
-from fakes import FakeClient  # noqa: E402
 from tl_core.offline import record_type_rows  # noqa: E402
+from tl_testkit.tui.fakes import FakeClient  # noqa: E402
 from tl_tui import details  # noqa: E402
 from tl_tui.details import TECHNICAL_SECTION, DetailRow, details_for, rows_page  # noqa: E402
 from tl_tui.details.generic import offline_rows  # noqa: E402

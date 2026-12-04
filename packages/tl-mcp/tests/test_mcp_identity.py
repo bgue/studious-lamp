@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from mcp_harness import McpHarness
 from tl_adapters.sqlite.factory import SqliteUowFactory
 from tl_api.auth import Forbidden
 from tl_core.auth import accounts, sessions
@@ -26,6 +25,7 @@ from tl_mcp.identity import (
 from tl_mcp.main import main, parse_args
 from tl_mcp.people_tools import CLOSED_MCP_ACTIONS
 from tl_mcp.server import build_server
+from tl_testkit.mcp.mcp_harness import McpHarness
 
 try:
     from mcp.server.mcpserver.exceptions import ToolError

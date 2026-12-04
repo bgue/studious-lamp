@@ -20,7 +20,6 @@ from typing import Any
 import pypdfium2 as pdfium
 import pytest
 from fastapi.testclient import TestClient
-from harness import Harness
 from tl_api.preview import render
 from tl_api.routes import files as file_routes
 from tl_core import confidentiality as cf
@@ -28,6 +27,7 @@ from tl_core.auth import accounts, sessions
 from tl_core.auth.password import prepare_password
 from tl_core.files.service import CompleteUpload, RegisterUpload
 from tl_mod_correspondence.confseed import Hidden, seed_hidden_world
+from tl_testkit.api.harness import Harness
 
 ROOT = Path(__file__).resolve().parents[3]
 SCOPE = "project:P123"

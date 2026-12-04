@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fakes import SCOPE, FakeClient, get_path
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.message import Message
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_core.ledger import ConcurrencyError
 from tl_schema.forms import FormMetadata
+from tl_testkit.tui.fakes import SCOPE, FakeClient, get_path
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.app import TlApp
 from tl_tui.messages import StatusMessage
 from tl_tui.widgets.edit_form import EditForm, editor_id

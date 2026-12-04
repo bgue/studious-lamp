@@ -6,16 +6,10 @@ No new event and no new payload key: the clear is ``Constraint.Cleared`` with ``
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-
-ACCEPT = Path(__file__).resolve().parents[4] / "dev" / "accept" / "P2-I2"
-sys.path.insert(0, str(ACCEPT))
-import c2_checks as c2  # noqa: E402  # pyright: ignore[reportMissingImports]
-from awp_world import SCOPE, hidden_record, refuses  # noqa: E402  # pyright: ignore
 from pydantic import ValidationError  # noqa: E402
 from tl_adapters.db import rebuild_projections  # noqa: E402
 from tl_core import confidentiality as cf  # noqa: E402
@@ -24,6 +18,8 @@ from tl_core.auth.errors import ForbiddenError  # noqa: E402
 from tl_core.constraints import queries, raise_constraint  # noqa: E402
 from tl_core.constraints.errors import MSG_WAIVE_WORD  # noqa: E402
 from tl_core.services.errors import RecordNotFoundError  # noqa: E402
+from tl_testkit.accept import c2_checks as c2  # noqa: E402
+from tl_testkit.awp.awp_world import SCOPE, hidden_record, refuses  # noqa: E402  # pyright: ignore
 
 H1, H3 = c2.H1, c2.H3
 
@@ -132,7 +128,7 @@ def test_agent_is_refused_the_word(w: c2.C2, iwp: str) -> None:
             by="svc:test",
         )
     made = check_constraint(w, iwp)
-    spec = c2.CMDS["ClearConstraint"]
+    spec: Any = c2.CMDS["ClearConstraint"]
     cmd = spec.model(
         actor="agent:bot", source="test", scope=SCOPE, constraint=made.constraint_id, reason="r"
     )

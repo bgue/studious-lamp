@@ -11,9 +11,11 @@ from tl_adapters.db import DbTarget, create_schema
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import acc_s2  # noqa: E402
-import acc_s3  # noqa: E402
-import acc_s4  # noqa: E402
+from tl_testkit.materials import (
+    acc_s2,  # noqa: E402
+    acc_s3,  # noqa: E402
+    acc_s4,  # noqa: E402
+)
 
 
 @pytest.fixture

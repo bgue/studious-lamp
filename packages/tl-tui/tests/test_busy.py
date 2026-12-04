@@ -11,11 +11,11 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 import pytest
-from helpers import run_pilot
 from test_log_screen import Host, HostApp, Probe, settle, status, until
 from textual.pilot import Pilot
 from textual.widgets import DataTable
 from tl_core.services.errors import LockTimeoutError, ServiceError
+from tl_testkit.tui.helpers import run_pilot
 from tl_tui.busy_text import BUSY_RETRY, BusyState, Phase, failed_text
 from tl_tui.widgets import busy
 from tl_tui.widgets.busy import busy_of

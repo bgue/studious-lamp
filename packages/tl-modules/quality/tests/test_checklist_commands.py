@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from insp_world import QUESTIONS, InspWorld
 from pydantic import ValidationError
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
@@ -13,6 +12,7 @@ from tl_mod_quality.commands import CreateChecklist, EditChecklist
 from tl_mod_quality.errors import ChecklistRuleError, ChecklistStateError, StaleVersionError
 from tl_mod_quality.guards import MSG_RETIRED
 from tl_mod_quality.handlers.checklist import MSG_NOT_READY, MSG_NOTHING, MSG_REVISED
+from tl_testkit.quality.insp_world import QUESTIONS, InspWorld
 
 SCOPE = "project:P123"
 

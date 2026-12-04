@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeClient
 from tl_core.extypes.forms import TypeForm, TypeFormField
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.extension_fields import field_meta, sections, split_values
 
 LIFT = "co.acme.LiftPlan"

@@ -7,12 +7,12 @@ from collections.abc import Iterator
 
 import httpx2
 import pytest
-from harness import SCOPE, Harness
 from tl_api.client import ApiClient
 from tl_api.client import events as events_module
 from tl_api.client.events import parse_stream
 from tl_api.errors import ApiError
 from tl_core.ledger import Event
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def collect(stream: Iterator[Event], count: int, timeout: float = 10.0) -> list[Event]:

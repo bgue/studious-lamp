@@ -1,6 +1,7 @@
 """Grant and revoke a module role (ADR-0021; roles-mvp.md section 3; company grants: wave0 14).
 
-Two commands, both with scope ``company`` and both an active human admin's alone. A grant appends
+Two commands, both with scope ``company``; an active human admin's, or (P2-UX2-PA1) for a
+``project:P`` grant on a person account, an admin of P's (``project_admin``). A grant appends
 ``Account.ModuleRoleGranted`` and a revoke ``Account.ModuleRoleRevoked`` on the account's stream
 (stream type ``core.Account``, scope ``company``), copying the pattern of ``accounts.py``; the
 projector writes ``cur_account_module_role``. Granting a role already held, or revoking one that
@@ -30,11 +31,13 @@ from tl_core.auth.errors import (
 from tl_core.auth.module_roles import (
     ALL_MODULES,
     COMPANY,
+    PROJECT_ADMIN_ROLE,
     effective_roles,
     holder_for_actor,
     load_role_table,
 )
 from tl_core.auth.names import check_text, is_id
+from tl_core.auth.project_admin import is_project_admin
 from tl_core.auth.projector import (
     ACCOUNT_MODULE_ROLE_GRANTED,
     ACCOUNT_MODULE_ROLE_REVOKED,
@@ -79,20 +82,45 @@ class ModuleRoleResult(CommandResult):
     changed: bool = True
 
 
-def _require_admin(conn: Connection, actor: str) -> None:
+REFUSED = "only an active admin may grant or revoke module roles"
+
+
+def is_platform_admin_actor(conn: Connection, actor: str) -> bool:
     holder = holder_for_actor(conn, actor)
-    if effective_roles(conn, holder, scope=COMPANY, module=ALL_MODULES).source != "admin":
-        raise ForbiddenError("only an active admin may grant or revoke module roles")
+    return effective_roles(conn, holder, scope=COMPANY, module=ALL_MODULES).source == "admin"
 
 
-def _account(conn: Connection, account_id: str) -> tuple[str, int]:
-    """``(kind, stream version)`` of the account, or ``AccountNotFoundError``."""
+def may_grant_on(conn: Connection, actor: str, project: str) -> bool:
+    """Whether ``actor`` may grant and revoke module roles on ``project`` (``company`` or
+    ``project:<id>``): a platform admin anywhere, an admin of P on ``project:P`` only."""
+    if is_platform_admin_actor(conn, actor):
+        return True
+    return project.startswith("project:") and is_project_admin(
+        conn, actor, project.partition(":")[2]
+    )
+
+
+def _require_grantor(conn: Connection, actor: str, project: str) -> bool:
+    """Authorize before any account or grant lookup; the platform admin's answer (True) or a
+    project admin's (False). Everything else is the one refusal of today."""
+    if is_platform_admin_actor(conn, actor):
+        return True
+    if not may_grant_on(conn, actor, project):
+        raise ForbiddenError(REFUSED)
+    return False
+
+
+def _account(conn: Connection, account_id: str, *, refuse: bool = False) -> tuple[str, int]:
+    """``(kind, stream version)`` of the account, or ``AccountNotFoundError`` (``ForbiddenError``
+    with :data:`REFUSED` when ``refuse``: a project admin learns nothing of other accounts)."""
     row = None
     if is_id(account_id):
         row = conn.execute(
             text("SELECT kind, version FROM cur_account WHERE account_id = :a"), {"a": account_id}
         ).first()
     if row is None:
+        if refuse:
+            raise ForbiddenError(REFUSED)
         raise AccountNotFoundError(f"no account {account_id}")
     return str(row[0]), int(row[1])
 
@@ -112,6 +140,8 @@ def _held(conn: Connection, cmd: _ModuleRoleCommand) -> bool:
 
 def _check_grant(kind: str, cmd: _ModuleRoleCommand) -> None:
     table = load_role_table()
+    if cmd.role == PROJECT_ADMIN_ROLE and (cmd.project == COMPANY or cmd.module != ALL_MODULES):
+        raise InvalidAccountError("project_admin is granted only on a project, for module *")
     if cmd.role not in table.roles:
         raise UnknownRoleError(f"unknown role {cmd.role}; roles are {', '.join(table.roles)}")
     modules = {spec.name: spec for spec in load_modules()}
@@ -163,8 +193,10 @@ def _append(
 
 def grant_module_role(uow: UnitOfWork, cmd: GrantModuleRole) -> ModuleRoleResult:
     conn = uow.conn()
-    _require_admin(conn, cmd.actor)
-    kind, version = _account(conn, cmd.account_id)
+    platform = _require_grantor(conn, cmd.actor, cmd.project)
+    kind, version = _account(conn, cmd.account_id, refuse=not platform)
+    if not platform and kind != "person":
+        raise ForbiddenError(REFUSED)  # a grant widens an agent's filing scope: a platform admin's
     _check_grant(kind, cmd)
     if _held(conn, cmd):
         return ModuleRoleResult(
@@ -179,8 +211,10 @@ def grant_module_role(uow: UnitOfWork, cmd: GrantModuleRole) -> ModuleRoleResult
 
 def revoke_module_role(uow: UnitOfWork, cmd: RevokeModuleRole) -> ModuleRoleResult:
     conn = uow.conn()
-    _require_admin(conn, cmd.actor)
-    _, version = _account(conn, cmd.account_id)
+    platform = _require_grantor(conn, cmd.actor, cmd.project)
+    kind, version = _account(conn, cmd.account_id, refuse=not platform)
+    if not platform and kind != "person":
+        raise ForbiddenError(REFUSED)
     if not _held(conn, cmd):
         raise NoSuchGrantError(
             f"{cmd.role} on {cmd.module} for {cmd.project} is not held by that account"

@@ -9,8 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import ALICE, BOB, SCOPE, Harness
 from sqlalchemy import text
+from tl_testkit.api.harness import ALICE, BOB, SCOPE, Harness
 
 KEY = "hdr-key-7c1a9e"
 MISMATCH_TEXT = "Idempotency-Key header and body idempotency_key differ"

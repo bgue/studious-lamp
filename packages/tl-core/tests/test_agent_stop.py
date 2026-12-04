@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable, Iterator
-from pathlib import Path
 
 import pytest
 from sqlalchemy import text
@@ -37,12 +35,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_core.services.links import AddLink
 from tl_core.services.proposals import accept_or_fail, accept_proposal, propose, submit
 from tl_core.services.records import handle_create_record
-
-_AUTH = str(Path(__file__).resolve().parents[3] / "tests" / "auth")
-if _AUTH not in sys.path:
-    sys.path.insert(0, _AUTH)
-
-from authworld import MovingClock, World  # noqa: E402
+from tl_testkit.auth.authworld import MovingClock, World  # noqa: E402
 
 SCOPE = "project:P1"
 BOT = "agent:bot"

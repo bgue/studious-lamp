@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import pytest
-from fakes import FakeClient
-from fakes_punch import seed_punch
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_quality.commands import ClearPunchItem, RaisePunchItem
+from tl_testkit.tui.fakes import FakeClient
+from tl_testkit.tui.fakes_punch import seed_punch
 
 PROJECT = "P123"
 ACTOR = "user:uma"

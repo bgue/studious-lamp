@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from extractsupport import make_pdf, make_png, run, run_source, source_for
-from test_extractor_contract import check_extractor_contract
 from tl_core.derivation import MAX_SOURCE_BYTES, ExtractionResult
 from tl_extract.pdf import PdfExtractor
+from tl_testkit.contract.extractor import check_extractor_contract
 
 EXTRACTOR = PdfExtractor()
 PDF = "application/pdf"

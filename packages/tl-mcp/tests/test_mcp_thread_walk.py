@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import SCOPE, McpHarness
 from tl_core.integration.contract import RESERVED_LINK_SOURCES
+from tl_testkit.mcp.mcp_harness import SCOPE, McpHarness
 
 TOOLS = {"read_thread", "post_thread_message", "propose_dispatch"}
 

@@ -46,14 +46,16 @@ EVENT_LITERAL = re.compile(r"[A-Z]\w*\.[A-Z]\w*")
 
 
 def event_like_literals(packages: Path) -> set[str]:
-    """Every string literal in ``packages/*/src`` shaped ``Class.Verb``, generated code excluded.
+    """Every string literal in ``packages/*/src`` shaped ``Class.Verb``, generated code and the
+    dev-only test helpers (``tl-testkit``, whose fake worlds name made-up types such as
+    ``X.Changed``) excluded.
 
     A literal anywhere counts (an ``event_type=`` argument, a frozenset of handled types, a handler
     comparison), so an event type cannot slip past the catalog by being named in a new way.
     """
     found: set[str] = set()
     for path in packages.glob("*/src/**/*.py"):
-        if "generated" in path.parts:
+        if "generated" in path.parts or path.relative_to(packages).parts[0] == "tl-testkit":
             continue
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):

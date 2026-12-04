@@ -7,8 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from helpers import run_pilot, screen_text
 from textual.app import App, ComposeResult
 from textual.pilot import Pilot
 from tl_adapters.db import open_uow
@@ -17,6 +15,8 @@ from tl_core.schema_provider import DirectorySchemaProvider, get_provider, use_p
 from tl_mod_engineering.handlers.tags import CreateTag, handle_create_tag
 from tl_mod_engineering.testing import seed_registry
 from tl_schema.formgen import form_metadata
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import run_pilot, screen_text
 from tl_tui.display import find_technical
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.widgets.psets_tab import PsetsTab

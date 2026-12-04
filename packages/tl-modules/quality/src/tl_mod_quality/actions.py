@@ -23,14 +23,22 @@ from tl_mod_quality.names import (
     DONE,
     DRAFT,
     INSPECTION,
+    INSPECTION_TABLE,
     OPEN,
     PLANNED,
     PUBLISHED,
     PUNCH_ITEM,
+    PUNCH_ITEM_TABLE,
     SCHEDULED,
     VERIFIED,
 )
+from tl_mod_quality.parties import may_verify
 
+_DONE_BY_SQL = {
+    PUNCH_ITEM: text(f"SELECT cleared_by FROM {PUNCH_ITEM_TABLE} WHERE id = :id"),
+    INSPECTION: text(f"SELECT recorded_by FROM {INSPECTION_TABLE} WHERE id = :id"),
+}
+_VERIFY = frozenset({"VerifyInspection", "VerifyPunchItem"})
 _RESULT_SQL = text("SELECT result FROM cur_quality_inspection WHERE id = :id")
 _STATE_SQL = text("SELECT type, status, voided FROM cur_core_record WHERE id = :id")
 
@@ -79,14 +87,18 @@ def states_for(command: str, record_type: str = PUNCH_ITEM) -> tuple[str, ...]:
     return _STATES[(command, record_type)]
 
 
-def punch_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
-    """The commands the viewer may run on this punch item now, in the order of ``RULES``."""
-    return offers_for(conn, record_id, holds, PUNCH_ITEM)
+def punch_actions(
+    conn: Connection, record_id: str, holds: Holds, *, actor: str
+) -> list[ActionOffer]:
+    """The commands ``actor`` may run on this punch item now, in the order of ``RULES``."""
+    return offers_for(conn, record_id, holds, PUNCH_ITEM, actor=actor)
 
 
-def inspection_actions(conn: Connection, record_id: str, holds: Holds) -> list[ActionOffer]:
-    """The commands the viewer may run on this inspection now, in the order of ``RULES``."""
-    offered = offers_for(conn, record_id, holds, INSPECTION)
+def inspection_actions(
+    conn: Connection, record_id: str, holds: Holds, *, actor: str
+) -> list[ActionOffer]:
+    """The commands ``actor`` may run on this inspection now, in the order of ``RULES``."""
+    offered = offers_for(conn, record_id, holds, INSPECTION, actor=actor)
     # the handler takes a reinspection of a reject or conditional result only
     result = conn.execute(_RESULT_SQL, {"id": record_id}).scalar()
     if result not in ("reject", "conditional"):
@@ -95,18 +107,30 @@ def inspection_actions(conn: Connection, record_id: str, holds: Holds) -> list[A
 
 
 def offers_for(
-    conn: Connection, record_id: str, holds: Holds, record_type: str
+    conn: Connection,
+    record_id: str,
+    holds: Holds,
+    record_type: str,
+    *,
+    actor: str | None = None,
 ) -> list[ActionOffer]:
-    """The rules of ``record_type`` that the record's state and the viewer's levels allow."""
+    """The rules of ``record_type`` that the record's state and the viewer's levels allow. With an
+    ``actor``, Verify is withheld from the person who did the work (``may_verify``); checklists
+    have no party rule and pass none."""
     row = conn.execute(_STATE_SQL, {"id": record_id}).first()
     if row is None or row.type != record_type or bool(row.voided):
         return []
     state = _INITIAL.get(str(row.type), OPEN) if row.status is None else str(row.status)
-    return [
+    offers = [
         ActionOffer(command=rule.command, label=rule.label)
         for rule in RULES
         if row.type in rule.record_types and state in rule.states and holds(rule.level)
     ]
+    if actor is not None and record_type in _DONE_BY_SQL:
+        done_by = conn.execute(_DONE_BY_SQL[record_type], {"id": record_id}).scalar()
+        if not may_verify(done_by, actor):
+            offers = [o for o in offers if o.command not in _VERIFY]
+    return offers
 
 
 __all__ = ["RULES", "Rule", "inspection_actions", "offers_for", "punch_actions", "states_for"]

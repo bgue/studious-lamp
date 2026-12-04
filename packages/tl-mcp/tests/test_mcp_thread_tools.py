@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_harness import ACTOR, SCOPE, McpHarness
 from tl_core import settings
 from tl_core.threads.contract import READ_THREAD_MAX_PAGE
 from tl_core.threads.messages import PostThreadMessage, handle_post_thread_message
+from tl_testkit.mcp.mcp_harness import ACTOR, SCOPE, McpHarness
 
 PERSON = "user:rgarcia"
 

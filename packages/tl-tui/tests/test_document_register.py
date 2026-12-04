@@ -6,11 +6,11 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import pytest
-from doc_support import pdf_bytes, settle
-from fakes import SCOPE, FakeClient
-from helpers import panel_of, run_pilot, screen_text, static_of
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Input, Static
+from tl_testkit.tui.doc_support import pdf_bytes, settle
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, static_of
 from tl_tui.app import TlApp
 from tl_tui.widgets import file_panel
 from tl_tui.widgets.action_form import ActionFormScreen

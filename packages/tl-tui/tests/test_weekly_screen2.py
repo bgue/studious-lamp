@@ -7,14 +7,14 @@ from collections.abc import Awaitable, Callable
 from decimal import Decimal
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_iwp import seed_iwp
-from fakes_week import PROJECT, seed_week
-from helpers import run_pilot, settle, static_of
 from textual.pilot import Pilot
 from textual.widgets import Input
 from tl_api.routes.awp_progress import IwpProgress, ProgressItem
 from tl_mod_awp.commands import CloseWeek, CommitIwpToWeek, RecordWeekOutcome, StartIwpWork
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_iwp import seed_iwp
+from tl_testkit.tui.fakes_week import PROJECT, seed_week
+from tl_testkit.tui.helpers import run_pilot, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.weekly_text import commitment_summary, progress_summary
 from tl_tui.widgets.action_form import ActionFormScreen

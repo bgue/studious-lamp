@@ -10,11 +10,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from fakes import SCOPE, FakeClient
-from fakes_correspondence import seed_domains
-from helpers import panel_of, run_pilot, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_correspondence import seed_domains
+from tl_testkit.tui.helpers import panel_of, run_pilot, settle
 from tl_tui.app import TlApp
 from tl_tui.labels_load import load_labels
 from tl_tui.widgets.document_register import DocumentRegisterScreen

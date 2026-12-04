@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from fakes import FakeClient
 from tl_core.extypes.forms import TypeForm
+from tl_testkit.tui.fakes import FakeClient
 from tl_tui.extension_body import body_values, merged_body
 
 BODY: dict[str, Any] = {

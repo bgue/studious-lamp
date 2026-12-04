@@ -57,6 +57,7 @@ from tl_mod_quality.names import (
     T_VOID,
     VERIFY,
 )
+from tl_mod_quality.parties import may_verify
 
 if TYPE_CHECKING:
     from tl_mod_quality.commands import (
@@ -303,7 +304,7 @@ def handle_verify_punch_item(uow: UnitOfWork, cmd: VerifyPunchItem) -> CommandRe
     cmd = correlated(cmd)
     item = load_punch_item(uow, cmd.scope, cmd.punch_item)
     require_state(item, "VerifyPunchItem")
-    if cmd.actor == item.row["cleared_by"]:
+    if not may_verify(item.row["cleared_by"], cmd.actor):
         raise ForbiddenError(MSG_SELF_VERIFY)
     require_version(uow, item.id, cmd.expected_version)
     at = valid_time(cmd.at, item.ref.created_on)

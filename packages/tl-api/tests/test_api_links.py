@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from harness import SCOPE, Harness
+from tl_testkit.api.harness import SCOPE, Harness
 
 
 def link(h: Harness, a: str, b: str, relation: str = "requires") -> str:

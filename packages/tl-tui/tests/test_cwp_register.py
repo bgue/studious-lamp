@@ -7,12 +7,12 @@ from typing import Any
 from unittest import mock
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_awp import PROJECT, seed_awp
-from helpers import panel_of, run_pilot, screen_text, settle
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
 from tl_core.services.errors import RecordNotFoundError
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_awp import PROJECT, seed_awp
+from tl_testkit.tui.helpers import panel_of, run_pilot, screen_text, settle
 from tl_tui.app import TlApp
 from tl_tui.widgets import cwp_register
 from tl_tui.widgets.cwp_register import CwpRegisterScreen

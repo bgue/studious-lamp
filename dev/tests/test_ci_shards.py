@@ -91,8 +91,8 @@ def test_shard_count_argument() -> None:
 def test_workflow_parses_and_triggers() -> None:
     wf = _workflow()
     on = wf.get("on", wf.get(True))
-    assert on["push"]["branches"] == ["main", "p2/v3-forms", "p2/tools", "p2/ux1"]
-    assert "pull_request" in on and "schedule" in on
+    assert on["push"]["branches"] == ["main", "p2/v3-forms", "p2/tools", "p2/ux1", "p2/ux2"]
+    assert "pull_request" in on and "schedule" in on and "workflow_dispatch" in on
 
 
 def test_suite_jobs_have_postgres_and_require_postgres() -> None:
@@ -140,11 +140,12 @@ def test_the_workflow_pins_the_runner_environment_the_suite_was_written_for() ->
     assert (REPO / ".python-version").read_text().strip() == "3.12.13"  # a fresh setup too
 
 
-def test_plan_job_uses_the_script_and_main_keeps_its_test_run() -> None:
+def test_plan_job_uses_the_script_and_main_runs_the_shards_not_the_serial_suite() -> None:
     jobs = _workflow()["jobs"]
     assert "dev/ci-shards.sh" in str(jobs["plan"]["steps"])
+    assert jobs["plan"]["if"] == "github.event_name == 'push'"  # main included
     test_step = next(st for st in jobs["check-and-test"]["steps"] if st.get("run") == "just test")
-    assert "refs/heads/main" in test_step["if"]
+    assert "!= 'push'" in test_step["if"] and "main" not in test_step["if"]
 
 
 def test_durations_balance_when_present(tmp_path: Path) -> None:
@@ -184,22 +185,72 @@ def test_suite_concurrency_never_cancels_and_postgres_is_pinned() -> None:
     assert suite["services"]["postgres"]["image"] == "postgres:16"
 
 
-def test_other_jobs_skip_integration_branch_pushes_and_runs_are_not_cancelled() -> None:
+def test_serial_duplicates_are_off_on_push_and_contract_stays_on_main() -> None:
+    jobs = _workflow()["jobs"]
+    off_push = "github.event_name != 'push' && github.event_name != 'workflow_dispatch'"
+    assert jobs["parity"]["if"].endswith(off_push)
+    assert jobs["test-tui"]["if"].endswith(off_push)
+    for j in ("contract", "projection-determinism"):
+        assert "refs/heads/main" in jobs[j]["if"], j
+        assert "pull_request" in jobs[j]["if"], j
+    # push runs happen only for the branch list, so the security job needs no list of its own
+    assert jobs["security"]["if"] == "github.event_name != 'workflow_dispatch'"
+
+
+def test_one_branch_list_unit_branches_stay_out_and_pushes_are_never_cancelled() -> None:
     wf = _workflow()
-    cond = "github.event_name != 'push' || github.ref == 'refs/heads/main'"
-    others = [j for j in wf["jobs"] if j not in ("check-and-test", "plan", "suite", "security")]
-    assert others
-    for j in others:
-        assert wf["jobs"][j]["if"] == cond, j
-    # the security scan also runs on the three integration branches (P2-TOOLS-TF1)
-    sec = wf["jobs"]["security"]["if"]
-    for b in ("main", "p2/v3-forms", "p2/tools", "p2/ux1"):
-        assert f"refs/heads/{b}" in sec, b
-    assert sec.startswith("github.event_name != 'push' ||")
-    cancel = wf["concurrency"]["cancel-in-progress"]
-    for b in ("p2/v3-forms", "p2/tools", "p2/ux1"):
-        assert f"refs/heads/{b}" in cancel
-    assert cancel.startswith("${{ !contains(")
+    branches = (wf.get("on") or wf[True])["push"]["branches"]
+    assert "p2/ux2" in branches
+    assert not any("*" in b or b.startswith("p2/ux2-") for b in branches)
+    text = WORKFLOW.read_text()
+    assert text.count("refs/heads/p2/") == 0  # no second copy of the list
+    assert wf["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+def test_no_job_pushes_so_every_checkout_drops_credentials() -> None:
+    for name, job in _workflow()["jobs"].items():
+        for st in job["steps"]:
+            if str(st.get("uses", "")).startswith("actions/checkout@"):
+                assert st.get("with", {}).get("persist-credentials") is False, name
+
+
+def test_the_token_reaches_only_the_base_fetch_before_any_repo_code_runs() -> None:
+    """UX2 wave security F2: only the base fetch carries the token; `uv sync` comes after."""
+    wf = _workflow()
+    steps = wf["jobs"]["check-and-test"]["steps"]
+    names = [st.get("name") or st.get("run") or st.get("uses") for st in steps]
+    assert names.index("Fetch the pin-guard base") < names.index("uv sync --all-packages --locked")
+    holders = [n for n, st in zip(names, steps, strict=True) if "github.token" in str(st)]
+    assert holders == ["Fetch the pin-guard base"]
+    others = [job for k, job in wf["jobs"].items() if k != "check-and-test"]
+    assert all("github.token" not in str(job) for job in others)
+
+
+def test_dispatch_runs_named_parts_and_prints_the_red_tail() -> None:
+    wf = _workflow()
+    inputs = (wf.get("on") or wf[True])["workflow_dispatch"]["inputs"]
+    assert inputs["parts"]["type"] == "string" and inputs["parts"]["required"] is True
+    assert inputs["postgres"]["type"] == "boolean"
+    job = wf["jobs"]["parts"]
+    assert job["if"] == "github.event_name == 'workflow_dispatch'"
+    run = next(st["run"] for st in job["steps"] if "dev/gate.sh" in str(st.get("run", "")))
+    assert "--postgres" in run and '--part "$part"' in run and "dev/gate-red-tail.sh" in run
+    # every name is checked against the part list before anything runs
+    assert run.index("--list-parts") < run.index('dev/gate.sh "${pg[@]}"')
+    assert "grep -Fxq --" in run and "exit 2" in run.split("grep -Fxq --")[1].split("done")[0]
+    web = [st for st in job["steps"] if "tl-web" in str(st.get("if", ""))]
+    text = json.dumps(web)
+    assert "setup-node" in text and "install --with-deps chromium" in text and "NODE_PATH" in text
+    assert "PLAYWRIGHT_BROWSERS_PATH" in text and "PLAYWRIGHT_VERSION" in job["env"]
+    assert "${{" not in run  # inputs reach the shell through env only
+    assert "INPUT_PARTS" in job["env"] and "INPUT_POSTGRES" in job["env"]
+    # a dispatch starts none of the other jobs
+    for name, other in wf["jobs"].items():
+        if name in ("parts", "plan", "suite"):  # suite needs plan, which is push-only
+            continue
+        cond = other.get("if", "")
+        assert "!= 'workflow_dispatch'" in cond or "'pull_request'" in cond, name
+        assert "github.ref == 'refs/heads/main'" not in cond.replace("push' && github.ref", "")
 
 
 def test_the_slow_file_is_a_part_of_its_own_with_a_job_timeout_that_fits() -> None:
@@ -273,3 +324,13 @@ def test_the_pin_guard_gets_a_fetched_base_in_the_check_job() -> None:
     fetch = next(st for st in steps if st.get("name") == "Fetch the pin-guard base")
     assert "git fetch" in fetch["run"] and "PIN_BASE" in fetch["run"]
     assert "${{" not in fetch["run"]  # event text only through env
+
+
+def test_every_action_is_pinned_to_a_commit() -> None:
+    """Every `uses:` names a full 40-hex commit, tag in a comment (TOOLS wave security F3)."""
+    import re
+
+    uses = re.findall(r"uses:\s*(\S+)", WORKFLOW.read_text())
+    assert uses, "no actions found"
+    unpinned = [u for u in uses if not re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u)]
+    assert unpinned == [], f"actions not pinned to a commit: {unpinned}"

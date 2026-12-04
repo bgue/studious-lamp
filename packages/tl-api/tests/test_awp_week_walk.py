@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -26,9 +25,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import bindparam, text
-from test_api_awp import ROOT, load_world, seed_awp
 from tl_adapters.db import create_schema, open_uow
 from tl_api.client import ApiClient
 from tl_core import confidentiality as cf
@@ -38,6 +35,9 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_awp.names import IWP, SCOPE_ITEM, WEEKLY_PLAN
 from tl_mod_schedule.testing import BASE as SCHEDULE_BASE
 from tl_mod_schedule.testing import ScheduleWorld
+from tl_testkit.api.awp import seed_awp
+from tl_testkit.api.harness import Harness
+from tl_testkit.api.walk import seed as walk_seed
 from tl_tui.embedded import EmbeddedClient
 from tl_xer.synth import make_xer, week_pair
 
@@ -111,21 +111,7 @@ class Ledger:
         return out
 
 
-#: ``test_confidentiality_walk`` is loaded by path under its own name: the MCP file of the same name
-#: is in the same pytest session under ``just gate``, and two modules cannot share that name.
 Seed = Any  # the walk's ``Seed`` dataclass: ids, numbers, extra ids and the five readers' tokens
-
-
-def walk_module() -> ModuleType:
-    name = "api_confidentiality_walk"
-    if name not in sys.modules:
-        path = ROOT_API_TESTS / "test_confidentiality_walk.py"
-        spec = importlib.util.spec_from_file_location(name, path)
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
 
 
 @pytest.fixture
@@ -137,21 +123,12 @@ def harness(parity_harness: Harness) -> Harness:
 @pytest.fixture
 def seeded(harness: Harness, tmp_path: Path) -> Seed:
     """The five readers' accounts and tokens, and the hidden correspondence world of the walk."""
-    return walk_module().seed(harness, tmp_path)
+    return walk_seed(harness, tmp_path)
 
 
 def progress_module() -> ModuleType:
-    """``progress_world`` of the awp module tests, loaded by path (after ``awp_world``)."""
-    name = "progress_world"
-    load_world()
-    if name not in sys.modules:
-        path = ROOT / "packages" / "tl-modules" / "awp" / "tests" / "progress_world.py"
-        spec = importlib.util.spec_from_file_location(name, path)
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
-    return sys.modules[name]
+    """``progress_world`` of the awp module tests."""
+    return importlib.import_module("tl_testkit.awp.progress_world")
 
 
 @pytest.fixture

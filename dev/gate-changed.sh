@@ -12,13 +12,13 @@
 #             walks, twin_channels users, the two equal_old files). --dry-run prints the reason for each file.
 #   gate-pg   bash dev/gate.sh --postgres tests/confidentiality, only when the diff touches packages/tl-adapters/,
 #             packages/tl-core/src/tl_core/confidentiality.py or a projectors/ path
-#   perf      bash dev/gate.sh tests/perf, when tests/perf exists
-# The heavy steps (tests, gate-pg, perf) take one of two heavy slots: tl-heavy.lock, else tl-heavy.2.lock, in
+# (the speed budget, tests/perf, is a release step only and is not run here)
+# The heavy steps (tests, gate-pg) take one of two heavy slots: tl-heavy.lock, else tl-heavy.2.lock, in
 # TL_HEAVY_LOCK_DIR (default /tmp/claude-0); when both are busy they wait on the first. A slot is held on an fd
 # that the command does not inherit.
 #
 # Usage: dev/gate-changed.sh [--dry-run] [BASE]
-#   BASE        a ref or sha (default: git merge-base HEAD p2/v3-forms, else origin/claude/wizardly-allen-m2v96s)
+#   BASE        a ref or sha (default: merge-base of HEAD and origin/main, else main)
 #   --dry-run   print the plan (steps and paths) and run nothing
 # Changed files: committed and uncommitted changes since the merge-base of BASE and HEAD, plus untracked files
 # that are not ignored. A changed justfile or dev/gate.sh is reported as mapping to no tests.
@@ -47,12 +47,15 @@ done
 
 base_note="given"
 if [ -z "$base" ]; then
-  if merged="$(git merge-base HEAD p2/v3-forms 2>/dev/null)"; then
+  if merged="$(git merge-base HEAD origin/main 2>/dev/null)"; then
     base="$merged"
-    base_note="merge-base with p2/v3-forms"
+    base_note="merge-base with origin/main"
+  elif merged="$(git merge-base HEAD main 2>/dev/null)"; then
+    base="$merged"
+    base_note="merge-base with main"
   else
-    base="origin/claude/wizardly-allen-m2v96s"
-    base_note="fallback"
+    echo "gate-changed: no origin/main or main to compare with; give a BASE" >&2
+    exit 2
   fi
 fi
 if ! base_sha="$(git rev-parse --verify -q "$base^{commit}")"; then
@@ -96,7 +99,7 @@ fi
 
 # Test selection: dev/tools/test_map.py (file level, import graph; the always-set of confidentiality walks
 # is globbed there on every run and no option here can remove it). `--paths` prints one path per line,
-# always-set first; the single line `*` means the whole suite (no PATHS). tests/perf has its own step.
+# always-set first; the single line `*` means the whole suite (no PATHS). tests/perf is left out (release only).
 map_args=(--no-cache-write)
 if [ "$dry" -eq 0 ]; then map_args=(); fi
 map_out="$(python3 -I dev/tools/test_map.py "${map_args[@]}" --paths -- ${files[@]+"${files[@]}"})" || {
@@ -143,11 +146,6 @@ if [ "$dry" -eq 1 ]; then
     echo "plan gate-pg: $heavy_note bash dev/gate.sh --postgres tests/confidentiality"
   else
     echo "plan gate-pg: skip (no adapter, confidentiality or projector path)"
-  fi
-  if [ -d tests/perf ]; then
-    echo "plan perf: $heavy_note bash dev/gate.sh tests/perf"
-  else
-    echo "plan perf: skip (no tests/perf)"
   fi
   echo "gate: DRY-RUN"
   exit 0
@@ -226,12 +224,6 @@ if [ "$pg" -eq 1 ]; then
   run_gate gate-pg 1 --postgres tests/confidentiality
 else
   echo "gate-pg: SKIP no adapter, confidentiality or projector path"
-fi
-
-if [ -d tests/perf ]; then
-  run_gate perf 1 tests/perf
-else
-  echo "perf: SKIP no tests/perf"
 fi
 
 echo "gate: PASS"

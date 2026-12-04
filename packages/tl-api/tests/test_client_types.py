@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import SCOPE, Harness
 from tl_api.client import ApiClient
 from tl_api.errors import ApiError
 from tl_api.tokens import add_token
@@ -27,6 +26,7 @@ from tl_core.extypes.service import BodyStoredOut, BodyView, TypeDetail, TypeSum
 from tl_core.ledger import ConcurrencyError
 from tl_core.schema_provider import DirectorySchemaProvider, use_provider
 from tl_core.services.commands import CommandResult
+from tl_testkit.api.harness import SCOPE, Harness
 
 TYPES = Path(__file__).resolve().parents[3] / "schema" / "fixtures" / "types"
 LIFT = "co.acme.LiftPlan"

@@ -11,7 +11,6 @@ import json
 from datetime import timedelta
 from typing import Any
 
-from qr_world import World
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -19,6 +18,7 @@ from tl_core.util import utcnow
 from tl_mod_qr import service
 from tl_mod_qr.codes import code_hash, grouped
 from tl_mod_qr.views import CodeRow, code_counts, codes_for_record, export_rows
+from tl_testkit.qr.qr_world import World
 
 FIELDS = [
     "id",

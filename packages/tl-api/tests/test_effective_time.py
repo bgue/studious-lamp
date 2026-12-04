@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from harness import ALICE, SCOPE, Harness
 from tl_api.effective import EFFECTIVE_AT_HEADER, resolve_effective_at
 from tl_api.errors import ApiError
+from tl_testkit.api.harness import ALICE, SCOPE, Harness
 
 SIM = "project:sim-r1"
 AT = "2026-11-02T08:15:00Z"

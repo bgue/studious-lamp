@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from harness import Harness
 from sqlalchemy import text
 from tl_adapters.db import open_uow
 from tl_adapters.sqlite.factory import SqliteUowFactory
@@ -31,6 +30,7 @@ from tl_mod_documents.testing import BASE, DocumentsWorld
 from tl_mod_engineering.handlers.standards import RegisterCodeList
 from tl_mod_engineering.handlers.tags import CreateTag, RenameTag
 from tl_mod_engineering.testing import seed_registry
+from tl_testkit.api.harness import Harness
 from tl_tui.embedded import EmbeddedClient
 from tl_tui.remote import RemoteClient
 

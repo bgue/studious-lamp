@@ -17,7 +17,6 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from permit_world import SCOPE, START, World
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_mod_permits import iso_views
@@ -34,6 +33,7 @@ from tl_mod_permits.iso_views import (
     isolation_export_rows,
     isolation_list,
 )
+from tl_testkit.permits.permit_world import SCOPE, START, World
 
 CLEARED = cf.Viewer(actor="user:dora", level=1, account="user:dora")
 POINT: dict[str, Any] = {

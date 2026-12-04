@@ -10,11 +10,11 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from fakes import SCOPE, FakeClient
-from fakes_iwp import seed_iwp
-from fakes_requisitions import seed_requisitions
-from helpers import run_pilot, settle, static_of
 from textual.pilot import Pilot
+from tl_testkit.tui.fakes import SCOPE, FakeClient
+from tl_testkit.tui.fakes_iwp import seed_iwp
+from tl_testkit.tui.fakes_requisitions import seed_requisitions
+from tl_testkit.tui.helpers import run_pilot, settle, static_of
 from tl_tui.app import TlApp
 from tl_tui.record_page_text import check_keys, nav_cells
 from tl_tui.widgets.constraint_screen import ConstraintScreen

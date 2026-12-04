@@ -17,6 +17,7 @@ import json
 import os
 import time
 import warnings
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,7 @@ from twin_channels import (
 from twin_world import (
     World,
     build_world,
+    fingerprint,
     freeze,
     head_seq,
     load_walk,
@@ -66,6 +68,32 @@ def _frozen(monkeypatch: pytest.MonkeyPatch) -> None:
     freeze(monkeypatch)
 
 
+@pytest.fixture(autouse=True)
+def _shared_engines(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """``open_uow`` on Postgres opens an engine (a connection) for every call; the walk makes
+    thousands (the seed, the markers, the CLI). Within one test each database URL gets one pooled
+    engine, closed when the test ends; ``dispose`` is a no-op until then. Same statements, same
+    answers, no new connection per call."""
+    from tl_adapters.postgres import engine as pg_engine
+    from tl_adapters.postgres import uow as pg_uow
+
+    made: dict[str, Any] = {}
+
+    def shared(url: str, *, pooled: bool = False) -> Any:
+        if url not in made:
+            engine = pg_engine.make_engine(url, pooled=True)
+            made[url] = (engine, engine.dispose)
+            setattr(engine, "dispose", lambda *args, **kwargs: None)  # noqa: B010
+        return made[url][0]
+
+    monkeypatch.setattr(pg_uow, "make_engine", shared)
+    try:
+        yield
+    finally:
+        for _, real in made.values():
+            real()
+
+
 def _target(new_db: object) -> DbTarget:
     target = new_db()  # type: ignore[operator]
     create_schema(target)
@@ -78,7 +106,7 @@ def _ledger_text(world: World) -> str:
         return " ".join(f"{s} {p}" for s, p in rows)
 
 
-def _worlds(group: str, new_db: object, tmp_path: Path) -> tuple[World, World, Any, Twinning]:
+def _build_pair(group: str, new_db: object, tmp_path: Path) -> tuple[World, World, Any, Twinning]:
     walk = load_walk()
     secret = secret_kinds(walk.MAY_READ[GROUPS[group][0]])
     a = build_world("A", _target(new_db), tmp_path / "a", walk, frozenset(), None)
@@ -86,78 +114,170 @@ def _worlds(group: str, new_db: object, tmp_path: Path) -> tuple[World, World, A
     return a, b, walk, Twinning(a, b)
 
 
+class TwinCache:
+    """One pair of worlds per (database, group) for the whole session. Every test that takes a
+    pair from here only reads it (the walk, the probes of the known leaks, the webhook case: their
+    one write, the webhook dispatch, and the lake sync happen once per world, see ``World``);
+    ``test_twin_walk`` fails the day a read writes (it checks the head of both worlds after the
+    walk). A test that writes builds its own pair (``_build_pair``)."""
+
+    def __init__(self, factory: pytest.TempPathFactory) -> None:
+        self.factory = factory
+        self.adapters: dict[str, Any] = {}
+        self.pairs: dict[tuple[str, str], tuple[World, World, Any, Twinning]] = {}
+
+    def pair(self, adapter: Any, group: str) -> tuple[World, World, Any, Twinning]:
+        key = (adapter.name, group)
+        if key not in self.pairs:
+            if adapter.name not in self.adapters:
+                root = self.factory.mktemp(f"twin-{adapter.name}")
+                self.adapters[adapter.name] = type(adapter)(adapter.name, root, adapter.pg_url)
+            mine = self.adapters[adapter.name]
+            root = self.factory.mktemp(f"twin-{adapter.name}-{group.replace('+', '-')}")
+            self.pairs[key] = _build_pair(group, mine.new_db, root)
+        return self.pairs[key]
+
+    def close(self) -> None:
+        for a, b, _, _ in self.pairs.values():
+            a.close()
+            b.close()
+        for mine in self.adapters.values():
+            mine.close()
+
+
+@pytest.fixture(autouse=True)
+def _pairs_untouched(request: pytest.FixtureRequest) -> Iterator[None]:
+    """A test that takes a shared pair only reads it: every table's row count, the head seq and the
+    lake files of each pair are the same after it as before."""
+    if "twin_cache" not in request.fixturenames:
+        yield
+        return
+    cache: TwinCache = request.getfixturevalue("twin_cache")
+    before = {k: [fingerprint(w) for w in p[:2]] for k, p in cache.pairs.items()}
+    yield
+    for key, was in before.items():
+        now = [fingerprint(w) for w in cache.pairs[key][:2]]
+        assert now == was, f"a test wrote to the shared worlds {key}: {_delta(was, now)}"
+
+
+def _delta(was: list[dict[str, int]], now: list[dict[str, int]]) -> list[str]:
+    return [
+        f"{i}:{k} {w.get(k)}->{n.get(k)}"
+        for i, (w, n) in enumerate(zip(was, now, strict=True))
+        for k in n
+        if w.get(k) != n.get(k)
+    ]
+
+
+@pytest.fixture(scope="session")
+def twin_cache(
+    tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
+) -> Iterator[TwinCache]:
+    # the throw-away Postgres database must outlive the worlds that live in it: set it up first,
+    # so it is dropped last
+    if "postgres" in str(request.config.getoption("--adapters")):
+        request.getfixturevalue("pg_base_url")
+    cache = TwinCache(tmp_path_factory)
+    try:
+        yield cache
+    finally:
+        cache.close()
+
+
+def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, Any, Twinning]:
+    return cache.pair(adapter, group)
+
+
+#: What each reader walks, by channel: the walk fails if any of these changes (a route, a
+#: parameter value, a tool or a command dropped or capped would shrink the walk). Pinned from the
+#: walk as it was before P2-UX2-TW2 (the sums per group are the numbers it printed then), plus the
+#: two GETs P2-UX2-PA1 added after that pin (/admin/module-roles/can, /admin/people/find).
+_FULL = {"api": 1155, "sse": 1, "mcp": 708, "lake": 4, "cli": 85, "webhook": 3}
+WALKED: dict[str, dict[str, int]] = {
+    "bob": _FULL,
+    "bot": {**_FULL, "cli": 0},  # agents have no CLI session
+    "ctl": _FULL,
+    "boss": _FULL,
+    "amy": _FULL,
+}
+
+
 @pytest.mark.parametrize("group", sorted(GROUPS))
-def test_twin_walk(group: str, new_db: object, tmp_path: Path) -> None:
+def test_twin_walk(group: str, adapter: Any, twin_cache: TwinCache, tmp_path: Path) -> None:
     walk = load_walk()
     readers = GROUPS[group]
     secret = secret_kinds(walk.MAY_READ[readers[0]])
     assert all(secret_kinds(walk.MAY_READ[r]) == secret for r in readers)
-    a, b, walk, tw = _worlds(group, new_db, tmp_path)
-    try:
-        # the twins are what the test says: same length, and B holds none of the secrets
-        assert head_seq(a.target) == head_seq(b.target)
-        assert a.marks.fillers == 0 and b.marks.fillers > 0
-        in_a, in_b = _ledger_text(a), _ledger_text(b)
-        for kind in secret - {"file", "loadrun"}:
-            assert a.hidden.ids[kind] in in_a, kind
-            assert a.hidden.ids[kind] not in in_b, kind
-        seed = walk.Seed(a.hidden.ids, a.hidden.numbers, a.hidden.extra_ids, {})
-        cands = walk.candidates(seed)
-        assert len(walk.get_routes(a.h)) >= walk.MIN_ROUTES
-        lakes = {id(w): sync_world_lake(w) for w in (a, b)}
-        hooks = {id(a): webhook_bodies(a), id(b): webhook_bodies(b)}
-        failures: list[Failure] = []
-        slow: list[str] = []
-        counts: dict[str, int] = {}
-        for reader in readers:
-            walked: dict[str, tuple[list[Call], list[Call]]] = {
-                "api": (
-                    api_calls(a, walk, reader, cands, seed),
-                    api_calls(b, walk, reader, cands, seed, tw),
-                ),
-                "sse": (sse_calls(a, reader), sse_calls(b, reader)),
-                "mcp": (mcp_calls(a, reader, a.hidden), mcp_calls(b, reader, a.hidden, tw=tw)),
-                "lake": (
-                    lake_calls(a, reader, lakes[id(a)]),
-                    lake_calls(b, reader, lakes[id(b)]),
-                ),
-                "cli": (
-                    cli_calls(a, reader, a.hidden, tmp_path / f"a-{reader}.json"),
-                    cli_calls(b, reader, a.hidden, tmp_path / f"b-{reader}.json", tw),
-                ),
-                "webhook": (
-                    webhook_calls(a, reader, hooks[id(a)]),
-                    webhook_calls(b, reader, hooks[id(b)]),
-                ),
-            }
-            for channel, (left, right) in walked.items():
-                bad, flags = diff(left, right, tw)
-                failures += bad
-                slow += flags
-                counts[channel] = counts.get(channel, 0) + len(left)
-        if slow:  # flagged, not failed: A took more than twice as long as B
-            warnings.warn(f"TIMING {len(slow)} calls: " + "; ".join(slow[:5]), stacklevel=1)
-        explained: dict[str, int] = {}
-        unexplained: list[Failure] = []
-        for failure in failures:
-            names = explained_by(failure)
-            for name in names:
-                explained[name] = explained.get(name, 0) + 1
-            if not names:
-                unexplained.append(failure)
-        print(
-            "calls per channel:", counts, "| known leaks seen:", explained, "| masks:", list(MASKS)
-        )
-        if dump := os.environ.get("TWIN_DUMP"):
-            Path(f"{dump}.{group}").write_text(json.dumps([vars(f) for f in failures], indent=0))
-        assert counts["api"] > 300 * len(readers) and counts["mcp"] > 100 * len(readers)
-        assert counts["cli"] >= 50 * len([r for r in readers if r != "bot"])
-        assert not unexplained, f"{len(unexplained)} differences:\n" + "\n".join(
-            map(str, unexplained[:12])
-        )
-    finally:
-        a.close()
-        b.close()
+    a, b, walk, tw = _worlds(group, adapter, twin_cache)
+    # the twins are what the test says: same length, and B holds none of the secrets
+    assert head_seq(a.target) == head_seq(b.target)
+    heads = (head_seq(a.target), head_seq(b.target))
+    assert a.marks.fillers == 0 and b.marks.fillers > 0
+    in_a, in_b = _ledger_text(a), _ledger_text(b)
+    for kind in secret - {"file", "loadrun"}:
+        assert a.hidden.ids[kind] in in_a, kind
+        assert a.hidden.ids[kind] not in in_b, kind
+    seed = walk.Seed(a.hidden.ids, a.hidden.numbers, a.hidden.extra_ids, {})
+    cands = walk.candidates(seed)
+    assert len(walk.get_routes(a.h)) >= walk.MIN_ROUTES
+    lakes = {id(w): sync_world_lake(w) for w in (a, b)}
+    hooks = {id(a): webhook_bodies(a), id(b): webhook_bodies(b)}
+    prints = [fingerprint(a), fingerprint(b)]  # the once-only writes are done: nothing moves now
+    failures: list[Failure] = []
+    slow: list[str] = []
+    counts: dict[str, int] = {}
+    per_reader: dict[str, dict[str, int]] = {}
+    for reader in readers:
+        walked: dict[str, tuple[list[Call], list[Call]]] = {
+            "api": (
+                api_calls(a, walk, reader, cands, seed),
+                api_calls(b, walk, reader, cands, seed, tw),
+            ),
+            "sse": (sse_calls(a, reader), sse_calls(b, reader)),
+            "mcp": (mcp_calls(a, reader, a.hidden), mcp_calls(b, reader, a.hidden, tw=tw)),
+            "lake": (
+                lake_calls(a, reader, lakes[id(a)]),
+                lake_calls(b, reader, lakes[id(b)]),
+            ),
+            "cli": (
+                cli_calls(a, reader, a.hidden, tmp_path / f"a-{reader}.json"),
+                cli_calls(b, reader, a.hidden, tmp_path / f"b-{reader}.json", tw),
+            ),
+            "webhook": (
+                webhook_calls(a, reader, hooks[id(a)]),
+                webhook_calls(b, reader, hooks[id(b)]),
+            ),
+        }
+        for channel, (left, right) in walked.items():
+            bad, flags = diff(left, right, tw)
+            failures += bad
+            slow += flags
+            counts[channel] = counts.get(channel, 0) + len(left)
+            per_reader.setdefault(reader, {})[channel] = len(left)
+    if slow:  # flagged, not failed: A took more than twice as long as B
+        warnings.warn(f"TIMING {len(slow)} calls: " + "; ".join(slow[:5]), stacklevel=1)
+    explained: dict[str, int] = {}
+    unexplained: list[Failure] = []
+    for failure in failures:
+        names = explained_by(failure)
+        for name in names:
+            explained[name] = explained.get(name, 0) + 1
+        if not names:
+            unexplained.append(failure)
+    print("calls per channel:", counts, "| known leaks seen:", explained, "| masks:", list(MASKS))
+    if dump := os.environ.get("TWIN_DUMP"):
+        Path(f"{dump}.{group}").write_text(json.dumps([vars(f) for f in failures], indent=0))
+    assert counts["api"] > 300 * len(readers) and counts["mcp"] > 100 * len(readers)
+    assert counts["cli"] >= 50 * len([r for r in readers if r != "bot"])
+    # the walk is the walk it was: the same number of items per reader and channel, and the worlds
+    # (which later tests of the session read again) are as long as they were
+    assert per_reader == {r: WALKED[r] for r in readers}, per_reader
+    assert (head_seq(a.target), head_seq(b.target)) == heads, "a read wrote to a world"
+    after = [fingerprint(a), fingerprint(b)]
+    assert after == prints, f"a read wrote to a world: {_delta(prints, after)}"
+    assert not unexplained, f"{len(unexplained)} differences:\n" + "\n".join(
+        map(str, unexplained[:12])
+    )
 
 
 # --- the leaks the walk found: one strict xfail each, so a fix flips it ---
@@ -203,28 +323,24 @@ def _constraint_bodies(bodies: list[str]) -> list[str]:
 
 
 @pytest.mark.parametrize("name", sorted(FIXED))
-def test_a_fixed_leak_shows_no_difference(name: str, new_db: object, tmp_path: Path) -> None:
+def test_a_fixed_leak_shows_no_difference(name: str, adapter: Any, twin_cache: TwinCache) -> None:
     """P2-WHR-S1: a constraint raised on a hidden target (a ``PAYLOAD_REFS`` field) reads the same
     in every webhook mode whether the target is hidden (world A) or never existed (B): the
     target fields are null in both, and the id of the target is not in the body."""
-    a, b, _, _ = _worlds(LEAKS[name].group, new_db, tmp_path)
-    try:
-        hooks = {"A": webhook_bodies(a), "B": webhook_bodies(b)}
-        secret = a.hidden.ids["restricted"]
-        for who in GROUPS[LEAKS[name].group]:
-            for mode in ("delta", "full"):
-                left = _constraint_bodies(hooks["A"][(who, mode)])
-                right = _constraint_bodies(hooks["B"][(who, mode)])
-                assert left, (who, mode)
-                assert secret not in "".join(left), (who, mode)
-                details = [json.loads(x)["data"]["detail"] for x in left]
-                assert all(d["target_id"] is None and d["target_kind"] is None for d in details)
-                twin = [json.loads(x)["data"]["detail"] for x in right]
-                assert [sorted(d) for d in details] == [sorted(d) for d in twin], (who, mode)
-                assert all(d["target_id"] is None for d in twin), (who, mode)
-    finally:
-        a.close()
-        b.close()
+    a, b, _, _ = _worlds(LEAKS[name].group, adapter, twin_cache)
+    hooks = {"A": webhook_bodies(a), "B": webhook_bodies(b)}
+    secret = a.hidden.ids["restricted"]
+    for who in GROUPS[LEAKS[name].group]:
+        for mode in ("delta", "full"):
+            left = _constraint_bodies(hooks["A"][(who, mode)])
+            right = _constraint_bodies(hooks["B"][(who, mode)])
+            assert left, (who, mode)
+            assert secret not in "".join(left), (who, mode)
+            details = [json.loads(x)["data"]["detail"] for x in left]
+            assert all(d["target_id"] is None and d["target_kind"] is None for d in details)
+            twin = [json.loads(x)["data"]["detail"] for x in right]
+            assert [sorted(d) for d in details] == [sorted(d) for d in twin], (who, mode)
+            assert all(d["target_id"] is None for d in twin), (who, mode)
 
 
 @pytest.mark.parametrize(
@@ -235,16 +351,12 @@ def test_a_fixed_leak_shows_no_difference(name: str, new_db: object, tmp_path: P
         if n not in FIXED
     ],
 )
-def test_known_leak(name: str, new_db: object, tmp_path: Path) -> None:
-    a, b, _, tw = _worlds(LEAKS[name].group, new_db, tmp_path)
-    try:
-        kind = {"dedup-flag": "lake", "webhook-target": "webhook"}.get(name, name)
-        who = GROUPS[LEAKS[name].group][0]
-        failures, _ = diff(_probe(a, None, who, kind), _probe(b, tw, who, kind), tw)
-        assert not failures, "\n".join(map(str, failures))
-    finally:
-        a.close()
-        b.close()
+def test_known_leak(name: str, adapter: Any, twin_cache: TwinCache) -> None:
+    a, b, _, tw = _worlds(LEAKS[name].group, adapter, twin_cache)
+    kind = {"dedup-flag": "lake", "webhook-target": "webhook"}.get(name, name)
+    who = GROUPS[LEAKS[name].group][0]
+    failures, _ = diff(_probe(a, None, who, kind), _probe(b, tw, who, kind), tw)
+    assert not failures, "\n".join(map(str, failures))
 
 
 # --- the allow-list is as narrow as its reasons ---
@@ -303,7 +415,7 @@ def test_the_key_oracle_on_create_is_the_known_limit(new_db: object, tmp_path: P
     """Creating a record under the key of a hidden one answers 409 where no such record answers 201:
     known, accepted limit (a key is unique, so the refusal tells). The walk covers GET routes only;
     this keeps the limit named, and fails the day it is closed so the entry can go."""
-    a, b, _, tw = _worlds("bob+bot", new_db, tmp_path)
+    a, b, _, tw = _build_pair("bob+bot", new_db, tmp_path)  # this test writes: its own pair
     try:
         statuses: list[int] = []
         for world, key in (
