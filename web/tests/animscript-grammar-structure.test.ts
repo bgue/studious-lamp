@@ -121,6 +121,14 @@ const STMT_RULE: Record<string, string | string[]> = {
   focus: 'Focus',
   section: 'Section',
   run: 'Run',
+  forEachIssue: 'ForEachIssue',
+  issueWalk: 'WalkTo',
+  issueFly: 'FlyIssue',
+  issueExamine: 'Examine',
+  issueStatus: ['IssueStatus', 'Complete'],
+  add: ['AddStmt', 'SubtractStmt'],
+  log: 'Log',
+  speed: 'Speed',
 };
 
 /** Expression kind (`k` of `Num`) -> the rule that reads it. */

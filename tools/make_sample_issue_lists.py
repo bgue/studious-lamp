@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the sample field-issue lists of the viewer: web/public/samples/process-plant-punch.csv (and the same list as
+"""Write the sample field-issue lists of the viewer (also fzk-haus-punch.json, 28 issues anchored by GlobalId): web/public/samples/process-plant-punch.csv (and the same list as
 process-plant-punch.json in format xray-issue-import/1) and bridge-inspection.csv.
 
     python3 tools/make_sample_issue_lists.py            # reads web/public/models/{process-plant,linear-bridge}.json
@@ -113,6 +113,25 @@ def plant(model: dict) -> list[list]:
     tagged("Punch", "Valve XV-1301 hand lever", "Lever fouls the pipe support when opened fully.", "Open", "Medium", "2027-02-23", "Piping", PR, "XV-1301", "Piping contractor")
     tagged("Inspection", "Valve FV-1201 positioner air supply", "Tubing to the positioner is not clipped.", "Open", "Low", "2027-03-06", "Instrumentation", PR, "FV-1201", "Instrument inspector")
     tagged("Work order", "Paint the rack column RC-00A", "Final coat after the base plate grout.", "Open", "Low", "2027-03-12", "Structural", PR, "RC-00A", "Painting crew")
+    # a second pass that spreads the list over every level and area: column platforms, platform grating, pipe rack decks, the air cooler
+    # walkway, the compressor shelter and the control building (all four types, all statuses, four priorities)
+    T3 = "Column T-401"
+    tagged("Punch", "Column platform PL1 toe plate gap", "Gap under the toe plate on the lowest column platform.", "Open", "Medium", "2027-02-09", "Safety", T3, "PL-401-1", "Steel contractor")
+    tagged("Inspection", "Column platform PL2 grating clips", "Four grating clips missing on the middle platform.", "In progress", "High", "2027-01-17", "Structural", T3, "PL-401-2", "Steel inspector")
+    tagged("RFI", "Column platform PL3 manway swing", "Does the top manway cover swing clear of the handrail? Drawing shows 80 mm.", "Open", "Medium", "2027-01-29", "Mechanical", T3, "PL-401-3", "Process engineer")
+    tagged("Punch", "Railing RL-401-2 gate latch", "Self-closing gate does not latch.", "Resolved", "Low", "2026-12-19", "Safety", T3, "RL-401-2", "Steel contractor")
+    tagged("Inspection", "Column ladder LD-401-2 cage", "Ladder cage hoops 100 mm too low at the upper rung.", "Open", "Critical", "2027-01-05", "Safety", T3, "LD-401-2", "Safety inspector")
+    tagged("Punch", "Grating panel GP-22 loose", "Panel rocks on its seat.", "Closed", "Low", "2026-12-17", "Structural", U, "GP-22", "Steel contractor")
+    tagged("Work order", "Re-bolt grating panel GP-41", "Replace the corroded fixing clips.", "In progress", "Medium", "2027-01-26", "Structural", U, "GP-41", "Steel contractor")
+    tagged("Inspection", "Platform railing RL-09 mid rail", "Mid rail missing at the corner.", "Open", "High", "2027-01-21", "Safety", U, "RL-09", "Safety inspector")
+    tagged("Punch", "Tier 2 beam B-T2-A05 touch-up paint", "Primer scratched where the cable tray was lifted.", "Open", "Low", "2027-03-07", "Structural", PR, "B-T2-A05", "Painting crew")
+    tagged("Inspection", "Tier 2 beam B-T2-A07 camber", "Visible sag at the pipe rack deck; measure the deflection.", "In progress", "Medium", "2027-02-03", "Structural", PR, "B-T2-A07", "Steel inspector")
+    tagged("Work order", "Lubricate compressor K-601 coupling", "First fill of the coupling before the run test.", "Open", "Medium", "2027-01-22", "Mechanical", "Compressor shelter", "K-601", "Millwright crew")
+    tagged("Punch", "Shelter column KS-C5 base plate", "Anchor nuts not tightened.", "Open", "High", "2027-01-13", "Structural", "Compressor shelter", "KS-C5", "Steel contractor")
+    tagged("Inspection", "Shelter rafter KS-R2 bolts", "Torque marks missing on the rafter splice.", "In progress", "Medium", "2027-02-04", "Structural", "Compressor shelter", "KS-R2", "Steel inspector")
+    tagged("RFI", "Monorail KS-M rating plate", "Which safe working load is stamped on the monorail beam?", "Resolved", "Low", "2026-12-21", "Mechanical", "Compressor shelter", "KS-M", "Mechanical engineer")
+    tagged("Punch", "Door D-02 threshold", "Threshold trips a trolley; fit a ramp.", "Closed", "Medium", "2026-12-16", "Architecture", CB, "D-02", "Building contractor")
+    tagged("Punch", "Window WIN-06 handle", "Handle loose.", "Open", "Low", "2027-03-09", "Architecture", CB, "WIN-06", "Building contractor")
     # no tag: a point only (IFC project coordinates, metres)
     xyz("Punch", "Platform stair tread nosing", "Tread nosing sticks out 12 mm on the platform stair.", "Open", "Medium", "2027-02-13", "Structural", U, "Platform +3.5", "Platform stair ST-01", 0.0, 0.0, 0.0, "Steel contractor")
     xyz("Punch", "Oil stain on the grade slab", "Oil stain near the pump area; clean before the walkdown.", "Open", "Low", "2027-02-17", "Civil", U, "Grade +0.0", "Pump P-101A", 1.5, -1.0, 0.0, "Site crew")
@@ -121,6 +140,11 @@ def plant(model: dict) -> list[list]:
     xyz("RFI", "Where does the drain from the platform go?", "No floor drain on the platform near the stair.", "Open", "Medium", "2027-01-29", "Civil", U, "Platform +3.5", "ST-01", 2.0, 0.0, 0.0, "Civil engineer")
     xyz("Punch", "Loose handrail end at the platform", "Rail end not capped.", "Open", "Medium", "2027-02-19", "Safety", U, "Platform +3.5", "RL-01", 0.0, 0.0, 0.0, "Steel contractor")
     xyz("Inspection", "Trip hazard on the walkway", "Cable lying across the walkway.", "Closed", "Low", "2026-12-15", "Safety", CB, "Grade +0.0", "CT-A-01", 0.0, 1.0, -0.3, "Safety inspector")
+    xyz("Inspection", "Air cooler walkway handrail gap", "Gap of 300 mm in the handrail beside fan 2.", "Open", "High", "2027-01-11", "Safety", "Air cooler A-401", "Rack tier 2 +8.0", "A-401", -3.0, 2.5, 1.1, "Safety inspector")
+    xyz("Punch", "Air cooler walkway toe board", "Toe board missing along the walkway.", "Open", "Medium", "2027-02-02", "Safety", "Air cooler A-401", "Rack tier 2 +8.0", "A-401", 5.0, -2.5, 1.1, "Steel contractor")
+    xyz("Work order", "Pipe rack deck: fit the sign", "Fit the overhead clearance sign over the tier 2 deck.", "Open", "Low", "2027-03-04", "Safety", PR, "Rack tier 2 +8.0", "B-T2-A04", 0.0, 1.0, 0.4, "Site crew")
+    xyz("RFI", "Compressor shelter: crane access", "Is the monorail reachable with the mobile crane? Door width unclear.", "Open", "Medium", "2027-02-06", "Mechanical", "Compressor shelter", "Grade +0.0", "K-601", -2.5, 3.0, 0.0, "Mechanical engineer")
+    xyz("Punch", "Control building: cable entry seal", "Cable entry in the north wall is not sealed.", "In progress", "High", "2027-01-09", "Electrical", CB, "Grade +0.0", "W-N", 2.0, -0.5, -1.2, "E&I contractor")
     # unmatched on purpose: tags that are not in the model
     free("Punch", "Relief valve PSV-9001 not in the model", "Relief valve on the drum is on the P&ID but there is no element for it.", "Open", "High", "2027-01-06", "Piping", U, "Grade +0.0", "PSV-9001", "Piping lead")
     free("Work order", "Replace gasket on E-299", "Tag from the old unit list; the exchanger was removed from the design.", "Open", "Low", "2027-02-27", "Mechanical", U, "Grade +0.0", "E-299", "Mechanical contractor")
@@ -166,7 +190,7 @@ def bridge(model: dict) -> list[list]:
     return [[f"BR-{i:03d}"] + r for i, r in enumerate(rows, 1)]
 
 
-def write_json_plant(path: Path, header: list[str], rows: list[list]) -> None:
+def write_json_plant(path: Path, header: list[str], rows: list[list], name: str = "process-plant-punch") -> None:
     """The plant list in format xray-issue-import/1 (docs-features/issue-import.md): canonical keys, Discipline and Area as props.Field."""
     keys = {"ID": "externalId", "Type": "type", "Title": "title", "Description": "description", "Status": "status", "Priority": "priority", "Due": "due",
             "Level": "level", "Tag": "tag", "X": "x", "Y": "y", "Z": "z", "Assigned to": "assignee"}
@@ -187,11 +211,67 @@ def write_json_plant(path: Path, header: list[str], rows: list[list]) -> None:
     doc = {
         "$schema": "urn:xray:schema:issue-import:1",
         "format": "xray-issue-import/1",
-        "source": {"name": "process-plant-punch", "system": "tools/make_sample_issue_lists.py"},
+        "source": {"name": name, "system": "tools/make_sample_issue_lists.py"},
         "frame": "ifc",
         "units": "m",
         "issues": issues,
     }
+    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{path.relative_to(ROOT)}: {len(issues)} issues")
+
+
+def haus(model: dict) -> list[dict]:
+    """FZK-Haus: issues on named elements (anchored by GlobalId), a few by point only; levels Erdgeschoss (ground floor) and Dachgeschoss (upper floor, attic and roof)."""
+    by = {e["name"]: e for e in model["elements"] if e["name"]}
+    out: list[dict] = []
+
+    def on(typ, title, desc, status, prio, due, disc, level, element, who):
+        e = by[element]
+        out.append({"type": typ, "title": title, "description": desc, "status": status, "priority": prio, "due": due, "level": level,
+                    "globalId": e["globalId"], "assignee": who, "props": {"Field": {"Discipline": disc, "Element": element}}})
+
+    def at(typ, title, desc, status, prio, due, disc, level, ref, dx, dy, dz, who):
+        x, y, z = ifc_point(model, ref, dx, dy, dz)
+        out.append({"type": typ, "title": title, "description": desc, "status": status, "priority": prio, "due": due, "level": level,
+                    "x": x, "y": y, "z": z, "assignee": who, "props": {"Field": {"Discipline": disc}}})
+
+    EG, DG = "Erdgeschoss", "Dachgeschoss"
+    on("Punch", "Haustuer closer does not latch", "The door closer leaves the front door ajar.", "Open", "High", "2027-01-12", "Architecture", EG, "Haustuer", "Joiner")
+    on("Punch", "Terrassentuer threshold seal", "Draught under the terrace door.", "Open", "Medium", "2027-01-26", "Architecture", EG, "Terrassentuer", "Joiner")
+    on("Inspection", "Innentuer-1 clearance", "Door leaf rubs on the floor covering.", "In progress", "Medium", "2027-02-03", "Architecture", EG, "Innentuer-1", "Building inspector")
+    on("Work order", "Fit door stop Innentuer-2", "Door stop missing; wall behind is marked.", "Open", "Low", "2027-02-20", "Architecture", EG, "Innentuer-2", "Joiner")
+    on("RFI", "Innentuer-3 width", "Is 0.80 m enough for the bathroom door? Plan shows 0.875 m.", "Resolved", "Low", "2026-12-22", "Design", EG, "Innentuer-3", "Architect")
+    on("Punch", "EG-Fenster-1 sill sealant", "Sealant missing at the outer sill.", "Open", "Medium", "2027-01-30", "Architecture", EG, "EG-Fenster-1", "Glazier")
+    on("Inspection", "EG-Fenster-3 casement hinge", "The hinge is stiff; the casement does not close flush.", "Open", "High", "2027-01-15", "Architecture", EG, "EG-Fenster-3", "Building inspector")
+    on("Punch", "EG-Fenster-6 scratched glazing", "Scratch on the outer pane, visible in raking light.", "Closed", "Low", "2026-12-18", "Architecture", EG, "EG-Fenster-6", "Glazier")
+    on("Work order", "Clean EG-Fenster-8", "Remove the protective film and clean.", "Open", "Low", "2027-03-02", "Architecture", EG, "EG-Fenster-8", "Cleaning crew")
+    on("Inspection", "Wand-Ext-ERDG-2 crack", "Hairline crack above the window EG-Fenster-2.", "In progress", "High", "2027-01-10", "Structure", EG, "Wand-Ext-ERDG-2", "Structural engineer")
+    on("RFI", "Wand-Int-ERDG-3 fire rating", "Does the wall to the technical room need a fire rating?", "Open", "Critical", "2027-01-06", "Design", EG, "Wand-Int-ERDG-3", "Fire engineer")
+    on("Punch", "Wand-Int-ERDG-5 paint", "Second coat missing on the corridor wall.", "Open", "Low", "2027-02-27", "Finishes", EG, "Wand-Int-ERDG-5", "Painting crew")
+    on("Inspection", "Wendeltreppe tread play", "Two treads of the spiral stair move under load.", "Open", "Critical", "2027-01-04", "Safety", EG, "Wendeltreppe", "Safety inspector")
+    on("Work order", "Oil the Wendeltreppe handrail", "Apply the first oil coat to the handrail.", "Open", "Low", "2027-03-06", "Finishes", EG, "Wendeltreppe", "Joiner")
+    on("Inspection", "Bodenplatte level", "Screed level 6 mm out of tolerance in the living room.", "Resolved", "Medium", "2026-12-20", "Structure", EG, "Bodenplatte", "Survey crew")
+    on("Punch", "Unterzug-1 plaster edge", "Plaster edge chipped on the soffit of the beam.", "Open", "Medium", "2027-02-11", "Finishes", EG, "Unterzug-1", "Plasterer")
+    on("Inspection", "OG-Fenster-1 airtightness", "Smoke test shows a leak at the reveal.", "In progress", "Medium", "2027-01-24", "Architecture", DG, "OG-Fenster-1", "Building inspector")
+    on("Punch", "OG-Fenster-2 handle", "Handle loose.", "Open", "Low", "2027-03-03", "Architecture", DG, "OG-Fenster-2", "Glazier")
+    on("Punch", "Knee wall height at Wand-Ext-OG-2", "The guard height at the stair opening is 0.9 m; the code needs 1.0 m.", "Open", "High", "2027-01-08", "Safety", DG, "Wand-Ext-OG-2", "Joiner")
+    on("RFI", "Slab-033 opening", "Where does the chimney pass the upper floor slab? No opening shown.", "Open", "Medium", "2027-01-28", "Design", DG, "Slab-033", "Architect")
+    on("Inspection", "Pfette-1-1 moisture", "Timber moisture reading 22 percent at the eaves purlin.", "Open", "High", "2027-01-14", "Timber", DG, "Pfette-1-1", "Carpenter")
+    on("Work order", "Insulate under First", "Fit the missing insulation strip under the ridge beam.", "Open", "Medium", "2027-02-13", "Roofing", DG, "First", "Roofing crew")
+    on("Punch", "Dach-1 tile gap", "Missing roof tiles at the north eaves.", "Closed", "Medium", "2026-12-19", "Roofing", DG, "Dach-1", "Roofing crew")
+    on("Inspection", "Dach-2 flashing", "Flashing at the south verge is not sealed.", "In progress", "High", "2027-01-18", "Roofing", DG, "Dach-2", "Roofing crew")
+    at("Punch", "Loose floor board in the attic", "Board lifts at the head of the stair.", "Open", "Low", "2027-02-24", "Finishes", DG, "Slab-033", 1.5, -1.0, 0.3, "Joiner")
+    at("Work order", "Install a smoke detector", "Fit the detector at the ceiling of the corridor.", "Open", "High", "2027-01-09", "Electrical", EG, "Wand-Int-ERDG-4", 0.0, 0.0, 1.4, "Electrician")
+    at("RFI", "Where does the meter cabinet go?", "No place for the meter cabinet is shown near the entrance.", "Open", "Medium", "2027-01-31", "Electrical", EG, "Haustuer", 1.2, -0.5, 0.0, "Electrician")
+    at("Inspection", "Damp stain at the ridge", "Brown stain on the ridge board; check the underlay.", "Open", "Medium", "2027-02-08", "Roofing", DG, "First", 2.0, 0.0, -0.8, "Building inspector")
+    return out
+
+
+def write_json_haus(path: Path, issues: list[dict]) -> None:
+    for i, o in enumerate(issues, 1):
+        o["externalId"] = f"FZ-{i:03d}"
+    doc = {"$schema": "urn:xray:schema:issue-import:1", "format": "xray-issue-import/1",
+           "source": {"name": "fzk-haus-punch", "system": "tools/make_sample_issue_lists.py"}, "frame": "ifc", "units": "m", "issues": issues}
     path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{path.relative_to(ROOT)}: {len(issues)} issues")
 
@@ -202,6 +282,7 @@ def main() -> int:
     plant_rows = plant(load("process-plant"))
     write(OUT / "process-plant-punch.csv", plant_header, plant_rows)
     write_json_plant(OUT / "process-plant-punch.json", plant_header, plant_rows)
+    write_json_haus(OUT / "fzk-haus-punch.json", haus(load("fzk-haus")))
     write(OUT / "bridge-inspection.csv",
           ["ID", "Type", "Title", "Description", "Status", "Priority", "Due", "Chainage", "Part", "Element", "Discipline", "Assigned to"],
           bridge(load("linear-bridge")))

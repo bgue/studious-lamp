@@ -1,0 +1,520 @@
+{
+  "$schema": "urn:xray:schema:issue-import:1",
+  "format": "xray-issue-import/1",
+  "source": {
+    "name": "fzk-haus-punch",
+    "system": "tools/make_sample_issue_lists.py"
+  },
+  "frame": "ifc",
+  "units": "m",
+  "issues": [
+    {
+      "type": "Punch",
+      "title": "Haustuer closer does not latch",
+      "description": "The door closer leaves the front door ajar.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-12",
+      "level": "Erdgeschoss",
+      "globalId": "2jTRqchjf7oB0yhQ6462T0",
+      "assignee": "Joiner",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "Haustuer"
+        }
+      },
+      "externalId": "FZ-001"
+    },
+    {
+      "type": "Punch",
+      "title": "Terrassentuer threshold seal",
+      "description": "Draught under the terrace door.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-26",
+      "level": "Erdgeschoss",
+      "globalId": "1M$gxUrX1Fiwe3P64ww7U5",
+      "assignee": "Joiner",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "Terrassentuer"
+        }
+      },
+      "externalId": "FZ-002"
+    },
+    {
+      "type": "Inspection",
+      "title": "Innentuer-1 clearance",
+      "description": "Door leaf rubs on the floor covering.",
+      "status": "In progress",
+      "priority": "Medium",
+      "due": "2027-02-03",
+      "level": "Erdgeschoss",
+      "globalId": "1Oms875aH3Wg$9l65H2ZGw",
+      "assignee": "Building inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "Innentuer-1"
+        }
+      },
+      "externalId": "FZ-003"
+    },
+    {
+      "type": "Work order",
+      "title": "Fit door stop Innentuer-2",
+      "description": "Door stop missing; wall behind is marked.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-20",
+      "level": "Erdgeschoss",
+      "globalId": "0pGAjlJMP3ifYPATVF5xAR",
+      "assignee": "Joiner",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "Innentuer-2"
+        }
+      },
+      "externalId": "FZ-004"
+    },
+    {
+      "type": "RFI",
+      "title": "Innentuer-3 width",
+      "description": "Is 0.80 m enough for the bathroom door? Plan shows 0.875 m.",
+      "status": "Resolved",
+      "priority": "Low",
+      "due": "2026-12-22",
+      "level": "Erdgeschoss",
+      "globalId": "2qiPPF3FrF8OIqfrKiSUqm",
+      "assignee": "Architect",
+      "props": {
+        "Field": {
+          "Discipline": "Design",
+          "Element": "Innentuer-3"
+        }
+      },
+      "externalId": "FZ-005"
+    },
+    {
+      "type": "Punch",
+      "title": "EG-Fenster-1 sill sealant",
+      "description": "Sealant missing at the outer sill.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-30",
+      "level": "Erdgeschoss",
+      "globalId": "1TAI4ouKX4Xx4lBDZIu5qM",
+      "assignee": "Glazier",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "EG-Fenster-1"
+        }
+      },
+      "externalId": "FZ-006"
+    },
+    {
+      "type": "Inspection",
+      "title": "EG-Fenster-3 casement hinge",
+      "description": "The hinge is stiff; the casement does not close flush.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-15",
+      "level": "Erdgeschoss",
+      "globalId": "1DiYqhfzH9xxuJdVHwXCNa",
+      "assignee": "Building inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "EG-Fenster-3"
+        }
+      },
+      "externalId": "FZ-007"
+    },
+    {
+      "type": "Punch",
+      "title": "EG-Fenster-6 scratched glazing",
+      "description": "Scratch on the outer pane, visible in raking light.",
+      "status": "Closed",
+      "priority": "Low",
+      "due": "2026-12-18",
+      "level": "Erdgeschoss",
+      "globalId": "1srAI$R4T8ihLXSNHmUSET",
+      "assignee": "Glazier",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "EG-Fenster-6"
+        }
+      },
+      "externalId": "FZ-008"
+    },
+    {
+      "type": "Work order",
+      "title": "Clean EG-Fenster-8",
+      "description": "Remove the protective film and clean.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-02",
+      "level": "Erdgeschoss",
+      "globalId": "13aSY79zb8fP4HApEJ0z_e",
+      "assignee": "Cleaning crew",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "EG-Fenster-8"
+        }
+      },
+      "externalId": "FZ-009"
+    },
+    {
+      "type": "Inspection",
+      "title": "Wand-Ext-ERDG-2 crack",
+      "description": "Hairline crack above the window EG-Fenster-2.",
+      "status": "In progress",
+      "priority": "High",
+      "due": "2027-01-10",
+      "level": "Erdgeschoss",
+      "globalId": "1bzfVsJqn8De5PukCrqylz",
+      "assignee": "Structural engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Structure",
+          "Element": "Wand-Ext-ERDG-2"
+        }
+      },
+      "externalId": "FZ-010"
+    },
+    {
+      "type": "RFI",
+      "title": "Wand-Int-ERDG-3 fire rating",
+      "description": "Does the wall to the technical room need a fire rating?",
+      "status": "Open",
+      "priority": "Critical",
+      "due": "2027-01-06",
+      "level": "Erdgeschoss",
+      "globalId": "3jjW3rL656ex34Gws22EfM",
+      "assignee": "Fire engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Design",
+          "Element": "Wand-Int-ERDG-3"
+        }
+      },
+      "externalId": "FZ-011"
+    },
+    {
+      "type": "Punch",
+      "title": "Wand-Int-ERDG-5 paint",
+      "description": "Second coat missing on the corridor wall.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-27",
+      "level": "Erdgeschoss",
+      "globalId": "1$wmdwWPjDYuku_ghVkynE",
+      "assignee": "Painting crew",
+      "props": {
+        "Field": {
+          "Discipline": "Finishes",
+          "Element": "Wand-Int-ERDG-5"
+        }
+      },
+      "externalId": "FZ-012"
+    },
+    {
+      "type": "Inspection",
+      "title": "Wendeltreppe tread play",
+      "description": "Two treads of the spiral stair move under load.",
+      "status": "Open",
+      "priority": "Critical",
+      "due": "2027-01-04",
+      "level": "Erdgeschoss",
+      "globalId": "38a9vdh9bF5Qg28GWyHhlr",
+      "assignee": "Safety inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Element": "Wendeltreppe"
+        }
+      },
+      "externalId": "FZ-013"
+    },
+    {
+      "type": "Work order",
+      "title": "Oil the Wendeltreppe handrail",
+      "description": "Apply the first oil coat to the handrail.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-06",
+      "level": "Erdgeschoss",
+      "globalId": "38a9vdh9bF5Qg28GWyHhlr",
+      "assignee": "Joiner",
+      "props": {
+        "Field": {
+          "Discipline": "Finishes",
+          "Element": "Wendeltreppe"
+        }
+      },
+      "externalId": "FZ-014"
+    },
+    {
+      "type": "Inspection",
+      "title": "Bodenplatte level",
+      "description": "Screed level 6 mm out of tolerance in the living room.",
+      "status": "Resolved",
+      "priority": "Medium",
+      "due": "2026-12-20",
+      "level": "Erdgeschoss",
+      "globalId": "1pPHnf7cXCpPsNEnQf8_6B",
+      "assignee": "Survey crew",
+      "props": {
+        "Field": {
+          "Discipline": "Structure",
+          "Element": "Bodenplatte"
+        }
+      },
+      "externalId": "FZ-015"
+    },
+    {
+      "type": "Punch",
+      "title": "Unterzug-1 plaster edge",
+      "description": "Plaster edge chipped on the soffit of the beam.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-11",
+      "level": "Erdgeschoss",
+      "globalId": "3tCgZT92j6fw8fXgwCL3Jm",
+      "assignee": "Plasterer",
+      "props": {
+        "Field": {
+          "Discipline": "Finishes",
+          "Element": "Unterzug-1"
+        }
+      },
+      "externalId": "FZ-016"
+    },
+    {
+      "type": "Inspection",
+      "title": "OG-Fenster-1 airtightness",
+      "description": "Smoke test shows a leak at the reveal.",
+      "status": "In progress",
+      "priority": "Medium",
+      "due": "2027-01-24",
+      "level": "Dachgeschoss",
+      "globalId": "2ACmFFQhT1Ouf0x4YRUh9m",
+      "assignee": "Building inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "OG-Fenster-1"
+        }
+      },
+      "externalId": "FZ-017"
+    },
+    {
+      "type": "Punch",
+      "title": "OG-Fenster-2 handle",
+      "description": "Handle loose.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-03",
+      "level": "Dachgeschoss",
+      "globalId": "1zOBw0Gej5Wf0QAJfHnOc0",
+      "assignee": "Glazier",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Element": "OG-Fenster-2"
+        }
+      },
+      "externalId": "FZ-018"
+    },
+    {
+      "type": "Punch",
+      "title": "Knee wall height at Wand-Ext-OG-2",
+      "description": "The guard height at the stair opening is 0.9 m; the code needs 1.0 m.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-08",
+      "level": "Dachgeschoss",
+      "globalId": "25OWQvmXj5BPgyergP43tY",
+      "assignee": "Joiner",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Element": "Wand-Ext-OG-2"
+        }
+      },
+      "externalId": "FZ-019"
+    },
+    {
+      "type": "RFI",
+      "title": "Slab-033 opening",
+      "description": "Where does the chimney pass the upper floor slab? No opening shown.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-28",
+      "level": "Dachgeschoss",
+      "globalId": "2RGlQk4xH47RHK93zcTzUL",
+      "assignee": "Architect",
+      "props": {
+        "Field": {
+          "Discipline": "Design",
+          "Element": "Slab-033"
+        }
+      },
+      "externalId": "FZ-020"
+    },
+    {
+      "type": "Inspection",
+      "title": "Pfette-1-1 moisture",
+      "description": "Timber moisture reading 22 percent at the eaves purlin.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-14",
+      "level": "Dachgeschoss",
+      "globalId": "3jZHeNcfvDMf9wG$wx9XqG",
+      "assignee": "Carpenter",
+      "props": {
+        "Field": {
+          "Discipline": "Timber",
+          "Element": "Pfette-1-1"
+        }
+      },
+      "externalId": "FZ-021"
+    },
+    {
+      "type": "Work order",
+      "title": "Insulate under First",
+      "description": "Fit the missing insulation strip under the ridge beam.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-13",
+      "level": "Dachgeschoss",
+      "globalId": "20bTaetQDApP5w8egFxj13",
+      "assignee": "Roofing crew",
+      "props": {
+        "Field": {
+          "Discipline": "Roofing",
+          "Element": "First"
+        }
+      },
+      "externalId": "FZ-022"
+    },
+    {
+      "type": "Punch",
+      "title": "Dach-1 tile gap",
+      "description": "Missing roof tiles at the north eaves.",
+      "status": "Closed",
+      "priority": "Medium",
+      "due": "2026-12-19",
+      "level": "Dachgeschoss",
+      "globalId": "07Enbsqm9C7AQC9iyBwfSD",
+      "assignee": "Roofing crew",
+      "props": {
+        "Field": {
+          "Discipline": "Roofing",
+          "Element": "Dach-1"
+        }
+      },
+      "externalId": "FZ-023"
+    },
+    {
+      "type": "Inspection",
+      "title": "Dach-2 flashing",
+      "description": "Flashing at the south verge is not sealed.",
+      "status": "In progress",
+      "priority": "High",
+      "due": "2027-01-18",
+      "level": "Dachgeschoss",
+      "globalId": "2IxUUNUVPB6Ob$eicCfP2N",
+      "assignee": "Roofing crew",
+      "props": {
+        "Field": {
+          "Discipline": "Roofing",
+          "Element": "Dach-2"
+        }
+      },
+      "externalId": "FZ-024"
+    },
+    {
+      "type": "Punch",
+      "title": "Loose floor board in the attic",
+      "description": "Board lifts at the head of the stair.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-02-24",
+      "level": "Dachgeschoss",
+      "x": 7.5,
+      "y": 4.0,
+      "z": 2.9,
+      "assignee": "Joiner",
+      "props": {
+        "Field": {
+          "Discipline": "Finishes"
+        }
+      },
+      "externalId": "FZ-025"
+    },
+    {
+      "type": "Work order",
+      "title": "Install a smoke detector",
+      "description": "Fit the detector at the ceiling of the corridor.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-09",
+      "level": "Erdgeschoss",
+      "x": 9.55,
+      "y": 4.13,
+      "z": 2.65,
+      "assignee": "Electrician",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical"
+        }
+      },
+      "externalId": "FZ-026"
+    },
+    {
+      "type": "RFI",
+      "title": "Where does the meter cabinet go?",
+      "description": "No place for the meter cabinet is shown near the entrance.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-31",
+      "level": "Erdgeschoss",
+      "x": 1.45,
+      "y": 4.5,
+      "z": 1.0,
+      "assignee": "Electrician",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical"
+        }
+      },
+      "externalId": "FZ-027"
+    },
+    {
+      "type": "Inspection",
+      "title": "Damp stain at the ridge",
+      "description": "Brown stain on the ridge board; check the underlay.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-08",
+      "level": "Dachgeschoss",
+      "x": 8.0,
+      "y": 5.0,
+      "z": 5.21,
+      "assignee": "Building inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Roofing"
+        }
+      },
+      "externalId": "FZ-028"
+    }
+  ]
+}

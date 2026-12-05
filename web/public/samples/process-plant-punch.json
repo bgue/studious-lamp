@@ -929,6 +929,294 @@
     {
       "externalId": "PP-052",
       "type": "Punch",
+      "title": "Column platform PL1 toe plate gap",
+      "description": "Gap under the toe plate on the lowest column platform.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-09",
+      "level": "Rack tier 1 +5.0",
+      "tag": "PL-401-1",
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Column T-401"
+        }
+      }
+    },
+    {
+      "externalId": "PP-053",
+      "type": "Inspection",
+      "title": "Column platform PL2 grating clips",
+      "description": "Four grating clips missing on the middle platform.",
+      "status": "In progress",
+      "priority": "High",
+      "due": "2027-01-17",
+      "level": "Rack tier 2 +8.0",
+      "tag": "PL-401-2",
+      "assignee": "Steel inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Column T-401"
+        }
+      }
+    },
+    {
+      "externalId": "PP-054",
+      "type": "RFI",
+      "title": "Column platform PL3 manway swing",
+      "description": "Does the top manway cover swing clear of the handrail? Drawing shows 80 mm.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-29",
+      "level": "Rack tier 2 +8.0",
+      "tag": "PL-401-3",
+      "assignee": "Process engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Column T-401"
+        }
+      }
+    },
+    {
+      "externalId": "PP-055",
+      "type": "Punch",
+      "title": "Railing RL-401-2 gate latch",
+      "description": "Self-closing gate does not latch.",
+      "status": "Resolved",
+      "priority": "Low",
+      "due": "2026-12-19",
+      "level": "Rack tier 2 +8.0",
+      "tag": "RL-401-2",
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Column T-401"
+        }
+      }
+    },
+    {
+      "externalId": "PP-056",
+      "type": "Inspection",
+      "title": "Column ladder LD-401-2 cage",
+      "description": "Ladder cage hoops 100 mm too low at the upper rung.",
+      "status": "Open",
+      "priority": "Critical",
+      "due": "2027-01-05",
+      "level": "Rack tier 1 +5.0",
+      "tag": "LD-401-2",
+      "assignee": "Safety inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Column T-401"
+        }
+      }
+    },
+    {
+      "externalId": "PP-057",
+      "type": "Punch",
+      "title": "Grating panel GP-22 loose",
+      "description": "Panel rocks on its seat.",
+      "status": "Closed",
+      "priority": "Low",
+      "due": "2026-12-17",
+      "level": "Platform +3.5",
+      "tag": "GP-22",
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-058",
+      "type": "Work order",
+      "title": "Re-bolt grating panel GP-41",
+      "description": "Replace the corroded fixing clips.",
+      "status": "In progress",
+      "priority": "Medium",
+      "due": "2027-01-26",
+      "level": "Platform +3.5",
+      "tag": "GP-41",
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-059",
+      "type": "Inspection",
+      "title": "Platform railing RL-09 mid rail",
+      "description": "Mid rail missing at the corner.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-21",
+      "level": "Platform +3.5",
+      "tag": "RL-09",
+      "assignee": "Safety inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Unit 100"
+        }
+      }
+    },
+    {
+      "externalId": "PP-060",
+      "type": "Punch",
+      "title": "Tier 2 beam B-T2-A05 touch-up paint",
+      "description": "Primer scratched where the cable tray was lifted.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-07",
+      "level": "Rack tier 2 +8.0",
+      "tag": "B-T2-A05",
+      "assignee": "Painting crew",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-061",
+      "type": "Inspection",
+      "title": "Tier 2 beam B-T2-A07 camber",
+      "description": "Visible sag at the pipe rack deck; measure the deflection.",
+      "status": "In progress",
+      "priority": "Medium",
+      "due": "2027-02-03",
+      "level": "Rack tier 2 +8.0",
+      "tag": "B-T2-A07",
+      "assignee": "Steel inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-062",
+      "type": "Work order",
+      "title": "Lubricate compressor K-601 coupling",
+      "description": "First fill of the coupling before the run test.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-01-22",
+      "level": "Grade +0.0",
+      "tag": "K-601",
+      "assignee": "Millwright crew",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Compressor shelter"
+        }
+      }
+    },
+    {
+      "externalId": "PP-063",
+      "type": "Punch",
+      "title": "Shelter column KS-C5 base plate",
+      "description": "Anchor nuts not tightened.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-13",
+      "level": "Grade +0.0",
+      "tag": "KS-C5",
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Compressor shelter"
+        }
+      }
+    },
+    {
+      "externalId": "PP-064",
+      "type": "Inspection",
+      "title": "Shelter rafter KS-R2 bolts",
+      "description": "Torque marks missing on the rafter splice.",
+      "status": "In progress",
+      "priority": "Medium",
+      "due": "2027-02-04",
+      "level": "Grade +0.0",
+      "tag": "KS-R2",
+      "assignee": "Steel inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Structural",
+          "Area": "Compressor shelter"
+        }
+      }
+    },
+    {
+      "externalId": "PP-065",
+      "type": "RFI",
+      "title": "Monorail KS-M rating plate",
+      "description": "Which safe working load is stamped on the monorail beam?",
+      "status": "Resolved",
+      "priority": "Low",
+      "due": "2026-12-21",
+      "level": "Grade +0.0",
+      "tag": "KS-M",
+      "assignee": "Mechanical engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Compressor shelter"
+        }
+      }
+    },
+    {
+      "externalId": "PP-066",
+      "type": "Punch",
+      "title": "Door D-02 threshold",
+      "description": "Threshold trips a trolley; fit a ramp.",
+      "status": "Closed",
+      "priority": "Medium",
+      "due": "2026-12-16",
+      "level": "Grade +0.0",
+      "tag": "D-02",
+      "assignee": "Building contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-067",
+      "type": "Punch",
+      "title": "Window WIN-06 handle",
+      "description": "Handle loose.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-09",
+      "level": "Grade +0.0",
+      "tag": "WIN-06",
+      "assignee": "Building contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Architecture",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-068",
+      "type": "Punch",
       "title": "Platform stair tread nosing",
       "description": "Tread nosing sticks out 12 mm on the platform stair.",
       "status": "Open",
@@ -947,7 +1235,7 @@
       }
     },
     {
-      "externalId": "PP-053",
+      "externalId": "PP-069",
       "type": "Punch",
       "title": "Oil stain on the grade slab",
       "description": "Oil stain near the pump area; clean before the walkdown.",
@@ -967,7 +1255,7 @@
       }
     },
     {
-      "externalId": "PP-054",
+      "externalId": "PP-070",
       "type": "Inspection",
       "title": "Scaffold left on rack tier 1",
       "description": "Scaffold boards left under the pipe; remove.",
@@ -987,7 +1275,7 @@
       }
     },
     {
-      "externalId": "PP-055",
+      "externalId": "PP-071",
       "type": "Work order",
       "title": "Install a warning sign",
       "description": "Fit a pipe-rack clearance sign.",
@@ -1007,7 +1295,7 @@
       }
     },
     {
-      "externalId": "PP-056",
+      "externalId": "PP-072",
       "type": "RFI",
       "title": "Where does the drain from the platform go?",
       "description": "No floor drain on the platform near the stair.",
@@ -1027,7 +1315,7 @@
       }
     },
     {
-      "externalId": "PP-057",
+      "externalId": "PP-073",
       "type": "Punch",
       "title": "Loose handrail end at the platform",
       "description": "Rail end not capped.",
@@ -1047,7 +1335,7 @@
       }
     },
     {
-      "externalId": "PP-058",
+      "externalId": "PP-074",
       "type": "Inspection",
       "title": "Trip hazard on the walkway",
       "description": "Cable lying across the walkway.",
@@ -1067,7 +1355,107 @@
       }
     },
     {
-      "externalId": "PP-059",
+      "externalId": "PP-075",
+      "type": "Inspection",
+      "title": "Air cooler walkway handrail gap",
+      "description": "Gap of 300 mm in the handrail beside fan 2.",
+      "status": "Open",
+      "priority": "High",
+      "due": "2027-01-11",
+      "level": "Rack tier 2 +8.0",
+      "x": 30.0,
+      "y": 22.5,
+      "z": 12.69,
+      "assignee": "Safety inspector",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Air cooler A-401"
+        }
+      }
+    },
+    {
+      "externalId": "PP-076",
+      "type": "Punch",
+      "title": "Air cooler walkway toe board",
+      "description": "Toe board missing along the walkway.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-02",
+      "level": "Rack tier 2 +8.0",
+      "x": 38.0,
+      "y": 17.5,
+      "z": 12.69,
+      "assignee": "Steel contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Air cooler A-401"
+        }
+      }
+    },
+    {
+      "externalId": "PP-077",
+      "type": "Work order",
+      "title": "Pipe rack deck: fit the sign",
+      "description": "Fit the overhead clearance sign over the tier 2 deck.",
+      "status": "Open",
+      "priority": "Low",
+      "due": "2027-03-04",
+      "level": "Rack tier 2 +8.0",
+      "x": 15.0,
+      "y": 18.0,
+      "z": 8.17,
+      "assignee": "Site crew",
+      "props": {
+        "Field": {
+          "Discipline": "Safety",
+          "Area": "Pipe rack"
+        }
+      }
+    },
+    {
+      "externalId": "PP-078",
+      "type": "RFI",
+      "title": "Compressor shelter: crane access",
+      "description": "Is the monorail reachable with the mobile crane? Door width unclear.",
+      "status": "Open",
+      "priority": "Medium",
+      "due": "2027-02-06",
+      "level": "Grade +0.0",
+      "x": 2.18,
+      "y": 36.0,
+      "z": 1.44,
+      "assignee": "Mechanical engineer",
+      "props": {
+        "Field": {
+          "Discipline": "Mechanical",
+          "Area": "Compressor shelter"
+        }
+      }
+    },
+    {
+      "externalId": "PP-079",
+      "type": "Punch",
+      "title": "Control building: cable entry seal",
+      "description": "Cable entry in the north wall is not sealed.",
+      "status": "In progress",
+      "priority": "High",
+      "due": "2027-01-09",
+      "level": "Grade +0.0",
+      "x": -20.0,
+      "y": 15.5,
+      "z": 1.55,
+      "assignee": "E&I contractor",
+      "props": {
+        "Field": {
+          "Discipline": "Electrical",
+          "Area": "Control building"
+        }
+      }
+    },
+    {
+      "externalId": "PP-080",
       "type": "Punch",
       "title": "Relief valve PSV-9001 not in the model",
       "description": "Relief valve on the drum is on the P&ID but there is no element for it.",
@@ -1085,7 +1473,7 @@
       }
     },
     {
-      "externalId": "PP-060",
+      "externalId": "PP-081",
       "type": "Work order",
       "title": "Replace gasket on E-299",
       "description": "Tag from the old unit list; the exchanger was removed from the design.",

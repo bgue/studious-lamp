@@ -20,12 +20,16 @@ export interface SampleIssueList {
 
 export const SAMPLE_ISSUE_LISTS: readonly SampleIssueList[] = [
   {
-    id: 'process-plant-punch', label: 'Process plant: punch, RFI, inspection and work-order list', model: 'process-plant', file: 'process-plant-punch.csv', rows: 60,
-    description: 'Tags of the real equipment, valves, instruments and lines; six rows have only x, y, z; two tags are not in the model on purpose.',
+    id: 'process-plant-punch', label: 'Process plant: punch, RFI, inspection and work-order list', model: 'process-plant', file: 'process-plant-punch.csv', rows: 81,
+    description: 'Tags of the real equipment, valves, instruments, lines, column platforms, pipe rack decks and the compressor shelter, on four levels; twelve rows have only x, y, z; two tags are not in the model on purpose.',
   },
   {
-    id: 'process-plant-punch-json', label: 'Process plant: the same list as JSON (xray-issue-import/1)', model: 'process-plant', file: 'process-plant-punch.json', rows: 60,
+    id: 'process-plant-punch-json', label: 'Process plant: the same list as JSON (xray-issue-import/1)', model: 'process-plant', file: 'process-plant-punch.json', rows: 81,
     description: 'The punch list in the published JSON format: canonical keys, properties under props.Field. Checked against the schema on import.',
+  },
+  {
+    id: 'fzk-haus-punch', label: 'FZK-Haus: punch, inspection, RFI and work-order list (JSON)', model: 'fzk-haus', file: 'fzk-haus-punch.json', rows: 28,
+    description: 'Doors, windows, walls, the spiral stair, slabs and the roof, anchored by GlobalId, on the ground floor and the upper floor with attic; four rows have only x, y, z.',
   },
   {
     id: 'bridge-inspection', label: 'Bridge: inspection list by chainage and part', model: 'linear-bridge', file: 'bridge-inspection.csv', rows: 20,
@@ -37,6 +41,12 @@ export const SAMPLE_ISSUE_LISTS: readonly SampleIssueList[] = [
 export function pickerLists(modelName: string): Array<{ id: string; text: string; description: string }> {
   const own = SAMPLE_ISSUE_LISTS.filter((l) => l.model === modelName);
   return (own.length ? own : SAMPLE_ISSUE_LISTS).map((l) => ({ id: l.id, text: own.length ? `${l.label} (${l.rows} rows)` : `${l.label} (${l.rows} rows, for ${l.model})`, description: l.description }));
+}
+
+/** The sample issue set written for a sample project: the JSON list (what "Load sample issues" and `issues.loadSample` add), else the first list; null for a model without one. */
+export function sampleSetFor(modelName: string): SampleIssueList | null {
+  const own = SAMPLE_ISSUE_LISTS.filter((l) => l.model === modelName);
+  return own.find((l) => l.file.endsWith('.json')) ?? own[0] ?? null;
 }
 
 declare global {

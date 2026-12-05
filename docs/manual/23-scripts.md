@@ -201,10 +201,18 @@ The full grammar is in `web/docs-features/animation-script-grammar.md`. This is 
 | `repeat for each element in <elements>` ... `end repeat` | Once per element; `it` is the element | n/a |
 | `repeat for each set in sets` ... `end repeat` | Once per stored set; `it` is its name | n/a |
 | `put <number> into <name>` | Keep a number; `+ - * /` and brackets | instant |
+| `repeat for each issue [in issues] [where "<filter>"] [in order of nearest\|priority\|number\|route]` ... `end repeat` | Once per issue with a pin; `it` is the issue; `route` goes level by level via the stairs | n/a |
+| `walk to issue <it\|number> [at N metres per second \| over N seconds]` | An inspector marker walks on the plan, the 3D camera follows. 1.4 m/s, at most 12 s unless exact | 12 s at most |
+| `fly to issue <it\|number> [over N seconds]` | Fly to the issue's viewpoint, or frame its pin | 2 s |
+| `examine issue <it\|number> [for N seconds]` | Ring and pulse the pin, caption with number, type and title | 3 s |
+| `set status of issue <it\|number> to "<status>"` / `complete issue <it\|number>` | Simulated status: pin colour, tick and the counter "Closed 12 / 58". Nothing is saved | instant |
+| `log "<text>" & <value>` | Write `[script] hh:mm:ss text` to the browser console | instant |
+| `add <number> to <name>` / `subtract <number> from <name>` | Change a number kept with `put` | instant |
+| `speed up N times` | Play the whole film N times faster (clock and logs stay real) | n/a |
 
 More statements, with short examples, are in chapter 23A: `if ... else`, `repeat while`, `repeat until`, `repeat with`, `repeat for each item`,
 `exit repeat`, `next repeat`, `on name ... end name` (handler), `function name ... return ... end name`, `show issues`, `hide issues`,
-`show drawings`, `hide drawings`, `fade new elements over N seconds`, `param name default value` and `use "Name"`. Expressions also read
+`show drawings`, `hide drawings`, `fade new elements over N seconds`, `param name default value` and `use "Name"`. Walking an inspector round the issues of the model is in 23A.6. Expressions also read
 `there are`, `the count of`, facts such as `the name of it`, `property "Pset.Prop" of it`, text tests, lists and chunks, maths and
 `random(n)`.
 

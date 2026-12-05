@@ -29,6 +29,8 @@ export interface PinOverlayHost {
   /** A pin of a list. */
   pick(guid: string): void;
   stage: HTMLElement;
+  /** An issue round (walkSim.ts): the inspector, the trail behind it and the pins to tick, viewer frame; null when no round runs. */
+  walk?(): { walker: { pos: readonly [number, number, number]; ahead: readonly [number, number, number] } | null; trail: Array<{ pos: readonly [number, number, number]; a: number }>; ticks: ReadonlySet<string> } | null;
 }
 
 /** Pixels from a pin's point up to the centre of its marker (layoutPin: radius 11 + 9). */
@@ -124,6 +126,30 @@ export class PinOverlay3d {
         if (s.visible) sring = `<circle class="xo3-ring-sel" cx="${s.x.toFixed(1)}" cy="${(s.y - HEAD).toFixed(1)}" r="19" fill="none" stroke="#e5322d" stroke-width="3" pointer-events="none"/>`;
       }
       out += sring;
+    }
+    const wk = this.h.walk?.() ?? null;
+    if (wk) {
+      // ticks on the pins whose status the round has closed
+      for (const g of wk.ticks) {
+        const a = at.get(g);
+        if (!a || hide.has(g)) continue;
+        out += `<g transform="translate(${(a.x + 13).toFixed(1)} ${(a.y - 13).toFixed(1)})" pointer-events="none"><circle r="8" fill="#1f7a45" stroke="#fff" stroke-width="1.6"/><path d="M-3.6 0.2L-1 2.8L3.8 -2.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+      }
+      let prev: { x: number; y: number } | null = null;
+      for (let i = 0; i < wk.trail.length; i++) {
+        const s = ov.project(wk.trail[i]!.pos);
+        if (!s.visible) { prev = null; continue; }
+        if (prev && wk.trail[i]!.a > 0.03) out += `<line x1="${prev.x.toFixed(1)}" y1="${prev.y.toFixed(1)}" x2="${s.x.toFixed(1)}" y2="${s.y.toFixed(1)}" stroke="#d9480f" stroke-width="3" stroke-linecap="round" stroke-opacity="${wk.trail[i]!.a.toFixed(2)}" pointer-events="none"/>`;
+        prev = { x: s.x, y: s.y };
+      }
+      if (wk.walker) {
+        const a = ov.project(wk.walker.pos);
+        const b = ov.project(wk.walker.ahead);
+        if (a.visible) {
+          const ang = b.visible ? (Math.atan2(b.x - a.x, -(b.y - a.y)) * 180) / Math.PI : 0;
+          out += `<g transform="translate(${a.x.toFixed(1)} ${a.y.toFixed(1)})" data-walker3d pointer-events="none"><g transform="rotate(${ang.toFixed(1)})"><path d="M0 -17L6.5 -7L-6.5 -7z" fill="#d9480f" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g><circle r="8" fill="#d9480f" stroke="#fff" stroke-width="2.4"/><circle r="3" fill="#fff"/></g>`;
+        }
+      }
     }
     if (layer.dataset['sig'] !== out) {
       layer.dataset['sig'] = out;

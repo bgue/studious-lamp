@@ -20,6 +20,7 @@ import { EXAMPLES } from '../anim/script/examples';
 import { runScript } from '../anim/script/runner';
 import type { RunResult } from '../anim/script/runner';
 import { ScriptPanel } from '../anim/scriptPanel';
+import type { IssueSource } from '../issues/walkMath';
 import type { ScriptPanelState } from '../anim/scriptPanel';
 import { cleanName, findScript, loadDoc, removeScript, saveDoc, upsertScript } from '../anim/scriptStore';
 import type { ScriptStorage } from '../anim/scriptStore';
@@ -181,6 +182,15 @@ export const animScriptPlugin: AppPlugin = {
       return acc ? acc(id!) : null;
     };
 
+    /** The issues of the open model, for the issue statements (window.__xrayField, installed by the field issues plugin). */
+    const issueSource = (): IssueSource | null => {
+      try {
+        return window.__xrayField?.walk.issueSource() ?? null;
+      } catch {
+        return null;
+      }
+    };
+
     const compileOptions = (): CompileOptions => {
       const w = window as unknown as {
         __xrayPresets?: { list(): Array<{ id: string; name: string }> };
@@ -208,6 +218,7 @@ export const animScriptPlugin: AppPlugin = {
         libraryNames: () => loadDoc(store, modelKey()).scripts.map((x) => x.name),
         setNames: () => (loaded ? sets().map((s) => s.name) : null),
         paramPaths: loaded ? paramPaths() : null,
+        issues: loaded ? issueSource() : null,
         presets,
         views,
       };

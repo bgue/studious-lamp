@@ -29,6 +29,9 @@ import type { CameraPose, Cue, ElementRef, PlayOptions, Score, V3, ViewState } f
 import type { CueRunner, PlayerHost } from './player';
 import { getHudLayer } from './hud';
 import { OverlayGate, applyOverlaysToDom, overlayDefault } from './overlays';
+import { walkSim } from '../issues/walkSim';
+import type { Pose } from '../issues/walkSim';
+import { WALK_SPEED, clockText, polylineAt } from '../issues/walkMath';
 import { collapseRunner, explodeRunner, focusRunner, sectionRunner, tintRunner } from './fourd/cues';
 import { resolvePlan } from './fourd/plans';
 import { getTempWorksLayer } from './fourd/tempWorksLayer';
@@ -157,6 +160,10 @@ export class ViewerScoreHost implements PlayerHost {
     this.fadeDefault = null;
     this.scoreCues = score.cues;
     this.overlays.begin(overlayDefault(score, opts?.overlays, (c) => resolvePlan(c.plan)));
+    // an issue round: the issues it touches, so that the counter knows its total
+    const round = new Set<string>();
+    for (const c of score.cues) if (c.kind === 'issueWalk' || c.kind === 'issueFly' || c.kind === 'issueExamine' || c.kind === 'issueStatus') round.add(c.guid);
+    if (round.size) walkSim.begin(round);
     this.forceParams = false;
     this.camSetup = false;
     this.pathSpans = [];
@@ -188,6 +195,8 @@ export class ViewerScoreHost implements PlayerHost {
     this.flushParams(Infinity);
     getHudLayer()?.setScore?.(null);
     this.overlays.end();
+    if (walkSim.active && walkSim.visited.size) walkSim.log(walkSim.summary());
+    walkSim.end();
     const cin = getCinematic();
     if (cin) {
       cin.externalCamera = false;
@@ -210,6 +219,7 @@ export class ViewerScoreHost implements PlayerHost {
     this.section4d.abandon();
     getHudLayer()?.setScore?.(null);
     this.overlays.end();
+    walkSim.end();
     const cin = getCinematic();
     if (cin) {
       cin.externalCamera = false;
@@ -820,6 +830,129 @@ export class ViewerScoreHost implements PlayerHost {
     };
   }
 
+  // ---------------------------------------------------------------- issue rounds (src/issues/walkSim.ts)
+
+  /** The inspector walks on the plan (straight, or by a stair when the level changes); the 3D camera chases behind and above, eased, and the plan is cut at the level walked. */
+  private issueWalkRunner(cue: Extract<Cue, { kind: 'issueWalk' }>): CueRunner {
+    let floor0: number | null = null;
+    let logged = false;
+    const path: Array<[number, number]> = [cue.from, ...(cue.via ? [cue.via] : []), cue.to];
+    return {
+      update: (p) => {
+        const sim = walkSim;
+        if (!sim.active) return;
+        if (!logged) {
+          logged = true;
+          sim.visited.add(cue.guid);
+          const clock = cue.clock ?? sim.clock;
+          if (cue.levelFrom !== undefined && cue.level !== undefined && cue.levelFrom !== cue.level) sim.log(`level change: ${cue.levelFrom || 'no level'} -> ${cue.level || 'no level'}${cue.via ? ' by the stair' : ''}`, clock);
+          const m = cue.metres ?? 0;
+          const real = cue.real ?? 0;
+          sim.log(`walk to ${cue.tag ?? cue.guid}: ${m.toFixed(1)} m, ${Math.round(real)} s at ${real > 0 ? (m / real).toFixed(1) : WALK_SPEED} m/s`, clock);
+        }
+        // the plan is cut at the level the walker is on: at once, or half way along a walk by the stair
+        const changing = cue.levelFrom !== undefined && cue.levelFrom !== cue.level;
+        if (cue.level && sim.level !== cue.level && (!changing || p >= 0.5)) {
+          const cut = sim.host?.level(cue.level);
+          if (cut) sim.level = cue.level;
+          if (cut) sim.log(`plan cut: ${cue.level} (floor to +1.5 m)`, (cue.clock ?? sim.clock) + p * (cue.real ?? 0));
+        }
+        if (cue.real !== undefined && cue.clock !== undefined) sim.clock = cue.clock + p * cue.real;
+        const host = sim.host;
+        const to = host?.floorY(cue.guid) ?? 0;
+        floor0 ??= sim.walker?.floor ?? to;
+        const at = polylineAt(path, p, sim.walker?.headingDeg ?? 0);
+        const floor = floor0 + (to - floor0) * p;
+        sim.moveWalker(at.x, at.y, at.headingDeg, floor);
+        if (!host || !sim.walker) return;
+        const f = host.followPose(sim.walker, cue.guid, p);
+        if (f) host.moveCamera(f, true);
+      },
+      end: () => {
+        if (walkSim.active) walkSim.log(`arrived at ${cue.tag ?? cue.guid}`, (cue.clock ?? walkSim.clock) + (cue.real ?? 0));
+      },
+    };
+  }
+
+  /** The camera flies to the issue's viewpoint (or a frame of its pin) over the cue. */
+  private issueFlyRunner(cue: Extract<Cue, { kind: 'issueFly' }>): CueRunner {
+    let a: Pose | null = null;
+    let b: Pose | null = null;
+    return {
+      update: (p) => {
+        const host = walkSim.host;
+        if (!host || !walkSim.active) return;
+        a ??= host.cameraPose();
+        b ??= host.flyPose(cue.guid);
+        if (!a || !b) return;
+        const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+        const mix = (u: [number, number, number], v: [number, number, number]): [number, number, number] => [u[0] + (v[0] - u[0]) * e, u[1] + (v[1] - u[1]) * e, u[2] + (v[2] - u[2]) * e];
+        host.moveCamera({ position: mix(a.position, b.position), target: mix(a.target, b.target) });
+      },
+    };
+  }
+
+  /** Ring and pulse of the pin in the plan and in 3D while the cue lasts. */
+  private issueExamineRunner(cue: Extract<Cue, { kind: 'issueExamine' }>): CueRunner {
+    let logged = false;
+    let a: Pose | null = null;
+    let b: Pose | null = null;
+    return {
+      update: (p) => {
+        if (!walkSim.active) return;
+        // the camera frames the issue (its viewpoint, else its element and pin) over the first part of the look, and holds; the chase resumes with the next walk
+        const host = walkSim.host;
+        if (host) {
+          a ??= host.cameraPose();
+          b ??= host.flyPose(cue.guid);
+          if (a && b) {
+            const q = cue.dur > 0 ? Math.min(1, (p * cue.dur) / Math.min(1.2, cue.dur * 0.4)) : 1;
+            const e = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;
+            const mix = (u: [number, number, number], v: [number, number, number]): [number, number, number] => [u[0] + (v[0] - u[0]) * e, u[1] + (v[1] - u[1]) * e, u[2] + (v[2] - u[2]) * e];
+            host.moveCamera({ position: mix(a.position, b.position), target: mix(a.target, b.target) });
+          }
+        }
+        if (!logged) {
+          logged = true;
+          walkSim.visited.add(cue.guid);
+          walkSim.log(`examine ${cue.tag ?? cue.guid} for ${Math.round(cue.real ?? cue.dur)} s`, cue.clock ?? walkSim.clock);
+        }
+        if (cue.real !== undefined && cue.clock !== undefined) walkSim.clock = cue.clock + p * cue.real;
+        walkSim.setExamine(cue.guid);
+      },
+      end: () => { if (walkSim.examining === cue.guid) walkSim.setExamine(null); },
+    };
+  }
+
+  /** The simulated status of an issue, from the cue's moment on. */
+  private issueStatusRunner(cue: Extract<Cue, { kind: 'issueStatus' }>): CueRunner {
+    let done = false;
+    return {
+      update: () => {
+        if (done) return;
+        done = true;
+        if (!walkSim.active) return;
+        const before = walkSim.statuses.statusOf(cue.guid) ?? '';
+        walkSim.setStatus(cue.guid, cue.status);
+        if (before !== cue.status) walkSim.log(`status ${cue.tag ?? cue.guid}: ${before || 'none'} -> ${cue.status} (${walkSim.statuses.text.toLowerCase()})`, cue.clock ?? walkSim.clock);
+      },
+    };
+  }
+
+  /** `log "text"`: one line in the console, once. */
+  private logRunner(cue: Extract<Cue, { kind: 'log' }>): CueRunner {
+    let done = false;
+    return {
+      update: () => {
+        if (done) return;
+        done = true;
+        const line = `[script] ${clockText(cue.clock ?? walkSim.clock)} ${cue.text}`;
+        if (walkSim.active && walkSim.lines.length < 5000) walkSim.lines.push(line);
+        console.info(line);
+      },
+    };
+  }
+
   /** Run an operator of the registry once, when the cue starts (scrubbing back does not run it again). */
   private opChain: Promise<void> = Promise.resolve();
   private opRunner(cue: Extract<Cue, { kind: 'op' }>): CueRunner {
@@ -889,6 +1022,16 @@ export class ViewerScoreHost implements PlayerHost {
         return this.fadeDefaultRunner(cue);
       case 'op':
         return this.opRunner(cue);
+      case 'issueWalk':
+        return this.issueWalkRunner(cue);
+      case 'issueFly':
+        return this.issueFlyRunner(cue);
+      case 'issueExamine':
+        return this.issueExamineRunner(cue);
+      case 'issueStatus':
+        return this.issueStatusRunner(cue);
+      case 'log':
+        return this.logRunner(cue);
       default:
         return null; // cue kinds from a newer score format
     }

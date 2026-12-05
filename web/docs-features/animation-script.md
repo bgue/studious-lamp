@@ -68,6 +68,7 @@ select nothing
 - `label <elements> with <field>, <field> [for N seconds]`: Pin a tag to each element (at most 12 show, with "+N more"). Fields: name, class, storey, material, globalid, type, activity, percent, finish (the last three for 4D), or a property as "Pset_X.Prop". Lasts 3 seconds.
 - `hover <elements> [for N seconds]`: Show the hover card of the first element, near it with a leader line. Lasts 2 seconds unless told.
 - `run <operator>[(name = value, ...)]`: Run a read or view operator of the registry, such as model.info or select.where. Instant. Operators that change stored data cannot run from a script. The pins of the issues: issues.pinsColour(by = "Type"), issues.pinsHide(where = "Type = 'RFI'"), issues.pinsShow, issues.pinsOnly, issues.pinsReset, issues.filter.
+- `log "<text>" [& <more>]`: Write a line to the browser console while the script plays: [script], the simulated clock (hh:mm:ss) and the text. Join text with &, as in a caption. Instant.
 
 ### Timing and variables
 
@@ -78,6 +79,7 @@ select nothing
 - `repeat for each set in sets ... end repeat`: Run the statements once for each stored selection set. `it` is the set.
 - `repeat for each item|word|line|char <name> in <text> ... end repeat`: Run the statements once for each piece of a text: items are between commas, words between spaces, lines between line breaks. The name holds the piece. At most 500 times.
 - `set the random seed to N`: Start the random numbers of random() and random(n) from seed N. Without it the seed comes from the script text, so the same script always gives the same film.
+- `add <number> to <name> | subtract <number> from <name>`: Change a number you `put`: add 1 to count. The name must hold a number already. Instant.
 - `put <value> into <name>`: Keep a number, text ("a" & b joins text) or a yes/no under a name. Use the name wherever a number goes. Signs: + - * / and ( ).
 
 ### Decisions, loops and your own commands
@@ -104,6 +106,16 @@ select nothing
 
 - `show|hide issues|drawings   (or: issues and drawings)`: Show or hide the issue pins and the drawings during playback. Both are hidden while a script plays unless it shows them, and come back as they were afterwards. Instant.
 - `fade new elements over N seconds | fade new elements instantly`: Set how long elements that appear or disappear from here on fade (show, hide, schedule activities). Instantly is 0.
+
+### Issue rounds
+
+- `repeat for each issue [in issues] [where "<filter>"] [in order of nearest|priority|number|route] ... end repeat`: Run the statements once for each issue that has a pin. `it` is the issue: the title, type, status, number, priority and level of it, and property "Set.Prop" of it, read in captions and conditions. The filter is the text of the Issues filter, in quotes. Order: nearest (a nearest-neighbour route from the camera), priority (most urgent first), number (the default) or route (an efficient walk: level by level, each level a short path made with nearest neighbour and 2-opt, between levels by the nearest stair, ramp or ladder; the line `route:` in the console gives the length and the time). At most 500. A script with issue statements shows the pins, as if it began with `show issues`.
+- `walk to issue <it|number> [at N metres per second | over N seconds]`: An inspector marker (a dot with its heading) walks in a straight line on the plan to the pin, leaving a fading trail; the 3D camera follows behind and above at eye height. The pace is 1.4 metres per second, but a walk is sped up so that it lasts at most 12 seconds; `at` or `over` give exact timing. The plan and the 3D view show it in the split screen, in the overhead plan, and in the plain 3D view.
+- `speed up N times`: Play the whole film N times faster (0.1 to 100). The simulated clock (`the elapsed time`, the walked distance, the lines of the console) stays real: walking at 1.4 metres per second plus the examining times. Without it, a film of more than 2 minutes is fitted to about 100 seconds; `speed up 1 times` keeps real film time.
+- `fly to issue <it|number> [over N seconds]`: Fly the camera to the issue: its own viewpoint when it has one, else a frame of its pin. Lasts 2 seconds unless told.
+- `examine issue <it|number> [for N seconds]`: Ring and pulse the pin in the plan and in 3D, and show a caption with its number, type and title. Lasts 3 seconds unless told.
+- `set status of issue <it|number> to "<status>"`: Simulated: the pin takes the colour of the status (closed green with a tick, in progress amber) and the counter on the screen reads "Closed 12 / 58". Only while the script plays: when it ends or is stopped every issue is as it was. Nothing is written to the issues. Instant.
+- `complete issue <it|number>`: The same as setting the status to "Closed" (simulated, instant).
 
 ### 4D schedule
 
@@ -133,6 +145,8 @@ Expressions (`put`, `if`, captions, arguments) can read the model and work on te
 - `item|word|line|char <n> [to <m>] of <text>`: A piece of a text. Items are between commas (spaces around them dropped), words between spaces, lines between line breaks. Counting starts at 1; past the end gives empty text. Ranges join the pieces again.
 - `the number of items|words|lines|chars in <text>`: How many pieces a text has.
 - `sort items|words|lines of <text> [descending] [numeric]`: The pieces in order, as text. Alphabetical without regard to case ("Level 2" before "Level 10"); `numeric` sorts as numbers.
+- `the title|type|status|number|priority|level of it | property "<Set.Prop>" of it`: A fact of an issue, inside `repeat for each issue`; `the number of it` is the number on the pin, and `the status of it` follows `set status` and `complete` earlier in the script. A property of the Issues table (Field.Specialty) reads as text.
+- `the elapsed time | the walked distance`: The simulated clock of an issue round, in seconds, and the metres walked, up to this line: walks count their real time at pace (1.4 metres per second unless `at` or `over`), examining and `wait` their seconds. Worked out when the script compiles.
 - `round(x[, digits]) trunc(x) floor(x) ceil(x) abs(x) min(a, b, ...) max(a, b, ...) sqrt(x) number(text)`: Maths on numbers. round goes away from zero at .5. sqrt of a negative is an error.
 - `<a> mod <b>   <a> div <b>   <a> ^ <b>   pi`: mod and div (whole division, rounded down) with a zero on the right are errors. ^ is the power, tighter than * and /. pi is 3.14159.
 - `random(n) | random()`: A whole number from 1 to n, or a number from 0 up to 1. Seeded: the same script text gives the same numbers every time (set the random seed to change them).

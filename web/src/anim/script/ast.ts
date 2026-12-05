@@ -147,6 +147,23 @@ export type Stmt =
   | (Base & { kind: 'focus'; target: Elements | null })
   /** `section box around <elements>|storey "name" [over N]`, or `section box off [over N]` (around null). */
   | (Base & { kind: 'section'; around: Elements | { storey: Text } | null; over?: Num })
+  // ---- issue rounds
+  /** `repeat for each issue [in issues] [where "<filter>"] [in order of nearest|priority|number]`: `it` is the issue. */
+  | (Base & { kind: 'forEachIssue'; where?: Str; order?: 'nearest' | 'priority' | 'number' | 'route'; body: Stmt[] })
+  /** `walk to issue it [at N metres per second | over N seconds]`. `issue` is `it`, a pin number or a guid. */
+  | (Base & { kind: 'issueWalk'; issue: Num; speed?: Num; over?: Num })
+  /** `fly to issue it [over N seconds]`. */
+  | (Base & { kind: 'issueFly'; issue: Num; over?: Num })
+  /** `examine issue it [for N seconds]`. */
+  | (Base & { kind: 'issueExamine'; issue: Num; for?: Num })
+  /** `set status of issue it to "Closed"`; `complete issue it` is the same with "Closed" (complete: true). Simulated during playback only. */
+  | (Base & { kind: 'issueStatus'; issue: Num; status?: Str; complete?: boolean })
+  /** `add N to name` (sign 1) / `subtract N from name` (sign -1): change a number you `put`. */
+  | (Base & { kind: 'add'; value: Num; name: string; nameSpan: Span; sign: 1 | -1 })
+  /** `log "text"`: a line in the console while the script plays. */
+  | (Base & { kind: 'log'; text: Str })
+  /** `speed up N times`: the whole film plays N times faster; the simulated walking time stays real. */
+  | (Base & { kind: 'speed'; factor: Num })
   // ---- operators
   /** `run <operator id> [( name = value, ... )]`: runs a read or view operator of the registry (src/ops) at this moment. Instant. */
   | (Base & { kind: 'run'; op: string; opSpan: Span; args: Array<{ name: string; nameSpan: Span; value: Num }> });

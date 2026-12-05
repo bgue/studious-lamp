@@ -14,6 +14,7 @@ import { ImportLimitError, formatOfName, parseIssueListAsync } from './importPar
 import { ledgerData, logImport, reportOf } from './importLog';
 import type { LogConsole } from './importLog';
 import { levelFn, planImportAsync, tagsOf } from './importPlan';
+import { SAMPLE_ISSUE_LISTS, loadSampleIssueList, sampleSetFor } from './sampleLists';
 import { DEFAULT_TIERS, modelTagSource, scanTags } from './tagIndex';
 
 export type IssuesImportParams = {
@@ -169,5 +170,21 @@ export const issuesImport: OpImpl<IssuesImportParams> = {
       summary: `${p.dryRun ? 'Would import' : 'Imported'}: ${k.rows} rows, ${k.created} created, ${k.updated} updated, ${k.errors} errors, ${located} located`,
       facts: { rows: k.rows, created: k.created, updated: k.updated, errors: k.errors, anchoredByTag: k.byTag + k.byTagXyz, unplaced: k.unplaced, located, dryRun: p.dryRun },
     };
+  },
+};
+
+/** `issues.loadSample`: the sample set of the open sample model through the same path as `issues.import`. */
+export const issuesLoadSample: OpImpl<{ name?: string }> = {
+  async execute(ctx: OpContext, p): Promise<OpOutcome> {
+    if (!ctx.viewer) return fail('failed', 'The sample issues are loaded in the viewer.');
+    const modelName = ctx.viewer.app.modelName;
+    const list = p.name ? SAMPLE_ISSUE_LISTS.find((l) => l.id === p.name) : sampleSetFor(modelName);
+    if (!list) return fail('bad_params', p.name ? `name: no sample list "${p.name}". Lists: ${SAMPLE_ISSUE_LISTS.map((l) => l.id).join(', ')}.` : `The open model (${modelName}) has no sample issues.`);
+    const file = await loadSampleIssueList(list.id);
+    if (!file) return fail('failed', 'The sample list could not be loaded.');
+    const io = { ...ctx.io, read: async () => file };
+    const r = await issuesImport.execute({ ...ctx, io }, { source: '', tagProp: 'auto', unit: 'm', frame: 'ifc', defaultType: 'Punch', updateStatus: false, dryRun: false } as IssuesImportParams);
+    if (!r.ok) return r;
+    return { ...r, value: { list: list.id, ...(r.value as object) } };
   },
 };

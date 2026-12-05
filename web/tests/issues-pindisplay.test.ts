@@ -57,7 +57,7 @@ describe('sample list picker', () => {
   });
   it('offers all of them, with the model name, for any other model', () => {
     const l = pickerLists('my-file.ifc');
-    expect(l.map((x) => x.id)).toEqual(['process-plant-punch', 'process-plant-punch-json', 'bridge-inspection']);
+    expect(l.map((x) => x.id)).toEqual(['process-plant-punch', 'process-plant-punch-json', 'fzk-haus-punch', 'bridge-inspection']);
     expect(l[0]!.text).toContain('for process-plant');
   });
 });

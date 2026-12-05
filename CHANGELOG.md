@@ -12,6 +12,21 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   Pins, legend, scale bar and north arrow stay readable on the dark looks. The 3D pictures of the HTML are rendered in the same display mode
   with the issues' elements in focus, after which your mode, settings, selection and camera are put back. Current (the default) keeps today's
   behaviour: the mode you are in.
+- **Script a round of the issues, in the 3D view, the overhead plan or the split screen.** The animation script has statements for issues:
+  `repeat for each issue in issues where "Type = 'Inspection'" in order of nearest|priority|number` (`it` is the issue: `the title of it`, `the type of it`,
+  `the status of it`, `the number of it`), `walk to issue it [at 1.4 metres per second | over N seconds]`, `fly to issue it`, `examine issue it for N seconds`,
+  `set status of issue it to "Closed"` and `complete issue it`. An inspector marker (a dot with its heading) walks a straight line on the plan and leaves a
+  fading trail while the 3D camera follows at eye height; the plan keeps it in view and in the split both panes move together. Examining rings and pulses the
+  pin in both panes and shows a caption; statuses are **simulated**: the pin takes the colour of the status (closed green with a tick), a counter reads
+  "Closed 12 / 58", and everything is as it was when the script ends or is stopped; nothing is written to the issues, the ledger or a file. A walk is sped up to
+  at most 12 seconds unless `at` or `over` says exactly. A script that uses them shows the pins by itself. Two examples: **Inspection round** and **Punch
+  close-out**. Manual 23A.6, 23.3 and 15.4a; grammar section 3.3.
+  Also: `in order of route` (level by level, nearest neighbour plus 2-opt, via the nearest stair, with the walking distance and time), `log "..."` and quiet
+  automatic `[script]` console lines with a round summary, `add`/`subtract`, `else if`, `the elapsed time` and `the walked distance`, `speed up N times` and
+  an automatic fit of long rounds to about 100 seconds. **Issues > ⋯ > Load sample issues** (operator `issues.loadSample`) adds a varied sample set for the
+  process plant (now 81 issues on four levels) and a new one for the FZK-Haus (28 issues, anchored by GlobalId); the example **Walk the issues (route by level)**
+  uses them. While a round plays the 3D camera chases from behind and above the walker (eased, scaled to the model, framing the issue while it is examined) and the
+  live plan is cut at the level being walked (only that level's elements, pins of other levels dimmed, view fitted to the level and the walker, logged as `plan cut:`).
 - **The classification rules now read a process plant by design intent.** Scored against the Process-Plant truth (2,957 elements), the rules were
   right for 81.3 % of the elements (PIP 70 %, INS 52 %, STR 91 %) because several kinds the reworked plant added had no rule or a wrong one. Now:
   pipe insulation with a line number is piping by the line's service (it was architectural roofing); flange stud bolts follow their line and

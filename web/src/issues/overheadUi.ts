@@ -7,12 +7,17 @@ import { downloadData } from '../tools/download';
 import { cellChoices, levelBands, parseRegion } from './overheadRegion';
 import { buildOverhead, overheadFileName } from './overheadModel';
 import type { OverheadData, OverheadOptions, OverheadSource } from './overheadModel';
+import { prepareFootprints } from './overheadFootprints';
 import type { Rect } from './overheadFootprints';
 import { LOOK_CHOICES, LOOK_LABELS, isDark, lookOfMode, parseLook, resolveLook } from './overheadLook';
 import type { Look, LookChoice } from './overheadLook';
+import { buildShapes } from './overheadShapes';
+import { cutExtent, cutPass, fitView, inInner } from './walkCut';
 import { buildOverheadHtml, buildOverheadSvg, mapContent, niceScale, northArrow, xml } from './overheadSvg';
 import { bubbleRadius, groupPins, pieSvg } from './pinCluster';
 import { centreOn } from './splitMath';
+import { trailAlpha } from './walkMath';
+import type { TrailPoint } from './walkMath';
 import { AREA_BUDGET, AREA_LADDER, SHOTS_BUDGET, estimateShot, planShots, sizeText } from './overheadShots';
 import type { ShotEnv, ShotReport } from './overheadShotsUi';
 import type { CameraGlyph, PaneRect } from './splitMath';
@@ -47,6 +52,33 @@ export interface OverheadHost {
     selected(): string | null;
   };
 }
+
+/** The inspector of an issue round (walkSim.ts): where the walker is on the plan, and the trail behind it. */
+export interface WalkMark {
+  x: number;
+  y: number;
+  headingDeg: number;
+  trail: ReadonlyArray<TrailPoint>;
+  /** Metres walked in all, for the fade of the trail. */
+  walked: number;
+  /** The walker moved: keep it in view. */
+  follow?: boolean;
+}
+
+/** The plan cut at one level while a round walks it (walkCut.ts): only what the cut shows, the pins of other levels dimmed. */
+export interface PlanCutMark {
+  level: string;
+  /** Elevation of the level's floor, IFC z, metres. */
+  elevation: number;
+  height: number;
+  /** The issues that are not on this level: their pins are dimmed. */
+  dim: ReadonlySet<string>;
+  /** The walker's plan point, so that the view fits it as well. */
+  at?: readonly [number, number] | null;
+}
+
+/** How a pin looks while its status is simulated (walkMath.ts simColour). */
+export type SimLook = ReadonlyMap<string, { colour: string; tick: boolean }>;
 
 export interface OverheadViewState {
   region: string;
@@ -96,6 +128,12 @@ export interface OverheadView {
   setHover(guid: string | null): void;
   /** The 3D camera as a glyph with its view cone, or null to remove it. */
   setCamera(g: CameraGlyph | null): void;
+  /** The inspector marker (a dot with its heading) and the fading trail of an issue round; null removes them. The plan keeps the walker in view. */
+  setWalk(w: WalkMark | null): void;
+  /** Cut the plan at a level (a cutaway: the elements of that level only) and fit the view to it; null puts the whole plan back. Not part of the export. */
+  setCut(c: PlanCutMark | null): void;
+  /** Simulated statuses: pins take the colour of the status and the closed ones a tick; null puts the real colours back. */
+  setSim(look: SimLook | null): void;
   /** Move the 3D camera to a plan point (the "Look from here" action). */
   lookFrom(x: number, y: number): void;
   /** The pin groups and single pins now on the plan, and the viewport. */
@@ -142,6 +180,7 @@ const CSS = `
 @keyframes xo-pulse{0%,100%{stroke-opacity:1;stroke-width:3.2}50%{stroke-opacity:.35;stroke-width:6}}
 @media (prefers-reduced-motion:reduce){.xo-map .xo-pin.sel circle:nth-of-type(2){animation:none}}
 .xo-map .xo-pin.cl{display:none}
+.xo-map .xo-pin.xo-dim{opacity:.22;pointer-events:none}
 .xo-map .xo-cluster{cursor:pointer}
 .xo-map .xo-cluster circle.xo-cb{fill:none;stroke:#10151c;stroke-width:1.6}
 .xo-map .xo-cluster text{font:700 11px system-ui,sans-serif;text-anchor:middle;fill:#10151c;paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
@@ -198,6 +237,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let selN: number | null = null;
   let hoverN: number | null = null;
   let camG: CameraGlyph | null = null;
+  let walkM: WalkMark | null = null;
+  let simL: SimLook | null = null;
+  let cutM: PlanCutMark | null = null;
+  let cutKey = '';
   let lookArmed = false;
   let groupKey = '';
   let dockRect: PaneRect | null = null;
@@ -209,7 +252,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     cols: HTMLElement; status: HTMLElement; map: HTMLElement; svg: SVGSVGElement; world: SVGGElement; rectEl: SVGRectElement; legend: HTMLElement; sb: HTMLElement; nr: HTMLElement; empty: HTMLElement;
     svgBtn: HTMLButtonElement; htmlBtn: HTMLButtonElement;
     gpsBox: HTMLElement; gps: HTMLInputElement; geoNote: HTMLElement; estimate: HTMLElement; areaChk: HTMLInputElement; areaCam: HTMLSelectElement; shotsChk: HTMLInputElement;
-    cam: SVGGElement; clusters: SVGGElement; clist: HTMLElement; split: HTMLButtonElement; look: HTMLButtonElement;
+    cam: SVGGElement; walk: SVGGElement; clusters: SVGGElement; clist: HTMLElement; split: HTMLButtonElement; look: HTMLButtonElement;
   } | null = null;
 
   /** The look in force: the choice, or the display mode the viewer is in now. */
@@ -231,6 +274,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     ui.svg.style.setProperty('--u', String(vp.s));
     const sb = niceScale(vp.s);
     drawCam();
+    drawWalk();
     regroup(false);
     ui.sb.innerHTML = `<svg width="${Math.ceil(sb.px) + 56}" height="22" style="display:block"><path d="M1 8v7h${sb.px.toFixed(1)}v-7M${(sb.px / 2).toFixed(1)} 11v4" fill="none" stroke="#27303b" stroke-width="1.4"/><text x="1" y="7" font-size="10" fill="#27303b">0</text><text x="${(sb.px + 4).toFixed(1)}" y="14" font-size="10" fill="#27303b">${xml(sb.text)}</text></svg>`;
   }
@@ -249,13 +293,13 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   /** Pins that overlap at this zoom merge into a count bubble split by colour; the selected pin is never in one. Redrawn only when the groups change. */
   function regroup(force: boolean): void {
     if (!ui || !data) return;
-    const g = groupPins(data.pins.map((p) => ({ n: p.n, x: p.x, y: p.y, c: p.colour })), 15 * vp.s, selN);
-    const key = `${g.groups.map((x) => x.ns.join('.')).join('|')}#${data.pins.length}`;
+    const g = groupPins(data.pins.filter((p) => !cutM?.dim.has(p.guid)).map((p) => ({ n: p.n, x: p.x, y: p.y, c: simL?.get(p.guid)?.colour ?? p.colour })), 15 * vp.s, selN);
+    const key = `${g.groups.map((x) => x.ns.join('.')).join('|')}#${data.pins.length}${cutKey}`;
     if (!force && key === groupKey) { return; }
     groupKey = key;
     const inGroup = new Set(g.groups.flatMap((x) => x.ns));
     for (const e of Array.from(ui.world.querySelectorAll<SVGGElement>('.xo-pin'))) e.classList.toggle('cl', inGroup.has(Number(e.dataset['n'])));
-    const colourOf = new Map(data.pins.map((p) => [p.n, p.colour]));
+    const colourOf = new Map(data.pins.map((p) => [p.n, simL?.get(p.guid)?.colour ?? p.colour]));
     ui.clusters.innerHTML = g.groups.map((x) => {
       const r = bubbleRadius(x.ns.length);
       return `<g class="xo-cluster" data-ns="${x.ns.join(',')}" data-same="${x.same ? 1 : 0}" transform="translate(${x.x} ${-x.y})"><g class="xo-u"><title>${x.ns.length} issues: ${x.ns.slice(0, 12).map((n) => `#${n}`).join(' ')}${x.ns.length > 12 ? ' ...' : ''}</title>${pieSvg(x.ns.map((n) => colourOf.get(n) ?? '#9aa3af'), r)}<circle class="xo-cb" r="${r}"/><text dy=".35em">${x.ns.length}</text></g></g>`;
@@ -272,6 +316,82 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const h = (Math.min(c.hfovDeg, 160) * Math.PI) / 360;
     const pt = (ang: number): string => `${(L * Math.sin(ang)).toFixed(1)} ${(-L * Math.cos(ang)).toFixed(1)}`;
     ui.cam.innerHTML = `<g transform="translate(${c.x} ${-c.y})" data-x="${c.x.toFixed(2)}" data-y="${c.y.toFixed(2)}" data-h="${c.headingDeg.toFixed(1)}"><g class="xo-u"><path d="M0 0L${pt(a - h)}A${L} ${L} 0 0 1 ${pt(a + h)}z" fill="rgba(36,95,168,.2)" stroke="#245fa8" stroke-width="1.2"/><g transform="rotate(${c.headingDeg.toFixed(1)})"><path d="M0 -10L6 5L0 2L-6 5z" fill="#245fa8" stroke="#fff" stroke-width="1.4"/></g><circle r="2.2" fill="#fff"/></g></g>`;
+  }
+
+  /** The inspector of a round: the trail (older points fainter) and the marker with its heading, in pixels so that they keep their size. */
+  function drawWalk(): void {
+    if (!ui) return;
+    const w = walkM;
+    if (!w) { ui.walk.innerHTML = ''; return; }
+    let segs = '';
+    const T = w.trail.slice(-160);
+    for (let i = 1; i < T.length; i++) {
+      const a = trailAlpha((T[i - 1]!.s + T[i]!.s) / 2, w.walked);
+      if (a < 0.03) continue;
+      segs += `<line x1="${T[i - 1]!.x.toFixed(2)}" y1="${(-T[i - 1]!.y).toFixed(2)}" x2="${T[i]!.x.toFixed(2)}" y2="${(-T[i]!.y).toFixed(2)}" stroke-opacity="${a.toFixed(2)}"/>`;
+    }
+    ui.walk.innerHTML = `<g class="xo-trail" fill="none" stroke="#d9480f" stroke-width="3.2" stroke-linecap="round" style="vector-effect:non-scaling-stroke">${segs.replace(/<line /g, '<line vector-effect="non-scaling-stroke" ')}</g><g transform="translate(${w.x.toFixed(2)} ${(-w.y).toFixed(2)})" data-walker data-x="${w.x.toFixed(2)}" data-y="${w.y.toFixed(2)}" data-h="${w.headingDeg.toFixed(1)}"><g class="xo-u"><g transform="rotate(${w.headingDeg.toFixed(1)})"><path d="M0 -17L6.5 -7L-6.5 -7z" fill="#d9480f" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g><circle r="8" fill="#d9480f" stroke="#fff" stroke-width="2.4"/><circle r="3" fill="#fff"/></g></g>`;
+  }
+
+  /** Simulated pin looks: the colour of the status on the pin, and a tick on a closed one. Drawn again after every render. */
+  function applySim(): void {
+    if (!ui || !data) return;
+    for (const p of data.pins) {
+      const e = pinEl(p.n);
+      if (!e) continue;
+      const disc = e.querySelector<SVGCircleElement>('circle:nth-of-type(2)');
+      if (!disc) continue;
+      e.classList.toggle('xo-dim', !!cutM?.dim.has(p.guid));
+      const look = simL?.get(p.guid);
+      disc.setAttribute('fill', look?.colour ?? p.colour);
+      const holder = disc.parentElement!;
+      holder.querySelector('.xo-tick')?.remove();
+      if (look?.tick) {
+        const ns = 'http://www.w3.org/2000/svg';
+        const g = document.createElementNS(ns, 'g');
+        g.setAttribute('class', 'xo-tick');
+        g.innerHTML = '<circle cx="9" cy="-9" r="5.5" fill="#1f7a45" stroke="#fff" stroke-width="1.4"/><path d="M6.3 -9.2L8.4 -7L12 -11.2" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>';
+        holder.appendChild(g);
+      }
+    }
+    regroup(true);
+  }
+
+  /** The cutaway of a round (walkCut.ts): the shapes of the level only, drawn over the plan; the pins stay. Fits the view to the level and the walker. */
+  function applyCut(refit: boolean): void {
+    if (!ui || !data) return;
+    const old = ui.world.querySelector('.xo-plan');
+    if (!old) return;
+    const src = host.source();
+    let shapes = data.shapes;
+    let box: Rect = data.bounds;
+    if (cutM && src) {
+      const shift = src.scene.originShift ?? [0, 0, 0];
+      const prep = prepareFootprints(src.scene.elements, shift);
+      const pass = cutPass(prep, cutM.elevation, cutM.height);
+      shapes = buildShapes(prep, src.hulls?.() ?? null, shift, data.bounds, pass).shapes;
+      let ext = cutExtent(prep, pass, data.bounds);
+      for (const p of data.pins) {
+        if (cutM.dim.has(p.guid)) continue;
+        ext = ext ? [Math.min(ext[0], p.x), Math.min(ext[1], p.y), Math.max(ext[2], p.x), Math.max(ext[3], p.y)] : [p.x, p.y, p.x, p.y];
+      }
+      if (ext) box = ext;
+    }
+    const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    tmp.innerHTML = mapContent({ ...data, shapes, grid: [], outlines: [], pins: [] }, 0, true);
+    const fresh = tmp.querySelector('.xo-plan');
+    if (fresh) old.replaceWith(fresh);
+    cutKey = cutM ? `|cut:${cutM.level}` : '';
+    groupKey = '';
+    applySim();
+    if (refit && ui) {
+      const { w, h } = px();
+      const v = fitView(box, cutM?.at ?? null, w, h);
+      vp.s = v.s;
+      vp.cx = v.cx;
+      vp.cy = -v.cy;
+      applyView();
+    }
   }
 
   function showList(ns: number[], at: string): void {
@@ -396,6 +516,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     ui.world.innerHTML = mapContent(data, 0, true);
     ui.map.classList.toggle('dk', isDark(data.look));
     groupKey = '';
+    if (cutM) queueMicrotask(() => applyCut(false));
+    if (simL) queueMicrotask(applySim);
     if (selN !== null && !data.pins.some((p) => p.n === selN)) selN = null;
     ui.clist.hidden = true;
     ui.map.classList.toggle('has-rect', !!st.rect);
@@ -736,7 +858,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const cam = document.createElementNS(ns, 'g') as SVGGElement;
     cam.setAttribute('class', 'xo-camg');
     cam.setAttribute('data-overhead-cam', '');
-    svg.append(world, clusters, cam, rectEl);
+    const walk = document.createElementNS(ns, 'g') as SVGGElement;
+    walk.setAttribute('class', 'xo-walk');
+    walk.setAttribute('pointer-events', 'none');
+    svg.append(world, clusters, walk, cam, rectEl);
     const legend = el('div', 'xo-legend', { 'data-overhead-legend': '' });
     const sb = el('div', 'xo-ov sb');
     const nr = el('div', 'xo-ov nr');
@@ -747,7 +872,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     map.append(svg, legend, sb, nr, empty, clist);
     root.append(bar, status, map);
     host.stage.appendChild(root);
-    ui = { region, lookSel, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
+    ui = { region, lookSel, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, walk, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
     refreshGps();
     wire(map);
     root.addEventListener('keydown', (e) => {
@@ -857,6 +982,25 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     setCamera(g) {
       camG = g;
       drawCam();
+    },
+    setWalk(w) {
+      walkM = w;
+      if (w?.follow && ui && root && !root.hidden) {
+        // keep the walker in view: when it leaves the middle of the plan, put it in the middle (the zoom stays)
+        const { w: pw, h: ph } = px();
+        if (!inInner(w.x, w.y, { cx: vp.cx, cy: -vp.cy, s: vp.s }, pw, ph, 0.7)) { vp.cx = w.x; vp.cy = -w.y; applyView(); return; }
+      }
+      drawWalk();
+    },
+    setCut(c) {
+      const levelChanged = (c?.level ?? '') !== (cutM?.level ?? '');
+      cutM = c;
+      if (ui && data) applyCut(levelChanged);
+      else cutKey = c ? `|cut:${c.level}` : '';
+    },
+    setSim(look) {
+      simL = look && look.size ? look : null;
+      applySim();
     },
     lookFrom(x, y) {
       host.link?.lookFrom(x, y);

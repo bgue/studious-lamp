@@ -34,6 +34,9 @@ import type { ParamDecl } from './parser';
 import { getPlan } from '../fourd/plans';
 import { mapSpan, secondsAtPlan } from '../fourd/timeline';
 import type { FourDPlan } from '../../schedule/types';
+import { WALK_SPEED, isClosed, orderIssues, planDistance, walkTime } from '../../issues/walkMath';
+import { planRoute } from '../../issues/walkRoute';
+import type { IssueRef, IssueSource, RoundOrder } from '../../issues/walkMath';
 
 export interface Limits {
   /** One loop runs at most this many times. */
@@ -46,6 +49,10 @@ export interface Limits {
   /** Handlers and functions called inside one another (recursion) at most this deep. */
   maxCallDepth: number;
 }
+
+/** A round whose film is longer than this many seconds is fitted to AUTO_FIT_TO (unless `speed up N times` says otherwise). */
+export const AUTO_FIT_OVER = 120;
+export const AUTO_FIT_TO = 100;
 
 export const LIMITS: Readonly<Limits> = { maxIterations: 500, maxSteps: 20_000, maxCues: 5000, maxDuration: 3600, maxCallDepth: 16 };
 
@@ -107,6 +114,8 @@ export interface CompileOptions {
   plans?(name: string): FourDPlan | null;
   /** Names of the known plans, for the hint on an unknown name. */
   planNames?(): readonly string[];
+  /** The issues, for `repeat for each issue`, `walk to issue` and the other issue statements. Absent: those statements are an error. */
+  issues?: IssueSource | null;
   /** The script name, stored in `score.source`. */
   name?: string;
   limits?: Partial<Limits>;
@@ -121,7 +130,7 @@ export interface CompileResult {
   program: Program;
 }
 
-type Ctx = { kind: 'element'; gid: string } | { kind: 'set'; name: string } | null;
+type Ctx = { kind: 'element'; gid: string } | { kind: 'set'; name: string } | { kind: 'issue'; guid: string } | null;
 
 /** The running schedule: where its cue starts and how long it is, and the plan, for `at`. */
 interface Running {
@@ -294,9 +303,9 @@ class Compiler {
         const key = n.name.toLowerCase();
         if (key === 'it') {
           if (!this.ctx) throw this.err('`it` has no meaning here.', n, 'Use `it` only inside `repeat for each`.');
-          return this.ctx.kind === 'set' ? this.ctx.name : this.ctx.gid;
+          return itText(this.ctx);
         }
-        const v = this.lookup(key) ?? CONSTANTS.get(key);
+        const v = this.lookup(key) ?? CONSTANTS.get(key) ?? this.simValue(key);
         if (v === undefined) {
           const dym = didYouMean(n.name, this.names());
           throw this.err(`I do not know the name \`${n.name}\`.`, n, dym || 'Give a name a value first: put 5 into pause.');
@@ -343,6 +352,11 @@ class Compiler {
         return false;
       }
       case 'prop': {
+        if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'issue') {
+          const f = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
+          if (f.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Field.Specialty" of it.');
+          return this.issueFact(this.issueByGuid(this.ctx.guid, n), f);
+        }
         const gid = this.elementOf(n.of);
         const field = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
         if (field.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Pset_WallCommon.FireRating" of it.');
@@ -452,6 +466,7 @@ class Compiler {
     if (n.k === 'var' && n.name.toLowerCase() === 'it') {
       if (!this.ctx) throw this.err('`it` has no meaning here.', n, 'Use `it` inside `repeat for each element`, or give a GlobalId in text.');
       if (this.ctx.kind === 'set') throw this.err('`it` is a selection set here, not an element.', n, 'Loop over elements (`repeat for each element in set "Name"`) to read their names and properties.');
+      if (this.ctx.kind === 'issue') throw this.err('`it` is an issue here, not an element.', n, 'Read its facts with `the title of it`, `the type of it`, `the status of it`; act on it with `walk to issue it`.');
       return this.ctx.gid;
     }
     const v = this.evaluate(n);
@@ -524,7 +539,7 @@ class Compiler {
         const key = p.name.toLowerCase();
         if (key === 'it') {
           if (!this.ctx) throw this.err('`it` has no meaning here.', p.span, 'Use `it` inside `repeat for each`.');
-          out += this.ctx.kind === 'set' ? this.ctx.name : this.ctx.gid;
+          out += itText(this.ctx);
         } else {
           const v = this.lookup(key) ?? CONSTANTS.get(key);
           if (v === undefined) {
@@ -560,6 +575,7 @@ class Compiler {
         return { globalIds: [...e.ids] };
       case 'it':
         if (!this.ctx) throw this.err('`it` has no meaning here.', e, 'Use `it` inside `repeat for each`.');
+        if (this.ctx.kind === 'issue') throw this.err('`it` is an issue here, not elements.', e, 'Use it with an issue statement: walk to issue it, fly to issue it, examine issue it.');
         return this.ctx.kind === 'set' ? { set: this.ctx.name } : { globalIds: [this.ctx.gid] };
       case 'schedule':
         return { schedule: e.set };
@@ -745,8 +761,11 @@ class Compiler {
         this.emit({ kind: 'hover', at: t, dur, elements: this.ref(s.target) }, s);
         return t + dur;
       }
-      case 'wait':
-        return t + this.secs(s.seconds, 0, 'The wait');
+      case 'wait': {
+        const w = this.secs(s.seconds, 0, 'The wait');
+        this.simClock += w;
+        return t + w;
+      }
       case 'put': {
         const key = s.name.toLowerCase();
         if (RESERVED.has(key)) throw this.err(`\`${s.name}\` is a word of the language and cannot be a name.`, s.nameSpan, 'Choose another name, like pause or gap.');
@@ -833,6 +852,32 @@ class Compiler {
         } else this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params }, s);
         return t;
       }
+      case 'add': {
+        const key = s.name.toLowerCase();
+        const cur = this.lookup(key);
+        if (typeof cur !== 'number') throw this.err(cur === undefined ? `I do not know the name \`${s.name}\`.` : `\`${s.name}\` is ${typeName(cur)}, not a number.`, s.nameSpan, `Give it a number first: put 0 into ${s.name}.`);
+        this.assign(key, cur + s.sign * this.num(s.value));
+        return t;
+      }
+      case 'log':
+        this.emit({ kind: 'log', at: t, dur: 0, text: this.text(s.text), clock: this.simClock }, s);
+        return t;
+      case 'speed': {
+        const f = this.num(s.factor);
+        if (!(f >= 0.1 && f <= 100)) throw this.err(`The speed ${fmt(f)} is outside 0.1 to 100 times.`, s.factor, 'Write speed up 4 times; speed up 1 times keeps real time.');
+        this.speed = f;
+        return t;
+      }
+      case 'forEachIssue':
+        return this.forEachIssue(s, t);
+      case 'issueWalk':
+        return this.issueWalk(s, t);
+      case 'issueFly':
+        return this.issueFly(s, t);
+      case 'issueExamine':
+        return this.issueExamine(s, t);
+      case 'issueStatus':
+        return this.issueStatus(s, t);
       case 'section': {
         const dur = this.secs(s.over, DEFAULT_SECONDS.section, 'The time');
         const around = s.around === null ? null : 'storey' in s.around ? { storey: s.around.storey.v } : this.ref(s.around);
@@ -1119,6 +1164,8 @@ class Compiler {
 
   /** Warn about handlers and functions nothing calls (their body is checked only where it runs). */
   finish(): void {
+    // A script that uses issues shows their pins, as if it began with `show issues` (a later `hide issues` still works).
+    if (this.issuesNow && this.issueUse) this.cues.unshift({ kind: 'overlays', at: 0, dur: 0, issues: true, line: this.issueUse.line });
     for (const [key, d] of this.defs) {
       if (!this.called.has(key) && !this.defLib.has(d)) this.warn(`The ${d.form === 'on' ? 'handler' : 'function'} \`${d.name}\` is never ${d.form === 'on' ? 'called' : 'used'}, so it does nothing (its lines are not checked either).`, d.nameSpan);
     }
@@ -1256,6 +1303,227 @@ class Compiler {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
+  // ---- issue rounds
+
+  private issuesNow = false;
+  get usesIssues(): boolean {
+    return this.issuesNow;
+  }
+  private issueUse: Span | null = null;
+  private issueIdx: { byGuid: Map<string, IssueRef>; byNumber: Map<number, IssueRef> } | null = null;
+  private walker: [number, number] | null = null;
+  /** The level of the issue the walker stands at (null: not known yet). */
+  private walkerLevel: string | null = null;
+  /** The simulated clock, seconds: real walking time at pace, examining and waiting; and the metres walked. The film itself may be sped up. */
+  simClock = 0;
+  walkedTotal = 0;
+  /** `speed up N times`; null: fit a long round to about 100 seconds. */
+  speed: number | null = null;
+  private stairCache: Array<{ x: number; y: number; name?: string }> | null = null;
+  private simValue(key: string): Val | undefined {
+    if (key === 'elapsed') return Math.round(this.simClock * 100) / 100;
+    if (key === 'walked') return Math.round(this.walkedTotal * 100) / 100;
+    return undefined;
+  }
+  private stairs(): Array<{ x: number; y: number; name?: string }> {
+    return (this.stairCache ??= this.opts.issues?.stairs?.() ?? []);
+  }
+  /** The stair, ramp or ladder passed between two points, the one that makes the way shortest; undefined without any. */
+  private viaStair(from: readonly [number, number], to: readonly [number, number]): [number, number] | undefined {
+    let best: [number, number] | undefined;
+    let bd = Infinity;
+    for (const s of this.stairs()) {
+      const d = planDistance(from, [s.x, s.y]) + planDistance([s.x, s.y], to);
+      if (d < bd - 1e-9) { bd = d; best = [s.x, s.y]; }
+    }
+    return best;
+  }
+  /** The statuses the script has set so far, so that `the status of it` reads what the round has made of it. */
+  private readonly statusNow = new Map<string, string>();
+
+  /** The issue source, or an error that says how to get one. Marks the script as one that shows the issue pins. */
+  private needIssues(at: Span): IssueSource {
+    const src = this.opts.issues;
+    if (!src) throw this.err('Issue statements need the issues of the open model, and there are none here.', at, 'Open a model with issues (the Issues tab), then run the script again.');
+    this.issuesNow = true;
+    this.issueUse ??= at;
+    return src;
+  }
+
+  private issueIndex(at: Span): NonNullable<Compiler['issueIdx']> {
+    if (!this.issueIdx) {
+      const list = this.needIssues(at).list();
+      this.issueIdx = { byGuid: new Map(list.map((i) => [i.guid, i])), byNumber: new Map(list.map((i) => [i.number, i])) };
+    }
+    return this.issueIdx;
+  }
+
+  private issueByGuid(guid: string, at: Span): IssueRef {
+    const r = this.issueIndex(at).byGuid.get(guid);
+    if (!r) throw this.err(`I do not know the issue ${guid}.`, at, 'Use `it` in `repeat for each issue`, or the number of a pin.');
+    return r;
+  }
+
+  /** The issue an expression names: `it` in an issue loop, a pin number, or the guid as text. */
+  private issueOf(n: Num): IssueRef {
+    if (n.k === 'var' && n.name.toLowerCase() === 'it') {
+      if (this.ctx?.kind !== 'issue') throw this.err('`it` is not an issue here.', n, 'Use it inside `repeat for each issue`, or name the pin number: walk to issue 12.');
+      return this.issueByGuid(this.ctx.guid, n);
+    }
+    const idx = this.issueIndex(n);
+    const v = this.evaluate(n);
+    if (typeof v === 'number') {
+      const r = idx.byNumber.get(v);
+      if (!r) throw this.err(`There is no issue with the pin number ${fmt(v)}.`, n, 'The numbers are the ones on the pins.');
+      return r;
+    }
+    if (typeof v === 'string') {
+      const r = idx.byGuid.get(v) ?? (/^\d+$/.test(v.trim()) ? idx.byNumber.get(Number(v)) : undefined);
+      if (!r) throw this.err(`I do not know the issue "${v}".`, n, 'Give `it`, the number of a pin, or the guid of an issue.');
+      return r;
+    }
+    throw this.err(`This is ${typeName(v)}, not an issue.`, n, 'Give `it` or the number of a pin.');
+  }
+
+  /** One fact of an issue; what the script set for the status wins over the real status. */
+  private issueFact(r: IssueRef, field: string): Val {
+    const f = field.trim().toLowerCase();
+    switch (f) {
+      case 'title':
+      case 'name':
+        return r.title;
+      case 'type':
+        return r.type;
+      case 'status':
+        return this.statusNow.get(r.guid) ?? r.status;
+      case 'number':
+      case 'pin':
+        return r.number;
+      case 'priority':
+        return r.priority;
+      case 'level':
+      case 'storey':
+        return r.level;
+      case 'guid':
+      case 'globalid':
+        return r.guid;
+    }
+    const v = this.opts.issues?.field?.(r.guid, field.trim()) ?? '';
+    return typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
+  }
+
+  private forEachIssue(s: Extract<Stmt, { kind: 'forEachIssue' }>, t: number): number {
+    const src = this.needIssues(s);
+    let items = src.list();
+    if (s.where) {
+      const q = this.text(s.where).trim();
+      if (!src.filter) throw this.err('`where` needs the issue filter, which is not available here.', s.where);
+      if (q !== '') {
+        const r = src.filter(q);
+        if (r.error) throw this.err(`The issue filter does not work: ${r.error}`, s.where, `Write it as in the Issues filter, for example "Type = 'Inspection' and Status = 'In progress'".`);
+        const keep = new Set(r.guids);
+        items = items.filter((i) => keep.has(i.guid));
+      }
+    }
+    const start = this.walker ?? src.start?.() ?? null;
+    let ordered: IssueRef[];
+    if (s.order === 'route') {
+      const pinned = items.filter((i) => i.x !== null && i.y !== null);
+      const plan = planRoute(pinned.map((i) => ({ guid: i.guid, number: i.number, x: i.x!, y: i.y!, level: i.level, elevation: i.elevation })), { start, startElevation: src.startElevation?.() ?? null, stairs: this.stairs() });
+      const byGuid = new Map(pinned.map((i) => [i.guid, i]));
+      ordered = plan.order.map((i) => byGuid.get(i.guid)!);
+      if (ordered.length) {
+        const mins = Math.round(plan.seconds / 6) / 10;
+        this.emit({ kind: 'log', at: t, dur: 0, text: `route: ${ordered.length} issues on ${plan.levels.length} level${plan.levels.length === 1 ? '' : 's'} (${plan.levels.map((l) => l || 'no level').join(', ')}), about ${Math.round(plan.distance)} m, ${mins} min walking at ${WALK_SPEED} m/s`, clock: this.simClock }, s);
+      }
+    } else ordered = orderIssues(items, (s.order ?? null) as Exclude<RoundOrder, 'route'> | null, start);
+    if (ordered.length > this.lim.maxIterations) {
+      throw this.err(`These issues number ${ordered.length}; a loop can run at most ${this.lim.maxIterations} times.`, s, 'Narrow them with `where`, for example by type, status or level.');
+    }
+    if (ordered.length === 0) this.warn('No issue with a pin matches, so the loop does not run.', s);
+    const savedCtx = this.ctx;
+    const savedIndex = this.own('index');
+    try {
+      for (let i = 0; i < ordered.length; i++) {
+        this.ctx = { kind: 'issue', guid: ordered[i]!.guid };
+        this.assign('index', i + 1);
+        const r = this.iterate(s.body, t);
+        t = r.t;
+        if (r.stop) break;
+      }
+    } finally {
+      this.ctx = savedCtx;
+      this.restore('index', savedIndex);
+    }
+    return t;
+  }
+
+  private pinOf(r: IssueRef, s: Span, what: string): [number, number] | null {
+    if (r.x === null || r.y === null) {
+      this.warn(`Issue ${r.number} has no pin, so it cannot ${what}.`, s, 'Place the pin of the issue first.');
+      return null;
+    }
+    return [r.x, r.y];
+  }
+
+  private tagOf(r: IssueRef): string {
+    return `#${r.number} ${r.type}${r.type ? ' ' : ''}"${r.title}"`;
+  }
+
+  private issueWalk(s: Extract<Stmt, { kind: 'issueWalk' }>, t: number): number {
+    const r = this.issueOf(s.issue);
+    const to = this.pinOf(r, s, 'be walked to');
+    if (!to) return t;
+    let speed: number | undefined;
+    if (s.speed) {
+      speed = this.num(s.speed);
+      if (!(speed > 0) || speed > 30) throw this.err(`The pace ${fmt(speed)} metres per second is outside 0 to 30.`, s.speed, `A walking pace is about ${WALK_SPEED} metres per second.`);
+    }
+    const over = s.over ? this.secs(s.over, 0, 'The time') : undefined;
+    const from = this.walker ?? this.opts.issues?.start?.() ?? to;
+    // from one level to another the way goes by a stair, ramp or ladder when the model has one
+    const via = this.walkerLevel !== null && this.walkerLevel !== r.level ? this.viaStair(from, to) : undefined;
+    const metres = via ? planDistance(from, via) + planDistance(via, to) : planDistance(from, to);
+    const w = walkTime(metres, { ...(speed !== undefined ? { speed } : {}), ...(over !== undefined ? { seconds: over } : {}) });
+    if (t + w.seconds > this.lim.maxDuration) throw this.err(`The walk is longer than the limit of ${this.lim.maxDuration} seconds.`, s, 'Use a faster pace or `over N seconds`.');
+    // the clock of the simulation is the real walking time, whatever the film does
+    const real = metres < 1e-9 ? 0 : over !== undefined ? over : speed !== undefined ? metres / speed : metres / WALK_SPEED;
+    this.emit({ kind: 'issueWalk', at: t, dur: w.seconds, ease: 'linear', guid: r.guid, from: [from[0], from[1]], to, ...(via ? { via } : {}), tag: this.tagOf(r), metres, real, clock: this.simClock, level: r.level, ...(this.walkerLevel !== null ? { levelFrom: this.walkerLevel } : {}) }, s);
+    this.simClock += real;
+    this.walkedTotal += metres;
+    this.walker = to;
+    this.walkerLevel = r.level;
+    this.issuesNow = true;
+    return t + w.seconds;
+  }
+
+  private issueFly(s: Extract<Stmt, { kind: 'issueFly' }>, t: number): number {
+    const r = this.issueOf(s.issue);
+    if (!this.pinOf(r, s, 'be flown to')) return t;
+    const dur = this.secs(s.over, DEFAULT_SECONDS.fly, 'The time');
+    this.emit({ kind: 'issueFly', at: t, dur, ease: 'inOut', guid: r.guid }, s);
+    return t + dur;
+  }
+
+  private issueExamine(s: Extract<Stmt, { kind: 'issueExamine' }>, t: number): number {
+    const r = this.issueOf(s.issue);
+    if (!this.pinOf(r, s, 'be examined')) return t;
+    const dur = this.secs(s.for, DEFAULT_SECONDS.caption, 'The time');
+    this.emit({ kind: 'issueExamine', at: t, dur, guid: r.guid, tag: this.tagOf(r), real: dur, clock: this.simClock }, s);
+    this.simClock += dur;
+    this.emit({ kind: 'caption', at: t, dur, title: `#${r.number} ${r.type}`.trim(), text: r.title }, s);
+    return t + dur;
+  }
+
+  private issueStatus(s: Extract<Stmt, { kind: 'issueStatus' }>, t: number): number {
+    const r = this.issueOf(s.issue);
+    const status = (s.complete ? 'Closed' : this.text(s.status!)).trim();
+    if (status === '') throw this.err('The status is empty.', s, 'Write it like set status of issue it to "In progress".');
+    this.emit({ kind: 'issueStatus', at: t, dur: 0, guid: r.guid, status, tag: this.tagOf(r), clock: this.simClock }, s);
+    this.statusNow.set(r.guid, status);
+    return t;
+  }
+
   private forEach(s: Extract<Stmt, { kind: 'forEach' }>, t: number): number {
     let items: Ctx[];
     if (s.each === 'set') {
@@ -1334,6 +1602,11 @@ class Compiler {
   }
 }
 
+/** What `it` reads as: the name of a set, the guid of an element or of an issue. */
+function itText(c: NonNullable<Ctx>): string {
+  return c.kind === 'set' ? c.name : c.kind === 'issue' ? c.guid : c.gid;
+}
+
 /** Number as text for captions and messages: 2, 0.5, 1.25. */
 export function fmt(n: number): string {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 1e6) / 1e6);
@@ -1356,6 +1629,16 @@ export function compileProgram(program: Program, parseErrors: ScriptDiagnostic[]
   const params = c.paramInfos;
   if (errors.some((e) => e.severity === 'error')) return { params, score: null, errors, program };
   const cues = c.cues.map((q, i) => ({ q, i })).sort((a, b) => a.q.at - b.q.at || a.i - b.i).map((x) => x.q);
+  // `speed up N times`, or (without it) a long issue round fitted to about 100 seconds: the whole film is scaled, the simulated clock is not
+  const long = Math.max(end, scoreEnd(cues));
+  const k = c.speed ?? (c.usesIssues && long > AUTO_FIT_OVER ? long / AUTO_FIT_TO : 1);
+  if (Math.abs(k - 1) > 1e-9) {
+    for (const q of cues) {
+      q.at /= k;
+      q.dur /= k;
+    }
+    end /= k;
+  }
   const score: Score = {
     schema: SCORE_SCHEMA,
     duration: Math.max(end, scoreEnd(cues)),
