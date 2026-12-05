@@ -131,7 +131,7 @@ export type Cue =
    *  activities), in seconds. 0 = at once. */
   | (CueBase & { kind: 'fadeDefault'; seconds: number })
   /** Additive (script statement `run <operator>(...)`): run a read or view operator of the registry (src/ops) at this moment, once. */
-  | (CueBase & { kind: 'op'; op: string; params: { [key: string]: import('../ops/types').OpValue } })
+  | (CueBase & { kind: 'op'; op: string; params: { [key: string]: import('../ops/types').OpValue }; export?: true })
   // ---- issue rounds (additive; src/issues/walkMath.ts, walkSim.ts). Plan points are IFC metres. Nothing here writes to the issues.
   /** The inspector walks in a straight line on the plan from `from` to `to` (the pin of issue `guid`) over the cue; the plan shows the walker and the trail, the 3D camera follows. */
   | (CueBase & {

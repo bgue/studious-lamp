@@ -52,7 +52,7 @@ import type { ChunkUnit, Ease, Elements, Num, Program, QuerySub, Span, Stmt, Str
 export * from './ast';
 
 /** The statement words, in the order of the reference. */
-export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'end'] as const;
+export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'end'] as const;
 /** The colour words of `tint` and their colours (#rrggbb). */
 export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   red: '#e53935', orange: '#fb8c00', yellow: '#fdd835', green: '#43a047', teal: '#00897b', cyan: '#00acc1', blue: '#1e88e5', indigo: '#3949ab',
@@ -1276,9 +1276,11 @@ class Parser {
         const o = parseOptions(c, ['over']);
         return { kind: 'section', around, ...(o.over ? { over: o.over } : {}), ...lineSpan() };
       }
-      case 'run': {
+      case 'run':
+      case 'export': {
+        const exporting = first === 'export';
         const id = c.peek();
-        if (!id || id.type !== 'word') throw c.fail(`Expected the id of an operator after \`run\`, found ${describe(id)}.`, 'For example: run model.info, or run select.where(criteria = "class = IfcWall").');
+        if (!id || id.type !== 'word') throw c.fail(`Expected the id of an operator after \`${first}\`, found ${describe(id)}.`, exporting ? 'For example: export issues.overhead(format = "html", where = "Priority = \'High\'").' : 'For example: run model.info, or run select.where(criteria = "class = IfcWall").');
         c.i++;
         const args: Array<{ name: string; nameSpan: Span; value: Num }> = [];
         if (c.eatPunct('(')) {
@@ -1295,8 +1297,8 @@ class Parser {
             }
           }
         }
-        endOfStatement(c, [], 'A run statement is `run <operator id>` or `run <operator id>(name = value, ...)`.');
-        return { kind: 'run', op: id.text, opSpan: tspan(id), args, ...lineSpan() };
+        endOfStatement(c, [], exporting ? 'An export statement is `export <operator id>(name = value, ...)`.' : 'A run statement is `run <operator id>` or `run <operator id>(name = value, ...)`.');
+        return { kind: 'run', op: id.text, opSpan: tspan(id), args, ...(exporting ? { export: true as const } : {}), ...lineSpan() };
       }
       case 'fade': {
         if (!(c.eatWord('new') && c.eatWord('elements'))) throw c.fail(`Expected \`new elements\` after \`fade\`, found ${describe(c.peek())}.`, 'For example: fade new elements over 1.5 seconds, or fade new elements instantly.');

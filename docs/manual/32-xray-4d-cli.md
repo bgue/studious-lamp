@@ -204,6 +204,88 @@ Reading back is automatic. `link` reads the model's own task assignments and tre
 A file written by `--write-ifc` links natively again, with no configuration of its own: `link` still needs a `--config` file, but one with empty
 `schedule` and `model` sections (`{"schema":"xray-4d-config/1","schedule":{},"model":{}}`) is enough.
 
+## 32.4a Field packs from the command line
+
+The other command line, `xray` (`node tools/xray.mjs`, the operators of chapter 36 without a viewer), makes the issue pictures of chapter 15
+in bulk: load a list once, render subsets of it, write files a site team can open on a phone. Nothing is typed into the viewer and the model
+is read once per command.
+
+### Try it: a pack per level
+
+```
+node tools/xray.mjs run issues.overhead --param format=html --param look=glow --param splitBy=level \
+     --param "where=Status = 'Open' AND Priority IN ('High', 'Critical')" \
+     --issues web/public/samples/process-plant-punch.json --out packs/ models/Process-Plant.ifc
+```
+
+`--issues` takes a **BCF zip**, or a **CSV or JSON list** in the import format (chapter 15.2): the list is imported on the fly into an empty
+issue list (the summary of the import goes to standard error, like `issues.import`), so "load a list, render subsets" is one command.
+`--issues-param tagProp=Pset.Tag` (or `unit`, `frame`, `mapping`) sets parameters of the import. Nothing is written for the list itself.
+The run above writes into `packs/` one file per level, named `<model>-<level>-<look>.html` (`Process-Plant-Grade-glow.html`, ...), an
+`index.html` that links them with the number of issues in each, and `result.json`. Every file is self-contained and makes no network request.
+`--out` must then be a folder (end it with `/`).
+
+### Which issues, and which part of the plan
+
+| Parameter | Keeps | Example |
+|---|---|---|
+| `where` | the issues that pass an issue query (chapter 8, 15): `Type`, `Status`, `Priority`, `Level`, `unit`, `Set.Prop` | `where="Priority = 'High' AND Field.Area = 'North'"` |
+| `near`, `radius` | the issues within `radius` metres, in plan, of an issue (`#12`, `ABC-123`), an element (tag, name, GlobalId) or a point `x,y,z` | `near=P-101A radius=15` |
+| `sameLevel` | with `near`: only the level of the reference | `near=#12 radius=20 sameLevel=true` |
+| `region` | the part of the plan: `model`, `level:<storey>`, `cell:<scheme>/<key>`, `bbox:x0,y0,x1,y1` (IFC metres) | `region=bbox:0,0,40,25` |
+| `splitBy` | one file per value of `level`, `unit`, `part`, `type`, `priority`, `status` or a property such as `Field.Area` | `splitBy=priority` |
+| `title`, `fileName` | the title of the page; a name template `{model} {region} {group} {look} {job} {n}` | `fileName="{model}-{group}-open"` |
+
+`where` and `near` combine (both must hold), on top of the region. With `near` the plan shows the square around the point. A property that a
+template marks private (a person) is refused as a `splitBy` and its name is left out of the title block. The files hold no person names and no keys.
+
+More recipes:
+
+```
+# the open items within 15 m of a tag, on its own level, as one HTML (add --param gps=true for a model with a location: the walking page)
+node tools/xray.mjs run issues.overhead --param format=html --param near=P-101A --param radius=15 \
+     --param sameLevel=true --param "where=Status = 'Open'" --issues punch.json --out p101a.html models/Process-Plant.ifc
+
+# an area cut from the plan (x0,y0,x1,y1), as SVG, with a title
+node tools/xray.mjs run issues.overhead --param region=bbox:0,0,40,25 --param title="Pump bay" --issues punch.bcfzip --out bay.svg models/Process-Plant.ifc
+
+# one HTML per contractor-area value
+node tools/xray.mjs run issues.overhead --param format=html --param splitBy=Field.Area --issues punch.json --out areas/ models/Process-Plant.ifc
+```
+
+### Many files from one load: a job file
+
+When a weekly pack has many parts, write them down once. A job file is a JSON list of jobs, or `{ "defaults": {...}, "jobs": [...] }` where each job takes
+the defaults it does not set. A job has the parameters above plus `name`, `look`, `format`, `gps`, `props` and `cut`:
+
+```
+{ "defaults": { "format": "html", "look": "ghost" },
+  "jobs": [
+    { "name": "open-high", "where": "Status = 'Open' AND Priority IN ('High', 'Critical')" },
+    { "name": "p101a",     "near": "P-101A", "radius": 15, "sameLevel": true, "title": "Around P-101A" },
+    { "name": "bay",       "region": "bbox:0,0,40,25" },
+    { "name": "by-level",  "splitBy": "level", "look": "glow" }
+  ] }
+```
+
+```
+node tools/xray.mjs batch jobs.json --issues punch.json --out packs/ models/Process-Plant.ifc
+```
+
+`batch` is short for `run issues.overheadBatch --param jobsFile=jobs.json`. The model, the issues and the plan are read once; each job writes its
+files (`<model>-<job>-<look>.html`, with the group between job and look for a `splitBy`), and one `index.html` lists everything with the counts.
+A fault in the job file is named by its position (`jobs[1].radius: expected number`) and the exit code is 1. In the viewer, the same operator is in
+the palette, and `export issues.overhead(...)` in a script (chapter 23A.3) downloads one file or one zip.
+
+### Limits and gotchas
+
+- There is no renderer on the command line: the **3D picture of the area and the pictures per issue** (chapter 15) are made in the viewer only.
+  The files have the plan and the table. (A headless browser could drive the viewer for them; `xray` does not do that yet.)
+- Pins are the issues that have a position. An issue without a pin is counted in the title block and is not drawn.
+- `splitBy` makes one file per value present among the issues that pass `where` and `near`; an issue shows in exactly one file of a split, but the same
+  issue may be in several jobs. `splitBy=level` on the whole model draws the plan of each level itself.
+- `--out` as a folder also gets `result.json` and `selection.json`, like every `xray run`.
+
 ## 32.5 Limits and gotchas
 
 - The configuration is JSON. There is no YAML parser.

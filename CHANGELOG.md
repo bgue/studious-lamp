@@ -5,6 +5,15 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Field packs from the command line, and from a script.** `issues.overhead` takes a subset of the issues: `where` (the issue query: Type, Status, Priority,
+  Level, unit, `Set.Prop`), `near` with `radius` (metres in plan; an issue like `#12`, an element tag or GlobalId, or a point `x,y,z`) and `sameLevel`, and a region
+  `bbox:x0,y0,x1,y1`; `title` and a `fileName` template; and `splitBy` (level, unit, part, type, priority, status or a property) writes one file per value, named
+  `<model>-<value>-<look>.html`, with an `index.html` that links them with the counts (in the viewer: one zip). New operator `issues.overheadBatch` runs a job list
+  from one load: `xray batch jobs.json --issues list.json --out packs/ model.ifc`. `--issues` now also takes a CSV or JSON issue list in the import format and
+  imports it on the fly (summary on standard error, `--issues-param` for the import options), so "load a list, render subsets" is one command. In the animation
+  script the new `export issues.overhead(format = "html", where = "Priority = 'High'", splitBy = "level")` downloads the files (an export operator runs from a script
+  only with `export`; `run` still takes read and view operators only, and nothing stored changes). Manual 32.4a, 23A.3, 15, 36. The 3D pictures stay viewer only.
+
 ## v43 - 2026-12-05
 
 - **The overhead export can be made in a chosen look: ghost, x-ray, glow, cutaway.** A **Look** choice in the Overhead view (and `look` on

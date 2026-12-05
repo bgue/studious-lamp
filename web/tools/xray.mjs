@@ -2,7 +2,8 @@
 // xray: run viewer operators with no viewer (docs/design/operators.md section 5).
 //   node tools/xray.mjs ops list [--json] [--surface S] [--group G] [--text T]
 //   node tools/xray.mjs ops show <id>
-//   node tools/xray.mjs run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE.bcfzip] [--out PATH] [--yes] [--json] [model.ifc ...]
+//   node tools/xray.mjs run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE.bcfzip|list.json|list.csv] [--out PATH] [--yes] [--json] [model.ifc ...]
+//   node tools/xray.mjs batch jobs.json [--issues FILE] --out DIR [model.ifc ...]       many overhead files from one load (issues.overheadBatch)
 // The operators are the ones of the viewer's registry (src/ops); here they run against the model files on the command line (web-ifc, no
 // meshes kept), a selection that lives for the run and the issues of a bcfzip. Operators that need the viewer are refused with a reason.
 // The TypeScript is bundled for Node on first use into tools/xray/xray.bundle.mjs (vite ssr, the way tools/xray-replay.mjs does it) and
@@ -85,18 +86,22 @@ Usage:
   xray ops list [--json] [--surface palette|cli|mcp|script] [--group G] [--text T]
   xray ops show <operator> [--json]
   xray run <operator> [--param name=value ...] [--params FILE.json] [--select CRITERIA]
-           [--issues FILE.bcfzip] [--out PATH] [--yes] [--json] [model.ifc ...]
+           [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [model.ifc ...]
+  xray batch <jobs.json> [--issues FILE] --out DIR [--json] [model.ifc ...]
 
 Commands:
   ops list     the operators, with effect and whether they run without the viewer (--json: the list as data)
   ops show     one operator with its parameters
   run          run one operator on the model files given
+  batch        run the overhead jobs of a job file (issues.overheadBatch) on one load of the model and the issues
 
 Options of run:
   --param k=v    a parameter; the value is read as JSON when it parses, else as text (repeatable)
   --params FILE  parameters from a JSON file (--param wins)
   --select C     start the selection from criteria text, e.g. --select "class = 'IfcWall'"
-  --issues FILE  the issues of a .bcf / .bcfzip (alias --bcf), for the operators that read or write issues
+  --issues FILE  the issues of a .bcf / .bcfzip (alias --bcf), for the operators that read or write issues; or a .json / .csv issue
+                 list (the import formats), imported on the fly into an empty list (summary on standard error), so
+                 "load a list, render subsets" is one command. --issues-param k=v sets issues.import parameters (tagProp, unit, mapping...).
   --out PATH     where results go. A directory (existing, or ending in /): result.json, selection.json and any file the
                  operator writes. Otherwise one file: the file the operator writes, or else the JSON result.
   --yes          confirm a destructive operator
@@ -192,7 +197,15 @@ async function runOp(lib, cmd, io) {
   const params = lib.coerceParams(op.params, cmd.params, base);
   // model files, issues
   const files = cmd.files.map((p) => readFileArg(p, 'model'));
-  const issues = cmd.issues ? readFileArg(cmd.issues, 'issues file').bytes : undefined;
+  let issues;
+  let issueList;
+  if (cmd.issues) {
+    const f = readFileArg(cmd.issues, 'issues file');
+    if (/\.(json|csv)$/i.test(f.name)) {
+      const importOp = lib.opRegistry.get('issues.import');
+      issueList = { name: f.name, bytes: f.bytes, ...(cmd.issuesParams?.length ? { import: lib.coerceParams(importOp.params, cmd.issuesParams) } : {}) };
+    } else issues = f.bytes;
+  } else if (cmd.issuesParams?.length) throw bad('--issues-param needs --issues LIST.json');
   // outputs are held until the run is over: writes only under --out, and only if the run gave a result
   const outPath = cmd.out ? resolve(cmd.out) : null;
   const dirMode = !!cmd.out && (/[\\/]$/.test(cmd.out) || (existsSync(outPath) && statSync(outPath).isDirectory()));
@@ -206,13 +219,14 @@ async function runOp(lib, cmd, io) {
   try {
     hc = await lib.createHeadlessContext({
       files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256,
-      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}),
+      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}), ...(issueList ? { issueList } : {}),
       progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
       // console output of an operator (the import summary): standard error, unless --json asked for the result only
       ...(cmd.json ? {} : { log: (line) => io.err(line) }),
     });
   } catch (e) {
     if (e?.name === 'QueryError') throw bad(`--select: ${e.message}`);
+    if (/^(could not import|--issues)/.test(e?.message ?? '')) throw bad(e.message);
     throw new CliError(`could not read the model: ${e?.message ?? e}`, EXIT_FAILED);
   }
   const outcome = await lib.opRegistry.run(op.id, params, hc.ctx, { confirmed: cmd.yes });

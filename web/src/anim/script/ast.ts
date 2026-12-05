@@ -167,8 +167,9 @@ export type Stmt =
   /** `cut levels on|off|auto`: also cut the 3D view with the section box at the level being walked (auto: buildings only). */
   | (Base & { kind: 'cutLevels'; mode: string })
   // ---- operators
-  /** `run <operator id> [( name = value, ... )]`: runs a read or view operator of the registry (src/ops) at this moment. Instant. */
-  | (Base & { kind: 'run'; op: string; opSpan: Span; args: Array<{ name: string; nameSpan: Span; value: Num }> });
+  /** `run <operator id> [( name = value, ... )]`: runs a read or view operator of the registry (src/ops) at this moment. Instant.
+   *  `export <operator id>(...)` is the same statement with `export` set: it runs an export operator, which hands out a file and changes nothing stored. */
+  | (Base & { kind: 'run'; op: string; opSpan: Span; args: Array<{ name: string; nameSpan: Span; value: Num }>; export?: true });
 
 export type StmtKind = Stmt['kind'];
 
