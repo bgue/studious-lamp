@@ -849,6 +849,7 @@ export const fieldIssuesPlugin: AppPlugin = {
     };
 
     // ---- issue rounds in animation scripts (issues/walkHost.ts): the viewer part of `walk to issue`, `examine issue` and the other issue statements
+    let sizeMemo: { els: unknown; v: number } | null = null;
     setWalkHost(createWalkHost({
       stage,
       statusOf: (g) => bcf.topic(g)?.topicStatus ?? '',
@@ -869,6 +870,18 @@ export const fieldIssuesPlugin: AppPlugin = {
       marks: (on) => { pinOv.marks = on || !!splitCtl?.state.on; pinOv.invalidate(); },
       redraw3d: (pins = true) => { if (pins) scheduleSync(); pinOv.invalidate(); app.renderer.markDirty(); },
       overhead: () => overheadView,
+      modelSize: () => {
+        const els = app.loaded?.model.elements;
+        if (!els) return 50;
+        if (sizeMemo?.els === els) return sizeMemo.v;
+        let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+        for (const e of els) { const b = e.bounds; if (!b) continue; x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[2]); x1 = Math.max(x1, b[3]); y1 = Math.max(y1, b[5]); }
+        const v = Number.isFinite(x0) ? Math.hypot(x1 - x0, y1 - y0) : 50;
+        sizeMemo = { els, v };
+        return v;
+      },
+      storeys: () => (app.loaded?.model.storeys ?? []).map((x) => ({ name: x.name, elevation: x.elevation })),
+      issueLevels: () => st.compute().all.map((t) => ({ guid: t.guid, level: (t as FieldTopic).field?.level?.name ?? '' })),
     }));
     const issueSource = (): IssueSource => {
       const c = st.compute();

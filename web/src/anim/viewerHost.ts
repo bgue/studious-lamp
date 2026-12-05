@@ -832,9 +832,8 @@ export class ViewerScoreHost implements PlayerHost {
 
   // ---------------------------------------------------------------- issue rounds (src/issues/walkSim.ts)
 
-  /** The inspector walks on the plan (straight, or by a stair when the level changes); the 3D camera follows behind and above, blending in from where it was. */
+  /** The inspector walks on the plan (straight, or by a stair when the level changes); the 3D camera chases behind and above, eased, and the plan is cut at the level walked. */
   private issueWalkRunner(cue: Extract<Cue, { kind: 'issueWalk' }>): CueRunner {
-    let from: Pose | null = null;
     let floor0: number | null = null;
     let logged = false;
     const path: Array<[number, number]> = [cue.from, ...(cue.via ? [cue.via] : []), cue.to];
@@ -851,6 +850,13 @@ export class ViewerScoreHost implements PlayerHost {
           const real = cue.real ?? 0;
           sim.log(`walk to ${cue.tag ?? cue.guid}: ${m.toFixed(1)} m, ${Math.round(real)} s at ${real > 0 ? (m / real).toFixed(1) : WALK_SPEED} m/s`, clock);
         }
+        // the plan is cut at the level the walker is on: at once, or half way along a walk by the stair
+        const changing = cue.levelFrom !== undefined && cue.levelFrom !== cue.level;
+        if (cue.level && sim.level !== cue.level && (!changing || p >= 0.5)) {
+          const cut = sim.host?.level(cue.level);
+          if (cut) sim.level = cue.level;
+          if (cut) sim.log(`plan cut: ${cue.level} (floor to +1.5 m)`, (cue.clock ?? sim.clock) + p * (cue.real ?? 0));
+        }
         if (cue.real !== undefined && cue.clock !== undefined) sim.clock = cue.clock + p * cue.real;
         const host = sim.host;
         const to = host?.floorY(cue.guid) ?? 0;
@@ -859,13 +865,8 @@ export class ViewerScoreHost implements PlayerHost {
         const floor = floor0 + (to - floor0) * p;
         sim.moveWalker(at.x, at.y, at.headingDeg, floor);
         if (!host || !sim.walker) return;
-        from ??= host.cameraPose();
         const f = host.followPose(sim.walker, cue.guid, p);
-        if (!f) return;
-        const w = cue.dur > 0 ? Math.min(1, (p * cue.dur) / 0.7) : 1;
-        const k = from && w < 1 ? w * w * (3 - 2 * w) : 1;
-        const mix = (a: [number, number, number], b: [number, number, number]): [number, number, number] => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-        host.moveCamera(from && k < 1 ? { position: mix(from.position, f.position), target: mix(from.target, f.target) } : f);
+        if (f) host.moveCamera(f, true);
       },
       end: () => {
         if (walkSim.active) walkSim.log(`arrived at ${cue.tag ?? cue.guid}`, (cue.clock ?? walkSim.clock) + (cue.real ?? 0));
@@ -894,9 +895,23 @@ export class ViewerScoreHost implements PlayerHost {
   /** Ring and pulse of the pin in the plan and in 3D while the cue lasts. */
   private issueExamineRunner(cue: Extract<Cue, { kind: 'issueExamine' }>): CueRunner {
     let logged = false;
+    let a: Pose | null = null;
+    let b: Pose | null = null;
     return {
       update: (p) => {
         if (!walkSim.active) return;
+        // the camera frames the issue (its viewpoint, else its element and pin) over the first part of the look, and holds; the chase resumes with the next walk
+        const host = walkSim.host;
+        if (host) {
+          a ??= host.cameraPose();
+          b ??= host.flyPose(cue.guid);
+          if (a && b) {
+            const q = cue.dur > 0 ? Math.min(1, (p * cue.dur) / Math.min(1.2, cue.dur * 0.4)) : 1;
+            const e = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2;
+            const mix = (u: [number, number, number], v: [number, number, number]): [number, number, number] => [u[0] + (v[0] - u[0]) * e, u[1] + (v[1] - u[1]) * e, u[2] + (v[2] - u[2]) * e];
+            host.moveCamera({ position: mix(a.position, b.position), target: mix(a.target, b.target) });
+          }
+        }
         if (!logged) {
           logged = true;
           walkSim.visited.add(cue.guid);

@@ -34,11 +34,14 @@ export interface WalkHost {
   cameraPose(): Pose | null;
   /** The pose of the 3D camera that flies to this issue (its viewpoint, else a frame of its pin). */
   flyPose(guid: string): Pose | null;
-  /** The pose that follows a walker: behind and above at eye height, looking ahead and, towards the end, at the pin of `guid`. `p` is the progress of the walk. */
+  /** The chase pose: behind and above the walker (scaled to the model), looking towards the pin of `guid` so that both are in frame. `p` is the progress of the walk. */
   followPose(w: WalkerNow, guid: string, p: number): Pose | null;
   /** The floor (viewer Y) under an issue's pin. */
   floorY(guid: string): number | null;
-  moveCamera(pose: Pose): void;
+  /** Move the 3D camera. `damp`: ease towards the pose (the chase view) instead of jumping to it. */
+  moveCamera(pose: Pose, damp?: boolean): void;
+  /** The walker is on this level: cut the plan there and dim the pins of other levels (null: no cut). True when the plan was cut. */
+  level(level: string | null): boolean;
   /** Ring and pulse the pin in the plan and in 3D (null: none). */
   examine(guid: string | null): void;
 }
@@ -53,6 +56,8 @@ export class WalkSim {
   /** Metres walked in all this round. */
   walked = 0;
   examining: string | null = null;
+  /** The level the plan is cut at, or null. */
+  level: string | null = null;
   /** The simulated clock of the round, seconds: real walking time at pace plus examining (the film may be sped up). */
   clock = 0;
   /** The issues visited (walked to or examined). */
@@ -88,6 +93,7 @@ export class WalkSim {
     this.trail = [];
     this.walked = 0;
     this.examining = null;
+    this.level = null;
     this.clock = 0;
     this.visited.clear();
     this.lines = [];
@@ -106,6 +112,7 @@ export class WalkSim {
     this.trail = [];
     this.walked = 0;
     this.examining = null;
+    this.level = null;
     this.host?.examine(null);
     this.host?.end();
     this.emit();

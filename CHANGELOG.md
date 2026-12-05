@@ -18,7 +18,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   automatic `[script]` console lines with a round summary, `add`/`subtract`, `else if`, `the elapsed time` and `the walked distance`, `speed up N times` and
   an automatic fit of long rounds to about 100 seconds. **Issues > ⋯ > Load sample issues** (operator `issues.loadSample`) adds a varied sample set for the
   process plant (now 81 issues on four levels) and a new one for the FZK-Haus (28 issues, anchored by GlobalId); the example **Walk the issues (route by level)**
-  uses them.
+  uses them. While a round plays the 3D camera chases from behind and above the walker (eased, scaled to the model, framing the issue while it is examined) and the
+  live plan is cut at the level being walked (only that level's elements, pins of other levels dimmed, view fitted to the level and the walker, logged as `plan cut:`).
 - **The classification rules now read a process plant by design intent.** Scored against the Process-Plant truth (2,957 elements), the rules were
   right for 81.3 % of the elements (PIP 70 %, INS 52 %, STR 91 %) because several kinds the reworked plant added had no rule or a wrong one. Now:
   pipe insulation with a line number is piping by the line's service (it was architectural roofing); flange stud bolts follow their line and

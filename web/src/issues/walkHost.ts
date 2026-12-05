@@ -3,7 +3,8 @@
 
 import { frameDistance, framingBox, planToViewer } from './splitMath';
 import type { Box6, Vec3 } from './splitMath';
-import { EYE_HEIGHT, simColour } from './walkMath';
+import { CUT_HEIGHT } from './walkCut';
+import { simColour } from './walkMath';
 import type { Pose, WalkHost, WalkerNow } from './walkSim';
 import { walkSim } from './walkSim';
 import type { OverheadView } from './overheadUi';
@@ -34,6 +35,12 @@ export interface WalkDeps {
   redraw3d(pins?: boolean): void;
   /** The overhead view if it is loaded (open or not). */
   overhead(): OverheadView | null;
+  /** The diagonal of the model, metres: the chase camera scales with it. */
+  modelSize(): number;
+  /** The levels of the model: name and floor elevation (IFC z, metres). */
+  storeys(): Array<{ name: string; elevation: number }>;
+  /** Every issue with the name of its level (empty when it has none). */
+  issueLevels(): Array<{ guid: string; level: string }>;
 }
 
 const CSS = `#xo-walk-count{position:absolute;z-index:36;left:50%;top:10px;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(18,24,33,.92);color:#e8eef5;border:1px solid #3a4558;font:600 14px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif;pointer-events:none;white-space:nowrap}
@@ -54,6 +61,8 @@ export function createWalkHost(d: WalkDeps): WalkHost {
   let counter: HTMLElement | null = null;
   let prevSel: string | null = null;
   let up = false;
+  let smooth: Pose | null = null;
+  let smoothAt = 0;
 
   const ensureCounter = (): HTMLElement => {
     if (!document.getElementById('xo-walk-style')) {
@@ -83,6 +92,7 @@ export function createWalkHost(d: WalkDeps): WalkHost {
   const host: WalkHost = {
     begin() {
       prevSel = d.selected();
+      smooth = null;
       d.holdPins(true);
       d.marks(true);
       up = true;
@@ -97,8 +107,10 @@ export function createWalkHost(d: WalkDeps): WalkHost {
       counter?.remove();
       counter = null;
       const ov = d.overhead();
+      ov?.setCut(null);
       ov?.setSim(null);
       ov?.setWalk(null);
+      smooth = null;
       d.redraw3d();
     },
     statusOf: d.statusOf,
@@ -132,28 +144,52 @@ export function createWalkHost(d: WalkDeps): WalkHost {
       const dist = frameDistance(f.radius, c.fov, c.aspect);
       return { position: [centre[0] - dir[0] * dist, centre[1] - dir[1] * dist, centre[2] - dir[2] * dist], target: centre };
     },
-    followPose(w: WalkerNow, guid: string, p: number) {
+    followPose(w: WalkerNow, guid: string, _p: number) {
       const sh = d.shift();
-      const h = (w.headingDeg * Math.PI) / 180;
-      const dx = Math.sin(h);
-      const dy = Math.cos(h);
       const at = planToViewer(w.x, w.y, 0, sh);
       const feet: Vec3 = [at[0], w.floor, at[2]];
-      const dirV: Vec3 = [dx, 0, -dy];
-      const position: Vec3 = [feet[0] - dirV[0] * 3.2, feet[1] + EYE_HEIGHT + 1.1, feet[2] - dirV[2] * 3.2];
-      const ahead: Vec3 = [feet[0] + dirV[0] * 6, feet[1] + EYE_HEIGHT - 0.5, feet[2] + dirV[2] * 6];
+      // behind and above, scaled to the model (plant: 12 m back and 7 m up; a house: 5 m back and 3 m up)
+      const back = Math.min(14, Math.max(5, d.modelSize() * 0.11));
+      const up = back * 0.6;
       const pin = d.pinViewer(guid);
-      // towards the end of the walk the view turns to the pin
-      const k = pin ? Math.min(1, Math.max(0, (p - 0.65) / 0.35)) : 0;
-      const e = k * k * (3 - 2 * k);
-      const target: Vec3 = pin ? [ahead[0] + (pin[0] - ahead[0]) * e, ahead[1] + (pin[1] - ahead[1]) * e, ahead[2] + (pin[2] - ahead[2]) * e] : ahead;
+      let dx = 0;
+      let dz = 0;
+      if (pin && Math.hypot(pin[0] - feet[0], pin[2] - feet[2]) > 0.5) { dx = pin[0] - feet[0]; dz = pin[2] - feet[2]; } else { const h = (w.headingDeg * Math.PI) / 180; dx = Math.sin(h); dz = -Math.cos(h); }
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len;
+      dz /= len;
+      const position: Vec3 = [feet[0] - dx * back, feet[1] + up + 1, feet[2] - dz * back];
+      // look at the middle between the walker and the issue, so that both are in frame
+      const me: Vec3 = [feet[0], feet[1] + 1.2, feet[2]];
+      const target: Vec3 = pin ? [(me[0] + pin[0]) / 2, (me[1] + pin[1]) / 2, (me[2] + pin[2]) / 2] : [me[0] + dx * back, me[1], me[2] + dz * back];
       return { position, target };
     },
     floorY(guid) {
       return d.floorY(guid);
     },
-    moveCamera(pose) {
-      d.moveCamera(pose.position, pose.target);
+    moveCamera(pose, damp = false) {
+      if (!damp) { smooth = null; d.moveCamera(pose.position, pose.target); return; }
+      const now = performance.now();
+      if (!smooth) {
+        const c = d.camera();
+        smooth = c ? { position: [...c.position], target: [...c.target] } : { position: [...pose.position], target: [...pose.target] };
+        smoothAt = now - 16;
+      }
+      // eased: the camera closes 1 - e^(-dt/0.35) of the way to the chase pose each frame
+      const k = 1 - Math.exp(-Math.min(0.25, Math.max(0.001, (now - smoothAt) / 1000)) / 0.35);
+      smoothAt = now;
+      const mix = (a: Vec3, b: Vec3): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+      smooth = { position: mix(smooth.position, pose.position), target: mix(smooth.target, pose.target) };
+      d.moveCamera(smooth.position, smooth.target);
+    },
+    level(name) {
+      const ov = d.overhead();
+      if (!ov || !ov.isOpen) return false;
+      const st = name === null ? undefined : d.storeys().find((s) => s.name === name);
+      if (!name || !st) { ov.setCut(null); return false; }
+      const dim = new Set(d.issueLevels().filter((i) => i.level && i.level !== name).map((i) => i.guid));
+      ov.setCut({ level: name, elevation: st.elevation, height: CUT_HEIGHT, dim, at: walkSim.walker ? [walkSim.walker.x, walkSim.walker.y] : null });
+      return true;
     },
     examine(guid) {
       d.select(guid ?? prevSel);

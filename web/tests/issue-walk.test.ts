@@ -9,6 +9,8 @@ import { WalkSim } from '../src/issues/walkSim';
 import type { WalkHost } from '../src/issues/walkSim';
 import type { Cue } from '../src/anim/score';
 import { demoSource } from './issue-walk-helpers';
+import { CUT_HEIGHT, cutExtent, cutPass, fitView, inInner } from '../src/issues/walkCut';
+import type { PreparedPlan } from '../src/issues/overheadFootprints';
 import { EXAMPLES } from '../src/anim/script/examples';
 
 const { topics, source } = demoSource([0, 0]);
@@ -251,7 +253,7 @@ describe('the round state and its host', () => {
     const log: string[] = [];
     const host: WalkHost = {
       begin: () => log.push('begin'), end: () => log.push('end'), statusOf: (g) => (g === 'a' ? 'In progress' : 'Open'),
-      changed: (f) => log.push(f ? 'step' : 'changed'), cameraPose: () => null, flyPose: () => null, followPose: () => null, floorY: () => 0, moveCamera: () => undefined,
+      changed: (f) => log.push(f ? 'step' : 'changed'), cameraPose: () => null, flyPose: () => null, followPose: () => null, floorY: () => 0, moveCamera: () => undefined, level: () => false,
       examine: (g) => log.push(`examine:${g}`),
     };
     return { host, log };
@@ -370,5 +372,38 @@ describe('the built-in example Walk the issues (route by level)', () => {
     const logs = cues.filter((c) => c.kind === 'log').map((c) => (c as { text: string }).text);
     expect(logs.some((t) => t.startsWith('route:'))).toBe(true);
     expect(logs[logs.length - 1]).toMatch(/^visited \d+ issues, closed \d+, walked [\d.]+ m in [\d.]+ s$/);
+  });
+});
+
+describe('the cutaway plan of a level', () => {
+  // slab ground floor, ground walls, upper slab, attic wall, roof slab (kind 0 slab, 1 wall)
+  const prep: PreparedPlan = {
+    n: 5,
+    rect: Float64Array.from([0, 0, 12, 10, 0, 0, 12, 0.3, 0, 0, 12, 10, 1, 0, 11, 9, 0, 0, 13, 10]),
+    z: Float64Array.from([-0.3, 0, 0, 2.7, 2.4, 2.7, 2.7, 5.5, 2.8, 6.3]),
+    kind: Uint8Array.from([0, 1, 0, 1, 0]),
+    rgb: new Uint8Array(15),
+  };
+  it('the ground floor cut keeps its slab and walls; the upper slab, the attic wall and the roof are gone', () => {
+    const p = cutPass(prep, 0);
+    expect([0, 1, 2, 3, 4].filter(p)).toEqual([0, 1]);
+  });
+  it('the upper floor cut keeps its slab and the attic wall; the ground walls and the roof are gone', () => {
+    const p = cutPass(prep, 2.7);
+    expect([0, 1, 2, 3, 4].filter(p)).toEqual([2, 3]);
+    expect(CUT_HEIGHT).toBe(1.5);
+  });
+  it('the extent of a cut and a view that fits it with the walker', () => {
+    expect(cutExtent(prep, cutPass(prep, 0), [-5, -5, 20, 20])).toEqual([0, 0, 12, 10]);
+    const v = fitView([0, 0, 12, 10], [14, 5], 600, 400);
+    expect(v.cx).toBeCloseTo(7, 6);
+    expect(v.s * 600).toBeGreaterThanOrEqual(14);
+    expect(v.s * 400).toBeGreaterThanOrEqual(10);
+  });
+  it('the view pans only when the walker leaves the middle 70 percent', () => {
+    const v = { cx: 0, cy: 0, s: 1 };
+    expect(inInner(200, 0, v, 600, 400, 0.7)).toBe(true);
+    expect(inInner(220, 0, v, 600, 400, 0.7)).toBe(false);
+    expect(inInner(0, 150, v, 600, 400, 0.7)).toBe(false);
   });
 });

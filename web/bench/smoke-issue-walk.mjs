@@ -39,8 +39,8 @@ const check = (name, ok, detail = '') => {
 const errors = [];
 
 const MODELS = [
-  { name: 'plant', url: 'process-plant', issues: 81, pinned: 79, speed: 8 },
-  { name: 'haus', url: 'fzk-haus', issues: 28, pinned: 28, speed: 3 },
+  { name: 'plant', url: 'process-plant', issues: 81, pinned: 79, speed: 8, levels: 4 },
+  { name: 'haus', url: 'fzk-haus', issues: 28, pinned: 28, speed: 3, levels: 2 },
 ];
 const CLOSED = /^(closed|resolved|done|completed|fixed|verified|cancel+ed)$/i;
 
@@ -108,19 +108,38 @@ async function run(browser, m) {
   const marks = [0.2, 0.5, 0.8].map((f) => Math.max(1, Math.round(open.length * f)));
   let shot = 0;
   let started = false;
+  let chaseN = 0;
+  let high = 0;
+  let near = 0;
+  let inViewN = 0;
+  let sampleN = 0;
+  let dimSeen = 0;
+  const pathCounts = new Set();
+  let upper = false;
   while (Date.now() - tStart < 280000) {
     const st = await page.evaluate(() => {
       const w = window.__xrayField.walk.state();
       const g = window.__xrayField.split.controller?.glyph ?? null;
       const el = document.querySelector('[data-overhead] [data-walker]');
       const c = document.getElementById('xo-walk-count');
-      return { w, g, plan: el ? { x: Number(el.dataset.x), y: Number(el.dataset.y) } : null, counter: c ? c.textContent : '', on: window.__xrayField.split.state.on, round: !!window.__xrayField.walk.state() };
+      const map = document.querySelector('[data-overhead-map]')?.getBoundingClientRect();
+      const wr = el?.getBoundingClientRect();
+      const cam = { y: window.__xray.renderer.camera.position.y - window.__xray.renderer.controls.target.y };
+      const inView = !!(map && wr && wr.left >= map.left && wr.right <= map.right && wr.top >= map.top && wr.bottom <= map.bottom);
+      return { inView, dim: document.querySelectorAll('[data-overhead-map] .xo-pin.xo-dim').length, paths: document.querySelectorAll('[data-overhead-map] .xo-plan path').length, camY: cam.y, w, g, plan: el ? { x: Number(el.dataset.x), y: Number(el.dataset.y) } : null, counter: c ? c.textContent : '', on: window.__xrayField.split.state.on, round: !!window.__xrayField.walk.state() };
     });
     if (st.w) {
       if (st.w.examining) seen.add(st.w.examining);
       if (st.w.walker) walkerAt.push([st.w.walker.x, st.w.walker.y]);
       if (st.counter && st.counter !== st.w.text.replace(/^Closed/, 'Closed')) counterOk = counterOk && st.counter.replace(/\s+/g, ' ').trim() === st.w.text;
       if (st.w.walker && st.g && st.plan) { syncN++; if (Math.hypot(st.g.x - st.w.walker.x, st.g.y - st.w.walker.y) < 30 && Math.hypot(st.plan.x - st.w.walker.x, st.plan.y - st.w.walker.y) < 0.2) syncOk++; }
+    }
+    if (st.w?.walker && st.g) { chaseN++; if (st.camY > 1) high++; const dd = Math.hypot(st.g.x - st.w.walker.x, st.g.y - st.w.walker.y); if (dd > 2 && dd < 25) near++; }
+    if (st.w?.walker && st.plan) { sampleN++; if (st.inView) inViewN++; if (st.dim > 0) dimSeen++; pathCounts.add(st.paths); }
+    const cuts = scriptLines.filter((l) => /plan cut:/.test(l));
+    if (!upper && cuts.length >= 2 && cuts.length >= m.levels && st.w?.examining) {
+      await page.screenshot({ path: join(shots, `walk-${m.name}-upper.png`) });
+      upper = true;
     }
     if (shot < marks.length && seen.size >= marks[shot] && st.w?.examining) {
       await page.screenshot({ path: join(shots, `walk-${m.name}-${shot + 1}.png`) });
@@ -135,12 +154,18 @@ async function run(browser, m) {
   check(`${m.name}: the walker moves (${walkerAt.length} samples, up to ${maxDist.toFixed(0)} m from the start)`, walkerAt.length > 20 && maxDist > 5);
   check(`${m.name}: the plan walker and the 3D camera glyph follow the same walker`, syncN > 10 && syncOk / syncN > 0.8, `${syncOk} of ${syncN}`);
   check(`${m.name}: the counter text is the state of the round`, counterOk);
+  check(`${m.name}: the 3D camera chases from behind and above (${near} of ${chaseN} samples 2-25 m from the walker)`, chaseN > 10 && near / chaseN > 0.6 && high / chaseN > 0.8);
+  check(`${m.name}: the plan keeps the walker in view (${inViewN} of ${sampleN} samples)`, sampleN > 10 && inViewN / sampleN > 0.9);
+  check(`${m.name}: the plan is cut per level (${pathCounts.size} different shape sets) and pins of other levels are dimmed`, pathCounts.size >= 2 && dimSeen > 0, [...pathCounts].join(','));
+  check(`${m.name}: a screenshot of the upper level was taken`, upper);
   check(`${m.name}: ${shot} screenshots taken mid-walk`, shot >= 3, shot + '');
 
   // ---- the console lines
   const lines = scriptLines.map((l) => l.replace(/^\[script\]\s+\d\d:\d\d:\d\d(?::\d\d)?\s*/, ''));
   const count = (re) => lines.filter((l) => re.test(l)).length;
   check(`${m.name}: one walk, arrival and examine line per open issue (${open.length})`, count(/^walk to /) === open.length && count(/^arrived at /) === open.length && count(/^examine /) === open.length, `${count(/^walk to /)}/${count(/^arrived at /)}/${count(/^examine /)}`);
+  const cutsLogged = lines.filter((l) => l.startsWith('plan cut:'));
+  check(`${m.name}: the plan cut is logged once per level (${cutsLogged.length}: ${cutsLogged.map((l) => l.replace('plan cut: ', '').split(' (')[0]).join(' > ')})`, cutsLogged.length === (new Set(lines.filter((l) => l.startsWith('level change:')).map((l) => l.split(' -> ')[1])).size + 1));
   const route = lines.find((l) => l.startsWith('route:'));
   check(`${m.name}: the route line gives issues, levels, distance and time`, !!route && new RegExp(`${open.length} issues on \\d+ level`).test(route), route ?? 'none');
   const changes = lines.filter((l) => l.startsWith('level change:')).map((l) => l.replace('level change: ', '').split(' -> ')[1].replace(' by the stair', ''));
