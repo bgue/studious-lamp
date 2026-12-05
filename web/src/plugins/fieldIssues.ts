@@ -1036,6 +1036,7 @@ export const fieldIssuesPlugin: AppPlugin = {
               propColumns: () => st.compute().table.columns().filter((c) => c.source === 'pset' && !isPrivateColumn(c.name)).map((c) => c.name),
               onChange: (cb) => st.onChange(cb),
               say,
+              runExport: async (params) => { await runOp(app, 'issues.overhead', params as never, 'ui'); },
               shots: {
                 renderer: app.renderer as unknown as NonNullable<OverheadHost['shots']>['renderer'],
                 shift: shiftOf,

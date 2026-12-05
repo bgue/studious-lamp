@@ -408,6 +408,24 @@ export const FOLDER_HELP: Record<string, HelpEntry> = {
     'Click Plan only or Split with 3D. Click Close the plan to go back to the 3D view.',
     'Report: Appendix J, Coordination tools',
   ),
+  'Plan & split drawer/Plan only': h(
+    'The button opens the overhead view of the issue pins over the 3D view.',
+    'A flat map of the site covers the picture. Numbered markers show where the problems are.',
+    'Click the button. Drag to move the map. Use the wheel to zoom.',
+    'Report: Appendix J, Coordination tools',
+  ),
+  'Plan & split drawer/Split with 3D': h(
+    'The button puts the overhead view beside the live 3D view. Both views show the same issue pins.',
+    'The screen shows a flat map on one side and the model on the other. A click on a marker shows it in both.',
+    'Click the button. Drag the divider to change the share of each view.',
+    'Report: Appendix J, Coordination tools',
+  ),
+  'Plan & split drawer/Close the plan': h(
+    'The button closes the overhead view and the divided screen.',
+    'The flat map goes away and the model fills the picture again.',
+    'Click the button.',
+    'Report: Appendix J, Coordination tools',
+  ),
   'Issues panel/Phone sheet': h(
     'On a small screen the list and the detail rise from the bottom edge of the view.',
     'The list leaves the top of the picture free. It steps aside while you draw.',

@@ -27,6 +27,8 @@ export interface OverheadHost {
   stage: HTMLElement;
   /** The data of the open model and issues, or null without a model. */
   source(): OverheadSource | null;
+  /** Export a subset or one file per group through the operator (where, splitBy: the files come as one zip with an index). Absent: the plain export only. */
+  runExport?(params: Record<string, unknown>): Promise<void>;
   /** Compute the partitions (first use); resolves when they are there. */
   ensurePartitions(): Promise<void>;
   /** Property columns the HTML table can show (non-private), `Set.Prop`. */
@@ -210,6 +212,7 @@ const CSS = `
 .xo-pop details .xo-cols,.xo-pop details .xo-gpsbox{position:static;width:auto;min-width:0;max-height:200px;margin-top:6px;background:#141a23}
 .xo-pop details summary{min-height:28px}
 .xo-pop label{white-space:normal}
+.xo-pop input[type=text]{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:5px 9px;min-height:30px;min-width:0}
 .xo-view.compact .xo-status{font-size:11px;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xo-map.has-rect .xo-pin:not(.in){opacity:.3}
 .xo-map .xo-lbl{font:600 10px system-ui,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
@@ -256,6 +259,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let cutM: PlanCutMark | null = null;
   let cutKey = '';
   let lookArmed = false;
+  let subsetWhere: () => string = () => '';
+  let subsetSplit: () => string = () => '';
   let popClose: () => void = () => undefined;
   let popOpen: () => boolean = () => false;
   const gearBtn = (): HTMLElement | null => root?.querySelector('[data-act=overhead-gear]') ?? null;
@@ -844,9 +849,26 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     expDetails.appendChild(expBox);
     expDetails.addEventListener('toggle', () => updateEstimate());
     const svgBtn = el('button', 'xo-pri', { type: 'button', 'data-act': 'overhead-svg', title: 'A standalone SVG with the title block and legend' }, 'Export SVG');
-    svgBtn.addEventListener('click', () => { api.exportFile('svg', true); });
+    const whereIn = el('input', undefined, { type: 'text', 'data-field': 'overhead-where', 'aria-label': 'Only the issues where', placeholder: "Only issues where... Priority = 'High'", title: "A query on the issues columns: Type = 'RFI', Status = 'Open' AND Priority = 'High', Level = 'Deck'. Empty: all issues of the region." }) as HTMLInputElement;
+    whereIn.addEventListener('keydown', (e) => e.stopPropagation());
+    const splitSel = el('select', undefined, { 'data-field': 'overhead-splitby', 'aria-label': 'Split the export by', title: 'One file per level, unit, type, priority or status, with an index page (one zip)' }) as HTMLSelectElement;
+    for (const v of ['', 'level', 'unit', 'type', 'priority', 'status']) splitSel.appendChild(el('option', undefined, { value: v }, v ? v : 'one file'));
+    const splitL = el('label', undefined, { title: 'One file per value, with an index page: the files come as one zip' });
+    splitL.append(document.createTextNode('Split by '), splitSel);
+    subsetWhere = () => whereIn.value.trim();
+    subsetSplit = () => splitSel.value;
+    const subsetRun = (format: 'svg' | 'html'): boolean => {
+      if ((!subsetWhere() && !subsetSplit()) || !host.runExport) return false;
+      const rg = st.rect ? `bbox:${st.rect.map((v) => v.toFixed(3)).join(',')}` : st.region;
+      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true } : {}) };
+      if (subsetWhere()) params['where'] = subsetWhere();
+      if (subsetSplit()) params['splitBy'] = subsetSplit();
+      void host.runExport(params);
+      return true;
+    };
+    svgBtn.addEventListener('click', () => { if (!subsetRun('svg')) api.exportFile('svg', true); });
     const htmlBtn = el('button', 'xo-pri', { type: 'button', 'data-act': 'overhead-html', title: 'One HTML file: the plan and a sortable table of the issues. Works offline.' }, 'Export HTML');
-    htmlBtn.addEventListener('click', () => { htmlBtn.disabled = true; void api.exportHtml(true).finally(() => { htmlBtn.disabled = false; }); });
+    htmlBtn.addEventListener('click', () => { if (subsetRun('html')) return; htmlBtn.disabled = true; void api.exportHtml(true).finally(() => { htmlBtn.disabled = false; }); });
     const close = el('button', undefined, { type: 'button', 'data-act': 'overhead-close', 'aria-label': 'Close the overhead view' }, 'Close');
     close.addEventListener('click', () => { if (host.link?.active()) host.link.toggle(false); else api.close(); });
     const split = el('button', undefined, { type: 'button', 'data-act': 'overhead-split', 'aria-pressed': 'false', title: 'Put the plan beside the live 3D view: pins in both, selecting one frames it in 3D and centres it here' }, 'Split with 3D');
@@ -865,6 +887,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       (() => { const r = el('div', 'xo-prow'); r.append(areaBtn, clear, look); return r; })(),
       colsBox,
       el('h3', undefined, undefined, 'Export'),
+      whereIn,
+      splitL,
       (() => { const r = el('div', 'xo-prow'); r.append(svgBtn, htmlBtn); return r; })(),
       gpsDetails,
       expDetails,

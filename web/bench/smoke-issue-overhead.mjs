@@ -182,6 +182,16 @@ try {
   const svgFile = await dlOf('overhead-svg');
   const htmlFile = await dlOf('overhead-html');
   check('the file names are <model>-issues-<region>', /^process-plant-issues-model-area\.svg$/.test(svgFile.name) && /^process-plant-issues-model-area\.html$/.test(htmlFile.name), `${svgFile.name}, ${htmlFile.name}`);
+  // the subset fields of the gear: a where query writes one filtered file; Split by writes a zip
+  await gear(page);
+  await page.fill('[data-field=overhead-where]', "Type = 'Punch'");
+  const [wd] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('[data-act=overhead-html]')]);
+  check('the where field exports the subset through the operator', /\.html$/.test(wd.suggestedFilename()), wd.suggestedFilename());
+  await page.selectOption('[data-field=overhead-splitby]', 'type');
+  const [zd] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('[data-act=overhead-html]')]);
+  check('Split by writes one zip with an index', /\.zip$/.test(zd.suggestedFilename()), zd.suggestedFilename());
+  await page.fill('[data-field=overhead-where]', '');
+  await page.selectOption('[data-field=overhead-splitby]', '');
   const parsed = await page.evaluate(([svg, html]) => {
     const s = new DOMParser().parseFromString(svg, 'image/svg+xml');
     const h = new DOMParser().parseFromString(html, 'text/html');
