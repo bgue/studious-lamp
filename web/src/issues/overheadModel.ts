@@ -73,6 +73,10 @@ export interface OverheadOptions {
   look?: Look;
   /** Cutaway: the cut elevation (IFC z, metres); default the highest issue + 1.5 m. */
   cut?: number | null;
+  /** A title that replaces the default one. */
+  title?: string;
+  /** The subset in words, shown in the title block. */
+  subsetText?: string;
 }
 
 export interface OverheadPin {
@@ -141,6 +145,10 @@ export interface OverheadData {
   cutZ: number | null;
   /** How many drawn shapes are elements an issue is anchored to. */
   anchored: number;
+  /** A title that replaces the default one of the title block and the page. */
+  title?: string;
+  /** The subset in words (where, near, group), for the title block; absent for the whole region. */
+  subsetText?: string;
 }
 
 /** The most outlines of one kind: the cells with the most members first. */
@@ -338,6 +346,8 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     pinZ: Object.fromEntries(pins.map((p) => [p.n, placed.find((x) => x.guid === p.guid)?.pin?.position[2] ?? 0])),
     northDeg: src.georef ? src.georef.rotation : northOf(src.scene),
     ...(geo ? { geo } : {}),
+    ...(o.title ? { title: o.title } : {}),
+    ...(o.subsetText ? { subsetText: o.subsetText } : {}),
   };
 }
 

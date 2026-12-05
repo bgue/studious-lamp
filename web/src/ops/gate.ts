@@ -15,10 +15,12 @@ export const GATE: Record<OpEffect, Record<OpVia, Cell>> = {
 };
 
 /** Null when the run may go ahead; else why not. `confirmed` is the dialog, `--yes` or the agent chip. */
-export function gate(effect: OpEffect, via: OpVia, o: { confirmed?: boolean; replay?: OpReplay } = {}): OpError | null {
+export function gate(effect: OpEffect, via: OpVia, o: { confirmed?: boolean; replay?: OpReplay; scriptExport?: boolean } = {}): OpError | null {
   const cell = GATE[effect][via];
   if (effect === 'write' && via === 'replay' && o.replay !== 'rerun') return { code: 'not_allowed', message: 'Replay only runs operators marked for rerun.' };
   if (cell === 'run') return null;
+  // a script may hand out a file, but only with the explicit `export` statement: it changes nothing that is stored
+  if (effect === 'export' && via === 'script') return o.scriptExport ? null : { code: 'not_allowed', message: 'A script hands out a file with an export statement: export <operator>(...), not run.' };
   if (cell === 'confirm') {
     if (o.confirmed) return null;
     return { code: 'confirm_required', message: via === 'cli' ? `This operator is ${effect}; pass --yes to run it.` : `This operator is ${effect}; the user has to confirm it.` };

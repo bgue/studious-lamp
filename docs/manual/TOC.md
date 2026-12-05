@@ -197,7 +197,7 @@ Sources: `wd/animation-script.md`, `wd/animation-script-guide.md`, `wd/animation
 
 ### 23A. Scripts that decide: logic, text and reuse
 Sources: `wd/animation-script-guide.md` (13 to 15), `wd/animation-script-grammar.md` (2.1, 2.2, 4.1)
-- 23A.1 `if`/`else`, `repeat while|until|with`, `exit repeat`, `next repeat`. 23A.2 Handlers and functions. 23A.3 `show`/`hide issues` and `drawings`, `fade new elements`.
+- 23A.1 `if`/`else`, `repeat while|until|with`, `exit repeat`, `next repeat`. 23A.2 Handlers and functions. 23A.3 `show`/`hide issues` and `drawings`, `fade new elements`, `export` (files from a script).
 - 23A.4 Element properties, text tests, lists and chunks, maths, seeded random. 23A.5 `param` and `use`.
 
 ---
@@ -248,7 +248,7 @@ Sources: `wd/webxr.md`
 
 ### 32. xray-4d command line  [P][D]
 Sources: `wd/xray-4d.md`, `wd/4d-linking.md`
-- 32.1 `inspect`, `link`, `plan`, `script`, `render`, `storyboard`, `pack`, `all`; weekly CI run; IFC write-back.
+- 32.1 `inspect`, `link`, `plan`, `script`, `render`, `storyboard`, `pack`, `all`; weekly CI run; IFC write-back. 32.4a Field packs with `xray`: `where`, `near`, `bbox`, `splitBy`, job files, `xray batch`.
 ### 33. The agent skill ifc-4d-schedule  [D]
 Sources: `skills/README.md`, `skills/ifc-4d-schedule/SKILL.md`
 - 33.1 Install; link a schedule with an agent; review proposals.

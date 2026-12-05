@@ -176,7 +176,7 @@ export { STYLE as OVERHEAD_STYLE };
 function header(d: OverheadData, w: number, th: Theme): { svg: string; h: number } {
   const s: string[] = [];
   let y = 30;
-  s.push(`<text class="xo-title" x="0" y="${y}">${xml(trunc(`${d.modelName} · issues overhead view`, 90))}</text>`);
+  s.push(`<text class="xo-title" x="0" y="${y}">${xml(trunc(d.title ?? `${d.modelName} · issues overhead view`, 90))}</text>`);
   const date = d.date.toISOString().slice(0, 10);
   const meta = (k: string, v: string): void => {
     y += 20;
@@ -184,6 +184,7 @@ function header(d: OverheadData, w: number, th: Theme): { svg: string; h: number
   };
   meta('Region', d.regionLabel);
   meta('Filter', d.filtered ? d.filterText : 'Not applied: every issue in the region');
+  if (d.subsetText) meta('Subset', d.subsetText);
   meta('Date', date);
   const counts = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
   meta('Count', counts);
@@ -261,7 +262,7 @@ export function buildOverheadSvg(d: OverheadData, o: SvgOptions = {}): string {
   const head = o.inline ? '' : '<?xml version="1.0" encoding="UTF-8"?>\n';
   const ns = o.inline ? '' : ' xmlns="http://www.w3.org/2000/svg"';
   return `${head}<svg${ns} viewBox="0 0 ${W} ${f2(H)}" width="${W}" height="${f2(H)}" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}"${o.inline ? ' style="max-width:100%;height:auto"' : ''}>`
-    + `<title>${xml(`${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${styleFor(d.look ?? 'solid')}</style>`
+    + `<title>${xml(d.title ?? `${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${styleFor(d.look ?? 'solid')}</style>`
     + `<rect class="xo-bg" width="${W}" height="${f2(H)}"/>`
     + `<g transform="translate(${M} ${M})">${hd.svg}</g>`
     + `<g transform="translate(${M} ${mapY})">${frame}`
@@ -350,7 +351,7 @@ export function lookPageCss(look: Look): string {
 export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string {
   if (o.gps) return buildLiveHtml(d, o.shots);
   const { head, rows } = tableParts(d);
-  const title = `${d.modelName}: issues, ${d.regionLabel}`;
+  const title = d.title ?? `${d.modelName}: issues, ${d.regionLabel}`;
   const shots = hasShots(o.shots) ? o.shots : null;
   const plan = `<div class="plan">${buildOverheadSvg(d, { inline: true })}</div>`;
   return `<!doctype html>

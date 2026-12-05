@@ -334,7 +334,10 @@ and then puts back your mode, settings, selection and camera. On the command lin
 cutaway; `radiograph` is x-ray) and, for the cutaway, `--param cut=4.5` (metres, IFC z). There the pictures are not made, only the plan.
 
 To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
---issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF, coloured by type.
+--issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF (or of a CSV or JSON list given as `--issues list.json`, imported on
+the fly), coloured by type. For a **subset** add `--param where="Priority = 'High'"`, `--param near=#12 --param radius=15`, `--param region=bbox:0,0,40,25`, and
+`--param splitBy=level` for one file per level with an `index.html`; `xray batch jobs.json` makes many such files from one load. The recipes are in
+chapter 32.4a. In a script, `export issues.overhead(...)` downloads the same files (23A.3).
 
 **GPS page (HTML).** If the model knows where it is (IfcSite coordinates, IfcMapConversion, or a place you set under Settings > Map >
 Align manually...), the **GPS page (HTML)** list in the bar turns the HTML export into a page for walking the site. There is no satellite

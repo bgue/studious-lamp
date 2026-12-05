@@ -9,6 +9,15 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 - **One legend in the split screen.** The 3D pane keeps its legend; the plan hides its own while the split is on.
 - **Issue details can dock in the right sidebar.** A pin button in the issue details moves them to a new **Issue** tab, so the Issues tree stays open for navigation. Selecting an issue in the tree, the plan, a 3D pin or the split shows it there. The choice is remembered; a phone keeps the bottom sheet.
 
+- **Field packs from the command line, and from a script.** `issues.overhead` takes a subset of the issues: `where` (the issue query: Type, Status, Priority,
+  Level, unit, `Set.Prop`), `near` with `radius` (metres in plan; an issue like `#12`, an element tag or GlobalId, or a point `x,y,z`) and `sameLevel`, and a region
+  `bbox:x0,y0,x1,y1`; `title` and a `fileName` template; and `splitBy` (level, unit, part, type, priority, status or a property) writes one file per value, named
+  `<model>-<value>-<look>.html`, with an `index.html` that links them with the counts (in the viewer: one zip). New operator `issues.overheadBatch` runs a job list
+  from one load: `xray batch jobs.json --issues list.json --out packs/ model.ifc`. `--issues` now also takes a CSV or JSON issue list in the import format and
+  imports it on the fly (summary on standard error, `--issues-param` for the import options), so "load a list, render subsets" is one command. In the animation
+  script the new `export issues.overhead(format = "html", where = "Priority = 'High'", splitBy = "level")` downloads the files (an export operator runs from a script
+  only with `export`; `run` still takes read and view operators only, and nothing stored changes). Manual 32.4a, 23A.3, 15, 36. The 3D pictures stay viewer only.
+
 ## v43 - 2026-12-05
 
 - **The overhead export can be made in a chosen look: ghost, x-ray, glow, cutaway.** A **Look** choice in the Overhead view (and `look` on

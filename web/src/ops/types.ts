@@ -209,6 +209,8 @@ export type AnyOp = OpManifest<any, any>;
 export interface RunOptions {
   /** The user confirmed (dialog, `--yes`, the agent chip). Needed for `export` and `destructive` unless via is key, palette or ui. */
   confirmed?: boolean;
+  /** The script wrote `export <operator>(...)`: the explicit statement lets an `export` operator run from a script (it only reads, and hands out a file). */
+  scriptExport?: boolean;
   /** Open the dialog first (palette and toolbar do, keys do not). */
   ask?: boolean;
 }

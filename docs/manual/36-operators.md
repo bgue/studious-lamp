@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-63 operators, 23 of them run without the viewer.
+64 operators, 24 of them run without the viewer.
 
 ### 4D
 
@@ -232,7 +232,8 @@ Needs: viewer.
 | --- | --- | --- | --- |
 | `issues.createOn` | write | yes | palette, cli, mcp |
 | `issues.filter` | view | no | palette, script, mcp |
-| `issues.overhead` | export | yes | palette, cli, mcp |
+| `issues.overhead` | export | yes | palette, cli, mcp, script |
+| `issues.overheadBatch` | export | yes | palette, cli, mcp |
 | `issues.pinsColour` | view | no | palette, script, mcp |
 | `issues.pinsHide` | view | no | palette, script, mcp |
 | `issues.pinsOnly` | view | no | palette, script, mcp |
@@ -255,15 +256,30 @@ Needs: model.
 
 Needs: viewer.
 
-**`issues.overhead`**: Issues: export overhead view (SVG or HTML). The model seen from above, north up: each element as its outline (the convex hull of its vertices, at most 24 points) in its own colour, lighter the higher its top, painted from low to high, with the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row); with gps (html, georeferenced models only) the HTML is a live map page that makes no network request: device position with walking direction and trail, a compass rose, Heading up, distance, bearing and a turn hint to an issue, pins that merge into count bubbles where they overlap, directions. The file name is <model>-issues-<region>.<svg\|html>. No private properties and no names of people. On the command line the issues come from --issues FILE.bcfzip and the outlines from the vertices of the model; there is no filter state, so every issue is used.
+**`issues.overhead`**: Issues: export overhead view (SVG or HTML). The model seen from above, north up: each element as its outline (the convex hull of its vertices, at most 24 points) in its own colour, lighter the higher its top, painted from low to high, with the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row); with gps (html, georeferenced models only) the HTML is a live map page that makes no network request: device position with walking direction and trail, a compass rose, Heading up, distance, bearing and a turn hint to an issue, pins that merge into count bubbles where they overlap, directions. The file name is <model>-issues-<region>.<svg\|html>. No private properties and no names of people. A subset of the issues: where (the issue query language: Type, Status, Priority, Level, unit, Field.Area...), near with radius (metres in plan, optionally on the level of the reference), region bbox:x0,y0,x1,y1; splitBy writes one file per level, unit, type, priority, status or property value, plus an index.html with the counts (in the viewer one zip). On the command line the issues come from --issues FILE.bcfzip, or a CSV or JSON list that is imported on the fly (--issues list.json), and the outlines from the vertices of the model; there is no filter state, so every issue is used. In a script: export issues.overhead(format = "html", where = "Priority = 'High'") (a downloaded file only: nothing stored changes).
 
-- `region` (string, default `"model"`): model, level:<storey name>, cell:<scheme>/<key> (a partition cell, such as cell:tagPrefix/20), or box (the section box, in the viewer).
+- `region` (string, default `"model"`): model, level:<storey name>, cell:<scheme>/<key> (a partition cell, such as cell:tagPrefix/20), bbox:x0,y0,x1,y1 (a rectangle of the plan in IFC metres, such as bbox:0,0,40,25), or box (the section box, in the viewer).
+- `where` (string, optional): Keep the issues that pass this query, on top of the region: Type = 'RFI', Status = 'Open' AND Priority IN ('High', 'Critical'), Level = 'Deck', unit = '20', Field.Area = 'North'. The columns are those of the issues table; xray ops show issues.related lists the relations.
+- `near` (string, optional): Keep the issues within radius metres (in plan) of this: an issue (#12, ABC-123, a title, a guid), an element (tag, name or GlobalId) or a point "x,y,z" or "x,y" (IFC metres). The plan shows the square around it.
+- `radius` (number, 0.., optional): Metres, with near.
+- `sameLevel` (boolean, default `false`): With near: only the issues on the level of the reference.
+- `splitBy` (string, optional): One file per value of level, unit, part, cell, type, priority, status or a property such as Field.Area, named <model>-<value>-<look>.<ext>, and an index.html with the counts. On the command line --out is then a directory; in the viewer the files come as one zip.
+- `title` (string, optional): The title of the page and the title block. {group} and {model} are replaced.
+- `fileName` (string, optional): A template for the file name without folders: {model} {region} {group} {look} {job} {n}, such as {model}-{group}-open. The extension is added.
 - `filter` (boolean, default `true`): Apply the current filter and pin rules of the Issues panel (viewer). False: every issue in the region.
 - `format` (string, `svg` / `html`, default `"svg"`): svg: the plan alone with its title block. html: the SVG and a sortable table in one file that works offline.
 - `props` (array, optional): Issue properties for the table of the HTML, such as Field.Specialty. Private properties are left out.
 - `gps` (boolean, default `false`): html only, needs a model with a location (IfcMapConversion in a UTM system, IfcSite latitude and longitude, or in the viewer a map location set by hand): the page embeds the transform and each issue's latitude and longitude and gets You are here (the device position drawn on the plan with its accuracy, the direction you are walking and a short trail), a compass rose and Heading up, distance, bearing and a turn hint to a selected issue, Next nearest open issue, count bubbles for overlapping pins, a Directions link per issue, and a calibration (I'm at this pin). The page makes no network request; the position, course and trail stay in the page.
 - `look` (string, `current` / `solid` / `ghost` / `xray` / `glow` / `cutaway`, default `"current"`): How the plan is drawn, after the display modes of the viewer: solid (the plan as it is), ghost (pale translucent fills with thin outlines, the elements the issues are anchored to solid), xray (dark ground, outlines only that build up where elements overlap, anchored elements brighter), glow (dark ground, everything dim, anchored elements and pins glow), cutaway (only elements that start below a cut height, so roofs and upper decks do not hide the grade). current: the display mode of the viewer, solid without one.
 - `cut` (number, optional): look cutaway: the cut elevation in metres (IFC z). Default: the highest issue plus 1.5 m.
+
+Needs: model.
+
+**`issues.overheadBatch`**: Issues: export many overhead views (a job list). Many overhead views in one run: the model and the issues are read once and each job writes its files, then an index.html lists them with their counts (in the viewer one zip). A job is { name, where, region, near, radius, sameLevel, splitBy, look, format, gps, props, title, fileName, cut } with the meaning of issues.overhead; the list is jobs, or a JSON file (jobsFile) that is a list of jobs or { "defaults": {...}, "jobs": [...] }, where each job takes the defaults it does not set. On the command line: xray batch jobs.json --issues list.json --out dir/ model.ifc.
+
+- `jobs` (array, optional): The jobs, as data.
+- `jobsFile` (object, a file, optional): A JSON file with the jobs. In the viewer the file picker opens.
+- `filter` (boolean, default `true`): Apply the current filter and pin rules of the Issues panel (viewer). False: every issue.
 
 Needs: model.
 

@@ -93,12 +93,19 @@ export const ISSUE_OPS: AnyOp[] = [
   },
   {
     id: 'issues.overhead', label: 'Issues: export overhead view (SVG or HTML)', group: 'Issues', version: 1, effect: 'export', needs: ['model'], undo: 'none',
-    surfaces: ['palette', 'cli', 'mcp'], ledger: 'never', replay: 'note',
-    description: 'The model seen from above, north up: each element as its outline (the convex hull of its vertices, at most 24 points) in its own colour, lighter the higher its top, painted from low to high, with the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row); with gps (html, georeferenced models only) the HTML is a live map page that makes no network request: device position with walking direction and trail, a compass rose, Heading up, distance, bearing and a turn hint to an issue, pins that merge into count bubbles where they overlap, directions. The file name is <model>-issues-<region>.<svg|html>. No private properties and no names of people. On the command line the issues come from --issues FILE.bcfzip and the outlines from the vertices of the model; there is no filter state, so every issue is used.',
+    surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
+    description: 'The model seen from above, north up: each element as its outline (the convex hull of its vertices, at most 24 points) in its own colour, lighter the higher its top, painted from low to high, with the numbered pins of the issues in a region coloured by type (in the viewer, by the active colour rule), a legend, scale bar and north arrow. Writes a standalone SVG, or one HTML file with the SVG and a sortable table of the issues (hover a row to mark its pin, click a pin to jump to its row); with gps (html, georeferenced models only) the HTML is a live map page that makes no network request: device position with walking direction and trail, a compass rose, Heading up, distance, bearing and a turn hint to an issue, pins that merge into count bubbles where they overlap, directions. The file name is <model>-issues-<region>.<svg|html>. No private properties and no names of people. A subset of the issues: where (the issue query language: Type, Status, Priority, Level, unit, Field.Area...), near with radius (metres in plan, optionally on the level of the reference), region bbox:x0,y0,x1,y1; splitBy writes one file per level, unit, type, priority, status or property value, plus an index.html with the counts (in the viewer one zip). On the command line the issues come from --issues FILE.bcfzip, or a CSV or JSON list that is imported on the fly (--issues list.json), and the outlines from the vertices of the model; there is no filter state, so every issue is used. In a script: export issues.overhead(format = "html", where = "Priority = \'High\'") (a downloaded file only: nothing stored changes).',
     params: {
       type: 'object',
       properties: {
-        region: { type: 'string', maxLength: 200, default: 'model', description: 'model, level:<storey name>, cell:<scheme>/<key> (a partition cell, such as cell:tagPrefix/20), or box (the section box, in the viewer).' },
+        region: { type: 'string', maxLength: 200, default: 'model', description: 'model, level:<storey name>, cell:<scheme>/<key> (a partition cell, such as cell:tagPrefix/20), bbox:x0,y0,x1,y1 (a rectangle of the plan in IFC metres, such as bbox:0,0,40,25), or box (the section box, in the viewer).' },
+        where: { type: 'string', maxLength: 1000, description: 'Keep the issues that pass this query, on top of the region: Type = \'RFI\', Status = \'Open\' AND Priority IN (\'High\', \'Critical\'), Level = \'Deck\', unit = \'20\', Field.Area = \'North\'. The columns are those of the issues table; xray ops show issues.related lists the relations.' },
+        near: { type: 'string', maxLength: 200, description: 'Keep the issues within radius metres (in plan) of this: an issue (#12, ABC-123, a title, a guid), an element (tag, name or GlobalId) or a point "x,y,z" or "x,y" (IFC metres). The plan shows the square around it.' },
+        radius: { type: 'number', minimum: 0, description: 'Metres, with near.' },
+        sameLevel: { type: 'boolean', default: false, description: 'With near: only the issues on the level of the reference.' },
+        splitBy: { type: 'string', maxLength: 120, description: 'One file per value of level, unit, part, cell, type, priority, status or a property such as Field.Area, named <model>-<value>-<look>.<ext>, and an index.html with the counts. On the command line --out is then a directory; in the viewer the files come as one zip.' },
+        title: { type: 'string', maxLength: 200, description: 'The title of the page and the title block. {group} and {model} are replaced.' },
+        fileName: { type: 'string', maxLength: 200, description: 'A template for the file name without folders: {model} {region} {group} {look} {job} {n}, such as {model}-{group}-open. The extension is added.' },
         filter: { type: 'boolean', default: true, description: 'Apply the current filter and pin rules of the Issues panel (viewer). False: every issue in the region.' },
         format: { type: 'string', enum: ['svg', 'html'], default: 'svg', description: 'svg: the plan alone with its title block. html: the SVG and a sortable table in one file that works offline.' },
         props: { type: 'array', items: { type: 'string', maxLength: 120 }, maxItems: 12, description: 'Issue properties for the table of the HTML, such as Field.Specialty. Private properties are left out.' },
@@ -108,8 +115,24 @@ export const ISSUE_OPS: AnyOp[] = [
       },
       additionalProperties: false,
     },
-    result: { type: 'object', properties: { file: { type: 'string' }, region: { type: 'string' }, issues: { type: 'integer' }, bytes: { type: 'integer' }, look: { type: 'string' } } },
+    result: { type: 'object', properties: { file: { type: 'string' }, region: { type: 'string' }, issues: { type: 'integer' }, bytes: { type: 'integer' }, look: { type: 'string' }, count: { type: 'integer' }, files: { type: 'array' } } },
     load: () => import('./overheadOpImpl').then((m) => m.issuesOverhead),
+  },
+  {
+    id: 'issues.overheadBatch', label: 'Issues: export many overhead views (a job list)', group: 'Issues', version: 1, effect: 'export', needs: ['model'], undo: 'none',
+    surfaces: ['palette', 'cli', 'mcp'], ledger: 'never', replay: 'note',
+    description: 'Many overhead views in one run: the model and the issues are read once and each job writes its files, then an index.html lists them with their counts (in the viewer one zip). A job is { name, where, region, near, radius, sameLevel, splitBy, look, format, gps, props, title, fileName, cut } with the meaning of issues.overhead; the list is jobs, or a JSON file (jobsFile) that is a list of jobs or { "defaults": {...}, "jobs": [...] }, where each job takes the defaults it does not set. On the command line: xray batch jobs.json --issues list.json --out dir/ model.ifc.',
+    params: {
+      type: 'object',
+      properties: {
+        jobs: { type: 'array', items: { type: 'object' }, maxItems: 200, description: 'The jobs, as data.' },
+        jobsFile: { type: 'object', format: 'file', description: 'A JSON file with the jobs. In the viewer the file picker opens.' },
+        filter: { type: 'boolean', default: true, description: 'Apply the current filter and pin rules of the Issues panel (viewer). False: every issue.' },
+      },
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { file: { type: 'string' }, index: { type: 'string' }, count: { type: 'integer' }, issues: { type: 'integer' }, bytes: { type: 'integer' }, files: { type: 'array' } } },
+    load: () => import('./overheadOpImpl').then((m) => m.issuesOverheadBatch),
   },
   ...PIN_OPS,
 ] as AnyOp[];

@@ -4,6 +4,7 @@
 // Imported by the CLI bundle and the tests only: it needs the web-ifc wasm.
 
 import { parseBcf } from '../bcf/parse';
+import { emptyProject } from '../bcf/model';
 import type { BcfProject, BcfTopic } from '../bcf/model';
 import { sha256HexSync } from '../ledger/sha256';
 import { buildMergedData } from '../model/ifcBuild';
@@ -27,8 +28,13 @@ export interface HeadlessOptions {
   wasmPath: string;
   /** Criteria text of `--select`. */
   select?: string;
-  /** The bytes of `--issues`. */
+  /** The bytes of `--issues`: a bcfzip. */
   issues?: Uint8Array;
+  /**
+   * A CSV or JSON issue list (the import formats, `xray issues.import --param file=...`) instead of a bcfzip: it is imported into an empty list
+   * when the context is made, the summary goes to `log`. `import` are the parameters of `issues.import` (tagProp, mapping, unit, frame...).
+   */
+  issueList?: { name: string; bytes: Uint8Array; import?: Record<string, unknown> };
   io: IoPort;
   via?: OpVia;
   signal?: AbortSignal;
@@ -99,8 +105,10 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
   let project: BcfProject | null = null;
   let issues: IssuesPort | null = null;
   let carried0: ProjectFile | undefined;
-  if (o.issues) {
-    project = await parseBcf(o.issues);
+  if (o.issues && o.issueList) throw new Error('give the issues as a bcfzip or as a list, not both');
+  if (o.issueList && !model) throw new Error('--issues LIST needs a model file');
+  if (o.issues || o.issueList) {
+    project = o.issues ? await parseBcf(o.issues) : emptyProject('2.1');
     carried0 = project.projectFile;
     const p = project;
     issues = {
@@ -129,6 +137,16 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
     progress: (d, t, w) => o.progress?.(d, t, w),
     ...(o.log ? { log: o.log } : {}),
   };
+  if (o.issueList) {
+    // the list is imported the way `xray run issues.import` does, into the empty list of this run; nothing is written
+    const { issuesImport } = await import('../issues/opsImpl');
+    const list = o.issueList;
+    const quiet: IoPort = { read: async () => ({ name: list.name, bytes: list.bytes }), write: async () => undefined };
+    const params = { tagProp: 'auto', unit: 'm', frame: 'ifc', defaultType: 'Punch', updateStatus: false, dryRun: false, file: { $file: list.name }, ...(list.import ?? {}) };
+    const r = await issuesImport.execute({ ...ctx, io: quiet }, params as never);
+    if (!r.ok) throw new Error(`could not import ${list.name}: ${r.error.message}`);
+    o.log?.(`[issues] ${list.name}: ${r.summary ?? 'imported'}`);
+  }
   return { ctx, selection: () => selection.get(), project: () => project };
 }
 

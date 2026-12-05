@@ -17,18 +17,28 @@ export type RegionSpec =
   | { kind: 'model' }
   | { kind: 'level'; name: string }
   | { kind: 'cell'; scheme: string; key: string }
-  | { kind: 'box' };
+  | { kind: 'box' }
+  /** A rectangle of the plan, IFC x and y in metres: x0, y0, x1, y1 (any corner order). */
+  | { kind: 'bbox'; rect: Rect };
 
 /** The text of a region, as the operator takes it. */
 export function regionText(r: RegionSpec): string {
-  return r.kind === 'level' ? `level:${r.name}` : r.kind === 'cell' ? `cell:${r.scheme}/${r.key}` : r.kind;
+  return r.kind === 'level' ? `level:${r.name}` : r.kind === 'cell' ? `cell:${r.scheme}/${r.key}` : r.kind === 'bbox' ? `bbox:${r.rect.map((n) => Math.round(n * 100) / 100).join(',')}` : r.kind;
 }
 
-/** Parse `model`, `level:<name>`, `cell:<scheme>/<key>` or `box`. Throws an Error with the sentence to show. */
+/** Parse `model`, `level:<name>`, `cell:<scheme>/<key>`, `bbox:x0,y0,x1,y1` or `box`. Throws an Error with the sentence to show. */
 export function parseRegion(text: string): RegionSpec {
   const s = (text ?? '').trim();
   if (!s || s.toLowerCase() === 'model') return { kind: 'model' };
   if (s.toLowerCase() === 'box') return { kind: 'box' };
+  const bb = /^bbox:(.*)$/i.exec(s);
+  if (bb) {
+    const n = bb[1]!.split(/[,\s]+/).filter(Boolean).map(Number);
+    if (n.length !== 4 || n.some((x) => !Number.isFinite(x))) throw new Error('region: a bbox is bbox:x0,y0,x1,y1, four numbers in metres (IFC x and y), such as bbox:0,0,40,25');
+    const r: Rect = [Math.min(n[0]!, n[2]!), Math.min(n[1]!, n[3]!), Math.max(n[0]!, n[2]!), Math.max(n[1]!, n[3]!)];
+    if (!(r[2] > r[0] && r[3] > r[1])) throw new Error('region: the bbox has no area (x0 = x1 or y0 = y1)');
+    return { kind: 'bbox', rect: r };
+  }
   const m = /^(level|cell):(.*)$/i.exec(s);
   if (m) {
     const rest = m[2]!.trim();
@@ -38,7 +48,7 @@ export function parseRegion(text: string): RegionSpec {
     if (slash <= 0 || slash === rest.length - 1) throw new Error('region: a cell is cell:<scheme>/<key>, such as cell:tagPrefix/20');
     return { kind: 'cell', scheme: rest.slice(0, slash).trim(), key: rest.slice(slash + 1).trim() };
   }
-  throw new Error(`region: "${s}" is not model, level:<name>, cell:<scheme>/<key> or box`);
+  throw new Error(`region: "${s}" is not model, level:<name>, cell:<scheme>/<key>, bbox:x0,y0,x1,y1 or box`);
 }
 
 export interface RegionContext {
@@ -169,6 +179,13 @@ export function resolveRegion(spec: RegionSpec, cx: RegionContext, plan?: Prepar
       if (c.scheme.kind === 'storey' && t.field?.level) return t.field.level.name === cell.name;
       return !!t.pin && !!box && point(t.pin.position[0], t.pin.position[1], t.pin.position[2]);
     };
+  } else if (spec.kind === 'bbox') {
+    const r = spec.rect;
+    label = `Area ${r.map((n) => Math.round(n * 10) / 10).join(', ')} m`;
+    slug = 'area';
+    element = (i) => prep.rect[i * 4 + 2]! >= r[0] && prep.rect[i * 4]! <= r[2] && prep.rect[i * 4 + 3]! >= r[1] && prep.rect[i * 4 + 1]! <= r[3];
+    point = (x, y) => inRect(r, x, y);
+    issue = (t) => !!t.pin && inRect(r, t.pin.position[0], t.pin.position[1]);
   } else if (spec.kind === 'box') {
     const b = cx.box;
     if (!b) throw new Error('region: there is no section box (switch the section box on in the viewer first)');
@@ -203,7 +220,7 @@ export function resolveRegion(spec: RegionSpec, cx: RegionContext, plan?: Prepar
       if (y1 > fp[3]) fp[3] = y1;
     }
   }
-  return { spec, label, slug, footprint: fp, element, issue, point };
+  return { spec, label, slug, footprint: spec.kind === 'bbox' ? spec.rect : fp, element, issue, point };
 }
 
 /** Apply a dragged rectangle on top of a region: elements and issues must also be inside it. */

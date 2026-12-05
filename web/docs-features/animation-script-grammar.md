@@ -89,7 +89,7 @@ Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
                 | Visibility | Overlays | SelectStmt | Caption | Label | Hover | Wait | Put | FadeNew | CallStmt | Return
                 | ExitRepeat | NextRepeat | ExitHandler | Seed                      /* section 2.2 */
                 | Schedule | At | Tint | Explode | Collapse | Focus | Section          /* the 4D statements, section 3.1 */
-                | Run                                                                    /* an operator of the registry, section 3.2 */
+                | Run | Export                                                         /* an operator of the registry, section 3.2 */
                 | WalkTo | FlyIssue | Examine | IssueStatus | Complete | Speed | CutLevels /* issue rounds, section 3.3 */
                 | AddStmt | SubtractStmt | Log                                           /* numbers and the console, section 3.3 */
 
@@ -301,7 +301,7 @@ Section       ::= "section" "box" ( "off" OverOpt?
 ### 3.2 Operators
 
 `run` calls an operator of the registry (the command palette lists them; the MCP tool `op_list` too) at this moment of the score. Only
-**read and view** operators may be run: a score can be scrubbed and is restored after a demonstration, and a change of stored data
+**read and view** operators may be run (an export operator only with `export`, below): a score can be scrubbed and is restored after a demonstration, and a change of stored data
 cannot be scrubbed back. The id is one dotted word (`model.info`, `select.where`). The compiler checks the id, that the operator is
 offered to scripts, and the parameters (after working out the expressions) against the operator's schema; a fault is an error on the
 line. A parameter given twice is an error. The statement lasts nothing, counts as one step of the limit, and runs once (scrubbing
@@ -309,12 +309,25 @@ back does not run it again). A refusal while playing (no model, nothing selected
 
 ```ebnf
 Run           ::= "run" Word ( "(" ( RunArg ( "," RunArg )* )? ")" )?
+Export        ::= "export" Word "(" ( RunArg ( "," RunArg )* )? ")"
 RunArg        ::= Word "=" Full                                    /* the parameter name, then its value */
 ```
 
 ```xrayanim
 run model.info
 run select.where(criteria = "class = IfcWall")
+```
+
+`export` is the same statement for an operator that **hands out a file**: it only reads the model and the issues and changes nothing that is stored,
+so a script may use it, but only written this way, so that a download never happens by accident. `run` refuses such an operator and says to write
+`export`; `export` refuses an operator that does not export. The browser downloads one file, or one zip when the operator writes several. The one
+export operator of a script is `issues.overhead`: the overhead plan of the issues as SVG or HTML, for a subset (`where`, `near` with `radius`,
+`region` such as `level:Deck` or `bbox:0,0,40,25`) or one file per value (`splitBy`).
+
+```xrayanim
+export issues.overhead(format = "html", where = "Priority = 'High'")
+export issues.overhead(format = "html", look = "glow", splitBy = "level", where = "Status = 'Open'")
+export issues.overhead(format = "svg", near = "#12", radius = 15, sameLevel = true, title = "Around #12")
 ```
 
 The pins of the field issues have view operators of their own. Their queries are in the language of the issue table (the columns
@@ -532,7 +545,7 @@ LoopVar       ::= "it" | "index"
    set, `compiler.ts`; tests/animscript-grammar-structure.test.ts compares this list with it). The statement words except fade are in it. *)
 ReservedName  ::= "fly" | "orbit" | "set" | "mode" | "apply" | "show" | "hide" | "isolate" | "select"
                 | "caption" | "label" | "hover" | "wait" | "together" | "repeat" | "put" | "end"
-                | "schedule" | "at" | "tint" | "explode" | "collapse" | "focus" | "section" | "run"
+                | "schedule" | "at" | "tint" | "explode" | "collapse" | "focus" | "section" | "run" | "export"
                 | "if" | "else" | "on" | "function" | "return" | "param" | "use" | "exit" | "next"
                 | "then" | "and" | "or" | "not" | "there" | "it" | "index"
                 | "over" | "ease" | "margin" | "fading" | "for" | "with" | "about"
