@@ -64,7 +64,7 @@ var NS='http://www.w3.org/2000/svg',G=JSON.parse(document.getElementById('xo-geo
 function $(id){return document.getElementById(id)}
 var map=$('xo-map'),svg=$('xo-live'),ov=$('xo-ov'),tilesG=$('xo-tiles');
 var pins={};G.pins.forEach(function(p){pins[p.n]=p});
-var vp={cx:0,cy:0,s:1},cal=CAL0,calPts=[],sel=null,me=null,follow=false,heading=null,watchId=null,oriOn=false;
+var framed=false,vp={cx:0,cy:0,s:1},cal=CAL0,calPts=[],sel=null,me=null,follow=false,heading=null,watchId=null,oriOn=false;
 var KEY='xo-cal:'+G.id;
 function save(v){try{if(v===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}}
 function restore(){try{var s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
@@ -81,6 +81,8 @@ function northDeg(){return G.north+cal.rot*180/Math.PI}
 function drawNorth(){var a=$('xo-nr-g');if(a)a.setAttribute('transform','rotate('+(-northDeg())+')')}
 function applyView(){var z=size();svg.setAttribute('viewBox',(vp.cx-vp.s*z.w/2)+' '+(vp.cy-vp.s*z.h/2)+' '+(vp.s*z.w)+' '+(vp.s*z.h));svg.style.setProperty('--u',String(vp.s));scaleBar();schedTiles()}
 function fit(){var z=size(),b=G.bounds;vp.s=Math.max((b[2]-b[0])/z.w,(b[3]-b[1])/z.h)*1.04;vp.cx=(b[0]+b[2])/2;vp.cy=-(b[1]+b[3])/2;applyView()}
+// the first fix after You are here frames the plan and the dot together (nearby positions only)
+function fitWith(p,acc){var z=size(),b=G.bounds,r=Math.min(Math.max(acc||0,3),60),x0=Math.min(b[0],p[0]-r),x1=Math.max(b[2],p[0]+r),y0=Math.min(b[1],p[1]-r),y1=Math.max(b[3],p[1]+r);vp.s=Math.max((x1-x0)/z.w,(y1-y0)/z.h)*1.1;vp.cx=(x0+x1)/2;vp.cy=-(y0+y1)/2;applyView()}
 function visible(n){var z=size(),m=20*vp.s,p=pins[n];return Math.abs(p.x-vp.cx)<vp.s*z.w/2-m&&Math.abs(-p.y-vp.cy)<vp.s*z.h/2-m}
 function setFollow(on){follow=on;var b=$('xo-follow');if(b)b.setAttribute('aria-pressed',String(on))}
 // ---- pointer: pan, pinch, wheel, tap a pin
@@ -139,7 +141,7 @@ var far=off>500;
 me={lat:lat,lon:lon,acc:acc,raw:raw,plan:plan,far:far};
 if(far){var c=XG.planToLL(T,(b[0]+b[2])/2,(b[1]+b[3])/2);msg('far','You are '+XG.fmtDist(XG.haversine(lat,lon,c[0],c[1]))+' from the site, far outside the plan. The dot is not drawn; the distance and direction to an issue and Directions still work.');setFollow(false)}else msg('far','');
 msg('acc',acc>25?'The position is only good to about '+Math.round(acc)+' m (worse than 25 m), so the dot can be well off. Wait for a better fix or move into the open.':'');
-msg('wait','');draw();nav();if(follow&&!far){vp.cx=plan[0];vp.cy=-plan[1];applyView()}}
+msg('wait','');draw();nav();if(follow&&!far){vp.cx=plan[0];vp.cy=-plan[1];applyView()}else if(!framed&&!far){framed=true;fitWith(plan,acc)}}
 function draw(){
 ov.textContent='';if(!me||me.far)return;var x=me.plan[0],y=-me.plan[1],c;
 c=document.createElementNS(NS,'circle');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',Math.max(me.acc,1)/T.sc);c.setAttribute('fill','rgba(26,115,232,.16)');c.setAttribute('stroke','#1a73e8');c.setAttribute('stroke-width','1');c.setAttribute('vector-effect','non-scaling-stroke');c.setAttribute('id','xo-acc');ov.appendChild(c);
@@ -162,11 +164,11 @@ function stopWatch(keepBtn){if(watchId!==null&&navigator.geolocation)navigator.g
 function start(){
 var b=$('xo-gps-btn');
 if(watchId!==null){stopWatch();msg('wait','');msg('far','');msg('acc','');return}
-msg('perm','');
+msg('perm','');framed=false;
 if(!navigator.geolocation){msg('perm','This browser has no location service.','err');return}
 if(window.isSecureContext===false&&location.protocol!=='file:'){msg('perm','This page was opened over plain http, and browsers only give a location to a secure page (https). Open the file from an https address, or save it to the phone and open it from there.','err');return}
 var DOE=window.DeviceOrientationEvent;
-if(DOE&&typeof DOE.requestPermission==='function'){try{DOE.requestPermission().then(function(r){if(r==='granted')listenOri();else msg('compass','The compass was not allowed, so the dot has no direction cone. Location itself still works.','')}).catch(function(){})}catch(x){}}else listenOri();
+if(DOE&&typeof DOE.requestPermission==='function'){try{DOE.requestPermission().then(function(r){if(r==='granted')listenOri();else if(navigator.maxTouchPoints>0)msg('compass','The compass was not allowed, so the dot has no direction cone. Location itself still works.','')}).catch(function(){})}catch(x){}}else listenOri();
 msg('wait','Waiting for a position fix...','');
 watchId=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:1000,timeout:30000});
 if(b){b.setAttribute('aria-pressed','true');b.textContent='Stop'}nav()}

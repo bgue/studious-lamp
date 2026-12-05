@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Overhead HTML with GPS:** the first position after You are here zooms the map to show you and the plan together (within 500 m),
+  and the "compass was not allowed" notice only shows on touch devices.
 - **Glow mode keeps its depth.** The walls, slabs and beams in front of the selection keep their faint ghost fill and now also get thin
   silhouette and crease lines in a cool neutral: a light blue tint over a mid or dark fill, a dark slate over a light one. The lines are
   crisp within a few metres of the selection and fade far away (setting `Occluder edges`: `off`, `faint`, `strong`; `strong` is bolder and
