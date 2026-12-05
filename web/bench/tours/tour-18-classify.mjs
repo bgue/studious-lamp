@@ -42,8 +42,8 @@ await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by 
   tour.check('step 4: "Most rows say rules"', (bySource.rules ?? 0) > rs.length / 2, JSON.stringify(bySource));
   const byDisc = {};
   for (const r of rs) byDisc[r.d] = (byDisc[r.d] ?? 0) + 1;
-  tour.check('"With rules alone on this plant ..." the counts per discipline (manual corrected to what the viewer gives)', byDisc.CIV === 477 && byDisc.PIP === 1077 && byDisc.STR === 256 && byDisc.ELE === 419 && byDisc.INS === 59 && byDisc.ARC === 260 && byDisc.FPR === 135 && byDisc.PLB === 34 && byDisc.MEC === 3, JSON.stringify(byDisc));
-  tour.check('the elements without a rule get no result (the bolt sets, 237) and 3 elements need review', rs.length === 2720 && rs.filter((r) => r.nr).length === 3, `${rs.length} results, ${rs.filter((r) => r.nr).length} need review`);
+  tour.check('"With rules alone on this plant ..." the counts per discipline (manual corrected to what the viewer gives)', byDisc.CIV === 480 && byDisc.PIP === 1534 && byDisc.STR === 277 && byDisc.ELE === 365 && byDisc.INS === 113 && byDisc.ARC === 39 && byDisc.FPR === 141 && byDisc.PLB === 6, JSON.stringify(byDisc));
+  tour.check('the 2 elements without a rule (marker board, diesel engine driver) get no result and 3 elements need review', rs.length === 2955 && rs.filter((r) => r.nr).length === 3, `${rs.length} results, ${rs.filter((r) => r.nr).length} need review`);
   // step 5: Colour by discipline
   const colour = pane(page).getByLabel('Colour by').first();
   const opts = await colour.locator('option').allInnerTexts().catch(() => []);
@@ -63,7 +63,7 @@ await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by 
   tour.check('step 6: "Click Select needs review. Only the elements the rules were not sure about are selected"', (await ui.selection(page)).length === 3 && /need review/.test(msg), `${(await ui.selection(page)).length} selected`);
   // step 7
   const t7 = await search(page, "count where discipline = 'PIP'");
-  tour.check('step 7: "count where discipline = \'PIP\'. The count comes from the classification"', /1\D?077/.test(t7), t7.slice(0, 140));
+  tour.check('step 7: "count where discipline = \'PIP\'. The count comes from the classification"', /1\D?534/.test(t7), t7.slice(0, 140));
   const t7b = await search(page, "where XR_Classification.NeedsReview = TRUE");
   tour.check('"results are written back to the elements as properties ... where XR_Classification.NeedsReview = TRUE" parses', /elements? match/.test(t7b), t7b.slice(0, 120));
   await page.keyboard.press('Escape');
@@ -79,7 +79,7 @@ await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by 
   // a second run costs no requests
   await pane(page).getByRole('button', { name: 'Classify all' }).click();
   await page.waitForTimeout(3000);
-  tour.check('"A repeated run costs zero requests, because the cache answers"', (await results(page)).length === 2720);
+  tour.check('"A repeated run costs zero requests, because the cache answers"', (await results(page)).length === 2955);
 });
 
 await tour.step('18.2 Try it: the selected element, Accept, Change, Unsure, Commit, the review walk', async () => {
@@ -186,7 +186,7 @@ await tour.step('18.3 Code lists: the schema and the exports', async () => {
   await page.keyboard.type("count where XR_Classification.Discipline = 'PIP'");
   await page.waitForTimeout(1200);
   const q = await page.locator('.ab-pop').innerText().catch(() => '');
-  tour.check('"The results are written to the model as a property set XR_Classification" (Discipline is queryable)', /1\D?077/.test(q), q.replace(/\n+/g, ' / ').slice(0, 120));
+  tour.check('"The results are written to the model as a property set XR_Classification" (Discipline is queryable)', /1\D?534/.test(q), q.replace(/\n+/g, ' / ').slice(0, 120));
   await page.keyboard.press('Escape');
 });
 

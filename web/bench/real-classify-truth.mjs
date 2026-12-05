@@ -435,14 +435,20 @@ try {
     for (const arm of ARMS) {
       log(`\n== arm ${arm}`);
       let r;
-      if (arm === 'rules') r = await runRules();
-      else if (arm === 'majority') r = await runMajority();
-      else if (arm.startsWith('hybrid-')) {
-        const base = arm.slice(7);
-        const br = await runBase(base);
-        r = await runHybrid(arm, base, br, defOf(base), providerFor(base));
-        r.timing.loadMs = br.timing.loadMs;
-      } else r = await runBase(arm);
+      try {
+        if (arm === 'rules') r = await runRules();
+        else if (arm === 'majority') r = await runMajority();
+        else if (arm.startsWith('hybrid-')) {
+          const base = arm.slice(7);
+          const br = await runBase(base);
+          r = await runHybrid(arm, base, br, defOf(base), providerFor(base));
+          r.timing.loadMs = br.timing.loadMs;
+        } else r = await runBase(arm);
+      } catch (e) {
+        // The rule-based rows (rules, majority) need no ML library. A model arm whose library or weights are not installed is skipped, not fatal.
+        if (e?.code === 'ERR_MODULE_NOT_FOUND' && arm !== 'rules' && arm !== 'majority') { log(`  SKIPPED ${arm}: ${String(e.message).split('\n')[0]} (set TRANSFORMERS_NODE / ORT_NODE / D3_DIR, see the header)`); continue; }
+        throw e;
+      }
       results[arm] = r;
       timings[arm] = r.timing;
       if (providers[arm]?.loaded()) { timings[arm].loadMs = providers[arm].loadMs(); await providers[arm].dispose(); }

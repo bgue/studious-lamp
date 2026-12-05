@@ -142,7 +142,7 @@ describe('civil rules: what they must not take', () => {
 describe('civil rules on the process-plant sample', () => {
   // The counts are what the rules say about the generated unit (tools/make_process_plant_ifc.py); the ground truth is
   // models/Process-Plant.truth.json (bench/truth-bench-process-plant.md scores them). Without a rule: the battery-limit marker board
-  // (a sign that fits no discipline) and the stud and anchor bolt sets. Rules tuned on the plant they are scored on read optimistically.
+  // (a sign that fits no discipline) and the diesel engine driver. Rules tuned on the plant they are scored on read optimistically.
   it('moves paving, roads, kerbs, fences and drain trenches to CIV; the marker board and the fastener sets stay unresolved', () => {
     const counts: Record<string, number> = {};
     let unresolved = 0;
@@ -154,7 +154,7 @@ describe('civil rules on the process-plant sample', () => {
       expect(h.confidence).toBeGreaterThanOrEqual(0);
       if (h.confidence < RULE_FINAL && h.discipline === 'CIV') throw new Error(`weak civil rule on ${i.name}`);
     }
-    expect(counts).toEqual({ CIV: 477, STR: 256, ARC: 260, ELE: 419, INS: 59, PIP: 1077, FPR: 135, MEC: 3, PLB: 34 });
-    expect(unresolved).toBe(237);   // the marker board, and the bolt and anchor-bolt sets (IfcMechanicalFastener) and a few other parts the rules have no entry for
+    expect(counts).toEqual({ CIV: 480, STR: 277, ARC: 39, ELE: 365, INS: 113, PIP: 1534, FPR: 141, PLB: 6 });
+    expect(unresolved).toBe(2);   // the marker board and the diesel engine driver of the fire pump (a proxy named only as an engine)
   });
 });

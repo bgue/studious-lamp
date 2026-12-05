@@ -46,8 +46,9 @@ describe('process context: piping', () => {
     expect(isProcessContext(mk({ systems: ['Steam'], psets: { X: { LineNumber: '100-ST-1001-A1A' } } }))).toBe(true);
   });
 
-  it('fire water stays fire protection in a process facility', () => {
-    expect(got(process({ systems: ['Fire water ring main'] })).key).toMatch(/^FPR\/SPR/);
+  it('fire water stays fire protection in a process facility: a ring main is standpipe and hose (STP), a sprinkler line is SPR', () => {
+    expect(got(process({ systems: ['Fire water ring main'] })).key).toMatch(/^FPR\/STP/);
+    expect(got(process({ systems: ['Deluge sprinkler header'] })).key).toMatch(/^FPR\/SPR/);
   });
 
   it('a valve in a utility line is PIP/VLV; a regulating valve is a control valve (INS/CTL) in a process facility only', () => {
@@ -187,5 +188,48 @@ describe('rulesMode: rules where certain, else the model', () => {
     const p = final.svc.provider();
     final.svc.patch({ rulesMode: 'off' });
     expect(final.svc.provider()).toBe(p);
+  });
+});
+
+describe('process context: the parts of a plant by design intent', () => {
+  it('a pipe item with only a line number follows the service code of the line: utility, fire water or process', () => {
+    const line = (l: string) => got(process({ name: `Elbow ${l} E01`, psets: attr({ Tag: `${l}/E01` }) })).key;
+    expect(line('150-CW-1203-A1A')).toBe('PIP/UTL/40');
+    expect(line('150-ST-1201-A1A')).toBe('PIP/UTL/40');
+    expect(line('100-FG-1601-A1A')).toBe('PIP/UTL/40');
+    expect(line('050-DR-1601-A1A')).toBe('PIP/PRC/40');
+    expect(line('250-FW-9101-D1A')).toBe('FPR/STP/21');
+  });
+
+  it('insulation with a line number is insulation of that pipe (piping by the line), without one it is architectural cladding', () => {
+    const cov = (tag: string) => got(process({ ifcClass: 'IfcCovering', name: 'Insulation', psets: attr({ PredefinedType: 'INSULATION', Tag: tag }) })).key;
+    expect(cov('INS-150-PR-1101-A1A/E06')).toBe('PIP/PRC/40');
+    expect(cov('INS-150-ST-1201-A1A/E10')).toBe('PIP/UTL/40');
+    expect(got(process({ ifcClass: 'IfcCovering', name: 'Roof insulation', psets: attr({ PredefinedType: 'INSULATION' }) })).key).toBe('ARC/ROF/07');
+  });
+
+  it('flange stud bolts follow their line, anchor bolts are a structural connection', () => {
+    expect(got(process({ ifcClass: 'IfcMechanicalFastener', name: 'Flange bolting', psets: { Pset_MechanicalFastenerCommon: { Line: '150-PR-1101-A1A' }, Attr: { PredefinedType: 'BOLT' } } })).key).toBe('PIP/PRC/40');
+    expect(got(process({ ifcClass: 'IfcMechanicalFastener', name: 'Anchor bolt set', psets: attr({ PredefinedType: 'ANCHORBOLT' }) })).key).toBe('STR/BRC/05');
+  });
+
+  it('a junction box of an instrument loop is INS/NET, a plain one is ELE/WIR', () => {
+    expect(got(process({ ifcClass: 'IfcJunctionBox', name: 'Junction box JB-001', psets: { Pset_JunctionBoxTypeCommon: { Loop: 'LT-3001' } } })).key).toBe('INS/NET/40');
+    expect(got(mk({ ifcClass: 'IfcJunctionBox', name: 'Junction box' })).key).toBe('ELE/WIR/26');
+  });
+
+  it('hydrants are STP, a fire monitor is EXT, a sprinkler head stays SPR', () => {
+    const t = (pt: string, ot: string) => got(process({ ifcClass: 'IfcFireSuppressionTerminal', name: 'Terminal', psets: attr({ PredefinedType: pt, ObjectType: ot }) })).key;
+    expect(t('FIREHYDRANT', 'Pillar hydrant')).toBe('FPR/STP/21');
+    expect(t('USERDEFINED', 'Water/foam monitor')).toBe('FPR/EXT/21');
+    expect(t('SPRINKLER', 'Sprinkler head')).toBe('FPR/SPR/21');
+  });
+
+  it('a concrete bund wall is a cast containment wall (CIV/FND), its floor is paving, its sump drainage; an earth bund stays earthwork', () => {
+    const c = (ifcClass: string, name: string, extra: Record<string, string> = {}) => got(process({ ifcClass, name, hierarchy: { path: [] }, psets: attr({ ObjectType: name, ...extra }) })).key;
+    expect(c('IfcWall', 'Concrete bund wall 300 mm')).toBe('CIV/FND/03');
+    expect(got(process({ ifcClass: 'IfcSlab', name: 'Bund floor', psets: { Attr: { ObjectType: 'Bund floor (concrete)', PredefinedType: 'BASESLAB' }, Pset_SlabCommon: { IsExternal: true, LoadBearing: false } } })).key).toMatch(/^CIV\/PAV/);
+    expect(c('IfcBuildingElementProxy', 'Bund sump with drain valve')).toMatch(/^CIV\/DRN/);
+    expect(c('IfcBuildingElementProxy', 'Earth bund')).toMatch(/^CIV\/ERT/);
   });
 });

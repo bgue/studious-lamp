@@ -110,9 +110,13 @@ Use the **Process plant** sample. It has pumps, vessels, piping, paving and kerb
 7. In the search bar type `count where discipline = 'PIP'`. The count comes from the classification, because the results are
    written back to the elements as properties.
 
-With rules alone on this plant, 2,720 of the 2,957 elements get a discipline: 1,077 are piping (`PIP`, the pumps are in it), 477 civil
-site works (paving, kerbs, fence posts, drain trenches, equipment foundations), 419 electrical, 260 architectural, 256 structural, 135 fire
-protection, 59 insulation, 34 plumbing and 3 mechanical. The other 237 (mostly the stud and anchor bolt sets) have no rule and get no result without a model.
+With rules alone on this plant, 2,955 of the 2,957 elements get a discipline: 1,534 are piping (`PIP`: pipes, fittings, valves, flange bolting and pipe
+insulation by the service of their line, pumps, compressors, vessels, exchangers and supports), 480 civil site works (paving, kerbs, the bund,
+fence posts, drain trenches, equipment foundations), 365 electrical, 277 structural, 141 fire protection (the fire water ring main, hydrants,
+monitors and valves), 113 instrumentation, 39 architectural and 6 plumbing. The other two (the battery-limit marker board, a sign that fits no
+discipline, and the diesel engine of the fire pump) have no rule and get no result without a model. Against the plant's own design-intent labels
+the rules are right for 99.6 % of the elements, but they were written against this one plant: on an independent water works the same rules get
+66.5 % (`web/bench/truth-bench-process-plant.md`, `truth-bench-independent.md`).
 
 Now try the decision model. In **Settings… › Provider** choose **Decision model (in browser, WebGPU)**, click **Test model**, then
 **Classify all**. The first use downloads the model weights (87 MB for the default) and the browser keeps them. Set **Rules and

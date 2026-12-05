@@ -1,6 +1,35 @@
 # Truth bench: process plant
 
-**Measured on the first version of the sample (1,294 elements, 114 signatures); the third version (2,957 elements) and the second (2,462) have not been scored.**
+**Rule rows re-scored on the third version of the sample (2,957 elements, 246 signatures), 5 Dec 2026. The model rows (xsmall, base2, d3, the SVG arms and every `hybrid-*` row) below were measured on the FIRST version (1,294 elements, 114 signatures) and have NOT been re-run: the Node install of onnxruntime and transformers.js that the bench needs outside the project was not available in that session (`bench/real-classify-truth.mjs` now skips a model arm whose library is missing instead of stopping; `rules` and `majority` never needed it).**
+
+Rules, third version, per element, strict (`cd web && node bench/real-classify-truth.mjs --model process-plant --truth ../models/Process-Plant.truth.json --arms rules,majority`):
+
+| rules | discipline | sub (chained) | sub (oracle) | division |
+|---|---|---|---|---|
+| first version (1,294), as recorded | 99.9% | 99.9% | 99.9% | 99.9% |
+| third version, rules before this change | 81.3% | 75.9% | 76.0% | 81.1% |
+| third version, rules after this change | 99.6% | 99.5% | 99.5% | 99.5% |
+| majority baseline, third version | 51.6% | 27.8% | 60.4% | 53.2% |
+
+By discipline of the truth (third version; discipline / sub chained, strict, rules before then after):
+
+| truth discipline | n | before | after |
+|---|---|---|---|
+| CIV | 480 | 99.4% / 98.1% | 100% / 100% |
+| STR | 277 | 91.3% / 91.3% | 100% / 100% |
+| ARC | 39 | 100% / 97.4% | 100% / 97.4% |
+| ELE | 365 | 100% / 100% | 100% / 100% |
+| PIP | 1,525 | 70.0% / 68.5% | 100% / 99.8% |
+| INS | 113 | 52.2% / 52.2% | 100% / 100% |
+| FPR | 151 | 93.1% / 2.8% | 93.4% / 93.4% |
+| PLB | 6 | 100% / 100% | 100% / 100% |
+| GEN (marker board) | 1 | 0% | 0% (abstains, by design) |
+
+What the old rules got wrong on the new element kinds: pipe insulation (IfcCovering, 221 elements) became architectural roofing (ARC/ROF); stud bolts and anchor bolts (IfcMechanicalFastener, 233) had no rule; instrument junction boxes went to ELE/WIR; fire water mains, valves, fittings and hydrants went to FPR/SPR or FPR/EQP instead of STP; pipes with only a line number (no Service) went to PRC or to plumbing by a word such as "drain"; fuel gas and compressed air were process, not utility; the bund wall and floor were earthwork; the tank ring wall was a structural footing; the compressor coupling guard and the air cooler fan had no process rule. Rules changed (by design intent, from the schema descriptions, not by element): see CHANGELOG, Unreleased. The truth file also changed: the flange stud bolts were labelled PIP/PRC on every line, against the file's own convention that fittings follow their line; they now follow it (67 labels, cooling water, steam, condensate, fuel gas and fire water lines).
+
+**These rule numbers are circular again**: the rules were fitted to the truth conventions of this one synthetic plant, so about 100% says how well the rules express the plant's design intent, not how they classify a plant they have not seen (the independent water works, `truth-bench-independent.md`, is the out-of-sample number: rules 66.6% discipline before this change, 66.5% after: the new rules do not move it). The 8 elements still wrong are the fire pump's baseplate, coupling guard and motor (labelled FPR because of the pump they serve; nothing in their own name or properties says fire), the diesel day tank, the diesel engine driver (no rule), the profiled steel roof sheeting and the air cooler fan (PIP/EQP where the truth says HTX).
+
+The tables below, apart from the line "OLD rules (offline)", are from the first version.
 
 **Read this first.** The classifier rules (and so every `hybrid-*` arm, which uses a final rule as it is) were tuned on THIS plant, against THIS truth, in the same work that produced this table. Rules that match the truth's conventions make their own score circular: `rules` at about 100% and every hybrid at about 100% measure how well the rules were fitted to one synthetic unit, not how well they classify a plant they have not seen. The shipped temperatures were also fitted on this plant (5-fold cross-validation by signature, so the temperature numbers are out of fold, the rule numbers are not). The honest estimate of a hybrid is the reference row **"hybrid-d3, OLD rules (offline)"**: the rules as they were BEFORE this tuning (bench-truth, old rules), recombined offline with the current d3 results (the rule when it was final, else d3). It is an offline recombination, not a run of the app. The model-only arms (`xsmall`, `base2`, `d3*`) never see the rules and are the non-circular numbers.
 
