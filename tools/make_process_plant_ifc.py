@@ -73,6 +73,7 @@ RADIUS = {50: 0.04, 80: 0.05, 100: 0.06, 150: 0.09, 200: 0.11, 250: 0.14, 300: 0
 BEND_K = 1.5         # long-radius bends: bend radius = 1.5 x nominal diameter
 SHOE = 0.10          # height of a pipe shoe: lines on the rack ride this far above the beam top
 INCH = {50: 2, 80: 3, 100: 4, 150: 6, 200: 8, 250: 10, 300: 12, 400: 16}
+FW_TRUTH = "FPR/STP/21"   # fire water piping, valves and fittings (alt: division 33, site utilities)
 
 
 def LINE_FMT(name, dn, ins="H"):
@@ -83,20 +84,25 @@ def LINE_FMT(name, dn, ins="H"):
 INSULATION = {"Process - Crude feed": "Mineral wool 50 mm", "Process - Pump discharge": "Mineral wool 50 mm",
               "Process - Exchanger outlet": "Mineral wool 50 mm", "Process - Product": "Mineral wool 50 mm",
               "Cooling water supply": "None", "Cooling water return": "None", "Steam": "Mineral wool 75 mm",
-              "Condensate": "Mineral wool 25 mm", "Flare": "None"}
+              "Condensate": "Mineral wool 25 mm", "Flare": "None", "Process - Product to storage": "None",
+              "Process - Tank transfer": "None", "Fuel gas": "None", "Tank vent": "None", "Tank drain": "None", "Fire water": "None"}
 SERVICE_RGB = {
     "Process - Crude feed": (0.95, 0.80, 0.15), "Process - Pump discharge": (0.95, 0.80, 0.15),
     "Process - Exchanger outlet": (0.95, 0.80, 0.15), "Process - Product": (0.95, 0.80, 0.15),
     "Cooling water supply": (0.20, 0.70, 0.35), "Cooling water return": (0.10, 0.52, 0.30),
     "Steam": (0.85, 0.15, 0.15), "Condensate": (0.95, 0.55, 0.55), "Flare": (0.35, 0.35, 0.35),
+    "Process - Product to storage": (0.92, 0.70, 0.12), "Process - Tank transfer": (0.88, 0.62, 0.20), "Fuel gas": (0.80, 0.45, 0.10),
+    "Tank vent": (0.55, 0.58, 0.60), "Tank drain": (0.40, 0.42, 0.55), "Fire water": (0.80, 0.12, 0.10),
 }
 SERVICE_SYSTEM = {  # IfcDistributionSystemEnum value per service
     "Process - Crude feed": "USERDEFINED", "Process - Pump discharge": "USERDEFINED",
     "Process - Exchanger outlet": "USERDEFINED", "Process - Product": "USERDEFINED",
     "Cooling water supply": "CONDENSERWATER", "Cooling water return": "CONDENSERWATER",
     "Steam": "HEATING", "Condensate": "USERDEFINED", "Flare": "USERDEFINED",
+    "Process - Product to storage": "USERDEFINED", "Process - Tank transfer": "USERDEFINED", "Fuel gas": "USERDEFINED",
+    "Tank vent": "USERDEFINED", "Tank drain": "USERDEFINED", "Fire water": "FIREPROTECTION",
 }
-UTILITY = {"Cooling water supply", "Cooling water return", "Steam", "Condensate"}   # PIP/UTL; the rest is PIP/PRC
+UTILITY = {"Cooling water supply", "Cooling water return", "Steam", "Condensate", "Fuel gas", "Fire water"}   # PIP/UTL; the rest is PIP/PRC
 SENSOR = {  # ISA kind -> (IfcSensorTypeEnum, measurand text)
     "PT": ("PRESSURESENSOR", "Pressure transmitter"), "PG": ("PRESSURESENSOR", "Pressure gauge"),
     "TT": ("TEMPERATURESENSOR", "Temperature transmitter"), "FT": ("FLOWSENSOR", "Flow transmitter"),
@@ -146,6 +152,12 @@ P401 = dict(xw=45.0, ya=35.0, yb=31.0)
 RING = (-37.5, 66.5, -9.5, 55.2)     # fire water ring main: x west, x east, y south, y north
 TANKS = dict(R=4.0, H=8.0, bund=(49.5, 64.5, 28.0, 54.0), tanks={"T-501": (57.0, 36.0), "T-502": (57.0, 46.0)})
 KPK = dict(x=5.0, y=33.0)
+TK_IN = 1.3                          # the product inlet of a tank sits this far north of the tank axis
+TK_OUT = {"T-501": -1.5, "T-502": -1.5}   # the transfer outlet sits this far north (negative: south) of the tank axis
+XT, YW = 51.5, 24.75                 # transfer pumps P-501A/B (shaft along -y, casing face at y YW): pump A on this x, pump B 4.5 m east
+PH = dict(x0=-4.0, x1=8.0, y0=6.0, y1=12.5, H=5.2, T=0.2)      # fire water pump house (12 x 6.5 m)
+FWT = dict(x=-0.5, y=-0.5, R=3.2, H=5.0)                       # fire water tank T-701 south of the pump house
+PAV_HOLES = {(2, 6)}                 # paving tile (row, column) left out where the fire water header goes down to the ring main
 # Rack levels for a pipe of nominal size dn (pipe resting on the beam top)
 
 
@@ -582,6 +594,8 @@ class Plant:
     def civil(self):
         for ri, y in enumerate(range(-12, 54, int(TILE))):
             for ci, x in enumerate(range(-36, 66, int(TILE))):
+                if (ri, ci) in PAV_HOLES:
+                    continue
                 self.elem(GRADE, "IfcSlab", f"Paving slab PAV-{ri + 1:02d}-{ci + 1:02d}", f"PAV-{ri + 1:02d}-{ci + 1:02d}",
                           "Paving (concrete)", self.rect(TILE, TILE), 0.3, "civil",
                           anchor=(x + TILE / 2, y + TILE / 2, -0.3), predef="BASESLAB", pset="Pset_SlabCommon",
@@ -789,7 +803,7 @@ class Plant:
                   props=[("Voltage", 230.0), ("RatedCurrent", 63.0), ("System", "Lighting")], truth="ELE/PWR/26")
 
     # ------------------------------------------------------------ equipment (bodies, foundations, nozzles)
-    def nozzle(self, equip, p, n, dn, service, line, label, length=None, rec_kind="nozzle"):
+    def nozzle(self, equip, p, n, dn, service, line, label, length=None, rec_kind="nozzle", truth=None):
         """A flanged nozzle on an equipment surface point p, pointing along n. Returns the free end of the flange."""
         L = length or NOZ_LEN
         rn = max(RADIUS[dn] * 1.12, 0.05)
@@ -804,8 +818,9 @@ class Plant:
                         None, None, None, anchor=start, z=nn, predef="CONNECTOR", pset="Pset_PipeFittingTypeCommon",
                         props=[("NominalDiameter", float(dn)), ("Material", "Carbon steel"), ("LineNumber", line),
                                ("Rating", "ASME 150 RF")],
-                        service=service, truth=f"PIP/{sub}/40",
-                        alt={"subDiscipline": [{"P": "PMP", "E": "HTX", "V": "VES", "T": "VES", "A": "HTX", "K": "PMP"}[equip[0]]], "division": []},
+                        service=service, truth=truth or f"PIP/{sub}/40",
+                        alt=None if truth and truth.startswith("FPR") else
+                        {"subDiscipline": [{"P": "PMP", "E": "HTX", "V": "VES", "T": "VES", "A": "HTX", "K": "PMP"}[equip[0]]], "division": []},
                         tags=(equip, line), kind="nozzle", items=items)
         self.nozzles.append((rec, equip, p))
         return vadd(p, vscale(nn, L - NOZ_IN))
@@ -1151,40 +1166,65 @@ class Plant:
             N[ptag, "D"] = self.nozzle(ptag, (xw + 0.4, py, PUMP_ZS + PUMP_R), (0, 0, 1), 100, "Process - Pump discharge",
                                        f"100-PR-{'1508' if suffix == 'A' else '1509'}-A1A", "D")
 
-    def pump_set(self, tag, xw, y, kw):
-        """Baseplate, pump, coupling guard and motor of an end-suction pump set: shaft along x, casing west face at xw."""
-        X = (1.0, 0.0, 0.0)
+    def pump_set(self, tag, xw, y, kw, ax=(1.0, 0.0, 0.0), medium="Reflux", driver="motor", obj="End-suction centrifugal pump", truth="PIP/PMP/43"):
+        """Baseplate, pump, coupling guard and motor (or diesel engine) of an end-suction pump set: shaft along ax (horizontal unit
+        vector, default +x), casing face at (xw, y) with the suction on the face looking against ax."""
+        X = (1.0, 0.0, 0.0)      # local shaft axis; the placements turn it onto ax
+
+        def at(t):
+            return (xw + ax[0] * t, y + ax[1] * t)
+
+        fpr = truth.startswith("FPR")
+        alt_eq = {"subDiscipline": [], "division": ["05"]} if fpr else {"subDiscipline": ["EQP", "SUP"], "division": ["05"]}
+        alt_cg = {"subDiscipline": [], "division": []} if fpr else {"subDiscipline": ["EQP", "SUP"], "division": []}
+        pmp = "FPR/EQP/21" if fpr else "PIP/PMP/43"
         bp = [pg.box((0, s * 0.43, 0.15), (3.3, 0.14, 0.3), "steel") for s in (-1, 1)]
         bp += [pg.box((-1.4 + 0.7 * k, 0, 0.12), (0.1, 0.72, 0.24), "steel") for k in range(5)]
         bp.append(pg.box((0, 0, 0.28), (3.3, 1.0, 0.04), "steel"))
+        q = at(1.5)
         self.elem(GRADE, "IfcBuildingElementProxy", f"Pump baseplate {tag}", f"BP-{tag}", "Pump baseplate 3.3 x 1.0 m", None, None, None,
-                  anchor=(xw + 1.5, y, ZF), pset="Pset_BuildingElementProxyCommon", props=[("Reference", f"BP-{tag}")], truth="PIP/PMP/43",
-                  alt={"subDiscipline": ["EQP", "SUP"], "division": ["05"]}, tags=(tag,), kind="equip", items=bp)
+                  anchor=(q[0], q[1], ZF), x=ax, pset="Pset_BuildingElementProxyCommon", props=[("Reference", f"BP-{tag}")], truth=pmp,
+                  alt=alt_eq, tags=(tag,), kind="equip", items=bp)
         pump = [pg.cyl((0, 0, 0), X, 0.8, PUMP_R, "pump"), pg.cyl((0.72, 0, 0), X, 0.1, PUMP_R + 0.05, "pump"),
                 pg.cyl((0.8, 0, 0), X, 0.1, 0.33, "pump"), pg.cyl((0.9, 0, 0), X, 0.4, 0.17, "pump"), pg.cyl((1.3, 0, 0), X, 0.1, 0.12, "pump"),
                 pg.box((0.4, 0, -0.35), (0.4, 0.3, 0.1), "pump"), pg.box((1.1, 0, -0.28), (0.3, 0.22, 0.24), "pump")]
-        self.elem(GRADE, "IfcPump", f"Pump {tag}", tag, "End-suction centrifugal pump", None, None, None, anchor=(xw, y, PUMP_ZS), z=(0.0, 0.0, 1.0),
-                  x=X, predef="ENDSUCTION", pset="Pset_PumpCommon", props=[("Duty kW", kw), ("Medium", "Reflux"), ("Reference", tag)],
-                  truth="PIP/PMP/43", tags=(tag,), kind="equip", items=pump)
+        self.elem(GRADE, "IfcPump", f"Pump {tag}", tag, obj, None, None, None, anchor=(xw, y, PUMP_ZS), z=(0.0, 0.0, 1.0),
+                  x=ax, predef="ENDSUCTION", pset="Pset_PumpCommon", props=[("Duty kW", kw), ("Medium", medium), ("Reference", tag)],
+                  truth=truth, tags=(tag,), kind="equip", items=pump)
         guard = [pg.box((0.2, 0, 0.0), (0.5, 0.36, 0.34), "guard")]
         guard += [pg.box((0.1 + 0.2 * i, s * 0.14, -0.285), (0.03, 0.03, 0.23), "guard") for i in range(2) for s in (-1, 1)]
+        q = at(1.35)
         self.elem(GRADE, "IfcBuildingElementProxy", f"Coupling guard CG-{tag[2:]}", f"CG-{tag[2:]}", "Coupling guard", None, None, None,
-                  anchor=(xw + 1.35, y, PUMP_ZS), pset="Pset_BuildingElementProxyCommon", props=[("Reference", f"CG-{tag[2:]}")],
-                  truth="PIP/PMP/43", alt={"subDiscipline": ["EQP", "SUP"], "division": []}, tags=(tag,), kind="equip", items=guard)
-        motor = [pg.cyl((0, 0, 0), X, 1.1, PUMP_R, "motor"), pg.cyl((1.1, 0, 0), X, 0.2, 0.36, "motor"),
-                 pg.box((0.5, -0.5, 0.05), (0.3, 0.22, 0.26), "motor"),
-                 pg.box((0.25, 0, -0.35), (0.3, 0.7, 0.1), "motor"), pg.box((0.85, 0, -0.35), (0.3, 0.7, 0.1), "motor")]
-        self.elem(GRADE, "IfcElectricMotor", f"Motor M-{tag[2:]}", f"M-{tag[2:]}", "Motor 3-phase 415 V", None, None, None,
-                  anchor=(xw + PUMP_MX, y, PUMP_ZS), z=(0.0, 0.0, 1.0), x=X, predef="INDUCTION", pset="Pset_ElectricMotorCommon",
-                  props=[("Voltage", 415.0), ("Driver", tag)], truth="PIP/PMP/43", alt={"subDiscipline": [], "division": ["26"]}, tags=(tag,),
-                  kind="equip", items=motor)
+                  anchor=(q[0], q[1], PUMP_ZS), x=ax, pset="Pset_BuildingElementProxyCommon", props=[("Reference", f"CG-{tag[2:]}")],
+                  truth=pmp, alt=alt_cg, tags=(tag,), kind="equip", items=guard)
+        q = at(PUMP_MX)
+        if driver == "motor":
+            motor = [pg.cyl((0, 0, 0), X, 1.1, PUMP_R, "motor"), pg.cyl((1.1, 0, 0), X, 0.2, 0.36, "motor"),
+                     pg.box((0.5, -0.5, 0.05), (0.3, 0.22, 0.26), "motor"),
+                     pg.box((0.25, 0, -0.35), (0.3, 0.7, 0.1), "motor"), pg.box((0.85, 0, -0.35), (0.3, 0.7, 0.1), "motor")]
+            self.elem(GRADE, "IfcElectricMotor", f"Motor M-{tag[2:]}", f"M-{tag[2:]}", "Motor 3-phase 415 V", None, None, None,
+                      anchor=(q[0], q[1], PUMP_ZS), z=(0.0, 0.0, 1.0), x=ax, predef="INDUCTION", pset="Pset_ElectricMotorCommon",
+                      props=[("Voltage", 415.0), ("Driver", tag)], truth=pmp, alt={"subDiscipline": [], "division": ["26"]}, tags=(tag,),
+                      kind="equip", items=motor)
+        else:      # diesel engine: block, radiator at the free end, air filter, exhaust silencer on top
+            eng = [pg.cyl((0, 0, 0), X, 1.5, 0.38, "motor"), pg.box((0.75, 0, -0.05), (1.4, 0.8, 0.8), "motor"),
+                   pg.box((1.55, 0, 0.0), (0.12, 0.8, 0.9), "actuator"), pg.cyl((0.4, 0.0, 0.35), (0, 0, 1), 0.3, 0.1, "actuator"),
+                   pg.cyl((1.0, 0.0, 0.35), (0, 0, 1), 0.45, 0.13, "guard"),
+                   pg.box((0.3, 0, -0.5), (0.3, 0.7, 0.1), "motor"), pg.box((1.2, 0, -0.5), (0.3, 0.7, 0.1), "motor")]
+            self.elem(GRADE, "IfcBuildingElementProxy", f"Diesel engine DE-{tag[2:]}", f"DE-{tag[2:]}", "Diesel engine driver 180 kW", None, None, None,
+                      anchor=(q[0], q[1], PUMP_ZS), z=(0.0, 0.0, 1.0), x=ax, pset="Pset_BuildingElementProxyCommon",
+                      props=[("Reference", f"DE-{tag[2:]}"), ("Driver", tag), ("Fuel", "Diesel")], truth=pmp,
+                      alt=alt_cg, tags=(tag,), kind="equip", items=eng)
 
     # ------------------------------------------------------------ pipe runs
-    def run(self, name, service, dn, mat, pts, valves=(), instr=(), bl=None, storey=GRADE, buried=False):
+    def run(self, name, service, dn, mat, pts, valves=(), instr=(), bl=None, storey=GRADE, buried=False, truth=None, trench=False,
+            end_cap=None):
         """A pipe run along the polyline pts: spools with flange joints, long-radius bends at the corners, valves and instruments
         at spool middles. valves: (leg, s along the leg in m (negative from the end), IfcValveTypeEnum, tag);
         instr: (ISA kind, leg, s, tag[, direction]). bl='start'/'end': that end is a battery-limit tie-in (the pipe
-        ends on a spectacle blind; the run must hold an isolation valve). A leg's s is measured on the polyline (corner to corner)."""
+        ends on a spectacle blind; the run must hold an isolation valve). A leg's s is measured on the polyline (corner to corner).
+        truth overrides the PIP label of the run's pipes, fittings and valves (fire water); trench=True marks a line laid below grade
+        (modelled, but not carried on supports); end_cap='vent' or 'drain' closes the last end with a vent head or a drain funnel."""
         r = RADIUS[dn]
         Rb = BEND_K * dn / 1000.0
         SR = (f"Pipe - {service}", SERVICE_RGB[service])
@@ -1192,7 +1232,7 @@ class Plant:
         VR = (f"Valve - {service}", tuple(c * 0.65 for c in SERVICE_RGB[service]))
         sub = "UTL" if service in UTILITY else "PRC"
         alt_p = {"subDiscipline": ["UTL"], "division": []} if service == "Flare" else None
-        truth_p = f"PIP/{sub}/40"
+        truth_p = truth or f"PIP/{sub}/40"
         ins = INSULATION[service]
         hot = ins != "None"
         obj = f"Pipe {mat} DN{dn}"
@@ -1213,7 +1253,7 @@ class Plant:
             tb[ci - 1], ta[ci] = t, t
             corners.append((ci, ang, t))
         run = dict(name=name, service=service, dn=dn, r=r, pts=pts, bl=bl, spools=[], legs=[], valves=[], storey=storey,
-                   leg_off=[], bk=[], ta=ta, L0=L0)
+                   leg_off=[], bk=[], ta=ta, L0=L0, trench=trench, marks=[], end_cap=end_cap)
         legs = []
         arc = 0.0
         for si in range(nleg):
@@ -1301,15 +1341,17 @@ class Plant:
                       predef=vtype, pset="Pset_ValveTypeCommon",
                       props=[("NominalDiameter", float(dn)), ("Material", mat), ("LineNumber", name), ("LineTag", lineno),
                              ("Service", service)],
-                      truth="INS/CTL/40" if control else "PIP/VLV/40", kind="valve", items=items,
+                      truth=(truth if truth else "INS/CTL/40" if control else "PIP/VLV/40"), kind="valve", items=items,
                       cat="skip" if buried else "mepi", **common)
             run["valves"].append((tag, vtype, leg))
+            run["marks"].append(p)
         for item in instr:
             kind, leg, s, tag = item[:4]
             p, d, key, seglen = snap(leg, s)
             if key in used:
                 raise SystemExit(f"run {name}: two items on spool {key}")
             used.add(key)
+            run["marks"].append(p)
             nrm = item[4] if len(item) > 4 else ((0.0, 0.0, 1.0) if abs(d[2]) < 0.5 else (0.0, -1.0, 0.0))
             cls_pred, measurand = SENSOR[kind]
             self.instrument(storey, kind, tag, f"{measurand} {tag} on {name}", vadd(p, vscale(nrm, r)), nrm, cls_pred, measurand,
@@ -1331,6 +1373,19 @@ class Plant:
                       service=service, truth=truth_p, alt=alt_p, tags=(), run=None, kind="blind", items=items)
             if not any(v[1] == "ISOLATING" for v in run["valves"]):
                 raise SystemExit(f"run {name}: battery-limit tie-in without an isolation valve")
+        if end_cap:
+            p_end, out = pts[-1], vunit(vsub(pts[-1], pts[-2]))
+            rc = r * 1.5
+            if end_cap == "vent":      # flame arrester and vent head: a can on the pipe end with a hood
+                items = [pg.cyl((0, 0, 0), (0, 0, 1), 0.2, rc, FR), pg.cyl((0, 0, 0.2), (0, 0, 1), 0.05, rc * 1.25, FR)]
+                label, otype = "Vent head", f"Vent head with flame arrester DN{dn}"
+            else:                      # drain funnel (hub drain): a cone over the end of the pipe
+                items = [pg.rev([(rc * 2.4, 0.0), (rc * 0.7, 0.2), (0.0, 0.2), (0.0, 0.0)], (0, 0, 0.0), (0, 0, 1), (1, 0, 0), FR)]
+                label, otype = "Drain funnel", f"Drain funnel DN{dn}"
+            self.elem(storey, "IfcPipeFitting", f"{label} {name}", f"{name}/{end_cap.upper()}", otype, None, None, None,
+                      anchor=vsub(p_end, vscale(out, 0.0)), z=out, predef="USERDEFINED", pset="Pset_PipeFittingTypeCommon",
+                      props=[("NominalDiameter", float(dn)), ("Material", mat), ("LineNumber", name), ("LineTag", lineno)],
+                      service=service, truth=truth_p, alt=alt_p, tags=(name,), run=None, kind="vent", items=items)
         if hot and not buried:
             self.jackets(run, storey, ins, service, truth_p, obj)
         self.runs.append(run)
@@ -1339,9 +1394,7 @@ class Plant:
     # ---- fittings built from items
     def flange_joint(self, storey, name, jn, q, d, r, dn, FR, pp, truth_p, alt_p, common, cat="mepi"):
         rf = max(r * 1.6, 0.08)
-        items = [pg.cyl((0, 0, 0), (0, 0, 1), 0.04, rf, FR),
-                 pg.cyl((0, 0, 0.04), (0, 0, 1), 0.04, r * 1.25, "gasket"),
-                 pg.cyl((0, 0, 0.08), (0, 0, 1), 0.04, rf, FR)]
+        items = [pg.cyl((0, 0, 0), (0, 0, 1), 0.08, rf, FR)]
         self.elem(storey, "IfcPipeFitting", f"Flange joint {name} J{jn:02d}", f"{name}/J{jn:02d}", f"Flange pair DN{dn}",
                   None, None, None, anchor=vsub(q, vscale(d, 0.06)), z=d, predef="CONNECTOR", pset="Pset_PipeFittingTypeCommon",
                   props=pp, truth=truth_p, alt=alt_p, kind="joint", items=items, cat=cat, **common)
@@ -1377,8 +1430,7 @@ class Plant:
             h = rb * 0.5 + 0.28
             wr = 0.1 + 0.07 * (r / 0.09)
             its += [pg.cyl((rb * 0.5, 0, 0.25), X, 0.28, r * 0.62, VR), pg.cyl((rb * 0.5 + 0.2, 0, 0.25), X, 0.04, r * 0.9, VR),
-                    pg.cyl((rb * 0.5 + 0.28, 0, 0.25), X, 0.1, 0.012, "bolt"),
-                    pg.cyl((h + 0.1, 0, 0.25), X, 0.03, wr, "wheel")]
+                    pg.cyl((h - 0.02, 0, 0.25), X, 0.03, wr, "wheel")]
         return its, anchor, stem
 
     def instrument(self, storey, kind, tag, name, p, nrm, predef, measurand, extra, tags=(), run=None):
@@ -1435,7 +1487,7 @@ class Plant:
                   props=[("Reference", ins), ("Thickness", mm / 1000.0)], truth=truth_p, alt={"subDiscipline": [], "division": ["07"]},
                   tags=(name,), cat="skip", run=None, kind="insul", items=[spec])
 
-    def tee(self, p, axis, dn, service, line, runs, label):
+    def tee(self, p, axis, dn, service, line, runs, label, truth=None):
         r = RADIUS[dn]
         sub = "UTL" if service in UTILITY else "PRC"
         ax = vunit(axis)
@@ -1446,7 +1498,36 @@ class Plant:
                   (f"Fitting - {service}", tuple(c * 0.8 for c in SERVICE_RGB[service])),
                   anchor=vsub(p, vscale(ax, 0.15)), z=ax, predef="JUNCTION", pset="Pset_PipeFittingTypeCommon",
                   props=[("NominalDiameter", float(dn)), ("Material", "Carbon steel"), ("LineNumber", line)],
-                  service=service, truth=f"PIP/{sub}/40", tags=tuple(runs), run=None, kind="tee")
+                  service=service, truth=truth or f"PIP/{sub}/40", tags=tuple(runs), run=None, kind="tee")
+
+    def free_point(self, run, leg, s_target, joint_gap=0.45, mark_gap=0.6):
+        """A point on a straight leg of a run, near s_target (m from the leg start), clear of its spool joints, elbows, valves and
+        instruments: where a branch tee can go. Returns (point, direction)."""
+        a, b, L, d, n, step = run["legs"][leg]
+        bk = run["bk"][leg]
+        for off in OFFSETS:
+            s = s_target + off
+            if s < 0.45 or s > L - 0.45:
+                continue
+            if any(abs(s - q) < joint_gap for q in bk[1:-1]):
+                continue
+            q = vadd(a, vscale(d, s))
+            if any(vlen(vsub(q, m)) < mark_gap for m in run["marks"]):
+                continue
+            return q, d
+        raise SystemExit(f"run {run['name']}: no free spot for a branch tee on leg {leg} near s={s_target:.1f}")
+
+    @staticmethod
+    def s_at(run, leg, axis, value):
+        """Distance along a straight leg of a run (from the leg start) to the coordinate `value` on `axis` (0 x, 1 y, 2 z)."""
+        return abs(run["legs"][leg][0][axis] - value)
+
+    def branch_tee(self, main, leg, s_target, branch, label, **kw):
+        """A tee on the middle of a spool of an existing run, with the first end of the run `branch` on it. Returns the point."""
+        q, d = self.free_point(main, leg, s_target, **kw)
+        self.tee(q, d, main["dn"], main["service"], main["name"], [main["name"], branch], label)
+        main["marks"].append(q)
+        return q
 
     def piping(self):
         N = self.nz
@@ -1589,8 +1670,8 @@ class Plant:
         n1 = N["T-401", "N1"]
         xf = 15.0
         self.run("150-PR-1501-A1A", svc_f, 150, "Carbon steel",
-                 [(BL_END, 21.0, zb(150)), (xf, 21.0, zb(150)), (xf, cy, zb(150)), (xf, cy, n1[2]), n1],
-                 valves=[(0, 2.9, "ISOLATING", "XV-1501"), (2, -1.0, "ISOLATING", "XV-1502")],
+                 [(BL_END, 21.0, zb(150)), (xf, 21.0, zb(150)), (xf, 21.0, 6.3), (xf, cy, 6.3), (xf, cy, n1[2]), n1],
+                 valves=[(0, 2.9, "ISOLATING", "XV-1501"), (3, -1.0, "ISOLATING", "XV-1502")],
                  instr=[("PT", 0, 9.0, "PT-1501"), ("FT", 0, 14.0, "FT-1501")], bl="start", storey=T1)
         # overhead vapour: column top -> over the rack top -> down to the air cooler inlet header
         n2, ai = N["T-401", "N2"], N["A-401", "IN"]
@@ -1634,6 +1715,224 @@ class Plant:
                  valves=[(0, 1.2, "ISOLATING", "XV-1511")])
         self.run("150-PR-1512-A1A", svc_p, 150, "Carbon steel", [s2, (s2[0], s2[1], n5[2]), (s2[0], n5[1], n5[2]), n5],
                  valves=[(2, -1.2, "ISOLATING", "XV-1512")])
+
+    # ------------------------------------------------------------ transfer pumps, fire pump house, product / compressor / tank lines
+    def transfer_pumps(self):
+        """Tank transfer pumps P-501A/B outside the bund (south of its wall, north of the rack): shafts along -y, motors to the south."""
+        N = self.nz
+        ax = (0.0, -1.0, 0.0)
+        for suf, x, kw, ls, ld in (("A", XT, 30.0, "1613", "1615"), ("B", XT + 4.5, 22.0, "1614", "1616")):
+            tag = f"P-501{suf}"
+            self.footing(x, YW - 1.5, 1.6, 4.0, tag, equipment=True)
+            self.pump_set(tag, x, YW, kw, ax=ax, medium="Product")
+            N[tag, "S"] = self.nozzle(tag, (x, YW, PUMP_ZS), (0, 1, 0), 150, "Process - Tank transfer", f"150-PR-{ls}-A1A", "S")
+            N[tag, "D"] = self.nozzle(tag, (x, YW - 0.4, PUMP_ZS + PUMP_R), (0, 0, 1), 100, "Process - Tank transfer", f"100-PR-{ld}-A1A", "D")
+
+    def ph_opening(self, wall, n, ox, w, sill, h, kind, tag=None):
+        """An opening (void) in a pump house wall with its door, or none (a penetration for a pipe or the cable tray)."""
+        el, wpl = wall["el"], wall["el"].ObjectPlacement
+        zc = sill + h / 2
+        opl = self.place_rel(wpl, (ox, -0.6, zc), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+        op = self.f.create_entity("IfcOpeningElement", GlobalId=self.guid(), OwnerHistory=self.owner, Name=f"Opening PH-OP-{n:02d}", ObjectType="Opening",
+                                  ObjectPlacement=opl, Representation=self.solid(self.rect(w, h), 1.2, "wall"), PredefinedType="OPENING")
+        self.f.createIfcRelVoidsElement(self.guid(), self.owner, None, None, el, op)
+        self.contained[GRADE].append(op)
+        self.counts["IfcOpeningElement"] += 1
+        self.recs.append(dict(el=op, gid=op.GlobalId, name=op.Name, cls="IfcOpeningElement", shape=None, cat="skip", tags=set(), run=None,
+                              kind=None, truth=None, alt=None, aabb=None))
+        if kind == "door":
+            body = self.place_rel(wpl, (ox, -0.05, zc), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0))
+            door = self.elem(GRADE, "IfcDoor", f"Door {tag}", tag, "Single leaf 1.0 m", self.rect(w, h), 0.1, "door", pl=body, predef="DOOR",
+                             pset="Pset_DoorCommon", props=[("FireRating", "FD60"), ("IsExternal", True), ("Reference", "D-90")], truth="ARC/DOR/08", cat="skip")
+            self.f.createIfcRelFillsElement(self.guid(), self.owner, None, None, op, door["el"])
+
+    def fire_pump_house(self):
+        """Fire water pump house PH-701 with an electric pump P-701A, a diesel pump P-701B and a jockey pump P-701C, the water tank
+        T-701 outside, the suction header from the tank and the discharge collector that runs below grade to the ring main."""
+        N = self.nz
+        X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+
+        def fwrun(*a, **k):      # pump house pipework: short spools between tees, carried by the pump nozzles and wall brackets, no stand-alone supports
+            k.setdefault("truth", FW_TRUTH)
+            k["trench"] = True
+            return self.run(*a, **k)
+
+        x0, x1, y0, y1, H, T = PH["x0"], PH["x1"], PH["y0"], PH["y1"], PH["H"], PH["T"]
+        S1, C3 = "250-FW-9101-D1A", "250-FW-9113-D1A"
+        walls = {}
+        spec = {"S": ((x0, y0), (x1, y0), ("PH-WS", S1, C3)), "N": ((x0, y1), (x1, y1), ("PH-WN",)), "W": ((x0, y0), (x0, y1), ("PH-WW",)),
+                "E": ((x1, y0), (x1, y1), ("PH-WE",))}
+        for key, (q0, q1, tg) in spec.items():
+            L = math.hypot(q1[0] - q0[0], q1[1] - q0[1]) + (T if key in "SN" else -T)
+            walls[key] = self.elem(GRADE, "IfcWall", f"Pump house wall {key}", f"PHW-{key}", "Block wall 200 mm", self.rect(L, T), H, "wall",
+                                   anchor=((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2, 0.0), z=Z, x=(q1[0] - q0[0], q1[1] - q0[1], 0.0), predef="STANDARD",
+                                   pset="Pset_WallCommon", props=[("IsExternal", True), ("LoadBearing", True), ("FireRating", "EI120")],
+                                   truth="STR/WLS/04", cat="bldg", tags=tg)
+        xm = (x0 + x1) / 2
+        self.ph_opening(walls["S"], 1, -2.0 - xm, 1.0, 0.0, 2.1, "door", "D-PH1")
+        self.ph_opening(walls["S"], 2, 1.0 - xm, 0.7, 0.75, 0.7, "pipe")       # suction header from the tank
+        self.ph_opening(walls["S"], 3, 3.7 - xm, 0.7, 2.0, 1.2, "pipe")        # discharge collector to the ring main
+        self.ph_opening(walls["N"], 4, 5.6 - xm, 0.9, 3.95, 0.8, "pipe")       # cable tray
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        self.elem(GRADE, "IfcSlab", "Pump house floor", "FL-PH", "Floor slab 200 mm", self.rect(x1 - x0, y1 - y0), 0.2, "civil", anchor=(cx, cy, -0.2),
+                  predef="FLOOR", pset="Pset_SlabCommon", props=[("IsExternal", False), ("LoadBearing", True)], truth="STR/SLB/03",
+                  alt={"subDiscipline": ["FND"], "division": []}, cat="bldg", tags=("PH-WS", S1, C3))
+        self.elem(GRADE, "IfcSlab", "Pump house roof", "RF-PH", "Roof slab 250 mm", self.rect(x1 - x0 + 0.4, y1 - y0 + 0.4), 0.25, "roof", anchor=(cx, cy, H),
+                  predef="ROOF", pset="Pset_SlabCommon", props=[("IsExternal", True), ("LoadBearing", True)], truth="STR/SLB/03",
+                  alt={"subDiscipline": [], "division": ["07"]}, cat="bldg", tags=("PH-WN",))
+        # pumps: shafts along +x, suction on the west face at x 3.3
+        FWV = "FPR/EQP/21"
+        ys = {"A": 7.4, "B": 9.4, "C": 11.1}
+        for suf, kw, drv, dn_s, dn_d, ls, ld in (("A", 150.0, "motor", 200, 200, "9104", "9114"), ("B", 150.0, "diesel", 200, 200, "9105", "9115"),
+                                                 ("C", 7.5, "motor", 100, 100, "9103", "9116")):
+            tag = f"P-701{suf}"
+            y = ys[suf]
+            self.footing(4.8, y, 4.0, 1.6, tag, equipment=True)
+            self.pump_set(tag, 3.3, y, kw, medium="Fire water", driver=drv, truth=FWV,
+                          obj={"A": "Electric-driven fire pump", "B": "Diesel-driven fire pump", "C": "Jockey pump"}[suf])
+            N[tag, "S"] = self.nozzle(tag, (3.3, y, PUMP_ZS), (-1, 0, 0), dn_s, "Fire water", f"{dn_s}-FW-{ls}-D1A", "S", truth=FW_TRUTH)
+            N[tag, "D"] = self.nozzle(tag, (3.7, y, PUMP_ZS + PUMP_R), (0, 0, 1), dn_d, "Fire water", f"{dn_d}-FW-{ld}-D1A", "D", truth=FW_TRUTH)
+        # controller, day tank
+        self.elem(GRADE, "IfcElectricDistributionBoard", "Fire pump controller FPC-701", "FPC-701", "Fire pump controller 415 V", self.rect(0.5, 1.6), 2.0,
+                  "board", anchor=(-3.5, 8.0, 0.2), predef="MOTORCONTROLCENTRE", pset="Pset_ElectricDistributionBoardTypeCommon",
+                  props=[("Voltage", 415.0), ("RatedCurrent", 250.0), ("System", "Fire pump controller")], truth="ELE/PWR/26", tags=("FPC-701",))
+        self.footing(-2.5, 11.2, 1.4, 1.4, "T-702", equipment=True)
+        body = [pg.cyl((0, 0, 0), Z, 1.2, 0.5, "vessel"), pg.rev(pg.head_profile(0.5, 0.15, 5), (0, 0, 1.2), Z, X, "vessel")]
+        self.elem(GRADE, "IfcTank", "Diesel day tank T-702", "T-702", "Diesel day tank 1 m3", None, None, None, anchor=(-2.5, 11.2, ZF), z=Z, x=X,
+                  predef="VESSEL", pset="Pset_TankCommon", props=[("Volume m3", 1.0), ("Reference", "T-702")], truth=FWV,
+                  alt={"subDiscipline": ["EQP"], "division": ["43"]}, tags=("T-702",), kind="equip", items=body)
+        # water tank T-701 south of the house, outlet on its north side at x 1.0
+        R_, H_, tx, ty = FWT["R"], FWT["H"], FWT["x"], FWT["y"]
+        self.elem(GRADE, "IfcFooting", "Tank ring wall T-701", "F-T-701", "Tank ring wall foundation", self.circ(R_ + 0.3), 0.7, "civil", anchor=(tx, ty, -0.3),
+                  predef="PAD_FOOTING", pset="Pset_FootingCommon", props=[("ConcreteGrade", "C32/40"), ("Reference", "T-701")], truth="CIV/FND/03", cat="ground",
+                  tags=("T-701",))
+        body = [pg.cyl((0, 0, 0), Z, H_, R_, "paint"), pg.cyl((0, 0, H_ - 0.7), Z, 0.12, R_ + 0.15, "paint", ri=R_ - 0.01),
+                pg.rev([(R_, 0.0), (R_ * 0.5, 0.4), (0.0, 0.8), (0.0, 0.0)], (0, 0, H_), Z, X, "paint"), pg.cyl((0, 0, H_ + 0.8), Z, 0.2, 0.3, "paint")]
+        body.append(dict(pg.cyl((0, 0, 1.7), Z, 0.07, R_ + 0.06, "paint", ri=R_ - 0.01), chk=False))
+        self.elem(GRADE, "IfcTank", "Fire water storage tank T-701", "T-701", "Fixed-roof atmospheric tank", None, None, None, anchor=(tx, ty, ZF), z=Z, x=X,
+                  predef="STORAGE", pset="Pset_TankCommon", props=[("Volume m3", 160.0), ("Reference", "T-701"), ("Roof", "Cone")], truth=FWV,
+                  alt={"subDiscipline": [], "division": ["43"]}, tags=("T-701",), kind="equip", items=body)
+        a = math.radians(-120)
+        d = (math.cos(a), math.sin(a), 0.0)
+        self.elem(GRADE, "IfcStair", "Tank ladder T-701", "LD-T-701", "Vertical ladder with safety cage", None, None, None,
+                  anchor=(tx + (R_ + 0.28) * d[0], ty + (R_ + 0.28) * d[1], ZF), z=Z, x=d, predef="USERDEFINED", pset="Pset_StairCommon",
+                  props=[("Reference", "LD-1"), ("Height", H_ + 1.0), ("Cage", True)], truth="ARC/STA/05", cat="skip", items=self.ladder_items(H_ + 1.0))
+        N["T-701", "OUT"] = self.nozzle("T-701", (1.0, ty + math.sqrt(R_ * R_ - (1.0 - tx) ** 2), PUMP_ZS), (0, 1, 0), 250, "Fire water", S1, "OUT", truth=FW_TRUTH)
+        self.instrument(GRADE, "LT", "LT-7001", "Level transmitter LT-7001 on T-701", (tx - R_, ty, 2.0), (-1.0, 0.0, 0.0), "LEVELSENSOR", "Level transmitter",
+                        [("Range", "0-5 m")], tags=("T-701",))
+        # suction header: tank -> tee A -> tee B -> jockey; branches to the three pumps
+        sv = "Fire water"
+        zs = PUMP_ZS
+        n_out = N["T-701", "OUT"]
+        fwrun(S1, sv, 250, "Ductile iron", [n_out, (1.0, ys["A"], zs)], valves=[(0, 1.5, "ISOLATING", "XV-7001")], truth=FW_TRUTH)
+        fwrun("250-FW-9102-D1A", sv, 250, "Ductile iron", [(1.0, ys["A"], zs), (1.0, ys["B"], zs)], valves=[(0, 1.0, "ISOLATING", "XV-7002")], truth=FW_TRUTH)
+        fwrun("100-FW-9103-D1A", sv, 100, "Ductile iron", [(1.0, ys["B"], zs), (1.0, ys["C"], zs), N["P-701C", "S"]],
+                 valves=[(1, 0.9, "ISOLATING", "XV-7005")], truth=FW_TRUTH)
+        self.tee((1.0, ys["A"], zs), Y, 250, sv, S1, [S1, "250-FW-9102-D1A", "200-FW-9104-D1A"], "FW-SA", truth=FW_TRUTH)
+        self.tee((1.0, ys["B"], zs), Y, 250, sv, S1, ["250-FW-9102-D1A", "100-FW-9103-D1A", "200-FW-9105-D1A"], "FW-SB", truth=FW_TRUTH)
+        fwrun("200-FW-9104-D1A", sv, 200, "Ductile iron", [(1.0, ys["A"], zs), N["P-701A", "S"]], valves=[(0, 1.0, "ISOLATING", "XV-7003")], truth=FW_TRUTH)
+        fwrun("200-FW-9105-D1A", sv, 200, "Ductile iron", [(1.0, ys["B"], zs), N["P-701B", "S"]], valves=[(0, 1.0, "ISOLATING", "XV-7004")], truth=FW_TRUTH)
+        # discharge: pump risers to the collector at z 2.6, check valve in each; collector C1 (north) .. C3 (to the ring main)
+        zc = 2.6
+        for suf, dn, nm in (("A", 200, "9114"), ("B", 200, "9115"), ("C", 100, "9116")):
+            y = ys[suf]
+            fwrun(f"{dn}-FW-{nm}-D1A", sv, dn, "Ductile iron", [N[f"P-701{suf}", "D"], (3.7, y, zc)],
+                     valves=[(0, 0.9, "CHECK", f"CV-70{'6' if suf == 'A' else '7' if suf == 'B' else '8'}")], truth=FW_TRUTH)
+        self.tee((3.7, ys["C"], zc), Y, 250, sv, "250-FW-9111-D1A", ["100-FW-9116-D1A", "250-FW-9111-D1A"], "FW-DC", truth=FW_TRUTH)
+        fwrun("250-FW-9111-D1A", sv, 250, "Ductile iron", [(3.7, ys["C"], zc), (3.7, ys["B"], zc)], valves=[(0, 0.9, "ISOLATING", "XV-7010")], truth=FW_TRUTH)
+        self.tee((3.7, ys["B"], zc), Y, 250, sv, "250-FW-9111-D1A", ["250-FW-9111-D1A", "250-FW-9112-D1A", "200-FW-9115-D1A"], "FW-DB", truth=FW_TRUTH)
+        fwrun("250-FW-9112-D1A", sv, 250, "Ductile iron", [(3.7, ys["B"], zc), (3.7, ys["A"], zc)], valves=[(0, 0.9, "ISOLATING", "XV-7011")], truth=FW_TRUTH)
+        self.tee((3.7, ys["A"], zc), Y, 250, sv, "250-FW-9112-D1A", ["250-FW-9112-D1A", C3, "200-FW-9114-D1A"], "FW-DA", truth=FW_TRUTH)
+        ring_y = RING[2]
+        fwrun(C3, sv, 250, "Ductile iron", [(3.7, ys["A"], zc), (3.7, 3.0, zc), (3.7, 3.0, -1.1), (3.7, ring_y, -1.1)],
+                 valves=[(0, 3.3, "ISOLATING", "XV-7012")], instr=[("PT", 0, 1.0, "PT-7001")], trench=True, truth=FW_TRUTH)
+        self.tee((3.7, ring_y, -1.1), X, 300, sv, "300-FW-9001-D1A", [C3], "FW-R1", truth=FW_TRUTH)
+
+    def run_named(self, name):
+        return next(r for r in self.runs if r["name"] == name)
+
+    def process_lines(self):
+        """The piping the first version left out: column product line to the tank farm, tank inlets / outlets / vents / drains, the
+        transfer pumps and their line to the battery limit, the compressor suction, discharge, relief and KO-drum drain."""
+        N = self.nz
+        pr, tt = "Process - Product to storage", "Process - Tank transfer"
+        zd = 3.2
+        # ---- column product: tee on the reflux pump discharge (100-PR-1507) north of the pumps, east at z 3.2, over the bund wall,
+        #      down to the T-501 inlet; a branch tee north to T-502
+        r1507 = self.run_named("100-PR-1507-A1A")
+        tp = self.branch_tee(r1507, 0, 2.3, "100-PR-1601-A1A", "P601")
+        yp = tp[1]
+        if abs(yp - (36.0 + TK_IN)) > 1e-6 or abs(N["T-502", "IN"][1] - (yp + 10.0)) > 1e-6:
+            raise SystemExit(f"product tee at y={yp:.3f} does not line up with the tank inlets")
+        xd = 51.6
+        self.run("100-PR-1601-A1A", pr, 100, "Carbon steel", [tp, (xd, yp, zd), (xd, yp, 1.5), N["T-501", "IN"]],
+                 valves=[(0, 1.0, "ISOLATING", "XV-6011"), (0, 3.1, "REGULATING", "FV-6001"), (1, 0.7, "ISOLATING", "XV-6012")],
+                 instr=[("FT", 2, 0.8, "FT-6001")])
+        r1601 = self.run_named("100-PR-1601-A1A")
+        tb = self.branch_tee(r1601, 0, 5.0, "100-PR-1602-A1A", "P602")
+        self.run("100-PR-1602-A1A", pr, 100, "Carbon steel", [tb, (tb[0], yp + 10.0, zd), (tb[0], yp + 10.0, 1.5), N["T-502", "IN"]],
+                 valves=[(1, 0.7, "ISOLATING", "XV-6013")], instr=[("PT", 0, 5.0, "PT-6002")])
+        # ---- tank outlets: T-502 outlet -> header south at x 52.2 (tee for T-501) -> over the bund wall -> pump suction manifold
+        xh = XT
+        yman = 26.4
+        self.run("150-PR-1611-A1A", tt, 150, "Carbon steel",
+                 [N["T-502", "OUT"], (xh, N["T-502", "OUT"][1], 0.8), (xh, 31.0, 0.8), (xh, 31.0, 2.0), (xh, 27.4, 2.0), (xh, 27.4, PUMP_ZS), (xh, yman, PUMP_ZS)],
+                 valves=[(1, 1.5, "ISOLATING", "XV-6015")], instr=[("PT", 3, 1.5, "PT-6011")])
+        y1 = N["T-501", "OUT"][1]
+        self.run("150-PR-1612-A1A", tt, 150, "Carbon steel", [N["T-501", "OUT"], (xh, y1, 0.8)], valves=[(0, 0.5, "ISOLATING", "XV-6014")])
+        self.tee((xh, y1, 0.8), (0, 1, 0), 150, tt, "150-PR-1611-A1A", ["150-PR-1611-A1A", "150-PR-1612-A1A"], "T501")
+        self.tee((xh, yman, PUMP_ZS), (0, 1, 0), 150, tt, "150-PR-1611-A1A", ["150-PR-1611-A1A", "150-PR-1613-A1A", "150-PR-1614-A1A"], "S501")
+        self.run("150-PR-1613-A1A", tt, 150, "Carbon steel", [(xh, yman, PUMP_ZS), N["P-501A", "S"]], valves=[(0, 0.6, "ISOLATING", "XV-6021")])
+        self.run("150-PR-1614-A1A", tt, 150, "Carbon steel", [(xh, yman, PUMP_ZS), (xh + 4.5, yman, PUMP_ZS), N["P-501B", "S"]],
+                 valves=[(1, 0.6, "ISOLATING", "XV-6022")])
+        # ---- transfer pump discharge: risers to the rack level, tee, then south over the rack to lane y 21.6 and west to the battery limit
+        zr = zt(1, 100)
+        self.run("100-PR-1615-A1A", tt, 100, "Carbon steel", [N["P-501A", "D"], (xh, (YW - 0.4), zr)],
+                 valves=[(0, 0.8, "CHECK", "CV-6031"), (0, 2.4, "ISOLATING", "XV-6033")])
+        self.run("100-PR-1616-A1A", tt, 100, "Carbon steel", [N["P-501B", "D"], (xh + 4.5, (YW - 0.4), zr), (xh, (YW - 0.4), zr)],
+                 valves=[(0, 0.8, "CHECK", "CV-6032"), (0, 2.4, "ISOLATING", "XV-6034")], instr=[("PG", 1, 2.2, "PG-6031")])
+        self.tee((xh, (YW - 0.4), zr), (1, 0, 0), 100, tt, "100-PR-1617-A1A", ["100-PR-1615-A1A", "100-PR-1616-A1A", "100-PR-1617-A1A"], "D501")
+        self.run("100-PR-1617-A1A", tt, 100, "Carbon steel", [(xh, (YW - 0.4), zr), (xh, 21.6, zr), (BL_END, 21.6, zr)],
+                 valves=[(0, 1.4, "ISOLATING", "XV-6035"), (1, -2.9, "ISOLATING", "XV-6036")],
+                 instr=[("FT", 1, 6.0, "FT-6101"), ("PT", 1, 20.0, "PT-6101")], bl="end", storey=T1)
+        # ---- tank drains (east side, to a funnel on the bund floor) and vents (roof, with a pressure/vacuum breather valve)
+        for k, tag in enumerate(("T-501", "T-502")):
+            dr = N[tag, "DR"]
+            self.run(f"050-DR-165{k + 1}-A1A", "Tank drain", 50, "Carbon steel", [dr, (63.0, dr[1], dr[2]), (63.0, dr[1], 0.25)],
+                     valves=[(0, 0.9, "ISOLATING", f"XV-60{4 + k}1")], end_cap="drain")
+            vt = N[tag, "VT"]
+            self.run(f"100-VT-166{k + 1}-A1A", "Tank vent", 100, "Carbon steel", [vt, (vt[0], vt[1], vt[2] + 1.2)],
+                     valves=[(0, 0.6, "PRESSURERELIEF", f"PV-50{k + 1}1")], end_cap="vent")
+        # ---- compressor K-601: flare gas supply from the flare header to the KO drum V-601, suction, discharge, relief, drain
+        fl = self.run_named("150-FL-1301-A1A")
+        zs2 = zt(2, 150)
+        v_in = N["V-601", "IN"]
+        ts = self.branch_tee(fl, 2, self.s_at(fl, 2, 0, v_in[0]), "100-FL-1620-A1A", "F620")
+        if abs(ts[0] - v_in[0]) > 0.02:
+            raise SystemExit(f"flare tee at x={ts[0]:.2f}, the KO drum inlet is at x={v_in[0]:.2f}")
+        zf = 9.4
+        self.run("100-FL-1620-A1A", "Flare", 100, "Carbon steel", [(v_in[0], 19.2, zs2), (v_in[0], 19.2, zf), (v_in[0], 26.0, zf), (v_in[0], 26.0, v_in[2]), v_in],
+                 valves=[(1, 1.7, "ISOLATING", "XV-6001"), (3, 2.0, "ISOLATING", "XV-6002")], instr=[("PT", 1, 5.0, "PT-6004")])
+        vo, ks = N["V-601", "OUT"], N["K-601", "S"]
+        self.run("150-FL-1621-A1A", "Flare", 150, "Carbon steel", [vo, (vo[0], vo[1], 4.3), (ks[0], vo[1], 4.3), (ks[0], ks[1], 4.3), ks],
+                 valves=[(1, 1.0, "ISOLATING", "XV-6003"), (3, 0.7, "ISOLATING", "XV-6004")], instr=[("PT", 2, 1.0, "PT-6003")])
+        kd = N["K-601", "D"]
+        zk = zt(1, 100)
+        yk = 22.2
+        xs = 2.5
+        self.run("100-FG-1622-A1A", "Fuel gas", 100, "Carbon steel",
+                 [kd, (kd[0], kd[1], 3.6), (kd[0], 30.2, 3.6), (xs, 30.2, 3.6), (xs, 24.5, 3.6), (xs, 24.5, zk), (xs, yk, zk), (BL_END, yk, zk)],
+                 valves=[(0, 0.6, "CHECK", "CV-6001"), (3, 1.5, "ISOLATING", "XV-6005"), (6, -1.2, "ISOLATING", "XV-6006")],
+                 instr=[("PT", 3, 4.0, "PT-6005"), ("FT", 6, 4.0, "FT-6201")], bl="end", storey=T1)
+        r1622 = self.run_named("100-FG-1622-A1A")
+        xr = 1.0
+        tr = self.branch_tee(r1622, 6, self.s_at(r1622, 6, 0, xr), "100-FL-1623-A1A", "F623")
+        th = self.branch_tee(fl, 2, self.s_at(fl, 2, 0, xr), "100-FL-1623-A1A", "F623H")
+        self.run("100-FL-1623-A1A", "Flare", 100, "Carbon steel", [tr, (tr[0], yk, 7.2), (tr[0], 19.2, 7.2), th],
+                 valves=[(0, 1.0, "PRESSURERELIEF", "PSV-6001")])
+        dr = N["V-601", "DR"]
+        self.run("050-DR-1624-A1A", "Tank drain", 50, "Carbon steel", [dr, (dr[0] + 1.4, dr[1], dr[2]), (dr[0] + 1.4, dr[1], 0.4)],
+                 valves=[(0, 0.9, "ISOLATING", "XV-6007")], end_cap="drain")
 
     # ------------------------------------------------------------ pipe shoes and guides on the rack
     def rack_shoes(self):
@@ -1708,17 +2007,22 @@ class Plant:
                       props=[("ConcreteGrade", "C32/40"), ("Reference", tag)], truth="CIV/FND/03", cat="ground", tags=(tag,))
             roof = [[(R, 0.0), (R * 0.5, 0.45), (0.0, 0.9), (0.0, 0.0)]]
             body = [pg.cyl((0, 0, 0), Z, H_, R, "paint"), pg.cyl((0, 0, H_ - 0.7), Z, 0.12, R + 0.15, "paint", ri=R - 0.01),
-                    pg.rev(roof[0], (0, 0, H_), Z, X, "paint"), pg.cyl((1.4, 0.0, H_ + 0.45), Z, 0.5, 0.16, "paint"),
-                    pg.cyl((0.0, 0.0, H_ + 0.85), Z, 0.25, 0.3, "paint")]
+                    pg.rev(roof[0], (0, 0, H_), Z, X, "paint"), pg.cyl((1.4, 0.0, H_ + 0.45), Z, 0.5, 0.16, "paint")]
             for z in (2.7, 5.4):                      # stiffening rings
                 body.append(dict(pg.cyl((0, 0, z), Z, 0.07, R + 0.06, "paint", ri=R - 0.01), chk=False))
             self.elem(GRADE, "IfcTank", f"Storage tank {tag}", tag, "Fixed-roof atmospheric tank", None, None, None, anchor=(tx, ty, ZF), z=Z, x=X,
                       predef="STORAGE", pset="Pset_TankCommon", props=[("Volume m3", 400.0), ("Reference", tag), ("Roof", "Cone")],
                       truth="PIP/VES/43", tags=(tag,), kind="equip", items=body)
-            for j, (ang, z, dn) in enumerate(((20, 1.0, 200), (110, 1.0, 100), (200, 1.2, 400), (290, 1.0, 150))):
-                a = math.radians(ang)
-                n = (math.cos(a), math.sin(a), 0.0)
-                self.blind_nozzle(tag, (tx + R * n[0], ty + R * n[1], z), n, dn, f"N{j + 1}")
+            # real connections: product inlet and transfer outlet on the west side (inlet 1.5 m north, outlet 1.5 m south of the tank
+            # axis), a drain on the east side, a vent on the roof
+            self.nz[tag, "IN"] = self.nozzle(tag, (tx - math.sqrt(R * R - TK_IN * TK_IN), ty + TK_IN, 1.5), (-1, 0, 0), 100,
+                                             "Process - Product to storage", f"100-PR-160{k + 1}-A1A", "IN")
+            oo = TK_OUT[tag]
+            self.nz[tag, "OUT"] = self.nozzle(tag, (tx - math.sqrt(R * R - oo * oo), ty + oo, 0.8), (-1, 0, 0), 150,
+                                              "Process - Tank transfer", f"150-PR-161{2 - k}-A1A", "OUT")
+            self.nz[tag, "DR"] = self.nozzle(tag, (tx + R, ty, 0.7), (1, 0, 0), 50, "Tank drain", f"050-DR-165{k + 1}-A1A", "DR")
+            self.nz[tag, "VT"] = self.nozzle(tag, (tx, ty, ZF + H_ + 0.9), (0, 0, 1), 100, "Tank vent",
+                                             f"100-VT-166{k + 1}-A1A", "VT")
             # stair ladder with cage from the ring to the roof edge, handrail around the roof edge
             a = math.radians(250)
             d = (math.cos(a), math.sin(a), 0.0)
@@ -1783,8 +2087,12 @@ class Plant:
         self.elem(GRADE, "IfcTank", "Suction scrubber V-601", "V-601", "Vertical separator", None, None, None, anchor=(vx, vy, ZF + 0.6), z=Z, x=X,
                   predef="VESSEL", pset="Pset_TankCommon", props=[("Volume m3", 1.8), ("Reference", "V-601"), ("Heads", "2:1 elliptical")],
                   truth="PIP/VES/43", tags=("V-601",), kind="equip", items=body)
-        self.blind_nozzle("V-601", (vx, vy, ZF + 0.6 + h_ + r_ / 2), (0, 0, 1), 100, "N1")
-        self.blind_nozzle("K-601", (cx - 1.6 + 0.3, cy + 0.0, zc + 0.9), (0, 0, 1), 150, "S")
+        N = self.nz
+        N["V-601", "OUT"] = self.nozzle("V-601", (vx, vy, ZF + 0.6 + h_ + r_ / 2), (0, 0, 1), 150, "Flare", "150-FL-1621-A1A", "OUT")
+        N["V-601", "IN"] = self.nozzle("V-601", (vx - 0.4, vy - math.sqrt(r_ * r_ - 0.16), 2.9), (0, -1, 0), 100, "Flare", "100-FL-1620-A1A", "IN")
+        N["V-601", "DR"] = self.nozzle("V-601", (vx + r_, vy, 1.35), (1, 0, 0), 50, "Tank drain", "050-DR-1624-A1A", "DR")
+        N["K-601", "S"] = self.nozzle("K-601", (cx - 1.6 + 0.3, cy + 0.0, zc + 0.9), (0, 0, 1), 150, "Flare", "150-FL-1621-A1A", "S")
+        N["K-601", "D"] = self.nozzle("K-601", (cx - 1.6 + 1.5, cy + 0.0, zc + 0.9), (0, 0, 1), 100, "Fuel gas", "100-FG-1622-A1A", "D")
         self.instrument(GRADE, "PT", "PT-6001", "Pressure transmitter PT-6001 on V-601", (vx + r_, vy, ZF + 1.8), (1.0, 0.0, 0.0), "PRESSURESENSOR",
                         "Pressure transmitter", [("Range", "0-10 bar")], tags=("V-601",))
         # shelter: four posts, roof beams, roof sheeting, a monorail under the roof
@@ -1867,7 +2175,7 @@ class Plant:
             ew.append(self.elem(GRADE, "IfcSanitaryTerminal", f"Eye-wash and shower {tag}", tag, "Emergency eye-wash and shower", None, None, None, anchor=(x, y, 0.0), z=Z,
                                 x=(1.0, 0.0, 0.0), predef="SANITARYFOUNTAIN", pset="Pset_SanitaryTerminalTypeCommon", props=[("Reference", "EW-1")], truth="PLB/FIX/22",
                                 tags=(tag,), kind="equip"  , items=its))
-        self.assign(ring + hyd + mons, "Fire water", "FIREPROTECTION")
+        self.systems.setdefault("Fire water", ("FIREPROTECTION", []))[1].extend(r["el"] for r in ring + hyd + mons)
 
     def site_details(self):
         Z = (0.0, 0.0, 1.0)
@@ -2035,16 +2343,25 @@ class Plant:
                     return False
         post_w = 0.2 if zbot > 3.0 else 0.15 if zbot < 10.0 else 0.3
         bar_t = 0.1
-        post_h = zbot - bar_t
-        shapes = [shape_box((p[0], p[1], post_h / 2), [(1, 0, 0), (0, 1, 0), (0, 0, 1)], (post_w / 2, post_w / 2, post_h / 2)),
-                  shape_box((p[0], p[1], zbot - bar_t / 2), [along, ax, (0, 0, 1)], (0.075, width / 2, bar_t / 2))]
-        if self.hits(shapes, ignore_run=run["name"], ignore_tags=tags if tag_prefix == "Tray" else ()):
+        bases = [0.0]           # a post stands on the ground, or (second choice) on the equipment foundation it would otherwise hit
+        for fr in self.recs:
+            if fr["cls"] == "IfcFooting" and fr["aabb"] is not None and fr["cat"] == "ground":
+                flo, fhi = fr["aabb"]
+                if flo[0] + post_w / 2 <= p[0] <= fhi[0] - post_w / 2 and flo[1] + post_w / 2 <= p[1] <= fhi[1] - post_w / 2 and fhi[2] > 0.05:
+                    bases.append(float(fhi[2]))
+        for base in bases:
+            post_h = zbot - bar_t - base
+            shapes = [shape_box((p[0], p[1], base + post_h / 2), [(1, 0, 0), (0, 1, 0), (0, 0, 1)], (post_w / 2, post_w / 2, post_h / 2)),
+                      shape_box((p[0], p[1], zbot - bar_t / 2), [along, ax, (0, 0, 1)], (0.075, width / 2, bar_t / 2))]
+            if not self.hits(shapes, ignore_run=run["name"], ignore_tags=tags if tag_prefix == "Tray" else ()):
+                break
+        else:
             return False
         self.nsup[tag_prefix] += 1
         n = self.nsup[tag_prefix]
         key = "TS" if tag_prefix == "Pipe" else "CS"
         self.elem(GRADE, cls, f"{tag_prefix} T-support post {key}-{n:02d}", f"{key}-{n:02d}A", f"{tag_prefix} support post",
-                  self.rect(post_w, post_w), post_h, style, anchor=(p[0], p[1], 0.0), predef="POST",
+                  self.rect(post_w, post_w), post_h, style, anchor=(p[0], p[1], base), predef="POST",
                   pset="Pset_MemberCommon", props=[("Reference", f"{key}-POST"), ("LoadBearing", True)],
                   truth=truth, alt=alt or {"subDiscipline": [], "division": ["05"]}, tags=tags, run=run["name"], kind="support")
         a0 = vsub((p[0], p[1], zbot - bar_t), vscale(ax, width / 2))
@@ -2063,6 +2380,8 @@ class Plant:
         """T-supports and sleepers under every horizontal leg off the rack, guides beside every long riser."""
         for run in self.runs:
             r = run["r"]
+            if run["trench"]:
+                continue
             for li, (a, b, L, d, n, step) in enumerate(run["legs"]):
                 if abs(d[2]) > 0.5:
                     self.riser_supports(run, a, b, L, d)
@@ -2098,7 +2417,7 @@ class Plant:
                                 placed = True
                                 break
                         if not placed:
-                            raise SystemExit(f"run {run['name']}: no free place for a support on leg {li} near s={s_want:.2f}")
+                            raise SystemExit(f"run {run['name']}: no free place for a support on leg {li} near s={s_want:.2f} (last hit {getattr(self, 'last_hit', '?')})")
 
     def riser_supports(self, run, a, b, L, d):
         """A vertical leg of 2 m or more gets a post beside it (east or west side, clear of the legs that leave the riser) with guide arms at 1 to 2 levels."""
@@ -2109,7 +2428,7 @@ class Plant:
         nar = 1 if L < 3.4 else 2
         zs0 = [zlo + L * (k + 1) / (nar + 1) for k in range(nar)]
         pw = 0.2 if max(zs0) + 0.25 > 4.0 else 0.15
-        for dz, dx, sx in ((dz, dx, sx) for dz in (0.0, 0.3, -0.3, 0.6, -0.6) for dx in (0.33, 0.45) for sx in (1, -1)):
+        for dz, dx, sx in ((dz, dx, sx) for dz in (0.0, 0.3, -0.3, 0.6, -0.6) for dx in (0.33, 0.45, 0.95) for sx in (1, -1)):
             zs = [z + dz for z in zs0]
             post_h = max(zs) + 0.25
             px, py = a[0] + sx * dx, a[1]
@@ -2193,6 +2512,17 @@ class Plant:
         tray_all += self.tray_run("CT-M401", [(xn_, 25.0, TZ), (xn_, P401["ya"], TZ)], tags=("P-401A", "P-401B"))
         for suf, y in (("A", P401["ya"]), ("B", P401["yb"])):
             tray_all += self.tray_run(f"CT-D401{suf}", [(xn_, y, PUMP_ZS + PUMP_R), (xn_, y, TZ + 0.05)], tags=(f"P-401{suf}",), seg=3.0)
+        # transfer pumps P-501A/B: branch off the reflux-pump tray at its start, east over the motors, a drop onto each
+        tray_all += self.tray_run("CT-M50", [(xn_, 25.0, TZ), (xn_, 23.45, TZ), (XT + 4.5, 23.45, TZ)], tags=("P-501A", "P-501B"))
+        for suf, xx in (("A", XT), ("B", XT + 4.5)):
+            tray_all += self.tray_run(f"CT-X50{suf}", [(xx, 23.45, TZ), (xx, YW - 2.3, TZ)], tags=(f"P-501{suf}",))
+            tray_all += self.tray_run(f"CT-D50{suf}", [(xx, YW - 2.3, PUMP_ZS + PUMP_R), (xx, YW - 2.3, TZ + 0.05)], tags=(f"P-501{suf}",), seg=3.0)
+        # fire pump house: off the south trunk at x 5.6, through the north wall, over the pumps, a drop onto the electric and jockey motors
+        xp = 3.3 + PUMP_MX + 0.55
+        tray_all += self.tray_run("CT-M70", [(xp, 15.6, TZ), (xp, PH["y1"] + 0.1, TZ)], tags=("PH-WN",))
+        tray_all += self.tray_run("CT-X70", [(xp, PH["y1"] + 0.1, TZ), (xp, 7.4, TZ)], tags=("PH-WN", "P-701A", "P-701C"))
+        for suf, yy in (("A", 7.4), ("C", 11.1)):
+            tray_all += self.tray_run(f"CT-D70{suf}", [(xp, yy, PUMP_ZS + PUMP_R), (xp, yy, TZ + 0.05)], tags=(f"P-701{suf}",), seg=3.0)
         self.assign(tray_all, "Electrical - cable tray", "ELECTRICAL")
 
     def tray_supports_and_lights(self):
@@ -2306,7 +2636,7 @@ class Plant:
         for r in recs:
             if r["run"]:
                 by_run.setdefault(r["run"], []).append(r)
-        pipeish = [r for r in recs if r["kind"] in ("pipe", "joint", "elbow", "valve", "blind", "tee", "nozzle")]
+        pipeish = [r for r in recs if r["kind"] in ("pipe", "joint", "elbow", "valve", "blind", "tee", "nozzle", "vent")]
         arr_lo = np.array([r["aabb"][0] for r in pipeish])
         arr_hi = np.array([r["aabb"][1] for r in pipeish])
 
@@ -2329,19 +2659,20 @@ class Plant:
                     if not any(True for _ in near(p, rec)):
                         problems.append(f"dangling end: {rec['name']} at ({p[0]:.2f},{p[1]:.2f},{p[2]:.2f})")
         # 2. the free ends of each run: a nozzle on a body, a tee on another line, or a spectacle blind (not a bare pipe)
-        n_free, n_noz, n_tee, n_bl = 0, 0, 0, 0
+        n_free, n_noz, n_tee, n_bl, n_vent = 0, 0, 0, 0, 0
         for run in self.runs:
             for end, p in (("start", run["pts"][0]), ("end", run["pts"][-1])):
                 n_free += 1
                 kinds = set()
                 for r in pipeish:
-                    if r["kind"] in ("nozzle", "tee", "blind") and dist_point(p, r["shape"]) <= TOL_END:
+                    if r["kind"] in ("nozzle", "tee", "blind", "vent") and dist_point(p, r["shape"]) <= TOL_END:
                         kinds.add(r["kind"])
                 if not kinds:
                     problems.append(f"run {run['name']} ends in the air at {end} ({p[0]:.2f},{p[1]:.2f},{p[2]:.2f})")
                 n_noz += "nozzle" in kinds
                 n_tee += "tee" in kinds
                 n_bl += "blind" in kinds
+                n_vent += "vent" in kinds
                 if run["bl"] == end and "blind" not in kinds:
                     problems.append(f"run {run['name']}: battery-limit end without a spectacle blind")
                 if "blind" in kinds and run["bl"] != end:
@@ -2356,7 +2687,8 @@ class Plant:
             if min(dist_point(p, b["shape"]) for b in bodies[equip]) > TOL_END:
                 problems.append(f"nozzle {rec['name']} does not touch {equip}")
         out.append(f"connectivity: {len(self.runs)} runs, {n_end} spool ends all on another pipe element; {n_free} run ends = "
-                   f"{n_noz} on nozzles, {n_tee} on tees, {n_bl} on spectacle blinds; {len(self.nozzles)} nozzles touch their equipment")
+                   f"{n_noz} on nozzles, {n_tee} on tees, {n_bl} on spectacle blinds, {n_vent} on vent heads and drain funnels; "
+                   f"{len(self.nozzles)} nozzles touch their equipment")
         # 4. battery limit: valve + blind on a marked line
         bls = [r for r in self.runs if r["bl"]]
         xs = {round((r["pts"][0] if r["bl"] == "start" else r["pts"][-1])[0], 2) for r in bls}
@@ -2406,6 +2738,8 @@ class Plant:
         s_lo = np.array([r["aabb"][0] for r in sup])
         s_hi = np.array([r["aabb"][1] for r in sup])
         for run in self.runs:
+            if run["trench"]:
+                continue          # laid in a trench on bedding, not carried
             total = run["total"]
             contacts = [0.0, total]
             reach = run["r"] + SHOE + 0.05          # a pipe rides its shoe: the beam is a shoe height below its bottom
@@ -2583,6 +2917,9 @@ def main() -> int:
     p.column_piping()
     p.tank_farm()
     p.compressor_shelter()
+    p.transfer_pumps()
+    p.fire_pump_house()
+    p.process_lines()
     p.rack_shoes()
     p.cable_tray_runs()
     p.supports()

@@ -20,7 +20,7 @@ const search = async (page, text) => {
 
 await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by discipline, Select needs review, count', async () => {
   const page = await tour.open('model=process-plant');
-  tour.check('step 1: Process plant has 2,462 elements', (await ui.model(page)).n === 2462);
+  tour.check('step 1: Process plant has 2,957 elements', (await ui.model(page)).n === 2957);
   await ui.tab(page, 'Classification');
   await page.waitForTimeout(600);
   tour.check('step 2: "Open the Classification tab of the right sidebar"', await pane(page).isVisible());
@@ -30,20 +30,20 @@ await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by 
   const est = await pane(page).innerText();
   tour.check('"Before a run the tab estimates the work: elements, how many by rules, how many cached, how many signatures"', /rules|signature/i.test(est), est.replace(/\s+/g, ' ').slice(0, 160));
   await pane(page).getByRole('button', { name: 'Classify all' }).click();
-  await page.waitForFunction(() => window.__xrayClassify.results().length >= 1293, null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__xrayClassify.results().length >= 2700, null, { timeout: 180000 });
   await page.waitForTimeout(800);
   const rs = await results(page);
-  tour.check('step 3: Classify all gives a result for every element', rs.length >= 2268, String(rs.length));
+  tour.check('step 3: Classify all gives a result for every element', rs.length >= 2700, String(rs.length));
   // step 4: the table
   const heads = await pane(page).locator('table thead th').allInnerTexts();
-  tour.check('step 4: "the results table: element, discipline, sub-discipline, division, confidence, top 2, source"', ['Element', 'Disc.', 'Sub', 'Div.', 'Conf.', 'Top 2', 'Source'].every((h, i) => heads[i] === h), heads.join(' | '));
+  tour.check('step 4: "the results table: element, code, confidence (the source is the letter after the confidence)"', ['Element', 'Code', 'Conf.'].every((h, i) => heads[i] === h), heads.join(' | '));
   const bySource = {};
   for (const r of rs) bySource[r.s] = (bySource[r.s] ?? 0) + 1;
   tour.check('step 4: "Most rows say rules"', (bySource.rules ?? 0) > rs.length / 2, JSON.stringify(bySource));
   const byDisc = {};
   for (const r of rs) byDisc[r.d] = (byDisc[r.d] ?? 0) + 1;
-  tour.check('"With rules alone on this plant ..." the counts per discipline (manual corrected to what the viewer gives)', byDisc.CIV === 472 && byDisc.PIP === 793 && byDisc.STR === 249 && byDisc.ELE === 366 && byDisc.INS === 46 && byDisc.ARC === 256, JSON.stringify(byDisc));
-  tour.check('the elements without a rule need review (the bolt sets)', rs.filter((r) => r.nr).length === 183, String(rs.filter((r) => r.nr).length));
+  tour.check('"With rules alone on this plant ..." the counts per discipline (manual corrected to what the viewer gives)', byDisc.CIV === 477 && byDisc.PIP === 1077 && byDisc.STR === 256 && byDisc.ELE === 419 && byDisc.INS === 59 && byDisc.ARC === 260 && byDisc.FPR === 135 && byDisc.PLB === 34 && byDisc.MEC === 3, JSON.stringify(byDisc));
+  tour.check('the elements without a rule get no result (the bolt sets, 237) and 3 elements need review', rs.length === 2720 && rs.filter((r) => r.nr).length === 3, `${rs.length} results, ${rs.filter((r) => r.nr).length} need review`);
   // step 5: Colour by discipline
   const colour = pane(page).getByLabel('Colour by').first();
   const opts = await colour.locator('option').allInnerTexts().catch(() => []);
@@ -60,29 +60,33 @@ await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by 
   await pane(page).getByRole('button', { name: 'Select needs review' }).click();
   await page.waitForTimeout(600);
   const msg = await pane(page).innerText();
-  tour.check('step 6: "Click Select needs review. Only the elements the rules were not sure about are selected"', (await ui.selection(page)).length === 0 && /0 elements need review|need review/.test(msg), `${(await ui.selection(page)).length} selected`);
+  tour.check('step 6: "Click Select needs review. Only the elements the rules were not sure about are selected"', (await ui.selection(page)).length === 3 && /need review/.test(msg), `${(await ui.selection(page)).length} selected`);
   // step 7
   const t7 = await search(page, "count where discipline = 'PIP'");
-  tour.check('step 7: "count where discipline = \'PIP\'. The count comes from the classification"', /793/.test(t7), t7.slice(0, 140));
+  tour.check('step 7: "count where discipline = \'PIP\'. The count comes from the classification"', /1\D?077/.test(t7), t7.slice(0, 140));
   const t7b = await search(page, "where XR_Classification.NeedsReview = TRUE");
   tour.check('"results are written back to the elements as properties ... where XR_Classification.NeedsReview = TRUE" parses', /elements? match/.test(t7b), t7b.slice(0, 120));
   await page.keyboard.press('Escape');
-  // the provider list
+  // the provider list (Settings… opens the groups)
+  await pane(page).getByRole('button', { name: 'Settings…' }).click();
+  await page.waitForTimeout(400);
   const popts = await pane(page).getByLabel('Provider').first().locator('option').allInnerTexts();
   tour.check('"Provider: Rules and cache only, decision model, d3, WebLLM, Jev"', popts.length >= 4 && popts.some((o) => /decision model/i.test(o)) && popts.some((o) => /Jev/i.test(o)), popts.join(' | '));
+  await pane(page).locator('summary', { hasText: 'Run options' }).first().click().catch(() => null);
+  await page.waitForTimeout(300);
   const setting = await pane(page).innerText();
-  tour.check('"Minimum confidence", "Rules and model", "Write properties to the model", Classify selection, Classify all, Stop', ['Minimum confidence', 'Rules and model', 'Write properties to the model', 'Classify selection', 'Classify all', 'Stop'].every((l) => setting.includes(l)), setting.replace(/\s+/g, ' ').slice(0, 300));
+  tour.check('"Minimum confidence", "Rules and model", "Write properties to the model", Classify selection, Classify all (Stop shows only while a run is on)', ['Minimum confidence', 'Rules and model', 'Write properties to the model', 'Classify selection', 'Classify all'].every((l) => setting.includes(l)), setting.replace(/\s+/g, ' ').slice(0, 300));
   // a second run costs no requests
   await pane(page).getByRole('button', { name: 'Classify all' }).click();
   await page.waitForTimeout(3000);
-  tour.check('"A repeated run costs zero requests, because the cache answers"', (await results(page)).length === 1293);
+  tour.check('"A repeated run costs zero requests, because the cache answers"', (await results(page)).length === 2720);
 });
 
 await tour.step('18.2 Try it: the selected element, Accept, Change, Unsure, Commit, the review walk', async () => {
   const page = await tour.open('model=process-plant');
   await ui.tab(page, 'Classification');
   await pane(page).getByRole('button', { name: 'Classify all' }).click();
-  await page.waitForFunction(() => window.__xrayClassify.results().length >= 1293, null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__xrayClassify.results().length >= 2700, null, { timeout: 180000 });
   await page.waitForTimeout(800);
   const pump = await ui.clickElement(page, { cls: /Pump/ });
   await ui.tab(page, 'Classification');
@@ -154,17 +158,24 @@ await tour.step('18.3 Code lists: the schema and the exports', async () => {
   const page = await tour.open('model=process-plant');
   await ui.tab(page, 'Classification');
   await pane(page).getByRole('button', { name: 'Classify all' }).click();
-  await page.waitForFunction(() => window.__xrayClassify.results().length >= 1293, null, { timeout: 180000 });
+  await page.waitForFunction(() => window.__xrayClassify.results().length >= 2700, null, { timeout: 180000 });
+  await pane(page).getByRole('button', { name: 'Settings…' }).click();
+  await pane(page).locator('summary', { hasText: 'Schema' }).first().click().catch(() => null);
+  await page.waitForTimeout(400);
   const txt = await pane(page).innerText();
   tour.check('step 1: "open Schema"', /schema/i.test(txt));
-  const names = ['Import Throughline list', 'Load schema file', 'Use built-in schema', 'Export CSV', 'Export JSON', 'Export Throughline JSON'];
+  const names = ['Import Throughline list', 'Load schema file', 'Use built-in schema'];
   const present = [];
   for (const n of names) present.push([n, await pane(page).getByRole('button', { name: n }).count()]);
+  const openExport = async () => { await pane(page).getByRole('button', { name: 'Export…' }).click(); await page.waitForTimeout(300); };
+  await openExport();
+  for (const n of ['Export CSV', 'Export JSON', 'Export Throughline JSON']) present.push([n, await page.getByRole('menuitem', { name: n }).count()]);
+  await page.getByRole('menuitem', { name: 'Export CSV' }).click();   // the CSV download of this click is discarded; the check below downloads again
   tour.check('steps 2-5: the buttons Import Throughline list, Load schema file, Use built-in schema, Export CSV, Export JSON, Export Throughline JSON', present.every(([, c]) => c >= 1), JSON.stringify(present));
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(() => null), pane(page).getByRole('button', { name: 'Export CSV' }).first().click()]);
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(() => null), (async () => { await openExport(); await page.getByRole('menuitem', { name: 'Export CSV' }).click(); })()]);
   const csv = dl ? readFileSync(await dl.path(), 'utf8') : '';
-  tour.check('step 5: "Export CSV ... hold the GlobalId, the codes, the top two disciplines with probabilities, the confidence, the source"', csv.split('\n').filter(Boolean).length >= 2462 && /globalid/i.test(csv.split('\n')[0]), csv.split('\n')[0]);
-  const [dj] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(() => null), pane(page).getByRole('button', { name: 'Export JSON' }).first().click()]);
+  tour.check('step 5: "Export CSV ... hold the GlobalId, the codes, the top two disciplines with probabilities, the confidence, the source"', csv.split('\n').filter(Boolean).length >= 2700 && /globalid/i.test(csv.split('\n')[0]), csv.split('\n')[0]);
+  const [dj] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(() => null), (async () => { await openExport(); await page.getByRole('menuitem', { name: 'Export JSON' }).click(); })()]);
   const js = dj ? readFileSync(await dj.path(), 'utf8') : '';
   tour.check('step 5: Export JSON downloads the results', js.length > 1000 && /discipline/i.test(js), js.slice(0, 100));
   const sch = await page.evaluate(() => { const sc = typeof window.__xrayClassify.schema === 'function' ? window.__xrayClassify.schema() : window.__xrayClassify.schema; return (sc?.disciplines ?? []).map((d) => d.code); });
@@ -175,7 +186,7 @@ await tour.step('18.3 Code lists: the schema and the exports', async () => {
   await page.keyboard.type("count where XR_Classification.Discipline = 'PIP'");
   await page.waitForTimeout(1200);
   const q = await page.locator('.ab-pop').innerText().catch(() => '');
-  tour.check('"The results are written to the model as a property set XR_Classification" (Discipline is queryable)', /793/.test(q), q.replace(/\n+/g, ' / ').slice(0, 120));
+  tour.check('"The results are written to the model as a property set XR_Classification" (Discipline is queryable)', /1\D?077/.test(q), q.replace(/\n+/g, ' / ').slice(0, 120));
   await page.keyboard.press('Escape');
 });
 

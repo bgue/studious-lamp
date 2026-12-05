@@ -1,6 +1,6 @@
 # Truth bench: process plant
 
-**Measured on the first version of the sample (1,294 elements, 114 signatures); the second version (2,462 elements) has not been scored.**
+**Measured on the first version of the sample (1,294 elements, 114 signatures); the third version (2,957 elements) and the second (2,462) have not been scored.**
 
 **Read this first.** The classifier rules (and so every `hybrid-*` arm, which uses a final rule as it is) were tuned on THIS plant, against THIS truth, in the same work that produced this table. Rules that match the truth's conventions make their own score circular: `rules` at about 100% and every hybrid at about 100% measure how well the rules were fitted to one synthetic unit, not how well they classify a plant they have not seen. The shipped temperatures were also fitted on this plant (5-fold cross-validation by signature, so the temperature numbers are out of fold, the rule numbers are not). The honest estimate of a hybrid is the reference row **"hybrid-d3, OLD rules (offline)"**: the rules as they were BEFORE this tuning (bench-truth, old rules), recombined offline with the current d3 results (the rule when it was final, else d3). It is an offline recombination, not a run of the app. The model-only arms (`xsmall`, `base2`, `d3*`) never see the rules and are the non-circular numbers.
 

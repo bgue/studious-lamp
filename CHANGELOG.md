@@ -20,10 +20,17 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   flanges every 3 m, insulation on hot lines and shoes and guides on the rack. New in the sample: a distillation column with three platforms and
   caged ladders, a reboiler, an overhead air cooler with fans on the rack top, a reflux drum with pumps, two storage tanks in a bund, a compressor
   under a shelter, a fire water ring main with hydrants and monitors, eye-wash stations, lighting poles, roads and kerbs, a fence, cable
-  trays on two branches, instrument tags (FT, PT, TT, LT, LIC, FV) and ISO line numbers as properties. It has 2,462 elements (was 1,294) and the
-  model file is 9.2 MB (was 4.1 MB). The sample now sits at a fictional location on open farmland in UTM zone 14N, turned 12 degrees from grid
+  trays on two branches, instrument tags (FT, PT, TT, LT, LIC, FV) and ISO line numbers as properties. It has 2,957 elements (was 1,294) and the
+  model file is 10.0 MB (was 4.1 MB). The sample now sits at a fictional location on open farmland in UTM zone 14N, turned 12 degrees from grid
   north (IfcMapConversion, IfcProjectedCRS, IfcSite latitude and longitude), so the map, the satellite basemap and the overhead GPS features
   work on it out of the box. Its punch list was regenerated for the new tags.
+
+- **The Process-Plant sample is piped everywhere.** The parts the first rework left out now have lines: the column product line to the storage tanks
+  (isolation valves at each tank, FT and FV), the compressor suction and discharge lines (check and isolation valves, a relief valve to the flare
+  header, discharge to the rack and the battery limit), tank inlets, outlets, vents and drains with transfer pumps P-501A/B outside the bund, and a
+  fire water pump house (electric, diesel and jockey pumps, a water tank, a header that feeds the ring main). 60 pipe runs, 81 valves, 10 battery-limit
+  tie-ins. The self-checks (no loose pipe ends, no overlaps over 30 mm, supports at most 6 m apart) pass. Elements: 2,462 to 2,957. The GLB is 10.0 MB
+  (the converter runs with angular deflection 0.9; flange joints are one disc each).
 
 ## v41 - 2026-12-04
 

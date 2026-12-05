@@ -94,7 +94,7 @@ describe('process-plant generator', () => {
         const out = join(dir, `${name}.ifc`);
         const r = spawnSync('python3', [here('../../tools/make_process_plant_ifc.py'), '-o', out, '--seed', '1'], { encoding: 'utf8' });
         expect(r.status, r.stderr).toBe(0);
-        expect(r.stderr).toMatch(/connectivity: 31 runs/);
+        expect(r.stderr).toMatch(/connectivity: 60 runs/);
         expect(r.stderr).toMatch(/0 overlaps/);
         return { ifc: readFileSync(out, 'utf8'), truth: readFileSync(join(dir, `${name}.truth.json`), 'utf8') };
       };

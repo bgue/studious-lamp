@@ -1,4 +1,4 @@
-// Markup attachment performance on large models (process-plant 2,462 elements since the second version of the sample, 1,294 before; synth5k 5,000), with the section variants.
+// Markup attachment performance on large models (process-plant 2,957 elements since the third version of the sample, 2,462 in the second and 1,294 in the first; synth5k 5,000), with the section variants.
 //   BENCH_PORT=5330 node bench/bench-markup-perf.mjs            (BENCH_MODELS=process-plant,synth5k to choose)
 // Per model it measures, with performance.now around the hot paths (the app's own modules are wrapped through dynamic imports
 // of the dev server, so nothing in src/ is instrumented):
