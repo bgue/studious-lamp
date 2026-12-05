@@ -32,7 +32,13 @@ import { formatDistance } from '../issues/fieldPanel';
 import { planPins } from '../issues/pinDisplay';
 import { colourLabel, pinStyle } from '../issues/fieldStyle';
 import { ruleText } from '../issues/pinRules';
-import type { OverheadView } from '../issues/overheadUi';
+import type { OverheadHost, OverheadView } from '../issues/overheadUi';
+import type { SplitController, SplitHost, SplitState } from '../issues/splitUi';
+import { PinOverlay3d } from '../issues/pinOverlay3d';
+import type { Pin3d } from '../issues/pinOverlay3d';
+import { framingBox } from '../issues/splitMath';
+import type { Box6, Vec3 } from '../issues/splitMath';
+import { getOverlay } from '../ui/overlay';
 import type { OverheadSource } from '../issues/overheadModel';
 import { hullsOfMesh } from '../issues/overheadHull';
 import type { MeshLike } from '../issues/overheadHull';
@@ -100,6 +106,18 @@ declare global {
         /** What the view and `issues.overhead` draw from: the model, the issues with the live filter and colouring, the partitions, the section box. */
         source(): OverheadSource | null;
       };
+      /** The split screen: the overhead plan beside the live 3D view (issues/splitUi.ts). `set` opens or closes it. */
+      split: {
+        set(on: boolean, ratio?: number): Promise<SplitState>;
+        readonly state: SplitState;
+        readonly controller: SplitController | null;
+        /** The groups of pins drawn in the 3D view now (pin numbers), and whether the pins are grouped. */
+        groups3d(): Array<{ ns: number[]; same: boolean; x: number; y: number }>;
+        /** Frame an issue in 3D (its viewpoint, else the anchored element, else the pin point). */
+        frame(guid: string): void;
+        /** The guid of the selected issue, or null. */
+        selected(): string | null;
+      };
       templates(): FieldTemplate[];
       setTemplates(t: FieldTemplate[]): void;
       /** Open the import dialog for a file (piece B). Resolves null when the dialog is not part of this build. */
@@ -149,6 +167,7 @@ const LEGEND_CSS = `
 
 let state: FieldState | null = null;
 let selPoll: (() => void) | null = null;
+let attachPins: (() => void) | null = null;
 
 export const fieldIssuesPlugin: AppPlugin = {
   name: 'fieldIssues',
@@ -316,6 +335,9 @@ export const fieldIssuesPlugin: AppPlugin = {
       csv(): void {
         api.csv(true);
       },
+      openSplit(): void {
+        void api.split.set(true).catch((e: unknown) => say(`Split screen: ${e instanceof Error ? e.message : String(e)}`));
+      },
       openOverhead(): void {
         void api.overhead.open().catch((e: unknown) => say(`Overhead view: ${e instanceof Error ? e.message : String(e)}`));
       },
@@ -363,6 +385,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       frame(g: string): void {
         const t = bcf.topic(g);
         if (!t?.pin) return;
+        if (splitCtl?.state.on) { frameIssue(g); return; }
         const [x, y, z] = ifcToViewer(t.pin.position, bcf.shift);
         const r = 1.5;
         requestFrame(app.renderer.camera, app.renderer.controls, boxFromTuple([x - r, y - r, z - r, x + r, y + r, z + r]));
@@ -694,6 +717,100 @@ export const fieldIssuesPlugin: AppPlugin = {
       };
     }
 
+    // ---- the split screen: the plan beside the live 3D view, and the group bubbles of the 3D pins
+    let splitCtl: SplitController | null = null;
+    let svgHover: string | null = null;
+    const shiftOf = (): Vec3 => bcf.shift;
+    const pinViewer = (guid: string): Vec3 | null => {
+      const t = bcf.topic(guid);
+      return t?.pin ? ifcToViewer(t.pin.position, shiftOf()) : null;
+    };
+    const elementBox = (t: BcfTopic): Box6 | null => {
+      const model = app.loaded?.model;
+      const g = t.pin?.elementGuid?.replace(/~\d+$/, '');
+      const id = model && g ? model.byGlobalId.get(g) : undefined;
+      const b = id !== undefined ? model!.elements[id]?.bounds : undefined;
+      return b ? ([b[0], b[1], b[2], b[3], b[4], b[5]] as Box6) : null;
+    };
+    /** Frame an issue in 3D: the topic's viewpoint when it has one, else the anchored element, else the pin point, at a sensible distance. */
+    function frameIssue(guid: string): void {
+      const t = bcf.topic(guid);
+      if (!t?.pin || !app.loaded) return;
+      if (t.viewpoints.some((v) => v.data)) { bcf.applyViewpoint(guid); return; }
+      const f = framingBox(ifcToViewer(t.pin.position, shiftOf()), elementBox(t));
+      requestFrame(app.renderer.camera, app.renderer.controls, boxFromTuple(f.box));
+      app.renderer.markDirty();
+    }
+    stage.addEventListener('pointerover', (e) => {
+      const g = (e.target as Element).closest?.('[data-bcf-pin]')?.getAttribute('data-bcf-pin') ?? null;
+      if (g !== svgHover) { svgHover = g; pinOv.invalidate(); }
+    });
+    stage.addEventListener('pointerleave', () => { if (svgHover) { svgHover = null; pinOv.invalidate(); } });
+    const pins3d = (): Pin3d[] => bcf.pinnedTopicsAll().map((t) => ({ guid: t.guid, n: bcf.pinNumber(t), pos: ifcToViewer(t.pin!.position, shiftOf()), colour: bcf.pinPaint?.(t)?.fill ?? '#2a6df4', title: t.title }));
+    const pinOv: PinOverlay3d = new PinOverlay3d({
+      stage,
+      overlay: () => (app.loaded ? getOverlay(app) : null),
+      pins: pins3d,
+      selected: () => bcf.selectedTopic,
+      hover: () => splitCtl?.hoverFromPlan() ?? svgHover ?? hovered,
+      hide: (set) => { bcf.pinHide = set; bcf.markup?.invalidate(); },
+      frame: (pins) => {
+        if (!pins.length) return;
+        const r = 1.2;
+        const b: Box6 = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+        for (const p of pins) { b[0] = Math.min(b[0], p.pos[0] - r); b[1] = Math.min(b[1], p.pos[1] - r); b[2] = Math.min(b[2], p.pos[2] - r); b[3] = Math.max(b[3], p.pos[0] + r); b[4] = Math.max(b[4], p.pos[1] + r); b[5] = Math.max(b[5], p.pos[2] + r); }
+        requestFrame(app.renderer.camera, app.renderer.controls, boxFromTuple(b));
+        app.renderer.markDirty();
+      },
+      pick: (g) => { bcf.select(g); frameIssue(g); },
+    });
+    attachPins = () => { if (app.loaded && bcf.markup) pinOv.attach(); };
+    const splitHost: SplitHost = {
+      stage,
+      canvas: app.canvas,
+      barHeight: STATUS_H,
+      overhead: async () => (await api.overhead.open()),
+      resized: () => { app.renderer.resize(); app.renderer.markDirty(); pinOv.invalidate(); },
+      camera: () => {
+        const cam = app.renderer.camera;
+        cam.updateMatrixWorld();
+        const e = cam.matrixWorld.elements;
+        return { pos: [e[12]!, e[13]!, e[14]!], dir: [-e[8]!, -e[9]!, -e[10]!], up: [e[4]!, e[5]!, e[6]!], fov: cam.fov, aspect: cam.aspect };
+      },
+      shift: shiftOf,
+      selected: () => bcf.selectedTopic,
+      select: (g) => { bcf.select(g); },
+      frame: frameIssue,
+      onChange: (cb) => bcf.onChange(cb),
+      hovered3d: () => svgHover ?? hovered,
+      pinAt: pinViewer,
+      floorY: (g) => {
+        const t = bcf.topic(g) as FieldTopic | undefined;
+        const el = t?.field?.level?.elevation;
+        const pin = pinViewer(g);
+        return typeof el === 'number' ? el - shiftOf()[2] : (pin ? pin[1] - 1 : 0);
+      },
+      moveCamera: (position, target) => {
+        const cam = app.renderer.camera;
+        (window as unknown as { __cinematic?: { cancelFlight?: () => void } }).__cinematic?.cancelFlight?.();
+        cam.up.set(0, 1, 0);
+        cam.position.set(position[0], position[1], position[2]);
+        const ctl = app.renderer.controls;
+        ctl.target.set(target[0], target[1], target[2]);
+        const dist = Math.hypot(position[0] - target[0], position[1] - target[1], position[2] - target[2]);
+        if (ctl.minDistance > dist) ctl.minDistance = dist * 0.5;
+        if (ctl.maxDistance < dist) ctl.maxDistance = dist * 1.5;
+        if (cam.far < dist * 3) { cam.far = dist * 3; cam.updateProjectionMatrix(); }
+        ctl.update();
+        app.renderer.markDirty();
+      },
+      marks: (on) => { pinOv.marks = on; },
+      marksChanged: () => pinOv.invalidate(),
+      holdPins: (on) => { bcf.setDrawerOpen(on); scheduleSync(); },
+      storage,
+      say,
+    };
+
     // ---- scripting
     const api: NonNullable<Window['__xrayField']> = {
       state: st,
@@ -796,6 +913,24 @@ export const fieldIssuesPlugin: AppPlugin = {
               propColumns: () => st.compute().table.columns().filter((c) => c.source === 'pset' && !isPrivateColumn(c.name)).map((c) => c.name),
               onChange: (cb) => st.onChange(cb),
               say,
+              shots: {
+                renderer: app.renderer as unknown as NonNullable<OverheadHost['shots']>['renderer'],
+                shift: shiftOf,
+                hideLayers: (on) => layer.setVisible(on ? false : layerOn),
+                issueView: (g) => {
+                  const t = bcf.topic(g);
+                  const c = bcf.viewpointCamera(g);
+                  return { camera: c ? { position: c.position, target: c.target, up: c.up, fov: c.fov } : null, element: t ? elementBox(t) : null, pin: pinViewer(g) };
+                },
+              },
+              link: {
+                active: () => !!splitCtl?.state.on,
+                toggle: (on) => { void api.split.set(on); },
+                pinPicked: (g) => splitCtl?.link.pinPicked(g),
+                pinHover: (g) => splitCtl?.link.pinHover(g),
+                lookFrom: (x, y) => splitCtl?.link.lookFrom(x, y),
+                selected: () => bcf.selectedTopic,
+              },
             });
           }
           overheadView.open(o ?? {});
@@ -803,6 +938,21 @@ export const fieldIssuesPlugin: AppPlugin = {
         },
         get view() { return overheadView; },
         source: overheadSource,
+      },
+      split: {
+        async set(on, ratio) {
+          if (!splitCtl) {
+            if (!on) return { on: false, ratio: 0.55, orientation: 'side' };
+            const m = await import('../issues/splitUi');
+            splitCtl = m.createSplit(splitHost);
+          }
+          return { ...(await splitCtl.set(on, ratio)) };
+        },
+        get state() { return splitCtl?.state ?? { on: false, ratio: 0.55, orientation: 'side' as const }; },
+        get controller() { return splitCtl; },
+        groups3d: () => pinOv.groups,
+        frame: frameIssue,
+        selected: () => bcf.selectedTopic,
       },
       templates: () => templates,
       setTemplates: (t) => actions.setTemplates(t),
@@ -868,6 +1018,7 @@ export const fieldIssuesPlugin: AppPlugin = {
 
     registerAction({ id: 'field.quick', label: 'Issues: quick create a field issue', group: 'Panels', keys: [], description: 'Open the Issues tab with the quick create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('quick'); } });
     registerAction({ id: 'issues.overhead', label: 'Issues: overhead view (plan of the pins)', group: 'Panels', keys: [], description: 'Open the overhead view: the pins on a plan seen from above, for a region, with SVG and HTML export', run: () => { app.services.get('issues')?.open('issues'); actions.openOverhead(); } });
+    registerAction({ id: 'issues.split', label: 'Issues: overhead and 3D split screen', group: 'Panels', keys: [], description: 'Put the overhead plan beside the live 3D view, with the pins in both, a draggable divider and the 3D camera on the plan', run: () => { app.services.get('issues')?.open('issues'); actions.openSplit(); } });
     registerAction({ id: 'field.bulk', label: 'Issues: bulk create on the selection', group: 'Panels', keys: [], description: 'Open the Issues tab with the bulk create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('bulk'); } });
     // The bar shows the size of the selection (Bulk create): redraw the panel when it changes while the panel is up.
     let lastSel = '';
@@ -882,6 +1033,7 @@ export const fieldIssuesPlugin: AppPlugin = {
   },
 
   afterFrame(): void {
+    attachPins?.();
     selPoll?.();
   },
 

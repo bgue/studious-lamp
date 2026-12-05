@@ -9,6 +9,11 @@ import { buildOverhead, overheadFileName } from './overheadModel';
 import type { OverheadData, OverheadOptions, OverheadSource } from './overheadModel';
 import type { Rect } from './overheadFootprints';
 import { buildOverheadHtml, buildOverheadSvg, mapContent, niceScale, northArrow, xml } from './overheadSvg';
+import { bubbleRadius, groupPins, pieSvg } from './pinCluster';
+import { centreOn } from './splitMath';
+import { AREA_BUDGET, AREA_LADDER, SHOTS_BUDGET, estimateShot, planShots, sizeText } from './overheadShots';
+import type { ShotEnv, ShotReport } from './overheadShotsUi';
+import type { CameraGlyph, PaneRect } from './splitMath';
 
 export interface OverheadHost {
   /** The element the panel covers (the 3D stage). */
@@ -22,6 +27,23 @@ export interface OverheadHost {
   /** Call back after the issues, the filter or the colouring changed. Returns the unsubscribe. */
   onChange(cb: () => void): () => void;
   say(text: string): void;
+  /** The split screen with the 3D view (issues/splitUi.ts): the plan reports what the user does here and takes what happens there. */
+  /** The 3D renderer for the pictures of the HTML export. Absent where there is none (the command line): the page is written without pictures. */
+  shots?: ShotEnv;
+  link?: {
+    /** The split is on (the plan is docked beside the 3D view). */
+    active(): boolean;
+    /** The "Split with 3D" button: turn the split on or off. */
+    toggle(on: boolean): void;
+    /** A pin was picked on the plan (null: nothing). */
+    pinPicked(guid: string | null): void;
+    /** The pointer is over a pin of the plan (null: left). */
+    pinHover(guid: string | null): void;
+    /** Move the 3D camera to this plan point (IFC metres) at eye height, looking at the selected pin. */
+    lookFrom(x: number, y: number): void;
+    /** The guid of the selected issue, if any. */
+    selected(): string | null;
+  };
 }
 
 export interface OverheadViewState {
@@ -34,6 +56,12 @@ export interface OverheadViewState {
   rect: Rect | null;
   /** HTML export: the live map page with "You are here", distance and directions (needs a location). */
   gps: boolean;
+  /** HTML export: a 3D picture of the region beside the plan (viewer only). */
+  area: boolean;
+  /** HTML export: the camera of that picture, a 3/4 view framed on the region or the current view. */
+  areaCam: 'frame' | 'current';
+  /** HTML export: also a 3D shot per issue, swapped in when a pin is selected (off by default). */
+  shots: boolean;
 }
 
 export interface OverheadView {
@@ -49,8 +77,27 @@ export interface OverheadView {
   setRect(r: Rect | null): void;
   /** Build an export of the current state and, with `download`, save it. */
   exportFile(format: 'svg' | 'html', download?: boolean): { name: string; text: string; data: OverheadData } | null;
+  /** The HTML export with the 3D pictures the options ask for (in a viewer: renders them); resolves what was written. */
+  exportHtml(download?: boolean): Promise<{ name: string; text: string; data: OverheadData; report: ShotReport | null } | null>;
+  /** The size estimate of the HTML export with the options as they are now. */
+  estimate(): { page: number; area: number; shots: number; total: number; text: string } | null;
   /** The pin of an issue in client pixels, or null. */
   pinAt(n: number): { x: number; y: number } | null;
+  /** Place the view at this rectangle of the stage (pixels), or null for the whole stage: the split screen docks the plan beside the 3D view. */
+  dock(rect: PaneRect | null): void;
+  readonly docked: boolean;
+  /** Highlight an issue (ring and pulse); `centre`: put it in the middle without changing the zoom (unless it was outside the view). */
+  setSelected(guid: string | null, centre?: boolean): void;
+  /** Mark the pin an issue has in the other pane (hover). */
+  setHover(guid: string | null): void;
+  /** The 3D camera as a glyph with its view cone, or null to remove it. */
+  setCamera(g: CameraGlyph | null): void;
+  /** Move the 3D camera to a plan point (the "Look from here" action). */
+  lookFrom(x: number, y: number): void;
+  /** The pin groups and single pins now on the plan, and the viewport. */
+  groups(): { groups: number[][]; singles: number[]; selected: number | null; scale: number; centre: [number, number] };
+  /** The selected issue's number, or null. */
+  readonly selectedN: number | null;
 }
 
 const CSS = `
@@ -80,7 +127,28 @@ const CSS = `
 .xo-map .xo-pin{cursor:pointer}
 .xo-map .xo-pin circle{stroke:#10151c;stroke-width:1.3}
 .xo-map .xo-pin text{font-family:system-ui,sans-serif;font-weight:700;text-anchor:middle;pointer-events:none}
-.xo-map .xo-pin.sel circle{stroke:#e5322d;stroke-width:3.2}
+.xo-map .xo-pin.sel circle,.xo-map .xo-pin.hl circle{stroke:#e5322d;stroke-width:3.2}
+.xo-map .xo-pin.sel circle:nth-of-type(2){animation:xo-pulse 1.3s ease-in-out infinite}
+.xo-map .xo-pin.hl:not(.sel) circle:nth-of-type(2){stroke:#f0a500}
+@keyframes xo-pulse{0%,100%{stroke-opacity:1;stroke-width:3.2}50%{stroke-opacity:.35;stroke-width:6}}
+@media (prefers-reduced-motion:reduce){.xo-map .xo-pin.sel circle:nth-of-type(2){animation:none}}
+.xo-map .xo-pin.cl{display:none}
+.xo-map .xo-cluster{cursor:pointer}
+.xo-map .xo-cluster circle.xo-cb{fill:none;stroke:#10151c;stroke-width:1.6}
+.xo-map .xo-cluster text{font:700 11px system-ui,sans-serif;text-anchor:middle;fill:#10151c;paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
+.xo-map .xo-cluster:hover circle.xo-cb{stroke:#e5322d}
+.xo-map .xo-camg{pointer-events:none}
+.xo-clist{position:absolute;left:10px;right:10px;bottom:10px;max-height:46%;overflow:auto;background:#fff;color:#1c2430;border:1px solid #aeb6c2;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.25);padding:6px;z-index:3}
+.xo-clist[hidden]{display:none}
+.xo-clist h3{font-size:12px;margin:2px 6px 6px;color:#4a5667;font-weight:600}
+.xo-clist button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-radius:6px;padding:7px 6px;min-height:34px;cursor:pointer}
+.xo-clist button:hover{background:#eef3fd}
+.xo-clist i{flex:none;width:12px;height:12px;border-radius:50%;border:1px solid #10151c}
+.xo-view.docked{inset:auto;border-left:0}
+.xo-view .xo-dock-only{display:none}
+.xo-view.docked .xo-dock-only{display:inline-flex}
+.xo-view.compact .xo-bar label,.xo-view.compact .xo-bar details,.xo-view.compact .xo-bar h2,.xo-view.compact .xo-bar .xo-sp,.xo-view.compact .xo-bar .xo-pri,.xo-view.compact [data-act=overhead-area],.xo-view.compact [data-act=overhead-clear]{display:none}
+.xo-view.compact .xo-status{font-size:11px;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xo-map.has-rect .xo-pin:not(.in){opacity:.3}
 .xo-map .xo-lbl{font:600 10px system-ui,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
 .xo-map .xo-lbl-grid{fill:#3d6ea8}.xo-map .xo-lbl-unit{fill:#8f5710}.xo-map .xo-lbl-cell{fill:#2c6b4d}
@@ -95,7 +163,7 @@ const CSS = `
 @media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}}
 `;
 
-const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false };
+const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -118,6 +186,12 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let data: OverheadData | null = null;
   let sel: OverheadData | null = null;
   let areaMode = false;
+  let selN: number | null = null;
+  let hoverN: number | null = null;
+  let camG: CameraGlyph | null = null;
+  let lookArmed = false;
+  let groupKey = '';
+  let dockRect: PaneRect | null = null;
   // the viewport: centre in svg coordinates (y down) and metres per pixel
   const vp = { cx: 0, cy: 0, s: 1 };
   let fitted = false;
@@ -125,7 +199,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     region: HTMLSelectElement; filter: HTMLInputElement; grid: HTMLInputElement; units: HTMLInputElement; cells: HTMLInputElement; area: HTMLButtonElement; clear: HTMLButtonElement;
     cols: HTMLElement; status: HTMLElement; map: HTMLElement; svg: SVGSVGElement; world: SVGGElement; rectEl: SVGRectElement; legend: HTMLElement; sb: HTMLElement; nr: HTMLElement; empty: HTMLElement;
     svgBtn: HTMLButtonElement; htmlBtn: HTMLButtonElement;
-    gpsBox: HTMLElement; gps: HTMLInputElement; geoNote: HTMLElement;
+    gpsBox: HTMLElement; gps: HTMLInputElement; geoNote: HTMLElement; estimate: HTMLElement; areaChk: HTMLInputElement; areaCam: HTMLSelectElement; shotsChk: HTMLInputElement;
+    cam: SVGGElement; clusters: SVGGElement; clist: HTMLElement; split: HTMLButtonElement; look: HTMLButtonElement;
   } | null = null;
 
   const optionsOf = (rect: Rect | null): OverheadOptions => ({ region: parseRegion(st.region), rect, filter: st.filter, grid: st.grid, units: st.units, cells: st.cells, props: st.props });
@@ -140,8 +215,94 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     ui.svg.setAttribute('viewBox', `${vp.cx - (vp.s * w) / 2} ${vp.cy - (vp.s * h) / 2} ${vp.s * w} ${vp.s * h}`);
     ui.svg.style.setProperty('--u', String(vp.s));
     const sb = niceScale(vp.s);
+    drawCam();
+    regroup(false);
     ui.sb.innerHTML = `<svg width="${Math.ceil(sb.px) + 56}" height="22" style="display:block"><path d="M1 8v7h${sb.px.toFixed(1)}v-7M${(sb.px / 2).toFixed(1)} 11v4" fill="none" stroke="#27303b" stroke-width="1.4"/><text x="1" y="7" font-size="10" fill="#27303b">0</text><text x="${(sb.px + 4).toFixed(1)}" y="14" font-size="10" fill="#27303b">${xml(sb.text)}</text></svg>`;
   }
+  const pinEl = (n: number): SVGGElement | null => ui?.world.querySelector<SVGGElement>(`#xo-p${n}`) ?? null;
+  const pinOfGuid = (guid: string | null): number | null => (guid ? data?.pins.find((p) => p.guid === guid)?.n ?? null : null);
+
+  /** The selected and hovered pins carry their classes; the selected one is on top of every other. */
+  function applyMarks(): void {
+    if (!ui) return;
+    for (const x of Array.from(ui.world.querySelectorAll('.xo-pin.sel, .xo-pin.hl'))) x.classList.remove('sel', 'hl');
+    if (hoverN !== null) pinEl(hoverN)?.classList.add('hl');
+    const e = selN !== null ? pinEl(selN) : null;
+    if (e) { e.classList.add('sel'); e.parentNode?.appendChild(e); }
+  }
+
+  /** Pins that overlap at this zoom merge into a count bubble split by colour; the selected pin is never in one. Redrawn only when the groups change. */
+  function regroup(force: boolean): void {
+    if (!ui || !data) return;
+    const g = groupPins(data.pins.map((p) => ({ n: p.n, x: p.x, y: p.y, c: p.colour })), 15 * vp.s, selN);
+    const key = `${g.groups.map((x) => x.ns.join('.')).join('|')}#${data.pins.length}`;
+    if (!force && key === groupKey) { return; }
+    groupKey = key;
+    const inGroup = new Set(g.groups.flatMap((x) => x.ns));
+    for (const e of Array.from(ui.world.querySelectorAll<SVGGElement>('.xo-pin'))) e.classList.toggle('cl', inGroup.has(Number(e.dataset['n'])));
+    const colourOf = new Map(data.pins.map((p) => [p.n, p.colour]));
+    ui.clusters.innerHTML = g.groups.map((x) => {
+      const r = bubbleRadius(x.ns.length);
+      return `<g class="xo-cluster" data-ns="${x.ns.join(',')}" data-same="${x.same ? 1 : 0}" transform="translate(${x.x} ${-x.y})"><g class="xo-u"><title>${x.ns.length} issues: ${x.ns.slice(0, 12).map((n) => `#${n}`).join(' ')}${x.ns.length > 12 ? ' ...' : ''}</title>${pieSvg(x.ns.map((n) => colourOf.get(n) ?? '#9aa3af'), r)}<circle class="xo-cb" r="${r}"/><text dy=".35em">${x.ns.length}</text></g></g>`;
+    }).join('');
+  }
+
+  /** The camera of the 3D view as a dot with its view cone, in pixels (it keeps its size when you zoom the plan). */
+  function drawCam(): void {
+    if (!ui) return;
+    const c = camG;
+    if (!c) { ui.cam.innerHTML = ''; return; }
+    const L = 78;
+    const a = (c.headingDeg * Math.PI) / 180;
+    const h = (Math.min(c.hfovDeg, 160) * Math.PI) / 360;
+    const pt = (ang: number): string => `${(L * Math.sin(ang)).toFixed(1)} ${(-L * Math.cos(ang)).toFixed(1)}`;
+    ui.cam.innerHTML = `<g transform="translate(${c.x} ${-c.y})" data-x="${c.x.toFixed(2)}" data-y="${c.y.toFixed(2)}" data-h="${c.headingDeg.toFixed(1)}"><g class="xo-u"><path d="M0 0L${pt(a - h)}A${L} ${L} 0 0 1 ${pt(a + h)}z" fill="rgba(36,95,168,.2)" stroke="#245fa8" stroke-width="1.2"/><g transform="rotate(${c.headingDeg.toFixed(1)})"><path d="M0 -10L6 5L0 2L-6 5z" fill="#245fa8" stroke="#fff" stroke-width="1.4"/></g><circle r="2.2" fill="#fff"/></g></g>`;
+  }
+
+  function showList(ns: number[], at: string): void {
+    if (!ui || !data) return;
+    ui.clist.textContent = '';
+    ui.clist.appendChild(el('h3', undefined, undefined, `${ns.length} issues ${at}`));
+    for (const n of ns) {
+      const p = data.pins.find((q) => q.n === n);
+      if (!p) continue;
+      const b = el('button', undefined, { type: 'button', 'data-n': String(n) });
+      const i = el('i');
+      i.style.background = p.colour;
+      b.append(i, document.createTextNode(`#${p.n} ${p.title}`));
+      b.addEventListener('click', () => { ui!.clist.hidden = true; selectPin(n, true); });
+      ui.clist.appendChild(b);
+    }
+    ui.clist.hidden = false;
+  }
+
+  /** Select a pin: ring and pulse, the status line, and (from a tap) the other pane hears of it. */
+  function selectPin(n: number | null, fromUser: boolean): void {
+    selN = n;
+    applyMarks();
+    regroup(false);
+    const p = n === null ? undefined : data?.pins.find((q) => q.n === n);
+    if (p && ui) ui.status.textContent = `#${p.n} ${p.title}: ${p.type}, ${p.status}${p.priority ? `, ${p.priority}` : ''}${p.place ? `, ${p.place}` : ''}`;
+    if (fromUser) host.link?.pinPicked(p?.guid ?? null);
+  }
+
+  function zoomToGroup(ns: number[], same: boolean): void {
+    if (!data || !ui) return;
+    const m = data.pins.filter((p) => ns.includes(p.n));
+    if (!m.length) return;
+    if (same) { showList(ns, 'at this point'); return; }
+    const cx = m.reduce((s, p) => s + p.x, 0) / m.length;
+    const cy = m.reduce((s, p) => s + p.y, 0) / m.length;
+    const { w, h } = px();
+    const bw = Math.max(...m.map((p) => p.x)) - Math.min(...m.map((p) => p.x));
+    const bh = Math.max(...m.map((p) => p.y)) - Math.min(...m.map((p) => p.y));
+    // enough zoom that the pins are more than a bubble apart, never less than a third of the span in view
+    vp.s = Math.min(vp.s / 2.2, Math.max(bw / (w * 0.6), bh / (h * 0.6), 1e-3));
+    vp.cx = cx;
+    vp.cy = -cy;
+    applyView();
+  }
+
   function fit(): void {
     if (!ui || !data) return;
     const { w, h } = px();
@@ -218,6 +379,9 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       return;
     }
     ui.world.innerHTML = mapContent(data, 0, true);
+    groupKey = '';
+    if (selN !== null && !data.pins.some((p) => p.n === selN)) selN = null;
+    ui.clist.hidden = true;
     ui.map.classList.toggle('has-rect', !!st.rect);
     if (st.rect && sel) {
       const inSel = new Set(sel.pins.map((p) => p.n));
@@ -244,7 +408,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     ui.svgBtn.disabled = ui.htmlBtn.disabled = false;
     if (refit || !fitted) fit();
     else applyView();
-    say();
+    regroup(true);
+    applyMarks();
+    regroup(false);
+    if (selN === null) say();
   }
 
   function renderCols(): void {
@@ -298,10 +465,12 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   // ---- pointer: pan, pinch, zoom, rectangle, pin tap
   function wire(map: HTMLElement): void {
     const ptrs = new Map<number, { x: number; y: number }>();
+    let lastHover: number | null = null;
     let drag: { kind: 'pan' | 'rect'; sx: number; sy: number; cx: number; cy: number; moved: boolean; start: { x: number; y: number }; target: Element | null } | null = null;
     let pinch: { d: number; s: number } | null = null;
     map.addEventListener('pointerdown', (e) => {
       try { map.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
+      if (e.isPrimary) { ptrs.clear(); pinch = null; } // a lost pointerup must not wedge the pointer map
       ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (ptrs.size === 2) {
         const [a, b] = [...ptrs.values()] as [{ x: number; y: number }, { x: number; y: number }];
@@ -357,15 +526,36 @@ export function createOverheadView(host: OverheadHost): OverheadView {
         if (Math.abs(p.x - d.start.x) * 1 > vp.s * 6 && Math.abs(p.y - d.start.y) > vp.s * 6) setRect([d.start.x, d.start.y, p.x, p.y]);
         else updateRectEl();
       } else if (!d.moved) {
-        const pin = (d.target as Element | null)?.closest?.('.xo-pin') as SVGGElement | null | undefined;
-        for (const x of Array.from(ui!.world.querySelectorAll('.xo-pin.sel'))) x.classList.remove('sel');
-        if (pin) {
-          pin.classList.add('sel');
-          const p = data?.pins.find((q) => String(q.n) === pin.dataset['n']);
-          if (p) ui!.status.textContent = `#${p.n} ${p.title}: ${p.type}, ${p.status}${p.priority ? `, ${p.priority}` : ''}${p.place ? `, ${p.place}` : ''}`;
-        } else if (st.rect && !areaMode) say();
+        const t = d.target as Element | null;
+        const pin = t?.closest?.('.xo-pin') as SVGGElement | null | undefined;
+        const cl = t?.closest?.('.xo-cluster') as SVGGElement | null | undefined;
+        if (cl) {
+          zoomToGroup((cl.dataset['ns'] ?? '').split(',').map(Number), cl.dataset['same'] === '1');
+        } else if (pin) {
+          ui!.clist.hidden = true;
+          selectPin(Number(pin.dataset['n']), true);
+        } else {
+          ui!.clist.hidden = true;
+          const here = toPlan(e.clientX, e.clientY);
+          if (host.link?.active() && (lookArmed || e.altKey || e.ctrlKey || e.metaKey)) {
+            api.lookFrom(here.x, here.y);
+            setLook(false);
+          } else {
+            if (selN !== null) selectPin(null, false);
+            if (st.rect && !areaMode) say();
+          }
+        }
       }
     };
+    map.addEventListener('pointermove', (e) => {
+      if (e.buttons) return;
+      const pin = (e.target as Element | null)?.closest?.('.xo-pin') as SVGGElement | null | undefined;
+      const n = pin ? Number(pin.dataset['n']) : null;
+      if (n === lastHover) return;
+      lastHover = n;
+      host.link?.pinHover(n === null ? null : data?.pins.find((p) => p.n === n)?.guid ?? null);
+    });
+    map.addEventListener('pointerleave', () => { if (lastHover !== null) { lastHover = null; host.link?.pinHover(null); } });
     map.addEventListener('pointerup', end);
     map.addEventListener('pointercancel', end);
     map.addEventListener('wheel', (e) => {
@@ -378,6 +568,38 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       applyView();
     }, { passive: false });
     map.addEventListener('dblclick', () => fit());
+  }
+
+  /** The size of the HTML with the options now, for the dialog. */
+  function estimateNow(): ReturnType<OverheadView['estimate']> {
+    const d = api.exportData();
+    if (!d) return null;
+    const live = !!d.geo && st.gps;
+    const page = buildOverheadHtml(d, live ? { gps: true } : {}).length;
+    const has = !!host.shots;
+    const first = AREA_LADDER.find((s) => estimateShot(s) <= Math.max(250 * 1024, AREA_BUDGET - page)) ?? AREA_LADDER[AREA_LADDER.length - 1]!;
+    const area = has && st.area ? estimateShot(first) : 0;
+    const n = d.pins.length;
+    const plan = has && st.shots ? planShots(n, page + area, SHOTS_BUDGET) : null;
+    const shots = plan ? plan.total : 0;
+    const total = page + area + shots;
+    const parts = [`Page ${sizeText(page)}`];
+    if (area) parts.push(`area picture about ${sizeText(area)}`);
+    if (plan) parts.push(`${n} shots at ${plan.settings.w} x ${plan.settings.h} about ${sizeText(shots)}${plan.reduced ? ' (lowered to fit)' : ''}`);
+    const limit = plan ? SHOTS_BUDGET : AREA_BUDGET;
+    const text = `${parts.join(' + ')} = about ${sizeText(total)}${has && (area || plan) ? ` (aim: under ${sizeText(limit)}${plan && !plan.fits ? '; does not fit even at the smallest size' : ''})` : ''}`;
+    return { page, area, shots, total, text };
+  }
+  function updateEstimate(): void {
+    if (!ui || !ui.estimate.closest('details')?.open) return;
+    const e = estimateNow();
+    ui.estimate.textContent = e ? e.text : 'Nothing to export.';
+  }
+
+  function setLook(on: boolean): void {
+    lookArmed = on;
+    ui?.look.setAttribute('aria-pressed', String(on));
+    ui?.map.classList.toggle('look', on);
   }
 
   async function onPartitionsWanted(): Promise<void> {
@@ -412,8 +634,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const grid = chk('Grid', 'grid', 'Grid axes of the model');
     const units = chk('Units', 'units', 'Outline and name the units of the partitions');
     const cells = chk('Cells', 'cells', 'Outline and name the cells (bays, spaces) of the partitions');
-    const area = el('button', undefined, { type: 'button', 'data-act': 'overhead-area', 'aria-pressed': 'false', title: 'Drag a rectangle on the plan (or hold Shift and drag): only its issues are exported' }, 'Select area');
-    area.addEventListener('click', () => { areaMode = !areaMode; area.setAttribute('aria-pressed', String(areaMode)); ui!.map.classList.toggle('area', areaMode); });
+    const areaBtn = el('button', undefined, { type: 'button', 'data-act': 'overhead-area', 'aria-pressed': 'false', title: 'Drag a rectangle on the plan (or hold Shift and drag): only its issues are exported' }, 'Select area');
+    areaBtn.addEventListener('click', () => { areaMode = !areaMode; areaBtn.setAttribute('aria-pressed', String(areaMode)); ui!.map.classList.toggle('area', areaMode); });
     const clear = el('button', undefined, { type: 'button', 'data-act': 'overhead-clear', title: 'Back to the whole region' }, 'Clear area');
     clear.addEventListener('click', () => setRect(null));
     const reset = el('button', undefined, { type: 'button', 'data-act': 'overhead-fit', title: 'Fit the plan (double-click does too)' }, 'Fit');
@@ -433,13 +655,44 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     gpsBox.append(gpsL, geoNote);
     gpsDetails.appendChild(gpsBox);
     gpsDetails.addEventListener('toggle', () => refreshGps());
+    const expDetails = el('details');
+    expDetails.appendChild(el('summary', undefined, undefined, 'HTML options'));
+    const expBox = el('div', 'xo-gpsbox', { 'data-overhead-export': '' });
+    const canShots = !!host.shots;
+    const areaL = el('label', undefined, { title: 'One 3D render of the region beside the plan, with the pins numbered and coloured as on the plan' });
+    const area = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-area' }) as HTMLInputElement;
+    area.checked = st.area && canShots;
+    area.disabled = !canShots;
+    area.addEventListener('change', () => { st.area = area.checked; updateEstimate(); });
+    areaL.append(area, document.createTextNode('3D picture of the area'));
+    const camL = el('label', undefined, { title: 'The camera of the area picture' });
+    const areaCam = el('select', undefined, { 'data-field': 'overhead-areacam', 'aria-label': 'Camera of the area picture' }) as HTMLSelectElement;
+    areaCam.append(el('option', undefined, { value: 'frame' }, '3/4 view framed on the region'), el('option', undefined, { value: 'current' }, 'The current view'));
+    areaCam.value = st.areaCam;
+    areaCam.disabled = !canShots;
+    areaCam.addEventListener('change', () => { st.areaCam = areaCam.value as 'frame' | 'current'; });
+    camL.append(document.createTextNode('Camera '), areaCam);
+    const shotsL = el('label', undefined, { title: 'A 3D picture of each issue, from its viewpoint or framed on its element, shown in the page when the pin is selected' });
+    const shots = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-shots' }) as HTMLInputElement;
+    shots.checked = st.shots && canShots;
+    shots.disabled = !canShots;
+    shots.addEventListener('change', () => { st.shots = shots.checked; updateEstimate(); });
+    shotsL.append(shots, document.createTextNode('Also a 3D shot per issue'));
+    const estimate = el('div', 'xo-fine', { 'data-overhead-estimate': '', 'aria-live': 'polite' });
+    expBox.append(areaL, camL, shotsL, estimate, el('div', 'xo-fine', undefined, canShots ? 'The pictures show the model in the display mode you have, with pin numbers only: no property values, no names. The command line has no renderer and writes the page without them.' : 'There is no 3D renderer here (the command line), so the page is written without pictures.'));
+    expDetails.appendChild(expBox);
+    expDetails.addEventListener('toggle', () => updateEstimate());
     const svgBtn = el('button', 'xo-pri', { type: 'button', 'data-act': 'overhead-svg', title: 'A standalone SVG with the title block and legend' }, 'Export SVG');
     svgBtn.addEventListener('click', () => { api.exportFile('svg', true); });
     const htmlBtn = el('button', 'xo-pri', { type: 'button', 'data-act': 'overhead-html', title: 'One HTML file: the plan and a sortable table of the issues. Works offline.' }, 'Export HTML');
-    htmlBtn.addEventListener('click', () => { api.exportFile('html', true); });
+    htmlBtn.addEventListener('click', () => { htmlBtn.disabled = true; void api.exportHtml(true).finally(() => { htmlBtn.disabled = false; }); });
     const close = el('button', undefined, { type: 'button', 'data-act': 'overhead-close', 'aria-label': 'Close the overhead view' }, 'Close');
-    close.addEventListener('click', () => api.close());
-    bar.append(area, clear, reset, colsBox, gpsDetails, el('span', 'xo-sp'), svgBtn, htmlBtn, close);
+    close.addEventListener('click', () => { if (host.link?.active()) host.link.toggle(false); else api.close(); });
+    const split = el('button', undefined, { type: 'button', 'data-act': 'overhead-split', 'aria-pressed': 'false', title: 'Put the plan beside the live 3D view: pins in both, selecting one frames it in 3D and centres it here' }, 'Split with 3D');
+    split.addEventListener('click', () => host.link?.toggle(!host.link.active()));
+    const look = el('button', 'xo-dock-only', { type: 'button', 'data-act': 'overhead-look', 'aria-pressed': 'false', title: 'Then click the plan: the 3D camera goes there at eye height and looks at the selected issue (Alt-click does it at once)' }, 'Look from here');
+    look.addEventListener('click', () => setLook(!lookArmed));
+    bar.append(split, look, areaBtn, clear, reset, colsBox, gpsDetails, expDetails, el('span', 'xo-sp'), svgBtn, htmlBtn, close);
     const status = el('div', 'xo-status', { 'data-overhead-status': '', 'aria-live': 'polite' });
     const map = el('div', 'xo-map', { 'data-overhead-map': '' });
     const ns = 'http://www.w3.org/2000/svg';
@@ -455,20 +708,32 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     rectEl.setAttribute('vector-effect', 'non-scaling-stroke');
     rectEl.setAttribute('pointer-events', 'none');
     rectEl.setAttribute('data-overhead-rect', '');
-    svg.append(world, rectEl);
+    const clusters = document.createElementNS(ns, 'g') as SVGGElement;
+    clusters.setAttribute('class', 'xo-clusters');
+    const cam = document.createElementNS(ns, 'g') as SVGGElement;
+    cam.setAttribute('class', 'xo-camg');
+    cam.setAttribute('data-overhead-cam', '');
+    svg.append(world, clusters, cam, rectEl);
     const legend = el('div', 'xo-legend', { 'data-overhead-legend': '' });
     const sb = el('div', 'xo-ov sb');
     const nr = el('div', 'xo-ov nr');
     const empty = el('div', 'xo-empty');
     empty.hidden = true;
-    map.append(svg, legend, sb, nr, empty);
+    const clist = el('div', 'xo-clist', { 'data-overhead-list': '' });
+    clist.hidden = true;
+    map.append(svg, legend, sb, nr, empty, clist);
     root.append(bar, status, map);
     host.stage.appendChild(root);
-    ui = { region, filter, grid, units, cells, area, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote };
+    ui = { region, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
     refreshGps();
     wire(map);
-    root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); api.close(); } });
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (fitted) applyView(); }) : null;
+    root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (lookArmed) { setLook(false); return; }
+      if (host.link?.active()) host.link.toggle(false); else api.close();
+    });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (fitted) applyView(); root?.classList.toggle('compact', !!dockRect && (dockRect.w < 620 || dockRect.h < 300)); }) : null;
     ro?.observe(map);
   }
 
@@ -494,6 +759,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       (ui!.region as HTMLElement).focus?.();
     },
     close() {
+      setLook(false);
       if (root) root.hidden = true;
       unsub?.();
       unsub = null;
@@ -517,6 +783,92 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       host.say(`${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB`);
       if (ui) ui.status.textContent = `Saved ${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB. ${d.footNote}`;
       return { name, text, data: d };
+    },
+    dock(rect) {
+      dockRect = rect;
+      if (!root) return;
+      root.classList.toggle('docked', !!rect);
+      root.classList.toggle('compact', !!rect && (rect.w < 620 || rect.h < 300));
+      if (rect) {
+        root.style.left = `${rect.x}px`;
+        root.style.top = `${rect.y}px`;
+        root.style.width = `${rect.w}px`;
+        root.style.height = `${rect.h}px`;
+        root.style.right = 'auto';
+        root.style.bottom = 'auto';
+      } else {
+        for (const k of ['left', 'top', 'width', 'height', 'right', 'bottom'] as const) root.style[k] = '';
+      }
+      ui?.split.setAttribute('aria-pressed', String(!!rect));
+      if (ui) ui.split.textContent = rect ? 'Split on' : 'Split with 3D';
+      setLook(false);
+      if (fitted) applyView();
+    },
+    get docked() { return !!dockRect; },
+    get selectedN() { return selN; },
+    setSelected(guid, centre = false) {
+      const n = pinOfGuid(guid);
+      selN = n;
+      if (ui && data) {
+        applyMarks();
+        regroup(false);
+        const p = n === null ? undefined : data.pins.find((q) => q.n === n);
+        if (p) {
+          ui.status.textContent = `#${p.n} ${p.title}: ${p.type}, ${p.status}${p.priority ? `, ${p.priority}` : ''}${p.place ? `, ${p.place}` : ''}`;
+          if (centre) {
+            const { w, h } = px();
+            const v = centreOn({ cx: vp.cx, cy: vp.cy, s: vp.s }, p.x, p.y, w, h);
+            vp.cx = v.cx; vp.cy = v.cy; vp.s = v.s;
+            applyView();
+          }
+        }
+      }
+    },
+    setHover(guid) {
+      const n = pinOfGuid(guid);
+      if (n === hoverN) return;
+      hoverN = n;
+      applyMarks();
+    },
+    setCamera(g) {
+      camG = g;
+      drawCam();
+    },
+    lookFrom(x, y) {
+      host.link?.lookFrom(x, y);
+    },
+    groups() {
+      const g = data ? groupPins(data.pins.map((p) => ({ n: p.n, x: p.x, y: p.y })), 15 * vp.s, selN) : { groups: [], singles: [] };
+      return { groups: g.groups.map((x) => x.ns), singles: g.singles, selected: selN, scale: vp.s, centre: [vp.cx, -vp.cy] };
+    },
+    estimate: estimateNow,
+    async exportHtml(download = true) {
+      const d = api.exportData();
+      if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
+      const live = !!d.geo;
+      const opt = live ? { gps: st.gps } : {};
+      let shots: import('./overheadShotsPage').ShotsData | undefined;
+      let report: ShotReport | null = null;
+      const say2 = (t: string): void => { if (ui) ui.status.textContent = t; };
+      if (host.shots && (st.area || st.shots)) {
+        try {
+          const m = await import('./overheadShotsUi');
+          const base = buildOverheadHtml(d, opt).length;
+          const r = await m.renderShots(host.shots, d, { area: st.area, areaCamera: st.areaCam, perIssue: st.shots }, base, say2);
+          shots = r.shots;
+          report = r.report;
+        } catch (e) {
+          host.say(`3D pictures left out: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      const text = buildOverheadHtml(d, { ...opt, ...(shots ? { shots } : {}) });
+      const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, 'html');
+      if (download) downloadData(name, text, 'text/html;charset=utf-8');
+      const pics = report ? `, ${report.areaBytes ? `area picture ${(report.areaBytes / 1024).toFixed(0)} KB` : ''}${report.shots ? `${report.areaBytes ? ', ' : ''}${report.shots} shots ${(report.shotBytes / 1024).toFixed(0)} KB${report.reduced ? ' (lowered to fit)' : ''}` : ''}` : '';
+      const line = `${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB${pics}`;
+      host.say(line);
+      say2(`Saved ${line}. ${d.footNote}`);
+      return { name, text, data: d, report };
     },
     pinAt(n) {
       const g = ui?.world.querySelector(`#xo-p${n}`);

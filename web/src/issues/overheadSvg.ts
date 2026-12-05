@@ -13,6 +13,7 @@ import type { OverheadData, OverheadPin } from './overheadModel';
 import { contentSecurityPolicy } from './overheadGps';
 import type { HtmlOptions } from './overheadGps';
 import { buildLiveHtml } from './overheadGpsPage';
+import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export function xml(s: string): string {
@@ -312,18 +313,20 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
 
 /** One file: the SVG and a sortable table of the issues on it; with `gps`, the live map page of overheadGpsPage.ts. */
 export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string {
-  if (o.gps) return buildLiveHtml(d);
+  if (o.gps) return buildLiveHtml(d, o.shots);
   const { head, rows } = tableParts(d);
   const title = `${d.modelName}: issues, ${d.regionLabel}`;
+  const shots = hasShots(o.shots) ? o.shots : null;
+  const plan = `<div class="plan">${buildOverheadSvg(d, { inline: true })}</div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
-<style>${HTML_CSS}</style></head><body><main>
-<div class="plan">${buildOverheadSvg(d, { inline: true })}</div>
+<style>${HTML_CSS}${shots ? `\n${SHOTS_CSS}` : ''}</style></head><body><main>
+${shots ? `<div class="xo-pane">${plan}${shotsMarkup(shots, d)}</div>` : plan}
 <h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
 ${rows}
 </tbody></table></div>
-<p class="note">Hover a row to mark its pin; click a pin to jump to its row; click a heading to sort. ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main><script>${TABLE_SCRIPT}</script></body></html>
+<p class="note">Hover a row to mark its pin; click a pin to jump to its row; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
+</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}<script>${TABLE_SCRIPT}</script>${shots ? `<script>${SHOTS_SCRIPT}</script>` : ''}</body></html>
 `;
 }

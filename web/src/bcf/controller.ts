@@ -184,6 +184,8 @@ export class BcfController {
   pinsVisible = true;
   /** How the SVG pin of a topic is painted (the field issues set it): null result, not drawn (the open topic always is); no hook: all, plain. */
   pinPaint: ((t: BcfTopic) => { fill: string; faint: boolean } | null) | null = null;
+  /** Pins that merge into a count bubble (issues/pinOverlay3d.ts): not drawn as markers, unless selected. */
+  pinHide: ReadonlySet<string> | null = null;
   /** Open BCF drawers. Pins show while a drawer is open; with none, only the pin of the topic whose viewpoint is applied. */
   private drawers = 0;
   /** Bumped on every markup change (pins, annotations): views re-render on it. */
@@ -627,6 +629,26 @@ export class BcfController {
     const status = `Viewpoint applied: ${plan.applied.join(', ') || 'nothing'}${plan.skipped.length ? `; skipped: ${plan.skipped.join(', ')}` : ''}`;
     this.setStatus(status);
     return { ok: true, applied: plan.applied, skipped: plan.skipped, unknownGuids: unknown, status };
+  }
+
+  /** The camera of the topic's first viewpoint (viewer frame), without applying anything: for pictures made elsewhere (the 3D shots of the overhead export). Null without one. */
+  viewpointCamera(topicGuid: string): PlanCamera | null {
+    const topic = this.topic(topicGuid);
+    const ref = topic?.viewpoints.find((v) => v.data);
+    const app = this.app;
+    if (!topic || !ref?.data || !app.loaded || !this.inScope(topic)) return null;
+    const els = this.model.elements;
+    const cam = app.renderer.camera;
+    return planViewpoint(ref.data, {
+      shift: app.loaded.model.originShift,
+      resolve: (g) => this.model.byGlobalId.get(g),
+      count: els.length,
+      classOf: (i) => els[i]!.ifcClass,
+      modelBounds: this.modelBounds(),
+      fov: cam.fov,
+      aspect: cam.aspect,
+      canClip: false,
+    }).camera;
   }
 
   private fail(msg: string): ApplyReport {
@@ -1198,6 +1220,13 @@ export class BcfController {
       const active = this.applied?.topic;
       return active ? this.project.topics.filter((t) => t.pin && t.guid === active && this.inScope(t)) : [];
     }
+    return this.pinnedTopicsAll().filter((t) => !this.pinHide?.has(t.guid) || t.guid === this.selectedTopic);
+  }
+
+  /** `pinnedTopics` before the pins that sit in a group bubble are taken out. */
+  pinnedTopicsAll(): BcfTopic[] {
+    if (!this.pinsVisible) return [];
+    if (!this.drawers) return [];
     return this.project.topics.filter((t) => t.pin && this.inScope(t) && (!this.pinPaint || this.pinPaint(t) !== null || t.guid === this.selectedTopic));
   }
 

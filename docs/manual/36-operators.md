@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-61 operators, 23 of them run without the viewer.
+62 operators, 23 of them run without the viewer.
 
 ### 4D
 
@@ -232,6 +232,7 @@ Needs: viewer.
 | `issues.pinsReset` | view | no | palette, script, mcp |
 | `issues.pinsShow` | view | no | palette, script, mcp |
 | `issues.related` | read | yes | palette, cli, mcp, script |
+| `issues.split` | view | no | palette, script, mcp |
 
 **`issues.createOn`**: Issues: create on elements. Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.
 
@@ -295,6 +296,13 @@ Needs: viewer.
 - `types` (array, optional): Topic types to keep, such as Inspection. All types when absent.
 
 Needs: model, issues.
+
+**`issues.split`**: Issues: overhead and 3D split screen. Put the overhead plan of the issues beside the live 3D view (left and right on a desktop, top and bottom on a phone or a narrow window), with a draggable divider. The pins show in both panes with the same numbers and colours; selecting one in either pane or in the Issues list highlights it in both, frames it in 3D and centres it on the plan; the 3D camera shows on the plan as a glyph with its view cone. on = false restores the normal layout. The ratio (the share of the 3D view, 0.2 to 0.8) is kept in the browser.
+
+- `on` (boolean, default `true`): true opens the split, false closes it.
+- `ratio` (number, 0.2..0.8, optional): The share of the stage the 3D view takes, 0.2 to 0.8. Kept in the browser when absent.
+
+Needs: viewer.
 
 ### Model
 

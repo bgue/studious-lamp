@@ -46,6 +46,8 @@ export interface PanelActions {
   csv(): void;
   /** Open the overhead view (plan of the pins, SVG and HTML export). */
   openOverhead(): void;
+  /** Open the overhead plan beside the live 3D view (the split screen). */
+  openSplit(): void;
   /** Change the level or one property of an issue. */
   edit(t: BcfTopic, change: { level?: IssueLevel | null; set?: string; prop?: string; value?: FieldValue | null }): void;
   /** Replace the field block of issues (properties, sets): `fn` gets the block and gives the new one. Returns how many changed. */
@@ -711,6 +713,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       { menu: 'more', order: 20, label: 'Templates', act: 'fi-templates', title: 'Property sets an issue can have', run: () => toggle('templates') },
       { menu: 'more', order: 21, label: 'Partitions…', act: 'fi-partitions', title: 'How the model is divided: units, levels, bays, chainage. Tag prefix, cluster gap, rename', run: () => actions.openPartitions() },
       { menu: 'more', order: 30, label: 'Export list (CSV)', act: 'fi-csv', title: 'Download the visible issues as CSV (private properties left out)', run: () => actions.csv() },
+      { menu: 'more', order: 32, label: 'Overhead + 3D split screen', act: 'fi-split', title: 'The plan of the pins beside the live 3D view: pins in both, select one to see it in both, the 3D camera on the plan', run: () => actions.openSplit() },
       { menu: 'more', order: 31, label: 'Overhead view…', act: 'fi-overhead', title: 'The pins on a plan seen from above, for a region; export it as SVG or as one HTML file with a table', run: () => actions.openOverhead() },
       {
         menu: 'more', order: 40, label: 'Select anchored elements', act: 'fi-select-anchored', title: 'Select and frame the elements the visible issues are pinned to',

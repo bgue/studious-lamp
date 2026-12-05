@@ -125,6 +125,10 @@ export interface OverheadData {
   northDeg: number;
   /** The place of the plan on Earth, when the model has one. */
   geo?: OverheadGeo;
+  /** IFC z range (metres) of what the plan draws and of the pins: the 3D picture of the region frames it. */
+  zRange: [number, number] | null;
+  /** The pin point of each pin, IFC frame, metres (x, y, z) by pin number: where the 3D pictures put their numbers. */
+  pinZ: Record<number, number>;
 }
 
 /** The most outlines of one kind: the cells with the most members first. */
@@ -223,6 +227,21 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     rect = rect ? pad(rect) : [0, 0, 10, 10];
   }
   const bounds = rect;
+  // the heights (IFC z, metres) of the elements that are drawn here: the 3D picture of the region frames this box
+  let zLo = Infinity;
+  let zHi = -Infinity;
+  for (let i = 0; i < prep.n; i++) {
+    if (prep.kind[i] === 255 || !region.element(i)) continue;
+    if (prep.rect[i * 4 + 2]! < bounds[0] || prep.rect[i * 4]! > bounds[2] || prep.rect[i * 4 + 3]! < bounds[1] || prep.rect[i * 4 + 1]! > bounds[3]) continue;
+    if (prep.z[i * 2]! < zLo) zLo = prep.z[i * 2]!;
+    if (prep.z[i * 2 + 1]! > zHi) zHi = prep.z[i * 2 + 1]!;
+  }
+  for (const p of pins) {
+    const t = placed.find((x) => x.guid === p.guid);
+    const z = t?.pin?.position[2];
+    if (z !== undefined) { zLo = Math.min(zLo, z); zHi = Math.max(zHi, z); }
+  }
+  const zRange: [number, number] | null = Number.isFinite(zLo) && Number.isFinite(zHi) ? [zLo, zHi] : null;
 
   const maxOpt = o.maxRects !== undefined ? { maxRects: o.maxRects } : {};
   const hulls = src.hulls?.() ?? null;
@@ -289,6 +308,8 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     propNames,
     droppedProps: dropped,
     people: src.people,
+    zRange,
+    pinZ: Object.fromEntries(pins.map((p) => [p.n, placed.find((x) => x.guid === p.guid)?.pin?.position[2] ?? 0])),
     northDeg: src.georef ? src.georef.rotation : northOf(src.scene),
     ...(geo ? { geo } : {}),
   };

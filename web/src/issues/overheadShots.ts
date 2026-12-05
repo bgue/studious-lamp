@@ -1,0 +1,98 @@
+// Overhead HTML with 3D pictures: the size budget and the settings ladder, pure (tests/issues-split.test.ts). The viewer renders the pictures
+// (overheadShotsUi.ts); this decides how big and how compressed they may be so that the file stays small enough to send.
+//
+//   - the area picture: one render of the region from a 3/4 view (or the current view), with the plan the file stays under ~1.5 MB;
+//   - a picture per issue (optional, off by default): ~640 x 400, the whole file under ~4 MB for 60 issues; quality then size go down to fit.
+
+export const AREA_BUDGET = 1.5 * 1024 * 1024;
+export const SHOTS_BUDGET = 4 * 1024 * 1024;
+/** Per-issue pictures are on by default up to this many issues (when the option is offered at all). */
+export const SHOTS_DEFAULT_MAX = 60;
+
+export interface ShotSettings { w: number; h: number; quality: number; mime: 'image/webp' | 'image/jpeg' }
+
+/** From best to smallest. The first entry that fits is used. */
+export const SHOT_LADDER: readonly ShotSettings[] = [
+  { w: 640, h: 400, quality: 0.78, mime: 'image/webp' },
+  { w: 640, h: 400, quality: 0.66, mime: 'image/webp' },
+  { w: 560, h: 350, quality: 0.6, mime: 'image/webp' },
+  { w: 480, h: 300, quality: 0.55, mime: 'image/webp' },
+  { w: 400, h: 250, quality: 0.5, mime: 'image/webp' },
+  { w: 320, h: 200, quality: 0.45, mime: 'image/webp' },
+];
+
+/** The picture of the whole region: the first that fits is used (the picture is rendered once at the largest size and scaled down to the others). */
+export const AREA_LADDER: readonly ShotSettings[] = [
+  { w: 1280, h: 800, quality: 0.8, mime: 'image/webp' },
+  { w: 1280, h: 800, quality: 0.66, mime: 'image/webp' },
+  { w: 1024, h: 640, quality: 0.6, mime: 'image/webp' },
+  { w: 800, h: 500, quality: 0.55, mime: 'image/webp' },
+  { w: 640, h: 400, quality: 0.5, mime: 'image/webp' },
+];
+
+/** Bytes per pixel of a render of a model at a quality, until a real one is measured (a line drawing of flat colours is cheap). */
+export const bytesPerPixel = (quality: number): number => 0.05 + 0.5 * quality * quality;
+
+/** base64 text is 4/3 of the bytes. */
+export const base64Size = (bytes: number): number => Math.ceil(bytes / 3) * 4;
+
+export function estimateShot(s: ShotSettings, bpp: number | null = null): number {
+  return base64Size(s.w * s.h * (bpp ?? bytesPerPixel(s.quality)));
+}
+
+export interface ShotPlan {
+  settings: ShotSettings;
+  /** Estimated size of all pictures, bytes (as written into the file). */
+  total: number;
+  /** The whole file, with `base` bytes of page, fits the budget. */
+  fits: boolean;
+  /** The settings are not the best ones of the ladder. */
+  reduced: boolean;
+}
+
+/**
+ * The best settings of the ladder for `count` pictures in a file whose page is `base` bytes. `bpp`: a measured bytes-per-pixel at the best
+ * quality scales the estimates (a heavy scene compresses worse). When nothing fits the smallest settings are returned with `fits` false.
+ */
+export function planShots(count: number, base: number, budget = SHOTS_BUDGET, bpp: number | null = null): ShotPlan {
+  const scale = bpp === null ? 1 : bpp / bytesPerPixel(SHOT_LADDER[0]!.quality);
+  let last: ShotPlan | null = null;
+  for (let i = 0; i < SHOT_LADDER.length; i++) {
+    const s = SHOT_LADDER[i]!;
+    const total = Math.round(count * estimateShot(s) * scale);
+    last = { settings: s, total, fits: base + total <= budget, reduced: i > 0 };
+    if (last.fits) return last;
+  }
+  return last!;
+}
+
+/** The sizes the dialog shows. */
+export function sizeText(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/**
+ * While the pictures are rendered one by one: `settings` is what the next one is made at; `record(bytes)` takes the real size of the one just
+ * made (made at `settings`). The measured size against the estimate scales the estimate of the rest, and the settings step down the ladder
+ * while the projected file would be over the budget.
+ */
+export class ShotBudget {
+  private step = 0;
+  private actual = 0;
+  private estimated = 0;
+  private made = 0;
+  constructor(private readonly count: number, private readonly base: number, private readonly budget = SHOTS_BUDGET) {}
+  get settings(): ShotSettings { return SHOT_LADDER[this.step]!; }
+  get total(): number { return this.actual; }
+  get reduced(): boolean { return this.step > 0; }
+  record(bytes: number): void {
+    this.actual += bytes;
+    this.estimated += estimateShot(this.settings);
+    this.made++;
+    const left = this.count - this.made;
+    const ratio = this.estimated > 0 ? this.actual / this.estimated : 1;
+    while (left > 0 && this.step < SHOT_LADDER.length - 1 && this.base + this.actual + left * estimateShot(this.settings) * ratio > this.budget) this.step++;
+  }
+  /** Whether the file stayed inside the budget. */
+  fits(): boolean { return this.base + this.actual <= this.budget; }
+}

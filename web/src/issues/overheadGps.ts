@@ -37,7 +37,11 @@ export function planToLatLon(geo: OverheadGeo, x: number, y: number): [number, n
   return latLonOfEnu(e, n, geo.lat, geo.lon);
 }
 
+import type { ShotsData } from './overheadShotsPage';
+
 export interface HtmlOptions {
+  /** 3D pictures of the region and/or of each issue (rendered in the viewer): the plan and the picture side by side. */
+  shots?: ShotsData;
   /** The live map page: "You are here", compass, walking direction, distance and turn hint, Directions, calibration. Needs the model to have a location. */
   gps?: boolean;
 }

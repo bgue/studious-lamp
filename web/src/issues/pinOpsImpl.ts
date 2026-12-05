@@ -95,3 +95,19 @@ export const issuesFilter: OpImpl<{ where: string }> = {
     };
   },
 };
+
+export const issuesSplit: OpImpl<{ on?: boolean; ratio?: number }> = {
+  async execute(ctx, p): Promise<OpOutcome> {
+    const field = ctx.services.get('field');
+    if (!field?.split) return fail('failed', 'The field issues are not installed.');
+    if (p.ratio !== undefined && !(p.ratio >= 0.2 && p.ratio <= 0.8)) return fail('bad_params', 'ratio: 0.2 to 0.8.');
+    const on = p.on !== false;
+    const r = await field.split.set(on, p.ratio);
+    return {
+      ok: true,
+      value: { on: r.on, ratio: r.ratio, orientation: r.orientation },
+      summary: r.on ? `Split screen on: the plan beside the 3D view (${r.orientation === 'side' ? 'left and right' : 'top and bottom'}, ratio ${r.ratio})` : 'Split screen off',
+      facts: { on: r.on, ratio: r.ratio },
+    };
+  },
+};
