@@ -28,10 +28,16 @@ th{background:#f6f7f9;font-weight:600}td.n,th.n{text-align:right;white-space:now
 @media (prefers-color-scheme:dark){body{background:#12171d;color:#e3e8ee}p.m,td small{color:#9aa6b4}table{background:#1a2129;border-color:#2c3541}th{background:#202833}th,td{border-color:#2c3541}a{color:#7db6f2}}`;
 
 /** The index page. Rows keep the order given. */
+/** The detail of a row without the label it repeats (a level split says the level in both). */
+function detailOf(r: { label: string; detail?: string }): string {
+  const parts = (r.detail ?? '').split(' · ').filter((p) => p && p !== r.label);
+  return parts.join(' · ');
+}
+
 export function buildIndexHtml(d: IndexInput): string {
   const total = d.rows.reduce((a, r) => a + r.issues, 0);
   const kb = (b: number): string => `${Math.max(1, Math.round(b / 1024))} KB`;
-  const rows = d.rows.map((r) => `<tr><td><a href="${xml(encodeURI(r.file))}">${xml(r.file)}</a><br><small>${xml(r.label)}${r.detail ? ` · ${xml(r.detail)}` : ''}</small></td><td class="n">${r.issues}</td><td class="n">${kb(r.bytes)}</td></tr>`).join('\n');
+  const rows = d.rows.map((r) => `<tr><td><a href="${xml(encodeURI(r.file))}">${xml(r.file)}</a><br><small>${xml(r.label)}${detailOf(r) ? ` · ${xml(detailOf(r))}` : ''}</small></td><td class="n">${r.issues}</td><td class="n">${kb(r.bytes)}</td></tr>`).join('\n');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(d.title)}</title>
 <style>${CSS}</style></head><body><main>
