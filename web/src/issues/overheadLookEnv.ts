@@ -11,7 +11,7 @@ import type { ViewsApp } from '../views/capture';
 import { changedSections } from '../views/model';
 import type { ParamsApp } from '../ui/params';
 import { MODES } from '../ui/topBar';
-import { modeOfLook } from './overheadLook';
+import { isDark, modeOfLook } from './overheadLook';
 import type { Look } from './overheadLook';
 import type { LookSession } from './overheadShotsUi';
 
@@ -55,6 +55,10 @@ export function beginViewerLook(app: ViewerApp, look: Look, elementsOf: (guid: s
     quiet(() => app.selectIds(saved.selection));
     return null;
   }
+  // the dark looks are drawn on a dark sky (the viewer's glow and radiograph keep the light one; a picture of dim outlines needs the dark)
+  const dress = cin?.dressing;
+  const sky = dress ? { skyTop: dress.settings.skyTop, skyBottom: dress.settings.skyBottom } : null;
+  if (dress && isDark(look)) dress.setSettings({ skyTop: '#04070b', skyBottom: '#0d141c' });
   const count = app.loaded.model.elements.length;
   return {
     focus(guids) {
@@ -68,6 +72,7 @@ export function beginViewerLook(app: ViewerApp, look: Look, elementsOf: (guid: s
     end() {
       const params = changedSections(saved.params, currentViewParams(app as unknown as ParamsApp));
       quiet(() => void applyPlan(vapp, { params, selection: saved.selection.filter((id) => id < count), hides: saved.hides, pins: saved.pins, missing: [] }));
+      if (dress && sky) dress.setSettings(sky);
       cin?.refreshFromConfig();
       cin?.cancelFlight();
       if (saved.preset) { try { presets.markActive?.(saved.preset); } catch { /* a presets plugin without the mark */ } }

@@ -13,7 +13,7 @@ import type { OverheadData, OverheadSource } from '../src/issues/overheadModel';
 import { buildOverheadHtml, buildOverheadSvg, mapContent } from '../src/issues/overheadSvg';
 import { CUT_ABOVE, LOOKS, cutHeight, isDark, lookNote, lookOfMode, modeOfLook, paintOf, parseLook, resolveLook, themeOf, tone } from '../src/issues/overheadLook';
 import type { Look } from '../src/issues/overheadLook';
-import { renderShots } from '../src/issues/overheadShotsUi';
+import { renderShots, tightFrame } from '../src/issues/overheadShotsUi';
 import type { LookSession, ShotEnv } from '../src/issues/overheadShotsUi';
 import type { FieldTopic } from '../src/issues/fieldTypes';
 import type { ElementRecord, SceneModel } from '../src/types';
@@ -294,5 +294,29 @@ describe('xray run issues.overhead --param look=...', () => {
     const cutLow = await cli(['run', 'issues.overhead', '--param', 'look=cutaway', '--param', 'cut=1', '--issues', bcf, '--out', join(dir, 'low.svg'), modelIfc('Process-Plant.ifc'), '--json']);
     expect(cutLow.code).toBe(0);
     expect(readFileSync(join(dir, 'low.svg'), 'utf8').length).toBeLessThan(sizes['cutaway']!);
+  });
+});
+
+describe('the area picture frame', () => {
+  it('fills the picture with the region box at the 3/4 angle', async () => {
+    const { PerspectiveCamera } = await import('three');
+    const box: [number, number, number, number, number, number] = [-50, 0, -30, 50, 12, 30];
+    const f = tightFrame(box, 45, 1.6, [0.62, 0.5, 0.78], 0.9);
+    const cam = new PerspectiveCamera(45, 1.6, 0.1, 5000);
+    cam.position.set(...f.position);
+    cam.lookAt(...f.target);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    let x0 = 9; let x1 = -9; let y0 = 9; let y1 = -9;
+    for (const x of [box[0], box[3]]) for (const y of [box[1], box[4]]) for (const z of [box[2], box[5]]) {
+      const v = { x, y, z };
+      const p = new (await import('three')).Vector3(v.x, v.y, v.z).project(cam);
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+    }
+    const half = Math.max((x1 - x0) / 2, (y1 - y0) / 2);
+    expect(half).toBeGreaterThan(0.85);
+    expect(half).toBeLessThan(0.95);
+    expect(Math.abs((x0 + x1) / 2)).toBeLessThan(0.05);
+    expect(Math.abs((y0 + y1) / 2)).toBeLessThan(0.05);
   });
 });
