@@ -10,7 +10,8 @@
 // other images, fonts or scripts from outside, and the CSP of the file (default-src 'none') would stop one. The Directions links carry the
 // issue's place, never yours, and only go anywhere when tapped.
 
-import { niceScale, mapContent, tableParts, xml, HTML_CSS, TABLE_SCRIPT, OVERHEAD_STYLE } from './overheadSvg';
+import { niceScale, mapContent, tableParts, xml, HTML_CSS, TABLE_SCRIPT, styleFor, lookPageCss } from './overheadSvg';
+import { themeOf } from './overheadLook';
 import { GPS_MATH_JS, contentSecurityPolicy, isOpenIssue } from './overheadGps';
 import type { OverheadData } from './overheadModel';
 import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
@@ -305,7 +306,9 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData): string {
   const navBox = '<div class="xg-nav" id="xo-nav"><div class="xg-sel" id="xo-nav-sel"></div><div class="xg-go" id="xo-nav-go" aria-live="polite"></div><div class="xg-turn" id="xo-nav-turn" aria-live="polite"></div><a id="xo-nav-dir" target="_blank" rel="noopener" hidden>Directions</a><button type="button" id="xo-next" title="The nearest open issue, then the next nearest each time you press it">Next nearest open issue</button><button type="button" id="xo-here" title="Stand at the selected pin, then press: the position of the plan is corrected by the difference. Do it at a second pin to correct the rotation too.">I’m at this pin</button><button type="button" id="xo-calreset">Reset calibration</button><div class="xg-cal" id="xo-cal"></div></div>';
   const privacy = 'This page loads nothing from the web and sends nothing: no map tiles, no images, no fonts, no scripts. Your position is used only in this page: it is drawn on the plan and measured against the issues, and your walking direction and the trail of your last positions are kept in memory only, gone when you close the page. A calibration (the offset you fix with I’m at this pin) is kept in this browser for this file, and Reset calibration clears it. Directions opens your maps app with the issue’s place as the destination, only when you tap it.';
   const shots = hasShots(shotsIn) ? shotsIn : null;
-  const css = `${HTML_CSS}\n${OVERHEAD_STYLE}\n${CSS}${shots ? `\n${SHOTS_CSS}` : ''}`;
+  const th = themeOf(d.look ?? 'solid');
+  const dark = th.dark ? `\n.xg-map{background:${th.bg};border-color:${th.frameStroke}}` : '';
+  const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${css}</style></head><body><main class="xg">

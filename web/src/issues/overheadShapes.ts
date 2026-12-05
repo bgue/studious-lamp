@@ -24,6 +24,8 @@ export interface ShapeGroup {
   /** Empty: no outline. */
   stroke: string;
   alpha: number;
+  /** The shapes are elements an issue is anchored to (painted after the others in the looks that stress them). */
+  anchor: boolean;
   /** Outlines, flat: point count, then x, y pairs (plan frame, metres), for each shape in paint order. */
   polys: number[];
   count: number;
@@ -50,6 +52,7 @@ interface Cand {
   rgb: number;
   kind: number;
   size: number;
+  anchor: boolean;
 }
 
 const hex2 = (n: number): string => (n < 16 ? '0' : '') + Math.round(n).toString(16);
@@ -68,7 +71,7 @@ export function bandOf(z: number, low: number, high: number): number {
  * The shapes for the elements `pass` lets through, clipped to `region` (elements outside it are not offered). `hulls` are in the viewer frame
  * (see overheadHull.ts); `shift` is the origin shift that takes them to the plan frame.
  */
-export function buildShapes(plan: PreparedPlan, hulls: PlanHulls | null, shift: readonly [number, number, number], region: Rect, pass: (i: number) => boolean, o: { maxRects?: number } = {}): ShapeResult {
+export function buildShapes(plan: PreparedPlan, hulls: PlanHulls | null, shift: readonly [number, number, number], region: Rect, pass: (i: number) => boolean, o: { maxRects?: number; anchored?: ReadonlySet<number>; cut?: number | null } = {}): ShapeResult {
   const t0 = performance.now();
   const cap = o.maxRects ?? DEFAULT_MAX_RECTS;
   const side = Math.max(region[2] - region[0], region[3] - region[1], 1e-6);
@@ -87,6 +90,7 @@ export function buildShapes(plan: PreparedPlan, hulls: PlanHulls | null, shift: 
     const y1 = rect[i * 4 + 3]!;
     if (x1 < region[0] || x0 > region[2] || y1 < region[1] || y0 > region[3]) continue;
     if (!pass(i)) continue;
+    if (o.cut !== undefined && o.cut !== null && z[i * 2]! >= o.cut) continue;
     stats.input++;
     const size = Math.max(x1 - x0, y1 - y0);
     if (size < tiny) { stats.tiny++; continue; }
@@ -99,11 +103,12 @@ export function buildShapes(plan: PreparedPlan, hulls: PlanHulls | null, shift: 
     } else poly = [x0, y0, x1, y0, x1, y1, x0, y1];
     const top = z[i * 2 + 1]!;
     const key = `${k}|${Math.round(x0 / q)},${Math.round(y0 / q)},${Math.round(x1 / q)},${Math.round(y1 / q)}|${poly.length}`;
-    const c: Cand = { poly, top, bottom: z[i * 2]!, rgb: (rgb[i * 3]! << 16) | (rgb[i * 3 + 1]! << 8) | rgb[i * 3 + 2]!, kind: k, size };
+    const c: Cand = { poly, top, bottom: z[i * 2]!, rgb: (rgb[i * 3]! << 16) | (rgb[i * 3 + 1]! << 8) | rgb[i * 3 + 2]!, kind: k, size, anchor: o.anchored?.has(i) === true };
     const at = seen.get(key);
     if (at !== undefined) {
       stats.duplicate++;
-      if (top > cands[at]!.top) cands[at] = c;
+      const prev = cands[at]!;
+      cands[at] = { ...(top > prev.top ? c : prev), anchor: prev.anchor || c.anchor };
       continue;
     }
     seen.set(key, cands.length);
@@ -142,7 +147,7 @@ export function buildShapes(plan: PreparedPlan, hulls: PlanHulls | null, shift: 
     const grade0 = atGrade(c);
     const band = grade0 ? -1 : bandOf(c.top, zLow, zHigh);
     const cq = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-    const gk = `${band}|${cq}`;
+    const gk = `${band}|${cq}|${c.anchor ? 1 : 0}`;
     let grp = groups.get(gk);
     if (!grp) {
       const cr = Math.min(255, ((r >> 3) << 3) + 4);
@@ -153,7 +158,7 @@ export function buildShapes(plan: PreparedPlan, hulls: PlanHulls | null, shift: 
       const fr = mix(cr, 255, lift);
       const fg = mix(cg, 255, lift);
       const fb = mix(cb, 255, lift);
-      grp = { band, fill: hexOf(fr, fg, fb), stroke: grade0 ? '' : hexOf(mix(fr, 0, 0.42), mix(fg, 0, 0.42), mix(fb, 0, 0.42)), alpha: grade0 ? 0.55 : 1, polys: [], count: 0, key: band * 1e6 + cq, tops: [], items: [] };
+      grp = { band, fill: hexOf(fr, fg, fb), stroke: grade0 ? '' : hexOf(mix(fr, 0, 0.42), mix(fg, 0, 0.42), mix(fb, 0, 0.42)), alpha: grade0 ? 0.55 : 1, anchor: c.anchor, polys: [], count: 0, key: (band * 1e6 + cq) * 2 + (c.anchor ? 1 : 0), tops: [], items: [] };
       groups.set(gk, grp);
     }
     grp.items.push(c);
@@ -163,7 +168,7 @@ export function buildShapes(plan: PreparedPlan, hulls: PlanHulls | null, shift: 
     g.items.sort((a, b) => a.top - b.top);
     for (const c of g.items) { g.polys.push(c.poly.length >> 1, ...c.poly); g.count++; }
     stats.drawn += g.count;
-    out.push({ band: g.band, fill: g.fill, stroke: g.stroke, alpha: g.alpha, polys: g.polys, count: g.count });
+    out.push({ band: g.band, fill: g.fill, stroke: g.stroke, alpha: g.alpha, anchor: g.anchor, polys: g.polys, count: g.count });
   }
   stats.ms = Math.round((performance.now() - t0) * 10) / 10;
   return { shapes: { groups: out, zLow, zHigh, grade }, stats };

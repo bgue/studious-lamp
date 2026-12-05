@@ -255,6 +255,8 @@ Needs: viewer.
 - `format` (string, `svg` / `html`, default `"svg"`): svg: the plan alone with its title block. html: the SVG and a sortable table in one file that works offline.
 - `props` (array, optional): Issue properties for the table of the HTML, such as Field.Specialty. Private properties are left out.
 - `gps` (boolean, default `false`): html only, needs a model with a location (IfcMapConversion in a UTM system, IfcSite latitude and longitude, or in the viewer a map location set by hand): the page embeds the transform and each issue's latitude and longitude and gets You are here (the device position drawn on the plan with its accuracy, the direction you are walking and a short trail), a compass rose and Heading up, distance, bearing and a turn hint to a selected issue, Next nearest open issue, count bubbles for overlapping pins, a Directions link per issue, and a calibration (I'm at this pin). The page makes no network request; the position, course and trail stay in the page.
+- `look` (string, `current` / `solid` / `ghost` / `xray` / `glow` / `cutaway`, default `"current"`): How the plan is drawn, after the display modes of the viewer: solid (the plan as it is), ghost (pale translucent fills with thin outlines, the elements the issues are anchored to solid), xray (dark ground, outlines only that build up where elements overlap, anchored elements brighter), glow (dark ground, everything dim, anchored elements and pins glow), cutaway (only elements that start below a cut height, so roofs and upper decks do not hide the grade). current: the display mode of the viewer, solid without one.
+- `cut` (number, optional): look cutaway: the cut elevation in metres (IFC z). Default: the highest issue plus 1.5 m.
 
 Needs: model.
 

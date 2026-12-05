@@ -20,6 +20,8 @@ import { pinStyle } from './fieldStyle';
 import { geoOf, planToLatLon } from './overheadGps';
 import type { OverheadGeo } from './overheadGps';
 import type { Georef } from '../map/geo';
+import { cutHeight } from './overheadLook';
+import type { Look } from './overheadLook';
 
 export interface OverheadIssueSet {
   /** The issues in scope. With the filter on: those that pass it, pin rules and legend hiding included, are the ones with a colour. */
@@ -67,6 +69,10 @@ export interface OverheadOptions {
   props?: readonly string[];
   maxRects?: number;
   date?: Date;
+  /** The style of the plan (default solid). `cutaway` draws only what starts below the cut. */
+  look?: Look;
+  /** Cutaway: the cut elevation (IFC z, metres); default the highest issue + 1.5 m. */
+  cut?: number | null;
 }
 
 export interface OverheadPin {
@@ -129,6 +135,12 @@ export interface OverheadData {
   zRange: [number, number] | null;
   /** The pin point of each pin, IFC frame, metres (x, y, z) by pin number: where the 3D pictures put their numbers. */
   pinZ: Record<number, number>;
+  /** The look the plan is drawn in. */
+  look: Look;
+  /** Cutaway: the elevation of the cut (IFC z, metres), else null. */
+  cutZ: number | null;
+  /** How many drawn shapes are elements an issue is anchored to. */
+  anchored: number;
 }
 
 /** The most outlines of one kind: the cells with the most members first. */
@@ -245,7 +257,18 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
 
   const maxOpt = o.maxRects !== undefined ? { maxRects: o.maxRects } : {};
   const hulls = src.hulls?.() ?? null;
-  const built = buildShapes(prep, hulls, shift, bounds, region.element, maxOpt);
+  const look: Look = o.look ?? 'solid';
+  const pinZs = placed.map((t) => t.pin?.position[2]).filter((z): z is number => typeof z === 'number');
+  const cutZ = look === 'cutaway' ? cutHeight(pinZs, o.cut) : null;
+  // the elements the issues are anchored to (by the plan index = the index in the scene's elements)
+  const anchoredSet = new Set<number>();
+  if (look !== 'solid') {
+    const byGuid = new Map<string, number>();
+    const want = new Set(placed.map((t) => t.pin?.elementGuid?.replace(/~\d+$/, '')).filter((g): g is string => !!g));
+    if (want.size) src.scene.elements.forEach((e, i) => { if (e.globalId && want.has(e.globalId)) byGuid.set(e.globalId, i); });
+    for (const g of want) { const i = byGuid.get(g); if (i !== undefined) anchoredSet.add(i); }
+  }
+  const built = buildShapes(prep, hulls, shift, bounds, region.element, { ...maxOpt, anchored: anchoredSet, cut: cutZ });
 
   // grid axes inside the rectangle
   const grid: OverheadAxis[] = [];
@@ -309,6 +332,9 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     droppedProps: dropped,
     people: src.people,
     zRange,
+    look,
+    cutZ,
+    anchored: built.shapes.groups.reduce((a, g) => a + (g.anchor ? g.count : 0), 0),
     pinZ: Object.fromEntries(pins.map((p) => [p.n, placed.find((x) => x.guid === p.guid)?.pin?.position[2] ?? 0])),
     northDeg: src.georef ? src.georef.rotation : northOf(src.scene),
     ...(geo ? { geo } : {}),

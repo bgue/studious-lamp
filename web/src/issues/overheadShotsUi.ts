@@ -7,6 +7,7 @@
 // encoding happens after, so the 3D view of the user never shows the export's cameras for a frame.
 
 import { Matrix4, Vector3 } from 'three';
+import { PerspectiveCamera as PerspCam } from 'three';
 import type { PerspectiveCamera } from 'three';
 import type { OverheadData } from './overheadModel';
 import type { ShotImage, ShotsData } from './overheadShotsPage';
@@ -16,6 +17,8 @@ import { frameCamera } from '../bcf/plan';
 import { framingBox, frameDistance, planToViewer } from './splitMath';
 import type { Box6, Vec3 } from './splitMath';
 import { projectToScreen } from '../ui/overlay';
+import type { Look } from './overheadLook';
+import { LOOK_LABELS } from './overheadLook';
 
 export interface ShotCam { position: Vec3; target: Vec3; up?: Vec3; fov?: number }
 
@@ -34,10 +37,22 @@ export interface ShotEnv {
   /** Hide what is not the model (the points layer of the pins) while a picture is taken. */
   hideLayers(on: boolean): void;
   /** How an issue is looked at: its viewpoint camera, and the box of the element it is anchored to (viewer frame). */
+  /** Switch the viewer to a display mode for the pictures; null where that is not possible. The caller ends it (the user's mode, settings, selection and camera come back). */
+  beginLook?(look: Look): LookSession | null;
+  /** With a look on: run the x-ray sightlines for the camera of the picture and let the fades finish, so the picture shows the mode, not the way to it. */
+  settle?(): void;
   issueView(guid: string): { camera: ShotCam | null; element: Box6 | null; pin: Vec3 | null };
 }
 
+/** A display mode put on for the pictures: `focus` says which issues' elements are in focus (glow, solid in a ghost), `end` puts everything back as it was. */
+export interface LookSession {
+  focus(guids: readonly string[]): void;
+  end(): void;
+}
+
 export interface ShotOptions {
+  /** The display mode of the pictures; null: the one the viewer is in (nothing is changed). */
+  look?: Look | null;
   area: boolean;
   areaCamera: 'frame' | 'current';
   perIssue: boolean;
@@ -52,11 +67,15 @@ export interface ShotReport {
   settings: ShotSettings | null;
   areaSettings: ShotSettings | null;
   fits: boolean;
+  /** The camera the area picture was drawn with (viewer frame), for checks. */
+  areaCam?: { position: Vec3; target: Vec3; fov: number; aspect: number };
 }
 
 interface Taken { canvas: HTMLCanvasElement; project: (p: Vec3) => [number, number] | null }
 
-function snapshot(env: ShotEnv, cam: ShotCam, w: number, h: number): Taken | null {
+let camUsed: { position: Vec3; target: Vec3; fov: number; aspect: number } | null = null;
+
+function snapshot(env: ShotEnv, cam: ShotCam, w: number, h: number, settle = false): Taken | null {
   const r = env.renderer;
   const c = r.camera;
   const ctl = r.controls;
@@ -68,14 +87,25 @@ function snapshot(env: ShotEnv, cam: ShotCam, w: number, h: number): Taken | nul
     c.position.set(...cam.position);
     if (cam.fov) c.fov = cam.fov;
     const look = new Vector3(...cam.target);
+    // the orbit controls draw the camera back towards their own target on every update: give them this picture's target and room
+    ctl.target.copy(look);
+    ctl.minDistance = 0;
+    ctl.maxDistance = Infinity;
     c.lookAt(look);
     const dist = c.position.distanceTo(look);
     if (c.far < dist * 3) c.far = dist * 3;
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
+    ctl.update();
+    if (settle) env.settle?.();
+    ctl.update();
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld();
+    // the pins are projected with the camera as it is when the picture is drawn
     const m = new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     r.markDirty();
     r.render();
+    camUsed = { position: c.position.toArray() as Vec3, target: ctl.target.toArray() as Vec3, fov: c.fov, aspect: w / h };
     const oc = document.createElement('canvas');
     oc.width = w;
     oc.height = h;
@@ -134,6 +164,38 @@ function scaled(src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement
   return oc;
 }
 
+/**
+ * A camera on the 3/4 direction that fills `fill` (0..1) of the picture with the box: the distance and the aim are refined from where the eight
+ * corners land on the screen (the bounding-sphere fit of frameCamera leaves a wide margin round a flat site).
+ */
+export function tightFrame(box: Box6, fovDeg: number, aspect: number, dir: Vec3, fill = 0.88): { position: Vec3; target: Vec3 } {
+  const f0 = frameCamera(box, fovDeg, aspect, dir, 1.12);
+  const centre = new Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
+  const d = new Vector3(...dir).normalize();
+  let dist = new Vector3(...f0.position).distanceTo(new Vector3(...f0.target));
+  const aim = centre.clone();
+  const cam = new PerspCam(fovDeg, aspect, 0.1, dist * 10);
+  const corners: Vector3[] = [];
+  for (const x of [box[0], box[3]]) for (const y of [box[1], box[4]]) for (const z of [box[2], box[5]]) corners.push(new Vector3(x, y, z));
+  for (let i = 0; i < 12; i++) {
+    cam.position.copy(aim).addScaledVector(d, dist);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(aim);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+    for (const c of corners) { const p = c.clone().project(cam); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    const half = Math.max((x1 - x0) / 2, (y1 - y0) / 2);
+    // shift the aim so the corners' middle is the picture's middle, then rescale the distance
+    const right = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+    const up = new Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const th = Math.tan((fovDeg * Math.PI) / 360);
+    aim.addScaledVector(right, ((x0 + x1) / 2) * dist * th * aspect).addScaledVector(up, ((y0 + y1) / 2) * dist * th);
+    dist *= Math.max(0.2, Math.min(5, half / fill));
+  }
+  return { position: [aim.x + d.x * dist, aim.y + d.y * dist, aim.z + d.z * dist], target: [aim.x, aim.y, aim.z] };
+}
+
 /** The viewer-frame box of the plan region: its rectangle and the heights of what it holds. */
 export function regionBox(d: OverheadData, shift: readonly number[]): Box6 {
   const [x0, y0, x1, y1] = d.bounds;
@@ -145,6 +207,15 @@ export function regionBox(d: OverheadData, shift: readonly number[]): Box6 {
 
 /** Render the pictures the options ask for. `base`: bytes of the page without them. `progress` reports "n of m". */
 export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions, base: number, progress: (text: string) => void): Promise<{ shots: ShotsData; report: ShotReport }> {
+  const session = o.look && env.beginLook ? env.beginLook(o.look) : null;
+  try {
+    return await renderShotsIn(env, d, o, base, progress, session);
+  } finally {
+    session?.end();
+  }
+}
+
+async function renderShotsIn(env: ShotEnv, d: OverheadData, o: ShotOptions, base: number, progress: (text: string) => void, session: LookSession | null): Promise<{ shots: ShotsData; report: ShotReport }> {
   const shift = env.shift();
   const cam0 = env.renderer.camera;
   const pinViewer = new Map(d.pins.map((p) => [p.n, planToViewer(p.x, p.y, d.pinZ[p.n] ?? 0, shift)] as const));
@@ -162,6 +233,7 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
 
   if (o.area) {
     progress('3D picture of the area...');
+    session?.focus(d.pins.map((p) => p.guid));
     const top = AREA_LADDER[0]!;
     let cam: ShotCam;
     if (o.areaCamera === 'current') {
@@ -171,12 +243,13 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
       cam = { position: [c.position.x, c.position.y, c.position.z], target: [c.position.x + dir.x * dist, c.position.y + dir.y * dist, c.position.z + dir.z * dist], fov: c.fov, up: [0, 1, 0] };
       shots.areaNote = 'The 3D view as it was when the file was made.';
     } else {
-      const f = frameCamera(regionBox(d, shift), cam0.fov, top.w / top.h, [0.62, 0.5, 0.78], 1.12);
+      const f = tightFrame(regionBox(d, shift), cam0.fov, top.w / top.h, [0.62, 0.5, 0.78], 1.06);
       cam = { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] };
-      shots.areaNote = '3D view of the region from a three-quarter angle, in the display mode you had.';
+      shots.areaNote = `3D view of the region from a three-quarter angle, ${session && o.look ? `${LOOK_LABELS[o.look].toLowerCase()} look` : 'in the display mode you had'}.`;
     }
-    const t = snapshot(env, cam, top.w, top.h);
+    const t = snapshot(env, cam, top.w, top.h, !!session);
     if (!t) throw new Error('The 3D view could not be drawn.');
+    if (camUsed) report.areaCam = camUsed;
     const budget = Math.max(250 * 1024, AREA_BUDGET - base);
     let done: { src: string; bytes: number } | null = null;
     for (const s of AREA_LADDER) {
@@ -197,6 +270,7 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
       i++;
       progress(`3D shot ${i} of ${d.pins.length}...`);
       const s = bud.settings;
+      session?.focus([p.guid]);
       const v = env.issueView(p.guid);
       const pin = pinViewer.get(p.n)!;
       let cam: ShotCam;
@@ -206,7 +280,7 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
         cam = { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] };
       }
       void frameDistance;
-      const t = snapshot(env, cam, s.w, s.h);
+      const t = snapshot(env, cam, s.w, s.h, !!session);
       if (!t) continue;
       // the issue's own pin and the ones near it
       const near = (n: number): boolean => n === p.n || Math.hypot(pinViewer.get(n)![0] - pin[0], pinViewer.get(n)![1] - pin[1], pinViewer.get(n)![2] - pin[2]) <= 40;

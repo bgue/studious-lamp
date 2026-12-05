@@ -309,12 +309,22 @@ bubble to zoom in to its issues (or to get a list when they are at one point). T
 the 3D view draws a points layer and does not group.
 
 **HTML with a 3D picture.** Open **HTML options** before **Export HTML**. **3D picture of the area** (on) puts one render of the region beside
-the plan, from a three-quarter view framed on the region or from your current view, in the display mode you have, with the pins numbered and
+the plan, from a three-quarter view framed on the region or from your current view, in the Look you chose (by default the display mode you have), with the pins numbered and
 coloured as on the plan; hovering or selecting a pin on the plan or a row of the table lights the same number in the picture. On a phone the two
 stack. **Also a 3D shot per issue** (off) adds a picture for each issue; selecting a pin shows its shot, **Back to the area** returns, and
 **Previous** and **Next** step through the table. The dialog shows the size it expects (about 1.5 MB for the area picture, under about 4 MB with
 a shot per issue; the quality and size are lowered to fit). Pictures show the model and the pin numbers only, never property values or names.
 Only the viewer can make them: `xray run` has no renderer and writes the page without pictures.
+
+**Look.** The **Look** choice in the bar says how the plan and the 3D pictures are drawn, in the words of the display modes: **Current** (the
+mode the viewer is in now, the default), **Solid** (the plan as above), **Ghost** (pale translucent fills with thin outlines; the elements the
+issues are anchored to stay solid), **X-ray** (dark ground, outlines only that build up where elements overlap, anchored elements brighter),
+**Glow** (dark ground, everything dim, the anchored elements and the pins glow) and **Cutaway** (only what starts below a cut height, the highest
+issue plus 1.5 m, so roofs and upper decks do not hide the grade). The plan in the dialog changes at once; the SVG, the HTML and the GPS page
+use the same style, with light pins, labels, legend, scale bar and north arrow on the dark looks, and the title block names the look. For the
+3D pictures the viewer switches to that mode while it draws (the issues' elements are in focus, so Glow lights them and Ghost keeps them solid)
+and then puts back your mode, settings, selection and camera. On the command line: `--param look=glow` (current, solid, ghost, xray, glow,
+cutaway; `radiograph` is x-ray) and, for the cutaway, `--param cut=4.5` (metres, IFC z). There the pictures are not made, only the plan.
 
 To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
 --issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF, coloured by type.
