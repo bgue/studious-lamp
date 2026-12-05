@@ -94,7 +94,7 @@ try {
   const status = () => page.textContent('[data-overhead-status]');
   const all = await pinCount();
   check('one numbered pin per pinned issue', all === pinned, `${all} of ${pinned}`);
-  const colours = await page.evaluate(() => [...new Set([...document.querySelectorAll('[data-overhead-map] .xo-pin circle')].map((c) => c.getAttribute('fill')))].length);
+  const colours = await page.evaluate(() => [...new Set([...document.querySelectorAll('[data-overhead-map] .xo-pin circle:not([style])')].map((c) => c.getAttribute('fill')))].length);
   const legend = await page.evaluate(() => document.querySelectorAll('[data-overhead-legend] span').length);
   check('the pins are coloured by type with a legend', colours === 4 && legend === 4, `${colours} colours, ${legend} legend rows`);
   check('the status line says what is shown', /Whole model: \d+ issues?\./.test((await status()) ?? ''), await status());

@@ -127,7 +127,7 @@ top-bar phrase in [search.md](search.md); the operator is `issues.related` (`xra
 ## Overhead view
 
 **Issues > ⋯ > Overhead view...** (also the palette action `issues.overhead`, and the operator below) opens a plan seen from above over
-the 3D stage: north up, the footprints of the model in light greys, optional grid axes and the outlines and names of the units and
+the 3D stage: north up, the model seen from above (each element as its outline, in its colour), optional grid axes and the outlines and names of the units and
 cells of the partitions, a scale bar and a north arrow (turned to the site's true north when the file states it). The pins are numbered
 and coloured by the active colour rule, with a legend; hidden pins stay hidden. Drag pans, the wheel or a pinch zooms, double-click fits.
 
@@ -137,10 +137,16 @@ and coloured by the active colour rule, with a legend; hidden pins stay hidden. 
   status count them.
 - **Apply current filter** (on by default): the Issues filter, the pin rules and the hidden legend entries decide which pins show. Off:
   every issue in the region, coloured by the same rule.
-- **Footprints stay small** (`overheadFootprints.ts`): the bounds of each element seen from above, in four layers (slabs, walls and
-  columns, equipment and other, pipes as centre lines). Under a pixel is left out, equal shapes are drawn once, and over the cap (6,000
-  shapes) each layer is rasterised on a grid of up to 1,024 cells, runs are merged, so touching parts fuse and shapes grow by at most a
-  thousandth of the region. 50,000 synthetic elements become at most the cap in well under a second. The export says what it did.
+- **The plan is the model from above** (`overheadHull.ts`, `overheadShapes.ts`, `overheadFootprints.ts` for the classes): the vertices of
+  each element are projected onto the plan and their convex hull is simplified to at most 24 points (smallest-area point first): cylinders
+  become discs, rotated pipes thin strips. The viewer takes the vertices from the merged geometry (`hullsOfMesh`), the command line keeps
+  the arrays web-ifc read (`keepVertices` in `ops/headlessContext.ts`) and makes the hulls on first use; a source without a mesh draws
+  the bounds rectangle. Each shape is filled with the element's colour, lightened by its top elevation (16 bands, the 2nd to 98th percentile
+  of the tops) with a darker thin outline, and painted band by band from low to high, by top inside a band. Slabs and paving whose top is
+  within 0.4 m of grade (the 10th percentile of the bottoms of what stands on the ground) are drawn at 55 % over a very light fill and
+  without an outline. Shapes of one colour (5 bits a channel) and band share one `<path>`. Under a pixel is left out, equal outlines are
+  drawn once (the highest top wins), over the cap (6,000 shapes) the smallest go first, and over 14 points a shape on average the outlines
+  are simplified further. The export says what it did. Pins sit on a pale ring so that they read over the plan.
 - **Export SVG**: one standalone file with embedded styles and a title block (model, region, filter text, date, counts per type, legend),
   `<model>-issues-<region>.svg`. **Export HTML**: that SVG plus a sortable table (number, type, status, priority, title, level and
   location, the properties picked under **Table columns**); hovering a row marks its pin, clicking a pin scrolls to its row; one file,
@@ -148,33 +154,47 @@ and coloured by the active colour rule, with a legend; hidden pins stay hidden. 
   unless it says otherwise), no description, comments, authors or labels; the assignee column only when the assignee opt-in of the
   Issues panel is on. A filter that names a private property is not printed.
 - **Phone**: the bar wraps, buttons are 36 px, pinch and drag pan and zoom the plan, the export buttons stay in view.
-- **GPS and map in the HTML** (opt-in under **GPS and map (HTML)**; `overheadGps.ts`, `overheadGpsPage.ts`). Needs a location for the model:
+- **GPS page in the HTML** (opt-in under **GPS page (HTML)**; `overheadGps.ts`, `overheadGpsPage.ts`). Needs a location for the model:
   IfcMapConversion in a UTM system, IfcSite latitude/longitude with TrueNorth, or one set by hand (Settings > Map > Align manually...).
-  Without one both options are disabled and the dialog says why and where to set it. With **GPS** the file embeds the transform (plan
+  Without one the option is disabled and the dialog says why and where to set it. With **GPS** the file embeds the transform (plan
   metres <-> latitude/longitude, the same local frame as the 3D map layer) and each issue's place, and becomes a live map page (pan,
-  pinch, wheel, fit; pins keep their pixel size):
-  - **You are here**: `watchPosition` with high accuracy; a dot with its accuracy circle; a cone from the compass (`webkitCompassHeading` on
-    iOS after the permission tap, `deviceorientationabsolute` elsewhere, the GPS course when moving); **Follow me** keeps the dot centred.
-    Messages for: no location service, permission denied, a page that is not a secure context (http; `file://` is tried), accuracy worse
-    than 25 m, and a position more than 500 m outside the plan ("You are 2.2 km from the site": no dot, but distance and Directions work).
-  - **Navigate**: select a pin or a row for "38 m, NE (47°)" and an arrow on the plan, updated as you move; a Distance column in the table;
-    **Next nearest open issue** (open = not resolved, closed, done...; press again for the next one); **Directions** per row and for the
-    selection: `geo:` on Android, maps.apple.com on iOS, Google Maps web elsewhere, with the issue's place only.
+  pinch, wheel, fit; pins keep their pixel size). There is no basemap: no satellite or street tiles (removed; the plan is the model).
+  - **You are here**: `watchPosition` with high accuracy; a dot with its accuracy circle; **Follow me** keeps the dot centred. Messages for:
+    no location service, permission denied, a page that is not a secure context (http; `file://` is tried), accuracy worse than 25 m, and
+    a position more than 500 m outside the plan ("You are 2.2 km from the site": no dot, but distance and Directions work).
+  - **Course and trail**: `XG.courseStep` works on east/north metres from the fixes: a fix within max(2.5 m, accuracy radius) of the last
+    accepted one is jitter and ignored; an accepted step is smoothed as a unit vector (0.55 old, 0.45 new), so the course does not jump and
+    turns the short way past north. A solid arrow on the dot shows it (dimmed after 8 s without a step); a trail of the last 30 positions
+    (1.5 m apart at least) is drawn behind the dot. Both live in page variables only: never stored, never sent.
+  - **Compass**: a rose on the map, a dial turned to true north (the model's georeference) with a wedge for the device heading
+    (`webkitCompassHeading` on iOS after the permission tap on **Compass** or the rose, `deviceorientationabsolute` elsewhere). No sensor:
+    the rose shows north only, with a notice on touch devices. **Heading up** (off by default) rotates the plan about the view centre by
+    `upRotation(heading, north)`, eased; the heading is the compass, else the walking course; pins, labels, bubbles and the dot are
+    counter-rotated (`--ur`) so they stay upright; panning, pinching and hit tests undo the rotation.
+  - **Navigate**: select a pin or a row for "38 m, NE (47°)" and an arrow on the plan, updated as you move, and a **turn hint** from
+    `XG.angDiff` and `XG.turnText`: the signed angle (wrapping at 0/360) from the reference heading to the bearing of the pin; within 15° "Straight ahead",
+    beyond 150° "Behind you", else "Turn N° left/right" (to 5°). The reference is the walking course while a step happened in the last 8 s, else the
+    compass ("the way you face"), else the last course. A Distance column in the table; **Next nearest open issue** (open = not resolved,
+    closed, done...; press again for the next one); **Directions** per row and for the selection: `geo:` on Android, maps.apple.com on iOS,
+    Google Maps web elsewhere, with the issue's place only, opened by a tap.
+  - **Pin clusters**: `XG.cluster` greedily merges pins within 24 px of one another (grid hash, so linear time) into a bubble with the count and
+    a pie by colour (majority first, three colours and the rest). Pins at one point always merge. Tap a bubble: zoom in to its members, or a
+    list of its issues when they share a point. The selected pin is excluded and drawn on top; the table and Next nearest stay per issue.
+    The viewer's own overhead panel does not cluster.
   - **Calibrate**: stand at a pin, select it, **I'm at this pin**: the plan's place is shifted by the offset; at a second pin 5 m or more
     away the rotation is fixed too. Shown in metres, **Reset calibration** clears it; kept in `localStorage` of that file (try/catch) only.
-  - **Basemap** (`none` default, `esri`, `osm`; the viewer's map providers): tiles under the plan, drawn as images placed by the same
-    transform (so a calibration moves them with the dot), with the attribution. They are requested from the provider when the file is
-    opened, which tells it the site area (tile numbers only); the dialog and the page say so. Offline the plan shows without tiles.
-  - **Privacy**: no tracking, no analytics. The file carries a Content-Security-Policy: `connect-src 'none'`, images only from the one
-    tile host (none without a basemap). The position is kept in memory; nothing sends it; only the calibration offset is stored.
+  - **Privacy**: no tracking, no analytics, **no network request**. The file carries a Content-Security-Policy `default-src 'none'`,
+    `connect-src 'none'`, `img-src data:`: nothing is loaded from outside, and the page has no tiles, images, fonts or scripts of its own to
+    load. The only `http(s)` text in it is the SVG namespace and the maps-app links of Directions, which open only when tapped
+    (`tests/issues-overhead-map.test.ts`). Position, course and trail are kept in memory; only the calibration offset is stored.
   - Browser notes: iOS Safari needs https and a tap for the compass; Chrome treats `file://` as secure but Safari and some Android
     file viewers do not give a location to a file (host it over https or use the browser's own file open); Firefox asks each time.
-- **Operator** `issues.overhead {region, filter, format, props, gps, basemap}` (effect export; palette, cli, mcp): `region` is `model`,
+- **Operator** `issues.overhead {region, filter, format, props, gps}` (effect export; palette, cli, mcp): `region` is `model`,
   `level:<name>`, `cell:<scheme>/<key>` or `box`; `format` `svg` or `html`. Headless (`xray run issues.overhead --param region=level:Grade
-  --param format=html model.ifc --issues x.bcfzip --out plan.html`) the footprints come from the model's element bounds, every issue of
-  the BCF is used (there is no filter state) and colours are by type; `box` needs the viewer. `gps` (boolean) and `basemap` (`none`, `esri`, `osm`) are for `format=html` and need a located model: on the command
-  line FZK-Haus (IfcSite) works, Process-Plant (no coordinates) is refused with the reason (`xray run issues.overhead --param format=html
-  --param gps=true --param basemap=osm AC20-FZK-Haus.ifc --issues x.bcfzip --out plan.html`).
+  --param format=html model.ifc --issues x.bcfzip --out plan.html`) the outlines come from the vertices web-ifc read, every issue of
+  the BCF is used (there is no filter state) and colours are by type; `box` needs the viewer. `gps` (boolean) is for `format=html` and
+  needs a located model: on the command line FZK-Haus (IfcSite) and Process-Plant (IfcMapConversion, IfcSite) work (`xray run issues.overhead
+  --param format=html --param gps=true --issues x.bcfzip --out plan.html models/Process-Plant.ifc`). The `basemap` parameter is gone.
 
 ## Search and status bar
 

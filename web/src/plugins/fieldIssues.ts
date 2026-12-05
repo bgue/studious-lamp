@@ -34,6 +34,8 @@ import { colourLabel, pinStyle } from '../issues/fieldStyle';
 import { ruleText } from '../issues/pinRules';
 import type { OverheadView } from '../issues/overheadUi';
 import type { OverheadSource } from '../issues/overheadModel';
+import { hullsOfMesh } from '../issues/overheadHull';
+import type { MeshLike } from '../issues/overheadHull';
 import { FieldState, issuesCsv } from '../issues/fieldState';
 import { deriveLevel } from '../issues/fieldLevel';
 import { applyLocations } from '../issues/fieldLocation';
@@ -93,7 +95,7 @@ declare global {
       csv(download?: boolean): string;
       /** The overhead view (issues/overheadUi.ts): a plan of the pins over the stage, exported as SVG or HTML. `open` loads it on first use. */
       overhead: {
-        open(o?: { region?: string; filter?: boolean; grid?: boolean; units?: boolean; cells?: boolean; props?: string[]; gps?: boolean; basemap?: 'none' | 'esri' | 'osm' }): Promise<OverheadView>;
+        open(o?: { region?: string; filter?: boolean; grid?: boolean; units?: boolean; cells?: boolean; props?: string[]; gps?: boolean }): Promise<OverheadView>;
         readonly view: OverheadView | null;
         /** What the view and `issues.overhead` draw from: the model, the issues with the live filter and colouring, the partitions, the section box. */
         source(): OverheadSource | null;
@@ -688,6 +690,7 @@ export const fieldIssuesPlugin: AppPlugin = {
         numberOf: (t) => bcf.pinNumber(t),
         georef: window.__xrayMap?.georef() ?? null,
         geoStatus: window.__xrayMap?.state().status ?? 'Location of the model',
+        hulls: () => (app.loaded ? hullsOfMesh(app.loaded.geometry as unknown as MeshLike) : null),
       };
     }
 

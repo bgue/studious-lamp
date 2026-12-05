@@ -1,15 +1,17 @@
-// Smoke test of the GPS and map options of the overhead HTML export, on /?model=fzk-haus (IfcSite latitude and longitude) and
+// Smoke test of the GPS page of the overhead HTML export, on /?model=fzk-haus (IfcSite latitude and longitude, set by hand here) and
 // /?model=process-plant (IfcMapConversion UTM 14N and IfcSite, a fictional place) and /?model=linear-bridge (no location until one is set by hand):
-//   - the export dialog: GPS and Basemap are enabled on Process-Plant; disabled with the reason on Linear-Bridge, enabled once a map location is set by hand, and the
-//     tile provider is named with what it learns (the site area); the exported file has the transform, each issue's place and the CSP;
+//   - the export dialog: GPS is enabled on Process-Plant; disabled with the reason on Linear-Bridge, enabled once a map location is set by hand;
+//     the exported file has the transform, each issue's place and the CSP, and no basemap option exists;
 //   - the exported file is opened with a mocked geolocation (context.setGeolocation, grantPermissions): the dot and its accuracy circle, the
 //     distance and bearing to a pin ("N m, NE") checked against the haversine of the issues' embedded places, live updates when the
 //     position moves, Next nearest open issue (twice), a heading cone from a deviceorientationabsolute event, the accuracy warning
 //     (> 25 m), the far message (> 500 m), calibration with one pin (the dot lands on the pin; kept after a reload; reset), two pins;
+//   - a walk of several fixes: the course arrow on the dot points the way walked, the trail grows (30 at most), the turn hint to a selected
+//     issue is relative to the walking direction and updates, pins merge into count bubbles when zoomed out (the selected one stays out) and
+//     split again when zoomed in, a tap on a bubble zooms in, Heading up turns the map by the course while pins stay upright;
 //   - denied permission and a page that is not a secure context give their messages;
-//   - privacy: every request of the page is recorded: none but the tile host's (images, tile numbers only), none carries the position;
-//     offline (tiles aborted) the plan shows with a message; no console error (a CSP violation would be one);
-//   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png, gps-tiles-offline.png in $GPS_SHOTS.
+//   - privacy: every request of the page is recorded: only the file itself, none carries the position, no console error (a CSP violation);
+//   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png in $GPS_SHOTS.
 // Usage: SMOKE_PORT=5935 node bench/smoke-overhead-gps.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -53,8 +55,7 @@ function check(name, ok, detail = '') {
 }
 const errors = [];
 const watch = (page, tag) => {
-  // the offline page aborts its tile requests on purpose: the browser logs those
-  page.on('console', (m) => { if (m.type() === 'error' && !(tag === 'offline' && /ERR_FAILED/.test(m.text()))) errors.push(`[${tag}] ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${tag}] ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`[${tag} pageerror] ${e.message}`));
 };
 const hav = (a, b, c, d) => {
@@ -108,22 +109,19 @@ try {
   await vp.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin');
   await vp.click('[data-overhead] details:has([data-overhead-gps]) summary');
   const dlg = await vp.evaluate(() => ({
-    gps: !document.querySelector('[data-field=overhead-gps]').disabled, base: !document.querySelector('[data-field=overhead-basemap]').disabled,
+    gps: !document.querySelector('[data-field=overhead-gps]').disabled, base: !!document.querySelector('[data-field=overhead-basemap]'),
     note: document.querySelector('[data-overhead-geonote]').textContent,
   }));
-  check('the dialog enables GPS and Basemap for a located model and says where the place comes from (Manual)', dlg.gps && dlg.base && /Manual/.test(dlg.note), dlg.note.slice(0, 120));
-  check('the dialog says the device position stays in the page and that basemap is off', /stays in the page/.test(dlg.note) && /Basemap off/.test(dlg.note));
-  await vp.selectOption('[data-field=overhead-basemap]', 'osm');
-  const note2 = await vp.textContent('[data-overhead-geonote]');
-  check('choosing a provider names it and what it learns', /tile\.openstreetmap\.org/.test(note2) && /area of the site/.test(note2) && /Offline the plan shows without tiles/.test(note2), note2.slice(-200));
+  check('the dialog enables GPS for a located model, says where the place comes from (Manual) and has no basemap option', dlg.gps && !dlg.base && /Manual/.test(dlg.note), dlg.note.slice(0, 120));
+  check('the dialog says the device position stays in the page and that the file makes no network request', /stays in the page/.test(dlg.note) && /no network request/.test(dlg.note));
   await vp.check('[data-field=overhead-gps]');
   await vp.screenshot({ path: join(shots, 'gps-dialog.png') });
   const exp = await vp.evaluate(() => { const r = window.__xrayField.overhead.view.exportFile('html', false); return r ? { name: r.name, text: r.text } : null; });
   check('Export HTML gives the live map page', !!exp && /xo-geo/.test(exp.text) && /fzk|FZK/i.test(exp.name) && /<b>Location<\/b>Manual/.test(exp.text), exp?.name);
   const file = join(tmp, exp.name);
   writeFileSync(file, exp.text);
-  const noTiles = await vp.evaluate(() => { const v = window.__xrayField.overhead.view; v.state.basemap = 'none'; return v.exportFile('html', false).text; });
-  check('without a basemap the file allows no host and has no tile control', !/https:\/\/(tile|server)\./.test(noTiles.replace(/<a [^>]*>/g, '')) && !/id="xo-tiles-on"/.test(noTiles));
+  const plain = await vp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
+  check('the file allows no host and has no tile control', !/https:\/\/(tile|server)\./.test(plain.replace(/<a [^>]*>/g, '')) && !/id="xo-tiles-on"/.test(plain) && /default-src 'none'/.test(plain));
   await vctx.close();
 
   const G = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(exp.text)[1]);
@@ -133,16 +131,6 @@ try {
   const lat0 = G.pins[0].lat, lon0 = G.pins[0].lon;
   const at = (n, dEast = 0, dNorth = 0) => ({ latitude: P(n).lat + dNorth / mPerDegLat, longitude: P(n).lon + dEast / mPerDegLon(P(n).lat), accuracy: 6 });
 
-  // a small tile (drawn in a page: light map-like squares) for the routed tile host
-  const scratch = await browser.newPage();
-  const tilePng = Buffer.from((await scratch.evaluate(() => {
-    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
-    g.fillStyle = '#dfe9d5'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#c9d8bd'; g.fillRect(0, 0, 128, 128); g.fillRect(128, 128, 128, 128);
-    g.strokeStyle = '#f7f4ea'; g.lineWidth = 10; g.beginPath(); g.moveTo(0, 70); g.lineTo(256, 190); g.stroke();
-    return c.toDataURL('image/png').split(',')[1];
-  })), 'base64');
-  await scratch.close();
-
   // ------------------------------------------------------------ the exported file, with a mocked position
   const requests = [];
   const open = async (opts = {}) => {
@@ -150,7 +138,6 @@ try {
     const page = await ctx.newPage();
     watch(page, opts.tag ?? 'file');
     page.on('request', (r) => { if (!r.url().startsWith('data:')) requests.push(r.url()); });
-    await page.route(/tile\.openstreetmap\.org/, (route) => (opts.offline ? route.abort() : route.fulfill({ status: 200, contentType: 'image/png', body: tilePng })));
     if (opts.insecure) {
       await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
       await page.route('http://site.test/plan.html', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: exp.text }));
@@ -167,9 +154,7 @@ try {
   };
 
   const { ctx, page } = await open({ tag: 'desktop' });
-  check('the file starts with the plan, tiles and no position', (await page.locator('.xo-pin').count()) === 6 && !(await me(page)));
-  await page.waitForFunction(() => document.querySelectorAll('#xo-tiles image').length > 0);
-  check('tiles are drawn under the plan, with the attribution', (await page.locator('#xo-tiles image').count()) > 0 && /OpenStreetMap contributors/.test(await page.textContent('#xo-attr')));
+  check('the file starts with the plan and no position', (await page.locator('.xo-pin').count()) + (await page.locator('.xo-cluster').count()) > 0 && !(await me(page)));
   await page.click('#xo-gps-btn');
   await page.waitForSelector('#xo-dot');
   const m1 = await me(page);
@@ -280,7 +265,100 @@ try {
   check('Follow me keeps the dot in the middle', Math.abs(vbc[0]) < 0.5 && Math.abs(vbc[1]) < 0.5 && vbc[2] < 120, JSON.stringify(vbc));
   await ctx.close();
 
-  // ------------------------------------------------------------ denied, not secure, offline, privacy
+  // ------------------------------------------------------------ a walk: course, trail, turn hint, clusters, Heading up
+  {
+    const w = await open({ tag: 'walk', geo: at(1, 0, 0), viewport: { width: 1100, height: 900 } });
+    const wp = w.page;
+    const course = () => wp.evaluate(() => { const g = document.getElementById('xo-me'); return g && g.dataset.course !== undefined ? Number(g.dataset.course) : null; });
+    const trailN = () => wp.evaluate(() => Number(document.getElementById('xo-trail')?.dataset.n ?? 0));
+    const turn = () => wp.evaluate(() => { const t = document.getElementById('xo-nav-turn'); return { text: t.firstChild?.textContent ?? '', n: t.dataset.turn === undefined ? null : Number(t.dataset.turn), how: t.dataset.src ?? '' }; });
+    await wp.click('#xo-gps-btn');
+    await wp.waitForSelector('#xo-dot');
+    check('one fix gives a dot and no course arrow yet', (await course()) === null && (await wp.locator('#xo-course').count()) === 0);
+    // a walk east, five fixes 5 m apart (accuracy 3 m), with jitter of 1 m in between that must not turn the course
+    const path = [];
+    for (let k = 1; k <= 5; k++) path.push(at(1, 5 * k, 0));
+    for (const f of path) {
+      await w.ctx.setGeolocation({ ...f, accuracy: 3 });
+      await wp.waitForTimeout(250);
+      await w.ctx.setGeolocation({ latitude: f.latitude + 1 / mPerDegLat, longitude: f.longitude, accuracy: 3 });
+      await wp.waitForTimeout(150);
+    }
+    const c1 = await course();
+    check('the course arrow points the way walked (east, jitter ignored)', c1 !== null && Math.abs(c1 - 90) < 6 && (await wp.locator('#xo-course').count()) === 1, String(c1));
+    const tn = await trailN();
+    check('the trail holds the positions walked (5 to 30), in memory only', tn >= 5 && tn <= 30 && !(await wp.evaluate(() => JSON.stringify(Object.assign({}, localStorage)))).includes('trail'), String(tn));
+    // select pin 2 and check the hint against the bearing from the last fix
+    await tapPin(wp, 2);
+    await wp.waitForSelector('#xo-p2.sel');
+    const last = path[path.length - 1];
+    const brg = (a, b, c, d) => { const r = Math.PI / 180, p1 = a * r, p2 = c * r, dl = (d - b) * r; return ((Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / r) + 360) % 360; };
+    const want = ((brg(last.latitude + 1 / mPerDegLat, last.longitude, P(2).lat, P(2).lon) - c1 + 540) % 360) - 180;
+    const t1 = await turn();
+    check('the turn hint is relative to the walking direction', t1.how === 'walking' && /^(Turn \d+° (left|right)|Straight ahead|Behind you)$/.test(t1.text) && t1.n !== null && Math.abs(t1.n - want) < 12, `${t1.text} (${t1.n}) wanted ${want.toFixed(0)}`);
+    // walk on toward the pin: the hint changes as the position moves
+    const before = (await go(wp));
+    await w.ctx.setGeolocation({ ...at(2, 0, -8), accuracy: 3 });
+    await wp.waitForFunction((v) => document.getElementById('xo-nav-go').textContent !== v, before);
+    await wp.waitForTimeout(200);
+    const t2 = await turn();
+    check('the hint and the distance update live', t2.n !== null && t2.n !== t1.n, `${t1.text} -> ${t2.text}`);
+    await wp.screenshot({ path: join(shots, 'gps-walk.png') });
+
+    // clusters: zoom out and the pins merge, zoom in and they split; the selected pin is never inside one
+    await wp.click('#xo-r4 td:nth-child(5)');
+    await wp.waitForTimeout(600);
+    const wheel = (dy, n) => wp.evaluate(([d, k]) => { const m = document.getElementById('xo-map'), r = m.getBoundingClientRect(); for (let i = 0; i < k; i++) m.dispatchEvent(new WheelEvent('wheel', { deltaY: d, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); }, [dy, n]);
+    await wp.evaluate(() => document.getElementById('xo-map').scrollIntoView());
+    const state = () => wp.evaluate(() => ({
+      clusters: [...document.querySelectorAll('.xo-cluster')].map((c) => c.dataset.ns.split(',').map(Number)),
+      hidden: [...document.querySelectorAll('.xo-pin.cl')].map((p) => Number(p.dataset.n)),
+      shown: [...document.querySelectorAll('.xo-pin:not(.cl)')].map((p) => Number(p.dataset.n)),
+      sel: Number(document.querySelector('.xo-pin.sel')?.dataset.n),
+    }));
+    await wheel(300, 14);
+    const out = await state();
+    check('zoomed out: pins merge into count bubbles', out.clusters.length >= 1 && out.hidden.length >= 2, JSON.stringify(out));
+    check('every pin is in a bubble or shown, once; the selected pin is shown and in no bubble', out.hidden.length + out.shown.length === 6 && out.clusters.flat().length === out.hidden.length && out.shown.includes(out.sel) && !out.clusters.flat().includes(out.sel) && (await wp.locator('.xo-pins > .xo-pin').last().getAttribute('data-n')) === String(out.sel), JSON.stringify(out));
+    check('the table keeps every issue as a row (per issue, not per bubble)', (await wp.locator('#xo-table tbody tr').count()) === 6);
+    await wp.screenshot({ path: join(shots, 'gps-clusters.png') });
+    // deselect (the selected pin is drawn over the bubble at this zoom), then the pin joins the bubble
+    await wp.evaluate(() => document.querySelector('#xo-r4 td').click());
+    check('deselected, the pin joins the bubble: six in one', (await state()).clusters.flat().length === 6);
+    const bubble = await wp.locator('.xo-cluster').first().boundingBox();
+    const s0 = await wp.evaluate(() => document.getElementById('xo-live').getAttribute('viewBox').split(' ')[2]);
+    await wp.mouse.click(bubble.x + bubble.width / 2, bubble.y + bubble.height / 2);
+    const s1 = await wp.evaluate(() => document.getElementById('xo-live').getAttribute('viewBox').split(' ')[2]);
+    check('a tap on a bubble zooms in to its issues', Number(s1) < Number(s0) * 0.7, `${s0} -> ${s1}`);
+    await wheel(-300, 25);
+    const inn = await state();
+    check('zoomed in: the bubbles split into pins', inn.clusters.length === 0 && inn.hidden.length === 0, JSON.stringify(inn));
+
+    // Heading up: no compass here, so the map turns by the walking direction; pins and labels stay upright
+    await wp.click('#xo-fit');
+    await wp.click('#xo-hup');
+    const north = await wp.evaluate(() => JSON.parse(document.getElementById('xo-geo').textContent).north);
+    const rot = await wp.evaluate(() => Number(document.getElementById('xo-map').dataset.rot));
+    const c2 = await course();
+    const wantRot = (((north - c2) % 360) + 540) % 360 - 180;
+    check('Heading up turns the map by the walking direction (no compass)', (await wp.getAttribute('#xo-hup', 'aria-pressed')) === 'true' && Math.abs(rot - wantRot) < 3, `rot ${rot} want ${wantRot} course ${c2}`);
+    const angles = await wp.evaluate(() => {
+      const ang = (el) => { const m = el.getScreenCTM(); return Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI * 10) / 10; };
+      return { map: ang(document.getElementById('xo-rot')), pin: ang(document.querySelector('.xo-pin .xo-u')), rose: ang(document.getElementById('xo-rose')), arrow: ang(document.getElementById('xo-course')) };
+    });
+    check('the plan is turned, the pins stay upright', Math.abs(angles.map - rot) < 0.6 && Math.abs(angles.pin) < 0.6, JSON.stringify(angles));
+    check('with Heading up the course arrow points up the screen', Math.abs(((angles.arrow + 540) % 360) - 180) < 4 || Math.abs(angles.arrow) < 4, JSON.stringify(angles));
+    await wp.screenshot({ path: join(shots, 'gps-headingup.png') });
+    // a compass reading takes over, and the rose shows the way the device faces
+    await wp.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { alpha: 0, beta: 0, gamma: 0, absolute: true })));
+    await wp.waitForTimeout(100);
+    check('a compass reading shows the facing wedge on the rose', (await wp.getAttribute('#xo-face', 'visibility')) === 'visible');
+    await wp.click('#xo-hup');
+    check('turning Heading up off returns to north up', Number(await wp.getAttribute('#xo-map', 'data-rot')) === 0);
+    await w.ctx.close();
+  }
+
+  // ------------------------------------------------------------ denied, not secure, privacy
   const den = await open({ deny: true, tag: 'denied' });
   await den.page.click('#xo-gps-btn');
   await den.page.waitForFunction(() => /permission was denied/.test(document.getElementById('xo-gps-msg').textContent));
@@ -293,15 +371,8 @@ try {
   check('a page that is not a secure context says so', /plain http.*https/.test(insMsg) && (await me(ins.page)) === null, insMsg.slice(0, 140));
   await ins.ctx.close();
 
-  const off = await open({ offline: true, tag: 'offline' });
-  await off.page.waitForFunction(() => /could not be loaded/.test(document.getElementById('xo-gps-msg').textContent));
-  check('offline the plan shows without tiles, with a message', (await off.page.locator('.xo-pin').count()) === 6 && (await off.page.locator('.xo-f').count()) > 0, (await msgs(off.page)).join(' | ').slice(0, 100));
-  await off.page.screenshot({ path: join(shots, 'gps-tiles-offline.png') });
-  await off.ctx.close();
-
   // the phone
   const ph = await open({ mobile: true, viewport: { width: 390, height: 844 }, tag: 'phone' });
-  await ph.page.waitForFunction(() => document.querySelectorAll('#xo-tiles image').length > 0);
   await ph.page.click('#xo-gps-btn');
   await ph.page.waitForSelector('#xo-dot');
   await ph.page.evaluate(() => document.querySelector('#xo-r2 td').click());
@@ -315,8 +386,7 @@ try {
 
   // the privacy ledger: every request of every page above
   const urls = requests.filter((u) => !u.startsWith('file:'));
-  const tileReq = urls.filter((u) => /tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(u));
-  check('the only requests are map tiles (by tile number) and the file itself', urls.every((u) => /tile\.openstreetmap\.org|site\.test\/plan\.html/.test(u)) && tileReq.length > 0, `${urls.length} requests, ${tileReq.length} tiles`);
+  check('the only request is the file itself: no tiles, nothing else', urls.every((u) => /site\.test\/plan\.html/.test(u)), `${urls.length} requests`);
   const leak = requests.filter((u) => /49\.\d{3,}|8\.\d{3,}|latitude|longitude|lat=|lon=/i.test(decodeURIComponent(u)));
   check('no request carries the position', leak.length === 0, leak.slice(0, 2).join(' | '));
 
@@ -342,8 +412,8 @@ try {
     });
     await lp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
     await lp.click('[data-overhead] details:has([data-overhead-gps]) summary');
-    const ldlg = await lp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, base: document.querySelector('[data-field=overhead-basemap]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
-    check('Process-Plant: GPS and Basemap are enabled (the sample has a location)', !ldlg.gps && !ldlg.base && !/no location on Earth/.test(ldlg.note), ldlg.note.slice(0, 100));
+    const ldlg = await lp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
+    check('Process-Plant: GPS is enabled (the sample has a location)', !ldlg.gps && !/no location on Earth/.test(ldlg.note), ldlg.note.slice(0, 100));
     await lctx.close();
     check('no page errors on Process-Plant', lerr.length === 0, lerr.slice(0, 2).join(' | '));
   }
@@ -364,12 +434,12 @@ try {
   });
   await pp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
   await pp.click('[data-overhead] details:has([data-overhead-gps]) summary');
-  const pdlg = await pp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, base: document.querySelector('[data-field=overhead-basemap]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
-  check('Linear-Bridge: GPS and Basemap are disabled with the reason and where to set a location', pdlg.gps && pdlg.base && /no location on Earth/.test(pdlg.note) && /Settings > Map > Align manually/.test(pdlg.note), pdlg.note.slice(0, 100));
+  const pdlg = await pp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
+  check('Linear-Bridge: GPS is disabled with the reason and where to set a location', pdlg.gps && /no location on Earth/.test(pdlg.note) && /Settings > Map > Align manually/.test(pdlg.note), pdlg.note.slice(0, 100));
   await pp.evaluate(async () => { await window.__xrayMap.setManual({ lat: 51.5, lon: -0.12, rotation: 30 }, false); });
   await pp.evaluate(async () => { await window.__xrayField.overhead.open({ gps: true }); });
   const pdlg2 = await pp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
-  check('after setting a map location by hand they are enabled and say Manual', !pdlg2.gps && /Manual/.test(pdlg2.note), pdlg2.note.slice(0, 100));
+  check('after setting a map location by hand it is enabled and say Manual', !pdlg2.gps && /Manual/.test(pdlg2.note), pdlg2.note.slice(0, 100));
   const ptext = await pp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
   const PG = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(ptext)[1]);
   check('the manual location is what the file embeds (rotation too)', Math.abs(PG.T.lat - 51.5) < 1e-6 && Math.abs(PG.T.lon + 0.12) < 1e-6 && PG.T.rot === 30 && PG.north === 30, JSON.stringify(PG.T));

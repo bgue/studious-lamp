@@ -2,7 +2,7 @@
 // Content-Security-Policy, and the options of the export. The page itself is in overheadGpsPage.ts. Tested in tests/issues-overhead-gps.test.ts.
 //
 // The page has to work from one file with no library, so the maths it needs (plan metres <-> latitude and longitude, distance and
-// bearing, the calibration, the tile corners) is written once here as plain JavaScript in `GPS_MATH_JS`. The same text is evaluated by the
+// bearing, the calibration, the course from successive fixes, the turn hint, the pin clusters) is written once here as plain JavaScript in `GPS_MATH_JS`. The same text is evaluated by the
 // tests against the TypeScript maths of src/map/geo.ts, so the two cannot drift.
 //
 // Frames. A pin is at (x, y) in the IFC frame (the plan). The Georef of the viewer says which latitude and longitude the viewer origin
@@ -12,8 +12,6 @@
 
 import { latLonOfEnu, viewerToEnu } from '../map/geo';
 import type { Georef, GeoSource } from '../map/geo';
-import { PROVIDERS } from '../map/providers';
-import type { MapProvider } from '../map/providers';
 
 /** What the page needs to place a plan point on the Earth. */
 export interface OverheadGeo {
@@ -39,37 +37,17 @@ export function planToLatLon(geo: OverheadGeo, x: number, y: number): [number, n
   return latLonOfEnu(e, n, geo.lat, geo.lon);
 }
 
-export type BasemapId = 'none' | 'esri' | 'osm';
-export const BASEMAPS: ReadonlyArray<{ id: BasemapId; label: string }> = [
-  { id: 'none', label: 'None (the plan alone)' },
-  { id: 'esri', label: PROVIDERS.esri.label },
-  { id: 'osm', label: PROVIDERS.osm.label },
-];
-
 export interface HtmlOptions {
-  /** "You are here", distance and bearing to an issue, Directions, calibration. Needs the model to have a location. */
+  /** The live map page: "You are here", compass, walking direction, distance and turn hint, Directions, calibration. Needs the model to have a location. */
   gps?: boolean;
-  /** Map tiles under the plan, fetched from the provider when the file is opened. Off by default. */
-  basemap?: BasemapId;
-}
-
-export function basemapProvider(id: BasemapId | undefined): MapProvider | null {
-  return id === 'esri' || id === 'osm' ? PROVIDERS[id] : null;
-}
-
-/** The origin ("https://host") of a tile template, for the CSP. */
-export function tileOrigin(template: string): string {
-  return new URL(template.replace(/\{[a-z]+\}/gi, '0')).origin;
 }
 
 /**
- * The policy of every HTML export: nothing is loaded and nothing is sent, except map tiles from the one host of the chosen provider
- * (images only). Scripts and styles are the inline ones of the file.
+ * The policy of every HTML export: nothing is loaded and nothing is sent. The page has no external script, style, font, image or tile, and
+ * the policy would stop one. Scripts and styles are the inline ones of the file.
  */
-export function contentSecurityPolicy(basemap: BasemapId | undefined): string {
-  const p = basemapProvider(basemap);
-  const img = p ? `data: ${tileOrigin(p.template)}` : 'data:';
-  return `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src ${img}; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'`;
+export function contentSecurityPolicy(): string {
+  return "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
 }
 
 const CLOSED_RE = /^(resolved|closed|done|solved|completed|rejected|cancel+ed|fixed|verified)$/i;
@@ -105,23 +83,32 @@ function wrap(a){while(a>Math.PI)a-=2*Math.PI;while(a<=-Math.PI)a+=2*Math.PI;ret
 function cal2(r1,p1,r2,p2){
 if(Math.hypot(r2[0]-r1[0],r2[1]-r1[1])<5||Math.hypot(p2[0]-p1[0],p2[1]-p1[1])<5)return null;
 return{ox:p1[0]-r1[0],oy:p1[1]-r1[1],rot:wrap(Math.atan2(p2[1]-p1[1],p2[0]-p1[0])-Math.atan2(r2[1]-r1[1],r2[0]-r1[0])),px:r1[0],py:r1[1]}}
-function tileLL(z,x,y){var n=Math.pow(2,z);return[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*R2D,x/n*360-180]}
-function llTile(z,lat,lon){var n=Math.pow(2,z),la=lat*D2R;return[(lon+180)/360*n,(1-Math.log(Math.tan(la)+1/Math.cos(la))/Math.PI)/2*n]}
-function tileMatrix(T,c,z,x,y){
-function P(ll){return calApply(c,llToPlan(T,ll[0],ll[1]))}
-var nw=P(tileLL(z,x,y)),ne=P(tileLL(z,x+1,y)),sw=P(tileLL(z,x,y+1));
-return[(ne[0]-nw[0])/256,(ne[1]-nw[1])/256,(sw[0]-nw[0])/256,(sw[1]-nw[1])/256,nw[0],nw[1]]}
-function tilesFor(T,c,r,upx,minZ,maxZ,maxN){
-var xs=[r[0],r[2],r[0],r[2]],ys=[r[1],r[1],r[3],r[3]],la0=90,la1=-90,lo0=180,lo1=-180,i,ll;
-for(i=0;i<4;i++){ll=planToLL(T,calInvert(c,[xs[i],ys[i]])[0],calInvert(c,[xs[i],ys[i]])[1]);la0=Math.min(la0,ll[0]);la1=Math.max(la1,ll[0]);lo0=Math.min(lo0,ll[1]);lo1=Math.max(lo1,ll[1])}
-var mid=(la0+la1)/2,res=upx*T.sc;
-var z=Math.round(Math.log(156543.03392*Math.cos(mid*D2R)/Math.max(res,1e-6))/Math.LN2);
-z=Math.max(minZ,Math.min(maxZ,z));
-for(;;){
-var a=llTile(z,la1,lo0),b=llTile(z,la0,lo1),n=Math.pow(2,z);
-var x0=Math.max(0,Math.floor(a[0])),x1=Math.min(n-1,Math.floor(b[0])),y0=Math.max(0,Math.floor(a[1])),y1=Math.min(n-1,Math.floor(b[1]));
-var cnt=(x1-x0+1)*(y1-y0+1);
-if(cnt<=maxN||z<=minZ){var out=[];for(var yy=y0;yy<=y1&&out.length<maxN;yy++)for(var xx=x0;xx<=x1&&out.length<maxN;xx++)out.push([xx,yy]);return{z:z,list:out}}
-z--}}
-return{radii:radii,vecToEnu:vecToEnu,enuToVec:enuToVec,enuToLL:enuToLL,llToEnu:llToEnu,planToLL:planToLL,llToPlan:llToPlan,bearing:bearing,compass:compass,fmtDist:fmtDist,haversine:haversine,initialBearing:initialBearing,CAL0:CAL0,calApply:calApply,calInvert:calInvert,cal1:cal1,cal2:cal2,tileLL:tileLL,llTile:llTile,tileMatrix:tileMatrix,tilesFor:tilesFor}})();
+function angDiff(a,b){var d=((b-a)%360+540)%360-180;return d===-180?180:d}
+function turnText(d){var a=Math.abs(d);if(a<=15)return'Straight ahead';if(a>=150)return'Behind you';return'Turn '+Math.round(a/5)*5+'\\u00B0 '+(d>0?'right':'left')}
+var COURSE_MIN=2.5,COURSE_KEEP=0.55;
+function courseStep(s,e,n,acc,t){
+if(!s)return{ax:e,ay:n,vx:0,vy:0,brg:null,t:t,n:0};
+var dx=e-s.ax,dy=n-s.ay,d=Math.hypot(dx,dy);
+if(d<Math.max(COURSE_MIN,acc||0))return s;
+var ux=dx/d,uy=dy/d,vx=s.brg===null?ux:s.vx*COURSE_KEEP+ux*(1-COURSE_KEEP),vy=s.brg===null?uy:s.vy*COURSE_KEEP+uy*(1-COURSE_KEEP);
+if(Math.hypot(vx,vy)<0.05){vx=ux;vy=uy}
+return{ax:e,ay:n,vx:vx,vy:vy,brg:bearing(vx,vy),t:t,n:s.n+1}}
+function upRotation(h,north){return angDiff(0,north-h)}
+function easeAngle(cur,target,k){return cur+angDiff(cur,target)*k}
+function cluster(ps,r,ex){
+var g={},list=[],used={},res={clusters:[],singles:[]},i,j,p,q,k,cx,cy,dx,dy,m,c,key;
+for(i=0;i<ps.length;i++){p=ps[i];if(p.n===ex)continue;list.push(p);key=Math.floor(p.x/r)+','+Math.floor(p.y/r);(g[key]=g[key]||[]).push(p)}
+for(i=0;i<list.length;i++){p=list[i];if(used[p.n])continue;used[p.n]=1;m=[p];cx=Math.floor(p.x/r);cy=Math.floor(p.y/r);
+for(dx=-1;dx<=1;dx++)for(dy=-1;dy<=1;dy++){c=g[(cx+dx)+','+(cy+dy)];if(!c)continue;for(j=0;j<c.length;j++){q=c[j];if(used[q.n])continue;if(Math.hypot(q.x-p.x,q.y-p.y)<=r){used[q.n]=1;m.push(q)}}}
+if(m.length===1){res.singles.push(p.n);continue}
+var sx=0,sy=0,same=true;for(k=0;k<m.length;k++){sx+=m[k].x;sy+=m[k].y;if(Math.hypot(m[k].x-p.x,m[k].y-p.y)>0.5)same=false}
+m.sort(function(a,b){return a.n-b.n});
+res.clusters.push({x:sx/m.length,y:sy/m.length,ns:m.map(function(a){return a.n}),same:same})}
+res.clusters.sort(function(a,b){return b.ns.length-a.ns.length||a.ns[0]-b.ns[0]});return res}
+function pie(cols,r){var m={},k,list=[],i,tot=cols.length,a0,a1,out='';for(i=0;i<cols.length;i++)m[cols[i]]=(m[cols[i]]||0)+1;for(k in m)list.push([k,m[k]]);
+list.sort(function(a,b){return b[1]-a[1]||(a[0]<b[0]?-1:1)});
+if(list.length>4){var rest=0;for(i=3;i<list.length;i++)rest+=list[i][1];list=list.slice(0,3);list.push(['#9aa3af',rest])}
+if(list.length===1)return'<circle r="'+r+'" fill="'+list[0][0]+'"/>';
+a0=-Math.PI/2;for(i=0;i<list.length;i++){a1=a0+2*Math.PI*list[i][1]/tot;out+='<path d="M0 0L'+(r*Math.cos(a0)).toFixed(2)+' '+(r*Math.sin(a0)).toFixed(2)+'A'+r+' '+r+' 0 '+(a1-a0>Math.PI?1:0)+' 1 '+(r*Math.cos(a1)).toFixed(2)+' '+(r*Math.sin(a1)).toFixed(2)+'z" fill="'+list[i][0]+'"/>';a0=a1}return out}
+return{radii:radii,vecToEnu:vecToEnu,enuToVec:enuToVec,enuToLL:enuToLL,llToEnu:llToEnu,planToLL:planToLL,llToPlan:llToPlan,bearing:bearing,compass:compass,fmtDist:fmtDist,haversine:haversine,initialBearing:initialBearing,CAL0:CAL0,calApply:calApply,calInvert:calInvert,cal1:cal1,cal2:cal2,angDiff:angDiff,turnText:turnText,courseStep:courseStep,upRotation:upRotation,easeAngle:easeAngle,cluster:cluster,pie:pie,COURSE_MIN:COURSE_MIN}})();
 `;
