@@ -100,6 +100,13 @@ export class IssuesController {
   /** The filter of the Views tab (the views plugin keeps it in step: `window.__xrayViews.setFilter`). */
   viewFilter: ViewFilter = 'all';
   detail: Detail = null;
+  /** The details of an issue show in the Issue tab of the right sidebar and the Issues list stays a list (a wide screen; plugins/issues.ts keeps it). */
+  dockDetail = false;
+  /** src/plugins/issues.ts sets these: whether the docking is possible here (not on a phone) and the change of the choice. */
+  dockAvailable: () => boolean = () => false;
+  setDockDetail: (on: boolean) => void = () => undefined;
+  /** src/plugins/issues.ts sets this: bring the Issue tab of the right sidebar to the front (an issue was opened on purpose). */
+  dockShow: () => void = () => undefined;
   statusFilter: StatusFilter = 'all';
   /** The "Proposed by agent" segment is selected (only meaningful while proposals are pending). */
   showProposed = false;
@@ -548,6 +555,7 @@ export class IssuesController {
     this.showTab?.('issues');
     this.detail = { kind: 'issue', id: guid };
     this.bcf.select(guid);
+    this.dockShow();
     if (o.apply !== false) {
       const vp = t.viewpoints.find((v) => v.data);
       if (vp) this.applyViewpoint(t, vp);

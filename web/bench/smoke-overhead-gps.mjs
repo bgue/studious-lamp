@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gear } from './overheadGear.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -107,6 +108,7 @@ try {
   await vp.evaluate(() => window.__xrayIssues.open('issues'));
   await vp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
   await vp.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin', { state: 'attached' });
+  await gear(vp);
   await vp.click('[data-overhead] details:has([data-overhead-gps]) summary');
   const dlg = await vp.evaluate(() => ({
     gps: !document.querySelector('[data-field=overhead-gps]').disabled, base: !!document.querySelector('[data-field=overhead-basemap]'),
@@ -411,6 +413,7 @@ try {
       window.__xrayBcf.createTopic({ title: 'Plant check', snapshot: false, viewpoint: false, pin: [(e.bounds[0] + e.bounds[3]) / 2, 0.5, (e.bounds[2] + e.bounds[5]) / 2] });
     });
     await lp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
+    await gear(lp);
     await lp.click('[data-overhead] details:has([data-overhead-gps]) summary');
     const ldlg = await lp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
     check('Process-Plant: GPS is enabled (the sample has a location)', !ldlg.gps && !/no location on Earth/.test(ldlg.note), ldlg.note.slice(0, 100));
@@ -433,6 +436,7 @@ try {
     window.__xrayBcf.createTopic({ title: 'Plant check', snapshot: false, viewpoint: false, pin: [(e.bounds[0] + e.bounds[3]) / 2, 0.5, (e.bounds[2] + e.bounds[5]) / 2] });
   });
   await pp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
+  await gear(pp);
   await pp.click('[data-overhead] details:has([data-overhead-gps]) summary');
   const pdlg = await pp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
   check('Linear-Bridge: GPS is disabled with the reason and where to set a location', pdlg.gps && /no location on Earth/.test(pdlg.note) && /Settings > Map > Align manually/.test(pdlg.note), pdlg.note.slice(0, 100));

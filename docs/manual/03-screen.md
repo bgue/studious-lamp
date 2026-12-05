@@ -18,12 +18,12 @@ From top to bottom and left to right:
   **Glow**, **Cutaway** (the modes, see 4.4), then the **Add to selection** toggle (see 3.3). To the right, the search bar (chapter 7). `Shift+T` shows or hides the bar.
 - **Left sidebar.** Four tabs: **Model** (the tree of elements), **Sets**, **Views** and **Issues**. `[` folds it.
 - **Tool strip.** A column of icons at the left edge of the canvas, with one button per tool: Open model, X-ray, View
-  modes, Measure, Clearance, Penetrations, Cleanup and others. A tool with settings opens a *drawer* beside the strip.
+  modes, Measure, Clearance, Penetrations, Cleanup, **Plan & split** (the plan of the issue pins, alone or beside the 3D view; `O`) and others. A tool with settings opens a *drawer* beside the strip.
   Only one drawer is open at a time. `Esc` closes it. `T` shows or hides the strip.
 - **Canvas.** The model.
 - **View cube** (the *gizmo*), bottom right. A cube you click to look from a side, with the pointer-mode toggle, the undo
   and redo buttons and the section strip under it. `V` shows or hides it.
-- **Right sidebar.** Tabs: **Properties**, **Classification**, **Parameters**, **Script** and **4D**. A **Revision** tab
+- **Right sidebar.** Tabs: **Properties**, **Classification**, **Parameters**, **Issue** (the details of the selected issue, when docked), **Script** and **4D**. A **Revision** tab
   appears only while you compare model versions (chapter 20). `]` folds it. The **Parameters** tab holds every setting
   of the viewer in folders, with a tooltip on each (hover for 350 ms).
 - **Status bar.** One line along the bottom. It shows the model name and element count, whether x-ray is on, the number of

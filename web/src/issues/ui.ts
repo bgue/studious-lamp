@@ -131,11 +131,11 @@ export interface IssuesPanel {
 }
 
 /** Build the panel into `host`. */
-export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: 'issues' | 'views' = 'issues'): IssuesPanel {
+export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: 'issues' | 'views' | 'detail' = 'issues'): IssuesPanel {
   ensureStyles();
   const root = el('div', 'is-root');
-  root.id = mode === 'issues' ? 'issues-panel' : 'views-drawings';
-  root.setAttribute('data-help-key', mode === 'issues' ? 'Issues panel' : 'Views panel/Drawings');
+  root.id = mode === 'issues' ? 'issues-panel' : mode === 'detail' ? 'issue-detail-panel' : 'views-drawings';
+  root.setAttribute('data-help-key', mode === 'issues' ? 'Issues panel' : mode === 'detail' ? 'Right sidebar/Issue tab' : 'Views panel/Drawings');
   if (mode === 'views') root.classList.add('is-embedded');
   host.appendChild(root);
   const urls = new Map<string, { sig: string; url: string }>();
@@ -477,9 +477,18 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
 
   function issueDetail(t: BcfTopic): HTMLElement[] {
     const out: HTMLElement[] = [];
-    const back = act(button('‹ Issues', () => { c.detail = null; c.emit(); }, { title: 'Back to the list' }), 'back');
+    const docked = mode === 'detail';
+    const back = docked ? null : act(button('‹ Issues', () => { c.detail = null; c.emit(); }, { title: 'Back to the list' }), 'back');
     const head = el('div', 'is-head');
-    head.append(back, el('div', 'is-title', { 'data-issue-title': '' }, t.title));
+    if (back) head.appendChild(back);
+    head.appendChild(el('div', 'is-title', { 'data-issue-title': '' }, t.title));
+    // The anchor: on a wide screen the detail can stay in the Issue tab of the right sidebar, so the tree stays open for navigation.
+    if (c.dockAvailable()) {
+      const pinB = act(button(docked ? '\u{1F4CC}' : '\u{1F4CC} Dock', () => c.setDockDetail(!docked), { title: docked ? 'Unpin: show the details in this list again' : 'Pin the details to the Issue tab of the right sidebar and keep this list for navigation' }), docked ? 'undock-detail' : 'dock-detail');
+      pinB.setAttribute('aria-pressed', String(docked));
+      pinB.setAttribute('aria-label', docked ? 'Unpin the details from the right sidebar' : 'Pin the details to the right sidebar');
+      head.appendChild(pinB);
+    }
     out.push(head);
     const first = t.viewpoints.find((v) => v.snapshot);
     if (first?.snapshot) {
@@ -831,7 +840,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
 
   // ---------------------------------------------------------------- render
 
-  const statusText = (): string => (mode === 'issues' ? bcf.status : c.viewFilter === 'sheets' && c.sheetsPane ? c.sheetsPane.status() : mk.status);
+  const statusText = (): string => (mode !== 'views' ? bcf.status : c.viewFilter === 'sheets' && c.sheetsPane ? c.sheetsPane.status() : mk.status);
   const render = (): void => {
     const focus = document.activeElement as HTMLElement | null;
     const keep = focus && root.contains(focus) ? focus.getAttribute('data-keep') : null;
@@ -841,8 +850,17 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     root.textContent = '';
     const kids: HTMLElement[] = [];
     const d = c.detail;
-    if (mode === 'issues') {
-      const topic = d?.kind === 'issue' ? bcf.topic(d.id) : undefined;
+    if (mode === 'detail') {
+      // The Issue tab of the right sidebar: the selected issue (a click in the tree, the plan or a pin), else the open detail.
+      const sel = bcf.selectedTopic ? bcf.topic(bcf.selectedTopic) : undefined;
+      const topic = sel ?? (d?.kind === 'issue' ? bcf.topic(d.id) : undefined);
+      if (topic && c.dockDetail) kids.push(...issueDetail(topic));
+      else if (!c.dockDetail && c.dockAvailable()) {
+        const b = act(button('Dock the details here', () => c.setDockDetail(true), { primary: true, title: 'Show the details of the selected issue in this tab and keep the Issues list for navigation' }), 'dock-detail-tab');
+        kids.push(el('div', 'is-meta', { 'data-issue-hint': '' }, 'The details of an issue show in the Issues list. Dock them here to keep the list open for navigation.'), row(b));
+      } else kids.push(el('div', 'is-meta', { 'data-issue-hint': '' }, 'Select an issue in the Issues list, on the plan or in the 3D view: its details show here.'));
+    } else if (mode === 'issues') {
+      const topic = d?.kind === 'issue' && !c.dockDetail ? bcf.topic(d.id) : undefined;
       kids.push(...(topic ? issueDetail(topic) : issuesList()));
     } else {
       const b = banner();
@@ -853,7 +871,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
       else kids.push(...viewsExtras());
     }
     for (const k of kids) root.appendChild(k);
-    const clear = mode === 'issues' && c.field ? null : clearAll(); // in the Issues tab "Clear all…" is in the ⋯ menu
+    const clear = mode === 'detail' || (mode === 'issues' && c.field) ? null : clearAll(); // in the Issues tab "Clear all…" is in the ⋯ menu
     if (clear) root.appendChild(clear);
     root.appendChild(el('div', 'is-status', { role: 'status', 'data-issues-status': '' }, statusText()));
     const au = input('is-in', { type: 'text', placeholder: 'Your name (author of drawings and comments)', 'aria-label': 'Author', 'data-keep': 'author' }, mk.author);
@@ -878,7 +896,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     }
     // While a text box of the panel has the keyboard, redraw only when the list changed under it (typing must not lose focus).
     const f = document.activeElement;
-    if (f instanceof HTMLElement && root.contains(f) && f.matches('input[data-keep]:not([data-keep=query]), textarea') && c.detail) {
+    if (f instanceof HTMLElement && root.contains(f) && f.matches('input[data-keep]:not([data-keep=query]), textarea') && (c.detail || mode === 'detail')) {
       const st = root.querySelector('[data-issues-status]');
       if (st) st.textContent = statusText();
       return;

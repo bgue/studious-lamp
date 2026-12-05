@@ -1,5 +1,5 @@
 // Smoke test of the overhead view of the issues on /?model=process-plant with the sample punch list:
-//   - the sample list is imported (dialog flow); the Issues "⋯" menu opens the overhead view, the palette action and the operator exist;
+//   - the sample list is imported (dialog flow); the "Plan & split" tool of the left strip opens the overhead view, the palette action and the operator exist;
 //   - the plan shows one numbered pin per pinned issue, coloured like the legend; pan and wheel zoom change the view;
 //   - the filter checkbox: on follows the Issues filter (here Type = Punch), off shows every issue in the region;
 //   - a level region and a dragged rectangle narrow the pins; the rectangle and the status say how many;
@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gear, planTool } from './overheadGear.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -84,9 +85,9 @@ try {
   // ---- open from the ⋯ menu; the palette action and the operator exist
   const hasAction = await page.evaluate(() => !!window.__xray?.app && true);
   check('the app is up', hasAction);
-  await menuAct(page, 'more', 'fi-overhead');
+  await planTool(page, 'plan-only');
   await page.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin', { state: 'attached' });
-  check('the ⋯ menu opens the overhead view', true);
+  check('the Plan & split tool opens the overhead view', true);
   const ops = await page.evaluate(() => (window.__xrayOps?.registry?.list?.({ surface: 'palette' }) ?? []).map((o) => o.id));
   check('issues.overhead is a palette operator', ops.length === 0 || ops.includes('issues.overhead'), ops.length ? 'listed' : 'registry not exposed');
 
@@ -120,9 +121,11 @@ try {
   const punchPins = await page.evaluate(() => window.__xrayField.pinsShown().length);
   const onCount = await pinCount();
   check('filter on: the pins follow the Issues filter', onCount === punchPins && punchPins < pinned && punchPins > 0, `${onCount} of ${punchPins}`);
+  await gear(page);
   await page.uncheck('[data-field=overhead-filter]');
   await page.waitForFunction((n) => document.querySelectorAll('[data-overhead-map] .xo-pin').length === n, pinned);
   check('filter off: every issue in the region', (await pinCount()) === pinned);
+  await gear(page);
   await page.check('[data-field=overhead-filter]');
   await page.evaluate(() => window.__xrayField.clearFilter());
   await page.waitForFunction((n) => document.querySelectorAll('[data-overhead-map] .xo-pin').length === n, pinned);
@@ -143,6 +146,7 @@ try {
   await page.selectOption('[data-field=overhead-region]', 'model');
   await page.waitForFunction((n) => document.querySelectorAll('[data-overhead-map] .xo-pin').length === n, pinned);
   await page.waitForTimeout(200);
+  await gear(page);
   await page.click('[data-act=overhead-area]');
   const box = await page.locator('[data-overhead-map]').boundingBox();
   const a = await page.evaluate(() => { const d = window.__xrayField.overhead.view.data(); return { n: d.pins.length }; });
@@ -169,6 +173,7 @@ try {
 
   // ---- exports (real downloads)
   const dlOf = async (act) => {
+    await gear(page);
     const [d] = await Promise.all([page.waitForEvent('download'), page.click(`[data-act=${act}]`)]);
     const path = join(dl, d.suggestedFilename());
     await d.saveAs(path);
@@ -233,11 +238,13 @@ try {
 
   // ---- the region screenshot: a level with units outlined
   if (biggest && biggest[1] > 0) await page.selectOption('[data-field=overhead-region]', biggest[0]);
+  await gear(page);
   await page.check('[data-field=overhead-units]');
   const outlined = await page.waitForFunction(() => (window.__xrayField.overhead.view.data()?.outlines.length ?? 0) > 0, null, { timeout: 90000 }).then(() => true, () => false);
   check('Units draws the outlines of the partition units', outlined, await page.evaluate(() => JSON.stringify((window.__xrayField.overhead.view.data()?.outlines ?? []).slice(0, 3).map((o) => o.label))));
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(shots, 'overhead-region.png') });
+  await gear(page);
   await page.uncheck('[data-field=overhead-units]');
   await page.selectOption('[data-field=overhead-region]', 'model');
   // the operator in the viewer: the live filter and colouring, the file is a download
@@ -274,6 +281,7 @@ try {
   }, csv);
   await pp.evaluate(() => { window.__xrayIssues.close?.(); return window.__xrayField.overhead.open({}); });
   await pp.waitForSelector('[data-overhead-map] .xo-pin', { state: 'attached' });
+  await gear(pp);
   const lay = await pp.evaluate(() => {
     const inView = (sel) => { const e = document.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight; };
     return { svg: inView('[data-act=overhead-svg]'), html: inView('[data-act=overhead-html]'), close: inView('[data-act=overhead-close]'), region: inView('[data-field=overhead-region]'), scrollX: document.documentElement.scrollWidth > innerWidth + 1, map: document.querySelector('[data-overhead-map]').getBoundingClientRect().height };

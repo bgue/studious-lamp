@@ -390,6 +390,24 @@ export const FOLDER_HELP: Record<string, HelpEntry> = {
     'Click a row to see its view. Click Accept to keep it as a Draft, or Discard to drop it.',
     'Report: Appendix J, Coordination tools',
   ),
+  'Right sidebar/Issue tab': h(
+    'The tab holds the details of the chosen issue. The list on the left stays open for you to move between issues.',
+    'You read and edit one problem report beside the list, which stays in view on the other side.',
+    'Click the pin button in an issue to dock it here. Click an issue in the list, on the plan or in the 3D view to show it.',
+    'Report: Appendix J, Coordination tools',
+  ),
+  'Tool strip/Plan & split': h(
+    'The button opens the plan of the issue pins as seen from above. You can put the plan beside the 3D view.',
+    'Click and a small panel offers the map alone, the map beside the 3D view, or closing the map.',
+    'Click the button. Pick Plan only or Split with 3D.',
+    'Report: Appendix J, Coordination tools',
+  ),
+  'Plan & split drawer': h(
+    'The panel opens or closes the plan of the issue pins. It also splits the view into plan and 3D.',
+    'The map covers the picture or sits beside it. Markers show in both views.',
+    'Click Plan only or Split with 3D. Click Close the plan to go back to the 3D view.',
+    'Report: Appendix J, Coordination tools',
+  ),
   'Issues panel/Phone sheet': h(
     'On a small screen the list and the detail rise from the bottom edge of the view.',
     'The list leaves the top of the picture free. It steps aside while you draw.',

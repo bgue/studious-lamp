@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gear, planTool } from './overheadGear.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -76,7 +77,7 @@ try {
   const report = await imp;
   check('the sample punch list is imported', report?.counts?.created >= 55, JSON.stringify(report?.counts?.created));
   await page.evaluate(() => window.__xrayField.colour('type'));
-  await menuAct(page, 'more', 'fi-overhead');
+  await planTool(page, 'plan-only');
   await page.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin', { state: 'attached' });
   const bg = () => page.evaluate(() => getComputedStyle(document.querySelector('[data-overhead-map]')).backgroundColor);
   const darkMap = () => page.evaluate(() => document.querySelector('[data-overhead-map]').classList.contains('dk'));
@@ -114,21 +115,26 @@ try {
   });
 
   // ---- the plan in the dialog follows the Look select
+  await gear(page);
   await page.selectOption('[data-field=overhead-look]', 'xray');
   await page.waitForFunction(() => document.querySelector('[data-overhead-map]').classList.contains('dk'));
   check('x-ray: the plan in the dialog is on a dark ground', (await darkMap()) && /rgb\(11, 17, 24\)/.test(await bg()), await bg());
+  await gear(page);
   await page.selectOption('[data-field=overhead-look]', 'ghost');
   await page.waitForFunction(() => !document.querySelector('[data-overhead-map]').classList.contains('dk'));
   check('ghost: the plan is light again, anchored shapes are marked', !(await darkMap()) && (await page.evaluate(() => document.querySelectorAll('[data-overhead-map] .xo-f-a').length)) > 0);
+  await gear(page);
   await page.selectOption('[data-field=overhead-look]', 'cutaway');
   await page.waitForFunction(() => window.__xrayField.overhead.view.data()?.look === 'cutaway');
   check('cutaway: the data has a cut height', (await page.evaluate(() => window.__xrayField.overhead.view.data().cutZ)) !== null);
+  await gear(page);
   await page.selectOption('[data-field=overhead-look]', 'glow');
   await page.waitForFunction(() => document.querySelector('[data-overhead-map]').classList.contains('dk'));
   check('glow: pins get the glow filter in the dialog', (await page.evaluate(() => document.querySelectorAll('[data-overhead-map] filter#xo-glp').length)) === 1);
 
   // ---- export HTML in glow, then x-ray; per issue pictures for the second
   const exportIn = async (look, perIssue) => {
+    await gear(page);
     await page.selectOption('[data-field=overhead-look]', look);
     await page.evaluate((per) => { document.querySelector('[data-overhead-export]').closest('details').open = true; const c = document.querySelector('[data-field=overhead-shots]'); if (c.checked !== per) c.click(); }, perIssue);
     await page.evaluate(() => { window.__applied.length = 0; window.__renders.length = 0; });
@@ -209,6 +215,7 @@ try {
     await hp.close();
   }
   console.log(`INFO screenshots in ${shots}`);
+  await gear(page);
   await page.selectOption('[data-field=overhead-look]', 'current');
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

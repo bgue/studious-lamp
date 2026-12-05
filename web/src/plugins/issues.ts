@@ -27,7 +27,8 @@ import { linkViews } from './views';
 import type { ViewFilter } from '../views/unified';
 import { markupController } from './markup';
 import { addSidebarTab, collapseSidebar } from './sidebar';
-import { getRightSidebar } from '../ui/rightSidebar';
+import { addRightSidebarTab, getRightSidebar } from '../ui/rightSidebar';
+import type { RightTabHandle } from '../ui/rightSidebar';
 import type { SidebarTabHandle } from './sidebar';
 
 declare global {
@@ -52,6 +53,9 @@ declare global {
       readonly editing: boolean;
       stopEditing(): void;
       openIssue(guid: string, opts?: { apply?: boolean }): boolean;
+      /** The details show in the Issue tab of the right sidebar (a wide screen) instead of in the Issues list. */
+      readonly dockDetail: boolean;
+      setDockDetail(on: boolean): void;
       openSketch(id: string): boolean;
       /** Make an issue of a view that has a drawing layer: a new one, or one more viewpoint of `topic`. Returns the issue guid. */
       raise(setId: string, opts?: { topic?: string }): Promise<string>;
@@ -95,6 +99,14 @@ declare global {
 }
 
 const PHONE_QUERY = '(max-width: 700px)';
+const DOCK_PREF_KEY = 'xray.issueDock';
+
+function readDockPref(): boolean {
+  try { return window.localStorage.getItem(DOCK_PREF_KEY) === '1'; } catch { return false; }
+}
+function saveDockPref(on: boolean): void {
+  try { window.localStorage.setItem(DOCK_PREF_KEY, on ? '1' : '0'); } catch { /* private mode */ }
+}
 
 /** On a phone the Issues sheet takes the bottom: close the left sidebar and the right sidebar sheet (not stored: the wide-screen choice stays). */
 function collapseSides(): void {
@@ -212,12 +224,54 @@ export const issuesPlugin: AppPlugin = {
       place();
       syncOpen();
     });
-    mq?.addEventListener?.('change', () => { place(); syncOpen(); });
+    mq?.addEventListener?.('change', () => { place(); syncOpen(); syncDock(); });
+
+    // ---- the Issue tab of the right sidebar: the details of the selected issue, docked, so the Issues tree stays open for navigation.
+    // The choice is kept per browser; a phone keeps the details in the Issues sheet.
+    let dockPref = readDockPref();
+    let detailPanel: IssuesPanel | null = null;
+    let detailTab: RightTabHandle | null = null;
+    let lastSel: string | null = null;
+    c.dockAvailable = () => !phone();
+    c.dockShow = () => { if (c.dockDetail) detailTab?.show(); };
+    c.setDockDetail = (on) => {
+      dockPref = on;
+      saveDockPref(on);
+      syncDock();
+      if (on && c.dockDetail) detailTab?.show();
+    };
+    function syncDock(): void {
+      const want = dockPref && !phone();
+      if (want === c.dockDetail) return;
+      c.dockDetail = want;
+      c.emit();
+    }
+    detailTab = addRightSidebarTab({
+      id: 'issue',
+      label: 'Issue',
+      order: 35,
+      width: 360,
+      title: 'The details of the selected issue: fields, properties, comments, views, status',
+      helpKey: 'Right sidebar/Issue tab',
+      mount: (paneEl, ctx) => {
+        detailPanel = buildIssuesPanel(paneEl, c, 'detail');
+        detailPanel.root.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow:auto';
+        const un = ctx.onVisible((v) => { if (v) detailPanel?.render(); });
+        return () => { un(); detailPanel?.dispose(); detailPanel = null; };
+      },
+    });
+    syncDock();
 
     c.onChange(() => {
       place();
       updateStatus();
       syncOpen();
+      // a new selection (tree, plan, 3D pin) shows in the Issue tab when the right sidebar is open
+      const sel = bcf.selectedTopic ?? null;
+      if (sel !== lastSel) {
+        lastSel = sel;
+        if (sel && c.dockDetail && !getRightSidebar()?.state.collapsed) detailTab?.show();
+      }
     });
 
     // ---- the status bar: "N open issues", opens the tab on the open issues
@@ -302,6 +356,8 @@ export const issuesPlugin: AppPlugin = {
       },
       stopEditing: () => mk.setEditing(false),
       openIssue: (g, o) => c.openIssue(g, o),
+      get dockDetail() { return c.dockDetail; },
+      setDockDetail: (on) => c.setDockDetail(on),
       openSketch: (id) => c.openSketch(id),
       raise: (id, o) => c.raise(id, o),
       issueOf: (id) => {

@@ -5,6 +5,10 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Plan & split has its own button in the tool strip, and the overhead bar is tidy.** The plan of the issue pins and the split screen open from a **Plan & split** tool (key `O`: Plan only, Split with 3D, Close the plan) instead of the Issues ⋯ menu. The overhead bar keeps the region, Split, Fit, Close and a gear; the filter, grid, units, cells, look, area tools, table columns and the SVG and HTML exports with their options are in the gear panel, in two groups (View, Export).
+- **One legend in the split screen.** The 3D pane keeps its legend; the plan hides its own while the split is on.
+- **Issue details can dock in the right sidebar.** A pin button in the issue details moves them to a new **Issue** tab, so the Issues tree stays open for navigation. Selecting an issue in the tree, the plan, a 3D pin or the split shows it there. The choice is remembered; a phone keeps the bottom sheet.
+
 ## v43 - 2026-12-05
 
 - **The overhead export can be made in a chosen look: ghost, x-ray, glow, cutaway.** A **Look** choice in the Overhead view (and `look` on

@@ -280,14 +280,16 @@ parameters or packed pages.
 
 ## 15.4a Overhead view: the pins on a plan
 
-When a meeting is about where things are, not which issue is next, open **Issues > ⋯ > Overhead view...**. It draws a plan from
+When a meeting is about where things are, not which issue is next, click **Plan & split** in the tool strip (or press `O`) and choose **Plan only**. It draws a plan from
 above, north up: the model seen from above, each element as its outline in its own colour (a tank is a disc, a pipe a thin strip,
 higher parts a little lighter and painted over lower ones, paving at grade very pale), the grid axes, and, if you switch
 them on, the outlines and names of the units and cells. The pins are numbered like the pins in 3D and coloured by the colour rule you
 set (Type unless you changed it), with a legend. Drag to pan, wheel or pinch to zoom, double-click to fit.
 
-Pick the **Region**: the whole model, a level, a unit or cell of the partitions, or the section box. To take less, press **Select
-area** and drag a rectangle (Shift-drag does the same). **Apply current filter** is on: the pins are the ones the Issues list and the pin
+The bar keeps what you need all the time: the **Region**, **Split with 3D**, **Fit**, **Close** and a gear. The gear opens one panel with two groups, **View** (the filter, grid, units, cells, the look, select and clear area, Look from here, table columns) and **Export** (SVG, HTML and the HTML options). `Esc` or a click outside closes it.
+
+Pick the **Region**: the whole model, a level, a unit or cell of the partitions, or the section box. To take less, open the gear and press **Select
+area**, then drag a rectangle (Shift-drag does the same). **Apply current filter** is on: the pins are the ones the Issues list and the pin
 rules show. Turn it off to see every issue in the region.
 
 **Export SVG** writes one picture with a title block (model, region, filter, date, counts per type) and the legend, ready for a
@@ -296,13 +298,14 @@ click a pin to jump to its row. It opens offline and loads nothing from the web.
 add. Private properties, descriptions, comments and the names of people are never written; the assignee column appears only if you
 allowed assignees in the Issues panel. Files are named `<model>-issues-<region>.svg` or `.html`.
 
-**Split screen.** To see where an issue is and what it looks like, press **Split with 3D** in the bar (or **Issues > ⋯ > Overhead + 3D split
-screen**, or run `issues.split` from the palette or a script). The plan moves beside the live 3D view, left and right on a computer, top and
-bottom on a phone, with a divider you can drag; the share is remembered in your browser. Both show the same numbered pins. Select an issue
+**Split screen.** To see where an issue is and what it looks like, press **Split with 3D** in the bar (or choose **Split with 3D** under **Plan & split** in the tool strip, or run `issues.split` from the palette or a script). The plan moves beside the live 3D view, left and right on a computer, top and
+bottom on a phone, with a divider you can drag; the share is remembered in your browser. Both show the same numbered pins, with one legend (the one in the 3D view). Select an issue
 anywhere (in the plan, in 3D or in the Issues list) and it is highlighted in both with a pulsing ring: the 3D view flies to the issue's saved
 viewpoint, or frames the element it is pinned to, and the plan puts it in the middle. Hold a pointer over a pin and the same pin is marked in the
-other pane. A small camera with a cone on the plan shows where the 3D view is and where it looks, live. **Alt-click** the plan (or press **Look
-from here** and click) to stand there at eye height looking at the selected issue. **Escape** or **Close** brings the normal layout back.
+other pane. A small camera with a cone on the plan shows where the 3D view is and where it looks, live. **Alt-click** the plan (or choose **Look
+from here** in the gear and click) to stand there at eye height looking at the selected issue. **Escape** or **Close** brings the normal layout back.
+
+**Details on the right.** In the issue details, press the pin button to dock the details in the **Issue** tab of the right sidebar. The Issues tree then stays open for moving between issues, and selecting an issue in the tree, on the plan or in the 3D view shows it in the tab. Press the pin again to bring the details back into the list. The choice is remembered in the browser; on a phone the details stay in the bottom sheet.
 
 **Script a round.** The Script tab can walk an inspector marker across the plan and the 3D view, from issue to issue, and examine and close them
 in a simulation (`walk to issue it`, `examine issue it`, `complete issue it`); the plan and the 3D view move together in the split screen, and

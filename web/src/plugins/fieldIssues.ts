@@ -13,6 +13,9 @@
 
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
+import { registerTool } from '../tools/registry';
+import { ICONS } from '../tools/icons';
+import { button, note, row } from '../tools/ui';
 import { record } from '../ledger/recorder';
 import { scrub } from '../ledger/privacy';
 import { ifcToViewer } from '../bcf/model';
@@ -1165,6 +1168,35 @@ export const fieldIssuesPlugin: AppPlugin = {
     registerAction({ id: 'field.quick', label: 'Issues: quick create a field issue', group: 'Panels', keys: [], description: 'Open the Issues tab with the quick create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('quick'); } });
     registerAction({ id: 'issues.overhead', label: 'Issues: overhead view (plan of the pins)', group: 'Panels', keys: [], description: 'Open the overhead view: the pins on a plan seen from above, for a region, with SVG and HTML export', run: () => { app.services.get('issues')?.open('issues'); actions.openOverhead(); } });
     registerAction({ id: 'issues.split', label: 'Issues: overhead and 3D split screen', group: 'Panels', keys: [], description: 'Put the overhead plan beside the live 3D view, with the pins in both, a draggable divider and the 3D camera on the plan', run: () => { app.services.get('issues')?.open('issues'); actions.openSplit(); } });
+    // ---- the "Plan & split" tool of the left strip: the plan of the pins alone, or beside the 3D view; the same two views the operators open
+    const planOpen = (): boolean => !!splitCtl?.state.on || !!overheadView?.isOpen;
+    const planOnly = async (): Promise<void> => {
+      if (splitCtl?.state.on) await api.split.set(false);
+      await api.overhead.open();
+    };
+    const planClose = async (): Promise<void> => {
+      if (splitCtl?.state.on) await api.split.set(false);
+      else overheadView?.close();
+    };
+    const planRun = (fn: () => Promise<unknown>, what: string): void => {
+      void fn().catch((e: unknown) => say(`${what}: ${e instanceof Error ? e.message : String(e)}`));
+      window.__xrayToolbar?.close();
+    };
+    const att = <T extends HTMLElement>(b: T, act: string): T => { b.setAttribute('data-act', act); return b; };
+    registerTool({
+      id: 'plan', label: 'Plan & split', title: 'The issue pins on a plan seen from above, alone or beside the 3D view (O)', icon: ICONS.plan, order: 85, drawerWidth: 260,
+      available: () => true,
+      isActive: () => planOpen(),
+      panel: (box) => {
+        box.append(
+          note('The pins of the issues on a plan seen from above.'),
+          row(att(button('Plan only', () => planRun(planOnly, 'Overhead view'), { primary: true, title: 'The plan over the 3D view' }), 'plan-only')),
+          row(att(button('Split with 3D', () => planRun(() => api.split.set(true), 'Split screen'), { title: 'The plan beside the live 3D view: pins in both, selecting one frames it in 3D' }), 'plan-split')),
+          row(att(button('Close the plan', () => planRun(planClose, 'Close'), { title: 'Back to the 3D view' }), 'plan-close')),
+        );
+      },
+    });
+    registerAction({ id: 'issues.plan', label: 'Issues: plan of the pins (toggle)', group: 'Panels', keys: ['o'], description: 'Open the plan of the issue pins over the 3D view, or close the plan or the split screen when it is up', run: () => { if (planOpen()) void planClose(); else void api.overhead.open().catch((e: unknown) => say(`Overhead view: ${e instanceof Error ? e.message : String(e)}`)); } });
     registerAction({ id: 'field.bulk', label: 'Issues: bulk create on the selection', group: 'Panels', keys: [], description: 'Open the Issues tab with the bulk create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('bulk'); } });
     // The bar shows the size of the selection (Bulk create): redraw the panel when it changes while the panel is up.
     let lastSel = '';

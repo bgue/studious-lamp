@@ -22,6 +22,8 @@ export const ICONS = {
   classify: svg('<path d="M3 3.5h6.6l7 7-6.1 6.1-7-7z"/><circle cx="6.6" cy="7.1" r="1.1"/>'),
   /** rectangle section with four corner bars and a stirrup: a rebar cross-section */
   concrete: svg('<rect x="2.5" y="4" width="15" height="12" rx="1.2"/><rect x="6" y="7" width="8" height="6" rx="0.8"/><circle cx="6" cy="7" r="0.9" fill="currentColor"/><circle cx="14" cy="7" r="0.9" fill="currentColor"/><circle cx="6" cy="13" r="0.9" fill="currentColor"/><circle cx="14" cy="13" r="0.9" fill="currentColor"/>'),
+  /** plan with pins beside a split divider */
+  plan: svg('<rect x="2.5" y="3.5" width="15" height="13" rx="1.2"/><path d="M10 3.5v13"/><circle cx="6" cy="8" r="1.3"/><circle cx="7.5" cy="12.5" r="1.3"/><path d="M12.5 13l2-4 2 4z"/>'),
   /** fallback */
   tool: svg('<circle cx="10" cy="10" r="6"/><path d="M10 7v3.5l2 1.5"/>'),
 } as const;

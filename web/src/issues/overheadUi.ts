@@ -195,7 +195,21 @@ const CSS = `
 .xo-view.docked{inset:auto;border-left:0}
 .xo-view .xo-dock-only{display:none}
 .xo-view.docked .xo-dock-only{display:inline-flex}
-.xo-view.compact .xo-bar label,.xo-view.compact .xo-bar details,.xo-view.compact .xo-bar h2,.xo-view.compact .xo-bar .xo-sp,.xo-view.compact .xo-bar .xo-pri,.xo-view.compact [data-act=overhead-area],.xo-view.compact [data-act=overhead-clear]{display:none}
+.xo-view.compact .xo-bar h2,.xo-view.compact .xo-bar .xo-sp{display:none}
+.xo-view.docked .xo-legend{display:none}
+.xo-view.docked .xo-bar select{max-width:140px}
+.xo-view.docked .xo-bar{gap:6px}
+.xo-gearw{position:relative}
+.xo-gearw>button[aria-expanded=true]{background:#1f4f8f;border-color:#3a7bd5}
+.xo-pop{position:absolute;z-index:6;top:36px;right:0;width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);overflow:auto;display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:#1a202b;border:1px solid #3a4558;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:12px}
+.xo-pop[hidden]{display:none}
+.xo-pop h3{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8d99a8;margin:4px 0 0;font-weight:700}
+.xo-pop h3:first-child{margin-top:0}
+.xo-pop .xo-prow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.xo-pop details{position:static}
+.xo-pop details .xo-cols,.xo-pop details .xo-gpsbox{position:static;width:auto;min-width:0;max-height:200px;margin-top:6px;background:#141a23}
+.xo-pop details summary{min-height:28px}
+.xo-pop label{white-space:normal}
 .xo-view.compact .xo-status{font-size:11px;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xo-map.has-rect .xo-pin:not(.in){opacity:.3}
 .xo-map .xo-lbl{font:600 10px system-ui,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
@@ -208,7 +222,7 @@ const CSS = `
 .xo-legend span{display:flex;gap:6px;align-items:center}
 .xo-legend i{width:11px;height:11px;border-radius:50%;border:1px solid #10151c;flex:none}
 .xo-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#667283;pointer-events:none;text-align:center;padding:20px}
-@media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}}
+@media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
 `;
 
 const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current' };
@@ -242,6 +256,9 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let cutM: PlanCutMark | null = null;
   let cutKey = '';
   let lookArmed = false;
+  let popClose: () => void = () => undefined;
+  let popOpen: () => boolean = () => false;
+  const gearBtn = (): HTMLElement | null => root?.querySelector('[data-act=overhead-gear]') ?? null;
   let groupKey = '';
   let dockRect: PaneRect | null = null;
   // the viewport: centre in svg coordinates (y down) and metres per pixel
@@ -755,6 +772,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       st.rect = null;
       if (st.region.startsWith('cell:')) void onPartitionsWanted().then(() => render(true)); else render(true);
     });
+    const viewRows: HTMLElement[] = [];
     const chk = (label: string, field: 'filter' | 'grid' | 'units' | 'cells', title: string): HTMLInputElement => {
       const l = el('label', undefined, { title });
       const cb = el('input', undefined, { type: 'checkbox', 'data-field': `overhead-${field}` }) as HTMLInputElement;
@@ -764,23 +782,21 @@ export function createOverheadView(host: OverheadHost): OverheadView {
         if ((field === 'units' || field === 'cells') && cb.checked) void onPartitionsWanted().then(() => render(false)); else render(false);
       });
       l.append(cb, document.createTextNode(label));
-      bar.appendChild(l);
+      viewRows.push(l);
       return cb;
     };
-    bar.appendChild(region);
     const lookL = el('label', undefined, { title: 'How the plan and the 3D pictures of the exports look, after the display modes of the viewer. Current: the mode the viewer is in now.' });
     const lookSel = el('select', undefined, { 'data-field': 'overhead-look', 'aria-label': 'Look of the export' }) as HTMLSelectElement;
     for (const c of LOOK_CHOICES) lookSel.appendChild(el('option', undefined, { value: c }, LOOK_LABELS[c]));
     lookSel.value = st.look;
     lookSel.addEventListener('change', () => { st.look = parseLook(lookSel.value); render(false); });
     lookL.append(document.createTextNode('Look '), lookSel);
-    bar.appendChild(lookL);
     const filter = chk('Apply current filter', 'filter', 'On: the Issues filter, pin rules and hidden legend entries decide which pins show. Off: every issue in the region.');
     const grid = chk('Grid', 'grid', 'Grid axes of the model');
     const units = chk('Units', 'units', 'Outline and name the units of the partitions');
     const cells = chk('Cells', 'cells', 'Outline and name the cells (bays, spaces) of the partitions');
     const areaBtn = el('button', undefined, { type: 'button', 'data-act': 'overhead-area', 'aria-pressed': 'false', title: 'Drag a rectangle on the plan (or hold Shift and drag): only its issues are exported' }, 'Select area');
-    areaBtn.addEventListener('click', () => { areaMode = !areaMode; areaBtn.setAttribute('aria-pressed', String(areaMode)); ui!.map.classList.toggle('area', areaMode); });
+    areaBtn.addEventListener('click', () => { areaMode = !areaMode; areaBtn.setAttribute('aria-pressed', String(areaMode)); ui!.map.classList.toggle('area', areaMode); if (areaMode) popClose(); });
     const clear = el('button', undefined, { type: 'button', 'data-act': 'overhead-clear', title: 'Back to the whole region' }, 'Clear area');
     clear.addEventListener('click', () => setRect(null));
     const reset = el('button', undefined, { type: 'button', 'data-act': 'overhead-fit', title: 'Fit the plan (double-click does too)' }, 'Fit');
@@ -836,8 +852,41 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const split = el('button', undefined, { type: 'button', 'data-act': 'overhead-split', 'aria-pressed': 'false', title: 'Put the plan beside the live 3D view: pins in both, selecting one frames it in 3D and centres it here' }, 'Split with 3D');
     split.addEventListener('click', () => host.link?.toggle(!host.link.active()));
     const look = el('button', 'xo-dock-only', { type: 'button', 'data-act': 'overhead-look', 'aria-pressed': 'false', title: 'Then click the plan: the 3D camera goes there at eye height and looks at the selected issue (Alt-click does it at once)' }, 'Look from here');
-    look.addEventListener('click', () => setLook(!lookArmed));
-    bar.append(split, look, areaBtn, clear, reset, colsBox, gpsDetails, expDetails, el('span', 'xo-sp'), svgBtn, htmlBtn, close);
+    look.addEventListener('click', () => { setLook(!lookArmed); if (lookArmed) popClose(); });
+    // The gear: everything that is not essential, in two groups, one popover (the pattern of the Group by popover).
+    const gearW = el('div', 'xo-gearw');
+    const gear = el('button', undefined, { type: 'button', 'data-act': 'overhead-gear', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': 'Plan options: view and export', title: 'View options and export (filter, grid, units, cells, area, columns, SVG, HTML)' }, '\u2699');
+    const pop = el('div', 'xo-pop', { role: 'dialog', 'aria-label': 'Overhead options', 'data-overhead-pop': '' });
+    pop.hidden = true;
+    pop.append(
+      el('h3', undefined, undefined, 'View'),
+      ...viewRows,
+      lookL,
+      (() => { const r = el('div', 'xo-prow'); r.append(areaBtn, clear, look); return r; })(),
+      colsBox,
+      el('h3', undefined, undefined, 'Export'),
+      (() => { const r = el('div', 'xo-prow'); r.append(svgBtn, htmlBtn); return r; })(),
+      gpsDetails,
+      expDetails,
+    );
+    gearW.append(gear, pop);
+    const popOutside = (e: Event): void => {
+      const t = e.target as Node | null;
+      if (t && (pop.contains(t) || gear.contains(t))) return;
+      setPop(false);
+    };
+    function setPop(on: boolean): void {
+      if (on === !pop.hidden) return;
+      if (!on && pop.contains(document.activeElement)) gear.focus({ preventScroll: true }); // keep the keyboard inside the view (Escape closes it)
+      pop.hidden = !on;
+      gear.setAttribute('aria-expanded', String(on));
+      if (on) { document.addEventListener('pointerdown', popOutside, true); updateEstimate(); }
+      else document.removeEventListener('pointerdown', popOutside, true);
+    }
+    popClose = () => setPop(false);
+    popOpen = () => pop.hidden === false;
+    gear.addEventListener('click', () => setPop(pop.hidden));
+    bar.append(region, split, reset, el('span', 'xo-sp'), gearW, close);
     const status = el('div', 'xo-status', { 'data-overhead-status': '', 'aria-live': 'polite' });
     const map = el('div', 'xo-map', { 'data-overhead-map': '' });
     const ns = 'http://www.w3.org/2000/svg';
@@ -878,6 +927,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
+      if (popOpen()) { popClose(); gearBtn()?.focus(); return; }
       if (lookArmed) { setLook(false); return; }
       if (host.link?.active()) host.link.toggle(false); else api.close();
     });
@@ -909,6 +959,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     },
     close() {
       setLook(false);
+      popClose();
       if (root) root.hidden = true;
       unsub?.();
       unsub = null;

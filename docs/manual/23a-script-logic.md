@@ -223,8 +223,8 @@ a round is.
 
 ### Try it
 
-Open the process-plant sample and import its punch list (Issues tab, **Import**). Optionally open the split screen (**Issues > ⋯ > Overhead + 3D
-split screen**) or the overhead plan. In the Script tab pick **Examples > Inspection round** and press **Run**. Or type:
+Open the process-plant sample and import its punch list (Issues tab, **Import**). Optionally open the split screen (**Plan & split > Split with 3D**)
+or the overhead plan. In the Script tab pick **Examples > Inspection round** and press **Run**. Or type:
 
 ```
 repeat for each issue in issues where "Type = 'Inspection'" in order of nearest

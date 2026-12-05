@@ -1,5 +1,5 @@
 // Smoke test of the overhead + 3D split screen on /?model=process-plant with the sample punch list (public/samples/process-plant-punch.json):
-//   - the split opens from the overhead dialog's "Split with 3D" button, the Issues "⋯" menu, the palette action and the operator issues.split;
+//   - the split opens from the overhead dialog's "Split with 3D" button, the "Plan & split" tool of the left strip, the palette action and the operator issues.split;
 //   - pins in both panes (the plan's numbered pins and the 3D view's SVG pins or group bubbles), the same numbers;
 //   - groups: zoomed out the plan and the 3D view merge overlapping pins into count bubbles; zoomed in they split; the selected pin is never in one;
 //   - a click on a pin of the plan moves the 3D camera to it and both highlight; a click on a 3D pin centres the plan;
@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gear, planTool } from './overheadGear.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -90,12 +91,14 @@ const rect = (page, sel) => page.evaluate((s) => { const r = document.querySelec
 /** The split checks, for a desktop (side by side) or a phone (stacked) page. */
 async function splitChecks(page, label, phone) {
   const q = (s) => `${label}: ${s}`;
-  // ---- open: from the ⋯ menu on the desktop, the palette action on the phone
-  if (!phone) await menuAct(page, 'more', 'fi-split');
+  // ---- open: from the Plan & split tool on the desktop, the palette action on the phone
+  if (!phone) await planTool(page, 'plan-split');
   else await page.evaluate(() => window.__xrayField.split.set(true));
   await page.waitForSelector('[data-overhead].docked [data-overhead-map] .xo-pin', { state: 'attached' });
   const st = await page.evaluate(() => ({ on: window.__xrayField.split.state.on, o: window.__xrayField.split.state.orientation }));
   check(q('the split opens'), st.on && st.o === (phone ? 'stack' : 'side'), JSON.stringify(st));
+  const legends = await page.evaluate(() => [...document.querySelectorAll('#fi-legend, [data-overhead-legend]')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.id || 'plan'));
+  check(q('one legend only: the 3D pane keeps it, the plan hides its own'), legends.length <= 1 && !legends.includes('plan'), JSON.stringify(legends));
   const rc = await page.evaluate(() => { const r = window.__xrayField.split.controller.rects; return r; });
   const cv = await rect(page, '#c');
   const pl = await rect(page, '[data-overhead]');
@@ -131,7 +134,7 @@ try {
   check('issues.split is a palette operator', ops.length === 0 || ops.includes('issues.split'), ops.length ? 'listed' : 'registry not exposed');
 
   // from the overhead dialog's toggle first
-  await menuAct(page, 'more', 'fi-overhead');
+  await planTool(page, 'plan-only');
   await page.waitForSelector('[data-overhead-map] .xo-pin', { state: 'attached' });
   await page.click('[data-act=overhead-split]');
   await page.waitForSelector('[data-overhead].docked');
@@ -253,8 +256,10 @@ try {
   const planClick = await page.evaluate((o) => { const m = document.querySelector('[data-overhead-map]').getBoundingClientRect(); const v = window.__xrayField.overhead.view; const vb = document.querySelector('[data-overhead-map] svg.xo-svg').getAttribute('viewBox').split(' ').map(Number); const sx = (o.cx - m.left) / m.width, sy = (o.cy - m.top) / m.height; return { x: vb[0] + sx * vb[2], y: -(vb[1] + sy * vb[3]) }; }, { cx: clickAt.x, cy: clickAt.y });
   check('the camera glyph is where the plan was clicked', !!pc && Math.hypot(pc.x - planClick.x, pc.y - planClick.y) < 1.0, `${JSON.stringify(pc)} vs ${JSON.stringify(planClick)}`);
   // the "Look from here" button arms the next click
+  await gear(page);
   await page.click('[data-act=overhead-look]');
   check('"Look from here" arms the next plan click', (await page.getAttribute('[data-act=overhead-look]', 'aria-pressed')) === 'true');
+  await gear(page);
   await page.click('[data-act=overhead-look]');
 
   // ---- the divider
@@ -295,9 +300,9 @@ try {
   }
 
   // ---- export HTML with the region render and the shots
-  await menuAct(page, 'more', 'fi-overhead');
+  await planTool(page, 'plan-only');
   await page.waitForSelector('[data-overhead-map] .xo-pin', { state: 'attached' });
-  await page.click('[data-overhead-export]').catch(() => undefined);
+  await gear(page);
   await page.evaluate(() => document.querySelector('[data-overhead-export]').closest('details').open = true);
   await page.waitForTimeout(200);
   const est0 = await page.textContent('[data-overhead-estimate]');
@@ -309,6 +314,7 @@ try {
   await page.uncheck('[data-field=overhead-shots]');
 
   const exportOnce = async (withShots) => {
+    await gear(page);
     if (withShots) await page.check('[data-field=overhead-shots]'); else await page.uncheck('[data-field=overhead-shots]');
     const [download] = await Promise.all([page.waitForEvent('download', { timeout: 600000 }), page.click('[data-act=overhead-html]')]);
     const file = join(dl, `${withShots ? 'shots' : 'area'}.html`);

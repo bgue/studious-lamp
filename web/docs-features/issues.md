@@ -126,7 +126,7 @@ top-bar phrase in [search.md](search.md); the operator is `issues.related` (`xra
 
 ## Overhead view
 
-**Issues > ⋯ > Overhead view...** (also the palette action `issues.overhead`, and the operator below) opens a plan seen from above over
+**Plan & split > Plan only** in the tool strip (key `O`) (also the palette action `issues.overhead`, and the operator below) opens a plan seen from above over
 the 3D stage: north up, the model seen from above (each element as its outline, in its colour), optional grid axes and the outlines and names of the units and
 cells of the partitions, a scale bar and a north arrow (turned to the site's true north when the file states it). The pins are numbered
 and coloured by the active colour rule, with a legend; hidden pins stay hidden. Drag pans, the wheel or a pinch zooms, double-click fits.
@@ -214,7 +214,7 @@ and coloured by the active colour rule, with a legend; hidden pins stay hidden. 
 
 ## Split screen: the plan beside the 3D view
 
-**Split with 3D** in the overhead bar, **Issues > ⋯ > Overhead + 3D split screen**, the palette action `issues.split` and the operator
+**Split with 3D** in the overhead bar, **Plan & split > Split with 3D** in the tool strip, the palette action `issues.split` and the operator
 `issues.split {on, ratio}` (effect view; palette and script) dock the overhead plan beside the live 3D view: left and right on a desktop, top and bottom
 on a phone or a window 700 px wide or less. A draggable divider (also the arrow keys when it has focus, double-click for 55 %) sets the ratio, 20 to 80 %;
 the ratio is remembered per browser (`localStorage`, in try/catch: without storage it is the default). Escape and the Close button give the normal layout
