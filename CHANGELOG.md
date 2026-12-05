@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v43 - 2026-12-05
 
 - **The overhead export can be made in a chosen look: ghost, x-ray, glow, cutaway.** A **Look** choice in the Overhead view (and `look` on
