@@ -10,6 +10,7 @@ import { Matrix4, Vector3 } from 'three';
 import { PerspectiveCamera as PerspCam } from 'three';
 import type { PerspectiveCamera } from 'three';
 import type { OverheadData } from './overheadModel';
+import { inkFor } from './overheadSvg';
 import type { ShotImage, ShotsData } from './overheadShotsPage';
 import { AREA_BUDGET, AREA_LADDER, SHOT_LADDER, SHOTS_BUDGET, ShotBudget, base64Size } from './overheadShots';
 import type { ShotSettings } from './overheadShots';
@@ -50,12 +51,21 @@ export interface LookSession {
   end(): void;
 }
 
+/** What the pictures need of the overhead data: the plan rectangle and heights, and the pins. The command line sends exactly this to the page. */
+export type ShotSubject = Pick<OverheadData, 'bounds' | 'zRange' | 'pinZ'> & { pins: ReadonlyArray<{ n: number; guid: string; x: number; y: number; colour: string }> };
+
 export interface ShotOptions {
   /** The display mode of the pictures; null: the one the viewer is in (nothing is changed). */
   look?: Look | null;
   area: boolean;
   areaCamera: 'frame' | 'current';
   perIssue: boolean;
+  /** Per-issue pictures: at most this many (the first pins), default all. */
+  shotLimit?: number;
+  /** Also draw the area from the same 3/4 direction at these sizes as PNG with the pins burned into the pixels (command-line files). */
+  pictures?: ReadonlyArray<{ key: string; w: number; h: number }>;
+  /** Per-issue pictures: also as PNG at this size, pins burned in. The WebP of the page is made from the same render. */
+  shotPng?: { w: number; h: number };
 }
 
 export interface ShotReport {
@@ -69,6 +79,10 @@ export interface ShotReport {
   fits: boolean;
   /** The camera the area picture was drawn with (viewer frame), for checks. */
   areaCam?: { position: Vec3; target: Vec3; fov: number; aspect: number };
+  /** `ShotOptions.pictures`: PNG data URLs with the pins burned in, by key. */
+  pictures?: Record<string, { src: string; w: number; h: number }>;
+  /** `ShotOptions.shotPng`: PNG data URLs by pin number. */
+  shotPngs?: Record<number, string>;
 }
 
 interface Taken { canvas: HTMLCanvasElement; project: (p: Vec3) => [number, number] | null }
@@ -165,6 +179,34 @@ function scaled(src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement
 }
 
 /**
+ * Draw the numbered pins into the pixels of a picture: the discs and numbers of the page's SVG overlay (overheadShotsPage.ts), at `r` pixels.
+ * `pins`: pin number and position as fractions of the width and height.
+ */
+export function burnPins(canvas: HTMLCanvasElement, pins: ReadonlyArray<[number, number, number]>, colourOf: (n: number) => string, r: number): void {
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  for (const [n, fx, fy] of pins) {
+    const c = colourOf(n);
+    const x = fx * canvas.width;
+    const y = fy * canvas.height;
+    const label = String(n);
+    const rad = label.length > 2 ? r * 1.2 : r;
+    g.beginPath();
+    g.arc(x, y, rad, 0, Math.PI * 2);
+    g.fillStyle = c;
+    g.fill();
+    g.lineWidth = Math.max(1, r * 0.13);
+    g.strokeStyle = '#10151c';
+    g.stroke();
+    g.fillStyle = inkFor(c);
+    g.font = `700 ${Math.round(rad * (label.length > 2 ? 0.75 : label.length > 1 ? 0.9 : 1))}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(label, x, y + rad * 0.04);
+  }
+}
+
+/**
  * A camera on the 3/4 direction that fills `fill` (0..1) of the picture with the box: the distance and the aim are refined from where the eight
  * corners land on the screen (the bounding-sphere fit of frameCamera leaves a wide margin round a flat site).
  */
@@ -197,7 +239,7 @@ export function tightFrame(box: Box6, fovDeg: number, aspect: number, dir: Vec3,
 }
 
 /** The viewer-frame box of the plan region: its rectangle and the heights of what it holds. */
-export function regionBox(d: OverheadData, shift: readonly number[]): Box6 {
+export function regionBox(d: Pick<OverheadData, 'bounds' | 'zRange'>, shift: readonly number[]): Box6 {
   const [x0, y0, x1, y1] = d.bounds;
   const [z0, z1] = d.zRange ?? [0, 3];
   const a = planToViewer(x0, y0, z0, shift);
@@ -206,7 +248,7 @@ export function regionBox(d: OverheadData, shift: readonly number[]): Box6 {
 }
 
 /** Render the pictures the options ask for. `base`: bytes of the page without them. `progress` reports "n of m". */
-export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions, base: number, progress: (text: string) => void): Promise<{ shots: ShotsData; report: ShotReport }> {
+export async function renderShots(env: ShotEnv, d: ShotSubject, o: ShotOptions, base: number, progress: (text: string) => void): Promise<{ shots: ShotsData; report: ShotReport }> {
   const session = o.look && env.beginLook ? env.beginLook(o.look) : null;
   try {
     return await renderShotsIn(env, d, o, base, progress, session);
@@ -215,7 +257,7 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
   }
 }
 
-async function renderShotsIn(env: ShotEnv, d: OverheadData, o: ShotOptions, base: number, progress: (text: string) => void, session: LookSession | null): Promise<{ shots: ShotsData; report: ShotReport }> {
+async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base: number, progress: (text: string) => void, session: LookSession | null): Promise<{ shots: ShotsData; report: ShotReport }> {
   const shift = env.shift();
   const cam0 = env.renderer.camera;
   const pinViewer = new Map(d.pins.map((p) => [p.n, planToViewer(p.x, p.y, d.pinZ[p.n] ?? 0, shift)] as const));
@@ -262,13 +304,30 @@ async function renderShotsIn(env: ShotEnv, d: OverheadData, o: ShotOptions, base
     report.areaBytes = done!.src.length;
   }
 
+  if (o.pictures?.length) {
+    report.pictures = {};
+    const colour = new Map(d.pins.map((p) => [p.n, p.colour] as const));
+    for (const pic of o.pictures) {
+      progress(`3D picture ${pic.key}...`);
+      session?.focus(d.pins.map((p) => p.guid));
+      const f = tightFrame(regionBox(d, shift), cam0.fov, pic.w / pic.h, [0.62, 0.5, 0.78], 1.06);
+      const t = snapshot(env, { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] }, pic.w, pic.h, !!session);
+      if (!t) throw new Error('The 3D view could not be drawn.');
+      burnPins(t.canvas, pinsOn(t), (n) => colour.get(n) ?? '#9aa3af', Math.max(8, Math.round(pic.w / 160)));
+      report.pictures[pic.key] = { src: t.canvas.toDataURL('image/png'), w: pic.w, h: pic.h };
+    }
+  }
+
   if (o.perIssue) {
     const out: Record<number, ShotImage> = {};
-    const bud = new ShotBudget(d.pins.length, base + report.areaBytes, SHOTS_BUDGET);
+    const list = d.pins.slice(0, Math.max(0, o.shotLimit ?? d.pins.length));
+    const bud = new ShotBudget(list.length, base + report.areaBytes, SHOTS_BUDGET);
+    if (o.shotPng) report.shotPngs = {};
+    const colour = new Map(d.pins.map((p) => [p.n, p.colour] as const));
     let i = 0;
-    for (const p of d.pins) {
+    for (const p of list) {
       i++;
-      progress(`3D shot ${i} of ${d.pins.length}...`);
+      progress(`3D shot ${i} of ${list.length}...`);
       const s = bud.settings;
       session?.focus([p.guid]);
       const v = env.issueView(p.guid);
@@ -280,13 +339,21 @@ async function renderShotsIn(env: ShotEnv, d: OverheadData, o: ShotOptions, base
         cam = { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] };
       }
       void frameDistance;
-      const t = snapshot(env, cam, s.w, s.h, !!session);
+      // for a PNG the picture is drawn once at the PNG's size and the page's WebP is made from it
+      const big = o.shotPng ?? null;
+      const t = snapshot(env, cam, big ? big.w : s.w, big ? big.h : s.h, !!session);
       if (!t) continue;
       // the issue's own pin and the ones near it
       const near = (n: number): boolean => n === p.n || Math.hypot(pinViewer.get(n)![0] - pin[0], pinViewer.get(n)![1] - pin[1], pinViewer.get(n)![2] - pin[2]) <= 40;
-      const e = await encode(t.canvas, s.mime, s.quality);
+      const sh = big ? Math.round((s.w * big.h) / big.w) : s.h;
+      const e = await encode(scaled(t.canvas, s.w, sh), s.mime, s.quality);
       bud.record(e.src.length);
-      out[p.n] = { src: e.src, w: s.w, h: s.h, pins: pinsOn(t, near).slice(0, 14) };
+      const nearPins = pinsOn(t, near).slice(0, 14);
+      out[p.n] = { src: e.src, w: s.w, h: sh, pins: nearPins };
+      if (big) {
+        burnPins(t.canvas, nearPins, (n) => colour.get(n) ?? '#9aa3af', Math.max(8, Math.round(big.w / 110)));
+        report.shotPngs![p.n] = t.canvas.toDataURL('image/png');
+      }
       report.shotBytes += e.src.length;
       report.shots++;
       if (i % 4 === 0) await new Promise((r) => setTimeout(r, 0));

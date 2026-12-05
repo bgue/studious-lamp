@@ -5,6 +5,8 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **The 3D pictures and PNG files from the command line.** `xray run issues.overhead --render` and `xray batch --render` start a headless Chromium once (Playwright, optional: `npm i -D playwright && npx playwright install chromium`; without it exit code 2 and that line, nothing written), open the viewer, load the model from disk and draw the pictures with the viewer's own export code. The HTML gets the 3D area picture (and with `shots=true` a picture per issue, `shotLimit` 60), and next to each file come `<name>-3d.png` (the area picture, the numbered pins burned in), `<name>-split.png` (the plan and the 3D side by side, the pins in both, a title strip and the legend once) and `<name>-shots/<n>.png`. The `index.html` of a `splitBy` or a batch shows a thumbnail of each split picture. New parameters `render`, `png`, `width` and `height` (default 1600 x 1000), `scale` (1 or 2), `shots`, `shotLimit`, also per job of a job file; `--viewer FILE` names the viewer page (default: the bundle made by `npm run bundle`, else a dev server `xray` starts itself). The model is opened once per command: the process plant, four levels in glow, takes about 30 s without a GPU. Manual 32.4a, 15.
+
 - **Plan & split has its own button in the tool strip, and the overhead bar is tidy.** The plan of the issue pins and the split screen open from a **Plan & split** tool (key `O`: Plan only, Split with 3D, Close the plan) instead of the Issues ⋯ menu. The overhead bar keeps the region, Split, Fit, Close and a gear; the filter, grid, units, cells, look, area tools, table columns and the SVG and HTML exports with their options are in the gear panel, in two groups (View, Export).
 - **The gear also takes a subset and a split.** In Export, an "Only issues where" query and a "Split by" choice (level, unit, type, priority, status) export through `issues.overhead` (one zip with an index for a split).
 - **One legend in the split screen.** The 3D pane keeps its legend; the plan hides its own while the split is on.
@@ -17,7 +19,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   from one load: `xray batch jobs.json --issues list.json --out packs/ model.ifc`. `--issues` now also takes a CSV or JSON issue list in the import format and
   imports it on the fly (summary on standard error, `--issues-param` for the import options), so "load a list, render subsets" is one command. In the animation
   script the new `export issues.overhead(format = "html", where = "Priority = 'High'", splitBy = "level")` downloads the files (an export operator runs from a script
-  only with `export`; `run` still takes read and view operators only, and nothing stored changes). Manual 32.4a, 23A.3, 15, 36. The 3D pictures stay viewer only.
+  only with `export`; `run` still takes read and view operators only, and nothing stored changes). Manual 32.4a, 23A.3, 15, 36. The 3D pictures need `--render` (next entry).
 
 ## v43 - 2026-12-05
 

@@ -256,7 +256,7 @@ node tools/xray.mjs run issues.overhead --param format=html --param splitBy=Fiel
 ### Many files from one load: a job file
 
 When a weekly pack has many parts, write them down once. A job file is a JSON list of jobs, or `{ "defaults": {...}, "jobs": [...] }` where each job takes
-the defaults it does not set. A job has the parameters above plus `name`, `look`, `format`, `gps`, `props` and `cut`:
+the defaults it does not set. A job has the parameters above plus `name`, `look`, `format`, `gps`, `props` and `cut` (and, with `--render`, `render`, `png`, `width`, `height`, `scale`, `shots`, `shotLimit`):
 
 ```
 { "defaults": { "format": "html", "look": "ghost" },
@@ -277,10 +277,61 @@ files (`<model>-<job>-<look>.html`, with the group between job and look for a `s
 A fault in the job file is named by its position (`jobs[1].radius: expected number`) and the exit code is 1. In the viewer, the same operator is in
 the palette, and `export issues.overhead(...)` in a script (chapter 23A.3) downloads one file or one zip.
 
+### 3D pictures and PNG files: `--render`
+
+Without `--render` the command line has no renderer, so the files hold the plan and the table. With `--render` it starts a headless Chromium once,
+opens the viewer in it, loads the same IFC from disk and draws the pictures with the code of the viewer's own HTML export (`renderShots`: the 3/4
+view framed on the region, the look you chose, a dark sky for x-ray and glow, the elements of the issues in focus), so a file made here matches one
+exported from the gear panel. `run issues.overhead` and `batch` take it, and a job of a job file can say `"render": true` or `false`.
+
+```
+node tools/xray.mjs run issues.overhead --render --param format=html --param look=glow --param splitBy=level \
+     --param "where=Status = 'Open' AND Priority IN ('High', 'Critical')" \
+     --issues web/public/samples/process-plant-punch.json --out packs/ models/Process-Plant.ifc
+
+node tools/xray.mjs run issues.overhead --render --param format=html --param look=ghost --param shots=true \
+     --param near=#1 --param radius=6 --issues web/public/samples/fzk-haus-punch.json --out house/ models/AC20-FZK-Haus.ifc
+```
+
+Next to each file (`<base>` is its name without the extension) `--render` writes:
+
+| File | What |
+|---|---|
+| `<base>.html` | the plan and table with the 3D area picture beside it, the pin numbers over it, and, with `shots`, a picture per issue (select a pin to see it) |
+| `<base>-3d.png` | the area picture, 1600 x 1000, the numbered pins burned into the pixels |
+| `<base>-split.png` | the plan and the 3D picture side by side, the pins in both, a title strip (model, region, subset, date, look, count) and the legend once |
+| `<base>-shots/<n>.png` | with `shots=true`: the picture of the issue with pin number `n`, 960 x 600, its pin and its neighbours burned in |
+| `index.html` | (`splitBy`, `batch`) a thumbnail of each split picture next to its link, and links to the two PNG files; the thumbnails are inside the file |
+
+With `format=svg` the SVG is written and the PNG files with it. With one file and `--out plan.html` the pictures take its name (`plan-3d.png`,
+`plan-split.png`, `plan-shots/`). The PNG and HTML files are self-contained; nothing is fetched from a network.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `render` | off (`--render` sets it) | draw the 3D pictures; in a job file, per job (`--render` is the default of the jobs that do not say) |
+| `png` | true | write the PNG files; `false`: only the pictures inside the HTML |
+| `width`, `height` | 1600, 1000 | size of `-3d.png` and `-split.png` in pixels (320 to 4096) |
+| `scale` | 1 | 1 or 2: with 2 the PNG files have twice the pixels (3200 x 2000); a machine without a GPU draws that slowly |
+| `shots` | false | also a 3D picture of each issue |
+| `shotLimit` | 60 | at most this many issues get a picture (the first pins of the file) |
+
+**What it needs.** Playwright with Chromium, which is not a dependency of the package: `npm i -D playwright && npx playwright install chromium`
+(a global install is found too; `PLAYWRIGHT_MODULE` names one). Without it `--render` stops with exit code 2 and that line, before the model is read and
+with nothing written. The viewer it draws with is, in this order: `--viewer FILE` (or `XRAY_VIEWER`), the single file made by `cd web && npm run bundle`
+(`web/dist-single/xray-viewer.html`, opened from `file://`) when it is newer than the sources, the `xray-viewer.html` of the repository when it has the
+render hook, else a Vite dev server that `xray` starts and stops itself (about 3 seconds more). Nothing is downloaded. The log on standard error says which.
+
+**How long.** Measured on a machine without a GPU (software GL), including the browser start: the process plant, four levels, glow, the open High and
+Critical issues: 31 s in all (3 s for the browser, 3 s to open the model, 5 to 6 s of 3D per file, under half a second per PNG). The FZK-Haus, 13 issues,
+ghost, with `shots=true`: 16 s (11 s for the area picture, the split picture and the 13 shots). The model is opened in the browser once per command,
+and each file or job reuses it. Progress and timings per file go to standard error as `[render]` lines.
+
 ### Limits and gotchas
 
-- There is no renderer on the command line: the **3D picture of the area and the pictures per issue** (chapter 15) are made in the viewer only.
-  The files have the plan and the table. (A headless browser could drive the viewer for them; `xray` does not do that yet.)
+- With `--render` the pictures need a browser; without it there is no renderer and the files hold the plan and the table. The viewer's own export
+  is in the gear panel (chapter 15).
+- A picture of an issue frames its anchored element or its pin; the camera saved in a BCF viewpoint is used by the viewer's export and not by the
+  command line.
 - Pins are the issues that have a position. An issue without a pin is counted in the title block and is not drawn.
 - `splitBy` makes one file per value present among the issues that pass `where` and `near`; an issue shows in exactly one file of a split, but the same
   issue may be in several jobs. `splitBy=level` on the whole model draws the plan of each level itself.

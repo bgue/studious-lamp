@@ -20,6 +20,9 @@ import type { RegionSpec } from './overheadRegion';
 import { lookOfMode, parseLook, resolveLook } from './overheadLook';
 import type { Look } from './overheadLook';
 import { buildOverheadHtml, buildOverheadSvg } from './overheadSvg';
+import { bytesOfDataUrl, buildSplitHtml, pngNames, renderJobOf, renderSettings } from './overheadRender';
+import type { RenderResult } from './overheadRender';
+import { hasShots } from './overheadShotsPage';
 import { hullsOfScene } from './overheadHull';
 import { resolveGeoref } from '../map/geo';
 import type { MapConversion, SiteGeo } from '../types';
@@ -61,10 +64,14 @@ export function headlessSource(ctx: OpContext): OverheadSource | null {
 export type IssuesOverheadParams = {
   region?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean; look?: string; cut?: number;
   where?: string; near?: string; radius?: number; sameLevel?: boolean; splitBy?: string; title?: string; fileName?: string;
+  /** Command line, with --render (tools/xray/render.mjs): the 3D pictures in the HTML and the PNG files next to each file. */
+  render?: boolean; png?: boolean; width?: number; height?: number; scale?: number; shots?: boolean; shotLimit?: number;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean };
 
-type OutFile = { name: string; text: string; row: IndexRow; data: OverheadData; format: string; gps: boolean; look: Look };
+/** A file written next to an output file: a PNG. */
+type Extra = { name: string; data: Uint8Array };
+type OutFile = { name: string; text: string; row: IndexRow; data: OverheadData; format: string; gps: boolean; look: Look; extras: Extra[] };
 
 /** Everything the jobs of one run share: the source, the prepared plan, the names taken and the files made so far. */
 interface Run {
@@ -75,6 +82,8 @@ interface Run {
   files: OutFile[];
   date: Date;
   filter: boolean;
+  /** `render` of the run when a job does not say (batch). */
+  render: boolean;
 }
 
 const asError = (e: unknown): OpOutcome => fail('bad_params', e instanceof Error ? e.message : String(e));
@@ -104,6 +113,13 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   const look = resolveLook(choice, nowLook);
   const gps = p.gps === true;
   if (gps && format !== 'html') return fail('bad_params', 'gps is for format html');
+  // ---- the 3D pictures (command line, --render)
+  const wantRender = p.render ?? run.render;
+  const renderKeys = (['png', 'width', 'height', 'scale', 'shots', 'shotLimit'] as const).filter((k) => p[k] !== undefined);
+  if (!wantRender && renderKeys.length) return fail('bad_params', `${renderKeys.join(', ')}: these are for the 3D pictures of the command line; add --render (or render = true)`);
+  if (wantRender && !ctx.render) return fail('bad_params', 'render: the 3D pictures are drawn on the command line with a headless browser (xray run issues.overhead --render); the viewer exports them from its export dialog');
+  let rs;
+  try { rs = renderSettings(p); } catch (e) { return asError(e); }
   // the partitions are computed on first use when the region is a cell, a unit or a part is asked for; the outlines only show when they are there already
   if (ctx.partitions && (region.kind === 'cell' || /\b(unit|part|cell|zone|system|location)\b/i.test(`${p.where ?? ''} ${p.splitBy ?? ''}`))) await ctx.partitions.ensure();
 
@@ -141,11 +157,45 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       if (rg !== region) { try { data = buildOverhead(view, { ...opt, region }, run.plan); } catch (e2) { return asError(e2); } } else return asError(e);
     }
     if (gps && !data.geo) return fail('bad_params', 'The model has no location (no IfcMapConversion in a UTM system and no IfcSite latitude and longitude), so gps is not possible. In the viewer, set a map location (Settings > Map > Align manually) and export from there.');
-    const out = format === 'html' ? buildOverheadHtml(data, { gps }) : buildOverheadSvg(data);
     let name;
     try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
     name = uniqueName(name, run.taken);
-    run.files.push({ name, text: out, row: { file: name, label: g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, subsetText].filter(Boolean).join(' · ') }, data, format, gps, look });
+    // the pictures of this file, drawn by the browser: the same renderShots as the viewer's HTML export
+    let rr: RenderResult | null = null;
+    const t0 = Date.now();
+    if (wantRender && ctx.render) {
+      const pinElements = new Map<string, string>();
+      for (const t of view.issues(run.filter).topics) { const e = t.pin?.elementGuid; if (e) pinElements.set(t.guid, e); }
+      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps }).length : 0, pinElements });
+      if (job.area || job.shots || job.pictures.length) {
+        ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
+        try { rr = await ctx.render.pack(job); } catch (e) { return fail('failed', `${name}: the 3D pictures could not be drawn: ${e instanceof Error ? e.message : String(e)}`); }
+        if (rs.shots && job.pins.length > job.shotLimit) ctx.log?.(`[render] ${name}: ${job.pins.length} issues, pictures of the first ${job.shotLimit} (shotLimit)`);
+      }
+    }
+    const tPack = Date.now() - t0;
+    const out = format === 'html' ? buildOverheadHtml(data, { gps, ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
+    const extras: Extra[] = [];
+    let thumb: string | undefined;
+    const images: Array<{ file: string; label: string }> = [];
+    if (rr && rs.png && ctx.render) {
+      const t1 = Date.now();
+      const pn = pngNames(name);
+      const three = rr.pictures['3d'];
+      const split = rr.pictures['split'];
+      try {
+        if (three) { extras.push({ name: pn.three, data: bytesOfDataUrl(three.src) }); images.push({ file: pn.three, label: '3D view (PNG)' }); }
+        if (split) {
+          const png = await ctx.render.screenshot(buildSplitHtml(data, { width: rs.width, height: rs.height, threeSrc: split.src }), { width: rs.width, height: rs.height, scale: rs.scale });
+          extras.push({ name: pn.split, data: png });
+          images.unshift({ file: pn.split, label: 'Plan and 3D side by side (PNG)' });
+          thumb = await ctx.render.thumbnail(png, 360);
+        }
+        for (const [n, src] of Object.entries(rr.shotPngs)) extras.push({ name: pn.shot(Number(n)), data: bytesOfDataUrl(src) });
+      } catch (e) { return fail('failed', `${name}: the PNG files could not be made: ${e instanceof Error ? e.message : String(e)}`); }
+      ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s, PNG files ${extras.length} in ${((Date.now() - t1) / 1000).toFixed(1)} s${rs.shots ? `, ${Object.keys(rr.shotPngs).length} shots` : ''}`);
+    } else if (rr) ctx.log?.(`[render] ${name}: 3D ${(tPack / 1000).toFixed(1)} s`);
+    run.files.push({ name, text: out, row: { file: name, label: g?.label ?? p.name ?? data.regionLabel, issues: data.pins.length, bytes: out.length, detail: [data.regionLabel, subsetText].filter(Boolean).join(' · '), ...(thumb ? { thumb } : {}), ...(images.length ? { images } : {}) }, data, format, gps, look, extras });
     ctx.log?.(`[overhead] ${name}: ${data.regionLabel}${g ? `, ${g.label}` : ''}, ${data.pins.length} issues, ${(out.length / 1024).toFixed(0)} KB. ${data.footNote}`);
     if (data.droppedProps.length) ctx.log?.(`[overhead] properties left out (private or on no issue): ${data.droppedProps.join(', ')}`);
   }
@@ -154,12 +204,12 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const field = ctx.viewer ? ctx.services.get('field') : undefined;
   const src = field?.overhead ? field.overhead.source() : headlessSource(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter };
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */
@@ -168,15 +218,21 @@ async function finishRun(run: Run, label: string, multi: boolean): Promise<OpOut
   if (!files.length) return { ok: true, value: { files: [], count: 0, issues: 0, bytes: 0 }, summary: 'Nothing to write: no issue passes the subset', facts: { files: 0, issues: 0, bytes: 0 } };
   const total = files.reduce((a, f) => a + f.text.length, 0);
   const issues = files.reduce((a, f) => a + f.row.issues, 0);
-  const list = files.map((f) => ({ file: f.name, label: f.row.label, issues: f.row.issues, bytes: f.text.length }));
+  const list = files.map((f) => ({ file: f.name, label: f.row.label, issues: f.row.issues, bytes: f.text.length, ...(f.extras.length ? { images: f.extras.map((e) => e.name) } : {}) }));
+  const images = files.reduce((a, f) => a + f.extras.length, 0);
+  const mimeOf = (n: string): string => (n.endsWith('.png') ? 'image/png' : n.endsWith('.html') ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
+  const writeFile = async (f: OutFile): Promise<void> => {
+    await ctx.io.write(f.name, f.text, mimeOf(f.name));
+    for (const e of f.extras) await ctx.io.write(e.name, e.data, 'image/png');
+  };
   if (files.length === 1 && !multi) {
     const f = files[0]!;
-    await ctx.io.write(f.name, f.text, f.name.endsWith('.html') ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
+    await writeFile(f);
     const d = f.data;
     return {
       ok: true,
-      value: { file: f.name, region: d.regionText, issues: d.pins.length, withoutPin: d.noPin, bytes: f.text.length, look: f.look, shapes: d.footStats.drawn, elements: d.footStats.input, filter: d.filtered ? d.filterText : 'none', types: Object.fromEntries(d.byType), files: list, count: 1 },
-      summary: `Wrote ${f.name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${d.regionLabel}, ${(f.text.length / 1024).toFixed(0)} KB`,
+      value: { file: f.name, region: d.regionText, issues: d.pins.length, withoutPin: d.noPin, bytes: f.text.length, look: f.look, shapes: d.footStats.drawn, elements: d.footStats.input, filter: d.filtered ? d.filterText : 'none', types: Object.fromEntries(d.byType), files: list, count: 1, ...(images ? { images: f.extras.map((e) => e.name) } : {}) },
+      summary: `Wrote ${f.name}${images ? ` and ${images} PNG file${images === 1 ? '' : 's'}` : ''}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${d.regionLabel}, ${(f.text.length / 1024).toFixed(0)} KB`,
       facts: { issues: d.pins.length, bytes: f.text.length, shapes: d.footStats.drawn, format: f.format, gps: f.gps, look: f.look },
     };
   }
@@ -190,14 +246,14 @@ async function finishRun(run: Run, label: string, multi: boolean): Promise<OpOut
     where = `${slugBase(src.modelName)}-issues-${slugBase(label)}.zip`;
     await ctx.io.write(where, zip, 'application/zip');
   } else {
-    for (const f of files) await ctx.io.write(f.name, f.text, f.name.endsWith('.html') ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
+    for (const f of files) await writeFile(f);
     await ctx.io.write('index.html', index, 'text/html;charset=utf-8');
     where = 'index.html';
   }
   return {
     ok: true,
-    value: { file: where, index: 'index.html', files: list, count: files.length, issues, bytes: total },
-    summary: `Wrote ${files.length} files and index.html: ${issues} issue${issues === 1 ? '' : 's'} in all, ${(total / 1024).toFixed(0)} KB${ctx.host === 'viewer' ? ` (one zip, ${where})` : ''}`,
+    value: { file: where, index: 'index.html', files: list, count: files.length, issues, bytes: total, ...(images ? { images } : {}) },
+    summary: `Wrote ${files.length} files${images ? `, ${images} PNG files` : ''} and index.html: ${issues} issue${issues === 1 ? '' : 's'} in all, ${(total / 1024).toFixed(0)} KB${ctx.host === 'viewer' ? ` (one zip, ${where})` : ''}`,
     facts: { files: files.length, issues, bytes: total },
   };
 }
@@ -226,7 +282,7 @@ export const issuesOverheadBatch: OpImpl<IssuesOverheadBatchParams> = {
       } else if (p.jobs) jobs = parseJobs(p.jobs);
       else return fail('bad_params', 'jobs: give the list of jobs, or --param jobsFile=jobs.json');
     } catch (e) { return asError(e); }
-    const run = await startRun(ctx, p.filter !== false);
+    const run = await startRun(ctx, p.filter !== false, p.render === true);
     if (!('files' in run)) return run;
     for (const [i, job] of jobs.entries()) {
       const bad = await renderJob(run, { ...job, name: job.name ?? `job${i + 1}` });

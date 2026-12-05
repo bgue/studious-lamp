@@ -4,6 +4,7 @@
 import type { ViewerApp } from '../app';
 import type { BcfTopic } from '../bcf/model';
 import type { IssueLocator } from '../issues/fieldLocation';
+import type { RenderPort } from '../issues/overheadRender';
 import type { ComputeRun } from '../partition/runtime';
 import type { LocateQuery, LocationPath, PartitionParams, PartitionSet } from '../partition/types';
 import type { SceneModel } from '../types';
@@ -150,6 +151,8 @@ export interface OpContext {
   progress(done: number, total: number, what?: string): void;
   /** One line of console output (the CLI sends it to standard error; the viewer leaves it out and uses the browser console). */
   log?(line: string): void;
+  /** Only on the command line with --render: a headless browser that draws the 3D pictures (issues.overhead). */
+  render?: RenderPort;
 }
 export type ViewerOpContext = OpContext & { host: 'viewer'; viewer: ViewerPort };
 

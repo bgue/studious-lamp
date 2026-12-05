@@ -12,10 +12,10 @@ export type CliCommand =
   | { cmd: 'help' }
   | { cmd: 'list'; json: boolean; surface?: string; group?: string; text?: string }
   | { cmd: 'show'; id: string; json: boolean }
-  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; files: string[] };
+  | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; files: string[] };
 
-const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text']);
-const BOOL_OPTS = new Set(['--yes', '--json', '--help']);
+const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer']);
+const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render']);
 
 function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
   return (opt.get('--issues-param') ?? []).map((kv): [string, string] => {
@@ -64,20 +64,20 @@ export function parseCli(argv: readonly string[]): CliCommand {
   if (head === 'batch') {
     const jobs = pos[0];
     if (!jobs) throw new CliArgError('batch needs a job file: xray batch jobs.json [--issues FILE] --out DIR model.ifc');
-    const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), files: pos.slice(1) };
-    for (const [k, key] of [['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
+    for (const [k, key] of [['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     return c;
   }
   if (head === 'run') {
     const op = pos[0];
     if (!op) throw new CliArgError('run needs an operator id: xray run <op> [--param k=v ...] model.ifc');
-    const params = (opt.get('--param') ?? []).map((kv): [string, string] => {
+    const params = [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(opt.get('--param') ?? []).map((kv): [string, string] => {
       const eq = kv.indexOf('=');
       if (eq <= 0) throw new CliArgError(`--param needs name=value; got "${kv}"`);
-      return [kv.slice(0, eq), kv.slice(eq + 1)];
-    });
-    const c: CliCommand = { cmd: 'run', op, params, issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), files: pos.slice(1) };
-    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+      return [kv.slice(0, eq), kv.slice(eq + 1)] as [string, string];
+    })];
+    const c: CliCommand = { cmd: 'run', op, params, issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
+    for (const [k, key] of [['--params', 'paramsFile'], ['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     return c;
   }
   throw new CliArgError(`unknown command "${head}"; try xray --help`);

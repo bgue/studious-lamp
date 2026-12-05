@@ -270,6 +270,25 @@ export function buildOverheadSvg(d: OverheadData, o: SvgOptions = {}): string {
     + `${scale}${north}</g>${note}${dropped}</svg>\n`;
 }
 
+/**
+ * The plan alone as an inline SVG of exactly `w` x `h` pixels (no title block, no legend, no note): the left half of the split picture the
+ * command line renders (overheadRender.ts). The plan is fitted to the box, with the scale bar and the north arrow; the pins keep their size.
+ */
+export function buildPlanPaneSvg(d: OverheadData, w: number, h: number): string {
+  const th = themeOf(d.look ?? 'solid');
+  const bw = Math.max(1e-6, d.bounds[2] - d.bounds[0]);
+  const bh = Math.max(1e-6, d.bounds[3] - d.bounds[1]);
+  const upx = Math.max(bw / w, bh / h);
+  const sb = niceScale(upx);
+  const vb = `${f2(d.bounds[0])} ${f2(-d.bounds[3])} ${f2(bw)} ${f2(bh)}`;
+  const scale = `<g transform="translate(14 ${h - 26})"><rect class="xo-bg" x="-6" y="-14" width="${f2(sb.px + 56)}" height="38" opacity=".85"/><path d="M0 4v6h${f2(sb.px)}v-6M${f2(sb.px / 2)} 7v3" fill="none" stroke="${th.scale}" stroke-width="1.4"/><text class="xo-scale" x="0" y="-2">0</text><text class="xo-scale" x="${f2(sb.px + 6)}" y="10">${xml(sb.text)}</text></g>`;
+  const north = `<g transform="translate(${w - 34} 46)"><circle r="23" fill="${th.northBg}" opacity=".85"/>${northArrow(d.northDeg, th.north)}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}"><style>${styleFor(d.look ?? 'solid')}</style>`
+    + `<rect class="xo-frame" x="0" y="0" width="${w}" height="${h}"/>`
+    + `<svg x="0" y="0" width="${w}" height="${h}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" overflow="hidden">${mapContent(d, upx, false)}</svg>`
+    + `${scale}${north}</svg>`;
+}
+
 // ---------------------------------------------------------------- HTML
 
 export const HTML_CSS = `body{margin:0;background:#eef0f3;color:#1c2430;font:14px/1.45 ${FONT}}

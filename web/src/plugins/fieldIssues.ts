@@ -115,6 +115,8 @@ declare global {
         readonly view: OverheadView | null;
         /** What the view and `issues.overhead` draw from: the model, the issues with the live filter and colouring, the partitions, the section box. */
         source(): OverheadSource | null;
+        /** The 3D pictures of one output file for the command line (`xray run issues.overhead --render`, tools/xray/render.mjs): the plan rectangle, pins and look in, PNG and WebP data URLs out. */
+        renderPack(job: import('../issues/overheadRender').RenderJob, progress?: (text: string) => void): Promise<import('../issues/overheadRender').RenderResult>;
       };
       /** The split screen: the overhead plan beside the live 3D view (issues/splitUi.ts). `set` opens or closes it. */
       split: {
@@ -1071,6 +1073,23 @@ export const fieldIssuesPlugin: AppPlugin = {
         },
         get view() { return overheadView; },
         source: overheadSource,
+        async renderPack(job, progress) {
+          const m = await import('../issues/overheadPack');
+          const model = app.loaded?.model;
+          if (!model) throw new Error('No model is loaded.');
+          return m.renderPack(
+            {
+              renderer: app.renderer as unknown as NonNullable<OverheadHost['shots']>['renderer'],
+              shift: shiftOf,
+              hideLayers: (on) => layer.setVisible(on ? false : layerOn),
+              settle: () => { app.runSightlinesNow(); app.controller.settle(); const t = performance.now(); app.stepFrame(t); app.stepFrame(t + 16); },
+            },
+            (look, elementsOf) => beginViewerLook(app, look, elementsOf),
+            { elementIdOf: (g) => model.byGlobalId.get(g), boundsOf: (id) => model.elements[id]?.bounds },
+            job,
+            progress,
+          );
+        },
       },
       split: {
         async set(on, ratio) {

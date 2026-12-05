@@ -196,11 +196,20 @@ export interface Job {
   title?: string;
   fileName?: string;
   cut?: number;
+  /** Command line, with --render: draw the 3D pictures and the PNG files (see issues.overhead). */
+  render?: boolean;
+  png?: boolean;
+  width?: number;
+  height?: number;
+  scale?: number;
+  shots?: boolean;
+  shotLimit?: number;
 }
 
 const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings'> = {
   name: 'string', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
+  render: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
 };
 
 export const MAX_JOBS = 200;

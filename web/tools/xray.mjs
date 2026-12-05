@@ -3,7 +3,8 @@
 //   node tools/xray.mjs ops list [--json] [--surface S] [--group G] [--text T]
 //   node tools/xray.mjs ops show <id>
 //   node tools/xray.mjs run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE.bcfzip|list.json|list.csv] [--out PATH] [--yes] [--json] [model.ifc ...]
-//   node tools/xray.mjs batch jobs.json [--issues FILE] --out DIR [model.ifc ...]       many overhead files from one load (issues.overheadBatch)
+//   node tools/xray.mjs batch jobs.json [--issues FILE] --out DIR [--render] [model.ifc ...]       many overhead files from one load (issues.overheadBatch)
+//   --render (issues.overhead, batch): 3D pictures and PNG files from a headless Chromium (tools/xray/render.mjs; Playwright is optional)
 // The operators are the ones of the viewer's registry (src/ops); here they run against the model files on the command line (web-ifc, no
 // meshes kept), a selection that lives for the run and the issues of a bcfzip. Operators that need the viewer are refused with a reason.
 // The TypeScript is bundled for Node on first use into tools/xray/xray.bundle.mjs (vite ssr, the way tools/xray-replay.mjs does it) and
@@ -13,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const EXIT_OK = 0;
@@ -76,6 +77,8 @@ export async function ensureBundle() {
   return bundleFile;
 }
 
+import { MISSING as RENDER_MISSING, RenderUnavailable, createRenderer, loadPlaywright } from './xray/render.mjs';
+
 const loadLib = async () => import(pathToFileURL(await ensureBundle()).href);
 
 // ---------------------------------------------------------------- help
@@ -87,7 +90,7 @@ Usage:
   xray ops show <operator> [--json]
   xray run <operator> [--param name=value ...] [--params FILE.json] [--select CRITERIA]
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [model.ifc ...]
-  xray batch <jobs.json> [--issues FILE] --out DIR [--json] [model.ifc ...]
+  xray batch <jobs.json> [--issues FILE] --out DIR [--json] [--render] [model.ifc ...]
 
 Commands:
   ops list     the operators, with effect and whether they run without the viewer (--json: the list as data)
@@ -106,6 +109,11 @@ Options of run:
                  operator writes. Otherwise one file: the file the operator writes, or else the JSON result.
   --yes          confirm a destructive operator
   --json         JSON only: no summary line on standard error
+  --render       issues.overhead and batch: draw the 3D pictures with a headless Chromium (needs Playwright: npm i -D playwright &&
+                 npx playwright install chromium): the HTML gets the 3D area picture, and next to each file come <name>-3d.png and
+                 <name>-split.png (plan and 3D side by side); --param shots=true adds a picture per issue (<name>-shots/<n>.png).
+                 Also --param png=false, width=1600, height=1000, scale=2, shotLimit=60. The index gets thumbnails.
+  --viewer FILE  with --render: the viewer page to draw with (default: xray-viewer.html when it has the render hook, else a dev server)
 
 A JSON result goes to standard output; progress and the summary go to standard error.
 Exit codes: 0 done; 1 bad input (usage, unknown operator, bad parameters, unreadable file);
@@ -177,6 +185,23 @@ function opsShow(lib, cmd, io) {
   return EXIT_OK;
 }
 
+/** A name an operator writes: a file name, or a path below --out ("x-shots/3.png"); never outside it. */
+function outName(name) {
+  if (!name.includes('/')) return basename(name);
+  const parts = name.split('/');
+  if (isAbsolute(name) || parts.some((x) => x === '' || x === '.' || x === '..' || /[\\:]/.test(x))) throw new CliError(`the operator named a file outside --out: ${name}`, EXIT_FAILED);
+  return name;
+}
+
+/** Whether the jobs of a batch ask for rendering (a job with render: true). Errors are left to the operator. */
+function jobsWantRender(lib, params) {
+  try {
+    const ref = params.jobsFile;
+    if (!ref?.$file) return false;
+    return lib.parseJobs(readFileSync(resolve(ref.$file), 'utf8')).some((j) => j.render === true);
+  } catch { return false; }
+}
+
 function readFileArg(p, what) {
   const f = resolve(p);
   if (!existsSync(f) || !statSync(f).isFile()) throw bad(`cannot read ${what} ${p}`);
@@ -195,6 +220,28 @@ async function runOp(lib, cmd, io) {
     if (!base || typeof base !== 'object' || Array.isArray(base)) throw bad(`${cmd.paramsFile} must hold a JSON object`);
   }
   const params = lib.coerceParams(op.params, cmd.params, base);
+  // --render: a headless browser draws the 3D pictures (issues.overhead). Playwright is looked for first, so a missing one stops the run before the model is read.
+  const wantsRender = params.render === true || (op.id === 'issues.overheadBatch' && params.render !== false && jobsWantRender(lib, params));
+  let renderer = null;
+  let rendererStart = null;
+  if (wantsRender) {
+    if (io.renderer) renderer = io.renderer;
+    else {
+      const pw = io.playwright ? io.playwright() : loadPlaywright();
+      if (!pw) throw new CliError(RENDER_MISSING, EXIT_REFUSED);
+      renderer = createRenderer({ files: cmd.files.map((p) => ({ path: resolve(p), name: basename(p) })), ...(cmd.viewer ? { viewer: cmd.viewer } : {}), pw, log: (m) => say(`render: ${m}`) });
+    }
+    // the browser starts while the model is read here
+    rendererStart = renderer.start ? renderer.start().then(() => null, (e) => e) : Promise.resolve(null);
+  }
+  try {
+    return await runWith(lib, cmd, io, op, params, renderer, rendererStart, say);
+  } finally {
+    await renderer?.close?.();
+  }
+}
+
+async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {
   // model files, issues
   const files = cmd.files.map((p) => readFileArg(p, 'model'));
   let issues;
@@ -212,14 +259,14 @@ async function runOp(lib, cmd, io) {
   const writes = new Map();
   const ioPort = {
     async read(ref) { return readFileArg(ref.$file, 'file'); },
-    async write(name, data) { writes.set(basename(name), typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data)); },
+    async write(name, data) { writes.set(outName(name), typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data)); },
   };
   say(`${op.id}${files.length ? ` on ${files.map((f) => f.name).join(', ')}` : ''}`);
   let hc;
   try {
     hc = await lib.createHeadlessContext({
       files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256,
-      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}), ...(issueList ? { issueList } : {}),
+      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}), ...(issueList ? { issueList } : {}), ...(renderer ? { render: renderer } : {}),
       progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
       // console output of an operator (the import summary): standard error, unless --json asked for the result only
       ...(cmd.json ? {} : { log: (line) => io.err(line) }),
@@ -228,6 +275,10 @@ async function runOp(lib, cmd, io) {
     if (e?.name === 'QueryError') throw bad(`--select: ${e.message}`);
     if (/^(could not import|--issues)/.test(e?.message ?? '')) throw bad(e.message);
     throw new CliError(`could not read the model: ${e?.message ?? e}`, EXIT_FAILED);
+  }
+  if (rendererStart) {
+    const e = await rendererStart;
+    if (e) throw new CliError(e.message, e instanceof RenderUnavailable ? EXIT_REFUSED : EXIT_FAILED);
   }
   const outcome = await lib.opRegistry.run(op.id, params, hc.ctx, { confirmed: cmd.yes });
   const result = outcome.ok
@@ -252,6 +303,11 @@ async function runOp(lib, cmd, io) {
       for (const [n, d] of writes) put(join(outPath, n), d);
       put(join(outPath, 'result.json'), text);
       if (hc.ctx.model) put(join(outPath, 'selection.json'), `${JSON.stringify({ schema: 'xray-selection/1', modelSetId: hc.ctx.model.modelSetId, globalIds: hc.selection() }, null, 1)}\n`);
+    } else if (writes.size > 1 && [...writes.keys()].filter((n) => !n.endsWith('.png')).length === 1) {
+      // one file and its PNG pictures (--render): --out names the file, the pictures take its name ("out-3d.png", "out-split.png", "out-shots/")
+      const main = [...writes.keys()].find((n) => !n.endsWith('.png'));
+      const stem = (n) => n.slice(0, n.length - extname(n).length);
+      for (const [n, d] of writes) put(n === main ? outPath : join(dirname(outPath), stem(basename(outPath)) + n.slice(stem(main).length)), d);
     } else if (writes.size > 1) {
       throw bad(`${op.id} writes ${writes.size} files (${[...writes.keys()].join(', ')}); give --out as a directory (ending in ${sep})`);
     } else {

@@ -331,13 +331,19 @@ issue plus 1.5 m, so roofs and upper decks do not hide the grade). The plan in t
 use the same style, with light pins, labels, legend, scale bar and north arrow on the dark looks, and the title block names the look. For the
 3D pictures the viewer switches to that mode while it draws (the issues' elements are in focus, so Glow lights them and Ghost keeps them solid)
 and then puts back your mode, settings, selection and camera. On the command line: `--param look=glow` (current, solid, ghost, xray, glow,
-cutaway; `radiograph` is x-ray) and, for the cutaway, `--param cut=4.5` (metres, IFC z). There the pictures are not made, only the plan.
+cutaway; `radiograph` is x-ray) and, for the cutaway, `--param cut=4.5` (metres, IFC z). There the plan is drawn; the 3D pictures need `--render` (below).
 
 To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
 --issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF (or of a CSV or JSON list given as `--issues list.json`, imported on
 the fly), coloured by type. For a **subset** add `--param where="Priority = 'High'"`, `--param near=#12 --param radius=15`, `--param region=bbox:0,0,40,25`, and
 `--param splitBy=level` for one file per level with an `index.html`; `xray batch jobs.json` makes many such files from one load. The recipes are in
 chapter 32.4a. In a script, `export issues.overhead(...)` downloads the same files (23A.3).
+
+**3D pictures and images from the command line.** Add `--render` (it needs Playwright with Chromium: `npm i -D playwright && npx playwright install chromium`)
+and the HTML gets the 3D area picture exactly as the viewer's export makes it, with `--param shots=true` a picture per issue, and next to each file come
+`<name>-3d.png` (the area picture with the pins burned in) and `<name>-split.png` (the plan and the 3D side by side, the pins in both, a title strip and the
+legend once) for sending on, `<name>-shots/<n>.png` with the shots, and an `index.html` with a thumbnail of each split picture. Recipes, sizes (`width`, `height`,
+`scale`), timings and limits are in chapter 32.4a.
 
 **GPS page (HTML).** If the model knows where it is (IfcSite coordinates, IfcMapConversion, or a place you set under Settings > Map >
 Align manually...), the **GPS page (HTML)** list in the bar turns the HTML export into a page for walking the site. There is no satellite

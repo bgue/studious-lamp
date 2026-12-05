@@ -17,6 +17,7 @@ import type { ProjectFile } from '../bcf/projectFile';
 import { keepVertices } from '../issues/overheadHull';
 import { createPartitionRuntime } from '../partition/runtime';
 import type { SceneModel } from '../types';
+import type { RenderPort } from '../issues/overheadRender';
 import { createServices } from './services';
 import type { IoPort, IssuesPort, ModelPort, OpContext, OpFileRef, OpVia, SelectionPort } from './types';
 
@@ -42,6 +43,8 @@ export interface HeadlessOptions {
   /** One line of console output (the CLI: standard error). */
   log?(line: string): void;
   hash?(b: Uint8Array): string;
+  /** `--render`: the headless browser that draws the 3D pictures of issues.overhead (tools/xray/render.mjs). */
+  render?: RenderPort;
 }
 
 export interface HeadlessContext {
@@ -136,6 +139,7 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
     signal: o.signal ?? new AbortController().signal,
     progress: (d, t, w) => o.progress?.(d, t, w),
     ...(o.log ? { log: o.log } : {}),
+    ...(o.render ? { render: o.render } : {}),
   };
   if (o.issueList) {
     // the list is imported the way `xray run issues.import` does, into the empty list of this run; nothing is written
