@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gear, planTool } from './overheadGear.mjs';
+import { gear, gearClose, planTool } from './overheadGear.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -262,7 +262,8 @@ try {
   await gear(page);
   await page.click('[data-act=overhead-look]');
 
-  // ---- the divider
+  // ---- the divider (the gear popover, when open, sits over it: close it first)
+  await gearClose(page);
   const dv = await rect(page, '[data-split-divider]');
   const cw0 = (await rect(page, '#c')).w;
   await page.mouse.move(dv.x + dv.w / 2, dv.y + dv.h / 2);

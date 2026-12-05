@@ -205,6 +205,7 @@ const CSS = `
 .xo-gearw>button[aria-expanded=true]{background:#1f4f8f;border-color:#3a7bd5}
 .xo-pop{position:absolute;z-index:6;top:36px;right:0;width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);overflow:auto;display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:#1a202b;border:1px solid #3a4558;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:12px}
 .xo-pop[hidden]{display:none}
+.xo-view:has(.xo-pop:not([hidden])){z-index:32}
 .xo-pop h3{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8d99a8;margin:4px 0 0;font-weight:700}
 .xo-pop h3:first-child{margin-top:0}
 .xo-pop .xo-prow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
