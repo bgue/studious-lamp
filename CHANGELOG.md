@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v44 - 2026-12-05
 
 - **The 3D pictures and PNG files from the command line.** `xray run issues.overhead --render` and `xray batch --render` start a headless Chromium once (Playwright, optional: `npm i -D playwright && npx playwright install chromium`; without it exit code 2 and that line, nothing written), open the viewer, load the model from disk and draw the pictures with the viewer's own export code. The HTML gets the 3D area picture (and with `shots=true` a picture per issue, `shotLimit` 60), and next to each file come `<name>-3d.png` (the area picture, the numbered pins burned in), `<name>-split.png` (the plan and the 3D side by side, the pins in both, a title strip and the legend once) and `<name>-shots/<n>.png`. The `index.html` of a `splitBy` or a batch shows a thumbnail of each split picture. New parameters `render`, `png`, `width` and `height` (default 1600 x 1000), `scale` (1 or 2), `shots`, `shotLimit`, also per job of a job file; `--viewer FILE` names the viewer page (default: the bundle made by `npm run bundle`, else a dev server `xray` starts itself). The model is opened once per command: the process plant, four levels in glow, takes about 30 s without a GPU. Manual 32.4a, 15.
 
