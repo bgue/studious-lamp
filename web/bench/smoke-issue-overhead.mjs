@@ -194,7 +194,9 @@ try {
   check('both exports hold exactly the pins of the area', parsed.svgPins === sel.inRect && parsed.htmlPins === sel.inRect && parsed.rows === sel.inRect, JSON.stringify(parsed));
   check('nothing external in the files', !parsed.external && parsed.scripts === 0, JSON.stringify(parsed.why));
   check('the title block says model, region, filter, date and counts', ['process-plant', 'selected area', 'No filter', new Date().toISOString().slice(0, 4), 'Pins by Type'].every((t) => svgFile.text.includes(t)));
-  check('export sizes', svgFile.text.length < 400000 && htmlFile.text.length < 400000, `svg ${(svgFile.text.length / 1024).toFixed(0)} KB, html ${(htmlFile.text.length / 1024).toFixed(0)} KB`);
+  // the HTML may carry the 3D area picture (a data: image); the page itself stays small and the pictures have their own budget
+  const htmlBare = htmlFile.text.replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, '');
+  check('export sizes', svgFile.text.length < 400000 && htmlBare.length < 400000 && htmlFile.text.length - htmlBare.length < 1600000, `svg ${(svgFile.text.length / 1024).toFixed(0)} KB, html ${(htmlFile.text.length / 1024).toFixed(0)} KB (pictures ${((htmlFile.text.length - htmlBare.length) / 1024).toFixed(0)} KB)`);
 
   // whole-model exports for the sizes and the full count
   const full = await page.evaluate(() => {
