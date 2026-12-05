@@ -5,6 +5,14 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **The overhead plan is the model seen from above, and the GPS page walks with you.** Each element is drawn as its outline (the convex hull
+  of its vertices, at most 24 points: tanks are discs, pipes thin strips) in its own colour, lighter the higher its top, painted from low to
+  high, with paving at grade very pale; in the viewer, the SVG, the HTML and `xray run issues.overhead`. Process-Plant HTML: 148 KB before,
+  247 KB after. The GPS page gets a compass rose that follows the device heading, **Heading up** (north up stays the default), an arrow for
+  the direction you are walking with a trail of your last 30 positions (memory only), a turn hint to the selected issue ("Turn 40° right",
+  "Straight ahead", "Behind you"), and count bubbles where pins overlap (tap to zoom in or list). **Removed: the satellite and street
+  basemap** (the export dialog option and the `basemap` parameter of `issues.overhead`, with its tile code and tests): the page now makes
+  no network request at all, and its security policy allows none.
 - **Overhead HTML with GPS:** the first position after You are here zooms the map to show you and the plan together (within 500 m),
   and the "compass was not allowed" notice only shows on touch devices.
 - **Glow mode keeps its depth.** The walls, slabs and beams in front of the selection keep their faint ghost fill and now also get thin

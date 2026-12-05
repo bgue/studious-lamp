@@ -1,5 +1,5 @@
 // The `OpContext` of the `xray` CLI (docs/design/operators.md section 4): built from the files on the command line, no viewer, no DOM.
-// Model: web-ifc read and merged the way `ledger/nodeModels.ts` does (no meshes kept); selection: starts from `--select`, lives for the
+// Model: web-ifc read and merged the way `ledger/nodeModels.ts` does (the vertices are kept for the overhead plan); selection: starts from `--select`, lives for the
 // run; issues: a bcfzip given with `--issues`. Files are read and written through the `HeadlessIo` the CLI gives (writes only under `--out`).
 // Imported by the CLI bundle and the tests only: it needs the web-ifc wasm.
 
@@ -13,6 +13,7 @@ import { authorRefMap, normaliseRecord, normaliseRelations } from '../model/load
 import { runQuery } from '../query';
 import { rememberProjectFile } from '../bcf/projectFile';
 import type { ProjectFile } from '../bcf/projectFile';
+import { keepVertices } from '../issues/overheadHull';
 import { createPartitionRuntime } from '../partition/runtime';
 import type { SceneModel } from '../types';
 import { createServices } from './services';
@@ -45,7 +46,7 @@ export interface HeadlessContext {
   project(): BcfProject | null;
 }
 
-/** The files as one scene model: the first element with a GlobalId wins; no geometry is kept. */
+/** The files as one scene model: the first element with a GlobalId wins; the vertices are kept for the overhead view's outlines. */
 export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath: string, progress?: HeadlessOptions['progress']): Promise<SceneModel> {
   const api = await createIfcApi({ url: wasmPath });
   const raws = [];
@@ -62,6 +63,7 @@ export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath
   if (ar) scene.authorRefs = ar;
   const sp = built.head.spatial ? spatialFromJson(built.head.spatial, elements.map((e) => e.globalId)) : null;
   if (sp) scene.spatial = sp;
+  keepVertices(scene, built.arrays.position, built.arrays.vertexRanges);
   if (built.head.mapConversion) scene.mapConversion = built.head.mapConversion;
   if (built.head.siteGeo) scene.siteGeo = built.head.siteGeo;
   return scene;

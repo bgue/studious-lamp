@@ -1,10 +1,9 @@
 // The GPS part of the overhead HTML: the transform that goes into the page (plan metres <-> latitude and longitude, evaluated from the very
-// text the page runs), distance and bearing, the calibration with one and two pins, the builder (nothing external unless a basemap is
-// chosen, a CSP that names only the tile host), the privacy of the script, and the operator params.
+// text the page runs), distance and bearing, the calibration with one and two pins, the builder (nothing external, a CSP that allows no host), the privacy of the script, and the operator params.
 import { describe, expect, it } from 'vitest';
 import { enuOf, georefFromMapConversion, georefFromSite, projectToLatLon, utmForward, viewerToEnu, latLonOfEnu } from '../src/map/geo';
 import type { Georef } from '../src/map/geo';
-import { GPS_MATH_JS, contentSecurityPolicy, geoOf, planToLatLon, tileOrigin } from '../src/issues/overheadGps';
+import { GPS_MATH_JS, contentSecurityPolicy, geoOf, planToLatLon } from '../src/issues/overheadGps';
 import { buildOverhead, plainIssueSet } from '../src/issues/overheadModel';
 import type { OverheadSource } from '../src/issues/overheadModel';
 import { buildOverheadHtml } from '../src/issues/overheadSvg';
@@ -22,8 +21,6 @@ const XG = new Function(`${GPS_MATH_JS}; return XG;`)() as {
   bearing(e: number, n: number): number; compass(b: number): string; fmtDist(m: number): string; haversine(a: number, b: number, c: number, d: number): number;
   initialBearing(a: number, b: number, c: number, d: number): number; CAL0: Cal; calApply(c: Cal, p: P): P; calInvert(c: Cal, p: P): P;
   cal1(r: P, p: P): Cal; cal2(r1: P, p1: P, r2: P, p2: P): Cal | null;
-  tileMatrix(T: Tr, c: Cal, z: number, x: number, y: number): number[]; tilesFor(T: Tr, c: Cal, r: number[], upx: number, a: number, b: number, n: number): { z: number; list: P[] };
-  llTile(z: number, lat: number, lon: number): P; tileLL(z: number, x: number, y: number): P;
 };
 const trOf = (g: Georef, shift: [number, number]): Tr => ({ lat: g.lat, lon: g.lon, rot: g.rotation, sc: g.scale, sx: shift[0], sy: shift[1] });
 const mc = (e: number, n: number, a = 1, o = 0, scale = 1): MapConversion => ({ eastings: e, northings: n, height: 0, xAxisAbscissa: a, xAxisOrdinate: o, scale, crs: { epsg: 25832 } });
@@ -148,32 +145,6 @@ describe('calibration', () => {
   });
 });
 
-describe('the tiles under the plan', () => {
-  const T: Tr = { lat: 49.1, lon: 8.43, rot: 25, sc: 1, sx: 0, sy: 0 };
-  it('place a tile with its corners where the transform puts them', () => {
-    const [z, x, y] = [18, 139000, 91000];
-    const m = XG.tileMatrix(T, XG.CAL0, z, x, y);
-    const nw = XG.tileLL(z, x, y);
-    const [px, py] = XG.llToPlan(T, nw[0], nw[1]);
-    expect(m[4]).toBeCloseTo(px, 9);
-    expect(m[5]).toBeCloseTo(py, 9);
-    // a tile at this latitude and zoom is about 156543 * cos(lat) / 2^z * 256 metres wide
-    expect(Math.hypot(m[0]!, m[1]!) * 256).toBeGreaterThan(100);
-    expect(Math.hypot(m[0]!, m[1]!) * 256).toBeLessThan(160);
-    // turned plan: the tile's top edge is not horizontal
-    expect(Math.abs(m[1]!)).toBeGreaterThan(0.01);
-  });
-  it('are few (at most the cap) and at a zoom that matches the screen', () => {
-    const r = XG.tilesFor(T, XG.CAL0, [-150, -100, 150, 100], 0.4, 1, 19, 48);
-    expect(r.list.length).toBeGreaterThan(0);
-    expect(r.list.length).toBeLessThanOrEqual(48);
-    expect(r.z).toBeGreaterThanOrEqual(17);
-    const wide = XG.tilesFor(T, XG.CAL0, [-50000, -50000, 50000, 50000], 80, 1, 19, 48);
-    expect(wide.list.length).toBeLessThanOrEqual(48);
-    expect(wide.z).toBeLessThan(r.z);
-  });
-});
-
 // ---------------------------------------------------------------- the builder
 
 const el = (id: number): ElementRecord => ({ id, globalId: `G${String(id).padStart(21, '0')}`, ifcClass: 'IfcSlab', name: `E${id}`, storey: null, color: [1, 1, 1, 1], bounds: [0, 0, -30, 40, 0.3, 0] } as unknown as ElementRecord);
@@ -218,11 +189,11 @@ const ext = /\b(src|href)\s*=\s*["']https?:|(?<![A-Za-z])url\(|@import|<link|<im
 const noAnchors = (h: string): string => h.replace(/<a [^>]*>/g, '<a>');
 
 describe('the HTML builder', () => {
-  it('without gps or a basemap is what it was, with a CSP that allows no host', () => {
+  it('without gps is the plain table page, with a CSP that allows no host', () => {
     const { d } = dataOf(true);
     const html = buildOverheadHtml(d);
     expect(html).not.toMatch(/xo-geo|geolocation/);
-    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy('none')}">`);
+    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}">`);
     expect(html).toContain("img-src data:;");
     expect(html).toContain("connect-src 'none'");
     expect(html).not.toMatch(/https?:/);
@@ -234,42 +205,16 @@ describe('the HTML builder', () => {
     const json = JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(html)![1]!);
     expect(json.T).toMatchObject({ lat: d.geo!.lat, lon: d.geo!.lon, rot: 12, sc: 1, sx: 20, sy: 15 });
     expect(json.gps).toBe(true);
-    expect(json.tiles).toBeNull();
+    expect('tiles' in json).toBe(false);
     expect(json.pins.map((p: { n: number; lat: number }) => [p.n, typeof p.lat])).toEqual([[1, 'number'], [2, 'number'], [3, 'number']]);
     expect(json.pins.map((p: { o: number }) => p.o)).toEqual([1, 1, 0]); // the closed one is not an open issue
-    for (const id of ['xo-gps-btn', 'xo-follow', 'xo-next', 'xo-here', 'xo-calreset', 'xo-nav-dir']) expect(html).toContain(`id="${id}"`);
-    expect(html).not.toContain('id="xo-tiles-on"');
+    for (const id of ['xo-gps-btn', 'xo-follow', 'xo-next', 'xo-here', 'xo-calreset', 'xo-nav-dir', 'xo-compass', 'xo-hup', 'xo-nav-turn', 'xo-rose', 'xo-face', 'xo-cl', 'xo-cl-list']) expect(html).toContain(`id="${id}"`);
     expect(html).toContain("img-src data:;");
     expect(noAnchors(html)).not.toMatch(ext);
-    expect(html).toContain('This page loads nothing from the web');
+    expect(html).toContain('This page loads nothing from the web and sends nothing');
     expect(html).toContain('<b>Location</b>From IfcSite');
     expect(html).not.toContain('<b>Issue 1'); // titles are escaped in the table
     expect(html).toContain('Issue 1 &lt;b&gt;');
-  });
-
-  it('with a basemap: the CSP allows images from that one host only; tiles are named in the page with their attribution', () => {
-    const { d } = dataOf(true);
-    for (const [id, host, attr] of [['osm', 'https://tile.openstreetmap.org', 'OpenStreetMap contributors'], ['esri', 'https://server.arcgisonline.com', 'Esri']] as const) {
-      const html = buildOverheadHtml(d, { gps: true, basemap: id });
-      const csp = /Content-Security-Policy" content="([^"]*)"/.exec(html)![1]!;
-      expect(csp).toContain(`img-src data: ${host};`);
-      expect(csp.match(/https?:\/\/[^\s;]+/g)).toEqual([host]);
-      expect(csp).toContain("default-src 'none'");
-      expect(csp).toContain("connect-src 'none'");
-      expect(html).toContain(attr);
-      expect(html).toContain('id="xo-tiles-on"');
-      expect(html).toContain('which tells that provider the area of the site');
-      expect(html).toContain('the tile requests contain the tile numbers only');
-      expect(noAnchors(html)).not.toMatch(ext);
-    }
-    expect(tileOrigin('https://tile.openstreetmap.org/{z}/{x}/{y}.png')).toBe('https://tile.openstreetmap.org');
-  });
-
-  it('a basemap alone gives the live map without the GPS buttons', () => {
-    const html = buildOverheadHtml(dataOf(true).d, { basemap: 'osm' });
-    expect(html).toContain('id="xo-live"');
-    expect(html).not.toContain('id="xo-gps-btn"');
-    expect(html).not.toContain('id="xo-here"');
   });
 
   it('refuses gps for a model with no location, naming where to set one', () => {
@@ -277,10 +222,10 @@ describe('the HTML builder', () => {
   });
 
   it('the script of the page sends nothing: no network API, no position in any URL it builds', () => {
-    const html = buildOverheadHtml(dataOf(true).d, { gps: true, basemap: 'osm' });
+    const html = buildOverheadHtml(dataOf(true).d, { gps: true });
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
     expect(scripts).not.toMatch(/\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts|postMessage|indexedDB|document\.cookie|new Image)\b/);
-    // the only URLs the script builds: the maps-app links (the issue's place) and the tile template (tile numbers)
+    // the only URLs the script builds: the maps-app links (the issue's place)
     const urls = [...scripts.matchAll(/['"](geo:|https?:\/\/)[^'"]*['"]/g)].map((m) => m[0]);
     expect(urls.length).toBeGreaterThan(2);
     for (const u of urls) expect(u).not.toMatch(/me\.|lat\b.*me|coords|latitude|longitude/);
@@ -294,12 +239,11 @@ describe('the HTML builder', () => {
 });
 
 describe('issues.overhead params', () => {
-  it('has gps and basemap with a clear refusal for a model with no location, and for SVG', async () => {
+  it('has gps with a clear refusal for a model with no location, and for SVG', async () => {
     const { src } = dataOf(false);
     const run = (p: Record<string, unknown>) => issuesOverhead.execute({ model: { scene: src.scene, files: [{ name: 'Haus.ifc' }] }, issues: null, io: { write: async () => undefined }, services: new Map() } as never, p as never);
     expect(await run({ format: 'html', gps: true })).toMatchObject({ ok: false, error: { code: 'bad_params', message: expect.stringMatching(/no location/) } });
     expect(await run({ format: 'svg', gps: true })).toMatchObject({ ok: false, error: { code: 'bad_params', message: expect.stringMatching(/format html/) } });
-    expect(await run({ format: 'html', basemap: 'bing' })).toMatchObject({ ok: false, error: { code: 'bad_params', message: expect.stringMatching(/none, esri or osm/) } });
   });
 });
 
@@ -316,13 +260,12 @@ describe('issues.overhead headless with a located model (FZK-Haus: IfcSite latit
     const io = { read: async () => { throw new Error('no read'); }, write: async (n: string, d: string | Uint8Array) => { writes.set(n, typeof d === 'string' ? d : new TextDecoder().decode(d)); } };
     const open = (name: string) => createHeadlessContext({ files: [{ name, bytes: new Uint8Array(readFileSync(modelIfc(name))) }], wasmPath, io });
     const fzk = await open('AC20-FZK-Haus.ifc');
-    const r = await reg.run('issues.overhead', { format: 'html', gps: true, basemap: 'osm' }, fzk.ctx);
+    const r = await reg.run('issues.overhead', { format: 'html', gps: true }, fzk.ctx);
     expect(r).toMatchObject({ ok: true, value: { file: 'AC20-FZK-Haus-issues-model.html' } });
     const html = writes.get('AC20-FZK-Haus-issues-model.html')!;
     const json = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(html)![1]!);
     expect(json.T.lat).toBeCloseTo(49.1, 1);
     expect(json.T.lon).toBeCloseTo(8.44, 1);
-    expect(json.tiles.tpl).toContain('tile.openstreetmap.org');
     expect(html).toContain('<b>Location</b>From IfcSite');
     // the Process-Plant sample has a (fictional) location too: UTM 14N, turned 12 degrees
     const pp = await open('Process-Plant.ifc');

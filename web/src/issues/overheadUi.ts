@@ -9,8 +9,6 @@ import { buildOverhead, overheadFileName } from './overheadModel';
 import type { OverheadData, OverheadOptions, OverheadSource } from './overheadModel';
 import type { Rect } from './overheadFootprints';
 import { buildOverheadHtml, buildOverheadSvg, mapContent, niceScale, northArrow, xml } from './overheadSvg';
-import { BASEMAPS, basemapProvider } from './overheadGps';
-import type { BasemapId } from './overheadGps';
 
 export interface OverheadHost {
   /** The element the panel covers (the 3D stage). */
@@ -36,8 +34,6 @@ export interface OverheadViewState {
   rect: Rect | null;
   /** HTML export: the live map page with "You are here", distance and directions (needs a location). */
   gps: boolean;
-  /** HTML export: map tiles under the plan (needs a location). */
-  basemap: BasemapId;
 }
 
 export interface OverheadView {
@@ -99,7 +95,7 @@ const CSS = `
 @media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}}
 `;
 
-const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, basemap: 'none' };
+const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -129,7 +125,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     region: HTMLSelectElement; filter: HTMLInputElement; grid: HTMLInputElement; units: HTMLInputElement; cells: HTMLInputElement; area: HTMLButtonElement; clear: HTMLButtonElement;
     cols: HTMLElement; status: HTMLElement; map: HTMLElement; svg: SVGSVGElement; world: SVGGElement; rectEl: SVGRectElement; legend: HTMLElement; sb: HTMLElement; nr: HTMLElement; empty: HTMLElement;
     svgBtn: HTMLButtonElement; htmlBtn: HTMLButtonElement;
-    gpsBox: HTMLElement; gps: HTMLInputElement; basemap: HTMLSelectElement; geoNote: HTMLElement;
+    gpsBox: HTMLElement; gps: HTMLInputElement; geoNote: HTMLElement;
   } | null = null;
 
   const optionsOf = (rect: Rect | null): OverheadOptions => ({ region: parseRegion(st.region), rect, filter: st.filter, grid: st.grid, units: st.units, cells: st.cells, props: st.props });
@@ -282,15 +278,13 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     render(false);
   }
 
-  /** The GPS and basemap options: usable only when the model has a location; otherwise disabled with the reason and where to set one. */
+  /** The GPS option: usable only when the model has a location; otherwise disabled with the reason and where to set one. */
   function refreshGps(): void {
     if (!ui) return;
     const src = host.source();
     const g = src?.georef ?? null;
-    ui.gps.disabled = ui.basemap.disabled = !g;
+    ui.gps.disabled = !g;
     ui.gps.checked = !!g && st.gps;
-    ui.basemap.value = g ? st.basemap : 'none';
-    const prov = basemapProvider(st.basemap);
     ui.geoNote.textContent = '';
     if (!g) {
       ui.geoNote.appendChild(el('div', 'xo-warn', undefined, 'Not available: this model has no location on Earth (no IfcMapConversion in a UTM system, no IfcSite latitude and longitude). Set one in Settings > Map > Align manually..., then reopen this list.'));
@@ -298,9 +292,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       ui.geoNote.appendChild(el('div', undefined, undefined, `Location: ${src?.geoStatus ?? 'set'} (${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}). The file embeds this and each issue's latitude and longitude.`));
     }
     ui.geoNote.appendChild(el('div', undefined, undefined, 'The device position stays in the page: nothing sends it, no tracking, no analytics. The one calibration offset is kept in the browser for that file.'));
-    ui.geoNote.appendChild(el('div', prov ? 'xo-warn' : undefined, undefined, prov
-      ? `Map tiles are fetched from ${prov.host} whenever the file is opened: this tells that provider the area of the site (the tile numbers, not your position). Offline the plan shows without tiles.`
-      : 'Basemap off: the file loads nothing from the web and works offline.'));
+    ui.geoNote.appendChild(el('div', undefined, undefined, 'The file makes no network request: no map tiles, images, fonts or scripts from outside.'));
   }
 
   // ---- pointer: pan, pinch, zoom, rectangle, pin tap
@@ -431,19 +423,14 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const cols = el('div', 'xo-cols', { 'data-overhead-cols': '' });
     colsBox.appendChild(cols);
     const gpsDetails = el('details');
-    gpsDetails.appendChild(el('summary', undefined, undefined, 'GPS and map (HTML)'));
+    gpsDetails.appendChild(el('summary', undefined, undefined, 'GPS page (HTML)'));
     const gpsBox = el('div', 'xo-gpsbox', { 'data-overhead-gps': '' });
     const geoNote = el('div', 'xo-fine', { 'data-overhead-geonote': '' });
-    const gpsL = el('label', undefined, { title: 'The HTML gets You are here (the device position on the plan, with accuracy and heading), distance and bearing to an issue, Next nearest open issue, a Directions link per issue and a calibration. The position never leaves the page.' });
+    const gpsL = el('label', undefined, { title: 'The HTML gets You are here (the device position on the plan, with accuracy, the direction you walk and a trail), a compass rose, Heading up, distance, bearing and a turn hint to an issue, Next nearest open issue, count bubbles for overlapping pins, a Directions link per issue and a calibration. The position never leaves the page.' });
     const gps = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-gps' }) as HTMLInputElement;
     gps.addEventListener('change', () => { st.gps = gps.checked; });
-    gpsL.append(gps, document.createTextNode('GPS: You are here, distance and directions'));
-    const baseL = el('label', undefined, { title: 'Map tiles under the plan, from the same providers as the 3D map layer' });
-    const basemap = el('select', undefined, { 'data-field': 'overhead-basemap', 'aria-label': 'Basemap' }) as HTMLSelectElement;
-    for (const b of BASEMAPS) basemap.appendChild(el('option', undefined, { value: b.id }, b.label));
-    basemap.addEventListener('change', () => { st.basemap = basemap.value as BasemapId; refreshGps(); });
-    baseL.append(document.createTextNode('Basemap '), basemap);
-    gpsBox.append(gpsL, baseL, geoNote);
+    gpsL.append(gps, document.createTextNode('GPS: You are here, compass, walking direction, turn hint'));
+    gpsBox.append(gpsL, geoNote);
     gpsDetails.appendChild(gpsBox);
     gpsDetails.addEventListener('toggle', () => refreshGps());
     const svgBtn = el('button', 'xo-pri', { type: 'button', 'data-act': 'overhead-svg', title: 'A standalone SVG with the title block and legend' }, 'Export SVG');
@@ -477,7 +464,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     map.append(svg, legend, sb, nr, empty);
     root.append(bar, status, map);
     host.stage.appendChild(root);
-    ui = { region, filter, grid, units, cells, area, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, basemap, geoNote };
+    ui = { region, filter, grid, units, cells, area, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote };
     refreshGps();
     wire(map);
     root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); api.close(); } });
@@ -524,7 +511,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       const d = api.exportData();
       if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
       const live = format === 'html' && !!d.geo;
-      const text = format === 'html' ? buildOverheadHtml(d, live ? { gps: st.gps, basemap: st.basemap } : {}) : buildOverheadSvg(d);
+      const text = format === 'html' ? buildOverheadHtml(d, live ? { gps: st.gps } : {}) : buildOverheadSvg(d);
       const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, format);
       if (download) downloadData(name, text, format === 'html' ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
       host.say(`${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB`);

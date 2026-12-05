@@ -9,8 +9,11 @@
 import type { LegendEntry, FieldTopic } from './fieldTypes';
 import type { PartitionSet } from '../partition/types';
 import type { SceneModel } from '../types';
-import { buildFootprints, footNote, prepareFootprints } from './overheadFootprints';
-import type { FootLayer, FootStats, PreparedPlan, Rect } from './overheadFootprints';
+import { prepareFootprints } from './overheadFootprints';
+import type { FootStats, PreparedPlan, Rect } from './overheadFootprints';
+import { buildShapes, shapeNote } from './overheadShapes';
+import type { ShapeSet } from './overheadShapes';
+import type { PlanHulls } from './overheadHull';
 import { cellExtents, placeText, regionText, resolveRegion, withRect } from './overheadRegion';
 import type { Region, RegionSpec } from './overheadRegion';
 import { pinStyle } from './fieldStyle';
@@ -48,6 +51,8 @@ export interface OverheadSource {
   georef?: Georef | null;
   /** The line that says where `georef` comes from ("From IfcSite", "Manual"). */
   geoStatus?: string;
+  /** The outlines of the elements seen from above (overheadHull.ts), or null when the source keeps no mesh: the plan then draws bounds rectangles. */
+  hulls?(): PlanHulls | null;
 }
 
 export interface OverheadOptions {
@@ -99,7 +104,8 @@ export interface OverheadData {
   date: Date;
   /** The plan rectangle shown. */
   bounds: Rect;
-  layers: FootLayer[];
+  /** The plan: the elements as coloured outlines seen from above, painted low to high. */
+  shapes: ShapeSet;
   footStats: FootStats;
   footNote: string;
   grid: OverheadAxis[];
@@ -218,7 +224,9 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
   }
   const bounds = rect;
 
-  const foot = buildFootprints(prep, bounds, region.element, o.maxRects !== undefined ? { maxRects: o.maxRects } : {});
+  const maxOpt = o.maxRects !== undefined ? { maxRects: o.maxRects } : {};
+  const hulls = src.hulls?.() ?? null;
+  const built = buildShapes(prep, hulls, shift, bounds, region.element, maxOpt);
 
   // grid axes inside the rectangle
   const grid: OverheadAxis[] = [];
@@ -268,9 +276,9 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     filtered: o.filter,
     date: o.date ?? new Date(),
     bounds,
-    layers: foot.layers,
-    footStats: foot.stats,
-    footNote: footNote(foot.stats),
+    shapes: built.shapes,
+    footStats: built.stats,
+    footNote: shapeNote(built.stats, !!hulls),
     grid,
     outlines,
     pins,

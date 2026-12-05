@@ -281,7 +281,8 @@ parameters or packed pages.
 ## 15.4a Overhead view: the pins on a plan
 
 When a meeting is about where things are, not which issue is next, open **Issues > ⋯ > Overhead view...**. It draws a plan from
-above, north up: the footprints of the model in light greys (slabs lightest, equipment darkest), the grid axes, and, if you switch
+above, north up: the model seen from above, each element as its outline in its own colour (a tank is a disc, a pipe a thin strip,
+higher parts a little lighter and painted over lower ones, paving at grade very pale), the grid axes, and, if you switch
 them on, the outlines and names of the units and cells. The pins are numbered like the pins in 3D and coloured by the colour rule you
 set (Type unless you changed it), with a legend. Drag to pan, wheel or pinch to zoom, double-click to fit.
 
@@ -298,20 +299,27 @@ allowed assignees in the Issues panel. Files are named `<model>-issues-<region>.
 To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
 --issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF, coloured by type.
 
-**GPS and map (HTML).** If the model knows where it is (IfcSite coordinates, IfcMapConversion, or a place you set under Settings > Map >
-Align manually...), the **GPS and map (HTML)** list in the bar turns the HTML export into a page for walking the site. Tick **GPS** and the
-file shows **You are here** (your phone's position as a dot with a circle for how sure it is, and a cone that points the way the phone
-points), **Follow me**, the distance and direction to the pin or row you select ("38 m, NE") with an arrow on the plan, **Next nearest
-open issue**, and **Directions** on every row to open the maps app. If the dot is not where you stand, stand at a pin, select it and press
-**I'm at this pin**; at a second pin the rotation is corrected too. **Reset calibration** undoes it. The file warns when the phone is only
-sure to 25 m or worse, when you are far from the site, when the browser refused the location, and when the page is not on https (some
-browsers give no location to a file opened from disk: put it on an https address). **Basemap** is off by default; pick Esri or OpenStreetMap
-and the file draws map tiles under the plan. Those tiles are fetched from that provider whenever the file is opened, so the provider learns
-the area of the site (not your position); with no network the plan shows without tiles. Your position stays in the page: it is never
-sent, stored or tracked. From the command line add `--param gps=true --param basemap=osm` (HTML only, located models only).
+**GPS page (HTML).** If the model knows where it is (IfcSite coordinates, IfcMapConversion, or a place you set under Settings > Map >
+Align manually...), the **GPS page (HTML)** list in the bar turns the HTML export into a page for walking the site. There is no satellite
+picture or map under the plan: the plan is the model seen from above, and the page gives you a compass and your walking direction.
+Tick **GPS** and the file shows **You are here** (your phone's position as a dot with a circle for how sure it is), an **arrow on the dot
+for the direction you are walking** and a short **trail** of your last 30 positions (kept in memory only), **Follow me**, and a **compass
+rose** that turns with the way the phone faces (tap it or **Compass** to switch the compass on; an iPhone asks first). **Heading up**
+turns the map so that the way you face is up, with pins and labels kept upright; it uses the compass, or your walking direction when
+the phone has none. North up is the default. Without a compass the rose only shows north, taken from the model's location.
+Select a pin or a row and the panel gives the distance and direction ("38 m, NE") with an arrow on the plan, and a **turn hint**
+relative to the way you are walking ("Turn 40° right", "Straight ahead", "Behind you"), or to the way you face when you stand still with
+the compass on; it updates as you move. Where pins overlap they merge into a bubble with a count, coloured as a small pie by type; tap a
+bubble to zoom in to its issues, or to list them when they share a point. The selected pin is never hidden in a bubble; the table and
+**Next nearest open issue** stay per issue. **Directions** on every row opens the maps app. If the dot is not where you stand, stand at a
+pin, select it and press **I'm at this pin**; at a second pin the rotation is corrected too. **Reset calibration** undoes it. The file
+warns when the phone is only sure to 25 m or worse, when you are far from the site, when the browser refused the location, and when the
+page is not on https (some browsers give no location to a file opened from disk: put it on an https address). The page makes **no network
+request at all**: no map tiles, images, fonts or scripts from outside, and its security policy forbids them. Your position stays in the
+page: it is never sent, stored or tracked. From the command line add `--param gps=true` (HTML only, located models only).
 
-Large models stay light: the footprints are the bounds of each element seen from above, tiny parts are left out, equal ones are drawn
-once, and above 6,000 shapes touching parts are merged on a fine grid. The file's last line says how many elements became how many shapes.
+Large models stay light: tiny parts are left out, equal outlines are drawn once, shapes of one colour and height share one path, and
+above 6,000 shapes the smallest parts go first. The file's last line says how many elements became how many shapes.
 
 ## 15.5 Older files
 

@@ -9,7 +9,6 @@
 // The plan group is flipped (`scale(1 -1)`) so that plan coordinates (y north) can be written as they are; everything with text or a fixed
 // pixel size (pins, labels) sits at the flipped position inside a group that is scaled by the metres per pixel, so it keeps its size.
 
-import { FOOT_FILL } from './overheadFootprints';
 import type { OverheadData, OverheadPin } from './overheadModel';
 import { contentSecurityPolicy } from './overheadGps';
 import type { HtmlOptions } from './overheadGps';
@@ -66,7 +65,7 @@ function pinShape(p: OverheadPin, dx: number, dy: number): string {
   const s = String(p.n);
   const fs = s.length <= 2 ? 9.5 : s.length === 3 ? 8 : 6.5;
   const tip = `${p.n}. ${p.title} (${p.type}, ${p.status})`;
-  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title><circle r="${PIN_R}" fill="${p.colour}"/><text dy=".35em" font-size="${fs}" fill="${inkFor(p.colour)}">${s}</text></g>`;
+  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title><circle r="${PIN_R + 2.4}" fill="#fff" fill-opacity=".62" style="stroke:none"/><circle r="${PIN_R}" fill="${p.colour}"/><text dy=".35em" font-size="${fs}" fill="${inkFor(p.colour)}">${s}</text></g>`;
 }
 
 /** Pins at one place fan out in pixels (a sunflower) so that none hides another. */
@@ -83,21 +82,29 @@ function pinOffsets(pins: readonly OverheadPin[]): Array<[number, number]> {
   });
 }
 
+/** The shapes of the plan: one <path> per group (colour and height band), in paint order. Coordinates are rounded to what the region can show. */
+export function shapePaths(d: OverheadData): string[] {
+  const side = Math.max(d.bounds[2] - d.bounds[0], d.bounds[3] - d.bounds[1], 1e-6);
+  const dec = side >= 1500 ? 0 : side >= 150 ? 1 : 2;
+  const num = (v: number): string => { const t = v.toFixed(dec); return /^-0(\.0+)?$/.test(t) ? '0' : dec ? t.replace(/\.?0+$/, '') : t; };
+  return d.shapes.groups.map((g) => {
+    let s = '';
+    for (let i = 0; i < g.polys.length;) {
+      const k = g.polys[i++]!;
+      for (let j = 0; j < k; j++, i += 2) s += `${j === 0 ? 'M' : ' '}${num(g.polys[i]!)} ${num(g.polys[i + 1]!)}`;
+      s += 'z';
+    }
+    const line = g.stroke ? ` stroke="${g.stroke}" stroke-width=".7" stroke-linejoin="round" vector-effect="non-scaling-stroke"` : '';
+    const alpha = g.alpha < 1 ? ` fill-opacity="${g.alpha}"` : '';
+    return `<path class="xo-f${g.band < 0 ? ' xo-f-grade' : ''}" fill="${g.fill}"${alpha}${line} d="${s}"/>`;
+  });
+}
+
 /** The plan alone, in plan coordinates (inside a viewBox of x0, -y1, w, h). `upx`: metres per pixel; `dynamic`: size pins by --u instead. */
 export function mapContent(d: OverheadData, upx: number, dynamic: boolean): string {
   const out: string[] = [];
   const flip: string[] = [];
-  for (const l of d.layers) {
-    if (l.kind === 'line') {
-      let s = '';
-      for (let i = 0; i < l.data.length; i += 4) s += `M${f2(l.data[i]!)} ${f2(l.data[i + 1]!)}L${f2(l.data[i + 2]!)} ${f2(l.data[i + 3]!)}`;
-      flip.push(`<path class="xo-line" fill="none" stroke="${FOOT_FILL.line}" stroke-width="1.3" vector-effect="non-scaling-stroke" d="${s}"/>`);
-    } else {
-      let s = '';
-      for (let i = 0; i < l.data.length; i += 4) s += `M${f2(l.data[i]!)} ${f2(l.data[i + 1]!)}h${f2(l.data[i + 2]!)}v${f2(l.data[i + 3]!)}h${f2(-l.data[i + 2]!)}z`;
-      flip.push(`<path class="xo-f xo-f-${l.kind}" fill="${FOOT_FILL[l.kind]}" d="${s}"/>`);
-    }
-  }
+  flip.push(...shapePaths(d));
   if (d.grid.length) {
     let s = '';
     for (const a of d.grid) s += `M${f2(a.a[0])} ${f2(a.a[1])}L${f2(a.b[0])} ${f2(a.b[1])}`;
@@ -303,14 +310,13 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
   return { head, rows };
 }
 
-/** One file: the SVG and a sortable table of the issues on it; with `gps` or a `basemap`, the live map page of overheadGpsPage.ts. */
+/** One file: the SVG and a sortable table of the issues on it; with `gps`, the live map page of overheadGpsPage.ts. */
 export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string {
-  const basemap = o.basemap ?? 'none';
-  if (o.gps || basemap !== 'none') return buildLiveHtml(d, { gps: !!o.gps, basemap });
+  if (o.gps) return buildLiveHtml(d);
   const { head, rows } = tableParts(d);
   const title = `${d.modelName}: issues, ${d.regionLabel}`;
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy('none')}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${HTML_CSS}</style></head><body><main>
 <div class="plan">${buildOverheadSvg(d, { inline: true })}</div>
 <h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>

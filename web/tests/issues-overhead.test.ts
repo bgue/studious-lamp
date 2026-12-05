@@ -1,4 +1,4 @@
-// The overhead view of the issues: footprint simplification (caps, timing at 50,000 elements), region selection, the SVG and HTML builders
+// The overhead view of the issues: the classes of the plan, region selection, the SVG and HTML builders
 // (well-formed, nothing external, no private property and no person), and the operator headless on Process-Plant with the sample punch list.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { parseBcf } from '../src/bcf/parse';
 import { createHeadlessContext } from '../src/ops/headlessContext';
 import { registerBuiltinOps } from '../src/ops/builtin';
 import { createRegistry } from '../src/ops/registry';
-import { DEFAULT_MAX_RECTS, buildFootprints, footKind, footNote, prepareFootprints } from '../src/issues/overheadFootprints';
+import { DEFAULT_MAX_RECTS, footKind, prepareFootprints } from '../src/issues/overheadFootprints';
 import { cellChoices, cellExtents, parseRegion, resolveRegion, withRect } from '../src/issues/overheadRegion';
 import { buildOverhead, overheadFileName, plainIssueSet } from '../src/issues/overheadModel';
 import type { OverheadSource } from '../src/issues/overheadModel';
@@ -94,64 +94,6 @@ describe('footprint layers', () => {
     expect([...p.rect]).toEqual([101, 202, 111, 207]);
     expect([p.z[0], p.z[1]]).toEqual([5, 5.3]);
     expect(prepareFootprints(els, [0, 0, 0])).toBe(p); // cached on the array
-  });
-
-  it('draws what it can exactly: tiny parts out, equal parts once, slabs under walls', () => {
-    const els = [
-      el(0, 'IfcSlab', vb(0, 0, 0, 100, 100, 0.3)),
-      el(1, 'IfcWall', vb(0, 0, 0, 100, 0.2, 3)),
-      el(2, 'IfcWall', vb(0, 0, 0, 100, 0.2, 3)), // equal
-      el(3, 'IfcPump', vb(50, 50, 0, 50.01, 50.01, 1)), // under a pixel
-      el(4, 'IfcPipeSegment', vb(10, 10, 1, 40, 10.2, 1.2)),
-    ];
-    const r = buildFootprints(prepareFootprints(els, [0, 0, 0]), [0, 0, 100, 100], () => true);
-    expect(r.layers.map((l) => l.kind)).toEqual(['slab', 'wall', 'line']);
-    expect(r.stats).toMatchObject({ input: 5, tiny: 1, duplicate: 1, drawn: 3 });
-    expect(r.layers[2]!.data).toEqual([10, 10.1, 40, 10.1]);
-    expect(footNote(r.stats)).toContain('1 under a pixel left out');
-  });
-
-  it('caps the shapes: 50,000 elements become at most the cap, still covering the originals, fast', () => {
-    let seed = 7;
-    const rnd = (): number => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-    const els: ElementRecord[] = [];
-    const classes = ['IfcWall', 'IfcSlab', 'IfcPump', 'IfcColumn', 'IfcPipeSegment', 'IfcValve'];
-    for (let i = 0; i < 50000; i++) {
-      const x = rnd() * 600;
-      const y = rnd() * 400;
-      const c = classes[i % classes.length]!;
-      const long = c === 'IfcPipeSegment' || c === 'IfcWall';
-      els.push(el(i, c, vb(x, y, 0, x + (long ? 1 + rnd() * 6 : 0.4 + rnd()), y + (long ? 0.2 : 0.4 + rnd()), 1)));
-    }
-    const t0 = performance.now();
-    const plan = prepareFootprints(els, [0, 0, 0]);
-    const r = buildFootprints(plan, [0, 0, 600, 400], () => true);
-    const ms = performance.now() - t0;
-    expect(r.stats.input).toBe(50000);
-    expect(r.stats.drawn).toBeLessThanOrEqual(DEFAULT_MAX_RECTS + 100);
-    expect(Object.keys(r.stats.merged).length).toBeGreaterThan(0);
-    expect(r.stats.linesDropped).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(4000);
-    // every merged shape layer still covers a sample of the originals' centres
-    const slabs = r.layers.find((l) => l.kind === 'slab')!;
-    let covered = 0;
-    let n = 0;
-    for (let i = 1; i < 50000; i += classes.length * 40) {
-      const cx = (plan.rect[i * 4]! + plan.rect[i * 4 + 2]!) / 2;
-      const cy = (plan.rect[i * 4 + 1]! + plan.rect[i * 4 + 3]!) / 2;
-      n++;
-      for (let k = 0; k < slabs.data.length; k += 4) if (cx >= slabs.data[k]! && cx <= slabs.data[k]! + slabs.data[k + 2]! && cy >= slabs.data[k + 1]! && cy <= slabs.data[k + 1]! + slabs.data[k + 3]!) { covered++; break; }
-    }
-    expect(covered).toBe(n);
-    // a second call with a lower cap gives fewer shapes
-    expect(buildFootprints(plan, [0, 0, 600, 400], () => true, { maxRects: 1500 }).stats.drawn).toBeLessThan(r.stats.drawn);
-  });
-
-  it('keeps the grid small when the region holds a few elements: no merge', () => {
-    const els = Array.from({ length: 200 }, (_, i) => el(i, 'IfcWall', vb(i, 0, 0, i + 0.5, 3, 3)));
-    const r = buildFootprints(prepareFootprints(els, [0, 0, 0]), [0, 0, 200, 3], () => true);
-    expect(r.stats.merged).toEqual({});
-    expect(r.stats.drawn).toBe(200);
   });
 });
 
@@ -291,7 +233,8 @@ describe('overhead data, SVG and HTML', () => {
     for (const t of ['Plant.ifc', 'Whole model', 'No filter (all issues)', '2026-12-04', 'RFI 1', 'Punch 2', 'Pins by Type']) expect(svg).toContain(t);
     expect((svg.match(/class="xo-pin"/g) ?? []).length).toBe(3);
     expect(svg).toContain('Pump &lt;b&gt; &amp; &quot;seal&quot;');
-    expect(svg).toMatch(/class="xo-f xo-f-slab"/);
+    expect(svg).toMatch(/class="xo-f xo-f-grade"/);
+    expect(svg).toMatch(/class="xo-f" fill="#[0-9a-f]{6}" stroke="#[0-9a-f]{6}"/);
     expect(svg).toContain('N</text>');
     expect(svg.length).toBeLessThan(20000);
   });
