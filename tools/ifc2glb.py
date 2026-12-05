@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import collections
+import math
 import multiprocessing
 import os
+import re
 import sys
 
 import numpy as np
@@ -122,8 +124,12 @@ def style_color(geo, product_class: str):
         return default
 
 
-def make_settings():
+def make_settings(linear: float | None = None, angular: float | None = None):
     s = ifcopenshell.geom.settings()
+    if linear is not None:
+        s.set("mesher-linear-deflection", float(linear))
+    if angular is not None:
+        s.set("mesher-angular-deflection", float(angular))
     try:
         s.set("use-world-coords", True)
         s.set("weld-vertices", True)
@@ -662,10 +668,73 @@ def opening_bounds(ifc, settings, nthreads: int, open_host: dict, ifc_ents: dict
     return out
 
 
+# ---------------------------------------------------------------- georeference
+
+_SI_PREFIX = {"MILLI": 1e-3, "CENTI": 1e-2, "DECI": 1e-1, "KILO": 1e3, None: 1.0}
+
+
+def _compound_deg(parts):
+    """IfcCompoundPlaneAngleMeasure (degrees, minutes, seconds[, millionths]) to decimal degrees, None if unusable."""
+    if not parts or len(parts) < 3:
+        return None
+    v = [float(x) for x in parts] + ([0.0] if len(parts) == 3 else [])
+    neg = any(x < 0 for x in v)
+    a = [abs(x) for x in v]
+    deg = a[0] + a[1] / 60.0 + (a[2] + a[3] / 1e6) / 3600.0
+    return -deg if neg else deg
+
+
+def read_geo(ifc) -> dict:
+    """mapConversion / siteGeo of the sidecar (src/types.ts MapConversion, SiteGeo), in project coordinates: not shifted by originShift."""
+    out: dict = {}
+    scale = uu.calculate_unit_scale(ifc)
+    if ifc.schema != "IFC2X3":
+        for m in ifc.by_type("IfcMapConversion"):
+            crs = m.TargetCRS
+            mu = 1.0
+            unit = getattr(crs, "MapUnit", None)
+            if unit is not None and unit.is_a("IfcSIUnit"):
+                mu = _SI_PREFIX.get(unit.Prefix, 1.0)
+            a = m.XAxisAbscissa if m.XAxisAbscissa is not None else 1.0
+            o = m.XAxisOrdinate if m.XAxisOrdinate is not None else 0.0
+            n = math.hypot(a, o)
+            if n < 1e-9 or m.Eastings is None or m.Northings is None:
+                continue
+            sc = m.Scale if m.Scale and m.Scale > 0 else 1.0
+            name = str(crs.Name) if crs is not None and crs.Name else None
+            mm = re.search(r"(?:EPSG[:\s]*|^)(\d{4,6})$", name.strip(), re.I) if name else None
+            c = {}
+            if mm:
+                c["epsg"] = int(mm.group(1))
+            if name:
+                c["name"] = name
+            out["mapConversion"] = {"eastings": m.Eastings * mu, "northings": m.Northings * mu, "height": (m.OrthogonalHeight or 0.0) * mu,
+                                    "xAxisAbscissa": a / n, "xAxisOrdinate": o / n, "scale": sc * mu / scale, "crs": c}
+            break
+    for s in ifc.by_type("IfcSite"):
+        lat, lon = _compound_deg(s.RefLatitude), _compound_deg(s.RefLongitude)
+        if lat is None or lon is None:
+            continue
+        g = {"lat": lat, "lon": lon}
+        if s.RefElevation is not None:
+            g["elevation"] = float(s.RefElevation) * scale
+        for ctx in ifc.by_type("IfcGeometricRepresentationContext"):
+            tn = getattr(ctx, "TrueNorth", None)
+            if tn is not None and ctx.ContextType == "Model":
+                x, y = tn.DirectionRatios[0], tn.DirectionRatios[1]
+                if math.hypot(x, y) > 1e-12:
+                    ang = math.degrees(math.atan2(-x, y))
+                    g["trueNorth"] = 0.0 if abs(ang) < 1e-9 else ang
+                break
+        out["siteGeo"] = g
+        break
+    return out
+
+
 # ---------------------------------------------------------------- main conversion
 
 def convert(files: list[str], out_base: str, keep_markers: bool = False, config: str | None = None,
-            props_mode: str = "common") -> dict:
+            props_mode: str = "common", linear: float | None = None, angular: float | None = None) -> dict:
     items: list[dict] = []
     storey_keys: dict[tuple, dict] = {}       # (name, elev) -> {name, elevation}
     per_file_storey: list[dict[int, tuple]] = []
@@ -676,7 +745,7 @@ def convert(files: list[str], out_base: str, keep_markers: bool = False, config:
     schemas = []
     n_missing = 0
     used_gids: set[str] = set()
-    settings = make_settings()
+    settings = make_settings(linear, angular)
     nthreads = max(1, multiprocessing.cpu_count())
 
     pending_storey_ref: list[tuple[int, tuple | None]] = []  # (item index, storey key)
@@ -684,9 +753,12 @@ def convert(files: list[str], out_base: str, keep_markers: bool = False, config:
     seen_geom: dict[str, tuple] = {}  # globalId -> (class, rounded bounds), to drop cross-file duplicates
     spatial_parts: list = []  # (raw spatial, file name, express id -> element index)
 
+    geo_ref: dict = {}
     for path in files:
         ifc = ifcopenshell.open(path)
         schemas.append(ifc.schema)
+        for k, v in read_geo(ifc).items():
+            geo_ref.setdefault(k, v)
         scale = uu.calculate_unit_scale(ifc)
         fname = os.path.basename(path)
         prods = exportable(ifc, keep_markers)
@@ -828,6 +900,7 @@ def convert(files: list[str], out_base: str, keep_markers: bool = False, config:
         relations["openings"] = openings
     os.makedirs(os.path.dirname(os.path.abspath(out_base)), exist_ok=True)
     extra = glb_common.load_style_config(config) if config else {}
+    extra.update(geo_ref)
     spatial = glb_common.merge_spatial(spatial_parts) if spatial_parts else None
     if spatial:
         extra["spatial"] = spatial
@@ -871,8 +944,12 @@ def main(argv=None) -> None:
                     help="element properties written to model.json for hover info: none; common (default) = "
                          "Attr.ObjectType/Tag/Description/PredefinedType, single values of Pset_*Common and the base "
                          "quantities Length..NetWeight; all = every single-value property and quantity. At most 24 per element")
+    ap.add_argument("--linear-deflection", type=float, default=None, metavar="M",
+                    help="mesher linear deflection in metres (ifcopenshell default 0.001): larger gives coarser curves and a smaller glb")
+    ap.add_argument("--angular-deflection", type=float, default=None, metavar="RAD",
+                    help="mesher angular deflection in radians (ifcopenshell default 0.5)")
     a = ap.parse_args(argv)
-    side = convert(a.ifc, a.out, a.keep_markers, a.config, a.props)
+    side = convert(a.ifc, a.out, a.keep_markers, a.config, a.props, a.linear_deflection, a.angular_deflection)
     summary(side, a.out)
 
 

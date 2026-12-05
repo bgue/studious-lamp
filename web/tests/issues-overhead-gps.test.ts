@@ -324,8 +324,15 @@ describe('issues.overhead headless with a located model (FZK-Haus: IfcSite latit
     expect(json.T.lon).toBeCloseTo(8.44, 1);
     expect(json.tiles.tpl).toContain('tile.openstreetmap.org');
     expect(html).toContain('<b>Location</b>From IfcSite');
+    // the Process-Plant sample has a (fictional) location too: UTM 14N, turned 12 degrees
     const pp = await open('Process-Plant.ifc');
-    expect(await reg.run('issues.overhead', { format: 'html', gps: true }, pp.ctx)).toMatchObject({ ok: false, error: { code: 'bad_params', message: expect.stringMatching(/no location.*Align manually/) } });
-    expect(await reg.run('issues.overhead', { format: 'html' }, pp.ctx)).toMatchObject({ ok: true });
+    expect(await reg.run('issues.overhead', { format: 'html', gps: true }, pp.ctx)).toMatchObject({ ok: true });
+    const ppJson = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(writes.get('Process-Plant-issues-model.html')!)![1]!);
+    expect(ppJson.T.lat).toBeCloseTo(34.206, 2);
+    expect(ppJson.T.lon).toBeCloseTo(-101.903, 2);
+    // a model with no location is refused
+    const bs = await open('Linear-Bridge.ifc');
+    expect(await reg.run('issues.overhead', { format: 'html', gps: true }, bs.ctx)).toMatchObject({ ok: false, error: { code: 'bad_params', message: expect.stringMatching(/no location.*Align manually/) } });
+    expect(await reg.run('issues.overhead', { format: 'html' }, bs.ctx)).toMatchObject({ ok: true });
   });
 });

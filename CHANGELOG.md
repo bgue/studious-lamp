@@ -15,6 +15,16 @@ What changed in the X-ray viewer, newest first. One section per release; the num
   drawing. Both settings are in the Edge glow folder for every x-ray mode and are saved with views, links and presets
   (`cinematic.occEdges`, `cinematic.hiddenOutline`). One extra depth-only pass over the occluders runs while the hidden outline is on.
 
+- **The Process-Plant sample looks like a plant.** Vessels, exchangers, pumps and valves are built from real parts (2:1 dished heads, skirts and
+  saddles, flanged nozzles, baseplate, coupling guard and motor, bonnet and handwheel or actuator), pipes have long-radius bends, stud-bolted
+  flanges every 3 m, insulation on hot lines and shoes and guides on the rack. New in the sample: a distillation column with three platforms and
+  caged ladders, a reboiler, an overhead air cooler with fans on the rack top, a reflux drum with pumps, two storage tanks in a bund, a compressor
+  under a shelter, a fire water ring main with hydrants and monitors, eye-wash stations, lighting poles, roads and kerbs, a fence, cable
+  trays on two branches, instrument tags (FT, PT, TT, LT, LIC, FV) and ISO line numbers as properties. It has 2,462 elements (was 1,294) and the
+  model file is 9.2 MB (was 4.1 MB). The sample now sits at a fictional location on open farmland in UTM zone 14N, turned 12 degrees from grid
+  north (IfcMapConversion, IfcProjectedCRS, IfcSite latitude and longitude), so the map, the satellite basemap and the overhead GPS features
+  work on it out of the box. Its punch list was regenerated for the new tags.
+
 ## v41 - 2026-12-04
 
 - **GPS and map in the overhead HTML.** For a model with a location (IfcSite, IfcMapConversion, or a map location set by hand) the HTML export
