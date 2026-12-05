@@ -124,19 +124,22 @@ try {
   rows = await errRows(page);
   let st = await state(page);
   check('a good script has no errors, a status with cues and the duration', st.errors === 0 && st.cues >= 8 && Math.abs(st.duration - 8) < 0.01 && /No errors/.test(st.status), `${JSON.stringify(rows.map((r) => r.text))} ${st.status}`);
-  check('repeat for each element expanded against the model (4 pumps)', await page.evaluate(() => window.__xrayScript.compile('repeat for each element in class IfcPump\n select it\nend repeat').score?.cues.length === 4));
+  // the pump count of the loaded sample (the plant changes; the checks follow it)
+  const nPumps = await page.evaluate(() => window.__xray.app.loaded.model.elements.filter((e) => e.ifcClass === 'IfcPump').length);
+  check(`repeat for each element expanded against the model (${nPumps} pumps)`, nPumps > 1 && await page.evaluate((n) => window.__xrayScript.compile('repeat for each element in class IfcPump\n select it\nend repeat').score?.cues.length === n, nPumps));
   check('run model.info compiles to one op cue; an unknown or a write operator is an error on its line', await page.evaluate(() => {
     const ok = window.__xrayScript.compile('run model.info\nrun select.where(criteria = "class = IfcPump")');
     const bad = window.__xrayScript.compile('run no.such.op');
     const wr = window.__xrayScript.compile('run bcf.export');
     return ok.score?.cues.length === 2 && ok.score.cues.every((c) => c.kind === 'op') && bad.errors[0]?.line === 1 && /no operator/.test(bad.errors[0].message) && wr.errors.some((e) => /cannot run from a script/.test(e.message));
   }));
-  // decisions, loops and your own commands, worked out against the loaded model (4 pumps)
-  const flow = await page.evaluate(() => {
-    const r = window.__xrayScript.compile('function plural n\n  if n = 1 then return n & " pump"\n  return n & " pumps"\nend plural\non visit k\n  caption "Pump " & k for 1 seconds\nend visit\nput the count of class IfcPump into pumps\nshow issues\nif there are class IfcPump and pumps = 4 then\n  caption plural(pumps) for 1 seconds\nelse\n  caption "wrong" for 1 seconds\nend if\nrepeat with i from 1 to pumps\n  visit i\nend repeat\nif there are class IfcNoSuchThing then\n  caption "never"\nend if');
+  // decisions, loops and your own commands, worked out against the loaded model
+  const flow = await page.evaluate((n) => {
+    const r = window.__xrayScript.compile('function plural n\n  if n = 1 then return n & " pump"\n  return n & " pumps"\nend plural\non visit k\n  caption "Pump " & k for 1 seconds\nend visit\nput the count of class IfcPump into pumps\nshow issues\nif there are class IfcPump and pumps = ' + n + ' then\n  caption plural(pumps) for 1 seconds\nelse\n  caption "wrong" for 1 seconds\nend if\nrepeat with i from 1 to pumps\n  visit i\nend repeat\nif there are class IfcNoSuchThing then\n  caption "never"\nend if');
     return { errors: r.errors.filter((e) => e.severity === 'error').map((e) => e.message), caps: (r.score?.cues ?? []).filter((c) => c.kind === 'caption').map((c) => c.title), kinds: (r.score?.cues ?? []).map((c) => c.kind) };
-  });
-  check('if / repeat with / handler / function are decided against the model (4 pumps)', flow.errors.length === 0 && flow.caps.join('|') === '4 pumps|Pump 1|Pump 2|Pump 3|Pump 4' && flow.kinds[0] === 'overlays', JSON.stringify(flow));
+  }, nPumps);
+  const wantCaps = [`${nPumps} pumps`, ...Array.from({ length: nPumps }, (_, i) => `Pump ${i + 1}`)].join('|');
+  check(`if / repeat with / handler / function are decided against the model (${nPumps} pumps)`, flow.errors.length === 0 && flow.caps.join('|') === wantCaps && flow.kinds[0] === 'overlays', JSON.stringify(flow));
   const c = await page.evaluate(() => window.__xrayScript.compile('fly to class IfcPump over 3 seconds\nset xray.alphaMx to 3'));
   check('the pin operators compile from a script: pinsColour, pinsHide, pinsOnly', await page.evaluate(() => {
     const r = window.__xrayScript.compile('run issues.pinsColour(by = "Type")\nrun issues.pinsHide(where = "Type = \'RFI\'")\nrun issues.pinsOnly(where = "Field.Specialty = \'Electrical\' AND unit = \'20\'")');
