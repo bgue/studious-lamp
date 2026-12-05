@@ -27,6 +27,17 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 - **The classification tours follow the current tab.** Tours 18A and 18B found the facets in a folder that is now inside **Settings…**, the
   Group by presets in a popover, and the Concrete switch in its own tool; they were rewritten to click those. Tour 18 has the new counts.
   Manual: the process-plant counts of chapter 18 and the Colour by list of chapter 18A (it also offers Source file).
+- **The overhead plan and the 3D view side by side, with the pins grouped.** **Split with 3D** (in the overhead bar, in **Issues > ⋯**, in the
+  palette, and as the operator `issues.split {on, ratio}`) docks the plan beside the live 3D view, left and right or top and bottom on a phone, with a
+  draggable divider whose share is remembered. The pins are the same in both panes; selecting one anywhere (plan, 3D, the Issues list) rings and
+  pulses it in both, flies the 3D camera to the topic's viewpoint or frames its element or pin, and centres the plan on it. Hovering a pin in one pane
+  marks it in the other. The 3D camera shows on the plan as a glyph with its view cone; Alt-click on the plan (or **Look from here**) puts the camera
+  there at eye height looking at the issue. Pins that overlap now merge into count bubbles, split by colour, on the plan and in the 3D view (one
+  clustering module shared with the exported page); tap a bubble to zoom to its members or list them; the selected pin is never in one.
+- **The overhead HTML can carry a 3D picture.** **HTML options**: a render of the region (3/4 view framed on it, or the current view) beside the plan
+  with the pins as an SVG over it, highlighted together with the plan and the table; and, off by default, a 3D shot per issue with Back to the area, Previous
+  and Next. About 1.5 MB for the area picture and under about 4 MB with a shot per issue (the quality is lowered to fit; the dialog estimates it).
+  The pictures show the model and pin numbers only. The command line has no renderer and skips them.
 
 ## v42 - 2026-12-05
 

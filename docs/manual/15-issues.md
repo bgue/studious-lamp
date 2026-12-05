@@ -296,6 +296,26 @@ click a pin to jump to its row. It opens offline and loads nothing from the web.
 add. Private properties, descriptions, comments and the names of people are never written; the assignee column appears only if you
 allowed assignees in the Issues panel. Files are named `<model>-issues-<region>.svg` or `.html`.
 
+**Split screen.** To see where an issue is and what it looks like, press **Split with 3D** in the bar (or **Issues > ⋯ > Overhead + 3D split
+screen**, or run `issues.split` from the palette or a script). The plan moves beside the live 3D view, left and right on a computer, top and
+bottom on a phone, with a divider you can drag; the share is remembered in your browser. Both show the same numbered pins. Select an issue
+anywhere (in the plan, in 3D or in the Issues list) and it is highlighted in both with a pulsing ring: the 3D view flies to the issue's saved
+viewpoint, or frames the element it is pinned to, and the plan puts it in the middle. Hold a pointer over a pin and the same pin is marked in the
+other pane. A small camera with a cone on the plan shows where the 3D view is and where it looks, live. **Alt-click** the plan (or press **Look
+from here** and click) to stand there at eye height looking at the selected issue. **Escape** or **Close** brings the normal layout back.
+
+**Groups.** Where pins overlap they merge into a bubble with a count, coloured as a pie by type, on the plan and in the 3D view alike. Tap a
+bubble to zoom in to its issues (or to get a list when they are at one point). The selected pin never hides in a bubble. Above about 200 issues
+the 3D view draws a points layer and does not group.
+
+**HTML with a 3D picture.** Open **HTML options** before **Export HTML**. **3D picture of the area** (on) puts one render of the region beside
+the plan, from a three-quarter view framed on the region or from your current view, in the display mode you have, with the pins numbered and
+coloured as on the plan; hovering or selecting a pin on the plan or a row of the table lights the same number in the picture. On a phone the two
+stack. **Also a 3D shot per issue** (off) adds a picture for each issue; selecting a pin shows its shot, **Back to the area** returns, and
+**Previous** and **Next** step through the table. The dialog shows the size it expects (about 1.5 MB for the area picture, under about 4 MB with
+a shot per issue; the quality and size are lowered to fit). Pictures show the model and the pin numbers only, never property values or names.
+Only the viewer can make them: `xray run` has no renderer and writes the page without pictures.
+
 To make the same file without opening the viewer: `xray run issues.overhead --param region=level:Grade --param format=html model.ifc
 --issues issues.bcfzip --out plan.html`. There the pins are all the issues of the BCF, coloured by type.
 

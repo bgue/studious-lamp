@@ -13,6 +13,8 @@
 import { niceScale, mapContent, tableParts, xml, HTML_CSS, TABLE_SCRIPT, OVERHEAD_STYLE } from './overheadSvg';
 import { GPS_MATH_JS, contentSecurityPolicy, isOpenIssue } from './overheadGps';
 import type { OverheadData } from './overheadModel';
+import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
+import type { ShotsData } from './overheadShotsPage';
 
 const CSS = `
 main.xg{max-width:1280px;margin:0 auto;padding:12px}
@@ -273,7 +275,7 @@ function roseSvg(): string {
 }
 
 /** The page: header, the live map, the controls, the table. `d.geo` must be there. */
-export function buildLiveHtml(d: OverheadData): string {
+export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData): string {
   const geo = d.geo;
   if (!geo) throw new Error('The model has no location (no IfcMapConversion or IfcSite coordinates and no map location set), so the map and GPS cannot work. Set one in Settings > Map > Align manually.');
   const date = d.date.toISOString().slice(0, 10);
@@ -302,7 +304,8 @@ export function buildLiveHtml(d: OverheadData): string {
   const bar = '<button type="button" id="xo-gps-btn" aria-pressed="false" title="Ask this device for its position and show it on the plan">You are here</button><button type="button" id="xo-follow" aria-pressed="false" title="Keep the dot in the middle of the map">Follow me</button><button type="button" id="xo-compass" aria-pressed="false" title="Turn on the compass: the rose follows the way the device faces (iPhones ask permission)">Compass</button><button type="button" id="xo-hup" aria-pressed="false" title="Turn the map so that the way you face is up. Labels and pins stay upright. North up is the default.">Heading up</button><button type="button" id="xo-fit">Fit the plan</button>';
   const navBox = '<div class="xg-nav" id="xo-nav"><div class="xg-sel" id="xo-nav-sel"></div><div class="xg-go" id="xo-nav-go" aria-live="polite"></div><div class="xg-turn" id="xo-nav-turn" aria-live="polite"></div><a id="xo-nav-dir" target="_blank" rel="noopener" hidden>Directions</a><button type="button" id="xo-next" title="The nearest open issue, then the next nearest each time you press it">Next nearest open issue</button><button type="button" id="xo-here" title="Stand at the selected pin, then press: the position of the plan is corrected by the difference. Do it at a second pin to correct the rotation too.">I’m at this pin</button><button type="button" id="xo-calreset">Reset calibration</button><div class="xg-cal" id="xo-cal"></div></div>';
   const privacy = 'This page loads nothing from the web and sends nothing: no map tiles, no images, no fonts, no scripts. Your position is used only in this page: it is drawn on the plan and measured against the issues, and your walking direction and the trail of your last positions are kept in memory only, gone when you close the page. A calibration (the offset you fix with I’m at this pin) is kept in this browser for this file, and Reset calibration clears it. Directions opens your maps app with the issue’s place as the destination, only when you tap it.';
-  const css = `${HTML_CSS}\n${OVERHEAD_STYLE}\n${CSS}`;
+  const shots = hasShots(shotsIn) ? shotsIn : null;
+  const css = `${HTML_CSS}\n${OVERHEAD_STYLE}\n${CSS}${shots ? `\n${SHOTS_CSS}` : ''}`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${css}</style></head><body><main class="xg">
@@ -311,7 +314,7 @@ export function buildLiveHtml(d: OverheadData): string {
 <div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}</div>
 <div class="xg-bar" role="toolbar" aria-label="Map controls">${bar}</div>
 <ul class="xg-msg" id="xo-gps-msg" role="status" aria-live="polite"></ul>
-<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div></div>
+${shots ? '<div class="xo-pane">' : ''}<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div></div>${shots ? `${shotsMarkup(shots, d)}</div>` : ''}
 ${navBox}
 <h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
@@ -319,6 +322,6 @@ ${rows}
 </tbody></table></div>
 <p class="xg-priv">${xml(privacy)}</p>
 <p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
-</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script><script>${GPS_MATH_JS}${UI_JS}</script></body></html>
+</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script><script>${GPS_MATH_JS}${UI_JS}</script>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}</body></html>
 `;
 }

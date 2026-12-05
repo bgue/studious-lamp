@@ -85,7 +85,7 @@ try {
   const hasAction = await page.evaluate(() => !!window.__xray?.app && true);
   check('the app is up', hasAction);
   await menuAct(page, 'more', 'fi-overhead');
-  await page.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin');
+  await page.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin', { state: 'attached' });
   check('the ⋯ menu opens the overhead view', true);
   const ops = await page.evaluate(() => (window.__xrayOps?.registry?.list?.({ surface: 'palette' }) ?? []).map((o) => o.id));
   check('issues.overhead is a palette operator', ops.length === 0 || ops.includes('issues.overhead'), ops.length ? 'listed' : 'registry not exposed');
@@ -185,13 +185,14 @@ try {
       svgPins: s.querySelectorAll('.xo-pin').length,
       htmlPins: h.querySelectorAll('svg .xo-pin').length,
       rows: h.querySelectorAll('#xo-table tbody tr').length,
-      external: /https?:|href=|src=|url\(/.test(html.replace(/xmlns="[^"]*"/g, '')) || /href=|src=|url\(/.test(svg),
+      external: /https?:/.test(html.replace(/xmlns="[^"]*"/g, '').replace(/https?:\/\/www\.w3\.org\/\d+\/\w+/g, '')) || [...h.querySelectorAll('[src],[href]')].some((e) => !/^(data:|#)/.test(e.getAttribute('src') ?? e.getAttribute('href') ?? '')) || /url\((?!['"]?(data:|#))/.test(html) || /href=|src=|url\(/.test(svg),
       scripts: h.querySelectorAll('script[src]').length,
+      why: [/https?:/.test(html.replace(/xmlns="[^"]*"/g, '').replace(/https?:\/\/www\.w3\.org\/\d+\/\w+/g, '')) && html.match(/.{30}https?:.{30}/)?.[0], /url\((?!['"]?(data:|#))/.test(html) && html.match(/.{30}url\(.{30}/)?.[0], /href=|src=|url\(/.test(svg) && svg.match(/.{30}(href=|src=|url\().{30}/)?.[0]],
     };
   }, [svgFile.text, htmlFile.text]);
   check('the SVG is XML and the HTML parses', !parsed.svgError && parsed.rows > 0);
   check('both exports hold exactly the pins of the area', parsed.svgPins === sel.inRect && parsed.htmlPins === sel.inRect && parsed.rows === sel.inRect, JSON.stringify(parsed));
-  check('nothing external in the files', !parsed.external && parsed.scripts === 0);
+  check('nothing external in the files', !parsed.external && parsed.scripts === 0, JSON.stringify(parsed.why));
   check('the title block says model, region, filter, date and counts', ['process-plant', 'selected area', 'No filter', new Date().toISOString().slice(0, 4), 'Pins by Type'].every((t) => svgFile.text.includes(t)));
   check('export sizes', svgFile.text.length < 400000 && htmlFile.text.length < 400000, `svg ${(svgFile.text.length / 1024).toFixed(0)} KB, html ${(htmlFile.text.length / 1024).toFixed(0)} KB`);
 
@@ -270,7 +271,7 @@ try {
     await p;
   }, csv);
   await pp.evaluate(() => { window.__xrayIssues.close?.(); return window.__xrayField.overhead.open({}); });
-  await pp.waitForSelector('[data-overhead-map] .xo-pin');
+  await pp.waitForSelector('[data-overhead-map] .xo-pin', { state: 'attached' });
   const lay = await pp.evaluate(() => {
     const inView = (sel) => { const e = document.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight; };
     return { svg: inView('[data-act=overhead-svg]'), html: inView('[data-act=overhead-html]'), close: inView('[data-act=overhead-close]'), region: inView('[data-field=overhead-region]'), scrollX: document.documentElement.scrollWidth > innerWidth + 1, map: document.querySelector('[data-overhead-map]').getBoundingClientRect().height };

@@ -44,4 +44,16 @@ export const PIN_OPS: AnyOp[] = [
       additionalProperties: false,
     },
   },
+  {
+    ...base, id: 'issues.split', label: 'Issues: overhead and 3D split screen', poll, load: load('issuesSplit'),
+    description: 'Put the overhead plan of the issues beside the live 3D view (left and right on a desktop, top and bottom on a phone or a narrow window), with a draggable divider. The pins show in both panes with the same numbers and colours; selecting one in either pane or in the Issues list highlights it in both, frames it in 3D and centres it on the plan; the 3D camera shows on the plan as a glyph with its view cone. on = false restores the normal layout. The ratio (the share of the 3D view, 0.2 to 0.8) is kept in the browser.',
+    params: {
+      type: 'object',
+      properties: {
+        on: { type: 'boolean', default: true, description: 'true opens the split, false closes it.' },
+        ratio: { type: 'number', minimum: 0.2, maximum: 0.8, description: 'The share of the stage the 3D view takes, 0.2 to 0.8. Kept in the browser when absent.' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];

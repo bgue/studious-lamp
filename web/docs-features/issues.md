@@ -180,7 +180,7 @@ and coloured by the active colour rule, with a legend; hidden pins stay hidden. 
   - **Pin clusters**: `XG.cluster` greedily merges pins within 24 px of one another (grid hash, so linear time) into a bubble with the count and
     a pie by colour (majority first, three colours and the rest). Pins at one point always merge. Tap a bubble: zoom in to its members, or a
     list of its issues when they share a point. The selected pin is excluded and drawn on top; the table and Next nearest stay per issue.
-    The viewer's own overhead panel does not cluster.
+    The viewer's plan and the 3D pins group the same way (see Pin groups below).
   - **Calibrate**: stand at a pin, select it, **I'm at this pin**: the plan's place is shifted by the offset; at a second pin 5 m or more
     away the rotation is fixed too. Shown in metres, **Reset calibration** clears it; kept in `localStorage` of that file (try/catch) only.
   - **Privacy**: no tracking, no analytics, **no network request**. The file carries a Content-Security-Policy `default-src 'none'`,
@@ -189,7 +189,51 @@ and coloured by the active colour rule, with a legend; hidden pins stay hidden. 
     (`tests/issues-overhead-map.test.ts`). Position, course and trail are kept in memory; only the calibration offset is stored.
   - Browser notes: iOS Safari needs https and a tap for the compass; Chrome treats `file://` as secure but Safari and some Android
     file viewers do not give a location to a file (host it over https or use the browser's own file open); Firefox asks each time.
-- **Operator** `issues.overhead {region, filter, format, props, gps}` (effect export; palette, cli, mcp): `region` is `model`,
+- **Pin groups, in the plan and in 3D** (`pinCluster.ts`; `XG.cluster` in `overheadGps.ts` is the same algorithm as plain JavaScript and
+  `tests/issues-split.test.ts` runs both on one input). Pins within 15 px of one another on the plan, and 28 px on the 3D view, merge into a count bubble
+  split by colour as a pie (majority first, three colours and the rest); the selected pin is never in a group and is drawn on top. Zoomed out
+  there are groups, zoomed in they split. A tap on a bubble zooms the plan in to its members, or lists the issues when they share a point (a
+  list of `#number title` rows); in 3D it frames the members, or lists them. Only the numbered SVG pins group (below about 200 issues,
+  `pinDisplay.ts`); the points layer above is left alone. `BcfController.pinHide` takes the grouped pins out of the markers; the bubbles are
+  the `pin-groups` layer of the shared overlay (`pinOverlay3d.ts`).
+- **HTML with 3D pictures** (viewer only; the command line has no renderer, says so and writes the page without them).
+  **HTML options** (next to **GPS page (HTML)**) holds: **3D picture of the area** (on by default), its **Camera** (a 3/4 view framed on the region,
+  or the current view), **Also a 3D shot per issue** (off by default), and the size estimate. The area picture is ONE render of the region in the
+  display mode you have (1280 x 800, WebP, JPEG where WebP cannot be written), shown beside the plan (stacked on a phone) with the pins as an
+  SVG over it: their positions are projected when the file is made, so the numbers and colours are those of the plan, stay crisp, and
+  hovering or selecting a pin on the plan or a row of the table highlights the same number in the picture (and the reverse: click a pin in
+  the picture). Aim: the page, the plan and the picture under about 1.5 MB (`AREA_BUDGET`); the picture is re-encoded at lower quality and size
+  until it fits. With **Also a 3D shot per issue** each placed issue gets a picture at about 640 x 400 from its viewpoint when it has one, else framed on
+  the anchored element or the pin (`framingBox`: a small element as it is, a huge one or none as a box around the pin); its own number and the pins
+  within 40 m are numbered on it. Selecting a pin or a row swaps the area picture for that issue's shot; **Back to the area** returns; **Previous**
+  and **Next** walk the table in the order it is sorted. The whole file stays under about 4 MB (`SHOTS_BUDGET`): the settings step down a ladder
+  (640 x 400 at 0.78 down to 320 x 200 at 0.45) while the real sizes, measured as each picture is made, would take it over; the dialog shows the
+  estimate first and the status line the real sizes. GPS mode works alongside (the live map page gets the same picture pane). The pictures are the
+  model with pin numbers: no property values and no names, and they are `data:` images under the page's Content-Security-Policy. Code:
+  `overheadShots.ts` (budget), `overheadShotsUi.ts` (rendering, viewer), `overheadShotsPage.ts` (the page).
+
+## Split screen: the plan beside the 3D view
+
+**Split with 3D** in the overhead bar, **Issues > ⋯ > Overhead + 3D split screen**, the palette action `issues.split` and the operator
+`issues.split {on, ratio}` (effect view; palette and script) dock the overhead plan beside the live 3D view: left and right on a desktop, top and bottom
+on a phone or a window 700 px wide or less. A draggable divider (also the arrow keys when it has focus, double-click for 55 %) sets the ratio, 20 to 80 %;
+the ratio is remembered per browser (`localStorage`, in try/catch: without storage it is the default). Escape and the Close button give the normal layout
+back. Code: `splitMath.ts` (layout state, camera glyph, framing, look from here, centring: no DOM, tested), `splitUi.ts` (the controller),
+`overheadUi.ts` (the plan side: `dock`, `setSelected`, `setHover`, `setCamera`), `pinOverlay3d.ts` (the 3D side), wired in `plugins/fieldIssues.ts`.
+
+- **One selection.** The pins show in both panes with the same numbers, colours, filter and pin rules. Selecting a pin in the plan, in 3D or in
+  the Issues list highlights it in both (a ring that pulses). In 3D the camera flies to the topic's viewpoint when it has one, else frames the
+  anchored element (or, when that is huge, a box around the pin) or the pin point at a sensible distance (`frameIssue`). The plan puts the pin in
+  the middle without changing its zoom, unless the pin was outside the view, when it widens just enough to keep the old middle in sight
+  (`centreOn`). Hovering a pin in one pane marks it in the other.
+- **The camera on the plan.** A glyph with a view cone (the horizontal field of view) at the eye of the 3D camera, pointing the way it looks
+  (a camera looking straight down takes the heading from the screen's up), updated live as you orbit.
+- **Look from here.** Alt-click (Ctrl or Cmd-click) on the plan, or press **Look from here** and click: the 3D camera goes to that plan point, 1.6 m
+  above the floor of the selected issue (its level when known, else 1 m under the pin), looking at the issue.
+- **Panes.** The renderer resizes to the 3D pane; picking, the hover card and the section tool work in it; the view cube and the pin legend move
+  into the 3D pane. On a narrow pane the plan's bar shows only the region, Split, Look from here, Fit and Close.
+
+- **Operator** `issues.overhead {region, filter, format, props, gps}` (effect export; palette, cli, mcp; the pictures are only made in the viewer's dialog): `region` is `model`,
   `level:<name>`, `cell:<scheme>/<key>` or `box`; `format` `svg` or `html`. Headless (`xray run issues.overhead --param region=level:Grade
   --param format=html model.ifc --issues x.bcfzip --out plan.html`) the outlines come from the vertices web-ifc read, every issue of
   the BCF is used (there is no filter state) and colours are by type; `box` needs the viewer. `gps` (boolean) is for `format=html` and

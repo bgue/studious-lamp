@@ -106,7 +106,7 @@ try {
   check('six pinned issues on the house', made.n === 6 && made.span[0] > 5, JSON.stringify(made));
   await vp.evaluate(() => window.__xrayIssues.open('issues'));
   await vp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
-  await vp.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin');
+  await vp.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin', { state: 'attached' });
   await vp.click('[data-overhead] details:has([data-overhead-gps]) summary');
   const dlg = await vp.evaluate(() => ({
     gps: !document.querySelector('[data-field=overhead-gps]').disabled, base: !!document.querySelector('[data-field=overhead-basemap]'),
