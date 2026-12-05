@@ -47,6 +47,30 @@ end repeat
 - **Leaving early:** `exit repeat` leaves a loop. `next repeat` skips to the next pass. `exit <handler>` leaves your own command.
 - When a `where` is followed by more words, put it in brackets: `if there are (where class = IfcDoor and storey = "Level 1") and n > 2 then`.
 
+### Routes, the log, numbers and the clock
+
+- **`in order of route`** plans an efficient walk: the issues are grouped by level (starting at the level the viewer is on, else the lowest, then
+  level by level), nearest neighbour inside a level, improved by a capped 2-opt pass (fast for 200 issues, never longer than the input order), and
+  between levels the walk passes the nearest stair, ramp or ladder of the model (a straight line when there is none). The script logs one line:
+  `route: 74 issues on 4 levels (...), about 631 m, 7.5 min walking at 1.4 m/s`.
+- **`log "text" & value`** writes a line to the browser console as `[script] hh:mm:ss text`, with the simulated time. The round also logs by itself,
+  quietly: each walk (distance, time), each arrival, each examine, each status change with the counter, each level change and, at the end, a summary
+  (`round: 74 issues visited, 619 m walked, 00:11:13 simulated time, closed 12 / 74`).
+- **Numbers and text**: `add 1 to seen`, `subtract 2 from seen`, `put "Level " & n into label`, and `else if`. `the elapsed time` is the simulated
+  clock in seconds and `the walked distance` the metres walked so far; both count real walking at 1.4 m/s plus examine and wait time.
+- **Playback speed**: a walk is shown faster than it would take, and a round longer than two minutes is fitted to about 100 seconds, so about 60 issues
+  play in one to two minutes. `speed up 4 times` makes the whole film four times faster. The logs and the summary still report real distance and time.
+
+### Sample issues and the built-in round
+
+Open the process plant or the FZK-Haus (`?model=fzk-haus`) and choose **Issues > ⋯ > Load sample issues** (the entry is there only when the open model
+has a sample set; the operator is `issues.loadSample`, with an optional `name`). The plant set has 81 issues (all four types, statuses Open, In
+progress, Resolved and Closed, four priorities, four levels: grade, platform, rack tiers) including column platforms, the pipe rack deck, the air cooler
+walkway, the compressor shelter and the control building. The house set has 28 issues on doors, windows, walls, the spiral stair, slabs and the roof, on
+the ground floor and the upper floor with the attic. Importing again updates the same issues. Then pick **Examples > Walk the issues (route by level)**:
+it turns the split screen on, walks all open issues in route order, examines each, closes the low priority punch items and starts the inspections in
+the simulation, logs everything and ends with a caption.
+
 ### Limits and gotchas
 
 - `the count of` and `there are` need a model. They cannot count `active`, `completed` or `critical`, which are known only while
@@ -182,6 +206,63 @@ that use each other, is an error. If your script has a handler of the same name,
 - Names of handlers and functions are checked at Run. A call with the wrong number of values names its line in the Problems list.
 - The full grammar and every limit are in the grammar document (`web/docs-features/animation-script-grammar.md`) and in 23.3.
 
+## 23A.6 Issue rounds: walk to the issues, look, close
+
+### The idea
+
+You can script a person walking round the issues: to each pin, a look at it, and a close-out. It is a film of the work, not the work:
+nothing is written to the issues. Use it to rehearse an inspection, to show a client how the punch list will be closed, or to see how long
+a round is.
+
+### Try it
+
+Open the process-plant sample and import its punch list (Issues tab, **Import**). Optionally open the split screen (**Issues > ⋯ > Overhead + 3D
+split screen**) or the overhead plan. In the Script tab pick **Examples > Inspection round** and press **Run**. Or type:
+
+```
+repeat for each issue in issues where "Type = 'Inspection'" in order of nearest
+  walk to issue it
+  examine issue it for 3 seconds
+  if the status of it = "In progress" then
+    complete issue it
+  end if
+end repeat
+```
+
+A person marker walks across the plan, leaving a trail that fades; in the 3D view the camera follows it behind and above at eye height. At
+each pin the marker stops, the pin rings and pulses in the plan and in 3D, and a caption gives its number, type and title. The pins that
+were In progress turn green with a tick, and a counter on the screen reads **Closed 3 / 16**. When the script ends, or you press **Stop**,
+every pin and every status is as it was.
+
+### How it works
+
+- `repeat for each issue [in issues] [where "<filter>"] [in order of nearest|priority|number]` runs its lines once per issue that has a pin
+  (at most 500). `it` is the issue. The filter is the text of the Issues filter in quotes, for example `"Type = 'Punch' and Priority = 'High'"`.
+  `nearest` is a nearest-neighbour route that begins at the camera; `priority` begins with the most urgent; `number` (the default) follows the
+  pin numbers.
+- Facts of `it`: `the title of it`, `the type of it`, `the status of it`, `the number of it` (the number on the pin), `the priority of it`,
+  `the level of it`, and `property "Field.Specialty" of it`. `the status of it` reads what `set status` and `complete` have made of it so far.
+- `walk to issue it [at N metres per second | over N seconds]` walks in a straight line on the plan at 1.4 metres per second. A walk that
+  would take more than 12 seconds at that pace is sped up to 12 so that a round stays watchable; `at` and `over` are exact. An issue can also be
+  named by its pin number: `walk to issue 12`.
+- `fly to issue it [over N seconds]` flies the 3D camera to the issue's own viewpoint, or frames its pin.
+- `examine issue it [for N seconds]` rings the pin and shows the caption (3 seconds unless told).
+- `set status of issue it to "In progress"` and `complete issue it` (the same as "Closed") change the pin's colour and the counter: closed is
+  green with a tick, in progress is amber, anything else blue. **They are simulated**: nothing is written to the Issues, the ledger, a BCF file
+  or any other file, and the real statuses come back when the script ends or is stopped.
+- A script that uses these statements shows the issue pins by itself, as if it began with `show issues`.
+
+It works in the plain 3D view, in the overhead plan and in the split screen. In the split both panes move together: the marker and its trail on the
+plan, the camera glyph with its cone following the walker, the same pin ringed in both. If the plan is closed, the 3D part still runs; the
+plan draws only when it is open.
+
+### Limits and gotchas
+
+- Issues without a pin are not visited. The marker walks straight lines: it does not follow corridors or avoid walls.
+- With about 200 issues or more the 3D view draws the pins as a points layer: they take the status colours, but there are no ticks or rings
+  there (the plan has them).
+- Run the script from the Script tab or the command palette; the counter counts the issues the script touches, not every issue of the model.
+
 ## See also
 
-Chapter 23 (first scripts, errors, statement reference), chapter 8 (the query language used in `where`), chapter 27 (4D statements and films).
+Chapter 23 (first scripts, errors, statement reference), chapter 8 (the query language used in `where`), chapter 15 (issues, the overhead plan and the split screen), chapter 27 (4D statements and films).

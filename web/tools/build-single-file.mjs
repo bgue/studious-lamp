@@ -146,7 +146,7 @@ for (const m of IFC_MODELS) {
 }
 // Sample field-issue lists (public/samples/*.csv and the .json list, listed by src/issues/sampleLists.ts): gzip level 9, base64, as window.__xrayEmbeddedSamples
 // (file name -> bytes). The Import issues dialog inflates one when it is picked. Not in the templates.
-const SAMPLE_LISTS = template ? [] : ['process-plant-punch.csv', 'process-plant-punch.json', 'bridge-inspection.csv'];
+const SAMPLE_LISTS = template ? [] : ['process-plant-punch.csv', 'process-plant-punch.json', 'fzk-haus-punch.json', 'bridge-inspection.csv'];
 const embeddedSamples = {};
 for (const f of SAMPLE_LISTS) {
   const p = join(root, 'public', 'samples', f);

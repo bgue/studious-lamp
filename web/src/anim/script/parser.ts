@@ -52,7 +52,7 @@ import type { ChunkUnit, Ease, Elements, Num, Program, QuerySub, Span, Stmt, Str
 export * from './ast';
 
 /** The statement words, in the order of the reference. */
-export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'end'] as const;
+export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'end'] as const;
 /** The colour words of `tint` and their colours (#rrggbb). */
 export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   red: '#e53935', orange: '#fb8c00', yellow: '#fdd835', green: '#43a047', teal: '#00897b', cyan: '#00acc1', blue: '#1e88e5', indigo: '#3949ab',
@@ -65,7 +65,7 @@ export const MAX_NESTING = 8;
 /** Words that end a `where` clause (the start of an option) and cannot be a bare column or value there. */
 export const STOP_WORDS: ReadonlySet<string> = new Set(['over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'by', 'then', 'into']);
 /** Statements that may stand in a function: it computes, it does not act on the timeline. */
-const FUNCTION_KINDS = new Set(['put', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return']);
+const FUNCTION_KINDS = new Set(['put', 'add', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return']);
 /** Words that cannot follow `then` on the same line: they open or close a block, or are top-level only (`param`, `use`). */
 const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end', 'param', 'use']);
 const CMP_OPS = new Map<string, '=' | '<>' | '<' | '>' | '<=' | '>='>([['=', '='], ['==', '='], ['<>', '<>'], ['!=', '<>'], ['≠', '<>'], ['<', '<'], ['>', '>'], ['<=', '<='], ['≤', '<='], ['>=', '>='], ['≥', '>=']]);
@@ -73,7 +73,7 @@ const SCHEDULE_VIEWS = ['planned', 'actual', 'variance'] as const;
 const SECOND_UNITS = new Set(['s', 'sec', 'secs', 'second', 'seconds']);
 const DEGREE_UNITS = new Set(['degree', 'degrees', 'deg']);
 /** Element facts of `the <field> of`, and the lists of `the <plural> of <elements>`. */
-const FIELD_WORDS = ['name', 'class', 'storey', 'type', 'globalid', 'material'];
+const FIELD_WORDS = ['name', 'class', 'storey', 'type', 'globalid', 'material', 'title', 'status', 'number', 'priority', 'level'];
 const LIST_WORDS = new Map<string, 'name' | 'globalid' | 'class' | 'storey' | 'type'>([['names', 'name'], ['globalids', 'globalid'], ['classes', 'class'], ['storeys', 'storey'], ['types', 'type']]);
 /** The chunk words: `item 2 of x` (singular) and `the number of items in x` / `repeat for each item` (either). */
 const CHUNK_ONE = new Map<string, ChunkUnit>([['item', 'item'], ['word', 'word'], ['line', 'line'], ['char', 'char'], ['character', 'char']]);
@@ -234,7 +234,7 @@ function startsValue(c: Cursor): boolean {
   if (!t || t.type !== 'word') return false;
   const w = lowerWord(t);
   const w1 = c.word(1);
-  if (w === 'the') return w1 === 'count' || (w1 === 'number' && c.word(2) === 'of') || ((FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1)) && c.word(2) === 'of');
+  if (w === 'the') return w1 === 'count' || (w1 === 'elapsed' && c.word(2) === 'time') || (w1 === 'walked' && c.word(2) === 'distance') || (w1 === 'number' && c.word(2) === 'of') || ((FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1)) && c.word(2) === 'of');
   if (w === 'property') {
     const n = c.peek(1);
     return n?.type === 'string' || (n?.type === 'word' && c.word(2) === 'of');
@@ -266,7 +266,7 @@ function parsePrimary(c: Cursor): Num {
     }
     if (w === 'the') {
       const w1 = c.word(1);
-      if (w1 === 'number' && c.word(2) === 'of') {
+      if (w1 === 'number' && c.word(2) === 'of' && CHUNK_ANY.has(c.word(3))) {
         c.i += 3;
         const u = c.peek();
         const unit = CHUNK_ANY.get(lowerWord(u));
@@ -275,6 +275,10 @@ function parsePrimary(c: Cursor): Num {
         if (!c.eatWord('in')) throw c.fail(`Expected \`in\` and the text, found ${describe(c.peek())}.`, 'For example: the number of items in list.');
         const of = parseOperand(c);
         return { k: 'number', unit, of, ...span(tspan(t), of) };
+      }
+      if ((w1 === 'elapsed' && c.word(2) === 'time') || (w1 === 'walked' && c.word(2) === 'distance')) {
+        c.i += 3;
+        return { k: 'var', name: w1, ...tspan(t) };
       }
       if (FIELD_WORDS.includes(w1) && c.word(2) === 'of') {
         c.i += 3;
@@ -476,6 +480,41 @@ function parseQuantity(c: Cursor, units: Set<string>): Num {
   const w = c.word();
   if (units.has(w)) c.i++;
   return n;
+}
+
+/** `issue <it|number|text>` after `to` / `examine` / `complete`: the issue a statement acts on. */
+function parseIssueRef(c: Cursor, usage: string): Num {
+  if (!c.eatWord('issue')) throw c.fail(`Expected \`issue\` and which one, found ${describe(c.peek())}.`, usage);
+  if (c.atEnd) throw c.failEnd('Expected which issue after `issue`.', usage);
+  return parseOperand(c);
+}
+
+type IssueOpt = 'over' | 'for' | 'at';
+
+/** The options of the issue statements: `over N seconds`, `for N seconds`, `at N metres per second`. */
+function parseIssueOptions(c: Cursor, allowed: IssueOpt[], usage: string): { over?: Num; for?: Num; at?: Num } {
+  const o: { over?: Num; for?: Num; at?: Num } = {};
+  while (!c.atEnd) {
+    const t = c.peek()!;
+    const w = lowerWord(t) as IssueOpt;
+    if (t.type !== 'word' || !allowed.includes(w)) {
+      const dym = t.type === 'word' ? didYouMean(t.text, allowed) : '';
+      throw c.fail(`I did not expect ${describe(t)} here.`, `${dym ? `${dym} ` : ''}${usage}`);
+    }
+    if (o[w] !== undefined) throw c.fail(`\`${w}\` is given twice in this statement.`);
+    c.i++;
+    if (w === 'at') {
+      o.at = parseExpr(c);
+      if (c.eatWord('metres', 'meters', 'metre', 'meter', 'm')) {
+        if (c.eatPunct('/')) {
+          if (!c.eatWord('s', 'sec')) throw c.fail(`Expected \`s\` after \`m/\`, found ${describe(c.peek())}.`, 'Write at 1.4 metres per second.');
+        } else if (!c.eatWord('per') || !c.eatWord('second', 'seconds', 'sec', 's')) throw c.fail(`Expected \`per second\` after the metres, found ${describe(c.peek())}.`, 'Write at 1.4 metres per second.');
+      } else if (c.word() === 'per') {
+        throw c.fail('Expected `metres` before `per second`.', 'Write at 1.4 metres per second.');
+      }
+    } else o[w] = parseQuantity(c, SECOND_UNITS);
+  }
+  return o;
 }
 
 // ---------------------------------------------------------------- strings
@@ -950,9 +989,60 @@ class Parser {
           const o = parseOptions(c, ['over', 'ease']);
           return { kind: 'flyView', name: name.text, ...o, ...lineSpan() } as Stmt;
         }
+        if (c.word() === 'issue') {
+          const usage = 'For example: fly to issue it over 3 seconds.';
+          c.i++;
+          if (c.atEnd) throw c.failEnd('Expected which issue after `issue`.', usage);
+          const issue = parseOperand(c);
+          const o = parseIssueOptions(c, ['over'], usage);
+          return { kind: 'issueFly', issue, ...(o.over ? { over: o.over } : {}), ...lineSpan() };
+        }
         const target = parseElements(c);
         const o = parseOptions(c, ['over', 'ease', 'margin']);
         return { kind: 'flyTo', target, ...o, ...lineSpan() } as Stmt;
+      }
+      case 'add':
+      case 'subtract': {
+        const value = parseExpr(c);
+        const word = first === 'add' ? 'to' : 'from';
+        if (!c.eatWord(word)) throw c.fail(`Expected \`${word}\` and a name after the number, found ${describe(c.peek())}.`, first === 'add' ? 'For example: add 1 to count.' : 'For example: subtract 1 from count.');
+        const n = c.peek();
+        if (!n || n.type !== 'word') throw c.fail(`Expected the name of a number you put, found ${describe(n)}.`);
+        c.i++;
+        endOfStatement(c, [], first === 'add' ? 'An add statement is `add <number> to <name>`.' : 'A subtract statement is `subtract <number> from <name>`.');
+        return { kind: 'add', value, name: n.text, nameSpan: tspan(n), sign: first === 'add' ? 1 : -1, ...lineSpan() };
+      }
+      case 'log': {
+        const text = parseStr(c, 'the text to log');
+        endOfStatement(c, [], 'A log statement is `log "text"`, or `log "text " & the title of it`.');
+        return { kind: 'log', text, ...lineSpan() };
+      }
+      case 'speed': {
+        if (!c.eatWord('up')) throw c.fail(`Expected \`up\` after \`speed\`, found ${describe(c.peek())}.`, 'For example: speed up 4 times.');
+        const factor = parseExpr(c);
+        c.eatWord('times', 'time', 'x');
+        endOfStatement(c, [], 'A speed statement is `speed up N times`.');
+        return { kind: 'speed', factor, ...lineSpan() };
+      }
+      case 'walk': {
+        const usage = 'For example: walk to issue it at 1.4 metres per second, or walk to issue it over 6 seconds.';
+        if (!c.eatWord('to')) throw c.fail(`Expected \`to\` after \`walk\`, found ${describe(c.peek())}.`, usage);
+        const issue = parseIssueRef(c, usage);
+        const o = parseIssueOptions(c, ['at', 'over'], usage);
+        if (o.at && o.over) throw c.fail('A walk takes either `at` a pace or `over` a time, not both.', usage);
+        return { kind: 'issueWalk', issue, ...(o.at ? { speed: o.at } : {}), ...(o.over ? { over: o.over } : {}), ...lineSpan() };
+      }
+      case 'examine': {
+        const usage = 'For example: examine issue it for 4 seconds.';
+        const issue = parseIssueRef(c, usage);
+        const o = parseIssueOptions(c, ['for'], usage);
+        return { kind: 'issueExamine', issue, ...(o.for ? { for: o.for } : {}), ...lineSpan() };
+      }
+      case 'complete': {
+        const usage = 'For example: complete issue it.';
+        const issue = parseIssueRef(c, usage);
+        endOfStatement(c, [], usage);
+        return { kind: 'issueStatus', issue, complete: true, ...lineSpan() };
       }
       case 'orbit': {
         const degrees = parseQuantity(c, DEGREE_UNITS);
@@ -962,6 +1052,15 @@ class Parser {
         return { kind: 'orbit', degrees, ...(about ? { about } : {}), ...o, ...lineSpan() };
       }
       case 'set': {
+        if (c.word() === 'status' && c.word(1) === 'of') {
+          const usage = 'For example: set status of issue it to "Closed".';
+          c.i += 2;
+          const issue = parseIssueRef(c, usage);
+          if (!c.eatWord('to')) throw c.fail(`Expected \`to\` and the new status, found ${describe(c.peek())}.`, usage);
+          const status = parseStr(c, 'the new status');
+          endOfStatement(c, [], usage);
+          return { kind: 'issueStatus', issue, status, ...lineSpan() };
+        }
         if (c.word() === 'the' && c.word(1) === 'random' && c.word(2) === 'seed') {
           c.i += 3;
           if (!c.eatWord('to')) throw c.fail(`Expected \`to\` and a number after \`set the random seed\`, found ${describe(c.peek())}.`, 'For example: set the random seed to 7.');
@@ -1298,6 +1397,31 @@ class Parser {
             endOfStatement(c, [], 'Nothing follows the elements on a `repeat for each` line.');
             const body = this.loopBody(sl, depth);
             return { kind: 'forEach', each: 'element', target, body, ...lineSpan() };
+          }
+          if (kw === 'issue' || kw === 'issues') {
+            const usage = 'For example: repeat for each issue in issues where "Type = \'Inspection\'" in order of nearest.';
+            c.i++;
+            if (c.word() === 'in' && c.word(1) === 'issues') c.i += 2;
+            let where: Str | undefined;
+            let order: 'nearest' | 'priority' | 'number' | 'route' | undefined;
+            while (!c.atEnd) {
+              if (c.eatWord('where')) {
+                if (where) throw c.fail('`where` is given twice in this statement.');
+                if (c.peek()?.type !== 'string') throw c.fail(`Expected the filter in double quotes after \`where\`, found ${describe(c.peek())}.`, 'The filter is the text of the Issues filter, for example: where "Type = \'Inspection\' and Status = \'In progress\'".');
+                where = parseStr(c, 'the filter');
+              } else if (c.word() === 'in' && c.word(1) === 'order') {
+                if (order) throw c.fail('`in order of` is given twice in this statement.');
+                c.i += 2;
+                if (!c.eatWord('of')) throw c.fail(`Expected \`of\` after \`in order\`, found ${describe(c.peek())}.`, usage);
+                const o = c.peek();
+                const ow = lowerWord(o);
+                if (ow !== 'nearest' && ow !== 'priority' && ow !== 'number' && ow !== 'route') throw c.fail(`Expected \`nearest\`, \`priority\`, \`number\` or \`route\` after \`in order of\`, found ${describe(o)}.`, `${o?.type === 'word' ? didYouMean(o.text, ['nearest', 'priority', 'number', 'route']) : ''} ${usage}`.trim());
+                c.i++;
+                order = ow;
+              } else throw c.fail(`I did not expect ${describe(c.peek())} here.`, usage);
+            }
+            const body = this.loopBody(sl, depth);
+            return { kind: 'forEachIssue', ...(where ? { where } : {}), ...(order ? { order } : {}), body, ...lineSpan() };
           }
           if (kw === 'set' || kw === 'sets') {
             c.i++;

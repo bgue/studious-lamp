@@ -37,6 +37,10 @@ export interface PanelActions {
   /** Choose a file and import it; false when the import dialog is not part of this build. */
   importIssues(): boolean;
   importAvailable(): boolean;
+  /** The label of the sample issue set of the open model ("Load sample issues"), or null when it has none. */
+  sampleSet(): { id: string; rows: number } | null;
+  /** Add the sample issue set of the open model. */
+  loadSample(): void;
   /** Open the partitions dialog (scheme list, tag prefix, cluster gap, rename). */
   openPartitions(): void;
   /** The first use of the partitions (the Issues panel with issues in it): compute them once, in slices. */
@@ -710,6 +714,10 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       { menu: 'plus', order: 10, label: 'Quick create', act: 'fi-quick', title: 'Make one issue with a type, level and properties', run: () => toggle('quick') },
       { menu: 'plus', order: 11, label: `Bulk create${nSel ? ` (${nSel})` : ''}`, act: 'fi-bulk', title: 'One issue per selected element, anchored to it', disabled: nSel ? false : 'Select elements in the model first', run: () => toggle('bulk') },
       { menu: 'plus', order: 12, label: 'Import issues…', act: 'fi-import', title: actions.importAvailable() ? 'Import a CSV or JSON list of issues' : 'Not available in this build', run: () => { if (!actions.importIssues()) actions.say('The import dialog is not part of this build.'); } },
+      ...((): FieldCommand[] => {
+        const set = actions.sampleSet();
+        return set ? [{ menu: 'more', order: 19, label: 'Load sample issues', act: 'fi-load-sample', title: `Add the ${set.rows} sample issues that ship for this model (a mix of types, statuses, priorities and levels), to try the views and the issue rounds`, run: () => actions.loadSample() }] : [];
+      })(),
       { menu: 'more', order: 20, label: 'Templates', act: 'fi-templates', title: 'Property sets an issue can have', run: () => toggle('templates') },
       { menu: 'more', order: 21, label: 'Partitions…', act: 'fi-partitions', title: 'How the model is divided: units, levels, bays, chainage. Tag prefix, cluster gap, rename', run: () => actions.openPartitions() },
       { menu: 'more', order: 30, label: 'Export list (CSV)', act: 'fi-csv', title: 'Download the visible issues as CSV (private properties left out)', run: () => actions.csv() },

@@ -304,6 +304,10 @@ viewpoint, or frames the element it is pinned to, and the plan puts it in the mi
 other pane. A small camera with a cone on the plan shows where the 3D view is and where it looks, live. **Alt-click** the plan (or press **Look
 from here** and click) to stand there at eye height looking at the selected issue. **Escape** or **Close** brings the normal layout back.
 
+**Script a round.** The Script tab can walk an inspector marker across the plan and the 3D view, from issue to issue, and examine and close them
+in a simulation (`walk to issue it`, `examine issue it`, `complete issue it`); the plan and the 3D view move together in the split screen, and
+no issue is changed. Chapter 23A.6. The sample sets (Issues > ⋯ > Load sample issues, on the process plant and the FZK-Haus) give a round something to visit.
+
 **Groups.** Where pins overlap they merge into a bubble with a count, coloured as a pie by type, on the plan and in the 3D view alike. Tap a
 bubble to zoom in to its issues (or to get a list when they are at one point). The selected pin never hides in a bubble. Above about 200 issues
 the 3D view draws a points layer and does not group.

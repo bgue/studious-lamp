@@ -50,12 +50,33 @@ PP-048,Inspection,Railing RL-05 height,Top rail measures 1.0 m; the code says 1.
 PP-049,Punch,Valve XV-1301 hand lever,Lever fouls the pipe support when opened fully.,Open,Medium,2027-02-23,Piping,Pipe rack,Rack tier 1 +5.0,XV-1301,,,,Piping contractor
 PP-050,Inspection,Valve FV-1201 positioner air supply,Tubing to the positioner is not clipped.,Open,Low,2027-03-06,Instrumentation,Pipe rack,Rack tier 2 +8.0,FV-1201,,,,Instrument inspector
 PP-051,Work order,Paint the rack column RC-00A,Final coat after the base plate grout.,Open,Low,2027-03-12,Structural,Pipe rack,Grade +0.0,RC-00A,,,,Painting crew
-PP-052,Punch,Platform stair tread nosing,Tread nosing sticks out 12 mm on the platform stair.,Open,Medium,2027-02-13,Structural,Unit 100,Platform +3.5,,22.0,26.5,1.75,Steel contractor
-PP-053,Punch,Oil stain on the grade slab,Oil stain near the pump area; clean before the walkdown.,Open,Low,2027-02-17,Civil,Unit 100,Grade +0.0,,19.5,7.0,1.1,Site crew
-PP-054,Inspection,Scaffold left on rack tier 1,Scaffold boards left under the pipe; remove.,Open,Medium,2027-01-26,Safety,Pipe rack,Rack tier 1 +5.0,,3.0,17.0,5.17,Safety inspector
-PP-055,Work order,Install a warning sign,Fit a pipe-rack clearance sign.,Open,Low,2027-03-03,Safety,Pipe rack,Rack tier 1 +5.0,,15.0,17.5,5.17,Site crew
-PP-056,RFI,Where does the drain from the platform go?,No floor drain on the platform near the stair.,Open,Medium,2027-01-29,Civil,Unit 100,Platform +3.5,,-0.5,20.0,2.5,Civil engineer
-PP-057,Punch,Loose handrail end at the platform,Rail end not capped.,Open,Medium,2027-02-19,Safety,Unit 100,Platform +3.5,,25.0,28.5,4.0,Steel contractor
-PP-058,Inspection,Trip hazard on the walkway,Cable lying across the walkway.,Closed,Low,2026-12-15,Safety,Control building,Grade +0.0,,-9.7,13.0,4.1,Safety inspector
-PP-059,Punch,Relief valve PSV-9001 not in the model,Relief valve on the drum is on the P&ID but there is no element for it.,Open,High,2027-01-06,Piping,Unit 100,Grade +0.0,PSV-9001,,,,Piping lead
-PP-060,Work order,Replace gasket on E-299,Tag from the old unit list; the exchanger was removed from the design.,Open,Low,2027-02-27,Mechanical,Unit 100,Grade +0.0,E-299,,,,Mechanical contractor
+PP-052,Punch,Column platform PL1 toe plate gap,Gap under the toe plate on the lowest column platform.,Open,Medium,2027-02-09,Safety,Column T-401,Rack tier 1 +5.0,PL-401-1,,,,Steel contractor
+PP-053,Inspection,Column platform PL2 grating clips,Four grating clips missing on the middle platform.,In progress,High,2027-01-17,Structural,Column T-401,Rack tier 2 +8.0,PL-401-2,,,,Steel inspector
+PP-054,RFI,Column platform PL3 manway swing,Does the top manway cover swing clear of the handrail? Drawing shows 80 mm.,Open,Medium,2027-01-29,Mechanical,Column T-401,Rack tier 2 +8.0,PL-401-3,,,,Process engineer
+PP-055,Punch,Railing RL-401-2 gate latch,Self-closing gate does not latch.,Resolved,Low,2026-12-19,Safety,Column T-401,Rack tier 2 +8.0,RL-401-2,,,,Steel contractor
+PP-056,Inspection,Column ladder LD-401-2 cage,Ladder cage hoops 100 mm too low at the upper rung.,Open,Critical,2027-01-05,Safety,Column T-401,Rack tier 1 +5.0,LD-401-2,,,,Safety inspector
+PP-057,Punch,Grating panel GP-22 loose,Panel rocks on its seat.,Closed,Low,2026-12-17,Structural,Unit 100,Platform +3.5,GP-22,,,,Steel contractor
+PP-058,Work order,Re-bolt grating panel GP-41,Replace the corroded fixing clips.,In progress,Medium,2027-01-26,Structural,Unit 100,Platform +3.5,GP-41,,,,Steel contractor
+PP-059,Inspection,Platform railing RL-09 mid rail,Mid rail missing at the corner.,Open,High,2027-01-21,Safety,Unit 100,Platform +3.5,RL-09,,,,Safety inspector
+PP-060,Punch,Tier 2 beam B-T2-A05 touch-up paint,Primer scratched where the cable tray was lifted.,Open,Low,2027-03-07,Structural,Pipe rack,Rack tier 2 +8.0,B-T2-A05,,,,Painting crew
+PP-061,Inspection,Tier 2 beam B-T2-A07 camber,Visible sag at the pipe rack deck; measure the deflection.,In progress,Medium,2027-02-03,Structural,Pipe rack,Rack tier 2 +8.0,B-T2-A07,,,,Steel inspector
+PP-062,Work order,Lubricate compressor K-601 coupling,First fill of the coupling before the run test.,Open,Medium,2027-01-22,Mechanical,Compressor shelter,Grade +0.0,K-601,,,,Millwright crew
+PP-063,Punch,Shelter column KS-C5 base plate,Anchor nuts not tightened.,Open,High,2027-01-13,Structural,Compressor shelter,Grade +0.0,KS-C5,,,,Steel contractor
+PP-064,Inspection,Shelter rafter KS-R2 bolts,Torque marks missing on the rafter splice.,In progress,Medium,2027-02-04,Structural,Compressor shelter,Grade +0.0,KS-R2,,,,Steel inspector
+PP-065,RFI,Monorail KS-M rating plate,Which safe working load is stamped on the monorail beam?,Resolved,Low,2026-12-21,Mechanical,Compressor shelter,Grade +0.0,KS-M,,,,Mechanical engineer
+PP-066,Punch,Door D-02 threshold,Threshold trips a trolley; fit a ramp.,Closed,Medium,2026-12-16,Architecture,Control building,Grade +0.0,D-02,,,,Building contractor
+PP-067,Punch,Window WIN-06 handle,Handle loose.,Open,Low,2027-03-09,Architecture,Control building,Grade +0.0,WIN-06,,,,Building contractor
+PP-068,Punch,Platform stair tread nosing,Tread nosing sticks out 12 mm on the platform stair.,Open,Medium,2027-02-13,Structural,Unit 100,Platform +3.5,,22.0,26.5,1.75,Steel contractor
+PP-069,Punch,Oil stain on the grade slab,Oil stain near the pump area; clean before the walkdown.,Open,Low,2027-02-17,Civil,Unit 100,Grade +0.0,,19.5,7.0,1.1,Site crew
+PP-070,Inspection,Scaffold left on rack tier 1,Scaffold boards left under the pipe; remove.,Open,Medium,2027-01-26,Safety,Pipe rack,Rack tier 1 +5.0,,3.0,17.0,5.17,Safety inspector
+PP-071,Work order,Install a warning sign,Fit a pipe-rack clearance sign.,Open,Low,2027-03-03,Safety,Pipe rack,Rack tier 1 +5.0,,15.0,17.5,5.17,Site crew
+PP-072,RFI,Where does the drain from the platform go?,No floor drain on the platform near the stair.,Open,Medium,2027-01-29,Civil,Unit 100,Platform +3.5,,-0.5,20.0,2.5,Civil engineer
+PP-073,Punch,Loose handrail end at the platform,Rail end not capped.,Open,Medium,2027-02-19,Safety,Unit 100,Platform +3.5,,25.0,28.5,4.0,Steel contractor
+PP-074,Inspection,Trip hazard on the walkway,Cable lying across the walkway.,Closed,Low,2026-12-15,Safety,Control building,Grade +0.0,,-9.7,13.0,4.1,Safety inspector
+PP-075,Inspection,Air cooler walkway handrail gap,Gap of 300 mm in the handrail beside fan 2.,Open,High,2027-01-11,Safety,Air cooler A-401,Rack tier 2 +8.0,,30.0,22.5,12.69,Safety inspector
+PP-076,Punch,Air cooler walkway toe board,Toe board missing along the walkway.,Open,Medium,2027-02-02,Safety,Air cooler A-401,Rack tier 2 +8.0,,38.0,17.5,12.69,Steel contractor
+PP-077,Work order,Pipe rack deck: fit the sign,Fit the overhead clearance sign over the tier 2 deck.,Open,Low,2027-03-04,Safety,Pipe rack,Rack tier 2 +8.0,,15.0,18.0,8.17,Site crew
+PP-078,RFI,Compressor shelter: crane access,Is the monorail reachable with the mobile crane? Door width unclear.,Open,Medium,2027-02-06,Mechanical,Compressor shelter,Grade +0.0,,2.18,36.0,1.44,Mechanical engineer
+PP-079,Punch,Control building: cable entry seal,Cable entry in the north wall is not sealed.,In progress,High,2027-01-09,Electrical,Control building,Grade +0.0,,-20.0,15.5,1.55,E&I contractor
+PP-080,Punch,Relief valve PSV-9001 not in the model,Relief valve on the drum is on the P&ID but there is no element for it.,Open,High,2027-01-06,Piping,Unit 100,Grade +0.0,PSV-9001,,,,Piping lead
+PP-081,Work order,Replace gasket on E-299,Tag from the old unit list; the exchanger was removed from the design.,Open,Low,2027-02-27,Mechanical,Unit 100,Grade +0.0,E-299,,,,Mechanical contractor

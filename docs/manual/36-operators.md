@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-62 operators, 23 of them run without the viewer.
+63 operators, 23 of them run without the viewer.
 
 ### 4D
 
@@ -97,6 +97,7 @@ Needs: viewer, model.
 | `bcf.export` | export | yes | palette, cli, mcp |
 | `issues.import` | write | yes | palette, cli |
 | `issues.importSchema` | read | yes | palette, cli, mcp |
+| `issues.loadSample` | write | no | palette, mcp |
 | `issues.summary` | read | yes | palette, cli, mcp, script |
 
 **`bcf.clear`**: BCF: clear viewpoint. Undoes what the applied viewpoint changed: hides, colours and clip planes.
@@ -137,6 +138,12 @@ Needs: model.
 - `write` (boolean, default `true`): Write the text as a file (--out on the command line). Off: only the result holds it.
 
 Needs nothing but itself.
+
+**`issues.loadSample`**: Issues: load the sample issues of this model. Add the sample issue set that ships for the open sample model (the process plant or the FZK-Haus) as issues with pins, so a script or a walkthrough has something to visit. Importing it again updates the same issues. A model without a sample set answers with an error.
+
+- `name` (string, optional): The id of a sample list (process-plant-punch, process-plant-punch-json, fzk-haus-punch). The set of the open model when absent.
+
+Needs: model, viewer.
 
 **`issues.summary`**: Issues: summary. The issues of the open BCF (or --issues file) counted by status, type and priority.
 

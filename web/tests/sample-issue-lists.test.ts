@@ -27,9 +27,9 @@ describe('sample issue lists', () => {
     for (const t of ['RFI', 'Punch', 'Inspection', 'Work order']) expect(plant).toContain(`,${t},`);
   });
 
-  it('the plant list: tags match the model, six or more rows carry only a point, two tags are unmatched', async () => {
+  it('the plant list: tags match the model, twelve rows carry only a point, two tags are unmatched', async () => {
     const c = await dry('Process-Plant.ifc', 'process-plant-punch.csv');
-    expect(c).toMatchObject({ rows: 60, errors: 0, byTag: 51, byXyz: 7, unplaced: 2, ambiguous: 0 });
+    expect(c).toMatchObject({ rows: 81, errors: 0, byTag: 67, byXyz: 12, unplaced: 2, ambiguous: 0 });
   });
 
   it('the bridge list: every row finds its element by name', async () => {

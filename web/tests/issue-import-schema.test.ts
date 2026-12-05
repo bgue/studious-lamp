@@ -206,7 +206,7 @@ describe('the shipped samples and fixtures validate', () => {
     const text = read(join(samples, 'process-plant-punch.json'));
     const v = validateImportDocument(JSON.parse(text));
     expect(v.problems).toEqual([]);
-    expect(v.summary.issues).toBe(60);
+    expect(v.summary.issues).toBe(81);
     const j = parseIssueJson(text);
     const c = parseIssueCsv(read(join(samples, 'process-plant-punch.csv')));
     expect(j.errors).toEqual([]);

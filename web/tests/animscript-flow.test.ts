@@ -278,7 +278,7 @@ describe('handlers', () => {
 describe('functions', () => {
   it('gives back a value in an expression', () => {
     expect(run('function double x\n  return x * 2\nend double\ncaption "d=" & double(4)')).toEqual(['d=8']);
-    expect(run('function add a, b\n  return a + b\nend add\nput add(1, 2) * add(3, 4) into n\ncaption "" & n')).toEqual(['21']);
+    expect(run('function plus a, b\n  return a + b\nend plus\nput plus(1, 2) * plus(3, 4) into n\ncaption "" & n')).toEqual(['21']);
   });
   it('is usable where a number goes, and may be defined after its use', () => {
     const s = ok('wait twice(1.5) seconds\nmode solid\nfunction twice x\n return x * 2\nend twice');

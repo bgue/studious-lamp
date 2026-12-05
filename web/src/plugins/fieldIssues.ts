@@ -19,7 +19,7 @@ import { ifcToViewer } from '../bcf/model';
 import type { BcfPin, BcfTopic } from '../bcf/model';
 import type { BcfController } from '../bcf/controller';
 import { DEFAULT_STATUSES, DEFAULT_TYPES } from '../bcf/controller';
-import { anchoredElements } from '../issues/fieldFilter';
+import { anchoredElements, applyFilter } from '../issues/fieldFilter';
 import { DEFAULT_TITLE_TEMPLATE, bulkEventData, createOnTopics, bulkTopics, elementColumn, quickTopic, titleOf } from '../issues/fieldCreate';
 import type { BulkResult, CreateCtx } from '../issues/fieldCreate';
 import { buildFieldPanel } from '../issues/fieldPanel';
@@ -36,7 +36,11 @@ import type { OverheadHost, OverheadView } from '../issues/overheadUi';
 import type { SplitController, SplitHost, SplitState } from '../issues/splitUi';
 import { PinOverlay3d } from '../issues/pinOverlay3d';
 import type { Pin3d } from '../issues/pinOverlay3d';
-import { framingBox } from '../issues/splitMath';
+import { framingBox, viewerToPlan } from '../issues/splitMath';
+import { createWalkHost, simLook } from '../issues/walkHost';
+import { walkSim, setWalkHost } from '../issues/walkSim';
+import { trailAlpha } from '../issues/walkMath';
+import type { IssueRef, IssueSource } from '../issues/walkMath';
 import type { Box6, Vec3 } from '../issues/splitMath';
 import { getOverlay } from '../ui/overlay';
 import type { OverheadSource } from '../issues/overheadModel';
@@ -59,6 +63,8 @@ import { unionBounds } from '../selectionSets';
 import type { StorageLike } from '../selectionSets';
 import type { IssueField, ColourBy, FieldHost, FieldImportPort, FieldTemplate, FieldTopic, FieldValue, GroupBy, ImportReport, IssueLevel, IssueSet, LegendEntry, QuickCreate, BulkCreate } from '../issues/fieldTypes';
 import type { ElementId } from '../types';
+import { runOp } from '../ops/actionBridge';
+import { sampleSetFor } from '../issues/sampleLists';
 
 // ---------------------------------------------------------------- the import dialog (piece B), loaded on first use of the panel
 
@@ -117,6 +123,15 @@ declare global {
         frame(guid: string): void;
         /** The guid of the selected issue, or null. */
         selected(): string | null;
+      };
+      /** Issue rounds in animation scripts (issues/walkSim.ts): what the compiler reads, and the state of a round that is playing. */
+      walk: {
+        /** The issues, their filter and where the camera is: what `repeat for each issue` and the other issue statements compile against. */
+        issueSource(): IssueSource;
+        /** The simulated look of the pins now (guid -> colour, tick), empty when no round runs. */
+        look(): Array<{ guid: string; colour: string; tick: boolean }>;
+        /** The round now: the walker, the examined issue and the counter, or null. */
+        state(): { walker: { x: number; y: number; headingDeg: number } | null; walked: number; examining: string | null; closed: number; total: number; text: string; statuses: Record<string, string> } | null;
       };
       templates(): FieldTemplate[];
       setTemplates(t: FieldTemplate[]): void;
@@ -318,6 +333,8 @@ export const fieldIssuesPlugin: AppPlugin = {
         return true;
       },
       importAvailable: () => importPresent,
+      sampleSet: () => { const l = sampleSetFor(app.modelName); return l ? { id: l.id, rows: l.rows } : null; },
+      loadSample: () => { void runOp(app, 'issues.loadSample', {}, 'ui'); },
       openPartitions: () => app.services.get('partitions')?.open(),
       ensurePartitions: () => {
         const rt = app.services.get('partitions')?.runtime();
@@ -513,7 +530,15 @@ export const fieldIssuesPlugin: AppPlugin = {
       syncRing(c);
       const pinned = c.all.filter((t) => t.pin);
       // One representation at a time (issues/pinDisplay.ts): numbered SVG pins below the threshold, the points layer from it.
-      const plan = planPins(pinned.map((t) => t.guid), c.pinColours, { dim: st.dim });
+      // while an issue round plays, the pins its simulated statuses changed take the colour of the status (nothing is stored)
+      let colours: ReadonlyMap<string, string> = c.pinColours;
+      const sim = simLook();
+      if (sim.size) {
+        const m = new Map(c.pinColours);
+        for (const [g, l] of sim) if (m.has(g)) m.set(g, l.colour);
+        colours = m;
+      }
+      const plan = planPins(pinned.map((t) => t.guid), colours, { dim: st.dim });
       const enabled = bcf.drawerOpen && bcf.pinsVisible && pinned.length > 0;
       const wanted = enabled && plan.mode === 'points';
       const k1 = `${rev()}|${app.modelName}|${wanted}`;
@@ -528,10 +553,10 @@ export const fieldIssuesPlugin: AppPlugin = {
       }
       layerOn = wanted;
       layer.setVisible(wanted);
-      const k2 = `${pinsKey}|${rev()}|${plan.mode}|${enabled}|${c.pinColours.size}|${JSON.stringify(st.rules)}|${c.query}|${JSON.stringify(st.colourBy)}|${[...st.hidden].join('\u0001')}|${st.dim}|${bcf.selectedTopic}`;
+      const k2 = `${walkSim.rev}|${pinsKey}|${rev()}|${plan.mode}|${enabled}|${c.pinColours.size}|${JSON.stringify(st.rules)}|${c.query}|${JSON.stringify(st.colourBy)}|${[...st.hidden].join('\u0001')}|${st.dim}|${bcf.selectedTopic}`;
       if (k2 !== styleKey) {
         styleKey = k2;
-        drawn = wanted ? layer.style(c.pinColours, { dimOthers: st.dim, skip: bcf.selectedTopic }) : 0;
+        drawn = wanted ? layer.style(colours, { dimOthers: st.dim, skip: bcf.selectedTopic }) : 0;
         // The SVG pins take the colour of the legend, or are not drawn (points mode, hidden by a rule or the filter).
         bcf.pinPaint = !enabled ? null : plan.mode === 'svg' ? (t) => plan.svg.get(t.guid) ?? null : () => null;
         bcf.markup?.invalidate();
@@ -763,6 +788,18 @@ export const fieldIssuesPlugin: AppPlugin = {
         app.renderer.markDirty();
       },
       pick: (g) => { bcf.select(g); frameIssue(g); },
+      walk: () => {
+        if (!walkSim.active) return null;
+        const sh = shiftOf();
+        const w = walkSim.walker;
+        const toV = (x: number, y: number, up: number): Vec3 => [x - sh[0]!, up, -(y - sh[1]!)];
+        const h = w ? (w.headingDeg * Math.PI) / 180 : 0;
+        return {
+          walker: w ? { pos: toV(w.x, w.y, w.floor + 0.9), ahead: toV(w.x + Math.sin(h) * 2, w.y + Math.cos(h) * 2, w.floor + 0.9) } : null,
+          trail: walkSim.trail.slice(-160).map((p) => ({ pos: toV(p.x, p.y, (w?.floor ?? 0) + 0.05), a: trailAlpha(p.s, walkSim.walked) })),
+          ticks: new Set([...simLook()].filter(([, l]) => l.tick).map(([g]) => g)),
+        };
+      },
     });
     attachPins = () => { if (app.loaded && bcf.markup) pinOv.attach(); };
     const splitHost: SplitHost = {
@@ -809,6 +846,72 @@ export const fieldIssuesPlugin: AppPlugin = {
       holdPins: (on) => { bcf.setDrawerOpen(on); scheduleSync(); },
       storage,
       say,
+    };
+
+    // ---- issue rounds in animation scripts (issues/walkHost.ts): the viewer part of `walk to issue`, `examine issue` and the other issue statements
+    setWalkHost(createWalkHost({
+      stage,
+      statusOf: (g) => bcf.topic(g)?.topicStatus ?? '',
+      pinViewer,
+      elementBox: (g) => { const t = bcf.topic(g); return t ? elementBox(t) : null; },
+      floorY: splitHost.floorY,
+      shift: shiftOf,
+      camera: () => {
+        const cam = app.renderer.camera;
+        const t = app.renderer.controls.target;
+        return { position: [cam.position.x, cam.position.y, cam.position.z], target: [t.x, t.y, t.z], fov: cam.fov, aspect: cam.aspect };
+      },
+      moveCamera: splitHost.moveCamera,
+      viewpoint: (g) => { const c = bcf.viewpointCamera(g); return c ? { position: [c.position[0], c.position[1], c.position[2]], target: [c.target[0], c.target[1], c.target[2]] } : null; },
+      selected: () => bcf.selectedTopic,
+      select: (g) => bcf.select(g),
+      holdPins: (on) => { bcf.setDrawerOpen(on); scheduleSync(); },
+      marks: (on) => { pinOv.marks = on || !!splitCtl?.state.on; pinOv.invalidate(); },
+      redraw3d: (pins = true) => { if (pins) scheduleSync(); pinOv.invalidate(); app.renderer.markDirty(); },
+      overhead: () => overheadView,
+    }));
+    const issueSource = (): IssueSource => {
+      const c = st.compute();
+      let rows: Map<string, number> | null = null;
+      return {
+        list: () => c.all.map((t): IssueRef => ({
+          guid: t.guid, number: bcf.pinNumber(t), title: t.title, type: t.topicType, status: t.topicStatus, priority: t.priority ?? '', level: (t as FieldTopic).field?.level?.name ?? '', elevation: (t as FieldTopic).field?.level?.elevation ?? null,
+          x: t.pin?.position[0] ?? null, y: t.pin?.position[1] ?? null, z: t.pin?.position[2] ?? null,
+        })),
+        filter: (q) => {
+          const r = applyFilter(c.table, q);
+          return { guids: r.guids, ...(r.error ? { error: r.error.message } : {}) };
+        },
+        field: (g, col) => {
+          rows ??= new Map(c.all.map((t, i) => [t.guid, i]));
+          const i = rows.get(g);
+          const acc = c.table.accessor(col);
+          return i === undefined || !acc ? null : acc(i);
+        },
+        startElevation: () => {
+          const sel = bcf.selectedTopic ? (bcf.topic(bcf.selectedTopic) as FieldTopic | undefined) : undefined;
+          return sel?.field?.level?.elevation ?? null;
+        },
+        // stairs, ramps and ladders (the plant models its ladders as IfcStair): the plan point of each, for walks between levels
+        stairs: () => {
+          const model = app.loaded?.model;
+          if (!model) return [];
+          const sh = shiftOf();
+          const out: Array<{ x: number; y: number; name?: string }> = [];
+          for (const e of model.elements) {
+            if (!/^IfcStair(Flight)?$|^IfcRamp(Flight)?$/i.test(e.ifcClass)) continue;
+            const b = e.bounds;
+            out.push({ x: (b[0] + b[3]) / 2 + sh[0]!, y: -((b[2] + b[5]) / 2) + sh[1]!, name: e.name });
+            if (out.length >= 200) break;
+          }
+          return out;
+        },
+        start: () => {
+          const cam = app.renderer.camera;
+          const p = viewerToPlan([cam.position.x, cam.position.y, cam.position.z], shiftOf());
+          return [p[0], p[1]];
+        },
+      };
     };
 
     // ---- scripting
@@ -953,6 +1056,23 @@ export const fieldIssuesPlugin: AppPlugin = {
         groups3d: () => pinOv.groups,
         frame: frameIssue,
         selected: () => bcf.selectedTopic,
+      },
+      walk: {
+        issueSource,
+        look: () => [...simLook()].map(([guid, l]) => ({ guid, ...l })),
+        state: () => {
+          if (!walkSim.active) return null;
+          const w = walkSim.walker;
+          return {
+            walker: w ? { x: w.x, y: w.y, headingDeg: w.headingDeg } : null,
+            walked: walkSim.walked,
+            examining: walkSim.examining,
+            closed: walkSim.statuses.closed,
+            total: walkSim.statuses.total,
+            text: walkSim.statuses.text,
+            statuses: Object.fromEntries(walkSim.statuses.changedGuids().map((g) => [g, walkSim.statuses.statusOf(g) ?? ''])),
+          };
+        },
       },
       templates: () => templates,
       setTemplates: (t) => actions.setTemplates(t),

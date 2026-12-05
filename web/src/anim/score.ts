@@ -131,7 +131,32 @@ export type Cue =
    *  activities), in seconds. 0 = at once. */
   | (CueBase & { kind: 'fadeDefault'; seconds: number })
   /** Additive (script statement `run <operator>(...)`): run a read or view operator of the registry (src/ops) at this moment, once. */
-  | (CueBase & { kind: 'op'; op: string; params: { [key: string]: import('../ops/types').OpValue } });
+  | (CueBase & { kind: 'op'; op: string; params: { [key: string]: import('../ops/types').OpValue } })
+  // ---- issue rounds (additive; src/issues/walkMath.ts, walkSim.ts). Plan points are IFC metres. Nothing here writes to the issues.
+  /** The inspector walks in a straight line on the plan from `from` to `to` (the pin of issue `guid`) over the cue; the plan shows the walker and the trail, the 3D camera follows. */
+  | (CueBase & {
+      kind: 'issueWalk';
+      guid: string;
+      from: [number, number];
+      to: [number, number];
+      /** A stair, ramp or ladder passed on the way (another level). */
+      via?: [number, number];
+      /** For the log line: what the issue is, the metres, the real walking seconds (the film may be sped up), the simulated clock at the start, the levels. */
+      tag?: string;
+      metres?: number;
+      real?: number;
+      clock?: number;
+      level?: string;
+      levelFrom?: string;
+    })
+  /** The 3D camera flies to the issue's viewpoint, or frames its pin, over the cue. */
+  | (CueBase & { kind: 'issueFly'; guid: string })
+  /** Ring and pulse the pin of the issue in the plan and in 3D for the cue. */
+  | (CueBase & { kind: 'issueExamine'; guid: string; tag?: string; real?: number; clock?: number })
+  /** A simulated status: the pin's colour and badge change during playback only; the issue itself is not touched. */
+  | (CueBase & { kind: 'issueStatus'; guid: string; status: string; tag?: string; clock?: number })
+  /** Write a line to the console (`log "..."`): `[script]`, the simulated clock, the text. Instant. */
+  | (CueBase & { kind: 'log'; text: string; clock?: number });
 
 export type CueKind = Cue['kind'];
 

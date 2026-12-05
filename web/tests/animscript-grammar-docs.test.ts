@@ -2,6 +2,7 @@
 // compile with the real compiler, every keyword of the language must appear in the grammar, and the limits table must
 // state the values the code uses.
 import { readFileSync } from 'node:fs';
+import { demoSource } from './issue-walk-helpers';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileScript, LIMITS, RESERVED, LABEL_FIELDS } from '../src/anim/script/compiler';
@@ -44,6 +45,7 @@ const FAKE_MODEL: CompileOptions = {
   setNames: () => ['Pumps', 'Walls'],
   plans: DOCS_PLANS,
   elementField: (_g, f) => (f === 'name' ? 'Wall 1' : 'EI 60'),
+  issues: demoSource().source,
   library: (n) => (n === 'Floor helpers' ? EXAMPLES.find((x) => x.library)!.library!.text : null),
 };
 

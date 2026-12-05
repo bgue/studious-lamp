@@ -27,6 +27,20 @@ export const ISSUE_OPS: AnyOp[] = [
     load: () => import('./opsImpl').then((m) => m.issuesImport),
   },
   {
+    id: 'issues.loadSample', label: 'Issues: load the sample issues of this model', group: 'BCF', version: 1, effect: 'write', needs: ['model', 'viewer'], undo: 'none',
+    surfaces: ['palette', 'mcp'], ledger: 'domain', replay: 'note',
+    description: 'Add the sample issue set that ships for the open sample model (the process plant or the FZK-Haus) as issues with pins, so a script or a walkthrough has something to visit. Importing it again updates the same issues. A model without a sample set answers with an error.',
+    params: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', maxLength: 80, description: 'The id of a sample list (process-plant-punch, process-plant-punch-json, fzk-haus-punch). The set of the open model when absent.' },
+      },
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { list: { type: 'string' }, counts: { type: 'object' } } },
+    load: () => import('./opsImpl').then((m) => m.issuesLoadSample),
+  },
+  {
     id: 'issues.importSchema', label: 'Issues: import format and schema', group: 'BCF', version: 1, effect: 'read', needs: [], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp'], ledger: 'never', replay: 'note',
     description: 'The published format of the issue import, xray-issue-import/1: the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.',

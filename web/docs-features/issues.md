@@ -240,6 +240,17 @@ back. Code: `splitMath.ts` (layout state, camera glyph, framing, look from here,
   needs a located model: on the command line FZK-Haus (IfcSite) and Process-Plant (IfcMapConversion, IfcSite) work (`xray run issues.overhead
   --param format=html --param gps=true --issues x.bcfzip --out plan.html models/Process-Plant.ifc`). The `basemap` parameter is gone.
 
+### Issue rounds from a script
+
+The animation script (`animation-script-grammar.md` section 3.3) can walk an inspector round the issues: `repeat for each issue`, `walk to issue`,
+`fly to issue`, `examine issue`, `set status of issue` and `complete issue`. The score cues are `issueWalk`, `issueFly`, `issueExamine` and `issueStatus`
+(`anim/score.ts`); `anim/viewerHost.ts` runs them against `issues/walkSim.ts`, the one state the panes draw from (the walker and its trail, the issue examined,
+the simulated statuses and the counter). `walkHost.ts` is the viewer part (camera follow, selection ring, the counter on the stage), `overheadUi.ts` draws the
+marker, the trail and the recoloured, ticked pins on the plan (`setWalk`, `setSim`), `pinOverlay3d.ts` the marker, trail and ticks in 3D, and the pin colours
+come through `syncPins` in `plugins/fieldIssues.ts`. The statuses are never written: `SimStatuses.end()` forgets them when the score ends or is stopped.
+The maths (order of a round, walk time, trail fade, counter) is in `walkMath.ts` (tests: `tests/issue-walk.test.ts`; smoke: `bench/smoke-issue-walk.mjs`).
+`window.__xrayField.walk` offers `issueSource()`, `look()` and `state()` to scripts and tests.
+
 ## Search and status bar
 
 The top-bar search has a section **Issues** ([search.md](search.md)): title, description and comment text, every word must match, a title hit ranks above a description hit above a comment hit; the row says which field matched. Enter opens the issue and brings its view back. Views have their own section **Views** (name, note, issue title). `searchIssues` in `src/issues/search.ts` is pure.

@@ -73,7 +73,7 @@ Lexical notes:
 ## 2. Statements and lines
 
 ```ebnf
-Statement     ::= Simple | Together | Repeat | ForEach | ForEachChunk | While | RepeatWith | If | Def      /* Def only at the top level, section 2.1 */
+Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachChunk | While | RepeatWith | If | Def      /* Def only at the top level, section 2.1 */
                 | Param | Use                                                                          /* only at the top level, section 2.2 */
 
 (* Block statements. The header is one line; the body is the statements up to the closing line. *)
@@ -81,6 +81,8 @@ Together      ::= "together" EOL Script "end" "together"
 Repeat        ::= "repeat" Expr ( "times" | "time" ) EOL Script "end" "repeat"
 ForEach       ::= "repeat" "for" "each" ( "element" | "elements" ) "in" Elements EOL Script "end" "repeat"
                 | "repeat" "for" "each" ( "set" | "sets" ) "in" "sets" EOL Script "end" "repeat"      /* "sets" is accepted after "each" like "elements" */
+ForEachIssue ::= "repeat" "for" "each" ( "issue" | "issues" ) ( "in" "issues" )? ( "where" Str | "in" "order" "of" IssueOrder )* EOL Script "end" "repeat"   /* each of where and in order of at most once; `it` is the issue */
+IssueOrder    ::= "nearest" | "priority" | "number" | "route"
 
 (* One-line statements. *)
 Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
@@ -88,6 +90,8 @@ Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
                 | ExitRepeat | NextRepeat | ExitHandler | Seed                      /* section 2.2 */
                 | Schedule | At | Tint | Explode | Collapse | Focus | Section          /* the 4D statements, section 3.1 */
                 | Run                                                                    /* an operator of the registry, section 3.2 */
+                | WalkTo | FlyIssue | Examine | IssueStatus | Complete | Speed             /* issue rounds, section 3.3 */
+                | AddStmt | SubtractStmt | Log                                           /* numbers and the console, section 3.3 */
 
 (* A closing line holds nothing after its block word. Any other "end" line is an error. *)
 ```
@@ -353,6 +357,59 @@ at date "2027-09-01"
 - `focus active` sets the x-ray focus to the active elements (the schedule runner already does this while a schedule runs, so the
   statement is for moments where the focus was changed); `focus nothing` gives it back to the selection.
 
+### 3.3 Issue rounds
+
+A script can walk an inspector round the issues of the open model: to the pin of each, look at it, and close it in the simulation. The
+statements need the issues of the open model (the Issues tab); `repeat for each issue` takes the issues that have a pin, and `it` is the
+issue. The filter after `where` is the text of the Issues filter, in quotes (a text with `&` is joined first). `in order of nearest` is a
+nearest-neighbour route that begins at the camera; `priority` goes from the most urgent; `number` (the default) is the order of the pin numbers; `route` is an
+efficient walk: the issues are grouped by level (the level of the selected issue first, else the lowest, then the nearest level in height), each level is
+a nearest-neighbour path improved by 2-opt, and between levels the walker passes the nearest stair, ramp or ladder of the model (else straight). The console line
+`route:` gives the levels, the metres and the minutes at 1.4 metres per second. Every issue statement writes one line to the console (`[script]`, the simulated clock,
+what happened) and a round ends with a summary line.
+An issue is `it`, the number on a pin (`issue 12`) or a guid in text.
+
+```ebnf
+WalkTo        ::= "walk" "to" IssueRef ( "at" Expr ( "metres" | "meters" | "metre" | "meter" | "m" ) ( "per" ( "second" | "sec" | "s" ) | "/" "s" ) | OverOpt )*   /* at and over are alternatives */
+FlyIssue      ::= "fly" "to" IssueRef OverOpt?
+Examine       ::= "examine" IssueRef ForOpt?
+IssueStatus   ::= "set" "status" "of" IssueRef "to" Str
+Complete      ::= "complete" IssueRef                                /* the same as: set status of IssueRef to "Closed" */
+Speed         ::= "speed" "up" Expr ( "times" | "time" | "x" )?     /* the whole film plays N times faster; the simulated clock stays real */
+AddStmt       ::= "add" Expr "to" Word                              /* the name holds a number (put) */
+SubtractStmt  ::= "subtract" Expr "from" Word
+Log           ::= "log" Str                                         /* console.info: [script], the simulated clock, the text */
+SimValue      ::= "the" "elapsed" "time" | "the" "walked" "distance"   /* seconds of the simulated clock; metres walked so far */
+IssueRef      ::= "issue" Operand                                    /* it, a pin number or a guid as text */
+```
+
+`walk to issue` moves a person marker in a straight line on the plan at 1.4 metres per second, with a fading trail; the 3D camera follows
+at eye height. A walk that would take longer than 12 seconds at that pace is sped up to 12; `at` and `over` are exact. `fly to issue` flies
+to the issue's own viewpoint, else frames its pin. `examine issue` rings and pulses the pin in the plan and in 3D and shows a caption with the
+number, type and title. `set status` and `complete` are **simulated**: the pin changes colour and a counter reads `Closed 12 / 58`, and when the
+script ends or is stopped every issue is as it was. Nothing is written to the issues, the ledger or any file. A script with these statements
+shows the issue pins by itself, as if it began with `show issues`.
+
+```xrayanim
+repeat for each issue in issues where "Type = 'Inspection'" in order of nearest
+  walk to issue it at 1.4 metres per second
+  examine issue it for 3 seconds
+  if the status of it = "In progress" then
+    complete issue it
+  end if
+end repeat
+```
+
+```xrayanim
+repeat for each issue in issues in order of priority
+  walk to issue it over 4 seconds
+  fly to issue it over 1.5 seconds
+  caption "#" & the number of it && the title of it for 2 seconds
+  set status of issue it to "In progress"
+end repeat
+walk to issue 1
+```
+
 ## 4. Expressions and text
 
 ```ebnf
@@ -361,10 +418,10 @@ Expr          ::= Term ( ( "+" | "-" ) Term )*
 Term          ::= Unary ( ( "*" | "/" | "mod" | "div" ) Unary )*     /* mod and div round down: -7 div 2 is -4, -7 mod 3 is 2 */
 Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
-Primary       ::= Number | Word | CallExpr | Count | Value | "(" Expr ")" | FPrimary   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
+Primary       ::= Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
 Value         ::= Fact | Property | EList | Chunk | NumberOf | Sort    /* the text, list and element values; also usable where a number goes */
-Fact          ::= "the" FactName "of" Operand                      /* name, class, storey, type, globalid, material of an element */
-FactName      ::= "name" | "class" | "storey" | "type" | "globalid" | "material"
+Fact          ::= "the" FactName "of" Operand                      /* name, class, storey, type, globalid, material of an element; title, status, number, priority, level of `it` in repeat for each issue */
+FactName      ::= "name" | "class" | "storey" | "type" | "globalid" | "material" | "title" | "status" | "number" | "priority" | "level"
 Property      ::= "property" ( String | Word ) "of" Operand        /* a property key such as "Pset_WallCommon.FireRating"; empty text when missing. A Word is a variable that holds the key: put "Pset_WallCommon.FireRating" into key, then property key of it */
 EList         ::= "the" ( "names" | "globalids" | "classes" | "storeys" | "types" ) "of" ElementsArg   /* comma-separated text, at most 500 values */
 Chunk         ::= ChunkUnit Expr ( "to" Expr )? "of" Operand        /* item 2 of x, char 1 to 3 of x: the singular only */
@@ -481,7 +538,7 @@ ReservedName  ::= "fly" | "orbit" | "set" | "mode" | "apply" | "show" | "hide" |
                 | "to" | "into" | "times" | "where" | "class" | "everything" | "selection"
                 | "true" | "false" | "off" | "yes" | "no"
                 | "active" | "completed" | "critical" | "date" | "milestone" | "box" | "storey" | "storeys"
-                | "radial" | "by" | "from" | "around"
+                | "radial" | "by" | "from" | "around" | "walk" | "examine" | "complete" | "add" | "subtract" | "log" | "speed"
 ```
 
 `fade` starts a statement (`fade new elements ...`) but is not reserved as a name, so `put 1.5 into fade` still works. A
@@ -689,6 +746,12 @@ another. The start of the script is time 0.
 | `section box` | `over N` seconds | 1.5 seconds | Eased `inout`. |
 | `focus` | nothing | 0 | Instant. |
 | `run` | nothing | 0 | Instant; runs once. |
+| `repeat for each issue` | the body, once per issue | | An empty list lasts 0 seconds and gives a warning. |
+| `walk to issue` | its distance at 1.4 metres per second, at most 12 seconds | | `at N metres per second` or `over N seconds` give the exact time. Linear. |
+| `fly to issue` | `over N` seconds | 2 seconds, ease `inout` | |
+| `examine issue` | `for N` seconds | 3 seconds | Also a caption of the same length. |
+| `add`, `subtract`, `log`, `speed up` | nothing | 0 | Instant. `speed up N times` scales the whole timeline. |
+| `set status of issue`, `complete issue` | nothing | 0 | Instant; simulated while the script plays. |
 
 Example of timing. `together` runs the fly and the caption from the same moment, and the wait after it starts at 3 seconds:
 

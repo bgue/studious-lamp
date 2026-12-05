@@ -186,6 +186,69 @@ end if
 `,
   },
   {
+    id: 'inspection-round',
+    title: 'Inspection round',
+    about: 'Walk the inspections nearest first, examine each, and close (in the simulation only) the ones In progress. Needs issues: import the sample punch list on the process plant.',
+    text: `-- Inspection round: an inspector walks to every Inspection issue, nearest first, and looks at it.
+-- The ones that are In progress are closed. Only the picture changes (the pins and the counter): no issue is edited.
+-- Works in the 3D view, the overhead plan and the split screen (Issues tab > the ... menu > Split screen).
+caption "Inspection round" "Nearest first" for 2 seconds
+repeat for each issue in issues where "Type = 'Inspection'" in order of nearest
+  walk to issue it
+  examine issue it for 3 seconds
+  if the status of it = "In progress" then
+    complete issue it
+  end if
+end repeat
+caption "Round done" "Closed in the simulation" for 3 seconds
+`,
+  },
+  {
+    id: 'walk-issues-route',
+    title: 'Walk the issues (route by level)',
+    about: 'Turn the split screen on, then walk every open issue of the open model level by level (by the stairs between levels), examine each, close the low priority punch items in the simulation, and log it all. Load the sample issues first: Issues tab > the ... menu > Load sample issues.',
+    text: `-- Walk the issues (route by level): load the sample issues first (Issues tab > the ... menu > Load sample issues).
+-- It turns the split screen on, walks the open issues level by level, nearest first on each level, and passes the stairs between levels.
+-- Low priority punch items are closed and inspections started, in the simulation only. Every step is logged in the browser console.
+-- A round of about 60 issues plays in one to two minutes; the logs and the summary count real walking at 1.4 m/s plus the examining time.
+run issues.split(on = true)
+wait 1 seconds
+caption "Walk the issues" "Route by level" for 2 seconds
+put 0 into seen
+put 0 into closedNow
+repeat for each issue in issues where "Status <> 'Closed'" in order of route
+  walk to issue it
+  examine issue it for 3 seconds
+  add 1 to seen
+  if the type of it = "Punch" and the priority of it = "Low" then
+    complete issue it
+    add 1 to closedNow
+  else if the type of it = "Inspection" then
+    set status of issue it to "In progress"
+  end if
+end repeat
+log "visited " & seen & " issues, closed " & closedNow & ", walked " & the walked distance & " m in " & the elapsed time & " s"
+caption "Round finished" seen & " issues visited, " & closedNow & " closed (simulated)" for 5 seconds
+`,
+  },
+  {
+    id: 'punch-closeout',
+    title: 'Punch close-out',
+    about: 'Take the high priority punch items one by one, most urgent first: walk, fly to the viewpoint, start the work and close it, with the counter running.',
+    text: `-- Punch close-out: the high priority punch items, closed one after another. The statuses are simulated while it plays.
+caption "Punch close-out" "High priority first" for 2 seconds
+repeat for each issue in issues where "Type = 'Punch' and Priority = 'High'" in order of priority
+  walk to issue it at 2 metres per second
+  fly to issue it over 1.5 seconds
+  caption "#" & the number of it && the title of it for 2 seconds
+  set status of issue it to "In progress"
+  examine issue it for 1.5 seconds
+  complete issue it
+end repeat
+caption "Close-out finished" for 3 seconds
+`,
+  },
+  {
     id: 'anyfloor',
     title: 'One script, any floor',
     about: 'A parameter picks the floor (change it in the Parameters form); the handlers come from the saved script "Floor helpers".',
