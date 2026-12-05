@@ -60,6 +60,7 @@ import { FACET_IDS } from '../classify/facets/defs';
 import { openCriteriaSetEditor } from './sidebar';
 import { ReviewWalk } from './classifyReview';
 import { buildFacetsFolder } from './classifyFacets';
+import { NO_MODEL_NOTE } from '../classify/pipeline';
 import { SELECTION_CSS, buildSelectionCard } from './classifySelection';
 import { openMenu } from '../ui/popupMenu';
 import { addRightSidebarTab } from '../ui/rightSidebar';
@@ -1529,8 +1530,9 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
       const ds = svc.decisionStats();
       const decText = ds && ds.requests ? ` Decision model: ${ds.pairs} text pairs in ${ds.passes} passes${ds.cachedPairs ? `, ${ds.cachedPairs} from the pair cache` : ''}.` : '';
       // The status line in the header already gives the counts: the full summary only when something failed, else just the note.
-      progLine.set(runMsg ?? infoMsg ?? (st && st.failed > 0 ? `${summaryText(st, svc.results().length)}${decText}${st.errors[0] ? ` ${st.errors[0]}` : ''}` : `${st?.errors[0] ?? ''}${decText}`.trim()));
-      progLine.classList.toggle('xc-err', !!runMsg || (!!st && st.failed > 0));
+      const rulesOnly = !!st && st.errors.length > 0 && st.errors.every((e) => e === NO_MODEL_NOTE);
+      progLine.set(runMsg ?? infoMsg ?? (st && st.failed > 0 && !rulesOnly ? `${summaryText(st, svc.results().length)}${decText}${st.errors[0] ? ` ${st.errors[0]}` : ''}` : `${st?.errors[0] ?? ''}${decText}`.trim()));
+      progLine.classList.toggle('xc-err', !!runMsg || (!!st && st.failed > 0 && !rulesOnly));
     }
     renderTable();
     renderLegend();

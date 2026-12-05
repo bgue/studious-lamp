@@ -69,7 +69,19 @@ export function isBuildingContext(i: ClassifyInput): boolean {
 /** Services that only a process facility has (a building has no flare or crude line). Utility words are NOT in here: a hospital has steam too. */
 const PROCESS_SERVICE = /\bprocess\b|\bflare\b|crude|hydrocarbon|slurry|solvent|chemical|blowdown|\binstrument air\b|\bplant air\b|\bfuel gas\b|\bnitrogen\b/;
 /** Utility services of a plant, read as utility piping once the context is process. */
-const UTILITY_SERVICE = /steam|condensate|cooling water|boiler feed|utility (air|water)|service water|\bn2\b/;
+const UTILITY_SERVICE = /steam|condensate|cooling water|boiler feed|utility (air|water)|service water|\bn2\b|\bnitrogen\b|\bfuel gas\b|\binstrument air\b|\bplant air\b|\bcompressed air\b/;
+/** Services that are process piping and nothing else (the utility words above are checked after these). */
+const PROCESS_ONLY_SERVICE = /\bprocess\b|\bflare\b|crude|hydrocarbon|slurry|solvent|chemical|blowdown/;
+/** Service codes of an ISA-style line number that name a utility (steam, cooling water, condensate, boiler feed, service water, fuel gas, instrument and plant air, nitrogen). */
+const UTILITY_LINE_CODES = new Set(['ST', 'CW', 'CD', 'BFW', 'SW', 'FG', 'IA', 'PA', 'N2', 'NG', 'UW', 'UA']);
+/** Service codes of a fire water line. */
+const FIRE_LINE_CODES = new Set(['FW', 'FWM', 'FH']);
+
+/** The service code of a line number: the letters between the size and the sequence ("150-CW-1203-A1A" gives CW), or ''. */
+export function lineServiceCode(line: string): string {
+  const m = /\b\d{1,4}-([A-Z]{1,4})-\d{3,5}/.exec(line);
+  return m?.[1] ?? '';
+}
 /** ISA-style line number: size, service code, sequence (150-CW-1203-A1A). */
 const LINE_NUMBER = /\b\d{1,4}-[A-Z]{1,4}-\d{3,5}(-[A-Z0-9]{1,6})?\b/;
 
@@ -152,11 +164,16 @@ export function systemHint(hay: string, building: boolean, process = false): Sys
     if (/sewer|storm|wastewater|waste water|drain|culvert|gully|rain/.test(hay)) return { discipline: 'CIV', sub: 'DRN', division: '33', section: null, why: 'site drainage name' };
     if (/water main|potable|water supply|hydrant|gas main|utility/.test(hay)) return { discipline: 'CIV', sub: 'UTL', division: '33', section: null, why: 'site utility name' };
   }
-  if (/fire|sprinkler|standpipe|hose reel/.test(hay)) return { discipline: 'FPR', sub: 'SPR', division: '21', section: '21 13 13', why: 'fire or sprinkler system name' };
+  if (/fire|sprinkler|standpipe|hose reel/.test(hay)) {
+    // Sprinkler piping is SPR. Fire water mains, hydrants and hose lines on a site or in a process facility are standpipes and hose (STP, "standpipes, hose reels and fire department connections").
+    if (!/sprinkler/.test(hay) && (!building || process || /standpipe|hose|hydrant|fire water|ring main/.test(hay))) return { discipline: 'FPR', sub: 'STP', division: '21', section: '21 12 00', why: 'fire water main, hydrant or hose system name' };
+    return { discipline: 'FPR', sub: 'SPR', division: '21', section: '21 13 13', why: 'fire or sprinkler system name' };
+  }
   if (process) {
     // In a process facility the process and utility services are piping (PIP), not HVAC or plumbing.
-    if (PROCESS_SERVICE.test(hay) || /\bcompressed air\b/.test(hay)) return { discipline: 'PIP', sub: 'PRC', division: '40', section: null, why: 'process service name' };
+    if (PROCESS_ONLY_SERVICE.test(hay)) return { discipline: 'PIP', sub: 'PRC', division: '40', section: null, why: 'process service name' };
     if (UTILITY_SERVICE.test(hay)) return { discipline: 'PIP', sub: 'UTL', division: '40', section: null, why: 'utility service name in a process facility' };
+    if (PROCESS_SERVICE.test(hay)) return { discipline: 'PIP', sub: 'PRC', division: '40', section: null, why: 'process service name' };
   }
   if (/chilled|\bchw|hydronic|heating|cooling|condenser|hvac|boiler|refrigerant|glycol|steam|\bhw[sr]\b/.test(hay)) return { discipline: 'MEC', sub: 'HYD', division: '23', section: '23 21 13', why: 'heating or cooling system name' };
   if (/process|chemical|crude|hydrocarbon|flare|slurry|solvent|compressed air/.test(hay)) return { discipline: 'PIP', sub: 'PRC', division: '40', section: null, why: 'process system name' };
@@ -216,6 +233,7 @@ const CIVIL_NAMES: CivilName[] = [
   { re: /\bkerbs?\b|\bcurbs?\b/, sub: 'PAV', division: '32', section: '32 16 13', why: 'kerb or curb' },
   { re: /paving|pavement|hardstanding|\bapron\b|\broads?\b|highway|\bstreet\b|car park/, sub: 'PAV', division: '32', section: '32 13 00', why: 'paving, pavement, hardstanding or road' },
   { re: /retaining wall/, sub: 'ERT', division: '32', section: '32 32 00', why: 'retaining wall' },
+  { re: /\bsump\b/, sub: 'DRN', division: '33', section: '33 46 00', why: 'sump' },
   { re: /\bbund\b|earthworks?|excavat|\bgrading\b/, sub: 'ERT', division: '31', section: '31 23 00', why: 'earthwork, excavation, grading or bund' },
   { re: /\bfenc(e|es|ing)\b|\b(site|vehicle|entrance|security|perimeter|pedestrian) gate\b/, sub: 'LND', division: '32', section: '32 31 00', why: 'fence or site gate' },
 ];
@@ -229,6 +247,11 @@ const CIVIL_CLASSES = new Set([
 /** The civil rule that a name gives, or null. */
 export function civilByName(i: ClassifyInput): RuleHit | null {
   const t = civilTextOf(i);
+  // A concrete bund is a cast containment structure, not earthwork: its wall is a foundation-type wall (CIV/FND, division 03) and its floor is a base slab (the slab rule: paving).
+  if (/\bbund\b/.test(t) && /concrete|reinforced/.test(t)) {
+    if (i.ifcClass === 'IfcSlab') return null;
+    if (i.ifcClass === 'IfcWall' || i.ifcClass === 'IfcWallStandardCase') return hit('CIV', 'FND', '03', 0.88, 'concrete bund wall, a cast containment structure', '03 30 00');
+  }
   for (const n of CIVIL_NAMES) if (n.re.test(t)) return hit('CIV', n.sub, n.division, 0.88, `${n.why}, by name`, n.section);
   return null;
 }
@@ -237,7 +260,7 @@ export function civilByName(i: ClassifyInput): RuleHit | null {
 const civilFirst = (rule: ClassRule): ClassRule => (c) => (CIVIL_CLASSES.has(c.i.ifcClass) ? civilByName(c.i) : null) ?? rule(c);
 
 /** Equipment foundations and plinths, by name or ObjectType. A building footing does not match these words. */
-const EQUIPMENT_FOUNDATION = /equipment (foundation|base|pad|plinth)|(pump|skid|machine|vessel|tank|exchanger|compressor) (base|foundation|plinth|pad)|\bplinth\b|\bpad under\b|\bpad for (equipment|pump|vessel|tank|compressor)\b/;
+const EQUIPMENT_FOUNDATION = /equipment (foundation|base|pad|plinth)|(pump|skid|machine|vessel|tank|exchanger|compressor) (base|foundation|plinth|pad)|\bring ?wall\b|\bplinth\b|\bpad under\b|\bpad for (equipment|pump|vessel|tank|compressor)\b/;
 
 /**
  * A footing is structural (a building footing), unless its name or ObjectType says equipment foundation, or it is in the
@@ -252,6 +275,14 @@ const footing: ClassRule = (c) => {
   return hit('STR', 'FND', '03', 0.95, 'IfcFooting is a foundation', '03 30 00');
 };
 
+/** The discipline of a line from the service code of its line number: utility (steam, cooling water, ...), fire water, else process. */
+function lineHint(line: string): SystemHint {
+  const code = lineServiceCode(line);
+  if (UTILITY_LINE_CODES.has(code)) return { discipline: 'PIP', sub: 'UTL', division: '40', section: null, why: `utility line (service code ${code})` };
+  if (FIRE_LINE_CODES.has(code)) return { discipline: 'FPR', sub: 'STP', division: '21', section: '21 12 00', why: `fire water line (service code ${code})` };
+  return { discipline: 'PIP', sub: 'PRC', division: '40', section: null, why: 'line number in a process facility' };
+}
+
 /** For classes that several disciplines share: the system hint decides; without one the rule is weak and the model decides. */
 const shared = (kind: 'pipe' | 'pump' | 'valve' | 'tank', weak: RuleHit): ClassRule => (c) => {
   // In a process context the Service and Medium properties count as system names, and a pump or tank is process equipment unless a fire or plumbing name says otherwise.
@@ -260,8 +291,10 @@ const shared = (kind: 'pipe' | 'pump' | 'valve' | 'tank', weak: RuleHit): ClassR
   if (c.process && (kind === 'pump' || kind === 'tank') && (!h || h.discipline === 'MEC' || h.discipline === 'CIV')) {
     return hit('PIP', kind === 'pump' ? 'PMP' : 'VES', '43', 0.88, `${kind === 'pump' ? 'pump' : 'tank or vessel'} in a process facility`);
   }
-  if (c.process && !h && lineNumberOf(c.i)) h = { discipline: 'PIP', sub: 'PRC', division: '40', section: null, why: 'line number in a process facility' };
-  if (!h) return weak;
+  // In a process facility the line number decides over a building word in the name (a tank drain line is process piping, not plumbing).
+  if (c.process && lineNumberOf(c.i) && (!h || h.discipline === 'PLB' || h.discipline === 'MEC')) h = lineHint(lineNumberOf(c.i));
+  // A pipe fitting with no hint at all in a process facility is most likely process piping (not final: the model may overrule).
+  if (!h) return c.process && kind === 'pipe' ? hit('PIP', 'PRC', '40', 0.6, 'pipe item without a hint in a process facility') : weak;
   const named = (c.i.systems ?? []).some((s) => systemHint(s.toLowerCase(), c.building, c.process));
   const conf = named ? 0.92 : 0.86;
   const why = `${kind}, ${h.why}`;
@@ -273,7 +306,9 @@ const shared = (kind: 'pipe' | 'pump' | 'valve' | 'tank', weak: RuleHit): ClassR
     if (kind === 'valve' && c.process && String(c.i.psets['Attr']?.['PredefinedType'] ?? '').toUpperCase() === 'REGULATING') return hit('INS', 'CTL', '40', conf, 'regulating valve, a control valve in a process facility');
     return hit('PIP', kind === 'valve' ? 'VLV' : h.sub, '40', conf, why);
   }
-  return hit(h.discipline, kind === 'pipe' ? h.sub : 'EQP', h.division, conf, why, kind === 'pipe' ? h.section : null);
+  // A valve on a fire water line goes with its piping (STP, SPR); a fire pump or tank is EQP.
+  const followsPiping = kind === 'pipe' || (kind === 'valve' && h.discipline === 'FPR');
+  return hit(h.discipline, followsPiping ? h.sub : 'EQP', h.division, conf, why, followsPiping ? h.section : null);
 };
 
 // ---- supports and equipment parts
@@ -298,13 +333,13 @@ export function supportByName(c: Ctx): RuleHit | null {
 const supportFirst = (rule: ClassRule): ClassRule => (c) => supportByName(c) ?? rule(c);
 
 /** Parts of process equipment (baseplate, skirt, saddle, channel, bundle) in a process facility, by name or type. They follow the equipment they belong to. */
-const EQUIPMENT_PART = /\b(pump|compressor|motor)[ -]*(baseplate|bedplate|skid|casing|coupling)|\b(exchanger|cooler|condenser|reboiler)[ -]*(channel|saddle|shell|bundle|head|support)|\b(vessel|drum|column|tower|tank)[ -]*(skirt|saddle|leg|support ring|manway)/;
+const EQUIPMENT_PART = /\b(pump|compressor|motor)[ -]*(baseplate|bedplate|skid|casing|coupling)|\bcoupling guard\b|\b(exchanger|cooler|condenser|reboiler)[ -]*(channel|saddle|shell|bundle|head|support)|\b(vessel|drum|column|tower|tank)[ -]*(skirt|saddle|leg|support ring|manway)/;
 const equipmentPart: ClassRule = (c) => {
   if (!c.process) return null;
   const t = civilTextOf(c.i);
   const m = EQUIPMENT_PART.exec(t);
   if (!m) return null;
-  if (/pump|compressor|motor/.test(m[0])) return hit('PIP', 'PMP', '43', 0.86, 'part of a pump or compressor, in a process facility');
+  if (/pump|compressor|motor|coupling/.test(m[0])) return hit('PIP', 'PMP', '43', 0.86, 'part of a pump or compressor, in a process facility');
   if (/exchanger|cooler|condenser|reboiler/.test(m[0])) return hit('PIP', 'HTX', '42', 0.86, 'part of a heat exchanger, in a process facility');
   if (/vessel|drum|column|tower|tank/.test(m[0])) return hit('PIP', 'VES', '43', 0.86, 'part of a vessel, in a process facility');
   return null;
@@ -323,11 +358,11 @@ const wall: ClassRule = (c) => {
 const slab: ClassRule = (c) => {
   const lb = asBool(prop(c.i, 'LoadBearing'));
   const steel = /steel deck|metal deck|grating|checker(ed)? plate/.test(c.hay);
-  if (lb === false) return hit('ARC', 'FIN', '09', 0.7, 'slab with LoadBearing=false');
   // a base slab outside a building is site paving; a building ground slab stays structural
-  if (String(c.i.psets['Attr']?.['PredefinedType'] ?? '').toUpperCase() === 'BASESLAB' && !c.building) {
-    return hit('CIV', 'PAV', '32', 0.88, 'base slab outside a building (site paving)', '32 13 00');
+  if (String(c.i.psets['Attr']?.['PredefinedType'] ?? '').toUpperCase() === 'BASESLAB' && (!c.building || asBool(prop(c.i, 'IsExternal')) === true)) {
+    return hit('CIV', 'PAV', '32', 0.88, 'external base slab (site paving)', '32 13 00');
   }
+  if (lb === false) return hit('ARC', 'FIN', '09', 0.7, 'slab with LoadBearing=false');
   return hit('STR', 'SLB', steel ? '05' : '03', lb === true ? 0.92 : 0.88, `slab${lb === true ? ' with LoadBearing=true' : ''}`, steel ? '05 31 00' : '03 30 00');
 };
 
@@ -345,6 +380,11 @@ const covering: ClassRule = (c) => {
   const pt = String(c.i.psets['Attr']?.['PredefinedType'] ?? '').toUpperCase();
   if (pt === 'CEILING') return hit('ARC', 'FIN', '09', 0.9, 'covering, ceiling', '09 51 00');
   if (pt === 'FLOORING') return hit('ARC', 'FIN', '09', 0.9, 'covering, flooring', '09 60 00');
+  // Insulation that carries a line number in a process facility is insulation of that pipe: piping, by the line's service.
+  if (pt === 'INSULATION' && c.process && lineNumberOf(c.i)) {
+    const h = lineHint(lineNumberOf(c.i));
+    return hit(h.discipline, h.sub, h.division, 0.88, `pipe insulation, ${h.why}`, h.section);
+  }
   if (pt === 'CLADDING' || pt === 'ROOFING' || pt === 'INSULATION' || pt === 'MEMBRANE') return hit('ARC', 'ROF', '07', 0.88, `covering, ${pt.toLowerCase()}`);
   return hit('ARC', 'FIN', '09', 0.86, 'covering');
 };
@@ -361,6 +401,22 @@ const NAME_KEYWORDS: Array<[RegExp, RuleHit]> = [
 const nameRule: ClassRule = (c) => {
   for (const [re, h] of NAME_KEYWORDS) if (re.test(c.hay)) return { ...h };
   return null;
+};
+
+/**
+ * A fastener belongs to what it fastens. Anchor bolts hold structure or equipment to its foundation (STR/BRC, "plates, connections"); flange bolting
+ * (stud bolts, bolt sets with a line number) belongs to the pipe line it joins, by that line's service.
+ */
+const fastener: ClassRule = (c) => {
+  const t = civilTextOf(c.i);
+  const pt = String(c.i.psets['Attr']?.['PredefinedType'] ?? '').toUpperCase();
+  if (pt === 'ANCHORBOLT' || /anchor (bolt|rod)|holding.down/.test(t)) return hit('STR', 'BRC', '05', 0.88, 'anchor bolts, a structural connection', '05 05 23');
+  const line = lineNumberOf(c.i) || propText(c.i, ['Line']);
+  if (line && (c.process || /flange|stud|gasket|bolting/.test(t))) {
+    const h = lineHint(line);
+    return hit(h.discipline, h.sub, h.division, 0.86, `flange bolting, ${h.why}`, h.section);
+  }
+  return nameRule(c);
 };
 
 const weakPlumbing = hit('PLB', 'SUP', '22', 0.55, 'pipe without a system hint', '22 11 16');
@@ -404,7 +460,8 @@ export const CLASS_RULES: Record<string, ClassRule> = {
   IfcDamper: fixed('MEC', 'ACC', '23', 0.92, 'IfcDamper', '23 33 00'),
   IfcAirTerminal: fixed('MEC', 'TRM', '23', 0.95, 'IfcAirTerminal', '23 37 13'),
   IfcAirTerminalBox: fixed('MEC', 'TRM', '23', 0.93, 'IfcAirTerminalBox', '23 36 00'),
-  IfcFan: fixed('MEC', 'EQP', '23', 0.93, 'IfcFan', '23 34 00'),
+  // A fan in a process facility is process equipment (an air cooler fan); in a building it is HVAC.
+  IfcFan: (c) => (c.process ? hit('PIP', 'EQP', '43', 0.86, 'fan in a process facility') : hit('MEC', 'EQP', '23', 0.93, 'IfcFan', '23 34 00')),
   IfcAirToAirHeatRecovery: fixed('MEC', 'EQP', '23', 0.93, 'heat recovery unit', '23 72 00'),
   IfcUnitaryEquipment: fixed('MEC', 'EQP', '23', 0.9, 'IfcUnitaryEquipment'),
   IfcBoiler: fixed('MEC', 'EQP', '23', 0.93, 'IfcBoiler', '23 52 00'),
@@ -427,14 +484,24 @@ export const CLASS_RULES: Record<string, ClassRule> = {
   IfcWasteTerminal: fixed('PLB', 'DRN', '22', 0.92, 'IfcWasteTerminal', '22 13 00'),
   IfcStackTerminal: fixed('PLB', 'DRN', '22', 0.92, 'IfcStackTerminal', '22 13 00'),
   IfcInterceptor: fixed('PLB', 'DRN', '22', 0.88, 'IfcInterceptor'),
-  IfcFireSuppressionTerminal: fixed('FPR', 'SPR', '21', 0.95, 'IfcFireSuppressionTerminal', '21 13 13'),
+  // Hydrants and hose reels are standpipe and hose equipment (STP); a monitor or extinguishing agent unit is EXT; sprinkler heads (the default) are SPR.
+  IfcFireSuppressionTerminal: (c) => {
+    const pt = String(c.i.psets['Attr']?.['PredefinedType'] ?? '').toUpperCase();
+    const t = civilTextOf(c.i);
+    if (pt === 'FIREHYDRANT' || pt === 'HOSEREEL' || pt === 'BREECHINGINLET' || /hydrant|hose reel|hose cabinet|siamese|breeching/.test(t)) return hit('FPR', 'STP', '21', 0.95, 'hydrant, hose reel or fire department connection', '21 12 00');
+    if (/monitor|foam|extinguish|deluge cannon/.test(t) && pt !== 'SPRINKLER') return hit('FPR', 'EXT', '21', 0.9, 'fire monitor, foam or extinguisher', '21 22 00');
+    return hit('FPR', 'SPR', '21', 0.95, 'IfcFireSuppressionTerminal', '21 13 13');
+  },
   IfcDistributionChamberElement: (c) => (c.building ? hit('PLB', 'DRN', '22', 0.7, 'chamber in a building') : hit('CIV', 'DRN', null, 0.88, 'chamber on a site')),
   // electrical
   IfcCableCarrierSegment: fixed('ELE', 'CND', '26', 0.95, 'IfcCableCarrierSegment', '26 05 36'),
   IfcCableCarrierFitting: fixed('ELE', 'CND', '26', 0.95, 'IfcCableCarrierFitting', '26 05 36'),
   IfcCableSegment: fixed('ELE', 'WIR', '26', 0.93, 'IfcCableSegment', '26 05 19'),
   IfcCableFitting: fixed('ELE', 'WIR', '26', 0.9, 'IfcCableFitting'),
-  IfcJunctionBox: fixed('ELE', 'WIR', '26', 0.9, 'IfcJunctionBox', '26 05 33'),
+  // A junction box that serves an instrument loop or says it is an instrument box is part of the control network (schema INS/NET: "junction boxes for instruments").
+  IfcJunctionBox: (c) => (propText(c.i, ['Loop', 'LoopTag', 'Loop Tag']) || /instrument|fieldbus|field bus|signal|marshalling/.test(civilTextOf(c.i))
+    ? hit('INS', 'NET', c.process ? '40' : '25', 0.9, 'junction box of an instrument loop', '25 05 00')
+    : hit('ELE', 'WIR', '26', 0.9, 'IfcJunctionBox', '26 05 33')),
   IfcElectricDistributionBoard: fixed('ELE', 'PWR', '26', 0.95, 'IfcElectricDistributionBoard', '26 24 16'),
   IfcTransformer: fixed('ELE', 'PWR', '26', 0.95, 'IfcTransformer', '26 22 00'),
   IfcProtectiveDevice: fixed('ELE', 'PWR', '26', 0.9, 'IfcProtectiveDevice', '26 28 00'),
@@ -455,7 +522,7 @@ export const CLASS_RULES: Record<string, ClassRule> = {
   IfcAlarm: fixed('TEL', 'ALM', '28', 0.9, 'IfcAlarm', '28 31 00'),
   IfcSensor: (c) => (/smoke|fire|heat detector/.test(c.hay) ? hit('TEL', 'ALM', '28', 0.9, 'detector', '28 31 00') : c.process ? hit('INS', 'SNS', '40', 0.86, 'sensor on a process line') : hit('INS', 'SNS', '25', 0.65, 'sensor')),
   IfcActuator: (c) => hit('INS', 'CTL', c.process ? '40' : '25', 0.88, 'IfcActuator'),
-  IfcController: fixed('INS', 'CTL', '25', 0.9, 'IfcController'),
+  IfcController: (c) => hit('INS', 'CTL', c.process ? '40' : '25', 0.9, 'IfcController'),
   IfcUnitaryControlElement: fixed('INS', 'CTL', '25', 0.88, 'IfcUnitaryControlElement'),
   IfcFlowMeter: (c) => (c.process ? hit('INS', 'SNS', '40', 0.86, 'flow meter on a process line') : hit('INS', 'SNS', '25', 0.65, 'IfcFlowMeter')),
   // site
@@ -486,7 +553,7 @@ export const CLASS_RULES: Record<string, ClassRule> = {
   IfcFlowTreatmentDevice: nameRule,
   IfcEnergyConversionDevice: nameRule,
   IfcDiscreteAccessory: supportFirst(civilFirst(nameRule)),
-  IfcMechanicalFastener: supportFirst(nameRule),
+  IfcMechanicalFastener: supportFirst(fastener),
   IfcElementAssembly: supportFirst(civilFirst(nameRule)),
 };
 

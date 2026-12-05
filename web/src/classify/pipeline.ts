@@ -21,6 +21,9 @@ import type { ChoiceResult, ClassificationSchema, ClassifyInput, ClassifyResult,
 // ---------------------------------------------------------------- sub-discipline strategy
 
 /** Which disciplines' sub-codes the sub-discipline question covers. Pluggable. */
+/** The note of a rules-only run: elements without a final rule get no result. A choice, not an error (the tab shows it as a note). */
+export const NO_MODEL_NOTE = 'No decision model is set, so elements without a final rule were not classified.';
+
 export type SubDisciplineStrategy = (schema: ClassificationSchema, discipline: ChoiceResult, minConfidence: number) => string[];
 
 /** The chosen discipline only. */
@@ -295,7 +298,7 @@ export async function classifyInputs(inputs: readonly ClassifyInput[], o: Classi
     addError(why);
   };
   if (!o.provider) {
-    for (const members of todo.values()) fallback(members, 'No decision model is set, so elements without a final rule were not classified.');
+    for (const members of todo.values()) fallback(members, NO_MODEL_NOTE);
   } else {
     const provider = o.provider;
     const queue = [...todo.entries()];

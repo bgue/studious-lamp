@@ -15,19 +15,22 @@ const search = async (page, text) => {
   return (await page.locator('.ab-pop').innerText().catch(() => '')).replace(/\n+/g, ' / ');
 };
 
-await tour.step('18B.1 Try it: Concrete switch, Classify all, the Bodenplatte, the queries', async () => {
+await tour.step('18B.1 Try it: the Concrete tool, Run: all, the Bodenplatte, the queries', async () => {
   const page = await tour.open('model=fzk-haus');
-  await ui.tab(page, 'Classification');
-  await page.waitForTimeout(500);
-  const f = pane(page).locator('details.xc-facets');
-  if (!(await f.evaluate((d) => d.open))) await f.locator('summary').click();
-  const conc = f.locator('label', { hasText: /^Concrete/ }).locator('input');
-  tour.check('step 1: "open the Facets folder and check that Concrete is on"', (await conc.count()) === 1 && (await conc.isChecked()));
-  await pane(page).getByRole('button', { name: 'Classify all' }).click();
-  await page.waitForFunction(() => window.__xrayClassify.results().length >= 82, null, { timeout: 180000 });
-  await page.waitForTimeout(15000);
+  // step 1: Concrete is its own experimental tool in the tool strip, off by default
+  const drawer = page.locator('#xray-toolbar-drawer [data-testid="concrete-tool"]');
+  await ui.tool(page, 'Concrete').click();
+  await drawer.waitFor({ timeout: 15000 });
+  const conc = drawer.getByLabel('Work out concrete sets');
+  tour.check('step 1: "Click the Concrete button in the tool strip ... tick Work out concrete sets" (off by default)', (await conc.count()) === 1 && !(await conc.isChecked()));
+  await conc.check();
+  await drawer.getByRole('button', { name: 'Run: all' }).click();
+  await page.waitForFunction(() => window.__xrayClassify.concrete.stats() !== null, null, { timeout: 180000 });
+  await page.waitForTimeout(1500);
+  const stats = await drawer.locator('[data-role="concrete-stats"]').innerText();
+  tour.check('step 1: "press Run: all": the drawer reports the run', /concrete element/.test(stats), stats);
   const q0 = await search(page, "count where ConcreteElement = 'SLAB_ON_GRADE'");
-  tour.check('step 1: "Click Classify all. Concrete runs after the facets": the concrete sets are queryable', /\b[1-9]\d* (elements|slabs?)/.test(q0) || /SUMMARY \/ [1-9]/.test(q0), q0.slice(0, 120));
+  tour.check('step 1: "Concrete runs after the facets": the concrete sets are queryable', /\b[1-9]\d* (elements|slabs?)/.test(q0) || /SUMMARY \/ [1-9]/.test(q0), q0.slice(0, 120));
   // step 2: select the Bodenplatte
   const sr = await search(page, 'Bodenplatte');
   tour.check('the search finds the Bodenplatte', /Bodenplatte/.test(sr), sr.slice(0, 100));
@@ -36,16 +39,16 @@ await tour.step('18B.1 Try it: Concrete switch, Classify all, the Bodenplatte, t
   await ui.waitStill(page, 15000);
   const sel = await ui.selection(page);
   tour.check('step 2: "Select the ground slab, named Bodenplatte"', sel.length === 1 && /Bodenplatte/.test(sel[0].name ?? ''), JSON.stringify(sel));
-  await ui.tab(page, 'Classification');
+  if (!(await drawer.isVisible())) await ui.tool(page, 'Concrete').click();   // the drawer may have closed when the element was picked
+  await drawer.waitFor({ timeout: 15000 });
   await page.waitForTimeout(1200);
-  const rows = await f.locator('[data-facet^=Concrete] ').allInnerTexts();
+  const rows = await drawer.locator('.xc-facet-row').allInnerTexts();
   const txt = rows.map((r) => r.replace(/\s+/g, ' ')).join(' | ');
-  tour.check('step 2: "read its concrete sets: role SLAB_ON_GRADE, mark SG0-01"', /SLAB_ON_GRADE/.test(txt) && /SG0-01/.test(txt), txt.slice(0, 400));
+  tour.check('step 2: "In the Concrete panel read its concrete sets: role SLAB_ON_GRADE, mark SG0-01"', /SLAB_ON_GRADE/.test(txt) && /SG0-01/.test(txt), txt.slice(0, 400));
   tour.check('"Volume" and "FormworkArea" show for the geometry set', /Volume/.test(txt) && /FormworkArea/.test(txt), txt.slice(0, 400));
-  await f.evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await page.mouse.move(700, 120);
   await page.waitForTimeout(600);
-  await tour.picture('concrete-sets', { page, element: '#dock' });
+  await tour.picture('concrete-sets', { page, element: '#xray-toolbar-drawer' });
   const t3 = await search(page, "count where ConcreteElement = 'SLAB_ON_GRADE'");
   tour.check('step 3: "count where ConcreteElement = \'SLAB_ON_GRADE\'"', /\b\d+\b/.test(t3) && !/^QUERY \/ 0 /.test(t3), t3.slice(0, 140));
   const t4 = await search(page, 'sum XR_ConcreteGeometry.Volume by Storey');

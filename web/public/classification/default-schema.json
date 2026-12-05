@@ -188,7 +188,7 @@
         {
           "code": "STP",
           "label": "Standpipes and hose",
-          "description": "Standpipes, hose reels and fire department connections."
+          "description": "Standpipes, hose reels, hydrants, fire water mains on a site and fire department connections."
         },
         {
           "code": "EQP",
@@ -303,7 +303,7 @@
         {
           "code": "FND",
           "label": "Equipment foundations and plinths",
-          "description": "Foundations, plinths and pump or skid bases for equipment outside the building."
+          "description": "Foundations, plinths, tank ring walls, concrete bunds and pump or skid bases for equipment outside the building."
         }
       ]
     },
@@ -316,12 +316,12 @@
         {
           "code": "PRC",
           "label": "Process piping",
-          "description": "Process piping segments and fittings."
+          "description": "Process piping segments, fittings, flange bolting and pipe insulation on process lines."
         },
         {
           "code": "UTL",
           "label": "Utility piping",
-          "description": "Utility piping such as air, steam, water and nitrogen."
+          "description": "Utility piping such as air, steam, cooling water, condensate, fuel gas and nitrogen, with its fittings, bolting and insulation."
         },
         {
           "code": "VLV",

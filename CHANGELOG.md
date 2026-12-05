@@ -5,6 +5,29 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **The classification rules now read a process plant by design intent.** Scored against the Process-Plant truth (2,957 elements), the rules were
+  right for 81.3 % of the elements (PIP 70 %, INS 52 %, STR 91 %) because several kinds the reworked plant added had no rule or a wrong one. Now:
+  pipe insulation with a line number is piping by the line's service (it was architectural roofing); flange stud bolts follow their line and
+  anchor bolts are structural connections (STR/BRC); a junction box of an instrument loop is INS/NET, a plain one stays ELE/WIR; hydrants
+  and fire water mains, fittings and valves are FPR/STP (standpipes and hose), a fire monitor is FPR/EXT, sprinkler heads stay SPR; a pipe item
+  with only a line number takes the service code of the line (cooling water, steam, condensate, fuel gas and air are PIP/UTL, fire water
+  FPR/STP, the rest PIP/PRC) and a word such as "drain" in its name no longer makes it plumbing in a plant; a concrete bund wall is a cast
+  containment wall (CIV/FND), its floor is paving, its sump drainage, an earth bund stays earthwork; a tank ring wall is an equipment
+  foundation; a compressor coupling guard goes with the pump or compressor; a fan in a process facility is process equipment; an unhinted pipe
+  item in a plant is PIP/PRC at low confidence. The shipped schema's descriptions of FPR/STP, CIV/FND, PIP/PRC and PIP/UTL say so. Result: 99.6 %
+  discipline, 99.5 % sub-discipline and division (PIP 100 %, INS 100 %, STR 100 %, CIV 100 %, FPR 93 %: the fire pump's baseplate, coupling
+  guard and motor carry no word that says fire). **This is circular**: the rules were written against this plant. On the independent water
+  works they score 66.5 % (66.6 % before). The Process-Plant truth file also changed: the 67 flange bolt sets on utility and fire water lines were
+  labelled PIP/PRC against the file's own rule that fittings follow their line; the generator and the file now agree.
+- **The truth bench runs without the machine-learning libraries.** `bench/real-classify-truth.mjs` skips a model arm whose library is missing and
+  still scores `rules` and `majority` (they never needed it); the recorded Process-Plant table says which rows are from the first version of the
+  sample (the model rows were not re-run, no onnxruntime or transformers install in that session).
+- **A rules-only run no longer shows a red error.** The line "No decision model is set, so elements without a final rule were not classified" and a
+  repeat of the counts were painted as a failure; it is now a plain note under the header line.
+- **The classification tours follow the current tab.** Tours 18A and 18B found the facets in a folder that is now inside **Settings…**, the
+  Group by presets in a popover, and the Concrete switch in its own tool; they were rewritten to click those. Tour 18 has the new counts.
+  Manual: the process-plant counts of chapter 18 and the Colour by list of chapter 18A (it also offers Source file).
+
 ## v42 - 2026-12-05
 
 - **Automatic partitions find the units of a real plant again.** The reworked Process-Plant (2,462 elements, a ring main, roads, trays, a column, a

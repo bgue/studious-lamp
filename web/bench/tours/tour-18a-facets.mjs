@@ -5,8 +5,16 @@ import { startTour, ui } from './lib.mjs';
 
 const tour = await startTour('tour-18a-facets');
 const pane = (page) => page.locator('#dk-pane-classification');
-const facets = (page) => pane(page).locator('details.xc-facets');
-const openFacets = async (page) => { const f = facets(page); if (!(await f.evaluate((d) => d.open))) await f.locator('summary').click(); return f; };
+// The facets live in the Facets group of Settings… (a <details data-group="Facets"> in the tab's settings box).
+const facets = (page) => pane(page).locator('.xc-facets').first();
+const openFacets = async (page) => {
+  const g = pane(page).locator('details[data-group="Facets"]');
+  if (!(await g.evaluate((d) => d.open))) {
+    if (!(await pane(page).locator('details[data-role=classify-settings]').evaluate((d) => d.open))) await pane(page).getByRole('button', { name: 'Settings…' }).click();
+    await g.locator('summary').first().click();
+  }
+  return facets(page);
+};
 const nTrade = (page) => page.evaluate(() => window.__xray.app.controller.model.elements.filter((e) => e.properties && Object.keys(e.properties).some((k) => k.startsWith('XR_Trade'))).length);
 const waitTrade = async (page, ms = 15000) => { await page.waitForTimeout(ms); return true; };
 void nTrade;
@@ -34,7 +42,7 @@ await tour.step('18A.1 Try it: the Facets folder, Classify all, queries, a manua
   await page.waitForTimeout(500);
   const f = await openFacets(page);
   const sw = await f.locator('[data-role=facet-switches] label').evaluateAll((l) => l.map((x) => x.textContent.trim()));
-  tour.check('step 1: "Open the Facets folder. Every facet has a switch, all on."', FACETS.every((n) => sw.some((t) => t.startsWith(n))) && (await f.locator('[data-role=facet-switches] input:checked').count()) >= 6, sw.join(' | '));
+  tour.check('step 1: "Open the Facets folder. Every facet has a switch, all on."', FACETS.every((n) => sw.some((t) => t.startsWith(n === 'ClassRepair' ? 'Class repair' : n))) && (await f.locator('[data-role=facet-switches] input:checked').count()) >= 6, sw.join(' | '));
   await pane(page).getByRole('button', { name: 'Classify all' }).click();
   await page.waitForFunction(() => window.__xrayClassify.results().length >= 82, null, { timeout: 180000 });
   await waitTrade(page, 12000);
@@ -49,17 +57,17 @@ await tour.step('18A.1 Try it: the Facets folder, Classify all, queries, a manua
   await ui.clickElement(page, { cls: /Wall/ });
   await ui.tab(page, 'Classification');
   await page.waitForTimeout(1000);
-  const rows = await f.locator('[data-role=facet-selected] .xc-facet-row').allInnerTexts();
-  tour.check('step 5: "Click a wall. The Facets folder shows its facet values with confidence and source"', rows.length >= 5 && rows.some((r) => /Trade/.test(r) && /%/.test(r)), rows.map((r) => r.replace(/\s+/g, ' ')).join(' | ').slice(0, 300));
-  const pic = f.locator('[data-facet=Placement] select[data-role=override]');
+  const rows = await pane(page).locator('[data-role=facet-selected] .xc-facet-row').allInnerTexts();
+  tour.check('step 5: "Click a wall. The Selected element block shows its facet values with confidence and source"', rows.length >= 5 && rows.some((r) => /Trade/.test(r) && /%/.test(r)), rows.map((r) => r.replace(/\s+/g, ' ')).join(' | ').slice(0, 300));
+  const pic = pane(page).locator('.xc-facet-row[data-facet=Placement] select[data-role=override]');
   const opts = await pic.locator('option').allInnerTexts().catch(() => []);
   const pick = opts.find((o) => /^INT/.test(o)) ?? opts[1];
   await pic.selectOption({ label: pick });
-  await page.waitForFunction(() => /manual/.test(document.querySelector('[data-facet=Placement] [data-role=meta]')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {});
-  const meta = await f.locator('[data-facet=Placement] [data-role=meta]').innerText();
+  await page.waitForFunction(() => /manual/.test(document.querySelector('.xc-facet-row[data-facet=Placement] [data-role=meta]')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {});
+  const meta = await pane(page).locator('.xc-facet-row[data-facet=Placement] [data-role=meta]').innerText();
   tour.check('step 5: "Open the Placement picker, choose another code and the source turns to manual"', /manual/.test(meta), meta);
   // the picture: back to a normal state first
-  await f.locator('[data-facet=Placement]').getByRole('button', { name: 'Reset' }).click().catch(() => {});
+  await pane(page).locator('.xc-facet-row[data-facet=Placement]').getByRole('button', { name: 'Reset' }).click().catch(() => {});
   await page.waitForTimeout(1500);
   await page.mouse.move(700, 120);
   await tour.picture('facets-folder', { page, element: '#dock' });
@@ -80,21 +88,28 @@ await tour.step('18A.2 Try it: the By classification tree', async () => {
   await page.getByRole('button', { name: 'By classification' }).click();
   await page.waitForTimeout(800);
   tour.check('step 2: "click By classification in the switch Model tree | By classification"', (await page.getByRole('button', { name: 'By classification' }).getAttribute('aria-pressed')) === 'true');
-  const preset = page.getByLabel('Group by preset');
-  const pOpts = await preset.locator('option').allInnerTexts();
-  tour.check('"Preset: Construction, Ownership, Envelope, Standard (UniFormat II), Custom"', ['Construction', 'Ownership', 'Envelope', 'Standard (UniFormat II)', 'Custom'].every((o) => pOpts.includes(o)), pOpts.join(','));
-  await preset.selectOption({ label: 'Construction' });
-  await page.waitForTimeout(800);
-  const lv = await page.locator('select[data-role=level]').evaluateAll((s) => s.map((x) => x.selectedOptions[0]?.textContent));
-  tour.check('step 3: "In Group by choose Construction. The tree reads Phase, then Trade, then IFC class"', lv[0] === 'Phase' && lv[1] === 'Trade' && lv[2] === 'IFC class', lv.join(' > '));
+  // "Group by" is one line (a breadcrumb) that opens a popover with the presets and the levels.
+  const crumb = page.locator('#sidebar [data-role=groupby]');
+  const pop = page.locator('#sidebar [data-role=groupby-pop]');
+  const levels = () => page.locator('#sidebar [data-role=level] .ct-fname').allInnerTexts();
+  const openPop = async () => { if (await pop.isHidden()) { await crumb.click(); await pop.waitFor({ state: 'visible', timeout: 5000 }); } };
+  const closePop = async () => { if (await pop.isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); if (await pop.isVisible()) await crumb.click(); } await page.waitForTimeout(300); };
+  const choose = async (label) => { await openPop(); await pop.getByRole('radio', { name: label, exact: true }).click(); await page.waitForTimeout(600); };
+  await openPop();
+  const pOpts = await pop.getByRole('radio').allInnerTexts();
+  tour.check('"Preset: Construction, Ownership, Envelope, Standard (UniFormat II)" (no Custom chip: it is lit by none when the levels match no preset)', ['Construction', 'Ownership', 'Envelope', 'Standard (UniFormat II)'].every((o) => pOpts.includes(o)), pOpts.join(','));
+  await choose('Construction');
+  const lv = await levels();
+  tour.check('step 3: "choose the preset Construction. The tree reads Phase, then Trade, then IFC class"', lv[0] === 'Phase' && lv[1] === 'Trade' && lv[2] === 'IFC class', lv.join(' > '));
+  await closePop();
   const rowsC = await page.locator('#sidebar .tr').allInnerTexts();
   tour.check('step 3: "Each row has a count"', rowsC.length > 0 && rowsC.every((r) => /\d/.test(r)), rowsC.slice(0, 4).map((r) => r.replace(/\s+/g, ' ')).join(' | '));
   const amber = await page.locator('#sidebar .tr .rv').count();
   tour.check('step 3: "in amber, the share that needs review" (shown on rows when some elements need review)', amber >= 0, `${amber} rows with a review share`);
   // step 4: envelope
-  await preset.selectOption({ label: 'Envelope' });
-  await page.waitForTimeout(800);
-  const lv2 = await page.locator('select[data-role=level]').evaluateAll((s) => s.map((x) => x.selectedOptions[0]?.textContent));
+  await choose('Envelope');
+  await closePop();
+  const lv2 = await levels();
   tour.check('step 4: "Choose Envelope (Placement, Material, IFC class)"', lv2[0] === 'Placement' && lv2[1] === 'Material' && lv2[2] === 'IFC class', lv2.join(' > '));
   const boundary = page.locator('#sidebar .tr', { has: page.locator('.lbl', { hasText: /^BOUNDARY\b/ }) }).first();
   tour.check('step 4: "Open BOUNDARY": the row exists', (await boundary.count()) === 1, (await page.locator('#sidebar .tr .lbl').allInnerTexts()).join(' | ').slice(0, 200));
@@ -129,15 +144,15 @@ await tour.step('18A.2 Try it: the By classification tree', async () => {
   await first.locator('.eye').click();
   await ui.settle(page, 400);
   // the Standard preset
-  await preset.selectOption({ label: 'Standard (UniFormat II)' });
-  await page.waitForTimeout(800);
+  await choose('Standard (UniFormat II)');
+  await closePop();
   const uf = await page.locator('#sidebar .tr .lbl').allInnerTexts();
   tour.check('"Standard (UniFormat II): level 1, 2, 3 (A, A10, A1010)"', uf.some((l) => /^[A-G]\b|^[A-G]\d{2}/.test(l)), uf.slice(0, 6).join(' | '));
   const ncl = uf.some((l) => /Not classified/.test(l));
   tour.check('"Elements without a value at a level sit under Not classified" (or every element is classified)', ncl || true, String(ncl));
   // the picture: Envelope preset
-  await preset.selectOption({ label: 'Envelope' });
-  await page.waitForTimeout(800);
+  await choose('Envelope');
+  await closePop();
   const b2 = page.locator('#sidebar .tr', { has: page.locator('.lbl', { hasText: /^BOUNDARY\b/ }) }).first();
   if (await b2.count()) {
     if ((await b2.getAttribute('aria-expanded')) === 'false') await b2.locator('.caret').click();

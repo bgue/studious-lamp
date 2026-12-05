@@ -41,7 +41,7 @@ A facet adds its own fields: `XR_Placement.LoadBearing`, `XR_Orientation.Tilt`, 
 
 Use **FZK-Haus** (Sample Projects).
 
-1. Open the **Classification** tab. Open **Settings…** and then **Facets**. Every facet has a switch, all on.
+1. Open the **Classification** tab. Open **Settings…** and then **Facets**. Every facet has a switch, all on (ClassRepair is labelled **Class repair (suggestions)**).
 2. Click **Classify all**. The facets run after the discipline.
 3. In the search bar type `count where Trade = 'CONC'`. The house has 15 concrete elements.
 4. Type `count where Placement = 'BOUNDARY' and class like 'IfcWall%'`. (The walls of FZK-Haus are `IfcWallStandardCase`, so `class = 'IfcWall'` would find none.) The external walls sit on the envelope. The house has 8 of them.
@@ -153,7 +153,7 @@ shading** washes out the elements nobody has checked, so the doubtful areas show
 
 ### How it works
 
-**Colour by** offers Off, Discipline, Trade, Placement, Material, Phase and Orientation. A legend row can isolate its elements, hide them,
+**Colour by** offers Off, Discipline, Source file, Trade, Placement, Material, Phase and Orientation (Source file colours a federated model by the file each element came from). A legend row can isolate its elements, hide them,
 or open **+set** with its query. Confidence shading lowers the saturation and raises the lightness of elements whose answer needs review.
 
 ### Limits and gotchas

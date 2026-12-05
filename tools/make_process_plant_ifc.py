@@ -1403,7 +1403,8 @@ class Plant:
         bolts = [pg.box((rb * math.cos(t), rb * math.sin(t), 0.06), (0.025, 0.025, 0.15), "bolt") for t in (math.pi / 4 + k * math.pi / 2 for k in range(4))]
         self.elem(storey, "IfcMechanicalFastener", f"Flange bolting {name} J{jn:02d}", f"{name}/B{jn:02d}", f"Stud bolts 4 x DN{dn}",
                   None, None, None, anchor=vsub(q, vscale(d, 0.06)), z=d, predef="BOLT", pset="Pset_MechanicalFastenerCommon",
-                  props=[("Reference", "STUD-B7"), ("Quantity", 4.0), ("Line", name)], truth="PIP/PRC/40", alt={"subDiscipline": ["SUP", "VLV"], "division": ["05"]},
+                  props=[("Reference", "STUD-B7"), ("Quantity", 4.0), ("Line", name)], truth=truth_p,
+                  alt={"subDiscipline": ["SUP", "VLV"], "division": ["05"]} if truth_p == "PIP/PRC/40" else alt_p,
                   tags=(name,), run=name, kind="bolt", items=bolts, cat="skip")
 
     def valve_items(self, d, r, vtype, VR, p):
