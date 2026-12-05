@@ -134,6 +134,25 @@ fly-throughs and 4D films (chapters 22 and 27), which have their own tick boxes.
 `fade new elements over 1.5 seconds` sets how long elements fade in or out from that line on. In a 4D line,
 `schedule "Plan" over 60 seconds fade 0.8 seconds` sets the fade-in of that schedule.
 
+### Handing out files: `export`
+
+A script can also make the overhead pictures of a subset of the issues, for a round or a hand-over:
+
+```
+export issues.overhead(format = "html", where = "Priority = 'High'")
+export issues.overhead(format = "html", look = "glow", splitBy = "level", where = "Status = 'Open'")
+export issues.overhead(format = "svg", near = "#12", radius = 15, sameLevel = true, title = "Around #12")
+```
+
+`export` is the one statement that makes the browser download a file. It stands for an operator that only **reads** the model and the issues
+and hands out a file: nothing stored changes, so a script may do it, but only when you write `export`, never by a `run`. `run
+issues.overhead(...)` is refused and the message says to write `export`. One file is one download; when the statement makes several (a
+`splitBy`) they come as **one zip** with an `index.html` that lists them with the number of issues in each. The parameters are those of
+the operator (chapter 36, `issues.overhead`): `region` (`model`, `level:<storey>`, `cell:<scheme>/<key>`, `bbox:x0,y0,x1,y1`), `where` (the
+issue query of chapter 8: `Type`, `Status`, `Priority`, `Level`, `unit`, `Field.Area`), `near` with `radius` (metres in plan) and `sameLevel`,
+`splitBy` (`level`, `unit`, `type`, `priority`, `status` or a property), `look`, `format`, `gps`, `props`, `title` and `fileName`. The
+Issues filter of the panel applies as well unless `filter = false`. A browser may ask you once to allow several downloads.
+
 ## 23A.4 Facts, text, lists and maths
 
 ### Try it

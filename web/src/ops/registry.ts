@@ -86,7 +86,7 @@ export function createRegistry(hooks: RegistryHooks = {}): Registry {
       const secret = secretProperties(op.params);
       if (secret.length) throw new Error(`operator ${op.id}: parameter ${secret[0]} looks like a key or token; operators take none`);
       if (op.effect === 'view' || op.effect === 'read') { if (op.ledger === 'run') throw new Error(`operator ${op.id}: only operators that change data are recorded`); }
-      if (op.surfaces.includes('script') && op.effect !== 'read' && op.effect !== 'view') throw new Error(`operator ${op.id}: only read and view operators may have the script surface`);
+      if (op.surfaces.includes('script') && op.effect !== 'read' && op.effect !== 'view' && op.effect !== 'export') throw new Error(`operator ${op.id}: only read, view and export operators may have the script surface`);
       ops.set(op.id, op as AnyOp);
       impls.delete(op.id);
       loaded.delete(op.id);
@@ -118,7 +118,7 @@ export function createRegistry(hooks: RegistryHooks = {}): Registry {
       const why = refusal(id, ctx);
       if (why) return Promise.resolve({ ok: false, error: why });
       // 5. gate by effect and via
-      const g = gate(op.effect, ctx.via, { ...(o.confirmed !== undefined ? { confirmed: o.confirmed } : {}), replay: op.replay });
+      const g = gate(op.effect, ctx.via, { ...(o.confirmed !== undefined ? { confirmed: o.confirmed } : {}), ...(o.scriptExport ? { scriptExport: true } : {}), replay: op.replay });
       if (g) return Promise.resolve({ ok: false, error: g });
       if (NEEDS_EXPENSIVE.has(op.effect) && running.has(id)) return Promise.resolve(fail('busy', `${op.label} is already running.`));
       running.add(id);

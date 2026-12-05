@@ -67,6 +67,7 @@ select nothing
 - `caption "Title" ["More text"] [for N seconds]`: Show a caption. Lasts 3 seconds unless told, and the next statement waits for it.
 - `label <elements> with <field>, <field> [for N seconds]`: Pin a tag to each element (at most 12 show, with "+N more"). Fields: name, class, storey, material, globalid, type, activity, percent, finish (the last three for 4D), or a property as "Pset_X.Prop". Lasts 3 seconds.
 - `hover <elements> [for N seconds]`: Show the hover card of the first element, near it with a leader line. Lasts 2 seconds unless told.
+- `export <operator>(name = value, ...)`: Hand out a file: runs an export operator, which only reads and changes nothing stored, so the browser downloads it (one file, or one zip when there are several). The one export operator of a script is issues.overhead: the overhead plan of the issues as SVG or HTML, for a subset (where, near and radius, region, level) or one file per value (splitBy). Run is for read and view operators and refuses an export.
 - `run <operator>[(name = value, ...)]`: Run a read or view operator of the registry, such as model.info or select.where. Instant. Operators that change stored data cannot run from a script. The pins of the issues: issues.pinsColour(by = "Type"), issues.pinsHide(where = "Type = 'RFI'"), issues.pinsShow, issues.pinsOnly, issues.pinsReset, issues.filter.
 - `log "<text>" [& <more>]`: Write a line to the browser console while the script plays: [script], the simulated clock (hh:mm:ss) and the text. Join text with &, as in a caption. Instant.
 
@@ -221,6 +222,7 @@ the cue.
 | `explode` / `collapse` | `explode` with `mode` and `factor`, `collapse`; 2 seconds, `inOut` |
 | `focus` | `focus` with `elements` (or null) |
 | `run <operator>(...)` | `op` with `op` (the id) and `params`; instant, runs once |
+| `export <operator>(...)` | the same `op` cue with `export: true`; the viewer downloads the file (one zip when there are several) |
 | `section box ...` | `sectionBox` with `around` (elements, `{ storey }` or null); 1.5 seconds, `inOut` |
 
 Every cue has `line`, the line of the script, which the editor highlights while the cue plays. Elements stay references (a query, a set

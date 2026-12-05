@@ -280,7 +280,7 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData): string {
   const geo = d.geo;
   if (!geo) throw new Error('The model has no location (no IfcMapConversion or IfcSite coordinates and no map location set), so the map and GPS cannot work. Set one in Settings > Map > Align manually.');
   const date = d.date.toISOString().slice(0, 10);
-  const title = `${d.modelName}: issues, ${d.regionLabel}`;
+  const title = d.title ?? `${d.modelName}: issues, ${d.regionLabel}`;
   const bw = Math.max(1e-6, d.bounds[2] - d.bounds[0]);
   const bh = Math.max(1e-6, d.bounds[3] - d.bounds[1]);
   const upx = Math.max(bw, bh) / 800;
@@ -312,8 +312,8 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${css}</style></head><body><main class="xg">
-<h1>${xml(`${d.modelName} · issues overhead view`)}</h1>
-<p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}</p>
+<h1>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</h1>
+<p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? meta('Subset', d.subsetText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}</p>
 <div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}</div>
 <div class="xg-bar" role="toolbar" aria-label="Map controls">${bar}</div>
 <ul class="xg-msg" id="xo-gps-msg" role="status" aria-live="polite"></ul>

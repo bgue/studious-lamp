@@ -963,7 +963,7 @@ export class ViewerScoreHost implements PlayerHost {
         if (done) return;
         done = true;
         // One after the other, in the order of the script: statements that stand together (`run a`, `run b`) must not race
-        this.opChain = this.opChain.then(() => import('../ops/scriptRun').then((m) => m.runScriptOp(this.app, cue.op, cue.params))).then(() => undefined, () => undefined);
+        this.opChain = this.opChain.then(() => import('../ops/scriptRun').then((m) => m.runScriptOp(this.app, cue.op, cue.params, cue.export === true))).then(() => undefined, () => undefined);
       },
     };
   }

@@ -845,11 +845,15 @@ class Compiler {
             const near = didYouMean(s.op, cat.list().map((o) => o.id));
             throw this.err(`There is no operator "${s.op}".`, s.opSpan, near || 'Operators are listed in the command palette and by the op_list tool.');
           }
-          if (!op.surfaces.includes('script') || (op.effect !== 'read' && op.effect !== 'view')) throw this.err(`The operator "${s.op}" cannot run from a script.`, s.opSpan, 'A script may run read and view operators only: it can be scrubbed and restored, a change of stored data cannot.');
+          if (s.export) {
+            if (!op.surfaces.includes('script') || op.effect !== 'export') throw this.err(`The operator "${s.op}" does not export a file from a script.`, s.opSpan, op.effect === 'read' || op.effect === 'view' ? `Write run ${s.op}(...): it does not hand out a file.` : 'A script may export with the operators that write a file and change nothing stored, such as issues.overhead.');
+          } else if (!op.surfaces.includes('script') || (op.effect !== 'read' && op.effect !== 'view')) {
+            throw this.err(`The operator "${s.op}" cannot run from a script.`, s.opSpan, op.effect === 'export' && op.surfaces.includes('script') ? `It hands out a file: write export ${s.op}(...), the explicit statement for an export.` : 'A script may run read and view operators only: it can be scrubbed and restored, a change of stored data cannot.');
+          }
           const checked = checkParams(op.params, params);
           if (!checked.ok) throw this.err(`The operator "${s.op}": ${checked.message}.`, s.args[0]?.nameSpan ?? s.opSpan);
-          this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params: checked.params }, s);
-        } else this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params }, s);
+          this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params: checked.params, ...(s.export ? { export: true as const } : {}) }, s);
+        } else this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params, ...(s.export ? { export: true as const } : {}) }, s);
         return t;
       }
       case 'add': {
