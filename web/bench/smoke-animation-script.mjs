@@ -334,7 +334,7 @@ try {
   // ---- the reference
   await page.locator('[data-script-reference] summary').click();
   const ref = await page.evaluate(() => ({ items: document.querySelectorAll('[data-script-reference] [data-statement]').length, hasFading: /fading over N seconds/.test(document.querySelector('[data-script-reference]').textContent) }));
-  check('the statement reference lists every statement (the 4D statements included)', ref.items === 57 && ref.hasFading, `${ref.items} statements`);
+  check('the statement reference lists every statement (the 4D statements included)', ref.items === 58 && ref.hasFading, `${ref.items} statements`);
   await setScript(page, '');
   await page.click('[data-insert=wait]');
   check('Insert example adds the example to the editor', (await page.evaluate(() => window.__xrayScript.text())) === 'wait 1.5 seconds\n');
