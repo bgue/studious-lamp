@@ -402,8 +402,8 @@ try {
     await lp.goto(`http://127.0.0.1:${port}/?model=process-plant`);
     await lp.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
     const loc = await lp.evaluate(() => { const m = window.__xray.app.loaded.model; return { n: m.elements.length, mc: m.mapConversion, sg: m.siteGeo }; });
-    check('Process-Plant: 2,462 elements, UTM 14N map conversion turned 12 degrees, site at 34.206 N 101.903 W',
-      loc.n === 2462 && loc.mc?.crs?.epsg === 32614 && Math.abs(loc.mc.xAxisOrdinate - Math.sin(Math.PI / 15)) < 1e-6 && Math.abs(loc.sg.lat - 34.206) < 1e-6 && Math.abs(loc.sg.lon + 101.9028) < 1e-6, JSON.stringify(loc.mc));
+    check('Process-Plant: 2,957 elements, UTM 14N map conversion turned 12 degrees, site at 34.206 N 101.903 W',
+      loc.n === 2957 && loc.mc?.crs?.epsg === 32614 && Math.abs(loc.mc.xAxisOrdinate - Math.sin(Math.PI / 15)) < 1e-6 && Math.abs(loc.sg.lat - 34.206) < 1e-6 && Math.abs(loc.sg.lon + 101.9028) < 1e-6, JSON.stringify(loc.mc));
     await lp.evaluate(() => window.__xray.app.controller.model && window.__xrayIssues.open('issues'));
     await lp.evaluate(() => {
       const m = window.__xray.app.controller.model;

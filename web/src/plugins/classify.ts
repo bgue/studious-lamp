@@ -1499,6 +1499,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
     const nRes = svc.results().length;
     const hasRes = nRes > 0;
     emptySec.hidden = hasRes || running;
+    bAll.hidden = !hasRes && !running;      // the empty state has its own big Classify all; two buttons of one name would confuse
     resultsSec.hidden = !hasRes;
     reviewSec.hidden = !hasRes;
     colourSec.hidden = !hasRes;

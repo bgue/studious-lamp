@@ -154,7 +154,7 @@ describe('civil rules on the process-plant sample', () => {
       expect(h.confidence).toBeGreaterThanOrEqual(0);
       if (h.confidence < RULE_FINAL && h.discipline === 'CIV') throw new Error(`weak civil rule on ${i.name}`);
     }
-    expect(counts).toEqual({ CIV: 472, STR: 249, ARC: 256, ELE: 366, INS: 46, PIP: 793, FPR: 78, MEC: 3, PLB: 16 });
-    expect(unresolved).toBe(183);   // the marker board, and the bolt and anchor-bolt sets (IfcMechanicalFastener) and a few other parts the rules have no entry for
+    expect(counts).toEqual({ CIV: 477, STR: 256, ARC: 260, ELE: 419, INS: 59, PIP: 1077, FPR: 135, MEC: 3, PLB: 34 });
+    expect(unresolved).toBe(237);   // the marker board, and the bolt and anchor-bolt sets (IfcMechanicalFastener) and a few other parts the rules have no entry for
   });
 });

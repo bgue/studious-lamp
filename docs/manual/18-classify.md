@@ -110,9 +110,9 @@ Use the **Process plant** sample. It has pumps, vessels, piping, paving and kerb
 7. In the search bar type `count where discipline = 'PIP'`. The count comes from the classification, because the results are
    written back to the elements as properties.
 
-With rules alone on this plant, 2,279 of the 2,462 elements get a discipline: 793 are piping (`PIP`, the pumps are in it), 472 civil
-site works (paving, kerbs, fence posts, drain trenches, equipment foundations), 366 electrical, 256 architectural, 249 structural, 78 fire
-protection, 46 insulation, 16 plumbing and 3 mechanical. The other 183 (mostly the stud and anchor bolt sets) have no rule and need review.
+With rules alone on this plant, 2,720 of the 2,957 elements get a discipline: 1,077 are piping (`PIP`, the pumps are in it), 477 civil
+site works (paving, kerbs, fence posts, drain trenches, equipment foundations), 419 electrical, 260 architectural, 256 structural, 135 fire
+protection, 59 insulation, 34 plumbing and 3 mechanical. The other 237 (mostly the stud and anchor bolt sets) have no rule and get no result without a model.
 
 Now try the decision model. In **Settings… › Provider** choose **Decision model (in browser, WebGPU)**, click **Test model**, then
 **Classify all**. The first use downloads the model weights (87 MB for the default) and the browser keeps them. Set **Rules and
@@ -389,7 +389,7 @@ The repository ships a truth file for the Process plant (`models/Process-Plant.t
 
 ### Limits and gotchas
 
-- The Process plant truth is one synthetic plant: 2,462 elements. Numbers from it are measurements, not a general result.
+- The Process plant truth is one synthetic plant: 2,957 elements. Numbers from it are measurements, not a general result.
 - The rules were written while looking at that plant. The independent model exists to check that they are not memorising it.
 
 ### See also
