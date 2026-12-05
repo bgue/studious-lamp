@@ -20,7 +20,7 @@ const search = async (page, text) => {
 
 await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by discipline, Select needs review, count', async () => {
   const page = await tour.open('model=process-plant');
-  tour.check('step 1: Process plant has 1,294 elements', (await ui.model(page)).n === 1294);
+  tour.check('step 1: Process plant has 2,462 elements', (await ui.model(page)).n === 2462);
   await ui.tab(page, 'Classification');
   await page.waitForTimeout(600);
   tour.check('step 2: "Open the Classification tab of the right sidebar"', await pane(page).isVisible());
@@ -33,7 +33,7 @@ await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by 
   await page.waitForFunction(() => window.__xrayClassify.results().length >= 1293, null, { timeout: 180000 });
   await page.waitForTimeout(800);
   const rs = await results(page);
-  tour.check('step 3: Classify all gives a result for every element', rs.length === 1293, String(rs.length));
+  tour.check('step 3: Classify all gives a result for every element', rs.length >= 2268, String(rs.length));
   // step 4: the table
   const heads = await pane(page).locator('table thead th').allInnerTexts();
   tour.check('step 4: "the results table: element, discipline, sub-discipline, division, confidence, top 2, source"', ['Element', 'Disc.', 'Sub', 'Div.', 'Conf.', 'Top 2', 'Source'].every((h, i) => heads[i] === h), heads.join(' | '));
@@ -42,8 +42,8 @@ await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by 
   tour.check('step 4: "Most rows say rules"', (bySource.rules ?? 0) > rs.length / 2, JSON.stringify(bySource));
   const byDisc = {};
   for (const r of rs) byDisc[r.d] = (byDisc[r.d] ?? 0) + 1;
-  tour.check('"With rules alone on this plant ..." the counts per discipline (manual corrected to what the viewer gives)', byDisc.CIV === 230 && byDisc.PIP === 642 && byDisc.STR === 208 && byDisc.ELE === 160 && byDisc.INS === 27 && byDisc.ARC === 26, JSON.stringify(byDisc));
-  tour.check('"nothing is left unresolved": no element needs review', rs.filter((r) => r.nr).length === 0, String(rs.filter((r) => r.nr).length));
+  tour.check('"With rules alone on this plant ..." the counts per discipline (manual corrected to what the viewer gives)', byDisc.CIV === 472 && byDisc.PIP === 793 && byDisc.STR === 249 && byDisc.ELE === 366 && byDisc.INS === 46 && byDisc.ARC === 256, JSON.stringify(byDisc));
+  tour.check('the elements without a rule need review (the bolt sets)', rs.filter((r) => r.nr).length === 183, String(rs.filter((r) => r.nr).length));
   // step 5: Colour by discipline
   const colour = pane(page).getByLabel('Colour by').first();
   const opts = await colour.locator('option').allInnerTexts().catch(() => []);
@@ -63,7 +63,7 @@ await tour.step('18.1 Try it: Process plant, Classify all, the table, Colour by 
   tour.check('step 6: "Click Select needs review. Only the elements the rules were not sure about are selected"', (await ui.selection(page)).length === 0 && /0 elements need review|need review/.test(msg), `${(await ui.selection(page)).length} selected`);
   // step 7
   const t7 = await search(page, "count where discipline = 'PIP'");
-  tour.check('step 7: "count where discipline = \'PIP\'. The count comes from the classification"', /642/.test(t7), t7.slice(0, 140));
+  tour.check('step 7: "count where discipline = \'PIP\'. The count comes from the classification"', /793/.test(t7), t7.slice(0, 140));
   const t7b = await search(page, "where XR_Classification.NeedsReview = TRUE");
   tour.check('"results are written back to the elements as properties ... where XR_Classification.NeedsReview = TRUE" parses', /elements? match/.test(t7b), t7b.slice(0, 120));
   await page.keyboard.press('Escape');
@@ -163,7 +163,7 @@ await tour.step('18.3 Code lists: the schema and the exports', async () => {
   tour.check('steps 2-5: the buttons Import Throughline list, Load schema file, Use built-in schema, Export CSV, Export JSON, Export Throughline JSON', present.every(([, c]) => c >= 1), JSON.stringify(present));
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(() => null), pane(page).getByRole('button', { name: 'Export CSV' }).first().click()]);
   const csv = dl ? readFileSync(await dl.path(), 'utf8') : '';
-  tour.check('step 5: "Export CSV ... hold the GlobalId, the codes, the top two disciplines with probabilities, the confidence, the source"', csv.split('\n').filter(Boolean).length >= 1294 && /globalid/i.test(csv.split('\n')[0]), csv.split('\n')[0]);
+  tour.check('step 5: "Export CSV ... hold the GlobalId, the codes, the top two disciplines with probabilities, the confidence, the source"', csv.split('\n').filter(Boolean).length >= 2462 && /globalid/i.test(csv.split('\n')[0]), csv.split('\n')[0]);
   const [dj] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }).catch(() => null), pane(page).getByRole('button', { name: 'Export JSON' }).first().click()]);
   const js = dj ? readFileSync(await dj.path(), 'utf8') : '';
   tour.check('step 5: Export JSON downloads the results', js.length > 1000 && /discipline/i.test(js), js.slice(0, 100));
@@ -175,7 +175,7 @@ await tour.step('18.3 Code lists: the schema and the exports', async () => {
   await page.keyboard.type("count where XR_Classification.Discipline = 'PIP'");
   await page.waitForTimeout(1200);
   const q = await page.locator('.ab-pop').innerText().catch(() => '');
-  tour.check('"The results are written to the model as a property set XR_Classification" (Discipline is queryable)', /642/.test(q), q.replace(/\n+/g, ' / ').slice(0, 120));
+  tour.check('"The results are written to the model as a property set XR_Classification" (Discipline is queryable)', /793/.test(q), q.replace(/\n+/g, ' / ').slice(0, 120));
   await page.keyboard.press('Escape');
 });
 

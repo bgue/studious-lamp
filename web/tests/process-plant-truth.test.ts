@@ -72,7 +72,7 @@ describe('process-plant ground truth', () => {
     expect(by('Control building wall E')).toMatchObject({ discipline: 'STR', subDiscipline: 'WLS' });
     expect(by('Door D-02')).toMatchObject({ discipline: 'ARC', subDiscipline: 'DOR', division: '08' });
     const disciplines = new Set(Object.values(truth.elements).map((e) => e.discipline));
-    expect([...disciplines].sort()).toEqual(['ARC', 'CIV', 'ELE', 'GEN', 'INS', 'PIP', 'STR']);
+    expect([...disciplines].sort()).toEqual(['ARC', 'CIV', 'ELE', 'FPR', 'GEN', 'INS', 'PIP', 'PLB', 'STR']);
   });
 
   it('is not in the IFC (no pset, no name hint): the IFC is the classifier input', () => {
@@ -94,7 +94,7 @@ describe('process-plant generator', () => {
         const out = join(dir, `${name}.ifc`);
         const r = spawnSync('python3', [here('../../tools/make_process_plant_ifc.py'), '-o', out, '--seed', '1'], { encoding: 'utf8' });
         expect(r.status, r.stderr).toBe(0);
-        expect(r.stderr).toMatch(/connectivity: 20 runs/);
+        expect(r.stderr).toMatch(/connectivity: 31 runs/);
         expect(r.stderr).toMatch(/0 overlaps/);
         return { ifc: readFileSync(out, 'utf8'), truth: readFileSync(join(dir, `${name}.truth.json`), 'utf8') };
       };

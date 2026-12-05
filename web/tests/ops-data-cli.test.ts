@@ -56,10 +56,10 @@ describe('headless data operators', () => {
   it('quantities.table and quantities.export on Process-Plant: by storey and by partition, CSV under --out', async () => {
     const t = await cli(['run', 'quantities.table', PLANT_PATH, '--param', 'by=storey', '--json']);
     expect(t.json.value.rows.length).toBeGreaterThanOrEqual(4);
-    expect(t.json.value.total.count).toBe(1294);
+    expect(t.json.value.total.count).toBe(2462);
     const part = await cli(['run', 'quantities.table', PLANT_PATH, '--param', 'by=partition', '--json']);
     expect(part.code).toBe(0);
-    expect(part.json.value.total.count).toBe(1294);
+    expect(part.json.value.total.count).toBe(2462);
     const out = p('q') + '/';
     const e = await cli(['run', 'quantities.export', PLANT_PATH, '--param', 'by=class', '--out', out, '--json']);
     expect(e.code).toBe(0);

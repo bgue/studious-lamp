@@ -51,7 +51,7 @@ PP-049,Punch,Valve XV-1301 hand lever,Lever fouls the pipe support when opened f
 PP-050,Inspection,Valve FV-1201 positioner air supply,Tubing to the positioner is not clipped.,Open,Low,2027-03-06,Instrumentation,Pipe rack,Rack tier 2 +8.0,FV-1201,,,,Instrument inspector
 PP-051,Work order,Paint the rack column RC-00A,Final coat after the base plate grout.,Open,Low,2027-03-12,Structural,Pipe rack,Grade +0.0,RC-00A,,,,Painting crew
 PP-052,Punch,Platform stair tread nosing,Tread nosing sticks out 12 mm on the platform stair.,Open,Medium,2027-02-13,Structural,Unit 100,Platform +3.5,,22.0,26.5,1.75,Steel contractor
-PP-053,Punch,Oil stain on the grade slab,Oil stain near the pump area; clean before the walkdown.,Open,Low,2027-02-17,Civil,Unit 100,Grade +0.0,,19.2,7.0,1.1,Site crew
+PP-053,Punch,Oil stain on the grade slab,Oil stain near the pump area; clean before the walkdown.,Open,Low,2027-02-17,Civil,Unit 100,Grade +0.0,,19.5,7.0,1.1,Site crew
 PP-054,Inspection,Scaffold left on rack tier 1,Scaffold boards left under the pipe; remove.,Open,Medium,2027-01-26,Safety,Pipe rack,Rack tier 1 +5.0,,3.0,17.0,5.17,Safety inspector
 PP-055,Work order,Install a warning sign,Fit a pipe-rack clearance sign.,Open,Low,2027-03-03,Safety,Pipe rack,Rack tier 1 +5.0,,15.0,17.5,5.17,Site crew
 PP-056,RFI,Where does the drain from the platform go?,No floor drain on the platform near the stair.,Open,Medium,2027-01-29,Civil,Unit 100,Platform +3.5,,-0.5,20.0,2.5,Civil engineer

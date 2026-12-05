@@ -1,6 +1,6 @@
 // Smoke test of the GPS and map options of the overhead HTML export, on /?model=fzk-haus (IfcSite latitude and longitude) and
-// /?model=process-plant (no location until one is set by hand):
-//   - the export dialog: GPS and Basemap are disabled with the reason on Process-Plant, enabled once a map location is set by hand, and the
+// /?model=process-plant (IfcMapConversion UTM 14N and IfcSite, a fictional place) and /?model=linear-bridge (no location until one is set by hand):
+//   - the export dialog: GPS and Basemap are enabled on Process-Plant; disabled with the reason on Linear-Bridge, enabled once a map location is set by hand, and the
 //     tile provider is named with what it learns (the site area); the exported file has the transform, each issue's place and the CSP;
 //   - the exported file is opened with a mocked geolocation (context.setGeolocation, grantPermissions): the dot and its accuracy circle, the
 //     distance and bearing to a pin ("N m, NE") checked against the haversine of the issues' embedded places, live updates when the
@@ -322,24 +322,50 @@ try {
 
   check('no console errors (a CSP violation would be one)', errors.length === 0, errors.slice(0, 3).join(' | '));
 
-  // ------------------------------------------------------------ Process-Plant: no location, then one set by hand
+  // ------------------------------------------------------------ Process-Plant: located (IfcMapConversion, IfcSite)
+  {
+    const lctx = await browser.newContext({ viewport: { width: 1400, height: 860 } });
+    const lp = await lctx.newPage();
+    lp.setDefaultTimeout(Number(process.env.SMOKE_TIMEOUT ?? 120000));
+    const lerr = [];
+    lp.on('pageerror', (e) => lerr.push(e.message));
+    await lp.goto(`http://127.0.0.1:${port}/?model=process-plant`);
+    await lp.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
+    const loc = await lp.evaluate(() => { const m = window.__xray.app.loaded.model; return { n: m.elements.length, mc: m.mapConversion, sg: m.siteGeo }; });
+    check('Process-Plant: 2,462 elements, UTM 14N map conversion turned 12 degrees, site at 34.206 N 101.903 W',
+      loc.n === 2462 && loc.mc?.crs?.epsg === 32614 && Math.abs(loc.mc.xAxisOrdinate - Math.sin(Math.PI / 15)) < 1e-6 && Math.abs(loc.sg.lat - 34.206) < 1e-6 && Math.abs(loc.sg.lon + 101.9028) < 1e-6, JSON.stringify(loc.mc));
+    await lp.evaluate(() => window.__xray.app.controller.model && window.__xrayIssues.open('issues'));
+    await lp.evaluate(() => {
+      const m = window.__xray.app.controller.model;
+      const e = m.elements.find((x) => /IfcPump/.test(x.ifcClass)) ?? m.elements[0];
+      window.__xrayBcf.createTopic({ title: 'Plant check', snapshot: false, viewpoint: false, pin: [(e.bounds[0] + e.bounds[3]) / 2, 0.5, (e.bounds[2] + e.bounds[5]) / 2] });
+    });
+    await lp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
+    await lp.click('[data-overhead] details:has([data-overhead-gps]) summary');
+    const ldlg = await lp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, base: document.querySelector('[data-field=overhead-basemap]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
+    check('Process-Plant: GPS and Basemap are enabled (the sample has a location)', !ldlg.gps && !ldlg.base && !/no location on Earth/.test(ldlg.note), ldlg.note.slice(0, 100));
+    await lctx.close();
+    check('no page errors on Process-Plant', lerr.length === 0, lerr.slice(0, 2).join(' | '));
+  }
+
+  // ------------------------------------------------------------ Linear-Bridge: no location, then one set by hand
   const pctx = await browser.newContext({ viewport: { width: 1400, height: 860 } });
   const pp = await pctx.newPage();
   pp.setDefaultTimeout(Number(process.env.SMOKE_TIMEOUT ?? 120000));
   const pperr = [];
   pp.on('pageerror', (e) => pperr.push(e.message));
-  await pp.goto(`http://127.0.0.1:${port}/?model=process-plant`);
+  await pp.goto(`http://127.0.0.1:${port}/?model=linear-bridge`);
   await pp.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
   await pp.evaluate(() => window.__xray.app.controller.model && window.__xrayIssues.open('issues'));
   await pp.evaluate(() => {
     const m = window.__xray.app.controller.model;
-    const e = m.elements.find((x) => /IfcPump|IfcTank|IfcSlab/.test(x.ifcClass)) ?? m.elements[0];
+    const e = m.elements.find((x) => /IfcSlab|IfcBeam|IfcMember/.test(x.ifcClass)) ?? m.elements[0];
     window.__xrayBcf.createTopic({ title: 'Plant check', snapshot: false, viewpoint: false, pin: [(e.bounds[0] + e.bounds[3]) / 2, 0.5, (e.bounds[2] + e.bounds[5]) / 2] });
   });
   await pp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
   await pp.click('[data-overhead] details:has([data-overhead-gps]) summary');
   const pdlg = await pp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, base: document.querySelector('[data-field=overhead-basemap]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
-  check('Process-Plant: GPS and Basemap are disabled with the reason and where to set a location', pdlg.gps && pdlg.base && /no location on Earth/.test(pdlg.note) && /Settings > Map > Align manually/.test(pdlg.note), pdlg.note.slice(0, 100));
+  check('Linear-Bridge: GPS and Basemap are disabled with the reason and where to set a location', pdlg.gps && pdlg.base && /no location on Earth/.test(pdlg.note) && /Settings > Map > Align manually/.test(pdlg.note), pdlg.note.slice(0, 100));
   await pp.evaluate(async () => { await window.__xrayMap.setManual({ lat: 51.5, lon: -0.12, rotation: 30 }, false); });
   await pp.evaluate(async () => { await window.__xrayField.overhead.open({ gps: true }); });
   const pdlg2 = await pp.evaluate(() => ({ gps: document.querySelector('[data-field=overhead-gps]').disabled, note: document.querySelector('[data-overhead-geonote]').textContent }));
@@ -348,7 +374,7 @@ try {
   const PG = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(ptext)[1]);
   check('the manual location is what the file embeds (rotation too)', Math.abs(PG.T.lat - 51.5) < 1e-6 && Math.abs(PG.T.lon + 0.12) < 1e-6 && PG.T.rot === 30 && PG.north === 30, JSON.stringify(PG.T));
   await pctx.close();
-  check('no page errors in the viewer', pperr.length === 0, pperr.slice(0, 2).join(' | '));
+  check('no page errors in the viewer (Linear-Bridge)', pperr.length === 0, pperr.slice(0, 2).join(' | '));
 } catch (e) {
   failed = true;
   console.log(`FAIL smoke: ${e instanceof Error ? e.stack : e}`);

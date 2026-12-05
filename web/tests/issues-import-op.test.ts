@@ -11,6 +11,7 @@ import { registerBuiltinOps } from '../src/ops/builtin';
 import { createRegistry } from '../src/ops/registry';
 import type { OpContext } from '../src/ops/types';
 import { issuePath } from '../src/partition/path';
+import { TAG_CANDIDATES } from '../src/partition/tagPrefix';
 import { FZK_PATH } from './ledger-replay-helpers';
 import { modelIfc, wasmPath } from './ifcsave-helpers';
 // @ts-expect-error plain .mjs without types
@@ -98,9 +99,10 @@ describe('issues.import on a plant: tag auto and the location from the partition
   it('auto takes the tag property when it is clearly the one; the issues get a location with the confirmed tag prefix', async () => {
     const compute = await reg.run('partition.compute', {}, ctx);
     expect(compute.ok).toBe(true);
-    const sug = (compute as { value: { tagSuggestion?: { pattern: string } } }).value.tagSuggestion;
-    expect(sug).toBeDefined();
-    expect((await reg.run('partition.compute', { tagPattern: sug!.pattern }, ctx)).ok).toBe(true);
+    // The plant has about 70 tag families (the column area, tanks, compressor, fire water, site parts), too many for the inference (60 values at
+    // most), so there is no suggestion any more; the first part of the tag is confirmed by hand, the way a user does with a pattern.
+    const pattern = TAG_CANDIDATES.find((c) => c.id === 'seg0')!.pattern;
+    expect((await reg.run('partition.compute', { tagPattern: pattern }, ctx)).ok).toBe(true);
     const lines: string[] = [];
     const r = await reg.run('issues.import', { file: { $file: 'plant.csv' }, tagProp: 'auto' }, { ...ctx, log: (l) => lines.push(l) });
     expect(r).toMatchObject({ ok: true });
