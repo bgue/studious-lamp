@@ -16,6 +16,8 @@ import { frameCamera } from '../bcf/plan';
 import { framingBox, frameDistance, planToViewer } from './splitMath';
 import type { Box6, Vec3 } from './splitMath';
 import { projectToScreen } from '../ui/overlay';
+import type { Look } from './overheadLook';
+import { LOOK_LABELS } from './overheadLook';
 
 export interface ShotCam { position: Vec3; target: Vec3; up?: Vec3; fov?: number }
 
@@ -34,10 +36,22 @@ export interface ShotEnv {
   /** Hide what is not the model (the points layer of the pins) while a picture is taken. */
   hideLayers(on: boolean): void;
   /** How an issue is looked at: its viewpoint camera, and the box of the element it is anchored to (viewer frame). */
+  /** Switch the viewer to a display mode for the pictures; null where that is not possible. The caller ends it (the user's mode, settings, selection and camera come back). */
+  beginLook?(look: Look): LookSession | null;
+  /** With a look on: run the x-ray sightlines for the camera of the picture and let the fades finish, so the picture shows the mode, not the way to it. */
+  settle?(): void;
   issueView(guid: string): { camera: ShotCam | null; element: Box6 | null; pin: Vec3 | null };
 }
 
+/** A display mode put on for the pictures: `focus` says which issues' elements are in focus (glow, solid in a ghost), `end` puts everything back as it was. */
+export interface LookSession {
+  focus(guids: readonly string[]): void;
+  end(): void;
+}
+
 export interface ShotOptions {
+  /** The display mode of the pictures; null: the one the viewer is in (nothing is changed). */
+  look?: Look | null;
   area: boolean;
   areaCamera: 'frame' | 'current';
   perIssue: boolean;
@@ -56,7 +70,7 @@ export interface ShotReport {
 
 interface Taken { canvas: HTMLCanvasElement; project: (p: Vec3) => [number, number] | null }
 
-function snapshot(env: ShotEnv, cam: ShotCam, w: number, h: number): Taken | null {
+function snapshot(env: ShotEnv, cam: ShotCam, w: number, h: number, settle = false): Taken | null {
   const r = env.renderer;
   const c = r.camera;
   const ctl = r.controls;
@@ -73,6 +87,7 @@ function snapshot(env: ShotEnv, cam: ShotCam, w: number, h: number): Taken | nul
     if (c.far < dist * 3) c.far = dist * 3;
     c.updateProjectionMatrix();
     c.updateMatrixWorld();
+    if (settle) env.settle?.();
     const m = new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     r.markDirty();
     r.render();
@@ -145,6 +160,15 @@ export function regionBox(d: OverheadData, shift: readonly number[]): Box6 {
 
 /** Render the pictures the options ask for. `base`: bytes of the page without them. `progress` reports "n of m". */
 export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions, base: number, progress: (text: string) => void): Promise<{ shots: ShotsData; report: ShotReport }> {
+  const session = o.look && env.beginLook ? env.beginLook(o.look) : null;
+  try {
+    return await renderShotsIn(env, d, o, base, progress, session);
+  } finally {
+    session?.end();
+  }
+}
+
+async function renderShotsIn(env: ShotEnv, d: OverheadData, o: ShotOptions, base: number, progress: (text: string) => void, session: LookSession | null): Promise<{ shots: ShotsData; report: ShotReport }> {
   const shift = env.shift();
   const cam0 = env.renderer.camera;
   const pinViewer = new Map(d.pins.map((p) => [p.n, planToViewer(p.x, p.y, d.pinZ[p.n] ?? 0, shift)] as const));
@@ -162,6 +186,7 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
 
   if (o.area) {
     progress('3D picture of the area...');
+    session?.focus(d.pins.map((p) => p.guid));
     const top = AREA_LADDER[0]!;
     let cam: ShotCam;
     if (o.areaCamera === 'current') {
@@ -173,9 +198,9 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
     } else {
       const f = frameCamera(regionBox(d, shift), cam0.fov, top.w / top.h, [0.62, 0.5, 0.78], 1.12);
       cam = { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] };
-      shots.areaNote = '3D view of the region from a three-quarter angle, in the display mode you had.';
+      shots.areaNote = `3D view of the region from a three-quarter angle, ${session && o.look ? `${LOOK_LABELS[o.look].toLowerCase()} look` : 'in the display mode you had'}.`;
     }
-    const t = snapshot(env, cam, top.w, top.h);
+    const t = snapshot(env, cam, top.w, top.h, !!session);
     if (!t) throw new Error('The 3D view could not be drawn.');
     const budget = Math.max(250 * 1024, AREA_BUDGET - base);
     let done: { src: string; bytes: number } | null = null;
@@ -197,6 +222,7 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
       i++;
       progress(`3D shot ${i} of ${d.pins.length}...`);
       const s = bud.settings;
+      session?.focus([p.guid]);
       const v = env.issueView(p.guid);
       const pin = pinViewer.get(p.n)!;
       let cam: ShotCam;
@@ -206,7 +232,7 @@ export async function renderShots(env: ShotEnv, d: OverheadData, o: ShotOptions,
         cam = { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] };
       }
       void frameDistance;
-      const t = snapshot(env, cam, s.w, s.h);
+      const t = snapshot(env, cam, s.w, s.h, !!session);
       if (!t) continue;
       // the issue's own pin and the ones near it
       const near = (n: number): boolean => n === p.n || Math.hypot(pinViewer.get(n)![0] - pin[0], pinViewer.get(n)![1] - pin[1], pinViewer.get(n)![2] - pin[2]) <= 40;

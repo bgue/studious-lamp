@@ -10,12 +10,14 @@ import type { OpContext, OpImpl, OpOutcome } from '../ops/types';
 import { buildOverhead, overheadFileName, plainIssueSet } from './overheadModel';
 import type { OverheadSource } from './overheadModel';
 import { parseRegion } from './overheadRegion';
+import { lookOfMode, parseLook, resolveLook } from './overheadLook';
+import type { Look } from './overheadLook';
 import { buildOverheadHtml, buildOverheadSvg } from './overheadSvg';
 import { hullsOfScene } from './overheadHull';
 import { resolveGeoref } from '../map/geo';
 import type { MapConversion, SiteGeo } from '../types';
 
-export type IssuesOverheadParams = { region?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean };
+export type IssuesOverheadParams = { region?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean; look?: string; cut?: number };
 
 const fail = (code: 'bad_params' | 'failed' | 'no_model', message: string): OpOutcome => ({ ok: false, error: { code, message } });
 
@@ -57,6 +59,15 @@ export const issuesOverhead: OpImpl<IssuesOverheadParams> = {
     try { region = parseRegion(p.region ?? 'model'); } catch (e) { return fail('bad_params', e instanceof Error ? e.message : String(e)); }
     const format = p.format ?? 'svg';
     if (format !== 'svg' && format !== 'html') return fail('bad_params', 'format: svg or html');
+    let choice;
+    try { choice = parseLook(p.look); } catch (e) { return fail('bad_params', e instanceof Error ? e.message : String(e)); }
+    if (p.cut !== undefined && !(typeof p.cut === 'number' && Number.isFinite(p.cut))) return fail('bad_params', 'cut: a number of metres (IFC z).');
+    // `current`: the display mode of the viewer, solid on the command line
+    let nowLook: Look | null = null;
+    if (choice === 'current' && ctx.viewer && typeof window !== 'undefined') {
+      try { nowLook = lookOfMode((window as unknown as { __xrayTopBar?: { active(): string | null } }).__xrayTopBar?.active() ?? null); } catch { nowLook = null; }
+    }
+    const look = resolveLook(choice, nowLook);
     const gps = p.gps === true;
     if (gps && format !== 'html') return fail('bad_params', 'gps is for format html');
     const filter = p.filter !== false;
@@ -67,7 +78,7 @@ export const issuesOverhead: OpImpl<IssuesOverheadParams> = {
     if (!src) return fail('failed', 'The field issues are not installed.');
     let data;
     try {
-      data = buildOverhead(src, { region, filter, grid: true, units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: new Date() });
+      data = buildOverhead(src, { region, filter, grid: true, units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: new Date(), look, ...(p.cut !== undefined ? { cut: p.cut } : {}) });
     } catch (e) {
       return fail('bad_params', e instanceof Error ? e.message : String(e));
     }
@@ -79,9 +90,9 @@ export const issuesOverhead: OpImpl<IssuesOverheadParams> = {
     if (data.droppedProps.length) ctx.log?.(`[overhead] properties left out (private or on no issue): ${data.droppedProps.join(', ')}`);
     return {
       ok: true,
-      value: { file: name, region: data.regionText, issues: data.pins.length, withoutPin: data.noPin, bytes: text.length, shapes: data.footStats.drawn, elements: data.footStats.input, filter: data.filtered ? data.filterText : 'none', types: Object.fromEntries(data.byType) },
+      value: { file: name, region: data.regionText, issues: data.pins.length, withoutPin: data.noPin, bytes: text.length, look, shapes: data.footStats.drawn, elements: data.footStats.input, filter: data.filtered ? data.filterText : 'none', types: Object.fromEntries(data.byType) },
       summary: `Wrote ${name}: ${data.pins.length} issue${data.pins.length === 1 ? '' : 's'}, ${data.regionLabel}, ${(text.length / 1024).toFixed(0)} KB`,
-      facts: { issues: data.pins.length, bytes: text.length, shapes: data.footStats.drawn, format, gps },
+      facts: { issues: data.pins.length, bytes: text.length, shapes: data.footStats.drawn, format, gps, look },
     };
   },
 };

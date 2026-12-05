@@ -40,6 +40,7 @@ import { framingBox } from '../issues/splitMath';
 import type { Box6, Vec3 } from '../issues/splitMath';
 import { getOverlay } from '../ui/overlay';
 import type { OverheadSource } from '../issues/overheadModel';
+import { beginViewerLook } from '../issues/overheadLookEnv';
 import { hullsOfMesh } from '../issues/overheadHull';
 import type { MeshLike } from '../issues/overheadHull';
 import { FieldState, issuesCsv } from '../issues/fieldState';
@@ -917,6 +918,15 @@ export const fieldIssuesPlugin: AppPlugin = {
                 renderer: app.renderer as unknown as NonNullable<OverheadHost['shots']>['renderer'],
                 shift: shiftOf,
                 hideLayers: (on) => layer.setVisible(on ? false : layerOn),
+                settle: () => { app.runSightlinesNow(); app.controller.settle(); const t = performance.now(); app.stepFrame(t); app.stepFrame(t + 16); },
+                beginLook: (look) => {
+                  const model = app.loaded?.model;
+                  return model ? beginViewerLook(app, look, (g) => {
+                    const e = bcf.topic(g)?.pin?.elementGuid?.replace(/~\d+$/, '');
+                    const id = e ? model.byGlobalId.get(e) : undefined;
+                    return id === undefined ? [] : [id];
+                  }) : null;
+                },
                 issueView: (g) => {
                   const t = bcf.topic(g);
                   const c = bcf.viewpointCamera(g);

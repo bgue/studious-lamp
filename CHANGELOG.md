@@ -5,6 +5,13 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **The overhead export can be made in a chosen look: ghost, x-ray, glow, cutaway.** A **Look** choice in the Overhead view (and `look` on
+  `issues.overhead`, with `cut` for the cutaway height) restyles the plan in the dialog, the SVG, the HTML and the GPS page: ghost (pale
+  translucent shapes, the issues' elements solid), x-ray (dark, outlines that build up where elements overlap), glow (dark, dim, the issues'
+  elements and pins glow through an SVG blur drawn inside the file) and cutaway (only what starts below the highest issue plus 1.5 m).
+  Pins, legend, scale bar and north arrow stay readable on the dark looks. The 3D pictures of the HTML are rendered in the same display mode
+  with the issues' elements in focus, after which your mode, settings, selection and camera are put back. Current (the default) keeps today's
+  behaviour: the mode you are in.
 - **The classification rules now read a process plant by design intent.** Scored against the Process-Plant truth (2,957 elements), the rules were
   right for 81.3 % of the elements (PIP 70 %, INS 52 %, STR 91 %) because several kinds the reworked plant added had no rule or a wrong one. Now:
   pipe insulation with a line number is piping by the line's service (it was architectural roofing); flange stud bolts follow their line and

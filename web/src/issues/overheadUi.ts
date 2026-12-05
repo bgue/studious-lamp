@@ -8,6 +8,8 @@ import { cellChoices, levelBands, parseRegion } from './overheadRegion';
 import { buildOverhead, overheadFileName } from './overheadModel';
 import type { OverheadData, OverheadOptions, OverheadSource } from './overheadModel';
 import type { Rect } from './overheadFootprints';
+import { LOOK_CHOICES, LOOK_LABELS, isDark, lookOfMode, parseLook, resolveLook } from './overheadLook';
+import type { Look, LookChoice } from './overheadLook';
 import { buildOverheadHtml, buildOverheadSvg, mapContent, niceScale, northArrow, xml } from './overheadSvg';
 import { bubbleRadius, groupPins, pieSvg } from './pinCluster';
 import { centreOn } from './splitMath';
@@ -62,6 +64,8 @@ export interface OverheadViewState {
   areaCam: 'frame' | 'current';
   /** HTML export: also a 3D shot per issue, swapped in when a pin is selected (off by default). */
   shots: boolean;
+  /** The look of the plan and of the 3D pictures: after the display modes of the viewer. `current`: the mode the viewer is in. */
+  look: LookChoice;
 }
 
 export interface OverheadView {
@@ -126,6 +130,11 @@ const CSS = `
 .xo-map .xo-u{transform:scale(var(--u,1))}
 .xo-map .xo-pin{cursor:pointer}
 .xo-map .xo-pin circle{stroke:#10151c;stroke-width:1.3}
+.xo-map.dk{background:#0b1118}
+.xo-map.dk .xo-pin circle{stroke:#f4f7fb}
+.xo-map.dk .xo-lbl{stroke:#0b1118}
+.xo-map.dk .xo-lbl-grid{fill:#8ab8ee}.xo-map.dk .xo-lbl-unit{fill:#e8b266}.xo-map.dk .xo-lbl-cell{fill:#82d1a8}
+.xo-map.dk .xo-f{mix-blend-mode:screen}
 .xo-map .xo-pin text{font-family:system-ui,sans-serif;font-weight:700;text-anchor:middle;pointer-events:none}
 .xo-map .xo-pin.sel circle,.xo-map .xo-pin.hl circle{stroke:#e5322d;stroke-width:3.2}
 .xo-map .xo-pin.sel circle:nth-of-type(2){animation:xo-pulse 1.3s ease-in-out infinite}
@@ -163,7 +172,7 @@ const CSS = `
 @media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}}
 `;
 
-const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false };
+const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current' };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -196,14 +205,20 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   const vp = { cx: 0, cy: 0, s: 1 };
   let fitted = false;
   let ui: {
-    region: HTMLSelectElement; filter: HTMLInputElement; grid: HTMLInputElement; units: HTMLInputElement; cells: HTMLInputElement; area: HTMLButtonElement; clear: HTMLButtonElement;
+    region: HTMLSelectElement; lookSel: HTMLSelectElement; filter: HTMLInputElement; grid: HTMLInputElement; units: HTMLInputElement; cells: HTMLInputElement; area: HTMLButtonElement; clear: HTMLButtonElement;
     cols: HTMLElement; status: HTMLElement; map: HTMLElement; svg: SVGSVGElement; world: SVGGElement; rectEl: SVGRectElement; legend: HTMLElement; sb: HTMLElement; nr: HTMLElement; empty: HTMLElement;
     svgBtn: HTMLButtonElement; htmlBtn: HTMLButtonElement;
     gpsBox: HTMLElement; gps: HTMLInputElement; geoNote: HTMLElement; estimate: HTMLElement; areaChk: HTMLInputElement; areaCam: HTMLSelectElement; shotsChk: HTMLInputElement;
     cam: SVGGElement; clusters: SVGGElement; clist: HTMLElement; split: HTMLButtonElement; look: HTMLButtonElement;
   } | null = null;
 
-  const optionsOf = (rect: Rect | null): OverheadOptions => ({ region: parseRegion(st.region), rect, filter: st.filter, grid: st.grid, units: st.units, cells: st.cells, props: st.props });
+  /** The look in force: the choice, or the display mode the viewer is in now. */
+  const lookNow = (): Look => {
+    let mode: string | null = null;
+    try { mode = (window as unknown as { __xrayTopBar?: { active(): string | null } }).__xrayTopBar?.active() ?? null; } catch { /* no top bar */ }
+    return resolveLook(st.look, lookOfMode(mode));
+  };
+  const optionsOf = (rect: Rect | null): OverheadOptions => ({ region: parseRegion(st.region), rect, filter: st.filter, grid: st.grid, units: st.units, cells: st.cells, props: st.props, look: lookNow() });
 
   function px(): { w: number; h: number } {
     const r = ui!.map.getBoundingClientRect();
@@ -379,6 +394,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       return;
     }
     ui.world.innerHTML = mapContent(data, 0, true);
+    ui.map.classList.toggle('dk', isDark(data.look));
     groupKey = '';
     if (selN !== null && !data.pins.some((p) => p.n === selN)) selN = null;
     ui.clist.hidden = true;
@@ -630,6 +646,13 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       return cb;
     };
     bar.appendChild(region);
+    const lookL = el('label', undefined, { title: 'How the plan and the 3D pictures of the exports look, after the display modes of the viewer. Current: the mode the viewer is in now.' });
+    const lookSel = el('select', undefined, { 'data-field': 'overhead-look', 'aria-label': 'Look of the export' }) as HTMLSelectElement;
+    for (const c of LOOK_CHOICES) lookSel.appendChild(el('option', undefined, { value: c }, LOOK_LABELS[c]));
+    lookSel.value = st.look;
+    lookSel.addEventListener('change', () => { st.look = parseLook(lookSel.value); render(false); });
+    lookL.append(document.createTextNode('Look '), lookSel);
+    bar.appendChild(lookL);
     const filter = chk('Apply current filter', 'filter', 'On: the Issues filter, pin rules and hidden legend entries decide which pins show. Off: every issue in the region.');
     const grid = chk('Grid', 'grid', 'Grid axes of the model');
     const units = chk('Units', 'units', 'Outline and name the units of the partitions');
@@ -679,7 +702,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     shots.addEventListener('change', () => { st.shots = shots.checked; updateEstimate(); });
     shotsL.append(shots, document.createTextNode('Also a 3D shot per issue'));
     const estimate = el('div', 'xo-fine', { 'data-overhead-estimate': '', 'aria-live': 'polite' });
-    expBox.append(areaL, camL, shotsL, estimate, el('div', 'xo-fine', undefined, canShots ? 'The pictures show the model in the display mode you have, with pin numbers only: no property values, no names. The command line has no renderer and writes the page without them.' : 'There is no 3D renderer here (the command line), so the page is written without pictures.'));
+    expBox.append(areaL, camL, shotsL, estimate, el('div', 'xo-fine', undefined, canShots ? 'The pictures show the model in the look chosen above (Current: the display mode you have; the viewer goes back to your mode, settings, selection and camera afterwards), with pin numbers only: no property values, no names. The command line has no renderer and writes the page without them.' : 'There is no 3D renderer here (the command line), so the page is written without pictures.'));
     expDetails.appendChild(expBox);
     expDetails.addEventListener('toggle', () => updateEstimate());
     const svgBtn = el('button', 'xo-pri', { type: 'button', 'data-act': 'overhead-svg', title: 'A standalone SVG with the title block and legend' }, 'Export SVG');
@@ -724,7 +747,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     map.append(svg, legend, sb, nr, empty, clist);
     root.append(bar, status, map);
     host.stage.appendChild(root);
-    ui = { region, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
+    ui = { region, lookSel, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
     refreshGps();
     wire(map);
     root.addEventListener('keydown', (e) => {
@@ -744,6 +767,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       if (!keepRect && o.region !== undefined) st.rect = null;
       if (!root) build();
       root!.hidden = false;
+      ui!.lookSel.value = st.look;
       ui!.filter.checked = st.filter;
       ui!.grid.checked = st.grid;
       ui!.units.checked = st.units;
@@ -854,7 +878,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
         try {
           const m = await import('./overheadShotsUi');
           const base = buildOverheadHtml(d, opt).length;
-          const r = await m.renderShots(host.shots, d, { area: st.area, areaCamera: st.areaCam, perIssue: st.shots }, base, say2);
+          const r = await m.renderShots(host.shots, d, { area: st.area, areaCamera: st.areaCam, perIssue: st.shots, look: st.look === 'current' ? null : d.look }, base, say2);
           shots = r.shots;
           report = r.report;
         } catch (e) {

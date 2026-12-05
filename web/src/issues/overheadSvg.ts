@@ -10,6 +10,8 @@
 // pixel size (pins, labels) sits at the flipped position inside a group that is scaled by the metres per pixel, so it keeps its size.
 
 import type { OverheadData, OverheadPin } from './overheadModel';
+import { lookNote, paintOf, themeOf } from './overheadLook';
+import type { Look, Theme } from './overheadLook';
 import { contentSecurityPolicy } from './overheadGps';
 import type { HtmlOptions } from './overheadGps';
 import { buildLiveHtml } from './overheadGpsPage';
@@ -49,8 +51,8 @@ export function niceScale(upx: number): { metres: number; px: number; text: stri
 }
 
 /** The north arrow, drawn in a 40 x 40 box centred on 0,0, turned to true north. */
-export function northArrow(deg: number): string {
-  return `<g transform="rotate(${f2(-deg)})"><path d="M0 -17L7 10L0 5L-7 10z" fill="#27303b"/><text y="-21" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#27303b">N</text></g>`;
+export function northArrow(deg: number, ink = '#27303b'): string {
+  return `<g transform="rotate(${f2(-deg)})"><path d="M0 -17L7 10L0 5L-7 10z" fill="${ink}"/><text y="-21" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="${ink}">N</text></g>`;
 }
 
 const PIN_R = 9;
@@ -62,11 +64,11 @@ function fixed(x: number, y: number, upx: number, dynamic: boolean, inner: strin
     : `<g transform="translate(${f2(x)} ${f2(-y)}) scale(${Number(upx.toPrecision(5))})"${attrs}>${inner}</g>`;
 }
 
-function pinShape(p: OverheadPin, dx: number, dy: number): string {
+function pinShape(p: OverheadPin, dx: number, dy: number, th: Theme, glow: boolean): string {
   const s = String(p.n);
   const fs = s.length <= 2 ? 9.5 : s.length === 3 ? 8 : 6.5;
   const tip = `${p.n}. ${p.title} (${p.type}, ${p.status})`;
-  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title><circle r="${PIN_R + 2.4}" fill="#fff" fill-opacity=".62" style="stroke:none"/><circle r="${PIN_R}" fill="${p.colour}"/><text dy=".35em" font-size="${fs}" fill="${inkFor(p.colour)}">${s}</text></g>`;
+  return `<g transform="translate(${f2(dx)} ${f2(dy)})"><title>${xml(tip)}</title>${glow ? `<circle r="${PIN_R + 5}" fill="${p.colour}" fill-opacity=".8" filter="url(#xo-glp)" style="stroke:none"/>` : ''}<circle r="${PIN_R + 2.4}" fill="${th.halo}" fill-opacity="${th.haloOpacity}" style="stroke:none"/><circle r="${PIN_R}" fill="${p.colour}"/><text dy=".35em" font-size="${fs}" fill="${inkFor(p.colour)}">${s}</text></g>`;
 }
 
 /** Pins at one place fan out in pixels (a sunflower) so that none hides another. */
@@ -84,39 +86,57 @@ function pinOffsets(pins: readonly OverheadPin[]): Array<[number, number]> {
 }
 
 /** The shapes of the plan: one <path> per group (colour and height band), in paint order. Coordinates are rounded to what the region can show. */
-export function shapePaths(d: OverheadData): string[] {
+export function shapePaths(d: OverheadData, o: { halo?: boolean } = {}): string[] {
+  const look = d.look ?? 'solid';
   const side = Math.max(d.bounds[2] - d.bounds[0], d.bounds[3] - d.bounds[1], 1e-6);
   const dec = side >= 1500 ? 0 : side >= 150 ? 1 : 2;
   const num = (v: number): string => { const t = v.toFixed(dec); return /^-0(\.0+)?$/.test(t) ? '0' : dec ? t.replace(/\.?0+$/, '') : t; };
-  return d.shapes.groups.map((g) => {
+  const draw = (g: OverheadData['shapes']['groups'][number]): string => {
     let s = '';
     for (let i = 0; i < g.polys.length;) {
       const k = g.polys[i++]!;
       for (let j = 0; j < k; j++, i += 2) s += `${j === 0 ? 'M' : ' '}${num(g.polys[i]!)} ${num(g.polys[i + 1]!)}`;
       s += 'z';
     }
-    const line = g.stroke ? ` stroke="${g.stroke}" stroke-width=".7" stroke-linejoin="round" vector-effect="non-scaling-stroke"` : '';
-    const alpha = g.alpha < 1 ? ` fill-opacity="${g.alpha}"` : '';
-    return `<path class="xo-f${g.band < 0 ? ' xo-f-grade' : ''}" fill="${g.fill}"${alpha}${line} d="${s}"/>`;
-  });
+    const pt = paintOf(g, look);
+    const line = pt.stroke && pt.strokeOpacity > 0 ? ` stroke="${pt.stroke}"${pt.strokeOpacity < 1 ? ` stroke-opacity="${pt.strokeOpacity}"` : ''} stroke-width="${pt.strokeWidth}" stroke-linejoin="round" vector-effect="non-scaling-stroke"` : '';
+    const alpha = pt.fillOpacity < 1 ? ` fill-opacity="${pt.fillOpacity}"` : '';
+    const cls = `xo-f${g.band < 0 ? ' xo-f-grade' : ''}${g.anchor ? ' xo-f-a' : ''}`;
+    const halo = g.anchor && o.halo && look === 'glow' ? `<path class="xo-halo" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="9" stroke-linejoin="round" vector-effect="non-scaling-stroke" d="${s}"/>` : '';
+    return `${halo}<path class="${cls}" fill="${pt.fill}"${alpha}${line} d="${s}"/>`;
+  };
+  const gs = d.shapes.groups;
+  // the elements of the issues are painted last in the looks that stress them; in a glow they sit in a group with the blur
+  if (look === 'solid' || look === 'cutaway') return gs.map(draw);
+  const plain = gs.filter((g) => !g.anchor).map(draw);
+  const anch = gs.filter((g) => g.anchor).map(draw);
+  if (look === 'glow' && anch.length && !o.halo) return [...plain, `<g class="xo-glowg" filter="url(#xo-gls)">${anch.join('')}</g>`];
+  return [...plain, ...anch];
 }
 
 /** The plan alone, in plan coordinates (inside a viewBox of x0, -y1, w, h). `upx`: metres per pixel; `dynamic`: size pins by --u instead. */
 export function mapContent(d: OverheadData, upx: number, dynamic: boolean): string {
   const out: string[] = [];
   const flip: string[] = [];
-  flip.push(...shapePaths(d));
+  const look: Look = d.look ?? 'solid';
+  const th = themeOf(look);
+  // the blur of the glow look: in pixels for the pins, in metres (plan units) for the shapes, which only a fixed scale can say
+  if (look === 'glow') {
+    const blur = (id: string, sd: number): string => `<filter id="${id}" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="${sd}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+    out.push(`<defs>${blur('xo-glp', 4)}${!dynamic && upx > 0 ? blur('xo-gls', Number((upx * 3.5).toPrecision(3))) : ''}</defs>`);
+  }
+  flip.push(...shapePaths(d, { halo: dynamic || !(upx > 0) }));
   if (d.grid.length) {
     let s = '';
     for (const a of d.grid) s += `M${f2(a.a[0])} ${f2(a.a[1])}L${f2(a.b[0])} ${f2(a.b[1])}`;
-    flip.push(`<path class="xo-grid" fill="none" stroke="#6f9fd6" stroke-width="0.8" stroke-dasharray="7 3 1.5 3" vector-effect="non-scaling-stroke" d="${s}"/>`);
+    flip.push(`<path class="xo-grid" fill="none" stroke="${th.grid}" stroke-width="0.8" stroke-dasharray="7 3 1.5 3" vector-effect="non-scaling-stroke" d="${s}"/>`);
   }
   for (const k of ['unit', 'cell'] as const) {
     const list = d.outlines.filter((o) => o.kind === k);
     if (!list.length) continue;
     let s = '';
     for (const o of list) s += `M${f2(o.rect[0])} ${f2(o.rect[1])}h${f2(o.rect[2] - o.rect[0])}v${f2(o.rect[3] - o.rect[1])}h${f2(o.rect[0] - o.rect[2])}z`;
-    flip.push(`<path class="xo-out xo-out-${k}" fill="none" stroke="${k === 'unit' ? '#b8741a' : '#3f8c68'}" stroke-width="1.1" stroke-dasharray="${k === 'unit' ? '7 3' : '3 3'}" vector-effect="non-scaling-stroke" d="${s}"/>`);
+    flip.push(`<path class="xo-out xo-out-${k}" fill="none" stroke="${k === 'unit' ? th.unit : th.cell}" stroke-width="1.1" stroke-dasharray="${k === 'unit' ? '7 3' : '3 3'}" vector-effect="non-scaling-stroke" d="${s}"/>`);
   }
   out.push(`<g class="xo-plan" transform="scale(1 -1)">${flip.join('')}</g>`);
   // labels of the grid and the partitions: fixed size
@@ -125,29 +145,35 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   for (const o of d.outlines) labels.push(fixed(o.rect[0], o.rect[3], upx, dynamic, `<text class="xo-lbl xo-lbl-${o.kind}" x="3" dy="11">${xml(trunc(o.label, 26))}</text>`));
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
-  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1]), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}" data-g="${xml(p.guid)}"`)).join('')}</g>`);
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow'), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}" data-g="${xml(p.guid)}"`)).join('')}</g>`);
   return out.join('');
 }
 
-const STYLE = `.xo-bg{fill:#fff}
-.xo-title{font:700 19px ${FONT};fill:#10151c}
-.xo-meta{font:13px ${FONT};fill:#2b3440}
-.xo-key{font:600 11px ${FONT};fill:#667283;text-transform:uppercase;letter-spacing:.04em}
-.xo-small{font:11px ${FONT};fill:#667283}
-.xo-leg{font:12px ${FONT};fill:#1c2430}
-.xo-frame{fill:#fbfbfc;stroke:#c9ced6;stroke-width:1}
+/** The embedded style of the SVG, in the colours of a look. */
+export function styleFor(look: Look): string {
+  const t = themeOf(look);
+  return `.xo-bg{fill:${t.bg}}
+.xo-title{font:700 19px ${FONT};fill:${t.title}}
+.xo-meta{font:13px ${FONT};fill:${t.meta}}
+.xo-key{font:600 11px ${FONT};fill:${t.key};text-transform:uppercase;letter-spacing:.04em}
+.xo-small{font:11px ${FONT};fill:${t.small}}
+.xo-leg{font:12px ${FONT};fill:${t.leg}}
+.xo-frame{fill:${t.frame};stroke:${t.frameStroke};stroke-width:1}
 .xo-pin{cursor:pointer}
-.xo-pin circle{stroke:#10151c;stroke-width:1.3}
+.xo-pin circle{stroke:${t.pinStroke};stroke-width:1.3}
 .xo-pin text{font-family:${FONT};font-weight:700;text-anchor:middle;pointer-events:none}
 .xo-pin.hl circle,.xo-pin.sel circle{stroke:#e5322d;stroke-width:3.2}
-.xo-lbl{font:600 10px ${FONT};paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
-.xo-lbl-grid{fill:#3d6ea8}.xo-lbl-unit{fill:#8f5710}.xo-lbl-cell{fill:#2c6b4d}
-.xo-scale{font:11px ${FONT};fill:#27303b}`;
+.xo-lbl{font:600 10px ${FONT};paint-order:stroke;stroke:${t.lblStroke};stroke-width:3px;stroke-linejoin:round}
+.xo-lbl-grid{fill:${t.gridLbl}}.xo-lbl-unit{fill:${t.unitLbl}}.xo-lbl-cell{fill:${t.cellLbl}}
+.xo-scale{font:11px ${FONT};fill:${t.scale}}${t.dark ? '\n.xo-f{mix-blend-mode:screen}' : ''}`;
+}
+
+const STYLE = styleFor('solid');
 
 export { STYLE as OVERHEAD_STYLE };
 
 /** The title block and the legend: text lines and swatches, in a box `w` wide. Returns the markup and its height. */
-function header(d: OverheadData, w: number): { svg: string; h: number } {
+function header(d: OverheadData, w: number, th: Theme): { svg: string; h: number } {
   const s: string[] = [];
   let y = 30;
   s.push(`<text class="xo-title" x="0" y="${y}">${xml(trunc(`${d.modelName} · issues overhead view`, 90))}</text>`);
@@ -161,6 +187,8 @@ function header(d: OverheadData, w: number): { svg: string; h: number } {
   meta('Date', date);
   const counts = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
   meta('Count', counts);
+  const note = lookNote(d.look ?? 'solid', d.cutZ ?? null);
+  if (note) meta('Look', note);
   // counts per type, wrapped
   let line = '';
   const lines: string[] = [];
@@ -182,7 +210,7 @@ function header(d: OverheadData, w: number): { svg: string; h: number } {
     const label = `${trunc(e.label, 28)} ${e.count}`;
     const ew = 22 + label.length * 6.6 + 14;
     if (lx + ew > w && lx > 0) { lx = 0; y += 20; }
-    s.push(`<g transform="translate(${f2(lx)} ${f2(y)})"><circle cx="7" cy="-4" r="6" fill="${e.colour}" stroke="#10151c" stroke-width="1"/><text class="xo-leg" x="19">${xml(label)}</text></g>`);
+    s.push(`<g transform="translate(${f2(lx)} ${f2(y)})"><circle cx="7" cy="-4" r="6" fill="${e.colour}" stroke="${th.pinStroke}" stroke-width="1"/><text class="xo-leg" x="19">${xml(label)}</text></g>`);
     lx += ew;
   }
   if (!d.legend.length) s.push(`<text class="xo-small" x="0" y="${y}">No pins</text>`);
@@ -212,7 +240,8 @@ export function buildOverheadSvg(d: OverheadData, o: SvgOptions = {}): string {
   const W = o.width ?? 1200;
   const M = 24;
   const inner = W - 2 * M;
-  const hd = header(d, inner);
+  const th = themeOf(d.look ?? 'solid');
+  const hd = header(d, inner, th);
   const bw = Math.max(1e-6, d.bounds[2] - d.bounds[0]);
   const bh = Math.max(1e-6, d.bounds[3] - d.bounds[1]);
   const mapW = inner;
@@ -225,14 +254,14 @@ export function buildOverheadSvg(d: OverheadData, o: SvgOptions = {}): string {
   const H = footY + 18 * noteLines.length + 20 + (d.droppedProps.length ? 18 : 0);
   const vb = `${f2(d.bounds[0])} ${f2(-d.bounds[3])} ${f2(bw)} ${f2(bh)}`;
   const frame = `<rect class="xo-frame" x="0" y="0" width="${mapW}" height="${mapH}"/>`;
-  const scale = `<g transform="translate(14 ${mapH - 26})"><rect class="xo-bg" x="-6" y="-14" width="${f2(sb.px + 56)}" height="38" opacity=".85"/><path d="M0 4v6h${f2(sb.px)}v-6M${f2(sb.px / 2)} 7v3" fill="none" stroke="#27303b" stroke-width="1.4"/><text class="xo-scale" x="0" y="-2">0</text><text class="xo-scale" x="${f2(sb.px + 6)}" y="10">${xml(sb.text)}</text></g>`;
-  const north = `<g transform="translate(${mapW - 34} 46)"><circle r="23" fill="#fff" opacity=".85"/>${northArrow(d.northDeg)}</g>`;
+  const scale = `<g transform="translate(14 ${mapH - 26})"><rect class="xo-bg" x="-6" y="-14" width="${f2(sb.px + 56)}" height="38" opacity=".85"/><path d="M0 4v6h${f2(sb.px)}v-6M${f2(sb.px / 2)} 7v3" fill="none" stroke="${th.scale}" stroke-width="1.4"/><text class="xo-scale" x="0" y="-2">0</text><text class="xo-scale" x="${f2(sb.px + 6)}" y="10">${xml(sb.text)}</text></g>`;
+  const north = `<g transform="translate(${mapW - 34} 46)"><circle r="23" fill="${th.northBg}" opacity=".85"/>${northArrow(d.northDeg, th.north)}</g>`;
   const note = noteLines.map((l, i) => `<text class="xo-small" x="${M}" y="${footY + 18 * i}">${xml(l)}</text>`).join('');
   const dropped = d.droppedProps.length ? `<text class="xo-small" x="${M}" y="${footY + 18 * noteLines.length}">Properties left out (private or not on any issue): ${xml(d.droppedProps.join(', '))}</text>` : '';
   const head = o.inline ? '' : '<?xml version="1.0" encoding="UTF-8"?>\n';
   const ns = o.inline ? '' : ' xmlns="http://www.w3.org/2000/svg"';
   return `${head}<svg${ns} viewBox="0 0 ${W} ${f2(H)}" width="${W}" height="${f2(H)}" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}"${o.inline ? ' style="max-width:100%;height:auto"' : ''}>`
-    + `<title>${xml(`${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${STYLE}</style>`
+    + `<title>${xml(`${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${styleFor(d.look ?? 'solid')}</style>`
     + `<rect class="xo-bg" width="${W}" height="${f2(H)}"/>`
     + `<g transform="translate(${M} ${M})">${hd.svg}</g>`
     + `<g transform="translate(${M} ${mapY})">${frame}`
@@ -312,6 +341,12 @@ export function tableParts(d: OverheadData, live = false): { head: string; rows:
 }
 
 /** One file: the SVG and a sortable table of the issues on it; with `gps`, the live map page of overheadGpsPage.ts. */
+/** The page styles that follow the look: the dark looks put the plan on a dark card. */
+export function lookPageCss(look: Look): string {
+  const t = themeOf(look);
+  return t.dark ? `.plan{background:${t.bg};border-color:${t.frameStroke}}` : '';
+}
+
 export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string {
   if (o.gps) return buildLiveHtml(d, o.shots);
   const { head, rows } = tableParts(d);
@@ -320,7 +355,7 @@ export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string 
   const plan = `<div class="plan">${buildOverheadSvg(d, { inline: true })}</div>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
-<style>${HTML_CSS}${shots ? `\n${SHOTS_CSS}` : ''}</style></head><body><main>
+<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}</style></head><body><main>
 ${shots ? `<div class="xo-pane">${plan}${shotsMarkup(shots, d)}</div>` : plan}
 <h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
