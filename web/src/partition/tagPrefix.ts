@@ -36,12 +36,28 @@ export function tokensOf(tag: string): string[] {
   return (tag.match(TOKEN) ?? []).slice(0, MAX_SEGMENTS);
 }
 
-interface Candidate { id: string; label: string; pattern: string; pick(tok: string[]): string | undefined }
+interface Candidate {
+  id: string; label: string; pattern: string; pick(tok: string[], tag: string): string | undefined;
+  /** Only the tags this candidate can read take part: the share and value limits count over them, not over every tag. For unit numbers in equipment tags. */
+  subset?: boolean;
+}
 
 const SEP = '[^\\p{L}0-9]*';
 const TOK = '(?:\\p{L}+(?!\\p{L})|[0-9]+(?![0-9]))';
 const segPattern = (k: number): string => `^(?:${SEP}${TOK}){${k}}${SEP}(?<unit>${TOK})`;
 const firstNumber = (tok: string[]): string | undefined => tok.find((t) => /^[0-9]/.test(t));
+
+/**
+ * The unit number of an equipment or instrument tag: a letter code, then a number of 3 or 4 digits that ends the tag or its part
+ * (`P-101A` and `E-201/S1` give 1 and 2, `LIC-4001` gives 4). Line numbers (`150-PR-1101-A1A`), insulation (`INS-150-...`), serials (`PAV-01-07`)
+ * and supports do not fit, so a plant with seventy tag families still has a unit key.
+ */
+const EQUIPMENT_UNIT = '^[A-Za-z]{1,4}[-_ ]?(?<unit>[1-9])(?=[0-9]{2,3}[A-Za-z]?(?:/|$))';
+const EQUIPMENT_UNIT_RE = new RegExp(EQUIPMENT_UNIT, 'u');
+/** At least this many equipment tags, and this share of the tagged elements, for the unit-number candidate. */
+const SUBSET_MIN = 8;
+const SUBSET_SHARE = 0.02;
+const SUBSET_MAX_VALUES = 99;
 
 export const TAG_CANDIDATES: readonly Candidate[] = [
   { id: 'seg0', label: 'first part', pattern: segPattern(0), pick: (t) => t[0] },
@@ -49,6 +65,7 @@ export const TAG_CANDIDATES: readonly Candidate[] = [
   { id: 'seg2', label: 'third part', pattern: segPattern(2), pick: (t) => t[2] },
   { id: 'num2', label: 'first two digits of the first number', pattern: '^[^0-9]*(?<unit>[0-9]{1,2})', pick: (t) => firstNumber(t)?.slice(0, 2) },
   { id: 'num1', label: 'first digit of the first number', pattern: '^[^0-9]*(?<unit>[0-9])', pick: (t) => firstNumber(t)?.slice(0, 1) },
+  { id: 'eqnum', label: 'unit number in the equipment tags (P-101A is unit 1)', pattern: EQUIPMENT_UNIT, pick: (_t, tag) => EQUIPMENT_UNIT_RE.exec(tag)?.groups?.unit, subset: true },
 ];
 
 export interface TagSuggestion {
@@ -185,7 +202,7 @@ export function* tagPrefixSteps(input: PartitionInput, params: PartitionParams):
       if (i > 0 && i % SLICE === 0) yield;
       const t = tok[i];
       if (!t) continue;
-      const v = c.pick(t);
+      const v = c.pick(t, tags[i]!);
       if (v === undefined) continue;
       withValue++;
       let k = ix.get(v);
@@ -204,8 +221,8 @@ export function* tagPrefixSteps(input: PartitionInput, params: PartitionParams):
     }
     yield;
     const values = ix.size;
-    if (values < 2 || values > 60) continue;
-    if (withValue < 0.6 * taggedCount) continue;
+    if (values < 2 || values > (c.subset ? SUBSET_MAX_VALUES : 60)) continue;
+    if (c.subset ? withValue < Math.max(SUBSET_MIN, SUBSET_SHARE * taggedCount) : withValue < 0.6 * taggedCount) continue;
     if (Math.max(...counts) > 0.9 * withValue) continue;
     let weighted = 0;
     for (let k = 0; k < values; k++) weighted += counts[k]! * planArea(bounds[k]!) / allArea;
