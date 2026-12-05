@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v42 - 2026-12-05
 
 - **Automatic partitions find the units of a real plant again.** The reworked Process-Plant (2,462 elements, a ring main, roads, trays, a column, a
