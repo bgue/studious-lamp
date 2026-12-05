@@ -255,7 +255,7 @@ try {
     await page.waitForTimeout(400);
     const s = await state(page);
     const text = await page.evaluate(() => window.__xrayScript.text());
-    check(`example "${ex[i].title}" loads and compiles without errors`, text.length > 100 && s.errors === 0 && s.cues > (/fire-rated/.test(ex[i].title) ? 1 : 3) && s.name === ex[i].title, `${s.cues} cues, ${s.duration}s, ${s.errors} errors, ${s.warnings} warnings`);
+    check(`example "${ex[i].title}" loads and compiles without errors`, text.length > 100 && s.errors === 0 && s.cues > (/fire-rated/.test(ex[i].title) ? 1 : /Inspection round|Punch close-out/.test(ex[i].title) ? 1 : 3) && s.name === ex[i].title, `${s.cues} cues, ${s.duration}s, ${s.errors} errors, ${s.warnings} warnings`);
   }
   await shot(page, 'animation-script.png');
 
@@ -334,7 +334,7 @@ try {
   // ---- the reference
   await page.locator('[data-script-reference] summary').click();
   const ref = await page.evaluate(() => ({ items: document.querySelectorAll('[data-script-reference] [data-statement]').length, hasFading: /fading over N seconds/.test(document.querySelector('[data-script-reference]').textContent) }));
-  check('the statement reference lists every statement (the 4D statements included)', ref.items === 47 && ref.hasFading, `${ref.items} statements`);
+  check('the statement reference lists every statement (the 4D statements included)', ref.items === 57 && ref.hasFading, `${ref.items} statements`);
   await setScript(page, '');
   await page.click('[data-insert=wait]');
   check('Insert example adds the example to the editor', (await page.evaluate(() => window.__xrayScript.text())) === 'wait 1.5 seconds\n');
