@@ -127,15 +127,51 @@ export function planExtent(input: PartitionInput): { length: number; width: numb
   return { length: Math.max(0, hi - lo), width: Math.max(0, whi - wlo) };
 }
 
-/** `building`: at least two storeys and 80 % of the elements file-contained in one. `linear`: an alignment, at least 200 m long and five times longer than wide. `plant`: the rest. */
+/** Process equipment and the runs between it. Ducts are not process: a building has them. */
+const PROCESS_EQUIPMENT = /^ifc(pump|tank|heatexchanger|compressor|boiler|chiller|turbine|evaporator|condenser|coolingtower|filter|furnace|burner|unitaryequipment)$/i;
+const PROCESS_RUN = /^ifc(pipesegment|pipefitting|valve)$/i;
+/** Fabric of an occupied building: what a plant has only a few of (a control room, a shelter). */
+const BUILDING_FABRIC = /^ifc(wall|wallstandardcase|curtainwall|roof|door|window|stair|stairflight|space|covering|furniture)$/i;
+
+/** What the model is made of: the shares of process equipment, pipe runs and building fabric among its elements. */
+export function contentMix(input: PartitionInput): { equipment: number; runs: number; fabric: number; n: number } {
+  let equipment = 0; let runs = 0; let fabric = 0;
+  for (const c of input.classes) {
+    if (PROCESS_EQUIPMENT.test(c)) equipment++;
+    else if (PROCESS_RUN.test(c)) runs++;
+    else if (BUILDING_FABRIC.test(c) && !/covering$/i.test(c)) fabric++;
+  }
+  return { equipment, runs, fabric, n: input.classes.length };
+}
+
+/**
+ * A plant is recognised by what it holds, not by an IfcBuilding in the file (a plant file has one, for its control room):
+ * process equipment and pipe runs make at least a fifth of the elements, or at least a tenth with some equipment and several
+ * times more of them than building fabric (walls, doors, windows, roofs, stairs). A control building inside a plant is a building within it.
+ */
+export function isPlantContent(input: PartitionInput): boolean {
+  const m = contentMix(input);
+  if (m.n === 0) return false;
+  const process = m.equipment + m.runs;
+  if (process >= 0.2 * m.n) return true;
+  return m.equipment >= 5 && process >= 0.1 * m.n && process >= 5 * m.fabric;
+}
+
+/**
+ * `plant`: process content (see `isPlantContent`). `building`: at least two storeys and 80 % of the elements file-contained in one, or else any
+ * stated storey (a small building has one, and its elements often sit in the building itself). `linear`: an alignment, at least 200 m long and five times longer than wide.
+ * Otherwise `plant`, the profile of the rest (infrastructure, loose parts).
+ */
 export function detectProfile(input: PartitionInput, params: PartitionParams): PartitionProfile {
   if (params.profile) return params.profile;
+  if (isPlantContent(input)) return 'plant';
   const s = storeyShare(input);
   if (s.storeys >= 2 && s.share >= 0.8) return 'building';
   if ((input.spatial?.alignments.length ?? 0) > 0) {
     const e = planExtent(input);
     if (e.length >= 200 && e.length >= 5 * e.width) return 'linear';
   }
+  if (s.storeys >= 1) return 'building'; // not a plant, and the file states a storey: a small building, a shell, its services
   return 'plant';
 }
 

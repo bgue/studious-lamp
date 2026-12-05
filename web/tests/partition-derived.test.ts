@@ -4,7 +4,7 @@ import { assignKeys, compareKeys, fnvTable, jaccardEstimate, memberHashOf, sketc
 import { applyTagRule, inferTagPrefix, sameSplit, tagOf, tokensOf } from '../src/partition/tagPrefix';
 import { DEFAULT_PARTITION_PARAMS as P } from '../src/partition/types';
 import type { PartitionParams } from '../src/partition/types';
-import { INTERCONNECTING_KEY, xyClustersSteps } from '../src/partition/xyClusters';
+import { INTERCONNECTING_KEY, SITE_KEY, xyClustersSteps } from '../src/partition/xyClusters';
 import { runSync } from '../src/partition/tagPrefix';
 import { gidOf, rng, toInput } from './partition-synth';
 import type { Item } from './partition-synth';
@@ -53,6 +53,35 @@ describe('tag prefix', () => {
     expect(t.suggestion!.cells.map((c) => c.value).sort()).toEqual(['20', '30', '40']);
     expect(applyTagRule(t.suggestion!.pattern, 'P-3015B').unit).toBe('30');
     expect(applyTagRule(t.suggestion!.pattern, 'P-2001A').unit).toBe('20');
+  });
+  it('finds the unit number in the equipment tags of a plant with seventy tag families (P-101A is unit 1)', () => {
+    const rr = rng(11);
+    const items: Item[] = [];
+    // equipment in three units: pumps, exchangers and drums; unit 1, 2 and 3
+    units.forEach(([x, y], u) => {
+      for (let k = 0; k < 12; k++) items.push({ gid: gidOf(rr), cls: 'IfcPump', tag: `${'PEV'[k % 3]}-${u + 1}${String(k + 1).padStart(2, '0')}${'AB'[k % 2]}`, box: [x + k * 2, y, 0, x + k * 2 + 1, y + 1, 1] });
+    });
+    // what else carries a tag: 70 families of site and support tags spread over the whole site, line numbers, insulation, paving serials
+    for (let f = 0; f < 70; f++) for (let k = 0; k < 6; k++) items.push({ gid: gidOf(rr), cls: 'IfcMember', tag: `${String.fromCharCode(65 + (f % 26))}${String.fromCharCode(65 + Math.floor(f / 26))}-${k + 1}`, box: [rr() * 130, rr() * 130, 0, 0.5 + rr() * 130, 0.5 + rr() * 130, 1] });
+    for (let k = 0; k < 120; k++) items.push({ gid: gidOf(rr), cls: 'IfcPipeSegment', tag: `${[80, 100, 150][k % 3]}-PR-${1100 + (k % 40)}-A1A/S${k}`, box: [rr() * 130, rr() * 130, 0, 0.5 + rr() * 130, 0.5 + rr() * 130, 1] });
+    for (let k = 0; k < 60; k++) items.push({ gid: gidOf(rr), cls: 'IfcSlab', tag: `PAV-0${k % 9 + 1}-${k}`, box: [rr() * 130, rr() * 130, 0, 5 + rr() * 130, 5 + rr() * 130, 0.2] });
+    const input = toInput(items);
+    const t = inferTagPrefix(input, P);
+    expect(t.skipped).toBeNull();
+    expect(t.suggestion?.id).toBe('eqnum');
+    expect(t.suggestion!.cells.map((c) => c.value).sort()).toEqual(['1', '2', '3']);
+    expect(t.suggestion!.cells.map((c) => c.count)).toEqual([12, 12, 12]);
+    expect(applyTagRule(t.suggestion!.pattern, 'P-101A').unit).toBe('1');
+    expect(applyTagRule(t.suggestion!.pattern, 'LIC-4001').unit).toBe('4');
+    expect(applyTagRule(t.suggestion!.pattern, 'E-201/S1').unit).toBe('2');
+    for (const no of ['150-PR-1101-A1A/S1', 'INS-150-PR-1101-A1A/E1', 'PAV-01-07', 'PS-001', 'CT-A-1']) expect(applyTagRule(t.suggestion!.pattern, no).unit, no).toBeUndefined();
+    // the groups are the equipment of each unit, and the other tags have no unit
+    const unitOf = (i: number) => (t.unit!.assign[i]! >= 0 ? t.unit!.names[t.unit!.assign[i]!] : undefined);
+    expect([0, 12, 24].map(unitOf)).toEqual(['1', '2', '3']);
+    expect(unitOf(40)).toBeUndefined();
+    // without enough equipment tags there is no such candidate
+    const few = toInput(items.slice(0, 5).concat(items.slice(36)));
+    expect(inferTagPrefix(few, P).suggestion?.id).not.toBe('eqnum');
   });
   it('merges candidates that split almost the same way and prefers the shorter segment (unit 10 against 100)', () => {
     // seg1 reads 100, 200, 300 (and 10, 20, 30 for 3 % of the tags), num2 reads 10, 20, 30: one split, two spellings
@@ -177,12 +206,66 @@ describe('xy clusters', () => {
     expect(res.skipped).toBeNull();
     expect(res.drafts.filter((d) => !d.fixedKey).length).toBe(2);
   });
-  it('a plant connected at the gap is skipped with the reason and the counts', () => {
+  it('a plant connected at every gap is skipped with the reason and the counts', () => {
     const r = rng(7);
-    const res = xy(toInput([...block(r, 0, 0, 30, 30), ...block(r, 33, 0, 30, 30)]));
+    const res = xy(toInput([...block(r, 0, 0, 30, 30), ...block(r, 30, 0, 30, 30)])); // the blocks are as close as the columns inside them
     expect(res.skipped).toMatch(/connected/);
+    expect(res.skipped).toMatch(/down to/);
     expect(res.counts!.at).toBe(1);
-    expect(xy(toInput([...block(r, 0, 0, 30, 30), ...block(r, 33, 0, 30, 30)]), { clusterGap: 2 }).skipped).toBeNull();
+  });
+  it('a plant packed tighter than the gap is split at a lower gap, and the counts are those of the gap used', () => {
+    const r = rng(7);
+    const items = [...block(r, 0, 0, 30, 30), ...block(r, 33, 0, 30, 30)]; // 4.5 m apart: one cluster at 6 m
+    const res = xy(toInput(items));
+    expect(res.skipped).toBeNull();
+    expect(res.counts!.at).toBe(2);
+    expect(res.drafts.filter((d) => !d.fixedKey).length).toBe(2);
+    expect(xy(toInput(items), { clusterGap: 2 }).skipped).toBeNull();
+  });
+  /** Two units of pumps, drums and a column on 3 m pitch, 8 m apart, a steel pipe rack 2 m from both, and the connectors a plant has around them. */
+  function plantLike(): { items: Item[]; rack: number[]; ring: number[]; fence: number[]; spans: number[]; pumpsAt: number[][] } {
+    const r = rng(21);
+    const items: Item[] = [];
+    const pumpsAt: number[][] = [[], []];
+    [0, 28].forEach((x0, u) => {
+      for (let a = 0; a < 5; a++) for (let b = 0; b < 3; b++) {
+        pumpsAt[u]!.push(items.length);
+        items.push({ gid: gidOf(r), cls: a % 2 ? 'IfcTank' : 'IfcPump', name: a % 2 ? `Vessel V-${u + 1}0${a}` : `Pump P-${u + 1}0${a}${b}`, tag: a % 2 ? `V-${u + 1}0${a}` : `P-${u + 1}0${a}${b}`, box: [x0 + a * 4, b * 4, 0, x0 + a * 4 + 1.5, b * 4 + 1.5, 2] });
+      }
+    });
+    const rack: number[] = [];
+    for (let k = 0; k <= 10; k++) { // columns on footings every 6 m, beams between them, y 14 to 14.4 (2 m north of the units)
+      rack.push(items.length); items.push({ gid: gidOf(r), cls: 'IfcColumn', name: 'Rack column', box: [-5 + k * 6, 14, 0, -4.6 + k * 6, 14.4, 6] });
+      rack.push(items.length); items.push({ gid: gidOf(r), cls: 'IfcFooting', name: 'Footing', box: [-5.3 + k * 6, 13.7, -0.5, -4.3 + k * 6, 14.7, 0] });
+      if (k < 10) { rack.push(items.length); items.push({ gid: gidOf(r), cls: 'IfcBeam', name: 'Rack beam', box: [-4.6 + k * 6, 14, 5.5, -5 + (k + 1) * 6, 14.4, 6]  }); }
+    }
+    const spans: number[] = [];
+    for (let k = 0; k < 6; k++) { spans.push(items.length); items.push({ gid: gidOf(r), cls: 'IfcPipeSegment', name: `Line ${k}`, box: [-5, 14.5 + k * 0.2, 6.2, 55, 14.6 + k * 0.2, 6.4] }); } // 60 m, over both units
+    const ring: number[] = [];
+    for (let k = 0; k < 20; k++) { ring.push(items.length); items.push({ gid: gidOf(r), cls: 'IfcPipeSegment', name: `Fire water ring main ${k}`, box: [-20 + k * 6, 40, -1, -14 + k * 6, 40.3, -0.7] }); } // 120 m, 25 m north
+    const fence: number[] = [];
+    for (let k = 0; k < 30; k++) { fence.push(items.length); items.push({ gid: gidOf(r), cls: 'IfcBuildingElementProxy', name: `Fence post ${k}`, box: [-20 + k * 4, 50, 0, -19.9 + k * 4, 50.1, 2] }); }
+    return { items, rack, ring, fence, spans, pumpsAt };
+  }
+  it('clusters on anchors only: a rack of steel, a ring main and a fence do not join the units', () => {
+    const { items, rack, ring, fence, spans, pumpsAt } = plantLike();
+    const res = xy(toInput(items));
+    expect(res.skipped).toBeNull();
+    const cluster = (i: number) => res.drafts[res.assign[i]!]!;
+    const units = res.drafts.filter((d) => !d.fixedKey);
+    expect(units.length).toBe(2);
+    expect(cluster(pumpsAt[0]![0]!)).not.toBe(cluster(pumpsAt[1]![0]!));
+    for (const k of [0, 1]) expect(new Set(pumpsAt[k]!.map((i) => res.assign[i])).size).toBe(1);
+    // the rack, and the 60 m lines on it, are Interconnecting
+    for (const i of [...rack, ...spans]) expect(cluster(i).fixedKey, `item ${i}`).toBe(INTERCONNECTING_KEY);
+    // far from every anchor: the site
+    for (const i of [...ring, ...fence]) expect(cluster(i).fixedKey, `item ${i}`).toBe(SITE_KEY);
+  });
+  it('names the units for what they hold, and numbers two of a kind by their first tag', () => {
+    const { items } = plantLike();
+    const res = xy(toInput(items));
+    const names = res.drafts.filter((d) => !d.fixedKey).map((d) => d.name).sort();
+    expect(names).toEqual(['Pump area (P-1000)', 'Pump area (P-2000)']);
   });
   it('a small stray cluster joins the nearest big one within 3 gaps, else becomes Other', () => {
     const r = rng(8);

@@ -5,6 +5,16 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- **Automatic partitions find the units of a real plant again.** The reworked Process-Plant (2,462 elements, a ring main, roads, trays, a column, a
+  tank farm, a compressor, a control building) came out as one building with no unit: the profile followed the one IfcBuilding, the tag prefix
+  met 71 tag families, and the XY clusters were one connected mass. Now the profile is read from the content (process equipment and pipe runs against
+  walls and doors), so a plant with a control room stays a plant and FZK-Haus and the Building samples stay buildings. XY clusters seed on equipment,
+  structure, foundations and buildings only; pipes, fittings, valves, trays, roads, kerbs, paving, fences and the ring main are attached afterwards
+  to the unit they lie in, a pipe rack (a long thin chain of steel) and the runs that span units become **Interconnecting**, and what is far from every
+  unit is **Site / utilities**. When the plant is packed tighter than the gap, the gap is lowered until it falls into a few units. Units are named
+  for what they hold: Column area (T-401), Tank farm, Compressor, Control building, Pump and exchanger area. The tag prefix now also reads the
+  unit number of equipment tags (P-101A is unit 1, LIC-4001 unit 4) and proposes it, to be confirmed as before. Process-Plant: 6 units, the rack
+  and the site; full compute 16 ms warm (46 ms the first time) and the slowest slice under 10 ms; synth5k 15 ms.
 - **The overhead plan is the model seen from above, and the GPS page walks with you.** Each element is drawn as its outline (the convex hull
   of its vertices, at most 24 points: tanks are discs, pipes thin strips) in its own colour, lighter the higher its top, painted from low to
   high, with paving at grade very pale; in the viewer, the SVG, the HTML and `xray run issues.overhead`. Process-Plant HTML: 148 KB before,

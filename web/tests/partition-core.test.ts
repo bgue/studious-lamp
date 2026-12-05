@@ -126,6 +126,25 @@ describe('compute', () => {
     expect(detectProfile(long, { ...P, profile: 'building' })).toBe('building');
   });
 
+  it('a plant is recognised by what it holds, whatever the file says of buildings and storeys', () => {
+    const box = (k: number): Item['box'] => [k * 3, 0, 0, k * 3 + 1, 1, 2];
+    const mk = (spec: Array<[string, number]>): PartitionInput => { const items: Item[] = []; for (const [cls, n] of spec) for (let k = 0; k < n; k++) items.push({ gid: `${cls}${k}`, cls, box: box(items.length) }); return toInput(items); };
+    const storeys = [{ id: 0, name: 'Grade', elevation: 0 }, { id: 1, name: 'Deck', elevation: 4 }];
+    const inStoreys = (i: PartitionInput): PartitionInput => ({ ...i, storeys, storeyOf: new Int32Array(i.globalIds.length).fill(0) });
+    // pumps, vessels and pipes in storeys of a file with one building: still a plant; with a control room's walls in it
+    const plantInBuilding = inStoreys(mk([['IfcPump', 6], ['IfcTank', 7], ['IfcPipeSegment', 60], ['IfcPipeFitting', 60], ['IfcValve', 10], ['IfcColumn', 40], ['IfcWall', 9], ['IfcDoor', 3], ['IfcWindow', 5]]));
+    expect(detectProfile(plantInBuilding, P)).toBe('plant');
+    // a hospital wing with pipes and ducts: a building (pipes are not a fifth of it, there is no equipment)
+    const building = inStoreys(mk([['IfcWall', 60], ['IfcSlab', 20], ['IfcDoor', 30], ['IfcWindow', 30], ['IfcPipeSegment', 40], ['IfcDuctSegment', 60], ['IfcBeam', 40]]));
+    expect(detectProfile(building, P)).toBe('building');
+    // a shell with its services, and a single storey: a building
+    expect(detectProfile(inStoreys(mk([['IfcWall', 4], ['IfcSlab', 3], ['IfcFurniture', 1]])), P)).toBe('building');
+    // pipes only (a sewer, a plumbing run), no storey: the profile of the rest
+    expect(detectProfile(mk([['IfcPipeSegment', 24], ['IfcDistributionChamberElement', 2]]), P)).toBe('plant');
+    // the user's choice wins
+    expect(detectProfile(plantInBuilding, { ...P, profile: 'building' })).toBe('building');
+  });
+
   it('chooseForRole: strong file scheme by profile rank, else best coverage', () => {
     const input = plant(200);
     const a = stub('gridBay', 'gridBay:1', input, ['x'], () => 0);

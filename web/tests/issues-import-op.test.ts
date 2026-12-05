@@ -11,7 +11,6 @@ import { registerBuiltinOps } from '../src/ops/builtin';
 import { createRegistry } from '../src/ops/registry';
 import type { OpContext } from '../src/ops/types';
 import { issuePath } from '../src/partition/path';
-import { TAG_CANDIDATES } from '../src/partition/tagPrefix';
 import { FZK_PATH } from './ledger-replay-helpers';
 import { modelIfc, wasmPath } from './ifcsave-helpers';
 // @ts-expect-error plain .mjs without types
@@ -91,7 +90,12 @@ describe('issues.import on a plant: tag auto and the location from the partition
       io: { read: async (ref) => ({ name: ref.$file, bytes: files.get(ref.$file) ?? new Uint8Array() }), write: async (n, d) => { writes.set(n, typeof d === 'string' ? new TextEncoder().encode(d) : d); } },
     });
     ctx = hc.ctx;
-    const tagged = ctx.model!.scene.elements.filter((e) => typeof e.props?.['Attr.Tag'] === 'string').slice(0, 12);
+    // equipment and instruments whose tag is nowhere else in the model (a tag repeated in another property would make the property choice ambiguous);
+    // their tags carry a unit number (P-101A, LT-3001), where paving and fence tags do not
+    const elements = ctx.model!.scene.elements;
+    const elsewhere = new Set<string>();
+    for (const e of elements) for (const [k, v] of Object.entries(e.props ?? {})) if (k !== 'Attr.Tag' && typeof v === 'string') elsewhere.add(v);
+    const tagged = elements.filter((e) => /^[A-Z]{1,4}-[1-9][0-9]{2,3}[A-Z]?$/.test(String(e.props?.['Attr.Tag'] ?? '')) && !elsewhere.has(e.props!['Attr.Tag'] as string)).slice(0, 12);
     csv = ['ID,Title,Type,Status,Tag', ...tagged.map((e, i) => `${i + 1},Check ${i + 1},Punch,Open,${e.props!['Attr.Tag']}`), '99,No tag at all,Punch,Open,'].join('\n');
     files.set('plant.csv', new TextEncoder().encode(csv));
   }, 120000);
@@ -99,10 +103,9 @@ describe('issues.import on a plant: tag auto and the location from the partition
   it('auto takes the tag property when it is clearly the one; the issues get a location with the confirmed tag prefix', async () => {
     const compute = await reg.run('partition.compute', {}, ctx);
     expect(compute.ok).toBe(true);
-    // The plant has about 70 tag families (the column area, tanks, compressor, fire water, site parts), too many for the inference (60 values at
-    // most), so there is no suggestion any more; the first part of the tag is confirmed by hand, the way a user does with a pattern.
-    const pattern = TAG_CANDIDATES.find((c) => c.id === 'seg0')!.pattern;
-    expect((await reg.run('partition.compute', { tagPattern: pattern }, ctx)).ok).toBe(true);
+    const sug = (compute as { value: { tagSuggestion?: { pattern: string; cells: number } } }).value.tagSuggestion;
+    expect(sug?.cells).toBe(6); // the unit number of P-101A, E-201, V-301, T-401 ...: found without a pattern, confirmed by the user
+    expect((await reg.run('partition.compute', { tagPattern: sug!.pattern }, ctx)).ok).toBe(true);
     const lines: string[] = [];
     const r = await reg.run('issues.import', { file: { $file: 'plant.csv' }, tagProp: 'auto' }, { ...ctx, log: (l) => lines.push(l) });
     expect(r).toMatchObject({ ok: true });
