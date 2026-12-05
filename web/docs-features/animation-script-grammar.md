@@ -90,7 +90,7 @@ Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
                 | ExitRepeat | NextRepeat | ExitHandler | Seed                      /* section 2.2 */
                 | Schedule | At | Tint | Explode | Collapse | Focus | Section          /* the 4D statements, section 3.1 */
                 | Run                                                                    /* an operator of the registry, section 3.2 */
-                | WalkTo | FlyIssue | Examine | IssueStatus | Complete | Speed             /* issue rounds, section 3.3 */
+                | WalkTo | FlyIssue | Examine | IssueStatus | Complete | Speed | CutLevels /* issue rounds, section 3.3 */
                 | AddStmt | SubtractStmt | Log                                           /* numbers and the console, section 3.3 */
 
 (* A closing line holds nothing after its block word. Any other "end" line is an error. *)
@@ -378,6 +378,7 @@ Complete      ::= "complete" IssueRef                                /* the same
 Speed         ::= "speed" "up" Expr ( "times" | "time" | "x" )?     /* the whole film plays N times faster; the simulated clock stays real */
 AddStmt       ::= "add" Expr "to" Word                              /* the name holds a number (put) */
 SubtractStmt  ::= "subtract" Expr "from" Word
+CutLevels     ::= "cut" "levels" ( "on" | "off" | "auto" )         /* a round also cuts the 3D view with the section box at the level walked (auto: buildings only) */
 Log           ::= "log" Str                                         /* console.info: [script], the simulated clock, the text */
 SimValue      ::= "the" "elapsed" "time" | "the" "walked" "distance"   /* seconds of the simulated clock; metres walked so far */
 IssueRef      ::= "issue" Operand                                    /* it, a pin number or a guid as text */
@@ -538,7 +539,7 @@ ReservedName  ::= "fly" | "orbit" | "set" | "mode" | "apply" | "show" | "hide" |
                 | "to" | "into" | "times" | "where" | "class" | "everything" | "selection"
                 | "true" | "false" | "off" | "yes" | "no"
                 | "active" | "completed" | "critical" | "date" | "milestone" | "box" | "storey" | "storeys"
-                | "radial" | "by" | "from" | "around" | "walk" | "examine" | "complete" | "add" | "subtract" | "log" | "speed"
+                | "radial" | "by" | "from" | "around" | "walk" | "examine" | "complete" | "add" | "subtract" | "log" | "speed" | "cut"
 ```
 
 `fade` starts a statement (`fade new elements ...`) but is not reserved as a name, so `put 1.5 into fade` still works. A
@@ -750,7 +751,7 @@ another. The start of the script is time 0.
 | `walk to issue` | its distance at 1.4 metres per second, at most 12 seconds | | `at N metres per second` or `over N seconds` give the exact time. Linear. |
 | `fly to issue` | `over N` seconds | 2 seconds, ease `inout` | |
 | `examine issue` | `for N` seconds | 3 seconds | Also a caption of the same length. |
-| `add`, `subtract`, `log`, `speed up` | nothing | 0 | Instant. `speed up N times` scales the whole timeline. |
+| `add`, `subtract`, `log`, `speed up`, `cut levels` | nothing | 0 | Instant. `speed up N times` scales the whole timeline. |
 | `set status of issue`, `complete issue` | nothing | 0 | Instant; simulated while the script plays. |
 
 Example of timing. `together` runs the fly and the caption from the same moment, and the wait after it starts at 3 seconds:

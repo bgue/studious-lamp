@@ -35,6 +35,12 @@ export interface WalkDeps {
   redraw3d(pins?: boolean): void;
   /** The overhead view if it is loaded (open or not). */
   overhead(): OverheadView | null;
+  /** The profile of the partitions (`building`, `plant`, `linear`), or null when they are not computed. */
+  profile(): string | null;
+  /** The box of the whole model, viewer frame. */
+  modelBounds(): { min: Vec3; max: Vec3 } | null;
+  /** The section box tool (the section service): its settings and the way to set them. */
+  section(): { config: { box: { enabled: boolean; min: Vec3 | null; max: Vec3 | null } }; set(p: unknown): unknown } | null;
   /** The diagonal of the model, metres: the chase camera scales with it. */
   modelSize(): number;
   /** The levels of the model: name and floor elevation (IFC z, metres). */
@@ -63,6 +69,18 @@ export function createWalkHost(d: WalkDeps): WalkHost {
   let up = false;
   let smooth: Pose | null = null;
   let smoothAt = 0;
+  let boxLevel: string | null = null;
+  let boxSnap: { enabled: boolean; min: Vec3 | null; max: Vec3 | null } | null = null;
+
+  /** Put the section box back exactly as it was before the first 3D cut of the round. */
+  const restoreBox = (): void => {
+    const sec = d.section();
+    const s = boxSnap;
+    boxSnap = null;
+    boxLevel = null;
+    if (!sec || !s) return;
+    sec.set({ box: { enabled: s.enabled, min: s.min ? [...s.min] : null, max: s.max ? [...s.max] : null } });
+  };
 
   const ensureCounter = (): HTMLElement => {
     if (!document.getElementById('xo-walk-style')) {
@@ -106,6 +124,7 @@ export function createWalkHost(d: WalkDeps): WalkHost {
       up = false;
       counter?.remove();
       counter = null;
+      restoreBox();
       const ov = d.overhead();
       ov?.setCut(null);
       ov?.setSim(null);
@@ -182,14 +201,35 @@ export function createWalkHost(d: WalkDeps): WalkHost {
       smooth = { position: mix(smooth.position, pose.position), target: mix(smooth.target, pose.target) };
       d.moveCamera(smooth.position, smooth.target);
     },
-    level(name) {
+    level(name, cut3d = 'auto') {
       const ov = d.overhead();
-      if (!ov || !ov.isOpen) return false;
-      const st = name === null ? undefined : d.storeys().find((s) => s.name === name);
-      if (!name || !st) { ov.setCut(null); return false; }
-      const dim = new Set(d.issueLevels().filter((i) => i.level && i.level !== name).map((i) => i.guid));
-      ov.setCut({ level: name, elevation: st.elevation, height: CUT_HEIGHT, dim, at: walkSim.walker ? [walkSim.walker.x, walkSim.walker.y] : null });
-      return true;
+      const sts = d.storeys().slice().sort((x, y) => x.elevation - y.elevation);
+      const st = name === null ? undefined : sts.find((s) => s.name === name);
+      // the 3D view: the section box from the model's bottom to the top of this level (buildings only, unless asked)
+      let top: number | null = null;
+      const sec = d.section();
+      const bounds = d.modelBounds();
+      const want = cut3d === 'on' || (cut3d === 'auto' && d.profile() === 'building');
+      if (name && st && sec && bounds && want) {
+        const next = sts[sts.indexOf(st) + 1];
+        top = next ? next.elevation - 0.05 : st.elevation + 1.8;
+        const y = top - d.shift()[2]!;
+        if (boxLevel !== name) {
+          boxLevel = name;
+          if (!boxSnap) boxSnap = { enabled: sec.config.box.enabled, min: sec.config.box.min ? [...sec.config.box.min] : null, max: sec.config.box.max ? [...sec.config.box.max] : null };
+          sec.set({ box: { enabled: true, min: [...bounds.min], max: [bounds.max[0], y, bounds.max[2]] } });
+        }
+      }
+      let plan = false;
+      if (ov && ov.isOpen) {
+        if (!name || !st) ov.setCut(null);
+        else {
+          const dim = new Set(d.issueLevels().filter((i) => i.level && i.level !== name).map((i) => i.guid));
+          ov.setCut({ level: name, elevation: st.elevation, height: CUT_HEIGHT, dim, at: walkSim.walker ? [walkSim.walker.x, walkSim.walker.y] : null });
+          plan = true;
+        }
+      }
+      return { plan, top };
     },
     examine(guid) {
       d.select(guid ?? prevSel);

@@ -129,6 +129,7 @@ const STMT_RULE: Record<string, string | string[]> = {
   add: ['AddStmt', 'SubtractStmt'],
   log: 'Log',
   speed: 'Speed',
+  cutLevels: 'CutLevels',
 };
 
 /** Expression kind (`k` of `Num`) -> the rule that reads it. */

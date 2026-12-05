@@ -148,6 +148,8 @@ export type Cue =
       clock?: number;
       level?: string;
       levelFrom?: string;
+      /** `cut levels on|off`; absent: auto (buildings only). */
+      cut3d?: 'on' | 'off';
     })
   /** The 3D camera flies to the issue's viewpoint, or frames its pin, over the cue. */
   | (CueBase & { kind: 'issueFly'; guid: string })

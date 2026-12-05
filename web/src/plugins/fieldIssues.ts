@@ -871,6 +871,9 @@ export const fieldIssuesPlugin: AppPlugin = {
       marks: (on) => { pinOv.marks = on || !!splitCtl?.state.on; pinOv.invalidate(); },
       redraw3d: (pins = true) => { if (pins) scheduleSync(); pinOv.invalidate(); app.renderer.markDirty(); },
       overhead: () => overheadView,
+      profile: () => app.services.get('partitions')?.runtime()?.current()?.profile ?? null,
+      modelBounds: () => { const b = app.loaded?.geometry.totalBounds(); return b && !b.isEmpty() ? { min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] } : null; },
+      section: () => app.services.get('section') ?? null,
       modelSize: () => {
         const els = app.loaded?.model.elements;
         if (!els) return 50;

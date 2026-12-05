@@ -61,6 +61,13 @@ end repeat
 - **Playback speed**: a walk is shown faster than it would take, and a round longer than two minutes is fitted to about 100 seconds, so about 60 issues
   play in one to two minutes. `speed up 4 times` makes the whole film four times faster. The logs and the summary still report real distance and time.
 
+### Cutting the levels
+
+While a round walks a level, the plan shows only that level (a cutaway 1.5 m above its floor, pins of other levels dimmed) and the log says
+`plan cut: <level>`. In a **building** the 3D view is cut too, with the section box: its top is the next storey's floor (the top storey: its floor plus
+1.8 m, to look under a pitched roof), and the log says `3d cut: <level> (top at 4.50 m)`. A plant keeps its open steel and is not cut in 3D. Choose with
+`cut levels on|off|auto` (auto, the default, is buildings only). The section box you had is put back when the script ends or you press Stop.
+
 ### Sample issues and the built-in round
 
 Open the process plant or the FZK-Haus (`?model=fzk-haus`) and choose **Issues > ⋯ > Load sample issues** (the entry is there only when the open model

@@ -39,8 +39,8 @@ const check = (name, ok, detail = '') => {
 const errors = [];
 
 const MODELS = [
-  { name: 'plant', url: 'process-plant', issues: 81, pinned: 79, speed: 8, levels: 4 },
-  { name: 'haus', url: 'fzk-haus', issues: 28, pinned: 28, speed: 3, levels: 2 },
+  { name: 'plant', url: 'process-plant', issues: 81, pinned: 79, speed: 8, levels: 4, cut3d: false },
+  { name: 'haus', url: 'fzk-haus', issues: 28, pinned: 28, speed: 3, levels: 2, cut3d: true, userBox: true },
 ];
 const CLOSED = /^(closed|resolved|done|completed|fixed|verified|cancel+ed)$/i;
 
@@ -51,6 +51,7 @@ const snapshot = (page) => page.evaluate(() => {
     statuses: Object.fromEntries(f.walk.issueSource().list().map((i) => [i.guid, i.status])),
     topics: JSON.stringify(window.__xrayBcf.topics.map((t) => [t.guid, t.status, t.priority, t.title, t.modifiedDate ?? ''])),
     look: f.walk.look().length,
+    box: JSON.stringify((({ enabled, min, max }) => ({ enabled, min, max }))(window.__xraySection.config.box)),
     counter: !!document.getElementById('xo-walk-count') && getComputedStyle(document.getElementById('xo-walk-count')).display !== 'none' && document.getElementById('xo-walk-count').textContent !== '',
   };
 });
@@ -90,6 +91,7 @@ async function run(browser, m) {
   check(`${m.name}: the set is varied (4 types, 3+ statuses, 2+ levels)`, types.size >= 4 && statuses.size >= 3 && levels.size >= 2, `${[...types]} | ${[...statuses]} | ${[...levels]}`);
 
   const open = pinned.filter((i) => i.status.toLowerCase() !== 'closed');
+  if (m.userBox) await page.evaluate(() => window.__xraySection.set({ box: { enabled: true, min: [-20, -20, -20], max: [20, 20, 20] } }));
   const before = await snapshot(page);
 
   // ---- play the example
@@ -108,6 +110,8 @@ async function run(browser, m) {
   const marks = [0.2, 0.5, 0.8].map((f) => Math.max(1, Math.round(open.length * f)));
   let shot = 0;
   let started = false;
+  let boxOn = 0;
+  const cutSeen = new Map();
   let chaseN = 0;
   let high = 0;
   let near = 0;
@@ -126,7 +130,8 @@ async function run(browser, m) {
       const wr = el?.getBoundingClientRect();
       const cam = { y: window.__xray.renderer.camera.position.y - window.__xray.renderer.controls.target.y };
       const inView = !!(map && wr && wr.left >= map.left && wr.right <= map.right && wr.top >= map.top && wr.bottom <= map.bottom);
-      return { inView, dim: document.querySelectorAll('[data-overhead-map] .xo-pin.xo-dim').length, paths: document.querySelectorAll('[data-overhead-map] .xo-plan path').length, camY: cam.y, w, g, plan: el ? { x: Number(el.dataset.x), y: Number(el.dataset.y) } : null, counter: c ? c.textContent : '', on: window.__xrayField.split.state.on, round: !!window.__xrayField.walk.state() };
+      const bx = window.__xraySection.config.box;
+      return { box: { enabled: bx.enabled, topY: bx.max ? bx.max[1] : null }, shiftZ: window.__xray.app.loaded.model.originShift[2], inView, dim: document.querySelectorAll('[data-overhead-map] .xo-pin.xo-dim').length, paths: document.querySelectorAll('[data-overhead-map] .xo-plan path').length, camY: cam.y, w, g, plan: el ? { x: Number(el.dataset.x), y: Number(el.dataset.y) } : null, counter: c ? c.textContent : '', on: window.__xrayField.split.state.on, round: !!window.__xrayField.walk.state() };
     });
     if (st.w) {
       if (st.w.examining) seen.add(st.w.examining);
@@ -134,6 +139,7 @@ async function run(browser, m) {
       if (st.counter && st.counter !== st.w.text.replace(/^Closed/, 'Closed')) counterOk = counterOk && st.counter.replace(/\s+/g, ' ').trim() === st.w.text;
       if (st.w.walker && st.g && st.plan) { syncN++; if (Math.hypot(st.g.x - st.w.walker.x, st.g.y - st.w.walker.y) < 30 && Math.hypot(st.plan.x - st.w.walker.x, st.plan.y - st.w.walker.y) < 0.2) syncOk++; }
     }
+    if (st.w) { if (st.box.enabled) boxOn++; const lastCut = scriptLines.filter((l) => /3d cut:/.test(l)).pop(); if (lastCut && st.box.enabled) { const lv = /3d cut: (.+) \(top at ([\d.]+) m\)/.exec(lastCut); if (lv) cutSeen.set(lv[1], { want: Number(lv[2]), got: st.box.topY + st.shiftZ }); } }
     if (st.w?.walker && st.g) { chaseN++; if (st.camY > 1) high++; const dd = Math.hypot(st.g.x - st.w.walker.x, st.g.y - st.w.walker.y); if (dd > 2 && dd < 25) near++; }
     if (st.w?.walker && st.plan) { sampleN++; if (st.inView) inViewN++; if (st.dim > 0) dimSeen++; pathCounts.add(st.paths); }
     const cuts = scriptLines.filter((l) => /plan cut:/.test(l));
@@ -155,6 +161,11 @@ async function run(browser, m) {
   check(`${m.name}: the plan walker and the 3D camera glyph follow the same walker`, syncN > 10 && syncOk / syncN > 0.8, `${syncOk} of ${syncN}`);
   check(`${m.name}: the counter text is the state of the round`, counterOk);
   check(`${m.name}: the 3D camera chases from behind and above (${near} of ${chaseN} samples 2-25 m from the walker)`, chaseN > 10 && near / chaseN > 0.6 && high / chaseN > 0.8);
+  if (m.cut3d) {
+    const expect3d = { Erdgeschoss: 2.65, Dachgeschoss: 4.5 };
+    const ok = Object.entries(expect3d).every(([lv, top]) => { const c = cutSeen.get(lv); return c && Math.abs(c.want - top) < 0.01 && Math.abs(c.got - top) < 0.05; });
+    check(`${m.name}: the 3D section box follows the level (${[...cutSeen].map(([k, v]) => `${k} ${v.got.toFixed(2)}`).join(', ')})`, ok);
+  } else check(`${m.name}: no 3D cut in auto for a plant (box on in ${boxOn} samples)`, boxOn === 0 && !scriptLines.some((l) => /3d cut:/.test(l)));
   check(`${m.name}: the plan keeps the walker in view (${inViewN} of ${sampleN} samples)`, sampleN > 10 && inViewN / sampleN > 0.9);
   check(`${m.name}: the plan is cut per level (${pathCounts.size} different shape sets) and pins of other levels are dimmed`, pathCounts.size >= 2 && dimSeen > 0, [...pathCounts].join(','));
   check(`${m.name}: a screenshot of the upper level was taken`, upper);
@@ -188,6 +199,7 @@ async function run(browser, m) {
   await page.waitForTimeout(500);
   const after = await snapshot(page);
   check(`${m.name}: statuses are as before, the counter and the simulated pin colours are gone`, JSON.stringify(after.statuses) === JSON.stringify(before.statuses) && after.look === 0 && !after.counter);
+  check(`${m.name}: the section box is as before the run (${before.box})`, after.box === before.box, after.box);
   check(`${m.name}: nothing was written to the issues (the topics did not change)`, after.topics === before.topics);
 
   // ---- stop in the middle
@@ -200,6 +212,7 @@ async function run(browser, m) {
   await page.waitForTimeout(600);
   const stopped = await snapshot(page);
   check(`${m.name}: after Stop everything is as it was`, JSON.stringify(stopped.statuses) === JSON.stringify(before.statuses) && stopped.look === 0 && !stopped.counter);
+  check(`${m.name}: the section box is as before after Stop`, stopped.box === before.box, stopped.box);
   await ctx.close();
 }
 

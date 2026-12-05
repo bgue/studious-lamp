@@ -40,8 +40,11 @@ export interface WalkHost {
   floorY(guid: string): number | null;
   /** Move the 3D camera. `damp`: ease towards the pose (the chase view) instead of jumping to it. */
   moveCamera(pose: Pose, damp?: boolean): void;
-  /** The walker is on this level: cut the plan there and dim the pins of other levels (null: no cut). True when the plan was cut. */
-  level(level: string | null): boolean;
+  /**
+   * The walker is on this level: cut the plan there and dim the pins of other levels, and (`cut3d` on, or auto for a building) cut the 3D view with the
+   * section box. `plan`: the plan was cut; `top`: the top of the 3D box, IFC z metres, or null when the 3D view was not cut.
+   */
+  level(level: string | null, cut3d?: 'on' | 'off' | 'auto'): { plan: boolean; top: number | null };
   /** Ring and pulse the pin in the plan and in 3D (null: none). */
   examine(guid: string | null): void;
 }
@@ -58,6 +61,8 @@ export class WalkSim {
   examining: string | null = null;
   /** The level the plan is cut at, or null. */
   level: string | null = null;
+  /** The level the 3D view is cut at, or null. */
+  level3d: string | null = null;
   /** The simulated clock of the round, seconds: real walking time at pace plus examining (the film may be sped up). */
   clock = 0;
   /** The issues visited (walked to or examined). */
@@ -94,6 +99,7 @@ export class WalkSim {
     this.walked = 0;
     this.examining = null;
     this.level = null;
+    this.level3d = null;
     this.clock = 0;
     this.visited.clear();
     this.lines = [];
@@ -113,6 +119,7 @@ export class WalkSim {
     this.walked = 0;
     this.examining = null;
     this.level = null;
+    this.level3d = null;
     this.host?.examine(null);
     this.host?.end();
     this.emit();

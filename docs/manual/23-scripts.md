@@ -208,6 +208,7 @@ The full grammar is in `web/docs-features/animation-script-grammar.md`. This is 
 | `set status of issue <it\|number> to "<status>"` / `complete issue <it\|number>` | Simulated status: pin colour, tick and the counter "Closed 12 / 58". Nothing is saved | instant |
 | `log "<text>" & <value>` | Write `[script] hh:mm:ss text` to the browser console | instant |
 | `add <number> to <name>` / `subtract <number> from <name>` | Change a number kept with `put` | instant |
+| `cut levels on\|off\|auto` | Also cut the 3D view with the section box at the level walked (auto: buildings only) | instant |
 | `speed up N times` | Play the whole film N times faster (clock and logs stay real) | n/a |
 
 More statements, with short examples, are in chapter 23A: `if ... else`, `repeat while`, `repeat until`, `repeat with`, `repeat for each item`,

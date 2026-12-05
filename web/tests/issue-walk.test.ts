@@ -253,7 +253,7 @@ describe('the round state and its host', () => {
     const log: string[] = [];
     const host: WalkHost = {
       begin: () => log.push('begin'), end: () => log.push('end'), statusOf: (g) => (g === 'a' ? 'In progress' : 'Open'),
-      changed: (f) => log.push(f ? 'step' : 'changed'), cameraPose: () => null, flyPose: () => null, followPose: () => null, floorY: () => 0, moveCamera: () => undefined, level: () => false,
+      changed: (f) => log.push(f ? 'step' : 'changed'), cameraPose: () => null, flyPose: () => null, followPose: () => null, floorY: () => 0, moveCamera: () => undefined, level: () => ({ plan: false, top: null }),
       examine: (g) => log.push(`examine:${g}`),
     };
     return { host, log };
@@ -405,5 +405,18 @@ describe('the cutaway plan of a level', () => {
     expect(inInner(200, 0, v, 600, 400, 0.7)).toBe(true);
     expect(inInner(220, 0, v, 600, 400, 0.7)).toBe(false);
     expect(inInner(0, 150, v, 600, 400, 0.7)).toBe(false);
+  });
+});
+
+describe('cut levels', () => {
+  const walkCues = (text: string) => compile(text).score!.cues.filter((c) => c.kind === 'issueWalk') as Array<Extract<Cue, { kind: 'issueWalk' }>>;
+  it('is auto by default (no field), and on or off from the statement on', () => {
+    expect(walkCues('walk to issue 1')[0]!.cut3d).toBeUndefined();
+    expect(walkCues('cut levels off\nwalk to issue 1')[0]!.cut3d).toBe('off');
+    expect(walkCues('cut levels on\nwalk to issue 1\ncut levels auto\nwalk to issue 2').map((c) => c.cut3d)).toEqual(['on', undefined]);
+  });
+  it('reports a word that is not on, off or auto', () => {
+    expect(errs('cut levels maybe')[0]).toMatch(/on, off or auto/);
+    expect(errs('cut floors')[0]).toMatch(/levels/);
   });
 });

@@ -52,7 +52,7 @@ import type { ChunkUnit, Ease, Elements, Num, Program, QuerySub, Span, Stmt, Str
 export * from './ast';
 
 /** The statement words, in the order of the reference. */
-export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'end'] as const;
+export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'end'] as const;
 /** The colour words of `tint` and their colours (#rrggbb). */
 export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   red: '#e53935', orange: '#fb8c00', yellow: '#fdd835', green: '#43a047', teal: '#00897b', cyan: '#00acc1', blue: '#1e88e5', indigo: '#3949ab',
@@ -1016,6 +1016,13 @@ class Parser {
         const text = parseStr(c, 'the text to log');
         endOfStatement(c, [], 'A log statement is `log "text"`, or `log "text " & the title of it`.');
         return { kind: 'log', text, ...lineSpan() };
+      }
+      case 'cut': {
+        if (!c.eatWord('levels')) throw c.fail(`Expected \`levels\` after \`cut\`, found ${describe(c.peek())}.`, 'For example: cut levels auto.');
+        const m = c.eatWord('on', 'off', 'auto');
+        if (!m) throw c.fail(`Expected on, off or auto after \`cut levels\`, found ${describe(c.peek())}.`, 'For example: cut levels off.');
+        endOfStatement(c, [], 'A cut statement is `cut levels on`, `cut levels off` or `cut levels auto`.');
+        return { kind: 'cutLevels', mode: m.text.toLowerCase(), ...lineSpan() };
       }
       case 'speed': {
         if (!c.eatWord('up')) throw c.fail(`Expected \`up\` after \`speed\`, found ${describe(c.peek())}.`, 'For example: speed up 4 times.');

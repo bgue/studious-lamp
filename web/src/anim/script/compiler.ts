@@ -862,6 +862,9 @@ class Compiler {
       case 'log':
         this.emit({ kind: 'log', at: t, dur: 0, text: this.text(s.text), clock: this.simClock }, s);
         return t;
+      case 'cutLevels':
+        this.cut3d = s.mode as 'on' | 'off' | 'auto';
+        return t;
       case 'speed': {
         const f = this.num(s.factor);
         if (!(f >= 0.1 && f <= 100)) throw this.err(`The speed ${fmt(f)} is outside 0.1 to 100 times.`, s.factor, 'Write speed up 4 times; speed up 1 times keeps real time.');
@@ -1319,6 +1322,8 @@ class Compiler {
   walkedTotal = 0;
   /** `speed up N times`; null: fit a long round to about 100 seconds. */
   speed: number | null = null;
+  /** `cut levels on|off|auto`: the 3D section box follows the level walked. */
+  cut3d: 'on' | 'off' | 'auto' = 'auto';
   private stairCache: Array<{ x: number; y: number; name?: string }> | null = null;
   private simValue(key: string): Val | undefined {
     if (key === 'elapsed') return Math.round(this.simClock * 100) / 100;
@@ -1488,7 +1493,7 @@ class Compiler {
     if (t + w.seconds > this.lim.maxDuration) throw this.err(`The walk is longer than the limit of ${this.lim.maxDuration} seconds.`, s, 'Use a faster pace or `over N seconds`.');
     // the clock of the simulation is the real walking time, whatever the film does
     const real = metres < 1e-9 ? 0 : over !== undefined ? over : speed !== undefined ? metres / speed : metres / WALK_SPEED;
-    this.emit({ kind: 'issueWalk', at: t, dur: w.seconds, ease: 'linear', guid: r.guid, from: [from[0], from[1]], to, ...(via ? { via } : {}), tag: this.tagOf(r), metres, real, clock: this.simClock, level: r.level, ...(this.walkerLevel !== null ? { levelFrom: this.walkerLevel } : {}) }, s);
+    this.emit({ kind: 'issueWalk', at: t, dur: w.seconds, ease: 'linear', guid: r.guid, from: [from[0], from[1]], to, ...(via ? { via } : {}), tag: this.tagOf(r), metres, real, clock: this.simClock, level: r.level, ...(this.walkerLevel !== null ? { levelFrom: this.walkerLevel } : {}), ...(this.cut3d !== 'auto' ? { cut3d: this.cut3d } : {}) }, s);
     this.simClock += real;
     this.walkedTotal += metres;
     this.walker = to;

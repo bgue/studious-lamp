@@ -852,10 +852,11 @@ export class ViewerScoreHost implements PlayerHost {
         }
         // the plan is cut at the level the walker is on: at once, or half way along a walk by the stair
         const changing = cue.levelFrom !== undefined && cue.levelFrom !== cue.level;
-        if (cue.level && sim.level !== cue.level && (!changing || p >= 0.5)) {
-          const cut = sim.host?.level(cue.level);
-          if (cut) sim.level = cue.level;
-          if (cut) sim.log(`plan cut: ${cue.level} (floor to +1.5 m)`, (cue.clock ?? sim.clock) + p * (cue.real ?? 0));
+        if (cue.level && (sim.level !== cue.level || sim.level3d !== cue.level) && (!changing || p >= 0.5)) {
+          const cut = sim.host?.level(cue.level, cue.cut3d ?? 'auto');
+          const clk = (cue.clock ?? sim.clock) + p * (cue.real ?? 0);
+          if (cut?.plan && sim.level !== cue.level) { sim.level = cue.level; sim.log(`plan cut: ${cue.level} (floor to +1.5 m)`, clk); }
+          if (cut && cut.top !== null && sim.level3d !== cue.level) { sim.level3d = cue.level; sim.log(`3d cut: ${cue.level} (top at ${cut.top.toFixed(2)} m)`, clk); }
         }
         if (cue.real !== undefined && cue.clock !== undefined) sim.clock = cue.clock + p * cue.real;
         const host = sim.host;
