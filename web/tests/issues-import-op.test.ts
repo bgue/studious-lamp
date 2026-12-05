@@ -104,7 +104,7 @@ describe('issues.import on a plant: tag auto and the location from the partition
     const compute = await reg.run('partition.compute', {}, ctx);
     expect(compute.ok).toBe(true);
     const sug = (compute as { value: { tagSuggestion?: { pattern: string; cells: number } } }).value.tagSuggestion;
-    expect(sug?.cells).toBe(6); // the unit number of P-101A, E-201, V-301, T-401 ...: found without a pattern, confirmed by the user
+    expect(sug?.cells).toBe(7); // the unit number of P-101A, E-201, V-301, T-401 ... P-701 (firewater): found without a pattern, confirmed by the user
     expect((await reg.run('partition.compute', { tagPattern: sug!.pattern }, ctx)).ok).toBe(true);
     const lines: string[] = [];
     const r = await reg.run('issues.import', { file: { $file: 'plant.csv' }, tagProp: 'auto' }, { ...ctx, log: (l) => lines.push(l) });

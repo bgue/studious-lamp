@@ -88,7 +88,7 @@ describe('compute on the fixtures', () => {
     expect(ringMain.filter((i) => cellOf(i).key === 'site').length).toBeGreaterThan(ringMain.length / 2);
     // the unit number of the equipment tags (P-101A is unit 1) is proposed as the tag-prefix unit, waiting for the user
     expect(r.extras.tagSuggestion?.id).toBe('eqnum');
-    expect(r.extras.tagSuggestion!.cells.map((c) => c.value).sort()).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(r.extras.tagSuggestion!.cells.map((c) => c.value).sort()).toEqual(['1', '2', '3', '4', '5', '6', '7']);
     expect(r.set.schemes.find((s) => s.id === 'tagPrefix')!.inPath).toBe(false);
   }, 60000);
   it('Linear-Bridge', async () => {
