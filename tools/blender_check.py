@@ -117,6 +117,30 @@ def framing(bpy, sc):
     return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys)
 
 
+def check_pixels(bpy, png, label, box):
+    """The lines must not black the model out: on light looks the share of near-black pixels in the model region stays small, on dark looks the model
+    region is brighter than the background."""
+    import numpy as np  # noqa: PLC0415 (ships with bpy)
+
+    img = bpy.data.images.load(png)
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    bpy.data.images.remove(img)
+    lum = 0.2126 * px[..., 0] + 0.7152 * px[..., 1] + 0.0722 * px[..., 2]
+    cx, cy, bw, bh = box
+    x0, x1 = max(0, int((cx - bw / 2) * w)), min(w, int((cx + bw / 2) * w))
+    y0, y1 = max(0, int((cy - bh / 2) * h)), min(h, int((cy + bh / 2) * h))  # image rows run bottom to top, like the camera view
+    region = lum[y0:y1, x0:x1]
+    bg = float(np.mean([lum[:12, :12].mean(), lum[:12, -12:].mean()]))
+    dark = float((region < 30 / 255.0).mean())
+    mean = float(region.mean())
+    print("  pixels: background %.3f, model region mean %.3f, near-black share %.1f %%" % (bg, mean, dark * 100))
+    if bg > 0.5:
+        check(dark < 0.15, "%s: near-black pixels in the model region %.1f %% (limit 15 %%): the lines are too heavy" % (label, dark * 100))
+    else:
+        check(mean > bg + 0.03, "%s: the model region (mean %.3f) is brighter than the background (%.3f)" % (label, mean, bg))
+
+
 def check_script(bpy, glb, label, script, out_dir, render, expect):
     print("== %s" % label)
     fresh(bpy, glb)
@@ -161,7 +185,7 @@ def check_script(bpy, glb, label, script, out_dir, render, expect):
     check(g2.get("RUN_STATS", {}).get("elements") == n_objects, "%s: matched all objects again" % label)
     print("  ran twice in %.1fs; stats %s" % (time.time() - t, json.dumps({k: stats[k] for k in ("elements", "by_role", "materials", "hidden", "resolved_by") if k in stats})))
     if render:
-        sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 640, 400, 100
+        sc.render.resolution_percentage = max(1, int(round(100 * 640 / sc.render.resolution_x)))  # 640 wide; lines scale with the percentage like the picture
         for attr, v in (("samples", 16), ("taa_render_samples", 16)):
             for obj in (sc.eevee, sc.cycles):
                 if hasattr(obj, attr):
@@ -175,6 +199,8 @@ def check_script(bpy, glb, label, script, out_dir, render, expect):
             check(False, "%s: render raised %r" % (label, e))
             return
         check(os.path.exists(png) and os.path.getsize(png) > 2000, "%s: rendered %s" % (label, png))
+        if os.path.exists(png) and expect.get("framing", True):
+            check_pixels(bpy, png, label, framing(bpy, sc))
         print("  rendered %s in %.0fs" % (png, time.time() - t))
 
 

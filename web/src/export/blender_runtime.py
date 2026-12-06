@@ -83,6 +83,13 @@ def clear_previous(scene):
         for key in ("xray_orig", "xray_role"):
             if key in obj:
                 del obj[key]
+    for key in scene.get("xray_linesets_off", []):
+        vl_name, _, ls_name = key.partition("/")
+        vl = scene.view_layers.get(vl_name)
+        if vl is not None and ls_name in vl.freestyle_settings.linesets:
+            vl.freestyle_settings.linesets[ls_name].show_render = True
+    if "xray_linesets_off" in scene:
+        del scene["xray_linesets_off"]
     for ls in list(bpy.data.linestyles):
         if ls.name.startswith(PREFIX):
             bpy.data.linestyles.remove(ls)
@@ -785,18 +792,27 @@ def setup_edges(scene, colls):
             vl.use_freestyle = True
             fs = vl.freestyle_settings
             fs.as_render_pass = False
-            for other in fs.linesets:  # a view layer can carry a "LineSet" with no line style (4.2); Freestyle then fails on it
-                if other.linestyle is None:
+            for other in fs.linesets:  # a default "LineSet" (black, 3 px, every crease and contour) would black the model out: only XRAY_ line sets render
+                if other.linestyle is None:  # a view layer can carry one with no line style (4.2); Freestyle fails on it even when it is off
                     other.linestyle = bpy.data.linestyles.new("LineStyle")
+                if not other.name.startswith(PREFIX) and other.show_render:
+                    other.show_render = False
+                    off = list(scene.get("xray_linesets_off", []))
+                    off.append("%s/%s" % (vl.name, other.name))
+                    scene["xray_linesets_off"] = off
+            try:
+                fs.crease_angle = math.radians(STYLE["edges"].get("crease_angle_deg", 100))
+            except Exception:
+                pass
             for spec in ed["lines"]:
                 lset = fs.linesets.new(PREFIX + spec["name"])
                 lset.select_by_visibility = True
                 lset.select_by_edge_types = True
                 lset.select_silhouette = True
                 lset.select_border = True
-                lset.select_crease = spec.get("crease", True)
+                lset.select_crease = bool(spec.get("crease", False))
                 lset.select_contour = False
-                lset.select_external_contour = False
+                lset.select_external_contour = True
                 set_attr(lset, "select_by_image_border", False)
                 if spec.get("hidden"):
                     lset.visibility = "RANGE"
@@ -811,7 +827,7 @@ def setup_edges(scene, colls):
                 ls = bpy.data.linestyles.new(PREFIX + spec["name"])
                 ls.color = lin(spec["color"])
                 ls.alpha = spec["alpha"]
-                ls.thickness = spec["thickness"]
+                ls.thickness = spec["thickness"] * (0.5 + float(scene.render.resolution_x) / 1280.0)  # about 1 px at 640 wide, 2 px at 1920
                 set_attr(ls, "use_dashed_line", bool(spec.get("dashed")))
                 if spec.get("dashed"):
                     ls.dash1 = 6

@@ -384,14 +384,14 @@ function buildStyle(inp: BlenderScriptInput): Built {
 
   // edges
   const lines: Array<Record<string, unknown>> = [];
-  if (!imaging && st.display.edgeAlpha > 0) lines.push({ name: 'Edges', scope: null, color: [0.07, 0.09, 0.12], alpha: st.display.edgeAlpha, thickness: 1.0, crease: true });
+  if (!imaging && st.display.edgeAlpha > 0) lines.push({ name: 'Edges', scope: null, color: [0.07, 0.09, 0.12], alpha: st.display.edgeAlpha, thickness: 1.0, crease: false });
   if (imaging && imgCfg.tissueEdges) lines.push({ name: 'TissueEdges', scope: null, color: pal.edge, alpha: 0.25, thickness: 1.0, crease: false });
   if (look === 'glow') {
     if (cin.edgeGlow) {
       lines.push({ name: 'GlowOutline', scope: cin.glowScope === 'focus' ? 'focus' : null, color: rgbHex(cin.glowColor), alpha: Math.min(1, Math.max(0.3, cin.glowStrength * 2)), thickness: 3.0, crease: false });
       if (cin.hiddenOutline !== 'off') lines.push({ name: 'HiddenOutline', scope: 'focus', hidden: true, dashed: cin.hiddenOutline === 'dashed', color: rgbHex(cin.glowColor), alpha: cin.hiddenOutline === 'dashed' ? 0.8 : 0.3, thickness: 2.0, crease: false });
     }
-    if (cin.occEdges !== 'off') lines.push({ name: 'OccluderEdges', scope: 'context', color: OCC_EDGE_LIGHT, alpha: OCC_EDGE_PEAK[cin.occEdges], thickness: cin.occEdges === 'strong' ? 2.0 : 1.0, crease: true });
+    if (cin.occEdges !== 'off') lines.push({ name: 'OccluderEdges', scope: 'context', color: OCC_EDGE_LIGHT, alpha: OCC_EDGE_PEAK[cin.occEdges], thickness: cin.occEdges === 'strong' ? 2.0 : 1.0, crease: false });
   }
   if (lines.length) mapped.push(`edges: ${lines.length} Freestyle line set${lines.length > 1 ? 's' : ''} (${lines.map((l) => l['name']).join(', ')}); Freestyle needs a render, the viewport does not show it`);
   if (look === 'glow' && cin.glowScope === 'near') approx.push('Edge glow scope "near" is drawn on every element in this export');
@@ -456,7 +456,7 @@ function buildStyle(inp: BlenderScriptInput): Built {
     roles,
     imaging: imaging ? img : img,
     post: postSpec,
-    edges: { lines },
+    edges: { lines, crease_angle_deg: 100 },
     clip,
   };
   return { style: spec, mapped, approx, none, look, clip, camera: camSpec };
