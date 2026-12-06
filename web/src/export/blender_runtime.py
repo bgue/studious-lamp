@@ -669,7 +669,34 @@ def setup_light(scene):
     obj.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
 
 
-def setup_camera(scene):
+def fix_origin_shift(loc, tgt, elements, U):
+    """A Bonsai script run on a GLB (or the other way round) puts the camera one origin shift away from the model. When the target is outside the
+    matched elements but inside them once moved by the shift, move the camera and say so."""
+    pts = []
+    for e in elements:
+        try:
+            pts.extend(e["obj"].matrix_world @ Vector(c) for c in e["obj"].bound_box)
+        except Exception:
+            continue
+    shift = SCENE.get("origin_shift_ifc")
+    if not pts or not shift or not any(shift):
+        return loc, tgt
+    lo = Vector([min(p[i] for p in pts) for i in range(3)])
+    hi = Vector([max(p[i] for p in pts) for i in range(3)])
+    centre = (lo + hi) * 0.5
+    diag = (hi - lo).length
+    if (tgt - centre).length <= diag * 0.1:
+        return loc, tgt
+    off = Vector([c * U for c in shift])
+    for sign, want in ((-1.0, "glTF"), (1.0, "Bonsai")):
+        if (tgt + off * sign - centre).length <= diag * 0.15:
+            note("the camera target was away from the model; moved the camera by the model origin shift (the script was made for the %s side, this scene looks like %s). "
+                 "Pick the matching 'Blender side' in the export dialog to avoid this." % ("Bonsai" if sign < 0 else "glTF", want))
+            return loc + off * sign, tgt + off * sign
+    return loc, tgt
+
+
+def setup_camera(scene, elements=()):
     cam_spec = SCENE.get("camera")
     if not cam_spec:
         return None
@@ -679,6 +706,7 @@ def setup_camera(scene):
     scene.collection.objects.link(obj)
     loc = Vector([c * U for c in cam_spec["location"]])
     tgt = Vector([c * U for c in cam_spec["target"]])
+    loc, tgt = fix_origin_shift(loc, tgt, elements, U)
     obj.location = loc
     obj.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
     data.sensor_fit = "VERTICAL"
@@ -966,7 +994,7 @@ def main():
     colls = apply_materials(scene, elements)
     setup_world(scene)
     setup_light(scene)
-    cam = setup_camera(scene) if SCENE.get("camera") else None
+    cam = setup_camera(scene, elements) if SCENE.get("camera") else None
     setup_render(scene)
     setup_edges(scene, colls)
     setup_compositor(scene)

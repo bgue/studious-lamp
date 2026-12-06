@@ -28,6 +28,7 @@ LOOKS = {  # name -> preset the CLI exports
     "glow": "focus-glow",
     "cutaway": "peel-only",
     "mri": "mri-scan",
+    "gltf": "coordination;target=gltf",  # made for the GLB side; the others use the CLI default (Bonsai) and test the script's own origin-shift fix
 }
 FAILS = []
 
@@ -40,7 +41,11 @@ def check(cond, msg):
 
 
 def generate(preset, ifc, path):
-    cmd = ["node", "tools/xray.mjs", "run", "view.exportBlender", "--param", "preset=" + preset, "--out", path, ifc]
+    preset, *extra = preset.split(";")
+    cmd = ["node", "tools/xray.mjs", "run", "view.exportBlender", "--param", "preset=" + preset]
+    for e in extra:
+        cmd += ["--param", e]
+    cmd += ["--out", path, ifc]
     r = subprocess.run(cmd, cwd=WEB, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("generate %s failed: %s" % (preset, r.stderr[-400:]))
@@ -83,7 +88,7 @@ def patch_saved_style(src, glb_objects):
     elements["tints"] = {g: [0.9, 0.15, 0.15] for g in gids[44:50]}
     elements["tints"]["NOT-A-GLOBALID-IN-THIS-SCENE"] = [0, 1, 0]
     style["clip"]["planes"] = [{"point": [0, 0, 6], "normal": [0, 0, -1]}, {"point": [-8, 0, 0], "normal": [1, 0, 0]}]
-    scene["camera"] = {"location": [40, -40, 25], "target": [0, 0, 2], "fov_y_deg": 40, "aspect": 1.6, "ortho_height": None}
+    scene["camera"] = {"location": [110, -110, 70], "target": [0, 0, -25], "fov_y_deg": 40, "aspect": 1.6, "ortho_height": None}
     out = src
     for name in ("STYLE", "ELEMENTS", "SCENE"):  # replace from the bottom up so line numbers stay right
         pass
@@ -93,6 +98,23 @@ def patch_saved_style(src, glb_objects):
     for name, (node, _) in order:
         new_lines[node.lineno - 1:node.end_lineno] = ["%s = %s" % (name, json.dumps(vals[name], indent=2).replace("null", "None").replace("true", "True").replace("false", "False"))]
     return "\n".join(new_lines)
+
+
+def framing(bpy, sc):
+    """Project the 8 corners of every visible mesh object's world bounding box through the scene camera: (centre x, centre y, width, height) in 0..1 image units."""
+    from bpy_extras.object_utils import world_to_camera_view  # noqa: PLC0415
+    from mathutils import Vector  # noqa: PLC0415
+
+    bpy.context.view_layer.update()  # the camera's matrix is stale until the depsgraph runs
+    xs, ys = [], []
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.hide_render:
+            continue
+        for c in o.bound_box:
+            p = world_to_camera_view(sc, sc.camera, o.matrix_world @ Vector(c))
+            xs.append(p.x)
+            ys.append(p.y)
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys)
 
 
 def check_script(bpy, glb, label, script, out_dir, render, expect):
@@ -123,6 +145,11 @@ def check_script(bpy, glb, label, script, out_dir, render, expect):
         check(stats.get("listed_unmatched") == expect["listed_unmatched"], "%s: unmatched listed ids = %s (want %s)" % (label, stats.get("listed_unmatched"), expect["listed_unmatched"]))
     if "hidden" in expect:
         check(stats.get("hidden") == expect["hidden"], "%s: hidden = %s (want %s)" % (label, stats.get("hidden"), expect["hidden"]))
+    if expect.get("framing", True):
+        cx, cy, w, h = framing(bpy, sc)
+        print("  framing: centre (%.2f, %.2f), size %.2f x %.2f of the frame" % (cx, cy, w, h))
+        check(abs(cx - 0.5) <= 0.1 and abs(cy - 0.5) <= 0.1, "%s: the model is centred in the frame (centre %.2f, %.2f)" % (label, cx, cy))
+        check(max(w, h) >= 0.6, "%s: the model fills at least 60%% of the width or height (%.2f x %.2f)" % (label, w, h))
     try:
         g2 = run_script(script)
     except Exception as e:  # noqa: BLE001
@@ -188,7 +215,7 @@ def main():
             check_script(bpy, a.glb, look, path, a.out, a.render, {"clip": True, "listed_unmatched": 1, "hidden": 4})
         else:
             generate(LOOKS[look], a.ifc, path)
-            check_script(bpy, a.glb, look, path, a.out, a.render, {"clip": look in ("cutaway", "mri"), "compositor": look not in ("solid", "ghost", "cutaway")})  # no bloom or vignette in those styles
+            check_script(bpy, a.glb, look, path, a.out, a.render, {"clip": look in ("cutaway", "mri"), "compositor": look not in ("solid", "ghost", "cutaway", "gltf")})  # no bloom or vignette in those styles
     print("\n%d failure(s)" % len(FAILS))
     for f in FAILS:
         print(" -", f)

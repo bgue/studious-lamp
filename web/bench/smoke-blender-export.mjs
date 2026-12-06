@@ -59,6 +59,15 @@ try {
   const buttons = await page.evaluate(() => [...document.querySelectorAll('.xt-drawer button')].filter((b) => b.textContent === 'Export to Blender…').length);
   check('the Presets drawer has Export to Blender buttons (current view and one per preset)', buttons >= 15, String(buttons));
 
+  // a known viewer pose: the "Current view" export must carry it into Blender coordinates (x, -z, y, plus the origin shift for Bonsai)
+  const pose = await page.evaluate(() => {
+    const r = window.__xray.app.renderer;
+    r.camera.position.set(30, 20, 25);
+    r.controls.target.set(0, 2, 0);
+    r.camera.updateMatrixWorld();
+    r.controls.update();
+    return { pos: r.camera.position.toArray(), tgt: r.controls.target.toArray(), fov: r.camera.fov, shift: window.__xray.app.loaded.model.originShift };
+  });
   await page.locator('.xt-drawer button', { hasText: 'Export to Blender…' }).first().click();
   const dlg = page.locator('[data-xray-dialog="blender-export"]');
   await dlg.waitFor({ timeout: 30000 });
@@ -68,6 +77,13 @@ try {
   check('the preview holds the header and the settings dict', text.startsWith('# X-ray viewer style for Blender') || text.slice(0, 400).includes('X-ray viewer style for Blender'), text.slice(0, 80));
   check('the script has STYLE, ELEMENTS and SCENE dicts and the run notes', /^STYLE = \{/m.test(text) && /^ELEMENTS = \{/m.test(text) && /^SCENE = \{/m.test(text) && text.includes('NOT MAPPED'));
   check('no network, key or token in the script', !/(https?:\/\/|import (urllib|socket|requests|http)|api[_-]?key|secret|token)/i.test(text));
+
+  const camOf = (t) => JSON.parse((t.match(/"camera": (\{[^}]*\})/) ?? ['', 'null'])[1].replace(/None/g, 'null').replace(/,(\s*[}\]])/g, '$1'));
+  const cam = camOf(text);
+  const shift = /"target": "bonsai"/.test(text) ? pose.shift : [0, 0, 0];
+  const want = (v) => [v[0] + shift[0], -v[2] + shift[1], v[1] + shift[2]];
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 0.01);
+  check('the current view camera is the viewer pose in Blender coordinates', cam && near(cam.location, want(pose.pos)) && near(cam.target, want(pose.tgt)) && Math.abs(cam.fov_y_deg - pose.fov) < 0.01, JSON.stringify({ cam, pose }));
 
   // pick the glow look and the glTF side
   await dlg.locator('select').first().selectOption('focus-glow');

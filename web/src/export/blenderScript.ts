@@ -168,13 +168,50 @@ const centreOf = (b: Box6): Vec3 => [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2]
 const radiusOf = (b: Box6): number => Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2;
 const rgbHex = (h: string): Rgb => hexToRgb(/^#[0-9a-f]{6}$/i.test(h) ? h : '#ff7a1a');
 
-/** The camera of a headless export: a 3/4 view of the model bounds (from the +x, +y, +z corner in the viewer frame). */
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** Where a box lands in the picture of a camera (viewer frame, Y up): the centre of its projected corners and its size, in 0..1 picture units. */
+export function projectBox(position: Vec3, target: Vec3, fovY: number, aspect: number, box: Box6): { cx: number; cy: number; w: number; h: number } {
+  const fwd = norm(sub(target, position));
+  const right = norm(cross(fwd, [0, 1, 0]));
+  const up = cross(right, fwd);
+  const t = Math.tan((fovY * Math.PI) / 360);
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (const x of [box[0], box[3]]) for (const y of [box[1], box[4]]) for (const z of [box[2], box[5]]) {
+    const v = sub([x, y, z], position);
+    const d = Math.max(dot(v, fwd), 1e-6);
+    const px = dot(v, right) / (d * t * aspect);
+    const py = dot(v, up) / (d * t);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  return { cx: 0.5 + (x0 + x1) / 4, cy: 0.5 + (y0 + y1) / 4, w: (x1 - x0) / 2, h: (y1 - y0) / 2 };
+}
+
+/** The camera of a headless export: a 3/4 view of the model bounds (from the +x, +y, +z corner in the viewer frame), refined until the projected box is
+ *  centred and fills about 80 % of the picture (a box seen from a corner does not project symmetrically about its centre). */
 export function threeQuarterCamera(bounds: Box6, fovY = 45, aspect = 1.6): NonNullable<BlenderSceneInput['camera']> {
   const c = centreOf(bounds);
   const r = Math.max(radiusOf(bounds), 0.5);
-  const dist = (r / Math.sin((fovY * Math.PI) / 360)) * 0.8;
   const d = norm([1, 0.7, 1]);
-  return { position: [c[0] + d[0] * dist, c[1] + d[1] * dist, c[2] + d[2] * dist], target: c, fovY, aspect };
+  let dist = (r / Math.sin((fovY * Math.PI) / 360)) * 0.8;
+  let tgt: Vec3 = c;
+  for (let i = 0; i < 12; i++) {
+    const pos: Vec3 = [tgt[0] + d[0] * dist, tgt[1] + d[1] * dist, tgt[2] + d[2] * dist];
+    const pr = projectBox(pos, tgt, fovY, aspect, bounds);
+    const fwd = norm(sub(tgt, pos));
+    const right = norm(cross(fwd, [0, 1, 0]));
+    const up = cross(right, fwd);
+    const t = Math.tan((fovY * Math.PI) / 360);
+    // move the target by the offset of the picture centre, measured at the target's depth
+    const ox = (pr.cx - 0.5) * 2 * dist * t * aspect;
+    const oy = (pr.cy - 0.5) * 2 * dist * t;
+    tgt = [tgt[0] + right[0] * ox + up[0] * oy, tgt[1] + right[1] * ox + up[1] * oy, tgt[2] + right[2] * ox + up[2] * oy];
+    dist *= Math.max(pr.w, pr.h) / 0.8;
+  }
+  return { position: [tgt[0] + d[0] * dist, tgt[1] + d[1] * dist, tgt[2] + d[2] * dist], target: tgt, fovY, aspect };
 }
 
 // ---------------------------------------------------------------- the clip: section box and plane, peel, behind, MRI slab

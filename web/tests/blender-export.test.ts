@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { BUILTIN_PRESETS } from '../src/presets/builtin';
 import { PALETTE_TABLE } from '../src/imaging/maths';
 import { buildBlenderExport, classInfos } from '../src/export/blenderExport';
-import { DEFAULT_EXPORT_OPTIONS, generateBlenderScript, pyLiteral, threeQuarterCamera, toBlenderDir, toBlenderPoint } from '../src/export/blenderScript';
+import { DEFAULT_EXPORT_OPTIONS, generateBlenderScript, projectBox, pyLiteral, threeQuarterCamera, toBlenderDir, toBlenderPoint } from '../src/export/blenderScript';
 import type { BlenderSceneInput } from '../src/export/blenderScript';
 import { defaultStyleDoc, lookOf, resolveStyle } from '../src/export/blenderStyle';
 import { ghostOpacity } from '../src/export/blenderScript';
@@ -123,6 +123,53 @@ describe('coordinates', () => {
     expect(bon.SCENE.camera.location[0]).toBeCloseTo(d.SCENE.camera.location[0] + 10, 3);
     expect(bon.SCENE.camera.location[1]).toBeCloseTo(d.SCENE.camera.location[1] + 20, 3);
     expect(bon.SCENE.camera.location[2]).toBeCloseTo(d.SCENE.camera.location[2] + 30, 3);
+  });
+
+  it('frames the model: the 3/4 camera centres the projected bounds and fills most of the picture', () => {
+    for (const box of [[-10, -0.3, -10, 10, 3, 10], [-57, -11.5, -40, 57, 11.5, 40], [0, 0, 0, 3, 40, 3], [100, 0, 200, 140, 5, 230]] as Array<[number, number, number, number, number, number]>) {
+      const cam = threeQuarterCamera(box);
+      const pr = projectBox(cam.position, cam.target, cam.fovY, cam.aspect, box);
+      expect(Math.abs(pr.cx - 0.5)).toBeLessThan(0.03);
+      expect(Math.abs(pr.cy - 0.5)).toBeLessThan(0.03);
+      expect(Math.max(pr.w, pr.h)).toBeGreaterThan(0.7);
+      expect(Math.max(pr.w, pr.h)).toBeLessThan(0.95);
+    }
+  });
+
+  it('a viewer camera pose round-trips into the Blender camera: the same picture through Z-up maths', () => {
+    const box: [number, number, number, number, number, number] = [-20, 0, -15, 20, 10, 15];
+    const pose = { position: [30, 22, 28] as [number, number, number], target: [2, 3, -1] as [number, number, number], fovY: 40, aspect: 1.6 };
+    const sc: BlenderSceneInput = { modelName: '', originShift: [10, 20, 30], bounds: box, classes: classInfos(scene), focusBox: null, camera: pose, planes: null, roleIds: null, hiddenIds: [], tints: {} };
+    const style = resolveStyle({ preset: BUILTIN_PRESETS.find((p) => p.id === 'solid')! });
+    for (const target of ['gltf', 'bonsai'] as const) {
+      const r = generateBlenderScript({ name: 'x', id: 'x', style, scene: sc, options: { ...DEFAULT_EXPORT_OPTIONS, target }, viewerVersion: 't', date: '2026-01-01' });
+      const cam = dicts(r.text).SCENE.camera;
+      const shift = target === 'bonsai' ? [10, 20, 30] : [0, 0, 0];
+      // back to the viewer frame (Y up): x, z, -y, minus the shift
+      const back = (b: number[]): [number, number, number] => [b[0]! - shift[0]!, b[2]! - shift[2]!, -(b[1]! - shift[1]!)];
+      const p2 = back(cam.location);
+      const t2 = back(cam.target);
+      for (let i = 0; i < 3; i++) {
+        expect(p2[i]).toBeCloseTo(pose.position[i]!, 3);
+        expect(t2[i]).toBeCloseTo(pose.target[i]!, 3);
+      }
+      expect(cam.fov_y_deg).toBe(40);
+      // the Blender camera (Z up) sees the Blender-frame box exactly as the viewer camera sees the viewer-frame box
+      const toB = (v: number[]): number[] => [v[0]! + shift[0]!, -v[2]! + shift[1]!, v[1]! + shift[2]!];
+      const lo = toB([box[0], box[1], box[2]]);
+      const hi = toB([box[3], box[4], box[5]]);
+      const bb: [number, number, number, number, number, number] = [Math.min(lo[0]!, hi[0]!), Math.min(lo[1]!, hi[1]!), Math.min(lo[2]!, hi[2]!), Math.max(lo[0]!, hi[0]!), Math.max(lo[1]!, hi[1]!), Math.max(lo[2]!, hi[2]!)];
+      // project with Z up: swap y and z of the Blender frame back to a Y-up frame (a rotation, so the picture is the same)
+      const up = (v: number[]): number[] => [v[0]!, v[2]!, -v[1]!];
+      const a = up([bb[0], bb[1], bb[2]]);
+      const b = up([bb[3], bb[4], bb[5]]);
+      const boxY: [number, number, number, number, number, number] = [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.min(a[2]!, b[2]!), Math.max(a[0]!, b[0]!), Math.max(a[1]!, b[1]!), Math.max(a[2]!, b[2]!)];
+      const s1 = projectBox(pose.position, pose.target, 40, 1.6, box);
+      const s2 = projectBox(up(cam.location) as [number, number, number], up(cam.target) as [number, number, number], cam.fov_y_deg, cam.aspect, boxY);
+      expect(s2.cx).toBeCloseTo(s1.cx, 3);
+      expect(s2.cy).toBeCloseTo(s1.cy, 3);
+      expect(s2.w).toBeCloseTo(s1.w, 3);
+    }
   });
 
   it('leaves the camera out when asked', () => {
