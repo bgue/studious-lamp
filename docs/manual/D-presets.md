@@ -70,6 +70,7 @@ itself (a running animation that writes into the section) can clear the light. A
 - **Save**: **Presets** drawer, save the current settings under a name.
 - **Edit, duplicate, delete**: built-ins cannot be edited or deleted. Duplicate one to change it.
 - **Export and import**: an `xray-presets/1` file.
+- **Export to Blender**: **Export to Blender...** on a preset (or the top row, for the current view) makes a Python script that sets up the look in Blender (chapter 6.4).
 - **Share**: one preset as a link (`#preset=`). The preset is applied once and is not saved. Its actions run too, so open such links only from people you trust.
 - Your presets are kept in this browser. They are settings only: no API keys, tokens or names.
 - An installation can replace or add presets with `web/public/xray.presets.json`. A replacement with a built-in id (for example `radiograph`) also changes the top bar mode that uses it.

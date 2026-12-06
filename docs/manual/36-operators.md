@@ -74,7 +74,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-64 operators, 24 of them run without the viewer.
+65 operators, 25 of them run without the viewer.
 
 ### 4D
 
@@ -203,6 +203,25 @@ Needs: model.
 - `name` (string, required): Name of the set.
 - `criteria` (string, criteria, required): Criteria text of the query language.
 - `model` (string, optional): The model name the sets file is for (the sample name, such as fzk-haus); "model" when empty.
+
+Needs: model.
+
+### Export
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `view.exportBlender` | export | yes | palette, cli, mcp, script |
+
+**`view.exportBlender`**: Export a style to Blender (Python script). Writes a self-contained Python script that sets up a Blender scene in a style of the viewer: materials, world, camera, render settings, section, edges and glow. Run it in Blender (blender file.blend --python style.py) or paste it in the Text Editor. In the viewer it opens a dialog; on the command line the camera is a 3/4 view of the model.
+
+- `preset` (string, default `"current"`): Preset id, name or key number, or "current" for the view as it is now.
+- `engine` (string, `eevee` / `cycles`, default `"eevee"`): The Blender render engine to set up.
+- `target` (string, `bonsai` / `gltf`, default `"bonsai"`): bonsai: the IFC is open in Bonsai (IFC coordinates). gltf: the model was imported from the GLB of tools/ifc2glb.py.
+- `camera` (boolean, default `true`): Put the camera in the script.
+- `section` (boolean, default `true`): Put the section box, section plane and the peel or behind cuts in the script.
+- `elements` (string, `ids` / `classes`, default `"ids"`): ids: lists of GlobalIds (focus, context, hidden, tinted) as well as the classes. classes: by IFC class only.
+- `tints` (boolean, default `true`): Per-element colours (with elements = ids).
+- `maxIds` (integer, 0..20000, default `500`): The longest GlobalId list written; longer lists are cut and the script says so.
 
 Needs: model.
 

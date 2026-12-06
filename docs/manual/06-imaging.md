@@ -148,8 +148,51 @@ that value. Effects that need more graphics work (AO, bloom) lower the frame rat
 - The older **Tour** folder steps through your saved selection sets one by one. For a presentation, build a fly-through
   from views (chapter 22), which has timing, captions and video export.
 
+## 6.4 Take the look to Blender
+
+**Presets drawer, Export to Blender...** (or the same button on a preset card) makes one Python script that rebuilds the look in Blender. The
+script is a plain text file. Run it from Blender's Text Editor (**Run Script**) or paste it there as it is. It needs no add-on, no network and writes
+no file, unless you set `RENDER_OUTPUT` at the top. The same export is the operator `view.exportBlender`:
+`xray run view.exportBlender --param preset=focus-glow --out look.py model.ifc` (headless, with a 3/4 camera).
+
+**The dialog** asks for the style (a built-in or saved preset, or **Current view**), what goes in (camera, section and cuts, the focus,
+context and hidden lists, per-element colours, with a cap on the list length), the Blender side (**IFC open in Bonsai** or **glTF / GLB import**)
+and the engine (EEVEE or Cycles). **Download .py** saves the file. **Copy to clipboard** copies the text.
+
+**What maps.**
+
+| In the viewer | In Blender |
+|---|---|
+| Solid, ghost, radiograph, MRI slice, glow, cutaway looks | One material per class and role, named `XRAY_...` |
+| Ghost opacity, tint and rim | A Principled blend with a Fresnel rim, blended render method |
+| Radiograph density and palette | Transparent and Emission mix from a thickness estimate |
+| Edges, glow outline, hidden outline | Freestyle line sets (they show in a render, not in the viewport) |
+| Background and sky | World gradient, which also lights the scene |
+| Section box and planes, peel, behind, MRI slab | A shader node group `XRAY_Clip` on the materials |
+| Camera | `XRAY_Camera`, Y up changed to Z up, minus the model origin shift for a GLB |
+| Ambient occlusion, depth of field, view transform, exposure | The engine's own settings, Standard view transform |
+| Bloom and vignette | Compositor Glare and an ellipse mask |
+| Resolution, samples, engine | Render settings |
+| Focus, context and hidden elements, tints | Collections `XRAY_Focus`, `XRAY_Context`, `XRAY_Other`, hidden flags and per-object materials |
+
+**What does not map.** The script lists these in its header and prints them when it runs: animated effects (reveal, sweep, fly-to, auto orbit),
+distance fog, depth-graded ghosting, "focus in front", and per-frame ghost opacity (the viewer changes it from the sightlines; the script uses one
+constant). Radiograph strength is an estimate, so expect a similar look and not the same pixels.
+
+**How elements are found.** First by GlobalId through the Bonsai API (a model open in Bonsai), then by a custom property (`GlobalId`,
+`ifc_globalid` or `globalId`), then by object name (a GLB made with `tools/ifc2glb.py` names each node by its GlobalId). Classes match by IFC class.
+The run prints how many were matched and how many of the listed ids were not found. A GLB is placed by the viewer's origin shift, a Bonsai model by IFC
+coordinates: pick the matching **Blender side** or the camera and cuts sit in the wrong place.
+
+**Run it twice.** The script is idempotent: a second run replaces its own `XRAY_` materials, node groups, collections and world, and puts back the
+materials and visibility it changed. Your own objects are not touched. Edit the settings at the top of the file and run again to adjust.
+
+**Versions tested.** Blender 4.2 LTS and 5.3 (the `bpy` module, headless, EEVEE), with `tools/blender_check.py`. Blender 5 moved the compositor to
+node groups and renamed the EEVEE engine; the script handles both. Where a version lacks a setting the script prints a note and goes on.
+
 ## See also
 
 - Chapter 4: top-bar modes and presets, where Radiograph and Glow are one click.
 - Chapter 5: cuts, which work in the radiograph too.
+- 6.4: Export to Blender, the look of a preset as a Blender script.
 - Chapter 22: fly-throughs for presentations. Appendix G: what the map sends.

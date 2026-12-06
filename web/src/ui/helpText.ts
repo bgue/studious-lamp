@@ -2865,6 +2865,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button. Choose a file from a colleague. Read the status line for problems.',
     'Report: Appendix I, Presets and keyboard',
   ),
+  'Presets/Export to Blender…': h(
+    'The button opens a dialog. The dialog writes a Python script that sets up the chosen look in Blender.',
+    'Click and you get a small text file of steps. The free 3D program that runs it rebuilds this look.',
+    'Choose a style. Click Download or Copy. Run the script in Blender.',
+    'Report: Appendix I, Presets and keyboard',
+  ),
   'Presets/Preset status': h(
     'The read-only field names the active preset, or the settings that a preset skipped.',
     'A short text tells you which look is on now. It also lists parts that did not apply.',
@@ -3842,6 +3848,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'The button applies the preset of its card. The model, the selection and the camera stay as they are.',
     'Click and the picture switches to the look of this card in one step.',
     'Click the button on a card. Read the status line for skipped settings.',
+    'Report: Appendix I, Presets and keyboard',
+  ),
+  'Presets drawer/Export to Blender…': h(
+    'The button opens a dialog. The dialog writes a Python script that sets up the look of its card in Blender. The top button uses the view as it is now.',
+    'Click and you get a small text file of steps. The free 3D program that runs it rebuilds this look.',
+    'Click the button on a card. Click Download or Copy. Run the script in Blender.',
     'Report: Appendix I, Presets and keyboard',
   ),
   'Presets drawer/Edit': h(

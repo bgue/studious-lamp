@@ -60,6 +60,12 @@ Switch the tooltips off with `window.__xrayHelp.disable()` or `localStorage["xra
 - [Issues panel](#issues-panel)
 - [Issues panel/Tree](#issues-paneltree)
 - [Issues panel/Agent proposals](#issues-panelagent-proposals)
+- [Right sidebar/Issue tab](#right-sidebarissue-tab)
+- [Tool strip/Plan & split](#tool-stripplan-split)
+- [Plan & split drawer](#plan-split-drawer)
+- [Plan & split drawer/Plan only](#plan-split-drawerplan-only)
+- [Plan & split drawer/Split with 3D](#plan-split-drawersplit-with-3d)
+- [Plan & split drawer/Close the plan](#plan-split-drawerclose-the-plan)
 - [Issues panel/Phone sheet](#issues-panelphone-sheet)
 - [Drawing toolbar](#drawing-toolbar)
 - [Issues panel/Clear everything](#issues-panelclear-everything)
@@ -754,6 +760,7 @@ Impact follows the same sentence rules and adds these:
 | Save current as preset | The button opens the Presets tool with a form. The form stores the current settings under a name. | Click and a form lets you name the picture that you set up. You can return to it with one click. | Set up the picture. Click the button. Type a name. Tick the sections to store. | Report: Appendix I, Presets and keyboard |
 | Export presets | The button downloads your own presets as a JSON file. The built-in presets are not in the file. | Click and your saved looks go into a file that you can keep or send to a colleague. | Save at least 1 preset first. Click the button. | Report: Appendix I, Presets and keyboard |
 | Import presets | The button adds presets from a JSON file. Imported presets always become your own presets. | Click and pick a file of looks. They join your list. | Click the button. Choose a file from a colleague. Read the status line for problems. | Report: Appendix I, Presets and keyboard |
+| Export to Blender… | The button opens a dialog. The dialog writes a Python script that sets up the chosen look in Blender. | Click and you get a small text file of steps. The free 3D program that runs it rebuilds this look. | Choose a style. Click Download or Copy. Run the script in Blender. | Report: Appendix I, Presets and keyboard |
 | Preset status | The read-only field names the active preset, or the settings that a preset skipped. | A short text tells you which look is on now. It also lists parts that did not apply. | Read the line after you apply a preset. | Report: Appendix I, Presets and keyboard |
 
 ## Top bar
@@ -849,6 +856,42 @@ Impact follows the same sentence rules and adds these:
 | Setting | Intent | Impact | Use | Ref |
 | --- | --- | --- | --- | --- |
 | *Folder: Issues panel/Agent proposals* | The segment lists issues the agent suggested. They stay outside the project until you accept them. | Suggestions stay out of your exported files and your task list until you say yes. | Click a row to see its view. Click Accept to keep it as a Draft, or Discard to drop it. | Report: Appendix J, Coordination tools |
+
+## Right sidebar/Issue tab
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| *Folder: Right sidebar/Issue tab* | The tab holds the details of the chosen issue. The list on the left stays open for you to move between issues. | You read and edit one problem report beside the list, which stays in view on the other side. | Click the pin button in an issue to dock it here. Click an issue in the list, on the plan or in the 3D view to show it. | Report: Appendix J, Coordination tools |
+
+## Tool strip/Plan & split
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| *Folder: Tool strip/Plan & split* | The button opens the plan of the issue pins as seen from above. You can put the plan beside the 3D view. | Click and a small panel offers the map alone, the map beside the 3D view, or closing the map. | Click the button. Pick Plan only or Split with 3D. | Report: Appendix J, Coordination tools |
+
+## Plan & split drawer
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| *Folder: Plan & split drawer* | The panel opens or closes the plan of the issue pins. It also splits the view into plan and 3D. | The map covers the picture or sits beside it. Markers show in both views. | Click Plan only or Split with 3D. Click Close the plan to go back to the 3D view. | Report: Appendix J, Coordination tools |
+
+## Plan & split drawer/Plan only
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| *Folder: Plan & split drawer/Plan only* | The button opens the overhead view of the issue pins over the 3D view. | A flat map of the site covers the picture. Numbered markers show where the problems are. | Click the button. Drag to move the map. Use the wheel to zoom. | Report: Appendix J, Coordination tools |
+
+## Plan & split drawer/Split with 3D
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| *Folder: Plan & split drawer/Split with 3D* | The button puts the overhead view beside the live 3D view. Both views show the same issue pins. | The screen shows a flat map on one side and the model on the other. A click on a marker shows it in both. | Click the button. Drag the divider to change the share of each view. | Report: Appendix J, Coordination tools |
+
+## Plan & split drawer/Close the plan
+
+| Setting | Intent | Impact | Use | Ref |
+| --- | --- | --- | --- | --- |
+| *Folder: Plan & split drawer/Close the plan* | The button closes the overhead view and the divided screen. | The flat map goes away and the model fills the picture again. | Click the button. | Report: Appendix J, Coordination tools |
 
 ## Issues panel/Phone sheet
 
@@ -1207,6 +1250,7 @@ Impact follows the same sentence rules and adds these:
 | --- | --- | --- | --- | --- |
 | *Folder: Presets drawer* | The heading names the Presets drawer. The drawer lists the built-in presets and your own presets as cards. | This panel shows ready-made looks as cards. One click on a card switches the whole picture. | Click Apply on a card. Click Save current as preset to keep your own look. | Report: Appendix I, Presets and keyboard |
 | Apply | The button applies the preset of its card. The model, the selection and the camera stay as they are. | Click and the picture switches to the look of this card in one step. | Click the button on a card. Read the status line for skipped settings. | Report: Appendix I, Presets and keyboard |
+| Export to Blender… | The button opens a dialog. The dialog writes a Python script that sets up the look of its card in Blender. The top button uses the view as it is now. | Click and you get a small text file of steps. The free 3D program that runs it rebuilds this look. | Click the button on a card. Click Download or Copy. Run the script in Blender. | Report: Appendix I, Presets and keyboard |
 | Edit | The button opens the name and description of your own preset for editing. Built-in presets have no Edit button. | Click and two text boxes let you rename the look and change its note. | Click the button. Change the text. Click Save. | Report: Appendix I, Presets and keyboard |
 | Delete | The button deletes your own preset. Built-in presets have no Delete button. | Click and the card disappears from the list. The look is gone for good. | Click Export first if you want a copy. Click the button to delete. | Report: Appendix I, Presets and keyboard |
 | Share | The button copies a link that applies your own preset. The link holds the preset in its address. | Click and you get a link that you can send. A colleague who opens it sees your look. | Click the button. Paste the link in a message. Send it only to people that you trust. | Report: Appendix I, Presets and keyboard |

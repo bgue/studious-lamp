@@ -21,6 +21,8 @@ export interface PanelHost {
   share(id: string): void;
   exportFile(): void;
   importFile(): void;
+  /** Open the Export to Blender dialog on a preset id, or on the current view (`current`). */
+  exportBlender(id: string): void;
   /** Subscribe to list / active / result changes. */
   subscribe(cb: () => void): () => void;
   /** True once when the parameter panel asked the drawer to show the save form. */
@@ -132,6 +134,7 @@ export function presetsPanel(box: HTMLElement, host: PanelHost): () => void {
       btns.push(button('Share', () => host.share(p.id), { title: 'Copy a link that applies this preset' }));
     }
     btns.push(button('Duplicate', () => host.duplicate(p.id)));
+    btns.push(button('Export to Blender…', () => host.exportBlender(p.id), { title: 'Make a Blender Python script of this look' }));
     c.appendChild(row(...btns));
     return c;
   };
@@ -142,6 +145,7 @@ export function presetsPanel(box: HTMLElement, host: PanelHost): () => void {
       button('Save current as preset', () => { formOpen = !formOpen; render(); }, { primary: true }),
       button('Export', () => host.exportFile(), { title: 'Download your presets as JSON' }),
       button('Import', () => host.importFile(), { title: 'Add presets from a JSON file' }),
+      button('Export to Blender…', () => host.exportBlender('current'), { title: 'Make a Blender Python script of the view as it is now' }),
     ));
     if (formOpen) box.appendChild(buildForm());
     box.appendChild(status);

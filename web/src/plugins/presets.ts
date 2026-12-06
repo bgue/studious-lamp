@@ -23,6 +23,7 @@ import type { ParamsApp } from '../ui/params';
 import { boxFromTuple, requestFrame } from '../ui/fit';
 import { Box3 } from 'three';
 import { downloadData } from '../tools/download';
+import { runOp } from '../ops/actionBridge';
 
 export interface PresetSummary {
   id: string;
@@ -302,6 +303,7 @@ export const presetsPlugin: AppPlugin = {
       },
       exportFile: () => exportFile(app),
       importFile: () => fileInput?.click(),
+      exportBlender: (id) => void runOp(app, 'view.exportBlender', { preset: id }, 'ui', { ask: true }),
       subscribe: (cb) => {
         listeners.add(cb);
         return () => listeners.delete(cb);
@@ -414,6 +416,7 @@ function buildGui(app: ViewerApp, st: PresetStore, host: PanelHost): void {
   } }, 'save').name('Save current as preset');
   f.add({ exp: () => exportFile(app) }, 'exp').name('Export presets');
   f.add({ imp: () => host.importFile() }, 'imp').name('Import presets');
+  f.add({ blender: () => host.exportBlender(findPreset(st.list(), guiState.preset)?.id ?? 'current') }, 'blender').name('Export to Blender…');
   const statusCtl = f.add(guiState, 'status').name('Preset status');
   statusCtl.disable();
   guiRefresh = () => {
