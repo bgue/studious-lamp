@@ -10,7 +10,10 @@ import { OCC_EDGE_LIGHT, OCC_EDGE_PEAK } from '../cinematic/occluderEdges';
 import { hexToRgb } from '../cinematic/dressing';
 import { boxPlanes, fitBox, sectionPlane } from '../section/maths';
 import type { ClipPlane, SectionBox } from '../section/maths';
+import { DEFAULT_TIER_SETTINGS } from '../algo/tiers';
 import { LOOK_LABEL, lookOf } from './blenderStyle';
+import { encodeLook, encodeOcc, GHOST_BELOW } from './blenderLook';
+import type { BlenderLookInput } from './blenderLook';
 import type { Look, StyleDoc } from './blenderStyle';
 
 export type Vec3 = [number, number, number];
@@ -45,6 +48,8 @@ export interface BlenderSceneInput {
   roleIds: { focus: string[]; context: string[] } | null;
   hiddenIds: string[];
   tints: Record<string, Rgb>;
+  /** What each element looks like (colour, opacity, role); null: by IFC class only. */
+  look?: BlenderLookInput | null;
 }
 
 export interface BlenderExportOptions {
@@ -61,9 +66,11 @@ export interface BlenderExportOptions {
   /** Longest GlobalId list written (the rest is left out and the script says so). */
   maxIds: number;
   includeModelName: boolean;
+  /** `auto`: the viewer's opacities when the export came from the live view, else Blender works them out. */
+  occluders: 'auto' | 'exported' | 'recompute';
 }
 
-export const DEFAULT_EXPORT_OPTIONS: BlenderExportOptions = { engine: 'eevee', target: 'bonsai', camera: true, section: true, tints: true, elements: 'ids', maxIds: 500, includeModelName: true };
+export const DEFAULT_EXPORT_OPTIONS: BlenderExportOptions = { engine: 'eevee', target: 'bonsai', camera: true, section: true, tints: true, elements: 'ids', maxIds: 500, includeModelName: true, occluders: 'auto' };
 
 export interface BlenderScriptInput {
   /** Name of the style, as the person sees it (preset name or "Current view"). */
@@ -83,7 +90,7 @@ export interface BlenderScriptResult {
   mapped: string[];
   approximated: string[];
   notMapped: string[];
-  counts: { classes: number; focusIds: number; contextIds: number; hiddenIds: number; tints: number; planes: number; truncated: boolean };
+  counts: { classes: number; focusIds: number; contextIds: number; hiddenIds: number; tints: number; planes: number; truncated: boolean; lookIds: number; palette: number; ghosted: number; occluders: 'exported' | 'recompute'; focusFront: boolean };
 }
 
 // ---------------------------------------------------------------- python literals
@@ -320,6 +327,8 @@ interface Built {
   look: Look;
   clip: ClipSpec;
   camera: Record<string, unknown> | null;
+  occMode: 'exported' | 'recompute';
+  focusFront: boolean;
 }
 
 function buildStyle(inp: BlenderScriptInput): Built {
@@ -333,12 +342,27 @@ function buildStyle(inp: BlenderScriptInput): Built {
   const roles: Record<RoleName, RoleSpec> = { focus: role({}), context: role({}), other: role({}) };
   const ghost = ghostOpacity(st);
 
+  const lk = scene.look ?? null;
+  const ghostable = st.xray && !imaging;
+  const occMode: 'exported' | 'recompute' = !ghostable || o.occluders === 'exported' ? 'exported' : o.occluders === 'recompute' ? 'recompute' : lk?.opacity ? 'exported' : 'recompute';
+  const nGhost = lk ? lk.elements.filter((e) => e.role === 'g').length : 0;
   if (st.xray && !imaging) {
-    roles.context = role({ shader: 'ghost', opacity: ghost, desaturate: st.display.ghostDesaturate, shadows: false, hide: ghost <= 0.01 });
+    roles.context = role({ shader: 'ghost', opacity: ghost, desaturate: st.display.ghostDesaturate, shadows: false, hide: ghost <= 0.01 && !lk });
     if (st.farMode === 'hidden') roles.other = role({ shader: 'ghost', opacity: 0, shadows: false, hide: true });
-    mapped.push(`x-ray ghosting: the context (host and near elements) is a ghost material at opacity ${ghost}, desaturated by ${st.display.ghostDesaturate}; far elements stay solid${st.farMode === 'hidden' ? ' (far mode "hidden": hidden)' : ''}`);
-    approx.push(`Ghost opacity is one constant (alphaMin ${st.sightlines.alphaMin} + 25 % of the range to alphaMax ${st.sightlines.alphaMax}); the viewer changes it per frame from the sightlines, Blender cannot`);
+    if (lk && occMode === 'exported' && lk.opacity) {
+      mapped.push(`x-ray ghosting: every element has the opacity the viewer showed for the camera at export time (${nGhost} ghosted; the sightline result after the easing settled), read from the object colour alpha by one ghost material (desaturated by ${st.display.ghostDesaturate}, with the viewer's rim); the ghosted elements cast no shadow${st.farMode === 'hidden' ? '; far mode "hidden": the far elements are hidden' : ''}`);
+    } else if (occMode === 'recompute') {
+      mapped.push(`x-ray ghosting: worked out in Blender for the scene camera: rays from sample points of the focus toward the camera (scene.ray_cast), the viewer's formula (alphaMin ${st.sightlines.alphaMin}, alphaMax ${st.sightlines.alphaMax}, gamma ${st.sightlines.gamma}, occluder scope ${st.sightlines.occluderScope ?? 'all'}, far weight ${st.sightlines.farWeight}${st.tiersMode ? ', tiers by IFC class' : ''}); move the camera in Blender and run the script again to ghost for the new view`);
+      approx.push('The ray start points are vertices of the focus objects, evenly spread (at most samplesPerObject per object and maxSamples in all); the viewer samples points on the surface, so the opacities are close to the viewer\'s, not identical');
+    } else {
+      mapped.push(`x-ray ghosting: the context (host and near elements) is a ghost material at opacity ${ghost}, desaturated by ${st.display.ghostDesaturate}; far elements stay solid${st.farMode === 'hidden' ? ' (far mode "hidden": hidden)' : ''}`);
+      approx.push(`Ghost opacity is one constant (alphaMin ${st.sightlines.alphaMin} + 25 % of the range to alphaMax ${st.sightlines.alphaMax}); with no per-element opacities in this export, every context element gets it`);
+    }
   } else if (!st.xray && !imaging) mapped.push('x-ray off: every element is solid');
+  const focusFront = st.display.inFront && ghostable;
+  if (focusFront) mapped.push('focus in front: the focus is rendered again alone (a second scene, XRAY_FocusScene, film transparent) and composited over the picture, so the highlighted parts show through the ghosts and the solid elements, as in the viewer; set STYLE["focus_front"] to False to switch it off');
+  if (lk) mapped.push(`colours: each element has the colour the viewer drew (${lk.source === 'viewer' ? 'its own, a style or a tint' : 'the model colour'}), a palette of ${new Set(lk.elements.map((e) => e.color.join(','))).size} colours, written on the object (obj.color, read by an Object Info node) so one material per shader serves every object`);
+  if (lk) mapped.push('objects with several material slots (a window: frame and glass) keep each slot\'s own colour and transparency; the shader of the role is applied on top and the element colour is not used for them');
   if (look === 'glow') {
     const emission = Math.round((2 + cin.bloomStrength * 8) * 100) / 100;
     roles.focus = role({ shader: 'glow', emission });
@@ -411,11 +435,11 @@ function buildStyle(inp: BlenderScriptInput): Built {
   else if (look === 'mri') none.push('MRI slab: no focus or model bounds to place it.');
 
   // not mapped
-  if (st.display.inFront && st.xray && !imaging) none.push('"Focus in front" (the focus drawn over everything) has no Blender counterpart; the focus is occluded by solid geometry.');
   if (st.clearance.enabled) none.push('Clearance colouring (red, amber and blue by distance to the focus) is not exported.');
   if (cin.fogStrength > 0 && cin.dressing && !imaging) none.push('Distance fog of the scene dressing.');
   if (cin.groundShadow) none.push('The ground shadow plane.');
   if (cin.grade.enabled && st.xray && !imaging) none.push('Depth-graded ghosting (cooler and darker with depth).');
+  if (lk && occMode === 'recompute' && Object.values(st.classStyles).some((c) => c && (c.alphaMin !== undefined || c.alphaMax !== undefined))) none.push('Per-class alphaMin and alphaMax of the class styles are not applied when Blender recomputes the opacities (the exported ones include them).');
   if (cin.sweep.enabled || cin.reveal || cin.flyTo || cin.autoOrbit) none.push('Animated effects (reveal, sweep, fly-to, auto orbit) are not exported: the script sets one still look.');
   if (post.motionBlur > 0) none.push('Motion blur.');
   if (imaging && imgCfg.style === 'mri' && imgCfg.mri.scan) none.push('The MRI scan animation: the slab sits at the "position" setting.');
@@ -454,12 +478,32 @@ function buildStyle(inp: BlenderScriptInput): Built {
     ghost_fill_ink: FILL_INK,
     ghost_rim_ink: RIM_INK,
     roles,
+    occluders: occMode,
+    occ: {
+      alpha_min: st.sightlines.alphaMin,
+      alpha_max: st.sightlines.alphaMax,
+      gamma: st.sightlines.gamma,
+      far_weight: st.sightlines.farWeight,
+      scope: st.sightlines.occluderScope ?? 'all',
+      far_mode: st.farMode,
+      layer_weighting: st.sightlines.layerWeighting ?? 'front',
+      layer_falloff: st.sightlines.layerFalloff,
+      layer_budget: st.sightlines.layerBudget,
+      samples_per_object: st.sightlines.samplesPerObject,
+      max_samples: st.sightlines.maxSamples,
+      tiers_mode: st.tiersMode,
+      tiers: st.tiers,
+      tier_weight: DEFAULT_TIER_SETTINGS.tierWeight,
+      tier_alpha_min: DEFAULT_TIER_SETTINGS.tierAlphaMin,
+      ghost_below: GHOST_BELOW,
+    },
+    focus_front: focusFront,
     imaging: imaging ? img : img,
     post: postSpec,
     edges: { lines, crease_angle_deg: 100 },
     clip,
   };
-  return { style: spec, mapped, approx, none, look, clip, camera: camSpec };
+  return { style: spec, mapped, approx, none, look, clip, camera: camSpec, occMode, focusFront };
 }
 
 // ---------------------------------------------------------------- elements
@@ -505,8 +549,25 @@ function buildElements(inp: BlenderScriptInput, look: Look, none: string[], appr
   if (tintsAll.length > cap) truncated = true;
   const tints: Record<string, number[]> = {};
   for (const k of tintKeys) tints[k] = vr(scene.tints[k]!);
-  if (truncated) none.push(`GlobalId lists are capped at ${cap}: the longer ones were cut (focus ${scene.roleIds?.focus.length ?? 0}, context ${scene.roleIds?.context.length ?? 0}, hidden ${scene.hiddenIds.length}, tinted ${tintsAll.length}). Raise the cap in the export dialog or the operator parameter maxIds.`);
-  return { elements: { classes, role_ids: roleIds, hidden_ids: hidden, tints }, counts: { classes: scene.classes.length, focusIds, contextIds, hiddenIds: hidden.length, tints: tintKeys.length, planes: 0, truncated } };
+  let lookSpec: Record<string, unknown> | null = null;
+  let lookIds = 0;
+  let palette = 0;
+  let ghosted = 0;
+  if (o.elements === 'ids' && scene.look) {
+    const enc = encodeLook(scene.look);
+    lookIds = scene.look.elements.length;
+    palette = enc.palette.length;
+    ghosted = scene.look.elements.filter((e) => e.role === 'g').length;
+    lookSpec = {
+      source: scene.look.source,
+      opacity: scene.look.opacity,
+      palette: enc.palette,
+      groups: enc.groups,
+      occ: scene.look.occ ? encodeOcc(scene.look.occ) : null,
+    };
+  }
+  if (truncated && !lookSpec) none.push(`GlobalId lists are capped at ${cap}: the longer ones were cut (focus ${scene.roleIds?.focus.length ?? 0}, context ${scene.roleIds?.context.length ?? 0}, hidden ${scene.hiddenIds.length}, tinted ${tintsAll.length}). Raise the cap in the export dialog or the operator parameter maxIds.`);
+  return { elements: { classes, role_ids: roleIds, hidden_ids: hidden, tints, look: lookSpec }, counts: { classes: scene.classes.length, focusIds, contextIds, hiddenIds: hidden.length, tints: tintKeys.length, planes: 0, truncated, lookIds, palette, ghosted, occluders: 'exported', focusFront: false } };
 }
 
 // ---------------------------------------------------------------- header
@@ -529,11 +590,26 @@ export function generateBlenderScript(inp: BlenderScriptInput): BlenderScriptRes
   const built = buildStyle(inp);
   const { elements, counts } = buildElements(inp, built.look, built.none, built.approx);
   counts.planes = built.clip.planes.length;
+  counts.occluders = built.occMode;
+  counts.focusFront = built.focusFront;
   const sc = inp.scene;
   const o = inp.options;
   const notMapped = [...built.none];
   built.style['not_mapped'] = notMapped;
-  const sceneSpec: Record<string, unknown> = { camera: built.camera, units: 'metres', origin_shift_ifc: vr(sc.originShift) };
+  let modelBounds: number[] | null = null;
+  if (sc.bounds) {
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < 8; i++) {
+      const c = toBlenderPoint([i & 1 ? sc.bounds[3] : sc.bounds[0], i & 2 ? sc.bounds[4] : sc.bounds[1], i & 4 ? sc.bounds[5] : sc.bounds[2]], o.target, sc.originShift);
+      for (let a = 0; a < 3; a++) {
+        lo[a] = Math.min(lo[a]!, c[a]!);
+        hi[a] = Math.max(hi[a]!, c[a]!);
+      }
+    }
+    modelBounds = vr([...lo, ...hi]);
+  }
+  const sceneSpec: Record<string, unknown> = { camera: built.camera, keep_camera: false, units: 'metres', origin_shift_ifc: vr(sc.originShift), model_bounds: modelBounds };
   const L: string[] = [];
   L.push('# =====================================================================================================================');
   L.push('# X-ray viewer style for Blender');
@@ -551,6 +627,11 @@ export function generateBlenderScript(inp: BlenderScriptInput): BlenderScriptRes
   L.push('#   Run it again after you edit the settings below: it replaces its own XRAY_* materials, node groups, camera,');
   L.push('#   light, world and collections, and puts your own materials back first, so nothing piles up.');
   L.push('#   Set RENDER_OUTPUT (just above the runtime part) to a file path to also render one still. Nothing is written otherwise.');
+  L.push('#');
+  L.push('# GHOSTING (opacity of the elements in the way of the focus)');
+  L.push(`#   STYLE["occluders"] is "${built.occMode}" in this file. "exported": each element has the opacity the viewer showed (ELEMENTS["look"]).`);
+  L.push('#   To ghost for another view: move the camera in Blender, set STYLE["occluders"] = "recompute" and SCENE["keep_camera"] = True, run the script again.');
+  L.push('#   It then casts rays from the focus toward the scene camera (scene.ray_cast), counts what is crossed and applies the viewer\'s formula.');
   L.push('#');
   L.push('# MAPPED');
   for (const m of built.mapped) L.push(...wrap('#   - ', m));

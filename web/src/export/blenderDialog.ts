@@ -69,7 +69,8 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
     const style = select('Style', styleOptions, styleId, 'A preset (built-in or saved) or the view as it is now');
     const target = select('Blender side', [['bonsai', 'IFC open in Bonsai'], ['gltf', 'glTF / GLB import']], initial.target ?? DEFAULT_EXPORT_OPTIONS.target, 'How the model got into Blender: Bonsai keeps IFC coordinates; a GLB from tools/ifc2glb.py is moved by the model origin shift');
     const engine = select('Render engine', [['eevee', 'EEVEE'], ['cycles', 'Cycles (CPU)']], initial.engine ?? DEFAULT_EXPORT_OPTIONS.engine, 'The engine the script sets up');
-    box.append(style.row, target.row, engine.row);
+    const occluders = select('Opacities', [['auto', 'As the viewer shows them (current view), else worked out in Blender'], ['exported', 'The viewer\'s opacities now'], ['recompute', 'Worked out in Blender for its camera']], initial.occluders ?? DEFAULT_EXPORT_OPTIONS.occluders, 'How much each blocking element is ghosted: the opacities the viewer shows for this camera, or Blender casts rays from the focus to its own camera and applies the same formula (move the camera in Blender, run again)');
+    box.append(style.row, target.row, engine.row, occluders.row);
 
     const camera = check('Camera', initial.camera ?? true, 'Position, target and field of view of the camera now');
     const section = check('Section and cuts', initial.section ?? true, 'Section box and plane, peel and behind cuts');
@@ -103,6 +104,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       section: section.cb.checked,
       tints: tints.cb.checked,
       elements: elements.cb.checked ? 'ids' : 'classes',
+      occluders: occluders.sel.value as 'auto' | 'exported' | 'recompute',
       maxIds: Math.max(0, Math.min(20000, Math.floor(Number(cap.value) || 0))),
     });
 
@@ -122,7 +124,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       const c = current.counts;
       sum.textContent = '';
       sum.append(
-        el('div', undefined, undefined, `${current.name}: ${current.look} look, ${c.classes} classes, ${c.planes} clip plane${c.planes === 1 ? '' : 's'}, ${c.focusIds + c.contextIds} listed elements, ${c.hiddenIds} hidden, ${c.tints} tinted.`),
+        el('div', undefined, undefined, `${current.name}: ${current.look} look, ${c.classes} classes, ${c.planes} clip plane${c.planes === 1 ? '' : 's'}, ${c.lookIds} elements with their own colour, ${c.ghosted} ghosted by the viewer, ${c.hiddenIds} hidden; opacities: ${c.occluders === 'exported' ? 'the viewer\'s' : 'worked out in Blender'}${c.focusFront ? '; focus in front' : ''}.`),
       );
       if (current.notMapped.length > 0) sum.append(el('div', 'xbe-warn', undefined, `Not mapped (${current.notMapped.length}): ${current.notMapped.slice(0, 3).map((s) => s.replace(/\.$/, '')).join('; ')}${current.notMapped.length > 3 ? '; ...' : ''}. The script lists all of them.`));
       ta.value = current.text;
@@ -139,7 +141,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       document.removeEventListener('keydown', onKey, true);
       resolve(v);
     };
-    for (const c of [style.sel, target.sel, engine.sel, camera.cb, section.cb, elements.cb, tints.cb, cap]) c.addEventListener('change', refresh);
+    for (const c of [style.sel, target.sel, engine.sel, occluders.sel, camera.cb, section.cb, elements.cb, tints.cb, cap]) c.addEventListener('change', refresh);
     bCopy.addEventListener('click', () => {
       if (!current) return;
       const text = current.text;

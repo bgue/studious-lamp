@@ -7,7 +7,7 @@ export const EXPORT_OPS: AnyOp[] = [
   {
     id: 'view.exportBlender', label: 'Export a style to Blender (Python script)', group: 'Export', version: 1, effect: 'export', needs: ['model'], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
-    description: 'Writes a self-contained Python script that sets up a Blender scene in a style of the viewer: materials, world, camera, render settings, section, edges and glow. '
+    description: 'Writes a self-contained Python script that sets up a Blender scene in a style of the viewer: the own colour and opacity of every element, materials, world, camera, render settings, section, edges, glow and the focus in front. '
       + 'Run it in Blender (blender file.blend --python style.py) or paste it in the Text Editor. In the viewer it opens a dialog; on the command line the camera is a 3/4 view of the model.',
     params: {
       type: 'object',
@@ -15,6 +15,7 @@ export const EXPORT_OPS: AnyOp[] = [
         preset: { type: 'string', maxLength: 120, default: 'current', description: 'Preset id, name or key number, or "current" for the view as it is now.' },
         engine: { type: 'string', enum: ['eevee', 'cycles'], default: 'eevee', description: 'The Blender render engine to set up.' },
         target: { type: 'string', enum: ['bonsai', 'gltf'], default: 'bonsai', description: 'bonsai: the IFC is open in Bonsai (IFC coordinates). gltf: the model was imported from the GLB of tools/ifc2glb.py.' },
+        occluders: { type: 'string', enum: ['auto', 'exported', 'recompute'], default: 'auto', description: 'How the elements in the way of the focus are ghosted. auto: the opacities the viewer shows now (current view in the viewer), else Blender works them out. exported: the viewer\'s. recompute: Blender casts rays from the focus to its camera and applies the viewer\'s formula.' },
         camera: { type: 'boolean', default: true, description: 'Put the camera in the script.' },
         section: { type: 'boolean', default: true, description: 'Put the section box, section plane and the peel or behind cuts in the script.' },
         elements: { type: 'string', enum: ['ids', 'classes'], default: 'ids', description: 'ids: lists of GlobalIds (focus, context, hidden, tinted) as well as the classes. classes: by IFC class only.' },

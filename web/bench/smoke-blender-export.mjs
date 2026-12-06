@@ -1,9 +1,12 @@
 // Smoke for "Export to Blender": starts its own vite (port 5943), opens the house, opens the dialog from the Presets drawer, checks the script in the
 // dialog (header, STYLE dict), the style choice, the Copy button (the clipboard holds the script) and the Download button (a .py file with the same text).
+// A second part exports the Process-Plant from a known selection and camera (fire-water pipes behind the pump house wall) and compares the opacities and colours in the downloaded
+// script with what the renderer holds. BLENDER_OCC_OUT=<dir> keeps the case for tools/blender_check.py (--occluder): the script, the viewer's alphas and a screenshot.
 // Usage: SMOKE_PORT=5943 node bench/smoke-blender-export.mjs      (kills its vite by port at the end: lsof -ti tcp:5943 | xargs -r kill)
 import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -118,6 +121,88 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   check('Escape closes the dialog', (await page.locator('[data-xray-dialog="blender-export"]').count()) === 0);
+
+  // ---- the occluder case on the plant: the script's opacities and colours are the renderer's
+  const outDir = process.env.BLENDER_OCC_OUT ?? resolve(tmpdir(), 'xray-blender-occluder');
+  mkdirSync(outDir, { recursive: true });
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  const p2 = await ctx2.newPage();
+  const errors2 = [];
+  p2.on('pageerror', (e) => errors2.push(e.message));
+  await p2.goto(`http://127.0.0.1:${port}/?model=process-plant`, { timeout: 300000 });
+  await p2.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
+  await p2.waitForFunction('!!window.__xrayPresets', null, { timeout: 20000 });
+  const SEL = 1572; // pipe 200-FW-9104-D1A spool 01: its run (the fire-water system) is the focus; the pump house wall S stands between it and the camera
+  const live = await p2.evaluate((sel) => {
+    const app = window.__xray.app;
+    app.selectIds([sel]);
+    const cam = app.renderer.camera;
+    const ctl = app.renderer.controls;
+    cam.position.set(-15, -6, 25);
+    ctl.target.set(-15, -9, 14);
+    cam.updateMatrixWorld();
+    ctl.update();
+    app.runSightlinesNow();
+    app.controller.settle();
+    app.renderer.markDirty();
+    const els = app.loaded.model.elements;
+    const st = app.renderer.state;
+    const rows = els.map((e, i) => ({ gid: e.globalId, cls: e.ifcClass, name: e.name, alpha: st.alpha[i], flags: st.flags[i], color: [st.color[i * 3], st.color[i * 3 + 1], st.color[i * 3 + 2]], model: e.color.slice(0, 3) }));
+    return { rows, focus: [...app.controller.classification.focus].map((i) => els[i].globalId), cam: { pos: cam.position.toArray(), tgt: ctl.target.toArray(), fov: cam.fov, aspect: cam.aspect } };
+  }, SEL);
+  await p2.waitForTimeout(1500);
+  await p2.screenshot({ path: resolve(outDir, 'blender-occluder-viewer.png') });
+  await p2.evaluate(() => window.__xrayToolbar.open('presets'));
+  await p2.waitForTimeout(500);
+  await p2.locator('.xt-drawer button', { hasText: 'Export to Blender…' }).first().click();
+  const dlg2 = p2.locator('[data-xray-dialog="blender-export"]');
+  await dlg2.waitFor({ timeout: 60000 });
+  await dlg2.locator('select').nth(1).selectOption('gltf');
+  await p2.waitForTimeout(500);
+  const [dl2] = await Promise.all([p2.waitForEvent('download', { timeout: 120000 }), dlg2.locator('[data-act="download"]').click()]);
+  const plantScript = readFileSync(await dl2.path(), 'utf8');
+  writeFileSync(resolve(outDir, 'occluder.py'), plantScript);
+  const pyCode = ['import ast, json, sys', 'tree = ast.parse(open(sys.argv[1]).read())', 'out = {}', 'for n in tree.body:', '    if isinstance(n, ast.Assign) and n.targets[0].id in ("STYLE", "ELEMENTS", "SCENE"):', '        out[n.targets[0].id] = ast.literal_eval(n.value)', 'print(json.dumps(out))'].join('\n');
+  const dicts = JSON.parse(execSync(`python3 -I -c '${pyCode}' ${resolve(outDir, 'occluder.py')}`, { maxBuffer: 1 << 28 }).toString());
+  const lk = dicts.ELEMENTS.look;
+  const byGid = new Map();
+  for (const g of lk.groups) for (const id of g.ids) byGid.set(id, { color: lk.palette[g.c], alpha: g.a, role: g.r });
+  const rows = live.rows;
+  const hid = (r) => (r.flags & 2) !== 0 || r.alpha < 0;
+  let worstA = 0;
+  let worstC = 0;
+  let missing = 0;
+  for (const r of rows) {
+    const e = byGid.get(r.gid);
+    if (!e) { missing++; continue; }
+    if (!hid(r)) worstA = Math.max(worstA, Math.abs(e.alpha - ((r.flags & 1) !== 0 ? 1 : r.alpha)));
+    worstC = Math.max(worstC, ...e.color.map((v, i) => Math.abs(v - r.color[i])));
+  }
+  check('the script carries every element of the plant (palette and groups)', missing === 0 && byGid.size === rows.length, `${byGid.size} of ${rows.length}`);
+  check('the script says the opacities are exported, from the live view', dicts.STYLE.occluders === 'exported' && lk.opacity === true && lk.source === 'viewer');
+  check('the opacity of every element in the script is the renderer\'s live alpha (settled, quantised to 0.01)', worstA <= 0.0051, `worst difference ${worstA.toFixed(4)}`);
+  check('the colour of every element in the script is the renderer\'s colour (to 0.001)', worstC <= 0.00051, `worst difference ${worstC.toFixed(4)}`);
+  const wall = rows.find((r) => r.name === 'Pump house wall S');
+  const far = rows.find((r) => ['IfcWall', 'IfcSlab', 'IfcBeam', 'IfcColumn'].includes(r.cls) && r.alpha >= 0.99 && !hid(r) && /wall|slab/i.test(r.name));
+  check('the wall in front of the focus is ghosted in the script and in the viewer', byGid.get(wall.gid).alpha < 0.85 && wall.alpha < 0.85, `${byGid.get(wall.gid).alpha} / ${wall.alpha.toFixed(2)}`);
+  check('a wall or slab the focus does not look through stays opaque in both', byGid.get(far.gid).alpha >= 0.95 && far.alpha >= 0.95, `${byGid.get(far.gid).alpha} / ${far.alpha.toFixed(2)}`);
+  const pipeA = rows.find((r) => r.cls === 'IfcPipeSegment' && r.model.join() === '0.2,0.7,0.35');
+  const pipeB = rows.find((r) => r.cls === 'IfcPipeSegment' && r.model.join() === '0.88,0.62,0.2');
+  check('pipes of two services keep their own colours (not the class mean)', byGid.get(pipeA.gid).color.join() === '0.2,0.7,0.35' && byGid.get(pipeB.gid).color.join() === '0.88,0.62,0.2', `${byGid.get(pipeA.gid).color} ${byGid.get(pipeB.gid).color}`);
+  check('the occluder information for recomputing is there (focus and context)', Array.isArray(lk.occ) && lk.occ.reduce((n, g) => n + g.ids.length, 0) > 100 && lk.groups.some((g) => g.r === 'f'));
+  check('the script of the whole plant stays under 1 MB', plantScript.length < 1_000_000, `${(plantScript.length / 1024).toFixed(0)} KB, ${lk.palette.length} colours, ${lk.groups.length} groups`);
+  check('the focus in front is on in the script', dicts.STYLE.focus_front === true);
+  const caseDoc = {
+    selection: SEL, selGid: rows[SEL].gid, selColor: rows[SEL].color.map((v) => Math.round(v * 1000) / 1000), camera: live.cam, focus: live.focus, script: 'occluder.py',
+    blocker: wall.gid, blockerAlpha: wall.alpha, clearContext: far.gid, clearAlpha: far.alpha,
+    pipes: { orange: { gid: pipeB.gid, color: pipeB.model }, green: { gid: pipeA.gid, color: pipeA.model } },
+    alphas: Object.fromEntries(rows.filter((r) => !hid(r) && (r.flags & 1) === 0).map((r) => [r.gid, Math.round(r.alpha * 1000) / 1000])),
+    hidden: rows.filter(hid).map((r) => r.gid),
+    colors: Object.fromEntries(rows.map((r) => [r.gid, r.color.map((v) => Math.round(v * 1000) / 1000)])),
+  };
+  writeFileSync(resolve(outDir, 'occluder-case.json'), JSON.stringify(caseDoc));
+  check('no page errors in the plant part', errors2.length === 0, errors2.slice(0, 3).join(' | '));
+  await ctx2.close();
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   failed++;

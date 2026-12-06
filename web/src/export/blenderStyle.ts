@@ -18,6 +18,7 @@ import type { CinematicConfig } from '../plugins/cinematic';
 import { DEFAULT_CLASSIFICATION, DEFAULT_SIGHTLINES } from '../types';
 import type { ClassStyles, SightlineSettings } from '../types';
 import { touchedSections } from '../presets/engine';
+import { defaultTiers } from '../controller';
 import type { Preset } from '../presets/model';
 
 export type Look = 'solid' | 'ghost' | 'radiograph' | 'mri' | 'glow' | 'cutaway';
@@ -26,6 +27,8 @@ export type Look = 'solid' | 'ghost' | 'radiograph' | 'mri' | 'glow' | 'cutaway'
 export interface StyleDoc {
   xray: boolean;
   farMode: 'opaque' | 'hidden';
+  tiersMode: boolean;
+  tiers: string[][];
   sightlines: SightlineSettings;
   display: { edgeAlpha: number; ghostDesaturate: number; inFront: boolean };
   viewModes: ViewModesConfig;
@@ -48,6 +51,8 @@ export function defaultStyleDoc(): StyleDoc {
   return {
     xray: true,
     farMode: 'opaque',
+    tiersMode: false,
+    tiers: defaultTiers(DEFAULT_CLASSIFICATION.focusClasses),
     sightlines: { ...DEFAULT_SIGHTLINES },
     display: { edgeAlpha: 0.8, ghostDesaturate: 0.8, inFront: true },
     viewModes: defaultViewModes(),

@@ -11,8 +11,10 @@ import type { Preset } from '../presets/model';
 import { densityForMaterial } from '../imaging/maths';
 import type { SceneModel } from '../types';
 import { DEFAULT_EXPORT_OPTIONS, generateBlenderScript, threeQuarterCamera } from './blenderScript';
+import type { BlenderLookInput } from './blenderLook';
 import type { BlenderExportOptions, BlenderSceneInput, BlenderScriptResult, Box6, ClassInfo, Rgb, Vec3 } from './blenderScript';
 import { LOOK_LABEL, lookOf, resolveStyle } from './blenderStyle';
+import { captureLook, modelLook, quantColor } from './blenderLook';
 import type { StyleDoc } from './blenderStyle';
 
 export const CURRENT_VIEW = 'current';
@@ -123,6 +125,34 @@ function liveScene(live: Live, scene: SceneModel, base: BlenderSceneInput): void
   }
 }
 
+/**
+ * Every element's colour and opacity. In the viewer: what the renderer holds now (a preset that is not the current view keeps the colours and the roles but not
+ * the opacities, which belong to the live settings). Headless: the model colours, the class styles, and no opacity (Blender works it out).
+ */
+function buildLook(scene: SceneModel, live: Live | null, otherPreset: boolean, o: BlenderExportOptions, style: StyleDoc, classes: ClassInfo[]): BlenderLookInput {
+  const focusSet = new Set(style.focusClasses);
+  const hasFocus = style.xray && scene.elements.some((e) => focusSet.has(e.ifcClass));
+  const look = live ? captureLook(live.app, scene) : modelLook(scene, focusSet, hasFocus);
+  const byClass = new Map(classes.map((c) => [c.ifcClass, c]));
+  const clsOf = new Map(scene.elements.map((e) => [e.globalId, e.ifcClass]));
+  for (const e of look.elements) {
+    const cls = clsOf.get(e.gid) ?? '';
+    const cs = style.classStyles[cls];
+    if (!live && cs?.hidden) e.role = 'h';
+    if (!live && cs?.color) e.color = quantColor(cs.color);
+    if (!o.tints) {
+      const c = cs?.color ?? byClass.get(cls)?.color;
+      if (c) e.color = quantColor(c);
+    }
+    if (live && otherPreset) {
+      e.alpha = 1;
+      if (e.role === 'g') e.role = 'n';
+    }
+  }
+  if (live && otherPreset) look.opacity = false;
+  return look;
+}
+
 export interface BuildInput {
   scene: SceneModel;
   app?: ViewerApp | null;
@@ -168,8 +198,10 @@ export function buildBlenderExport(inp: BuildInput): BlenderExport {
     roleIds: null,
     hiddenIds: [],
     tints: {},
+    look: null,
   };
   if (live) liveScene(live, scene, base);
+  if (options.elements === 'ids') base.look = buildLook(scene, live, preset !== null, options, style, base.classes);
   if (!base.camera && bounds) base.camera = threeQuarterCamera(bounds);
   // A preset that is not the one in force: its cuts and view modes are not live, so the live planes would be wrong.
   if (preset) base.planes = null;

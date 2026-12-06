@@ -63,14 +63,110 @@ def hexkey(c):
     return "%02x%02x%02x" % tuple(int(round(max(0.0, min(1.0, v)) * 255)) for v in c[:3])
 
 
+def srgb_of(v):
+    """The inverse of lin: a linear value to the sRGB number the viewer draws."""
+    v = max(0.0, min(1.0, float(v)))
+    return v * 12.92 if v <= 0.0031308 else 1.055 * (v ** (1.0 / 2.4)) - 0.055
+
+
+# ==== PURE MATH BEGIN: the viewer's ghosting formula, no Blender in it (the unit tests run this part with plain python) ====
+def _js_round(x):
+    return int(math.floor(x + 0.5))
+
+
+def layer_credit(cfg, k):
+    """Hit credit of the k-th occluder on a ray (k = 0 nearest the camera): the viewer's layerCredit."""
+    mode = cfg.get("layer_weighting") or "front"
+    if mode == "uniform":
+        return 1.0
+    if mode == "budget":
+        return 1.0 if k < max(0, _js_round(cfg.get("layer_budget", 2))) else 0.0
+    return float(cfg.get("layer_falloff", 0.5)) ** k
+
+
+def occluder_alphas(cfg, sample_ranks, rays, elems):
+    """The settled opacity of every occluder, as the viewer works it out (sightlines / sightlinesTiered, then the floor and the cap).
+    cfg: STYLE["occ"]. sample_ranks: the tier rank of the owner of each sample (all 0 without tiers). rays[i]: the keys of the candidates the ray of
+    sample i crosses, in order from the sample toward the camera. elems: key -> {"kind": "h" host | "n" near | "f" far, "w": proximity weight,
+    "rank": tier rank, "floor": lowest opacity (-1 hidden), "cap": highest opacity}. Returns key -> opacity (None: hidden)."""
+    a_min, a_max, gamma, far_w = cfg["alpha_min"], cfg["alpha_max"], cfg["gamma"], cfg["far_weight"]
+    scope_all = (cfg.get("scope") or "all") == "all"
+    tiers = bool(cfg.get("tiers_mode"))
+    n = len(sample_ranks)
+    hit = {}
+
+    def usable(k):
+        e = elems.get(k)
+        return e is not None and (e["kind"] != "f" or scope_all)
+
+    if tiers:
+        tier_n = len(cfg["tiers"])
+        tw, tam = cfg["tier_weight"], cfg["tier_alpha_min"]
+
+        def weight_of(r):
+            return tw[r] if r < len(tw) else 1.0
+
+        mass = [0.0] * (max(tier_n, max(sample_ranks) + 1 if sample_ranks else 0) + 1)
+        for r in sample_ranks:
+            mass[r] += weight_of(r)
+        eligible = [0.0] * len(mass)
+        for r in range(1, len(mass)):
+            eligible[r] = eligible[r - 1] + mass[r - 1]
+        for s, ray in enumerate(rays):
+            sr = sample_ranks[s]
+            keys = [k for k in ray if usable(k) and sr < elems[k]["rank"]]
+            last = len(keys) - 1
+            for j, k in enumerate(keys):
+                credit = layer_credit(cfg, last - j)
+                if credit > 0:
+                    hit[k] = hit.get(k, 0.0) + weight_of(sr) * credit
+    else:
+        for ray in rays:
+            keys = [k for k in ray if usable(k)]
+            last = len(keys) - 1
+            for j, k in enumerate(keys):
+                credit = layer_credit(cfg, last - j)
+                if credit > 0:
+                    hit[k] = hit.get(k, 0.0) + credit
+    out = {}
+    for key, e in elems.items():
+        kind = e["kind"]
+        if kind == "f" and not scope_all:
+            out[key] = min(e["cap"], 1.0)  # not an occluder under scope "near": opaque, but a class cap still applies
+            continue
+        amin = a_min
+        if tiers:
+            r = e["rank"]
+            if kind != "f" and r < 1:
+                continue
+            denom = eligible[r] if r < len(eligible) else 0.0
+            occl = min(1.0, hit.get(key, 0.0) / denom) if denom > 0 else 0.0
+            amin = tam[r] if r < len(tam) else a_min
+        else:
+            occl = min(1.0, hit.get(key, 0.0) / n) if n > 0 else 0.0
+        if kind == "f":
+            target = 1.0 + (amin - 1.0) * (occl ** gamma) * far_w
+        else:
+            target = a_max + (amin - a_max) * (occl ** gamma) * e["w"]
+        out[key] = None if e["floor"] < 0 else min(e["cap"], max(target, e["floor"]))
+    return out
+# ==== PURE MATH END ====
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # 1. clean up what an earlier run made, so running the script twice leaves one copy
 # ---------------------------------------------------------------------------------------------------------------
 def clear_previous(scene):
     n_obj = 0
+    drop_sync_handler()
+    keep_cam = bool(SCENE.get("keep_camera")) and scene.camera is not None
     for obj in list(bpy.data.objects):
-        if obj.name.startswith(PREFIX) and obj.type in ("CAMERA", "LIGHT"):
+        if obj.name.startswith(PREFIX) and obj.type in ("CAMERA", "LIGHT") and not (keep_cam and obj.type == "CAMERA"):
             bpy.data.objects.remove(obj, do_unlink=True)
+    remove_compositor_nodes(scene)
+    for fs in list(bpy.data.scenes):
+        if fs.name.startswith(PREFIX) and fs is not scene:
+            bpy.data.scenes.remove(fs)
     for obj in list(scene.objects):
         orig = obj.get("xray_orig")
         if orig is None:
@@ -80,7 +176,7 @@ def clear_previous(scene):
             restore_object(obj, orig)
         except Exception as exc:
             note("could not restore %s: %s" % (obj.name, exc))
-        for key in ("xray_orig", "xray_role"):
+        for key in ("xray_orig", "xray_role", "xray_opacity"):
             if key in obj:
                 del obj[key]
     for key in scene.get("xray_linesets_off", []):
@@ -156,6 +252,8 @@ def restore_object(obj, orig):
             pass
     if "shadow" in orig and hasattr(obj, "visible_shadow"):
         obj.visible_shadow = bool(orig["shadow"])
+    if "color" in orig:
+        obj.color = tuple(orig["color"])
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -408,18 +506,75 @@ def unit_scale():
 # ---------------------------------------------------------------------------------------------------------------
 # 4. materials
 # ---------------------------------------------------------------------------------------------------------------
-def shade_ghost(color, opacity, desat):
-    """The viewer's ghost colour: desaturate toward a cool grey that keeps the luminance, then a slate ink tint."""
-    t = 1.0 - opacity
-    lum = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]
-    cool = [min(1, lum * 0.92), min(1, lum * 0.97 + 0.01), min(1, lum * 1.06 + 0.03)]
-    base = mixc(color, cool, desat * t)
-    fill = mixc(base, STYLE["ink"], t * STYLE["ghost_fill_ink"])
-    rim = mixc(base, STYLE["ink"], t * (STYLE["ghost_fill_ink"] + STYLE["ghost_rim_ink"]))
-    return fill, rim
+_GROUPS = {}
 
 
-def finish_material(mat, nt, surface, role_spec, clip, ao_color_socket=None):
+def srgb_group():
+    """Node group XRAY_SRGB2Linear: the viewer's colours are sRGB numbers (kept that way on obj.color); the shader needs linear values."""
+    ng = _GROUPS.get("srgb")
+    if ng is not None and ng.name in bpy.data.node_groups:
+        return ng
+    ng = bpy.data.node_groups.new(PREFIX + "SRGB2Linear", "ShaderNodeTree")
+    ng.interface.new_socket(name="Color", in_out="INPUT", socket_type="NodeSocketColor")
+    ng.interface.new_socket(name="Color", in_out="OUTPUT", socket_type="NodeSocketColor")
+    gi = nd(ng, "NodeGroupInput", -900, 0)
+    go = nd(ng, "NodeGroupOutput", 1100, 0)
+    sep = nd(ng, "ShaderNodeSeparateColor", -700, 0)
+    com = nd(ng, "ShaderNodeCombineColor", 900, 0)
+    link(ng, gi.outputs[0], sep.inputs[0])
+    for i, ch in enumerate(("Red", "Green", "Blue")):
+        y = 300 - i * 300
+        c = sep.outputs[ch]
+        lo = math_node(ng, "DIVIDE", c, 12.92, -450, y)
+        hi_in = math_node(ng, "MULTIPLY_ADD", c, 1.0 / 1.055, -450, y - 100)
+        hi_in.inputs[2].default_value = 0.055 / 1.055
+        hi = math_node(ng, "POWER", hi_in.outputs[0], 2.4, -250, y - 100)
+        sel = math_node(ng, "GREATER_THAN", c, 0.04045, -250, y + 80)
+        diff = math_node(ng, "SUBTRACT", hi.outputs[0], lo.outputs[0], -50, y)
+        res = math_node(ng, "MULTIPLY_ADD", sel.outputs[0], diff.outputs[0], 150, y)
+        link(ng, lo.outputs[0], res.inputs[2])
+        link(ng, res.outputs[0], com.inputs[ch])
+    link(ng, com.outputs[0], go.inputs[0])
+    _GROUPS["srgb"] = ng
+    return ng
+
+
+def to_linear(nt, color_socket, x=0, y=0):
+    grp = nd(nt, "ShaderNodeGroup", x, y)
+    grp.node_tree = srgb_group()
+    link(nt, color_socket, grp.inputs[0])
+    return grp.outputs[0]
+
+
+def mix_rgb(nt, fac, a, b, x=0, y=0):
+    """ShaderNodeMix in colour mode: fac may be a number or a socket; a and b a socket or an (r, g, b) tuple."""
+    m = nd(nt, "ShaderNodeMix", x, y)
+    m.data_type = "RGBA"
+    if isinstance(fac, (int, float)):
+        m.inputs[0].default_value = fac
+    else:
+        link(nt, fac, m.inputs[0])
+    for idx, v in ((6, a), (7, b)):
+        if isinstance(v, (tuple, list)):
+            m.inputs[idx].default_value = tuple(v[:3]) + (1.0,)
+        else:
+            link(nt, v, m.inputs[idx])
+    return m.outputs[2]
+
+
+def colour_source(nt, src, x=-1000, y=0):
+    """(colour socket in sRGB numbers, object alpha socket or None, constant alpha). From the Object Info node (obj.color), or, for the variant of one
+    of an object's own materials, constants read from that material."""
+    if src is None:
+        oi = nd(nt, "ShaderNodeObjectInfo", x, y)
+        return oi.outputs["Color"], oi.outputs["Alpha"], 1.0
+    rgb = nd(nt, "ShaderNodeRGB", x, y)
+    rgb.outputs[0].default_value = tuple(src["color"][:3]) + (1.0,)
+    oi = nd(nt, "ShaderNodeObjectInfo", x, y - 250)
+    return rgb.outputs[0], oi.outputs["Alpha"], float(src.get("alpha", 1.0))
+
+
+def finish_material(mat, nt, surface, translucent, clip, viewport=(0.8, 0.8, 0.8)):
     """Wire the surface through the clip (transparent outside the section) to the output; set the render method."""
     out = nd(nt, "ShaderNodeOutputMaterial", 900, 0)
     shader = surface
@@ -433,29 +588,31 @@ def finish_material(mat, nt, surface, role_spec, clip, ao_color_socket=None):
         link(nt, surface, mix.inputs[2])
         shader = mix.outputs[0]
     link(nt, shader, out.inputs["Surface"])
-    translucent = role_spec["opacity"] < 0.999 or role_spec["shader"] in ("radiograph_tissue", "radiograph_bone", "mri")
     set_render_method(mat, blended=translucent)
     set_attr(mat, "use_backface_culling", False)
     if translucent:
         set_attr(mat, "show_transparent_back", True)
-    mat.diffuse_color = rgba(role_spec.get("viewport_color", (0.8, 0.8, 0.8)))
+    mat.diffuse_color = rgba(viewport)
 
 
-def principled(nt, color, roughness, metallic, opacity=1.0, emission=None, emission_strength=0.0, x=0, y=0, ao=None):
+def principled_node(nt, base, roughness, metallic, alpha=1.0, emission=None, emission_strength=0.0, x=0, y=0, ao=None):
+    """A Principled BSDF whose base colour is a (linear) socket; alpha a number or a socket."""
     bsdf = nd(nt, "ShaderNodeBsdfPrincipled", x, y)
-    base = sock(bsdf, "Base Color")
     if ao:
         aon = nd(nt, "ShaderNodeAmbientOcclusion", x - 250, y + 100)
-        aon.inputs["Color"].default_value = rgba(color)
         aon.inputs["Distance"].default_value = ao["radius"] * unit_scale()
-        link(nt, aon.outputs["Color"], base)
+        link(nt, base, aon.inputs["Color"])
+        link(nt, aon.outputs["Color"], sock(bsdf, "Base Color"))
     else:
-        base.default_value = rgba(color)
+        link(nt, base, sock(bsdf, "Base Color"))
     sock(bsdf, "Roughness").default_value = roughness
     sock(bsdf, "Metallic").default_value = metallic
-    sock(bsdf, "Alpha").default_value = opacity
+    if isinstance(alpha, (int, float)):
+        sock(bsdf, "Alpha").default_value = alpha
+    else:
+        link(nt, alpha, sock(bsdf, "Alpha"))
     if emission is not None:
-        sock(bsdf, "Emission Color", "Emission").default_value = rgba(emission)
+        link(nt, emission, sock(bsdf, "Emission Color", "Emission"))
         sock(bsdf, "Emission Strength").default_value = emission_strength
     return bsdf
 
@@ -472,39 +629,67 @@ def path_length_factor(nt, x, y):
     return math_node(nt, "DIVIDE", 1.0, m.outputs[0], x + 700, y).outputs[0]
 
 
-def build_material(role, spec, color, density, clip, tint=None):
-    """One material for (role, colour). spec = STYLE["roles"][role]."""
+def build_material(name, shader_spec, role, density, clip, src=None):
+    """One material per shader (and per density for the radiograph): the colour and the opacity come from the object (Object Info node).
+    With `src` (the constants of an object's own material, for one slot of a multi-material object) the colour and the transparency of that material
+    are kept and the shader of the role is applied on top."""
+    spec = shader_spec
     shader = spec["shader"]
-    name = "%s%s_%s" % (PREFIX, role, hexkey(color))
-    if shader.startswith("radiograph") or shader == "mri":
-        name = "%s%s_%s_d%02d" % (PREFIX, role, shader.split("_")[-1], int(round(density * 20)))
     mat, nt = new_tree_material(name)
     ao = STYLE["post"]["ao"] if STYLE["post"]["ao"] and shader in ("principled", "ghost", "glow") else None
-    if shader == "principled":
-        surf = principled(nt, color, spec["roughness"], spec["metallic"], 1.0, ao=ao)
-    elif shader == "glow":
-        surf = principled(nt, color, spec["roughness"], spec["metallic"], 1.0, emission=color, emission_strength=spec["emission"], ao=ao)
-    elif shader == "ghost":
-        fill, rim_c = shade_ghost(color, spec["opacity"], spec["desaturate"])
-        fres = nd(nt, "ShaderNodeFresnel", -450, 150)
-        fres.inputs["IOR"].default_value = 1.6
-        mixer = nd(nt, "ShaderNodeMix", -250, 150)
-        mixer.data_type = "RGBA"
-        link(nt, fres.outputs[0], mixer.inputs["Factor"])
-        mixer.inputs[6].default_value = rgba(fill)
-        mixer.inputs[7].default_value = rgba(rim_c)
-        bsdf = principled(nt, fill, spec["roughness"], spec["metallic"], spec["opacity"], ao=None)
-        link(nt, mixer.outputs[2], sock(bsdf, "Base Color"))
-        surf = bsdf
+    translucent = False
+    viewport = (0.8, 0.8, 0.8)
+    if shader in ("principled", "glow", "ghost"):
+        col_s, obj_a, base_a = colour_source(nt, src)
+        if src is not None:
+            viewport = src["color"]
+        if shader == "ghost":
+            ink = STYLE["ink"]
+            t = math_node(nt, "SUBTRACT", 1.0, obj_a, -700, -200)
+            lum = nd(nt, "ShaderNodeVectorMath", -800, 250)
+            lum.operation = "DOT_PRODUCT"
+            link(nt, col_s, lum.inputs[0])
+            lum.inputs[1].default_value = (0.299, 0.587, 0.114)
+            lv = lum.outputs["Value"]
+            cr = math_node(nt, "MULTIPLY", lv, 0.92, -600, 300, clamp=True)
+            cg = math_node(nt, "MULTIPLY_ADD", lv, 0.97, -600, 200, clamp=True)
+            cg.inputs[2].default_value = 0.01
+            cb = math_node(nt, "MULTIPLY_ADD", lv, 1.06, -600, 100, clamp=True)
+            cb.inputs[2].default_value = 0.03
+            cool = nd(nt, "ShaderNodeCombineColor", -450, 200)
+            link(nt, cr.outputs[0], cool.inputs["Red"])
+            link(nt, cg.outputs[0], cool.inputs["Green"])
+            link(nt, cb.outputs[0], cool.inputs["Blue"])
+            k1 = math_node(nt, "MULTIPLY", t.outputs[0], spec["desaturate"], -450, -50)
+            base = mix_rgb(nt, k1.outputs[0], col_s, cool.outputs[0], -300, 100)
+            k2 = math_node(nt, "MULTIPLY", t.outputs[0], STYLE["ghost_fill_ink"], -300, -150)
+            k3 = math_node(nt, "MULTIPLY", t.outputs[0], STYLE["ghost_fill_ink"] + STYLE["ghost_rim_ink"], -300, -250)
+            fill = mix_rgb(nt, k2.outputs[0], base, tuple(ink), -150, 100)
+            rim_c = mix_rgb(nt, k3.outputs[0], base, tuple(ink), -150, -50)
+            fres = nd(nt, "ShaderNodeFresnel", -150, 250)
+            fres.inputs["IOR"].default_value = 1.6
+            shaded = mix_rgb(nt, fres.outputs[0], fill, rim_c, 0, 100)
+            lin_c = to_linear(nt, shaded, 150, 100)
+            alpha = obj_a
+            if base_a < 0.999:
+                alpha = math_node(nt, "MULTIPLY", obj_a, base_a, 150, -200).outputs[0]
+            surf = principled_node(nt, lin_c, spec["roughness"], spec["metallic"], alpha, x=350)
+            translucent = True
+        else:
+            lin_c = to_linear(nt, col_s, -700, 0)
+            if shader == "glow":
+                surf = principled_node(nt, lin_c, spec["roughness"], spec["metallic"], base_a, emission=lin_c, emission_strength=spec["emission"], ao=ao)
+            else:
+                surf = principled_node(nt, lin_c, spec["roughness"], spec["metallic"], base_a, ao=ao)
+            translucent = base_a < 0.999
     elif shader in ("radiograph_tissue", "radiograph_bone", "mri"):
         surf = imaging_surface(nt, shader, spec, density, role, clip)
+        translucent = True
     else:
-        surf = principled(nt, color, 0.5, 0.0)
+        surf = principled_node(nt, colour_source(nt, src)[0], 0.5, 0.0)
     if hasattr(surf, "outputs"):
         surf = surf.outputs[0]
-    spec_c = dict(spec)
-    spec_c["viewport_color"] = color
-    finish_material(mat, nt, surf, spec_c, clip)
+    finish_material(mat, nt, surf, translucent, clip, viewport)
     return mat
 
 
@@ -559,66 +744,343 @@ def remember_object(obj, added):
     slots = []
     for slot in obj.material_slots:
         slots.append([slot.link, slot.material.name if slot.material else ""])
-    orig = {"slots": slots, "added": added,
+    orig = {"slots": slots, "added": added, "color": list(obj.color),
             "hide_render": obj.hide_render, "hide_viewport": obj.hide_viewport, "hide": obj.hide_get() if obj.name in bpy.context.view_layer.objects else False}
     if hasattr(obj, "visible_shadow"):
         orig["shadow"] = obj.visible_shadow
     obj["xray_orig"] = orig
 
 
-def assign_material(obj, mat):
-    if obj.data is None:
-        return
-    if len(obj.material_slots) == 0:
-        obj.data.materials.append(mat)
-        return
-    for slot in obj.material_slots:
-        slot.link = "OBJECT"
-        slot.material = mat
+SOLID_SPEC = {"shader": "principled", "opacity": 1.0, "desaturate": 0.0, "emission": 0.0, "roughness": 0.55, "metallic": 0.0, "shadows": True, "hide": False}
+SHADER_NAMES = {"principled": "Solid", "glow": "Glow", "ghost": "Ghost", "radiograph_tissue": "Tissue", "radiograph_bone": "Bone", "mri": "MRI"}
+ROLE_OF_CODE = {"f": "focus", "g": "context", "n": "other", "h": "other"}
 
 
-def apply_materials(scene, elements):
+def is_imaging():
+    return STYLE["look"] in ("radiograph", "mri")
+
+
+def read_look():
+    """ELEMENTS["look"]: the palette and the groups unpacked to gid -> (colour, opacity, role code), and the occluder info to gid -> dict."""
+    lk = ELEMENTS.get("look")
+    if not lk:
+        return None
+    pal = lk["palette"]
+    by = {}
+    for g in lk["groups"]:
+        col = pal[g["c"]]
+        for gid in g["ids"]:
+            by[gid] = (col, g["a"], g["r"])
+    occ = {}
+    for g in lk.get("occ") or []:
+        for gid in g["ids"]:
+            occ[gid] = {"kind": g["k"], "w": g["w"], "rank": g["rank"], "floor": g["floor"], "cap": g["cap"]}
+    return {"by": by, "occ": occ if lk.get("occ") is not None else None, "opacity": bool(lk.get("opacity")), "source": lk.get("source")}
+
+
+def build_plan(elements, look):
+    """One entry per element object: role, colour (sRGB, what the viewer drew), opacity, density, hidden."""
     roles = STYLE["roles"]
     id_roles = {}
-    for role, ids in ELEMENTS["role_ids"].items():
+    for rname, ids in ELEMENTS["role_ids"].items():
         for gid in ids:
-            id_roles[gid] = role
+            id_roles[gid] = rname
     hidden_ids = set(ELEMENTS["hidden_ids"])
     tints = ELEMENTS["tints"]
+    items = []
+    for el in elements:
+        gid = el["gid"]
+        info = class_info(el["cls"]) or {}
+        density = info.get("density", 0.7)
+        item = {"el": el, "density": density, "from_look": False}
+        if look is not None and gid in look["by"]:
+            col, alpha, code = look["by"][gid]
+            item.update(role=ROLE_OF_CODE[code], color=list(col), alpha=float(alpha), hide=(code == "h") or bool(info.get("hidden")) or gid in hidden_ids, from_look=True)
+        else:
+            role = role_of(el, id_roles)
+            spec = roles[role]
+            color = tints.get(gid) if gid in tints else info.get("color", [0.75, 0.75, 0.78])
+            alpha = spec["opacity"] if spec["shader"] == "ghost" else 1.0
+            item.update(role=role, color=list(color), alpha=float(alpha), hide=(gid in hidden_ids) or bool(info.get("hidden")) or bool(spec.get("hide")))
+        items.append(item)
+    return items
+
+
+def occluder_info(items, look):
+    """The context elements the formula works on: what the viewer exported, else (no live classification) a guess from the IFC classes:
+    the elements of the context classes are host elements with proximity weight 1, every other element is far."""
+    cfg = STYLE["occ"]
+    if look is not None and look["occ"] is not None:
+        return {gid: dict(v) for gid, v in look["occ"].items()}, "exported"
+    tiers = cfg.get("tiers") or []
+    floors = cfg.get("category_floors") or {}
+    rank_of = {}
+    for t, classes in enumerate(tiers):
+        for c in classes:
+            rank_of.setdefault(c, t)
+    out = {}
+    for it in items:
+        el = it["el"]
+        gid = el["gid"]
+        if not gid or it["role"] == "focus":
+            continue
+        cls = el["cls"] or ""
+        info = class_info(cls) or {}
+        ctx = info.get("role") == "context" or (it["role"] == "context")
+        if cfg.get("tiers_mode"):
+            r = rank_of.get(cls)
+            if r is None or r < 1:
+                out[gid] = {"kind": "f", "w": 0.0, "rank": 1, "floor": floors.get(cls, 0.0), "cap": 1.0}
+                continue
+        else:
+            r = 0
+        out[gid] = {"kind": "h" if ctx else "f", "w": 1.0 if ctx else 0.0, "rank": r, "floor": floors.get(cls, 0.0), "cap": 1.0}
+    return out, "classes"
+
+
+# ---- recompute: rays from the focus to the camera, the viewer's formula ---------------------------------------------------------------
+def sample_points(obj, count):
+    """Up to `count` points on an object: its vertices, evenly strided, in world space."""
+    me = obj.data
+    nv = len(me.vertices) if me is not None and hasattr(me, "vertices") else 0
+    if nv == 0 or count <= 0:
+        return []
+    m = min(count, nv)
+    mw = obj.matrix_world
+    return [mw @ me.vertices[int(i * nv / m)].co for i in range(m)]
+
+
+def cast_hits(scene, dg, start, end, candidates, eps):
+    """The candidates a ray from `start` to `end` crosses, in order from the start. Anything that is not a candidate (the focus itself, solid
+    elements the formula does not look at) is stepped over; an object counts once however many faces the ray crosses."""
+    d = end - start
+    remaining = d.length
+    if remaining < 1e-9:
+        return []
+    d.normalize()
+    pos = start.copy()
+    keys, seen = [], set()
+    for _ in range(64):
+        hit, loc, _n, _i, obj, _m = scene.ray_cast(dg, pos, d, distance=remaining)
+        if not hit:
+            break
+        step = (loc - pos).length
+        o = getattr(obj, "original", obj)
+        gid = candidates.get(o.name)
+        if gid is not None and gid not in seen:
+            seen.add(gid)
+            keys.append(gid)
+        pos = loc + d * eps
+        remaining -= step + eps
+        if remaining <= 0:
+            break
+    return keys
+
+
+def recompute_occluders(scene, items, look):
+    """Replace the opacity of the context elements by what the viewer's formula gives for the scene camera. Returns the number ghosted."""
+    cfg = STYLE["occ"]
+    cam = scene.camera
+    if cam is None:
+        note("occluders: there is no scene camera to cast rays toward; the opacities were left as they are")
+        return None
+    infos, how = occluder_info(items, look)
+    by_gid = {}
+    for it in items:
+        if it["el"]["gid"]:
+            by_gid.setdefault(it["el"]["gid"], []).append(it)
+    scope_all = (cfg.get("scope") or "all") == "all"
+    far_hidden = cfg.get("far_mode") == "hidden"
+    elems = {}
+    for gid, e in infos.items():
+        its = by_gid.get(gid)
+        if not its or its[0]["role"] == "focus" or its[0]["hide"]:
+            continue
+        if e["kind"] == "f" and (not scope_all or far_hidden):
+            continue
+        elems[gid] = e
+    focus = sorted(it["el"]["gid"] for it in items if it["role"] == "focus" and it["el"]["gid"] and not it["hide"])
+    if not focus or not elems:
+        note("occluders: no focus elements or no context elements to work with; nothing was ghosted")
+        return 0
+    tier_n = len(cfg.get("tiers") or [])
+    samplers = [(0, g) for g in focus]
+    if cfg.get("tiers_mode"):
+        samplers += [(e["rank"], g) for g, e in elems.items() if e["kind"] != "f" and e["rank"] < tier_n - 1]
+    samplers.sort(key=lambda t: t[1])
+    n_s = len(samplers)
+    max_s = int(cfg.get("max_samples", 500))
+    per = int(cfg.get("samples_per_object", 64))
+    U = unit_scale()
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    camp = cam.matrix_world.translation.copy()
+    candidates = {}
+    for gid in elems:
+        for it in by_gid.get(gid, []):
+            candidates[it["el"]["obj"].name] = gid
+    ranks, rays = [], []
+    eps = 1e-4 * U
+    for i, (rank, gid) in enumerate(samplers):
+        share = ((i + 1) * max_s) // n_s - (i * max_s) // n_s
+        count = min(per, share)
+        if count <= 0:
+            continue
+        for it in by_gid.get(gid, [])[:1]:
+            for p in sample_points(it["el"]["obj"], count):
+                ranks.append(rank)
+                rays.append(cast_hits(scene, dg, p, camp, candidates, eps))
+    alphas = occluder_alphas(cfg, ranks, rays, elems)
+    ghosted = 0
+    below = float(cfg.get("ghost_below", 0.995))
+    for gid, a in alphas.items():
+        if a is None:
+            continue
+        for it in by_gid.get(gid, []):
+            it["alpha"] = float(round(a, 4))
+            if a < below:
+                it["role"] = "context"
+                ghosted += 1
+            elif it["role"] == "context":
+                it["role"] = "other"
+    for gid, e in infos.items():  # far elements with the far mode "hidden" go away
+        if e["kind"] == "f" and far_hidden:
+            for it in by_gid.get(gid, []):
+                if it["role"] != "focus":
+                    it["hide"] = True
+    RUN_STATS["rays"] = len(rays)
+    RUN_STATS["samples"] = len(ranks)
+    RUN_STATS["occluder_info"] = how
+    return ghosted
+
+
+# ---- apply to objects -------------------------------------------------------------------------------------------------------------------
+def pick_spec(item):
+    """The shader of an object: by role, and (x-ray looks) a ghost shader for anything with an opacity below 1."""
+    roles = STYLE["roles"]
+    if is_imaging():
+        return roles[item["role"]]
+    if item["role"] == "focus":
+        return roles["focus"]
+    if roles["context"]["shader"] == "ghost" and item["alpha"] < float(STYLE["occ"].get("ghost_below", 0.995)):
+        return roles["context"]
+    spec = roles[item["role"]]
+    return spec if spec["shader"] != "ghost" else SOLID_SPEC
+
+
+def spec_key(spec, role, density):
+    imaging = spec["shader"] in ("radiograph_tissue", "radiograph_bone", "mri")
+    return (spec["shader"], round(spec["roughness"], 3), round(spec["metallic"], 3), round(spec["emission"], 3), round(spec["desaturate"], 3),
+            (role, round(density * 20)) if imaging else None)
+
+
+def shared_material(cache, spec, role, density, clip):
+    key = spec_key(spec, role, density)
+    mat = cache.get(key)
+    if mat is None:
+        base = PREFIX + SHADER_NAMES.get(spec["shader"], "Solid")
+        if key[5] is not None:
+            base += "_%s_d%02d" % (role, key[5][1])
+        name, n = base, 2
+        while any(m.name == name for m in cache.values()):
+            name = "%s_%d" % (base, n)
+            n += 1
+        mat = build_material(name, spec, role, density, clip)
+        cache[key] = mat
+    return mat
+
+
+def read_original(mat):
+    """Colour (sRGB numbers) and opacity of one of the object's own materials: the Principled BSDF values, else the viewport colour."""
+    col, alpha, glass = None, None, False
+    if mat is not None and getattr(mat, "node_tree", None) is not None:
+        for n in mat.node_tree.nodes:
+            if n.bl_idname == "ShaderNodeBsdfPrincipled":
+                bc = n.inputs["Base Color"]
+                if not bc.is_linked:
+                    col = [srgb_of(v) for v in bc.default_value[:3]]
+                al = n.inputs["Alpha"]
+                if not al.is_linked:
+                    alpha = float(al.default_value)
+                tr = n.inputs.get("Transmission Weight") or n.inputs.get("Transmission")
+                if tr is not None and not tr.is_linked and tr.default_value >= 0.5:
+                    glass = True
+                break
+    if col is None:
+        col = [srgb_of(v) for v in (mat.diffuse_color[:3] if mat is not None else (0.8, 0.8, 0.8))]
+    if alpha is None:
+        alpha = float(mat.diffuse_color[3]) if mat is not None else 1.0
+    if glass:
+        alpha = min(alpha, 0.35)
+    return {"color": col, "alpha": alpha}
+
+
+def variant_material(cache, orig, spec, role, density, clip):
+    key = ("variant", orig.name) + spec_key(spec, role, density)
+    mat = cache.get(key)
+    if mat is None:
+        src = read_original(orig)
+        name = (PREFIX + SHADER_NAMES.get(spec["shader"], "Solid") + "_" + orig.name)[:60]
+        base, n = name, 2
+        while bpy.data.materials.get(name) is not None:
+            name = "%s_%d" % (base[:56], n)
+            n += 1
+        mat = build_material(name, spec, role, density, clip, src=src)
+        cache[key] = mat
+    return mat
+
+
+def apply_plan(scene, items):
+    roles = STYLE["roles"]
     clip = clip_group()
     RUN_STATS["clip_group"] = clip.name if clip else None
     cache = {}
     counts = {"focus": 0, "context": 0, "other": 0}
     hidden = 0
+    ghosted = 0
+    variants = 0
     colls = {r: bpy.data.collections.new(PREFIX + r.capitalize()) for r in roles}
     for coll in colls.values():
         scene.collection.children.link(coll)
-    for el in elements:
+    imaging = is_imaging()
+    for it in items:
+        el = it["el"]
         obj = el["obj"]
-        info = class_info(el["cls"]) or {}
-        role = role_of(el, id_roles)
-        spec = roles[role]
-        gid = el["gid"]
-        color = tints.get(gid) if gid in tints else info.get("color", [0.75, 0.75, 0.78])
-        density = info.get("density", 0.7)
-        hide = (gid in hidden_ids) or bool(info.get("hidden")) or bool(spec.get("hide"))
+        role = it["role"]
+        spec = pick_spec(it)
         added = len(obj.material_slots) == 0
+        originals = [slot.material for slot in obj.material_slots]
         remember_object(obj, added)
         obj["xray_role"] = role
-        key = (role, hexkey(color), round(density * 20)) if spec["shader"] in ("principled", "ghost", "glow") else (role, round(density * 20))
-        if spec["shader"].startswith("radiograph") or spec["shader"] == "mri":
-            key = (role, round(density * 20))
-        mat = cache.get(key)
-        if mat is None:
-            mat = build_material(role, spec, color, density, clip)
-            cache[key] = mat
-        assign_material(obj, mat)
+        obj["xray_opacity"] = it["alpha"]
+        obj.color = (float(it["color"][0]), float(it["color"][1]), float(it["color"][2]), float(it["alpha"]))
+        shared = None
+        if len(originals) > 1 and not imaging:
+            for slot, orig in zip(obj.material_slots, originals):
+                slot.link = "OBJECT"
+                if orig is None:
+                    shared = shared or shared_material(cache, spec, role, it["density"], clip)
+                    slot.material = shared
+                else:
+                    slot.material = variant_material(cache, orig, spec, role, it["density"], clip)
+                    variants += 1
+        else:
+            shared = shared_material(cache, spec, role, it["density"], clip)
+            if obj.data is not None:
+                if len(obj.material_slots) == 0:
+                    obj.data.materials.append(shared)
+                else:
+                    for slot in obj.material_slots:
+                        slot.link = "OBJECT"
+                        slot.material = shared
         if hasattr(obj, "visible_shadow"):
             obj.visible_shadow = bool(spec["shadows"])
-        if hide:
+        if it["hide"]:
             obj.hide_render = True
             obj.hide_viewport = True
             hidden += 1
+        if spec["shader"] == "ghost":
+            ghosted += 1
         counts[role] = counts.get(role, 0) + 1
         try:
             colls[role].objects.link(obj)
@@ -626,7 +1088,9 @@ def apply_materials(scene, elements):
             pass
     RUN_STATS["by_role"] = counts
     RUN_STATS["hidden"] = hidden
-    RUN_STATS["materials"] = len(cache)
+    RUN_STATS["ghosted"] = ghosted
+    RUN_STATS["materials"] = len([m for m in bpy.data.materials if m.name.startswith(PREFIX)])
+    RUN_STATS["variants"] = variants
     return colls
 
 
@@ -677,8 +1141,8 @@ def setup_light(scene):
 
 
 def fix_origin_shift(loc, tgt, elements, U):
-    """A Bonsai script run on a GLB (or the other way round) puts the camera one origin shift away from the model. When the target is outside the
-    matched elements but inside them once moved by the shift, move the camera and say so."""
+    """A Bonsai script run on a GLB (or the other way round) puts the camera one origin shift away from the model. The script knows where the model should be
+    (SCENE["model_bounds"], in the frame it was made for); when the matched elements are not there but are once moved by the shift, move the camera and say so."""
     pts = []
     for e in elements:
         try:
@@ -686,19 +1150,21 @@ def fix_origin_shift(loc, tgt, elements, U):
         except Exception:
             continue
     shift = SCENE.get("origin_shift_ifc")
-    if not pts or not shift or not any(shift):
+    mb = SCENE.get("model_bounds")
+    if not pts or not shift or not any(shift) or not mb:
         return loc, tgt
     lo = Vector([min(p[i] for p in pts) for i in range(3)])
     hi = Vector([max(p[i] for p in pts) for i in range(3)])
     centre = (lo + hi) * 0.5
     diag = (hi - lo).length
-    if (tgt - centre).length <= diag * 0.1:
+    want = Vector([(mb[i] + mb[i + 3]) * 0.5 * U for i in range(3)])
+    if (want - centre).length <= diag * 0.1:
         return loc, tgt
     off = Vector([c * U for c in shift])
-    for sign, want in ((-1.0, "glTF"), (1.0, "Bonsai")):
-        if (tgt + off * sign - centre).length <= diag * 0.15:
-            note("the camera target was away from the model; moved the camera by the model origin shift (the script was made for the %s side, this scene looks like %s). "
-                 "Pick the matching 'Blender side' in the export dialog to avoid this." % ("Bonsai" if sign < 0 else "glTF", want))
+    for sign, name in ((-1.0, "glTF"), (1.0, "Bonsai")):
+        if (want + off * sign - centre).length <= diag * 0.1:
+            note("the model was not where the script expected it; moved the camera by the model origin shift (the script was made for the %s side, this scene looks like %s). "
+                 "Pick the matching 'Blender side' in the export dialog to avoid this." % ("Bonsai" if sign < 0 else "glTF", name))
             return loc + off * sign, tgt + off * sign
     return loc, tgt
 
@@ -708,6 +1174,9 @@ def setup_camera(scene, elements=()):
     if not cam_spec:
         return None
     U = unit_scale()
+    if SCENE.get("keep_camera") and scene.camera is not None:
+        note("the scene camera %s was kept (SCENE[\"keep_camera\"]); the exported camera was not made" % scene.camera.name)
+        return scene.camera
     data = bpy.data.cameras.new(PREFIX + "Camera")
     obj = bpy.data.objects.new(PREFIX + "Camera", data)
     scene.collection.objects.link(obj)
@@ -782,9 +1251,10 @@ def setup_render(scene):
 # ---------------------------------------------------------------------------------------------------------------
 # 7. Freestyle: edges, glow outline, occluder edges, hidden outline
 # ---------------------------------------------------------------------------------------------------------------
-def setup_edges(scene, colls):
+def setup_edges(scene, colls, lines=None):
     ed = STYLE["edges"]
-    if not ed["lines"]:
+    lines = ed["lines"] if lines is None else lines
+    if not lines:
         return
     try:
         scene.render.use_freestyle = True
@@ -804,7 +1274,7 @@ def setup_edges(scene, colls):
                 fs.crease_angle = math.radians(STYLE["edges"].get("crease_angle_deg", 100))
             except Exception:
                 pass
-            for spec in ed["lines"]:
+            for spec in lines:
                 lset = fs.linesets.new(PREFIX + spec["name"])
                 lset.select_by_visibility = True
                 lset.select_by_edge_types = True
@@ -833,9 +1303,80 @@ def setup_edges(scene, colls):
                     ls.dash1 = 6
                     ls.gap1 = 5
                 lset.linestyle = ls
-        RUN_STATS["freestyle_linesets"] = len(ed["lines"])
+        RUN_STATS["freestyle_linesets"] = RUN_STATS.get("freestyle_linesets", 0) + len(lines)
     except Exception as exc:
         note("Freestyle edges not set up: %s" % exc)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 7b. focus in front: the focus rendered alone in a second scene (film transparent) and composited over the picture
+# ---------------------------------------------------------------------------------------------------------------
+SYNC_NAME = "xray_sync_focus_scene"   # the render_pre handler below has this name
+
+
+def drop_sync_handler():
+    for h in list(bpy.app.handlers.render_pre):
+        if getattr(h, "__name__", "") == SYNC_NAME:
+            bpy.app.handlers.render_pre.remove(h)
+
+
+def sync_focus_scene(main=None):
+    """Copy what a still needs from the main scene to the focus scene: engine, size, samples, colour management, camera, world."""
+    main = main or bpy.context.scene
+    fs = next((x for x in bpy.data.scenes if x.name.startswith(PREFIX) and x is not main), None)
+    if fs is None:
+        return None
+    try:
+        fs.render.engine = main.render.engine
+        fs.render.resolution_x = main.render.resolution_x
+        fs.render.resolution_y = main.render.resolution_y
+        fs.render.resolution_percentage = main.render.resolution_percentage
+        fs.render.film_transparent = True
+        fs.frame_current = main.frame_current
+        fs.camera = main.camera
+        fs.world = main.world
+        for a in ("taa_render_samples", "taa_samples", "use_gtao", "use_raytracing", "fast_gi_distance", "use_shadows"):
+            if hasattr(main.eevee, a) and hasattr(fs.eevee, a):
+                setattr(fs.eevee, a, getattr(main.eevee, a))
+        if main.render.engine == "CYCLES":
+            fs.cycles.samples = main.cycles.samples
+            for a in ("device", "use_denoising", "max_bounces", "transparent_max_bounces"):
+                if hasattr(main.cycles, a):
+                    setattr(fs.cycles, a, getattr(main.cycles, a))
+        fs.view_settings.view_transform = main.view_settings.view_transform
+        fs.view_settings.look = main.view_settings.look
+        fs.view_settings.exposure = main.view_settings.exposure
+        fs.view_settings.gamma = main.view_settings.gamma
+        fs.display_settings.display_device = main.display_settings.display_device
+    except Exception as exc:
+        note("focus in front: could not copy the render settings (%s)" % exc)
+    return fs
+
+
+def xray_sync_focus_scene(scene, *args):
+    sync_focus_scene(scene)
+
+
+
+def setup_focus_front(scene, colls):
+    """A scene XRAY_FocusScene that holds only the XRAY_Focus collection, the camera and the light: the focus is never hidden by anything. Returns it, or None."""
+    if not STYLE.get("focus_front") or is_imaging():
+        return None
+    if not colls["focus"].objects:
+        note("focus in front: no focus elements, nothing to draw in front")
+        return None
+    fs = bpy.data.scenes.new(PREFIX + "FocusScene")
+    fs.collection.children.link(colls["focus"])
+    for obj in scene.collection.objects:
+        if obj.name.startswith(PREFIX) and obj.type in ("CAMERA", "LIGHT"):
+            fs.collection.objects.link(obj)
+    sync_focus_scene(scene)
+    keep = [l for l in STYLE["edges"]["lines"] if l.get("scope") in (None, "focus")]
+    setup_edges(fs, {"focus": colls["focus"]}, keep)
+    drop_sync_handler()
+    bpy.app.handlers.render_pre.append(xray_sync_focus_scene)
+    RUN_STATS["focus_scene"] = fs.name
+    return fs
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -882,10 +1423,10 @@ def comp_set(node, socket_name, prop_name, value):
     return False
 
 
-def setup_compositor(scene):
+def setup_compositor(scene, fscene=None):
     post = STYLE["post"]
     bloom, vig = post["bloom"], post["vignette"]
-    if not (bloom or vig):
+    if not (bloom or vig or fscene is not None):
         return
     try:
         five = quiet(hasattr, scene, "compositing_node_group") and not hasattr(scene, "node_tree")
@@ -904,11 +1445,26 @@ def setup_compositor(scene):
             tree = scene.node_tree
             out_node = next((n for n in tree.nodes if n.bl_idname == "CompositorNodeComposite"), None) or tree.nodes.new("CompositorNodeComposite")
             out_in = out_node.inputs["Image"]
-        rl = next((n for n in tree.nodes if n.bl_idname == "CompositorNodeRLayers"), None) or tree.nodes.new("CompositorNodeRLayers")
+        rl = next((n for n in tree.nodes if n.bl_idname == "CompositorNodeRLayers" and not n.name.startswith(PREFIX)), None) or tree.nodes.new("CompositorNodeRLayers")
         rl.location = (-400, 0)
         out_node.location = (1000, 0)
         last = rl.outputs["Image"]
         x = -100
+        if fscene is not None:  # focus in front: the focus layer alone, alpha over the picture
+            rl2 = tree.nodes.new("CompositorNodeRLayers")
+            rl2.name = rl2.label = PREFIX + "FocusLayer"
+            rl2.scene = fscene
+            rl2.layer = fscene.view_layers[0].name
+            rl2.location = (-400, -400)
+            over = tree.nodes.new("CompositorNodeAlphaOver")
+            over.name = over.label = PREFIX + "FocusOver"
+            over.location = (x, -150)
+            bg = over.inputs["Background"] if "Background" in over.inputs else over.inputs[1]
+            fg = over.inputs["Foreground"] if "Foreground" in over.inputs else over.inputs[2]
+            tree.links.new(last, bg)
+            tree.links.new(rl2.outputs["Image"], fg)
+            last = over.outputs[0]
+            x += 300
         if bloom:
             g = tree.nodes.new("CompositorNodeGlare")
             g.name = g.label = PREFIX + "Bloom"
@@ -1003,20 +1559,30 @@ def main():
         _UNIT[0] = 1.0
     print("X-ray style '%s' (%s) for Blender %s" % (STYLE["name"], STYLE["look"], bpy.app.version_string))
     clear_previous(scene)
+    _GROUPS.clear()
     elements = find_elements(scene)
     if not elements:
         note("no IFC elements found in this scene; the world, camera and render settings were still applied. "
              "Open the IFC with Bonsai or import the GLB made by tools/ifc2glb.py first")
-    colls = apply_materials(scene, elements)
+    look = read_look()
+    items = build_plan(elements, look)
+    cam = setup_camera(scene, elements) if SCENE.get("camera") else (scene.camera if SCENE.get("keep_camera") else None)
+    RUN_STATS["occluders"] = STYLE.get("occluders", "exported")
+    if STYLE.get("occluders") == "recompute" and STYLE["roles"]["context"]["shader"] == "ghost" and not is_imaging():
+        RUN_STATS["recomputed"] = recompute_occluders(scene, items, look)
+    colls = apply_plan(scene, items)
     setup_world(scene)
     setup_light(scene)
-    cam = setup_camera(scene, elements) if SCENE.get("camera") else None
     setup_render(scene)
     setup_edges(scene, colls)
-    setup_compositor(scene)
+    fscene = setup_focus_front(scene, colls)
+    setup_compositor(scene, fscene)
     RUN_STATS["elements"] = len(elements)
+    RUN_STATS["focus_front"] = fscene is not None
     gids = {e["gid"] for e in elements if e["gid"]}
     wanted = set(ELEMENTS["role_ids"].get("focus", [])) | set(ELEMENTS["hidden_ids"]) | set(ELEMENTS["tints"].keys())
+    if look is not None:
+        wanted |= {g for g, v in look["by"].items() if v[2] in ("f", "h")}
     missing = sorted(wanted - gids)
     RUN_STATS["listed_ids"] = len(wanted)
     RUN_STATS["listed_unmatched"] = len(missing)
@@ -1031,7 +1597,11 @@ def report(elements, missing, cam):
     print("-" * 72)
     print("elements matched: %d (by Bonsai API %d, by custom property %d, by name %d)" % (
         len(elements), RUN_STATS["resolved_by"]["bonsai"], RUN_STATS["resolved_by"]["property"], RUN_STATS["resolved_by"]["name"]))
-    print("roles: %s; materials made: %d; hidden: %d" % (RUN_STATS["by_role"], RUN_STATS["materials"], RUN_STATS["hidden"]))
+    print("roles: %s; materials made: %d (variants of the objects' own: %d); ghosted: %d; hidden: %d" % (
+        RUN_STATS["by_role"], RUN_STATS["materials"], RUN_STATS["variants"], RUN_STATS["ghosted"], RUN_STATS["hidden"]))
+    rays = RUN_STATS.get("rays")
+    print("opacities: %s%s; focus in front: %s" % (RUN_STATS["occluders"], (" (%d rays from %d sample points)" % (rays, RUN_STATS.get("samples", 0))) if rays else "",
+                                                  "yes" if RUN_STATS.get("focus_front") else "no"))
     if RUN_STATS["listed_ids"]:
         print("listed GlobalIds (focus, hidden, tinted): %d, not found in this scene: %d" % (RUN_STATS["listed_ids"], RUN_STATS["listed_unmatched"]))
         if missing:

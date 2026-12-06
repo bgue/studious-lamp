@@ -156,15 +156,15 @@ no file, unless you set `RENDER_OUTPUT` at the top. The same export is the opera
 `xray run view.exportBlender --param preset=focus-glow --out look.py model.ifc` (headless, with a 3/4 camera).
 
 **The dialog** asks for the style (a built-in or saved preset, or **Current view**), what goes in (camera, section and cuts, the focus,
-context and hidden lists, per-element colours, with a cap on the list length), the Blender side (**IFC open in Bonsai** or **glTF / GLB import**)
-and the engine (EEVEE or Cycles). **Download .py** saves the file. **Copy to clipboard** copies the text.
+context and hidden lists, per-element colours, with a cap on the list length), the Blender side (**IFC open in Bonsai** or **glTF / GLB import**),
+the engine (EEVEE or Cycles) and the **Opacities** (see "Export what you see"). **Download .py** saves the file. **Copy to clipboard** copies the text.
 
 **What maps.**
 
 | In the viewer | In Blender |
 |---|---|
 | Solid, ghost, radiograph, MRI slice, glow, cutaway looks | One material per class and role, named `XRAY_...` |
-| Ghost opacity, tint and rim | A Principled blend with a Fresnel rim, blended render method |
+| Ghost opacity, tint and rim | A Principled blend with a Fresnel rim, blended render method; the opacity of each element comes from its object (below) |
 | Radiograph density and palette | Transparent and Emission mix from a thickness estimate |
 | Edges, glow outline, hidden outline | Freestyle line sets (they show in a render, not in the viewport) |
 | Background and sky | World gradient, which also lights the scene |
@@ -173,11 +173,38 @@ and the engine (EEVEE or Cycles). **Download .py** saves the file. **Copy to cli
 | Ambient occlusion, depth of field, view transform, exposure | The engine's own settings, Standard view transform |
 | Bloom and vignette | Compositor Glare and an ellipse mask |
 | Resolution, samples, engine | Render settings |
-| Focus, context and hidden elements, tints | Collections `XRAY_Focus`, `XRAY_Context`, `XRAY_Other`, hidden flags and per-object materials |
+| Colour of each element | `obj.color` (sRGB, as drawn), read by an Object Info node: one material per shader serves every object |
+| Opacity of each element | `obj.color` alpha and the custom property `xray_opacity`; solid when it is 1, the ghost material (no shadow) below |
+| Focus in front | A second scene `XRAY_FocusScene` with only the focus, film transparent, composited over the picture |
+| Focus, context and hidden elements | Collections `XRAY_Focus`, `XRAY_Context`, `XRAY_Other` and hidden flags |
+
+**Export what you see.** From the viewer, **Current view** writes, for every element, the colour the renderer draws now (its own IFC or style colour, a
+tint, colour by discipline; not the mean of its class) and the opacity of its ghost for the camera as it is, after the easing has settled, with its role
+(focus, ghosted, normal, hidden). They travel as a palette of the distinct colours and the elements grouped by colour, opacity (to 0.01) and role, so the
+whole process plant is about 220 KB. In Blender each object gets `obj.color = (r, g, b, opacity)`, and one material per shader reads it through an
+Object Info node. An element with several material slots (a window: frame and glass) keeps each slot's own colour and transparency, and the shader of
+its role is applied on top, so the glass stays transparent; the viewer colour of that element is not used. On the command line there is no live view:
+the colours come from the model and the class styles, and Blender works the opacities out.
+
+**Move the camera in Blender.** `STYLE["occluders"]` is `"exported"` (the viewer's opacities; the default for the current view) or `"recompute"` (the
+default when there are no exported opacities, and for a preset that is not the current view). To ghost for another view, move the camera in Blender, set
+`STYLE["occluders"] = "recompute"` and `SCENE["keep_camera"] = True`, and run the script again. It casts rays (`scene.ray_cast`) from sample points of the
+focus objects (vertices, at most `samplesPerObject` per object and `maxSamples` in all) to the camera, counts what each ray crosses, and applies the
+viewer's formula: alphaMin, alphaMax, gamma, the occluder scope, the far weight, the layer weighting, the tiers by IFC class, the floors (pins, the column
+floor) and the caps. The exported view classification (host, near, far, proximity weight, tier) is used when there is one; without it every element of
+a context class counts as host with weight 1 and every other element as far. The Python part of the formula is tested against the viewer's own code
+with shared fixtures. On the plant (fire-water pipes behind the pump house wall) Blender's opacities came within 0.06 of the viewer's, and the
+wall within 0.01.
+
+**Focus in front.** When the style has "focus in front" (Ghost, Glow and the other x-ray looks), the focus is rendered again alone in the scene
+`XRAY_FocusScene` (film transparent, the same camera, light and world) and composited alpha over the main picture in the compositor, so the highlighted
+parts show through the ghosts and the solid elements as in the viewer. Edges and the glow outline of the focus are drawn there too. Set
+`STYLE["focus_front"] = False` to switch it off. A handler keeps the focus scene's size and samples in step with the main scene when you render.
 
 **What does not map.** The script lists these in its header and prints them when it runs: animated effects (reveal, sweep, fly-to, auto orbit),
-distance fog, depth-graded ghosting, "focus in front", and per-frame ghost opacity (the viewer changes it from the sightlines; the script uses one
-constant). Radiograph strength is an estimate, so expect a similar look and not the same pixels.
+distance fog, depth-graded ghosting, and the opacity changing from frame to frame (the script is one still: the opacities are those of the camera at
+export, or those it works out for the Blender camera). Per-class `alphaMin` and `alphaMax` apply to the exported opacities but not to "recompute".
+Radiograph strength is an estimate, so expect a similar look and not the same pixels.
 
 **How elements are found.** First by GlobalId through the Bonsai API (a model open in Bonsai), then by a custom property (`GlobalId`,
 `ifc_globalid` or `globalId`), then by object name (a GLB made with `tools/ifc2glb.py` names each node by its GlobalId). Classes match by IFC class.
@@ -187,7 +214,7 @@ coordinates: pick the matching **Blender side** or the camera and cuts sit in th
 **Run it twice.** The script is idempotent: a second run replaces its own `XRAY_` materials, node groups, collections and world, and puts back the
 materials and visibility it changed. Your own objects are not touched. Edit the settings at the top of the file and run again to adjust.
 
-**Versions tested.** Blender 4.2 LTS and 5.3 (the `bpy` module, headless, EEVEE), with `tools/blender_check.py`. Blender 5 moved the compositor to
+**Versions tested.** Blender 4.2 LTS and 5.3 (the `bpy` module, headless, EEVEE), with `tools/blender_check.py`: exact colours (two pipes of different services, to 1e-3, and their rendered hue), the exported and recomputed opacities against the viewer's, the glass of a two-slot element, focus in front, every look, a second run. Blender 5 moved the compositor to
 node groups and renamed the EEVEE engine; the script handles both. Where a version lacks a setting the script prints a note and goes on.
 
 ## See also

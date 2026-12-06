@@ -212,11 +212,12 @@ Needs: model.
 | --- | --- | --- | --- |
 | `view.exportBlender` | export | yes | palette, cli, mcp, script |
 
-**`view.exportBlender`**: Export a style to Blender (Python script). Writes a self-contained Python script that sets up a Blender scene in a style of the viewer: materials, world, camera, render settings, section, edges and glow. Run it in Blender (blender file.blend --python style.py) or paste it in the Text Editor. In the viewer it opens a dialog; on the command line the camera is a 3/4 view of the model.
+**`view.exportBlender`**: Export a style to Blender (Python script). Writes a self-contained Python script that sets up a Blender scene in a style of the viewer: the own colour and opacity of every element, materials, world, camera, render settings, section, edges, glow and the focus in front. Run it in Blender (blender file.blend --python style.py) or paste it in the Text Editor. In the viewer it opens a dialog; on the command line the camera is a 3/4 view of the model.
 
 - `preset` (string, default `"current"`): Preset id, name or key number, or "current" for the view as it is now.
 - `engine` (string, `eevee` / `cycles`, default `"eevee"`): The Blender render engine to set up.
 - `target` (string, `bonsai` / `gltf`, default `"bonsai"`): bonsai: the IFC is open in Bonsai (IFC coordinates). gltf: the model was imported from the GLB of tools/ifc2glb.py.
+- `occluders` (string, `auto` / `exported` / `recompute`, default `"auto"`): How the elements in the way of the focus are ghosted. auto: the opacities the viewer shows now (current view in the viewer), else Blender works them out. exported: the viewer's. recompute: Blender casts rays from the focus to its camera and applies the viewer's formula.
 - `camera` (boolean, default `true`): Put the camera in the script.
 - `section` (boolean, default `true`): Put the section box, section plane and the peel or behind cuts in the script.
 - `elements` (string, `ids` / `classes`, default `"ids"`): ids: lists of GlobalIds (focus, context, hidden, tinted) as well as the classes. classes: by IFC class only.
