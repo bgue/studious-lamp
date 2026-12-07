@@ -117,6 +117,8 @@ Options of run:
                  npx playwright install chromium): the HTML gets the 3D area picture, and next to each file come <name>-3d.png and
                  <name>-split.png (plan and 3D side by side); --param shots=true adds a picture per issue (<name>-shots/<n>.png).
                  Also --param png=false, width=1600, height=1000, scale=2, shotLimit=60. The index gets thumbnails.
+  --panes P      issues.overhead and batch, HTML: the panes the page starts with: both (default), plan or 3d (the 3D picture needs --render)
+  --panel M      issues.overhead and batch, HTML: the properties panel on the right: closed (default, an edge tab), open, or none
   --viewer FILE  with --render: the viewer page to draw with (default: xray-viewer.html when it has the render hook, else a dev server)
 
 A JSON result goes to standard output; progress and the summary go to standard error.

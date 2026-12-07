@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gear, gearClose, planTool } from './overheadGear.mjs';
+import { htmlPanelChecks } from './htmlPanelChecks.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -370,6 +371,33 @@ try {
   const stack = await epp.evaluate(() => { const a = document.querySelector('.plan').getBoundingClientRect(); const b = document.getElementById('xo-shot').getBoundingClientRect(); return { stacked: b.top >= a.bottom - 1, sideways: document.documentElement.scrollWidth > innerWidth + 1 }; });
   check('on a phone the plan and the picture stack', stack.stacked && !stack.sideways, JSON.stringify(stack));
   await epp.close();
+
+  // ---- the properties panel and the layout of the exported page (shared checks); the screenshots of the desktop and phone pages
+  check('the panel data of the page holds only what the panel shows: no person', !/"(as|cb|mb)":/.test(/id="xo-pp-data">([\s\S]*?)<\/script>/.exec(withShots.text)?.[1] ?? ''));
+  await htmlPanelChecks({ browser, file: withShots.file, check, errors: pageErrors, has3d: true, shotsDir: shots, desktopShot: 'html-panel-desktop.png', phoneShot: 'html-panel-phone.png', label: 'split page' });
+  // the export options in the gear: the page starts with the plan only and the panel open
+  await gear(page);
+  await page.selectOption('[data-field=overhead-panes]', 'plan');
+  await page.selectOption('[data-field=overhead-panel]', 'open');
+  const [planDl] = await Promise.all([page.waitForEvent('download', { timeout: 600000 }), page.click('[data-act=overhead-html]')]);
+  const planFile = join(dl, 'planonly.html');
+  await planDl.saveAs(planFile);
+  const po = await (await browser.newContext({ viewport: { width: 1300, height: 900 } })).newPage();
+  po.on('pageerror', (e) => pageErrors.push(`[plan-only page] ${e.message}`));
+  await po.goto(`file://${planFile}`);
+  await po.waitForSelector('#xo-pp', { state: 'attached' });
+  const pst = await po.evaluate(() => ({ c3: document.getElementById('xo-c-3d').hidden, open: document.getElementById('xo-pp').classList.contains('open'), panes: document.getElementById('xo-lay').dataset.panes, t3: document.getElementById('xo-t-3d').getAttribute('aria-pressed') }));
+  check('the gear sets the starting layout: plan only, panel open', pst.c3 && pst.open && pst.panes === 'plan' && pst.t3 === 'false', JSON.stringify(pst));
+  await po.dispatchEvent(`#xo-p${firstN}`, 'click');
+  await po.waitForTimeout(250);
+  await po.evaluate(() => window.scrollTo(0, 0));
+  await po.screenshot({ path: join(shots, 'html-panel-planonly.png') });
+  await po.click('#xo-t-3d');
+  check('the viewer of the page can still show the 3D picture', await po.evaluate(() => !document.getElementById('xo-c-3d').hidden));
+  await po.close();
+  await page.selectOption('[data-field=overhead-panes]', 'both');
+  await page.selectOption('[data-field=overhead-panel]', 'closed');
+  await gearClose(page);
 
   // ---- the phone: top and bottom
   const ph = await openPlant(browser, { width: 390, height: 844 }, true);

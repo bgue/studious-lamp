@@ -341,12 +341,14 @@ run select.where(criteria = "class = IfcWall")
 so a script may use it, but only written this way, so that a download never happens by accident. `run` refuses such an operator and says to write
 `export`; `export` refuses an operator that does not export. The browser downloads one file, or one zip when the operator writes several. The one
 export operator of a script is `issues.overhead`: the overhead plan of the issues as SVG or HTML, for a subset (`where`, `near` with `radius`,
-`region` such as `level:Deck` or `bbox:0,0,40,25`) or one file per value (`splitBy`).
+`region` such as `level:Deck` or `bbox:0,0,40,25`) or one file per value (`splitBy`). An HTML page has a collapsible properties panel on the
+right; `panes` (`both`, `plan`, `3d`) and `panel` (`open`, `closed`, `none`) set the layout the page starts with (default both and closed).
 
 ```xrayanim
 export issues.overhead(format = "html", where = "Priority = 'High'")
 export issues.overhead(format = "html", look = "glow", splitBy = "level", where = "Status = 'Open'")
 export issues.overhead(format = "svg", near = "#12", radius = 15, sameLevel = true, title = "Around #12")
+export issues.overhead(format = "html", panes = "plan", panel = "open")
 ```
 
 The pins of the field issues have view operators of their own. Their queries are in the language of the issue table (the columns

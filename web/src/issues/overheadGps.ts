@@ -44,6 +44,8 @@ export interface HtmlOptions {
   shots?: ShotsData;
   /** The live map page: "You are here", compass, walking direction, distance and turn hint, Directions, calibration. Needs the model to have a location. */
   gps?: boolean;
+  /** The starting layout of the page: which of the 2D plan and the 3D picture show, and the properties panel (default both, closed). The panel needs `details` in the data. */
+  layout?: import('./overheadDetail').LayoutOptions;
 }
 
 /**

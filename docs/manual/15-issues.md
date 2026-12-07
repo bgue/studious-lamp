@@ -339,6 +339,17 @@ the fly), coloured by type. For a **subset** add `--param where="Priority = 'Hig
 `--param splitBy=level` for one file per level with an `index.html`; `xray batch jobs.json` makes many such files from one load. The recipes are in
 chapter 32.4a. In a script, `export issues.overhead(...)` downloads the same files (23A.3).
 
+**The properties panel and the layout of an HTML page.** Select a pin of the plan, a pin of the 3D picture or a table row and a panel opens on the right
+with that issue: number, title, type, status, priority, level, area, position, description, dates, its property sets as key : value groups (each group
+collapses) and its own 3D picture when the file has shots. Previous and Next follow the table's sort order; the left and right arrow keys or `[` and `]`
+do the same, Escape closes the panel to a thin edge tab. The layout bar in the page header shows or hides the 2D plan, the 3D picture and the panel (one
+always stays), the dividers drag (the panel is 240 to 480 px wide), Reset goes back to how the page started, and the layout is kept in the browser. On a
+phone the panes stack and the panel is a bottom sheet. Without the people option the file holds no assignee, author, modifier or comment author and no
+property whose name says a person (assignee, owner, inspector, reviewer, created by, contact, e-mail, phone), and never a token or key. Choose how the
+page starts in the gear's Export group (**HTML page starts with**, **Properties panel**) or with `panes` (`both`, `plan`, `3d`) and `panel` (`open`,
+`closed`, `none`; `none` leaves the panel and its data out) in `issues.overhead`, `issues.overheadBatch`, a job of jobs.json, `export issues.overhead(...)`
+and `xray run ... --panes plan --panel open`.
+
 **3D pictures and images from the command line.** Add `--render` (it needs Playwright with Chromium: `npm i -D playwright && npx playwright install chromium`)
 and the HTML gets the 3D area picture exactly as the viewer's export makes it, with `--param shots=true` a picture per issue, and next to each file come
 `<name>-3d.png` (the area picture with the pins burned in) and `<name>-split.png` (the plan and the 3D side by side, the pins in both, a title strip and the

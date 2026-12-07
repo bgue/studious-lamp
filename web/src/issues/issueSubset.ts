@@ -204,12 +204,16 @@ export interface Job {
   scale?: number;
   shots?: boolean;
   shotLimit?: number;
+  /** HTML: the starting layout of the page, see issues.overhead. */
+  panes?: string;
+  panel?: string;
 }
 
 const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings'> = {
   name: 'string', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
   render: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
+  panes: 'string', panel: 'string',
 };
 
 export const MAX_JOBS = 200;

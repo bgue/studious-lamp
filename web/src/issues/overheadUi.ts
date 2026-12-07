@@ -21,6 +21,7 @@ import type { TrailPoint } from './walkMath';
 import { AREA_BUDGET, AREA_LADDER, SHOTS_BUDGET, estimateShot, planShots, sizeText } from './overheadShots';
 import type { ShotEnv, ShotReport } from './overheadShotsUi';
 import type { CameraGlyph, PaneRect } from './splitMath';
+import type { PanelMode, Panes } from './overheadDetail';
 
 export interface OverheadHost {
   /** The element the panel covers (the 3D stage). */
@@ -100,6 +101,9 @@ export interface OverheadViewState {
   shots: boolean;
   /** The look of the plan and of the 3D pictures: after the display modes of the viewer. `current`: the mode the viewer is in. */
   look: LookChoice;
+  /** HTML export: the starting layout of the page: which panes show (the 2D plan, the 3D picture) and the properties panel. */
+  panes: Panes;
+  panel: PanelMode;
 }
 
 export interface OverheadView {
@@ -110,7 +114,7 @@ export interface OverheadView {
   /** The data the view shows now (before the dragged rectangle), or null when closed. */
   data(): OverheadData | null;
   /** The data an export would use now (with the rectangle). */
-  exportData(): OverheadData | null;
+  exportData(o?: { detail?: boolean }): OverheadData | null;
   /** Set the dragged rectangle in plan coordinates (null clears it). */
   setRect(r: Rect | null): void;
   /** Build an export of the current state and, with `download`, save it. */
@@ -229,7 +233,7 @@ const CSS = `
 @media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
 `;
 
-const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current' };
+const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed' };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -733,10 +737,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
 
   /** The size of the HTML with the options now, for the dialog. */
   function estimateNow(): ReturnType<OverheadView['estimate']> {
-    const d = api.exportData();
+    const d = api.exportData({ detail: st.panel !== 'none' });
     if (!d) return null;
     const live = !!d.geo && st.gps;
-    const page = buildOverheadHtml(d, live ? { gps: true } : {}).length;
+    const page = buildOverheadHtml(d, { ...(live ? { gps: true } : {}), layout: { panes: st.panes, panel: st.panel } }).length;
     const has = !!host.shots;
     const first = AREA_LADDER.find((s) => estimateShot(s) <= Math.max(250 * 1024, AREA_BUDGET - page)) ?? AREA_LADDER[AREA_LADDER.length - 1]!;
     const area = has && st.area ? estimateShot(first) : 0;
@@ -856,12 +860,24 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     for (const v of ['', 'level', 'unit', 'type', 'priority', 'status']) splitSel.appendChild(el('option', undefined, { value: v }, v ? v : 'one file'));
     const splitL = el('label', undefined, { title: 'One file per value, with an index page: the files come as one zip' });
     splitL.append(document.createTextNode('Split by '), splitSel);
+    // the starting layout of the HTML page: the panes and the properties panel (the viewer of the page can change both)
+    const layOpts = <T extends string>(field: string, label: string, title: string, list: ReadonlyArray<[T, string]>, now: T, set: (v: T) => void): HTMLElement => {
+      const sel = el('select', undefined, { 'data-field': field, 'aria-label': label }) as HTMLSelectElement;
+      for (const [v, t] of list) sel.appendChild(el('option', undefined, { value: v }, t));
+      sel.value = now;
+      sel.addEventListener('change', () => { set(sel.value as T); updateEstimate(); });
+      const l = el('label', undefined, { title });
+      l.append(document.createTextNode(`${label} `), sel);
+      return l;
+    };
+    const panesL = layOpts<Panes>('overhead-panes', 'HTML page starts with', 'Which panes the exported page shows first. Whoever opens the page can show, hide and resize them from its layout bar.', [['both', '2D plan and 3D picture'], ['plan', '2D plan only'], ['3d', '3D picture only']], st.panes, (v) => { st.panes = v; });
+    const panelL = layOpts<PanelMode>('overhead-panel', 'Properties panel', 'The panel on the right of the page with the selected issue\'s details. Closed: an edge tab that opens when an issue is selected. None: no panel and none of its data in the file.', [['closed', 'closed (edge tab)'], ['open', 'open'], ['none', 'none']], st.panel, (v) => { st.panel = v; });
     subsetWhere = () => whereIn.value.trim();
     subsetSplit = () => splitSel.value;
     const subsetRun = (format: 'svg' | 'html'): boolean => {
       if ((!subsetWhere() && !subsetSplit()) || !host.runExport) return false;
       const rg = st.rect ? `bbox:${st.rect.map((v) => v.toFixed(3)).join(',')}` : st.region;
-      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true } : {}) };
+      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true } : {}), ...(format === 'html' ? { panes: st.panes, panel: st.panel } : {}) };
       if (subsetWhere()) params['where'] = subsetWhere();
       if (subsetSplit()) params['splitBy'] = subsetSplit();
       void host.runExport(params);
@@ -890,6 +906,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       el('h3', undefined, undefined, 'Export'),
       whereIn,
       splitL,
+      panesL,
+      panelL,
       (() => { const r = el('div', 'xo-prow'); r.append(svgBtn, htmlBtn); return r; })(),
       gpsDetails,
       expDetails,
@@ -992,17 +1010,17 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     get isOpen() { return !!root && !root.hidden; },
     state: st,
     data: () => (api.isOpen ? data : null),
-    exportData() {
+    exportData(o) {
       const src = host.source();
       if (!src) return null;
-      try { return buildOverhead(src, { ...optionsOf(st.rect), date: new Date() }); } catch { return null; }
+      try { return buildOverhead(src, { ...optionsOf(st.rect), date: new Date(), ...(o?.detail ? { detail: true } : {}) }); } catch { return null; }
     },
     setRect,
     exportFile(format, download = true) {
-      const d = api.exportData();
+      const d = api.exportData(format === 'html' ? { detail: st.panel !== 'none' } : undefined);
       if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
       const live = format === 'html' && !!d.geo;
-      const text = format === 'html' ? buildOverheadHtml(d, live ? { gps: st.gps } : {}) : buildOverheadSvg(d);
+      const text = format === 'html' ? buildOverheadHtml(d, { ...(live ? { gps: st.gps } : {}), layout: { panes: st.panes, panel: st.panel } }) : buildOverheadSvg(d);
       const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, format);
       if (download) downloadData(name, text, format === 'html' ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
       host.say(`${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB`);
@@ -1087,10 +1105,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     },
     estimate: estimateNow,
     async exportHtml(download = true) {
-      const d = api.exportData();
+      const d = api.exportData({ detail: st.panel !== 'none' });
       if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
       const live = !!d.geo;
-      const opt = live ? { gps: st.gps } : {};
+      const opt = { ...(live ? { gps: st.gps } : {}), layout: { panes: st.panes, panel: st.panel } };
       let shots: import('./overheadShotsPage').ShotsData | undefined;
       let report: ShotReport | null = null;
       const say2 = (t: string): void => { if (ui) ui.status.textContent = t; };

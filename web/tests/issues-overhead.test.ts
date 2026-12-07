@@ -1,6 +1,6 @@
 // The overhead view of the issues: the classes of the plan, region selection, the SVG and HTML builders
 // (well-formed, nothing external, no private property and no person), and the operator headless on Process-Plant with the sample punch list.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -353,5 +353,49 @@ describe('issues.overhead headless (Process-Plant, sample punch list)', () => {
     expect(checkXml(svgOf(html))).toEqual([]);
     noExternal(html);
     expect((html.match(/<tr id="xo-r/g) ?? []).length).toBe((r.json.value as { issues: number }).issues);
+  });
+
+  it('the starting layout: --param panes / panel and the --panes / --panel flags reach the page; the default is both and closed; bad values are refused', async () => {
+    const model = modelIfc('Process-Plant.ifc');
+    const page = async (extra: string[]): Promise<{ code: number; html: string; err: string }> => {
+      const out = join(dir, `lay-${Math.random().toString(36).slice(2)}.html`);
+      const r = await cli(['run', 'issues.overhead', '--param', 'format=html', ...extra, model, '--issues', bcfPath, '--out', out]);
+      return { code: r.code, html: r.code === 0 ? readFileSync(out, 'utf8') : '', err: r.err };
+    };
+    const def = await page([]);
+    expect(def.html).toContain('data-panel="closed"');
+    expect(def.html).toContain('data-panes="plan"'); // no 3D picture without --render
+    expect(def.html).toContain('id="xo-pp-data"');
+    const open = await page(['--param', 'panel=open']);
+    expect(open.html).toContain('class="xo-pp open" id="xo-pp"');
+    const flag = await page(['--panel', 'open', '--panes', 'plan']);
+    expect(flag.html).toContain('class="xo-pp open" id="xo-pp"');
+    const none = await page(['--panel', 'none']);
+    expect(none.html).not.toContain('id="xo-pp"');
+    expect(none.html).not.toContain('id="xo-pp-data"');
+    // the data of the panel holds the issues of the page and no person: the CLI never opts in to people
+    const data = JSON.parse(/id="xo-pp-data">([\s\S]*?)<\/script>/.exec(def.html)![1]!).pins as Record<string, Record<string, unknown>>;
+    expect(Object.keys(data).length).toBe((def.html.match(/<tr id="xo-r/g) ?? []).length);
+    for (const d of Object.values(data)) for (const k of ['as', 'cb', 'mb']) expect(d).not.toHaveProperty(k);
+    const bad = await page(['--param', 'panel=shut']);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toContain('must be one of "open", "closed", "none"');
+    expect((await page(['--param', 'panes=side'])).code).toBe(1);
+  });
+
+  it('a job file sets panes and panel per job, with defaults; a bad value names the job', async () => {
+    const jobs = join(dir, 'layout-jobs.json');
+    const outDir = join(dir, 'layout-out/');
+    writeFileSync(jobs, JSON.stringify({ defaults: { format: 'html', panel: 'open' }, jobs: [{ name: 'a' }, { name: 'b', panel: 'none', fileName: 'b-none' }] }));
+    const r = await cli(['batch', jobs, '--issues', bcfPath, '--out', outDir, modelIfc('Process-Plant.ifc')]);
+    expect(r.code).toBe(0);
+    const files = readdirSync(outDir).filter((f) => f.endsWith('.html') && f !== 'index.html');
+    const a = files.find((f) => !f.includes('b-none'))!;
+    expect(readFileSync(join(outDir, a), 'utf8')).toContain('class="xo-pp open" id="xo-pp"');
+    expect(readFileSync(join(outDir, 'b-none.html'), 'utf8')).not.toContain('id="xo-pp"');
+    writeFileSync(jobs, JSON.stringify([{ name: 'x', format: 'html', panes: 'sideways' }]));
+    const bad = await cli(['batch', jobs, '--issues', bcfPath, '--out', join(dir, 'layout-bad/'), modelIfc('Process-Plant.ifc')]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toMatch(/jobs\[0\] \(x\).*panes: both, plan, 3d/);
   });
 });

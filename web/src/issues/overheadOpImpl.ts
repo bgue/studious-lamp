@@ -23,6 +23,8 @@ import { buildOverheadHtml, buildOverheadSvg } from './overheadSvg';
 import { bytesOfDataUrl, buildSplitHtml, pngNames, renderJobOf, renderSettings } from './overheadRender';
 import type { RenderResult } from './overheadRender';
 import { hasShots } from './overheadShotsPage';
+import { parseLayout } from './overheadDetail';
+import type { LayoutOptions } from './overheadDetail';
 import { hullsOfScene } from './overheadHull';
 import { resolveGeoref } from '../map/geo';
 import type { MapConversion, SiteGeo } from '../types';
@@ -66,8 +68,10 @@ export type IssuesOverheadParams = {
   where?: string; near?: string; radius?: number; sameLevel?: boolean; splitBy?: string; title?: string; fileName?: string;
   /** Command line, with --render (tools/xray/render.mjs): the 3D pictures in the HTML and the PNG files next to each file. */
   render?: boolean; png?: boolean; width?: number; height?: number; scale?: number; shots?: boolean; shotLimit?: number;
+  /** HTML: the starting layout of the page: which panes show (both, plan, 3d) and the properties panel (open, closed, none). */
+  panes?: string; panel?: string;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -84,6 +88,9 @@ interface Run {
   filter: boolean;
   /** `render` of the run when a job does not say (batch). */
   render: boolean;
+  /** `panes` and `panel` of the run when a job does not say (batch). */
+  panes?: string;
+  panel?: string;
 }
 
 const asError = (e: unknown): OpOutcome => fail('bad_params', e instanceof Error ? e.message : String(e));
@@ -113,6 +120,9 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   const look = resolveLook(choice, nowLook);
   const gps = p.gps === true;
   if (gps && format !== 'html') return fail('bad_params', 'gps is for format html');
+  // the starting layout of the page (html): panes and panel, from the job or else the defaults of the run
+  let layout: LayoutOptions;
+  try { layout = parseLayout({ panes: p.panes ?? run.panes, panel: p.panel ?? run.panel }); } catch (e) { return asError(e); }
   // ---- the 3D pictures (command line, --render)
   const wantRender = p.render ?? run.render;
   const renderKeys = (['png', 'width', 'height', 'scale', 'shots', 'shotLimit'] as const).filter((k) => p[k] !== undefined);
@@ -150,7 +160,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (g && g.key !== 'none' && /^level$|^storey$/i.test(splitBy) && region.kind === 'model') rg = { kind: 'level', name: g.key };
     const text = [subsetText, g?.label].filter(Boolean).join('; ');
     const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : undefined;
-    const opt = { region: rg, ...(rect ? { rect } : {}), filter: run.filter, grid: true, units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
+    const opt = { region: rg, ...(rect ? { rect } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true } : {}), grid: true, units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
     let data: OverheadData;
     try { data = buildOverhead(view, opt, run.plan); } catch (e) {
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model
@@ -166,7 +176,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (wantRender && ctx.render) {
       const pinElements = new Map<string, string>();
       for (const t of view.issues(run.filter).topics) { const e = t.pin?.elementGuid; if (e) pinElements.set(t.guid, e); }
-      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps }).length : 0, pinElements });
+      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout }).length : 0, pinElements });
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
         try { rr = await ctx.render.pack(job); } catch (e) { return fail('failed', `${name}: the 3D pictures could not be drawn: ${e instanceof Error ? e.message : String(e)}`); }
@@ -174,7 +184,8 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       }
     }
     const tPack = Date.now() - t0;
-    const out = format === 'html' ? buildOverheadHtml(data, { gps, ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
+    const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
+    if (format === 'html' && layout.panes === '3d' && !(rr && hasShots(rr.shots))) ctx.log?.(`[overhead] ${name}: panes=3d but this file has no 3D picture (add --render), so the page starts with the plan`);
     const extras: Extra[] = [];
     let thumb: string | undefined;
     const images: Array<{ file: string; label: string }> = [];
@@ -204,12 +215,12 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean, render = false): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const field = ctx.viewer ? ctx.services.get('field') : undefined;
   const src = field?.overhead ? field.overhead.source() : headlessSource(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render };
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}) };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */
@@ -282,7 +293,7 @@ export const issuesOverheadBatch: OpImpl<IssuesOverheadBatchParams> = {
       } else if (p.jobs) jobs = parseJobs(p.jobs);
       else return fail('bad_params', 'jobs: give the list of jobs, or --param jobsFile=jobs.json');
     } catch (e) { return asError(e); }
-    const run = await startRun(ctx, p.filter !== false, p.render === true);
+    const run = await startRun(ctx, p.filter !== false, p.render === true, p);
     if (!('files' in run)) return run;
     for (const [i, job] of jobs.entries()) {
       const bad = await renderJob(run, { ...job, name: job.name ?? `job${i + 1}` });

@@ -1,0 +1,182 @@
+// The properties panel and the layout of the exported HTML pages (strings, no DOM). Tested in tests/issues-overhead-panel.test.ts.
+//
+// One block shared by the table page (overheadSvg.ts) and the live map page (overheadGpsPage.ts):
+//   - the layout bar in the page header: shows or hides the 2D plan, the 3D picture and the properties panel (at least one stays), and Reset;
+//   - the layout: the plan, a divider, the 3D picture, a divider and the panel, in a row; stacked on a phone, where the panel is a bottom sheet;
+//   - the panel: the selected issue's details in groups (<details>), Previous and Next in the table's order, collapsing to a thin edge tab.
+// The selection is the one the page already has (a `.sel` pin of the plan), so a pin of the plan, a pin of the 3D picture and a table row all
+// open the panel. The layout is kept in localStorage of the browser (in try/catch: the page works without it). No library, no network.
+// The data the panel shows (privacy: overheadDetail.ts) is one JSON block, read with textContent only (never innerHTML).
+
+import type { OverheadData } from './overheadModel';
+import type { LayoutOptions } from './overheadDetail';
+import type { ShotsData } from './overheadShotsPage';
+import { xml } from './overheadSvg';
+
+export const PANEL_MIN = 240;
+export const PANEL_MAX = 480;
+export const PANEL_DEFAULT = 300;
+
+export const LAYOUT_CSS = `.xo-hd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;font-size:13px}
+.xo-hd b{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#667283;font-weight:600;margin-right:2px}
+.xo-hd button,.xo-pp button{font:inherit;color:#1c2430;background:#fff;border:1px solid #aeb6c2;border-radius:6px;padding:4px 10px;min-height:32px;cursor:pointer}
+.xo-hd button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.xo-hd button:disabled{opacity:.55;cursor:default}
+.xo-hd button:focus-visible,.xo-pp button:focus-visible,.xo-pp summary:focus-visible,.xo-dv:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
+.xo-pane{display:flex;align-items:flex-start}
+.xo-cell{min-width:0}
+.xo-cell[hidden],.xo-dv[hidden]{display:none}
+.xo-c-plan{flex:var(--fp,1) 1 0}
+.xo-c-3d{flex:var(--f3,1) 1 0}
+.xo-dv{flex:none;width:10px;align-self:stretch;cursor:col-resize;touch-action:none;position:relative}
+.xo-dv::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;border-radius:1px;background:#c3cad4}
+.xo-dv:hover::after,.xo-dv.drag::after{background:#1a73e8}
+.xo-pp{flex:none;width:28px;position:sticky;top:8px;align-self:flex-start;max-height:calc(100vh - 16px);display:flex;margin-left:8px}
+.xo-pp.open{width:var(--pw,${PANEL_DEFAULT}px)}
+.xo-pp.open .xo-tab,.xo-pp:not(.open) .xo-pb{display:none}
+.xo-tab{writing-mode:vertical-rl;padding:10px 4px;min-height:96px;width:28px}
+.xo-pb{display:flex;flex-direction:column;min-height:0;width:100%;background:#fff;border:1px solid #d3d8df;border-radius:6px;overflow:hidden}
+.xo-ph{display:flex;gap:4px;align-items:center;padding:6px;border-bottom:1px solid #e6e9ee}
+.xo-ph strong{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xo-ph button{padding:2px 8px;min-height:28px;font-size:12px}
+.xo-pc{overflow:auto;padding:2px 10px 10px;min-height:0}
+.xo-g{border-bottom:1px solid #eef0f3}
+.xo-g>summary{cursor:pointer;padding:8px 0 6px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#4a5667}
+.xo-g dl{display:grid;grid-template-columns:minmax(64px,36%) 1fr;gap:3px 8px;margin:0 0 8px;font-size:12.5px}
+.xo-g dt{color:#667283}
+.xo-g dd{margin:0;overflow-wrap:anywhere}
+.xo-g p{margin:0 0 8px;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.xo-g img{display:block;width:100%;height:auto;margin:0 0 8px;border-radius:4px}
+.xo-empty{margin:12px 2px;color:#4a5667;font-size:13px}
+@media (max-width:700px){
+body{padding-bottom:48px}
+.xo-pane{flex-direction:column;align-items:stretch}
+.xo-c-plan,.xo-c-3d{flex:none;width:100%}
+.xo-c-3d{margin-top:10px}
+.xo-dv{display:none}
+.xo-pp,.xo-pp.open{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;margin:0;z-index:20;max-height:58vh}
+.xo-pp.open .xo-pb{border-radius:12px 12px 0 0;box-shadow:0 -3px 14px rgba(0,0,0,.28)}
+.xo-pp:not(.open){max-height:none}
+.xo-tab{writing-mode:horizontal-tb;width:100%;min-height:44px;border-radius:0;border-width:1px 0 0}
+}
+@media print{.xo-hd,.xo-pp,.xo-dv{display:none}}`;
+
+/** The panel's script, plain ES5. PANEL_SCRIPT reads the JSON block `xo-pp-data` and the layout attributes of `#xo-lay`. */
+export const PANEL_SCRIPT = `(function(){
+var L=document.getElementById('xo-lay');if(!L)return;
+function $(i){return document.getElementById(i)}
+var P=$('xo-pp'),cp=$('xo-c-plan'),c3=$('xo-c-3d'),d1=$('xo-dv1'),d2=$('xo-dv2'),tb=document.querySelector('#xo-table tbody'),B=$('xo-pp-data'),
+D=B?JSON.parse(B.textContent).pins:{},has3=!!c3,hasP=!!P,pa=L.getAttribute('data-panes'),
+S={pl:pa==='3d'&&has3?0:1,d3:has3&&pa!=='plan'?1:0,pp:hasP&&L.getAttribute('data-panel')==='open'?1:0,w:${PANEL_DEFAULT},r:.5,g:{}},
+S0=JSON.stringify(S),key='xo-layout/'+pa+'/'+L.getAttribute('data-panel')+'/'+(has3?3:2),cur=null,SH=null;
+function cl(v,a,b,f){v=Number(v);return isFinite(v)?Math.min(b,Math.max(a,v)):f}
+try{var j=JSON.parse(localStorage.getItem(key));if(j&&typeof j==='object'){S.pl=j.pl?1:0;S.d3=has3&&j.d3?1:0;S.pp=hasP&&j.pp?1:0;S.w=cl(j.w,${PANEL_MIN},${PANEL_MAX},S.w);S.r=cl(j.r,.2,.8,.5);if(j.g&&typeof j.g==='object')S.g=j.g;if(!S.pl&&!S.d3&&!S.pp)S.pl=1}}catch(e){}
+function save(){try{localStorage.setItem(key,JSON.stringify(S))}catch(e){}}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function apply(){var both=S.pl&&S.d3,n=S.pl+S.d3+S.pp;
+cp.hidden=!S.pl;if(c3)c3.hidden=!S.d3;
+L.style.setProperty('--fp',both?S.r:1);L.style.setProperty('--f3',both?1-S.r:1);L.style.setProperty('--pw',S.w+'px');
+if(d1){d1.hidden=!both;d1.setAttribute('aria-valuenow',Math.round(S.r*100))}
+if(d2){d2.hidden=!(S.pp&&(S.pl||S.d3));d2.setAttribute('aria-valuenow',S.w)}
+if(P){P.classList[S.pp?'add':'remove']('open');var t=$('xo-pp-tab');if(t)t.setAttribute('aria-expanded',String(!!S.pp))}
+[['xo-t-plan',S.pl],['xo-t-3d',S.d3],['xo-t-pp',S.pp]].forEach(function(a){var b=$(a[0]);if(!b)return;b.setAttribute('aria-pressed',String(!!a[1]));b.disabled=!!a[1]&&n<2})}
+function sel(){var p=document.querySelector('.xo-pin.sel');return p?Number(p.getAttribute('data-n')):null}
+function shot(n){if(SH===null){SH={};try{SH=JSON.parse($('xo-shots').textContent).shots||{}}catch(e){}}return SH[n]}
+function group(c,name,rows,id){var r=rows.filter(function(x){return x[1]!==undefined&&x[1]!==''});if(!r.length)return;
+var d=el('details','xo-g'),s=el('summary','',name),l=el('dl');d.open=!S.g[id||name];d.appendChild(s);
+r.forEach(function(x){l.appendChild(el('dt','',x[0]));l.appendChild(el('dd','',x[1]))});d.appendChild(l);c.appendChild(d);
+d.addEventListener('toggle',function(){if(d.open)delete S.g[id||name];else S.g[id||name]=1;save()})}
+function render(){var c=$('xo-pp-c'),h=$('xo-pp-h'),p=cur===null?null:D[cur];c.textContent='';
+if(!p){h.textContent='Properties';c.appendChild(el('p','xo-empty','Select an issue to see its properties: click a pin on the plan or on the 3D picture, or a row of the table. The left and right arrow keys, or [ and ], go to the previous or next issue; Escape closes this panel.'));return}
+h.textContent='#'+cur+' '+p.ti;
+group(c,'Issue',[['Number','#'+cur],['Title',p.ti],['Type',p.ty],['Status',p.st],['Priority',p.pr],['Stage',p.sg]]);
+group(c,'Place',[['Level',p.lv],['Area',p.ar],['Position',p.pos]]);
+if(p.de){var d=el('details','xo-g');d.open=!S.g.Description;d.appendChild(el('summary','','Description'));d.appendChild(el('p','',p.de));c.appendChild(d);d.addEventListener('toggle',function(){if(d.open)delete S.g.Description;else S.g.Description=1;save()})}
+group(c,'Dates',[['Due',p.du],['Created',p.cr],['Changed',p.mo]]);
+group(c,'People',[['Assigned to',p.as],['Created by',p.cb],['Changed by',p.mb]]);
+(p.ps||[]).forEach(function(s){group(c,s[0],s[1],'set:'+s[0])});
+var sh=has3?shot(cur):null;if(sh){var g=el('details','xo-g'),im=el('img');g.open=!S.g.Picture;g.appendChild(el('summary','','Picture'));im.setAttribute('src',sh.src);im.alt='3D picture of issue #'+cur;g.appendChild(im);c.appendChild(g);g.addEventListener('toggle',function(){if(g.open)delete S.g.Picture;else S.g.Picture=1;save()})}
+c.scrollTop=0}
+function sync(){var n=sel();if(n===cur)return;cur=n;if(n!==null&&hasP&&!S.pp){S.pp=1;apply();save()}if(hasP)render()}
+function step(d){if(!tb||!tb.rows.length)return;var r=tb.rows,i,at=-1;for(i=0;i<r.length;i++)if(Number(r[i].getAttribute('data-n'))===cur)at=i;
+var to=at<0?(d>0?0:r.length-1):(at+d+r.length)%r.length;if(Number(r[to].getAttribute('data-n'))!==cur)r[to].click()}
+function toggle(k){var o={pl:'pl',d3:'d3',pp:'pp'};S[o[k]]=S[o[k]]?0:1;if(!S.pl+!S.d3+!S.pp>2)S[o[k]]=1;apply();save()}
+function bind(i,f){var b=$(i);if(b)b.addEventListener('click',f)}
+bind('xo-t-plan',function(){toggle('pl')});bind('xo-t-3d',function(){toggle('d3')});bind('xo-t-pp',function(){toggle('pp')});
+bind('xo-t-reset',function(){S=JSON.parse(S0);try{localStorage.removeItem(key)}catch(e){}apply();render()});
+bind('xo-pp-tab',function(){S.pp=1;apply();save();var x=$('xo-pp-x');if(x)x.focus()});
+bind('xo-pp-x',function(){close()});bind('xo-pp-prev',function(){step(-1)});bind('xo-pp-next',function(){step(1)});
+function close(){if(!S.pp)return;S.pp=0;if(!S.pl&&!S.d3)S.pl=1;apply();save();var t=$('xo-pp-tab');if(t)t.focus()}
+function drag(dv,f){if(!dv)return;dv.addEventListener('pointerdown',function(e){if(e.button)return;e.preventDefault();dv.classList.add('drag');if(dv.setPointerCapture)dv.setPointerCapture(e.pointerId);
+function mv(v){f(v.clientX)}function up(){dv.classList.remove('drag');dv.removeEventListener('pointermove',mv);dv.removeEventListener('pointerup',up);dv.removeEventListener('pointercancel',up);save()}
+dv.addEventListener('pointermove',mv);dv.addEventListener('pointerup',up);dv.addEventListener('pointercancel',up)})}
+drag(d1,function(x){var a=cp.getBoundingClientRect(),b=c3.getBoundingClientRect(),w=d1.offsetWidth;S.r=cl((x-w/2-a.left)/Math.max(1,b.right-a.left-w),.2,.8,.5);apply()});
+drag(d2,function(x){S.w=Math.round(cl(P.getBoundingClientRect().right-x-d2.offsetWidth/2,${PANEL_MIN},${PANEL_MAX},S.w));apply()});
+function nudge(dv,f){if(dv)dv.addEventListener('keydown',function(e){var s=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;if(!s)return;e.preventDefault();e.stopPropagation();f(s);apply();save()})}
+nudge(d1,function(s){S.r=cl(S.r+s*.02,.2,.8,.5)});nudge(d2,function(s){S.w=cl(S.w-s*16,${PANEL_MIN},${PANEL_MAX},S.w)});
+document.addEventListener('keydown',function(e){if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||!hasP)return;var t=e.target,g=t&&t.tagName;
+if(g==='INPUT'||g==='TEXTAREA'||g==='SELECT'||(t&&t.isContentEditable)||!S.pp)return;
+if(e.key==='Escape'){e.preventDefault();close()}else if(e.key==='ArrowLeft'||e.key==='['){e.preventDefault();step(-1)}else if(e.key==='ArrowRight'||e.key===']'){e.preventDefault();step(1)}});
+if(hasP&&!window.XO_GPS)Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){p.addEventListener('click',function(){var n=Number(p.getAttribute('data-n')),r=$('xo-r'+n);if(r&&sel()!==n)r.click()})});
+var mo=new MutationObserver(sync);Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){mo.observe(p,{attributes:true,attributeFilter:['class']})});
+apply();sync();if(hasP&&cur===null)render();
+})();`;
+
+/** The bar in the page header: one toggle per pane that the page has, and Reset. */
+export function layoutBar(has3d: boolean, hasPanel: boolean): string {
+  const b = (id: string, label: string, title: string): string => `<button type="button" id="${id}" aria-pressed="true" aria-label="${xml(title)}" title="${xml(title)}">${xml(label)}</button>`;
+  return `<div class="xo-hd" id="xo-hd" role="toolbar" aria-label="Page layout"><b>Layout</b>${b('xo-t-plan', '2D plan', 'Show or hide the 2D plan')}${has3d ? b('xo-t-3d', '3D picture', 'Show or hide the 3D picture') : ''}${hasPanel ? b('xo-t-pp', 'Properties', 'Show or hide the properties panel') : ''}<button type="button" id="xo-t-reset" aria-label="Reset the layout to how the page started" title="Reset the layout to how the page started">Reset</button></div>`;
+}
+
+/** The panel: the edge tab, the header with Previous, Next and Close, and the content the script fills. */
+export function panelMarkup(open: boolean): string {
+  return `<aside class="xo-pp${open ? ' open' : ''}" id="xo-pp" aria-label="Issue properties"><button type="button" class="xo-tab" id="xo-pp-tab" aria-controls="xo-pp-body" aria-expanded="${open}" aria-label="Open the properties panel" title="Open the properties panel">Properties</button>`
+    + `<div class="xo-pb" id="xo-pp-body"><div class="xo-ph"><strong id="xo-pp-h">Properties</strong><button type="button" id="xo-pp-prev" aria-label="Previous issue in the table order" title="Previous issue in the table order (left arrow or [)">Prev</button><button type="button" id="xo-pp-next" aria-label="Next issue in the table order" title="Next issue in the table order (right arrow or ])">Next</button><button type="button" id="xo-pp-x" aria-label="Collapse the properties panel to its edge tab" title="Collapse the panel (Escape)">Close</button></div>`
+    + `<div class="xo-pc" id="xo-pp-c" aria-live="polite"></div></div></aside>`;
+}
+
+/** The JSON of the panel: for each pin the fields of the panel (overheadDetail.ts says what may be in it). `<` is escaped, so it cannot end the script block. */
+export function panelJson(d: OverheadData): string {
+  const pins: Record<number, Record<string, unknown>> = {};
+  for (const p of d.pins) {
+    const x = d.details?.[p.n];
+    if (!x) continue;
+    pins[p.n] = { ti: p.title, ty: p.type, st: p.status, pr: p.priority, ...x };
+  }
+  return JSON.stringify({ pins }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+}
+
+export interface PageLayout {
+  /** Style, bar, the layout block around `planHtml` (and the picture), the JSON and the script. */
+  css: string;
+  bar: string;
+  body: string;
+  data: string;
+  script: string;
+}
+
+/**
+ * The layout of a page, or null when the page keeps its plain form: no 3D picture and no panel (no details in the data, or panel = none).
+ * `planHtml` is the plan (the SVG card, or the live map); `figure` the 3D picture markup of overheadShotsPage.ts when the page has shots.
+ */
+export function pageLayout(d: OverheadData, layout: LayoutOptions, planHtml: string, figure: string | null): PageLayout | null {
+  const hasPanel = layout.panel !== 'none' && !!d.details;
+  if (!hasPanel && !figure) return null;
+  // a 3D start without a picture falls back to the plan
+  const panes = figure ? layout.panes : 'plan';
+  const showPlan = panes !== '3d';
+  const show3 = !!figure && panes !== 'plan';
+  const both = showPlan && show3;
+  return {
+    css: LAYOUT_CSS,
+    bar: layoutBar(!!figure, hasPanel),
+    body: `<div class="xo-pane" id="xo-lay" data-panes="${panes}" data-panel="${hasPanel ? layout.panel : 'none'}"><div class="xo-cell xo-c-plan" id="xo-c-plan"${showPlan ? '' : ' hidden'}>${planHtml}</div>`
+      + (figure ? `<div class="xo-dv" id="xo-dv1" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the plan and the 3D picture (left and right arrow keys)" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50"${both ? '' : ' hidden'}></div><div class="xo-cell xo-c-3d" id="xo-c-3d"${show3 ? '' : ' hidden'}>${figure}</div>` : '')
+      + (hasPanel ? `<div class="xo-dv" id="xo-dv2" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the properties panel (left and right arrow keys)" aria-valuemin="${PANEL_MIN}" aria-valuemax="${PANEL_MAX}" aria-valuenow="${PANEL_DEFAULT}"${layout.panel === 'open' ? '' : ' hidden'}></div>${panelMarkup(layout.panel === 'open')}` : '')
+      + '</div>',
+    data: hasPanel ? `<script type="application/json" id="xo-pp-data">${panelJson(d)}</script>` : '',
+    script: `<script>${PANEL_SCRIPT}</script>`,
+  };
+}
+
+export type { ShotsData };

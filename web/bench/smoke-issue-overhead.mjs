@@ -5,6 +5,8 @@
 //   - a level region and a dragged rectangle narrow the pins; the rectangle and the status say how many;
 //   - Export SVG and Export HTML (real downloads) are parsed in the browser: the SVG is XML, the HTML has a table, the counts are the
 //     counts of the list; opened in a page, hovering a row marks its pin, clicking a pin scrolls to its row, a heading sorts;
+//   - the exported page's properties panel and layout bar (bench/htmlPanelChecks.mjs): a pin opens the panel with the right number, groups collapse, the
+//     divider drags, the layout is kept over a reload and works without storage, the phone gets a bottom sheet; the panel data has no person;
 //   - the phone layout: buttons reachable, no sideways scroll, a pinch zooms; fails on any console error.
 // Screenshots: $OVERHEAD_SHOTS (default bench/): overhead-desktop.png, overhead-region.png, overhead-html.png, overhead-html-sorted.png, overhead-phone.png.
 // Usage: SMOKE_PORT=5932 node bench/smoke-issue-overhead.mjs
@@ -15,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gear, planTool } from './overheadGear.mjs';
+import { htmlPanelChecks } from './htmlPanelChecks.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -245,6 +248,15 @@ try {
   check('a heading sorts the table', desc && before !== (await hp.evaluate(() => [...document.querySelectorAll('#xo-table tbody tr')].map((r) => r.getAttribute('data-n')).join(','))));
   await hp.screenshot({ path: join(shots, 'overhead-html-sorted.png'), fullPage: false });
   await hp.close();
+
+  // ---- the exported page's properties panel and layout (file://): privacy of its data, then the browser checks shared with the split smoke
+  const panelJson = /id="xo-pp-data">([\s\S]*?)<\/script>/.exec(htmlFile.text)?.[1] ?? '';
+  const panelData = panelJson ? JSON.parse(panelJson).pins : {};
+  const assignees = [...new Set(csv.trim().split('\n').slice(1).map((l) => l.split(',').pop().trim()).filter((v) => v.length > 4))];
+  check('the export has the layout bar and a properties panel that starts closed', htmlFile.text.includes('id="xo-hd"') && htmlFile.text.includes('id="xo-pp"') && htmlFile.text.includes('data-panel="closed"'));
+  check('the panel data holds exactly the pins of the file and no person (people opt-in is off)', Object.keys(panelData).length === parsed.rows && Object.values(panelData).every((d) => !('as' in d) && !('cb' in d) && !('mb' in d)) && !assignees.some((a) => htmlFile.text.includes(a)), `${Object.keys(panelData).length} issues; ${assignees.length} assignee values searched`);
+  check('the panel data has descriptions, dates and property sets', Object.values(panelData).some((d) => d.de) && Object.values(panelData).some((d) => d.du) && Object.values(panelData).some((d) => d.ps?.length));
+  await htmlPanelChecks({ browser, file: join(dl, htmlFile.name), check, errors, has3d: htmlFile.text.includes('id="xo-c-3d"'), shotsDir: shots, label: 'overhead page' });
 
   // ---- the region screenshot: a level with units outlined
   if (biggest && biggest[1] > 0) await page.selectOption('[data-field=overhead-region]', biggest[0]);

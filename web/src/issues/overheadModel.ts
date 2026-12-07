@@ -2,9 +2,11 @@
 // numbers and colours, the legend and the counts. The SVG and the HTML are written from it (overheadSvg.ts); the viewer view draws the
 // same data. Pure: the viewer and `xray run` give it an `OverheadSource`. Tested in tests/issues-overhead.test.ts.
 //
-// Privacy: a pin carries number, type, status, priority, title, place and the chosen properties. Never the description, comments,
-// authors, labels or links. The assignee only with `people` (the Issues panel's assignee opt-in). A property that a template marks
-// private (a `person` property is private unless the template says otherwise) is dropped from the table even when it is asked for.
+// Privacy: a pin carries number, type, status, priority, title, place and the chosen properties. Never comments, authors, labels or
+// links. The assignee only with `people` (the Issues panel's assignee opt-in). A property that a template marks private (a `person`
+// property is private unless the template says otherwise) is dropped from the table even when it is asked for. With `detail` (the HTML
+// pages' properties panel) the data also holds `details`: description, dates, property sets and the like, under the rules of
+// overheadDetail.ts (no person, no secret without the opt-in).
 
 import type { LegendEntry, FieldTopic } from './fieldTypes';
 import type { PartitionSet } from '../partition/types';
@@ -22,6 +24,8 @@ import type { OverheadGeo } from './overheadGps';
 import type { Georef } from '../map/geo';
 import { cutHeight } from './overheadLook';
 import type { Look } from './overheadLook';
+import { pinDetail } from './overheadDetail';
+import type { PinDetail } from './overheadDetail';
 
 export interface OverheadIssueSet {
   /** The issues in scope. With the filter on: those that pass it, pin rules and legend hiding included, are the ones with a colour. */
@@ -77,6 +81,8 @@ export interface OverheadOptions {
   title?: string;
   /** The subset in words, shown in the title block. */
   subsetText?: string;
+  /** Also what the properties panel of an HTML page shows of each pin (`OverheadData.details`). Off: the data holds no description, dates or property sets. */
+  detail?: boolean;
 }
 
 export interface OverheadPin {
@@ -149,6 +155,8 @@ export interface OverheadData {
   title?: string;
   /** The subset in words (where, near, group), for the title block; absent for the whole region. */
   subsetText?: string;
+  /** By pin number: what the properties panel shows of the issue. Only when asked for (`detail`), and only for the pins of this data. */
+  details?: Record<number, PinDetail>;
 }
 
 /** The most outlines of one kind: the cells with the most members first. */
@@ -348,6 +356,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     ...(geo ? { geo } : {}),
     ...(o.title ? { title: o.title } : {}),
     ...(o.subsetText ? { subsetText: o.subsetText } : {}),
+    ...(o.detail ? { details: Object.fromEntries(placed.map((t) => [src.numberOf(t), pinDetail(t, src.people, src.isPrivate)])) } : {}),
   };
 }
 

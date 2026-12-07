@@ -28,9 +28,7 @@ export interface ShotsData {
 
 export const hasShots = (s: ShotsData | undefined): s is ShotsData => !!s && (!!s.area || !!s.shots && Object.keys(s.shots).length > 0);
 
-export const SHOTS_CSS = `.xo-pane{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
-.xo-pane>.plan,.xo-pane>.xg-map{min-width:0}
-.xo-shot{background:#fff;border:1px solid #d3d8df;border-radius:6px;padding:8px;min-width:0}
+export const SHOTS_CSS = `.xo-shot{background:#fff;border:1px solid #d3d8df;border-radius:6px;padding:8px;min-width:0}
 .xo-shot h3{font-size:13px;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .xo-shot h3 span{flex:1 1 160px;min-width:0}
 .xo-shot button{font:inherit;font-size:13px;color:#1c2430;background:#fff;border:1px solid #aeb6c2;border-radius:6px;padding:6px 10px;min-height:34px;cursor:pointer}
@@ -48,7 +46,6 @@ export const SHOTS_CSS = `.xo-pane{display:grid;grid-template-columns:minmax(0,1
 @keyframes xo-q{0%,100%{stroke-opacity:1}50%{stroke-opacity:.35}}
 @media (prefers-reduced-motion:reduce){.xo-q.sel circle{animation:none}}
 .xo-shot p{margin:6px 0 0;font-size:12px;color:#4a5667;line-height:1.35}
-@media (max-width:700px){.xo-pane{grid-template-columns:minmax(0,1fr)}}
 @media print{.xo-shot button{display:none}}`;
 
 /** The figure: header with the buttons, the image with its pin overlay, the caption. */

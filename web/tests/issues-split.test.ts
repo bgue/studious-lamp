@@ -298,7 +298,10 @@ describe('the page with 3D pictures', () => {
     const json = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)![1]!);
     expect(json.area.pins).toHaveLength(3);
     expect(json.pc['1'][1]).toBe('Issue 1');
-    expect(html).toMatch(/@media \(max-width:700px\)\{\.xo-pane\{grid-template-columns:minmax\(0,1fr\)\}\}/);
+    // the plan and the picture are cells of one layout row, stacked on a phone
+    expect(html).toContain('id="xo-c-plan"');
+    expect(html).toContain('id="xo-c-3d"');
+    expect(html).toContain('.xo-pane{flex-direction:column');
   });
   it('has no Back button when there is no area picture to go back to, and none when there are no per-issue shots', () => {
     expect(buildOverheadHtml(data, { shots: { shots: shots.shots } })).not.toContain('id="xo-back"');
@@ -309,7 +312,8 @@ describe('the page with 3D pictures', () => {
     expect(html).not.toMatch(/<img[^>]+src="https?:/i);
     expect(html).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/);
     expect(html).toContain("img-src data:");
-    expect(html).not.toMatch(/assignee|description/i);
+    expect(html).not.toMatch(/assignee/i);
+    expect(html).not.toContain('id="xo-pp-data"'); // no details in this data: no panel, nothing of the issues beyond the table
   });
   it('also works on the live map page', () => {
     const geo = { ...data, geo: { lat: 49, lon: 8, rotation: 0, scale: 1, shift: [0, 0] as [number, number], source: 'site' as const, status: 'Manual' } };

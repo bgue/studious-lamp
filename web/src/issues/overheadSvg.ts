@@ -16,6 +16,8 @@ import { contentSecurityPolicy } from './overheadGps';
 import type { HtmlOptions } from './overheadGps';
 import { buildLiveHtml } from './overheadGpsPage';
 import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
+import { DEFAULT_LAYOUT } from './overheadDetail';
+import { pageLayout } from './overheadPanel';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export function xml(s: string): string {
@@ -324,7 +326,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.xo-pin.sel'),function(x
 Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){
 p.addEventListener('mouseover',function(){on($('xo-r'+p.getAttribute('data-n')),'hl',1)});
 p.addEventListener('mouseout',function(){on($('xo-r'+p.getAttribute('data-n')),'hl',0)});
-p.addEventListener('click',function(){if(window.XO_GPS)return;var r=$('xo-r'+p.getAttribute('data-n'));if(!r)return;r.scrollIntoView({block:'center',behavior:'smooth'});r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')})});
+p.addEventListener('click',function(){if(window.XO_GPS)return;var r=$('xo-r'+p.getAttribute('data-n'));if(!r)return;if(!$('xo-pp'))r.scrollIntoView({block:'center',behavior:'smooth'});r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')})});
 var ths=document.querySelectorAll('#xo-table th');
 Array.prototype.forEach.call(ths,function(th,i){th.querySelector('button').addEventListener('click',function(){
 var dir=th.getAttribute('aria-sort')==='ascending'?-1:1;Array.prototype.forEach.call(ths,function(x){x.removeAttribute('aria-sort')});
@@ -368,20 +370,21 @@ export function lookPageCss(look: Look): string {
 }
 
 export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string {
-  if (o.gps) return buildLiveHtml(d, o.shots);
+  if (o.gps) return buildLiveHtml(d, o.shots, o.layout);
   const { head, rows } = tableParts(d);
   const title = d.title ?? `${d.modelName}: issues, ${d.regionLabel}`;
   const shots = hasShots(o.shots) ? o.shots : null;
   const plan = `<div class="plan">${buildOverheadSvg(d, { inline: true })}</div>`;
+  const lay = pageLayout(d, o.layout ?? DEFAULT_LAYOUT, plan, shots ? shotsMarkup(shots, d) : null);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
-<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}</style></head><body><main>
-${shots ? `<div class="xo-pane">${plan}${shotsMarkup(shots, d)}</div>` : plan}
+<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}</style></head><body><main>
+${lay ? `${lay.bar}\n${lay.body}` : plan}
 <h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
 ${rows}
 </tbody></table></div>
-<p class="note">Hover a row to mark its pin; click a pin to jump to its row; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}<script>${TABLE_SCRIPT}</script>${shots ? `<script>${SHOTS_SCRIPT}</script>` : ''}</body></html>
+<p class="note">Hover a row to mark its pin; ${lay?.data ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
+</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${shots ? `<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}</body></html>
 `;
 }

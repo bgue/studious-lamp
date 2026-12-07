@@ -2,6 +2,7 @@
 //   xray ops list [--json] [--surface S] [--group G] [--text T]
 //   xray ops show <id>
 //   xray run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE] [--out PATH] [--yes] [--json] <model.ifc ...>
+//   (issues.overhead and batch also take --panes both|plan|3d and --panel open|closed|none: the starting layout of an HTML page, = --param panes=... --param panel=...)
 //   xray batch <jobs.json> [--issues FILE] [--out DIR] [--json] <model.ifc ...>     (= run issues.overheadBatch --param jobsFile=jobs.json)
 
 import type { OpParams, OpSchema, OpValue } from './types';
@@ -14,7 +15,7 @@ export type CliCommand =
   | { cmd: 'show'; id: string; json: boolean }
   | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; files: string[] };
 
-const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer']);
+const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel']);
 const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render']);
 
 function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
@@ -23,6 +24,17 @@ function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
     if (eq <= 0) throw new CliArgError(`--issues-param needs name=value; got "${kv}"`);
     return [kv.slice(0, eq), kv.slice(eq + 1)];
   });
+}
+
+/** `--panes` and `--panel` as parameters (the starting layout of the HTML pages), before the `--param` pairs so that those win. */
+function layoutParams(opt: Map<string, string[]>): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const [flag, name] of [['--panes', 'panes'], ['--panel', 'panel']] as const) {
+    const l = opt.get(flag);
+    if (l && l.length > 1) throw new CliArgError(`${flag} given more than once`);
+    if (l) out.push([name, l[0]!]);
+  }
+  return out;
 }
 
 export function parseCli(argv: readonly string[]): CliCommand {
@@ -64,14 +76,14 @@ export function parseCli(argv: readonly string[]): CliCommand {
   if (head === 'batch') {
     const jobs = pos[0];
     if (!jobs) throw new CliArgError('batch needs a job file: xray batch jobs.json [--issues FILE] --out DIR model.ifc');
-    const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
+    const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
     for (const [k, key] of [['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     return c;
   }
   if (head === 'run') {
     const op = pos[0];
     if (!op) throw new CliArgError('run needs an operator id: xray run <op> [--param k=v ...] model.ifc');
-    const params = [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(opt.get('--param') ?? []).map((kv): [string, string] => {
+    const params = [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...layoutParams(opt), ...(opt.get('--param') ?? []).map((kv): [string, string] => {
       const eq = kv.indexOf('=');
       if (eq <= 0) throw new CliArgError(`--param needs name=value; got "${kv}"`);
       return [kv.slice(0, eq), kv.slice(eq + 1)] as [string, string];
