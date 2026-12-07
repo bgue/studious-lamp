@@ -127,7 +127,7 @@ export function prepareClash(need: ExtNeed, host: ExtHost): ExtData | Unavailabl
 
 const HELP: HelpEntry[] = [
   { id: 'clash.loop', group: 'Clashes', syntax: 'repeat for each clash in clashes [where <filter>] [in order of severity|nearest|route|storey]', summary: 'Visit each penetration of the model, worst first. `it` is the pair of elements; `the title of it` and the other fields (severity, priority, status, gap, storey, x, y, z) are read with `the <field> of it`.', example: 'repeat for each clash in clashes where priority = "High" in order of nearest\n  fly to it over 1.5 seconds margin 3\n  caption the title of it for 2 seconds\nend repeat' },
-  { id: 'clash.set', group: 'Clashes', syntax: 'clashes | clashing', summary: 'Every element that is in a clash. Counting them counts elements, not clashes: count the clashes with a loop.', example: 'select clashes' },
+  { id: 'clash.set', group: 'Clashes', syntax: 'clashes | clashing', summary: 'Every element that is in a clash. `the count of clashes` is the number of clashes (rows), not of elements; count the elements with `the count of (clashing)`.', example: 'select clashes' },
   { id: 'clash.with', group: 'Clashes', syntax: '<elements> clashing with <elements>', summary: 'The elements that clash with the ones named after `with`.', example: 'select class IfcWall clashing with class IfcPipeSegment' },
   { id: 'clash.use', group: 'Clashes', syntax: 'use clash check penetration, clearance', summary: 'Choose the checks: penetration (the default) is the Penetrations tool; clearance reads what the Clearance tool found.', example: 'use clash check penetration' },
   { id: 'clash.columns', group: 'Clashes', syntax: 'clash.count | clash.clashing | clash.worst', summary: 'Columns of every element for criteria: how many clashes it is in, whether it is in one, the worst severity.', example: 'select where clash.count > 1' },
@@ -175,6 +175,24 @@ export const CLASH_EXTENSION: ScriptExtension = {
     'clash.check-unknown': { severity: 'error', message: 'I do not know the clash check `{name}`.', hint: 'The checks are penetration and clearance. Write: use clash check penetration, clearance.' },
   },
   help: HELP,
-  // No `examples`: the Script tab lists them in its example menu and compiles each one without a model, where these scripts can only say "worked out when the script runs". The help entries carry the examples.
+  // The editor check has no clash data: the loop runs zero times there and the check says "worked out when the script runs". Run prepares first.
+  examples: [
+    {
+      name: 'Plant clash round',
+      model: 'Process-Plant',
+      text: [
+        '-- The worst penetrations first, each one flown to and marked.',
+        'put the count of clashes into n',
+        'caption n & " penetrations" for 2 seconds',
+        'repeat for each clash in clashes where priority = "High" in order of nearest',
+        '  fly to it over 1.5 seconds margin 3',
+        '  highlight it red for 2 seconds',
+        '  caption the title of it for 2 seconds',
+        '  if index >= 5 then exit repeat',
+        'end repeat',
+        'clear look',
+      ].join('\n'),
+    },
+  ],
   grammar: { ebnf: EBNF, keywords: ['clash', 'clashes', 'clashing', 'penetration', 'clearance', 'check'] },
 };

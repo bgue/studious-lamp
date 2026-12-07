@@ -11,7 +11,7 @@ export const LOOK_HELP: HelpEntry[] = [
   { id: 'legend', group: 'Look', syntax: 'legend ["Title"] [with <colour> "label", ...] [for N]   |   legend off', summary: 'Show a colour key on the screen: the colours of the last `tint ... by`, or the entries you list. Does not wait; it stays until `legend off`, or for the `for N` seconds. It is part of a recorded film.', example: 'legend "Status" with red "Late", green "On time"' },
 ];
 
-/** The FZK-Haus progress example of the docs page. Not in the Examples menu: it names the storeys of one model, and the menu's examples must compile on the sample the smoke test loads. */
+/** The FZK-Haus progress example of the docs page and of the Examples menu. It lists its legend by hand, so it also compiles (with warnings) on a model that has no "Erdgeschoss". */
 export const LOOK_EXAMPLES = [
   {
     name: 'Progress: done in colour, the rest ghosted',
@@ -19,8 +19,8 @@ export const LOOK_EXAMPLES = [
     text: `-- The ground floor is done: it keeps its colour. The rest of the house is see-through and grey.
 ghost everything except where storey = "Erdgeschoss" by 85 percent fading over 1 seconds
 desaturate everything except where storey = "Erdgeschoss" fading over 1 seconds
-tint where storey = "Erdgeschoss" by class
-legend "Done: ground floor"
+tint where storey = "Erdgeschoss" green fading over 1 seconds
+legend "Progress" with green "Done: ground floor", grey "Still to come"
 fly to where storey = "Erdgeschoss" over 3 seconds
 caption "Ground floor finished" "The upper floors are still to come." for 3 seconds
 `,

@@ -180,6 +180,8 @@ Wherever a statement says `<elements>`:
   parentheses. `the count of <elements>` is a number; `there are <elements>` / `there is <elements>` is true when it is more than 0
   (`there are no <elements>` the opposite). They need the model. Put a `where` in parentheses when more follows it:
   `if the count of (where class = IfcDoor) > 3 and n > 1 then`.
+  `the count of clashes` (also `changes`, `activities`, `systems`, `issues`, `storeys`, `sets`) is the number of rows of that collection, the
+  ones a `repeat for each` over it would visit; count the elements of a set with parentheses: `the count of (clashing)`.
 - **`if`** `<condition>` **`then`** ... **`else if`** ... **`else`** ... **`end if`**, or the one-line `if <condition> then <statement>`.
 - **`repeat while|until <condition>`** and **`repeat with i from a to|down to b [by step]`**, closed by `end repeat`. A loop stops with an
   error that names its line after 500 passes. The counter of `repeat with` has its earlier value again after the loop.

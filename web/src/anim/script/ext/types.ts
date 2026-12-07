@@ -245,6 +245,8 @@ export interface CompileCtx {
   // ---- kernel additions (see "Kernel notes" in the design page)
   /** Every element's GlobalId of the open model (null: no model). */
   allIds(): string[] | null;
+  /** Names of the columns and property keys of the open model (for did-you-mean); empty without a model. */
+  columnNames(): string[];
   /** A fact of an element (core columns and property keys); null when missing. */
   fact(gid: string, field: string): string | number | boolean | null;
   /** Bounds [xMin, yMin, zMin, xMax, yMax, zMax] of an element in viewer metres; null when unknown. */

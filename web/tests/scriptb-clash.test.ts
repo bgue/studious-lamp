@@ -65,15 +65,16 @@ describe('clash extension in a script', () => {
     expect(captions).toHaveLength(8);
   });
 
-  it('`the count of clashes` counts elements; a loop counts clashes', async () => {
+  it('`the count of clashes` is the number of clashes, the loop visits as many; `the count of (clashing)` counts elements', async () => {
     use(pens);
-    const r = await compileWithData('put the count of clashes into n\nput 0 into k\nrepeat for each clash in clashes\n  put k + 1 into k\nend repeat\ncaption n & " elements, " & k & " clashes" for 1 seconds', scene);
+    const r = await compileWithData('put the count of clashes into n\nput the count of (clashing) into e\nput 0 into k\nrepeat for each clash in clashes\n  put k + 1 into k\nend repeat\ncaption n & "/" & k & "/" & e for 1 seconds', scene);
     expect(errorsOf(r)).toEqual([]);
     const cap = (r.score!.cues.find((c) => c.kind === 'caption') as unknown as { title: string }).title;
-    const m = /^(\d+) elements, (\d+) clashes$/.exec(cap)!;
-    expect(Number(m[2])).toBe(8);
-    expect(Number(m[1])).toBeGreaterThan(0);
-    expect(Number(m[1])).toBeLessThanOrEqual(16);
+    const [n, k, e] = cap.split('/').map(Number);
+    expect(n).toBe(8);
+    expect(k).toBe(8);
+    expect(e).toBeGreaterThan(0);
+    expect(e).toBeLessThanOrEqual(16);
   });
 
   it('filters by a field and orders by a named order', async () => {

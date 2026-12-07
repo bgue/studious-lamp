@@ -57,6 +57,23 @@ describe('revision extension', async () => {
     expect(codesOf(r)).toContain('revision.deleted-not-here');
   });
 
+  it('checkRefused: every statement that cannot take deleted elements says so at compile time; the parser refuses nothing', async () => {
+    const { parseScript } = await import('../src/anim/script/parser');
+    for (const stmt of ['hide deleted', 'isolate deleted', 'label deleted with name', 'tint deleted by class', 'hide everything except deleted']) {
+      expect(parseScript(stmt).errors.filter((e) => e.severity === 'error'), stmt).toEqual([]);
+    }
+    for (const [stmt, word] of [['hide deleted', 'hide'], ['isolate deleted', 'isolate'], ['label deleted with name', 'label'], ['tint deleted by class', 'tint'], ['hide everything except deleted', 'hide']] as const) {
+      const r = await run(`use revision "fzk-rev-a.ifc"\n${stmt}`);
+      const errs = r.errors.filter((e) => e.severity === 'error');
+      expect(errs.map((e) => e.code), stmt).toEqual(['revision.deleted-not-here']);
+      expect(errs[0]!.message, stmt).toBe(`\`${word} deleted\` cannot work: deleted elements are not in this model.`);
+      expect(errs[0]!.line).toBe(2);
+    }
+    // what a deleted element can be given stays allowed: show, fly to, select, highlight, count, loop
+    const ok = await run('use revision "fzk-rev-a.ifc"\nshow deleted\nfly to deleted\nselect deleted\nhighlight deleted red\ncaption the count of deleted');
+    expect(ok.errors.filter((e) => e.severity === 'error')).toEqual([]);
+  });
+
   it('case 17: no earlier model named; case 18: not found, with the stored names', async () => {
     off = setRevisionPort(portOver(spyStore(a.snap), b.snap));
     let r = await compileWithData('use revision\nselect new', b.model);

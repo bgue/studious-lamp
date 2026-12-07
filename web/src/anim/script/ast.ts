@@ -41,6 +41,8 @@ export type Num = Span &
     | { k: 'call'; name: string; args: Num[] }
     /** `the count of <elements>`: how many elements match, in the model as it is when the script compiles. */
     | { k: 'count'; target: Elements }
+    /** `the count of clashes` (also changes, activities, systems, issues, sets, storeys): how many rows the collection has. `collection` is `<ns>.<plural>`. */
+    | { k: 'countRows'; collection: string }
     /** `there are <elements>` / `there are no <elements>`. */
     | { k: 'there'; target: Elements; none: boolean }
   );
@@ -200,6 +202,8 @@ export interface TintBy {
   field: string;
   fieldSpan: Span;
   ramp?: Text;
+  /** From the word `ramp` to the end of `ramp <name> [reversed]`: what a fix removes. */
+  rampSpan?: Span;
   reversed?: boolean;
   colours?: Text[];
   from?: Num;

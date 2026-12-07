@@ -48,6 +48,7 @@ export function modelOptions(model: SceneModel): CompileOptions {
   return {
     resolve,
     setNames: () => [],
+    fieldNames: () => modelTable(model).columns().map((c) => c.name),
     elementField: (gid, field) => {
       const id = model.byGlobalId.get(gid);
       if (id === undefined) return null;

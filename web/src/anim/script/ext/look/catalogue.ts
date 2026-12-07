@@ -5,7 +5,7 @@ import type { DiagnosticTemplate } from '../types';
 
 export const LOOK_DIAGNOSTICS: Record<string, DiagnosticTemplate> = {
   'look.tint-field-empty': { severity: 'error', message: 'No element here has a value for `{field}`.', hint: '{dym} Use a column of the model, such as class or storey, or a property written with its set, such as Pset_WallCommon.FireRating.' },
-  'look.ramp-needs-numbers': { severity: 'error', message: '`ramp {ramp}` needs numbers, and `{field}` is text (for example "{sample}").', hint: 'Leave out the ramp to give each value its own colour.' },
+  'look.ramp-needs-numbers': { severity: 'error', message: '`ramp {ramp}` needs numbers, and `{field}` is text (for example "{sample}").', hint: 'Leave out the ramp to give each value its own colour.', fix: 'Leave out `ramp {ramp}`' },
   'look.too-many-values': { severity: 'warning', message: '`{field}` has {count} different values here; the {shown} most common get a colour and the rest are grey.', hint: 'Tint by a field with fewer values, or narrow the elements.' },
   'look.legend-empty': { severity: 'error', message: 'There is nothing for the legend to show yet.', hint: 'Put a `tint ... by <field>` before it, or list the entries: legend "Status" with red "Late", green "On time".' },
   'look.percent-range': { severity: 'error', message: 'The amount {n} is outside 0 to 100 percent.', hint: '`{stmt} ... by 85 percent` makes the elements 85 percent {effect}.' },

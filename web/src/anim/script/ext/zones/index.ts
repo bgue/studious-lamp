@@ -403,7 +403,14 @@ export const ZONES_EXTENSION: ScriptExtension = {
   examples: [
     {
       name: 'Exclusion zone',
-      text: ['-- A zone around a pump, then the pipes inside it.', 'zone "Exclusion" radius 3 m colour red around where name contains "P-101A"', 'tint class IfcPipeSegment inside zone "Exclusion" yellow', 'remove zone "Exclusion" fading over 1 seconds'].join('\n'),
+      text: [
+        '-- A zone around a pump, then the pipes inside it.',
+        'zone "Exclusion" radius 3 m colour red around where name contains "P-101A" fading over 1 seconds',
+        'caption "Keep clear of P-101A" "The pipes inside the red disc are yellow." for 2 seconds',
+        'tint class IfcPipeSegment inside zone "Exclusion" yellow',
+        'wait 2',
+        'remove zone "Exclusion" fading over 1 seconds',
+      ].join('\n'),
     },
   ],
   grammar: {

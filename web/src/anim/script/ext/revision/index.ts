@@ -37,9 +37,6 @@ function usable(c: CompileCtx, word: string): RevisionData | null {
 
 /** Statements that act on elements of the open model: `deleted` is not in it, so most of them have nothing to act on. */
 const ACTING = new Set(['show', 'hide', 'isolate', 'select', 'focus', 'fly', 'tint', 'label', 'highlight', 'ghost', 'desaturate', 'explode', 'orbit']);
-/** Of these, the ones a deleted element cannot be given at all (the message of catalogue case 19). */
-const REFUSED = new Set(['hide', 'isolate', 'label']);
-
 interface SetNode {
   /** The statement the set stands in, when it is one that acts on elements ('' in a count, a loop source or a condition). */
   stmt: string;
@@ -66,15 +63,14 @@ const headOf = (cats: readonly string[]) => (d: RevisionData): string[] => d.row
 
 const DELETED: SetDef['how'] = {
   parse(p: ParseCtx): SetNode {
-    const stmt = statementBefore(p);
-    if (REFUSED.has(stmt)) throw p.fail('revision.deleted-not-here', { stmt }, p.cursor.peek(-1));
-    return { stmt };
+    // `hide`, `isolate`, `label` and `tint ... by` of it are refused by the compiler (`refuse` below); the word is kept for the warning of the others.
+    return { stmt: statementBefore(p) };
   },
   resolve(node, c) {
     const d = usable(c, 'deleted');
     if (!d) return [];
     const stmt = (node as SetNode | null)?.stmt ?? '';
-    if (stmt && !REFUSED.has(stmt) && d.deleted.length) warnOnce(c, `deleted-draws:${stmt}`, () => c.warn('revision.deleted-nothing', c.site(), { stmt }));
+    if (stmt && d.deleted.length) warnOnce(c, `deleted-draws:${stmt}`, () => c.warn('revision.deleted-nothing', c.site(), { stmt }));
     return d.deleted;
   },
 };

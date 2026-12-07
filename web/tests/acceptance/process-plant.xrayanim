@@ -1,0 +1,33 @@
+-- Acceptance script for Process-Plant: the union of the acceptance scripts of the data-set (B) and zone and film (C) pieces of the
+-- script language extensions (docs/design/script-extensions.md D.2, D.3). It must compile with no error; the plant flow starts at
+-- V-301 and the clash rows come from the Penetrations tool (tests/script-final-gate.test.ts gives it synthetic ones).
+
+-- data sets: clashes, flow, systems
+use plant flow from where name contains "V-301"
+put the count of clashes into n
+caption n & " penetrations" for 2 seconds
+repeat for each clash in clashes where priority = "High" in order of nearest
+  fly to it over 1.5 seconds margin 3
+  highlight it red for 2 seconds
+  caption the title of it for 2 seconds
+  if index >= 5 then exit repeat
+end repeat
+isolate class IfcValve downstream of where name contains "P-101A" fading over 1 seconds
+caption the count of (connected to where name contains "P-101A") & " elements on the P-101A run"
+repeat for each system in systems
+  isolate it fading over 0.5 seconds
+  caption the name of it for 1 seconds
+end repeat
+
+-- zones and film: chapters, an exclusion zone, a crane swing, a delivery route, subtitles and stills
+chapter "Pump area"
+fly to where name contains "P-101" over 2 seconds
+zone "Exclusion P-101A" radius 3 m colour red around where name contains "P-101A" fading over 1 seconds
+subtitle "Keep 3 metres clear of P-101A while it is lifted." for 4 seconds
+export picture(name = "p101-exclusion")
+zone "Crane" swing 18 m from 20 to 200 degrees height 12 m colour orange around point 10, -8, 0
+route "Delivery" width 3 m through point -5, -12 then point 10, -12 then where name contains "P-101A"
+chapter "What is inside the swing"
+highlight class IfcPipeSegment inside zone "Crane" yellow for 3 seconds
+export picture(name = "crane-swing")
+remove zones fading over 1 seconds

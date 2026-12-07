@@ -175,6 +175,29 @@ The messages you will meet:
 - A `set` line for a number blends over the time. A switch or a text value changes at the end of the time.
 - A setting path is checked against this build when a model loads. A path from a newer build is skipped.
 
+### Extensions of the language
+
+The language has a small core and extensions that add words for the data of other tools. You do not have to turn one on: the first
+time a script uses one of its words, the viewer works out what it needs (a clash check, the plan, the comparison with an earlier
+model) before the script runs. A `use <name>` line is only for choosing options, for example `use fourd plan "Tower A"` or
+`use revision "Plant rev A.ifc"`. The editor check cannot work these data out, so it says "worked out when the script runs"; press
+**Run** (or **Check with data**) to see the real result.
+
+| Extension | What it adds | Page |
+| --- | --- | --- |
+| look | `ghost`, `desaturate`, `highlight`, `clear look`, `legend`, `tint ... by <field>` (colour by a column, with a colour key that is part of a recorded film) | `animation-script-ext-look.md` |
+| fourd | `late`, `ahead`, `not started` (also `active`, `completed`, `critical`) at a date; the activities; `fourd.*` columns | `animation-script-ext-fourd.md` |
+| clash | `clashes`, `clashing with`, `repeat for each clash`, `the count of clashes` | `animation-script-ext-clash.md` |
+| revision | `new`, `changed`, `deleted`, `repeat for each change` against an earlier model | `animation-script-ext-revision.md` |
+| plant | `connected to`, `upstream of`, `downstream of`, `repeat for each system` | `animation-script-ext-plant.md` |
+| scan | the grammar for point cloud deviation (the numbers are not built yet) | `animation-script-ext-scan.md` |
+| zones | `zone`, `route`, `remove zone`, `inside zone` (planning shapes on the model) | `animation-script-ext-zones.md` |
+| film | `subtitle`, `chapter`, `export picture(...)`, and the command `xray film` (chapter 32) | `animation-script-ext-film.md` |
+
+The pages are in `web/docs-features/`. Every message has a code and is listed in `animation-script-errors.md`. In a loop,
+`the count of <collection>` is the number of rows (`the count of clashes`); parentheses count elements (`the count of (clashing)`).
+The Examples menu has two of them: a progress picture of the FZK-Haus and a clash round of the process plant.
+
 ## 23.3 [D] Statement reference
 
 The full grammar is in `web/docs-features/animation-script-grammar.md`. This is the summary. `<elements>` is as in 23.1.

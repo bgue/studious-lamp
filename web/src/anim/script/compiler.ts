@@ -109,6 +109,8 @@ export interface CompileOptions {
   /** A fact of an element for `the name of it`, `property "..." of it`: `field` is name, class, storey, type, material, or a property key
    *  such as Pset_WallCommon.FireRating. Null: the element or the value is not there (the script reads empty text). */
   elementField?(globalId: string, field: string): string | number | boolean | null;
+  /** The names of the columns and property keys of the open model, for the did-you-mean of an unknown field. Absent: none. */
+  fieldNames?(): readonly string[];
   /** Element reference -> GlobalIds, for `repeat for each element`. Null: the reference cannot be resolved now. */
   resolve?(ref: ElementRef): string[] | null;
   /** Names of the stored selection sets: for `repeat for each set` and for checking `set "Name"`. */
@@ -449,6 +451,8 @@ class Compiler {
         return this.callFunction(n);
       case 'count':
         return this.count(n.target);
+      case 'countRows':
+        return this.countRows(n);
       case 'there':
         return (this.count(n.target) > 0) !== n.none;
     }
@@ -505,6 +509,24 @@ class Compiler {
       case '>=':
         return r >= 0;
     }
+  }
+
+  /** `the count of clashes`: the rows of a collection (the loop would visit this many before `where` and the cap). */
+  private countRows(n: Extract<Num, { k: 'countRows' }>): number {
+    const found = findCollection(n.collection);
+    if (!found) throw this.err(`I do not know the collection \`${n.collection}\`.`, n);
+    const def = found.hit.def;
+    if (def.item === 'issue') {
+      return this.needIssues(n).list().length;
+    }
+    return this.guardPending(found.hit.ext.ns, def.plural, () => {
+      const r = def.rows(this.facade());
+      if (isPending(r)) {
+        this.pendingHit = true;
+        return 0;
+      }
+      return r.length;
+    });
   }
 
   /** How many elements match: needs the model, as `repeat for each element` does. */
@@ -859,6 +881,8 @@ class Compiler {
   }
 
   private stmt1(s: Stmt, t: number): number {
+    const refused = refusalTarget(s);
+    if (refused) this.checkRefused(refused.target, refused.key, refused.stmt);
     switch (s.kind) {
       case 'flyTo': {
         const dur = this.secs(s.over, DEFAULT_SECONDS.fly, 'The time');
@@ -1001,7 +1025,6 @@ class Compiler {
       }
       case 'tint': {
         if (s.by) {
-          this.checkRefused(s.target, 'tintBy', 'tint');
           return this.handler('tintBy', 'tint ... by', s.by.fieldSpan)(s, this.facade(), t);
         }
         const dur = this.secs(s.fading, 0, 'The fading time');
@@ -1186,7 +1209,6 @@ class Compiler {
         return h.def.compile(s.node, this.facade(), t);
       }
       case 'look':
-        if (s.target) this.checkRefused(s.target, s.op === 'highlight' ? 'highlight' : s.op, s.op);
         return this.handler('look', s.op === 'clear' ? 'clear look' : s.op, s)(s, this.facade(), t);
       case 'legend':
         return this.handler('legend', 'legend', s)(s, this.facade(), t);
@@ -1250,6 +1272,7 @@ class Compiler {
       warn: (code, at, args) => self.codeWarn(code, at, args),
       now: () => ({ running: self.running ? { t0: self.running.t0, dur: self.running.dur } : null, t: self.curT }),
       allIds: () => self.allIds(),
+      columnNames: () => [...(self.opts.fieldNames?.() ?? [])],
       fact: (gid, field) => self.opts.elementField?.(gid, field) ?? null,
       bounds: (gid) => {
         let b = self.boundsCache.get(gid);
@@ -2101,6 +2124,34 @@ function tidy(all: ScriptDiagnostic[]): ScriptDiagnostic[] {
 const MAX_ERRORS = 20;
 
 /** Parse and compile a script text. Never throws. */
+/** The elements a statement acts on, with the key a set lists in its `refuse` table and the word for the message (`hide deleted`). */
+function refusalTarget(s: Stmt): { target: Elements; key: string; stmt: string } | null {
+  switch (s.kind) {
+    case 'visibility':
+      return { target: s.target, key: s.op, stmt: s.op };
+    case 'flyTo':
+      return { target: s.target, key: 'fly', stmt: 'fly to' };
+    case 'orbit':
+      return s.about ? { target: s.about, key: 'orbit', stmt: 'orbit' } : null;
+    case 'select':
+      return s.target ? { target: s.target, key: 'select', stmt: 'select' } : null;
+    case 'focus':
+      return s.target ? { target: s.target, key: 'focus', stmt: 'focus' } : null;
+    case 'label':
+      return { target: s.target, key: 'label', stmt: 'label' };
+    case 'hover':
+      return { target: s.target, key: 'hover', stmt: 'hover' };
+    case 'section':
+      return s.around && 'k' in s.around ? { target: s.around, key: 'section', stmt: 'section box' } : null;
+    case 'tint':
+      return { target: s.target, key: s.by ? 'tintBy' : 'tint', stmt: 'tint' };
+    case 'look':
+      return s.target ? { target: s.target, key: s.op, stmt: s.op } : null;
+    default:
+      return null;
+  }
+}
+
 export function compileScript(text: string, opts: CompileOptions = {}): CompileResult {
   const { program, errors } = parseScript(text);
   return compileProgram(program, errors, text, opts);

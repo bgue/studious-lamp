@@ -244,7 +244,7 @@ try {
 
   // ---- examples
   const ex = await page.evaluate(() => window.__xrayScript.examples());
-  check('there are 3 to 12 examples', ex.length >= 3 && ex.length <= 12, ex.map((e) => e.title).join(' | '));
+  check('there are 3 to 16 examples', ex.length >= 3 && ex.length <= 16, ex.map((e) => e.title).join(' | '));
   check('the examples include the flow-control ones (floors, pumpcount)', ex.some((e) => e.title === 'Floor by floor') && ex.some((e) => e.title === 'Count the pumps'), ex.map((e) => e.title).join(' | '));
   for (let i = 0; i < ex.length; i++) {
     await page.click('[data-act=examples]');
@@ -255,7 +255,8 @@ try {
     await page.waitForTimeout(400);
     const s = await state(page);
     const text = await page.evaluate(() => window.__xrayScript.text());
-    check(`example "${ex[i].title}" loads and compiles without errors`, text.length > 100 && s.errors === 0 && s.cues > (/fire-rated/.test(ex[i].title) ? 1 : /Inspection round|Punch close-out/.test(ex[i].title) ? 1 : 3) && s.name === ex[i].title, `${s.cues} cues, ${s.duration}s, ${s.errors} errors, ${s.warnings} warnings`);
+    // the clash round has no data in the editor check (its loop runs when the script runs), so only its tail is a cue there
+    check(`example "${ex[i].title}" loads and compiles without errors`, text.length > 100 && s.errors === 0 && s.cues > (/fire-rated/.test(ex[i].title) ? 1 : /Inspection round|Punch close-out/.test(ex[i].title) ? 1 : /Plant clash round/.test(ex[i].title) ? 0 : 3) && s.name === ex[i].title, `${s.cues} cues, ${s.duration}s, ${s.errors} errors, ${s.warnings} warnings`);
   }
   await shot(page, 'animation-script.png');
 

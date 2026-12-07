@@ -1,0 +1,36 @@
+-- Acceptance script for AC20-FZK-Haus: the union of the acceptance scripts of the look (A), data-set (B) and zone (C) pieces of the
+-- script language extensions (docs/design/script-extensions.md D.1, D.2, D.3). It must compile with no error on the model with the
+-- demo plan "Demo" (some elements running late) and the earlier model fzk-rev-a.ifc; tests/script-final-gate.test.ts does that.
+
+-- look: colour by a field, a legend, ghost, highlight, desaturate
+tint everything by class fading over 1 seconds
+legend "Element class"
+wait 2
+clear look fading over 1 seconds
+legend off
+ghost everything except class IfcWindow, IfcDoor by 85 percent fading over 1 seconds
+highlight class IfcDoor orange for 3 seconds
+desaturate class IfcSlab
+tint class IfcWindow by "Pset_WindowCommon.ThermalTransmittance"
+legend "Window U-value" for 4 seconds
+clear look
+
+-- zones: a scaffold around the stairs, and what is inside it
+zone "Scaffold" radius 2 m height 6 m around class IfcStair
+select class IfcWall inside zone "Scaffold"
+remove zone "Scaffold" fading over 1 seconds
+
+-- data sets: the plan, the earlier model, the late elements on a date, what changed
+use fourd plan "Demo"
+use revision "fzk-rev-a.ifc"
+tint everything by fourd.percent ramp traffic reversed
+legend "Percent complete"
+caption the count of (late at date "2027-03-01") & " elements late on 1 March"
+schedule "Demo" over 20 seconds
+at date "2027-03-01"
+  highlight late red
+select where class = IfcWallStandardCase and revision.changed
+repeat for each change in changes where category = "new"
+  fly to it over 1 seconds
+end repeat
+show deleted

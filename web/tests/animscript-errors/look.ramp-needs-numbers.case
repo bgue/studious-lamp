@@ -3,4 +3,4 @@ tint everything by storey ramp heat
 --- host
 fzk
 --- expect
-error | look.ramp-needs-numbers | 1:32-36 | `ramp heat` needs numbers, and `storey` is text (for example "Erdgeschoss"). | Leave out the ramp to give each value its own colour. | 
+error | look.ramp-needs-numbers | 1:32-36 | `ramp heat` needs numbers, and `storey` is text (for example "Erdgeschoss"). | Leave out the ramp to give each value its own colour. | Leave out `ramp heat`

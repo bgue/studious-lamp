@@ -275,6 +275,18 @@ function parsePrimary(c: Cursor): Num {
     if (w === 'the' && c.word(1) === 'count') {
       c.i += 2;
       if (!c.eatWord('of')) throw c.fail(`Expected \`of\` after \`the count\`, found ${describe(c.peek())}.`, 'For example: the count of class IfcDoor.');
+      // `the count of clashes` is the number of rows of the collection; with `where` or a relation after it, `clashes` is the set of elements
+      const ct = c.peek();
+      const coll = ct && ct.type === 'word' ? findCollection(ct.text) : null;
+      if (coll && coll.plural && coll.hit.def.source !== 'elements') {
+        const nx = c.peek(1);
+        const more = nx && nx.type === 'word' && (nx.text.toLowerCase() === 'where' || relationWords().has(nx.text.toLowerCase()));
+        if (!more) {
+          c.i++;
+          touch(c, coll.hit.ext, tspan(ct!));
+          return { k: 'countRows', collection: `${coll.hit.ext.ns}.${coll.hit.def.plural}`, ...span(tspan(t), tspan(ct!)) };
+        }
+      }
       const target = parseElementsArg(c);
       return { k: 'count', target, ...span(tspan(t), target) };
     }
@@ -719,6 +731,7 @@ function parseTintBy(c: Cursor): TintBy {
     const key = w === 'colors' ? 'colours' : w;
     if (seen.has(key)) throw c.fail(`\`${w}\` is given twice in this statement.`);
     seen.add(key);
+    const keyTok = t;
     c.i++;
     if (key === 'ramp') {
       const r = c.peek();
@@ -726,6 +739,7 @@ function parseTintBy(c: Cursor): TintBy {
       c.i++;
       out.ramp = { v: r.text, ...tspan(r) };
       if (c.eatWord('reversed')) out.reversed = true;
+      out.rampSpan = span(tspan(keyTok), tspan(c.last()));
     } else if (key === 'colours') {
       const cols: Text[] = [];
       for (;;) {
@@ -909,7 +923,8 @@ function parseElemBase(c: Cursor, trailing: 'colour' | 'off' | false = false): E
     // a set word of an extension (`late`, `not started`, `clashes`): the longest match
     const ahead = wordsAhead(c);
     const sw = findSet(ahead, usedNs(c));
-    if (sw && !['where', 'class', 'classes', 'set', 'the', 'selection', 'everything', 'it', 'elements', 'active', 'completed', 'critical'].includes(w)) {
+    // `active`, `completed` and `critical` are core words (live sets); only their dated form `active at date "..."` is read here
+    if (sw && (!['where', 'class', 'classes', 'set', 'the', 'selection', 'everything', 'it', 'elements', 'active', 'completed', 'critical'].includes(w) || (['active', 'completed', 'critical'].includes(w) && sw.length > 1))) {
       if (isAmbiguous(sw.hit)) throw ambiguousError(sw.hit, ahead.slice(0, sw.length).join(' '), tspan(t));
       const hit = sw.hit;
       touch(c, hit.ext, tspan(t));

@@ -1,9 +1,9 @@
 # Animation script: the clash extension
 
-Penetrations of the Penetrations tool (in the scope that tool is set to) and, on request, the clearance results. The loop counts clashes; `the count of clashes` counts the elements in them.
+Penetrations of the Penetrations tool (in the scope that tool is set to) and, on request, the clearance results. `the count of clashes` is the number of clashes, the same rows the loop visits; `the count of (clashing)` counts the elements in them.
 
 - `repeat for each clash in clashes [where <filter>] [in order of severity|nearest|route|storey]`: Visit each penetration of the model, worst first. `it` is the pair of elements; `the title of it` and the other fields (severity, priority, status, gap, storey, x, y, z) are read with `the <field> of it`.
-- `clashes | clashing`: Every element that is in a clash. Counting them counts elements, not clashes: count the clashes with a loop.
+- `clashes | clashing`: Every element that is in a clash. `the count of clashes` is the number of clashes (rows), not of elements; count the elements with `the count of (clashing)`.
 - `<elements> clashing with <elements>`: The elements that clash with the ones named after `with`.
 - `use clash check penetration, clearance`: Choose the checks: penetration (the default) is the Penetrations tool; clearance reads what the Clearance tool found.
 - `clash.count | clash.clashing | clash.worst`: Columns of every element for criteria: how many clashes it is in, whether it is in one, the worst severity.

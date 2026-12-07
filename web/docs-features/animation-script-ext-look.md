@@ -73,8 +73,8 @@ The ground floor is done and keeps its colour, with a legend that says what the 
 -- The ground floor is done: it keeps its colour. The rest of the house is see-through and grey.
 ghost everything except where storey = "Erdgeschoss" by 85 percent fading over 1 seconds
 desaturate everything except where storey = "Erdgeschoss" fading over 1 seconds
-tint where storey = "Erdgeschoss" by class
-legend "Done: ground floor"
+tint where storey = "Erdgeschoss" green fading over 1 seconds
+legend "Progress" with green "Done: ground floor", grey "Still to come"
 fly to where storey = "Erdgeschoss" over 3 seconds
 caption "Ground floor finished" "The upper floors are still to come." for 3 seconds
 ```

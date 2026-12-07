@@ -165,6 +165,7 @@ const EXPR_RULE: Record<string, string | string[]> = {
   not: 'CNot',
   call: 'CallExpr',
   count: 'Count',
+  countRows: 'Count',
   there: 'There',
 };
 

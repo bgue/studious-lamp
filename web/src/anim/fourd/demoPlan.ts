@@ -24,6 +24,9 @@ export interface DemoPlanOptions {
   unbuilt?: 'hidden' | 'ghost';
   /** Give the plan an actual progress curve up to a data date at 60 % of the window; default true. */
   actual?: boolean;
+  /** Days that work runs late: the last quarter of the structure and envelope elements of every storey is `behind` for this long after its
+   *  planned finish, and the plan is a variance plan. Default 0: nothing is late. */
+  lateDays?: number;
   /** Follow the x-ray focus on the active work; default true. */
   xrayFocus?: boolean;
 }
@@ -94,7 +97,11 @@ export function buildDemoPlan(model: DemoModel, opts: DemoPlanOptions = {}): Fou
         const from = t0 + (n > 1 ? (k / (n - 1)) * (len * DAY - active) : 0);
         const to = from + active;
         const code = `${storeyName}-${trade}`;
-        elements[ei]!.intervals.push({ from, to, state: 'active', task: code }, { from: to, to: windowTo, state: 'complete', task: code });
+        const late = (opts.lateDays ?? 0) > 0 && (trade === 'Structure' || trade === 'Envelope') && k >= n - Math.ceil(n / 4);
+        if (late) {
+          const back = to + opts.lateDays! * DAY;
+          elements[ei]!.intervals.push({ from, to, state: 'active', task: code }, { from: to, to: back, state: 'behind', task: code }, { from: back, to: Math.max(windowTo, back) + DAY, state: 'complete', task: code });
+        } else elements[ei]!.intervals.push({ from, to, state: 'active', task: code }, { from: to, to: windowTo, state: 'complete', task: code });
         completions.push(to);
       });
       tasks.push({ code: `${storeyName}-${trade}`, name: `${storeyName} ${trade.toLowerCase()}`, start: t0, end: t1, critical: trade === 'Structure', milestone: false, location: storeyName, trade, elements: n });
@@ -138,7 +145,7 @@ export function buildDemoPlan(model: DemoModel, opts: DemoPlanOptions = {}): Fou
     schema: 'xray-4d-plan/1',
     model: { identityKey: 'demo', name: model.name ?? 'demo' },
     schedule: { project: 'DEMO', ...(opts.actual !== false ? { dataDate: isoOf(windowFrom + dataDay * DAY) } : {}), sourceHash: 'demo' },
-    style: { ...DEFAULT_STYLE, unbuilt: opts.unbuilt ?? 'hidden', length: seconds, pace: 'fixed', xrayFocus: opts.xrayFocus !== false, milestoneHold: 1 },
+    style: { ...DEFAULT_STYLE, ...((opts.lateDays ?? 0) > 0 ? { view: 'variance' as const } : {}), unbuilt: opts.unbuilt ?? 'hidden', length: seconds, pace: 'fixed', xrayFocus: opts.xrayFocus !== false, milestoneHold: 1 },
     window: { from: windowFrom, to: windowTo },
     elements,
     tasks,

@@ -6,7 +6,7 @@
 
 import type { Cue, CompileCtx, Elements, Num, Span } from '../types';
 import type { Stmt, Text } from '../../ast';
-import { nearest } from '../../diagnostics';
+import { editDistance, nearest } from '../../diagnostics';
 import { makeError } from '../registry';
 import { MAX_BUCKETS, MAX_STEPS, MIN_STEPS, DEFAULT_STEPS, bucketCategories, bucketNumbers, formatNumber, numberOf } from './bucket';
 import type { Raw } from './bucket';
@@ -104,6 +104,21 @@ function spread(list: readonly string[], n: number): string[] {
   });
 }
 
+/** The column or property names nearest to a field that has no values: by edit distance of the whole name or of the part after the last dot (nearest() would also count every name that shares three first letters, which is noise for `Pset_...` keys). */
+function closestFields(field: string, names: readonly string[]): string[] {
+  const w = field.toLowerCase();
+  const limit = Math.max(2, Math.floor(w.length / 4));
+  const scored = names
+    .map((n) => {
+      const l = n.toLowerCase();
+      const last = l.includes('.') ? l.slice(l.lastIndexOf('.') + 1) : l;
+      return { n, s: Math.min(editDistance(w, l), editDistance(w, last) + 0.25) };
+    })
+    .filter((x) => x.s <= limit)
+    .sort((a, b) => a.s - b.s || a.n.length - b.n.length);
+  return scored.length ? scored.slice(0, 3).map((x) => x.n) : nearest(field, names).filter((n) => n.toLowerCase().startsWith(w.slice(0, 5)));
+}
+
 export function compileTintBy(s: TintNode, c: CompileCtx, t: number): number {
   const by = s.by!;
   const field = by.field;
@@ -131,7 +146,7 @@ export function compileTintBy(s: TintNode, c: CompileCtx, t: number): number {
   }
   const rows: Array<[string, Raw]> = ids.map((id) => [id, c.fact(id, field)]);
   const present = rows.filter((r) => r[1] !== null && r[1] !== undefined && String(r[1]).trim() !== '');
-  if (present.length === 0) throw makeError('look.tint-field-empty', { field }, at);
+  if (present.length === 0) throw makeError('look.tint-field-empty', { field }, at, { suggestions: closestFields(field, c.columnNames()) });
   const sample = String(present[0]![1]);
 
   // categories or numbers
@@ -148,7 +163,11 @@ export function compileTintBy(s: TintNode, c: CompileCtx, t: number): number {
     if (by.reversed) cols = [...cols].reverse();
     buckets = r.buckets.map((b) => ({ label: b.label, ids: b.ids, colour: cols[b.index]! }));
   } else {
-    if (rampName && isRamp(rampName) && by.as === undefined) throw makeError('look.ramp-needs-numbers', { ramp: by.ramp!.v, field, sample }, by.ramp!);
+    if (rampName && isRamp(rampName) && by.as === undefined) {
+      const rs = by.rampSpan ?? by.ramp!;
+      // the edit takes the blank before the word `ramp` with it
+      throw makeError('look.ramp-needs-numbers', { ramp: by.ramp!.v, field, sample }, by.ramp!, { fix: [{ line: rs.line, col: rs.col - 1, end: rs.end, text: '' }] });
+    }
     if (from !== undefined || to !== undefined) throw makeError('look.from-to-text', { from: formatNumber(from ?? 0), to: formatNumber(to ?? 0), field, sample }, by.from ?? by.to ?? at);
     const r = bucketCategories(rows);
     if (r.distinct > MAX_BUCKETS) c.warn('look.too-many-values', at, { field, count: r.distinct, shown: MAX_BUCKETS - 1 });

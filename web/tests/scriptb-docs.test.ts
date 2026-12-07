@@ -12,8 +12,8 @@ import type { ScriptExtension } from '../src/anim/script/ext/types';
 import { WEB } from './revision-helpers';
 
 const NOTE: Record<string, string> = {
-  clash: 'Penetrations of the Penetrations tool (in the scope that tool is set to) and, on request, the clearance results. The loop counts clashes; `the count of clashes` counts the elements in them.',
-  fourd: 'Sets and columns of the 4D plan. `late`, `ahead` and `not started` are live sets while a schedule plays; with `at date` they are worked out for a date and can be counted and looped over. `active`, `completed` and `critical` belong to the language itself.',
+  clash: 'Penetrations of the Penetrations tool (in the scope that tool is set to) and, on request, the clearance results. `the count of clashes` is the number of clashes, the same rows the loop visits; `the count of (clashing)` counts the elements in them.',
+  fourd: 'Sets and columns of the 4D plan. `late`, `ahead` and `not started` are live sets while a schedule plays; `active`, `completed` and `critical` are too. With `at date` any of them is worked out for a date and can be counted and looped over.',
   revision: 'What is new, changed or deleted since an earlier model. The comparison is made in memory: nothing is stored and no review walk opens. `deleted` elements are not in the open model, so they cannot be hidden, isolated or labelled.',
   plant: 'Connections come from the ports of the file or, when it has none, from ends that touch within a tolerance (a warning says so). Flow direction comes from `use plant flow from`.',
   scan: 'The grammar and the `scan.no-cloud` message. The per element deviation numbers are not built yet: the columns are empty and a set gives `scan.not-computed` when a cloud is open.',

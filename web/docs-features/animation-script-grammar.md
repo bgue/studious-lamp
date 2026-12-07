@@ -489,7 +489,8 @@ NumberOf      ::= "the" "number" "of" ChunkUnitAny "in" Operand
 Sort          ::= "sort" ( "items" | "words" | "lines" ) "of" Operand ( "descending" | "ascending" | "numeric" | "numerically" )*   /* the plural only; a later direction word wins */
 Operand       ::= Primary                                          /* an element is `it` or a GlobalId as text; a text is any primary: a name, a string, a call */
 CallExpr      ::= Word "(" ( Full ( "," Full )* )? ")"               /* a function; the "(" touches the name */
-Count         ::= "the" "count" "of" ElementsArg                    /* how many elements match, in the model at compile time */
+Count         ::= "the" "count" "of" ( ElementsArg | CollectionPlural )   /* the elements that match, in the model at compile time; or the number of rows of a collection */
+CollectionPlural ::= QName                                          /* sets, storeys, issues, clashes, changes, activities, systems: the rows the loop over it would visit, before where and the cap. With "where" or a relation after it, the word is the set of elements (clashes, changes) again */
 
 (* Text. Pieces are joined with &. A bare word is a name (a variable, index, or it) and must be one at compile time. *)
 Str           ::= StrPart ( "&" StrPart )*
@@ -758,6 +759,23 @@ The keywords the language knows. Each one appears in the grammar above as a quot
 | Criteria | `and`, `or`, `not`, `like`, `in`, `between`, `is`, `null`, `contains` |
 | Summaries (search bar only) | `count`, `sum`, `avg`, `min`, `max`, `of`, `where`, `by`, `level`, `floor`, `classes`, `ifcclass`, `type` |
 | Tint | `off`, `none`, `clear` and the colour names of section 3.1 |
+
+The words each extension declares (`ext.grammar.keywords`, written by `tests/animscript-keyword-table.test.ts`):
+
+| Extension | Words |
+| --- | --- |
+<!-- extension-keywords:begin -->
+| Extension clash | `clash`, `clashes`, `clashing`, `penetration`, `clearance`, `check` |
+| Extension core | `within`, `near`, `of`, `except` |
+| Extension film | `subtitle`, `chapter`, `picture` |
+| Extension fourd | `schedule`, `at`, `active`, `completed`, `critical`, `late`, `ahead`, `not`, `started`, `activity`, `activities`, `plan`, `date` |
+| Extension issues | `issue`, `issues`, `walk`, `examine`, `complete`, `speed`, `cut` |
+| Extension look | `ghost`, `desaturate`, `highlight`, `legend`, `look`, `ramp`, `reversed`, `colours`, `colors`, `steps`, `categories`, `numbers`, `percent` |
+| Extension plant | `plant`, `flow`, `tolerance`, `connected`, `upstream`, `downstream`, `system`, `systems` |
+| Extension revision | `revision`, `new`, `changed`, `deleted`, `changes`, `change` |
+| Extension scan | `scan`, `deviation`, `tolerance` |
+| Extension zones | `zone`, `route`, `remove`, `zones`, `radius`, `swing`, `inner`, `height`, `width`, `through`, `point`, `inside` |
+<!-- extension-keywords:end -->
 
 ## 10. Limits
 

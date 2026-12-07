@@ -74,7 +74,7 @@ function parseDated(p: ParseCtx): DatedNode {
   return { date, ...(plan ? { plan } : {}) };
 }
 
-function datedSet(words: string[], states: ElementState[]): SetDef {
+function datedSet(words: string[], states: ElementState[], critical = false): SetDef {
   return {
     words: [...words, 'at', 'date'],
     how: {
@@ -90,7 +90,7 @@ function datedSet(words: string[], states: ElementState[]): SetDef {
         const t = dateMs(text);
         if (t === null) throw c.err('fourd.bad-date', c.site(), { text });
         const known = new Set(c.allIds() ?? []);
-        return view.inState(states, t).filter((g) => known.size === 0 || known.has(g));
+        return view.inState(states, t).filter((g) => (known.size === 0 || known.has(g)) && (!critical || view.taskOf(g, t)?.critical === true));
       },
     },
   };
@@ -103,6 +103,10 @@ const SETS: SetDef[] = [
   datedSet(['late'], ['behind']),
   datedSet(['ahead'], ['ahead']),
   datedSet(['not', 'started'], ['future']),
+  // the dated forms of the core live sets, with the same meaning as while a schedule plays
+  datedSet(['active'], ['active', 'behind']),
+  datedSet(['completed'], ['complete', 'ahead']),
+  datedSet(['critical'], ['active', 'behind'], true),
 ];
 
 // ---------------------------------------------------------------- columns
@@ -191,7 +195,7 @@ export function prepareFourd(need: ExtNeed, host: ExtHost): ExtData | Unavailabl
 
 const HELP: HelpEntry[] = [
   { id: 'fourd.live', group: '4D schedule', syntax: 'late | ahead | not started', summary: 'Elements that are behind, ahead of or not yet started in the schedule that plays now. Known only while it plays: use them in `tint`, `select` and the like, not in a count.', example: 'at date "2027-03-01"\n  tint late red' },
-  { id: 'fourd.dated', group: '4D schedule', syntax: 'late | ahead | not started at date "YYYY-MM-DD" [of plan "Name"]', summary: 'The same, worked out for a date of the plan, so they can be counted and looped over.', example: 'caption the count of (late at date "2027-03-01") & " elements late" for 2 seconds' },
+  { id: 'fourd.dated', group: '4D schedule', syntax: 'active | completed | critical | late | ahead | not started at date "YYYY-MM-DD" [of plan "Name"]', summary: 'The same, worked out for a date of the plan, so they can be counted and looped over.', example: 'caption the count of (late at date "2027-03-01") & " elements late" for 2 seconds' },
   { id: 'fourd.activities', group: '4D schedule', syntax: 'repeat for each activity in activities [where <filter>]', summary: 'Visit each activity of the plan, earliest first. `it` is the elements of the activity; read code, name, percent, plannedStart, plannedFinish, status, critical with `the <field> of it`.', example: 'repeat for each activity in activities where critical = true\n  isolate it\n  caption the name of it for 2 seconds\nend repeat' },
   { id: 'fourd.use', group: '4D schedule', syntax: 'use fourd plan "Name" [date "YYYY-MM-DD"]', summary: 'Choose the plan (needed when several are loaded) and the date the columns fourd.percent, fourd.state and the others are read at (default: the data date).', example: 'use fourd plan "Tower A"' },
   { id: 'fourd.columns', group: '4D schedule', syntax: 'fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...', summary: 'Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, float.', example: 'use fourd plan "Tower A"\nselect where fourd.percent < 50' },

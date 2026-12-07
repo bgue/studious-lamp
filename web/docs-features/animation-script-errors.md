@@ -38,7 +38,7 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `look.nothing-matched` | warning | No element matches these elements, so nothing is {done}. | Check the elements after `{stmt}`. |  |
 | `look.percent-range` | error | The amount {n} is outside 0 to 100 percent. | `{stmt} ... by 85 percent` makes the elements 85 percent {effect}. |  |
 | `look.ramp-and-colours` | error | `ramp` and `colours` cannot both be given. | A ramp makes the colours itself. Keep one of the two. |  |
-| `look.ramp-needs-numbers` | error | `ramp {ramp}` needs numbers, and `{field}` is text (for example "{sample}"). | Leave out the ramp to give each value its own colour. |  |
+| `look.ramp-needs-numbers` | error | `ramp {ramp}` needs numbers, and `{field}` is text (for example "{sample}"). | Leave out the ramp to give each value its own colour. | Leave out `ramp {ramp}` |
 | `look.ramp-unknown` | error | I do not know the ramp `{name}`. | {dym} The ramps are {ramps}; the palettes are safe and bright. |  |
 | `look.steps-range` | error | The number of steps {n} is outside 2 to 9. | For example: tint everything by Pset_WallCommon.ThermalTransmittance ramp heat steps 5. |  |
 | `look.tint-field-empty` | error | No element here has a value for `{field}`. | {dym} Use a column of the model, such as class or storey, or a property written with its set, such as Pset_WallCommon.FireRating. |  |

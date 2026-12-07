@@ -5,7 +5,7 @@
 import type { ScriptExtension } from '../types';
 import { LOOK_DIAGNOSTICS } from './catalogue';
 import { compileLegend, compileLook, compileTintBy } from './compile';
-import { LOOK_HELP } from './help';
+import { LOOK_EXAMPLES, LOOK_HELP } from './help';
 
 export const LOOK_EXTENSION: ScriptExtension = {
   ns: 'look',
@@ -14,6 +14,7 @@ export const LOOK_EXTENSION: ScriptExtension = {
   summary: 'Ghost, desaturate, highlight, legend and tint by a field.',
   diagnostics: LOOK_DIAGNOSTICS,
   help: LOOK_HELP,
+  examples: LOOK_EXAMPLES,
   grammar: {
     // The rules are in the core grammar (docs-features/animation-script-grammar.md, section 3.4); these are the words the extension owns.
     ebnf: '',

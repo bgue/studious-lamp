@@ -1,0 +1,6 @@
+--- script
+tint everything by storay
+--- host
+fzk
+--- expect
+error | look.tint-field-empty | 1:20-26 | No element here has a value for `storay`. | Did you mean `storey`? Use a column of the model, such as class or storey, or a property written with its set, such as Pset_WallCommon.FireRating. | 

@@ -17,6 +17,7 @@ import type { CompileOptions, ParamValue } from '../anim/script/compiler';
 import { fieldText } from '../anim/hud/fields';
 import type { ScriptDiagnostic } from '../anim/script/diagnostics';
 import { allExamples } from '../anim/script/examples';
+import { modelToken } from '../anim/script/prepare';
 import { runScript } from '../anim/script/runner';
 import type { RunResult } from '../anim/script/runner';
 import { ScriptPanel } from '../anim/scriptPanel';
@@ -223,6 +224,7 @@ export const animScriptPlugin: AppPlugin = {
         ops: opRegistry,
         resolve,
         elementField: loaded ? elementField : undefined,
+        fieldNames: loaded ? () => modelTable(app.controller.model).columns().map((c) => c.name) : undefined,
         library: (name) => findScript(loadDoc(store, modelKey()), name)?.text ?? null,
         libraryNames: () => loadDoc(store, modelKey()).scripts.map((x) => x.name),
         setNames: () => (loaded ? sets().map((s) => s.name) : null),
@@ -256,7 +258,7 @@ export const animScriptPlugin: AppPlugin = {
         prepareHost: () => {
           if (!app.loaded) return null;
           const c = viewerContext(app, 'script');
-          return { model: c.model, services: c.services, io: c.io, params: {}, signal: c.signal, progress: (d, t, w) => c.progress(d, t, w ?? ''), modelKey: modelKey() };
+          return { model: c.model, services: c.services, io: c.io, params: {}, signal: c.signal, progress: (d, t, w) => c.progress(d, t, w ?? ''), modelKey: `${modelKey()}#${modelToken({ model: c.model })}` };
         },
         player: () => getScorePlayer(),
         modelKey,

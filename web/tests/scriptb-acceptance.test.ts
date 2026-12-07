@@ -1,6 +1,6 @@
 // Acceptance D.2 (docs/design/script-extensions.md), FZK-Haus with the demo plan and a rev A / rev B pair (the FZK-Haus fixture and its
-// edited copy). Piece A (highlight, tint by, legend) is not merged: the script uses `tint` and `select`, and the look statements are
-// compiled by piece A's own tests. The Process-Plant half is in scriptb-plant.test.ts; the clash count is in scriptb-clash.test.ts
+// edited copy). The demo plan has some elements running late (`lateDays`), so `late at date` is not empty. The union with the look and
+// zone scripts is tests/script-final-gate.test.ts. The Process-Plant half is in scriptb-plant.test.ts; the clash count is in scriptb-clash.test.ts
 // (the Penetrations panel count cannot be read without a browser: bench/smoke-script-data.mjs measured 45 penetrations on Process-Plant in
 // the default scope, the same 45 in the panel and in the script's clash loop, and 18 passes of the system loop).
 import { createRequire } from 'node:module';
@@ -21,7 +21,7 @@ describe('FZK-Haus with the demo plan and a rev A / rev B pair', async () => {
   const a = await loadIfc(fzk1(), { name: 'fzk-rev-a.ifc' });
   const b = await loadIfc(fzk2(), { name: 'fzk-rev-b.ifc' });
   const setup = (): void => {
-    registerPlan('Demo', buildDemoPlan(b.model));
+    registerPlan('Demo', buildDemoPlan(b.model, { lateDays: 70 }));
     off = setRevisionPort({
       stored: (n) => earlierByName({ records: async () => [{ key: 'a', name: 'file:fzk-rev-a.ifc' }], loadSnapshot: async () => a.snap }, n),
       pick: async () => null,
@@ -30,11 +30,12 @@ describe('FZK-Haus with the demo plan and a rev A / rev B pair', async () => {
   };
   const SCRIPT = (last: string): string => `use fourd plan "Demo"
 use revision "fzk-rev-a.ifc"
-tint everything blue
+tint everything by fourd.percent ramp traffic reversed
+legend "Percent complete"
 schedule "Demo" over 20 seconds
 caption the count of (late at date "2027-03-01") & " elements late on 1 March"
 at date "2027-03-01"
-  tint late red
+  highlight late red
 select where class = IfcWallStandardCase and revision.changed
 repeat for each change in changes where category = "new"
   fly to it over 1 seconds
@@ -47,8 +48,10 @@ ${last}`;
     expect(errorsOf(r)).toEqual([]);
     const cap = r.score!.cues.find((c) => c.kind === 'caption') as unknown as { title: string };
     expect(cap.title).toMatch(/^\d+ elements late on 1 March$/);
-    // Recorded: the demo plan has no behind or ahead intervals (they exist in variance-view plans only), so none is late on 1 March.
-    expect(cap.title).toBe('0 elements late on 1 March');
+    // Recorded: the last quarter of the structure and envelope elements of the demo plan run 70 days late, so they are behind on 1 March.
+    expect(Number(cap.title.split(' ')[0])).toBeGreaterThan(0);
+    const late = r.score!.cues.filter((c) => c.kind === 'look' && JSON.stringify((c as unknown as { elements: unknown }).elements) === '{"schedule":"behind"}');
+    expect(late).toHaveLength(1);
     const flies = r.score!.cues.filter((c) => c.kind === 'camera');
     expect(flies.length).toBeGreaterThan(0);
   });

@@ -1,0 +1,6 @@
+--- script
+tint class IfcWallStandardCase by Pset_WallCommon.ThermalTransmitance
+--- host
+fzk
+--- expect
+error | look.tint-field-empty | 1:35-70 | No element here has a value for `Pset_WallCommon.ThermalTransmitance`. | Did you mean `Pset_WallCommon.ThermalTransmittance`, `Pset_DoorCommon.ThermalTransmittance` or `Pset_SlabCommon.ThermalTransmittance`? Use a column of the model, such as class or storey, or a property written with its set, such as Pset_WallCommon.FireRating. | 
