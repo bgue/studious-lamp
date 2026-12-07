@@ -20,7 +20,7 @@ import { runScript } from './script/runner';
 import { collectNeeds, prepareScript } from './script/prepare';
 import type { ExtData, ExtHost, Unavailable } from './script/ext/types';
 import type { RunResult } from './script/runner';
-import { ELEMENT_HELP, EXPRESSION_HELP, STATEMENT_HELP, TIMING_NOTES } from './script/scriptHelp';
+import { ELEMENT_HELP, EXPRESSION_HELP, STATEMENT_HELP, TIMING_NOTES, extensionHelp } from './script/scriptHelp';
 import { cleanName, emptyDoc, exportFileName, exportText, findScript, importText, loadDoc, removeScript, saveDoc, uniqueScriptName, upsertScript } from './scriptStore';
 import type { ScriptDoc, ScriptStorage } from './scriptStore';
 import { downloadData } from '../tools/download';
@@ -290,6 +290,19 @@ export class ScriptPanel {
         d.append(el('h4', '', {}, group));
       }
       const item = el('div', 'as-item', { 'data-statement': s.id });
+      item.append(el('code', '', {}, s.syntax), el('p', '', {}, s.summary), el('pre', '', {}, s.example));
+      const ins = el('button', 'as-btn', { type: 'button', 'data-insert': s.id, 'aria-label': `Insert the example of ${s.id}` }, 'Insert example');
+      ins.addEventListener('click', () => this.insert(s.example));
+      item.append(ins);
+      d.append(item);
+    }
+    // The statements of the extensions (look, clash, zones, film, ...): grouped by extension, after the core.
+    for (const s of extensionHelp()) {
+      if (s.group !== group) {
+        group = s.group;
+        d.append(el('h4', '', {}, group));
+      }
+      const item = el('div', 'as-item', { 'data-ext-statement': s.id, 'data-ext': s.ns });
       item.append(el('code', '', {}, s.syntax), el('p', '', {}, s.summary), el('pre', '', {}, s.example));
       const ins = el('button', 'as-btn', { type: 'button', 'data-insert': s.id, 'aria-label': `Insert the example of ${s.id}` }, 'Insert example');
       ins.addEventListener('click', () => this.insert(s.example));

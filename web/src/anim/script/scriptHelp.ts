@@ -2,7 +2,7 @@
 // the docs (docs-features/animation-script.md, kept in step by tests/animscript-docs.test.ts) and the examples menu use this
 // list. Pure data: no DOM.
 
-import { userExtensions } from './ext/registry';
+import { extensions, userExtensions } from './ext/registry';
 import './ext';
 
 export interface StatementHelp {
@@ -160,7 +160,7 @@ export function referenceMarkdown(): string {
 
 /** The help entries the registered extensions contribute, each with the group of its extension. */
 export function extensionHelp(): Array<{ id: string; group: string; syntax: string; summary: string; example: string; ns: string }> {
-  return userExtensions().flatMap((e) => e.help.map((h) => ({ ...h, group: h.group || e.title, ns: e.ns })));
+  return extensions().flatMap((e) => e.help.map((h) => ({ ...h, group: h.group || e.title, ns: e.ns })));
 }
 
 /** Markdown of the extension help (appended to the reference by hosts that show extensions). */

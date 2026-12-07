@@ -21,6 +21,19 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `ext.use-string-is-extension` | error | There is no saved script called "{name}". | For the {name} extension write `{usage}` without quotes around `{name}`. | Remove the quotes. |
 | `ext.use-twice` | error | `use {ns}` is given twice with different {what} ({first} on line {line}, {second} here). | A script {once}. Remove one of the lines. |  |
 | `ext.use-word-is-library` | warning | `use {name}` turns on the {name} extension; your saved script "{name}" is not loaded by it. | For the saved script write `use "{name}"` with double quotes. | Add the quotes. |
+| `look.colour-unknown` | error | I do not know the colour "{name}". | {dym} Write #rrggbb (like #e53935) or one of {names}. |  |
+| `look.colours-few` | warning | You gave {given} colours and `{field}` has {count} different values; the rest are grey. | Give a colour for each value, or leave out `colours` to use the palette. |  |
+| `look.from-to-text` | error | `from {from} to {to}` needs numbers, and `{field}` is text (for example "{sample}"). | Leave out `from` and `to`, or tint by a numeric field. |  |
+| `look.legend-empty` | error | There is nothing for the legend to show yet. | Put a `tint ... by <field>` before it, or list the entries: legend "Status" with red "Late", green "On time". |  |
+| `look.not-numbers` | error | `{field}` has no numbers here (for example "{sample}"), so it cannot be tinted `as numbers`. | Leave out `as numbers` to give each value its own colour. |  |
+| `look.nothing-matched` | warning | No element matches these elements, so nothing is {done}. | Check the elements after `{stmt}`. |  |
+| `look.percent-range` | error | The amount {n} is outside 0 to 100 percent. | `{stmt} ... by 85 percent` makes the elements 85 percent {effect}. |  |
+| `look.ramp-and-colours` | error | `ramp` and `colours` cannot both be given. | A ramp makes the colours itself. Keep one of the two. |  |
+| `look.ramp-needs-numbers` | error | `ramp {ramp}` needs numbers, and `{field}` is text (for example "{sample}"). | Leave out the ramp to give each value its own colour. |  |
+| `look.ramp-unknown` | error | I do not know the ramp `{name}`. | {dym} The ramps are {ramps}; the palettes are safe and bright. |  |
+| `look.steps-range` | error | The number of steps {n} is outside 2 to 9. | For example: tint everything by Pset_WallCommon.ThermalTransmittance ramp heat steps 5. |  |
+| `look.tint-field-empty` | error | No element here has a value for `{field}`. | {dym} Use a column of the model, such as class or storey, or a property written with its set, such as Pset_WallCommon.FireRating. |  |
+| `look.too-many-values` | warning | `{field}` has {count} different values here; the {shown} most common get a colour and the rest are grey. | Tint by a field with fewer values, or narrow the elements. |  |
 | `name.ambiguous` | error | `{name}` could be `{a}` or `{b}` here. | Write the full name, or add `use {ns}` at the top to choose it for the whole script. |  |
 | `name.namespace-typo` | warning | No column is called `{name}`, so it reads as empty for every element. | {dym} |  |
 | `name.shadows-statement` | warning | Your handler `{name}` has the same name as the statement `{usage}`; this script calls your handler. | Rename the handler to use the statement. |  |
