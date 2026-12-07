@@ -18,7 +18,10 @@ export interface ChapterItem {
 export interface PictureItem {
   at: number;
   name: string;
+  /** Draw the HUD (timer, progress bar, captions) into the still. Off unless the script says `hud = true`. */
   hud: boolean;
+  /** Index of the cue in the score: cues of the same time before it belong to the picture, cues after it do not. */
+  order: number;
 }
 export interface Sidecars {
   subtitles: SubtitleItem[];
@@ -56,12 +59,12 @@ export function collectSidecars(cues: readonly Cue[]): Sidecars {
   const subtitles: SubtitleItem[] = [];
   const chapters: ChapterItem[] = [];
   const pictures: PictureItem[] = [];
-  for (const c of cues) {
+  for (const [order, c] of cues.entries()) {
     if (c.kind === 'subtitle') subtitles.push({ start: c.at, end: c.at + Math.max(0, c.dur), text: c.text });
     else if (c.kind === 'chapter') chapters.push({ at: c.at, title: c.title });
     else if (c.kind === 'op' && c.export === true && PICTURE_OPS.includes(c.op)) {
       const raw = typeof c.params['name'] === 'string' ? (c.params['name'] as string).trim() : '';
-      pictures.push({ at: c.at, name: raw === '' ? 'picture' : isPictureName(raw) ? raw : pictureNameFix(raw), hud: c.params['hud'] !== false });
+      pictures.push({ at: c.at, name: raw === '' ? 'picture' : isPictureName(raw) ? raw : pictureNameFix(raw), hud: c.params['hud'] === true, order });
     }
   }
   const byTime = <T>(a: T[], at: (x: T) => number): T[] => a.map((x, i) => ({ x, i })).sort((p, q) => at(p.x) - at(q.x) || p.i - q.i).map((p) => p.x);

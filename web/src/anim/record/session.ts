@@ -239,7 +239,6 @@ export class Recorder {
     try {
       const vbase = performance.now();
       await withOutputSize(app.renderer, size, async () => {
-        if (!link.player.play(score, { restore: true })) throw new Error('The score player did not start');
         try {
           const c = document.createElement('canvas');
           c.width = size.width;
@@ -253,7 +252,13 @@ export class Recorder {
           for (let i = 0; i < pictures.length; i++) {
             if (this.cancelled) return;
             const pic = pictures[i]!;
-            link.player.seek(Math.max(0, pic.at));
+            // the state at the cue of the picture: the cues before it, and those of the same instant that come before it in the script
+            const before = score.cues.filter((q, k) => q.at < pic.at - 1e-9 || (Math.abs(q.at - pic.at) <= 1e-9 && k < pic.order));
+            if (link.player.playing) link.player.stop();
+            if (before.length > 0) {
+              if (!link.player.play({ ...score, cues: before }, { restore: true })) throw new Error('The score player did not start');
+              link.player.seek(Math.max(0, pic.at));
+            }
             app.renderer.markDirty();
             // two frames: the second lets a camera that eases or a fade that started with the seek settle
             app.stepFrame(vbase + i * 40);

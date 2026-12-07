@@ -27,7 +27,7 @@ Options:
   --size WxH        picture size, default 1920x1080
   --fps N           frames per second, default 30
   --format F        mp4, webm or png (a zip of frames); default: what the browser can write
-  --hud on|off      draw the HUD (captions, labels, legend) into the frames; default on. Subtitles are written either way
+  --hud on|off      draw the HUD (timer, captions, labels, legend) into the video frames; default on. Stills never have it unless the picture says hud = true. Subtitles are written either way
   --stills-only     the stills only: no video
   --check           compile only and print the diagnostics (exit 0 clean, 2 script errors)
   --json            the result as JSON on standard output
@@ -215,6 +215,15 @@ export async function runFilm(argv, io) {
       if (Object.keys(inputs).length) {
         const data = Object.fromEntries(Object.entries(inputs).map(([k, p]) => [k, { name: basename(p), base64: readFileSync(p).toString('base64') }]));
         await v.page.evaluate((d) => { window.__xrayFilmInputs = d; }, data);
+      }
+      // the model finishes loading its names and properties after the elements appear: compile until the diagnostics stop changing
+      let lastSig = null;
+      let stable = 0;
+      for (let i = 0; i < 120 && stable < 3; i++) {
+        const sig = await v.page.evaluate(({ scriptText, params, libraries }) => JSON.stringify(window.__xrayScript.compile(scriptText, { params, libraries }).errors.map((d) => [d.line, d.code, d.message])), { scriptText, params, libraries });
+        stable = sig === lastSig ? stable + 1 : 0;
+        lastSig = sig;
+        if (stable < 3) await new Promise((r) => setTimeout(r, 500));
       }
       const compiled = await v.page.evaluate(({ scriptText, params, libraries }) => {
         const r = window.__xrayScript.compile(scriptText, { params, libraries });
