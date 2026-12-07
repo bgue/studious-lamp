@@ -399,6 +399,8 @@ export const fieldIssuesPlugin: AppPlugin = {
         return n;
       },
       say,
+      /** The photo part of quick create (plugins/photos.ts installs after this plugin; read when the form is drawn). */
+      get photos() { return app.services.get('photos')?.ui.quick; },
       phone: () => !!phoneMq?.matches,
       openIssue: (g: string, o?: { apply?: boolean }) => void issues.openIssue(g, o),
       select(g: string): void {
@@ -616,6 +618,19 @@ export const fieldIssuesPlugin: AppPlugin = {
       }
       const t = bcf.topic(guid);
       tip.textContent = t ? `${bcf.pinNumber(t)}. ${t.title}` : guid;
+      // the first photo of the issue, when it has one (plugins/photos.ts)
+      const photoSvc = t?.photos?.length ? app.services.get('photos') : undefined;
+      if (t && photoSvc) {
+        void photoSvc.thumb(t.guid).then((u) => {
+          if (!u || hovered !== guid) return;
+          const im = document.createElement('img');
+          im.src = u;
+          im.alt = 'First photo';
+          im.setAttribute('data-photo-tip', '');
+          im.style.cssText = 'display:block;width:140px;max-height:100px;object-fit:cover;border-radius:4px;margin-top:3px';
+          tip.appendChild(im);
+        });
+      }
       const cr = canvas.getBoundingClientRect();
       const sr = stage.getBoundingClientRect();
       tip.style.display = 'block';
@@ -745,6 +760,18 @@ export const fieldIssuesPlugin: AppPlugin = {
         georef: window.__xrayMap?.georef() ?? null,
         geoStatus: window.__xrayMap?.state().status ?? 'Location of the model',
         hulls: () => (app.loaded ? hullsOfMesh(app.loaded.geometry as unknown as MeshLike) : null),
+        // the photos of the issues as 1024 px flattened JPEGs: read only when an export asks for them
+        photoShots: async (guids) => {
+          const ph = app.services.get('photos');
+          const out = new Map<string, import('../issues/overheadPhotos').PagePhoto[]>();
+          if (!ph) return out;
+          const { pagePhoto } = await import('../issues/overheadPhotos');
+          for (const g of guids) {
+            const pics = await ph.pictures(g, 1024);
+            if (pics.length) out.set(g, pics.map((x) => pagePhoto(x.jpeg, x.width, x.height, x.caption, x.takenAt, x.lat, x.lon)));
+          }
+          return out;
+        },
       };
     }
 

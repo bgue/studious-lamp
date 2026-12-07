@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-123 operators, 35 of them run without the viewer.
+126 operators, 38 of them run without the viewer.
 
 ### 4D
 
@@ -353,6 +353,9 @@ Needs: viewer.
 | `issues.filter` | view | no | palette, script, mcp |
 | `issues.overhead` | export | yes | palette, cli, mcp, script |
 | `issues.overheadBatch` | export | yes | palette, cli, mcp |
+| `issues.photoAdd` | write | yes | palette, cli, mcp |
+| `issues.photoList` | read | yes | palette, cli, mcp, script |
+| `issues.photoRemove` | write | yes | palette, cli, mcp |
 | `issues.pinsColour` | view | no | palette, script, mcp |
 | `issues.pinsHide` | view | no | palette, script, mcp |
 | `issues.pinsOnly` | view | no | palette, script, mcp |
@@ -400,6 +403,7 @@ Needs: viewer.
 - `shotLimit` (integer, 1..500, optional): With render and shots: at most this many issues get a picture (the first pins of the file). Default 60.
 - `panes` (string, `both` / `plan` / `3d`, default `"both"`): html: which panes the page starts with, the 2D plan, the 3D picture (a file made with render has one) or both. The viewer of the page can show and hide them from the layout bar in its header and drag the dividers; the layout is kept in that browser.
 - `panel` (string, `open` / `closed` / `none`, default `"closed"`): html: the properties panel on the right (the selected issue's number, title, type, status, priority, level, area, position, description, dates and property sets, as key : value groups, and its own picture when the file has shots; Previous and Next follow the table). open: starts open; closed: starts collapsed to an edge tab and opens when an issue is selected; none: no panel and none of its data in the file. People (assignee, author, comment authors) and property values that name a person (assignee, owner, inspector, created by, contact, e-mail, phone) are in the file only when the export opts in to people; tokens and keys never.
+- `photos` (boolean, default `false`): html with the panel: embed the photos of each issue in the page (the Picture group shows thumbnails, a tap opens a larger one): the flattened pictures with their captions, downsized to 1024 px JPEG data. Default false: nothing of a photo is read or embedded. Photos are never in the SVG. On the command line only pictures of 1024 px or less can be embedded.
 
 Needs: model.
 
@@ -411,8 +415,33 @@ Needs: model.
 - `render` (boolean, default `false`): Command line only: the default of render for the jobs that do not set it (xray batch jobs.json --render). See issues.overhead.
 - `panes` (string, `both` / `plan` / `3d`, optional): The default of panes for the jobs that do not set it (both). See issues.overhead.
 - `panel` (string, `open` / `closed` / `none`, optional): The default of panel for the jobs that do not set it (closed). See issues.overhead.
+- `photos` (boolean, optional): The default of photos for the jobs that do not set it (false). See issues.overhead.
 
 Needs: model.
+
+**`issues.photoAdd`**: Issues: add a photo. Add a picture to an issue, with a caption and an optional markup layer (arrows, circles, lines, text, as fractions of the picture). In the viewer the picture is made upright, scaled to 2048 px and re-encoded without Exif. On the command line (--issues FILE.bcfzip, written under --out) the file must be a JPEG that is upright, at most 2048 px on the long side; Artist, serial numbers, maker notes and the like are cut out of the Exif block, the time and position of the photo stay; a picture that needs more is refused with the reason.
+
+- `issue` (integer, 1.., required): The number of the issue (its pin number, #7 in the list).
+- `file` (object, a file, optional): The picture, a JPEG (or PNG in the viewer). In the viewer the file picker opens when it and data are absent.
+- `data` (string, optional): The picture as base64 instead of a file.
+- `caption` (string, default `""`): The caption. May be empty.
+- `takenAt` (string, optional): When the picture was taken, an ISO time. Now when absent.
+- `markup` (array, optional): Marks over the picture: {kind: arrow\|circle\|pen\|text, colour: "#rrggbb", points: [[x, y], ...] (0..1, x right, y down), text}.
+
+Needs nothing but itself.
+
+**`issues.photoList`**: Issues: list the photos of an issue. The photos of one issue: id, caption, time, size and the number of marks. The pictures themselves are not in the result.
+
+- `issue` (integer, 1.., required): The number of the issue (its pin number, #7 in the list).
+
+Needs nothing but itself.
+
+**`issues.photoRemove`**: Issues: remove a photo. Remove one photo from an issue, by the id issues.photoList gives. In the viewer the removal can be undone.
+
+- `issue` (integer, 1.., required): The number of the issue (its pin number, #7 in the list).
+- `id` (string, required): The id of the photo, or its first characters when they are unique.
+
+Needs nothing but itself.
 
 **`issues.pinsColour`**: Issues: colour pins by. Colour the pins of the issues by Type, Status, Level, a property (Set.Prop, such as Field.Specialty) or a location role (unit, part, cell). The legend follows.
 

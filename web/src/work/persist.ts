@@ -11,6 +11,7 @@ import { isSheetSet, sanitizeSet } from '../markup/model';
 import type { MarkupSet, ModelIdentity } from '../markup/model';
 import { identityKey, loadedIdentity, scopeOf } from '../markup/scope';
 import { WorkStore } from './store';
+import { portablePhoto } from '../photos/model';
 import type { Proposal, ProposalStore } from '../issues/proposals';
 import type { WorkDocument, WorkRecord } from './store';
 
@@ -18,7 +19,7 @@ export const SAVE_DELAY_MS = 800;
 
 /** A topic without its session-only parts, safe to hand to the store. */
 export function portableTopic(t: BcfTopic): BcfTopic {
-  return { ...t, viewpoints: t.viewpoints.map((v) => { const { captureSeeThrough: _c, ...rest } = v; return rest; }) };
+  return { ...t, viewpoints: t.viewpoints.map((v) => { const { captureSeeThrough: _c, ...rest } = v; return rest; }), ...(t.photos ? { photos: t.photos.map(portablePhoto) } : {}) };
 }
 
 /** What one model's record holds, from the session. */

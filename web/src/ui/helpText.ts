@@ -3545,6 +3545,12 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click the button to open the drawer. Press a key from 1 to 9 to apply a preset at once.',
     'Report: Appendix I, Presets and keyboard',
   ),
+  'Tool strip/Photo': h(
+    'The button opens a list of issues. You pick the issue that gets a new photo, or you start a new issue.',
+    'Click to take a picture or choose one from your device. The picture goes on the issue you pick.',
+    'Click the button. Pick the camera or the gallery. Pick an issue. Draw on the picture if you want. Press Done.',
+    'Report: Appendix I, Presets and keyboard',
+  ),
   'Tool strip/Open model': h(
     'The button opens the file picker for an IFC or glb file. The tool has no drawer.',
     'Click and a window asks you for a building file from your computer.',

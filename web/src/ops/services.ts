@@ -24,6 +24,8 @@ declare module './types' {
     /** The measure tool's scripting object (plugins/measure.ts). */
     /** The field issues (plugins/fieldIssues.ts): the host, the state, the panel. */
     field: NonNullable<Window['__xrayField']>;
+    /** The photos of issues (plugins/photos.ts). */
+    photos: import('../photos/api').PhotosApi;
     /** The partitions of the loaded model, computed on first use (plugins/partitions.ts). */
     partitions: { runtime(): import('../partition/runtime').PartitionRuntime | null; open(): void; close(): void; onChange(cb: () => void): () => void };
     measure: { readonly list: readonly unknown[]; clear(): void; snapshot(): unknown[]; restore(list: readonly unknown[]): void };
@@ -42,6 +44,7 @@ export const SERVICE_ALIASES: Readonly<Record<string, string>> = {
   config: '__xrayConfig',
   measure: '__xrayMeasure',
   field: '__xrayField',
+  photos: '__xrayPhotos',
   partitions: '__xrayPartitions',
 };
 

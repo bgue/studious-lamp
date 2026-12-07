@@ -11,6 +11,7 @@ import type { ModelIdentity } from '../markup/model';
 import type { ClashRef } from '../issues/clash';
 import type { IssueField } from '../issues/fieldTypes';
 import { cloneField } from '../issues/fieldModel';
+import type { IssuePhoto } from '../photos/model';
 
 export type Vec3 = [number, number, number];
 export type BcfVersion = '2.1' | '3.0';
@@ -319,6 +320,11 @@ export interface BcfTopic {
    * issues; every reader treats absent as empty. Labels `Level=...` and `<Prop>=...` are a mirror written on export, never stored here.
    */
   field?: IssueField;
+  /**
+   * Photos of the issue (src/photos): the small records only; the pictures are in IndexedDB (photos/store.ts). `data` on a record is session only: bytes just
+   * read from a file, or about to be written. Side file `photos`, and a DocumentReference per photo in the archive (bcf/photoBcf.ts).
+   */
+  photos?: IssuePhoto[];
 }
 
 export interface BcfExtensions {

@@ -54,10 +54,12 @@ import { ledgerPlugin } from './ledger';
 import { identityPlugin } from './identity';
 import { concretePlugin } from './concrete';
 import { agentPlugin } from './agent';
+import { photosPlugin } from './photos';
 
 // agent before help (its chip controls carry help keys) and after flythrough (the score player it runs scripts on); it loads only on a page with the xray-agent meta.
 // animScript before help (its tab controls carry help keys) and anywhere before rightSidebar: tabs added early are queued.
 // fieldIssues right after work: it joins the Issues controller (filter bar, pins layer) and the Sets view, so it follows issues and sidebar.
+// photos right after fieldIssues: it joins the Issues controller, the BCF controller and the toolbar they made.
 // work (the saved sketches and issues of each model) right after sheets: it waits for the sheets store and joins the controllers.
 // sheets right after issues (it adds the Sheets segment to the Issues panel and joins its controller).
 // issues after views (its sidebar tab follows Views) and after bcf and markup (it joins their controllers).
@@ -75,4 +77,4 @@ import { agentPlugin } from './agent';
 // help runs after every panel-building plugin so it can see all controls; rightSidebar last so it wraps the finished panel.
 // topBar first: it creates the bar and the #xray-topbar-search host that the awesomeBar plugin mounts into, and its onModel
 // takes the factory settings hash before any other plugin changes the state.
-export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, identityPlugin, concretePlugin, ledgerPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, configurationPlugin, viewsPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, partitionsPlugin, fieldIssuesPlugin, bcfProjectPlugin, animScriptPlugin, map4dPlugin, agentPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, undoPlugin];
+export const PLUGINS: AppPlugin[] = [topBarPlugin, fileLoaderPlugin, classStylesPlugin, sidebarPlugin, modelSetPlugin, cinematicPlugin, oitPlugin, viewModesPlugin, imagingPlugin, mapPlugin, sectionPlugin, pointerModePlugin, gizmoPlugin, cleanupPlugin, classifyPlugin, ifcSavePlugin, revisionPlugin, identityPlugin, concretePlugin, ledgerPlugin, hoverInfoPlugin, presetsPlugin, penetrationsPlugin, measurePlugin, bcfPlugin, markupPlugin, pointcloudPlugin, xrPlugin, toolbarPlugin, keymapPlugin, walkPlugin, addModePlugin, exportParamsPlugin, configurationPlugin, viewsPlugin, flythroughPlugin, recordPlugin, issuesPlugin, issueToolsPlugin, sheetsPlugin, workPlugin, partitionsPlugin, fieldIssuesPlugin, photosPlugin, bcfProjectPlugin, animScriptPlugin, map4dPlugin, agentPlugin, helpPlugin, rightSidebarPlugin, awesomeBarPlugin, bootPlugin, whatsNewPlugin, undoPlugin];

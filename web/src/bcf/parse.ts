@@ -8,6 +8,8 @@ import { child, childNum, childText, childrenOf, decodeXmlBytes, parseXml, textO
 import type { XNode } from './xml';
 import { emptyExtensions, newGuid, nowIso, normaliseColor } from './model';
 import { SIDECAR_NAME, applySidecar, parseSidecar } from './sidecar';
+import { readTopicPhotos } from './photoBcf';
+import type { SidecarPhoto } from './photoBcf';
 import { PROJECT_FILE, PROJECT_FILE_MAX, mergeTemplates, parseProjectFile } from './projectFile';
 import { BUILTIN_TEMPLATES, fieldFromLabels, mirrorLabels } from '../issues/fieldModel';
 import type { FieldTemplate } from '../issues/fieldTypes';
@@ -395,6 +397,7 @@ export async function parseBcf(data: Uint8Array | ArrayBuffer, opts: ParseOption
   }
 
   // Topic folders: any folder holding a markup.bcf.
+  const photoDocs = new Set<string>();
   const markups = entries.filter((e) => !e.isDirectory && /(^|\/)markup\.bcf$/i.test(e.name));
   for (const m of markups) {
     const folder = m.name.includes('/') ? m.name.slice(0, m.name.lastIndexOf('/') + 1) : '';
@@ -467,10 +470,14 @@ export async function parseBcf(data: Uint8Array | ArrayBuffer, opts: ParseOption
       }
       // Viewer markup side file (pins, annotations). Other tools ignore it; a broken one only warns.
       const side = get(`${folder}${SIDECAR_NAME}`);
+      let sidePhotos: SidecarPhoto[] = [];
+      let hadSidecar = false;
       if (side) {
         try {
           const s = parseSidecar(new TextDecoder().decode(await side.read()));
-          const { baseSnapshots, missing } = applySidecar(topic, s);
+          const { baseSnapshots, missing, photos } = applySidecar(topic, s);
+          sidePhotos = photos;
+          hadSidecar = true;
           for (const p of s.problems) warn(`topic ${topic.guid}: ${SIDECAR_NAME}: ${p}`);
           if (missing.length) warn(`topic ${topic.guid}: ${SIDECAR_NAME}: no viewpoint ${missing.join(', ')}`);
           // The snapshot in the markup has the markup burned in; the clean one is what the viewer keeps and burns again.
@@ -503,11 +510,18 @@ export async function parseBcf(data: Uint8Array | ArrayBuffer, opts: ParseOption
           }
         }
       }
+      // Photos: ours from the side file, pictures of other tools as photos too.
+      await readTopicPhotos(project, topic, sidePhotos, {
+        hadSidecar, warn, consumed: photoDocs,
+        readFolder: async (name) => { const e = get(folder + name); return e ? e.read() : null; },
+      });
       project.topics.push(topic);
     } catch (e) {
       warn(`${m.name}: ${(e as Error).message}`);
     }
   }
+  // The documents that became photos are the photos' own: not kept as documents (a photo writes its own on export)
+  if (photoDocs.size) project.documents = project.documents.filter((d) => !photoDocs.has(d.guid));
   if (project.topics.length === 0 && markups.length === 0) warn('the archive contains no markup.bcf');
   return project;
 }

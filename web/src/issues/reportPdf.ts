@@ -21,6 +21,8 @@ export interface IssueImages {
   snapshot?: ReportImage;
   plan?: ReportImage;
   section?: ReportImage;
+  /** The photos of the issue, flattened (marks burned in), with their captions. */
+  photos?: Array<{ image: ReportImage; caption: string; takenAt?: string; lat?: number; lon?: number }>;
 }
 
 export interface ReportPdfOptions {
@@ -295,6 +297,31 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
         });
       }
       flow.y -= rowH + 12;
+    }
+
+    // photos: two to a row, the caption under each
+    if (imgs.photos?.length) {
+      heading(`Photos (${imgs.photos.length})`);
+      const gap = 14;
+      const cw = (width - gap) / 2;
+      const ph = 150;
+      for (let k = 0; k < imgs.photos.length; k += 2) {
+        flow.need(ph + 30);
+        const top = flow.y;
+        for (let j = 0; j < 2; j++) {
+          const it = imgs.photos[k + j];
+          if (!it) continue;
+          const x = left + j * (cw + gap);
+          const f = fitImage(it.image.width, it.image.height, { x: 0, y: 0, w: cw, h: ph });
+          place(it.image, { x, y: top - f.h, w: f.w, h: f.h });
+          // the caption: the text, the time the photo was taken and, when it has one, where
+          const when = it.takenAt && !Number.isNaN(Date.parse(it.takenAt)) ? `${it.takenAt.slice(0, 10)} ${it.takenAt.slice(11, 16)} UTC` : '';
+          const where = it.lat !== undefined && it.lon !== undefined ? `${it.lat.toFixed(5)}, ${it.lon.toFixed(5)}` : '';
+          const cap = [it.caption, when, where].filter(Boolean).join(' - ');
+          if (cap) flow.page.text(x, top - f.h - 10, ellipsize(cap, cw, 8.5), { size: 8.5, color: DIM });
+        }
+        flow.y -= ph + 24;
+      }
     }
 
     // elements

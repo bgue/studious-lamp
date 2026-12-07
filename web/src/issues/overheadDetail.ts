@@ -31,6 +31,8 @@ export interface PinDetail {
   mb?: string;
   /** The property sets: [set, [[key, value], ...]]. */
   ps?: Array<[string, Array<[string, string]>]>;
+  /** Only with `photos`: the issue's pictures (overheadPhotos.ts). */
+  ph?: Array<{ s: string; w: number; h: number; c?: string; t?: string; g?: [number, number] }>;
 }
 
 /** The most the panel carries of one issue: sets, properties per set, characters of a value and of the description. */

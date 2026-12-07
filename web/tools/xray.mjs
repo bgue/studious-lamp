@@ -119,6 +119,7 @@ Options of run:
                  Also --param png=false, width=1600, height=1000, scale=2, shotLimit=60. The index gets thumbnails.
   --panes P      issues.overhead and batch, HTML: the panes the page starts with: both (default), plan or 3d (the 3D picture needs --render)
   --panel M      issues.overhead and batch, HTML: the properties panel on the right: closed (default, an edge tab), open, or none
+  --photos       issues.overhead and batch, HTML: embed the photos of the issues (flattened, captioned) in the panel's Picture group; only pictures of 1024 px or less
   --viewer FILE  with --render: the viewer page to draw with (default: xray-viewer.html when it has the render hook, else a dev server)
 
 A JSON result goes to standard output; progress and the summary go to standard error.

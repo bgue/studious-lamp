@@ -59,6 +59,8 @@ export interface OverheadSource {
   geoStatus?: string;
   /** The outlines of the elements seen from above (overheadHull.ts), or null when the source keeps no mesh: the plan then draws bounds rectangles. */
   hulls?(): PlanHulls | null;
+  /** The flattened photos of issues as small JPEGs (the `photos` export). Called only when the export asks for photos. */
+  photoShots?(guids: readonly string[]): Promise<import('./overheadPhotos').PhotoShots>;
 }
 
 export interface OverheadOptions {

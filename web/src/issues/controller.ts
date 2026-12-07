@@ -108,6 +108,8 @@ export class IssuesController {
   /** src/plugins/issues.ts sets this: bring the Issue tab of the right sidebar to the front (an issue was opened on purpose). */
   dockShow: () => void = () => undefined;
   statusFilter: StatusFilter = 'all';
+  /** src/plugins/photos.ts sets this: the photo strip of an issue (thumbnails, Photo button, storage line). Absent: no photos block in the detail. */
+  photos: { strip(t: BcfTopic): HTMLElement } | null = null;
   /** The "Proposed by agent" segment is selected (only meaningful while proposals are pending). */
   showProposed = false;
   query = '';

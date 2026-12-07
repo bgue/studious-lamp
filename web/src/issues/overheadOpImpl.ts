@@ -57,6 +57,25 @@ export function headlessSource(ctx: OpContext): OverheadSource | null {
     issues: () => plainIssueSet(topics, m.scene),
     isPrivate: (s, p) => isPrivateProp(templates, s, p),
     people: false,
+    // the photos of the topics of --issues: their stored pictures when they are already 1024 px or less (no decoder runs on the command line)
+    async photoShots(guids) {
+      const { pagePhoto } = await import('./overheadPhotos');
+      const { PHOTO_PAGE_SIDE } = await import('../photos/model');
+      const want = new Set(guids);
+      const out = new Map<string, import('./overheadPhotos').PagePhoto[]>();
+      for (const t of topics as readonly { guid: string; photos?: import('../photos/model').IssuePhoto[] }[]) {
+        if (!want.has(t.guid)) continue;
+        const list: import('./overheadPhotos').PagePhoto[] = [];
+        for (const ph of t.photos ?? []) {
+          const jpeg = ph.data?.flat ?? ph.data?.base;
+          if (!jpeg || ph.mime !== 'image/jpeg') continue;
+          if (Math.max(ph.width, ph.height) > PHOTO_PAGE_SIDE) { ctx.log?.(`[overhead] photo ${ph.id.slice(0, 8)} is ${ph.width}x${ph.height}: the command line cannot downsize it to ${PHOTO_PAGE_SIDE} px, so it is left out (the viewer export can)`); continue; }
+          list.push(pagePhoto(jpeg, ph.width, ph.height, ph.caption, ph.takenAt, ph.lat, ph.lon));
+        }
+        if (list.length) out.set(t.guid, list);
+      }
+      return out;
+    },
     numberOf: (t) => numbers.get(t.guid) ?? 0,
     hulls: () => hullsOfScene(m.scene),
   };
@@ -70,8 +89,10 @@ export type IssuesOverheadParams = {
   render?: boolean; png?: boolean; width?: number; height?: number; scale?: number; shots?: boolean; shotLimit?: number;
   /** HTML: the starting layout of the page: which panes show (both, plan, 3d) and the properties panel (open, closed, none). */
   panes?: string; panel?: string;
+  /** HTML: embed the photos of the issues (flattened, 1024 px). Default false: nothing of a photo is read or written. */
+  photos?: boolean;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string; photos?: boolean };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -91,6 +112,8 @@ interface Run {
   /** `panes` and `panel` of the run when a job does not say (batch). */
   panes?: string;
   panel?: string;
+  /** `photos` of the run when a job does not say (batch). */
+  photos?: boolean;
 }
 
 const asError = (e: unknown): OpOutcome => fail('bad_params', e instanceof Error ? e.message : String(e));
@@ -166,6 +189,19 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model
       if (rg !== region) { try { data = buildOverhead(view, { ...opt, region }, run.plan); } catch (e2) { return asError(e2); } } else return asError(e);
     }
+    // the photos: only when asked for, on an HTML page with the panel; the source reads and downsizes them
+    const wantPhotos = p.photos ?? run.photos ?? false;
+    if (wantPhotos && format !== 'html') return fail('bad_params', 'photos is for format html');
+    if (wantPhotos && data.details) {
+      if (!src.photoShots) ctx.log?.('[overhead] photos: this source has no photos');
+      else {
+        try {
+          const { attachPhotos } = await import('./overheadPhotos');
+          const n = attachPhotos(data, await src.photoShots(data.pins.map((x) => x.guid)));
+          ctx.log?.(`[overhead] ${n} photo${n === 1 ? '' : 's'} embedded`);
+        } catch (e) { return fail('failed', `The photos could not be read: ${e instanceof Error ? e.message : String(e)}`); }
+      }
+    } else if (wantPhotos) ctx.log?.('[overhead] photos: the page has no properties panel (panel = none), so no photo is embedded');
     if (gps && !data.geo) return fail('bad_params', 'The model has no location (no IfcMapConversion in a UTM system and no IfcSite latitude and longitude), so gps is not possible. In the viewer, set a map location (Settings > Map > Align manually) and export from there.');
     let name;
     try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
@@ -215,12 +251,12 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string } = {}): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string; photos?: boolean } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const field = ctx.viewer ? ctx.services.get('field') : undefined;
   const src = field?.overhead ? field.overhead.source() : headlessSource(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}) };
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}) };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */

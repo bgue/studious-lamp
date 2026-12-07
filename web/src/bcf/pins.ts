@@ -313,6 +313,11 @@ export class BcfMarkupView {
       el.style.pointerEvents = 'all';
       el.style.cursor = 'pointer';
       el.addEventListener('pointerdown', (e: PointerEvent) => e.stopPropagation());
+      const pinKey = el.getAttribute('data-key') ?? '';
+      if (pinKey.startsWith('pin:')) {
+        el.addEventListener('pointerenter', (e: PointerEvent) => this.c.pinHover?.(pinKey.slice(4), e.clientX, e.clientY));
+        el.addEventListener('pointerleave', () => this.c.pinHover?.(null, 0, 0));
+      }
       el.addEventListener('click', (e: MouseEvent) => {
         e.stopPropagation();
         const key = el.getAttribute('data-key')!;

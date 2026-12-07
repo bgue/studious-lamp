@@ -542,6 +542,7 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     for (const l of t.labels) tags.appendChild(tag(l, 'lbl'));
     out.push(tags);
     if (c.field) out.push(...c.field.detail(t));
+    if (c.photos) out.push(c.photos.strip(t));
 
     // views = viewpoints
     out.push(el('div', 'is-h', undefined, `Views (${t.viewpoints.filter((v) => !v.derived).length})`));

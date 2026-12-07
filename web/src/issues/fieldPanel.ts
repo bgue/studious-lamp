@@ -58,6 +58,11 @@ export interface PanelActions {
   update(topics: readonly BcfTopic[], fn: (f: IssueField | undefined, t: BcfTopic) => IssueField | undefined, names: string[]): number;
   /** One line to the status text of the panel. */
   say(text: string): void;
+  /**
+   * Photos for a new issue (plugins/photos.ts): take or choose pictures and mark them up (`pick`; `then` runs when they are kept), and attach
+   * them to the issue that was just made (`attach`). Absent: quick create has no photo part.
+   */
+  photos?: { pick(source: 'camera' | 'gallery' | 'file', then: () => void): void; attach(guid: string): Promise<void>; discard(): void; count(): number };
   phone(): boolean;
   /** Open the detail of an issue (its viewpoint is applied unless `apply` is false). */
   openIssue(guid: string, o?: { apply?: boolean }): void;
@@ -377,6 +382,16 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     f.appendChild(labelled('Level', select('level', levelOptions(), draft.level, (v) => { draft.level = v; })));
     const p = templateProps();
     if (p) f.appendChild(p);
+    const ph = actions.photos;
+    if (ph) {
+      const n = ph.count();
+      const r = el('div', 'fi-row', { 'data-photo-quick': '' });
+      const phone = actions.phone();
+      r.appendChild(btn(n ? '\u{1F4F7} Add another photo' : '\u{1F4F7} Start from a photo', () => ph.pick(phone ? 'camera' : 'file', () => rerender()), { act: 'quick-photo', title: phone ? 'Take a photo with the camera, mark it up, and make the issue from it' : 'Choose a picture, mark it up, and make the issue from it' }));
+      if (phone) r.appendChild(btn('From gallery', () => ph.pick('gallery', () => rerender()), { act: 'quick-photo-gallery' }));
+      if (n) r.appendChild(el('span', 'is-meta', { 'data-photo-quick-count': '' }, `${n} photo${n === 1 ? '' : 's'} will be added`));
+      f.appendChild(r);
+    }
     const go = btn('Create', () => {
       const q: QuickCreate = { type: draft.type, title: draft.title.trim() || draft.type, psets: draftPsets() };
       const lv = levelFromChoice(draft.level);
@@ -385,13 +400,14 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       if (g && draft.place === 'selection') q.elementGuid = g;
       const guid = actions.quick(q, draft.place === 'selection' && !g ? 'none' : draft.place);
       if (guid) {
+        if (actions.photos?.count()) void actions.photos.attach(guid);
         draft.title = '';
         draft.values = {};
         form = null;
         rerender();
       }
     }, { primary: true, act: 'quick-go' });
-    f.appendChild(el('div', 'fi-row')).append(go, btn('Cancel', () => { form = null; rerender(); }, { act: 'quick-cancel' }));
+    f.appendChild(el('div', 'fi-row')).append(go, btn('Cancel', () => { actions.photos?.discard(); form = null; rerender(); }, { act: 'quick-cancel' }));
     return f;
   }
 

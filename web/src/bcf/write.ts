@@ -16,6 +16,7 @@ import { SIDECAR_NAME, annotationGuids, baseSnapshotName, needsBurn, sidecarJson
 import { BUILTIN_TEMPLATES, mirrorLabels } from '../issues/fieldModel';
 import type { FieldTemplate } from '../issues/fieldTypes';
 import { PROJECT_FILE, buildProjectFile } from './projectFile';
+import { withPhotos } from './photoBcf';
 import type { ProjectFileData } from './projectFile';
 import { attachmentSegments, segmentKey } from './attach';
 import type {
@@ -460,7 +461,10 @@ export function viewpointWithMarkup(vp: BcfViewpoint, ref: BcfViewpointRef): Bcf
 }
 
 /** Serialise a project as a .bcf / .bcfzip archive of the given version. */
-export async function writeBcf(project0: BcfProject, version: BcfVersion = '2.1', opts: WriteOptions = {}): Promise<Uint8Array> {
+export async function writeBcf(project00: BcfProject, version: BcfVersion = '2.1', opts: WriteOptions = {}): Promise<Uint8Array> {
+  // Photos: a document and a reference each, added to a copy of the project (never stored)
+  const photoWrite = withPhotos(project00);
+  const project0 = photoWrite.project;
   // Field issues: labels `Level=...` and `<Prop>=...` copy the side file block for other tools. Added here, never stored on the topic.
   const templates = opts.templates ?? BUILTIN_TEMPLATES;
   const project: BcfProject = project0.topics.some((t) => t.field)
@@ -527,7 +531,8 @@ export async function writeBcf(project0: BcfProject, version: BcfVersion = '2.1'
         } else files.push({ name: `${folder}/${r.snapshotFile}`, data: r.snapshot, store: true });
       }
     }
-    const side = sidecarJson(t, version, bases, { templates, includePrivate: opts.includePrivate === true });
+    for (const [name, data] of photoWrite.folderFiles.get(t0.guid) ?? []) files.push({ name: `${folder}/${name}`, data, store: true });
+    const side = sidecarJson(t, version, bases, { templates, includePrivate: opts.includePrivate === true, photos: photoWrite.entries.get(t0.guid) ?? [] });
     if (side) add(`${folder}/${SIDECAR_NAME}`, side);
   }
   const pf = buildProjectFile({

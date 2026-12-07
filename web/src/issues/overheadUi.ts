@@ -104,6 +104,8 @@ export interface OverheadViewState {
   /** HTML export: the starting layout of the page: which panes show (the 2D plan, the 3D picture) and the properties panel. */
   panes: Panes;
   panel: PanelMode;
+  /** HTML export: embed the photos of the issues in the panel (flattened, 1024 px). Off by default. */
+  photos: boolean;
 }
 
 export interface OverheadView {
@@ -233,7 +235,7 @@ const CSS = `
 @media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
 `;
 
-const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed' };
+const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed', photos: false };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -872,12 +874,18 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     };
     const panesL = layOpts<Panes>('overhead-panes', 'HTML page starts with', 'Which panes the exported page shows first. Whoever opens the page can show, hide and resize them from its layout bar.', [['both', '2D plan and 3D picture'], ['plan', '2D plan only'], ['3d', '3D picture only']], st.panes, (v) => { st.panes = v; });
     const panelL = layOpts<PanelMode>('overhead-panel', 'Properties panel', 'The panel on the right of the page with the selected issue\'s details. Closed: an edge tab that opens when an issue is selected. None: no panel and none of its data in the file.', [['closed', 'closed (edge tab)'], ['open', 'open'], ['none', 'none']], st.panel, (v) => { st.panel = v; });
+    // the photos of the issues in the panel's Picture group: off by default, nothing of a photo is read or embedded then
+    const photosChk = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-photos' }) as HTMLInputElement;
+    photosChk.checked = st.photos;
+    photosChk.addEventListener('change', () => { st.photos = photosChk.checked; updateEstimate(); });
+    const photosL = el('label', undefined, { title: 'Embed the photos of the issues in the exported page: flattened with their marks, captioned, 1024 px. A tap on a thumbnail in the panel opens a larger one. Off: no picture of a photo is in the file.' });
+    photosL.append(photosChk, document.createTextNode(" Include the issues' photos"));
     subsetWhere = () => whereIn.value.trim();
     subsetSplit = () => splitSel.value;
     const subsetRun = (format: 'svg' | 'html'): boolean => {
       if ((!subsetWhere() && !subsetSplit()) || !host.runExport) return false;
       const rg = st.rect ? `bbox:${st.rect.map((v) => v.toFixed(3)).join(',')}` : st.region;
-      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true } : {}), ...(format === 'html' ? { panes: st.panes, panel: st.panel } : {}) };
+      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true } : {}), ...(format === 'html' ? { panes: st.panes, panel: st.panel } : {}), ...(format === 'html' && st.photos ? { photos: true } : {}) };
       if (subsetWhere()) params['where'] = subsetWhere();
       if (subsetSplit()) params['splitBy'] = subsetSplit();
       void host.runExport(params);
@@ -908,6 +916,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       splitL,
       panesL,
       panelL,
+      photosL,
       (() => { const r = el('div', 'xo-prow'); r.append(svgBtn, htmlBtn); return r; })(),
       gpsDetails,
       expDetails,
@@ -1123,11 +1132,22 @@ export function createOverheadView(host: OverheadHost): OverheadView {
           host.say(`3D pictures left out: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
+      let photoNote = '';
+      if (st.photos && d.details) {
+        const src = host.source();
+        if (src?.photoShots) {
+          try {
+            const { attachPhotos } = await import('./overheadPhotos');
+            const n = attachPhotos(d, await src.photoShots(d.pins.map((x) => x.guid)));
+            photoNote = n ? `, ${n} photo${n === 1 ? '' : 's'}` : '';
+          } catch (e) { host.say(`Photos left out: ${e instanceof Error ? e.message : String(e)}`); }
+        }
+      }
       const text = buildOverheadHtml(d, { ...opt, ...(shots ? { shots } : {}) });
       const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, 'html');
       if (download) downloadData(name, text, 'text/html;charset=utf-8');
       const pics = report ? `, ${report.areaBytes ? `area picture ${(report.areaBytes / 1024).toFixed(0)} KB` : ''}${report.shots ? `${report.areaBytes ? ', ' : ''}${report.shots} shots ${(report.shotBytes / 1024).toFixed(0)} KB${report.reduced ? ' (lowered to fit)' : ''}` : ''}` : '';
-      const line = `${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB${pics}`;
+      const line = `${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB${pics}${photoNote}`;
       host.say(line);
       say2(`Saved ${line}. ${d.footNote}`);
       return { name, text, data: d, report };

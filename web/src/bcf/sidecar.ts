@@ -39,6 +39,8 @@ import { attachGuids, cleanAttachment, cloneAttachment } from './attach';
 import { cleanIdentity, sanitizeMarkup } from '../markup/model';
 import { BUILTIN_TEMPLATES, cleanField, cloneField, exportField } from '../issues/fieldModel';
 import type { FieldTemplate, IssueField } from '../issues/fieldTypes';
+import { readSidecarPhotos } from './photoBcf';
+import type { SidecarPhoto } from './photoBcf';
 import type { Markup, ModelIdentity } from '../markup/model';
 import type { BcfAnchor, BcfAnnotation, BcfDerived, BcfMeasureLink, BcfPin, BcfSheetRef, BcfShape, BcfSnapshotView, BcfTopic, BcfVersion, BcfViewpointRef, Vec3 } from './model';
 
@@ -72,6 +74,8 @@ export interface Sidecar {
   clash?: ClashRef;
   /** Field issue block (level, property sets, import identity, anchor). Optional: absent on ordinary issues. */
   field?: IssueField;
+  /** The photos of the issue: caption, time, size, vector markup, and the file names of the picture (photoBcf.ts). */
+  photos?: SidecarPhoto[];
   viewpoints: Record<string, SidecarViewpoint>;
 }
 
@@ -133,12 +137,14 @@ export interface SidecarFieldOptions {
   templates?: readonly FieldTemplate[];
   /** Write private properties too (the export's "Include private properties"). Default false. */
   includePrivate?: boolean;
+  /** The `photos` entries to write (photoBcf.withPhotos): photos with bytes only. */
+  photos?: readonly SidecarPhoto[];
 }
 
 export function sidecarJson(t: BcfTopic, version: BcfVersion, baseSnapshots: ReadonlyMap<string, string> = new Map(), fieldOpts: SidecarFieldOptions = {}): string | null {
   const field = exportField(t.field, fieldOpts.templates ?? BUILTIN_TEMPLATES, fieldOpts.includePrivate === true);
   // The model identity alone is worth a side file: it says which model the topic belongs to.
-  if (!hasMarkup(t) && !t.model && !t.clash && !field) return null;
+  if (!hasMarkup(t) && !t.model && !t.clash && !field && !fieldOpts.photos?.length) return null;
   const g = (s: string): string => (version === '3.0' ? s.toLowerCase() : s);
   const out: Sidecar = { format: SIDECAR_FORMAT, version: SIDECAR_VERSION, frame: 'ifc', units: 'm', topic: g(t.guid), viewpoints: {} };
   if (t.pinNumber !== undefined) out.pinNumber = t.pinNumber;
@@ -146,6 +152,7 @@ export function sidecarJson(t: BcfTopic, version: BcfVersion, baseSnapshots: Rea
   if (t.model) out.model = { ...t.model };
   if (t.clash) out.clash = { ...t.clash };
   if (field) out.field = cloneField(field);
+  if (fieldOpts.photos?.length) out.photos = fieldOpts.photos.map((x) => JSON.parse(JSON.stringify(x)) as SidecarPhoto);
   for (const r of t.viewpoints) {
     const v: SidecarViewpoint = {};
     if (r.annotations?.length) v.annotations = r.annotations.map(cloneAnnotation);
@@ -313,6 +320,7 @@ export interface SidecarRead {
   model?: ModelIdentity;
   clash?: ClashRef;
   field?: IssueField;
+  photos?: SidecarPhoto[];
   viewpoints: Map<string, SidecarViewpoint>;
   problems: string[];
 }
@@ -352,6 +360,8 @@ export function parseSidecar(text: string): SidecarRead {
   if (clash) out.clash = clash;
   const field = cleanField(raw['field']);
   if (field) out.field = field;
+  const ph = readSidecarPhotos(raw['photos']);
+  if (ph.length) out.photos = ph;
   const pn = raw['pinNumber'];
   if (pn !== undefined) {
     if (fin(pn) && Number.isInteger(pn) && pn >= 1 && pn < 1e6) out.pinNumber = pn;
@@ -390,7 +400,7 @@ export function parseSidecar(text: string): SidecarRead {
  * Put the side file content on a parsed topic: the pin, and per viewpoint (guid match ignores case) the annotations and the
  * snapshot camera. Returns the clean snapshot file names to load, by viewpoint guid, and the viewpoint guids not found.
  */
-export function applySidecar(t: BcfTopic, s: SidecarRead): { baseSnapshots: Map<string, string>; missing: string[] } {
+export function applySidecar(t: BcfTopic, s: SidecarRead): { baseSnapshots: Map<string, string>; missing: string[]; photos: SidecarPhoto[] } {
   if (s.pin) t.pin = s.pin;
   if (s.model) t.model = s.model;
   if (s.clash) t.clash = s.clash;
@@ -411,5 +421,5 @@ export function applySidecar(t: BcfTopic, s: SidecarRead): { baseSnapshots: Map<
     if (v.baseSnapshot) baseSnapshots.set(r.guid, v.baseSnapshot);
   }
   const missing = [...s.viewpoints.keys()].filter((g) => !seen.has(g));
-  return { baseSnapshots, missing };
+  return { baseSnapshots, missing, photos: s.photos ?? [] };
 }

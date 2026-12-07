@@ -208,6 +208,19 @@ export class BcfController {
   deriveForExport: ((project: BcfProject) => BcfProject) | null = null;
   /** plugins/bcfProject.ts sets this: what goes into `xray-project.json` on export, and what is taken from one on load. */
   projectHook: { collect(): ProjectFileData & { templates: readonly FieldTemplate[] }; apply(pf: ProjectFile | undefined): Promise<void> } | null = null;
+  /**
+   * src/photos sets this. The pictures of the photos of an issue are in IndexedDB, not in the topic: `hydrate` puts their bytes on the
+   * topics' photo records for the export and `release` takes them off again; `ingest` takes the bytes of photos that a file brought
+   * (BCF import) into the store; `gone` is told that a topic was deleted.
+   */
+  photoHooks: {
+    hydrate(topics: readonly BcfTopic[]): Promise<void>;
+    release(topics: readonly BcfTopic[]): void;
+    ingest(topics: readonly BcfTopic[]): Promise<void>;
+    gone(t: BcfTopic): void;
+  } | null = null;
+  /** src/plugins/photos.ts sets this: the pointer is over a pin (guid, client x and y) or left it (null). */
+  pinHover: ((guid: string | null, x: number, y: number) => void) | null = null;
   /** Write private field properties into the side files too (export opt-in; default off). */
   includePrivate = false;
   /** The live markup view (pins.ts), set by it; the topic dialog starts pin placement through it. */
@@ -322,6 +335,7 @@ export class BcfController {
     if (this.selectedTopic === guid) this.selectedTopic = null;
     this.dirty = true;
     this.markupRev++;
+    this.photoHooks?.gone(gone!);
     this.setStatus(`Issue "${gone!.title}" deleted`);
     return true;
   }
@@ -496,6 +510,7 @@ export class BcfController {
       this.selectedTopic = null;
     }
     this.assignPinNumbers();
+    try { await this.photoHooks?.ingest(p.topics); } catch (e) { this.project.warnings.push(`photos: ${e instanceof Error ? e.message : 'not kept'}`); }
     try { await this.projectHook?.apply(p.projectFile); } catch (e) { this.project.warnings.push(`xray-project.json: ${e instanceof Error ? e.message : 'not applied'}`); }
     const n = p.topics.length;
     const vps = p.topics.reduce((s, t) => s + t.viewpoints.length, 0);
@@ -1719,7 +1734,13 @@ export class BcfController {
     await this.beforeExportAsync?.();
     const project = this.deriveForExport ? this.deriveForExport(this.project) : this.project;
     const ph = this.projectHook?.collect();
-    const bytes = await writeBcf(project, version, { composeSnapshot: (t, r) => this.composeSnapshot(t, r), includePrivate: this.includePrivate, ...(ph ? { templates: ph.templates, project: ph } : {}) });
+    await this.photoHooks?.hydrate(project.topics);
+    let bytes: Uint8Array;
+    try {
+      bytes = await writeBcf(project, version, { composeSnapshot: (t, r) => this.composeSnapshot(t, r), includePrivate: this.includePrivate, ...(ph ? { templates: ph.templates, project: ph } : {}) });
+    } finally {
+      this.photoHooks?.release(project.topics);
+    }
     this.dirty = false;
     const n = this.project.topics.length;
     this.setStatus(`Exported BCF ${version}: ${n} issue${n === 1 ? '' : 's'}, ${(bytes.length / 1024).toFixed(0)} KB`);

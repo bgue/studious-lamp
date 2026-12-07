@@ -28,7 +28,7 @@ export interface ReportResult {
   issues: number;
   pages: number;
   /** How many pictures of each kind went into the file. */
-  images: { snapshot: number; plan: number; section: number };
+  images: { snapshot: number; plan: number; section: number; photos?: number };
   ms: number;
 }
 
@@ -214,7 +214,7 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
   const topics = c.visibleIssues();
   const model = reportModelOf(c, topics);
   const images = new Map<string, IssueImages>();
-  const count = { snapshot: 0, plan: 0, section: 0 };
+  const count = { snapshot: 0, plan: 0, section: 0, photos: 0 };
   const say = o.onProgress ?? (() => undefined);
   for (let i = 0; i < topics.length; i++) {
     say(`Pictures ${i + 1} / ${topics.length}`, i, topics.length);
@@ -229,6 +229,19 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
       if (d.plan) { e.plan = d.plan; count.plan++; }
       if (d.section) { e.section = d.section; count.section++; }
       images.set(guid, e);
+    }
+  }
+  // the photos of the issues, flattened with their captions (read through the photos service when the plugin is there)
+  const photos = c.app.services.get('photos');
+  if (photos) {
+    for (const t of topics) {
+      if (!photos.list(t.guid).length) continue;
+      const pics = await photos.pictures(t.guid, 1024);
+      if (!pics.length) continue;
+      const e = images.get(t.guid) ?? {};
+      e.photos = pics.map((x) => ({ image: { bytes: x.jpeg, width: x.width, height: x.height }, caption: x.caption, takenAt: x.takenAt, ...(x.lat !== undefined ? { lat: x.lat, lon: x.lon } : {}) }));
+      images.set(t.guid, e);
+      count.photos += pics.length;
     }
   }
   say('Writing the PDF', topics.length, topics.length);
