@@ -20,6 +20,7 @@ export const EXPORT_OPS: AnyOp[] = [
         section: { type: 'boolean', default: true, description: 'Put the section box, section plane and the peel or behind cuts in the script.' },
         elements: { type: 'string', enum: ['ids', 'classes'], default: 'ids', description: 'ids: lists of GlobalIds (focus, context, hidden, tinted) as well as the classes. classes: by IFC class only.' },
         tints: { type: 'boolean', default: true, description: 'Per-element colours (with elements = ids).' },
+        highlight: { type: 'boolean', default: true, description: 'Mix the viewer\'s selection highlight (orange, 35 %) into the selected elements, as the viewer draws them.' },
         maxIds: { type: 'integer', minimum: 0, maximum: 20000, default: 500, description: 'The longest GlobalId list written; longer lists are cut and the script says so.' },
       },
       additionalProperties: false,

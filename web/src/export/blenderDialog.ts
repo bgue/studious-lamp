@@ -76,8 +76,9 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
     const section = check('Section and cuts', initial.section ?? true, 'Section box and plane, peel and behind cuts');
     const elements = check('Focus, context and hidden lists', (initial.elements ?? 'ids') === 'ids', 'GlobalIds of the focus, the context and the hidden elements');
     const tints = check('Per-element colours', initial.tints ?? true, 'Colours of elements that are tinted now (for example colour by discipline)');
+    const highlight = check('Selection highlight', initial.highlight ?? true, 'Mix the highlight colour of the selection into the selected elements, as the viewer does');
     const checks = el('div', 'xbe-checks');
-    checks.append(camera.row, section.row, elements.row, tints.row);
+    checks.append(camera.row, section.row, elements.row, tints.row, highlight.row);
     box.appendChild(checks);
     const cap = el('input', undefined, { type: 'number', min: '0', max: '20000', step: '50', 'aria-label': 'Longest list' }) as HTMLInputElement;
     cap.value = String(initial.maxIds ?? DEFAULT_EXPORT_OPTIONS.maxIds);
@@ -103,6 +104,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       camera: camera.cb.checked,
       section: section.cb.checked,
       tints: tints.cb.checked,
+      highlight: highlight.cb.checked,
       elements: elements.cb.checked ? 'ids' : 'classes',
       occluders: occluders.sel.value as 'auto' | 'exported' | 'recompute',
       maxIds: Math.max(0, Math.min(20000, Math.floor(Number(cap.value) || 0))),
@@ -141,7 +143,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       document.removeEventListener('keydown', onKey, true);
       resolve(v);
     };
-    for (const c of [style.sel, target.sel, engine.sel, occluders.sel, camera.cb, section.cb, elements.cb, tints.cb, cap]) c.addEventListener('change', refresh);
+    for (const c of [style.sel, target.sel, engine.sel, occluders.sel, camera.cb, section.cb, elements.cb, tints.cb, highlight.cb, cap]) c.addEventListener('change', refresh);
     bCopy.addEventListener('click', () => {
       if (!current) return;
       const text = current.text;

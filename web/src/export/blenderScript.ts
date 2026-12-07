@@ -6,6 +6,7 @@
 import RUNTIME from './blender_runtime.py?raw';
 import { INK_COLOUR, FILL_INK, RIM_INK } from '../render/ghostMath';
 import { PALETTE_TABLE, K_BONE, K_TISSUE, BONE_DENSITY, MRI_G0, MRI_G1, MRI_GK } from '../imaging/maths';
+import { SELECT_MIX, SELECT_TINT } from '../render/shaders';
 import { OCC_EDGE_LIGHT, OCC_EDGE_PEAK } from '../cinematic/occluderEdges';
 import { hexToRgb } from '../cinematic/dressing';
 import { boxPlanes, fitBox, sectionPlane } from '../section/maths';
@@ -68,9 +69,11 @@ export interface BlenderExportOptions {
   includeModelName: boolean;
   /** `auto`: the viewer's opacities when the export came from the live view, else Blender works them out. */
   occluders: 'auto' | 'exported' | 'recompute';
+  /** Mix the viewer's selection highlight colour into the selected elements, as the viewer does (default on: that is what the viewer shows). */
+  highlight: boolean;
 }
 
-export const DEFAULT_EXPORT_OPTIONS: BlenderExportOptions = { engine: 'eevee', target: 'bonsai', camera: true, section: true, tints: true, elements: 'ids', maxIds: 500, includeModelName: true, occluders: 'auto' };
+export const DEFAULT_EXPORT_OPTIONS: BlenderExportOptions = { engine: 'eevee', target: 'bonsai', camera: true, section: true, tints: true, elements: 'ids', maxIds: 500, includeModelName: true, occluders: 'auto', highlight: true };
 
 export interface BlenderScriptInput {
   /** Name of the style, as the person sees it (preset name or "Current view"). */
@@ -331,6 +334,10 @@ interface Built {
   focusFront: boolean;
 }
 
+/** The viewer's light rig (renderer.ts: hemisphere 0.62, sun 0.55), as Blender needs it to give the same brightness: a diffuse surface shows base * sky strength + base * sun * cos / pi. */
+const SUN_WATTS = Math.round(Math.PI * 0.55 * 100) / 100;
+const SKY_LIGHT = 0.42;
+
 function buildStyle(inp: BlenderScriptInput): Built {
   const { style: st, scene, options: o } = inp;
   const look = lookOf(st);
@@ -361,6 +368,9 @@ function buildStyle(inp: BlenderScriptInput): Built {
   } else if (!st.xray && !imaging) mapped.push('x-ray off: every element is solid');
   const focusFront = st.display.inFront && ghostable;
   if (focusFront) mapped.push('focus in front: the focus is rendered again alone (a second scene, XRAY_FocusScene, film transparent) and composited over the picture, so the highlighted parts show through the ghosts and the solid elements, as in the viewer; set STYLE["focus_front"] to False to switch it off');
+  if (ghostable) mapped.push('ghost stacking: ghosts draw their front faces only, as the viewer\'s ghost pass does (a closed solid is one layer, not two), so overlapping ghosts do not pile up to a grey wash; set STYLE["ghost_cull_back"] to False for both faces');
+  const nSel = lk ? lk.elements.filter((e) => e.sel).length : 0;
+  if (nSel && o.highlight) mapped.push(`selection highlight: the ${nSel} selected element${nSel === 1 ? '' : 's'} are mixed ${Math.round(SELECT_MIX * 100)} % toward the viewer's highlight colour in sRGB numbers, as the renderer does (the tint is in the colour the surface is lit from) (colour ${SELECT_TINT.join(', ')}); set STYLE["highlight"]["enabled"] to False to keep their own colour`);
   if (lk) mapped.push(`colours: each element has the colour the viewer drew (${lk.source === 'viewer' ? 'its own, a style or a tint' : 'the model colour'}), a palette of ${new Set(lk.elements.map((e) => e.color.join(','))).size} colours, written on the object (obj.color, read by an Object Info node) so one material per shader serves every object`);
   if (lk) mapped.push('objects with several material slots (a window: frame and glass) keep each slot\'s own colour and transparency; the shader of the role is applied on top and the element colour is not used for them');
   if (look === 'glow') {
@@ -380,13 +390,15 @@ function buildStyle(inp: BlenderScriptInput): Built {
 
   // world and light
   const pal = PALETTE_TABLE[imgCfg.palette];
-  let world: { mode: string; top: Rgb; bottom: Rgb; strength: number };
+  let world: { mode: string; top: Rgb; bottom: Rgb; strength: number; light_strength?: number };
   if (imaging) world = { mode: 'solid', top: pal.bg, bottom: pal.bg, strength: 1 };
   else if (look === 'glow') world = { mode: 'gradient', top: [0.1, 0.14, 0.2], bottom: [0.02, 0.03, 0.05], strength: 1 };
   else if (cin.dressing) world = { mode: 'gradient', top: hexToRgb(st.dressing.skyTop), bottom: hexToRgb(st.dressing.skyBottom), strength: 1 };
   else world = { mode: 'solid', top: [0.914, 0.929, 0.949], bottom: [0.914, 0.929, 0.949], strength: 1 };
+  if (!imaging && look !== 'glow') world.light_strength = SKY_LIGHT;
   mapped.push(`background: ${world.mode === 'gradient' ? 'a sky gradient' : 'a solid colour'} as the world (it also lights the scene)`);
-  const light = imaging ? { sun: 0, color: [1, 1, 1], direction: [0, 0, -1], angle_deg: 8 } : { sun: look === 'glow' ? 1.5 : 3, color: [1, 0.96, 0.88], direction: [-0.35, 0.25, -0.9], angle_deg: 8 };
+  if (!imaging && look !== 'glow') mapped.push(`lighting: the viewer's rig (hemisphere 0.62, sun 0.55) as Blender strengths: sun ${SUN_WATTS}, sky light ${SKY_LIGHT} (the background itself stays at full strength), so a lit element is as bright as in the viewer`);
+  const light = imaging ? { sun: 0, color: [1, 1, 1], direction: [0, 0, -1], angle_deg: 8 } : { sun: look === 'glow' ? 1.5 : SUN_WATTS, color: [1, 0.96, 0.88], direction: [-0.35, 0.25, -0.9], angle_deg: 8 };
 
   // post
   const post = st.post;
@@ -498,6 +510,8 @@ function buildStyle(inp: BlenderScriptInput): Built {
       ghost_below: GHOST_BELOW,
     },
     focus_front: focusFront,
+    ghost_cull_back: ghostable,
+    highlight: { enabled: o.highlight, color: [...SELECT_TINT], mix: SELECT_MIX },
     imaging: imaging ? img : img,
     post: postSpec,
     edges: { lines, crease_angle_deg: 100 },

@@ -7,6 +7,9 @@ import { OIT_GLSL } from './oitMath';
 import { VIEWMODE_GLSL } from './viewModeGlsl';
 import { DASH_ON_FRACTION, FALL_FAR, FALL_FLOOR, FALL_MIN_SCALE, FALL_NEAR, HIDDEN_BLOOM_SHARE, HIDDEN_DIM_SHARE } from '../cinematic/occluderEdges';
 
+/** The selection highlight: a selected element's lit colour is mixed this far toward this colour (sRGB, as drawn). The Blender export reads the same two constants. */
+export const SELECT_TINT: readonly [number, number, number] = [1.0, 0.85, 0.2];
+export const SELECT_MIX = 0.35;
 const fl = (x: number): string => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 
 const STATE_FETCH = /* glsl */ `
@@ -186,7 +189,7 @@ vec3 surfaceColour(vec3 base, vec3 n, float flags, vec3 worldPos, float t, float
     base = mix(base, coolGrey, ghostDesaturate * t);
   }
   vec3 col = shade(base, n);
-  if (flagSelected(flags)) col = mix(col, vec3(1.0, 0.85, 0.2), 0.35);
+  if (flagSelected(flags)) col = mix(col, vec3(${SELECT_TINT.map(fl).join(', ')}), ${fl(SELECT_MIX)});
   if (t > 0.0) {
     // Ink: a faint dark slate over the whole fill, more at grazing angles, so a nearly transparent
     // ghost still has a darker body than the light background behind it.
@@ -301,7 +304,7 @@ void main() {
 #else
   if (!gl_FrontFacing) n = -n;
   vec3 col = shade(vColor, n) + 0.04;
-  if (flagSelected(vFlags)) col = mix(col, vec3(1.0, 0.85, 0.2), 0.35);
+  if (flagSelected(vFlags)) col = mix(col, vec3(${SELECT_TINT.map(fl).join(', ')}), ${fl(SELECT_MIX)});
   if (clipN > 0 && clipCapOn > 0.5 && !gl_FrontFacing && flagClosed(vFlags)) col = vmCapColour(clipCapCol);
   if (hovered) col = mix(col, hoverColor, 0.4) + 0.06;
   col *= 1.0 + focusBoost;

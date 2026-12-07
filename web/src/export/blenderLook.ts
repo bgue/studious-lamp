@@ -3,7 +3,7 @@
 // Pure data in, pure data out, except `captureLook`, which reads the live viewer.
 
 import type { ViewerApp } from '../app';
-import { FLAG_FOCUS, FLAG_HIDDEN } from '../types';
+import { FLAG_FOCUS, FLAG_HIDDEN, FLAG_SELECTED } from '../types';
 import type { ElementId, SceneModel } from '../types';
 import { OPAQUE_ALPHA } from '../render/ghostMath';
 import type { Rgb } from './blenderScript';
@@ -18,6 +18,8 @@ export interface LookElement {
   /** 0..1, the settled ghost opacity for the camera. */
   alpha: number;
   role: LookRole;
+  /** The viewer's selection flag: the renderer mixes the lit colour of a selected element toward the highlight colour. */
+  sel?: boolean;
 }
 
 /** What recomputing needs per context element: h host, n near, f far. */
@@ -90,7 +92,7 @@ export function captureLook(app: ViewerApp, scene: Pick<SceneModel, 'elements'>)
     const alpha = hidden || focus ? 1 : quantAlpha(a);
     const role: LookRole = hidden ? 'h' : focus ? 'f' : alpha < GHOST_BELOW ? 'g' : 'n';
     const col = st.color.length === els.length * 3 ? [st.color[i * 3]!, st.color[i * 3 + 1]!, st.color[i * 3 + 2]!] : e.color;
-    elements.push({ gid: e.globalId, color: quantColor(col), alpha, role });
+    elements.push({ gid: e.globalId, color: quantColor(col), alpha, role, ...((f & FLAG_SELECTED) !== 0 && !hidden ? { sel: true } : {}) });
   }
   let occ: OccElement[] | null = null;
   if (app.settings.xray && c.classification.focus.size > 0) {
@@ -114,7 +116,7 @@ export function captureLook(app: ViewerApp, scene: Pick<SceneModel, 'elements'>)
 
 // ---------------------------------------------------------------- compact encoding
 
-export interface LookGroup { c: number; a: number; r: LookRole; ids: string[] }
+export interface LookGroup { c: number; a: number; r: LookRole; /** 1: selected (highlight colour mixed in); left out otherwise. */ s?: 1; ids: string[] }
 export interface OccGroup { k: 'h' | 'n' | 'f'; w: number; rank: number; floor: number; cap: number; ids: string[] }
 
 /** A palette of the distinct colours, and the elements grouped by (colour, opacity, role). */
@@ -131,12 +133,12 @@ export function encodeLook(look: BlenderLookInput): { palette: number[][]; group
       palette.push([...col]);
       index.set(ck, ci);
     }
-    const key = `${ci}|${e.alpha}|${e.role}`;
+    const key = `${ci}|${e.alpha}|${e.role}|${e.sel ? 1 : 0}`;
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { c: ci, a: e.alpha, r: e.role, ids: [] }));
+    if (!g) groups.set(key, (g = e.sel ? { c: ci, a: e.alpha, r: e.role, s: 1, ids: [] } : { c: ci, a: e.alpha, r: e.role, ids: [] }));
     g.ids.push(e.gid);
   }
-  const out = [...groups.values()].sort((a, b) => a.c - b.c || b.a - a.a || (a.r < b.r ? -1 : 1));
+  const out = [...groups.values()].sort((a, b) => a.c - b.c || b.a - a.a || (a.r < b.r ? -1 : a.r > b.r ? 1 : (a.s ?? 0) - (b.s ?? 0)));
   for (const g of out) g.ids.sort();
   return { palette, groups: out };
 }

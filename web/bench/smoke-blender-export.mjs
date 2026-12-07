@@ -135,6 +135,8 @@ try {
   const SEL = 1572; // pipe 200-FW-9104-D1A spool 01: its run (the fire-water system) is the focus; the pump house wall S stands between it and the camera
   const live = await p2.evaluate((sel) => {
     const app = window.__xray.app;
+    // the camera of this case stands inside the fire-water tank (T-701); the person hides tanks first, as one would to look out of one
+    app.controller.setClassStyles({ IfcTank: { hidden: true } });
     app.selectIds([sel]);
     const cam = app.renderer.camera;
     const ctl = app.renderer.controls;
@@ -152,6 +154,13 @@ try {
   }, SEL);
   await p2.waitForTimeout(1500);
   await p2.screenshot({ path: resolve(outDir, 'blender-occluder-viewer.png') });
+  // the canvas alone (same frustum as the Blender still), with the focus in front (the default) and without it
+  await p2.locator('canvas').first().screenshot({ path: resolve(outDir, 'viewer-canvas-front.png') });
+  await p2.evaluate(() => { window.__xray.app.renderer.setInFront(false); window.__xray.app.renderer.markDirty(); });
+  await p2.waitForTimeout(1500);
+  await p2.locator('canvas').first().screenshot({ path: resolve(outDir, 'viewer-canvas-nofront.png') });
+  await p2.evaluate(() => { window.__xray.app.renderer.setInFront(true); window.__xray.app.renderer.markDirty(); });
+  await p2.waitForTimeout(800);
   await p2.evaluate(() => window.__xrayToolbar.open('presets'));
   await p2.waitForTimeout(500);
   await p2.locator('.xt-drawer button', { hasText: 'Export to Blender…' }).first().click();

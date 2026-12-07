@@ -510,6 +510,29 @@ describe('export what you see: colour and opacity of every element', () => {
     expect(dicts(noOp.text).STYLE.occluders).toBe('recompute');
   });
 
+  it('exports the selection highlight (the renderer\'s colour and mix) per selected element, and a switch turns it off', () => {
+    const g = (i: number) => scene2.elements[i]!.globalId;
+    const look: BlenderLookInput = {
+      source: 'viewer', opacity: true,
+      elements: [
+        { gid: g(0), color: [0.66, 0.66, 0.66], alpha: 1, role: 'n' },
+        { gid: g(2), color: [0.88, 0.62, 0.2], alpha: 1, role: 'f', sel: true },
+        { gid: g(3), color: [0.88, 0.62, 0.2], alpha: 1, role: 'f' },
+      ],
+      occ: null,
+    };
+    const enc = encodeLook(look);
+    expect(enc.groups.filter((x) => x.s === 1).flatMap((x) => x.ids)).toEqual([g(2)]);
+    expect(enc.groups.filter((x) => x.s === undefined && x.r === 'f').flatMap((x) => x.ids)).toEqual([g(3)]);
+    const style = resolveStyle({ preset: BUILTIN_PRESETS.find((p) => p.id === 'coordination')! });
+    const sc: BlenderSceneInput = { modelName: '', originShift: [0, 0, 0], bounds: [-10, -0.3, -10, 10, 3, 10], classes: classInfos(scene2), focusBox: null, camera: null, planes: null, roleIds: null, hiddenIds: [], tints: {}, look };
+    const on = generateBlenderScript({ name: 'x', id: 'x', style, scene: sc, options: DEFAULT_EXPORT_OPTIONS, viewerVersion: '0', date: 'x' });
+    expect(dicts(on.text).STYLE.highlight).toEqual({ enabled: true, color: [1, 0.85, 0.2], mix: 0.35 });
+    expect(on.mapped.join(' ')).toMatch(/selection highlight: the 1 selected element/);
+    const off = generateBlenderScript({ name: 'x', id: 'x', style, scene: sc, options: { ...DEFAULT_EXPORT_OPTIONS, highlight: false }, viewerVersion: '0', date: 'x' });
+    expect(dicts(off.text).STYLE.highlight.enabled).toBe(false);
+    expect(dicts(on.text).STYLE.ghost_cull_back).toBe(true);
+  });
   it('x-ray off and the imaging looks have nothing to ghost: the opacities are the exported ones', () => {
     expect(dicts(gen2('solid').text).STYLE.occluders).toBe('exported');
     expect(dicts(gen2('radiograph').text).STYLE.occluders).toBe('exported');

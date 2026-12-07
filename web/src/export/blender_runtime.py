@@ -574,7 +574,7 @@ def colour_source(nt, src, x=-1000, y=0):
     return rgb.outputs[0], oi.outputs["Alpha"], float(src.get("alpha", 1.0))
 
 
-def finish_material(mat, nt, surface, translucent, clip, viewport=(0.8, 0.8, 0.8)):
+def finish_material(mat, nt, surface, translucent, clip, viewport=(0.8, 0.8, 0.8), cull_back=False):
     """Wire the surface through the clip (transparent outside the section) to the output; set the render method."""
     out = nd(nt, "ShaderNodeOutputMaterial", 900, 0)
     shader = surface
@@ -589,9 +589,9 @@ def finish_material(mat, nt, surface, translucent, clip, viewport=(0.8, 0.8, 0.8
         shader = mix.outputs[0]
     link(nt, shader, out.inputs["Surface"])
     set_render_method(mat, blended=translucent)
-    set_attr(mat, "use_backface_culling", False)
+    set_attr(mat, "use_backface_culling", bool(STYLE.get("ghost_cull_back", True) and cull_back))
     if translucent:
-        set_attr(mat, "show_transparent_back", True)
+        set_attr(mat, "show_transparent_back", not (STYLE.get("ghost_cull_back", True) and cull_back))
     mat.diffuse_color = rgba(viewport)
 
 
@@ -606,6 +606,9 @@ def principled_node(nt, base, roughness, metallic, alpha=1.0, emission=None, emi
     else:
         link(nt, base, sock(bsdf, "Base Color"))
     sock(bsdf, "Roughness").default_value = roughness
+    spec = bsdf.inputs.get("Specular IOR Level") or bsdf.inputs.get("Specular")
+    if spec is not None and not spec.is_linked:
+        spec.default_value = 0.0  # the viewer's shading is diffuse only (hemisphere + sun lambert): no specular sheen or sun glints
     sock(bsdf, "Metallic").default_value = metallic
     if isinstance(alpha, (int, float)):
         sock(bsdf, "Alpha").default_value = alpha
@@ -629,7 +632,7 @@ def path_length_factor(nt, x, y):
     return math_node(nt, "DIVIDE", 1.0, m.outputs[0], x + 700, y).outputs[0]
 
 
-def build_material(name, shader_spec, role, density, clip, src=None):
+def build_material(name, shader_spec, role, density, clip, src=None, hl=None):
     """One material per shader (and per density for the radiograph): the colour and the opacity come from the object (Object Info node).
     With `src` (the constants of an object's own material, for one slot of a multi-material object) the colour and the transparency of that material
     are kept and the shader of the role is applied on top."""
@@ -641,6 +644,10 @@ def build_material(name, shader_spec, role, density, clip, src=None):
     viewport = (0.8, 0.8, 0.8)
     if shader in ("principled", "glow", "ghost"):
         col_s, obj_a, base_a = colour_source(nt, src)
+        if hl is not None:
+            # The renderer does col = mix(shaded colour, highlight, mix) in display (sRGB) numbers. Blender lights in linear light, where the same
+            # mix would turn out yellower, so the tint goes into the colour the BSDF is lit from, mixed in sRGB numbers like the viewer does.
+            col_s = mix_rgb(nt, hl[1], col_s, tuple(hl[0]), -900, 0)
         if src is not None:
             viewport = src["color"]
         if shader == "ghost":
@@ -673,6 +680,13 @@ def build_material(name, shader_spec, role, density, clip, src=None):
             alpha = obj_a
             if base_a < 0.999:
                 alpha = math_node(nt, "MULTIPLY", obj_a, base_a, 150, -200).outputs[0]
+            if STYLE.get("ghost_cull_back", True):
+                # The viewer's ghost pass draws front faces only, so a closed ghost is ONE layer. Without this a closed solid
+                # (a tank, a column) counts twice in a stack (front and back wall) and the haze goes near-opaque. Cycles ignores the
+                # material's culling flag, so the back faces are also made transparent here.
+                geo = nd(nt, "ShaderNodeNewGeometry", 0, -350)
+                keep = math_node(nt, "SUBTRACT", 1.0, geo.outputs["Backfacing"], 150, -350)
+                alpha = math_node(nt, "MULTIPLY", alpha, keep.outputs[0], 300, -250).outputs[0]
             surf = principled_node(nt, lin_c, spec["roughness"], spec["metallic"], alpha, x=350)
             translucent = True
         else:
@@ -689,7 +703,7 @@ def build_material(name, shader_spec, role, density, clip, src=None):
         surf = principled_node(nt, colour_source(nt, src)[0], 0.5, 0.0)
     if hasattr(surf, "outputs"):
         surf = surf.outputs[0]
-    finish_material(mat, nt, surf, translucent, clip, viewport)
+    finish_material(mat, nt, surf, translucent, clip, viewport, cull_back=(shader == "ghost"))
     return mat
 
 
@@ -770,12 +784,25 @@ def read_look():
     for g in lk["groups"]:
         col = pal[g["c"]]
         for gid in g["ids"]:
-            by[gid] = (col, g["a"], g["r"])
+            by[gid] = (col, g["a"], g["r"], bool(g.get("s")))
     occ = {}
     for g in lk.get("occ") or []:
         for gid in g["ids"]:
             occ[gid] = {"kind": g["k"], "w": g["w"], "rank": g["rank"], "floor": g["floor"], "cap": g["cap"]}
     return {"by": by, "occ": occ if lk.get("occ") is not None else None, "opacity": bool(lk.get("opacity")), "source": lk.get("source")}
+
+
+def highlight_on():
+    hl = STYLE.get("highlight")
+    return bool(hl and hl.get("enabled") and hl.get("mix", 0) > 0)
+
+
+def highlight_of(item):
+    """(colour in sRGB numbers, mix) of the selection highlight for a selected element, else None."""
+    if not item.get("sel") or not highlight_on():
+        return None
+    hl = STYLE["highlight"]
+    return (tuple(hl["color"]), float(hl["mix"]))
 
 
 def build_plan(elements, look):
@@ -794,8 +821,8 @@ def build_plan(elements, look):
         density = info.get("density", 0.7)
         item = {"el": el, "density": density, "from_look": False}
         if look is not None and gid in look["by"]:
-            col, alpha, code = look["by"][gid]
-            item.update(role=ROLE_OF_CODE[code], color=list(col), alpha=float(alpha), hide=(code == "h") or bool(info.get("hidden")) or gid in hidden_ids, from_look=True)
+            col, alpha, code, sel = look["by"][gid]
+            item.update(sel=sel and highlight_on(), role=ROLE_OF_CODE[code], color=list(col), alpha=float(alpha), hide=(code == "h") or bool(info.get("hidden")) or gid in hidden_ids, from_look=True)
         else:
             role = role_of(el, id_roles)
             spec = roles[role]
@@ -968,24 +995,26 @@ def pick_spec(item):
     return spec if spec["shader"] != "ghost" else SOLID_SPEC
 
 
-def spec_key(spec, role, density):
+def spec_key(spec, role, density, hl=None):
     imaging = spec["shader"] in ("radiograph_tissue", "radiograph_bone", "mri")
     return (spec["shader"], round(spec["roughness"], 3), round(spec["metallic"], 3), round(spec["emission"], 3), round(spec["desaturate"], 3),
-            (role, round(density * 20)) if imaging else None)
+            (role, round(density * 20)) if imaging else None, hl)
 
 
-def shared_material(cache, spec, role, density, clip):
-    key = spec_key(spec, role, density)
+def shared_material(cache, spec, role, density, clip, hl=None):
+    key = spec_key(spec, role, density, hl)
     mat = cache.get(key)
     if mat is None:
         base = PREFIX + SHADER_NAMES.get(spec["shader"], "Solid")
         if key[5] is not None:
             base += "_%s_d%02d" % (role, key[5][1])
+        if hl is not None:
+            base += "_Sel"
         name, n = base, 2
         while any(m.name == name for m in cache.values()):
             name = "%s_%d" % (base, n)
             n += 1
-        mat = build_material(name, spec, role, density, clip)
+        mat = build_material(name, spec, role, density, clip, hl=hl)
         cache[key] = mat
     return mat
 
@@ -1015,8 +1044,8 @@ def read_original(mat):
     return {"color": col, "alpha": alpha}
 
 
-def variant_material(cache, orig, spec, role, density, clip):
-    key = ("variant", orig.name) + spec_key(spec, role, density)
+def variant_material(cache, orig, spec, role, density, clip, hl=None):
+    key = ("variant", orig.name) + spec_key(spec, role, density, hl)
     mat = cache.get(key)
     if mat is None:
         src = read_original(orig)
@@ -1025,7 +1054,7 @@ def variant_material(cache, orig, spec, role, density, clip):
         while bpy.data.materials.get(name) is not None:
             name = "%s_%d" % (base[:56], n)
             n += 1
-        mat = build_material(name, spec, role, density, clip, src=src)
+        mat = build_material(name, spec, role, density, clip, src=src, hl=hl)
         cache[key] = mat
     return mat
 
@@ -1048,6 +1077,7 @@ def apply_plan(scene, items):
         obj = el["obj"]
         role = it["role"]
         spec = pick_spec(it)
+        hl = highlight_of(it) if not imaging else None
         added = len(obj.material_slots) == 0
         originals = [slot.material for slot in obj.material_slots]
         remember_object(obj, added)
@@ -1059,13 +1089,13 @@ def apply_plan(scene, items):
             for slot, orig in zip(obj.material_slots, originals):
                 slot.link = "OBJECT"
                 if orig is None:
-                    shared = shared or shared_material(cache, spec, role, it["density"], clip)
+                    shared = shared or shared_material(cache, spec, role, it["density"], clip, hl)
                     slot.material = shared
                 else:
-                    slot.material = variant_material(cache, orig, spec, role, it["density"], clip)
+                    slot.material = variant_material(cache, orig, spec, role, it["density"], clip, hl)
                     variants += 1
         else:
-            shared = shared_material(cache, spec, role, it["density"], clip)
+            shared = shared_material(cache, spec, role, it["density"], clip, hl)
             if obj.data is not None:
                 if len(obj.material_slots) == 0:
                     obj.data.materials.append(shared)
@@ -1122,7 +1152,25 @@ def setup_world(scene):
         link(nt, mix.outputs[2], bg.inputs["Color"])
     else:
         bg.inputs["Color"].default_value = rgba(w["bottom"])
-    link(nt, bg.outputs[0], out.inputs["Surface"])
+    ls = w.get("light_strength")
+    if ls is not None and abs(float(ls) - float(w["strength"])) > 1e-6:
+        # What the camera sees of the sky is its colour at full strength; what the sky lights is as strong as the viewer's hemisphere light
+        # (a surface lit by the sky shows base * strength, the viewer shows base * hemisphere intensity).
+        dim = nd(nt, "ShaderNodeBackground", 400, -200)
+        dim.inputs["Strength"].default_value = float(ls)
+        if w["mode"] == "gradient":
+            link(nt, mix.outputs[2], dim.inputs["Color"])
+        else:
+            dim.inputs["Color"].default_value = rgba(w["bottom"])
+        lp = nd(nt, "ShaderNodeLightPath", 200, -350)
+        mx = nd(nt, "ShaderNodeMixShader", 600, -100)
+        link(nt, lp.outputs["Is Camera Ray"], mx.inputs[0])
+        link(nt, dim.outputs[0], mx.inputs[1])
+        link(nt, bg.outputs[0], mx.inputs[2])
+        out.location = (800, 0)
+        link(nt, mx.outputs[0], out.inputs["Surface"])
+    else:
+        link(nt, bg.outputs[0], out.inputs["Surface"])
     scene.world = world
 
 
