@@ -24,7 +24,7 @@ import { bytesOfDataUrl, buildSplitHtml, pngNames, renderJobOf, renderSettings }
 import type { RenderResult } from './overheadRender';
 import { hasShots } from './overheadShotsPage';
 import { parseLayout } from './overheadDetail';
-import { NEARBY_MAX, NEARBY_MIN, parseNearby } from './overheadNearby';
+import { NEARBY_MAX, NEARBY_MIN, parseNearPin, parseNearby } from './overheadNearby';
 import type { LayoutOptions } from './overheadDetail';
 import { hullsOfScene } from './overheadHull';
 import { resolveGeoref } from '../map/geo';
@@ -94,8 +94,10 @@ export type IssuesOverheadParams = {
   photos?: boolean;
   /** HTML with gps: the radius in metres (5 to 500) that the Nearby mode of the page starts with. */
   nearby?: number;
+  /** HTML with gps: the pin number the page starts in Nearby on. */
+  nearPin?: number;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string; photos?: boolean; nearby?: number };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string; photos?: boolean; nearby?: number; nearPin?: number };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -117,8 +119,9 @@ interface Run {
   panel?: string;
   /** `photos` of the run when a job does not say (batch). */
   photos?: boolean;
-  /** `nearby` of the run when a job does not say (batch). */
+  /** `nearby` and `nearPin` of the run when a job does not say (batch). */
   nearby?: number;
+  nearPin?: number;
 }
 
 const asError = (e: unknown): OpOutcome => fail('bad_params', e instanceof Error ? e.message : String(e));
@@ -155,6 +158,9 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   const nearbyIn = p.nearby ?? run.nearby;
   const nearby = nearbyIn === undefined ? undefined : parseNearby(nearbyIn);
   if (nearbyIn !== undefined && nearby === null) return fail('bad_params', `nearby: a radius in metres from ${NEARBY_MIN} to ${NEARBY_MAX} (got ${JSON.stringify(nearbyIn)}); where the Nearby mode of a GPS page starts`);
+  const pinIn = p.nearPin ?? run.nearPin;
+  const nearPin = pinIn === undefined ? undefined : parseNearPin(pinIn);
+  if (pinIn !== undefined && nearPin === null) return fail('bad_params', `nearPin: a pin number, a whole number from 1 (got ${JSON.stringify(pinIn)}); the issue a GPS page starts in Nearby on`);
   // ---- the 3D pictures (command line, --render)
   const wantRender = p.render ?? run.render;
   const renderKeys = (['png', 'width', 'height', 'scale', 'shots', 'shotLimit'] as const).filter((k) => p[k] !== undefined);
@@ -211,6 +217,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
         } catch (e) { return fail('failed', `The photos could not be read: ${e instanceof Error ? e.message : String(e)}`); }
       }
     } else if (wantPhotos) ctx.log?.('[overhead] photos: the page has no properties panel (panel = none), so no photo is embedded');
+    if (gps && nearPin && !data.pins.some((x) => x.n === nearPin)) ctx.log?.(`[overhead] ${p.name ?? data.regionLabel}: nearPin=${nearPin}: no issue #${nearPin} with a pin on this page, so it starts without an anchor`);
     if (gps && !data.geo) return fail('bad_params', 'The model has no location (no IfcMapConversion in a UTM system and no IfcSite latitude and longitude), so gps is not possible. In the viewer, set a map location (Settings > Map > Align manually) and export from there.');
     let name;
     try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
@@ -221,7 +228,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (wantRender && ctx.render) {
       const pinElements = new Map<string, string>();
       for (const t of view.issues(run.filter).topics) { const e = t.pin?.elementGuid; if (e) pinElements.set(t.guid, e); }
-      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}) }).length : 0, pinElements });
+      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}) }).length : 0, pinElements });
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
         try { rr = await ctx.render.pack(job); } catch (e) { return fail('failed', `${name}: the 3D pictures could not be drawn: ${e instanceof Error ? e.message : String(e)}`); }
@@ -229,7 +236,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       }
     }
     const tPack = Date.now() - t0;
-    const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
+    const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
     if (format === 'html' && layout.panes === '3d' && !(rr && hasShots(rr.shots))) ctx.log?.(`[overhead] ${name}: panes=3d but this file has no 3D picture (add --render), so the page starts with the plan`);
     const extras: Extra[] = [];
     let thumb: string | undefined;
@@ -260,12 +267,12 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string; photos?: boolean; nearby?: number } = {}): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string; photos?: boolean; nearby?: number; nearPin?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const field = ctx.viewer ? ctx.services.get('field') : undefined;
   const src = field?.overhead ? field.overhead.source() : headlessSource(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}) };
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}) };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */

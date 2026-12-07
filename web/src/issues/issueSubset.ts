@@ -211,13 +211,15 @@ export interface Job {
   photos?: boolean;
   /** HTML with gps: the radius in metres the Nearby mode starts with, see issues.overhead. */
   nearby?: number;
+  /** HTML with gps: the pin number the page starts in Nearby on, see issues.overhead. */
+  nearPin?: number;
 }
 
 const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings'> = {
   name: 'string', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
   render: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
-  panes: 'string', panel: 'string', photos: 'boolean', nearby: 'number',
+  panes: 'string', panel: 'string', photos: 'boolean', nearby: 'number', nearPin: 'number',
 };
 
 export const MAX_JOBS = 200;

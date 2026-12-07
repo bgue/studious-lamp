@@ -11,7 +11,7 @@ import { parseCli } from '../src/ops/cliArgs';
 import { georefFromSite } from '../src/map/geo';
 import { centreOn } from '../src/issues/splitMath';
 import {
-  NEARBY_HYST, bearingOf, compass8, nearbyAnchor, nearbyCount, nearbyDir, nearbyList, nearbyRadii, nearbySameDefault, nearbyStep, parseNearby, planEnu, priorityRank,
+  NEARBY_HYST, bearingOf, compass8, nearbyAnchor, nearbyCount, nearbyDir, nearbyList, nearbyRadii, nearbySameDefault, nearbyStep, parseNearPin, parseNearby, planEnu, priorityRank,
 } from '../src/issues/overheadNearby';
 import type { NearbyItem, NearbyOptions } from '../src/issues/overheadNearby';
 import type { FieldTopic } from '../src/issues/fieldTypes';
@@ -250,6 +250,17 @@ describe('the GPS page: Nearby', () => {
     expect([...h.matchAll(/class="xg-chip" data-r="(\d+)"/g)].map((m) => Number(m[1]))).toEqual([10, 25, 40, 50, 100]);
     expect(jsonOf(buildOverheadHtml(d, { gps: true, nearby: 9999 })).nb).toBe(25);
   });
+  it('nearPin starts the page on that anchor; a bad or absent one starts with none', () => {
+    expect(jsonOf(buildOverheadHtml(d, { gps: true, nearPin: 2 })).np).toBe(2);
+    for (const bad of [0, -3, 1.5, Number.NaN, 2e9]) expect(jsonOf(buildOverheadHtml(d, { gps: true, nearPin: bad })).np).toBeUndefined();
+    expect(jsonOf(html).np).toBeUndefined();
+  });
+  it('has the Near # field, the Work near this menu on a long press and right-click, and a distinct anchor ring', () => {
+    for (const id of ['xo-nb-pin', 'xo-nb-menu', 'xo-nb-menu-go']) expect(html).toContain(`id="${id}"`);
+    expect(html).toContain("addEventListener('contextmenu'");
+    expect(html).toContain('function nbAnchorTo');
+    expect(html).toMatch(/<circle r="26"/);
+  });
   it('the panel steps through Nearby when it is on, the keys and swipe are wired, and the panel has a line for it', () => {
     const withPanel = buildOverheadHtml(dataOfDetail(), { gps: true, layout: { panes: 'plan', panel: 'open' } });
     expect(withPanel).toContain('window.XO_NB&&window.XO_NB.on()');
@@ -270,6 +281,39 @@ function dataOfDetail() {
   const src: OverheadSource = { modelName: 'Haus.ifc', scene: sc, partition: null, box: null, issues: () => plainIssueSet(topics, sc), isPrivate: () => false, people: false, numberOf: (t) => t.pinNumber ?? 0, georef: g, geoStatus: 'From IfcSite' };
   return buildOverhead(src, { region: { kind: 'model' }, filter: false, detail: true, date: new Date('2026-12-04T10:00:00Z') });
 }
+
+describe('Nearby without GPS: the panel of the table page', () => {
+  const html = buildOverheadHtml(dataOfDetail(), { layout: { panes: 'plan', panel: 'open' } });
+  const nb = JSON.parse(/<script type="application\/json" id="xo-pp-data">([\s\S]*?)<\/script>/.exec(html)![1]!).nb;
+  it('carries the plan places, priority rank, level, title and type of every pin, the scale and the turn of the plan', () => {
+    expect(Object.keys(nb.pins)).toEqual(['1', '2']);
+    expect(nb.pins['1']).toEqual([expect.any(Number), expect.any(Number), 1, 'Deck', 'Issue 1', 'Punch']);
+    expect(nb.pins['2'][2]).toBe(3);
+    expect(typeof nb.sc).toBe('number');
+    expect(nb.north).toBe(dataOfDetail().northDeg);
+  });
+  it('runs the same Nearby maths as the live page (GPS_MATH_JS, once) and has What\'s nearby, the radius chips, rows and Re-centre here', () => {
+    expect(html.split('var XG=(function(){').length - 1).toBe(1);
+    for (const w of ["What's nearby", 'xo-nb-recentre', 'xo-nb-rows', 'xo-nb-all', 'XG.nbList', 'XG.nbDir', 'XG.nbStep', 'XG.nbCount']) expect(html).toContain(w);
+    expect(html).toContain('Show all ');
+  });
+  it('the live page does not get the maths twice and its panel only has the button that hands over to its own Nearby', () => {
+    const g = buildOverheadHtml(dataOfDetail(), { gps: true, layout: { panes: 'plan', panel: 'open' } });
+    expect(g.split('var XG=(function(){').length - 1).toBe(1);
+    expect(g).toContain('window.XO_NB.here(cur)');
+    expect(g).toContain("here:function(n){if(nbAnchorTo(n))nbPan(n)}");
+  });
+  it('a page without the panel has neither the data nor the maths', () => {
+    const plain = buildOverheadHtml(dataOfDetail(), { layout: { panes: 'plan', panel: 'none' } });
+    expect(plain).not.toMatch(/"nb":\{|var XG=|xo-nb-go/);
+  });
+  it('the 3D picture rings the anchor (a class the panel sets through one hook) and the table page has no network and no storage in it', () => {
+    const sh = buildOverheadHtml(dataOfDetail(), { layout: { panes: 'both', panel: 'open' }, shots: { area: { src: 'data:image/png;base64,AAAA', w: 10, h: 10, pins: [[1, 0.2, 0.2], [2, 0.5, 0.5]] } } });
+    expect(sh).toContain('window.XO_SHOTMARK=mark');
+    expect(sh).toContain('.xo-q.nba circle');
+    expect(sh).toContain('window.XO_NBA');
+  });
+});
 
 describe('privacy: the Nearby code keeps no position', () => {
   const html = buildOverheadHtml(dataOf(), { gps: true });
@@ -308,6 +352,16 @@ describe('the nearby export option', () => {
   const run = (p: Record<string, unknown>) => issuesOverhead.execute({ model: { scene: sceneOf(), files: [{ name: 'Haus.ifc' }] }, issues: null, io: { write: async () => undefined }, services: new Map() } as never, p as never);
   it('is refused outside 5 to 500 m, naming the range', async () => {
     for (const bad of [4, 501, -1, 'x']) expect(await run({ format: 'html', nearby: bad })).toMatchObject({ ok: false, error: { code: 'bad_params', message: expect.stringMatching(/nearby: a radius in metres from 5 to 500/) } });
+  });
+  it('nearPin is refused unless it is a pin number, is a job key and a --near-pin flag', async () => {
+    for (const bad of [0, -1, 1.5, 'x']) expect(await run({ format: 'html', gps: true, nearPin: bad })).toMatchObject({ ok: false, error: { code: 'bad_params', message: expect.stringMatching(/nearPin/) } });
+    expect(parseJobs('[{"name":"a","gps":true,"format":"html","nearPin":12}]')[0]).toMatchObject({ nearPin: 12 });
+    expect(() => parseJobs('[{"name":"a","nearPin":"x"}]')).toThrow(/nearPin/);
+    const c = parseCli(['run', 'issues.overhead', 'model.ifc', '--param', 'gps=true', '--near-pin', '12']);
+    expect((c as { params: Array<[string, string]> }).params).toContainEqual(['nearPin', '12']);
+    expect(parseNearPin(12)).toBe(12);
+    expect(parseNearPin(0)).toBeNull();
+    expect(parseNearPin(2.5)).toBeNull();
   });
   it('is a job key and a --nearby flag', () => {
     expect(parseJobs('[{"name":"a","gps":true,"format":"html","nearby":40}]')[0]).toMatchObject({ nearby: 40 });

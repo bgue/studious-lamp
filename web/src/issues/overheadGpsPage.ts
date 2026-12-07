@@ -74,7 +74,16 @@ tbody tr.sel{background:#ffe9b3}
 .xg-nb button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
 .xg-nb button:disabled{opacity:.5;cursor:default}
 .xg-nb button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
+.xg-opts{display:flex;flex-direction:column;gap:8px}
+.xg-nbsum{display:none}
+.xo-chip{display:inline-block;background:#e8f0fe;color:#0b57d0;border-radius:10px;padding:1px 8px;margin-right:8px;font-size:12px;font-weight:600}
 .xg-nba{font-size:13px;color:#4a5667;overflow-wrap:anywhere}
+.xg-nbpin{flex:1 1 0;min-width:0;display:flex;gap:6px;align-items:center;font-size:13px}
+.xg-nbpin input{flex:1 1 0;min-width:0;width:100%;font:inherit;min-height:44px;padding:4px 8px;border:1px solid #aeb6c2;border-radius:6px;box-sizing:border-box}
+.xg-menu{position:fixed;z-index:40;background:#fff;border:1px solid #aeb6c2;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.3);padding:4px;max-width:min(280px,90vw)}
+.xg-menu[hidden]{display:none}
+.xg-menu button{display:block;width:100%;text-align:left;font:inherit;background:none;border:0;border-radius:6px;padding:10px 12px;min-height:44px;cursor:pointer}
+.xg-menu button:hover,.xg-menu button:focus-visible{background:#eef3fd;outline:none}
 .xg-nbc{flex:1 1 0;align-self:center;text-align:right;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
 .xg-nbflip{display:flex;gap:8px;align-items:stretch;touch-action:pan-y}
 .xg-nb .xg-nbflip button{flex:0 0 27%;min-height:56px;font-size:17px;font-weight:700}
@@ -88,7 +97,15 @@ tbody tr.sel{background:#ffe9b3}
 @media (max-width:700px){main.xg{padding:8px}.xg-map{height:62vh}.xg-bar button,.xg-nav button{flex:1 1 auto}
 .xg-nb .xg-nbflip{position:fixed;left:0;right:0;bottom:0;z-index:25;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #aeb6c2;box-shadow:0 -2px 8px rgba(0,0,0,.2)}
 body.nbon{padding-bottom:84px}
-body.nbon .xo-pp,body.nbon .xo-pp.open{bottom:72px}}
+body.nbon .xo-pp,body.nbon .xo-pp.open{bottom:72px}
+.xg-nb{position:sticky;top:0;z-index:15;margin:0 0 6px;padding:6px;gap:6px;max-height:70vh;overflow:auto}
+.xg-nb .xg-nbsum{display:block;flex:none;width:100%;text-align:left;font-weight:600}
+.xg-nb:not(.open) .xg-opts{display:none}
+body.nbon .xg-map,body.nbon .xo-pane .xg-map{height:calc(100vh - 235px)}
+body.nbon .xo-pp.peek{max-height:none}
+body.nbon .xo-pp.peek .xo-pc,body.nbon .xo-pp.peek #xo-pp-prev,body.nbon .xo-pp.peek #xo-pp-next{display:none}
+body.nbon .xo-pnb{cursor:pointer;touch-action:none}
+body.nbon .xo-pnb::before{content:'';display:block;width:36px;height:4px;margin:0 auto 5px;border-radius:2px;background:#c3cad4}}
 @media print{.xg-bar,.xg-nav,.xg-nb,ul.xg-msg{display:none}.xg-map{height:520px}}`;
 
 /** The script of the live page: the map, "You are here", the course and trail, the compass, Heading up, the clusters, the navigation and the calibration. */
@@ -101,7 +118,9 @@ pinsG.parentNode.insertBefore(clG,pinsG);
 var pins={},pinEl={};G.pins.forEach(function(p){pins[p.n]=p;pinEl[p.n]=$('xo-p'+p.n)});
 var framed=false,vp={cx:0,cy:0,s:1},cal=CAL0,calPts=[],sel=null,me=null,follow=false,heading=null,watchId=null,oriOn=false,course=null,trail=[],rot=0,hup=false,sig='';
 var KEY='xo-cal:'+G.id,MOVING_MS=8000,TRAIL_MAX=30;
-var nb={on:false,r:G.nb||25,same:false,touched:false,pref:null,anchor:null,mode:null,list:[],prev:null};
+var narrow=window.matchMedia?window.matchMedia('(max-width:700px)'):{matches:false};
+var lp={t:0,fired:false,x:0,y:0};
+var nb={peek:true,on:false,r:G.nb||25,same:false,touched:false,pref:null,anchor:null,mode:null,list:[],prev:null};
 function save(v){try{if(v===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}}
 function restore(){try{var s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
 // ---- messages
@@ -129,15 +148,16 @@ function visible(n){var z=size(),m=20,p=pins[n],q=toScreen(p.x,p.y);return Math.
 function setFollow(on){follow=on;var b=$('xo-follow');if(b)b.setAttribute('aria-pressed',String(on))}
 // ---- pointer: pan, pinch, wheel, tap a pin or a cluster
 var ptrs={},nPtr=0,drag=null,pinch=null;
-map.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('.xg-cl,.xg-nr'))return;try{map.setPointerCapture(e.pointerId)}catch(x){}
+map.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('.xg-cl,.xg-nr,.xg-menu'))return;lpStart(e);try{map.setPointerCapture(e.pointerId)}catch(x){}
 if(!ptrs[e.pointerId])nPtr++;ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
 if(nPtr===2){var k=Object.keys(ptrs),a=ptrs[k[0]],b=ptrs[k[1]];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:vp.s};drag=null;return}
 if(nPtr>2)return;drag={sx:e.clientX,sy:e.clientY,cx:vp.cx,cy:vp.cy,moved:false,target:e.target}});
 map.addEventListener('pointermove',function(e){if(!ptrs[e.pointerId])return;ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
 if(pinch&&nPtr>=2){var k=Object.keys(ptrs),a=ptrs[k[0]],b=ptrs[k[1]],d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,p0=toPlan(mx,my);
 vp.s=Math.min(1e5,Math.max(1e-3,pinch.s*(pinch.d/Math.max(d,1))));var p1=toPlan(mx,my);vp.cx+=p0.x-p1.x;vp.cy-=p0.y-p1.y;applyView();return}
-if(!drag)return;var dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;setFollow(false);var v=unrot(dx,dy);vp.cx=drag.cx-v[0]*vp.s;vp.cy=drag.cy-v[1]*vp.s;applyView()});
-function end(e){if(ptrs[e.pointerId]){delete ptrs[e.pointerId];nPtr--}if(nPtr<2)pinch=null;var d=drag;if(!d||nPtr)return;drag=null;
+if(!drag)return;var dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;lpStop();setFollow(false);var v=unrot(dx,dy);vp.cx=drag.cx-v[0]*vp.s;vp.cy=drag.cy-v[1]*vp.s;applyView()});
+function end(e){lpStop();if(ptrs[e.pointerId]){delete ptrs[e.pointerId];nPtr--}if(nPtr<2)pinch=null;var d=drag;if(!d||nPtr)return;drag=null;
+if(lp.fired){lp.fired=false;return}
 if(!d.moved){var t=d.target&&d.target.closest?d.target:null,cl=t?t.closest('.xo-cluster'):null,pin=t?t.closest('.xo-pin'):null;
 if(cl){tapCluster(cl);return}hideList();select(pin?(sel===Number(pin.getAttribute('data-n'))?null:Number(pin.getAttribute('data-n'))):null,true)}}
 map.addEventListener('pointerup',end);map.addEventListener('pointercancel',end);
@@ -297,7 +317,7 @@ if(!nb.on){if(pp)pp.hidden=true;return}
 var m=nb.mode,i,at=-1,f=sel!==null&&m?nbFrom(sel):null,lv=m==='this'?nbLv(nb.anchor):'',sm=$('xo-nb-same'),ch=box.querySelectorAll('.xg-chip');
 box.setAttribute('data-mode',m||'');
 $('xo-nb-me').setAttribute('aria-pressed',String(m==='me'));$('xo-nb-me').disabled=!me;
-$('xo-nb-this').setAttribute('aria-pressed',String(m==='this'));$('xo-nb-this').disabled=nb.anchor===null&&sel===null;
+$('xo-nb-this').setAttribute('aria-pressed',String(m==='this'));$('xo-nb-this').textContent=m==='this'&&sel!==null&&sel!==nb.anchor&&nb.list.indexOf(sel)<0?'Re-centre here':'Near this';$('xo-nb-this').disabled=nb.anchor===null&&sel===null;
 $('xo-nb-anchor').textContent=m==='me'?'Near you: the distance is from the device position.':m==='this'?'Near #'+nb.anchor+' '+pins[nb.anchor].t:'Select an issue, or press You are here, to see what is near.';
 for(i=0;i<ch.length;i++)ch[i].setAttribute('aria-pressed',String(Number(ch[i].getAttribute('data-r'))===nb.r));
 sm.disabled=!(m==='this'&&lv);sm.setAttribute('aria-pressed',String(!sm.disabled&&nb.same));
@@ -309,14 +329,26 @@ if(rh)turn=XG.turnText(XG.angDiff(rh.h,f.b));
 $('xo-nb-sel').textContent=sel!==null?'#'+sel+' '+pins[sel].t:'No issue shown';
 $('xo-nb-pos').textContent=pos;$('xo-nb-dir').textContent=dir;$('xo-nb-turn').textContent=turn;
 $('xo-nb-prev').disabled=$('xo-nb-next').disabled=!nb.list.length;
-if(pp){pp.hidden=sel===null;pp.textContent=[pos,dir,turn].filter(function(x){return x}).join(' \\u00B7 ')}}
+var sum=$('xo-nb-opts');if(sum)sum.textContent=(m==='me'?'Near me':m==='this'?'Near #'+nb.anchor:'Nearby')+' \\u00B7 '+nb.r+' m'+(m?' \\u00B7 '+XG.nbCount(nb.list.length,nb.r):'');
+var pk=$('xo-pp');if(pk)pk.classList.toggle('peek',nb.peek&&narrow.matches);
+if(pp){pp.hidden=sel===null;pp.textContent='';var row=sel!==null?$('xo-r'+sel):null;
+if(row&&row.cells.length>2){var ch=document.createElement('span');ch.className='xo-chip';ch.textContent=[row.cells[1].textContent,row.cells[2].textContent].filter(function(x){return x}).join(' \\u00B7 ');pp.appendChild(ch)}
+pp.appendChild(document.createTextNode([pos,dir,turn].filter(function(x){return x}).join(' \\u00B7 ')))}}
 function drawNb(){
 if(!nb.on||!nb.mode)return;var x,y,c,g,a;
 if(nb.mode==='me'){if(!me||me.far)return;x=me.plan[0];y=-me.plan[1]}else{a=pins[nb.anchor];if(!a)return;x=a.x;y=-a.y}
 c=document.createElementNS(NS,'circle');c.setAttribute('id','xo-nbr');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',nb.r/T.sc);c.setAttribute('fill','rgba(26,115,232,.06)');c.setAttribute('stroke','#1a73e8');c.setAttribute('stroke-width','1.6');c.setAttribute('stroke-dasharray','7 5');c.setAttribute('vector-effect','non-scaling-stroke');ov.appendChild(c);
-if(nb.mode==='this'){g=document.createElementNS(NS,'g');g.setAttribute('id','xo-nba');g.setAttribute('transform','translate('+x+' '+y+')');g.innerHTML='<g class="xo-u"><circle r="19" fill="none" stroke="#1a73e8" stroke-width="2.4" stroke-dasharray="4 3"/></g>';ov.appendChild(g)}
+if(nb.mode==='this'){g=document.createElementNS(NS,'g');g.setAttribute('id','xo-nba');g.setAttribute('transform','translate('+x+' '+y+')');g.innerHTML='<g class="xo-u"><circle r="19" fill="none" stroke="#1a73e8" stroke-width="2.4" stroke-dasharray="4 3"/><circle r="26" fill="none" stroke="#1a73e8" stroke-width="1.4"/><path d="M-5 -34h10l-5 7z" fill="#1a73e8"/></g>';ov.appendChild(g)}
 if(sel!==null&&pins[sel]&&!(nb.mode==='this'&&sel===nb.anchor)){g=document.createElementNS(NS,'g');g.setAttribute('id','xo-ring');g.setAttribute('data-n',String(sel));g.setAttribute('transform','translate('+pins[sel].x+' '+(-pins[sel].y)+')');g.innerHTML='<g class="xo-u"><circle class="xo-ring" r="23" fill="none" stroke="#e5322d" stroke-width="3.4"/></g>';ov.appendChild(g)}}
-function nbPan(n){var z=size(),p=pins[n],v=XG.centreOn({cx:vp.cx,cy:vp.cy,s:vp.s},p.x,p.y,z.w,z.h);setFollow(false);vp.cx=v.cx;vp.cy=v.cy;vp.s=v.s;applyView();draw()}
+// on a phone the sheet (a peek) and the bottom bar cover the lower part of the map: the shown issue goes in the middle of the part that is still visible
+function nbScroll(){if(!narrow.matches)return;var b=$('xo-nb'),r=map.getBoundingClientRect(),h=b?b.getBoundingClientRect().height:0;window.scrollTo(0,Math.max(0,window.pageYOffset+r.top-h-4))}
+function visRect(){var r=map.getBoundingClientRect(),t=Math.max(r.top,0),b=Math.min(r.bottom,window.innerHeight),x=$('xo-nb');
+if(x&&getComputedStyle(x).position==='sticky'){var q=x.getBoundingClientRect();if(q.bottom>t&&q.top<=2)t=q.bottom}
+[$('xo-pp'),document.querySelector('.xg-nbflip')].forEach(function(e){if(!e||!e.offsetHeight||getComputedStyle(e).position!=='fixed')return;var k=e.getBoundingClientRect();if(k.top>t&&k.top<b)b=k.top});
+return{r:r,t:t,b:Math.max(t+1,b)}}
+function nbPan(n){nbScroll();var z=size(),p=pins[n],v=XG.centreOn({cx:vp.cx,cy:vp.cy,s:vp.s},p.x,p.y,z.w,z.h),u=[0,0];
+if(narrow.matches){var V=visRect();u=unrot(0,(V.t+V.b)/2-(V.r.top+V.r.height/2))}
+setFollow(false);vp.s=v.s;vp.cx=p.x-u[0]*vp.s;vp.cy=-p.y-u[1]*vp.s;applyView();draw()}
 function nbGo(dir){
 if(!nb.on)return false;
 nbUpdate(true);
@@ -326,7 +358,17 @@ var at=-1,i;for(i=0;i<nb.list.length;i++)if(nb.list[i].n===sel)at=i;
 var to=nb.list[XG.nbStep(nb.list.length,at,dir)].n;
 hideList();select(to,false,true);nbPan(to);return true}
 function nbSet(f){f();nbUpdate(false);draw();nav()}
-function nbOpen(){nb.on=!nb.on;if(nb.on){nb.pref=null;nb.anchor=null;nb.touched=false;nb.mode=null;nb.same=false;nb.r=G.nb||25}else msg('nb','');nbUpdate(false);draw();nav()}
+function nbStart(){nb.on=true;nb.peek=true;var bx=$('xo-nb');if(bx)bx.classList.remove('open');nb.pref=null;nb.anchor=null;nb.touched=false;nb.mode=null;nb.same=false;nb.r=G.nb||25}
+function nbOpen(){if(nb.on){nb.on=false;msg('nb','')}else nbStart();nbUpdate(false);draw();nav()}
+// the anchor chosen directly (long-press or right-click on a pin, or its number): it does not have to be selected first, and it stays locked while flipping
+function nbAnchorTo(n){if(!pins[n]){msg('nb','There is no issue #'+n+' on this page.','');return false}
+if(!nb.on)nbStart();msg('nb','');nb.pref='this';nb.anchor=n;if(!nb.touched)nb.same=XG.nbSameDefault('this',nbLv(n));nbUpdate(false);draw();nav();return true}
+function menuHide(){var m=$('xo-nb-menu');if(m)m.hidden=true}
+function menuAt(n,x,y){var m=$('xo-nb-menu'),b=$('xo-nb-menu-go');if(!m||!pins[n])return;b.textContent='Work near #'+n+' '+pins[n].t;b.setAttribute('data-n',String(n));m.hidden=false;
+var w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.max(4,Math.min(x,window.innerWidth-w-4))+'px';m.style.top=Math.max(4,Math.min(y,window.innerHeight-h-4))+'px';b.focus()}
+function lpStart(e){lpStop();var pin=e.target.closest&&e.target.closest('.xo-pin');if(!pin||e.button)return;var n=Number(pin.getAttribute('data-n'));lp.x=e.clientX;lp.y=e.clientY;
+lp.t=setTimeout(function(){lp.t=0;lp.fired=true;menuAt(n,lp.x,lp.y)},550)}
+function lpStop(){if(lp.t){clearTimeout(lp.t);lp.t=0}}
 function nbKeys(e){
 if(!nb.on||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey)return;
 var t=e.target,g=t&&t.tagName;if(g==='INPUT'||g==='TEXTAREA'||g==='SELECT'||(t&&t.isContentEditable))return;
@@ -335,7 +377,7 @@ function swipe(el){if(!el)return;var s=null;
 el.addEventListener('pointerdown',function(e){s=nb.on&&e.pointerType&&e.pointerType!=='mouse'?{x:e.clientX,y:e.clientY,t:Date.now()}:null});
 el.addEventListener('pointerup',function(e){if(!s)return;var dx=e.clientX-s.x,dy=e.clientY-s.y,t=Date.now()-s.t;s=null;if(Math.abs(dx)>=50&&Math.abs(dx)>1.6*Math.abs(dy)&&t<900)nbGo(dx<0?1:-1)});
 el.addEventListener('pointercancel',function(){s=null})}
-window.XO_NB={on:function(){return nb.on},step:nbGo};
+window.XO_NB={on:function(){return nb.on},step:nbGo,here:function(n){if(nbAnchorTo(n))nbPan(n)}};
 // ---- calibration
 function hereAtPin(){
 if(!me||sel===null)return;var p=pins[sel],pt={raw:me.raw,pin:[p.x,p.y],n:sel},last=calPts[calPts.length-1];
@@ -350,7 +392,18 @@ function recal(){if(me){me.plan=XG.calApply(cal,me.raw)}nbUpdate(true);applyView
 function bind(id,f){var e=$(id);if(e)e.addEventListener('click',f)}
 bind('xo-gps-btn',start);bind('xo-follow',function(){var on=$('xo-follow').getAttribute('aria-pressed')!=='true';setFollow(on);if(on&&me&&!me.far){var z=size();vp.s=Math.min(vp.s,Math.max(0.05,60/z.w));vp.cx=me.plan[0];vp.cy=-me.plan[1];applyView()}else if(on&&!me)msg('wait','Follow me starts when your position arrives. Press You are here.','')});
 bind('xo-fit',function(){setFollow(false);fit()});bind('xo-next',nextNearest);bind('xo-here',hereAtPin);bind('xo-calreset',resetCal);
+bind('xo-nb-opts',function(){var b=$('xo-nb'),o=!b.classList.contains('open');b.classList[o?'add':'remove']('open');$('xo-nb-opts').setAttribute('aria-expanded',String(o))});
+(function(){var hs=[$('xo-pp-nb'),document.querySelector('.xo-ph')],g=null;hs.forEach(function(e){if(!e)return;
+e.addEventListener('pointerdown',function(ev){g=nb.on&&narrow.matches&&!(ev.target.closest&&ev.target.closest('button'))?{x:ev.clientX,y:ev.clientY}:null});
+e.addEventListener('pointerup',function(ev){if(!g)return;var dx=ev.clientX-g.x,dy=ev.clientY-g.y;g=null;
+if(Math.abs(dx)<10&&Math.abs(dy)<10)nb.peek=!nb.peek;else if(dy<-30&&Math.abs(dy)>Math.abs(dx))nb.peek=false;else if(dy>30&&Math.abs(dy)>Math.abs(dx))nb.peek=true;else return;nbRender()});
+e.addEventListener('pointercancel',function(){g=null})})})();
 bind('xo-nb-btn',nbOpen);
+bind('xo-nb-menu-go',function(){var n=Number($('xo-nb-menu-go').getAttribute('data-n'));menuHide();if(nbAnchorTo(n))nbPan(n)});
+document.addEventListener('pointerdown',function(e){if(!(e.target.closest&&e.target.closest('.xg-menu')))menuHide()},true);
+document.addEventListener('keydown',function(e){if(e.key==='Escape')menuHide()});
+map.addEventListener('contextmenu',function(e){var u=document.elementFromPoint(e.clientX,e.clientY),pin=u&&u.closest&&u.closest('.xo-pin');if(!pin)return;e.preventDefault();lpStop();lp.fired=false;menuAt(Number(pin.getAttribute('data-n')),e.clientX,e.clientY)});
+var pinIn=$('xo-nb-pin');if(pinIn){pinIn.addEventListener('keydown',function(e){e.stopPropagation()});pinIn.addEventListener('change',function(){var n=Math.floor(Number(pinIn.value));if(n>=1&&nbAnchorTo(n))nbPan(n)})}
 bind('xo-nb-me',function(){if(!me)return;nbSet(function(){nb.pref='me';if(!nb.touched)nb.same=false})});
 bind('xo-nb-this',function(){if(sel===null&&nb.anchor===null)return;nbSet(function(){nb.pref='this';if(sel!==null)nb.anchor=sel;if(!nb.touched)nb.same=XG.nbSameDefault('this',nbLv(nb.anchor))})});
 bind('xo-nb-same',function(){nbSet(function(){nb.same=!nb.same;nb.touched=true})});
@@ -362,7 +415,10 @@ if(typeof ResizeObserver!=='undefined')new ResizeObserver(function(){applyView()
 var saved=restore();if(saved&&saved.cal&&typeof saved.cal.ox==='number'){cal=saved.cal;calPts=saved.pts||[]}
 if(!navigator.geolocation)msg('perm','This browser has no location service, so You are here cannot work.','err');
 else if(window.isSecureContext===false&&location.protocol!=='file:')msg('perm','This page is not on a secure (https) address, so the browser will not give it your location.','err');
-fit();nav();
+fit();
+if(G.np&&pins[G.np]){nbStart();nb.pref='this';nb.anchor=G.np;nb.same=XG.nbSameDefault('this',nbLv(G.np));nbUpdate(false);
+var z0=size(),a0=pins[G.np];vp.s=Math.max(0.01,2*nb.r/T.sc/0.7/Math.min(z0.w,z0.h));vp.cx=a0.x;vp.cy=-a0.y;applyView();draw()}
+nav();
 })();`;
 
 /** The compass rose, in a 64 x 64 box (-32 .. 32): a dial turned to true north, and a wedge for the way the device faces (shown once a compass reads). */
@@ -373,7 +429,7 @@ function roseSvg(): string {
 }
 
 /** The page: header, the live map, the controls, the table. `d.geo` must be there. */
-export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: LayoutOptions = DEFAULT_LAYOUT, nearby?: number): string {
+export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: LayoutOptions = DEFAULT_LAYOUT, nearby?: number, nearPin?: number): string {
   const geo = d.geo;
   if (!geo) throw new Error('The model has no location (no IfcMapConversion or IfcSite coordinates and no map location set), so the map and GPS cannot work. Set one in Settings > Map > Align manually.');
   const date = d.date.toISOString().slice(0, 10);
@@ -387,6 +443,7 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
     id: h.toString(16),
     gps: true,
     nb: parseNearby(nearby) ?? NEARBY_DEFAULT,
+    ...(nearPin !== undefined && d.pins.some((p) => p.n === nearPin) ? { np: nearPin } : {}),
     T: { lat: geo.lat, lon: geo.lon, rot: geo.rotation, sc: geo.scale, sx: geo.shift[0], sy: geo.shift[1] },
     source: geo.source,
     bounds: d.bounds.map((v) => Math.round(v * 100) / 100),
@@ -402,14 +459,14 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const sb0 = niceScale(upx);
   const bar = '<button type="button" id="xo-gps-btn" aria-pressed="false" title="Ask this device for its position and show it on the plan">You are here</button><button type="button" id="xo-follow" aria-pressed="false" title="Keep the dot in the middle of the map">Follow me</button><button type="button" id="xo-compass" aria-pressed="false" title="Turn on the compass: the rose follows the way the device faces (iPhones ask permission)">Compass</button><button type="button" id="xo-hup" aria-pressed="false" title="Turn the map so that the way you face is up. Labels and pins stay upright. North up is the default.">Heading up</button><button type="button" id="xo-nb-btn" aria-pressed="false" aria-controls="xo-nb" title="Nearby: flip through the issues within a radius of you (or of an issue), nearest first. Left and right arrow keys, [ and ], or a swipe step through them.">Nearby</button><button type="button" id="xo-fit">Fit the plan</button>';
   const chips = nearbyRadii(parseNearby(nearby) ?? NEARBY_DEFAULT).map((r) => `<button type="button" class="xg-chip" data-r="${r}" aria-pressed="false" aria-label="Radius ${r} metres">${r} m</button>`).join('');
-  const nbBox = `<section class="xg-nb" id="xo-nb" aria-label="Nearby issues" hidden><div class="xg-nbr" role="group" aria-label="Near"><button type="button" id="xo-nb-me" aria-pressed="false" title="Issues near the device position (needs a position: press You are here)">Near me</button><button type="button" id="xo-nb-this" aria-pressed="false" title="Issues near the issue that is shown now">Near this</button></div><div class="xg-nba" id="xo-nb-anchor" aria-live="polite"></div><div class="xg-nbr" role="group" aria-label="Radius">${chips}</div><div class="xg-nbr"><button type="button" id="xo-nb-same" aria-pressed="false">Same level</button><div class="xg-nbc" id="xo-nb-count" aria-live="polite"></div></div><div class="xg-nbflip"><button type="button" id="xo-nb-prev" aria-label="Previous nearby issue" title="Previous (left arrow or [)">&lsaquo; Prev</button><div class="xg-nbi"><span id="xo-nb-sel"></span><b id="xo-nb-pos"></b><span id="xo-nb-dir"></span><span class="xg-t" id="xo-nb-turn"></span></div><button type="button" id="xo-nb-next" aria-label="Next nearby issue" title="Next (right arrow or ])">Next &rsaquo;</button></div></section>`;
+  const nbBox = `<section class="xg-nb" id="xo-nb" aria-label="Nearby issues" hidden><button type="button" class="xg-nbsum" id="xo-nb-opts" aria-expanded="false" aria-controls="xo-nb-optbox"></button><div class="xg-opts" id="xo-nb-optbox"><div class="xg-nbr" role="group" aria-label="Near"><button type="button" id="xo-nb-me" aria-pressed="false" title="Issues near the device position (needs a position: press You are here)">Near me</button><button type="button" id="xo-nb-this" aria-pressed="false" title="Issues near the issue that is shown now">Near this</button><label class="xg-nbpin" title="Anchor on an issue by its number, without selecting it first">Near #<input type="number" inputmode="numeric" min="1" step="1" id="xo-nb-pin" aria-label="Anchor on the issue with this number"></label></div><div class="xg-nba" id="xo-nb-anchor" aria-live="polite"></div><div class="xg-nbr" role="group" aria-label="Radius">${chips}</div><div class="xg-nbr"><button type="button" id="xo-nb-same" aria-pressed="false">Same level</button><div class="xg-nbc" id="xo-nb-count" aria-live="polite"></div></div></div><div class="xg-nbflip"><button type="button" id="xo-nb-prev" aria-label="Previous nearby issue" title="Previous (left arrow or [)">&lsaquo; Prev</button><div class="xg-nbi"><span id="xo-nb-sel"></span><b id="xo-nb-pos"></b><span id="xo-nb-dir"></span><span class="xg-t" id="xo-nb-turn"></span></div><button type="button" id="xo-nb-next" aria-label="Next nearby issue" title="Next (right arrow or ])">Next &rsaquo;</button></div></section>`;
   const navBox = '<div class="xg-nav" id="xo-nav"><div class="xg-sel" id="xo-nav-sel"></div><div class="xg-go" id="xo-nav-go" aria-live="polite"></div><div class="xg-turn" id="xo-nav-turn" aria-live="polite"></div><a id="xo-nav-dir" target="_blank" rel="noopener" hidden>Directions</a><button type="button" id="xo-next" title="The nearest open issue, then the next nearest each time you press it">Next nearest open issue</button><button type="button" id="xo-here" title="Stand at the selected pin, then press: the position of the plan is corrected by the difference. Do it at a second pin to correct the rotation too.">I’m at this pin</button><button type="button" id="xo-calreset">Reset calibration</button><div class="xg-cal" id="xo-cal"></div></div>';
   const privacy = 'This page loads nothing from the web and sends nothing: no map tiles, no images, no fonts, no scripts. Your position is used only in this page: it is drawn on the plan and measured against the issues, and your walking direction and the trail of your last positions are kept in memory only, gone when you close the page. A calibration (the offset you fix with I’m at this pin) is kept in this browser for this file, and Reset calibration clears it. Directions opens your maps app with the issue’s place as the destination, only when you tap it. Nearby measures from your position in the page and keeps no position anywhere.';
   const shots = hasShots(shotsIn) ? shotsIn : null;
   const th = themeOf(d.look ?? 'solid');
   const dark = th.dark ? `\n.xg-map{background:${th.bg};border-color:${th.frameStroke}}` : '';
-  const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div></div>`;
-  const lay = pageLayout(d, layout, mapHtml, shots ? shotsMarkup(shots, d) : null);
+  const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div></div><div class="xg-menu" id="xo-nb-menu" role="menu" hidden><button type="button" role="menuitem" id="xo-nb-menu-go"></button></div>`;
+  const lay = pageLayout(d, layout, mapHtml, shots ? shotsMarkup(shots, d) : null, false);
   const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>

@@ -22,7 +22,7 @@ import { AREA_BUDGET, AREA_LADDER, SHOTS_BUDGET, estimateShot, planShots, sizeTe
 import type { ShotEnv, ShotReport } from './overheadShotsUi';
 import type { CameraGlyph, PaneRect } from './splitMath';
 import type { PanelMode, Panes } from './overheadDetail';
-import { NEARBY_DEFAULT, NEARBY_HYST, NEARBY_MIN, NEARBY_MAX, bearingOf, centreOn as nearbyCentre, nearbyCount, nearbyDir, nearbyList, nearbyRadii, nearbySameDefault, nearbyStep, parseNearby, planEnu, priorityRank } from './overheadNearby';
+import { parseNearPin, NEARBY_DEFAULT, NEARBY_HYST, NEARBY_MIN, NEARBY_MAX, bearingOf, centreOn as nearbyCentre, nearbyCount, nearbyDir, nearbyList, nearbyRadii, nearbySameDefault, nearbyStep, parseNearby, planEnu, priorityRank } from './overheadNearby';
 
 export interface OverheadHost {
   /** The element the panel covers (the 3D stage). */
@@ -38,6 +38,8 @@ export interface OverheadHost {
   /** Call back after the issues, the filter or the colouring changed. Returns the unsubscribe. */
   onChange(cb: () => void): () => void;
   say(text: string): void;
+  /** Show this issue in the Issues tab and the dock (Nearby flipping): they follow the flip while the anchor stays. */
+  selectIssue?(guid: string): void;
   /** The split screen with the 3D view (issues/splitUi.ts): the plan reports what the user does here and takes what happens there. */
   /** The 3D renderer for the pictures of the HTML export. Absent where there is none (the command line): the page is written without pictures. */
   shots?: ShotEnv;
@@ -109,10 +111,14 @@ export interface OverheadViewState {
   photos: boolean;
   /** HTML export with GPS: the radius in metres (5 to 500) that the Nearby mode of the page starts with. */
   nearby: number;
+  /** HTML export with GPS: the pin number the Nearby mode of the page starts anchored on, or null (it starts with no anchor). */
+  nearPin: number | null;
 }
 
 export interface OverheadView {
   open(o?: Partial<OverheadViewState>): void;
+  /** Open the plan in Nearby mode anchored on this issue (the anchor stays locked while flipping). Returns false when the issue has no pin on the plan. */
+  workNear(guid: string): boolean;
   close(): void;
   readonly isOpen: boolean;
   readonly state: OverheadViewState;
@@ -166,6 +172,10 @@ const CSS = `
 .xo-bar button[aria-pressed=true]{background:#1f4f8f;border-color:#3a7bd5}
 .xo-bar button.xo-pri{background:#245fa8;border-color:#3a7bd5}
 .xo-bar .xo-sp{flex:1}
+.xo-nbn{width:5.5em;min-height:44px;font:inherit;background:#232c3b;color:inherit;border:1px solid #3a4558;border-radius:5px;padding:0 6px}
+.xo-nbm{position:absolute;z-index:6;background:#18202b;border:1px solid #3a4558;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.5);padding:4px}
+.xo-nbm[hidden]{display:none}
+.xo-nbm button{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:5px 12px;min-height:44px;max-width:80vw;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xo-nb{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 10px;border-bottom:1px solid #2d3748;background:#18202b;touch-action:pan-y}
 .xo-nb[hidden]{display:none}
 .xo-nb button{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:5px 10px;min-height:44px;min-width:44px;cursor:pointer;touch-action:manipulation}
@@ -253,7 +263,7 @@ const CSS = `
 @media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
 `;
 
-const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed', photos: false, nearby: NEARBY_DEFAULT };
+const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed', photos: false, nearby: NEARBY_DEFAULT, nearPin: null };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -287,6 +297,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   // Nearby: flip through the issues within a radius of an anchor issue (the viewer has no device position)
   const nb = { on: false, r: NEARBY_DEFAULT, same: false, touched: false, anchor: null as number | null, list: [] as number[], listD: new Map<number, { d: number; b: number }>(), step: false };
   let nbG: SVGGElement | null = null;
+  let nbPending: string | null = null;
+  let nbLpFired = false;
   let nbUi: { box: HTMLElement; btn: HTMLButtonElement; this_: HTMLButtonElement; anchor: HTMLElement; same: HTMLButtonElement; count: HTMLElement; sel: HTMLElement; pos: HTMLElement; dir: HTMLElement; prev: HTMLButtonElement; next: HTMLButtonElement; chips: HTMLButtonElement[] } | null = null;
   let subsetWhere: () => string = () => '';
   let subsetSplit: () => string = () => '';
@@ -535,6 +547,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     u.box.dataset['mode'] = a ? 'this' : '';
     u.anchor.textContent = a ? `Near #${a.n} ${a.title}` : 'Select an issue to see what is near it.';
     u.this_.disabled = selN === null;
+    u.this_.textContent = a && selN !== null && selN !== a.n && !nb.list.includes(selN) ? 'Re-centre here' : 'Near this';
     u.this_.setAttribute('aria-pressed', String(!!a && selN === a.n));
     u.chips.forEach((c) => c.setAttribute('aria-pressed', String(Number(c.dataset['r']) === nb.r)));
     u.same.disabled = !lv;
@@ -555,7 +568,25 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const a = nb.on ? pinOfN(nb.anchor) : undefined;
     if (!a) { nbG.innerHTML = ''; return; }
     const sc = data?.geo?.scale ?? 1;
-    nbG.innerHTML = `<circle id="xo-nbr" cx="${a.x}" cy="${-a.y}" r="${nb.r / sc}" fill="rgba(58,123,213,.08)" stroke="#6fa8ff" stroke-width="1.6" stroke-dasharray="7 5" vector-effect="non-scaling-stroke"/><g transform="translate(${a.x} ${-a.y})"><g class="xo-u"><circle r="19" fill="none" stroke="#6fa8ff" stroke-width="2.4" stroke-dasharray="4 3"/></g></g>`;
+    nbG.innerHTML = `<circle id="xo-nbr" cx="${a.x}" cy="${-a.y}" r="${nb.r / sc}" fill="rgba(58,123,213,.08)" stroke="#6fa8ff" stroke-width="1.6" stroke-dasharray="7 5" vector-effect="non-scaling-stroke"/><g transform="translate(${a.x} ${-a.y})"><g class="xo-u"><circle r="19" fill="none" stroke="#6fa8ff" stroke-width="2.4" stroke-dasharray="4 3"/><circle r="26" fill="none" stroke="#6fa8ff" stroke-width="1.4"/><path d="M-5 -34h10l-5 7z" fill="#6fa8ff"/></g></g>`;
+  }
+  /** The anchor chosen directly (long-press or right-click on a pin, the Near # field, "Work near this"): it need not be selected, and it stays locked while flipping. */
+  function nbAnchorTo(n: number): boolean {
+    if (!data || !pinOfN(n)) { if (ui) ui.status.textContent = `There is no issue #${n} on this plan.`; return false; }
+    if (!nb.on) nbToggle(true);
+    nb.anchor = n;
+    if (!nb.touched) nb.same = nearbySameDefault('this', pinOfN(n)?.level ?? '');
+    nbRefresh(false);
+    return true;
+  }
+  /** Put a pin in the middle of the plan (the zoom kept unless it was off the view). */
+  function nbCentreOn(n: number): void {
+    const p = pinOfN(n);
+    if (!p || !ui) return;
+    const { w, h } = px();
+    const v = nearbyCentre({ cx: vp.cx, cy: vp.cy, s: vp.s }, p.x, p.y, w, h);
+    vp.cx = v.cx; vp.cy = v.cy; vp.s = v.s;
+    applyView();
   }
   /** One step through the list (wrapping at the ends): select the issue and put it in the middle, the zoom kept unless it was off the view. */
   function nbGo(dir: 1 | -1): void {
@@ -564,6 +595,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     if (!nb.list.length) { ui.status.textContent = nb.anchor === null ? 'Select an issue to see what is near it.' : `Nothing within ${nb.r} m. Try a bigger radius.`; return; }
     const to = nb.list[nearbyStep(nb.list.length, nb.list.indexOf(selN ?? -1), dir)]!;
     selectPin(to, true);
+    const g = pinOfN(to)?.guid;
+    if (g) host.selectIssue?.(g);
     const p = pinOfN(to);
     if (p) { const { w, h } = px(); const v = nearbyCentre({ cx: vp.cx, cy: vp.cy, s: vp.s }, p.x, p.y, w, h); vp.cx = v.cx; vp.cy = v.cy; vp.s = v.s; applyView(); }
   }
@@ -678,6 +711,11 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     regroup(true);
     applyMarks();
     regroup(false);
+    if (nbPending) {
+      const g = nbPending, p = data.pins.find((q) => q.guid === g);
+      nbPending = null;
+      if (p && nbAnchorTo(p.n)) nbCentreOn(p.n);
+    }
     nbRefresh(false);
     if (selN === null) say();
   }
@@ -793,6 +831,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
         const p = toPlan(e.clientX, e.clientY);
         if (Math.abs(p.x - d.start.x) * 1 > vp.s * 6 && Math.abs(p.y - d.start.y) > vp.s * 6) setRect([d.start.x, d.start.y, p.x, p.y]);
         else updateRectEl();
+      } else if (!d.moved && nbLpFired) {
+        nbLpFired = false; // the long press opened the menu: it must not also select the pin
       } else if (!d.moved) {
         const t = d.target as Element | null;
         const pin = t?.closest?.('.xo-pin') as SVGGElement | null | undefined;
@@ -843,7 +883,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const d = api.exportData({ detail: st.panel !== 'none' });
     if (!d) return null;
     const live = !!d.geo && st.gps;
-    const page = buildOverheadHtml(d, { ...(live ? { gps: true, nearby: st.nearby } : {}), layout: { panes: st.panes, panel: st.panel } }).length;
+    const page = buildOverheadHtml(d, { ...(live ? { gps: true, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } }).length;
     const has = !!host.shots;
     const first = AREA_LADDER.find((s) => estimateShot(s) <= Math.max(250 * 1024, AREA_BUDGET - page)) ?? AREA_LADDER[AREA_LADDER.length - 1]!;
     const area = has && st.area ? estimateShot(first) : 0;
@@ -930,8 +970,13 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const nbIn = el('input', undefined, { type: 'number', min: String(NEARBY_MIN), max: String(NEARBY_MAX), step: '5', 'data-field': 'overhead-nearby', 'aria-label': 'Nearby radius in metres', style: 'width:5em' }) as HTMLInputElement;
     nbIn.value = String(st.nearby);
     nbIn.addEventListener('change', () => { st.nearby = parseNearby(Number(nbIn.value)) ?? NEARBY_DEFAULT; nbIn.value = String(st.nearby); updateEstimate(); });
+    const npIn = el('input', undefined, { type: 'number', min: '1', step: '1', 'data-field': 'overhead-nearpin', 'aria-label': 'Nearby starts near issue number', placeholder: 'none', style: 'width:5em' }) as HTMLInputElement;
+    npIn.value = st.nearPin ? String(st.nearPin) : '';
+    npIn.addEventListener('change', () => { st.nearPin = parseNearPin(Number(npIn.value)); npIn.value = st.nearPin ? String(st.nearPin) : ''; });
     nbL.append(document.createTextNode('Nearby radius (m) '), nbIn);
-    gpsBox.append(gpsL, nbL, geoNote);
+    const npL = el('label', undefined, { title: 'The issue number the Nearby mode of the GPS page starts anchored on (empty: no anchor, the page waits for You are here or a selected issue).' });
+    npL.append(document.createTextNode('Nearby starts near issue # '), npIn);
+    gpsBox.append(gpsL, nbL, npL, geoNote);
     gpsDetails.appendChild(gpsBox);
     gpsDetails.addEventListener('toggle', () => refreshGps());
     const expDetails = el('details');
@@ -991,7 +1036,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const subsetRun = (format: 'svg' | 'html'): boolean => {
       if ((!subsetWhere() && !subsetSplit()) || !host.runExport) return false;
       const rg = st.rect ? `bbox:${st.rect.map((v) => v.toFixed(3)).join(',')}` : st.region;
-      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true, nearby: st.nearby } : {}), ...(format === 'html' ? { panes: st.panes, panel: st.panel } : {}), ...(format === 'html' && st.photos ? { photos: true } : {}) };
+      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), ...(format === 'html' ? { panes: st.panes, panel: st.panel } : {}), ...(format === 'html' && st.photos ? { photos: true } : {}) };
       if (subsetWhere()) params['where'] = subsetWhere();
       if (subsetSplit()) params['splitBy'] = subsetSplit();
       void host.runExport(params);
@@ -1084,6 +1129,51 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const nbBtn = el('button', undefined, { type: 'button', 'data-act': 'overhead-nearby', 'aria-pressed': 'false', title: 'Nearby: flip through the issues within a radius of the selected issue, nearest first. Left and right arrow keys, [ and ], or a swipe step through them.' }, 'Nearby') as HTMLButtonElement;
     nbBtn.addEventListener('click', () => nbToggle(!nb.on));
     reset.after(nbBtn);
+    const nbNum = el('input', 'xo-nbn', { type: 'number', min: '1', step: '1', inputmode: 'numeric', 'data-field': 'overhead-nb-pin', 'aria-label': 'Near issue number', placeholder: 'Near #', title: 'Type an issue number to see what is near it' }) as HTMLInputElement;
+    nbNum.addEventListener('keydown', (e) => e.stopPropagation());
+    nbNum.addEventListener('change', () => { const n = parseNearPin(Number(nbNum.value)); if (n !== null && nbAnchorTo(n)) { nbNum.value = ''; nbCentreOn(n); } });
+    nbBtn.after(nbNum);
+    const nbMenu = el('div', 'xo-nbm', { 'data-overhead-nb-menu': '', role: 'menu' });
+    nbMenu.hidden = true;
+    const nbMenuGo = el('button', undefined, { type: 'button', role: 'menuitem', 'data-act': 'overhead-nb-menu-go' }) as HTMLButtonElement;
+    nbMenu.appendChild(nbMenuGo);
+    const menuHide = (): void => { nbMenu.hidden = true; };
+    nbMenuGo.addEventListener('click', () => { const n = Number(nbMenuGo.dataset['n']); menuHide(); if (nbAnchorTo(n)) nbCentreOn(n); });
+    const menuAt = (n: number, x: number, y: number): void => {
+      const p = pinOfN(n);
+      if (!p) return;
+      nbMenuGo.textContent = `Work near #${n} ${p.title}`;
+      nbMenuGo.dataset['n'] = String(n);
+      nbMenu.hidden = false;
+      const r = map.getBoundingClientRect();
+      nbMenu.style.left = `${Math.max(4, Math.min(x - r.left, r.width - nbMenu.offsetWidth - 4))}px`;
+      nbMenu.style.top = `${Math.max(4, Math.min(y - r.top, r.height - nbMenu.offsetHeight - 4))}px`;
+      nbMenuGo.focus();
+    };
+    let lpT: ReturnType<typeof setTimeout> | null = null;
+    const lpStop = (): void => { if (lpT) { clearTimeout(lpT); lpT = null; } };
+    map.addEventListener('pointerdown', (e) => {
+      lpStop();
+      if (!(e.target as Element | null)?.closest?.('.xo-nbm')) menuHide();
+      const pin = (e.target as Element | null)?.closest?.('.xo-pin') as SVGGElement | null | undefined;
+      if (!pin || e.button) return;
+      const n = Number(pin.dataset['n']), x = e.clientX, y = e.clientY;
+      lpT = setTimeout(() => { lpT = null; nbLpFired = true; menuAt(n, x, y); }, 550);
+    }, true);
+    map.addEventListener('pointermove', (e) => { if (lpT && e.buttons && (Math.abs(e.movementX) + Math.abs(e.movementY)) > 4) lpStop(); });
+    map.addEventListener('pointerup', lpStop, true);
+    map.addEventListener('pointercancel', lpStop, true);
+    map.addEventListener('contextmenu', (e) => {
+      // the plan holds the pointer (capture), so the event target is the plan itself: look at what is under the pointer
+      const pin = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest?.('.xo-pin') as SVGGElement | null | undefined;
+      if (!pin) return;
+      e.preventDefault();
+      lpStop();
+      menuAt(Number(pin.dataset['n']), e.clientX, e.clientY);
+    });
+    map.appendChild(nbMenu);
+    nbMenu.addEventListener('pointerdown', (e) => e.stopPropagation()); // the plan's drag must not capture the pointer: the click would miss the button
+    nbMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); menuHide(); } });
     const nbBox = el('div', 'xo-nb', { 'data-overhead-nearby': '', 'aria-label': 'Nearby issues' });
     nbBox.hidden = true;
     const nbThis = el('button', undefined, { type: 'button', 'data-act': 'overhead-nb-this', 'aria-pressed': 'false', title: 'Issues near the issue that is shown now' }, 'Near this') as HTMLButtonElement;
@@ -1156,6 +1246,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       ui!.cells.checked = st.cells;
       const nbIn = root!.querySelector<HTMLInputElement>('[data-field=overhead-nearby]');
       if (nbIn) nbIn.value = String(st.nearby);
+      const npIn2 = root!.querySelector<HTMLInputElement>('[data-field=overhead-nearpin]');
+      if (npIn2) npIn2.value = st.nearPin ? String(st.nearPin) : '';
       ui!.area.setAttribute('aria-pressed', String(areaMode));
       unsub?.();
       let t: ReturnType<typeof setTimeout> | null = null;
@@ -1182,12 +1274,16 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       if (!src) return null;
       try { return buildOverhead(src, { ...optionsOf(st.rect), date: new Date(), ...(o?.detail ? { detail: true } : {}) }); } catch { return null; }
     },
+    workNear(guid) {
+      if (!api.isOpen) { nbPending = guid; api.open(); } else if (!data) { nbPending = guid; } else { const p = data?.pins.find((q) => q.guid === guid); if (!p) return false; if (nbAnchorTo(p.n)) nbCentreOn(p.n); return true; }
+      return true;
+    },
     setRect,
     exportFile(format, download = true) {
       const d = api.exportData(format === 'html' ? { detail: st.panel !== 'none' } : undefined);
       if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
       const live = format === 'html' && !!d.geo;
-      const text = format === 'html' ? buildOverheadHtml(d, { ...(live ? { gps: st.gps, nearby: st.nearby } : {}), layout: { panes: st.panes, panel: st.panel } }) : buildOverheadSvg(d);
+      const text = format === 'html' ? buildOverheadHtml(d, { ...(live ? { gps: st.gps, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } }) : buildOverheadSvg(d);
       const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, format);
       if (download) downloadData(name, text, format === 'html' ? 'text/html;charset=utf-8' : 'image/svg+xml;charset=utf-8');
       host.say(`${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB`);
@@ -1276,7 +1372,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       const d = api.exportData({ detail: st.panel !== 'none' });
       if (!d) { host.say('Nothing to export: no model, or the region is empty.'); return null; }
       const live = !!d.geo;
-      const opt = { ...(live ? { gps: st.gps, nearby: st.nearby } : {}), layout: { panes: st.panes, panel: st.panel } };
+      const opt = { ...(live ? { gps: st.gps, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), layout: { panes: st.panes, panel: st.panel } };
       let shots: import('./overheadShotsPage').ShotsData | undefined;
       let report: ShotReport | null = null;
       const say2 = (t: string): void => { if (ui) ui.status.textContent = t; };

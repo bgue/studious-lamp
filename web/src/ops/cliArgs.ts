@@ -2,8 +2,8 @@
 //   xray ops list [--json] [--surface S] [--group G] [--text T]
 //   xray ops show <id>
 //   xray run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE] [--out PATH] [--yes] [--json] <model.ifc ...>
-//   (issues.overhead and batch also take --photos (embed the issue photos) and --panes both|plan|3d and --panel open|closed|none: the starting layout of an HTML page, = --param panes=... --param panel=...)
-//   and --nearby M, the radius in metres the Nearby mode of a GPS page starts with (= --param nearby=M)
+//   (issues.overhead and batch also take --panes both|plan|3d and --panel open|closed|none: the starting layout of an HTML page, = --param panes=... --param panel=...; --nearby M, the radius in metres the Nearby mode of a GPS page starts with, = --param nearby=M; and --near-pin N, the issue number it starts anchored on, = --param nearPin=N)
+//   and --photos (embed the issue photos in an HTML page's panel, = --param photos=true)
 //   xray batch <jobs.json> [--issues FILE] [--out DIR] [--json] <model.ifc ...>     (= run issues.overheadBatch --param jobsFile=jobs.json)
 
 import type { OpParams, OpSchema, OpValue } from './types';
@@ -16,7 +16,7 @@ export type CliCommand =
   | { cmd: 'show'; id: string; json: boolean }
   | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; files: string[] };
 
-const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby']);
+const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin']);
 const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos']);
 
 function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
@@ -27,10 +27,10 @@ function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
   });
 }
 
-/** `--panes`, `--panel` and `--nearby` as parameters (the starting layout of the HTML pages and the radius of Nearby), before the `--param` pairs so that those win. */
+/** `--panes`, `--panel`, `--nearby` and `--near-pin` as parameters (the starting layout of the HTML pages and the radius of Nearby), before the `--param` pairs so that those win. */
 function layoutParams(opt: Map<string, string[]>): Array<[string, string]> {
   const out: Array<[string, string]> = [];
-  for (const [flag, name] of [['--panes', 'panes'], ['--panel', 'panel'], ['--nearby', 'nearby']] as const) {
+  for (const [flag, name] of [['--panes', 'panes'], ['--panel', 'panel'], ['--nearby', 'nearby'], ['--near-pin', 'nearPin']] as const) {
     const l = opt.get(flag);
     if (l && l.length > 1) throw new CliArgError(`${flag} given more than once`);
     if (l) out.push([name, l[0]!]);

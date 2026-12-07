@@ -44,6 +44,7 @@ export const SHOTS_CSS = `.xo-shot{background:#fff;border:1px solid #d3d8df;bord
 .xo-q circle{stroke:#10151c;stroke-width:1.2}
 .xo-q text{font:700 10px system-ui,sans-serif;text-anchor:middle;pointer-events:none}
 .xo-q.hl circle{stroke:#f0a500;stroke-width:3}
+.xo-q.nba circle{stroke:#1a73e8;stroke-width:3.4;stroke-dasharray:4 2}
 .xo-q.sel circle{stroke:#e5322d;stroke-width:3.4;animation:xo-q 1.3s ease-in-out infinite}
 @keyframes xo-q{0%,100%{stroke-opacity:1}50%{stroke-opacity:.35}}
 @media (prefers-reduced-motion:reduce){.xo-q.sel circle{animation:none}}
@@ -86,7 +87,7 @@ k.setAttribute('class','xo-k');ci.setAttribute('r',s.length>2?12:10);ci.setAttri
 k.appendChild(ci);k.appendChild(t);k.appendChild(tt);g.appendChild(k);svg.appendChild(g)});
 scale();mark()}
 function mark(){var i,q=svg.querySelectorAll('.xo-q'),n=selN,h=document.querySelector('.xo-pin.hl'),hn=h?Number(h.getAttribute('data-n')):null;
-for(i=0;i<q.length;i++){var k=Number(q[i].getAttribute('data-n'));q[i].classList[k===n?'add':'remove']('sel');q[i].classList[k===hn&&k!==n?'add':'remove']('hl')}
+var an=window.XO_NBA;for(i=0;i<q.length;i++){var k=Number(q[i].getAttribute('data-n'));q[i].classList[k===an&&k!==n?'add':'remove']('nba');q[i].classList[k===n?'add':'remove']('sel');q[i].classList[k===hn&&k!==n?'add':'remove']('hl')}
 var s=svg.querySelector('.xo-q.sel');if(s)s.parentNode.appendChild(s)}
 function show(im,src,t){if(cur===im&&img.getAttribute('src')===src){mark();return}cur=im;img.src=src;title.textContent=t;draw(im)}
 function sync(){var p=document.querySelector('.xo-pin.sel'),n=p?Number(p.getAttribute('data-n')):null,changed=n!==selN;selN=n;if(changed)wantArea=false;
@@ -110,5 +111,6 @@ var mo=new MutationObserver(function(ms){var s=false,i;for(i=0;i<ms.length;i++){
 Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){mo.observe(p,{attributes:true,attributeFilter:['class']})});
 if(window.ResizeObserver)new ResizeObserver(scale).observe(box);else window.addEventListener('resize',scale);
 if(D.area){cur=null;draw(D.area)}
+window.XO_SHOTMARK=mark;
 sync();
 })();`;

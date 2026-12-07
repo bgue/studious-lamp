@@ -46,6 +46,8 @@ export interface HtmlOptions {
   gps?: boolean;
   /** With gps: the radius (metres, 5 to 500) the Nearby mode of the page starts with (default 25). */
   nearby?: number;
+  /** With gps: the number of the issue the page starts in Nearby on (anchored on it). Ignored when the page has no pin with that number. */
+  nearPin?: number;
   /** The starting layout of the page: which of the 2D plan and the 3D picture show, and the properties panel (default both, closed). The panel needs `details` in the data. */
   layout?: import('./overheadDetail').LayoutOptions;
 }

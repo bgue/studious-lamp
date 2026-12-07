@@ -13,6 +13,8 @@ import type { LayoutOptions } from './overheadDetail';
 import type { ShotsData } from './overheadShotsPage';
 import { mapContent, northArrow, styleFor, xml } from './overheadSvg';
 import { lookNote, themeOf } from './overheadLook';
+import { GPS_MATH_JS } from './overheadGps';
+import { priorityRank } from './overheadNearby';
 
 export const PANEL_MIN = 240;
 export const PANEL_MAX = 480;
@@ -76,6 +78,21 @@ export const LAYOUT_CSS = `.xo-hd{display:flex;flex-wrap:wrap;gap:6px;align-item
 .xo-big .xo-bc{margin:0;color:#e8edf3;font-size:13px;text-align:center}
 .xo-big .xo-bb{display:flex;gap:8px}
 .xo-big button{min-height:40px;padding:6px 16px;font-size:14px}
+.xo-nbx{border-bottom:1px solid #eef0f3;padding:6px 0 8px;font-size:12.5px}
+.xo-nbx h4{margin:0 0 6px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#4a5667}
+.xo-nbx .xo-nbl{margin:0 0 6px;font-weight:600;color:#0b57d0;overflow-wrap:anywhere}
+.xo-nbx .xo-nbr{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.xo-nbx button{font:inherit;min-height:32px}
+.xo-nbx button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.xo-nbx .xo-nbw{display:block;width:100%;margin:2px 0 6px;font-weight:600}
+.xo-nbx ol{list-style:none;margin:0 0 6px;padding:0}
+.xo-nbx li{margin:0 0 4px}
+.xo-nbx li button{display:flex;gap:8px;width:100%;text-align:left;align-items:baseline;min-height:36px}
+.xo-nbx li button span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xo-nbx li button span:last-child{flex:none;font-variant-numeric:tabular-nums;color:#0b57d0}
+.xo-nbx li button[aria-current=true]{border-color:#e5322d;box-shadow:inset 0 0 0 1px #e5322d}
+.xo-nbx li button[aria-current=true] span:last-child{color:inherit}
+.xo-nbc{margin:0 0 6px;font-weight:600;font-variant-numeric:tabular-nums}
 .xo-empty{margin:12px 2px;color:#4a5667;font-size:13px}
 @media (max-width:700px){
 body{padding-bottom:48px}
@@ -92,6 +109,8 @@ body{padding-bottom:48px}
 .xo-pp:not(.open){max-height:none}
 .xo-tab{writing-mode:horizontal-tb;width:100%;min-height:44px;border-radius:0;border-width:1px 0 0}
 .xo-ph button{min-height:44px;min-width:56px;padding:4px 10px;font-size:14px}
+.xo-nbx button{min-height:44px}
+.xo-nbx li button{min-height:48px}
 }
 @media print{.xo-hd,.xo-pp,.xo-dv{display:none}}`;
 
@@ -102,7 +121,9 @@ function $(i){return document.getElementById(i)}
 var P=$('xo-pp'),cp=$('xo-c-plan'),c3=$('xo-c-3d'),d1=$('xo-dv1'),d2=$('xo-dv2'),tb=document.querySelector('#xo-table tbody'),B=$('xo-pp-data'),
 D=B?JSON.parse(B.textContent).pins:{},has3=!!c3,hasP=!!P,pa=L.getAttribute('data-panes'),
 S={pl:pa==='3d'&&has3?0:1,d3:has3&&pa!=='plan'?1:0,pp:hasP&&L.getAttribute('data-panel')==='open'?1:0,w:${PANEL_DEFAULT},r:.5,g:{}},
-S0=JSON.stringify(S),key='xo-layout/'+pa+'/'+L.getAttribute('data-panel')+'/'+(has3?3:2),cur=null,SH=null;
+NBD=null,NB={on:false,r:25,same:false,touched:false,anchor:null,list:[],all:false,dist:{}},S0=JSON.stringify(S),key='xo-layout/'+pa+'/'+L.getAttribute('data-panel')+'/'+(has3?3:2),cur=null,SH=null;
+try{NBD=JSON.parse(B.textContent).nb||null}catch(e){}
+var hasNb=!!NBD&&typeof XG!=='undefined'&&!window.XO_GPS;
 function cl(v,a,b,f){v=Number(v);return isFinite(v)?Math.min(b,Math.max(a,v)):f}
 try{var j=JSON.parse(localStorage.getItem(key));if(j&&typeof j==='object'){S.pl=j.pl?1:0;S.d3=has3&&j.d3?1:0;S.pp=hasP&&j.pp?1:0;S.w=cl(j.w,${PANEL_MIN},${PANEL_MAX},S.w);S.r=cl(j.r,.2,.8,.5);if(j.g&&typeof j.g==='object')S.g=j.g;if(!S.pl&&!S.d3&&!S.pp)S.pl=1}}catch(e){}
 function save(){try{localStorage.setItem(key,JSON.stringify(S))}catch(e){}}
@@ -127,10 +148,41 @@ function end(){o.remove();document.removeEventListener('keydown',key,true)}
 function key(e){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end()}else if(e.key==='ArrowLeft'){e.stopPropagation();show(i-1)}else if(e.key==='ArrowRight'){e.stopPropagation();show(i+1)}}
 cl.type=pv.type=nx.type='button';cl.addEventListener('click',end);pv.addEventListener('click',function(){show(i-1)});nx.addEventListener('click',function(){show(i+1)});o.addEventListener('click',function(e){if(e.target===o)end()});
 document.addEventListener('keydown',key,true);o.appendChild(im);o.appendChild(cp);if(l.length<2){pv.hidden=true;nx.hidden=true}bar.appendChild(pv);bar.appendChild(nx);bar.appendChild(cl);o.appendChild(bar);document.body.appendChild(o);show(i);cl.focus()}
+function nbMark(){window.XO_NBA=NB.on?NB.anchor:null;if(window.XO_SHOTMARK)window.XO_SHOTMARK()}
+function nbCalc(){var a=NBD.pins[NB.anchor],items=[],n,q,v;NB.list=[];NB.dist={};if(!a)return;
+for(n in NBD.pins){q=NBD.pins[n];v=XG.vecToEnu({rot:NBD.north,sc:NBD.sc},q[0]-a[0],q[1]-a[1]);NB.dist[n]={d:Math.hypot(v[0],v[1]),b:XG.bearing(v[0],v[1])};items.push({n:Number(n),d:NB.dist[n].d,p:q[2],lv:q[3]})}
+NB.list=XG.nbList(items,{r:NB.r,same:NB.same,lv:a[3]||'',ex:NB.anchor,prev:null,hyst:0}).map(function(x){return x.n})}
+function nbRing(){var ps=document.querySelector('#xo-pmap svg.xo-psvg'),o=$('xo-nbg'),a=NB.on?NBD.pins[NB.anchor]:null,g,c,k,u,t;if(o)o.parentNode.removeChild(o);if(!ps||!a)return;
+var NBS=ps.namespaceURI;function mk(tag,at,par){var e=document.createElementNS(NBS,tag),i;for(i in at)e.setAttribute(i,at[i]);par.appendChild(e);return e}
+g=mk('g',{id:'xo-nbg','pointer-events':'none'},ps);
+mk('circle',{cx:a[0],cy:-a[1],r:NB.r/NBD.sc,fill:'rgba(26,115,232,.07)',stroke:'#1a73e8','stroke-width':1.6,'stroke-dasharray':'7 5','vector-effect':'non-scaling-stroke'},g);
+t=mk('g',{transform:'translate('+a[0]+' '+(-a[1])+')'},g);u=mk('g',{'class':'xo-u'},t);
+mk('circle',{r:19,fill:'none',stroke:'#1a73e8','stroke-width':2.4,'stroke-dasharray':'4 3'},u);mk('circle',{r:26,fill:'none',stroke:'#1a73e8','stroke-width':1.4},u);mk('path',{d:'M-5 -34h10l-5 7z',fill:'#1a73e8'},u)}
+function nbOn(n){if(!hasNb||!NBD.pins[n])return;NB.on=true;NB.anchor=n;NB.all=false;if(!NB.touched)NB.same=XG.nbSameDefault('this',NBD.pins[n][3]||'');nbCalc();nbRing();nbMark();render()}
+function nbOff(){NB.on=false;NB.anchor=null;nbRing();nbMark();render()}
+function pick(n){var r=$('xo-r'+n);if(r&&sel()!==n)r.click()}
+function nbGroup(c){if(window.XO_GPS&&window.XO_NB&&window.XO_NB.here&&cur!==null){var gb=el('button','',"What's nearby");gb.type='button';gb.id='xo-nb-go';gb.className='xo-nbw';gb.title='The issues around this one, nearest first';gb.addEventListener('click',function(){window.XO_NB.here(cur)});var gd=el('div','xo-nbx');gd.appendChild(gb);c.appendChild(gd);return}
+if(!hasNb||cur===null||!NBD.pins[cur])return;
+var g=el('div','xo-nbx'),h=el('h4','','Nearby'),b,i,q;g.id='xo-nbx';g.appendChild(h);c.appendChild(g);
+if(!NB.on){b=el('button','',"What's nearby");b.type='button';b.id='xo-nb-go';b.title='The issues around this one, nearest first (plan distance)';b.addEventListener('click',function(){nbOn(cur)});g.appendChild(b);return}
+var a=NBD.pins[NB.anchor],lab=el('div','xo-nbl','Near #'+NB.anchor+' '+a[4]);lab.id='xo-nb-anchor';g.appendChild(lab);
+var chips=el('div','xo-nbr');chips.setAttribute('role','group');chips.setAttribute('aria-label','Radius');
+[10,25,50,100].forEach(function(r){var x=el('button','',r+' m');x.type='button';x.setAttribute('data-r',r);x.setAttribute('aria-pressed',String(NB.r===r));x.addEventListener('click',function(){NB.r=r;NB.all=false;nbCalc();nbRing();render()});chips.appendChild(x)});
+var sm=el('button','','Same level');sm.type='button';sm.id='xo-nb-same';sm.disabled=!a[3];sm.setAttribute('aria-pressed',String(!!a[3]&&NB.same));sm.addEventListener('click',function(){NB.same=!NB.same;NB.touched=true;nbCalc();render()});chips.appendChild(sm);
+var off=el('button','','Stop');off.type='button';off.id='xo-nb-off';off.addEventListener('click',nbOff);chips.appendChild(off);g.appendChild(chips);
+var n1=NB.list.length,at=NB.list.indexOf(cur),cn=el('div','xo-nbc',XG.nbCount(n1,NB.r)+(at>=0?' · '+(at+1)+' of '+n1:''));cn.id='xo-nb-count';g.appendChild(cn);
+if(cur!==NB.anchor&&at<0){b=el('button','xo-nbw','Re-centre here (#'+cur+')');b.type='button';b.id='xo-nb-recentre';b.title='Make this issue the anchor. A plain tap on a pin never moves the anchor.';b.addEventListener('click',function(){NB.anchor=cur;NB.all=false;if(!NB.touched)NB.same=XG.nbSameDefault('this',NBD.pins[cur][3]||'');nbCalc();nbRing();nbMark();render()});g.appendChild(b)}
+var ol=el('ol'),rows=NB.all?NB.list:NB.list.slice(0,5);ol.id='xo-nb-rows';
+rows.forEach(function(n){q=NBD.pins[n];var li=el('li'),x=el('button'),s1=el('span','','#'+n+' '+q[4]+(q[5]?' · '+q[5]:'')),s2=el('span','',XG.nbDir(NB.dist[n].d,NB.dist[n].b));x.type='button';x.setAttribute('data-n',n);if(n===cur)x.setAttribute('aria-current','true');
+x.appendChild(s1);x.appendChild(s2);x.addEventListener('click',function(){pick(n)});li.appendChild(x);ol.appendChild(li)});
+g.appendChild(ol);
+if(!n1)g.appendChild(el('p','','Nothing within '+NB.r+' m. Try a bigger radius.'));
+else if(n1>5){b=el('button','xo-nbw',NB.all?'Show the nearest 5':'Show all '+n1+' within '+NB.r+' m');b.type='button';b.id='xo-nb-all';b.addEventListener('click',function(){NB.all=!NB.all;render()});g.appendChild(b)}}
 function render(){var c=$('xo-pp-c'),h=$('xo-pp-h'),p=cur===null?null:D[cur];c.textContent='';
 if(!p){h.textContent='Properties';c.appendChild(el('p','xo-empty','Select an issue to see its properties: click a pin on the plan or on the 3D picture, or a row of the table. The left and right arrow keys, or [ and ], go to the previous or next issue; Escape closes this panel.'));return}
 h.textContent='#'+cur+' '+p.ti;
 group(c,'Issue',[['Number','#'+cur],['Title',p.ti],['Type',p.ty],['Status',p.st],['Priority',p.pr],['Stage',p.sg]]);
+nbGroup(c);
 group(c,'Place',[['Level',p.lv],['Area',p.ar],['Position',p.pos]]);
 if(p.de){var d=el('details','xo-g');d.open=!S.g.Description;d.appendChild(el('summary','','Description'));d.appendChild(el('p','',p.de));c.appendChild(d);d.addEventListener('toggle',function(){if(d.open)delete S.g.Description;else S.g.Description=1;save()})}
 group(c,'Dates',[['Due',p.du],['Created',p.cr],['Changed',p.mo]]);
@@ -142,7 +194,7 @@ if(ph.length){var row=el('div','xo-th');ph.forEach(function(x,i){var b=el('butto
 c.appendChild(g);g.addEventListener('toggle',function(){if(g.open)delete S.g.Picture;else S.g.Picture=1;save()})}
 c.scrollTop=0}
 function sync(){var n=sel();if(n===cur)return;cur=n;if(n!==null&&hasP&&!S.pp){S.pp=1;apply();save()}if(hasP)render()}
-function step(d){if(window.XO_NB&&window.XO_NB.on()){window.XO_NB.step(d);return}if(!tb||!tb.rows.length)return;var r=tb.rows,i,at=-1;for(i=0;i<r.length;i++)if(Number(r[i].getAttribute('data-n'))===cur)at=i;
+function step(d){if(window.XO_NB&&window.XO_NB.on()){window.XO_NB.step(d);return}if(hasNb&&NB.on&&NB.list.length){var to=NB.list[XG.nbStep(NB.list.length,NB.list.indexOf(cur),d)];if(to!==cur)pick(to);return}if(!tb||!tb.rows.length)return;var r=tb.rows,i,at=-1;for(i=0;i<r.length;i++)if(Number(r[i].getAttribute('data-n'))===cur)at=i;
 var to=at<0?(d>0?0:r.length-1):(at+d+r.length)%r.length;if(Number(r[to].getAttribute('data-n'))!==cur)r[to].click()}
 function toggle(k){var o={pl:'pl',d3:'d3',pp:'pp'};S[o[k]]=S[o[k]]?0:1;if(!S.pl+!S.d3+!S.pp>2)S[o[k]]=1;apply();save()}
 function bind(i,f){var b=$(i);if(b)b.addEventListener('click',f)}
@@ -191,7 +243,10 @@ export function panelJson(d: OverheadData): string {
     if (!x) continue;
     pins[p.n] = { ti: p.title, ty: p.type, st: p.status, pr: p.priority, ...x };
   }
-  return JSON.stringify({ pins }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  const nbPins: Record<number, [number, number, number, string, string, string]> = {};
+  for (const p of d.pins) nbPins[p.n] = [Number(p.x.toFixed(3)), Number(p.y.toFixed(3)), priorityRank(p.priority), p.level ?? '', p.title, p.type];
+  const nb = { sc: d.geo?.scale ?? 1, north: d.northDeg, pins: nbPins };
+  return JSON.stringify({ pins, nb }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
 const f2 = (n: number): string => String(Math.round(n * 100) / 100);
@@ -233,7 +288,7 @@ export interface PageLayout {
  * The layout of a page, or null when the page keeps its plain form: no 3D picture and no panel (no details in the data, or panel = none).
  * `planHtml` is the plan (the SVG card, or the live map); `figure` the 3D picture markup of overheadShotsPage.ts when the page has shots.
  */
-export function pageLayout(d: OverheadData, layout: LayoutOptions, planHtml: string, figure: string | null): PageLayout | null {
+export function pageLayout(d: OverheadData, layout: LayoutOptions, planHtml: string, figure: string | null, math = true): PageLayout | null {
   const hasPanel = layout.panel !== 'none' && !!d.details;
   if (!hasPanel && !figure) return null;
   // a 3D start without a picture falls back to the plan
@@ -249,7 +304,8 @@ export function pageLayout(d: OverheadData, layout: LayoutOptions, planHtml: str
       + (hasPanel ? `<div class="xo-dv" id="xo-dv2" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the properties panel (left and right arrow keys)" aria-valuemin="${PANEL_MIN}" aria-valuemax="${PANEL_MAX}" aria-valuenow="${PANEL_DEFAULT}"${layout.panel === 'open' ? '' : ' hidden'}></div>${panelMarkup(layout.panel === 'open')}` : '')
       + '</div>',
     data: hasPanel ? `<script type="application/json" id="xo-pp-data">${panelJson(d)}</script>` : '',
-    script: `<script>${PANEL_SCRIPT}</script>`,
+    // the table pages run the Nearby maths of the live page (GPS_MATH_JS); the live page has it already
+    script: `${math && hasPanel ? `<script>${GPS_MATH_JS}</script>` : ''}<script>${PANEL_SCRIPT}</script>`,
   };
 }
 

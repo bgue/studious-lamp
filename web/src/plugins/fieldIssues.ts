@@ -364,6 +364,9 @@ export const fieldIssuesPlugin: AppPlugin = {
       openOverhead(): void {
         void api.overhead.open().catch((e: unknown) => say(`Overhead view: ${e instanceof Error ? e.message : String(e)}`));
       },
+      workNear(g: string): void {
+        void api.overhead.open().then((v) => { if (!v.workNear(g)) say('That issue has no pin on the plan.'); }).catch((e: unknown) => say(`Overhead view: ${e instanceof Error ? e.message : String(e)}`));
+      },
       edit(t: BcfTopic, change: { level?: IssueLevel | null; set?: string; prop?: string; value?: FieldValue | null }): void {
         actions.update([t], (f) => {
           let out: IssueField | undefined = f ? cloneField(f) : {};
@@ -1065,6 +1068,7 @@ export const fieldIssuesPlugin: AppPlugin = {
               propColumns: () => st.compute().table.columns().filter((c) => c.source === 'pset' && !isPrivateColumn(c.name)).map((c) => c.name),
               onChange: (cb) => st.onChange(cb),
               say,
+              selectIssue: (g) => { issues.openIssue(g, { apply: false }); },
               runExport: async (params) => { await runOp(app, 'issues.overhead', params as never, 'ui'); },
               shots: {
                 renderer: app.renderer as unknown as NonNullable<OverheadHost['shots']>['renderer'],

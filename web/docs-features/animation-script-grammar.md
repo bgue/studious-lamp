@@ -350,6 +350,7 @@ export issues.overhead(format = "html", look = "glow", splitBy = "level", where 
 export issues.overhead(format = "svg", near = "#12", radius = 15, sameLevel = true, title = "Around #12")
 export issues.overhead(format = "html", panes = "plan", panel = "open")
 export issues.overhead(format = "html", gps = true, nearby = 40)
+export issues.overhead(format = "html", gps = true, nearPin = 12)
 ```
 
 The pins of the field issues have view operators of their own. Their queries are in the language of the issue table (the columns

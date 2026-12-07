@@ -77,6 +77,8 @@ export interface PanelActions {
   remove(guids: readonly string[]): void;
   typeNames(): string[];
   statusNames(): string[];
+  /** Open the overhead plan in Nearby mode anchored on this issue. */
+  workNear(guid: string): void;
   /** Leave the issue detail for the list (after "Find related"). */
   showList(): void;
 }
@@ -946,6 +948,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     box.appendChild(loc);
     box.appendChild(props.section(ft));
     box.appendChild(relatedForm(ft));
+    box.appendChild(btn("What's nearby", () => actions.workNear(t.guid), { act: 'fi-near-this', title: 'Open the plan in Nearby mode, anchored on this issue: flip through the issues around it, nearest first (no GPS needed)' }));
     if (ft.field?.anchor) box.appendChild(el('div', 'is-meta', undefined, `Placed: ${ft.field.anchor.how}${ft.field.anchor.tag ? ` (tag ${ft.field.anchor.tag})` : ''}${ft.field.source ? ` · source ${ft.field.source}` : ''}`));
     return [box];
   }

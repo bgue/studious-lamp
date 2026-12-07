@@ -7,6 +7,7 @@
 //     counts of the list; opened in a page, hovering a row marks its pin, clicking a pin scrolls to its row, a heading sorts;
 //   - the exported page's properties panel and layout bar (bench/htmlPanelChecks.mjs): a pin opens the panel with the right number, groups collapse, the
 //     divider drags, the layout is kept over a reload and works without storage, the phone gets a bottom sheet; the panel data has no person;
+//   - Nearby of the exported page with no GPS (bench/htmlPanelChecks.mjs htmlNearbyChecks): What's nearby, the 5 nearest in order, a row flips and the anchor stays, Re-centre here;
 //   - the phone layout: buttons reachable, no sideways scroll, a pinch zooms; fails on any console error.
 // Screenshots: $OVERHEAD_SHOTS (default bench/): overhead-desktop.png, overhead-region.png, overhead-html.png, overhead-html-sorted.png, overhead-phone.png.
 // Usage: SMOKE_PORT=5932 node bench/smoke-issue-overhead.mjs
@@ -17,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gear, planTool } from './overheadGear.mjs';
-import { htmlPanelChecks } from './htmlPanelChecks.mjs';
+import { htmlNearbyChecks, htmlPanelChecks, viewerNearbyChecks } from './htmlPanelChecks.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -227,6 +228,10 @@ try {
   check('whole model: the HTML rows are the pinned issues', full.rows === pinned && full.pins === pinned, `svg ${full.svgKB} KB, html ${full.htmlKB} KB`);
   console.log(`INFO export sizes, whole model: svg ${full.svgKB} KB, html ${full.htmlKB} KB; area: svg ${(svgFile.text.length / 1024).toFixed(0)} KB, html ${(htmlFile.text.length / 1024).toFixed(0)} KB`);
 
+  // ---- Nearby with no GPS: select a pin, What's nearby, flip, re-centre
+  await page.evaluate(() => window.__xrayField.overhead.view.setRect(null));
+  await viewerNearbyChecks({ page, check, label: 'overhead' });
+
   // ---- the exported HTML opened in a page
   const hp = await ctx.newPage();
   hp.on('pageerror', (e) => errors.push(`[exported page] ${e.message}`));
@@ -257,6 +262,7 @@ try {
   check('the panel data holds exactly the pins of the file and no person (people opt-in is off)', Object.keys(panelData).length === parsed.rows && Object.values(panelData).every((d) => !('as' in d) && !('cb' in d) && !('mb' in d)) && !assignees.some((a) => htmlFile.text.includes(a)), `${Object.keys(panelData).length} issues; ${assignees.length} assignee values searched`);
   check('the panel data has descriptions, dates and property sets', Object.values(panelData).some((d) => d.de) && Object.values(panelData).some((d) => d.du) && Object.values(panelData).some((d) => d.ps?.length));
   await htmlPanelChecks({ browser, file: join(dl, htmlFile.name), check, errors, has3d: htmlFile.text.includes('id="xo-c-3d"'), shotsDir: shots, label: 'overhead page' });
+  await htmlNearbyChecks({ browser, file: join(dl, htmlFile.name), check, errors, has3d: htmlFile.text.includes('id="xo-c-3d"'), shotsDir: shots, shot: 'overhead-nearby-page.png', label: 'overhead page' });
 
   // ---- the region screenshot: a level with units outlined
   if (biggest && biggest[1] > 0) await page.selectOption('[data-field=overhead-region]', biggest[0]);

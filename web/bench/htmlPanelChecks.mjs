@@ -207,3 +207,153 @@ export async function htmlPanelChecks({ browser, file, check, errors, has3d, sho
   check(L('phone: Close puts the sheet back to its bar'), !sc.open && sc.h < 70, JSON.stringify(sc));
   await pc.close();
 }
+
+/**
+ * The Nearby of an exported table page with no GPS and no position: select a pin, "What's nearby", the five nearest in distance order
+ * (worked out here from the plan places in the file's own data), a row flips to its issue and the anchor stays, the panel's Next flips,
+ * a plain tap on a pin outside the list does not move the anchor and offers "Re-centre here", and that button re-anchors. With a 3D picture
+ * the anchor's pin there carries the anchor ring. Phone: the buttons of the group are at least 44 px.
+ * Usage: await htmlNearbyChecks({ browser, file, check, errors, has3d, label, shotsDir, shot })
+ */
+export async function htmlNearbyChecks({ browser, file, check, errors, has3d, shotsDir, shot, label = 'page' }) {
+  const L = (s) => `${label}: ${s}`;
+  const { readFileSync } = await import('node:fs');
+  const text = readFileSync(file, 'utf8');
+  const nb = JSON.parse(/id="xo-pp-data">([\s\S]*?)<\/script>/.exec(text)[1]).nb;
+  const pins = Object.entries(nb.pins).map(([n, v]) => ({ n: Number(n), x: v[0], y: v[1], rank: v[2], lv: v[3] }));
+  const distOf = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * nb.sc;
+  const expected = (a, r, same) => pins.filter((q) => q.n !== a.n && distOf(a, q) <= r && !(same && a.lv && q.lv !== a.lv)).map((q) => ({ n: q.n, d: distOf(a, q) })).sort((u, v) => u.d - v.d || pins.find((q) => q.n === u.n).rank - pins.find((q) => q.n === v.n).rank || u.n - v.n);
+  // an anchor with several neighbours within 50 m on its level, and a pin farther than 50 m from it
+  // the smallest radius chip for which some pin has at least two neighbours on its level and some pin lies farther away
+  let R = 100, anchor = pins[0], want50 = [], far;
+  for (const r of [10, 25, 50, 100]) {
+    const best = [...pins].sort((u, v) => expected(v, r, !!v.lv).length - expected(u, r, !!u.lv).length || u.n - v.n)[0];
+    const w = expected(best, r, !!best.lv);
+    const f = pins.find((q) => q.n !== best.n && distOf(best, q) > r + 0.5);
+    if (w.length >= 2 && f) { R = r; anchor = best; want50 = w; far = f; break; }
+  }
+  check(L(`nearby: the file has an anchor with at least two neighbours within ${R} m and a pin beyond (test data)`), want50.length >= 2 && !!far, `#${anchor.n}: ${want50.length}`);
+
+  const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } });
+  const p = await ctx.newPage();
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(`[${label} nearby] ${m.text()}`); });
+  p.on('pageerror', (e) => errors.push(`[${label} nearby pageerror] ${e.message}`));
+  await p.goto(`file://${file}`);
+  await p.waitForSelector('#xo-pp', { state: 'attached' });
+  const selected = () => p.evaluate(() => { const s = document.querySelector('.xo-pin.sel'); return s ? Number(s.dataset.n) : null; });
+  const anchorText = () => p.evaluate(() => document.getElementById('xo-nb-anchor')?.textContent ?? '');
+  const rowsNow = () => p.evaluate(() => [...document.querySelectorAll('#xo-nb-rows li button')].map((b) => ({ n: Number(b.dataset.n), t: b.lastChild.textContent, cur: b.getAttribute('aria-current') === 'true' })));
+  const metres = (t) => { const m = /^([\d.]+) (km|m)/.exec(t); return m ? Number(m[1]) * (m[2] === 'km' ? 1000 : 1) : NaN; };
+
+  await p.dispatchEvent(`#xo-p${anchor.n}`, 'click');
+  await p.waitForSelector('#xo-nb-go');
+  check(L(`nearby: a selected pin's panel offers "What's nearby" with no position needed`), (await p.textContent('#xo-nb-go')) === "What's nearby" && (await selected()) === anchor.n);
+  await p.click('#xo-nb-go');
+  check(L('nearby: one click enters Nearby anchored on that pin ("Near #n title"), with the anchor ring on the plan'), new RegExp(`^Near #${anchor.n} \\S`).test(await anchorText()) && (await p.evaluate(() => !!document.querySelector('#xo-nbg circle[r="26"]'))), await anchorText());
+  await p.click('#xo-nb-rows', { trial: true }).catch(() => undefined);
+  await p.click(`[data-r="${R}"]`);
+  const cnt = await p.textContent('#xo-nb-count');
+  check(L('nearby: the count reads "N within R m" and matches the plan distances'), cnt.startsWith(`${want50.length} within ${R} m`), `${cnt} vs ${want50.length}`);
+  const rows = await rowsNow();
+  const top = want50.slice(0, 5).map((x) => x.n);
+  check(L('nearby: the panel lists the 5 nearest in distance order, each with "12 m NE"'), JSON.stringify(rows.map((r) => r.n)) === JSON.stringify(top) && rows.every((r) => /^\d+(\.\d)? (m|km) (N|NE|E|SE|S|SW|W|NW)$/.test(r.t)) && rows.every((r, i) => i === 0 || metres(rows[i - 1].t) <= metres(r.t) + 0.51), JSON.stringify([rows, top]));
+  if (want50.length > 5) {
+    await p.click('#xo-nb-all');
+    check(L('nearby: "Show all N within R m" lists them all'), (await rowsNow()).length === want50.length);
+    await p.click('#xo-nb-all');
+  }
+  // a row flips to its issue; the anchor stays
+  const second = rows[1] ?? rows[0];
+  await p.click(`#xo-nb-rows button[data-n="${second.n}"]`);
+  await p.waitForTimeout(200);
+  const afterRow = await rowsNow();
+  check(L('nearby: clicking a row selects that issue and the anchor stays; the row is marked'), (await selected()) === second.n && new RegExp(`^Near #${anchor.n} `).test(await anchorText()) && afterRow.some((r) => r.n === second.n && r.cur), `${await selected()} ${await anchorText()}`);
+  // the panel's Next walks the list
+  await p.click('#xo-pp-next');
+  await p.waitForTimeout(200);
+  const idx = want50.findIndex((x) => x.n === second.n);
+  check(L('nearby: Next in the panel flips to the next nearby issue (the table order is not used) and the anchor stays'), (await selected()) === want50[(idx + 1) % want50.length].n && new RegExp(`^Near #${anchor.n} `).test(await anchorText()), `${await selected()} vs ${want50[(idx + 1) % want50.length].n}`);
+  if (has3d) {
+    const ring = await p.evaluate(() => [...document.querySelectorAll('#xo-3dsvg .xo-q.nba')].map((q) => Number(q.dataset.n)));
+    const selNow = await selected();
+    check(L('nearby: the 3D picture rings the anchor (blue dashed) and the selected issue (red)'), (ring.length === 0 && (await p.evaluate((n) => !document.getElementById(`xo-q${n}`), anchor.n))) || ring.includes(anchor.n), JSON.stringify(ring));
+    check(L('nearby: the selected issue is still marked in the 3D picture'), await p.evaluate((n) => !document.getElementById(`xo-q${n}`) || document.getElementById(`xo-q${n}`).classList.contains('sel'), selNow));
+  }
+  // a plain tap on a pin that is not in the list does not move the anchor; Re-centre does
+  if (far) {
+    await p.dispatchEvent(`#xo-p${far.n}`, 'click');
+    await p.waitForSelector('#xo-nb-recentre');
+    check(L('nearby: a plain tap on a pin outside the list selects it, offers "Re-centre here" and leaves the anchor alone'), (await selected()) === far.n && new RegExp(`^Near #${anchor.n} `).test(await anchorText()), `${await selected()} ${await anchorText()}`);
+    await p.click('#xo-nb-recentre');
+    check(L('nearby: Re-centre here moves the anchor to that pin, and the ring with it'), new RegExp(`^Near #${far.n} `).test(await anchorText()) && (await p.evaluate((n) => { const c = document.querySelector('#xo-nbg g[transform]'); return !!c && c.getAttribute('transform').startsWith('translate(') && !!document.getElementById('xo-nbg'); }, far.n)));
+  }
+  if (shotsDir && shot) await p.screenshot({ path: join(shotsDir, shot) });
+  await p.click('#xo-nb-off');
+  check(L('nearby: Stop leaves Nearby (the ring goes) and What\'s nearby is back'), !(await p.evaluate(() => !!document.getElementById('xo-nbg'))) && !!(await p.$('#xo-nb-go')));
+  // the phone: the group's buttons are at least 44 px
+  await p.setViewportSize({ width: 360, height: 740 });
+  await p.click('#xo-nb-go');
+  await p.waitForTimeout(250);
+  const small = await p.evaluate(() => [...document.querySelectorAll('#xo-nbx button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => [b.textContent.slice(0, 20), Math.round(b.getBoundingClientRect().height)]).filter((x) => x[1] < 44));
+  check(L('nearby: phone 360 px: every button of the group is at least 44 px high'), small.length === 0, JSON.stringify(small));
+  await ctx.close();
+}
+
+/**
+ * The Nearby of the viewer's plan with no GPS: select a pin, press Nearby (the selected pin is the anchor), flip, and the Issue tab follows
+ * while the anchor stays; a pin outside the list selected by a plain tap leaves the anchor alone and "Re-centre here" moves it; the Issue
+ * tab's "What's nearby" anchors on the issue it shows. Works with the plan alone or docked in the split screen.
+ * Usage: await viewerNearbyChecks({ page, check, label })
+ */
+export async function viewerNearbyChecks({ page, check, label = 'viewer' }) {
+  const L = (s) => `${label}: ${s}`;
+  const rank = (v) => ({ critical: 0, high: 1, medium: 2, low: 3 })[String(v ?? '').toLowerCase()] ?? 9;
+  const d = await page.evaluate(() => { const dd = window.__xrayField.overhead.view.data(); return { sc: dd.geo ? dd.geo.scale : 1, pins: dd.pins.map((p) => ({ n: p.n, x: p.x, y: p.y, guid: p.guid, title: p.title, lv: p.level || '', pr: p.priority })) }; });
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * d.sc;
+  const want = (a, r) => d.pins.filter((q) => q.n !== a.n && dist(a, q) <= r && !(a.lv && q.lv !== a.lv)).map((q) => ({ n: q.n, d: dist(a, q), p: rank(q.pr) })).sort((u, v) => u.d - v.d || u.p - v.p || u.n - v.n);
+  let R = 100, anchor = d.pins[0], list = [], far;
+  for (const r of [10, 25, 50, 100]) {
+    const best = [...d.pins].sort((u, v) => want(v, r).length - want(u, r).length || u.n - v.n)[0];
+    const w = want(best, r);
+    const f = d.pins.find((q) => q.n !== best.n && dist(best, q) > r + 0.5);
+    if (w.length >= 2 && f) { R = r; anchor = best; list = w; far = f; break; }
+  }
+  check(L(`nearby (no GPS): the plan has an anchor with two neighbours within ${R} m and a pin beyond (test data)`), list.length >= 2 && !!far, `#${anchor.n}: ${list.length}`);
+  const st = () => page.evaluate(() => ({ on: !document.querySelector('[data-overhead-nearby]').hidden, label: document.querySelector('[data-overhead-nearby] .xo-nba').textContent, count: document.querySelector('[data-overhead-nearby] .xo-nbc').textContent, sel: Number(document.querySelector('.xo-pin.sel')?.dataset.n), this: document.querySelector('[data-act=overhead-nb-this]').textContent }));
+  if ((await st()).on) await page.click('[data-act=overhead-nearby]');
+  await page.evaluate((g) => window.__xrayField.overhead.view.setSelected(g, false), anchor.guid);
+  await page.click('[data-act=overhead-nearby]');
+  const s0 = await st();
+  check(L('nearby (no GPS): a selected pin, then Nearby: it is the anchor ("Near #n title")'), s0.on && new RegExp(`^Near #${anchor.n} \\S`).test(s0.label), JSON.stringify(s0));
+  await page.click(`[data-overhead-nearby] .xo-chips button[data-r="${R}"]`);
+  const s1 = await st();
+  check(L('nearby (no GPS): the count is "N within R m" from the plan distances'), s1.count === `${list.length} within ${R} m`, `${s1.count} vs ${list.length}`);
+  await page.click('[data-act=overhead-nb-next]');
+  const f1 = await st();
+  await page.click('[data-act=overhead-nb-next]');
+  const f2 = await st();
+  check(L('nearby (no GPS): flipping selects the nearest first, then the next, and the anchor stays'), f1.sel === list[0].n && f2.sel === list[1].n && f2.label === s0.label, JSON.stringify([f1.sel, f2.sel, list.slice(0, 2).map((x) => x.n)]));
+  const shownTitle = d.pins.find((q) => q.n === f2.sel).title;
+  const tab = await page.evaluate(() => document.querySelector('[data-issue-title]')?.textContent ?? '');
+  check(L('nearby (no GPS): the Issue tab shows the flipped issue'), tab.includes(shownTitle), `${tab} vs ${shownTitle}`);
+  // a plain tap on a pin that is not part of the flip: selected, the anchor stays, Re-centre here is offered
+  await page.evaluate((g) => window.__xrayField.overhead.view.setSelected(g, false), far.guid);
+  const t1 = await st();
+  check(L('nearby (no GPS): a pin outside the list is selected without moving the anchor, and the button says "Re-centre here"'), t1.sel === far.n && t1.label === s0.label && t1.this === 'Re-centre here', JSON.stringify(t1));
+  await page.click('[data-act=overhead-nb-this]');
+  const t2 = await st();
+  check(L('nearby (no GPS): Re-centre here moves the anchor to that pin'), new RegExp(`^Near #${far.n} `).test(t2.label), t2.label);
+  // the Issue tab's What's nearby anchors on the issue it shows
+  await page.click('[data-act=overhead-nb-next]');
+  const shown = await st();
+  const hasBtn = await page.evaluate(() => !!document.querySelector('[data-act=fi-near-this]') && document.querySelector('[data-act=fi-near-this]').textContent === "What's nearby");
+  check(L(`nearby (no GPS): the Issue tab's detail offers "What's nearby"`), hasBtn);
+  if (hasBtn) {
+    await page.click('[data-act=fi-near-this]');
+    await page.waitForTimeout(250);
+    const t3 = await st();
+    check(L('nearby (no GPS): What\'s nearby in the Issue tab anchors on the issue shown there'), new RegExp(`^Near #${shown.sel} `).test(t3.label), `${t3.label} vs #${shown.sel}`);
+  }
+  await page.click('[data-act=overhead-nearby]');
+  check(L('nearby (no GPS): Nearby turns off'), !(await st()).on);
+}

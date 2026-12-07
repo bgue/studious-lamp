@@ -36,6 +36,11 @@ export function priorityRank(s: string): number {
   return 9;
 }
 
+/** A pin number from a parameter (`nearPin`): a whole number from 1, or null. */
+export function parseNearPin(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 1e9 ? v : null;
+}
+
 /** The radius chips, the default one included, ascending. */
 export function nearbyRadii(def: number): number[] {
   const l = NEARBY_CHIPS.slice();

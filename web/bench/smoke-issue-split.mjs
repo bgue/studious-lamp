@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gear, gearClose, planTool } from './overheadGear.mjs';
-import { htmlPanelChecks } from './htmlPanelChecks.mjs';
+import { htmlNearbyChecks, htmlPanelChecks, viewerNearbyChecks } from './htmlPanelChecks.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -215,6 +215,9 @@ try {
   const row = await page.evaluate(() => { const v = window.__xrayField.overhead.view; const g = window.__xrayField.split.selected(); const p = v.data().pins.find((q) => q.guid === g); return { changed: !!g, n: v.selectedN, pn: p?.n, dx: p ? Math.abs(v.groups().centre[0] - p.x) : 99, ring: !!document.querySelector('.xo3-ring-sel') }; });
   check('selecting a row of the Issues list highlights it in both panes and centres the plan', row.changed && row.n === row.pn && row.dx < 0.5 && prevSel !== null, JSON.stringify(row));
 
+  // ---- Nearby with no GPS, in the split screen: select a pin, What's nearby, flip, re-centre
+  await viewerNearbyChecks({ page, check, label: 'split' });
+
   // ---- hover marks the pin in the other pane
   const hov = await page.evaluate(() => { const g = window.__xrayField.overhead.view.data().pins[3]; return g.n; });
   await page.evaluate((n) => window.__xrayField.overhead.view.setHover(window.__xrayField.overhead.view.data().pins.find((p) => p.n === n).guid), hov);
@@ -375,6 +378,7 @@ try {
   // ---- the properties panel and the layout of the exported page (shared checks); the screenshots of the desktop and phone pages
   check('the panel data of the page holds only what the panel shows: no person', !/"(as|cb|mb)":/.test(/id="xo-pp-data">([\s\S]*?)<\/script>/.exec(withShots.text)?.[1] ?? ''));
   await htmlPanelChecks({ browser, file: withShots.file, check, errors: pageErrors, has3d: true, shotsDir: shots, desktopShot: 'html-panel-desktop.png', phoneShot: 'html-panel-phone.png', label: 'split page' });
+  await htmlNearbyChecks({ browser, file: withShots.file, check, errors: pageErrors, has3d: true, shotsDir: shots, shot: 'split-nearby-page.png', label: 'split page' });
   // the export options in the gear: the page starts with the plan only and the panel open
   await gear(page);
   await page.selectOption('[data-field=overhead-panes]', 'plan');

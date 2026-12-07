@@ -256,7 +256,7 @@ node tools/xray.mjs run issues.overhead --param format=html --param splitBy=Fiel
 ### Many files from one load: a job file
 
 When a weekly pack has many parts, write them down once. A job file is a JSON list of jobs, or `{ "defaults": {...}, "jobs": [...] }` where each job takes
-the defaults it does not set. A job has the parameters above plus `name`, `look`, `format`, `gps`, `props`, `cut`, `panes`, `panel` and `nearby` (and, with `--render`, `render`, `png`, `width`, `height`, `scale`, `shots`, `shotLimit`):
+the defaults it does not set. A job has the parameters above plus `name`, `look`, `format`, `gps`, `props`, `cut`, `panes`, `panel`, `nearby` and `nearPin` (and, with `--render`, `render`, `png`, `width`, `height`, `scale`, `shots`, `shotLimit`):
 
 ```
 { "defaults": { "format": "html", "look": "ghost" },

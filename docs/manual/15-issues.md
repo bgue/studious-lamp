@@ -388,6 +388,21 @@ and the issue you are looking at stays selected. The distances are worked out in
 written into any attribute. Choose the starting radius in the gear's Export group (**Nearby radius**, under GPS page) or with `nearby`
 (5 to 500 m) in `issues.overhead`, `issues.overheadBatch`, a job of jobs.json, `export issues.overhead(...)` and `xray run ... --nearby 40`.
 
+You can also choose the anchor pin yourself, without selecting it first: long-press a pin (a right-click on a computer) and choose **Work near #12
+title**, or type its number in the **Near #** field. That issue is locked as the anchor while you flip: its pin has a double ring that is
+different from the ring of the selected pin, and the label names it ("Near #12 Pump P-101A"). In the viewer the Issue tab's **What's nearby**
+button (below Find related...) opens the plan in Nearby on that issue, and the issue tab and the dock follow each flip while the label stays.
+`nearPin` (the pin number, as in the table) starts an exported page on that anchor: **Nearby starts near issue #** in the gear's Export group,
+`nearPin` in `issues.overhead`, `issues.overheadBatch`, a job and `export issues.overhead(...)`, and `xray run ... --near-pin 12`.
+
+Nearby needs no GPS. In the office, select a pin (on the plan, in the 3D view, or in the Issues list) and press **What's nearby** (the
+Nearby button of the plan, or the button in the Issue tab's detail): that pin is the anchor, the distances are plan distances, and Same
+level is on when the levels are known. Every exported page with a properties panel (the table page, with or without the 3D picture) has the
+same button under the issue; the panel then shows a **Nearby** group with the five nearest (number, title, type, "12 m NE"), **Show all N
+within R m**, the radius chips and Same level. A row, or Prev and Next, flips to that issue and the anchor stays. Tapping another pin on
+the map only selects it: the button then reads **Re-centre here**, and only pressing it moves the anchor. The anchor has its own ring on
+the plan and on the 3D picture.
+
 Large models stay light: tiny parts are left out, equal outlines are drawn once, shapes of one colour and height share one path, and
 above 6,000 shapes the smallest parts go first. The file's last line says how many elements became how many shapes.
 

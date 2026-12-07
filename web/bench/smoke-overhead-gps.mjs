@@ -16,7 +16,7 @@
 //     "Near this" re-anchors on the shown issue (sorted by distance from it) and "Near me" goes back; the shown issue stays selected while the
 //     fix moves; the device position is nowhere in storage or in an attribute of the DOM; a 360 px phone: no sideways scroll, every button
 //     at least 44 px, the Prev and Next bar at the bottom of the screen;
-//   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png, gps-nearby-phone.png, gps-nearby-desktop.png, viewer-nearby.png in $GPS_SHOTS.
+//   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png, gps-nearby-phone.png, gps-nearby-desktop.png, gps-nearby-phone-expanded.png, gps-nearby-anchor.png, viewer-nearby.png in $GPS_SHOTS.
 // Usage: SMOKE_PORT=5935 node bench/smoke-overhead-gps.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -91,7 +91,7 @@ try {
   // the location of FZK-Haus (IfcSite 49 06' 01.6" N, 8 26' 11.5" E) is set by hand, with a 20 degree turn to exercise the rotation
   const geo0 = await vp.evaluate(() => { const g = window.__xrayMap.georef(); return g ? g.source : null; });
   // (the map controller can still be starting when the model is ready: set it again until it takes)
-  await vp.evaluate(async () => { for (let i = 0; i < 40; i++) { await window.__xrayMap.setManual({ lat: 49.10043, lon: 8.43654, rotation: 20 }, false); if (window.__xrayMap.georef()) return; await new Promise((r) => setTimeout(r, 250)); } });
+  await vp.evaluate(async () => { for (let i = 0; i < 120; i++) { await window.__xrayMap.setManual({ lat: 49.10043, lon: 8.43654, rotation: 20 }, true); if (window.__xrayMap.georef()) return; await new Promise((r) => setTimeout(r, 250)); } });
   const geo = await vp.evaluate(() => { const g = window.__xrayMap.georef(); return g ? { lat: g.lat, lon: g.lon, source: g.source, rotation: g.rotation } : null; });
   check('FZK-Haus gets a location set by hand (the sidecar has none)', geo0 === null && !!geo && geo.source === 'manual' && Math.abs(geo.lat - 49.1) < 0.1 && geo.rotation === 20, JSON.stringify([geo0, geo]));
 
@@ -115,6 +115,8 @@ try {
   await vp.evaluate(() => window.__xrayIssues.open('issues'));
   await vp.evaluate(async () => { await window.__xrayField.overhead.open({}); });
   await vp.waitForSelector('[data-overhead] [data-overhead-map] .xo-pin', { state: 'attached' });
+  // the plan reads the location when it draws: wait until it has it (the map controller can hand it over a moment after setManual)
+  await vp.waitForFunction(() => !!window.__xrayField.overhead.view.data()?.geo, null, { timeout: 20000 }).catch(async () => { console.log('DIAG', JSON.stringify(await vp.evaluate(() => ({ g: !!window.__xrayMap.georef(), geo: window.__xrayField.overhead.view.data()?.geo ?? null, st: window.__xrayMap.state().status })))); });
   await gear(vp);
   await vp.click('[data-overhead] details:has([data-overhead-gps]) summary');
   const dlg = await vp.evaluate(() => ({
@@ -129,6 +131,16 @@ try {
   check('Export HTML gives the live map page', !!exp && /xo-geo/.test(exp.text) && /fzk|FZK/i.test(exp.name) && /<b>Location<\/b>Manual/.test(exp.text), exp?.name);
   const file = join(tmp, exp.name);
   writeFileSync(file, exp.text);
+  // the gear's "Nearby starts near issue #" sets nearPin: that export opens in Nearby on that anchor
+  await vp.fill('[data-field=overhead-nearpin]', '4');
+  await vp.dispatchEvent('[data-field=overhead-nearpin]', 'change');
+  const expNP = await vp.evaluate(() => { const r = window.__xrayField.overhead.view.exportFile('html', false); return r ? { text: r.text, np: window.__xrayField.overhead.view.state.nearPin } : null; });
+  await vp.fill('[data-field=overhead-nearpin]', '');
+  await vp.dispatchEvent('[data-field=overhead-nearpin]', 'change');
+  const expNone = await vp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
+  check('the gear sets nearPin: the export carries it (and an empty field takes it out)', expNP?.np === 4 && /"np":4/.test(expNP.text) && !/"np":/.test(expNone), String(expNP?.np));
+  const fileNP = join(tmp, 'nearpin-' + exp.name);
+  writeFileSync(fileNP, expNP.text);
   const plain = await vp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
   check('the file allows no host and has no tile control', !/https:\/\/(tile|server)\./.test(plain.replace(/<a [^>]*>/g, '')) && !/id="xo-tiles-on"/.test(plain) && /default-src 'none'/.test(plain));
 
@@ -158,6 +170,8 @@ try {
     for (let k = 0; k < 3; k++) { await vp.click('[data-act=overhead-nb-next]'); seen.push(await nbv()); }
     const want3 = order.slice(0, 3).map((x) => x.n);
     check('viewer: Next three times selects the issues in distance order with "k of N"', JSON.stringify(seen.map((x) => x.sel)) === JSON.stringify(want3) && seen.map((x) => x.pos).join('|') === `1 of ${order.length}|2 of ${order.length}|3 of ${order.length}`, `${seen.map((x) => x.sel)} vs ${want3}`);
+    const tab = await vp.evaluate(() => ({ title: document.querySelector('[data-issue-title]')?.textContent ?? '', head: document.querySelector('[data-overhead-nearby] .xo-nba').textContent, dock: !!document.querySelector('[data-field-detail]') }));
+    check('viewer: the Issues tab detail shows the flipped issue while the anchor label stays "Near #' + anchor.n + '"', tab.title.includes('Check ' + seen[2].sel) && new RegExp(`^Near #${anchor.n} `).test(tab.head) && tab.dock, JSON.stringify(tab));
     const dm = /^(\d+) m ([NESW]{1,2})$/.exec(seen[2].dir);
     check('viewer: distance and compass direction from the anchor ("18 m NE")', !!dm && Math.abs(Number(dm[1]) - order[2].d) <= 0.51, `${seen[2].dir} vs ${order[2].d.toFixed(1)}`);
     for (let k = 0; k < order.length - 3; k++) await vp.click('[data-act=overhead-nb-next]');
@@ -189,6 +203,61 @@ try {
     const vph = await vp.evaluate(() => { const b = document.querySelector('[data-overhead-nearby]'); const bs = [...b.querySelectorAll('button')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.right)]; }); return { box: Math.round(b.getBoundingClientRect().right), w: innerWidth, small: bs.filter((x) => x[0] < 44 || x[1] < 44).length, over: bs.filter((x) => x[2] > innerWidth).length, sw: b.scrollWidth, cw: b.clientWidth }; });
     check('viewer: Nearby fits 360 px: buttons at least 44 px, nothing past the edge', vph.small === 0 && vph.over === 0 && vph.box <= vph.w && vph.sw <= vph.cw + 1, JSON.stringify(vph));
     await vp.setViewportSize({ width: 1400, height: 860 });
+    // anchoring a pin directly: long-press, right-click, the Near # field; the pin need not be selected, and the anchor stays while flipping
+    {
+      await vp.evaluate(() => window.__xrayField.overhead.view.setSelected(null, false));
+      const lab = () => vp.evaluate(() => document.querySelector('[data-overhead-nearby] .xo-nba').textContent);
+      const centreOfPin = (n) => vp.evaluate((n) => { const e = document.querySelector(`[data-overhead] .xo-pin[data-n="${n}"]`); if (!e || e.classList.contains('cl')) return null; const r = e.getBoundingClientRect(); const m = document.querySelector('[data-overhead-map]').getBoundingClientRect(); return r.width > 0 && r.x > m.x && r.right < m.right && r.y > m.y && r.bottom < m.bottom ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; }, n);
+      const vis = [];
+      for (const p of vd.pins) { const c = await centreOfPin(p.n); if (c) vis.push({ n: p.n, c }); }
+      check('viewer: at least three pins are clickable on the plan (for the anchoring tests)', vis.length >= 3, String(vis.length));
+      const ringOf = () => vp.evaluate(() => !!document.querySelector('.xo-nbg circle[r="26"]'));
+      const sels = () => vp.evaluate(() => document.querySelectorAll('.xo-pin.sel').length);
+      const [pA, pB, pC] = vis;
+      // long press
+      await vp.mouse.move(pA.c.x, pA.c.y);
+      await vp.mouse.down();
+      await vp.waitForTimeout(750);
+      await vp.mouse.up();
+      const menu = await vp.evaluate(() => { const m = document.querySelector('[data-overhead-nb-menu]'); return { hidden: m.hidden, text: m.textContent }; });
+      check('viewer: a long press on a pin offers "Work near #n title"', !menu.hidden && menu.text.startsWith(`Work near #${pA.n} `), JSON.stringify(menu));
+      check('viewer: the long press did not select the pin', (await sels()) === 0);
+      await vp.click('[data-act=overhead-nb-menu-go]');
+      check('viewer: Work near this anchors on the pressed pin without selecting it first; the anchor has its own ring and the label names it', new RegExp(`^Near #${pA.n} \\S`).test(await lab()) && (await ringOf()), await lab());
+      const ordA = vd.pins.filter((p) => p.n !== pA.n).map((p) => ({ n: p.n, d: dist(vd.pins.find((q) => q.n === pA.n), p) })).sort((a, b) => a.d - b.d || a.n - b.n);
+      await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+      await vp.click('[data-act=overhead-nb-next]');
+      await vp.click('[data-act=overhead-nb-next]');
+      check('viewer: flipping from the chosen anchor keeps it ("Near #' + pA.n + '") and walks its list', new RegExp(`^Near #${pA.n} `).test(await lab()) && (await nbv()).sel === ordA[1]?.n, `${await lab()} ${(await nbv()).sel} vs ${ordA[1]?.n}`);
+      // right-click
+      await vp.click('[data-act=overhead-fit]');
+      const cB = await centreOfPin(pB.n);
+      await vp.mouse.click(cB.x, cB.y, { button: 'right' });
+      const menu2 = await vp.evaluate(() => { const m = document.querySelector('[data-overhead-nb-menu]'); return { hidden: m.hidden, text: m.textContent }; });
+      check('viewer: right-click on a pin offers the same menu', !menu2.hidden && menu2.text.startsWith(`Work near #${pB.n} `), JSON.stringify(menu2));
+      await vp.keyboard.press('Escape');
+      check('viewer: Escape closes the menu and the anchor is unchanged', (await vp.evaluate(() => document.querySelector('[data-overhead-nb-menu]').hidden)) && new RegExp(`^Near #${pA.n} `).test(await lab()));
+      await vp.mouse.click(cB.x, cB.y, { button: 'right' });
+      await vp.click('[data-act=overhead-nb-menu-go]');
+      check('viewer: choosing it re-anchors on the right-clicked pin', new RegExp(`^Near #${pB.n} `).test(await lab()), await lab());
+      // the number field
+      await vp.fill('[data-field=overhead-nb-pin]', String(pC.n));
+      await vp.press('[data-field=overhead-nb-pin]', 'Enter');
+      check('viewer: the Near # field anchors on that pin number', new RegExp(`^Near #${pC.n} `).test(await lab()), await lab());
+      await vp.fill('[data-field=overhead-nb-pin]', '999');
+      await vp.press('[data-field=overhead-nb-pin]', 'Enter');
+      check('viewer: an unknown number leaves the anchor and says so', new RegExp(`^Near #${pC.n} `).test(await lab()) && /no issue #999/i.test(await vp.evaluate(() => document.querySelector('[data-overhead] .xo-status, [data-overhead-status]')?.textContent ?? document.body.textContent)));
+      // the Issues tab's "Work near this": opens the plan in Nearby on the issue the detail shows
+      await vp.click('[data-act=overhead-nearby]');
+      await vp.evaluate(() => window.__xrayField.overhead.view.close());
+      const shown = await vp.evaluate(() => document.querySelector('[data-issue-title]')?.textContent ?? '');
+      const sn = /Check (\d+)/.exec(shown)?.[1];
+      await vp.click('[data-act=fi-near-this]');
+      await vp.waitForSelector('[data-overhead-nearby]:not([hidden])');
+      check('viewer: "Work near this" in the Issue tab opens the plan in Nearby anchored on that issue', !!sn && new RegExp(`^Near #${sn} `).test(await lab()), `${shown} ${await lab()}`);
+      await vp.click('[data-act=overhead-nb-next]');
+      check('viewer: and it stays the anchor while flipping', !!sn && new RegExp(`^Near #${sn} `).test(await lab()));
+    }
     await vp.click('[data-act=overhead-nearby]');
     check('viewer: Nearby turns off', (await nbv()).hidden === true);
   }
@@ -212,7 +281,7 @@ try {
       await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
       await page.route('http://site.test/plan.html', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: exp.text }));
       await page.goto('http://site.test/plan.html');
-    } else await page.goto(pathToFileURL(file).href);
+    } else await page.goto(pathToFileURL(opts.file ?? file).href);
     return { ctx, page };
   };
   const me = (page) => page.evaluate(() => { const g = document.getElementById('xo-me'); return g ? { x: Number(g.dataset.x), y: -Number(g.dataset.y), acc: Number(g.dataset.acc), cone: !!g.querySelector('path') } : null; });
@@ -551,30 +620,135 @@ try {
     await w.ctx.close();
   }
 
-  // the phone, 360 px: everything within reach of one thumb
+  // ------------------------------------------------------------ Nearby on the page: the anchor chosen directly (nearPin, long-press, right-click, the number)
   {
-    const ph = await open({ mobile: true, viewport: { width: 360, height: 740 }, tag: 'nearby-phone', geo: at(1, 0, 0) });
+    const fix0 = at(1, 3.7, 2.3);
+    const fromPin = (a) => G.pins.filter((p) => p.n !== a).map((p) => ({ n: p.n, d: hav(P(a).lat, P(a).lon, p.lat, p.lon) })).sort((x, y) => x.d - y.d || x.n - y.n);
+    const w = await open({ tag: 'nearpin', file: fileNP, geo: fix0, viewport: { width: 1280, height: 900 } });
+    const np = w.page;
+    const lab = () => np.evaluate(() => document.getElementById('xo-nb-anchor').textContent);
+    const info = () => np.evaluate(() => ({ hidden: document.getElementById('xo-nb').hidden, mode: document.getElementById('xo-nb').dataset.mode, sel: Number(document.querySelector('.xo-pin.sel')?.dataset.n), rings: document.querySelectorAll('#xo-nbring circle, .xo-nbanchor circle').length, ring26: !!document.querySelector('circle[r="26"]'), anchor: document.getElementById('xo-nb-anchor').textContent, pos: document.getElementById('xo-nb-pos').textContent }));
+    await np.waitForTimeout(300);
+    const i0 = await info();
+    check('nearPin: the page starts in Nearby on that anchor ("Near #4 title") with its own ring, nothing selected', !i0.hidden && i0.mode === 'this' && /^Near #4 \S/.test(i0.anchor) && i0.ring26 && !i0.sel, JSON.stringify(i0));
+    await np.click('#xo-nb-next');
+    await np.click('#xo-nb-next');
+    const i2 = await info();
+    const want = fromPin(4);
+    check('nearPin: flipping walks the list from the anchor and the anchor stays "Near #4"', /^Near #4 /.test(i2.anchor) && i2.pos.startsWith('2 of') && i2.sel === want[1]?.n, JSON.stringify([i2, want.slice(0, 3)]));
+    const press = async (n, hold, button) => {
+      await np.locator(`#xo-p${n}`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      const b = await np.locator(`#xo-p${n}`).boundingBox();
+      await np.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      if (button === 'right') { await np.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: 'right' }); return; }
+      await np.mouse.down();
+      await np.waitForTimeout(hold);
+      await np.mouse.up();
+    };
+    const menu = () => np.evaluate(() => { const m = document.getElementById('xo-nb-menu'); return { hidden: m.hidden, text: document.getElementById('xo-nb-menu-go').textContent }; });
+    const before = (await info()).sel;
+    await press(2, 750);
+    const m1 = await menu();
+    check('page: a long press on a pin offers "Work near #2 title" and does not select it', !m1.hidden && m1.text.startsWith('Work near #2 ') && (await info()).sel === before, JSON.stringify([m1, before]));
+    await np.click('#xo-nb-menu-go');
+    check('page: Work near this anchors on the pressed pin; the label names it; the anchor stays while flipping', /^Near #2 \S/.test(await lab()) && (await np.evaluate(() => document.getElementById('xo-nb').dataset.mode)) === 'this', await lab());
+    await np.click('#xo-nb-next');
+    check('page: the anchor stays "Near #2" after a flip', /^Near #2 /.test(await lab()));
+    await press(3, 0, 'right');
+    const m2 = await menu();
+    check('page: right-click on a pin offers the menu', !m2.hidden && m2.text.startsWith('Work near #3 '), JSON.stringify(m2));
+    await np.keyboard.press('Escape');
+    check('page: Escape closes the menu, the anchor is unchanged', (await menu()).hidden && /^Near #2 /.test(await lab()));
+    await press(3, 0, 'right');
+    await np.click('#xo-nb-menu-go');
+    check('page: choosing it anchors on #3', /^Near #3 /.test(await lab()), await lab());
+    await np.fill('#xo-nb-pin', '5');
+    await np.press('#xo-nb-pin', 'Enter');
+    check('page: the Near # field anchors on that number', /^Near #5 /.test(await lab()), await lab());
+    await np.click('#xo-nb-next');
+    await np.click('#xo-nb-prev');
+    check('page: and the anchor stays "Near #5" while flipping', /^Near #5 /.test(await lab()));
+    await np.fill('#xo-nb-pin', '99');
+    await np.press('#xo-nb-pin', 'Enter');
+    check('page: an unknown number leaves the anchor and says so', /^Near #5 /.test(await lab()) && /no issue #99/i.test(await np.evaluate(() => document.body.textContent)));
+    const store = await np.evaluate(() => JSON.stringify([Object.keys(localStorage).map((k) => localStorage.getItem(k)), location.href]));
+    const k5 = [fix0.latitude.toFixed(5), fix0.longitude.toFixed(5)];
+    check('privacy: anchoring by pin puts no device position in storage or the URL', !k5.some((k) => store.includes(k)), store.slice(0, 120));
+    await np.screenshot({ path: join(shots, 'gps-nearby-anchor.png') });
+    await w.ctx.close();
+  }
+
+  // the phone, 360 px: everything within reach of one thumb, and the map stays in view while flipping
+  {
+    const ph = await open({ mobile: true, viewport: { width: 360, height: 740 }, tag: 'nearby-phone', geo: at(1, 3.7, 2.3) });
     const pp = ph.page;
     await pp.click('#xo-gps-btn');
     await pp.waitForSelector('#xo-dot');
     await pp.click('#xo-nb-btn');
+    const sum0 = await pp.evaluate(() => ({ text: document.getElementById('xo-nb-opts').textContent, optsShown: document.getElementById('xo-nb-optbox').offsetHeight > 0, boxH: Math.round(document.getElementById('xo-nb').getBoundingClientRect().height) }));
+    check('phone: the Nearby controls are one compact row ("Near me · 25 m · N within 25 m"), the options folded away', /^Near me · 25 m · \d+ within 25 m$/.test(sum0.text) && !sum0.optsShown && sum0.boxH <= 60, JSON.stringify(sum0));
+    await pp.click('#xo-nb-opts');
+    check('phone: the row opens to the anchor, radius and same level', await pp.evaluate(() => document.getElementById('xo-nb-optbox').offsetHeight > 100));
     await pp.click('.xg-chip[data-r="100"]');
+    await pp.click('#xo-nb-opts');
     await pp.click('#xo-nb-next');
     await pp.waitForTimeout(300);
+    const state = () => pp.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect();
+      const m = r(document.getElementById('map') || document.getElementById('xo-map'));
+      let t = Math.max(m.top, 0), b = Math.min(m.bottom, innerHeight);
+      const nbx = document.getElementById('xo-nb'), q = r(nbx);
+      if (getComputedStyle(nbx).position === 'sticky' && q.bottom > t && q.top <= 2) t = q.bottom;
+      for (const e of [document.getElementById('xo-pp'), document.querySelector('.xg-nbflip')]) if (e && e.offsetHeight && getComputedStyle(e).position === 'fixed') { const k = r(e); if (k.top > t && k.top < b) b = k.top; }
+      const sel = document.querySelector('.xo-pin.sel'), pr = sel ? r(sel) : null, cx = pr ? pr.left + pr.width / 2 : -1, cy = pr ? pr.top + pr.height / 2 : -1;
+      const pc = document.getElementById('xo-pp-c');
+      return {
+        frac: (b - t) / innerHeight, mapFrac: (Math.min(m.bottom, innerHeight) - Math.max(m.top, 0)) / innerHeight, inside: cx >= m.left && cx <= m.right && cy >= t && cy <= b, cy: Math.round(cy), t: Math.round(t), b: Math.round(b),
+        peek: document.getElementById('xo-pp').classList.contains('peek'), content: pc.offsetHeight > 0, pos: document.getElementById('xo-nb-pos').textContent, sel: Number(sel?.dataset.n),
+        line: document.getElementById('xo-pp-nb').textContent, title: document.getElementById('xo-pp-h').textContent, sx: document.documentElement.scrollWidth > innerWidth + 1,
+      };
+    });
+    const flipShots = [];
+    for (let k = 0; k < 3; k++) { await pp.click('#xo-nb-next'); await pp.waitForTimeout(150); flipShots.push(await state()); }
+    check('phone 360x740: the map keeps at least 55% of the screen while flipping', flipShots.every((x) => x.frac >= 0.55), JSON.stringify(flipShots.map((x) => [x.frac.toFixed(2), x.mapFrac.toFixed(2)])));
+    check('phone: the shown issue is in the visible part of the map, above the peek, at every step', flipShots.every((x) => x.inside), JSON.stringify(flipShots.map((x) => [x.cy, x.t, x.b])));
+    const f0 = flipShots[2];
+    check('phone: the sheet is a compact peek: number and title, type and status chip, "18 m NE · 3 of 7"', f0.peek && !f0.content && /^#\d+ /.test(f0.title) && /^\w+ · \w+\d* ?.*\d+ of \d+ · \d+ m [NESW]{1,2}/.test(f0.line) && f0.pos === '4 of 6', JSON.stringify([f0.peek, f0.content, f0.title, f0.line, f0.pos]));
+    // expand by a tap on the peek; Prev and Next in both states
+    const before = flipShots[2].pos;
+    await pp.click('#xo-nb-prev');
+    const peekPrev = await state();
+    check('phone: Prev and Next step within the peek', peekPrev.peek && peekPrev.pos !== before && peekPrev.inside, `${before} -> ${peekPrev.pos}`);
+    const box = await pp.locator('#xo-pp-nb').boundingBox();
+    await pp.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    const exp = await state();
+    check('phone: a tap on the peek expands it to the full properties', !exp.peek && exp.content, JSON.stringify([exp.peek, exp.content]));
+    await pp.screenshot({ path: join(shots, 'gps-nearby-phone-expanded.png') });
+    await pp.click('#xo-nb-next');
+    const e1 = await state();
+    await pp.click('#xo-pp-next');
+    const e2 = await state();
+    await pp.click('#xo-pp-prev');
+    const e3 = await state();
+    check('phone: Prev and Next (the bar and the sheet) step within the expanded sheet, which stays expanded', !e1.peek && !e2.peek && !e3.peek && new Set([peekPrev.pos, e1.pos, e2.pos]).size === 3 && e3.pos === e1.pos, [peekPrev.pos, e1.pos, e2.pos, e3.pos].join('|'));
+    const drag = (dy) => pp.evaluate((d) => { const b = document.getElementById('xo-pp-nb'), r = b.getBoundingClientRect(); const ev = (t, y) => new PointerEvent(t, { pointerType: 'touch', pointerId: 11, clientX: r.left + 100, clientY: y, bubbles: true }); b.dispatchEvent(ev('pointerdown', r.top + 10)); b.dispatchEvent(ev('pointerup', r.top + 10 + d)); }, dy);
+    await drag(70);
+    const down = await state();
+    await drag(-70);
+    const up = await state();
+    check('phone: dragging the sheet down makes it a peek again, up expands it', down.peek && !down.content && !up.peek && up.content, JSON.stringify([down.peek, up.peek]));
+    await drag(70);
+    await pp.click('#xo-nb-next');
+    const back = await state();
+    check('phone: no sideways scroll, and the pin is still in the visible map after expanding and collapsing', !back.sx && back.peek && back.inside, JSON.stringify([back.sx, back.peek, back.inside]));
     const lay = await pp.evaluate(() => {
       const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
       const bs = [...document.querySelectorAll('#xo-nb button, .xo-pp.open button, #xo-nb-btn, #xo-gps-btn')].filter(vis).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id || b.className, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right) }; });
       const fl = document.querySelector('.xg-nbflip').getBoundingClientRect();
-      const chips = [...document.querySelectorAll('.xg-chip')].map((b) => Math.round(b.getBoundingClientRect().right));
-      return { sx: document.documentElement.scrollWidth > innerWidth + 1, small: bs.filter((b) => b.w < 44 || b.h < 44), over: bs.filter((b) => b.right > innerWidth), n: bs.length, flipBottom: Math.round(fl.bottom), flipH: Math.round(fl.height), vh: innerHeight, chips };
+      return { small: bs.filter((b) => b.w < 44 || b.h < 44), over: bs.filter((b) => b.right > innerWidth), n: bs.length, flipBottom: Math.round(fl.bottom), flipH: Math.round(fl.height), vh: innerHeight };
     });
-    check('phone 360 px: no sideways scroll, every Nearby button at least 44 px, nothing past the right edge', !lay.sx && lay.small.length === 0 && lay.over.length === 0 && lay.n >= 10, JSON.stringify(lay));
+    check('phone 360 px: every visible Nearby and sheet button at least 44 px, nothing past the right edge', lay.small.length === 0 && lay.over.length === 0 && lay.n >= 6, JSON.stringify(lay));
     check('phone: Prev and Next sit in a bar at the bottom of the screen (thumb reach)', lay.flipBottom >= lay.vh - 2 && lay.flipH >= 56, `${lay.flipBottom} of ${lay.vh}`);
-    const before = await pp.evaluate(() => document.getElementById('xo-nb-pos').textContent);
-    await pp.touchscreen.tap(250, 700);
-    const after = await pp.evaluate(() => document.getElementById('xo-nb-pos').textContent);
-    check('phone: a tap on Next (right of the bottom bar) flips', after !== before && /^\d+ of \d+$/.test(after), `${before} -> ${after}`);
-    await pp.evaluate(() => window.scrollTo(0, 0));
     await pp.screenshot({ path: join(shots, 'gps-nearby-phone.png') });
     await ph.ctx.close();
   }
