@@ -1,0 +1,7 @@
+--- script
+zone "Crane" radius 3 m around class IfcStair
+remove zone "Crain"
+--- host
+fzk
+--- expect
+error | zones.unknown | 2:13-20 | There is no zone called "Crain" at this point of the script. | Did you mean `"Crane"`? A zone exists from its `zone` line until `remove zone`. | 

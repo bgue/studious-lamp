@@ -13,7 +13,7 @@ import { downloadBlob } from '../../tools/download';
 import { getHudLayer } from '../hud';
 import type { HudFrame } from '../hud';
 import type { ScorePlayer } from '../player';
-import type { Score } from '../score';
+import type { Score, V3 } from '../score';
 import { scoreEnd } from '../score';
 import { bitrateFor, browserSupportFn, chooseEncoder } from './encoder';
 import type { EncoderChoice } from './encoder';
@@ -23,6 +23,8 @@ import { fileBase, sanitizeOptions } from './options';
 import type { ExportOptions } from './options';
 import { frameCount } from './schedule';
 import { PngZipSink, VideoFileSink, canvasToPng } from './sinks';
+import { beginRecording, chaptersVtt, collectSidecars, pictureFileName, subtitlesVtt } from './sidecars';
+import type { ChapterItem, PictureItem, SubtitleItem } from './sidecars';
 import { hudPixelRatio, resolveOutputSize, withOutputSize } from './size';
 import type { OutputSize } from './size';
 import { openBusyOverlay } from './ui';
@@ -35,9 +37,21 @@ export interface RecordLink {
   setExporting(on: boolean): void;
 }
 
+/** The extras of a recording (docs/design/script-extensions.md D.3): what the `subtitle`, `chapter` and `export picture` statements of a script gave. */
+export interface RecordSidecars {
+  subtitles: SubtitleItem[];
+  chapters: ChapterItem[];
+  /** The WebVTT texts, null when the script has none of that kind. They are written whether or not the export draws captions. */
+  subtitlesVtt: string | null;
+  chaptersVtt: string | null;
+  /** The stills, in time order; `png` is base64 so the result can cross a page boundary as JSON. */
+  stills: Array<{ name: string; file: string; at: number; width: number; height: number; bytes: number; png: string }>;
+}
+
 export interface RecordResult {
   ok: boolean;
   cancelled?: boolean;
+  sidecars?: RecordSidecars;
   /** Why it failed or what changed (shown to the person). */
   message: string;
   /** Which way it was recorded. */
@@ -119,16 +133,27 @@ export class Recorder {
   // ---------------------------------------------------------------- export
 
   /** Record `score`. Never throws: the result says what happened. Downloads the file unless `download` is false. */
-  async run(score: Score, optsIn: Partial<ExportOptions>, hooks: { download?: boolean; onDone?: (r: RecordResult) => void } = {}): Promise<RecordResult> {
+  async run(score: Score, optsIn: Partial<ExportOptions>, hooks: { download?: boolean; onDone?: (r: RecordResult) => void; /** Only the stills of `export picture(...)`: no video (`xray film --stills-only`). */ picturesOnly?: boolean } = {}): Promise<RecordResult> {
     const why = this.blocker();
     if (why) return this.finish({ ok: false, message: why }, hooks);
     const opts = sanitizeOptions(optsIn);
     const name = fileBase(opts.name);
     this.busy = true;
     this.cancelled = false;
+    // while a recording runs the operator film.picture leaves the stills to the recorder (below)
+    const endRecording = beginRecording();
     let overlay: BusyOverlay | null = null;
     try {
       if (this.link.player.playing) this.link.player.stop();
+      const found = collectSidecars(score.cues);
+      if (hooks.picturesOnly) {
+        if (found.pictures.length === 0) return this.finish({ ok: false, message: 'The script has no `export picture(...)` statement, so there is nothing to save.' }, hooks);
+        overlay = openBusyOverlay('Saving pictures', () => this.cancel(), { dim: true });
+        const side = await this.sidecarsFor(score, opts, found, overlay);
+        if (!side) return this.finish({ ok: false, cancelled: true, message: 'Recording cancelled.' }, hooks);
+        if (hooks.download !== false) this.downloadSidecars(name, side);
+        return this.finish({ ok: true, message: `Saved ${side.stills.length} picture${side.stills.length === 1 ? '' : 's'}.`, sidecars: side }, hooks);
+      }
       const plan = await this.plan(opts);
       if (plan.kind === 'error') return this.finish({ ok: false, message: plan.message }, hooks);
       overlay = openBusyOverlay(plan.kind === 'realtime' ? 'Recording in real time' : 'Recording a video', () => this.cancel(), { dim: plan.kind !== 'realtime' });
@@ -136,13 +161,28 @@ export class Recorder {
       if (res.cancelled) return this.finish({ ok: false, cancelled: true, message: 'Recording cancelled.' }, hooks);
       const file = res.file!;
       this.lastBlob = file.blob;
-      if (hooks.download !== false) downloadBlob(file.blob, `${name}.${file.extension}`);
+      let side: RecordSidecars | undefined;
+      if (found.subtitles.length || found.chapters.length || found.pictures.length) {
+        overlay.note('Writing the subtitles, chapters and pictures');
+        try {
+          side = (await this.sidecarsFor(score, opts, found, overlay)) ?? undefined;
+        } catch (e) {
+          console.error('pictures failed', e);
+          return this.finish({ ok: false, message: `The video was recorded, but a picture could not be saved: ${e instanceof Error ? e.message : String(e)}` }, hooks);
+        }
+        if (!side) return this.finish({ ok: false, cancelled: true, message: 'Recording cancelled.' }, hooks);
+      }
+      if (hooks.download !== false) {
+        downloadBlob(file.blob, `${name}.${file.extension}`);
+        if (side) this.downloadSidecars(name, side);
+      }
       return this.finish(
         {
           ok: true,
           path: plan.kind === 'realtime' ? 'realtime' : 'frames',
           message: `Saved ${name}.${file.extension} (${(file.blob.size / 1024 / 1024).toFixed(1)} MB, ${file.description}, ${file.frames} frames).`,
           file: { name: `${name}.${file.extension}`, bytes: file.blob.size, mime: file.mime, frames: file.frames, description: file.description, width: res.width, height: res.height, fps: res.fps },
+          ...(side ? { sidecars: side } : {}),
         },
         hooks,
       );
@@ -154,7 +194,108 @@ export class Recorder {
       this.busy = false;
       this.compositor = null;
       this.realtimeStop = null;
+      endRecording();
     }
+  }
+
+  /** The WebVTT files and the stills of a score. Null when cancelled. Subtitles are collected from the cues, so they do not depend on the HUD option. */
+  private async sidecarsFor(score: Score, opts: ExportOptions, found: ReturnType<typeof collectSidecars>, overlay: BusyOverlay | null): Promise<RecordSidecars | null> {
+    const duration = Math.max(score.duration, scoreEnd(score.cues));
+    const shots = await this.capturePictures(score, found.pictures, opts, overlay);
+    if (shots === null) return null;
+    return {
+      subtitles: found.subtitles,
+      chapters: found.chapters,
+      subtitlesVtt: subtitlesVtt(found.subtitles),
+      chaptersVtt: chaptersVtt(found.chapters, duration),
+      stills: shots,
+    };
+  }
+
+  private downloadSidecars(name: string, s: RecordSidecars): void {
+    if (s.subtitlesVtt) downloadBlob(new Blob([s.subtitlesVtt], { type: 'text/vtt' }), `${name}.vtt`);
+    if (s.chaptersVtt) downloadBlob(new Blob([s.chaptersVtt], { type: 'text/vtt' }), `${name}.chapters.vtt`);
+    for (const st of s.stills) downloadBlob(new Blob([base64ToBytes(st.png) as BlobPart], { type: 'image/png' }), st.file);
+  }
+
+  /**
+   * The stills of `export picture(...)`: for each the player seeks to the picture's time (cues and 4D states are evaluated from scratch, so
+   * the picture does not depend on the order), the viewer draws a frame at the output size, the HUD goes over it when the picture wants it,
+   * and the canvas is read as PNG. Null when cancelled.
+   */
+  private async capturePictures(score: Score, pictures: readonly PictureItem[], opts: ExportOptions, overlay: BusyOverlay | null): Promise<RecordSidecars['stills'] | null> {
+    if (pictures.length === 0) return [];
+    const app = this.app;
+    const link = this.link;
+    const size = resolveOutputSize(opts.size, this.windowSize(), this.maxSide());
+    const duration = Math.max(score.duration, scoreEnd(score.cues));
+    const hudScale = hudPixelRatio(size, app.canvas.clientHeight || size.height);
+    const cssW = size.width / hudScale;
+    const cssH = size.height / hudScale;
+    const v = new Vector3();
+    const restoreLoop = app.pauseLoop();
+    link.setExporting(true);
+    const out: RecordSidecars['stills'] = [];
+    try {
+      const vbase = performance.now();
+      await withOutputSize(app.renderer, size, async () => {
+        if (!link.player.play(score, { restore: true })) throw new Error('The score player did not start');
+        try {
+          const c = document.createElement('canvas');
+          c.width = size.width;
+          c.height = size.height;
+          const g = c.getContext('2d');
+          const hc = document.createElement('canvas');
+          hc.width = size.width;
+          hc.height = size.height;
+          const hg = hc.getContext('2d');
+          if (!g || !hg) throw new Error('No 2D canvas for the pictures');
+          for (let i = 0; i < pictures.length; i++) {
+            if (this.cancelled) return;
+            const pic = pictures[i]!;
+            link.player.seek(Math.max(0, pic.at));
+            app.renderer.markDirty();
+            // two frames: the second lets a camera that eases or a fade that started with the seek settle
+            app.stepFrame(vbase + i * 40);
+            app.stepFrame(vbase + i * 40 + 20);
+            g.clearRect(0, 0, size.width, size.height);
+            g.drawImage(app.canvas, 0, 0, size.width, size.height);
+            const hud = pic.hud ? getHudLayer() : null;
+            const t = link.player.time;
+            if (hud && hud.active(t)) {
+              hg.clearRect(0, 0, size.width, size.height);
+              hud.draw(hg, {
+                t,
+                duration,
+                width: cssW,
+                height: cssH,
+                pixelRatio: hudScale,
+                recording: true,
+                project: ((p: V3) => {
+                  v.set(p[0], p[1], p[2]).project(app.renderer.camera);
+                  if (!(v.z > -1 && v.z < 1)) return null;
+                  const x = ((v.x + 1) / 2) * cssW;
+                  const y = ((1 - v.y) / 2) * cssH;
+                  return x < 0 || y < 0 || x > cssW || y > cssH ? null : { x, y };
+                }) as HudFrame['project'],
+              });
+              g.drawImage(hc, 0, 0, size.width, size.height);
+            }
+            const png = await canvasToPng(c as unknown as CanvasLike);
+            out.push({ name: pic.name, file: pictureFileName(pic.name), at: pic.at, width: size.width, height: size.height, bytes: png.length, png: bytesToBase64(png) });
+            overlay?.note(`Picture ${i + 1} of ${pictures.length}`);
+            await yieldTurn();
+          }
+        } finally {
+          if (link.player.playing) link.player.stop();
+        }
+      });
+    } finally {
+      link.setExporting(false);
+      restoreLoop();
+      app.renderer.markDirty();
+    }
+    return this.cancelled ? null : out;
   }
 
   private finish(r: RecordResult, hooks: { onDone?: (r: RecordResult) => void }): RecordResult {
@@ -459,4 +600,32 @@ function nullSink(): FrameSink {
     finish: async () => ({ blob: new Blob([]), mime: 'application/octet-stream', extension: 'bin', frames: 0, description: 'timing run' }),
     cancel: async () => {},
   };
+}
+
+// ---------------------------------------------------------------- bytes and the live picture
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export function base64ToBytes(text: string): Uint8Array {
+  const s = atob(text);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+/**
+ * The operator `film.picture` in live play: draw a frame now and hand the browser a PNG of the view (the viewer's canvas; the HUD is not
+ * in it, it is drawn by the page). In a recording the operator does nothing and the recorder saves the composed frame.
+ */
+export async function livePicture(app: ViewerApp, name: string): Promise<{ file: string; bytes: number; width: number; height: number }> {
+  app.renderer.markDirty();
+  app.stepFrame(performance.now());
+  const png = await canvasToPng(app.canvas as unknown as CanvasLike);
+  const file = pictureFileName(name);
+  downloadBlob(new Blob([png as BlobPart], { type: 'image/png' }), file);
+  return { file, bytes: png.length, width: app.canvas.width, height: app.canvas.height };
 }

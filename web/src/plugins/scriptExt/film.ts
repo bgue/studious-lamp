@@ -1,4 +1,7 @@
-// Host side of the film script extension (docs/design/script-extensions.md A.9): what it registers with the viewer at import time,
-// through src/anim/script/ext/host.ts (registerCueRunner, registerColumns). Empty until the extension is built; the
-// extension's own pieces live in src/anim/script/ext/film/.
-export {};
+// Host side of the film script extension (docs/design/script-extensions.md A.9): `subtitle` and `chapter` are not drawn by the viewer.
+// The recorder collects them from the score into the sidecar files (src/anim/record/sidecars.ts), so their runners only let the player
+// report the cue (the Script tab follows it). The still is the operator `film.picture` (src/ops/exportOps.ts).
+import { registerCueRunner } from '../../anim/cueRunners';
+
+registerCueRunner('subtitle', () => ({ update: () => undefined }));
+registerCueRunner('chapter', () => ({ update: () => undefined }));

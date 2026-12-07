@@ -1,0 +1,6 @@
+--- script
+zone "A" around class IfcStair
+--- host
+fzk
+--- expect
+error | zones.expected | 1:10-16 | Expected `radius` or `swing` and a distance, found `around`. | zone "Exclusion" radius 3 m around class IfcPump | 

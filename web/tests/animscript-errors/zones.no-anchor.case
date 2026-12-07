@@ -1,0 +1,6 @@
+--- script
+zone "A" radius 3 m around class IfcNothingHere
+--- host
+fzk
+--- expect
+warning | zones.no-anchor | 1:28-48 | Nothing is at the anchor of "A", so the zone is not drawn. | Check the elements after `around`: around class IfcPump. | 

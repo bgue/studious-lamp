@@ -1,0 +1,56 @@
+--- script
+zone "Z0" radius 1 m around point 0, 0
+zone "Z1" radius 1 m around point 0, 0
+zone "Z2" radius 1 m around point 0, 0
+zone "Z3" radius 1 m around point 0, 0
+zone "Z4" radius 1 m around point 0, 0
+zone "Z5" radius 1 m around point 0, 0
+zone "Z6" radius 1 m around point 0, 0
+zone "Z7" radius 1 m around point 0, 0
+zone "Z8" radius 1 m around point 0, 0
+zone "Z9" radius 1 m around point 0, 0
+zone "Z10" radius 1 m around point 0, 0
+zone "Z11" radius 1 m around point 0, 0
+zone "Z12" radius 1 m around point 0, 0
+zone "Z13" radius 1 m around point 0, 0
+zone "Z14" radius 1 m around point 0, 0
+zone "Z15" radius 1 m around point 0, 0
+zone "Z16" radius 1 m around point 0, 0
+zone "Z17" radius 1 m around point 0, 0
+zone "Z18" radius 1 m around point 0, 0
+zone "Z19" radius 1 m around point 0, 0
+zone "Z20" radius 1 m around point 0, 0
+zone "Z21" radius 1 m around point 0, 0
+zone "Z22" radius 1 m around point 0, 0
+zone "Z23" radius 1 m around point 0, 0
+zone "Z24" radius 1 m around point 0, 0
+zone "Z25" radius 1 m around point 0, 0
+zone "Z26" radius 1 m around point 0, 0
+zone "Z27" radius 1 m around point 0, 0
+zone "Z28" radius 1 m around point 0, 0
+zone "Z29" radius 1 m around point 0, 0
+zone "Z30" radius 1 m around point 0, 0
+zone "Z31" radius 1 m around point 0, 0
+zone "Z32" radius 1 m around point 0, 0
+zone "Z33" radius 1 m around point 0, 0
+zone "Z34" radius 1 m around point 0, 0
+zone "Z35" radius 1 m around point 0, 0
+zone "Z36" radius 1 m around point 0, 0
+zone "Z37" radius 1 m around point 0, 0
+zone "Z38" radius 1 m around point 0, 0
+zone "Z39" radius 1 m around point 0, 0
+zone "Z40" radius 1 m around point 0, 0
+zone "Z41" radius 1 m around point 0, 0
+zone "Z42" radius 1 m around point 0, 0
+zone "Z43" radius 1 m around point 0, 0
+zone "Z44" radius 1 m around point 0, 0
+zone "Z45" radius 1 m around point 0, 0
+zone "Z46" radius 1 m around point 0, 0
+zone "Z47" radius 1 m around point 0, 0
+zone "Z48" radius 1 m around point 0, 0
+zone "Z49" radius 1 m around point 0, 0
+zone "Z50" radius 1 m around point 0, 0
+--- host
+none
+--- expect
+error | zones.too-many | 51:6-11 | There are already 50 zones at this point of the script; "Z50" would be one more. | Take some away first: remove zone "Name", or remove zones. | 

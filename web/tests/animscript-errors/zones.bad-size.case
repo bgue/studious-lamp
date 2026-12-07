@@ -1,0 +1,6 @@
+--- script
+zone "A" radius 0 m around class IfcStair
+--- host
+fzk
+--- expect
+error | zones.bad-size | 1:17-20 | The radius of "A" must be more than 0. | For example: radius 3 m. | 

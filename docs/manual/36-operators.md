@@ -90,7 +90,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-95 operators, 29 of them run without the viewer.
+96 operators, 29 of them run without the viewer.
 
 ### 4D
 
@@ -252,7 +252,15 @@ Needs: model.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `film.picture` | export | no | script |
 | `view.exportBlender` | export | yes | palette, cli, mcp, script |
+
+**`film.picture`**: Save a still of the film (picture). The still of a script: `export picture(name = "pump-room")`. In a recording (the Record button, `xray film`) it is the composed frame at that moment of the film, with the HUD unless hud is false, saved next to the video as <name>.png. In live play the browser downloads a PNG of the view. The name is a file name: letters, digits, spaces, - and _.
+
+- `name` (string, default `"picture"`): File name without the extension: letters, digits, spaces, - and _.
+- `hud` (boolean, default `true`): Draw the HUD (captions, labels, legend) over the picture in a recording.
+
+Needs: viewer.
 
 **`view.exportBlender`**: Export a style to Blender (Python script). Writes a self-contained Python script that sets up a Blender scene in a style of the viewer: the own colour and opacity of every element, materials, world, camera, render settings, section, edges, glow and the focus in front. Run it in Blender (blender file.blend --python style.py) or paste it in the Text Editor. In the viewer it opens a dialog; on the command line the camera is a 3/4 view of the model.
 

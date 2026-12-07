@@ -1,0 +1,8 @@
+--- script
+chapter ""
+subtitle ""
+--- host
+none
+--- expect
+error | film.empty | 1:9-11 | A chapter needs some text. | For example: chapter "Pump area". | 
+error | film.empty | 2:10-12 | A subtitle needs some text. | For example: subtitle "Keep clear of the pump." for 4 seconds. | 

@@ -20,7 +20,9 @@ function section(n: number): string {
 
 /** Rules that are not used by another rule on purpose: the start rule, and rules that describe words of the language for the
  *  reader or for a test that compares them with the code (the reserved names, the loop names). */
-const START_OR_PROSE_ONLY = ['Script', 'Token', 'Query', 'Summary', 'ReservedName', 'LoopVar', 'RelationStop'];
+const START_OR_PROSE_ONLY = ['Script', 'Token', 'Query', 'Summary', 'ReservedName', 'LoopVar', 'RelationStop', 'FilmOp',
+  // roots of the zones and film pages: the Simple rule that lists them is written by the kernel on the main page
+  'Zone', 'Route', 'RemoveZone', 'InsideZone', 'Subtitle', 'Chapter'];
 
 describe('grammar page: structure of the ebnf blocks', () => {
   const rules = readRules(ebnfBlocks(GRAMMAR));

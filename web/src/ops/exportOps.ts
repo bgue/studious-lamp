@@ -28,4 +28,20 @@ export const EXPORT_OPS: AnyOp[] = [
     result: { type: 'object', properties: { file: { type: 'string' }, bytes: { type: 'integer' }, look: { type: 'string' }, notMapped: { type: 'array' } } },
     load: () => import('./exportOpsImpl').then((m) => m.viewExportBlender),
   },
+  {
+    id: 'film.picture', label: 'Save a still of the film (picture)', group: 'Export', version: 1, effect: 'export', needs: ['viewer'], undo: 'none',
+    surfaces: ['script'], ledger: 'never', replay: 'note',
+    description: 'The still of a script: `export picture(name = "pump-room")`. In a recording (the Record button, `xray film`) it is the composed frame at that moment of the film, with the HUD unless hud is false, saved next to the video as <name>.png. '
+      + 'In live play the browser downloads a PNG of the view. The name is a file name: letters, digits, spaces, - and _.',
+    params: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', maxLength: 80, default: 'picture', description: 'File name without the extension: letters, digits, spaces, - and _.' },
+        hud: { type: 'boolean', default: true, description: 'Draw the HUD (captions, labels, legend) over the picture in a recording.' },
+      },
+      additionalProperties: false,
+    },
+    result: { type: 'object', properties: { file: { type: 'string' }, recorded: { type: 'boolean' } } },
+    load: () => import('./exportOpsImpl').then((m) => m.filmPicture),
+  },
 ] as AnyOp[];

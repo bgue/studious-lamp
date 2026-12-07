@@ -3,6 +3,7 @@
 
 import { buildBlenderExport } from '../export/blenderExport';
 import type { BlenderRequest } from '../export/blenderExport';
+import { pictureNameFix, pictureNameProblem, recordingActive } from '../anim/record/sidecars';
 import type { OpContext, OpImpl, ViewerOpContext } from './types';
 
 type P = { [key: string]: string | number | boolean };
@@ -34,5 +35,21 @@ export const viewExportBlender: OpImpl<P> = {
   async invoke(ctx: ViewerOpContext, initial) {
     const { askBlenderExport } = await import('../export/blenderDialog');
     return (await askBlenderExport(ctx.viewer.app, initial)) as P | null;
+  },
+};
+
+type Picture = { name: string; hud: boolean };
+
+/** `film.picture` (and its short name `picture`): in a recording the recorder saves the still itself; in live play the browser downloads a PNG of the view. */
+export const filmPicture: OpImpl<Picture> = {
+  async execute(ctx, p) {
+    const name = String(p.name ?? 'picture').trim();
+    const bad = pictureNameProblem(name);
+    if (bad) return { ok: false, error: { code: 'bad_params', message: `${bad} Use letters, digits, spaces, \`-\` and \`_\`: export picture(name = "${pictureNameFix(name)}").` } };
+    if (recordingActive()) return { ok: true, value: { file: `${name}.png`, recorded: true }, summary: `Picture "${name}" is saved with the recording.` };
+    if (!ctx.viewer) return { ok: false, error: { code: 'needs_viewer', message: 'A picture is the view of the viewer.' } };
+    const { livePicture } = await import('../anim/record/session');
+    const r = await livePicture(ctx.viewer.app, name);
+    return { ok: true, value: { file: r.file, recorded: false }, summary: `Downloaded ${r.file} (${r.width} x ${r.height}).` };
   },
 };

@@ -1,0 +1,7 @@
+--- script
+zone "A" radius 3 m around class IfcStair
+remove zonez
+--- host
+fzk
+--- expect
+error | zones.expected | 2:8-13 | Expected `zone`, `route` or `zones`, found `zonez`. | remove zone "Exclusion", or remove zones | 
