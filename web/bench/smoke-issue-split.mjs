@@ -296,12 +296,13 @@ try {
   check('3D view: pins that overlap are merged into count bubbles', g3d.length > 0, `${g3d.length} groups`);
   await page.screenshot({ path: join(shots, 'split-3d-groups.png') });
   if (g3d.length) {
+    await settled(page); // the Nearby flips above fly the camera: measure the bubble once it stands still
     const sizeBefore = await page.evaluate(() => window.__xray.renderer.camera.position.length());
     const bub = await page.evaluate(() => { const g = document.querySelector('.xray-svg-overlay [data-role=group]'); const r = g.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, same: g.dataset.same }; });
     await page.mouse.click(bub.x, bub.y);
     await page.waitForTimeout(600);
     const sizeAfter = await page.evaluate(() => window.__xray.renderer.camera.position.length());
-    check('a click on a 3D bubble frames its members or lists them', bub.same === '1' ? await page.evaluate(() => document.getElementById('xo3-list').style.display === 'block') : Math.abs(sizeAfter - sizeBefore) > 0.1, `same=${bub.same}`);
+    check('a click on a 3D bubble frames its members or lists them', bub.same === '1' ? await page.evaluate(() => document.getElementById('xo3-list').style.display === 'block') : Math.abs(sizeAfter - sizeBefore) > 0.1, `same=${bub.same} ${sizeBefore.toFixed(2)}->${sizeAfter.toFixed(2)}`);
   }
 
   // ---- export HTML with the region render and the shots
