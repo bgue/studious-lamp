@@ -91,7 +91,7 @@ try {
   check('the tree is virtualised (few rows in the DOM)', (await page.locator('.tv-win .tr').count()) < 80);
 
   // ---- keyboard: the same behaviour as the model tree
-  await page.locator('.tv-scroll').focus();
+  await page.locator('.tv-scroll:not([aria-label="Issues"])').focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowLeft');
   const closed = await rowsText();
