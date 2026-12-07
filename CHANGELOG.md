@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v45 - 2026-12-07
 
 - **Thirty more viewer actions are operators.** Cleanup (preview, hide, restore), `config.save`, `config.load`, `config.restore`, the concrete rebar export and import, the drawings (new, JSON, PDF), the revision compare and report, the point cloud deviation and ICP refine, the section box and plane, clearance, the peelback and behind-only modes with their steps, x-ray, the imaging style, the storey steps, and classify selection, colour and decisions export now run through the operator registry, with typed parameters and a safety class (toggles take `state` = on, off or toggle). Keys, labels and palette entries are as before; the operator ids are the action ids. Three run with no viewer: `xray run revision.compare model.ifc --param earlier=old.ifc` (by GlobalId and attributes, no geometry), `revision.report` (CSV and summary under `--out`) and `config.save` (the default configuration), and `classify.selection` classifies the `--select` elements by rules. The rest are refused on the command line with exit code 2. Names you type (`markup.new` title, `config.save` name and description) are private and never reach the ledger. Manual 36.
