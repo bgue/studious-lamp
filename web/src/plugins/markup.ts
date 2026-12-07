@@ -5,6 +5,7 @@
 
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { registerParamSection } from '../ui/params';
 import { MarkupController, toolInfo } from '../markup/controller';
@@ -167,10 +168,10 @@ export const markupPlugin: AppPlugin = {
       description: 'Open the Views tab on the filter With drawings, to draw on a view',
       run: () => window.__xrayIssues?.open('sketches'),
     });
-    registerAction({ id: 'markup.new', label: 'Drawings: draw on the current view', group: 'Markup', keys: [], run: () => { try { if (window.__xrayIssues) window.__xrayIssues.newSketch(); else c.newSet(); } catch (e) { c.setStatus(e instanceof Error ? e.message : String(e)); } } });
+    bindOp({ op: 'markup.new', keys: [] });
     registerAction({ id: 'markup.open', label: 'Drawings: open a PDF or JSON file', group: 'Markup', keys: [], run: () => { window.__xrayIssues?.open('sketches'); pickMarkupFile(c); } });
-    registerAction({ id: 'markup.pdf', label: 'Drawings: export PDF of all views with drawings', group: 'Markup', keys: [], run: () => void c.downloadPdf().catch((e) => c.setStatus(e instanceof Error ? e.message : String(e))) });
-    registerAction({ id: 'markup.json', label: 'Drawings: export JSON of all views with drawings', group: 'Markup', keys: [], run: () => { try { c.downloadJson(); } catch (e) { c.setStatus(e instanceof Error ? e.message : String(e)); } } });
+    bindOp({ op: 'markup.pdf', keys: [] });
+    bindOp({ op: 'markup.json', keys: [] });
 
     installDrop(c);
     markupFileInput(c); // the hidden picker input exists from the start (scripts and tests can feed it)

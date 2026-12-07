@@ -8,6 +8,7 @@
 // The API key is never in the params section (see classify/keyStore.ts).
 
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { buildInput } from '../classify/build';
 import { disciplineRgb, rgbCss } from '../classify/palette';
@@ -1906,7 +1907,7 @@ export const classifyPlugin: AppPlugin = {
         isOpen: () => classTabHandle?.visible() ?? false,
       },
     });
-    registerAction({ id: 'classify.selection', label: 'Classify: selection', group: 'Tools', keys: [], run: () => void api.classify('selection') });
+    bindOp({ op: 'classify.selection', keys: [] });
     registerAction({ id: 'classify.all', label: 'Classify: all elements', group: 'Tools', keys: [], run: () => void api.classify('all') });
     registerAction({ id: 'classify.review', label: 'Classify: select elements that need review', group: 'Tools', keys: [], run: () => void api.selectNeedsReview() });
     registerAction({
@@ -1919,13 +1920,9 @@ export const classifyPlugin: AppPlugin = {
       description: 'Open a review package made by xray-classify as proposals for the review walk.',
       enabled: () => !!service.model, run: () => document.querySelector<HTMLInputElement>('[data-role="package-file"]')?.click(),
     });
-    registerAction({
-      id: 'classify.decisions.export', label: 'Classify: export decisions (.xrd.json)', group: 'Tools', keys: [],
-      description: 'Save the decisions made on the open review package as a decisions file.',
-      enabled: () => !!session.current, run: () => { try { downloadText(`classification-decisions-${app.modelName}.xrd.json`, session.exportDecisions(), 'application/json'); } catch (e) { app.showMessage(e instanceof Error ? e.message : String(e)); } },
-    });
+    bindOp({ op: 'classify.decisions.export', keys: [] });
     registerAction({ id: 'classify.stop', label: 'Classify: stop', group: 'Tools', keys: [], run: () => api.abort() });
-    registerAction({ id: 'classify.colour', label: 'Classify: colour by discipline', group: 'Tools', keys: [], run: () => api.colourByDiscipline(t.mode !== 'Discipline') });
+    bindOp({ op: 'classify.colour', keys: [] });
   },
   onModel(app) {
     const service = svc;

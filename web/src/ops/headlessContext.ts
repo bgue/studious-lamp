@@ -138,6 +138,7 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
     viewer: null,
     signal: o.signal ?? new AbortController().signal,
     progress: (d, t, w) => o.progress?.(d, t, w),
+    readModel: (f) => loadHeadlessScene([f], o.wasmPath, o.progress),
     ...(o.log ? { log: o.log } : {}),
     ...(o.render ? { render: o.render } : {}),
   };

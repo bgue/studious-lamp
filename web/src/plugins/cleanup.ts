@@ -8,6 +8,7 @@ import { record } from '../ledger/recorder';
 import { digestLines } from '../ledger/digest';
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { registerParamSection } from '../ui/params';
 import { boxFromTuple, requestFrame } from '../ui/fit';
@@ -707,10 +708,10 @@ export const cleanupPlugin: AppPlugin = {
       collect: () => c.collect(),
       apply: (v, bad, path) => c.applyParams(v, bad, path),
     });
-    registerAction({ id: 'cleanup.preview', label: 'Cleanup: preview matches', group: 'Cleanup', keys: [], run: () => void c.preview() });
-    registerAction({ id: 'cleanup.hide', label: 'Cleanup: hide matches', group: 'Cleanup', keys: [], run: () => void c.hide() });
+    bindOp({ op: 'cleanup.preview', keys: [] });
+    bindOp({ op: 'cleanup.hide', keys: [] });
     registerAction({ id: 'cleanup.save', label: 'Cleanup: save cleaned model', group: 'Cleanup', keys: [], run: () => c.openSaveDialog() });
-    registerAction({ id: 'cleanup.restore', label: 'Cleanup: restore hidden', group: 'Cleanup', keys: [], run: () => void c.restore() });
+    bindOp({ op: 'cleanup.restore', keys: [] });
 
     window.__xrayCleanup = {
       analyse: (rules) => c.analyse(rules),

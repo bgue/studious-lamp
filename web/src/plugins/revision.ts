@@ -7,13 +7,13 @@
 //                             walk, items(), status(), commit(), snapshotNow(), compare() }
 
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { RevisionController } from '../revision/controller';
 import type { Banner } from '../revision/controller';
 import type { RevisionStatus } from '../revision/status';
 import type { RevisionCandidate } from '../revision/snapshot';
 import type { RevisionSession } from '../revision/types';
-import { showToast } from '../ui/keymapView';
 import { el } from '../ui/dom';
 import { identityKey } from '../markup/scope';
 import { floatingPanelHost, rightSidebarPanelHost } from '../ui/panelHost';
@@ -55,6 +55,8 @@ export interface RevisionApi {
   /** Re-read the stored session of the model on screen so `saveStates` also covers a finished walk after a reload. */
   refreshSaveStates(): Promise<void>;
   snapshotNow(force?: boolean): Promise<boolean>;
+  /** "Compare with an earlier model…": the banner asks for a stored model or an IFC file. */
+  compare(): void;
   walk: { open(): void; close(): void; state(): RevisionWalkState; goto(i: number): void };
   controller: RevisionController;
 }
@@ -108,6 +110,7 @@ export const revisionPlugin: AppPlugin = {
       saveStates: () => { const id = c.identity(); return c.status() ?? (id && storedFor === identityKey(id) ? stored ?? undefined : undefined); },
       refreshSaveStates: async () => { const id = c.identity(); stored = await c.storedStatus(); storedFor = id ? identityKey(id) : null; },
       snapshotNow: (force) => c.snapshotNow(force),
+      compare: () => banner.compare(),
       walk: { open: () => walk.open(), close: () => walk.close(), state: () => walk.state(), goto: (i) => walk.goto(i) },
       controller: c,
     };
@@ -126,17 +129,8 @@ export const revisionPlugin: AppPlugin = {
         });
       },
     });
-    registerAction({
-      id: 'revision.compare', label: 'Revision: compare with an earlier model…', group: 'Tools', keys: [],
-      description: 'Pick a stored earlier model, or an IFC file, to compare with this one.',
-      enabled: () => !!app.loaded, run: () => banner.compare(),
-    });
-    registerAction({
-      id: 'revision.report', label: 'Revision: export the report', group: 'Tools', keys: [],
-      description: 'Save the revision report (a CSV and a summary) for the open walk.',
-      enabled: () => c.walking,
-      run: () => { const r = c.report(); if (r) { import('../tools/csv').then(({ downloadText }) => { downloadText(r.names.csv, r.csv); setTimeout(() => downloadText(r.names.summary, r.summary, 'text/markdown;charset=utf-8'), 300); }).catch(() => undefined); } else showToast('Open a revision walk first', 1400); },
-    });
+    bindOp({ op: 'revision.compare', keys: [] });
+    bindOp({ op: 'revision.report', keys: [] });
   },
   onModel() {
     void ctl?.onModel();

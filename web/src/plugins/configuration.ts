@@ -14,7 +14,6 @@ import { ConfigSession } from '../config/session';
 import type { LoadReport, PickedFile, SaveOptions, SaveResult, StatusInfo } from '../config/session';
 import type { ConfigIssue } from '../config/registry';
 import { bindOp, runOp } from '../ops/actionBridge';
-import { registerAction } from '../input/actions';
 import { getKeymap } from '../input/keymap';
 import { readDrop, readPicked, showLoadReport, showSaveDialog } from '../ui/configUi';
 import { applyParams, collectParams } from '../ui/params';
@@ -27,6 +26,12 @@ export interface ConfigApi {
   reset(): Promise<ConfigIssue[]>;
   collect(): Record<string, unknown>;
   restoreLast(): Promise<LoadReport | null>;
+  /** True when a configuration was loaded earlier in this browser and can be loaded again. */
+  canRestore(): boolean;
+  /** Open the file picker of Load configuration. */
+  openLoad(): void;
+  /** Open the Save configuration dialog. */
+  openSave(): void;
   readonly lastReport: LoadReport | null;
 }
 
@@ -105,6 +110,9 @@ export const configurationPlugin: AppPlugin = {
       reset: async () => { const i = await session.reset(); refresh(); return i; },
       collect: () => configRegistry.collect(),
       restoreLast: async () => { const r = await session.restoreLast(); if (r) done(r); return r; },
+      canRestore: () => session.lastName() !== null,
+      openLoad: () => fileInput.click(),
+      openSave: () => showSaveDialog(session),
       get lastReport() { return lastReport; },
     });
 
@@ -134,10 +142,10 @@ export const configurationPlugin: AppPlugin = {
       reset: () => { void runOp(app, 'config.reset', {}, 'ui'); },
       restore: () => { void window.__xrayConfig!.restoreLast(); },
     };
-    registerAction({ id: 'config.load', label: 'Configuration: load...', group: 'Settings', keys: [], description: 'Load a configuration file, several files or a folder, and apply it', run: actions.load });
-    registerAction({ id: 'config.save', label: 'Configuration: save...', group: 'Settings', keys: [], description: 'Save the settings as a configuration file, JSON or YAML', run: actions.save });
+    bindOp({ op: 'config.load', keys: [] });
+    bindOp({ op: 'config.save', keys: [] });
     bindOp({ op: 'config.reset', keys: [] });
-    registerAction({ id: 'config.restore', label: 'Configuration: restore the last loaded', group: 'Settings', keys: [], description: 'Load again the configuration last loaded in this browser', enabled: () => session.lastName() !== null, run: actions.restore });
+    bindOp({ op: 'config.restore', keys: [] });
 
     const panel = app.panel;
     if (!panel) return;

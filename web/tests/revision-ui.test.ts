@@ -266,8 +266,10 @@ describe('keys', () => {
   it('registers exactly the palette actions of the table, and their default keys are free', () => {
     const plugin = src('src/plugins/revision.ts');
     for (const a of REVISION_ACTIONS) {
-      expect(plugin.includes(`id: '${a.id}'`), a.id).toBe(true);
-      expect(plugin.includes(`keys: [${a.keys.map((k) => `'${k}'`).join(', ')}]`), a.id).toBe(true);
+      // revision.compare and revision.report are operators: the plugin binds their keys with bindOp
+      const asOp = plugin.includes(`bindOp({ op: '${a.id}', keys: [${a.keys.map((k) => `'${k}'`).join(', ')}] })`);
+      expect(asOp || plugin.includes(`id: '${a.id}'`), a.id).toBe(true);
+      if (!asOp) expect(plugin.includes(`keys: [${a.keys.map((k) => `'${k}'`).join(', ')}]`), a.id).toBe(true);
     }
     const used = new Map<string, string>();
     for (const f of readdirSync(resolve(WEB, 'src/plugins')).filter((n) => n.endsWith('.ts') && n !== 'revision.ts')) {

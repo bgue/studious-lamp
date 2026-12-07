@@ -72,7 +72,7 @@ function pickFile(): Promise<{ name: string; bytes: Uint8Array }> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.csv,.json,text/csv,application/json';
+    input.accept = '.csv,.json,.yaml,.yml,.ifc,.ifczip,text/csv,application/json';
     input.style.display = 'none';
     document.body.appendChild(input);
     const done = (): void => input.remove();

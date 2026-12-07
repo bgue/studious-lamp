@@ -151,6 +151,8 @@ export interface OpContext {
   progress(done: number, total: number, what?: string): void;
   /** One line of console output (the CLI sends it to standard error; the viewer leaves it out and uses the browser console). */
   log?(line: string): void;
+  /** Only on the command line: read another IFC file as a model of its own (revision.compare reads the earlier model with it). */
+  readModel?(file: { name: string; bytes: Uint8Array }): Promise<SceneModel>;
   /** Only on the command line with --render: a headless browser that draws the 3D pictures (issues.overhead). */
   render?: RenderPort;
 }

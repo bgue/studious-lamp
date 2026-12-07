@@ -5,7 +5,6 @@
 import { Vector3 } from 'three';
 import type { AppPlugin, ViewerApp } from '../app';
 import { bindOp } from '../ops/actionBridge';
-import { registerAction } from '../input/actions';
 import { cloneSection, defaultSection, mergeSection, PLANE_AXES } from '../section/config';
 import type { SectionConfig } from '../section/config';
 import { BOX_EDGES, boxCentre, boxCorners, boxHandles, closestParamOnLine, dragHandle, fitBox, planesEqual, planesFor, sectionPlane } from '../section/maths';
@@ -25,6 +24,8 @@ export interface SectionApi {
   /** Fit the box to the selection (else the focus, else the model), enable it, and return it. */
   fitToSelection(): SectionBox | null;
   fitToModel(): SectionBox | null;
+  /** Switch the section box on (fitting it first when it has none) or off. */
+  setBox(on: boolean): void;
   /** Switch box and plane off and remove every clip plane. */
   clear(): void;
   /** The planes this plugin would send to the renderer right now. */
@@ -166,6 +167,11 @@ function clearAll(): void {
 
 const api: SectionApi = {
   config,
+  setBox(on) {
+    if (!on) api.set({ box: { enabled: false } });
+    else if (!currentBox()) doFit(config.box.fit);
+    else api.set({ box: { enabled: true } });
+  },
   set(partial) {
     const res = mergeSection(config, partial);
     if (appRef?.loaded) {
@@ -429,19 +435,9 @@ export const sectionPlugin: AppPlugin = {
     appRef = app;
     app.services.provide('section', api);
 
-    registerAction({
-      id: 'section.toggleBox',
-      label: 'Section box: toggle',
-      group: 'Modes',
-      keys: ['c'],
-      run: () => {
-        if (config.box.enabled) api.set({ box: { enabled: false } });
-        else if (!currentBox()) doFit(config.box.fit);
-        else api.set({ box: { enabled: true } });
-      },
-    });
+    bindOp({ op: 'section.toggleBox', keys: ['c'] });
     bindOp({ op: 'section.fitSelection', keys: ['Shift+c'] });
-    registerAction({ id: 'section.togglePlane', label: 'Section plane: toggle', group: 'Modes', keys: ['Alt+c'], run: () => api.set({ plane: { enabled: !config.plane.enabled } }) });
+    bindOp({ op: 'section.togglePlane', keys: ['Alt+c'] });
     bindOp({ op: 'section.clear', keys: [] });
 
     registerTool({

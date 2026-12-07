@@ -13,3 +13,12 @@ export const getIfcSave = (): Window['__xrayIfcSave'] => w()?.__xrayIfcSave;
 export const getCleanup = (): Window['__xrayCleanup'] => w()?.__xrayCleanup;
 export const getSchedule4d = (): Window['__xray4dSchedule'] => w()?.__xray4dSchedule;
 export const getCinematic = (): import('../plugins/cinematic').Cinematic | undefined => (w() as (Globals & { __cinematic?: import('../plugins/cinematic').Cinematic }) | undefined)?.__cinematic;
+export const getIdentity = (): Window['__xrayIdentity'] => w()?.__xrayIdentity;
+export const getMarkup = (): Window['__xrayMarkup'] => w()?.__xrayMarkup;
+export const getPointCloud = (): Window['__xrayPointCloud'] => w()?.__xrayPointCloud;
+export const getRevision = (): Window['__xrayRevision'] => w()?.__xrayRevision;
+export const getViewModes = (): Window['__xrayViewModes'] => w()?.__xrayViewModes;
+export const getImaging = (): Window['__xrayImaging'] => w()?.__xrayImaging;
+/** The clearance tool's scripting object (plugins/measure.ts); it is not declared on `Window`. */
+export const getClearance = (): { readonly enabled: boolean; setEnabled(on: boolean): void } | undefined => (w() as (Globals & { __xrayClearance?: { readonly enabled: boolean; setEnabled(on: boolean): void } }) | undefined)?.__xrayClearance;
+export const getConfigApi = (): Window['__xrayConfig'] => w()?.__xrayConfig;

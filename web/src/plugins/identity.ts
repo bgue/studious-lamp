@@ -6,7 +6,7 @@
 //                             importText(name, text, manifestText?), coverage(), markNone(uids, reason), select(status), tint(on), openExport(), openImport() }
 
 import type { AppPlugin, ViewerApp } from '../app';
-import { registerAction } from '../input/actions';
+import { bindOp } from '../ops/actionBridge';
 import { downloadBlob } from '../tools/download';
 import { registerParamSection } from '../ui/params';
 import { el } from '../ui/dom';
@@ -456,8 +456,8 @@ export const identityPlugin: AppPlugin = (() => {
         mappings: mappingStore,
       });
       registerParamSection(IDENTITY_SECTION, paramSection);
-      registerAction({ id: 'identity.export', label: 'Concrete: export for rebar mapping…', group: 'Tools', keys: [], enabled: () => !!a.loaded && (runtime?.concreteCount() ?? 0) > 0, run: openExport });
-      registerAction({ id: 'identity.import', label: 'Concrete: import rebar mapping…', group: 'Tools', keys: [], enabled: () => !!a.loaded, run: openImport });
+      bindOp({ op: 'identity.export', keys: [] });
+      bindOp({ op: 'identity.import', keys: [] });
       const api: IdentityApi = {
         resolution: identityResolution,
         setResolution: (v) => setIdentityResolution(v),

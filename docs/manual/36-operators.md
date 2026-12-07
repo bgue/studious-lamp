@@ -43,6 +43,15 @@ Open a terminal in the `web` folder of the repository.
 7. Save a criteria set for import in the Sets panel:
    `node tools/xray.mjs run sets.export models/AC20-FZK-Haus.ifc --param name=Doors --param "criteria=class = 'IfcDoor'" --param model=fzk-haus --out out/`
 
+8. Compare a model with an earlier revision of it. Copy `models/AC20-FZK-Haus.ifc` to `earlier.ifc`, open the copy in a
+   text editor, find the first `IFCWALLSTANDARDCASE(` line and add a word to the wall's name (the third value), then run:
+   `node tools/xray.mjs run revision.compare models/AC20-FZK-Haus.ifc --param earlier=earlier.ifc --json`
+   The result says `0 new, 0 deleted, 1 changed, 81 unchanged`, and the one entry is the wall, flagged `attributes`.
+   With the unedited copy all 82 are unchanged. For a report you can open in a spreadsheet, run
+   `node tools/xray.mjs run revision.report models/AC20-FZK-Haus.ifc --param earlier=earlier.ifc --out out/`:
+   `out/` gets `revision-earlier-to-AC20-FZK-Haus.csv` (one row per change) and a `-summary.md`.
+   `node tools/xray.mjs run config.save --out out/` writes the default settings as `xray-config.xray.yaml`.
+
 `--select "<criteria>"` starts the run with a selection, for operators that act on it. `--json` prints the result to
 standard output; messages go to standard error. Exit codes: 0 done, 1 bad input, 2 refused, 3 failed.
 
@@ -63,6 +72,13 @@ the arrow keys of walk mode, stay plain actions.
 
 - Headless means no geometry. Distances use bounding boxes, not meshes. The penetration check needs triangles, so it runs
   in the viewer only.
+- `revision.compare` on the command line matches elements by GlobalId and compares their class, name, type, storey, material and
+  properties. It has no triangles, so it does not see a moved or reshaped element, and an element whose GlobalId changed counts
+  as deleted and new. In the viewer the comparison also uses the geometry and opens the review walk.
+- Operators that open a dialog in the viewer (`config.save`, `config.load`, `identity.export`, `identity.import`,
+  `revision.compare`, `markup.new`) open it when you give no parameters, and do the work at once when you give them. The
+  concrete export and the decisions export are viewer only: the ids come from the geometry, and the decisions are the ones made
+  in your browser.
 - `classify.run` on the command line uses the rules only. In the viewer it runs the panel's classifier, which may use the
   decision model you configured.
 - Agents and scripts cannot run export or destructive operators on their own: the agent chip asks you each time, and a
@@ -74,7 +90,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-65 operators, 25 of them run without the viewer.
+95 operators, 29 of them run without the viewer.
 
 ### 4D
 
@@ -150,6 +166,32 @@ Needs: model, viewer.
 - No parameters.
 
 Needs: issues.
+
+### Cleanup
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `cleanup.hide` | view | no | palette, mcp, script |
+| `cleanup.preview` | view | no | palette, mcp, script |
+| `cleanup.restore` | view | no | palette, mcp, script |
+
+**`cleanup.hide`**: Cleanup: hide matches. Hides the elements that match the cleanup rules. "Cleanup: restore hidden" brings them back. The cleanup records its own ledger event.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`cleanup.preview`**: Cleanup: preview matches. Tints the elements that match the cleanup rules and frames them, without hiding anything.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`cleanup.restore`**: Cleanup: restore hidden. Shows again the elements that cleanup hid (the ones you hid by hand stay hidden).
+
+- No parameters.
+
+Needs: viewer, model.
 
 ### Data
 
@@ -357,6 +399,32 @@ Needs: model, issues.
 
 Needs: viewer.
 
+### Markup
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `markup.json` | export | no | palette, mcp, script |
+| `markup.new` | write | no | palette, mcp |
+| `markup.pdf` | export | no | palette, mcp, script |
+
+**`markup.json`**: Drawings: export JSON of all views with drawings. Downloads the views that have drawings, with the drawings, as one JSON file. Viewer only: the views live in the browser.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`markup.new`**: Drawings: draw on the current view. Starts a set of drawings on the current view (the view is captured, the drawing tools open).
+
+- `title` (string, optional): Title of the set; the next free one when empty.
+
+Needs: viewer, model.
+
+**`markup.pdf`**: Drawings: export PDF of all views with drawings. Downloads a PDF of the views that have drawings: the clean view, the marked view and a table. Viewer only: it draws the views.
+
+- No parameters.
+
+Needs: viewer, model.
+
 ### Model
 
 | Operator | Effect | Without the viewer | Offered in |
@@ -381,15 +449,59 @@ Needs: model, partitions.
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `explode.set` | view | no | palette, mcp, script |
+| `imaging.cycle` | view | no | palette, mcp, script |
+| `mode.behind` | view | no | palette, mcp, script |
+| `mode.behind.cycleTreatment` | view | no | palette, mcp, script |
+| `mode.peel` | view | no | palette, mcp, script |
+| `mode.peel.grow` | view | no | palette, mcp, script |
+| `mode.peel.shrink` | view | no | palette, mcp, script |
 | `mode.set` | view | no | palette, mcp, script |
 | `section.clear` | view | no | palette, cli, mcp, script |
 | `section.fitSelection` | view | no | palette, cli, mcp, script |
+| `section.toggleBox` | view | no | palette, mcp, script |
+| `section.togglePlane` | view | no | palette, mcp, script |
 
 **`explode.set`**: Exploded view. Explodes the selection (or the elements around a single selected element), collapses it, or toggles.
 
 - `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
 
 Needs: viewer, model.
+
+**`imaging.cycle`**: Imaging: next style (standard, radiograph, MRI). Steps the render style through standard, radiograph and MRI (a style other than standard also switches x-ray on). With a style given, sets it.
+
+- `style` (string, `standard` / `radiograph` / `mri`, optional): The style to set; the next one when absent.
+
+Needs: viewer.
+
+**`mode.behind`**: Behind-only view. Switches the behind-only view on or off: only what lies behind the cut plane is drawn.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer.
+
+**`mode.behind.cycleTreatment`**: Behind-only: next front treatment. Steps the treatment of what is in front of the cut plane: cut, ghost, or cut + cap. With a treatment given, sets it.
+
+- `treatment` (string, `cut` / `ghost` / `cut + cap`, optional): The treatment to set; the next one when absent.
+
+Needs: viewer.
+
+**`mode.peel`**: Partial peelback. Switches the partial peelback on or off: a window around the focus that removes what is in front of it.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer.
+
+**`mode.peel.grow`**: Peelback: grow window. Makes the peelback window larger (radius up to 10 m).
+
+- `factor` (number, 1.01..4, default `1.25`): The radius is multiplied by this.
+
+Needs: viewer.
+
+**`mode.peel.shrink`**: Peelback: shrink window. Makes the peelback window smaller (radius down to 0.02 m).
+
+- `factor` (number, 0.25..0.99, default `0.8`): The radius is multiplied by this.
+
+Needs: viewer.
 
 **`mode.set`**: Display mode. Switches the display mode: solid, ghost, radiograph, glow or cutaway (the buttons of the top bar).
 
@@ -408,6 +520,37 @@ Needs: viewer.
 - No parameters.
 
 Needs: viewer, model.
+
+**`section.toggleBox`**: Section box: toggle. Switches the section box on (fitting it to the selection or the model when it has none yet) or off.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer.
+
+**`section.togglePlane`**: Section plane: toggle. Switches the section plane on or off.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer.
+
+### Navigation
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `nav.storeyDown` | view | no | palette, mcp |
+| `nav.storeyUp` | view | no | palette, mcp |
+
+**`nav.storeyDown`**: Storey down. Move the camera target to the next storey below. In Walk mode: move the eye to the next storey down.
+
+- No parameters.
+
+Needs: viewer.
+
+**`nav.storeyUp`**: Storey up. Move the camera target to the next storey above. In Walk mode: move the eye to the next storey, same spot and eye height.
+
+- No parameters.
+
+Needs: viewer.
 
 ### Partitions
 
@@ -446,6 +589,25 @@ Needs: model.
 - `name` (string, required): The new name.
 
 Needs: model.
+
+### Point cloud
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `pointcloud.deviation` | view | no | palette, mcp, script |
+| `pointcloud.refine` | view | no | palette, mcp, script |
+
+**`pointcloud.deviation`**: Point cloud: compute deviation. Measures the distance of the point cloud to the model for a sample of the points and colours them by band. Needs an open point cloud.
+
+- No parameters.
+
+Needs: viewer, model, geometry.
+
+**`pointcloud.refine`**: Point cloud: refine alignment (ICP). Refines the alignment of the point cloud to the model with ICP. The alignment can be undone in the point cloud panel. Needs an open point cloud.
+
+- No parameters.
+
+Needs: viewer, model, geometry.
 
 ### Presets
 
@@ -539,7 +701,16 @@ Needs: viewer, model.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `config.load` | destructive | no | palette, mcp |
 | `config.reset` | destructive | no | palette |
+| `config.restore` | destructive | no | palette, mcp |
+| `config.save` | export | yes | palette, cli, mcp, script |
+
+**`config.load`**: Configuration: load.... Load a configuration file, several files or a folder, and apply it. Without a file the picker opens (several files at once). Replaces the settings the file holds; the undo stack does not bring them back.
+
+- `file` (object, a file, optional): One configuration file (.json, .yaml). The picker opens when absent.
+
+Needs: viewer.
 
 **`config.reset`**: Configuration: reset to defaults. Put the configuration settings back to the defaults.
 
@@ -547,16 +718,52 @@ Needs: viewer, model.
 
 Needs: viewer.
 
+**`config.restore`**: Configuration: restore the last loaded. Load again the configuration last loaded in this browser
+
+- No parameters.
+
+Needs: viewer.
+
+**`config.save`**: Configuration: save.... Saves the settings as a configuration file, JSON or YAML. In the viewer, without parameters, the save dialog opens; with parameters the file is a download. On the command line it writes the default configuration (no viewer settings are there), as xray-config.xray.yaml or .json under --out.
+
+- `format` (string, `yaml` / `json`, optional): File format; yaml when absent. In the viewer the dialog opens when no parameter is given.
+- `inline` (boolean, optional): As one file: every reference and parent is inlined.
+- `sections` (array, optional): Only these sections (identity, classify, review, fourd, cleanup, viewer); all when absent.
+- `name` (string, optional): Name written in the meta block of the file.
+- `description` (string, optional): Description written in the meta block of the file.
+
+Needs nothing but itself.
+
 ### Tools
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `classify.colour` | view | no | palette, mcp, script |
+| `classify.decisions.export` | export | no | palette, mcp, script |
 | `classify.export` | export | yes | palette, cli, mcp |
 | `classify.run` | write | yes | palette, cli, mcp |
+| `classify.selection` | write | yes | palette, cli, mcp |
+| `clearance.toggle` | view | no | palette, mcp, script |
+| `identity.export` | export | no | palette, mcp, script |
+| `identity.import` | write | no | palette, mcp |
 | `measure.clear` | view | no | palette, cli, mcp, script |
 | `measure.distance` | read | yes | palette, cli, mcp, script |
 | `penetrations.export` | export | no | palette, mcp |
 | `penetrations.run` | view | no | palette, mcp |
+| `revision.compare` | write | yes | palette, cli, mcp |
+| `revision.report` | export | yes | palette, cli, mcp, script |
+
+**`classify.colour`**: Classify: colour by discipline. Colours the elements by their discipline, or puts the colours back.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer, model.
+
+**`classify.decisions.export`**: Classify: export decisions (.xrd.json). Saves the decisions made on the open review package as a decisions file. Viewer only: the decisions are the ones made in this browser, so there are none on the command line. The reviewer name is left out.
+
+- No parameters.
+
+Needs: viewer.
 
 **`classify.export`**: Classify: export results. Classifies by rules and writes the results as classification.csv or classification.json (the viewer exports the results it holds).
 
@@ -570,6 +777,31 @@ Needs: model.
 - `scope` (string, `all` / `selection`, default `"all"`): All elements, or the selection.
 
 Needs: model.
+
+**`classify.selection`**: Classify: selection. Classifies the selected elements by discipline. In the viewer it runs the classifier of the panel; on the command line it uses the rules only (no decision model, no network) on the --select elements.
+
+- No parameters.
+
+Needs: model.
+
+**`clearance.toggle`**: Clearance: toggle colouring. Switches the clearance colouring (context elements by distance to the focus: clash, tight, ok) on or off.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer.
+
+**`identity.export`**: Concrete: export for rebar mapping…. Writes the IFC with element ids and the concrete sets, and the sidecar manifest, for the rebar tool. Without parameters the export dialog opens and shows the pre-export checks. Viewer only: the ids come from the geometry and the IFC is written in the browser.
+
+- `confirmFindings` (boolean, optional): Export now. True also confirms the pre-export findings that need it; false refuses when there are some. The dialog opens when absent.
+
+Needs: viewer, model.
+
+**`identity.import`**: Concrete: import rebar mapping…. Reads the rebar details that came back (a CSV with the columns Uid, DetailRef and ExportId) and shows the coverage; the status is kept per element. Without a file the import dialog opens, which also reads a returned IFC.
+
+- `file` (object, a file, optional): The CSV that came back. The dialog opens when absent.
+- `manifest` (object, a file, optional): The manifest (.xray-concrete.json) of the export; the last export of this session when absent.
+
+Needs: viewer, model.
 
 **`measure.clear`**: Measure: clear measurements. 
 
@@ -596,6 +828,18 @@ Needs: viewer, model, geometry.
 - `markers` (boolean, default `true`): Draw the markers.
 
 Needs: viewer, model, geometry.
+
+**`revision.compare`**: Revision: compare with an earlier model…. Compares this model with an earlier one. In the viewer, without a file, the banner asks for a stored earlier model or an IFC file and opens the review walk. On the command line it compares by GlobalId with the earlier IFC file and returns the counts and the changed elements: new, deleted, changed (class, type, name, storey, material, properties, systems). The command line does not compare the geometry, so a moved or reshaped element is not seen, and an element whose GlobalId changed counts as deleted and new.
+
+- `earlier` (object, a file, optional): The earlier model, an IFC file (.ifc or .ifczip). On the command line: --param earlier=path/to/earlier.ifc. In the viewer the picker opens when it is absent.
+
+Needs: model.
+
+**`revision.report`**: Revision: export the report. Save the revision report (a CSV and a summary) for the open walk. On the command line, with the earlier IFC file, it writes the report of the comparison of revision.compare, with every change undecided.
+
+- `earlier` (object, a file, optional): The earlier model, an IFC file. Required on the command line; the viewer reports on its open walk.
+
+Needs: model.
 
 ### Views
 
@@ -666,6 +910,7 @@ Needs: viewer, model.
 | `visibility.hide` | view | no | palette, cli, mcp, script |
 | `visibility.isolate` | view | no | palette, cli, mcp, script |
 | `visibility.unhideAll` | view | no | palette, cli, mcp, script |
+| `xray.toggle` | view | no | palette, mcp, script |
 
 **`visibility.hide`**: Hide selected. 
 
@@ -684,6 +929,12 @@ Needs: viewer, model, selection.
 - No parameters.
 
 Needs: viewer, model.
+
+**`xray.toggle`**: Toggle x-ray. Switches the x-ray look (ghosts for what is in the way of the focus) on or off.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer.
 
 <!-- operators:end -->
 

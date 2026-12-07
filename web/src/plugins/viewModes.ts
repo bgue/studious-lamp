@@ -3,7 +3,7 @@
 // and the per-frame hand-over to the renderer (plane from camera and focus bounds, grow animation, occluder mask).
 
 import type { AppPlugin, ViewerApp } from '../app';
-import { registerAction } from '../input/actions';
+import { bindOp } from '../ops/actionBridge';
 import { registerParamSection } from '../ui/params';
 import type { Plane } from '../viewModes/maths';
 import { APPLY_TO, FRONT_TREATMENTS, PLANE_ORIENTATIONS, peelAnimScale, planeFromCamera, planeHorizontal } from '../viewModes/maths';
@@ -174,18 +174,6 @@ const api: ViewModesApi = {
   },
 };
 
-function toggleBehind(): void {
-  api.setBehind({ enabled: !config.behind.enabled });
-}
-
-function togglePeel(): void {
-  api.setPeel({ enabled: !config.peel.enabled });
-}
-
-function scaleRadius(k: number): void {
-  api.setPeel({ radius: Math.min(10, Math.max(0.02, config.peel.radius * k)) });
-}
-
 export const viewModesPlugin: AppPlugin = {
   name: 'viewModes',
 
@@ -193,20 +181,11 @@ export const viewModesPlugin: AppPlugin = {
     appRef = app;
     window.__xrayViewModes = api;
 
-    registerAction({ id: 'mode.behind', label: 'Behind-only view', group: 'Modes', keys: ['b'], run: toggleBehind });
-    registerAction({
-      id: 'mode.behind.cycleTreatment',
-      label: 'Behind-only: next front treatment',
-      group: 'Modes',
-      keys: ['Shift+b'],
-      run: () => {
-        const i = FRONT_TREATMENTS.indexOf(config.behind.frontTreatment);
-        api.setBehind({ frontTreatment: FRONT_TREATMENTS[(i + 1) % FRONT_TREATMENTS.length]! });
-      },
-    });
-    registerAction({ id: 'mode.peel', label: 'Partial peelback', group: 'Modes', keys: ['p'], run: togglePeel });
-    registerAction({ id: 'mode.peel.grow', label: 'Peelback: grow window', group: 'Modes', keys: ['Alt+='], run: () => scaleRadius(1.25) });
-    registerAction({ id: 'mode.peel.shrink', label: 'Peelback: shrink window', group: 'Modes', keys: ['Alt+-'], run: () => scaleRadius(0.8) });
+    bindOp({ op: 'mode.behind', keys: ['b'] });
+    bindOp({ op: 'mode.behind.cycleTreatment', keys: ['Shift+b'] });
+    bindOp({ op: 'mode.peel', keys: ['p'] });
+    bindOp({ op: 'mode.peel.grow', keys: ['Alt+='] });
+    bindOp({ op: 'mode.peel.shrink', keys: ['Alt+-'] });
 
     registerParamSection('viewModes', {
       share: true,

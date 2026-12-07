@@ -5,7 +5,6 @@
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
 import { bindOp } from '../ops/actionBridge';
-import { registerAction } from '../input/actions';
 import { distance, formatLength, MEASURE_CSV_HEADER, measurementRows, snapToVertex, UNITS } from '../measure/maths';
 import type { Measurement, Units, V3 } from '../measure/maths';
 import { cameraRay, elementDistance, firstSurfaceHit } from '../measure/geometry';
@@ -417,7 +416,7 @@ export const measurePlugin: AppPlugin = {
       disabledReason: () => (c.enabled ? (c.lastCounts ? (c.lastPairs.length ? null : 'Nothing is tight or clashing') : 'Select an MEP element (the focus) first') : 'Turn the clearance colouring on first'),
       onChange: (cb) => c.onChange(cb),
     });
-    registerAction({ id: 'clearance.toggle', label: 'Clearance: toggle colouring', group: 'Tools', keys: [], run: () => c.setEnabled(!c.enabled) });
+    bindOp({ op: 'clearance.toggle', keys: [] });
     registerParamSection('clearance', {
       collect: () => ({ tight: c.settings.tight, max: c.settings.max }),
       apply(value, bad, path) {

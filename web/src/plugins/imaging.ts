@@ -4,7 +4,7 @@
 
 import { Vector3 } from 'three';
 import type { AppPlugin, ViewerApp } from '../app';
-import { registerAction } from '../input/actions';
+import { bindOp } from '../ops/actionBridge';
 import { cloneImaging, defaultImaging, mergeImaging } from '../imaging/config';
 import type { ImagingConfig } from '../imaging/config';
 import { MRI_AXES, PALETTES, STYLES, advanceScan, phaseToPosition, positionToPhase, slabFor } from '../imaging/maths';
@@ -19,6 +19,10 @@ export interface ImagingApi {
   config: ImagingConfig;
   /** Merge any subset of the settings; returns the dotted names it could not use. */
   set(partial: unknown): string[];
+  /** A style chosen by the user (key M, the style lists): a look other than standard also switches X-ray on. Returns the style now in force. */
+  setStyle(style: ImagingStyle): ImagingStyle;
+  /** The next style in the cycle standard, radiograph, MRI, the way key M does it. Returns the style now in force. */
+  cycle(): ImagingStyle;
   /** Renderer-side state for tests: supported, status line, frames drawn through the imaging path, current slab. */
   status(): { supported: boolean; status: string; frames: number; slab: unknown; autoExposure: number; measures: number };
 }
@@ -188,6 +192,8 @@ function syncStyleUi(): void {
 
 const api: ImagingApi = {
   config,
+  setStyle(style) { userSetStyle(style); return config.style; },
+  cycle() { cycle(); return config.style; },
   set(partial) {
     const bad = mergeImaging(config, partial);
     refreshGui();
@@ -265,7 +271,7 @@ export const imagingPlugin: AppPlugin = {
     appRef = app;
     window.__xrayImaging = api;
 
-    registerAction({ id: 'imaging.cycle', label: 'Imaging: next style (standard, radiograph, MRI)', group: 'Modes', keys: ['m'], run: cycle });
+    bindOp({ op: 'imaging.cycle', keys: ['m'] });
 
     registerTool({
       id: 'imaging',

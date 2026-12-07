@@ -797,7 +797,7 @@ function levelsOf(app: ViewerApp): Level[] {
   return storeyCache.levels;
 }
 
-function stepStoreyAction(app: ViewerApp, dir: 1 | -1): void {
+export function stepStoreyAction(app: ViewerApp, dir: 1 | -1): void {
   if (walkState.active) {
     walkStoreyStep(app, dir);
     return;
@@ -928,8 +928,8 @@ export function registerNavigationActions(): void {
   bindOp({ op: 'view.frameSelection', keys: ['.', 'code:NumpadDecimal'] }, { enabled: navEnabled });
   bindOp({ op: 'view.frameAll', keys: ['Home'] }, { enabled: navEnabled });
 
-  registerAction({ id: 'nav.storeyUp', label: 'Storey up', group: 'Navigation', keys: ['PageUp'], enabled: navEnabled, repeat: false, description: 'Move the camera target to the next storey above. In Walk mode: move the eye to the next storey, same spot and eye height.', run: (app) => stepStoreyAction(app, 1) });
-  registerAction({ id: 'nav.storeyDown', label: 'Storey down', group: 'Navigation', keys: ['PageDown'], enabled: navEnabled, description: 'Move the camera target to the next storey below. In Walk mode: move the eye to the next storey down.', run: (app) => stepStoreyAction(app, -1) });
+  bindOp({ op: 'nav.storeyUp', keys: ['PageUp'], repeat: false }, { enabled: navEnabled });
+  bindOp({ op: 'nav.storeyDown', keys: ['PageDown'] }, { enabled: navEnabled });
   registerAction({
     id: 'nav.nextSelected',
     label: 'Next selected element',

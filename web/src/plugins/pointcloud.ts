@@ -4,6 +4,7 @@
 //   window.__xrayPointCloud = { load, remove, computeDeviation, stats, ... }
 
 import type { AppPlugin, ViewerApp } from '../app';
+import { bindOp } from '../ops/actionBridge';
 import { registerAction } from '../input/actions';
 import { registerTool } from '../tools/registry';
 import { registerParamSection } from '../ui/params';
@@ -100,12 +101,12 @@ export const pointcloudPlugin: AppPlugin = {
       id: 'pointcloud.toggle', label: 'Point cloud: show / hide', group: 'Point cloud', keys: [],
       run: () => { c.settings.visible = !c.settings.visible; c.applyDisplay(); gui?.controllersRecursive().forEach((k) => k.updateDisplay()); },
     });
-    registerAction({ id: 'pointcloud.deviation', label: 'Point cloud: compute deviation', group: 'Point cloud', keys: [], run: () => void c.computeDeviation() });
+    bindOp({ op: 'pointcloud.deviation', keys: [] });
     registerAction({
       id: 'pointcloud.align3', label: 'Point cloud: align by 3 points', group: 'Point cloud', keys: [],
       run: () => { window.__xrayToolbar?.open('pointcloud'); if (!c.pairMode) c.startPairs(); },
     });
-    registerAction({ id: 'pointcloud.refine', label: 'Point cloud: refine alignment (ICP)', group: 'Point cloud', keys: [], run: () => void c.refine() });
+    bindOp({ op: 'pointcloud.refine', keys: [] });
 
     const pairTool = new PairTool(app, c);
 
