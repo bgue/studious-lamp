@@ -1,0 +1,4958 @@
+[
+ {
+  "id": "docs-features/animation-script-grammar.md#0",
+  "code": "function isTop n\n  return n = 3\nend isTop\n\non showFloor name\n  if there are (where class = IfcWall and storey = name) then\n    fly to where storey = name over 2 seconds\n    caption name for 2 seconds\n  end if\nend showFloor\n\nrepeat with i from 1 to 3\n  showFloor \"Level \" & i\n  if isTop(i) then caption \"Top floor\" for 1 seconds\nend repeat\nshow issues\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 13,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 1'"
+      }
+     },
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 2,
+     "dur": 2,
+     "title": "Level 1",
+     "line": 8
+    },
+    {
+     "kind": "camera",
+     "at": 4,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 2'"
+      }
+     },
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 6,
+     "dur": 2,
+     "title": "Level 2",
+     "line": 8
+    },
+    {
+     "kind": "camera",
+     "at": 8,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 3'"
+      }
+     },
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 10,
+     "dur": 2,
+     "title": "Level 3",
+     "line": 8
+    },
+    {
+     "kind": "caption",
+     "at": 12,
+     "dur": 1,
+     "title": "Top floor",
+     "line": 14
+    },
+    {
+     "kind": "overlays",
+     "at": 13,
+     "dur": 0,
+     "issues": true,
+     "line": 16
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "function isTop n\n  return n = 3\nend isTop\n\non showFloor name\n  if there are (where class = IfcWall and storey = name) then\n    fly to where storey = name over 2 seconds\n    caption name for 2 seconds\n  end if\nend showFloor\n\nrepeat with i from 1 to 3\n  showFloor \"Level \" & i\n  if isTop(i) then caption \"Top floor\" for 1 seconds\nend repeat\nshow issues\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-grammar.md#1",
+  "code": "run model.info\nrun select.where(criteria = \"class = IfcWall\")\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 0,
+   "cues": [
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "model.info",
+     "params": {},
+     "line": 1
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "select.where",
+     "params": {
+      "criteria": "class = IfcWall"
+     },
+     "line": 2
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "run model.info\nrun select.where(criteria = \"class = IfcWall\")\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-grammar.md#2",
+  "code": "export issues.overhead(format = \"html\", where = \"Priority = 'High'\")\nexport issues.overhead(format = \"html\", look = \"glow\", splitBy = \"level\", where = \"Status = 'Open'\")\nexport issues.overhead(format = \"svg\", near = \"#12\", radius = 15, sameLevel = true, title = \"Around #12\")\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 0,
+   "cues": [
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.overhead",
+     "params": {
+      "format": "html",
+      "where": "Priority = 'High'"
+     },
+     "export": true,
+     "line": 1
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.overhead",
+     "params": {
+      "format": "html",
+      "look": "glow",
+      "splitBy": "level",
+      "where": "Status = 'Open'"
+     },
+     "export": true,
+     "line": 2
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.overhead",
+     "params": {
+      "format": "svg",
+      "near": "#12",
+      "radius": 15,
+      "sameLevel": true,
+      "title": "Around #12"
+     },
+     "export": true,
+     "line": 3
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "export issues.overhead(format = \"html\", where = \"Priority = 'High'\")\nexport issues.overhead(format = \"html\", look = \"glow\", splitBy = \"level\", where = \"Status = 'Open'\")\nexport issues.overhead(format = \"svg\", near = \"#12\", radius = 15, sameLevel = true, title = \"Around #12\")\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-grammar.md#3",
+  "code": "run issues.pinsColour(by = \"Type\")\nrun issues.pinsHide(where = \"Type = 'RFI'\")\nrun issues.pinsOnly(where = \"Field.Specialty = 'Electrical' AND unit = '20'\")\nrun issues.pinsShow(where = \"Type = 'RFI'\")\nrun issues.filter(where = \"status = 'Open'\")\nrun issues.pinsReset\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 0,
+   "cues": [
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.pinsColour",
+     "params": {
+      "by": "Type"
+     },
+     "line": 1
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.pinsHide",
+     "params": {
+      "where": "Type = 'RFI'"
+     },
+     "line": 2
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.pinsOnly",
+     "params": {
+      "where": "Field.Specialty = 'Electrical' AND unit = '20'"
+     },
+     "line": 3
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.pinsShow",
+     "params": {
+      "where": "Type = 'RFI'"
+     },
+     "line": 4
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.filter",
+     "params": {
+      "where": "status = 'Open'"
+     },
+     "line": 5
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.pinsReset",
+     "params": {},
+     "line": 6
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "run issues.pinsColour(by = \"Type\")\nrun issues.pinsHide(where = \"Type = 'RFI'\")\nrun issues.pinsOnly(where = \"Field.Specialty = 'Electrical' AND unit = '20'\")\nrun issues.pinsShow(where = \"Type = 'RFI'\")\nrun issues.filter(where = \"status = 'Open'\")\nrun issues.pinsReset\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-grammar.md#4",
+  "code": "schedule \"Tower A\" view planned over 120 seconds\nat date \"2027-03-01\"\n  explode storeys by 1.5 over 2 seconds\nat milestone \"Frame complete\"\n  caption \"Frame complete\" for 2 seconds\nat date \"2027-09-01\"\n  collapse over 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 120,
+   "cues": [
+    {
+     "kind": "schedule4d",
+     "at": 0,
+     "dur": 120,
+     "plan": {
+      "name": "Tower A"
+     },
+     "view": "planned",
+     "line": 1
+    },
+    {
+     "kind": "explode",
+     "at": 34.09733124018838,
+     "dur": 2,
+     "ease": "inOut",
+     "mode": "storeys",
+     "factor": 1.5,
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 54.065934065934066,
+     "dur": 2,
+     "title": "Frame complete",
+     "line": 5
+    },
+    {
+     "kind": "collapse",
+     "at": 68.75981161695447,
+     "dur": 2,
+     "ease": "inOut",
+     "line": 7
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "schedule \"Tower A\" view planned over 120 seconds\nat date \"2027-03-01\"\n  explode storeys by 1.5 over 2 seconds\nat milestone \"Frame complete\"\n  caption \"Frame complete\" for 2 seconds\nat date \"2027-09-01\"\n  collapse over 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-grammar.md#5",
+  "code": "repeat for each issue in issues where \"Type = 'Inspection'\" in order of nearest\n  walk to issue it at 1.4 metres per second\n  examine issue it for 3 seconds\n  if the status of it = \"In progress\" then\n    complete issue it\n  end if\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 54.857142857142854,
+   "cues": [
+    {
+     "kind": "overlays",
+     "at": 0,
+     "dur": 0,
+     "issues": true,
+     "line": 1
+    },
+    {
+     "kind": "issueWalk",
+     "at": 0,
+     "dur": 7.142857142857143,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      10,
+      0
+     ],
+     "tag": "#2 Inspection \"Issue 2\"",
+     "metres": 10,
+     "real": 7.142857142857143,
+     "clock": 0,
+     "level": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueExamine",
+     "at": 7.142857142857143,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "tag": "#2 Inspection \"Issue 2\"",
+     "real": 3,
+     "clock": 7.142857142857143,
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 7.142857142857143,
+     "dur": 3,
+     "title": "#2 Inspection",
+     "text": "Issue 2",
+     "line": 3
+    },
+    {
+     "kind": "issueStatus",
+     "at": 10.142857142857142,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "status": "Closed",
+     "tag": "#2 Inspection \"Issue 2\"",
+     "clock": 10.142857142857142,
+     "line": 5
+    },
+    {
+     "kind": "issueWalk",
+     "at": 10.142857142857142,
+     "dur": 10.714285714285715,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "from": [
+      10,
+      0
+     ],
+     "to": [
+      25,
+      0
+     ],
+     "tag": "#4 Inspection \"Issue 4\"",
+     "metres": 15,
+     "real": 10.714285714285715,
+     "clock": 10.142857142857142,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueExamine",
+     "at": 20.857142857142858,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "tag": "#4 Inspection \"Issue 4\"",
+     "real": 3,
+     "clock": 20.857142857142858,
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 20.857142857142858,
+     "dur": 3,
+     "title": "#4 Inspection",
+     "text": "Issue 4",
+     "line": 3
+    },
+    {
+     "kind": "issueStatus",
+     "at": 23.857142857142858,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "status": "Closed",
+     "tag": "#4 Inspection \"Issue 4\"",
+     "clock": 23.857142857142858,
+     "line": 5
+    },
+    {
+     "kind": "issueWalk",
+     "at": 23.857142857142858,
+     "dur": 10.714285714285715,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "from": [
+      25,
+      0
+     ],
+     "to": [
+      40,
+      0
+     ],
+     "tag": "#1 Inspection \"Issue 1\"",
+     "metres": 15,
+     "real": 10.714285714285715,
+     "clock": 23.857142857142858,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueExamine",
+     "at": 34.57142857142857,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "tag": "#1 Inspection \"Issue 1\"",
+     "real": 3,
+     "clock": 34.57142857142857,
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 34.57142857142857,
+     "dur": 3,
+     "title": "#1 Inspection",
+     "text": "Issue 1",
+     "line": 3
+    },
+    {
+     "kind": "issueWalk",
+     "at": 37.57142857142857,
+     "dur": 14.285714285714286,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "from": [
+      40,
+      0
+     ],
+     "to": [
+      60,
+      0
+     ],
+     "tag": "#6 Inspection \"Issue 6\"",
+     "metres": 20,
+     "real": 14.285714285714286,
+     "clock": 37.57142857142857,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueExamine",
+     "at": 51.857142857142854,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "tag": "#6 Inspection \"Issue 6\"",
+     "real": 3,
+     "clock": 51.857142857142854,
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 51.857142857142854,
+     "dur": 3,
+     "title": "#6 Inspection",
+     "text": "Issue 6",
+     "line": 3
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "repeat for each issue in issues where \"Type = 'Inspection'\" in order of nearest\n  walk to issue it at 1.4 metres per second\n  examine issue it for 3 seconds\n  if the status of it = \"In progress\" then\n    complete issue it\n  end if\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-grammar.md#6",
+  "code": "repeat for each issue in issues in order of priority\n  walk to issue it over 4 seconds\n  fly to issue it over 1.5 seconds\n  caption \"#\" & the number of it && the title of it for 2 seconds\n  set status of issue it to \"In progress\"\nend repeat\nwalk to issue 1\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 57,
+   "cues": [
+    {
+     "kind": "overlays",
+     "at": 0,
+     "dur": 0,
+     "issues": true,
+     "line": 1
+    },
+    {
+     "kind": "issueWalk",
+     "at": 0,
+     "dur": 4,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      10,
+      0
+     ],
+     "tag": "#2 Inspection \"Issue 2\"",
+     "metres": 10,
+     "real": 4,
+     "clock": 0,
+     "level": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueFly",
+     "at": 4,
+     "dur": 1.5,
+     "ease": "inOut",
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 5.5,
+     "dur": 2,
+     "title": "#2 Issue 2",
+     "line": 4
+    },
+    {
+     "kind": "issueStatus",
+     "at": 7.5,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "status": "In progress",
+     "tag": "#2 Inspection \"Issue 2\"",
+     "clock": 4,
+     "line": 5
+    },
+    {
+     "kind": "issueWalk",
+     "at": 7.5,
+     "dur": 4,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "from": [
+      10,
+      0
+     ],
+     "to": [
+      20,
+      5
+     ],
+     "tag": "#3 Punch \"Issue 3\"",
+     "metres": 11.180339887498949,
+     "real": 4,
+     "clock": 4,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueFly",
+     "at": 11.5,
+     "dur": 1.5,
+     "ease": "inOut",
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 13,
+     "dur": 2,
+     "title": "#3 Issue 3",
+     "line": 4
+    },
+    {
+     "kind": "issueStatus",
+     "at": 15,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "status": "In progress",
+     "tag": "#3 Punch \"Issue 3\"",
+     "clock": 8,
+     "line": 5
+    },
+    {
+     "kind": "issueWalk",
+     "at": 15,
+     "dur": 4,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "from": [
+      20,
+      5
+     ],
+     "to": [
+      60,
+      0
+     ],
+     "tag": "#6 Inspection \"Issue 6\"",
+     "metres": 40.311288741492746,
+     "real": 4,
+     "clock": 8,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueFly",
+     "at": 19,
+     "dur": 1.5,
+     "ease": "inOut",
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 20.5,
+     "dur": 2,
+     "title": "#6 Issue 6",
+     "line": 4
+    },
+    {
+     "kind": "issueStatus",
+     "at": 22.5,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "status": "In progress",
+     "tag": "#6 Inspection \"Issue 6\"",
+     "clock": 12,
+     "line": 5
+    },
+    {
+     "kind": "issueWalk",
+     "at": 22.5,
+     "dur": 4,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "from": [
+      60,
+      0
+     ],
+     "to": [
+      25,
+      0
+     ],
+     "tag": "#4 Inspection \"Issue 4\"",
+     "metres": 35,
+     "real": 4,
+     "clock": 12,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueFly",
+     "at": 26.5,
+     "dur": 1.5,
+     "ease": "inOut",
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 28,
+     "dur": 2,
+     "title": "#4 Issue 4",
+     "line": 4
+    },
+    {
+     "kind": "issueStatus",
+     "at": 30,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "status": "In progress",
+     "tag": "#4 Inspection \"Issue 4\"",
+     "clock": 16,
+     "line": 5
+    },
+    {
+     "kind": "issueWalk",
+     "at": 30,
+     "dur": 4,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "from": [
+      25,
+      0
+     ],
+     "to": [
+      40,
+      0
+     ],
+     "tag": "#1 Inspection \"Issue 1\"",
+     "metres": 15,
+     "real": 4,
+     "clock": 16,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueFly",
+     "at": 34,
+     "dur": 1.5,
+     "ease": "inOut",
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 35.5,
+     "dur": 2,
+     "title": "#1 Issue 1",
+     "line": 4
+    },
+    {
+     "kind": "issueStatus",
+     "at": 37.5,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "status": "In progress",
+     "tag": "#1 Inspection \"Issue 1\"",
+     "clock": 20,
+     "line": 5
+    },
+    {
+     "kind": "issueWalk",
+     "at": 37.5,
+     "dur": 4,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000005",
+     "from": [
+      40,
+      0
+     ],
+     "to": [
+      5,
+      5
+     ],
+     "tag": "#5 Punch \"Issue 5\"",
+     "metres": 35.35533905932738,
+     "real": 4,
+     "clock": 20,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 2
+    },
+    {
+     "kind": "issueFly",
+     "at": 41.5,
+     "dur": 1.5,
+     "ease": "inOut",
+     "guid": "00000000-0000-4000-8000-000000000005",
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 43,
+     "dur": 2,
+     "title": "#5 Issue 5",
+     "line": 4
+    },
+    {
+     "kind": "issueStatus",
+     "at": 45,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000005",
+     "status": "In progress",
+     "tag": "#5 Punch \"Issue 5\"",
+     "clock": 24,
+     "line": 5
+    },
+    {
+     "kind": "issueWalk",
+     "at": 45,
+     "dur": 12,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "from": [
+      5,
+      5
+     ],
+     "to": [
+      40,
+      0
+     ],
+     "tag": "#1 Inspection \"Issue 1\"",
+     "metres": 35.35533905932738,
+     "real": 25.25381361380527,
+     "clock": 24,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 7
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "repeat for each issue in issues in order of priority\n  walk to issue it over 4 seconds\n  fly to issue it over 1.5 seconds\n  caption \"#\" & the number of it && the title of it for 2 seconds\n  set status of issue it to \"In progress\"\nend repeat\nwalk to issue 1\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-grammar.md#7",
+  "code": "-- criteria forms\nselect where class = IfcPump and storey = \"Level 2\"\nselect where name like \"P-1%\" or not class IN (IfcSlab, IfcWall)\nselect where name contains \"xd\" and not class = IfcSlab\nselect where \"Pset_WallCommon.IsExternal\"\nselect where area between 2 and 10\nselect where material is not null\nhide where class = IfcSlab fading over 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 2,
+   "cues": [
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "query": "class = 'IfcPump' AND storey = 'Level 2'"
+     },
+     "line": 2
+    },
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "query": "name LIKE 'P-1%' OR NOT class IN ('IfcSlab', 'IfcWall')"
+     },
+     "line": 3
+    },
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "query": "name contains 'xd' AND NOT class = 'IfcSlab'"
+     },
+     "line": 4
+    },
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "query": "\"Pset_WallCommon.IsExternal\""
+     },
+     "line": 5
+    },
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "query": "area BETWEEN 2 AND 10"
+     },
+     "line": 6
+    },
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "query": "material IS NOT NULL"
+     },
+     "line": 7
+    },
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 2,
+     "hide": {
+      "query": "class = 'IfcSlab'"
+     },
+     "line": 8
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- criteria forms\nselect where class = IfcPump and storey = \"Level 2\"\nselect where name like \"P-1%\" or not class IN (IfcSlab, IfcWall)\nselect where name contains \"xd\" and not class = IfcSlab\nselect where \"Pset_WallCommon.IsExternal\"\nselect where area between 2 and 10\nselect where material is not null\nhide where class = IfcSlab fading over 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-grammar.md#8",
+  "code": "fly to class IfcPump over 3 seconds\ntogether\n  orbit 90 degrees about class IfcPump over 3 seconds\n  caption \"The pumps\" \"Seen from the side\" for 3 seconds\nend together\nwait 1\nmode solid\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 7,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 1
+    },
+    {
+     "kind": "camera",
+     "at": 3,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 90,
+      "about": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 3,
+     "title": "The pumps",
+     "text": "Seen from the side",
+     "line": 4
+    },
+    {
+     "kind": "preset",
+     "at": 7,
+     "dur": 0,
+     "id": "solid",
+     "line": 7
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "fly to class IfcPump over 3 seconds\ntogether\n  orbit 90 degrees about class IfcPump over 3 seconds\n  caption \"The pumps\" \"Seen from the side\" for 3 seconds\nend together\nwait 1\nmode solid\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#0",
+  "code": "-- My first script\nmode ghost\nfly to class IfcPump over 3 seconds\ncaption \"The pumps\" \"Seen through the rest of the building\" for 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 6,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 3,
+     "title": "The pumps",
+     "text": "Seen through the rest of the building",
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- My first script\nmode ghost\nfly to class IfcPump over 3 seconds\ncaption \"The pumps\" \"Seen through the rest of the building\" for 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#1",
+  "code": "fly to everything over 2 seconds\nfly to class IfcWall, IfcSlab over 3 seconds\nfly to set \"Pumps\" over 2 seconds\nfly to where storey = \"Level 2\" over 4 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 11,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 1
+    },
+    {
+     "kind": "camera",
+     "at": 2,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class IN ('IfcWall', 'IfcSlab')"
+      }
+     },
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 5,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "set": "Pumps"
+      }
+     },
+     "line": 3
+    },
+    {
+     "kind": "camera",
+     "at": 7,
+     "dur": 4,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 2'"
+      }
+     },
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "fly to everything over 2 seconds\nfly to class IfcWall, IfcSlab over 3 seconds\nfly to set \"Pumps\" over 2 seconds\nfly to where storey = \"Level 2\" over 4 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#2",
+  "code": "fly to class IfcPump over 3 seconds ease in out margin 3\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 3,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcPump'"
+      },
+      "margin": 3
+     },
+     "line": 1
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "fly to class IfcPump over 3 seconds ease in out margin 3\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#3",
+  "code": "fly to view \"Plant room from the north\" over 4 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 4,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 4,
+     "ease": "inOut",
+     "to": {
+      "view": "Plant room from the north"
+     },
+     "line": 1
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "fly to view \"Plant room from the north\" over 4 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#4",
+  "code": "orbit 90 degrees about class IfcPump over 6 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 6,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 6,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 90,
+      "about": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 1
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "orbit 90 degrees about class IfcPump over 6 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#5",
+  "code": "apply preset \"Peelback\"\napply preset \"Focus glow\"\napply preset \"MRI scan\"\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 0,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "Peelback",
+     "line": 1
+    },
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "Focus glow",
+     "line": 2
+    },
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "MRI scan",
+     "line": 3
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "apply preset \"Peelback\"\napply preset \"Focus glow\"\napply preset \"MRI scan\"\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#6",
+  "code": "set cinematic.glowStrength to 0.8 over 2 seconds\nset sightlines.alphaMax to 0.6 over 2 seconds\nset cinematic.bloom to on\nset imaging.style to radiograph\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 4,
+   "cues": [
+    {
+     "kind": "param",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "path": "cinematic.glowStrength",
+     "to": 0.8,
+     "line": 1
+    },
+    {
+     "kind": "param",
+     "at": 2,
+     "dur": 2,
+     "ease": "inOut",
+     "path": "sightlines.alphaMax",
+     "to": 0.6,
+     "line": 2
+    },
+    {
+     "kind": "param",
+     "at": 4,
+     "dur": 0,
+     "path": "cinematic.bloom",
+     "to": true,
+     "line": 3
+    },
+    {
+     "kind": "param",
+     "at": 4,
+     "dur": 0,
+     "path": "imaging.style",
+     "to": "radiograph",
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "set cinematic.glowStrength to 0.8 over 2 seconds\nset sightlines.alphaMax to 0.6 over 2 seconds\nset cinematic.bloom to on\nset imaging.style to radiograph\n"
+   }
+  },
+  "diagnostics": [
+   "Line 1, column 5: The setting names cannot be checked now. Open a model to check them. A wrong name is skipped when the script runs."
+  ]
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#7",
+  "code": "hide class IfcSlab fading over 2 seconds\nshow class IfcSlab fading over 2 seconds\nhide where storey = \"Level 5\" fading over 1.5 seconds\nshow everything\nisolate class IfcPump fading over 1 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 6.5,
+   "cues": [
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 2,
+     "hide": {
+      "query": "class = 'IfcSlab'"
+     },
+     "line": 1
+    },
+    {
+     "kind": "visibility",
+     "at": 2,
+     "dur": 2,
+     "show": {
+      "query": "class = 'IfcSlab'"
+     },
+     "line": 2
+    },
+    {
+     "kind": "visibility",
+     "at": 4,
+     "dur": 1.5,
+     "hide": {
+      "query": "storey = 'Level 5'"
+     },
+     "line": 3
+    },
+    {
+     "kind": "visibility",
+     "at": 5.5,
+     "dur": 0,
+     "showAll": true,
+     "line": 4
+    },
+    {
+     "kind": "visibility",
+     "at": 5.5,
+     "dur": 1,
+     "isolate": {
+      "query": "class = 'IfcPump'"
+     },
+     "line": 5
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "hide class IfcSlab fading over 2 seconds\nshow class IfcSlab fading over 2 seconds\nhide where storey = \"Level 5\" fading over 1.5 seconds\nshow everything\nisolate class IfcPump fading over 1 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#8",
+  "code": "caption \"Level 2\"\ncaption \"Level 2\" \"Pump room and plant\" for 4 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 7,
+   "cues": [
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "Level 2",
+     "line": 1
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 4,
+     "title": "Level 2",
+     "text": "Pump room and plant",
+     "line": 2
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "caption \"Level 2\"\ncaption \"Level 2\" \"Pump room and plant\" for 4 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#9",
+  "code": "label class IfcPump with name, storey for 4 seconds\nlabel class IfcPump with name, \"Pset_PumpCommon.Reference\"\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 7,
+   "cues": [
+    {
+     "kind": "label",
+     "at": 0,
+     "dur": 4,
+     "elements": {
+      "query": "class = 'IfcPump'"
+     },
+     "fields": [
+      "name",
+      "storey"
+     ],
+     "line": 1
+    },
+    {
+     "kind": "label",
+     "at": 4,
+     "dur": 3,
+     "elements": {
+      "query": "class = 'IfcPump'"
+     },
+     "fields": [
+      "name",
+      "Pset_PumpCommon.Reference"
+     ],
+     "line": 2
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "label class IfcPump with name, storey for 4 seconds\nlabel class IfcPump with name, \"Pset_PumpCommon.Reference\"\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#10",
+  "code": "hover class IfcPump for 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 2,
+   "cues": [
+    {
+     "kind": "hover",
+     "at": 0,
+     "dur": 2,
+     "elements": {
+      "query": "class = 'IfcPump'"
+     },
+     "line": 1
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "hover class IfcPump for 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#11",
+  "code": "together\n  fly to class IfcPump over 3 seconds\n  caption \"The pumps\" \"Four units in the plant room\" for 3 seconds\nend together\nwait 1 second\ntogether\n  orbit 120 degrees about class IfcPump over 6 seconds\n  caption \"Seen from every side\" for 6 seconds\nend together\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 10,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 2
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "The pumps",
+     "text": "Four units in the plant room",
+     "line": 3
+    },
+    {
+     "kind": "camera",
+     "at": 4,
+     "dur": 6,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 120,
+      "about": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 4,
+     "dur": 6,
+     "title": "Seen from every side",
+     "line": 8
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "together\n  fly to class IfcPump over 3 seconds\n  caption \"The pumps\" \"Four units in the plant room\" for 3 seconds\nend together\nwait 1 second\ntogether\n  orbit 120 degrees about class IfcPump over 6 seconds\n  caption \"Seen from every side\" for 6 seconds\nend together\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#12",
+  "code": "repeat 3 times\n  orbit 120 degrees over 2 seconds\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 6,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 120
+     },
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 2,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 120
+     },
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 4,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 120
+     },
+     "line": 2
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "repeat 3 times\n  orbit 120 degrees over 2 seconds\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#13",
+  "code": "repeat 3 times\n  caption \"Pass \" & index for 1 second\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 3,
+   "cues": [
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 1,
+     "title": "Pass 1",
+     "line": 2
+    },
+    {
+     "kind": "caption",
+     "at": 1,
+     "dur": 1,
+     "title": "Pass 2",
+     "line": 2
+    },
+    {
+     "kind": "caption",
+     "at": 2,
+     "dur": 1,
+     "title": "Pass 3",
+     "line": 2
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "repeat 3 times\n  caption \"Pass \" & index for 1 second\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#14",
+  "code": "repeat for each element in class IfcPump\n  together\n    fly to it over 2 seconds margin 3\n    label it with name for 2 seconds\n  end together\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 6,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g1"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 3
+    },
+    {
+     "kind": "label",
+     "at": 0,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g1"
+      ]
+     },
+     "fields": [
+      "name"
+     ],
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 2,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g2"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 3
+    },
+    {
+     "kind": "label",
+     "at": 2,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g2"
+      ]
+     },
+     "fields": [
+      "name"
+     ],
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 4,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g3"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 3
+    },
+    {
+     "kind": "label",
+     "at": 4,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g3"
+      ]
+     },
+     "fields": [
+      "name"
+     ],
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "repeat for each element in class IfcPump\n  together\n    fly to it over 2 seconds margin 3\n    label it with name for 2 seconds\n  end together\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#15",
+  "code": "repeat for each set in sets\n  select it\n  fly to it over 2 seconds\n  caption it for 2 seconds\nend repeat\nselect nothing\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 8,
+   "cues": [
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "set": "Pumps"
+     },
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "set": "Pumps"
+      }
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 2,
+     "dur": 2,
+     "title": "Pumps",
+     "line": 4
+    },
+    {
+     "kind": "select",
+     "at": 4,
+     "dur": 0,
+     "elements": {
+      "set": "Walls"
+     },
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 4,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "set": "Walls"
+      }
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 6,
+     "dur": 2,
+     "title": "Walls",
+     "line": 4
+    },
+    {
+     "kind": "select",
+     "at": 8,
+     "dur": 0,
+     "elements": null,
+     "line": 6
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "repeat for each set in sets\n  select it\n  fly to it over 2 seconds\n  caption it for 2 seconds\nend repeat\nselect nothing\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#16",
+  "code": "put 2 * 1.5 into pause\nput 1.2 into fade\nhide class IfcSlab fading over fade seconds\nwait pause seconds\nshow class IfcSlab fading over fade seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 5.4,
+   "cues": [
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 1.2,
+     "hide": {
+      "query": "class = 'IfcSlab'"
+     },
+     "line": 3
+    },
+    {
+     "kind": "visibility",
+     "at": 4.2,
+     "dur": 1.2,
+     "show": {
+      "query": "class = 'IfcSlab'"
+     },
+     "line": 5
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "put 2 * 1.5 into pause\nput 1.2 into fade\nhide class IfcSlab fading over fade seconds\nwait pause seconds\nshow class IfcSlab fading over fade seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#17",
+  "code": "-- Walk-around of the pumps\nmode ghost\ncaption \"The pumps\" \"Where the water is moved\" for 3 seconds\nfly to class IfcPump over 3 seconds margin 2.5\ntogether\n  orbit 120 degrees about class IfcPump over 6 seconds\n  caption \"Seen from every side\" for 6 seconds\nend together\nselect nothing\nrepeat for each element in class IfcPump\n  together\n    fly to it over 2 seconds margin 3\n    label it with name for 2 seconds\n  end together\nend repeat\nfly to everything over 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 21,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 2
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "The pumps",
+     "text": "Where the water is moved",
+     "line": 3
+    },
+    {
+     "kind": "camera",
+     "at": 3,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcPump'"
+      },
+      "margin": 2.5
+     },
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 6,
+     "dur": 6,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 120,
+      "about": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 6,
+     "dur": 6,
+     "title": "Seen from every side",
+     "line": 7
+    },
+    {
+     "kind": "select",
+     "at": 12,
+     "dur": 0,
+     "elements": null,
+     "line": 9
+    },
+    {
+     "kind": "camera",
+     "at": 12,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g1"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 12
+    },
+    {
+     "kind": "label",
+     "at": 12,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g1"
+      ]
+     },
+     "fields": [
+      "name"
+     ],
+     "line": 13
+    },
+    {
+     "kind": "camera",
+     "at": 14,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g2"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 12
+    },
+    {
+     "kind": "label",
+     "at": 14,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g2"
+      ]
+     },
+     "fields": [
+      "name"
+     ],
+     "line": 13
+    },
+    {
+     "kind": "camera",
+     "at": 16,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g3"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 12
+    },
+    {
+     "kind": "label",
+     "at": 16,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g3"
+      ]
+     },
+     "fields": [
+      "name"
+     ],
+     "line": 13
+    },
+    {
+     "kind": "camera",
+     "at": 18,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 16
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Walk-around of the pumps\nmode ghost\ncaption \"The pumps\" \"Where the water is moved\" for 3 seconds\nfly to class IfcPump over 3 seconds margin 2.5\ntogether\n  orbit 120 degrees about class IfcPump over 6 seconds\n  caption \"Seen from every side\" for 6 seconds\nend together\nselect nothing\nrepeat for each element in class IfcPump\n  together\n    fly to it over 2 seconds margin 3\n    label it with name for 2 seconds\n  end together\nend repeat\nfly to everything over 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#18",
+  "code": "-- Peel the slabs off, top floor first\nput 1.5 into fade\nmode solid\nfly to everything over 3 seconds\ncaption \"Peel back\" \"One storey at a time\" for 2 seconds\nhide where class = IfcSlab and storey = \"Level 5\" fading over fade seconds\nwait 0.5 seconds\nhide where class = IfcSlab and storey = \"Level 4\" fading over fade seconds\nwait 0.5 seconds\nhide where class = IfcSlab and storey = \"Level 3\" fading over fade seconds\ncaption \"Inside\" \"The services show through the open floors\" for 3 seconds\nshow everything fading over 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 15.5,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "solid",
+     "line": 3
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 2,
+     "title": "Peel back",
+     "text": "One storey at a time",
+     "line": 5
+    },
+    {
+     "kind": "visibility",
+     "at": 5,
+     "dur": 1.5,
+     "hide": {
+      "query": "class = 'IfcSlab' AND storey = 'Level 5'"
+     },
+     "line": 6
+    },
+    {
+     "kind": "visibility",
+     "at": 7,
+     "dur": 1.5,
+     "hide": {
+      "query": "class = 'IfcSlab' AND storey = 'Level 4'"
+     },
+     "line": 8
+    },
+    {
+     "kind": "visibility",
+     "at": 9,
+     "dur": 1.5,
+     "hide": {
+      "query": "class = 'IfcSlab' AND storey = 'Level 3'"
+     },
+     "line": 10
+    },
+    {
+     "kind": "caption",
+     "at": 10.5,
+     "dur": 3,
+     "title": "Inside",
+     "text": "The services show through the open floors",
+     "line": 11
+    },
+    {
+     "kind": "visibility",
+     "at": 13.5,
+     "dur": 2,
+     "showAll": true,
+     "line": 12
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Peel the slabs off, top floor first\nput 1.5 into fade\nmode solid\nfly to everything over 3 seconds\ncaption \"Peel back\" \"One storey at a time\" for 2 seconds\nhide where class = IfcSlab and storey = \"Level 5\" fading over fade seconds\nwait 0.5 seconds\nhide where class = IfcSlab and storey = \"Level 4\" fading over fade seconds\nwait 0.5 seconds\nhide where class = IfcSlab and storey = \"Level 3\" fading over fade seconds\ncaption \"Inside\" \"The services show through the open floors\" for 3 seconds\nshow everything fading over 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#19",
+  "code": "-- Visit every stored selection set\nmode ghost\nrepeat for each set in sets\n  together\n    select it\n    fly to it over 2 seconds margin 2.5\n    caption it for 3 seconds\n  end together\nend repeat\nselect nothing\nfly to everything over 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 8,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 2
+    },
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "set": "Pumps"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "set": "Pumps"
+      },
+      "margin": 2.5
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "Pumps",
+     "line": 7
+    },
+    {
+     "kind": "select",
+     "at": 3,
+     "dur": 0,
+     "elements": {
+      "set": "Walls"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 3,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "set": "Walls"
+      },
+      "margin": 2.5
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 3,
+     "title": "Walls",
+     "line": 7
+    },
+    {
+     "kind": "select",
+     "at": 6,
+     "dur": 0,
+     "elements": null,
+     "line": 10
+    },
+    {
+     "kind": "camera",
+     "at": 6,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 11
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Visit every stored selection set\nmode ghost\nrepeat for each set in sets\n  together\n    select it\n    fly to it over 2 seconds margin 2.5\n    caption it for 3 seconds\n  end together\nend repeat\nselect nothing\nfly to everything over 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#20",
+  "code": "-- Option A against option B\nmode solid\nfly to view \"Option A\" over 3 seconds\ncaption \"Option A\" \"Duct route through the corridor\" for 4 seconds\nwait 1 second\nfly to view \"Option B\" over 3 seconds\ncaption \"Option B\" \"Duct route above the ceiling\" for 4 seconds\nwait 1 second\ncaption \"Compare\" \"Look at the clearance to the beams\" for 4 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 20,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "solid",
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "view": "Option A"
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 4,
+     "title": "Option A",
+     "text": "Duct route through the corridor",
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 8,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "view": "Option B"
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 11,
+     "dur": 4,
+     "title": "Option B",
+     "text": "Duct route above the ceiling",
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 16,
+     "dur": 4,
+     "title": "Compare",
+     "text": "Look at the clearance to the beams",
+     "line": 9
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Option A against option B\nmode solid\nfly to view \"Option A\" over 3 seconds\ncaption \"Option A\" \"Duct route through the corridor\" for 4 seconds\nwait 1 second\nfly to view \"Option B\" over 3 seconds\ncaption \"Option B\" \"Duct route above the ceiling\" for 4 seconds\nwait 1 second\ncaption \"Compare\" \"Look at the clearance to the beams\" for 4 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#21",
+  "code": "-- Slow turn for a screen in the lobby\nmode solid\nset cinematic.glowStrength to 0.4 over 2 seconds\nrepeat 20 times\n  orbit 360 degrees over 30 seconds ease linear\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 602,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "solid",
+     "line": 2
+    },
+    {
+     "kind": "param",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "path": "cinematic.glowStrength",
+     "to": 0.4,
+     "line": 3
+    },
+    {
+     "kind": "camera",
+     "at": 2,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 32,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 62,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 92,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 122,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 152,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 182,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 212,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 242,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 272,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 302,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 332,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 362,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 392,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 422,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 452,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 482,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 512,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 542,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 572,
+     "dur": 30,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 360
+     },
+     "line": 5
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Slow turn for a screen in the lobby\nmode solid\nset cinematic.glowStrength to 0.4 over 2 seconds\nrepeat 20 times\n  orbit 360 degrees over 30 seconds ease linear\nend repeat\n"
+   }
+  },
+  "diagnostics": [
+   "Line 3, column 5: The setting names cannot be checked now. Open a model to check them. A wrong name is skipped when the script runs."
+  ]
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#22",
+  "code": "-- Isolate the pumps, then show the rest\nmode ghost\nisolate class IfcPump fading over 1.5 seconds\ncaption \"Pumps only\" \"The rest of the model is hidden\" for 4 seconds\nshow everything fading over 2 seconds\ncaption \"The whole building\" for 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 10.5,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 2
+    },
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 1.5,
+     "isolate": {
+      "query": "class = 'IfcPump'"
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 1.5,
+     "dur": 4,
+     "title": "Pumps only",
+     "text": "The rest of the model is hidden",
+     "line": 4
+    },
+    {
+     "kind": "visibility",
+     "at": 5.5,
+     "dur": 2,
+     "showAll": true,
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 7.5,
+     "dur": 3,
+     "title": "The whole building",
+     "line": 6
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Isolate the pumps, then show the rest\nmode ghost\nisolate class IfcPump fading over 1.5 seconds\ncaption \"Pumps only\" \"The rest of the model is hidden\" for 4 seconds\nshow everything fading over 2 seconds\ncaption \"The whole building\" for 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#23",
+  "code": "-- Walk through level 2\nmode solid\nfly to where storey = \"Level 2\" over 3 seconds margin 2\ncaption \"Level 2\" \"The floor plan\" for 3 seconds\ntogether\n  orbit 90 degrees about where storey = \"Level 2\" over 4 seconds\n  caption \"Services\" \"Ducts and pipes on this floor\" for 4 seconds\nend together\nhover class IfcDuctSegment for 2 seconds\nhover class IfcPipeSegment for 2 seconds\nselect nothing\nfly to everything over 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 16,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "solid",
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 2'"
+      },
+      "margin": 2
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 3,
+     "title": "Level 2",
+     "text": "The floor plan",
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 6,
+     "dur": 4,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 90,
+      "about": {
+       "query": "storey = 'Level 2'"
+      }
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 6,
+     "dur": 4,
+     "title": "Services",
+     "text": "Ducts and pipes on this floor",
+     "line": 7
+    },
+    {
+     "kind": "hover",
+     "at": 10,
+     "dur": 2,
+     "elements": {
+      "query": "class = 'IfcDuctSegment'"
+     },
+     "line": 9
+    },
+    {
+     "kind": "hover",
+     "at": 12,
+     "dur": 2,
+     "elements": {
+      "query": "class = 'IfcPipeSegment'"
+     },
+     "line": 10
+    },
+    {
+     "kind": "select",
+     "at": 14,
+     "dur": 0,
+     "elements": null,
+     "line": 11
+    },
+    {
+     "kind": "camera",
+     "at": 14,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 12
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Walk through level 2\nmode solid\nfly to where storey = \"Level 2\" over 3 seconds margin 2\ncaption \"Level 2\" \"The floor plan\" for 3 seconds\ntogether\n  orbit 90 degrees about where storey = \"Level 2\" over 4 seconds\n  caption \"Services\" \"Ducts and pipes on this floor\" for 4 seconds\nend together\nhover class IfcDuctSegment for 2 seconds\nhover class IfcPipeSegment for 2 seconds\nselect nothing\nfly to everything over 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#24",
+  "code": "-- Labels on the first floor walls\nmode solid\nfly to where class = IfcWall and storey = \"Level 1\" over 2 seconds margin 2.5\nrepeat for each element in where class = IfcWall and storey = \"Level 1\"\n  together\n    label it with name, material for 1.5 seconds\n    hover it for 1.5 seconds\n  end together\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 6.5,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "solid",
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcWall' AND storey = 'Level 1'"
+      },
+      "margin": 2.5
+     },
+     "line": 3
+    },
+    {
+     "kind": "label",
+     "at": 2,
+     "dur": 1.5,
+     "elements": {
+      "globalIds": [
+       "g1"
+      ]
+     },
+     "fields": [
+      "name",
+      "material"
+     ],
+     "line": 6
+    },
+    {
+     "kind": "hover",
+     "at": 2,
+     "dur": 1.5,
+     "elements": {
+      "globalIds": [
+       "g1"
+      ]
+     },
+     "line": 7
+    },
+    {
+     "kind": "label",
+     "at": 3.5,
+     "dur": 1.5,
+     "elements": {
+      "globalIds": [
+       "g2"
+      ]
+     },
+     "fields": [
+      "name",
+      "material"
+     ],
+     "line": 6
+    },
+    {
+     "kind": "hover",
+     "at": 3.5,
+     "dur": 1.5,
+     "elements": {
+      "globalIds": [
+       "g2"
+      ]
+     },
+     "line": 7
+    },
+    {
+     "kind": "label",
+     "at": 5,
+     "dur": 1.5,
+     "elements": {
+      "globalIds": [
+       "g3"
+      ]
+     },
+     "fields": [
+      "name",
+      "material"
+     ],
+     "line": 6
+    },
+    {
+     "kind": "hover",
+     "at": 5,
+     "dur": 1.5,
+     "elements": {
+      "globalIds": [
+       "g3"
+      ]
+     },
+     "line": 7
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Labels on the first floor walls\nmode solid\nfly to where class = IfcWall and storey = \"Level 1\" over 2 seconds margin 2.5\nrepeat for each element in where class = IfcWall and storey = \"Level 1\"\n  together\n    label it with name, material for 1.5 seconds\n    hover it for 1.5 seconds\n  end together\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#25",
+  "code": "-- A calm 4D film of Tower A\nschedule \"Tower A\" view planned from \"2026-09-01\" to \"2028-05-30\" over 120 seconds\ntogether\n  fly to everything over 3 seconds\n  caption \"Tower A\" \"Planned 2026-09-01 to 2028-05-30\" for 3 seconds\nend together\nat date \"2027-01-18\"\n  fly to active over 3 seconds margin 2\n  label active with activity, percent for 5 seconds\nat milestone \"Frame complete\"\n  together\n    focus everything\n    explode storeys by 1.5 over 2 seconds\n    caption \"Frame complete\" \"The structure is up\" for 3 seconds\n  end together\nat date \"2027-06-20\"\n  orbit 60 degrees over 6 seconds ease linear\n  collapse over 2 seconds\n  focus active\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 120,
+   "cues": [
+    {
+     "kind": "schedule4d",
+     "at": 0,
+     "dur": 120,
+     "plan": {
+      "name": "Tower A"
+     },
+     "view": "planned",
+     "from": "2026-09-01",
+     "to": "2028-05-30",
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "Tower A",
+     "text": "Planned 2026-09-01 to 2028-05-30",
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 26.185243328100473,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "schedule": "active"
+      },
+      "margin": 2
+     },
+     "line": 8
+    },
+    {
+     "kind": "label",
+     "at": 29.185243328100473,
+     "dur": 5,
+     "elements": {
+      "schedule": "active"
+     },
+     "fields": [
+      "activity",
+      "percent"
+     ],
+     "line": 9
+    },
+    {
+     "kind": "focus",
+     "at": 54.065934065934066,
+     "dur": 0,
+     "elements": {
+      "all": true
+     },
+     "line": 12
+    },
+    {
+     "kind": "explode",
+     "at": 54.065934065934066,
+     "dur": 2,
+     "ease": "inOut",
+     "mode": "storeys",
+     "factor": 1.5,
+     "line": 13
+    },
+    {
+     "kind": "caption",
+     "at": 54.065934065934066,
+     "dur": 3,
+     "title": "Frame complete",
+     "text": "The structure is up",
+     "line": 14
+    },
+    {
+     "kind": "camera",
+     "at": 55.00784929356358,
+     "dur": 6,
+     "ease": "linear",
+     "to": {
+      "orbitDeg": 60
+     },
+     "line": 17
+    },
+    {
+     "kind": "collapse",
+     "at": 61.00784929356358,
+     "dur": 2,
+     "ease": "inOut",
+     "line": 18
+    },
+    {
+     "kind": "focus",
+     "at": 63.00784929356358,
+     "dur": 0,
+     "elements": {
+      "schedule": "active"
+     },
+     "line": 19
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- A calm 4D film of Tower A\nschedule \"Tower A\" view planned from \"2026-09-01\" to \"2028-05-30\" over 120 seconds\ntogether\n  fly to everything over 3 seconds\n  caption \"Tower A\" \"Planned 2026-09-01 to 2028-05-30\" for 3 seconds\nend together\nat date \"2027-01-18\"\n  fly to active over 3 seconds margin 2\n  label active with activity, percent for 5 seconds\nat milestone \"Frame complete\"\n  together\n    focus everything\n    explode storeys by 1.5 over 2 seconds\n    caption \"Frame complete\" \"The structure is up\" for 3 seconds\n  end together\nat date \"2027-06-20\"\n  orbit 60 degrees over 6 seconds ease linear\n  collapse over 2 seconds\n  focus active\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#26",
+  "code": "-- Fit-out of level 3, then the whole building again\nschedule \"Tower A\" over 120 seconds\nat date \"2027-11-02\"\n  section box around storey \"Level 3\" over 1.5 seconds\n  fly to active over 2 seconds\nat date \"2027-11-20\"\n  tint critical #e53935 fading over 1 seconds\n  label critical with activity, finish for 4 seconds\nat milestone \"Envelope closed\"\n  caption \"Envelope closed\" \"Fit-out starts inside\" for 3 seconds\nat date \"2028-02-10\"\n  tint critical off fading over 1 seconds\n  section box off over 1 seconds\n  fly to everything over 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 120,
+   "cues": [
+    {
+     "kind": "schedule4d",
+     "at": 0,
+     "dur": 120,
+     "plan": {
+      "name": "Tower A"
+     },
+     "line": 2
+    },
+    {
+     "kind": "sectionBox",
+     "at": 80.43956043956044,
+     "dur": 1.5,
+     "ease": "inOut",
+     "around": {
+      "storey": "Level 3"
+     },
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 80.43956043956044,
+     "dur": 3,
+     "title": "Envelope closed",
+     "text": "Fit-out starts inside",
+     "line": 10
+    },
+    {
+     "kind": "camera",
+     "at": 81.93956043956044,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "schedule": "active"
+      }
+     },
+     "line": 5
+    },
+    {
+     "kind": "tint",
+     "at": 83.83045525902669,
+     "dur": 1,
+     "ease": "inOut",
+     "elements": {
+      "schedule": "critical"
+     },
+     "colour": "#e53935",
+     "line": 7
+    },
+    {
+     "kind": "label",
+     "at": 84.83045525902669,
+     "dur": 4,
+     "elements": {
+      "schedule": "critical"
+     },
+     "fields": [
+      "activity",
+      "finish"
+     ],
+     "line": 8
+    },
+    {
+     "kind": "tint",
+     "at": 99.27786499215071,
+     "dur": 1,
+     "ease": "inOut",
+     "elements": {
+      "schedule": "critical"
+     },
+     "colour": null,
+     "line": 12
+    },
+    {
+     "kind": "sectionBox",
+     "at": 100.27786499215071,
+     "dur": 1,
+     "ease": "inOut",
+     "around": null,
+     "line": 13
+    },
+    {
+     "kind": "camera",
+     "at": 101.27786499215071,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 14
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Fit-out of level 3, then the whole building again\nschedule \"Tower A\" over 120 seconds\nat date \"2027-11-02\"\n  section box around storey \"Level 3\" over 1.5 seconds\n  fly to active over 2 seconds\nat date \"2027-11-20\"\n  tint critical #e53935 fading over 1 seconds\n  label critical with activity, finish for 4 seconds\nat milestone \"Envelope closed\"\n  caption \"Envelope closed\" \"Fit-out starts inside\" for 3 seconds\nat date \"2028-02-10\"\n  tint critical off fading over 1 seconds\n  section box off over 1 seconds\n  fly to everything over 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#27",
+  "code": "-- Show the pumps if there are any, else the valves\nif there are class IfcPump then\n  fly to class IfcPump over 3 seconds\n  caption \"Pumps\" \"There are \" & the count of class IfcPump for 3 seconds\nelse if there are class IfcValve then\n  fly to class IfcValve over 3 seconds\nelse\n  caption \"Nothing to show\" for 2 seconds\nend if\nif the count of class IfcPump > 3 then caption \"A big pump room\" for 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 6,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 3,
+     "title": "Pumps",
+     "text": "There are 3",
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Show the pumps if there are any, else the valves\nif there are class IfcPump then\n  fly to class IfcPump over 3 seconds\n  caption \"Pumps\" \"There are \" & the count of class IfcPump for 3 seconds\nelse if there are class IfcValve then\n  fly to class IfcValve over 3 seconds\nelse\n  caption \"Nothing to show\" for 2 seconds\nend if\nif the count of class IfcPump > 3 then caption \"A big pump room\" for 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#28",
+  "code": "-- Grow a gap: 1, 2, 4, 8 seconds\nput 1 into gap\nrepeat while gap < 10\n  caption \"Pause of \" & gap & \" seconds\" for 1 seconds\n  wait gap\n  put gap * 2 into gap\nend repeat\nrepeat with i from 3 down to 1\n  caption \"\" & i for 1 seconds\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 22,
+   "cues": [
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 1,
+     "title": "Pause of 1 seconds",
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 2,
+     "dur": 1,
+     "title": "Pause of 2 seconds",
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 5,
+     "dur": 1,
+     "title": "Pause of 4 seconds",
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 10,
+     "dur": 1,
+     "title": "Pause of 8 seconds",
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 19,
+     "dur": 1,
+     "title": "3",
+     "line": 9
+    },
+    {
+     "kind": "caption",
+     "at": 20,
+     "dur": 1,
+     "title": "2",
+     "line": 9
+    },
+    {
+     "kind": "caption",
+     "at": 21,
+     "dur": 1,
+     "title": "1",
+     "line": 9
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Grow a gap: 1, 2, 4, 8 seconds\nput 1 into gap\nrepeat while gap < 10\n  caption \"Pause of \" & gap & \" seconds\" for 1 seconds\n  wait gap\n  put gap * 2 into gap\nend repeat\nrepeat with i from 3 down to 1\n  caption \"\" & i for 1 seconds\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#29",
+  "code": "-- Floor by floor, skipping a floor that has no walls\non showFloor name\n  if there are (where class = IfcWall and storey = name) then\n    show where storey = name fading over 0.5 seconds\n    fly to where storey = name over 2 seconds\n    caption name for 2 seconds\n  end if\nend showFloor\n\nhide everything\nrepeat with i from 1 to 5\n  showFloor \"Level \" & i\nend repeat\nshow everything fading over 1 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 23.5,
+   "cues": [
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 0,
+     "hide": {
+      "all": true
+     },
+     "line": 10
+    },
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 1'"
+     },
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 0.5,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 1'"
+      }
+     },
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 2.5,
+     "dur": 2,
+     "title": "Level 1",
+     "line": 6
+    },
+    {
+     "kind": "visibility",
+     "at": 4.5,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 2'"
+     },
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 5,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 2'"
+      }
+     },
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 7,
+     "dur": 2,
+     "title": "Level 2",
+     "line": 6
+    },
+    {
+     "kind": "visibility",
+     "at": 9,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 3'"
+     },
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 9.5,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 3'"
+      }
+     },
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 11.5,
+     "dur": 2,
+     "title": "Level 3",
+     "line": 6
+    },
+    {
+     "kind": "visibility",
+     "at": 13.5,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 4'"
+     },
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 14,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 4'"
+      }
+     },
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 16,
+     "dur": 2,
+     "title": "Level 4",
+     "line": 6
+    },
+    {
+     "kind": "visibility",
+     "at": 18,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 5'"
+     },
+     "line": 4
+    },
+    {
+     "kind": "camera",
+     "at": 18.5,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 5'"
+      }
+     },
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 20.5,
+     "dur": 2,
+     "title": "Level 5",
+     "line": 6
+    },
+    {
+     "kind": "visibility",
+     "at": 22.5,
+     "dur": 1,
+     "showAll": true,
+     "line": 14
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Floor by floor, skipping a floor that has no walls\non showFloor name\n  if there are (where class = IfcWall and storey = name) then\n    show where storey = name fading over 0.5 seconds\n    fly to where storey = name over 2 seconds\n    caption name for 2 seconds\n  end if\nend showFloor\n\nhide everything\nrepeat with i from 1 to 5\n  showFloor \"Level \" & i\nend repeat\nshow everything fading over 1 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#30",
+  "code": "function plural n\n  if n = 1 then return n & \" pump\"\n  return n & \" pumps\"\nend plural\ncaption \"The plant\" \"It has \" & plural(the count of class IfcPump) for 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 3,
+   "cues": [
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "The plant",
+     "text": "It has 3 pumps",
+     "line": 5
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "function plural n\n  if n = 1 then return n & \" pump\"\n  return n & \" pumps\"\nend plural\ncaption \"The plant\" \"It has \" & plural(the count of class IfcPump) for 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#31",
+  "code": "repeat for each element in class IfcWall\n  put property \"Pset_WallCommon.FireRating\" of it into rating\n  if rating contains \"60\" then\n    caption the name of it && \"has\" && rating for 1 seconds\n  end if\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 3,
+   "cues": [
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 1,
+     "title": "Wall 1 has EI 60",
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 1,
+     "dur": 1,
+     "title": "Wall 1 has EI 60",
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 2,
+     "dur": 1,
+     "title": "Wall 1 has EI 60",
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "repeat for each element in class IfcWall\n  put property \"Pset_WallCommon.FireRating\" of it into rating\n  if rating contains \"60\" then\n    caption the name of it && \"has\" && rating for 1 seconds\n  end if\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#32",
+  "code": "put \"Level 3, Level 1, Level 2\" into floors\nput sort items of floors into ordered\nrepeat for each item floor in ordered\n  caption floor && \"of\" && the number of items in floors for 1 seconds\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 3,
+   "cues": [
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 1,
+     "title": "Level 1 of 3",
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 1,
+     "dur": 1,
+     "title": "Level 2 of 3",
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 2,
+     "dur": 1,
+     "title": "Level 3 of 3",
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "put \"Level 3, Level 1, Level 2\" into floors\nput sort items of floors into ordered\nrepeat for each item floor in ordered\n  caption floor && \"of\" && the number of items in floors for 1 seconds\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#33",
+  "code": "on showFloor name\n  if not (there are (where storey = name)) then exit showFloor\n  show where storey = name fading over 1 seconds\nend showFloor\n\nrepeat with i from 1 to 10\n  if i > 3 then exit repeat\n  showFloor \"Level \" & i\nend repeat\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 3,
+   "cues": [
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 1,
+     "show": {
+      "query": "storey = 'Level 1'"
+     },
+     "line": 3
+    },
+    {
+     "kind": "visibility",
+     "at": 1,
+     "dur": 1,
+     "show": {
+      "query": "storey = 'Level 2'"
+     },
+     "line": 3
+    },
+    {
+     "kind": "visibility",
+     "at": 2,
+     "dur": 1,
+     "show": {
+      "query": "storey = 'Level 3'"
+     },
+     "line": 3
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "on showFloor name\n  if not (there are (where storey = name)) then exit showFloor\n  show where storey = name fading over 1 seconds\nend showFloor\n\nrepeat with i from 1 to 10\n  if i > 3 then exit repeat\n  showFloor \"Level \" & i\nend repeat\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#34",
+  "code": "set the random seed to 7\nput round(random() * 10, 1) into delay\ncaption \"A pause of\" && delay && \"seconds\" for 1 seconds\nwait min(delay, 2) seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 1.1,
+   "cues": [
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 1,
+     "title": "A pause of 0.1 seconds",
+     "line": 3
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "set the random seed to 7\nput round(random() * 10, 1) into delay\ncaption \"A pause of\" && delay && \"seconds\" for 1 seconds\nwait min(delay, 2) seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#35",
+  "code": "param floor default \"Level 1\"\nparam pause default 3\nfly to where storey = floor over 3 seconds\ncaption \"Now showing\" && floor for pause seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 6,
+   "cues": [
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 1'"
+      }
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 3,
+     "title": "Now showing Level 1",
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "param floor default \"Level 1\"\nparam pause default 3\nfly to where storey = floor over 3 seconds\ncaption \"Now showing\" && floor for pause seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "docs-features/animation-script-guide.md#36",
+  "code": "use \"Floor helpers\"\nparam floor default \"Level 1\"\nshowFloor floor\ncaption floorLabel(floor) for 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 4,
+   "cues": [
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 1,
+     "show": {
+      "query": "storey = 'Level 1'"
+     },
+     "line": 3
+    },
+    {
+     "kind": "select",
+     "at": 1,
+     "dur": 0,
+     "elements": {
+      "query": "storey = 'Level 1'"
+     },
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 1,
+     "dur": 3,
+     "title": "Level 1 (3 elements)",
+     "line": 4
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "use \"Floor helpers\"\nparam floor default \"Level 1\"\nshowFloor floor\ncaption floorLabel(floor) for 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:pumps",
+  "code": "-- A walk around the pumps (try it on the process-plant sample)\nmode ghost\ncaption \"The pumps\" \"Where the water is moved\" for 3 seconds\nfly to class IfcPump over 3 seconds margin 2.5\nselect class IfcPump\ntogether\n  orbit 120 degrees about class IfcPump over 6 seconds\n  caption \"Four pumps\" \"Seen from every side\" for 6 seconds\nend together\nselect nothing\nrepeat for each element in class IfcPump\n  together\n    fly to it over 2 seconds margin 3\n    hover it for 2 seconds\n  end together\nend repeat\nfly to everything over 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 21,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 2
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "The pumps",
+     "text": "Where the water is moved",
+     "line": 3
+    },
+    {
+     "kind": "camera",
+     "at": 3,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcPump'"
+      },
+      "margin": 2.5
+     },
+     "line": 4
+    },
+    {
+     "kind": "select",
+     "at": 6,
+     "dur": 0,
+     "elements": {
+      "query": "class = 'IfcPump'"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 6,
+     "dur": 6,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 120,
+      "about": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 6,
+     "dur": 6,
+     "title": "Four pumps",
+     "text": "Seen from every side",
+     "line": 8
+    },
+    {
+     "kind": "select",
+     "at": 12,
+     "dur": 0,
+     "elements": null,
+     "line": 10
+    },
+    {
+     "kind": "camera",
+     "at": 12,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g1"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 13
+    },
+    {
+     "kind": "hover",
+     "at": 12,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g1"
+      ]
+     },
+     "line": 14
+    },
+    {
+     "kind": "camera",
+     "at": 14,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g2"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 13
+    },
+    {
+     "kind": "hover",
+     "at": 14,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g2"
+      ]
+     },
+     "line": 14
+    },
+    {
+     "kind": "camera",
+     "at": 16,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g3"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 13
+    },
+    {
+     "kind": "hover",
+     "at": 16,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g3"
+      ]
+     },
+     "line": 14
+    },
+    {
+     "kind": "camera",
+     "at": 18,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 17
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- A walk around the pumps (try it on the process-plant sample)\nmode ghost\ncaption \"The pumps\" \"Where the water is moved\" for 3 seconds\nfly to class IfcPump over 3 seconds margin 2.5\nselect class IfcPump\ntogether\n  orbit 120 degrees about class IfcPump over 6 seconds\n  caption \"Four pumps\" \"Seen from every side\" for 6 seconds\nend together\nselect nothing\nrepeat for each element in class IfcPump\n  together\n    fly to it over 2 seconds margin 3\n    hover it for 2 seconds\n  end together\nend repeat\nfly to everything over 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:slabs",
+  "code": "-- Peel back the slabs, top level first (try it on the synth5k sample)\nput 1.5 into fade\nmode solid\nfly to everything over 3 seconds\ncaption \"Peel back\" \"One storey at a time\" for 2 seconds\nhide where class = IfcSlab and storey = \"Level 5\" fading over fade seconds\nwait 0.5\nhide where class = IfcSlab and storey = \"Level 4\" fading over fade seconds\nwait 0.5\nhide where class = IfcSlab and storey = \"Level 3\" fading over fade seconds\ncaption \"Inside\" \"The services show through the open storeys\" for 3 seconds\nshow everything fading over 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 15.5,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "solid",
+     "line": 3
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 4
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 2,
+     "title": "Peel back",
+     "text": "One storey at a time",
+     "line": 5
+    },
+    {
+     "kind": "visibility",
+     "at": 5,
+     "dur": 1.5,
+     "hide": {
+      "query": "class = 'IfcSlab' AND storey = 'Level 5'"
+     },
+     "line": 6
+    },
+    {
+     "kind": "visibility",
+     "at": 7,
+     "dur": 1.5,
+     "hide": {
+      "query": "class = 'IfcSlab' AND storey = 'Level 4'"
+     },
+     "line": 8
+    },
+    {
+     "kind": "visibility",
+     "at": 9,
+     "dur": 1.5,
+     "hide": {
+      "query": "class = 'IfcSlab' AND storey = 'Level 3'"
+     },
+     "line": 10
+    },
+    {
+     "kind": "caption",
+     "at": 10.5,
+     "dur": 3,
+     "title": "Inside",
+     "text": "The services show through the open storeys",
+     "line": 11
+    },
+    {
+     "kind": "visibility",
+     "at": 13.5,
+     "dur": 2,
+     "showAll": true,
+     "line": 12
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Peel back the slabs, top level first (try it on the synth5k sample)\nput 1.5 into fade\nmode solid\nfly to everything over 3 seconds\ncaption \"Peel back\" \"One storey at a time\" for 2 seconds\nhide where class = IfcSlab and storey = \"Level 5\" fading over fade seconds\nwait 0.5\nhide where class = IfcSlab and storey = \"Level 4\" fading over fade seconds\nwait 0.5\nhide where class = IfcSlab and storey = \"Level 3\" fading over fade seconds\ncaption \"Inside\" \"The services show through the open storeys\" for 3 seconds\nshow everything fading over 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:sets",
+  "code": "-- Visit every stored selection set\nmode ghost\nrepeat for each set in sets\n  together\n    select it\n    fly to it over 2 seconds\n    caption it \"Selection set\" for 3 seconds\n  end together\nend repeat\nselect nothing\nfly to everything over 2 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 8,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 2
+    },
+    {
+     "kind": "select",
+     "at": 0,
+     "dur": 0,
+     "elements": {
+      "set": "Pumps"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "set": "Pumps"
+      }
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "Pumps",
+     "text": "Selection set",
+     "line": 7
+    },
+    {
+     "kind": "select",
+     "at": 3,
+     "dur": 0,
+     "elements": {
+      "set": "Walls"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 3,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "set": "Walls"
+      }
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 3,
+     "dur": 3,
+     "title": "Walls",
+     "text": "Selection set",
+     "line": 7
+    },
+    {
+     "kind": "select",
+     "at": 6,
+     "dur": 0,
+     "elements": null,
+     "line": 10
+    },
+    {
+     "kind": "camera",
+     "at": 6,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 11
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Visit every stored selection set\nmode ghost\nrepeat for each set in sets\n  together\n    select it\n    fly to it over 2 seconds\n    caption it \"Selection set\" for 3 seconds\n  end together\nend repeat\nselect nothing\nfly to everything over 2 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:look",
+  "code": "-- Settings blend over time; modes switch at once\nmode radiograph\ncaption \"Radiograph\" \"Dense things show up bright\" for 3 seconds\nmode glow\nset cinematic.glowStrength to 0.3\ntogether\n  set cinematic.glowStrength to 1.4 over 4 seconds ease in out\n  orbit 180 degrees over 4 seconds\nend together\nmode solid\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 7,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "radiograph",
+     "line": 2
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "Radiograph",
+     "text": "Dense things show up bright",
+     "line": 3
+    },
+    {
+     "kind": "preset",
+     "at": 3,
+     "dur": 0,
+     "id": "focus-glow",
+     "line": 4
+    },
+    {
+     "kind": "param",
+     "at": 3,
+     "dur": 0,
+     "path": "cinematic.glowStrength",
+     "to": 0.3,
+     "line": 5
+    },
+    {
+     "kind": "param",
+     "at": 3,
+     "dur": 4,
+     "ease": "inOut",
+     "path": "cinematic.glowStrength",
+     "to": 1.4,
+     "line": 7
+    },
+    {
+     "kind": "camera",
+     "at": 3,
+     "dur": 4,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 180
+     },
+     "line": 8
+    },
+    {
+     "kind": "preset",
+     "at": 7,
+     "dur": 0,
+     "id": "solid",
+     "line": 10
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Settings blend over time; modes switch at once\nmode radiograph\ncaption \"Radiograph\" \"Dense things show up bright\" for 3 seconds\nmode glow\nset cinematic.glowStrength to 0.3\ntogether\n  set cinematic.glowStrength to 1.4 over 4 seconds ease in out\n  orbit 180 degrees over 4 seconds\nend together\nmode solid\n"
+   }
+  },
+  "diagnostics": [
+   "Line 5, column 5: The setting names cannot be checked now. Open a model to check them. A wrong name is skipped when the script runs."
+  ]
+ },
+ {
+  "id": "examples:floors",
+  "code": "-- Floor by floor: one handler, called for each storey. A storey with no walls is skipped.\n-- (try it on the synth5k sample: its storeys are \"Level 1\" ... \"Level 5\")\non showFloor name\n  if there are (where class = IfcWall and storey = name) then\n    show where storey = name fading over 0.5 seconds\n    fly to where storey = name over 2 seconds margin 2\n    caption name \"Walls: \" & the count of (where class = IfcWall and storey = name) for 2 seconds\n  end if\nend showFloor\n\nmode ghost\nhide everything\nfly to everything over 2 seconds\nrepeat with i from 1 to 6\n  showFloor \"Level \" & i\nend repeat\nshow everything fading over 1 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 30,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 11
+    },
+    {
+     "kind": "visibility",
+     "at": 0,
+     "dur": 0,
+     "hide": {
+      "all": true
+     },
+     "line": 12
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "all": true
+      }
+     },
+     "line": 13
+    },
+    {
+     "kind": "visibility",
+     "at": 2,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 1'"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 2.5,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 1'"
+      },
+      "margin": 2
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 4.5,
+     "dur": 2,
+     "title": "Level 1",
+     "text": "Walls: 3",
+     "line": 7
+    },
+    {
+     "kind": "visibility",
+     "at": 6.5,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 2'"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 7,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 2'"
+      },
+      "margin": 2
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 9,
+     "dur": 2,
+     "title": "Level 2",
+     "text": "Walls: 3",
+     "line": 7
+    },
+    {
+     "kind": "visibility",
+     "at": 11,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 3'"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 11.5,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 3'"
+      },
+      "margin": 2
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 13.5,
+     "dur": 2,
+     "title": "Level 3",
+     "text": "Walls: 3",
+     "line": 7
+    },
+    {
+     "kind": "visibility",
+     "at": 15.5,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 4'"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 16,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 4'"
+      },
+      "margin": 2
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 18,
+     "dur": 2,
+     "title": "Level 4",
+     "text": "Walls: 3",
+     "line": 7
+    },
+    {
+     "kind": "visibility",
+     "at": 20,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 5'"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 20.5,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 5'"
+      },
+      "margin": 2
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 22.5,
+     "dur": 2,
+     "title": "Level 5",
+     "text": "Walls: 3",
+     "line": 7
+    },
+    {
+     "kind": "visibility",
+     "at": 24.5,
+     "dur": 0.5,
+     "show": {
+      "query": "storey = 'Level 6'"
+     },
+     "line": 5
+    },
+    {
+     "kind": "camera",
+     "at": 25,
+     "dur": 2,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 6'"
+      },
+      "margin": 2
+     },
+     "line": 6
+    },
+    {
+     "kind": "caption",
+     "at": 27,
+     "dur": 2,
+     "title": "Level 6",
+     "text": "Walls: 3",
+     "line": 7
+    },
+    {
+     "kind": "visibility",
+     "at": 29,
+     "dur": 1,
+     "showAll": true,
+     "line": 17
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Floor by floor: one handler, called for each storey. A storey with no walls is skipped.\n-- (try it on the synth5k sample: its storeys are \"Level 1\" ... \"Level 5\")\non showFloor name\n  if there are (where class = IfcWall and storey = name) then\n    show where storey = name fading over 0.5 seconds\n    fly to where storey = name over 2 seconds margin 2\n    caption name \"Walls: \" & the count of (where class = IfcWall and storey = name) for 2 seconds\n  end if\nend showFloor\n\nmode ghost\nhide everything\nfly to everything over 2 seconds\nrepeat with i from 1 to 6\n  showFloor \"Level \" & i\nend repeat\nshow everything fading over 1 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:pumpcount",
+  "code": "-- Tell the story of the pumps. The script looks at the model when it compiles and picks what to show.\nfunction plural n\n  if n = 1 then return n & \" pump\"\n  return n & \" pumps\"\nend plural\n\nput the count of class IfcPump into pumps\nif pumps = 0 then\n  caption \"No pumps\" \"This model has none\" for 3 seconds\nelse\n  mode ghost\n  caption \"Pumps\" \"This model has \" & plural(pumps) for 3 seconds\n  fly to class IfcPump over 3 seconds margin 2.5\n  select class IfcPump\n  if pumps > 1 then\n    orbit 90 degrees about class IfcPump over 4 seconds\n  end if\n  select nothing\nend if\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 10,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 11
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 3,
+     "title": "Pumps",
+     "text": "This model has 3 pumps",
+     "line": 12
+    },
+    {
+     "kind": "camera",
+     "at": 3,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "class = 'IfcPump'"
+      },
+      "margin": 2.5
+     },
+     "line": 13
+    },
+    {
+     "kind": "select",
+     "at": 6,
+     "dur": 0,
+     "elements": {
+      "query": "class = 'IfcPump'"
+     },
+     "line": 14
+    },
+    {
+     "kind": "camera",
+     "at": 6,
+     "dur": 4,
+     "ease": "inOut",
+     "to": {
+      "orbitDeg": 90,
+      "about": {
+       "query": "class = 'IfcPump'"
+      }
+     },
+     "line": 16
+    },
+    {
+     "kind": "select",
+     "at": 10,
+     "dur": 0,
+     "elements": null,
+     "line": 18
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Tell the story of the pumps. The script looks at the model when it compiles and picks what to show.\nfunction plural n\n  if n = 1 then return n & \" pump\"\n  return n & \" pumps\"\nend plural\n\nput the count of class IfcPump into pumps\nif pumps = 0 then\n  caption \"No pumps\" \"This model has none\" for 3 seconds\nelse\n  mode ghost\n  caption \"Pumps\" \"This model has \" & plural(pumps) for 3 seconds\n  fly to class IfcPump over 3 seconds margin 2.5\n  select class IfcPump\n  if pumps > 1 then\n    orbit 90 degrees about class IfcPump over 4 seconds\n  end if\n  select nothing\nend if\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:film4d",
+  "code": "-- A 4D film. It needs the 4D plan \"Demo\" (the demo plan of the 4D tools); change the name and the dates to yours.\nschedule \"Demo\" over 40 seconds\ntogether\n  fly to everything over 3 seconds\n  caption \"Construction sequence\" \"Follow the work as it is built\" for 3 seconds\nend together\nat date \"2027-01-20\"\n  fly to active over 2 seconds margin 2\n  label active with activity, percent for 4 seconds\nat date \"2027-02-01\"\n  explode storeys by 1.5 over 2 seconds\nat date \"2027-02-12\"\n  collapse over 2 seconds\nat date \"2027-02-18\"\n  section box around storey \"Level 2\" over 1.5 seconds\n  focus active\nat date \"2027-03-01\"\n  section box off over 1 seconds\n  tint critical red fading over 1 seconds\n",
+  "score": null,
+  "diagnostics": [
+   "Line 2, column 10: There is no 4D plan named \"Demo\". Load the 4D plan first (the 4D tools of the viewer, or the plan file of xray-4d), then run the script again.",
+   "Line 7, column 1: `at date` needs a running schedule: there is no `schedule` statement before it. Start the plan first: schedule \"Plan name\" over 90 seconds.",
+   "Line 10, column 1: `at date` needs a running schedule: there is no `schedule` statement before it. Start the plan first: schedule \"Plan name\" over 90 seconds.",
+   "Line 12, column 1: `at date` needs a running schedule: there is no `schedule` statement before it. Start the plan first: schedule \"Plan name\" over 90 seconds.",
+   "Line 14, column 1: `at date` needs a running schedule: there is no `schedule` statement before it. Start the plan first: schedule \"Plan name\" over 90 seconds.",
+   "Line 17, column 1: `at date` needs a running schedule: there is no `schedule` statement before it. Start the plan first: schedule \"Plan name\" over 90 seconds."
+  ]
+ },
+ {
+  "id": "examples:firewalls",
+  "code": "-- Label the fire-rated walls. Try it on a model whose walls have Pset_WallCommon.FireRating (for example \"EI 60\").\nmode ghost\nput 0 into found\nrepeat for each element in class IfcWall\n  put property \"Pset_WallCommon.FireRating\" of it into rating\n  if rating contains \"60\" or rating contains \"90\" then\n    put found + 1 into found\n    together\n      fly to it over 1.5 seconds margin 3\n      label it with name, \"Pset_WallCommon.FireRating\" for 2 seconds\n      caption the name of it && \"is rated\" && rating for 2 seconds\n    end together\n  end if\n  if found = 8 then exit repeat\nend repeat\nif found = 0 then\n  caption \"No wall has a 60 or 90 minute rating\" for 3 seconds\nelse\n  caption found & \" fire-rated walls shown\" for 3 seconds\nend if\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 9,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 2
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 1.5,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g1"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 9
+    },
+    {
+     "kind": "label",
+     "at": 0,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g1"
+      ]
+     },
+     "fields": [
+      "name",
+      "Pset_WallCommon.FireRating"
+     ],
+     "line": 10
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 2,
+     "title": "Wall 1 is rated EI 60",
+     "line": 11
+    },
+    {
+     "kind": "camera",
+     "at": 2,
+     "dur": 1.5,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g2"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 9
+    },
+    {
+     "kind": "label",
+     "at": 2,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g2"
+      ]
+     },
+     "fields": [
+      "name",
+      "Pset_WallCommon.FireRating"
+     ],
+     "line": 10
+    },
+    {
+     "kind": "caption",
+     "at": 2,
+     "dur": 2,
+     "title": "Wall 1 is rated EI 60",
+     "line": 11
+    },
+    {
+     "kind": "camera",
+     "at": 4,
+     "dur": 1.5,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "globalIds": [
+        "g3"
+       ]
+      },
+      "margin": 3
+     },
+     "line": 9
+    },
+    {
+     "kind": "label",
+     "at": 4,
+     "dur": 2,
+     "elements": {
+      "globalIds": [
+       "g3"
+      ]
+     },
+     "fields": [
+      "name",
+      "Pset_WallCommon.FireRating"
+     ],
+     "line": 10
+    },
+    {
+     "kind": "caption",
+     "at": 4,
+     "dur": 2,
+     "title": "Wall 1 is rated EI 60",
+     "line": 11
+    },
+    {
+     "kind": "caption",
+     "at": 6,
+     "dur": 3,
+     "title": "3 fire-rated walls shown",
+     "line": 19
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Label the fire-rated walls. Try it on a model whose walls have Pset_WallCommon.FireRating (for example \"EI 60\").\nmode ghost\nput 0 into found\nrepeat for each element in class IfcWall\n  put property \"Pset_WallCommon.FireRating\" of it into rating\n  if rating contains \"60\" or rating contains \"90\" then\n    put found + 1 into found\n    together\n      fly to it over 1.5 seconds margin 3\n      label it with name, \"Pset_WallCommon.FireRating\" for 2 seconds\n      caption the name of it && \"is rated\" && rating for 2 seconds\n    end together\n  end if\n  if found = 8 then exit repeat\nend repeat\nif found = 0 then\n  caption \"No wall has a 60 or 90 minute rating\" for 3 seconds\nelse\n  caption found & \" fire-rated walls shown\" for 3 seconds\nend if\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:inspection-round",
+  "code": "-- Inspection round: an inspector walks to every Inspection issue, nearest first, and looks at it.\n-- The ones that are In progress are closed. Only the picture changes (the pins and the counter): no issue is edited.\n-- Works in the 3D view, the overhead plan and the split screen (Issues tab > the ... menu > Split screen).\ncaption \"Inspection round\" \"Nearest first\" for 2 seconds\nrepeat for each issue in issues where \"Type = 'Inspection'\" in order of nearest\n  walk to issue it\n  examine issue it for 3 seconds\n  if the status of it = \"In progress\" then\n    complete issue it\n  end if\nend repeat\ncaption \"Round done\" \"Closed in the simulation\" for 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 57.57142857142857,
+   "cues": [
+    {
+     "kind": "overlays",
+     "at": 0,
+     "dur": 0,
+     "issues": true,
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 2,
+     "title": "Inspection round",
+     "text": "Nearest first",
+     "line": 4
+    },
+    {
+     "kind": "issueWalk",
+     "at": 2,
+     "dur": 7.142857142857143,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      10,
+      0
+     ],
+     "tag": "#2 Inspection \"Issue 2\"",
+     "metres": 10,
+     "real": 7.142857142857143,
+     "clock": 0,
+     "level": "Ground",
+     "line": 6
+    },
+    {
+     "kind": "issueExamine",
+     "at": 9.142857142857142,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "tag": "#2 Inspection \"Issue 2\"",
+     "real": 3,
+     "clock": 7.142857142857143,
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 9.142857142857142,
+     "dur": 3,
+     "title": "#2 Inspection",
+     "text": "Issue 2",
+     "line": 7
+    },
+    {
+     "kind": "issueStatus",
+     "at": 12.142857142857142,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "status": "Closed",
+     "tag": "#2 Inspection \"Issue 2\"",
+     "clock": 10.142857142857142,
+     "line": 9
+    },
+    {
+     "kind": "issueWalk",
+     "at": 12.142857142857142,
+     "dur": 10.714285714285715,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "from": [
+      10,
+      0
+     ],
+     "to": [
+      25,
+      0
+     ],
+     "tag": "#4 Inspection \"Issue 4\"",
+     "metres": 15,
+     "real": 10.714285714285715,
+     "clock": 10.142857142857142,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 6
+    },
+    {
+     "kind": "issueExamine",
+     "at": 22.857142857142858,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "tag": "#4 Inspection \"Issue 4\"",
+     "real": 3,
+     "clock": 20.857142857142858,
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 22.857142857142858,
+     "dur": 3,
+     "title": "#4 Inspection",
+     "text": "Issue 4",
+     "line": 7
+    },
+    {
+     "kind": "issueStatus",
+     "at": 25.857142857142858,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "status": "Closed",
+     "tag": "#4 Inspection \"Issue 4\"",
+     "clock": 23.857142857142858,
+     "line": 9
+    },
+    {
+     "kind": "issueWalk",
+     "at": 25.857142857142858,
+     "dur": 10.714285714285715,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "from": [
+      25,
+      0
+     ],
+     "to": [
+      40,
+      0
+     ],
+     "tag": "#1 Inspection \"Issue 1\"",
+     "metres": 15,
+     "real": 10.714285714285715,
+     "clock": 23.857142857142858,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 6
+    },
+    {
+     "kind": "issueExamine",
+     "at": 36.57142857142857,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "tag": "#1 Inspection \"Issue 1\"",
+     "real": 3,
+     "clock": 34.57142857142857,
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 36.57142857142857,
+     "dur": 3,
+     "title": "#1 Inspection",
+     "text": "Issue 1",
+     "line": 7
+    },
+    {
+     "kind": "issueWalk",
+     "at": 39.57142857142857,
+     "dur": 12,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "from": [
+      40,
+      0
+     ],
+     "to": [
+      60,
+      0
+     ],
+     "tag": "#6 Inspection \"Issue 6\"",
+     "metres": 20,
+     "real": 14.285714285714286,
+     "clock": 37.57142857142857,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 6
+    },
+    {
+     "kind": "issueExamine",
+     "at": 51.57142857142857,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "tag": "#6 Inspection \"Issue 6\"",
+     "real": 3,
+     "clock": 51.857142857142854,
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 51.57142857142857,
+     "dur": 3,
+     "title": "#6 Inspection",
+     "text": "Issue 6",
+     "line": 7
+    },
+    {
+     "kind": "caption",
+     "at": 54.57142857142857,
+     "dur": 3,
+     "title": "Round done",
+     "text": "Closed in the simulation",
+     "line": 12
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Inspection round: an inspector walks to every Inspection issue, nearest first, and looks at it.\n-- The ones that are In progress are closed. Only the picture changes (the pins and the counter): no issue is edited.\n-- Works in the 3D view, the overhead plan and the split screen (Issues tab > the ... menu > Split screen).\ncaption \"Inspection round\" \"Nearest first\" for 2 seconds\nrepeat for each issue in issues where \"Type = 'Inspection'\" in order of nearest\n  walk to issue it\n  examine issue it for 3 seconds\n  if the status of it = \"In progress\" then\n    complete issue it\n  end if\nend repeat\ncaption \"Round done\" \"Closed in the simulation\" for 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:walk-issues-route",
+  "code": "-- Walk the issues (route by level): load the sample issues first (Issues tab > the ... menu > Load sample issues).\n-- It turns the split screen on, walks the open issues level by level, nearest first on each level, and passes the stairs between levels.\n-- Low priority punch items are closed and inspections started, in the simulation only. Every step is logged in the browser console.\n-- A round of about 60 issues plays in one to two minutes; the logs and the summary count real walking at 1.4 m/s plus the examining time.\nrun issues.split(on = true)\nwait 1 seconds\ncaption \"Walk the issues\" \"Route by level\" for 2 seconds\nput 0 into seen\nput 0 into closedNow\nrepeat for each issue in issues where \"Status <> 'Closed'\" in order of route\n  walk to issue it\n  examine issue it for 3 seconds\n  add 1 to seen\n  if the type of it = \"Punch\" and the priority of it = \"Low\" then\n    complete issue it\n    add 1 to closedNow\n  else if the type of it = \"Inspection\" then\n    set status of issue it to \"In progress\"\n  end if\nend repeat\nlog \"visited \" & seen & \" issues, closed \" & closedNow & \", walked \" & the walked distance & \" m in \" & the elapsed time & \" s\"\ncaption \"Round finished\" seen & \" issues visited, \" & closedNow & \" closed (simulated)\" for 5 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 65.89386264240315,
+   "cues": [
+    {
+     "kind": "overlays",
+     "at": 0,
+     "dur": 0,
+     "issues": true,
+     "line": 10
+    },
+    {
+     "kind": "op",
+     "at": 0,
+     "dur": 0,
+     "op": "issues.split",
+     "params": {
+      "on": true
+     },
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 1,
+     "dur": 2,
+     "title": "Walk the issues",
+     "text": "Route by level",
+     "line": 7
+    },
+    {
+     "kind": "log",
+     "at": 3,
+     "dur": 0,
+     "text": "route: 5 issues on 1 level (Ground), about 63 m, 0.8 min walking at 1.4 m/s",
+     "clock": 1,
+     "line": 10
+    },
+    {
+     "kind": "issueWalk",
+     "at": 3,
+     "dur": 7.142857142857143,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      10,
+      0
+     ],
+     "tag": "#2 Inspection \"Issue 2\"",
+     "metres": 10,
+     "real": 7.142857142857143,
+     "clock": 1,
+     "level": "Ground",
+     "line": 11
+    },
+    {
+     "kind": "issueExamine",
+     "at": 10.142857142857142,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "tag": "#2 Inspection \"Issue 2\"",
+     "real": 3,
+     "clock": 8.142857142857142,
+     "line": 12
+    },
+    {
+     "kind": "caption",
+     "at": 10.142857142857142,
+     "dur": 3,
+     "title": "#2 Inspection",
+     "text": "Issue 2",
+     "line": 12
+    },
+    {
+     "kind": "issueStatus",
+     "at": 13.142857142857142,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000002",
+     "status": "In progress",
+     "tag": "#2 Inspection \"Issue 2\"",
+     "clock": 11.142857142857142,
+     "line": 18
+    },
+    {
+     "kind": "issueWalk",
+     "at": 13.142857142857142,
+     "dur": 7.98595706249925,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "from": [
+      10,
+      0
+     ],
+     "to": [
+      20,
+      5
+     ],
+     "tag": "#3 Punch \"Issue 3\"",
+     "metres": 11.180339887498949,
+     "real": 7.98595706249925,
+     "clock": 11.142857142857142,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 11
+    },
+    {
+     "kind": "issueExamine",
+     "at": 21.12881420535639,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "tag": "#3 Punch \"Issue 3\"",
+     "real": 3,
+     "clock": 19.12881420535639,
+     "line": 12
+    },
+    {
+     "kind": "caption",
+     "at": 21.12881420535639,
+     "dur": 3,
+     "title": "#3 Punch",
+     "text": "Issue 3",
+     "line": 12
+    },
+    {
+     "kind": "issueWalk",
+     "at": 24.12881420535639,
+     "dur": 5.050762722761054,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "from": [
+      20,
+      5
+     ],
+     "to": [
+      25,
+      0
+     ],
+     "tag": "#4 Inspection \"Issue 4\"",
+     "metres": 7.0710678118654755,
+     "real": 5.050762722761054,
+     "clock": 22.12881420535639,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 11
+    },
+    {
+     "kind": "issueExamine",
+     "at": 29.179576928117445,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "tag": "#4 Inspection \"Issue 4\"",
+     "real": 3,
+     "clock": 27.179576928117445,
+     "line": 12
+    },
+    {
+     "kind": "caption",
+     "at": 29.179576928117445,
+     "dur": 3,
+     "title": "#4 Inspection",
+     "text": "Issue 4",
+     "line": 12
+    },
+    {
+     "kind": "issueStatus",
+     "at": 32.17957692811744,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000004",
+     "status": "In progress",
+     "tag": "#4 Inspection \"Issue 4\"",
+     "clock": 30.179576928117445,
+     "line": 18
+    },
+    {
+     "kind": "issueWalk",
+     "at": 32.17957692811744,
+     "dur": 10.714285714285715,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "from": [
+      25,
+      0
+     ],
+     "to": [
+      40,
+      0
+     ],
+     "tag": "#1 Inspection \"Issue 1\"",
+     "metres": 15,
+     "real": 10.714285714285715,
+     "clock": 30.179576928117445,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 11
+    },
+    {
+     "kind": "issueExamine",
+     "at": 42.89386264240316,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "tag": "#1 Inspection \"Issue 1\"",
+     "real": 3,
+     "clock": 40.893862642403164,
+     "line": 12
+    },
+    {
+     "kind": "caption",
+     "at": 42.89386264240316,
+     "dur": 3,
+     "title": "#1 Inspection",
+     "text": "Issue 1",
+     "line": 12
+    },
+    {
+     "kind": "issueStatus",
+     "at": 45.89386264240316,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000001",
+     "status": "In progress",
+     "tag": "#1 Inspection \"Issue 1\"",
+     "clock": 43.893862642403164,
+     "line": 18
+    },
+    {
+     "kind": "issueWalk",
+     "at": 45.89386264240316,
+     "dur": 12,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "from": [
+      40,
+      0
+     ],
+     "to": [
+      60,
+      0
+     ],
+     "tag": "#6 Inspection \"Issue 6\"",
+     "metres": 20,
+     "real": 14.285714285714286,
+     "clock": 43.893862642403164,
+     "level": "Ground",
+     "levelFrom": "Ground",
+     "line": 11
+    },
+    {
+     "kind": "issueExamine",
+     "at": 57.89386264240316,
+     "dur": 3,
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "tag": "#6 Inspection \"Issue 6\"",
+     "real": 3,
+     "clock": 58.17957692811745,
+     "line": 12
+    },
+    {
+     "kind": "caption",
+     "at": 57.89386264240316,
+     "dur": 3,
+     "title": "#6 Inspection",
+     "text": "Issue 6",
+     "line": 12
+    },
+    {
+     "kind": "issueStatus",
+     "at": 60.89386264240316,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000006",
+     "status": "In progress",
+     "tag": "#6 Inspection \"Issue 6\"",
+     "clock": 61.17957692811745,
+     "line": 18
+    },
+    {
+     "kind": "log",
+     "at": 60.89386264240316,
+     "dur": 0,
+     "text": "visited 5 issues, closed 0, walked 63.25 m in 61.18 s",
+     "clock": 61.17957692811745,
+     "line": 21
+    },
+    {
+     "kind": "caption",
+     "at": 60.89386264240316,
+     "dur": 5,
+     "title": "Round finished",
+     "text": "5 issues visited, 0 closed (simulated)",
+     "line": 22
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Walk the issues (route by level): load the sample issues first (Issues tab > the ... menu > Load sample issues).\n-- It turns the split screen on, walks the open issues level by level, nearest first on each level, and passes the stairs between levels.\n-- Low priority punch items are closed and inspections started, in the simulation only. Every step is logged in the browser console.\n-- A round of about 60 issues plays in one to two minutes; the logs and the summary count real walking at 1.4 m/s plus the examining time.\nrun issues.split(on = true)\nwait 1 seconds\ncaption \"Walk the issues\" \"Route by level\" for 2 seconds\nput 0 into seen\nput 0 into closedNow\nrepeat for each issue in issues where \"Status <> 'Closed'\" in order of route\n  walk to issue it\n  examine issue it for 3 seconds\n  add 1 to seen\n  if the type of it = \"Punch\" and the priority of it = \"Low\" then\n    complete issue it\n    add 1 to closedNow\n  else if the type of it = \"Inspection\" then\n    set status of issue it to \"In progress\"\n  end if\nend repeat\nlog \"visited \" & seen & \" issues, closed \" & closedNow & \", walked \" & the walked distance & \" m in \" & the elapsed time & \" s\"\ncaption \"Round finished\" seen & \" issues visited, \" & closedNow & \" closed (simulated)\" for 5 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:punch-closeout",
+  "code": "-- Punch close-out: the high priority punch items, closed one after another. The statuses are simulated while it plays.\ncaption \"Punch close-out\" \"High priority first\" for 2 seconds\nrepeat for each issue in issues where \"Type = 'Punch' and Priority = 'High'\" in order of priority\n  walk to issue it at 2 metres per second\n  fly to issue it over 1.5 seconds\n  caption \"#\" & the number of it && the title of it for 2 seconds\n  set status of issue it to \"In progress\"\n  examine issue it for 1.5 seconds\n  complete issue it\nend repeat\ncaption \"Close-out finished\" for 3 seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 20.30776406404415,
+   "cues": [
+    {
+     "kind": "overlays",
+     "at": 0,
+     "dur": 0,
+     "issues": true,
+     "line": 3
+    },
+    {
+     "kind": "caption",
+     "at": 0,
+     "dur": 2,
+     "title": "Punch close-out",
+     "text": "High priority first",
+     "line": 2
+    },
+    {
+     "kind": "issueWalk",
+     "at": 2,
+     "dur": 10.307764064044152,
+     "ease": "linear",
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "from": [
+      0,
+      0
+     ],
+     "to": [
+      20,
+      5
+     ],
+     "tag": "#3 Punch \"Issue 3\"",
+     "metres": 20.615528128088304,
+     "real": 10.307764064044152,
+     "clock": 0,
+     "level": "Ground",
+     "line": 4
+    },
+    {
+     "kind": "issueFly",
+     "at": 12.307764064044152,
+     "dur": 1.5,
+     "ease": "inOut",
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "line": 5
+    },
+    {
+     "kind": "caption",
+     "at": 13.807764064044152,
+     "dur": 2,
+     "title": "#3 Issue 3",
+     "line": 6
+    },
+    {
+     "kind": "issueStatus",
+     "at": 15.807764064044152,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "status": "In progress",
+     "tag": "#3 Punch \"Issue 3\"",
+     "clock": 10.307764064044152,
+     "line": 7
+    },
+    {
+     "kind": "issueExamine",
+     "at": 15.807764064044152,
+     "dur": 1.5,
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "tag": "#3 Punch \"Issue 3\"",
+     "real": 1.5,
+     "clock": 10.307764064044152,
+     "line": 8
+    },
+    {
+     "kind": "caption",
+     "at": 15.807764064044152,
+     "dur": 1.5,
+     "title": "#3 Punch",
+     "text": "Issue 3",
+     "line": 8
+    },
+    {
+     "kind": "issueStatus",
+     "at": 17.30776406404415,
+     "dur": 0,
+     "guid": "00000000-0000-4000-8000-000000000003",
+     "status": "Closed",
+     "tag": "#3 Punch \"Issue 3\"",
+     "clock": 11.807764064044152,
+     "line": 9
+    },
+    {
+     "kind": "caption",
+     "at": 17.30776406404415,
+     "dur": 3,
+     "title": "Close-out finished",
+     "line": 11
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- Punch close-out: the high priority punch items, closed one after another. The statuses are simulated while it plays.\ncaption \"Punch close-out\" \"High priority first\" for 2 seconds\nrepeat for each issue in issues where \"Type = 'Punch' and Priority = 'High'\" in order of priority\n  walk to issue it at 2 metres per second\n  fly to issue it over 1.5 seconds\n  caption \"#\" & the number of it && the title of it for 2 seconds\n  set status of issue it to \"In progress\"\n  examine issue it for 1.5 seconds\n  complete issue it\nend repeat\ncaption \"Close-out finished\" for 3 seconds\n"
+   }
+  },
+  "diagnostics": []
+ },
+ {
+  "id": "examples:anyfloor",
+  "code": "-- One script, any floor. Change the floor in the Parameters form above Run.\n-- The handlers live in the saved script \"Floor helpers\" (this example saves it for you).\nuse \"Floor helpers\"\nparam floor default \"Level 1\"\nparam pause default 3\nmode ghost\nfly to where storey = floor over 3 seconds\nshowFloor floor\ncaption floorLabel(floor) for pause seconds\n",
+  "score": {
+   "schema": "xray-score/1",
+   "duration": 7,
+   "cues": [
+    {
+     "kind": "preset",
+     "at": 0,
+     "dur": 0,
+     "id": "coordination",
+     "line": 6
+    },
+    {
+     "kind": "camera",
+     "at": 0,
+     "dur": 3,
+     "ease": "inOut",
+     "to": {
+      "frame": {
+       "query": "storey = 'Level 1'"
+      }
+     },
+     "line": 7
+    },
+    {
+     "kind": "visibility",
+     "at": 3,
+     "dur": 1,
+     "show": {
+      "query": "storey = 'Level 1'"
+     },
+     "line": 8
+    },
+    {
+     "kind": "select",
+     "at": 4,
+     "dur": 0,
+     "elements": {
+      "query": "storey = 'Level 1'"
+     },
+     "line": 8
+    },
+    {
+     "kind": "caption",
+     "at": 4,
+     "dur": 3,
+     "title": "Level 1 (3 elements)",
+     "line": 9
+    }
+   ],
+   "source": {
+    "kind": "script",
+    "text": "-- One script, any floor. Change the floor in the Parameters form above Run.\n-- The handlers live in the saved script \"Floor helpers\" (this example saves it for you).\nuse \"Floor helpers\"\nparam floor default \"Level 1\"\nparam pause default 3\nmode ghost\nfly to where storey = floor over 3 seconds\nshowFloor floor\ncaption floorLabel(floor) for pause seconds\n"
+   }
+  },
+  "diagnostics": []
+ }
+]
