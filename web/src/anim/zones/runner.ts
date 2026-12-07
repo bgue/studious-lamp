@@ -66,8 +66,8 @@ export class ZonesLayer {
     group.name = `zone:${name}`;
     group.position.set(at3[0], at3[1], at3[2]);
     const c = new Color(colour);
-    const fillMat = new MeshBasicMaterial({ color: c, transparent: true, opacity: FILL_OPACITY, depthWrite: false, side: DoubleSide });
-    const lineMat = new LineBasicMaterial({ color: c, transparent: true, opacity: LINE_OPACITY, depthWrite: false });
+    const fillMat = new MeshBasicMaterial({ color: c, transparent: true, opacity: FILL_OPACITY, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const lineMat = new LineBasicMaterial({ color: c, transparent: true, opacity: LINE_OPACITY, depthWrite: false, depthTest: false });
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(mesh.positions, 3));
     const fill = new Mesh(geo, fillMat);

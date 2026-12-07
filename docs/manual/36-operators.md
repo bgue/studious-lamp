@@ -255,10 +255,10 @@ Needs: model.
 | `film.picture` | export | no | script |
 | `view.exportBlender` | export | yes | palette, cli, mcp, script |
 
-**`film.picture`**: Save a still of the film (picture). The still of a script: `export picture(name = "pump-room")`. In a recording (the Record button, `xray film`) it is the composed frame at that moment of the film, with the HUD unless hud is false, saved next to the video as <name>.png. In live play the browser downloads a PNG of the view. The name is a file name: letters, digits, spaces, - and _.
+**`film.picture`**: Save a still of the film (picture). The still of a script: `export picture(name = "pump-room")`. In a recording (the Record button, `xray film`) it is the composed frame at that moment of the film, without the HUD (timer, progress bar, captions) unless hud is true, saved next to the video as <name>.png. In live play the browser downloads a PNG of the view. The name is a file name: letters, digits, spaces, - and _.
 
 - `name` (string, default `"picture"`): File name without the extension: letters, digits, spaces, - and _.
-- `hud` (boolean, default `true`): Draw the HUD (captions, labels, legend) over the picture in a recording.
+- `hud` (boolean, default `false`): Draw the HUD (timer, progress bar, captions, labels, legend) over the picture in a recording; off by default.
 
 Needs: viewer.
 

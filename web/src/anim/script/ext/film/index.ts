@@ -4,6 +4,7 @@
 
 import type { DiagnosticTemplate, ScriptExtension, Str } from '../types';
 import type { Num } from '../types';
+import { isPictureName, pictureNameFix } from '../../../record/sidecars';
 
 interface SubtitleNode {
   text: Str;
@@ -26,6 +27,12 @@ export const FILM_EXTENSION: ScriptExtension = {
   title: 'Film',
   summary: 'Subtitles, chapters and pictures for a rendered film.',
   opAliases: { picture: 'film.picture' },
+  opChecks: {
+    'film.picture': (p) => {
+      const name = typeof p['name'] === 'string' ? p['name'] : 'picture';
+      return isPictureName(name) ? null : { code: 'film.picture-name', args: { name, good: pictureNameFix(name) }, param: 'name' };
+    },
+  },
   statements: [
     {
       word: 'subtitle',

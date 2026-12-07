@@ -28,7 +28,7 @@ describe('score cues of the film statements', () => {
     expect(r.score!.cues.find((x) => x.kind === 'chapter')!.at).toBe(3);
   });
   it('export film.picture is an op cue with export: true', () => {
-    const c = cuesOf('export film.picture(name = "p101-exclusion")');
+    const c = cuesOf('export picture(name = "p101-exclusion")');
     expect(c.find((x) => x.kind === 'op')).toMatchObject({ kind: 'op', export: true, params: { name: 'p101-exclusion' } });
   });
   it('an empty subtitle or chapter is film.empty', () => {
@@ -79,7 +79,7 @@ describe('WebVTT writers', () => {
 
 describe('collectSidecars and film.json', () => {
   it('numbers repeated picture names', () => {
-    const cues = cuesOf('export film.picture(name = "a")\nwait 1 second\nexport film.picture(name = "a")\nexport film.picture(name = "b")');
+    const cues = cuesOf('export picture(name = "a")\nwait 1 second\nexport picture(name = "a")\nexport picture(name = "b")');
     expect(collectSidecars(cues).pictures.map((p) => [p.name, p.at])).toEqual([['a', 0], ['a-2', 1], ['b', 1]]);
   });
   it('the recording scenario: 6 seconds, two chapters, three subtitles, HUD off', () => {
@@ -115,5 +115,17 @@ describe('recording flag', () => {
     end();
     expect(recordingActive()).toBe(true);
     expect(recordingActive(Date.now() + 10_000)).toBe(false);
+  });
+});
+
+describe('export picture (short name) and its name check at compile time (catalogue 37)', () => {
+  it('compiles to film.picture', () => {
+    const c = cuesOf('export picture(name = "pump room")');
+    expect(c.find((x) => x.kind === 'op')).toMatchObject({ op: 'film.picture', export: true });
+  });
+  it('a bad name is film.picture-name at the parameter', () => {
+    const e = compile('export picture(name = "a/b")').errors.find((x) => x.severity === 'error');
+    expect(e?.code).toBe('film.picture-name');
+    expect(e?.message).toContain('cannot be a file name');
   });
 });

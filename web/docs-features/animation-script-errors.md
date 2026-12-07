@@ -21,6 +21,8 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `ext.use-string-is-extension` | error | There is no saved script called "{name}". | For the {name} extension write `{usage}` without quotes around `{name}`. | Remove the quotes. |
 | `ext.use-twice` | error | `use {ns}` is given twice with different {what} ({first} on line {line}, {second} here). | A script {once}. Remove one of the lines. |  |
 | `ext.use-word-is-library` | warning | `use {name}` turns on the {name} extension; your saved script "{name}" is not loaded by it. | For the saved script write `use "{name}"` with double quotes. | Add the quotes. |
+| `film.empty` | error | A {what} needs some text. | For example: {example}. |  |
+| `film.picture-name` | error | The picture name "{name}" cannot be a file name. | Use letters, digits, spaces, `-` and `_`: export picture(name = "{good}"). |  |
 | `look.colour-unknown` | error | I do not know the colour "{name}". | {dym} Write #rrggbb (like #e53935) or one of {names}. |  |
 | `look.colours-few` | warning | You gave {given} colours and `{field}` has {count} different values; the rest are grey. | Give a colour for each value, or leave out `colours` to use the palette. |  |
 | `look.from-to-text` | error | `from {from} to {to}` needs numbers, and `{field}` is text (for example "{sample}"). | Leave out `from` and `to`, or tint by a numeric field. |  |
@@ -43,4 +45,10 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `value.length-not-here` | error | A distance such as `{text}` cannot stand here. | Write a plain number; distances belong after `within`, `radius` and the like. |  |
 | `value.length-unit-missing` | error | A distance needs a unit: {n} what? | Write {n} mm, 2 cm or 0.02 m. |  |
 | `value.length-unit-unknown` | error | I do not know the distance unit `{unit}`. | Distances are in m, cm or mm. |  |
+| `zones.bad-size` | error | The {what} of "{name}" must be {rule}. | For example: {example}. |  |
+| `zones.expected` | error | Expected {what}, found {found}. | {example} |  |
+| `zones.no-anchor` | warning | Nothing is at the anchor of "{name}", so the zone is not drawn. | Check the elements after `around`: {example}. |  |
+| `zones.not-measurable` | error | `inside zone "{name}"` cannot be worked out: {why}. | Anchor the zone on elements of the model, or on a point, so the shape is known when the script is checked. |  |
+| `zones.too-many` | error | There are already {max} zones at this point of the script; "{name}" would be one more. | Take some away first: remove zone "Name", or remove zones. |  |
+| `zones.unknown` | error | There is no zone called "{name}" at this point of the script. | {dym} A zone exists from its `zone` line until `remove zone`. |  |
 <!-- errors:end -->

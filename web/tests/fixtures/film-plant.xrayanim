@@ -1,0 +1,13 @@
+chapter "Pump area"
+fly to where name contains "Pump P-101A" margin 6 over 2 seconds
+zone "Exclusion P-101A" radius 3 m colour red around where name contains "P-101A" fading over 1 seconds
+subtitle "Keep 3 metres clear of P-101A while it is lifted." for 4 seconds
+export picture(name = "p101-exclusion")
+fly to where name contains "P-101" over 2 seconds
+zone "Crane" swing 18 m from 20 to 200 degrees height 12 m colour orange around point 10, -8, 0
+route "Delivery" width 3 m through point -5, -12 then point 10, -12 then where name contains "P-101A"
+chapter "What is inside the swing"
+tint class IfcPipeSegment inside zone "Crane" yellow
+wait 3 seconds
+export picture(name = "crane-swing")
+remove zones fading over 1 seconds
