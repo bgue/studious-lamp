@@ -3,7 +3,7 @@
 //   - the thumbnail strip shows it, the viewer opens (time, "located" badge), the stored picture keeps only the photo's own time and position in a
 //     minimal Exif block (no owner, serial numbers or maker note) and has the turned size;
 //   - a reload keeps the photo; delete and undo; a new issue from a photo; BCF export and re-import keep photos and markup.
-// Screenshots: $PHOTO_SHOTS (default bench/): photo-capture-phone.png (the add-to-which-issue sheet), photo-markup-phone.png, photo-issue-strip.png, photo-viewer-phone.png.
+// Screenshots: $PHOTO_SHOTS (default bench/): photo-capture-phone.png (360 px with the toolbar camera button), photo-markup-phone.png, photo-issue-strip.png, photo-viewer-phone.png.
 // Usage: SMOKE_PORT=5941 node bench/smoke-issue-photos.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -53,7 +53,7 @@ let browser;
 try {
   await waitForServer();
   browser = await chromium.launch({ args: ['--disable-gpu'] });
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true, acceptDownloads: true });
   const page = await ctx.newPage();
   page.setDefaultTimeout(Number(process.env.SMOKE_TIMEOUT ?? 120000));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -77,6 +77,24 @@ try {
   await page.evaluate(() => window.__xrayIssues.open('issues'));
   await page.waitForSelector(`[data-photo-strip="${guid}"]`);
   check('the Issue tab shows a photo strip with a Photo button', !!(await page.$(`[data-photo-strip="${guid}"] [data-act=photo-add]`)));
+  // the Photo button is near the top of the detail: within the first 400 px of its scroll area, buttons and thumbnails finger sized
+  const top = await page.evaluate((g) => {
+    const b = document.querySelector(`[data-photo-strip="${g}"] [data-act=photo-add]`);
+    let a = b.parentElement;
+    while (a && !/(auto|scroll)/.test(getComputedStyle(a).overflowY)) a = a.parentElement;
+    const r = b.getBoundingClientRect();
+    return { y: r.top - (a ? a.getBoundingClientRect().top : 0) + (a ? a.scrollTop : 0), h: r.height, hasScroll: !!a, rows: document.querySelectorAll(`[data-photo-strip="${g}"] [data-act]`).length };
+  }, guid);
+  check('the Photo button sits within the first 400 px of the detail scroll area', top.y <= 400 && top.y >= 0, JSON.stringify(top));
+  check('the Photo and gallery buttons are at least 44 px high', top.h >= 44 && top.rows === 2, JSON.stringify(top));
+  // the camera button of the toolbar is on screen at 360 px without opening a menu
+  await page.evaluate(() => window.__xrayIssues.close?.());
+  await page.waitForTimeout(300);
+  const cam = await page.evaluate(() => { const b = document.querySelector('.xt-btn-tool[data-tool=photo]'); if (!b) return null; const r = b.getBoundingClientRect(); const st = getComputedStyle(b); return { x: r.x, y: r.y, w: r.width, h: r.height, vis: st.visibility !== 'hidden' && st.display !== 'none', in: r.x >= 0 && r.right <= innerWidth && r.y >= 0 && r.bottom <= innerHeight }; });
+  check('the toolbar camera button is visible at 360 px without a menu', !!cam && cam.vis && cam.in && cam.w > 0, JSON.stringify(cam));
+  await shot('photo-capture-phone.png');
+  await page.evaluate((g) => window.__xrayIssues.openIssue(g, { apply: false }), guid);
+  await page.waitForSelector(`[data-photo-strip="${guid}"]`);
   check('the camera input asks for the back camera', (await page.getAttribute('[data-photo-input=camera]', 'capture')) === 'environment');
   check('the gallery input has no capture', (await page.getAttribute('[data-photo-input=gallery]', 'capture')) === null);
 
@@ -100,7 +118,6 @@ try {
   // the pin offer shows only when the model has a map location; the position and time of the photo are kept either way
   await page.waitForSelector('[data-photo-offers], [data-photo-strip] [data-photo]');
   if (await page.$('[data-photo-offers]')) {
-    await shot('photo-capture-phone.png');
     check('the pin offer is off by default', (await page.$$eval('[data-photo-offers] input:checked', (n) => n.length)) === 0);
     await page.click('[data-act=photo-offers-go]');
   }
@@ -170,7 +187,6 @@ try {
   const before = await page.evaluate(() => window.__xrayBcf.topics.length);
   await page.evaluate(() => window.__xrayPhotos.ui.chooser());
   await page.waitForSelector('[data-photo-chooser]');
-  await shot('photo-capture-phone.png');
   const first = await page.$eval('[data-photo-chooser] [data-photo-target]', (b) => b.getAttribute('data-photo-target'));
   check('the chooser lists the selected issue first', first === guid, first);
   const last = await page.$$eval('[data-photo-chooser] [data-photo-target]', (b) => b[b.length - 1].getAttribute('data-photo-target'));

@@ -520,6 +520,8 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     const three = el('div', 'is-two is-three');
     three.append(labelled('Type', typeSel), labelled('Status', stSel), labelled('Priority', prSel));
     out.push(three);
+    // the photos sit right under the title, type, status and priority: on a phone they must not be a long scroll away
+    if (c.photos) out.push(c.photos.strip(t));
     if (addingType === t.guid) {
       const nt = input('is-in', { type: 'text', placeholder: 'New type, such as Snag', 'aria-label': 'New type', 'data-keep': `newtype-${t.guid}`, 'data-field': 'new-type', maxlength: '80' });
       const addIt = act(button('Add type', () => { if (nt.value.trim()) { addingType = ''; bcf.setTopicFields(t.guid, { topicType: nt.value }); } }, { primary: true }), 'type-add');
@@ -542,7 +544,6 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     for (const l of t.labels) tags.appendChild(tag(l, 'lbl'));
     out.push(tags);
     if (c.field) out.push(...c.field.detail(t));
-    if (c.photos) out.push(c.photos.strip(t));
 
     // views = viewpoints
     out.push(el('div', 'is-h', undefined, `Views (${t.viewpoints.filter((v) => !v.derived).length})`));

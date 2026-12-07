@@ -45,13 +45,14 @@ export type Source = 'camera' | 'gallery' | 'file';
 const CSS = `
 .ph-strip { display: flex; flex-direction: column; gap: 6px; }
 .ph-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
-.ph-th { position: relative; flex: 0 0 auto; width: 76px; border: 1px solid var(--is-line, #262d3a); border-radius: 6px; padding: 0; background: #0e1218; color: inherit; cursor: pointer; overflow: hidden; display: flex; flex-direction: column; font: inherit; text-align: left; }
-.ph-th img { width: 100%; height: 56px; object-fit: cover; display: block; background: #1b2230; }
+.ph-th { position: relative; flex: 0 0 auto; width: 80px; min-height: 72px; border: 1px solid var(--is-line, #262d3a); border-radius: 6px; padding: 0; background: #0e1218; color: inherit; cursor: pointer; overflow: hidden; display: flex; flex-direction: column; font: inherit; text-align: left; }
+.ph-th img { width: 100%; height: 72px; object-fit: cover; display: block; background: #1b2230; }
 .ph-th span { font-size: 10px; color: var(--is-dim, #8d99a8); padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 15px; }
 .ph-th:focus-visible { outline: 2px solid var(--is-accent, #3b9cff); }
-.ph-add { display: flex; gap: 6px; flex-wrap: wrap; }
-.ph-add button, .ph-undo { min-height: 30px; }
-@media (max-width: 700px) { .ph-add button, .ph-undo { min-height: 44px; } .ph-th { width: 88px; } .ph-th img { height: 66px; } }
+.ph-add { display: flex; gap: 6px; flex-wrap: wrap; flex: 0 0 auto; }
+.ph-row .ph-add { flex-direction: column; flex-wrap: nowrap; justify-content: center; }
+.ph-add button, .ph-undo { min-height: 44px; min-width: 44px; white-space: nowrap; }
+@media (max-width: 700px) { .ph-th { width: 92px; } .ph-th img { height: 76px; } }
 .ph-store { font-size: 10.5px; color: var(--is-dim, #8d99a8); }
 .ph-store.warn { color: #ffd37a; }
 .ph-drop { outline: 2px dashed var(--is-accent, #3b9cff); outline-offset: -2px; }
@@ -335,7 +336,8 @@ export class PhotoUi {
     const phone = this.ctx.isPhone();
     const root = el('div', 'ph-strip', { 'data-photo-strip': t.guid });
     const photos = byTaken(t.photos);
-    root.appendChild(el('div', 'is-h', undefined, `Photos (${photos.length})`));
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', `Photos (${photos.length})`);
     const add = el('div', 'ph-add');
     const mkBtn = (label: string, act: string, title: string, run: () => void): HTMLButtonElement => {
       const b = el('button', 'is-hbtn', { type: 'button', 'data-act': act, title }, label);
@@ -349,10 +351,13 @@ export class PhotoUi {
       u.addEventListener('click', () => { const o = this.undoOffer; this.undoOffer = null; void Promise.resolve(o?.undo()).then(() => this.ctx.say('Photo back')); });
       add.appendChild(u);
     }
-    root.appendChild(add);
-    if (photos.length) {
+    // no photos yet: the two buttons only. With photos: one horizontal row, the add buttons first, then the newest photo first.
+    if (!photos.length) root.appendChild(add);
+    else {
       const row = el('div', 'ph-row');
-      photos.forEach((p, i) => {
+      row.appendChild(add);
+      [...photos].reverse().forEach((p) => {
+        const i = photos.indexOf(p);
         const b = el('button', 'ph-th', { type: 'button', 'data-photo': p.id, 'aria-label': `Photo ${i + 1}${p.caption ? `: ${p.caption}` : ''}`, title: `${p.caption || 'Photo'} · ${whenText(p.takenAt)}` });
         const img = el('img', undefined, { alt: p.caption || `Photo ${i + 1}`, draggable: 'false', 'data-photo-thumb': p.id });
         b.append(img, el('span', undefined, undefined, p.caption));
@@ -364,7 +369,7 @@ export class PhotoUi {
     }
     const store = el('div', 'ph-store', { 'data-photo-storage': '' }, [this.storeLine, this.storeWarn].filter(Boolean).join('. '));
     if (this.storeWarn) store.classList.add('warn');
-    root.appendChild(store);
+    if (photos.length || this.storeWarn) root.appendChild(store);
     // drop pictures on the issue
     let depth = 0;
     root.addEventListener('dragenter', (e) => { if (hasFiles(e)) { depth++; root.classList.add('ph-drop'); } });
