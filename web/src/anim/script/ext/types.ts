@@ -165,6 +165,11 @@ export interface ScriptExtension {
   columns?: ColumnDef[];
   /** Short operator names: `picture` -> `film.picture`. */
   opAliases?: Record<string, string>;
+  /**
+   * Compile-time checks of an operator's arguments, by full operator id. Run after the registry's schema check; return null when the
+   * arguments are fine, or a code of this extension's `diagnostics` with its arguments (and the parameter to point at).
+   */
+  opChecks?: Record<string, (params: Readonly<Record<string, unknown>>) => { code: string; args?: Record<string, string | number>; param?: string } | null>;
   /** Every message this extension can give. Keys are the stable codes. */
   diagnostics: Record<string, DiagnosticTemplate>;
   /** The group of each entry is the extension title. */

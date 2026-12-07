@@ -184,6 +184,15 @@ export function opAlias(name: string): string | null {
   return null;
 }
 
+/** The compile-time argument check an extension gives for an operator id, if any. */
+export function opCheck(id: string): NonNullable<ScriptExtension['opChecks']>[string] | null {
+  for (const e of exts) {
+    const hit = e.opChecks?.[id];
+    if (hit) return hit;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- diagnostics
 
 /** The template of a code: the core catalogue first, then every registered extension (also a hidden one). */

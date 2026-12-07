@@ -30,7 +30,7 @@ import type { ChunkUnit, Elements, Length, Num, Program, QuerySub, Span, Stmt, S
 import { ScriptError, didYouMean, editDistance, nearest } from './diagnostics';
 import type { Severity } from './diagnostics';
 import './ext';
-import { collections as allCollections, extension, extensions, findCollection, findStatement, isAmbiguous, listText, makeError, statementByKind, template, userExtensions, fmtCount } from './ext/registry';
+import { collections as allCollections, extension, extensions, findCollection, findStatement, isAmbiguous, listText, makeError, opAlias, opCheck, statementByKind, template, userExtensions, fmtCount } from './ext/registry';
 import type { CollectionDef, CompileCtx, SetDef, ExtData, ScriptExtension, Unavailable } from './ext/types';
 import { PENDING, isPending, isUnavailable } from './ext/types';
 import { SOFT_WORDS } from './parser';
@@ -1036,8 +1036,10 @@ class Compiler {
           params[a.name] = this.evaluate(a.value);
         }
         const cat = this.opts.ops;
+        // A short name an extension gives (`picture` -> `film.picture`) when the registry has no operator of that name.
+        const opId = cat && !cat.get(s.op) ? (opAlias(s.op) ?? s.op) : s.op;
         if (cat) {
-          const op = cat.get(s.op);
+          const op = cat.get(opId);
           if (!op) {
             const near = didYouMean(s.op, cat.list().map((o) => o.id));
             throw this.err(`There is no operator "${s.op}".`, s.opSpan, near || 'Operators are listed in the command palette and by the op_list tool.');
@@ -1049,7 +1051,12 @@ class Compiler {
           }
           const checked = checkParams(op.params, params);
           if (!checked.ok) throw this.err(`The operator "${s.op}": ${checked.message}.`, s.args[0]?.nameSpan ?? s.opSpan);
-          this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params: checked.params, ...(s.export ? { export: true as const } : {}) }, s);
+          const extCheck = opCheck(opId)?.(checked.params);
+          if (extCheck) {
+            const arg = extCheck.param ? s.args.find((a) => a.name === extCheck.param) : undefined;
+            throw this.codeErr(extCheck.code, arg ? arg.nameSpan : s.opSpan, extCheck.args ?? {});
+          }
+          this.emit({ kind: 'op', at: t, dur: 0, op: opId, params: checked.params, ...(s.export ? { export: true as const } : {}) }, s);
         } else this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params, ...(s.export ? { export: true as const } : {}) }, s);
         return t;
       }
