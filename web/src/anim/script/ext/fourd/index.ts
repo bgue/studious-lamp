@@ -1,15 +1,249 @@
-// The fourd extension: declared by the kernel (docs/design/script-extensions.md A.2), its statements (`schedule`, `at`) and the live sets
-// (`active`, `completed`, `critical`) stay in the parser and the compiler. The piece that builds the data sets (D.2) fills sets, columns and
-// the collection `activities` here and adds files beside it; the registration in ext/index.ts never changes.
+// The fourd extension (docs/design/script-extensions.md A.2, C.6, D.2). Its statements (`schedule`, `at`) and the live sets
+// `active`, `completed`, `critical` stay in the parser and the compiler of the kernel. Here:
+//
+//   late, ahead, not started                 live sets while a schedule plays (they reach the runner as `behind`, `ahead`, `future`)
+//   late at date "2027-03-01" [of plan "P"]  the same, worked out for a date: countable, loopable
+//   repeat for each activity in activities   the activities of the plan
+//   fourd.percent, fourd.state, ...          columns of every element, read at the data date (or `use fourd date "..."`)
+//   use fourd plan "Tower A"                 which plan; without it the only loaded plan
+//
+// The plans are read from the registry of src/anim/fourd/plans.ts when the script compiles, so a plan loaded after the last run is seen.
 
-import type { ScriptExtension } from '../types';
+import { getPlan, planNames as registryPlanNames } from '../../../fourd/plans';
+import type { FourDPlan } from '../../../../schedule/types';
+import type { ElementState } from '../../../../schedule/types';
+import { registerColumns } from '../host';
+import type { CollectionDef, ColumnDef, CompileCtx, ExtData, ExtHost, ExtNeed, HelpEntry, ParseCtx, ScriptExtension, SetDef, Str, Unavailable } from '../types';
+import { isPending } from '../types';
+import { once, quoted } from '../clash/shared';
+import { activityRows, dateMs, isoDay, PlanView } from './data';
+import type { ActivityRow } from './data';
+
+export interface FourdData {
+  /** `use fourd plan "..."`. */
+  planName: string | null;
+  /** `use fourd date "..."` in plan time, or null: the data date of the plan. */
+  date: number | null;
+}
+
+// ---------------------------------------------------------------- plans
+
+const views = new WeakMap<FourDPlan, PlanView>();
+const viewOf = (name: string, plan: FourDPlan): PlanView => {
+  let v = views.get(plan);
+  if (!v) views.set(plan, (v = new PlanView(name, plan)));
+  return v;
+};
+
+function plansOf(c: CompileCtx): { names: string[]; get(name: string): FourDPlan | null } {
+  const o = c.options();
+  return { names: [...(o.planNames?.() ?? registryPlanNames())], get: (n) => (o.plans ? o.plans(n) : getPlan(n)) };
+}
+
+/** The plan a script means; throws the message why it cannot be told the first time, and answers null for the later uses of the same cause. */
+function planFor(c: CompileCtx, d: FourdData, named: string | undefined, what: string): PlanView | null {
+  const { names, get } = plansOf(c);
+  const want = named ?? d.planName ?? undefined;
+  if (want !== undefined) {
+    const p = get(want);
+    if (!p) return once(c, `plan:${want}`, () => c.err('fourd.plan-unknown', c.site(), { name: want, list: names.length ? `The loaded plans are ${quoted(names)}.` : 'No plan is loaded: link a schedule in the 4D tab first.' }));
+    return viewOf(want, p);
+  }
+  if (names.length === 0) return once(c, 'no-plan', () => c.err('fourd.no-plan', c.site(), { what }));
+  if (names.length > 1) return once(c, 'which-plan', () => c.err('fourd.which-plan', c.site(), { what, count: names.length, list: quoted(names), first: `"${names[0]}"` }));
+  return viewOf(names[0]!, get(names[0]!)!);
+}
+
+const dataOf = (c: CompileCtx): FourdData | { pending: true } => c.data<FourdData>('fourd');
+
+// ---------------------------------------------------------------- sets
+
+interface DatedNode {
+  date: Str;
+  plan?: Str;
+}
+
+function parseDated(p: ParseCtx): DatedNode {
+  const date = p.str('the date');
+  let plan: Str | undefined;
+  if (p.cursor.word() === 'of' && p.cursor.word(1) === 'plan') {
+    p.cursor.next();
+    p.cursor.next();
+    plan = p.str('the plan name');
+  }
+  return { date, ...(plan ? { plan } : {}) };
+}
+
+function datedSet(words: string[], states: ElementState[]): SetDef {
+  return {
+    words: [...words, 'at', 'date'],
+    how: {
+      parse: parseDated,
+      resolve(node, c) {
+        const n = node as DatedNode;
+        const d = dataOf(c);
+        if (isPending(d)) return [];
+        const what = `${words.join(' ')} at date`;
+        const view = planFor(c, d, n.plan ? c.text(n.plan) : undefined, what);
+        if (!view) return [];
+        const text = c.text(n.date);
+        const t = dateMs(text);
+        if (t === null) throw c.err('fourd.bad-date', c.site(), { text });
+        const known = new Set(c.allIds() ?? []);
+        return view.inState(states, t).filter((g) => known.size === 0 || known.has(g));
+      },
+    },
+  };
+}
+
+const SETS: SetDef[] = [
+  { words: ['late'], how: { live: { schedule: 'behind' } } },
+  { words: ['ahead'], how: { live: { schedule: 'ahead' } } },
+  { words: ['not', 'started'], how: { live: { schedule: 'future' } } },
+  datedSet(['late'], ['behind']),
+  datedSet(['ahead'], ['ahead']),
+  datedSet(['not', 'started'], ['future']),
+];
+
+// ---------------------------------------------------------------- columns
+
+const dataColumn = <T extends string | number | boolean>(f: (v: PlanView, g: string, t: number) => T | null): ColumnDef['get'] => (g, data) => {
+  const d = data as FourdData;
+  const v = currentView(d);
+  return v ? f(v, g, d.date ?? v.defaultDate()) : null;
+};
+
+/** The plan the columns read: the named one, else the only loaded one; null when it cannot be told (the columns are then empty). */
+function currentView(d: FourdData): PlanView | null {
+  const names = registryPlanNames();
+  const name = d.planName ?? (names.length === 1 ? names[0]! : null);
+  const plan = name === null ? null : getPlan(name);
+  return name !== null && plan ? viewOf(name, plan) : null;
+}
+
+const COLUMNS: ColumnDef[] = [
+  { name: 'activity', kind: 'text', short: false, describe: 'The code of the activity the element belongs to.', get: dataColumn((v, g, t) => v.taskOf(g, t)?.code ?? null) },
+  { name: 'percent', kind: 'number', short: false, describe: 'How far the element\'s work is at the data date, 0 to 100.', get: dataColumn((v, g, t) => v.percent(g, t)) },
+  { name: 'plannedStart', kind: 'date', short: false, describe: 'The planned start of its activity, YYYY-MM-DD.', get: dataColumn((v, g, t) => (v.plan.style.view === 'actual' ? null : v.taskOf(g, t) ? isoDay(v.taskOf(g, t)!.start) : null)) },
+  { name: 'plannedFinish', kind: 'date', short: false, describe: 'The planned finish of its activity, YYYY-MM-DD.', get: dataColumn((v, g, t) => (v.plan.style.view === 'actual' ? null : v.taskOf(g, t) ? isoDay(v.taskOf(g, t)!.end) : null)) },
+  { name: 'actualStart', kind: 'date', short: false, describe: 'The actual start (only in a plan built from the actual dates), YYYY-MM-DD.', get: dataColumn((v, g, t) => (v.plan.style.view === 'actual' && v.taskOf(g, t) ? isoDay(v.taskOf(g, t)!.start) : null)) },
+  { name: 'actualFinish', kind: 'date', short: false, describe: 'The actual finish (only in a plan built from the actual dates), YYYY-MM-DD.', get: dataColumn((v, g, t) => (v.plan.style.view === 'actual' && v.taskOf(g, t) ? isoDay(v.taskOf(g, t)!.end) : null)) },
+  { name: 'state', kind: 'text', short: false, describe: 'future, existing, active, complete, removed, behind or ahead at the data date.', get: dataColumn((v, g, t) => v.state(g, t)) },
+  { name: 'late', kind: 'yesno', short: false, describe: 'Behind its plan at the data date (a plan built for the variance view).', get: dataColumn((v, g, t) => (v.state(g, t) === null ? null : v.state(g, t) === 'behind')) },
+  { name: 'ahead', kind: 'yesno', short: false, describe: 'Ahead of its plan at the data date.', get: dataColumn((v, g, t) => (v.state(g, t) === null ? null : v.state(g, t) === 'ahead')) },
+  { name: 'notStarted', kind: 'yesno', short: false, describe: 'Work on the element has not started at the data date.', get: dataColumn((v, g, t) => (v.state(g, t) === null ? null : v.state(g, t) === 'future')) },
+  { name: 'critical', kind: 'yesno', short: false, describe: 'Is its activity on the critical path?', get: dataColumn((v, g, t) => v.taskOf(g, t)?.critical ?? null) },
+  { name: 'float', kind: 'number', short: false, describe: 'The float of its activity in days; empty: the plan does not carry it.', get: () => null },
+];
+
+// ---------------------------------------------------------------- activities
+
+const activities: CollectionDef<ActivityRow> = {
+  item: 'activity',
+  plural: 'activities',
+  filter: 'criteria',
+  fields: [
+    { name: 'code', kind: 'text', describe: 'the activity code', get: (r) => r.code },
+    { name: 'name', kind: 'text', describe: 'the name', get: (r) => r.name },
+    { name: 'percent', kind: 'number', describe: 'how far it is at the data date, 0 to 100', get: (r) => r.percent },
+    { name: 'plannedStart', kind: 'date', describe: 'planned start, YYYY-MM-DD', get: (r) => r.plannedStart },
+    { name: 'plannedFinish', kind: 'date', describe: 'planned finish, YYYY-MM-DD', get: (r) => r.plannedFinish },
+    { name: 'actualStart', kind: 'date', describe: 'actual start, YYYY-MM-DD', get: (r) => r.actualStart },
+    { name: 'actualFinish', kind: 'date', describe: 'actual finish, YYYY-MM-DD', get: (r) => r.actualFinish },
+    { name: 'status', kind: 'text', describe: 'not started, in progress or complete', get: (r) => r.status },
+    { name: 'critical', kind: 'yesno', describe: 'is it on the critical path', get: (r) => r.critical },
+    { name: 'float', kind: 'number', describe: 'float in days (empty: not in the plan)', get: (r) => r.float },
+  ],
+  orders: { plannedStart: (rows) => [...(rows as ActivityRow[])].sort((a, b) => (a.plannedStart ?? a.actualStart ?? '').localeCompare(b.plannedStart ?? b.actualStart ?? '') || a.code.localeCompare(b.code, 'en', { numeric: true })) },
+  defaultOrder: 'plannedStart',
+  rows(c) {
+    const d = dataOf(c);
+    if (isPending(d)) return d;
+    const view = planFor(c, d, undefined, 'repeat for each activity');
+    if (!view) return [];
+    return activityRows(view, d.date ?? view.defaultDate());
+  },
+  key: (r) => `fourd:${r.code}`,
+  elements: (r) => r.members,
+  label: (r) => `${r.code} ${r.name}`.trim(),
+};
+
+// ---------------------------------------------------------------- prepare
+
+export function prepareFourd(need: ExtNeed, host: ExtHost): ExtData | Unavailable {
+  if (!host.model) return { unavailable: 'no model is open', hint: 'Open a model, then run the script again.' };
+  const planName = typeof need.options.plan === 'string' ? need.options.plan : null;
+  let date: number | null = null;
+  if (typeof need.options.date === 'string') {
+    date = dateMs(need.options.date);
+    if (date === null) return { unavailable: `\`${need.options.date}\` is not a date`, hint: 'Write it as year-month-day, like use fourd date "2027-03-01".' };
+  }
+  if (planName !== null && !getPlan(planName)) {
+    const names = registryPlanNames();
+    return { unavailable: `there is no 4D plan called "${planName}"`, hint: names.length ? `The loaded plans are ${quoted(names)}.` : 'No plan is loaded: link a schedule in the 4D tab first.' };
+  }
+  const data: FourdData = { planName, date };
+  registerColumns(host.model.scene, 'fourd', COLUMNS, data);
+  return data;
+}
+
+// ---------------------------------------------------------------- help, grammar, messages
+
+const HELP: HelpEntry[] = [
+  { id: 'fourd.live', group: '4D schedule', syntax: 'late | ahead | not started', summary: 'Elements that are behind, ahead of or not yet started in the schedule that plays now. Known only while it plays: use them in `tint`, `select` and the like, not in a count.', example: 'at date "2027-03-01"\n  tint late red' },
+  { id: 'fourd.dated', group: '4D schedule', syntax: 'late | ahead | not started at date "YYYY-MM-DD" [of plan "Name"]', summary: 'The same, worked out for a date of the plan, so they can be counted and looped over.', example: 'caption the count of (late at date "2027-03-01") & " elements late" for 2 seconds' },
+  { id: 'fourd.activities', group: '4D schedule', syntax: 'repeat for each activity in activities [where <filter>]', summary: 'Visit each activity of the plan, earliest first. `it` is the elements of the activity; read code, name, percent, plannedStart, plannedFinish, status, critical with `the <field> of it`.', example: 'repeat for each activity in activities where critical = true\n  isolate it\n  caption the name of it for 2 seconds\nend repeat' },
+  { id: 'fourd.use', group: '4D schedule', syntax: 'use fourd plan "Name" [date "YYYY-MM-DD"]', summary: 'Choose the plan (needed when several are loaded) and the date the columns fourd.percent, fourd.state and the others are read at (default: the data date).', example: 'use fourd plan "Tower A"' },
+  { id: 'fourd.columns', group: '4D schedule', syntax: 'fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...', summary: 'Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, float.', example: 'use fourd plan "Tower A"\nselect where fourd.percent < 50' },
+];
+
+const EBNF = `StateSet      ::= StateWord ( "at" "date" String )? ( "of" "plan" String )?
+StateWord     ::= "active" | "completed" | "critical" | "late" | "ahead" | "not" "started"
+FourdOption   ::= "plan" String | "date" String
+FourdLoop     ::= "repeat" "for" "each" "activity" "in" "activities" ( "where" Criteria )? ( "in" "order" "of" ( "plannedStart" | "code" | "name" | "percent" | "status" ) ( "descending" )? )?
+FourdColumn   ::= "fourd.activity" | "fourd.percent" | "fourd.plannedStart" | "fourd.plannedFinish" | "fourd.actualStart" | "fourd.actualFinish" | "fourd.state" | "fourd.late" | "fourd.ahead" | "fourd.notStarted" | "fourd.critical" | "fourd.float"`;
 
 export const FOURD_EXTENSION: ScriptExtension = {
   ns: 'fourd',
   implicit: true,
   title: '4D schedule',
-  summary: 'The 4D plan: schedule, at, and the live sets active, completed and critical.',
-  diagnostics: {},
-  help: [],
-  grammar: { ebnf: '', keywords: ['schedule', 'at', 'active', 'completed', 'critical'] },
+  summary: 'The 4D plan: schedule, at, the live sets active, completed, critical, late, ahead and not started, and the activities.',
+  options: [
+    {
+      name: 'plan',
+      plural: 'plans',
+      once: 'reads one plan',
+      usage: 'use fourd plan "Tower A"',
+      parse(p: ParseCtx): string {
+        const t = p.cursor.peek();
+        if (!t || t.type !== 'string') throw p.fail('syntax.expected-word', { word: '"the plan name"', after: '`plan`' }, t);
+        return p.cursor.next().text;
+      },
+    },
+    {
+      name: 'date',
+      plural: 'dates',
+      once: 'reads the plan at one date',
+      usage: 'use fourd date "2027-03-01"',
+      parse(p: ParseCtx): string {
+        const t = p.cursor.peek();
+        if (!t || t.type !== 'string') throw p.fail('syntax.expected-word', { word: '"YYYY-MM-DD"', after: '`date`' }, t);
+        return p.cursor.next().text;
+      },
+    },
+  ],
+  sets: SETS,
+  collections: [activities as CollectionDef<unknown>],
+  columns: COLUMNS,
+  prepare: prepareFourd,
+  diagnostics: {
+    'fourd.pending': { severity: 'info', message: 'The plan is read when the script runs, so `{what}` is not checked yet.', hint: 'Press Run, or Check with data, to read it now.' },
+    'fourd.which-plan': { severity: 'error', message: '`{what}` needs one plan, and {count} are loaded ({list}).', hint: 'Say which at the top: use fourd plan {first}.' },
+    'fourd.no-plan': { severity: 'error', message: '`{what}` needs a 4D plan, and none is loaded.', hint: 'Link a schedule in the 4D tab, then run the script again.' },
+    'fourd.plan-unknown': { severity: 'error', message: 'There is no 4D plan called "{name}".', hint: '{list}' },
+    'fourd.bad-date': { severity: 'error', message: '`{text}` is not a date.', hint: 'Write it as year-month-day in double quotes, like at date "2027-03-01".' },
+  },
+  help: HELP,
+  // No `examples`: the Script tab lists them in its example menu and compiles each one without a model, where these scripts can only say "worked out when the script runs". The help entries carry the examples.
+  grammar: { ebnf: EBNF, keywords: ['schedule', 'at', 'active', 'completed', 'critical', 'late', 'ahead', 'not', 'started', 'activity', 'activities', 'plan', 'date'] },
 };

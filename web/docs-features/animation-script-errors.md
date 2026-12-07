@@ -7,6 +7,8 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | --- | --- | --- | --- | --- |
 | `block.unclosed` | error | This `{kind}` is never closed. | Add `end {word}` after its last statement. | Add `end {word}` after line {last}. |
 | `block.wrong-end` | error | `end {given}` closes nothing here: the open block is the `{kind}` of line {line}. | Close the {kind} first with `end {word}`. |  |
+| `clash.check-unknown` | error | I do not know the clash check `{name}`. | The checks are penetration and clearance. Write: use clash check penetration, clearance. |  |
+| `clash.pending` | info | The clash check runs when the script runs, so `{what}` is not checked yet. | Press Run, or Check with data, to work it out now. |  |
 | `collection.field-unknown` | error | A {item} has no `{name}`. | {dym} A {item} has {fields}. |  |
 | `collection.item-mismatch` | error | The things in `{plural}` are called `{item}`, not `{given}`. | Write: repeat for each {item} in {plural}. | Change `{given}` to `{item}`. |
 | `collection.needs-model` | error | `repeat for each {item}` needs the model, and none is loaded. | Open a model, then run the script again. |  |
@@ -23,6 +25,11 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `ext.use-word-is-library` | warning | `use {name}` turns on the {name} extension; your saved script "{name}" is not loaded by it. | For the saved script write `use "{name}"` with double quotes. | Add the quotes. |
 | `film.empty` | error | A {what} needs some text. | For example: {example}. |  |
 | `film.picture-name` | error | The picture name "{name}" cannot be a file name. | Use letters, digits, spaces, `-` and `_`: export picture(name = "{good}"). |  |
+| `fourd.bad-date` | error | `{text}` is not a date. | Write it as year-month-day in double quotes, like at date "2027-03-01". |  |
+| `fourd.no-plan` | error | `{what}` needs a 4D plan, and none is loaded. | Link a schedule in the 4D tab, then run the script again. |  |
+| `fourd.pending` | info | The plan is read when the script runs, so `{what}` is not checked yet. | Press Run, or Check with data, to read it now. |  |
+| `fourd.plan-unknown` | error | There is no 4D plan called "{name}". | {list} |  |
+| `fourd.which-plan` | error | `{what}` needs one plan, and {count} are loaded ({list}). | Say which at the top: use fourd plan {first}. |  |
 | `look.colour-unknown` | error | I do not know the colour "{name}". | {dym} Write #rrggbb (like #e53935) or one of {names}. |  |
 | `look.colours-few` | warning | You gave {given} colours and `{field}` has {count} different values; the rest are grey. | Give a colour for each value, or leave out `colours` to use the palette. |  |
 | `look.from-to-text` | error | `from {from} to {to}` needs numbers, and `{field}` is text (for example "{sample}"). | Leave out `from` and `to`, or tint by a numeric field. |  |
@@ -39,6 +46,17 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `name.ambiguous` | error | `{name}` could be `{a}` or `{b}` here. | Write the full name, or add `use {ns}` at the top to choose it for the whole script. |  |
 | `name.namespace-typo` | warning | No column is called `{name}`, so it reads as empty for every element. | {dym} |  |
 | `name.shadows-statement` | warning | Your handler `{name}` has the same name as the statement `{usage}`; this script calls your handler. | Rename the handler to use the statement. |  |
+| `plant.flow-nothing` | error | The flow source matches no pipe, valve or other distribution element. | Check the name in `use plant flow from ...`, or use `select ...` to see what it matches. |  |
+| `plant.inferred` | warning | This model has no ports, so connections are worked out from ends that touch within {mm} mm ({links} links). | Check the result on a run you know. Change the distance with: use plant tolerance 50 mm. |  |
+| `plant.no-direction` | error | `{word}` needs to know which way the flow goes, and this model does not say (it has no ports with a flow direction). | Say where the flow starts, at the top: use plant flow from where name = "P-101A". `connected to` works without it. |  |
+| `plant.nothing-connected` | warning | Nothing is connected to these {count} elements. | Only distribution elements (pipes, ducts, fittings, valves, pumps and the like) have connections; these are {classes}. |  |
+| `revision.deleted-not-here` | error | `{stmt} deleted` cannot work: deleted elements are not in this model. | They can be counted and listed: the count of deleted, repeat for each change in changes where category = "deleted". |  |
+| `revision.deleted-nothing` | warning | `{stmt} deleted` has nothing to act on: deleted elements are not in this model, and drawing them as ghosts is not built. | Count them or list them: the count of deleted, repeat for each change in changes where category = "deleted". |  |
+| `revision.earlier-not-found` | error | I cannot find the earlier model "{name}". | {list} On the command line give the file with --earlier. |  |
+| `revision.no-earlier` | error | `{word}` needs an earlier model to compare with, and none is named. | Add a line at the top: use revision "earlier.ifc". | Add the line. |
+| `revision.pending` | info | The comparison with the earlier model runs when the script runs, so `{what}` is not checked yet. | Press Run, or Check with data, to work it out now. |  |
+| `scan.no-cloud` | error | `scan deviation` needs a point cloud, and none is open. | Open a point cloud and align it, then run the script again. |  |
+| `scan.not-computed` | error | `scan deviation` is not built yet: the point cloud does not say which element each point belongs to. | The deviation colours of the point cloud tool are available; per element numbers are not. |  |
 | `syntax.expected-word` | error | Expected `{word}` after {after}. | For example: within 2 m of class IfcStair, or near class IfcStair within 2 m. |  |
 | `syntax.more-errors` | info | and {n} more. | Fix the first ones; the rest may go with them. |  |
 | `syntax.unknown-statement` | error | I do not know the statement `{word}`. | {dym} | Change to `{best}`. |

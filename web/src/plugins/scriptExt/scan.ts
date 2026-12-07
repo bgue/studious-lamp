@@ -1,4 +1,5 @@
-// Host side of the scan script extension (docs/design/script-extensions.md A.9): what it registers with the viewer at import time,
-// through src/anim/script/ext/host.ts (registerCueRunner, registerColumns). Empty until the extension is built; the
-// extension's own pieces live in src/anim/script/ext/scan/.
-export {};
+// Host side of the scan script extension: tells it whether a point cloud is open (src/plugins/pointcloud.ts).
+import { setScanPort } from '../../anim/script/ext/scan/port';
+import { getPointCloud } from '../../ops/featureApis';
+
+setScanPort({ hasCloud: () => getPointCloud()?.stats.loaded === true });

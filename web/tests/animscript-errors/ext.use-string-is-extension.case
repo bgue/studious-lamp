@@ -3,4 +3,4 @@ use "revision"
 --- host
 toy
 --- expect
-error | ext.use-string-is-extension | 1:5-15 | There is no saved script called "revision". | For the revision extension write `use revision` without quotes around `revision`. | Remove the quotes.
+error | ext.use-string-is-extension | 1:5-15 | There is no saved script called "revision". | For the revision extension write `use revision "earlier.ifc"` without quotes around `revision`. | Remove the quotes.

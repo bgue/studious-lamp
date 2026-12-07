@@ -5,4 +5,4 @@ end repeat
 --- host
 toy
 --- expect
-error | collection.unknown | 1:26-32 | I do not know what to loop over in `clashs`. | Did you mean `clashes`? You can loop over elements, sets, storeys, issues and clashes, or over the items, words, lines and chars of a text. | 
+error | collection.unknown | 1:26-32 | I do not know what to loop over in `clashs`. | Did you mean `clashes`? You can loop over elements, sets, storeys, activities, issues, changes and 2 more, or over the items, words, lines and chars of a text. | 

@@ -348,7 +348,7 @@ describe('leak rule', () => {
     const src = resolve(WEB, 'src');
     const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = resolve(dir, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.ts') ? [p] : []; });
     const files = walk(src);
-    const own = (p: string): boolean => /\/src\/revision\//.test(p) || /\/src\/plugins\/revision[A-Za-z]*\.ts$/.test(p);
+    const own = (p: string): boolean => /\/src\/revision\//.test(p) || /\/src\/anim\/script\/ext\/revision\//.test(p) || /\/src\/plugins\/revision[A-Za-z]*\.ts$/.test(p);
     for (const f of files.filter((p) => !own(p))) {
       const text = readFileSync(f, 'utf8');
       expect(text.includes('xray-revisions'), `${f} names the revision database`).toBe(false);

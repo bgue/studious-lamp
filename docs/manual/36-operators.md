@@ -90,7 +90,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-96 operators, 29 of them run without the viewer.
+97 operators, 30 of them run without the viewer.
 
 ### 4D
 
@@ -760,6 +760,7 @@ Needs nothing but itself.
 | `penetrations.export` | export | no | palette, mcp |
 | `penetrations.run` | view | no | palette, mcp |
 | `revision.compare` | write | yes | palette, cli, mcp |
+| `revision.diff` | read | yes | script, cli, mcp |
 | `revision.report` | export | yes | palette, cli, mcp, script |
 
 **`classify.colour`**: Classify: colour by discipline. Colours the elements by their discipline, or puts the colours back.
@@ -839,6 +840,12 @@ Needs: viewer, model, geometry.
 Needs: viewer, model, geometry.
 
 **`revision.compare`**: Revision: compare with an earlier model…. Compares this model with an earlier one. In the viewer, without a file, the banner asks for a stored earlier model or an IFC file and opens the review walk. On the command line it compares by GlobalId with the earlier IFC file and returns the counts and the changed elements: new, deleted, changed (class, type, name, storey, material, properties, systems). The command line does not compare the geometry, so a moved or reshaped element is not seen, and an element whose GlobalId changed counts as deleted and new.
+
+- `earlier` (object, a file, optional): The earlier model, an IFC file (.ifc or .ifczip). On the command line: --param earlier=path/to/earlier.ifc. In the viewer the picker opens when it is absent.
+
+Needs: model.
+
+**`revision.diff`**: Revision: what changed since an earlier model. Compares this model with an earlier IFC file and returns what changed: new, deleted and changed elements with the kinds of change, in memory only. Nothing is stored: no snapshot, no review session, nothing in the ledger, and the screen stays as it is. In the viewer the geometry is compared too (a moved or reshaped element is seen); on the command line only GlobalIds and attributes are. revision.compare is the one that opens the review walk.
 
 - `earlier` (object, a file, optional): The earlier model, an IFC file (.ifc or .ifczip). On the command line: --param earlier=path/to/earlier.ifc. In the viewer the picker opens when it is absent.
 

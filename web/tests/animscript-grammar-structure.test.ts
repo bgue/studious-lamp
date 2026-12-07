@@ -40,8 +40,10 @@ describe('grammar page: structure of the ebnf blocks', () => {
     expect(lintRules(rules, [], START_OR_PROSE_ONLY).undefinedNames).toEqual([]);
   });
 
-  it('defines no rule that nothing uses (except the start and prose-only rules)', () => {
-    expect(lintRules(rules, [], START_OR_PROSE_ONLY).unused).toEqual([]);
+  it('defines no rule that nothing uses (except the start and prose-only rules, and the rules the extension pages define)', () => {
+    // An extension page defines its own words (ClashSet, PlantRelation, ...); the main page reaches them only through ExtSet and ExtRelation.
+    const ofExtensions = readRules(ebnfBlocks(EXT_PAGES.map((f) => read(`docs-features/${f}`)).join('\n'))).map((r) => r.name);
+    expect(lintRules(rules, [], [...START_OR_PROSE_ONLY, ...ofExtensions]).unused).toEqual([]);
   });
 
   it('the allowed list holds only rules that exist', () => {

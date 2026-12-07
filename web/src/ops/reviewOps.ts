@@ -8,6 +8,7 @@ import type { AnyOp, OpContext, OpSchema } from './types';
 
 const base = { version: 1, params: NO_PARAMS, undo: 'none', surfaces: ['palette', 'mcp'], ledger: 'never', replay: 'note' } as const;
 const impl = (k: string) => (): Promise<never> => import('./reviewOpsImpl').then((m) => (m as unknown as Record<string, never>)[k]!);
+const transient = (k: string) => (): Promise<never> => import('../revision/transient').then((m) => (m as unknown as Record<string, never>)[k]!);
 const revision = (k: string) => (): Promise<never> => import('../revision/opsImpl').then((m) => (m as unknown as Record<string, never>)[k]!);
 
 const EARLIER: OpSchema = {
@@ -55,6 +56,14 @@ export const REVIEW_OPS: AnyOp[] = [
       + 'The command line does not compare the geometry, so a moved or reshaped element is not seen, and an element whose GlobalId changed counts as deleted and new.',
     params: { type: 'object', properties: { earlier: EARLIER }, additionalProperties: false },
     result: { type: 'object', properties: { base: { type: 'object' }, head: { type: 'object' }, counts: { type: 'object' }, flags: { type: 'object' }, entries: { type: 'array' }, truncated: { type: 'boolean' } } },
+  },
+  {
+    ...base, id: 'revision.diff', label: 'Revision: what changed since an earlier model', group: 'Tools', effect: 'read', needs: ['model'], load: transient('revisionDiff'), surfaces: ['script', 'cli', 'mcp'],
+    description: 'Compares this model with an earlier IFC file and returns what changed: new, deleted and changed elements with the kinds of change, in memory only. '
+      + 'Nothing is stored: no snapshot, no review session, nothing in the ledger, and the screen stays as it is. In the viewer the geometry is compared too (a moved or reshaped element is seen); '
+      + 'on the command line only GlobalIds and attributes are. revision.compare is the one that opens the review walk.',
+    params: { type: 'object', properties: { earlier: EARLIER }, additionalProperties: false },
+    result: { type: 'object', properties: { base: { type: 'object' }, head: { type: 'object' }, counts: { type: 'object' }, flags: { type: 'object' }, geometryCompared: { type: 'boolean' }, entries: { type: 'array' }, truncated: { type: 'boolean' } } },
   },
   {
     ...base, id: 'revision.report', label: 'Revision: export the report', group: 'Tools', effect: 'export', needs: ['model'], load: revision('revisionReport'), surfaces: ['palette', 'cli', 'mcp', 'script'],
