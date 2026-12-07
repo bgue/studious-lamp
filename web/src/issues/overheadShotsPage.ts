@@ -34,8 +34,10 @@ export const SHOTS_CSS = `.xo-shot{background:#fff;border:1px solid #d3d8df;bord
 .xo-shot button{font:inherit;font-size:13px;color:#1c2430;background:#fff;border:1px solid #aeb6c2;border-radius:6px;padding:6px 10px;min-height:34px;cursor:pointer}
 .xo-shot button:disabled{opacity:.5;cursor:default}
 .xo-shot button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
-.xo-3d{position:relative;background:#e9edf2;border-radius:4px;overflow:hidden;line-height:0}
-.xo-3d img{width:100%;height:auto;display:block}
+.xo-shot{display:flex;flex-direction:column}
+.xo-shot h3,.xo-shot p{flex:none}
+.xo-3d{position:relative;flex:1 1 0;min-height:200px;background:#e9edf2;border-radius:4px;overflow:hidden;line-height:0}
+.xo-3d img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .xo-3d svg{position:absolute;inset:0;width:100%;height:100%}
 .xo-3d .xo-k{transform:scale(var(--k,1))}
 .xo-q{cursor:pointer}
@@ -53,7 +55,7 @@ export function shotsMarkup(s: ShotsData, d: OverheadData): string {
   const per = !!s.shots && Object.keys(s.shots).length > 0;
   const first = s.area ?? Object.values(s.shots ?? {})[0]!;
   return `<figure class="xo-shot" id="xo-shot" style="margin:0"><h3><span id="xo-shot-title">${s.area ? '3D view of the area' : 'Pick an issue'}</span><button type="button" id="xo-prev" title="The previous issue in the table">Previous</button><button type="button" id="xo-next" title="The next issue in the table">Next</button>${per && s.area ? '<button type="button" id="xo-back" title="Show the whole area again" hidden>Back to the area</button>' : ''}</h3>`
-    + `<div class="xo-3d" id="xo-3d" data-w="${first.w}" data-h="${first.h}"><img id="xo-img" alt="${xml(`3D view of the ${d.regionLabel.toLowerCase()} with the issue pins numbered`)}" ${s.area ? `src="${s.area.src}"` : ''} width="${first.w}" height="${first.h}"><svg id="xo-3dsvg" viewBox="0 0 ${first.w} ${first.h}" preserveAspectRatio="none" aria-hidden="true"></svg></div>`
+    + `<div class="xo-3d" id="xo-3d" data-w="${first.w}" data-h="${first.h}"><img id="xo-img" alt="${xml(`3D view of the ${d.regionLabel.toLowerCase()} with the issue pins numbered`)}" ${s.area ? `src="${s.area.src}"` : ''} width="${first.w}" height="${first.h}"><svg id="xo-3dsvg" viewBox="0 0 ${first.w} ${first.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg></div>`
     + `<p id="xo-shot-note">${xml(s.areaNote ?? '')}${per ? ' Select an issue to see its own 3D picture.' : ' Hover or select a pin on the plan or a row of the table to find it here.'}</p></figure>`;
 }
 
@@ -75,7 +77,7 @@ var img=$('xo-img'),svg=$('xo-3dsvg'),box=$('xo-3d'),title=$('xo-shot-title'),ba
 if(!img||!svg||!tb)return;
 var cur=null,wantArea=false,selN=null,W=Number(box.getAttribute('data-w')),H=Number(box.getAttribute('data-h'));
 function inkOn(hex){var m=/^#?([0-9a-f]{6})$/i.exec(hex);if(!m)return'#fff';var n=parseInt(m[1],16),f=function(c){var v=c/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f((n>>16)&255)+0.7152*f((n>>8)&255)+0.0722*f(n&255)>0.4?'#10151c':'#fff'}
-function scale(){var w=svg.clientWidth||W;svg.style.setProperty('--k',String(W/w))}
+function scale(){var w=svg.clientWidth||W,h=svg.clientHeight||H;svg.style.setProperty('--k',String(1/Math.min(w/W,h/H)))}
 function draw(im){
 svg.textContent='';W=im.w;H=im.h;svg.setAttribute('viewBox','0 0 '+W+' '+H);box.setAttribute('data-w',W);box.setAttribute('data-h',H);img.setAttribute('width',W);img.setAttribute('height',H);
 im.pins.forEach(function(p){var c=D.pc[p[0]]||['#9aa3af',''],g=document.createElementNS(NS,'g'),k=document.createElementNS(NS,'g'),ci=document.createElementNS(NS,'circle'),t=document.createElementNS(NS,'text'),tt=document.createElementNS(NS,'title'),s=String(p[0]);

@@ -54,6 +54,15 @@ export async function htmlPanelChecks({ browser, file, check, errors, has3d, sho
   check(L('the panel is about 300 px wide and shows groups'), Math.abs(s1.w - 300) <= 2 && s1.groups >= 2, `${s1.w} px, ${s1.groups} groups`);
   const kinds = await p.evaluate(() => [...document.querySelectorAll('#xo-pp-c summary')].map((s) => s.textContent));
   check(L('the groups are the issue, its place, dates and property sets'), ['Issue', 'Place'].every((k) => kinds.includes(k)), kinds.join(', '));
+  const fill = await p.evaluate((three) => {
+    const lay = document.getElementById('xo-lay').getBoundingClientRect();
+    const r = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+    const pm = r('#xo-pmap');
+    const sh = three ? r('#xo-shot') : null;
+    const dv = r('#xo-dv2');
+    return { lay: Math.round(lay.height), vh: innerHeight, plan: Math.round(pm?.height ?? 0), shot: sh ? Math.round(sh.height) : null, dv: Math.round(dv?.height ?? 0) };
+  }, has3d);
+  check(L('the visible panes share one height (the viewport minus the bar) and the plan fills its pane'), fill.lay >= 480 && fill.lay <= fill.vh && fill.plan > fill.lay - 150 && fill.dv >= fill.lay - 2 && (fill.shot === null || fill.shot >= fill.lay - 2), JSON.stringify(fill));
   if (desktopShot) {
     if (has3d) await p.waitForSelector('#xo-3dsvg .xo-q', { state: 'attached' });
     await p.evaluate(() => window.scrollTo(0, 0));

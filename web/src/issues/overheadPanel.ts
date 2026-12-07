@@ -11,7 +11,8 @@
 import type { OverheadData } from './overheadModel';
 import type { LayoutOptions } from './overheadDetail';
 import type { ShotsData } from './overheadShotsPage';
-import { xml } from './overheadSvg';
+import { mapContent, northArrow, styleFor, xml } from './overheadSvg';
+import { lookNote, themeOf } from './overheadLook';
 
 export const PANEL_MIN = 240;
 export const PANEL_MAX = 480;
@@ -23,15 +24,32 @@ export const LAYOUT_CSS = `.xo-hd{display:flex;flex-wrap:wrap;gap:6px;align-item
 .xo-hd button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
 .xo-hd button:disabled{opacity:.55;cursor:default}
 .xo-hd button:focus-visible,.xo-pp button:focus-visible,.xo-pp summary:focus-visible,.xo-dv:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
-.xo-pane{display:flex;align-items:flex-start}
-.xo-cell{min-width:0}
+:is(main,main.xg):has(#xo-lay){max-width:1920px}
+.xo-pane{display:flex;align-items:stretch;height:max(480px,calc(100vh - 88px))}
+.xo-cell{min-width:0;min-height:0;display:flex;flex-direction:column}
+.xo-cell>.plan,.xo-cell>.xo-shot,.xo-cell>.xg-map{flex:1 1 0;min-height:0}
+.xo-pane .xg-map{height:auto}
+.plan.xo-planp{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.xo-strip{flex:none;padding:6px 10px;border-bottom:1px solid #e6e9ee;font-size:12px;line-height:1.5;color:#4a5667}
+.xo-strip b{font-size:13px;color:#1c2430;margin-right:10px}
+.xo-strip span{display:inline-block;margin-right:12px}
+.xo-strip span i{font-style:normal;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#667283;margin-right:4px}
+.xo-strip div{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:2px}
+.xo-strip div span{margin:0}
+.xo-strip div u{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #10151c;margin-right:5px;vertical-align:-1px}
+.xo-pmap{position:relative;flex:1 1 0;min-height:0}
+.xo-psvg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.xo-psvg .xo-u{transform:scale(var(--u,1))}
+.xo-psb{position:absolute;left:10px;bottom:10px;min-width:30px;width:var(--sw,60px);padding:2px 0 0;border:1.5px solid #27303b;border-top:0;font:11px system-ui,sans-serif;color:#27303b;background:rgba(255,255,255,.85);box-sizing:content-box;white-space:nowrap}
+.xo-pn{position:absolute;right:10px;top:10px}
 .xo-cell[hidden],.xo-dv[hidden]{display:none}
 .xo-c-plan{flex:var(--fp,1) 1 0}
 .xo-c-3d{flex:var(--f3,1) 1 0}
 .xo-dv{flex:none;width:10px;align-self:stretch;cursor:col-resize;touch-action:none;position:relative}
 .xo-dv::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;border-radius:1px;background:#c3cad4}
 .xo-dv:hover::after,.xo-dv.drag::after{background:#1a73e8}
-.xo-pp{flex:none;width:28px;position:sticky;top:8px;align-self:flex-start;max-height:calc(100vh - 16px);display:flex;margin-left:8px}
+.xo-pp{flex:none;width:28px;align-self:stretch;display:flex;margin-left:8px;min-height:0}
+.xo-pp .xo-tab{align-self:flex-start}
 .xo-pp.open{width:var(--pw,${PANEL_DEFAULT}px)}
 .xo-pp.open .xo-tab,.xo-pp:not(.open) .xo-pb{display:none}
 .xo-tab{writing-mode:vertical-rl;padding:10px 4px;min-height:96px;width:28px}
@@ -50,11 +68,15 @@ export const LAYOUT_CSS = `.xo-hd{display:flex;flex-wrap:wrap;gap:6px;align-item
 .xo-empty{margin:12px 2px;color:#4a5667;font-size:13px}
 @media (max-width:700px){
 body{padding-bottom:48px}
-.xo-pane{flex-direction:column;align-items:stretch}
+.xo-pane{flex-direction:column;align-items:stretch;height:auto}
 .xo-c-plan,.xo-c-3d{flex:none;width:100%}
+.xo-pmap{flex:none;height:62vh}
+.xo-3d{flex:none;min-height:0;aspect-ratio:8/5}
+.xo-pane .xg-map{height:62vh}
+.xo-cell>.plan,.xo-cell>.xo-shot,.xo-cell>.xg-map{flex:none}
 .xo-c-3d{margin-top:10px}
 .xo-dv{display:none}
-.xo-pp,.xo-pp.open{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;margin:0;z-index:20;max-height:58vh}
+.xo-pp,.xo-pp.open{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;margin:0;z-index:20;max-height:58vh;height:auto}
 .xo-pp.open .xo-pb{border-radius:12px 12px 0 0;box-shadow:0 -3px 14px rgba(0,0,0,.28)}
 .xo-pp:not(.open){max-height:none}
 .xo-tab{writing-mode:horizontal-tb;width:100%;min-height:44px;border-radius:0;border-width:1px 0 0}
@@ -118,6 +140,10 @@ document.addEventListener('keydown',function(e){if(e.defaultPrevented||e.ctrlKey
 if(g==='INPUT'||g==='TEXTAREA'||g==='SELECT'||(t&&t.isContentEditable)||!S.pp)return;
 if(e.key==='Escape'){e.preventDefault();close()}else if(e.key==='ArrowLeft'||e.key==='['){e.preventDefault();step(-1)}else if(e.key==='ArrowRight'||e.key===']'){e.preventDefault();step(1)}});
 if(hasP&&!window.XO_GPS)Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){p.addEventListener('click',function(){var n=Number(p.getAttribute('data-n')),r=$('xo-r'+n);if(r&&sel()!==n)r.click()})});
+var pm=$('xo-pmap'),ps=pm&&pm.querySelector('svg'),sb=$('xo-psb');
+function fit(){if(!pm)return;var w=pm.clientWidth,h=pm.clientHeight;if(!w||!h)return;var u=Math.max(Number(pm.getAttribute('data-bw'))/w,Number(pm.getAttribute('data-bh'))/h),t=u*120,p=Math.pow(10,Math.floor(Math.log(t)/Math.LN10)),b=p,k=[1,2,5,10],i;
+for(i=0;i<4;i++)if(Math.abs(k[i]*p-t)<Math.abs(b-t))b=k[i]*p;ps.style.setProperty('--u',u);sb.textContent=b>=1000?b/1000+' km':b>=1?b+' m':Math.round(b*100)+' cm';sb.style.setProperty('--sw',Math.round(b/u)+'px')}
+if(pm){fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(pm);else window.addEventListener('resize',fit)}
 var mo=new MutationObserver(sync);Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){mo.observe(p,{attributes:true,attributeFilter:['class']})});
 apply();sync();if(hasP&&cur===null)render();
 })();`;
@@ -145,6 +171,32 @@ export function panelJson(d: OverheadData): string {
   }
   return JSON.stringify({ pins }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
+
+const f2 = (n: number): string => String(Math.round(n * 100) / 100);
+
+/**
+ * The plan for a page with the layout: a compact strip (title, region, filter, date, count, legend) as page text above the plan, which is
+ * drawn at the size of its pane (pins and labels keep their pixel size, the script sets --u and the scale bar) instead of one picture that
+ * is scaled down with its header. Crisp text, and the plan uses all of the pane's height.
+ */
+export function planPaneHtml(d: OverheadData): string {
+  const th = themeOf(d.look ?? 'solid');
+  const look = d.look ?? 'solid';
+  const bw = Math.max(1e-6, d.bounds[2] - d.bounds[0]);
+  const bh = Math.max(1e-6, d.bounds[3] - d.bounds[1]);
+  const upx = Math.max(bw / 600, bh / 450);
+  const sp = (k: string, v: string): string => `<span><i>${xml(k)}</i>${xml(v)}</span>`;
+  const note = lookNote(look, d.cutZ ?? null);
+  const count = `${d.pins.length} issue${d.pins.length === 1 ? '' : 's'} on the plan${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`;
+  const strip = `<div class="xo-strip"><b>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</b>${sp('Region', d.regionLabel)}${sp('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? sp('Subset', d.subsetText) : ''}${sp('Date', d.date.toISOString().slice(0, 10))}${sp('Count', count)}${note ? sp('Look', note) : ''}`
+    + `<div aria-label="Pins by ${xml(d.legendBy)}">${d.legend.map((e) => `<span><u style="background:${e.colour}"></u>${xml(`${e.label} ${e.count}`)}</span>`).join('')}</div>${d.droppedProps.length ? `<div><span>Properties left out (private or not on any issue): ${xml(d.droppedProps.join(', '))}</span></div>` : ''}</div>`;
+  const vb = `${f2(d.bounds[0])} ${f2(-d.bounds[3])} ${f2(bw)} ${f2(bh)}`;
+  const svg = `<svg class="xo-psvg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}" style="--u:${Number(upx.toPrecision(4))}"><title>${xml(d.title ?? `${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${styleFor(look)}</style>${mapContent(d, upx, true)}</svg>`;
+  return `<div class="plan xo-planp">${strip}<div class="xo-pmap" id="xo-pmap" data-bw="${f2(bw)}" data-bh="${f2(bh)}">${svg}<div class="xo-psb" id="xo-psb" aria-hidden="true"></div><svg class="xo-pn" width="46" height="46" viewBox="-23 -23 46 46" aria-hidden="true"><circle r="23" fill="${th.northBg}" opacity=".85"/>${northArrow(d.northDeg, th.north)}</svg></div></div>`;
+}
+
+/** Does a page with this data, layout and picture get the layout (and so the pane form of the plan)? */
+export const layoutWanted = (d: OverheadData, layout: LayoutOptions, hasFigure: boolean): boolean => (layout.panel !== 'none' && !!d.details) || hasFigure;
 
 export interface PageLayout {
   /** Style, bar, the layout block around `planHtml` (and the picture), the JSON and the script. */

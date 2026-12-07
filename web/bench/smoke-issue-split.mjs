@@ -392,6 +392,12 @@ try {
   await po.waitForTimeout(250);
   await po.evaluate(() => window.scrollTo(0, 0));
   await po.screenshot({ path: join(shots, 'html-panel-planonly.png') });
+  await po.setViewportSize({ width: 1700, height: 900 });
+  await po.waitForTimeout(300);
+  await po.evaluate(() => window.scrollTo(0, 0));
+  const wide = await po.evaluate(() => { const a = document.getElementById('xo-pmap').getBoundingClientRect(); return { w: Math.round(a.width), h: Math.round(a.height) }; });
+  check('plan only, wide: the plan pane uses the width and the height', wide.w > 1000 && wide.h > 500, JSON.stringify(wide));
+  await po.screenshot({ path: join(shots, 'html-panel-2d-only-wide.png') });
   await po.click('#xo-t-3d');
   check('the viewer of the page can still show the 3D picture', await po.evaluate(() => !document.getElementById('xo-c-3d').hidden));
   await po.close();

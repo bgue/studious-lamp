@@ -17,7 +17,7 @@ import type { HtmlOptions } from './overheadGps';
 import { buildLiveHtml } from './overheadGpsPage';
 import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
 import { DEFAULT_LAYOUT } from './overheadDetail';
-import { pageLayout } from './overheadPanel';
+import { layoutWanted, pageLayout, planPaneHtml } from './overheadPanel';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export function xml(s: string): string {
@@ -374,8 +374,9 @@ export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string 
   const { head, rows } = tableParts(d);
   const title = d.title ?? `${d.modelName}: issues, ${d.regionLabel}`;
   const shots = hasShots(o.shots) ? o.shots : null;
-  const plan = `<div class="plan">${buildOverheadSvg(d, { inline: true })}</div>`;
-  const lay = pageLayout(d, o.layout ?? DEFAULT_LAYOUT, plan, shots ? shotsMarkup(shots, d) : null);
+  const layout = o.layout ?? DEFAULT_LAYOUT;
+  const plan = layoutWanted(d, layout, !!shots) ? planPaneHtml(d) : `<div class="plan">${buildOverheadSvg(d, { inline: true })}</div>`;
+  const lay = pageLayout(d, layout, plan, shots ? shotsMarkup(shots, d) : null);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}</style></head><body><main>
