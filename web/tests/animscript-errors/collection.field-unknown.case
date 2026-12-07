@@ -1,0 +1,8 @@
+--- script
+repeat for each clash in clashes
+  caption the prioriti of it for 1 seconds
+end repeat
+--- host
+toy
+--- expect
+error | collection.field-unknown | 2:11-29 | A clash has no `prioriti`. | Did you mean `priority`? A clash has title, check, severity, priority, status and gap. | 

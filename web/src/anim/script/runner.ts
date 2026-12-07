@@ -5,6 +5,9 @@ import { compileScript } from './compiler';
 import type { CompileOptions } from './compiler';
 import { formatDiagnostic } from './diagnostics';
 import type { ScriptDiagnostic } from './diagnostics';
+import { parseScript } from './parser';
+import { prepareScript } from './prepare';
+import type { ExtHost } from './ext/types';
 
 export interface RunHooks {
   /** The script line of the cue that started, or null when playback ended. */
@@ -45,4 +48,10 @@ export function runScript(text: string, opts: CompileOptions, player: ScorePlaye
   }
   if (!started) return { ok: false, message: 'The player did not start (it may be busy).', errors, score };
   return { ok: true, message: `Playing: ${score.cues.length} step${score.cues.length === 1 ? '' : 's'}, ${Math.round(score.duration * 10) / 10} seconds.`, errors, score };
+}
+
+/** Run always prepares first (docs/design/script-extensions.md A.8): what the extensions need is worked out, then the script is compiled with it. */
+export async function runScriptPrepared(text: string, opts: CompileOptions, player: ScorePlayerApi | null, host: ExtHost, hooks: RunHooks = {}): Promise<RunResult> {
+  const prepared = await prepareScript(parseScript(text).program, host);
+  return runScript(text, { ...opts, prepared: { ...opts.prepared, ...prepared } }, player, hooks);
 }

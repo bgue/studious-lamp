@@ -30,7 +30,18 @@ export type ElementRef =
   | { all: true }
   /** 4D (additive): elements in a state of the running `schedule4d` cue at this moment; resolved each time the cue runs, not at
    *  play start. Without a running schedule they are empty. */
-  | { schedule: 'active' | 'completed' | 'critical' | 'future' };
+  | { schedule: 'active' | 'completed' | 'critical' | 'future' | 'behind' | 'ahead' }
+  /** Script extensions (additive): everything except these elements. The player resolves the inner reference, then takes the rest. */
+  | { allExcept: ElementRef }
+  /** Script extensions (additive): the base GlobalIds of deleted elements (a revision compare); they are not in the model, so a
+   *  player resolves them to no element ids and the `look` cue runner draws them as ghosts. */
+  | { ghosts: string[] };
+
+/** A zone shape (script extension `zones`); the geometry is built by the cue runner. */
+export type ZoneShape =
+  | { kind: 'radius'; radius: number }
+  | { kind: 'swing'; radius: number; from?: number; to?: number; inner?: number }
+  | { kind: 'route'; width: number; stops: Array<ElementRef | { point: V3 }> };
 
 export interface CameraPose {
   position: V3;
@@ -158,7 +169,20 @@ export type Cue =
   /** A simulated status: the pin's colour and badge change during playback only; the issue itself is not touched. */
   | (CueBase & { kind: 'issueStatus'; guid: string; status: string; tag?: string; clock?: number })
   /** Write a line to the console (`log "..."`): `[script]`, the simulated clock, the text. Instant. */
-  | (CueBase & { kind: 'log'; text: string; clock?: number });
+  | (CueBase & { kind: 'log'; text: string; clock?: number })
+  // ---- script extensions (additive; docs/design/script-extensions.md A.9). The kernel only defines them; the extensions play them.
+  /** Look (ghost, desaturate, highlight, clear look): `ghost` is the see-through amount 0..1 (null: off), `saturation` 0..1 (null: off),
+   *  `highlight` a colour (null: off); `clear` removes all of them for the elements (null elements: everything). The ghost alpha multiplies the visibility fade alpha. */
+  | (CueBase & { kind: 'look'; elements: ElementRef | null; ghost?: number | null; saturation?: number | null; highlight?: string | null; clear?: true })
+  /** The legend panel (drawn by the HUD): entries null = remove it. */
+  | (CueBase & { kind: 'legend'; title?: string; entries: Array<{ colour: string; label: string }> | null })
+  /** A zone, a swing or a route drawn in the model; the anchor is elements or a point (IFC metres). */
+  | (CueBase & { kind: 'zone'; name: string; shape: ZoneShape; anchor: ElementRef | { point: V3 }; colour?: string; height?: number })
+  | (CueBase & { kind: 'zoneRemove'; name: string | null })
+  /** Narration text of a film (sidecar subtitles); lasts `dur`. */
+  | (CueBase & { kind: 'subtitle'; text: string })
+  /** A chapter mark of a film. */
+  | (CueBase & { kind: 'chapter'; title: string });
 
 export type CueKind = Cue['kind'];
 

@@ -1,0 +1,8 @@
+--- script
+repeat for each clash in clashes in order of distance
+  wait 1
+end repeat
+--- host
+toy
+--- expect
+error | collection.order-unknown | 1:46-54 | I cannot put clashes in order of `distance`. | The orders are severity and nearest, or any field of a clash; add `descending` to turn it round. | 

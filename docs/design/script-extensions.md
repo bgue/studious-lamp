@@ -849,3 +849,26 @@ Final gate after all merges: the union of the acceptance scripts in one file per
 Cut order if time runs out: scan computation (5) → `inside zone` → loop `LoopName` → `near ... within` alias → ghosts for `deleted` (6) → port flow direction in the loaders (1) → MP4 chapter embedding (9). None of these changes syntax that the rest depends on.
 
 Not in this increment, on purpose: moving `fourd` and `issues` code into extension folders; third-party extensions; set algebra between element expressions beyond relations and `everything except`; units other than metres and seconds.
+
+---
+
+## Kernel notes
+
+Written by piece K. Where the build differs from the text above, this section wins.
+
+**Seams (exact names).** `registerExtension`, `withRegistry`, `findStatement/findSet/findRelations/findCollection/findColumn` in `src/anim/script/ext/registry.ts` (`registerExtension` is re-exported by `ext/host.ts`); `registerColumns` in `ext/host.ts` (it calls `registerExtColumns` of `src/query/table.ts`); `registerCueRunner(kind, factory)` and `cueRunnerFor` live in `src/anim/cueRunners.ts` and are re-exported by `ext/host.ts`; `prepareScript`, `collectNeeds`, `clearPrepared` in `src/anim/script/prepare.ts`; `runScriptPrepared` in `runner.ts`; `CompileOptions.prepared`, `CompileResult.pending`; `PENDING`, `isPending`, `isUnavailable` in `ext/types.ts`; `makeError` in `ext/registry.ts`; the core catalogue in `ext/catalogue.ts`. Stubs: `ext/{look,fourd,issues,clash,revision,scan,plant,zones,film}/index.ts` and `src/plugins/scriptExt/<ns>.ts` (imported once by `scriptExt/index.ts`, which `plugins/animScript.ts` imports).
+
+**Deviations.**
+
+1. *Where two things live.* The leak rule (`animscript-docs.test.ts`) forbids any module outside the script modules from importing them, so the cue-runner registry is in `src/anim/cueRunners.ts` and the column type `ExtColumnDef` is in `src/query/table.ts` (`ext/types.ts` re-exports it as `ColumnDef`).
+2. *Old messages stay.* Existing tests pin the old wording of "no `end repeat`", "`end if` does not match", "Expected `times`" and the like. Catalogue cases 35 and 36 (`block.unclosed`, `block.wrong-end`) apply to the new generic loop (`repeat for each <item> in <collection>`); the old forms keep their text and have no code. Their cases are `block.unclosed-plain.case` and `block.wrong-end-plain.case`.
+3. *R2 changed one old test.* `animscript-compiler.test.ts` "a syntax error stops before the compile" pinned the behaviour R2 removes; it now asserts both errors and a null score.
+4. *R5 and R7.* One error per line and the 20-error cap are applied to the merged list (`tidy` in `compiler.ts`); the cap line is an `info` (`syntax.more-errors`) so the "one error per line" invariant holds.
+5. *Look statements.* The kernel parses `ghost`, `desaturate`, `highlight`, `clear look`, `legend` and `tint ... by` into the tree nodes `look`, `legend` and `tint` (with `by`). The look extension compiles them through `ScriptExtension.handles.{look,legend,tintBy}`; without it they give `ext.not-built`.
+6. *CompileCtx additions* (so extensions never reach into the compiler): `allIds`, `fact`, `bounds`, `site`, `options`. Bounds come from the `xMin..zMax` columns of the model table.
+7. *Custom sets.* `SetDef.how.parse` runs after the set words have been read. A relation is reachable by `ns.word` too.
+8. *Old loops keep their nodes.* `repeat for each element in ...` without a name or a tail is still `forEach`; `repeat for each issue` is still `forEachIssue`. Everything else is `forEachIn`.
+9. *Catalogue.* `name.elements-expected` was dropped (the old "Expected which elements" text stays, without a code). `ext.not-built`, `ext.pending`, `collection.needs-model`, `value.length-not-here`, `syntax.expected-word` and `syntax.more-errors` were added.
+10. *Not done here.* The generated `animation-script-errors.md` table and its test; the Script tab does not call `prepareScript` yet (no extension prepares anything; `runScriptPrepared` is ready for the first one); `docs-features/animation-script.md` is unchanged. The grammar rules `ExtStmt`, `UseOption`, `ExtSet`, `ExtRelation` are generic placeholders until the extension pages carry their own.
+
+**Tests added.** `ext-registry.test.ts`, `animscript-errors.test.ts` (+ `animscript-errors/*.case`), `animscript-recovery.test.ts`, `animscript-stopwords.test.ts`, `scriptk-fzk.test.ts`, helpers in `scriptk-helpers.ts`; the grammar-structure test reads the extension pages too.

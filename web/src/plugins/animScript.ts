@@ -16,7 +16,7 @@ import { compileScript } from '../anim/script/compiler';
 import type { CompileOptions, ParamValue } from '../anim/script/compiler';
 import { fieldText } from '../anim/hud/fields';
 import type { ScriptDiagnostic } from '../anim/script/diagnostics';
-import { EXAMPLES } from '../anim/script/examples';
+import { allExamples } from '../anim/script/examples';
 import { runScript } from '../anim/script/runner';
 import type { RunResult } from '../anim/script/runner';
 import { ScriptPanel } from '../anim/scriptPanel';
@@ -24,6 +24,7 @@ import type { IssueSource } from '../issues/walkMath';
 import type { ScriptPanelState } from '../anim/scriptPanel';
 import { cleanName, findScript, loadDoc, removeScript, saveDoc, upsertScript } from '../anim/scriptStore';
 import type { ScriptStorage } from '../anim/scriptStore';
+import './scriptExt';
 import { registerBuiltinOps } from '../ops/builtin';
 import { opRegistry } from '../ops/default';
 import { identityKey, loadedIdentity } from '../markup/scope';
@@ -158,6 +159,13 @@ export const animScriptPlugin: AppPlugin = {
         return r.error ? null : gidsOf(r.ids);
       }
       if ('schedule' in ref) return null; // the elements of a running 4D schedule are known only while it plays
+      if ('allExcept' in ref) {
+        const inner = resolve(ref.allExcept);
+        if (!inner) return null;
+        const out = new Set(inner);
+        return model.elements.map((e) => e.globalId).filter((g) => g && !out.has(g));
+      }
+      if ('ghosts' in ref) return []; // deleted elements are not in the model
       const s = sets().find((x) => x.name === ref.set);
       if (!s) return [];
       if (isCriteria(s)) {
@@ -318,7 +326,7 @@ export const animScriptPlugin: AppPlugin = {
         if (!findScript(doc, name)) return false;
         return saveDoc(store, key, removeScript(doc, name));
       },
-      examples: () => EXAMPLES.map((e) => ({ id: e.id, title: e.title })),
+      examples: () => allExamples().map((e) => ({ id: e.id, title: e.title })),
       text: () => panel?.text ?? '',
       setText: (text) => panel?.setText(text),
       openGenerated: (text, name, status) => {

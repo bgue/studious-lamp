@@ -40,7 +40,7 @@ export interface Schedule4dRunnerOptions {
   tempWorks?: { update(planMs: number): void; reset(): void };
 }
 
-export type ScheduleSet = 'active' | 'completed' | 'critical' | 'future';
+export type ScheduleSet = 'active' | 'completed' | 'critical' | 'future' | 'behind' | 'ahead';
 
 export class Schedule4dRunner implements CueRunner {
   readonly plan: FourDPlan;
@@ -195,6 +195,10 @@ export class Schedule4dRunner implements CueRunner {
         if (code === S_COMPLETE || code === S_AHEAD) out.push(id);
       } else if (set === 'future') {
         if (code === S_FUTURE) out.push(id);
+      } else if (set === 'behind') {
+        if (code === S_BEHIND) out.push(id);
+      } else if (set === 'ahead') {
+        if (code === S_AHEAD) out.push(id);
       } else if (code === S_ACTIVE || code === S_BEHIND) {
         const iv = this.evaluator.intervalOf(e);
         if (iv && this.tasks.get(iv.task)?.critical) out.push(id);

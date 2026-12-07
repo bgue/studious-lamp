@@ -35,7 +35,12 @@ function elementsText(ref: Ref): string | null {
   if ('globalIds' in ref) return ref.globalIds.length > 0 ? `elements ${ref.globalIds.map(q).join(', ')}` : null;
   if ('set' in ref) return `set ${q(ref.set)}`;
   if ('selection' in ref) return 'the selection';
-  if ('schedule' in ref) return ref.schedule === 'future' ? null : ref.schedule;
+  if ('schedule' in ref) return ref.schedule === 'future' || ref.schedule === 'behind' || ref.schedule === 'ahead' ? null : ref.schedule;
+  if ('allExcept' in ref) {
+    const inner = elementsText(ref.allExcept);
+    return inner ? `everything except ${inner}` : null;
+  }
+  if ('ghosts' in ref) return null;
   // a query: the script writes text values in double quotes
   const one = /^class = '([^']*)'$/.exec(ref.query);
   if (one) return `class ${one[1]}`;

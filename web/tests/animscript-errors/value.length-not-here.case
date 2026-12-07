@@ -1,0 +1,6 @@
+--- script
+wait 2m
+--- host
+none
+--- expect
+error | value.length-not-here | 1:6-8 | A distance such as `2m` cannot stand here. | Write a plain number; distances belong after `within`, `radius` and the like. | 

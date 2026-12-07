@@ -2,7 +2,7 @@
 //
 // The language is line based: one statement per line. A comment starts with `--` or `#` and runs to the end of the line.
 // Strings are in double quotes (curly quotes from a pasted text work too); a quote doubled inside a string stands for itself.
-// A number may carry a seconds unit right after it (`2s`, `2sec`, `2seconds`). A `#` followed by exactly six hex digits is a colour
+// A number may carry a seconds unit right after it (`2s`, `2sec`, `2seconds`) or a length unit (`2m`, `20mm`, `5cm`). A `#` followed by exactly six hex digits is a colour
 // (`#e53935`, for `tint`); any other `#` starts a comment. Words are letters, digits and underscores, joined by dots
 // (`xray.alphaMax`, `Pset_WallCommon.IsExternal`).
 
@@ -18,6 +18,8 @@ export interface Tok {
   num?: number;
   /** Number tokens: the unit written right after the number (`s`), if any. */
   unit?: string;
+  /** Number tokens: a length unit written right after the number (`2m`, `20mm`, `5cm`), if any. */
+  length?: 'm' | 'cm' | 'mm';
   line: number;
   /** 1-based column of the first character. */
   col: number;
@@ -123,6 +125,10 @@ export function lexLine(text: string, line: number): Tok[] | ScriptError {
         const word = wm ? wm[0] : text[i]!;
         if (['s', 'sec', 'secs', 'second', 'seconds'].includes(word.toLowerCase())) {
           tok.unit = 's';
+          i += word.length;
+          tok.end = i + 1;
+        } else if (['mm', 'cm', 'm'].includes(word.toLowerCase())) {
+          tok.length = word.toLowerCase() as 'm' | 'cm' | 'mm';
           i += word.length;
           tok.end = i + 1;
         } else {

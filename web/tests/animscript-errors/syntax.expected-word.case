@@ -1,0 +1,6 @@
+--- script
+hide everything except class IfcSlab within 2 m class IfcStair
+--- host
+fzk
+--- expect
+error | syntax.expected-word | 1:49-54 | Expected `of` after the distance. | For example: within 2 m of class IfcStair, or near class IfcStair within 2 m. | 

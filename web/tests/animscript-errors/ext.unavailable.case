@@ -1,0 +1,8 @@
+--- script
+repeat for each clash in clashes
+  wait 1
+end repeat
+--- host
+toy-unavailable
+--- expect
+error | ext.unavailable | 1:1-33 | `repeat for each clash` needs the clash extension, and it cannot work here: no model is open. | Open a model, then run the script again. | 

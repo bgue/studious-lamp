@@ -1,0 +1,6 @@
+--- script
+wait 1 2 3
+--- host
+none
+--- expect
+error |  | 1:8-9 | I did not expect `2` here. | A wait statement is `wait N seconds`. | 

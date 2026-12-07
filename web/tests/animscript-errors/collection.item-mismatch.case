@@ -1,0 +1,8 @@
+--- script
+repeat for each storey in clashes
+  wait 1
+end repeat
+--- host
+toy
+--- expect
+error | collection.item-mismatch | 1:17-23 | The things in `clashes` are called `clash`, not `storey`. | Write: repeat for each clash in clashes. | Change `storey` to `clash`.

@@ -43,11 +43,15 @@
 
 import { QueryError } from '../../query/lexer';
 import { parseQuery } from '../../query/parser';
-import { ScriptError, didYouMean } from './diagnostics';
+import { ScriptError, didYouMean, nearest } from './diagnostics';
 import type { ScriptDiagnostic } from './diagnostics';
 import { lexScript, lowerWord } from './lexer';
 import type { SourceLine, Tok } from './lexer';
-import type { ChunkUnit, Ease, Elements, Num, Program, QuerySub, Span, Stmt, Str, StrPart, Text, Value } from './ast';
+import type { ChunkUnit, Ease, Elements, ExtUse, Length, Num, Program, QuerySub, Span, Stmt, Str, StrPart, Text, TintBy, Value } from './ast';
+import './ext';
+import { extension, findCollection, findRelations, findSet, findStatement, isAmbiguous, makeError, relationWords, setStartWords, statementWords, userExtensions, collections as allCollections, listText } from './ext/registry';
+import type { Ambiguous } from './ext/registry';
+import type { OptionKey as ExtOptionKey, ParseCtx, ParsedOptions, ScriptExtension } from './ext/types';
 
 export * from './ast';
 
@@ -75,6 +79,9 @@ const DEGREE_UNITS = new Set(['degree', 'degrees', 'deg']);
 /** Element facts of `the <field> of`, and the lists of `the <plural> of <elements>`. */
 const FIELD_WORDS = ['name', 'class', 'storey', 'type', 'globalid', 'material', 'title', 'status', 'number', 'priority', 'level'];
 const LIST_WORDS = new Map<string, 'name' | 'globalid' | 'class' | 'storey' | 'type'>([['names', 'name'], ['globalids', 'globalid'], ['classes', 'class'], ['storeys', 'storey'], ['types', 'type']]);
+/** `the <word> of`: words that are not a fact (they have their own forms). Any other word is a field of the thing `of` names (C.5). */
+const NOT_FIELDS = new Set(['count', 'number', 'names', 'globalids', 'classes', 'storeys', 'types', 'elapsed', 'walked', 'selection']);
+const isFieldWord = (w: string): boolean => /^[a-z_][a-z0-9_.]*$/i.test(w) && !NOT_FIELDS.has(w.toLowerCase());
 /** The chunk words: `item 2 of x` (singular) and `the number of items in x` / `repeat for each item` (either). */
 const CHUNK_ONE = new Map<string, ChunkUnit>([['item', 'item'], ['word', 'word'], ['line', 'line'], ['char', 'char'], ['character', 'char']]);
 const CHUNK_ANY = new Map<string, ChunkUnit>([...CHUNK_ONE, ['items', 'item'], ['words', 'word'], ['lines', 'line'], ['chars', 'char'], ['characters', 'char']]);
@@ -90,6 +97,12 @@ class Cursor {
   i = 0;
   /** Reading a full expression (text, comparisons, `there are`) rather than only a number. */
   rich = false;
+  /** A number may carry a glued length unit (`2m`): set while a length is read. */
+  lengthOk = false;
+  /** The trailing word that ends a `where` in the elements being read (a tint colour, `off`), for the elements of a relation too. */
+  trailing: 'colour' | 'off' | false = false;
+  /** The extensions named by `use` lines and the ones touched so far (shared by the cursors of one script). */
+  state: ParseState | null = null;
   constructor(
     readonly toks: Tok[],
     readonly lineNo: number,
@@ -234,7 +247,7 @@ function startsValue(c: Cursor): boolean {
   if (!t || t.type !== 'word') return false;
   const w = lowerWord(t);
   const w1 = c.word(1);
-  if (w === 'the') return w1 === 'count' || (w1 === 'elapsed' && c.word(2) === 'time') || (w1 === 'walked' && c.word(2) === 'distance') || (w1 === 'number' && c.word(2) === 'of') || ((FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1)) && c.word(2) === 'of');
+  if (w === 'the') return w1 === 'count' || (w1 === 'elapsed' && c.word(2) === 'time') || (w1 === 'walked' && c.word(2) === 'distance') || (w1 === 'number' && c.word(2) === 'of') || ((FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1) || (c.peek(1)?.type === 'word' && isFieldWord(w1))) && c.word(2) === 'of');
   if (w === 'property') {
     const n = c.peek(1);
     return n?.type === 'string' || (n?.type === 'word' && c.word(2) === 'of');
@@ -247,6 +260,7 @@ function parsePrimary(c: Cursor): Num {
   const t = c.peek();
   if (!t) throw c.failEnd('Expected a number here.', 'Write a number such as 2, or a name you set with `put`.');
   if (t.type === 'number') {
+    if (t.length && !c.lengthOk) throw makeError('value.length-not-here', { text: `${t.text}${t.length}` }, tspan(t));
     c.i++;
     return { k: 'num', v: t.num!, ...tspan(t) };
   }
@@ -280,15 +294,16 @@ function parsePrimary(c: Cursor): Num {
         c.i += 3;
         return { k: 'var', name: w1, ...tspan(t) };
       }
-      if (FIELD_WORDS.includes(w1) && c.word(2) === 'of') {
-        c.i += 3;
-        const of = parseOperand(c);
-        return { k: 'prop', field: w1, of, ...span(tspan(t), of) };
-      }
       if (LIST_WORDS.has(w1) && c.word(2) === 'of') {
         c.i += 3;
         const target = parseElementsArg(c);
         return { k: 'elist', field: LIST_WORDS.get(w1)!, target, ...span(tspan(t), target) };
+      }
+      if ((FIELD_WORDS.includes(w1) || (c.peek(1)?.type === 'word' && isFieldWord(w1))) && c.word(2) === 'of') {
+        const fieldTok = c.peek(1)!;
+        c.i += 3;
+        const of = parseOperand(c);
+        return { k: 'prop', field: FIELD_WORDS.includes(w1) ? w1 : fieldTok.text, of, ...span(tspan(t), of) };
       }
     }
     if (w === 'property' && (n?.type === 'string' || (n?.type === 'word' && c.word(2) === 'of'))) {
@@ -393,6 +408,7 @@ function parseElementsArg1(c: Cursor): Elements {
     const inner = c.toks.slice(c.i + 1, j);
     if (inner.length === 0) throw c.fail('Expected which elements inside the parentheses.', ELEMENT_HELP, t);
     const ic = new Cursor(inner, c.lineNo);
+    ic.state = c.state;
     const e = parseElements(ic);
     if (!ic.atEnd) throw ic.fail(`I did not expect ${describe(ic.peek())} after the elements.`, 'Elements are `where <criteria>`, `class IfcDoor`, `set "Name"`, ... A criteria joins its tests with `and` inside the `where`: where class = IfcDoor and storey = "Level 1".');
     c.i = j + 1;
@@ -559,6 +575,7 @@ interface Options {
   for?: Num;
 }
 
+export const SOFT_WORDS = ['ghost', 'desaturate', 'highlight', 'clear', 'legend'] as const;
 const OPTION_USAGE: Record<OptionKey, string> = {
   over: 'over N seconds',
   ease: 'ease in, ease out, ease in out or ease linear',
@@ -686,23 +703,107 @@ export function buildQuery(toks: readonly Tok[]): { text: string; starts: number
   return { text, starts, subs };
 }
 
-const isColourTok = (t: Tok | undefined): boolean => !!t && (t.type === 'colour' || (t.type === 'word' && (t.text.toLowerCase() in COLOUR_NAMES || TINT_OFF.includes(t.text.toLowerCase()))));
+/** `by <field> [ramp <name> [reversed]] [colours c, c] [from A to B] [steps N] [as categories|numbers]`, after the elements of a `tint`. */
+function parseTintBy(c: Cursor): TintBy {
+  c.i++; // by
+  const f = c.peek();
+  if (!f || (f.type !== 'word' && f.type !== 'string')) throw c.fail(`Expected the field to tint by after \`by\`, found ${describe(f)}.`, 'For example: tint everything by class, tint class IfcWall by "Pset_WallCommon.FireRating", or tint everything by fourd.percent ramp traffic.');
+  c.i++;
+  const out: TintBy = { field: f.text, fieldSpan: tspan(f) };
+  const seen = new Set<string>();
+  while (!c.atEnd) {
+    const t = c.peek()!;
+    const w = lowerWord(t);
+    if (t.type !== 'word' || w === 'fading') break;
+    if (!['ramp', 'colours', 'colors', 'from', 'steps', 'as'].includes(w)) throw c.fail(`I did not expect ${describe(t)} here.`, `${didYouMean(t.text, ['ramp', 'colours', 'from', 'steps', 'as', 'fading'])} A tint by a field can have \`ramp <name> [reversed]\`, \`colours c, c, ...\`, \`from A to B\`, \`steps N\`, \`as categories|numbers\` and \`fading over N\`.`.trim());
+    const key = w === 'colors' ? 'colours' : w;
+    if (seen.has(key)) throw c.fail(`\`${w}\` is given twice in this statement.`);
+    seen.add(key);
+    c.i++;
+    if (key === 'ramp') {
+      const r = c.peek();
+      if (!r || r.type !== 'word') throw c.fail(`Expected the name of a ramp after \`ramp\`, found ${describe(r)}.`, 'The ramps are viridis, heat, blues, traffic and diverging.');
+      c.i++;
+      out.ramp = { v: r.text, ...tspan(r) };
+      if (c.eatWord('reversed')) out.reversed = true;
+    } else if (key === 'colours') {
+      const cols: Text[] = [];
+      for (;;) {
+        const col = c.peek();
+        if (!col || !(col.type === 'colour' || col.type === 'word' || col.type === 'string')) throw c.fail(`Expected a colour, found ${describe(col)}.`, 'For example: colours red, green, #1e88e5.');
+        c.i++;
+        cols.push({ v: col.text, ...tspan(col) });
+        if (!c.eatPunct(',')) break;
+      }
+      out.colours = cols;
+    } else if (key === 'from') {
+      out.from = parseExpr(c);
+      if (!c.eatWord('to')) throw c.fail(`Expected \`to\` and the last value, found ${describe(c.peek())}.`, 'For example: from 0 to 100.');
+      out.to = parseExpr(c);
+    } else if (key === 'steps') out.steps = parseExpr(c);
+    else {
+      const a = c.peek();
+      const aw = lowerWord(a);
+      if (aw !== 'categories' && aw !== 'numbers') throw c.fail(`Expected \`categories\` or \`numbers\` after \`as\`, found ${describe(a)}.`, 'For example: as numbers.');
+      c.i++;
+      out.as = aw;
+    }
+  }
+  return out;
+}
 
-function parseWhere(c: Cursor, kw: Tok, endColour = false): Elements {
+const isColourTok = (t: Tok | undefined): boolean => !!t && (t.type === 'colour' || (t.type === 'word' && (t.text.toLowerCase() in COLOUR_NAMES || TINT_OFF.includes(t.text.toLowerCase()))));
+const isOffTok = (t: Tok | undefined): boolean => !!t && t.type === 'word' && TINT_OFF.includes(t.text.toLowerCase());
+
+/** Is a value due after this token (a comparison sign, `like`, an opening bracket, `and` ...)? Then the next word is a value, not a stop word. */
+function valueDue(prev: Tok): boolean {
+  return (prev.type === 'punct' && ['=', '==', '!=', '<>', '<', '<=', '>', '>=', '(', ','].includes(prev.text)) || (prev.type === 'word' && ['like', 'contains', 'between', 'and', 'or', 'not', 'in', 'is'].includes(prev.text.toLowerCase()));
+}
+
+/** Does a relation (`within 2 m of`, `connected to`, ...) start at token `i`? Only with its partner word (or number) next (A.6). */
+function relationAt(toks: readonly Tok[], i: number): boolean {
+  const t = toks[i];
+  if (!t || t.type !== 'word') return false;
+  const w = t.text.toLowerCase();
+  if (!relationWords().has(w)) return false;
+  for (const r of findRelations(w)) {
+    const [, second] = r.def.words;
+    if (second) {
+      if (lowerWord(toks[i + 1]) === second) return true;
+    } else if (r.def.starts ? r.def.starts(toks[i + 1], toks[i + 2]) : true) return true;
+  }
+  return false;
+}
+
+/** `the name of it` in value position of a criteria becomes one word, a fact of the loop row (read when the script compiles). */
+function mergeFacts(toks: Tok[]): Tok[] {
+  const out: Tok[] = [];
+  for (let j = 0; j < toks.length; j++) {
+    const t = toks[j]!;
+    const prev = out[out.length - 1];
+    if (t.type === 'word' && t.text.toLowerCase() === 'the' && prev && valueDue(prev) && toks[j + 1]?.type === 'word' && lowerWord(toks[j + 2]) === 'of' && lowerWord(toks[j + 3]) === 'it' && isFieldWord(toks[j + 1]!.text)) {
+      const last = toks[j + 3]!;
+      out.push({ type: 'word', text: `the ${toks[j + 1]!.text} of it`, line: t.line, col: t.col, end: last.end });
+      j += 3;
+    } else out.push(t);
+  }
+  return out;
+}
+
+function parseWhere(c: Cursor, kw: Tok, trailing: 'colour' | 'off' | false = false): Elements {
   const toks: Tok[] = [];
   let depth = 0;
   while (!c.atEnd) {
     const t = c.peek()!;
-    if (endColour && depth <= 0 && toks.length > 0 && isColourTok(t)) {
+    if (trailing && depth <= 0 && toks.length > 0 && (trailing === 'colour' ? isColourTok(t) : isOffTok(t))) {
       // `tint where class = IfcWall red`: the colour is the last word (or comes before `fading`), unless a value is due
-      const prev = toks[toks.length - 1]!;
       const n = c.peek(1);
-      const valueDue = (prev.type === 'punct' && ['=', '==', '!=', '<>', '<', '<=', '>', '>=', '(', ','].includes(prev.text)) || (prev.type === 'word' && ['like', 'contains', 'between', 'and', 'or', 'not', 'in', 'is'].includes(prev.text.toLowerCase()));
-      if (!valueDue && (!n || lowerWord(n) === 'fading')) break;
+      if (!valueDue(toks[toks.length - 1]!) && (!n || lowerWord(n) === 'fading' || (trailing === 'colour' && ['for'].includes(lowerWord(n))))) break;
     }
     if (t.type === 'punct' && t.text === '(') depth++;
     else if (t.type === 'punct' && t.text === ')') depth--;
     else if (depth <= 0 && t.type === 'word' && STOP_WORDS.has(t.text.toLowerCase())) break;
+    else if (depth <= 0 && toks.length > 0 && t.type === 'word' && !valueDue(toks[toks.length - 1]!) && (relationAt(c.toks, c.i) || (t.text.toLowerCase() === 'in' && c.word(1) === 'order' && c.word(2) === 'of'))) break;
     else if (t.type === 'punct' && (t.text === '+' || t.text === '*' || t.text === '/' || t.text === '&')) {
       throw c.fail(`\`${t.text}\` cannot be used in a criteria query.`);
     }
@@ -712,18 +813,23 @@ function parseWhere(c: Cursor, kw: Tok, endColour = false): Elements {
   if (toks.length === 0) {
     throw c.fail('Expected a condition after `where`.', 'For example: where class = IfcPump and storey = "Level 2".', kw);
   }
-  const { text, starts, subs } = buildQuery(toks);
+  const merged = mergeFacts(toks);
+  const { text, starts, subs } = buildQuery(merged);
   try {
     parseQuery(text);
   } catch (e) {
     if (e instanceof QueryError) {
       let k = 0;
       for (let j = 0; j < starts.length; j++) if (starts[j]! <= e.pos) k = j;
-      const bad = toks[k]!;
+      const bad = merged[k]!;
       const hint = /expected AND, OR/i.test(e.bare) ? 'Put text values with spaces in double quotes, like storey = "Level 2".' : undefined;
       throw new ScriptError(`In the criteria: ${e.bare}.`, bad.line, bad.col, bad.end, hint);
     }
     throw e;
+  }
+  for (const sub of subs) {
+    const m = /^the (\S+) of it$/.exec(sub.name);
+    if (m) sub.fact = { field: m[1]! };
   }
   return { k: 'query', query: text, ...(subs.length ? { subs } : {}), ...span(tspan(kw), tspan(toks[toks.length - 1]!)) };
 }
@@ -731,15 +837,95 @@ function parseWhere(c: Cursor, kw: Tok, endColour = false): Elements {
 const ELEMENT_HELP = 'Write `where <criteria>`, `class IfcPump`, `set "Name"`, `the selection`, `everything`, `it`, `elements "id", "id"`, or `active`, `completed`, `critical`.';
 const ELEMENT_WORDS = ['where', 'class', 'set', 'the', 'selection', 'everything', 'it', 'elements', 'active', 'completed', 'critical'];
 
-function parseElements(c: Cursor, endColour = false): Elements {
+/** Elements: a base narrowed by relations, left to right; or relations alone (everything, narrowed). */
+function parseElements(c: Cursor, trailing: boolean | 'colour' | 'off' = false): Elements {
+  const tr: 'colour' | 'off' | false = trailing === true ? 'colour' : trailing;
+  const was = c.trailing;
+  c.trailing = tr;
+  try {
+    const first = c.peek();
+    if (!first) throw c.failEnd('Expected which elements.', ELEMENT_HELP);
+    const start = tspan(first);
+    const base: Elements | null = relationAt(c.toks, c.i) ? null : parseElemBase(c, tr);
+    const relations: Array<{ ext: string; rel: string; node: unknown } & Span> = [];
+    while (relationAt(c.toks, c.i)) relations.push(parseRelation(c));
+    if (relations.length === 0) return base!;
+    const end = relations[relations.length - 1]!;
+    return { k: 'narrow', base, relations, ...span(start, end) };
+  } finally {
+    c.trailing = was;
+  }
+}
+
+function parseRelation(c: Cursor): { ext: string; rel: string; node: unknown } & Span {
+  const t = c.peek()!;
+  const w = lowerWord(t);
+  const hits = findRelations(w).filter((r) => {
+    const [, second] = r.def.words;
+    return second ? lowerWord(c.peek(1)) === second : r.def.starts ? r.def.starts(c.peek(1), c.peek(2)) : true;
+  });
+  const hit = hits[0]!;
+  c.i += hit.def.words.length;
+  const node = hit.def.parse(makeCtx(c, null));
+  return { ext: hit.ext.ns, rel: hit.def.words.join(' '), node, ...span(tspan(t), tspan(c.last())) };
+}
+
+/** The word list of the tokens ahead (lower case words only, cut at the first other token), for set word lookup. */
+function wordsAhead(c: Cursor, n = 4): string[] {
+  const out: string[] = [];
+  for (let k = 0; k < n; k++) {
+    const x = c.peek(k);
+    if (!x || x.type !== 'word') break;
+    out.push(x.text.toLowerCase());
+  }
+  return out;
+}
+
+/** One base of an element expression. */
+function parseElemBase(c: Cursor, trailing: 'colour' | 'off' | false = false): Elements {
   const t = c.peek();
   if (!t) throw c.failEnd('Expected which elements.', ELEMENT_HELP);
   const w = lowerWord(t);
+  if (t.type === 'punct' && t.text === '(') {
+    let depth = 0;
+    let j = c.i;
+    for (; j < c.toks.length; j++) {
+      const x = c.toks[j]!;
+      if (x.type === 'punct' && x.text === '(') depth++;
+      else if (x.type === 'punct' && x.text === ')' && --depth === 0) break;
+    }
+    if (j >= c.toks.length) throw c.fail(`Expected \`)\` to close the \`(\` at column ${t.col}.`, undefined, t);
+    const inner = c.toks.slice(c.i + 1, j);
+    if (inner.length === 0) throw c.fail('Expected which elements inside the parentheses.', ELEMENT_HELP, t);
+    const ic = new Cursor(inner, c.lineNo);
+    ic.lengthOk = c.lengthOk;
+    ic.state = c.state;
+    const e = parseElements(ic);
+    if (!ic.atEnd) throw ic.fail(`I did not expect ${describe(ic.peek())} after the elements.`, 'Elements are `where <criteria>`, `class IfcDoor`, `set "Name"`, ... A criteria joins its tests with `and` inside the `where`: where class = IfcDoor and storey = "Level 1".');
+    c.i = j + 1;
+    return { ...e, line: t.line, col: t.col, end: c.last().end };
+  }
   if (t.type === 'word') {
+    // a set word of an extension (`late`, `not started`, `clashes`): the longest match
+    const ahead = wordsAhead(c);
+    const sw = findSet(ahead, usedNs(c));
+    if (sw && !['where', 'class', 'classes', 'set', 'the', 'selection', 'everything', 'it', 'elements', 'active', 'completed', 'critical'].includes(w)) {
+      if (isAmbiguous(sw.hit)) throw ambiguousError(sw.hit, ahead.slice(0, sw.length).join(' '), tspan(t));
+      const hit = sw.hit;
+      touch(c, hit.ext, tspan(t));
+      const how = hit.def.how;
+      if ('parse' in how) {
+        c.i += sw.length; // the words are read; `parse` reads what follows them
+        const node = how.parse(makeCtx(c, null));
+        return { k: 'ext', ext: hit.ext.ns, set: hit.def.words.join(' '), node, ...span(tspan(t), tspan(c.last())) };
+      }
+      c.i += sw.length;
+      return { k: 'ext', ext: hit.ext.ns, set: hit.def.words.join(' '), node: undefined, ...span(tspan(t), tspan(c.last())) };
+    }
     switch (w) {
       case 'where':
         c.i++;
-        return parseWhere(c, t, endColour);
+        return parseWhere(c, t, trailing);
       case 'active':
       case 'completed':
       case 'critical':
@@ -785,9 +971,16 @@ function parseElements(c: Cursor, endColour = false): Elements {
       case 'selection':
         c.i++;
         return { k: 'selection', ...tspan(t) };
-      case 'everything':
+      case 'everything': {
         c.i++;
+        if (c.word() === 'except') {
+          c.i++;
+          if (c.atEnd) throw c.failEnd('Expected which elements after `except`.', 'For example: everything except class IfcWall.');
+          const of = parseElemBase(c, trailing);
+          return { k: 'except', of, ...span(tspan(t), of) };
+        }
         return { k: 'everything', ...tspan(t) };
+      }
       case 'it':
         c.i++;
         return { k: 'it', ...tspan(t) };
@@ -809,8 +1002,77 @@ function parseElements(c: Cursor, endColour = false): Elements {
         break;
     }
   }
-  const dym = t.type === 'word' ? didYouMean(t.text, ELEMENT_WORDS) : '';
+  const dym = t.type === 'word' ? didYouMean(t.text, [...ELEMENT_WORDS, ...setStartWords()]) : '';
   throw c.fail(`Expected which elements, found ${describe(t)}.`, `${dym ? `${dym} ` : ''}${ELEMENT_HELP}`);
+}
+
+// ---------------------------------------------------------------- extension plumbing
+
+/** Per-parse state the free functions read through the cursor (the extensions named with `use`, and the ones touched). */
+interface ParseState {
+  used: ReadonlySet<string>;
+  exts: Record<string, ExtUse>;
+}
+const NO_USED: ReadonlySet<string> = new Set();
+function usedNs(c: Cursor): ReadonlySet<string> {
+  return c.state?.used ?? NO_USED;
+}
+function touch(c: Cursor, ext: ScriptExtension, at: Span): void {
+  const st = c.state;
+  if (st && !st.exts[ext.ns] && !ext.hidden) st.exts[ext.ns] = { ns: ext.ns, options: [], at, explicit: false };
+}
+function ambiguousError(a: Ambiguous, name: string, at: Span): ScriptError {
+  const [x, y] = a.ambiguous;
+  return makeError('name.ambiguous', { name, a: x!.written, b: y!.written, ns: x!.ext.ns }, at);
+}
+
+/** The narrow facade an extension parses with. */
+function makeCtx(c: Cursor, parser: Parser | null): ParseCtx {
+  const here = (): Tok | undefined => c.peek();
+  return {
+    cursor: c,
+    elements: (o) => parseElements(c, o?.trailing ?? false),
+    elementBase: () => parseElemBase(c, c.trailing),
+    expr: () => parseExpr(c),
+    full: () => parseFull(c),
+    str: (what) => parseStr(c, what),
+    length: () => parseLength(c),
+    quantity: () => parseQuantity(c, SECOND_UNITS),
+    options: (allowed) => parseOptions(c, allowed as OptionKey[]) as ParsedOptions,
+    end: (hintWords, usage) => endOfStatement(c, hintWords, usage),
+    fail: (code, args = {}, at) => {
+      const tok = at ?? here() ?? c.last();
+      const sp: Span = 'type' in tok ? tspan(tok as Tok) : (tok as Span);
+      return makeError(code, args, sp);
+    },
+  };
+  void parser;
+}
+
+/** `20 mm`, `2m`, `0.5 metres`: a number and its unit; the unit is required. */
+function parseLength(c: Cursor): Length {
+  const first = c.peek();
+  if (!first) throw c.failEnd('Expected a distance.', 'Write a number and a unit: 20 mm, 2 cm or 0.02 m.');
+  const was = c.lengthOk;
+  c.lengthOk = true;
+  let v: Num;
+  try {
+    v = parseExpr(c);
+  } finally {
+    c.lengthOk = was;
+  }
+  const lastTok = c.last();
+  if (lastTok.type === 'number' && lastTok.length && v.end === lastTok.end && (v.k === 'num' || v.k === 'neg')) return { v, unit: lastTok.length, ...span(tspan(first), tspan(lastTok)) };
+  const w = c.peek();
+  const lw = lowerWord(w);
+  const UNITS: Record<string, 'm' | 'cm' | 'mm'> = { m: 'm', metre: 'm', metres: 'm', meter: 'm', meters: 'm', cm: 'cm', mm: 'mm' };
+  if (w && w.type === 'word' && UNITS[lw]) {
+    c.i++;
+    return { v, unit: UNITS[lw]!, ...span(tspan(first), tspan(w)) };
+  }
+  const shown = first.type === 'number' ? first.text : v.k === 'var' ? v.name : 'it';
+  if (w && w.type === 'word' && !['of', 'then', 'and', 'for', 'over', 'fading', 'with', 'by', 'ease', 'margin', 'around', 'to', 'from', 'colour', 'color', 'height', 'inner', 'radius', 'swing', 'width'].includes(lw)) throw makeError('value.length-unit-unknown', { unit: w.text }, tspan(w));
+  throw makeError('value.length-unit-missing', { n: shown }, span(tspan(first), tspan(lastTok)));
 }
 
 // ---------------------------------------------------------------- statements
@@ -855,8 +1117,25 @@ interface Closer {
   kind: string;
   /** `if` blocks: an `else` was already read, so another one is a mistake. */
   afterElse?: boolean;
+  /** A block of the new forms (the generic loop): its messages come from the catalogue (`block.unclosed`, `block.wrong-end`); older blocks keep their wording. */
+  v2?: boolean;
 }
 const blk = (kind: 'together' | 'repeat' | 'if'): Closer => ({ word: kind, kind });
+
+/** The names a line that failed to parse would have defined (`put ... into n`, a loop variable, a handler): they are poisoned, so no follow-on error appears. */
+function definesOf(toks: readonly Tok[]): { defines?: string[] } {
+  const w = lowerWord(toks[0]);
+  const names: string[] = [];
+  if (w === 'put') {
+    const i = toks.findIndex((t, j) => j > 0 && t.type === 'word' && t.text.toLowerCase() === 'into');
+    if (i > 0 && toks[i + 1]?.type === 'word') names.push(toks[i + 1]!.text.toLowerCase());
+  } else if (w === 'repeat' && lowerWord(toks[1]) === 'with' && toks[2]?.type === 'word') names.push(toks[2]!.text.toLowerCase());
+  else if (w === 'repeat' && lowerWord(toks[1]) === 'for') {
+    const i = toks.findIndex((t, j) => j > 2 && t.type === 'word' && t.text.toLowerCase() === 'in');
+    if (i === 4 && toks[3]?.type === 'word') names.push(toks[3].text.toLowerCase());
+  } else if ((w === 'on' || w === 'function') && toks[1]?.type === 'word') names.push(toks[1].text.toLowerCase());
+  return names.length ? { defines: names } : {};
+}
 const article = (kind: string): string => (/^[aeiou]/.test(kind) ? 'an' : 'a');
 
 class Parser {
@@ -874,7 +1153,18 @@ class Parser {
   private readonly defNames = new Set<string>();
   /** The script has a `use "Name"` line: a statement it does not know may be a handler of that library (the compiler checks the name). */
   private readonly hasUse: boolean;
+  /** The extensions named by `use` lines, and the ones the script touches. */
+  private readonly state: ParseState;
+  /** Open blocks, outermost first, for `end` words that name an outer block. */
+  private readonly open: Array<{ closer: Closer; line: number }> = [];
+  /** An `end` closed an outer block: the index in `open` the unwinding stops at. */
+  private unwindTo: number | null = null;
+  /** `use <ext>` lines seen: the options each had, to find a second line with other options. */
+  private readonly useSeen = new Map<string, { line: number; shown: string; key: string }>();
   constructor(private readonly lines: SourceLine[]) {
+    const used = new Set<string>();
+    for (const sl of lines) if (lowerWord(sl.tokens[0]) === 'use' && sl.tokens[1]?.type === 'word' && extension(lowerWord(sl.tokens[1]))) used.add(lowerWord(sl.tokens[1]));
+    this.state = { used, exts: {} };
     this.hasUse = lines.some((sl) => lowerWord(sl.tokens[0]) === 'use' && sl.tokens[1]?.type === 'string');
     for (const sl of lines) {
       const f = lowerWord(sl.tokens[0]);
@@ -883,83 +1173,126 @@ class Parser {
     }
   }
 
+  private cur(toks: Tok[], line: number): Cursor {
+    const c = new Cursor(toks, line);
+    c.state = this.state;
+    return c;
+  }
+
   parseProgram(): Program {
     const body = this.parseBlock(null, 0, 0);
-    return { body };
+    return { body, ...(Object.keys(this.state.exts).length ? { exts: this.state.exts } : {}) };
+  }
+
+  /** The error of a block that was never closed, at its opener. */
+  private unclosedError(b: { closer: Closer; line: number }, lastLine: number): ScriptError {
+    const l = this.lines.find((x) => x.line === b.line);
+    const t = l?.tokens[0];
+    const at: Span = { line: b.line, col: t?.col ?? 1, end: t?.end ?? 2 };
+    if (b.closer.v2) {
+      const text = this.lines.find((x) => x.line === lastLine)?.text ?? '';
+      const indent = /^\s*/.exec(l?.text ?? '')![0];
+      return makeError('block.unclosed', { kind: b.closer.kind, word: b.closer.word, last: lastLine }, at, { fix: [{ line: lastLine, col: text.length + 1, end: text.length + 1, text: `\n${indent}end ${b.closer.word}` }] });
+    }
+    return new ScriptError(`The \`${b.closer.kind}\` on line ${b.line} has no \`end ${b.closer.word}\`.`, b.line, at.col, at.end, `Add a line \`end ${b.closer.word}\` after its last statement.`);
   }
 
   /** Statements until the `end` of the block (or the end of the script). Returns at the line after `end`. */
   private parseBlock(closer: Closer | null, openLine: number, depth: number): Stmt[] {
     const body: Stmt[] = [];
-    while (this.idx < this.lines.length) {
-      const sl = this.lines[this.idx]!;
-      const c = new Cursor(sl.tokens, sl.line);
-      const first = c.word();
-      if (first === 'else') {
-        this.idx++;
-        if (closer && closer.word === 'if' && !closer.afterElse) {
-          this.elseLine = sl;
-          return body;
-        }
-        const t = c.peek()!;
-        let msg: string;
-        let hint: string;
-        if (!closer) {
-          msg = '`else` has no `if` before it.';
-          hint = '`else` goes between the branches of an `if ... end if`.';
-        } else if (closer.word === 'if') {
-          msg = `\`else\` comes after the \`else\` of the \`if\` on line ${openLine}; an \`if\` has one \`else\`, last.`;
-          hint = 'Use `else if <condition> then` for another branch before it.';
-        } else {
-          msg = `\`else\` is inside ${article(closer.kind)} \`${closer.kind}\` (line ${openLine}), not directly in an \`if\`.`;
-          hint = `Close the \`${closer.kind}\` with \`end ${closer.word}\` before \`else\`.`;
-        }
-        this.errors.push(new ScriptError(msg, t.line, t.col, t.end, hint));
-        continue;
-      }
-      if (first === 'end') {
-        this.idx++;
-        const what = c.word(1);
-        const endTok = c.peek(1);
-        if (closer === null) {
-          this.errors.push(c.fail(`\`end${what ? ` ${what}` : ''}\` has no block to close.`, 'Every `end` closes a block above it: `end together`, `end repeat`, `end if`, or `end <name>` for a handler or a function.', c.peek()));
+    if (closer) this.open.push({ closer, line: openLine });
+    const myIdx = this.open.length - 1;
+    let lastLine = openLine;
+    try {
+      while (this.idx < this.lines.length) {
+        const sl = this.lines[this.idx]!;
+        const c = this.cur(sl.tokens, sl.line);
+        const first = c.word();
+        if (first === 'else') {
+          this.idx++;
+          if (closer && closer.word === 'if' && !closer.afterElse) {
+            this.elseLine = sl;
+            return body;
+          }
+          const t = c.peek()!;
+          let msg: string;
+          let hint: string;
+          if (!closer) {
+            msg = '`else` has no `if` before it.';
+            hint = '`else` goes between the branches of an `if ... end if`.';
+          } else if (closer.word === 'if') {
+            msg = `\`else\` comes after the \`else\` of the \`if\` on line ${openLine}; an \`if\` has one \`else\`, last.`;
+            hint = 'Use `else if <condition> then` for another branch before it.';
+          } else {
+            msg = `\`else\` is inside ${article(closer.kind)} \`${closer.kind}\` (line ${openLine}), not directly in an \`if\`.`;
+            hint = `Close the \`${closer.kind}\` with \`end ${closer.word}\` before \`else\`.`;
+          }
+          this.errors.push(new ScriptError(msg, t.line, t.col, t.end, hint));
           continue;
         }
-        if (!endTok || what !== closer.word) {
-          this.errors.push(
-            c.fail(
-              endTok ? `\`end ${endTok.text}\` does not match: the open block (line ${openLine}) is ${article(closer.kind)} \`${closer.kind}\`.` : `\`end\` needs the block name: \`end ${closer.word}\`.`,
-              `Write \`end ${closer.word}\` to close the \`${closer.kind}\` of line ${openLine}.`,
-              endTok ?? c.peek(),
-            ),
-          );
+        if (first === 'end') {
+          this.idx++;
+          const what = c.word(1);
+          const endTok = c.peek(1);
+          if (closer === null) {
+            this.errors.push(c.fail(`\`end${what ? ` ${what}` : ''}\` has no block to close.`, 'Every `end` closes a block above it: `end together`, `end repeat`, `end if`, or `end <name>` for a handler or a function.', c.peek()));
+            continue;
+          }
+          if (!endTok || what !== closer.word) {
+            // `end` names a block further out: the blocks in between were never closed (reported at their openers), and it closes that one
+            let k = -1;
+            if (endTok) for (let i = myIdx - 1; i >= 0; i--) if (this.open[i]!.closer.word === what) { k = i; break; }
+            if (k >= 0) {
+              for (let i = myIdx; i > k; i--) this.errors.push(this.unclosedError(this.open[i]!, sl.line - 1));
+              this.unwindTo = k;
+              return body;
+            }
+            if (closer.v2) {
+              this.errors.push(makeError('block.wrong-end', { given: endTok?.text ?? '', kind: closer.kind, line: openLine, word: closer.word }, endTok ? tspan(endTok) : tspan(c.peek()!)));
+            } else {
+              this.errors.push(
+                c.fail(
+                  endTok ? `\`end ${endTok.text}\` does not match: the open block (line ${openLine}) is ${article(closer.kind)} \`${closer.kind}\`.` : `\`end\` needs the block name: \`end ${closer.word}\`.`,
+                  `Write \`end ${closer.word}\` to close the \`${closer.kind}\` of line ${openLine}.`,
+                  endTok ?? c.peek(),
+                ),
+              );
+            }
+            return body;
+          }
+          if (c.peek(2)) this.errors.push(c.fail(`I did not expect ${describe(c.peek(2))} after \`end ${closer.word}\`.`, undefined, c.peek(2)));
           return body;
         }
-        if (c.peek(2)) this.errors.push(c.fail(`I did not expect ${describe(c.peek(2))} after \`end ${closer.word}\`.`, undefined, c.peek(2)));
-        return body;
+        this.idx++;
+        lastLine = sl.line;
+        try {
+          const stmt = this.parseStatement(c, sl, depth);
+          if (stmt && !(stmt.kind === 'error' && !stmt.defines?.length)) body.push(stmt);
+        } catch (e) {
+          if (e instanceof ScriptError) {
+            this.errors.push(e);
+            const node: Stmt = { kind: 'error', ...definesOf(sl.tokens), line: sl.line, col: sl.tokens[0]!.col, end: sl.tokens[sl.tokens.length - 1]!.end };
+            // only a failed line that would have defined a name stays in the tree (it poisons the name, R3)
+            if (node.kind === 'error' && node.defines?.length) body.push(node);
+          } else throw e;
+        }
+        if (this.unwindTo !== null) {
+          if (this.unwindTo === myIdx) this.unwindTo = null;
+          return body;
+        }
       }
-      this.idx++;
-      try {
-        const stmt = this.parseStatement(c, sl, depth);
-        if (stmt) body.push(stmt);
-      } catch (e) {
-        if (e instanceof ScriptError) this.errors.push(e);
-        else throw e;
-      }
+      if (closer !== null) this.errors.push(this.unclosedError({ closer, line: openLine }, this.lines.length ? this.lines[this.lines.length - 1]!.line : openLine));
+      return body;
+    } finally {
+      if (closer) this.open.pop();
     }
-    if (closer !== null) {
-      const l = this.lines.find((x) => x.line === openLine);
-      const t = l?.tokens[0];
-      this.errors.push(new ScriptError(`The \`${closer.kind}\` on line ${openLine} has no \`end ${closer.word}\`.`, openLine, t?.col ?? 1, t?.end ?? 2, `Add a line \`end ${closer.word}\` after its last statement.`));
-    }
-    return body;
   }
 
   /** The body of a `repeat` loop: `exit repeat` and `next repeat` are allowed inside. */
-  private loopBody(sl: SourceLine, depth: number): Stmt[] {
+  private loopBody(sl: SourceLine, depth: number, v2 = false): Stmt[] {
     this.loops++;
     try {
-      return this.parseBlock(blk('repeat'), sl.line, depth + 1);
+      return this.parseBlock(v2 ? { ...blk('repeat'), v2: true } : blk('repeat'), sl.line, depth + 1);
     } finally {
       this.loops--;
     }
@@ -980,6 +1313,8 @@ class Parser {
     const lineSpan = (): Span => span(tspan(t0), tspan(sl.tokens[sl.tokens.length - 1]!));
     if (t0.type !== 'word') throw c.fail(`A statement starts with a word, not ${describe(t0)}.`, `Statements: ${STATEMENT_WORDS.filter((w) => w !== 'end').join(', ')}.`);
     c.i++;
+    // a handler of the script wins over the soft words and the words of the extensions (`on highlight` keeps calling the handler)
+    if (this.defNames.has(first) && !(STATEMENT_WORDS as readonly string[]).includes(first)) return this.parseCallStmt(c, t0, lineSpan());
     switch (first) {
       case 'fly': {
         if (!c.eatWord('to')) throw c.fail(`Expected \`to\` after \`fly\`, found ${describe(c.peek())}.`, 'For example: fly to class IfcPump over 3 seconds.');
@@ -1220,6 +1555,11 @@ class Parser {
       }
       case 'tint': {
         const target = parseElements(c, true);
+        if (c.word() === 'by') {
+          const by = parseTintBy(c);
+          const o = parseOptions(c, ['fading']);
+          return { kind: 'tint', target, colour: null, by, ...(o.fading ? { fading: o.fading } : {}), ...lineSpan() };
+        }
         const col = c.peek();
         let colour: Text | null;
         if (col && col.type === 'colour') {
@@ -1338,7 +1678,8 @@ class Parser {
       case 'use': {
         if (depth > 0 || this.defKind) throw new ScriptError('`use` goes at the top level of the script, not inside a block.', t0.line, t0.col, t0.end, 'Write the `use "Name"` lines first.');
         const n = c.peek();
-        if (!n || n.type !== 'string') throw c.fail(`Expected the name of a saved script in double quotes after \`use\`, found ${describe(n)}.`, 'For example: use "Floor helpers".');
+        if (n && n.type === 'word') return this.parseUseExt(c, t0, lineSpan());
+        if (!n || n.type !== 'string') throw c.fail(`Expected the name of a saved script in double quotes after \`use\`, found ${describe(n)}.`, 'For example: use "Floor helpers", or use clash.');
         c.i++;
         endOfStatement(c, [], 'A use line is `use "Name"`.');
         return { kind: 'use', library: { v: n.text, ...tspan(n) }, ...lineSpan() };
@@ -1395,108 +1736,297 @@ class Parser {
       }
       case 'repeat': {
         if (depth >= MAX_NESTING) throw new ScriptError(`Blocks are nested more than ${MAX_NESTING} deep.`, sl.line, t0.col, t0.end, 'Flatten the script.');
-        if (c.eatWord('for')) {
-          if (!c.eatWord('each')) throw c.fail(`Expected \`each\` after \`repeat for\`, found ${describe(c.peek())}.`, 'For example: repeat for each element in class IfcPump.');
-          const kind = c.peek();
-          const kw = lowerWord(kind);
-          if (kw === 'element' || kw === 'elements') {
-            c.i++;
-            if (!c.eatWord('in')) throw c.fail(`Expected \`in\` and the elements, found ${describe(c.peek())}.`, 'For example: repeat for each element in class IfcPump.');
-            const target = parseElements(c);
-            endOfStatement(c, [], 'Nothing follows the elements on a `repeat for each` line.');
-            const body = this.loopBody(sl, depth);
-            return { kind: 'forEach', each: 'element', target, body, ...lineSpan() };
-          }
-          if (kw === 'issue' || kw === 'issues') {
-            const usage = 'For example: repeat for each issue in issues where "Type = \'Inspection\'" in order of nearest.';
-            c.i++;
-            if (c.word() === 'in' && c.word(1) === 'issues') c.i += 2;
-            let where: Str | undefined;
-            let order: 'nearest' | 'priority' | 'number' | 'route' | undefined;
-            while (!c.atEnd) {
-              if (c.eatWord('where')) {
-                if (where) throw c.fail('`where` is given twice in this statement.');
-                if (c.peek()?.type !== 'string') throw c.fail(`Expected the filter in double quotes after \`where\`, found ${describe(c.peek())}.`, 'The filter is the text of the Issues filter, for example: where "Type = \'Inspection\' and Status = \'In progress\'".');
-                where = parseStr(c, 'the filter');
-              } else if (c.word() === 'in' && c.word(1) === 'order') {
-                if (order) throw c.fail('`in order of` is given twice in this statement.');
-                c.i += 2;
-                if (!c.eatWord('of')) throw c.fail(`Expected \`of\` after \`in order\`, found ${describe(c.peek())}.`, usage);
-                const o = c.peek();
-                const ow = lowerWord(o);
-                if (ow !== 'nearest' && ow !== 'priority' && ow !== 'number' && ow !== 'route') throw c.fail(`Expected \`nearest\`, \`priority\`, \`number\` or \`route\` after \`in order of\`, found ${describe(o)}.`, `${o?.type === 'word' ? didYouMean(o.text, ['nearest', 'priority', 'number', 'route']) : ''} ${usage}`.trim());
-                c.i++;
-                order = ow;
-              } else throw c.fail(`I did not expect ${describe(c.peek())} here.`, usage);
-            }
-            const body = this.loopBody(sl, depth);
-            return { kind: 'forEachIssue', ...(where ? { where } : {}), ...(order ? { order } : {}), body, ...lineSpan() };
-          }
-          if (kw === 'set' || kw === 'sets') {
-            c.i++;
-            if (!c.eatWord('in') || !c.eatWord('sets')) throw c.fail('Expected `in sets` after `repeat for each set`.', 'Write: repeat for each set in sets.', c.peek() ?? c.last());
-            endOfStatement(c, [], 'Nothing follows `in sets`.');
-            const body = this.loopBody(sl, depth);
-            return { kind: 'forEach', each: 'set', body, ...lineSpan() };
-          }
-          const unit = CHUNK_ANY.get(kw);
-          if (unit) {
-            c.i++;
-            const n = c.peek();
-            if (!n || n.type !== 'word' || n.text.toLowerCase() === 'in') throw c.fail(`Expected a name for each ${unit} after \`repeat for each ${kind!.text}\`, found ${describe(n)}.`, `For example: repeat for each ${unit} v in list.`);
-            c.i++;
-            if (!c.eatWord('in')) throw c.fail(`Expected \`in\` and the text, found ${describe(c.peek())}.`, `For example: repeat for each ${unit} ${n.text} in list.`);
-            const list = parseFull(c);
-            endOfStatement(c, [], 'Nothing follows the text on a `repeat for each` line.');
-            const body = this.loopBody(sl, depth);
-            return { kind: 'forEachChunk', unit, name: n.text, nameSpan: tspan(n), list, body, ...lineSpan() };
-          }
-          throw c.fail(`Expected \`element\` or \`set\` after \`repeat for each\`, found ${describe(kind)}.`, `${kind?.type === 'word' ? didYouMean(kind.text, ['element', 'set', 'item', 'word', 'line', 'char']) : ''} For the pieces of a text write \`repeat for each item v in list\` (also word, line, char).`.trim());
+        // the header is read under a guard: when it fails the block is still opened, its body is read for syntax only and its `end` is consumed (R1)
+        let built: { build: (body: Stmt[]) => Stmt; v2: boolean } | null = null;
+        try {
+          built = this.repeatHeader(c, sl, lineSpan());
+        } catch (e) {
+          if (!(e instanceof ScriptError)) throw e;
+          this.errors.push(e);
         }
-        if (c.eatWord('with')) {
-          const n = c.peek();
-          if (!n || n.type !== 'word') throw c.fail(`Expected a name for the counter after \`repeat with\`, found ${describe(n)}.`, 'For example: repeat with i from 1 to 5.');
-          c.i++;
-          if (!c.eatWord('from')) throw c.fail(`Expected \`from\` after \`repeat with ${n.text}\`, found ${describe(c.peek())}.`, `For example: repeat with ${n.text} from 1 to 5.`);
-          const from = parseExpr(c);
-          const down = !!c.eatWord('down');
-          if (!c.eatWord('to')) throw c.fail(`Expected \`${down ? 'down to' : 'to'}\` and the last value, found ${describe(c.peek())}.`, `For example: repeat with ${n.text} from 5 down to 1.`);
-          const to = parseExpr(c);
-          let by: Num | undefined;
-          if (c.eatWord('by')) by = parseExpr(c);
-          endOfStatement(c, ['by'], 'A counting loop is `repeat with i from A to B [by S]`.');
-          const body = this.loopBody(sl, depth);
-          return { kind: 'repeatWith', name: n.text, nameSpan: tspan(n), from, to, down, ...(by ? { by } : {}), body, ...lineSpan() };
-        }
-        if (c.word() === 'while' || c.word() === 'until') {
-          const until = c.word() === 'until';
-          c.i++;
-          const cond = this.header(() => parseFull(c), c);
-          const body = this.loopBody(sl, depth);
-          return { kind: 'while', until, cond, body, ...lineSpan() };
-        }
-        const times = parseExpr(c);
-        if (!c.eatWord('times', 'time')) throw c.fail(`Expected \`times\` after the count, found ${describe(c.peek())}.`, 'For example: repeat 3 times, repeat while n < 5, or repeat with i from 1 to 5.');
-        endOfStatement(c, [], 'Nothing follows `times`.');
-        const body = this.loopBody(sl, depth);
-        return { kind: 'repeat', times, body, ...lineSpan() };
+        const body = this.loopBody(sl, depth, built?.v2 ?? false);
+        return built ? built.build(body) : { kind: 'error', ...definesOf(sl.tokens), ...lineSpan() };
       }
+      case 'ghost':
+      case 'desaturate':
+      case 'highlight':
+      case 'clear':
+      case 'legend':
+        return this.parseLook(c, t0, first, lineSpan());
       default: {
-        if (this.defNames.has(first) || this.hasUse) {
-          const args: Num[] = [];
-          if (!c.atEnd) {
-            for (;;) {
-              args.push(parseFull(c));
-              if (!c.eatPunct(',')) break;
-            }
-            endOfStatement(c, [], `Give the values of the call separated by commas: ${t0.text} 1, 2.`);
-          }
-          return { kind: 'call', name: t0.text, nameSpan: tspan(t0), args, ...lineSpan() };
+        const found = findStatement(first, this.state.used);
+        if (found && isAmbiguous(found)) throw ambiguousError(found, first, tspan(t0));
+        if (found) {
+          if (this.defKind === 'function' && !found.def.pure) throw new ScriptError('A function cannot do this: it only computes a value.', t0.line, t0.col, tspan(sl.tokens[sl.tokens.length - 1]!).end, 'Use `put`, `if`, `repeat` and `return` in a function; a handler (`on name ... end name`) can move the camera, show and hide, and wait.');
+          touch(c, found.ext, tspan(t0));
+          const node = found.def.parse(makeCtx(c, this));
+          return { kind: 'ext', ext: found.ext.ns, stmt: found.def.kind, node, ...lineSpan() };
         }
-        const dym = didYouMean(t0.text, [...STATEMENT_WORDS, ...this.defNames]);
-        throw c.fail(`I do not know the statement \`${t0.text}\`.`, `${dym ? `${dym} ` : ''}Statements start with ${STATEMENT_WORDS.filter((w) => w !== 'end').join(', ')}${this.defNames.size ? `, or the name of a handler (${[...this.defNames].join(', ')})` : ''}.`, t0);
+        if (this.hasUse) return this.parseCallStmt(c, t0, lineSpan());
+        const cands = [...STATEMENT_WORDS.filter((w) => w !== 'end'), ...SOFT_WORDS, ...statementWords(), ...this.defNames];
+        const near = nearest(first, cands);
+        const e = makeError('syntax.unknown-statement', { word: t0.text, best: near[0] ?? '' }, tspan(t0), { suggestions: near, ...(near[0] ? { fix: [{ line: t0.line, col: t0.col, end: t0.end, text: near[0] }] } : {}) });
+        throw near.length ? e : new ScriptError(e.message, e.line, e.col, e.end, `Statements start with ${STATEMENT_WORDS.filter((w) => w !== 'end').join(', ')}${this.defNames.size ? `, or the name of a handler (${[...this.defNames].join(', ')})` : ''}.`, e.extras);
       }
     }
+  }
+
+  /** The header of a `repeat` line (after the word `repeat`): returns how to build the statement once its body is read. */
+  private repeatHeader(c: Cursor, sl: SourceLine, at: Span): { build: (body: Stmt[]) => Stmt; v2: boolean } {
+    const ok = (build: (body: Stmt[]) => Stmt, v2 = false): { build: (body: Stmt[]) => Stmt; v2: boolean } => ({ build, v2 });
+    if (c.eatWord('for')) {
+      if (!c.eatWord('each')) throw c.fail(`Expected \`each\` after \`repeat for\`, found ${describe(c.peek())}.`, 'For example: repeat for each element in class IfcPump.');
+      const kind = c.peek();
+      const kw = lowerWord(kind);
+      /** An optional name for the row, then `in`. */
+      const nameThenIn = (what: string): Tok | null => {
+        const n = c.peek();
+        let name: Tok | null = null;
+        if (n && n.type === 'word' && n.text.toLowerCase() !== 'in') {
+          name = n;
+          c.i++;
+        }
+        if (!c.eatWord('in')) throw c.fail(`Expected \`in\` and ${what}, found ${describe(c.peek())}.`, name ? `For example: repeat for each ${kw} ${name.text} in ...` : `For example: repeat for each ${kw} in ...`);
+        return name;
+      };
+      /** `in order of <field> [descending|ascending]`, when it is next. */
+      const orderTail = (): { by: string; desc?: boolean; span: Span } | undefined => {
+        if (!(c.word() === 'in' && c.word(1) === 'order')) return undefined;
+        c.i += 2;
+        if (!c.eatWord('of')) throw c.fail(`Expected \`of\` after \`in order\`, found ${describe(c.peek())}.`, 'For example: in order of elevation.');
+        const f = c.peek();
+        if (!f || (f.type !== 'word' && f.type !== 'string')) throw c.fail(`Expected the name of a field after \`in order of\`, found ${describe(f)}.`, 'For example: in order of elevation descending.');
+        c.i++;
+        const dir = c.eatWord('descending', 'ascending');
+        return { by: f.text, ...(dir?.text.toLowerCase() === 'descending' ? { desc: true } : {}), span: tspan(f) };
+      };
+      if (kw === 'element' || kw === 'elements') {
+        c.i++;
+        const name = nameThenIn('the elements');
+        const target = parseElements(c);
+        const order = orderTail();
+        endOfStatement(c, [], 'Nothing follows the elements on a `repeat for each` line, except `in order of <column>`.');
+        if (!name && !order) return ok((body) => ({ kind: 'forEach', each: 'element', target, body, ...at }));
+        touch(c, extension('core')!, at);
+        return ok((body) => ({ kind: 'forEachIn', item: 'element', collection: 'core.elements', ...(name ? { name: name.text, nameSpan: tspan(name) } : {}), source: target, ...(order ? { order } : {}), body, ...at }), true);
+      }
+      if (kw === 'issue' || kw === 'issues') {
+        const usage = 'For example: repeat for each issue in issues where "Type = \'Inspection\'" in order of nearest.';
+        c.i++;
+        if (c.word() === 'in' && c.word(1) === 'issues') c.i += 2;
+        let where: Str | undefined;
+        let order: 'nearest' | 'priority' | 'number' | 'route' | undefined;
+        while (!c.atEnd) {
+          if (c.eatWord('where')) {
+            if (where) throw c.fail('`where` is given twice in this statement.');
+            if (c.peek()?.type !== 'string') throw c.fail(`Expected the filter in double quotes after \`where\`, found ${describe(c.peek())}.`, 'The filter is the text of the Issues filter, for example: where "Type = \'Inspection\' and Status = \'In progress\'".');
+            where = parseStr(c, 'the filter');
+          } else if (c.word() === 'in' && c.word(1) === 'order') {
+            if (order) throw c.fail('`in order of` is given twice in this statement.');
+            c.i += 2;
+            if (!c.eatWord('of')) throw c.fail(`Expected \`of\` after \`in order\`, found ${describe(c.peek())}.`, usage);
+            const o = c.peek();
+            const ow = lowerWord(o);
+            if (ow !== 'nearest' && ow !== 'priority' && ow !== 'number' && ow !== 'route') throw c.fail(`Expected \`nearest\`, \`priority\`, \`number\` or \`route\` after \`in order of\`, found ${describe(o)}.`, `${o?.type === 'word' ? didYouMean(o.text, ['nearest', 'priority', 'number', 'route']) : ''} ${usage}`.trim());
+            c.i++;
+            order = ow;
+          } else throw c.fail(`I did not expect ${describe(c.peek())} here.`, usage);
+        }
+        return ok((body) => ({ kind: 'forEachIssue', ...(where ? { where } : {}), ...(order ? { order } : {}), body, ...at }));
+      }
+      const unit = CHUNK_ANY.get(kw);
+      if (unit) {
+        c.i++;
+        const n = c.peek();
+        if (!n || n.type !== 'word' || n.text.toLowerCase() === 'in') throw c.fail(`Expected a name for each ${unit} after \`repeat for each ${kind!.text}\`, found ${describe(n)}.`, `For example: repeat for each ${unit} v in list.`);
+        c.i++;
+        if (!c.eatWord('in')) throw c.fail(`Expected \`in\` and the text, found ${describe(c.peek())}.`, `For example: repeat for each ${unit} ${n.text} in list.`);
+        const list = parseFull(c);
+        endOfStatement(c, [], 'Nothing follows the text on a `repeat for each` line.');
+        return ok((body) => ({ kind: 'forEachChunk', unit, name: n.text, nameSpan: tspan(n), list, body, ...at }));
+      }
+      if (kw === 'set' || kw === 'sets') {
+        // the old form `repeat for each set in sets` keeps its own tree; a name or a tail makes it the generic loop
+        const save = c.i;
+        c.i++;
+        const name = nameThenIn('`sets`');
+        if (!name && c.word() === 'sets' && c.atEnd === false && c.peek(1) === undefined) {
+          c.i++;
+          return ok((body) => ({ kind: 'forEach', each: 'set', body, ...at }));
+        }
+        c.i = save;
+      }
+      const found = kind && kind.type === 'word' ? findCollection(kind.text) : null;
+      if (found && kind) {
+        const def = found.hit.def;
+        c.i++;
+        const name = nameThenIn(`\`${def.plural}\``);
+        let source: Elements | undefined;
+        if (def.source === 'elements') source = parseElements(c);
+        else {
+          const w = c.peek();
+          if (!w || w.type !== 'word') throw c.fail(`Expected \`${def.plural}\` after \`in\`, found ${describe(w)}.`, `For example: repeat for each ${def.item} in ${def.plural}.`);
+          const sh = findCollection(w.text);
+          const plurals = allCollections().map((x) => x.def.plural);
+          if (!sh || !sh.plural) throw makeError('collection.unknown', { name: w.text, list: listText([...allCollections().map((x) => x.def.plural)]) }, tspan(w), { suggestions: nearest(w.text, plurals) });
+          if (sh.hit.def !== def) {
+            const first = tspan(kind);
+            throw makeError('collection.item-mismatch', { plural: sh.hit.def.plural, item: sh.hit.def.item, given: kind.text }, first, { fix: [{ line: first.line, col: first.col, end: first.end, text: sh.hit.def.item }] });
+          }
+          c.i++;
+        }
+        touch(c, found.hit.ext, at);
+        let where: Elements | Str | undefined;
+        let order: { by: string; desc?: boolean; span: Span } | undefined;
+        while (!c.atEnd) {
+          if (c.word() === 'where') {
+            if (where) throw c.fail('`where` is given twice in this statement.');
+            const kwTok = c.next();
+            if (def.filter === 'text') {
+              if (c.peek()?.type !== 'string') throw c.fail(`Expected the filter in double quotes after \`where\`, found ${describe(c.peek())}.`, 'The filter is the text of the Issues filter, for example: where "Type = \'Inspection\'".');
+              where = parseStr(c, 'the filter');
+            } else where = parseWhere(c, kwTok);
+          } else if (c.word() === 'in' && c.word(1) === 'order') {
+            if (order) throw c.fail('`in order of` is given twice in this statement.');
+            order = orderTail();
+          } else throw c.fail(`I did not expect ${describe(c.peek())} here.`, `A loop over ${def.plural} can end with \`where <filter>\` and \`in order of <field> [descending]\`.`);
+        }
+        const collection = `${found.hit.ext.ns}.${def.plural}`;
+        return ok((body) => ({ kind: 'forEachIn', item: def.item, collection, ...(name ? { name: name.text, nameSpan: tspan(name) } : {}), ...(source ? { source } : {}), ...(where ? { where } : {}), ...(order ? { order } : {}), body, ...at }), true);
+      }
+      const items = ['element', 'set', 'item', 'word', 'line', 'char', ...allCollections().map((x) => x.def.item)];
+      throw c.fail(`Expected \`element\` or \`set\` after \`repeat for each\`, found ${describe(kind)}.`, `${kind?.type === 'word' ? didYouMean(kind.text, items) : ''} For the pieces of a text write \`repeat for each item v in list\` (also word, line, char).`.trim());
+    }
+    if (c.eatWord('with')) {
+      const n = c.peek();
+      if (!n || n.type !== 'word') throw c.fail(`Expected a name for the counter after \`repeat with\`, found ${describe(n)}.`, 'For example: repeat with i from 1 to 5.');
+      c.i++;
+      if (!c.eatWord('from')) throw c.fail(`Expected \`from\` after \`repeat with ${n.text}\`, found ${describe(c.peek())}.`, `For example: repeat with ${n.text} from 1 to 5.`);
+      const from = parseExpr(c);
+      const down = !!c.eatWord('down');
+      if (!c.eatWord('to')) throw c.fail(`Expected \`${down ? 'down to' : 'to'}\` and the last value, found ${describe(c.peek())}.`, `For example: repeat with ${n.text} from 5 down to 1.`);
+      const to = parseExpr(c);
+      let by: Num | undefined;
+      if (c.eatWord('by')) by = parseExpr(c);
+      endOfStatement(c, ['by'], 'A counting loop is `repeat with i from A to B [by S]`.');
+      return ok((body) => ({ kind: 'repeatWith', name: n.text, nameSpan: tspan(n), from, to, down, ...(by ? { by } : {}), body, ...at }));
+    }
+    if (c.word() === 'while' || c.word() === 'until') {
+      const until = c.word() === 'until';
+      c.i++;
+      const cond = this.header(() => parseFull(c), c);
+      return ok((body) => ({ kind: 'while', until, cond, body, ...at }));
+    }
+    const times = parseExpr(c);
+    if (!c.eatWord('times', 'time')) throw c.fail(`Expected \`times\` after the count, found ${describe(c.peek())}.`, 'For example: repeat 3 times, repeat while n < 5, or repeat with i from 1 to 5.');
+    endOfStatement(c, [], 'Nothing follows `times`.');
+    return ok((body) => ({ kind: 'repeat', times, body, ...at }));
+    void sl;
+  }
+
+  /** `use <extension> [options]` (A.3): options are read by the extension. */
+  private parseUseExt(c: Cursor, t0: Tok, at: Span): Stmt {
+    const n = c.next();
+    const ns = n.text.toLowerCase();
+    const ext = extension(ns);
+    if (!ext || ext.hidden) {
+      const names = userExtensions().map((e) => e.ns);
+      const near = nearest(ns, names);
+      throw makeError('ext.unknown', { name: n.text, list: listText(names) }, tspan(n), { suggestions: near });
+    }
+    const options: Array<{ name: string; nameSpan: Span; value: unknown }> = [];
+    const defs = ext.options ?? [];
+    const usage = defs[0]?.usage ?? `use ${ns}`;
+    while (!c.atEnd) {
+      const t = c.peek()!;
+      let def = t.type === 'word' ? defs.find((d) => d.name === t.text.toLowerCase()) : undefined;
+      let nameSpan = tspan(t);
+      if (def) c.i++;
+      else {
+        def = t.type !== 'word' ? defs.find((d) => d.name === '') : undefined;
+        if (!def) throw makeError('ext.option-unknown', { ns, name: t.text, usage }, tspan(t), { suggestions: t.type === 'word' ? nearest(t.text, defs.map((d) => d.name).filter(Boolean)) : [] });
+        nameSpan = { line: t.line, col: t.col, end: t.col };
+      }
+      options.push({ name: def.name, nameSpan, value: def.parse(makeCtx(c, this)) });
+    }
+    const key = JSON.stringify(options.map((o) => [o.name, o.value]));
+    const shown = options.map((o) => (typeof o.value === 'string' ? `"${o.value}"` : typeof o.value === 'object' ? JSON.stringify(o.value) : String(o.value))).join(' ');
+    const prev = this.useSeen.get(ns);
+    if (prev && prev.key !== key) {
+      const d = defs.find((x) => options.some((o) => o.name === x.name)) ?? defs[0];
+      throw makeError('ext.use-twice', { ns, what: d?.plural ?? 'options', first: prev.shown, line: prev.line, second: shown, once: d?.once ?? `uses ${ns} with one setting` }, at);
+    }
+    if (!prev) this.useSeen.set(ns, { line: t0.line, shown, key });
+    const known = this.state.exts[ns];
+    this.state.exts[ns] = { ns, options: options.map((o) => ({ name: o.name, value: o.value })), at: known?.at ?? at, explicit: true };
+    return { kind: 'useExt', ext: ns, extSpan: tspan(n), options, ...at };
+  }
+
+  /** A call of a handler as a statement: `name arg, arg`. */
+  private parseCallStmt(c: Cursor, t0: Tok, at: Span): Stmt {
+    const args: Num[] = [];
+    if (!c.atEnd) {
+      for (;;) {
+        args.push(parseFull(c));
+        if (!c.eatPunct(',')) break;
+      }
+      endOfStatement(c, [], `Give the values of the call separated by commas: ${t0.text} 1, 2.`);
+    }
+    return { kind: 'call', name: t0.text, nameSpan: tspan(t0), args, ...at };
+  }
+
+  /** `ghost`, `desaturate`, `highlight`, `clear look`, `legend`: parsed here (core grammar, C.3); the look extension compiles them. */
+  private parseLook(c: Cursor, t0: Tok, first: string, at: Span): Stmt {
+    if (first === 'legend') {
+      if (c.eatWord('off')) {
+        endOfStatement(c, [], '`legend off` takes nothing after it.');
+        return { kind: 'legend', off: true, ...at };
+      }
+      let title: Str | undefined;
+      if (c.peek()?.type === 'string') title = parseStr(c, 'the legend title');
+      const entries: Array<{ colour: Text; label: Str }> = [];
+      if (c.eatWord('with')) {
+        for (;;) {
+          const col = c.peek();
+          if (!col || !(col.type === 'colour' || col.type === 'word' || col.type === 'string')) throw c.fail(`Expected a colour and a label, found ${describe(col)}.`, 'For example: legend "Status" with red "Late", green "On time".');
+          c.i++;
+          const label = parseStr(c, 'the label');
+          entries.push({ colour: { v: col.text, ...tspan(col) }, label });
+          if (!c.eatPunct(',')) break;
+        }
+      }
+      const o = parseOptions(c, ['for']);
+      return { kind: 'legend', ...(title ? { title } : {}), ...(entries.length ? { entries } : {}), ...(o.for ? { for: o.for } : {}), ...at };
+    }
+    if (first === 'clear') {
+      if (!c.eatWord('look')) throw c.fail(`Expected \`look\` after \`clear\`, found ${describe(c.peek())}.`, 'For example: clear look, or clear look of class IfcWall fading over 1 seconds.');
+      let target: Elements | null = null;
+      if (c.eatWord('of')) target = parseElements(c);
+      const o = parseOptions(c, ['fading']);
+      return { kind: 'look', op: 'clear', target, ...(o.fading ? { fading: o.fading } : {}), ...at };
+    }
+    const op = first as 'ghost' | 'desaturate' | 'highlight';
+    const target = parseElements(c, op === 'highlight' ? 'colour' : 'off');
+    let off = false;
+    let colour: Text | undefined;
+    let amount: Num | undefined;
+    const n = c.peek();
+    if (op === 'highlight') {
+      if (n && (n.type === 'colour' || n.type === 'string' || (n.type === 'word' && !['fading', 'for'].includes(n.text.toLowerCase())))) {
+        c.i++;
+        if (TINT_OFF.includes(n.text.toLowerCase()) && n.type === 'word') off = true;
+        else colour = { v: n.text, ...tspan(n) };
+      }
+    } else if (n && n.type === 'word' && TINT_OFF.includes(n.text.toLowerCase())) {
+      c.i++;
+      off = true;
+    } else if (n && n.type === 'word' && n.text.toLowerCase() === 'by') {
+      c.i++;
+      amount = parseExpr(c);
+      c.eatWord('percent');
+    }
+    const o = parseOptions(c, op === 'highlight' ? ['fading', 'for'] : ['fading']);
+    return { kind: 'look', op, target, ...(amount ? { amount } : {}), ...(off ? { off: true } : {}), ...(colour ? { colour } : {}), ...(o.fading ? { fading: o.fading } : {}), ...(o.for ? { for: o.for } : {}), ...at };
   }
 
   /** Parse a block header (a condition): on an error, record it and carry on with a condition that is never true, so the lines of
@@ -1526,7 +2056,7 @@ class Parser {
       if (!(e instanceof ScriptError)) throw e;
       this.errors.push(e);
       cond = { k: 'bool', v: false, line: sl.line, col: 1, end: 2 };
-      const k = thenAt(new Cursor(sl.tokens, sl.line));
+      const k = thenAt(this.cur(sl.tokens, sl.line));
       if (k >= 0 && k < sl.tokens.length - 1) return null; // a one-line `if` with a broken condition: nothing to build on
       c.i = c.toks.length;
     }
@@ -1534,7 +2064,7 @@ class Parser {
       const rest = sl.tokens.slice(c.i);
       const w = lowerWord(rest[0]);
       if (BLOCK_WORDS.has(w)) throw new ScriptError(`A one-line \`if\` holds one plain statement, not \`${rest[0]!.text}\`.`, rest[0]!.line, rest[0]!.col, rest[0]!.end, w === 'param' || w === 'use' ? `\`${w}\` goes at the top level of the script, not after \`then\`.` : 'Put the statement on its own lines: end the `if` line with `then` and close with `end if`.');
-      const rc = new Cursor(rest, sl.line);
+      const rc = this.cur(rest, sl.line);
       const stmt = this.parseStatement(rc, { ...sl, tokens: rest }, depth);
       if (!stmt) return null;
       return { kind: 'if', branches: [{ cond, body: [stmt], ...lineSpan() }], ...lineSpan() };
@@ -1553,7 +2083,7 @@ class Parser {
       const el = this.elseLine as SourceLine | null;
       if (!el) break;
       openLine = el.line;
-      const ec = new Cursor(el.tokens, el.line);
+      const ec = this.cur(el.tokens, el.line);
       ec.i = 1;
       if (ec.eatWord('if')) {
         let c2: Num;
@@ -1631,7 +2161,11 @@ export function parseScript(source: string): ParseResult {
   const lex = lexScript(source);
   const p = new Parser(lex.lines);
   const program = p.parseProgram();
-  const errors = [...lex.errors, ...p.errors].map((e) => e.toDiagnostic());
+  // one error per line (R2): the first one found stays
+  const seen = new Set<number>();
+  const errors = [...lex.errors, ...p.errors]
+    .map((e) => e.toDiagnostic())
+    .filter((d) => (seen.has(d.line) ? false : (seen.add(d.line), true)));
   errors.sort((a, b) => a.line - b.line || a.col - b.col);
   return { program, errors };
 }

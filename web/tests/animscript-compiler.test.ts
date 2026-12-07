@@ -154,9 +154,10 @@ describe('compiler: every statement', () => {
     expect(r.score).toBeNull();
     expect(r.errors.map((e) => e.line)).toEqual([1, 2]);
   });
-  it('a syntax error stops before the compile', () => {
+  it('a syntax error does not stop the compile (R2): the other lines are still checked, and there is no score', () => {
     const r = compileScript('wait x\nflyy');
-    expect(r.errors.map((e) => e.line)).toEqual([2]);
+    expect(r.errors.map((e) => e.line)).toEqual([1, 2]);
+    expect(r.score).toBeNull();
   });
 });
 

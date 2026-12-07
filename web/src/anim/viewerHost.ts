@@ -34,6 +34,8 @@ import type { Pose } from '../issues/walkSim';
 import { WALK_SPEED, clockText, polylineAt } from '../issues/walkMath';
 import { collapseRunner, explodeRunner, focusRunner, sectionRunner, tintRunner } from './fourd/cues';
 import { resolvePlan } from './fourd/plans';
+import { cueRunnerFor } from './cueRunners';
+import type { CueRunnerEnv } from './cueRunners';
 import { getTempWorksLayer } from './fourd/tempWorksLayer';
 import { Schedule4dRunner } from './fourd/runner';
 import { ViewerLookSink } from './fourd/viewerSink';
@@ -355,6 +357,12 @@ export class ViewerScoreHost implements PlayerHost {
     if ('selection' in ref) return [...this.app.controller.selection];
     // 4D: the elements in a state of the running schedule right now (empty without one); never cached.
     if ('schedule' in ref) return this.schedule?.idsIn(ref.schedule) ?? [];
+    // script extensions: everything except the inner reference (resolved each time: the inner one may be live); deleted elements have no ids
+    if ('allExcept' in ref) {
+      const out = new Set(this.resolveRef(ref.allExcept, `${key}:except`));
+      return this.model.elements.map((_, i) => i).filter((i) => !out.has(i));
+    }
+    if ('ghosts' in ref) return [];
     const hit = this.refs.get(key);
     if (hit) return hit;
     const model = this.model;
@@ -982,6 +990,11 @@ export class ViewerScoreHost implements PlayerHost {
     };
   }
 
+  /** What the cue runners of script extensions may use of the viewer (src/anim/script/ext/host.ts registerCueRunner). */
+  private cueEnv(): CueRunnerEnv {
+    return { resolve: (ref, key) => this.resolveRef(ref, key), app: this.app, sink: this.sink, warnOnce: (key, message) => this.warnOnce(key, message) };
+  }
+
   // ---------------------------------------------------------------- cue dispatch
 
   start(cue: Cue, index: number): CueRunner | null {
@@ -1033,8 +1046,12 @@ export class ViewerScoreHost implements PlayerHost {
         return this.issueStatusRunner(cue);
       case 'log':
         return this.logRunner(cue);
-      default:
+      default: {
+        // cue kinds of the script extensions (look, legend, zone, subtitle, ...): a runner factory registered by the extension's host file
+        const f = cueRunnerFor(cue.kind);
+        if (f) return f(cue as never, index, this.cueEnv());
         return null; // cue kinds from a newer score format
+      }
     }
   }
 }

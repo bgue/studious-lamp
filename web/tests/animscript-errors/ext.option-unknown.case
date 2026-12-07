@@ -1,0 +1,6 @@
+--- script
+use clash checks penetration
+--- host
+toy
+--- expect
+error | ext.option-unknown | 1:11-17 | The clash extension has no option `checks`. | Did you mean `check`? Write: use clash check penetration, clearance. | 

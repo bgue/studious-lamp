@@ -1,0 +1,8 @@
+--- script
+repeat for each clash in clashes
+  caption the title of it for 1 seconds
+end repeat
+--- host
+toy-pending
+--- expect
+info | ext.pending | 1:1-33 | The clashes are worked out when the script runs, so this loop is not checked yet. | Press Run, or Check with data, to work them out now. | 

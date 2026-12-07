@@ -26,8 +26,17 @@ import { scoreEnd, SCORE_SCHEMA } from '../score';
 import { checkParams } from '../../ops/schema';
 import type { OpParams, OpSchema } from '../../ops/types';
 import type { Cue, Ease, ElementRef, Score } from '../score';
-import type { ChunkUnit, Elements, Num, Program, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
-import { ScriptError, didYouMean, nearest } from './diagnostics';
+import type { ChunkUnit, Elements, Length, Num, Program, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
+import { ScriptError, didYouMean, editDistance, nearest } from './diagnostics';
+import type { Severity } from './diagnostics';
+import './ext';
+import { collections as allCollections, extension, extensions, findCollection, findStatement, isAmbiguous, listText, makeError, statementByKind, template, userExtensions, fmtCount } from './ext/registry';
+import type { CollectionDef, CompileCtx, SetDef, ExtData, ScriptExtension, Unavailable } from './ext/types';
+import { PENDING, isPending, isUnavailable } from './ext/types';
+import { SOFT_WORDS } from './parser';
+import { compile as compileQuery } from '../../query/compile';
+import type { QueryTable } from '../../query/compile';
+import { columnsOf, parseQuery } from '../../query/parser';
 import type { ScriptDiagnostic } from './diagnostics';
 import { COLOUR_NAMES, MODE_WORDS, STATEMENT_WORDS, paramDecls, parseScript } from './parser';
 import type { ParamDecl } from './parser';
@@ -118,10 +127,14 @@ export interface CompileOptions {
   issues?: IssueSource | null;
   /** The script name, stored in `score.source`. */
   name?: string;
+  /** What `prepareScript` computed, by extension namespace (src/anim/script/prepare.ts). Absent for an extension that needs preparing: the compile is a check only (pending). */
+  prepared?: Readonly<Record<string, ExtData | Unavailable>>;
   limits?: Partial<Limits>;
 }
 
 export interface CompileResult {
+  /** Extensions whose data was not prepared: the loops over them did not run and the score is only a check (do not play it). */
+  pending?: string[];
   /** The parameters the script declares and the value used for each. */
   params: ParamInfo[];
   /** Null when there is an error. */
@@ -130,7 +143,13 @@ export interface CompileResult {
   program: Program;
 }
 
-type Ctx = { kind: 'element'; gid: string } | { kind: 'set'; name: string } | { kind: 'issue'; guid: string } | null;
+type Ctx =
+  | { kind: 'element'; gid: string }
+  | { kind: 'set'; name: string }
+  | { kind: 'issue'; guid: string }
+  /** A row of a collection of an extension (or `storeys`): `it` as text is its label, as elements its members. */
+  | { kind: 'row'; def: CollectionDef; row: unknown; ids: string[] | null }
+  | null;
 
 /** The running schedule: where its cue starts and how long it is, and the plan, for `at`. */
 interface Running {
@@ -151,6 +170,12 @@ export function parsePlanDate(text: string): number | null {
 }
 
 class Abort extends Error {}
+/** An error that follows from an earlier one (a name whose `put` failed, an extension that is not available): dropped, never shown (R3, R4). */
+class PoisonError extends ScriptError {
+  constructor() {
+    super('poison', 0, 0, 1);
+  }
+}
 /** `return` in a function or a handler: unwinds to the call. */
 class ReturnSignal {
   constructor(
@@ -229,6 +254,20 @@ class Compiler {
   private readonly libStack: Array<{ name: string; at: Span } | null> = [];
   private readonly libsDone = new Set<string>();
   readonly paramInfos: ParamInfo[] = [];
+  /** Names whose definition failed (`put` with an error, a line that did not parse): errors that depend on them are dropped (R3). */
+  private readonly poisoned = new Set<string>();
+  /** Handlers whose body has a line that did not parse: not compiled, not reported. */
+  private readonly brokenDefs = new Set<string>();
+  /** Causes already reported (R4): an unavailable extension, pending data. */
+  private readonly causes = new Set<string>();
+  readonly pendingNs = new Set<string>();
+  private pendingHit = false;
+  /** What the statement being compiled is, for `ext.unavailable` ("repeat for each clash"). */
+  private what = '';
+  private site: Span = { line: 1, col: 1, end: 2 };
+  private curT = 0;
+  private allIdsCache: string[] | null | undefined;
+  private readonly boundsCache = new Map<string, [number, number, number, number, number, number] | null>();
 
   constructor(
     private readonly opts: CompileOptions,
@@ -240,7 +279,8 @@ class Compiler {
 
   // ---- diagnostics
 
-  private report(e: ScriptError, severity: 'error' | 'warning' = 'error'): void {
+  private report(e: ScriptError, severity: Severity = 'error'): void {
+    if (e instanceof PoisonError) return;
     const d = e.toDiagnostic(severity);
     const lib = this.libStack[this.libStack.length - 1];
     if (lib) {
@@ -254,8 +294,25 @@ class Compiler {
     if (this.seen.has(key)) return;
     this.seen.add(key);
     const top = this.callStack[this.callStack.length - 1];
-    if (top) d.message += ` (inside \`${top.name}\`, called on line ${top.line})`;
+    if (top) {
+      d.message += ` (inside \`${top.name}\`, called on line ${top.line})`;
+      d.related = [...(d.related ?? []), { line: top.line, col: 1, end: 2, message: `\`${top.name}\` is called here.` }];
+    }
     this.diags.push(d);
+  }
+  /** An error from a catalogue code (core or extension), at a span. */
+  private codeErr(code: string, at: Span, args: Record<string, string | number> = {}, o: Parameters<typeof makeError>[3] = {}): ScriptError {
+    return makeError(code, args, at, o);
+  }
+  /** A warning or an info from a catalogue code, at the severity of its template. */
+  private codeWarn(code: string, at: Span, args: Record<string, string | number> = {}, o: Parameters<typeof makeError>[3] = {}): void {
+    this.report(makeError(code, args, at, o), template(code)?.severity ?? 'warning');
+  }
+  /** Report a cause once (R4); later uses of it are dropped silently. Returns the error to throw: the real one the first time, a poison after. */
+  private once(cause: string, make: () => ScriptError): ScriptError {
+    if (this.causes.has(cause)) return new PoisonError();
+    this.causes.add(cause);
+    return make();
   }
   private warn(message: string, at: Span, hint?: string): void {
     this.report(new ScriptError(message, at.line, at.col, at.end, hint), 'warning');
@@ -307,6 +364,7 @@ class Compiler {
         }
         const v = this.lookup(key) ?? CONSTANTS.get(key) ?? this.simValue(key);
         if (v === undefined) {
+          if (this.poisoned.has(key)) throw new PoisonError();
           const dym = didYouMean(n.name, this.names());
           throw this.err(`I do not know the name \`${n.name}\`.`, n, dym || 'Give a name a value first: put 5 into pause.');
         }
@@ -357,6 +415,7 @@ class Compiler {
           if (f.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Field.Specialty" of it.');
           return this.issueFact(this.issueByGuid(this.ctx.guid, n), f);
         }
+        if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'row') return this.rowField(this.ctx, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n);
         const gid = this.elementOf(n.of);
         const field = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
         if (field.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Pset_WallCommon.FireRating" of it.');
@@ -456,8 +515,89 @@ class Compiler {
   /** The GlobalIds of elements, in the model as it is now. */
   private idsOf(target: Elements, what: 'counted' | 'listed'): string[] {
     if (target.k === 'schedule') throw this.err(`The elements of a running schedule are known only while it plays, so they cannot be ${what} here.`, target, 'Use elements of the model: where ..., class ..., set "...".');
+    if (target.k === 'except') {
+      const all = this.allIdsOrThrow(target, what);
+      const out = new Set(this.idsOf(target.of, what));
+      return all.filter((g) => !out.has(g));
+    }
+    if (target.k === 'ext') return this.extIds(target, what);
+    if (target.k === 'narrow') return this.narrowIds(target, what);
     const ids = this.opts.resolve?.(this.ref(target));
     if (!ids) throw this.err(`${what === 'counted' ? 'Counting' : 'Listing'} elements needs the model, and none is loaded.`, target, 'Open a model, then run the script again.');
+    return ids;
+  }
+
+  private allIdsOrThrow(at: Span, what: 'counted' | 'listed'): string[] {
+    const all = this.allIds();
+    if (!all) throw this.err(`${what === 'counted' ? 'Counting' : 'Listing'} elements needs the model, and none is loaded.`, at, 'Open a model, then run the script again.');
+    return all;
+  }
+
+  private allIds(): string[] | null {
+    if (this.allIdsCache === undefined) this.allIdsCache = this.opts.resolve?.({ all: true }) ?? null;
+    return this.allIdsCache;
+  }
+
+  /** The elements of a set word of an extension, at compile time. */
+  private extIds(e: Extract<Elements, { k: 'ext' }>, what: 'counted' | 'listed'): string[] {
+    const hit = this.extSet(e);
+    const how = hit.def.how;
+    if ('live' in how) throw this.err(`\`${e.set}\` is known only while the schedule plays, so it cannot be ${what} here.`, e, 'Name a date to count it, or use elements of the model.');
+    if ('column' in how) {
+      const ids = this.opts.resolve?.({ query: how.column });
+      if (!ids) throw this.err(`${what === 'counted' ? 'Counting' : 'Listing'} elements needs the model, and none is loaded.`, e, 'Open a model, then run the script again.');
+      return ids;
+    }
+    return this.guardPending(hit.ext.ns, e.set, () => how.resolve(e.node, this.facade()));
+  }
+
+  private extSet(e: Extract<Elements, { k: 'ext' }>): { ext: ScriptExtension; def: SetDef } {
+    const ext = extension(e.ext);
+    const def = ext?.sets?.find((s) => s.words.join(' ') === e.set);
+    if (!ext || !def) throw this.err(`I do not know \`${e.set}\`.`, e);
+    return { ext, def };
+  }
+
+  /** Run something that reads prepared data: when it is pending, say so once, and drop the statement without an error. */
+  private guardPending<T>(ns: string, what: string, f: () => T): T {
+    this.pendingHit = false;
+    let r: T;
+    try {
+      r = f();
+    } catch (e) {
+      if (this.pendingHit) {
+        this.pendingHit = false;
+        this.pendingInfo(ns, what);
+        throw new PoisonError();
+      }
+      throw e;
+    }
+    if (this.pendingHit) {
+      this.pendingHit = false;
+      this.pendingInfo(ns, what);
+      throw new PoisonError();
+    }
+    return r;
+  }
+
+  private pendingInfo(ns: string, what: string): void {
+    this.pendingNs.add(ns);
+    if (this.causes.has(`pending:${ns}`)) return;
+    this.causes.add(`pending:${ns}`);
+    const own = extension(ns)?.diagnostics[`${ns}.pending`] ? `${ns}.pending` : 'ext.pending';
+    this.codeWarn(own, this.site, { what });
+  }
+
+  /** `narrow`: the base (everything when there is none) cut by each relation in turn. */
+  private narrowIds(e: Extract<Elements, { k: 'narrow' }>, what: 'counted' | 'listed'): string[] {
+    let ids = e.base ? this.idsOf(e.base, what) : this.allIdsOrThrow(e, what);
+    for (const r of e.relations) {
+      const ext = extension(r.ext);
+      const def = ext?.relations?.find((x) => x.words.join(' ') === r.rel);
+      if (!ext || !def) throw this.err(`I do not know the relation \`${r.rel}\`.`, r);
+      const res = this.guardPending(ext.ns, r.rel, () => def.resolve(r.node, this.facade()));
+      ids = typeof res === 'function' ? ids.filter(res) : ids.filter((g) => res.has(g));
+    }
     return ids;
   }
 
@@ -467,6 +607,7 @@ class Compiler {
       if (!this.ctx) throw this.err('`it` has no meaning here.', n, 'Use `it` inside `repeat for each element`, or give a GlobalId in text.');
       if (this.ctx.kind === 'set') throw this.err('`it` is a selection set here, not an element.', n, 'Loop over elements (`repeat for each element in set "Name"`) to read their names and properties.');
       if (this.ctx.kind === 'issue') throw this.err('`it` is an issue here, not an element.', n, 'Read its facts with `the title of it`, `the type of it`, `the status of it`; act on it with `walk to issue it`.');
+      if (this.ctx.kind === 'row') throw this.err(`\`it\` is ${article(this.ctx.def.item)} ${this.ctx.def.item} here, not an element.`, n, `Read its fields with \`the <field> of it\`.`);
       return this.ctx.gid;
     }
     const v = this.evaluate(n);
@@ -481,7 +622,9 @@ class Compiler {
     const builtin = ['name', 'class', 'storey', 'type', 'globalid', 'material'].includes(lower);
     if (lower === 'globalid') return gid;
     if (!this.opts.elementField) throw this.err('Reading element properties needs the model, and none is loaded.', at, 'Open a model, then run the script again.');
-    return this.opts.elementField(gid, builtin ? lower : f) ?? '';
+    const v = this.opts.elementField(gid, builtin ? lower : f);
+    if (v === null && f.includes('.')) this.checkNamespaceTypos({ query: f });
+    return v ?? '';
   }
 
   /** `the names of <elements>`: the values, comma-separated, at most as many as a loop may run. */
@@ -543,6 +686,7 @@ class Compiler {
         } else {
           const v = this.lookup(key) ?? CONSTANTS.get(key);
           if (v === undefined) {
+            if (this.poisoned.has(key)) throw new PoisonError();
             const dym = didYouMean(p.name, this.names());
             throw this.err(`I do not know the name \`${p.name}\`.`, p.span, dym || 'Write text in double quotes, like "Pumps".');
           }
@@ -558,6 +702,7 @@ class Compiler {
   private ref(e: Elements): ElementRef {
     switch (e.k) {
       case 'query':
+        this.checkNamespaceTypos(e);
         return { query: this.queryText(e) };
       case 'set': {
         const names = this.opts.setNames?.();
@@ -576,9 +721,25 @@ class Compiler {
       case 'it':
         if (!this.ctx) throw this.err('`it` has no meaning here.', e, 'Use `it` inside `repeat for each`.');
         if (this.ctx.kind === 'issue') throw this.err('`it` is an issue here, not elements.', e, 'Use it with an issue statement: walk to issue it, fly to issue it, examine issue it.');
+        if (this.ctx.kind === 'row') {
+          if (!this.ctx.def.elements) throw this.err(`\`it\` is ${article(this.ctx.def.item)} ${this.ctx.def.item} here, not elements.`, e, `A ${this.ctx.def.item} has no elements to act on; read its fields with \`the ${this.ctx.def.fields[0]?.name ?? 'name'} of it\`.`);
+          const ids = this.ctx.ids ?? (this.ctx.ids = this.ctx.def.elements(this.ctx.row, this.facade()));
+          return { globalIds: ids };
+        }
         return this.ctx.kind === 'set' ? { set: this.ctx.name } : { globalIds: [this.ctx.gid] };
       case 'schedule':
         return { schedule: e.set };
+      case 'except':
+        return { allExcept: this.ref(e.of) };
+      case 'ext': {
+        const hit = this.extSet(e);
+        const how = hit.def.how;
+        if ('live' in how) return how.live;
+        if ('column' in how) return { query: how.column };
+        return { globalIds: this.idsOf(e, 'listed') };
+      }
+      case 'narrow':
+        return { globalIds: this.idsOf(e, 'listed') };
     }
   }
 
@@ -587,10 +748,38 @@ class Compiler {
     if (!e.subs) return e.query;
     let q = e.query;
     for (const sub of [...e.subs].sort((a, b) => b.at - a.at)) {
-      const v = this.lookup(sub.name.toLowerCase());
+      let v: Val | undefined;
+      if (sub.fact) {
+        // `the name of it` in a criteria: the field of the row of the loop
+        if (this.ctx?.kind === 'row') v = this.rowField(this.ctx, sub.fact.field, this.site);
+        else if (this.ctx?.kind === 'element') v = this.fact(this.ctx.gid, sub.fact.field, this.site);
+        else throw this.err('`it` has no meaning here.', this.site, 'Use `the name of it` inside `repeat for each`.');
+      } else v = this.lookup(sub.name.toLowerCase());
       if (v !== undefined) q = q.slice(0, sub.at) + queryLiteral(v) + q.slice(sub.at + sub.len);
     }
     return q;
+  }
+
+  /** `name.namespace-typo`: a dotted column whose prefix is one letter away from an extension and which no element has. */
+  private checkNamespaceTypos(e: { query: string }): void {
+    const bare = e.query.replace(/'(?:[^']|'')*'/g, "''");
+    const names = userExtensions().map((x) => x.ns);
+    for (const m of bare.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_.]*)/g)) {
+      const prefix = m[1]!.toLowerCase();
+      if (names.includes(prefix)) continue;
+      const near = names.find((n) => n.length > 2 && editDistance(prefix, n) === 1);
+      if (!near) continue;
+      const full = m[0]!;
+      const key = `typo:${full.toLowerCase()}`;
+      if (this.causes.has(key)) continue;
+      const all = this.allIds();
+      if (!all || !this.opts.elementField) continue;
+      let real = false;
+      for (let i = 0; i < Math.min(all.length, 4000) && !real; i++) real = this.opts.elementField(all[i]!, full) !== null;
+      if (real) continue;
+      this.causes.add(key);
+      this.codeWarn('name.namespace-typo', this.site, { name: full }, { suggestions: [`${near}.${m[2]}`] });
+    }
   }
 
   // ---- 4D helpers
@@ -650,11 +839,15 @@ class Compiler {
       this.report(this.err(`The script runs more than ${this.lim.maxSteps} statements (loops count each pass).`, s, 'Use smaller loops.'));
       throw new Abort();
     }
+    this.site = s;
+    this.curT = t;
     try {
       return this.stmt1(s, t);
     } catch (e) {
       if (e instanceof ScriptError) {
         this.report(e);
+        // a `put` or `add` that failed leaves its name unknown: errors that only follow from that are dropped (R3)
+        if (s.kind === 'put' || s.kind === 'add') this.poisoned.add(s.name.toLowerCase());
         return t;
       }
       throw e;
@@ -807,6 +1000,10 @@ class Compiler {
         return this.timeAtPlan(r, ms);
       }
       case 'tint': {
+        if (s.by) {
+          this.checkRefused(s.target, 'tintBy', 'tint');
+          return this.handler('tintBy', 'tint ... by', s.by.fieldSpan)(s, this.facade(), t);
+        }
         const dur = this.secs(s.fading, 0, 'The fading time');
         const colour = s.colour ? this.colour(s.colour) : null;
         this.emit({ kind: 'tint', at: t, dur, ease: 'inOut', elements: this.ref(s.target), colour }, s);
@@ -970,7 +1167,205 @@ class Compiler {
       case 'fadeDefault':
         this.emit({ kind: 'fadeDefault', at: t, dur: 0, seconds: this.secs(s.seconds, 0, 'The fade time') }, s);
         return t;
+      case 'error':
+        for (const n of s.defines ?? []) this.poisoned.add(n);
+        return t;
+      case 'useExt':
+        return t; // read when the script starts (hoisted)
+      case 'ext': {
+        const h = statementByKind(s.stmt);
+        if (!h) throw this.err(`I do not know the statement \`${s.stmt}\`.`, s);
+        this.what = s.stmt.split('.').pop() ?? s.stmt;
+        return h.def.compile(s.node, this.facade(), t);
+      }
+      case 'look':
+        if (s.target) this.checkRefused(s.target, s.op === 'highlight' ? 'highlight' : s.op, s.op);
+        return this.handler('look', s.op === 'clear' ? 'clear look' : s.op, s)(s, this.facade(), t);
+      case 'legend':
+        return this.handler('legend', 'legend', s)(s, this.facade(), t);
+      case 'forEachIn':
+        return this.forEachIn(s, t);
     }
+  }
+
+  /** The compiler of a tree node the kernel parses for the look extension; an error when it is not installed. */
+  private handler<K extends 'look' | 'legend' | 'tintBy'>(k: K, word: string, at: Span): NonNullable<NonNullable<ScriptExtension['handles']>[K]> {
+    const ext = extensions().find((x) => x.handles?.[k]);
+    if (!ext) throw this.codeErr('ext.not-built', at, { word, ns: 'look' });
+    return ext.handles![k]! as never;
+  }
+
+  /** A statement that an extension's set refuses (`hide deleted`): the message comes from the extension. */
+  private checkRefused(e: Elements, key: string, stmt: string): void {
+    const walk = (x: Elements): void => {
+      if (x.k === 'ext') {
+        const code = this.extSet(x).def.refuse?.[key];
+        if (code) throw this.codeErr(code, x, { stmt, set: x.set });
+      } else if (x.k === 'except') walk(x.of);
+      else if (x.k === 'narrow' && x.base) walk(x.base);
+    };
+    walk(e);
+  }
+
+  // ---- collections, rows
+
+  /** The narrow facade an extension compiles with (script-extensions.md A.9). */
+  private fac: CompileCtx | null = null;
+  private facade(): CompileCtx {
+    if (this.fac) return this.fac;
+    const self = this;
+    this.fac = {
+      num: (n) => self.num(n),
+      text: (s) => self.text(s),
+      value: (n) => self.evaluate(n),
+      secs: (n, fallback, what) => self.secs(n, fallback, what),
+      metres: (l: Length) => {
+        const v = self.num(l.v) * (l.unit === 'm' ? 1 : l.unit === 'cm' ? 0.01 : 0.001);
+        if (v < 0) throw self.err('A distance cannot be negative.', l);
+        return v;
+      },
+      ref: (e) => self.ref(e),
+      ids: (e, why) => self.idsOf(e, why === 'counted' ? 'counted' : 'listed'),
+      data: <T extends ExtData>(ns: string): T | typeof PENDING => {
+        const ext = extension(ns);
+        if (!ext?.prepare) return {} as T;
+        const p = self.opts.prepared?.[ns];
+        if (p === undefined) {
+          self.pendingHit = true;
+          self.pendingNs.add(ns);
+          return PENDING;
+        }
+        if (isUnavailable(p)) throw self.once(`unavail:${ns}`, () => makeError('ext.unavailable', { use: self.what || ns, ns, reason: p.unavailable, help: p.hint ?? '' }, self.site));
+        return p as T;
+      },
+      emit: (cue, at) => self.emit(cue, at),
+      err: (code, at, args) => self.codeErr(code, at, args),
+      warn: (code, at, args) => self.codeWarn(code, at, args),
+      now: () => ({ running: self.running ? { t0: self.running.t0, dur: self.running.dur } : null, t: self.curT }),
+      allIds: () => self.allIds(),
+      fact: (gid, field) => self.opts.elementField?.(gid, field) ?? null,
+      bounds: (gid) => {
+        let b = self.boundsCache.get(gid);
+        if (b === undefined) {
+          const v = ['xMin', 'yMin', 'zMin', 'xMax', 'yMax', 'zMax'].map((f) => self.opts.elementField?.(gid, f));
+          b = v.every((x) => typeof x === 'number') ? (v as [number, number, number, number, number, number]) : null;
+          self.boundsCache.set(gid, b);
+        }
+        return b;
+      },
+      site: () => self.site,
+      options: () => self.opts,
+    };
+    return this.fac;
+  }
+
+  /** `the <field> of it` inside a loop over a collection: a field of the row. */
+  private rowField(c: Extract<NonNullable<Ctx>, { kind: 'row' }>, field: string, at: Span): Val {
+    const f = c.def.fields.find((x) => x.name.toLowerCase() === field.trim().toLowerCase());
+    if (f) return f.get(c.row) ?? '';
+    const names = c.def.fields.map((x) => x.name);
+    throw this.codeErr('collection.field-unknown', at, { item: c.def.item, name: field.trim(), fields: listText(names, 12) }, { suggestions: nearest(field.trim(), names) });
+  }
+
+  /** The generic loop over a collection (A.7). */
+  private forEachIn(s: Extract<Stmt, { kind: 'forEachIn' }>, t: number): number {
+    const found = findCollection(s.collection);
+    if (!found) throw this.err(`I do not know the collection \`${s.collection}\`.`, s);
+    const def = found.hit.def;
+    const ext = found.hit.ext;
+    this.what = `repeat for each ${def.item}`;
+    if (def.item === 'issue') {
+      return this.forEachIssue({ kind: 'forEachIssue', ...(s.where && 'parts' in s.where ? { where: s.where } : {}), ...(s.order ? { order: s.order.by as 'nearest' } : {}), body: s.body, line: s.line, col: s.col, end: s.end }, t);
+    }
+    const field = (name: string): CollectionDef['fields'][number] | undefined => def.fields.find((f) => f.name.toLowerCase() === name.toLowerCase());
+    const fieldNames = def.fields.map((f) => f.name);
+    let rows: unknown[];
+    if (def.source === 'elements') {
+      const ids = this.idsOf(s.source!, 'listed');
+      if (ids.length > this.lim.maxIterations) throw this.err(`These elements number ${ids.length}; a loop can run at most ${this.lim.maxIterations} times.`, s.source!, 'Narrow the elements with `where`, for example by storey or by name.');
+      rows = ids;
+    } else {
+      this.pendingHit = false;
+      const r = def.rows(this.facade());
+      if (isPending(r) || this.pendingHit) {
+        this.pendingHit = false;
+        this.pendingInfo(ext.ns, def.plural);
+        return t;
+      }
+      rows = [...r];
+    }
+    // where: the criteria over the fields of the collection
+    if (s.where && 'k' in s.where && s.where.k === 'query') {
+      const text = this.queryText(s.where);
+      let comp: { test(row: number): boolean };
+      try {
+        const expr = parseQuery(text);
+        for (const col of columnsOf(expr)) if (!field(col.name)) throw this.codeErr('collection.field-unknown', s.where, { item: def.item, name: col.name, fields: listText(fieldNames, 12) }, { suggestions: nearest(col.name, fieldNames) });
+        const all = rows;
+        const table: QueryTable = { size: all.length, accessor: (name) => { const f = field(name); return f ? (r) => f.get(all[r]) : null; } };
+        comp = compileQuery(expr, table);
+      } catch (e) {
+        if (e instanceof ScriptError) throw e;
+        throw this.err(`In the criteria: ${e instanceof Error ? e.message : String(e)}.`, s.where);
+      }
+      const keep = rows.filter((_, i) => comp.test(i));
+      rows = keep;
+    }
+    // order
+    const orderKey = s.order?.by ?? def.defaultOrder;
+    if (orderKey) {
+      const named = Object.entries(def.orders).find(([k]) => k.toLowerCase() === orderKey.toLowerCase());
+      const f = field(orderKey);
+      if (named) rows = named[1](rows, this.facade());
+      else if (f) rows = this.sortBy(rows, (r) => f.get(r));
+      else if (def.anyField) {
+        const keyed = this.sortBy(rows, (r) => this.opts.elementField?.(r as string, orderKey) ?? null);
+        if (rows.length > 0 && rows.every((r) => (this.opts.elementField?.(r as string, orderKey) ?? null) === null)) throw this.codeErr('collection.order-unknown', s.order!.span ?? s, { plural: def.plural, name: orderKey, item: def.item, orders: 'any column' }, {});
+        rows = keyed;
+      } else {
+        const names = [...Object.keys(def.orders), ...fieldNames];
+        throw this.codeErr('collection.order-unknown', s.order!.span ?? s, { plural: def.plural, name: orderKey, item: def.item, orders: listText(Object.keys(def.orders)) }, { suggestions: nearest(orderKey, names) });
+      }
+      if (s.order?.desc) rows = [...rows].reverse();
+    }
+    if (rows.length > this.lim.maxIterations) {
+      const tf = def.fields.find((x) => x.kind === 'text');
+      throw this.codeErr('collection.too-many', s, { count: rows.length, plural: def.plural, max: this.lim.maxIterations, example: `repeat for each ${def.item} in ${def.plural} where ${tf?.name ?? 'name'} = "..."` });
+    }
+    if (rows.length === 0) this.warn(`No ${def.item} matches, so the loop does not run.`, s.source ?? s);
+    const nameKey = s.name?.toLowerCase();
+    if (nameKey && RESERVED.has(nameKey)) throw this.err(`\`${s.name}\` is a word of the language and cannot be a name.`, s.nameSpan ?? s, 'Choose another name, like row or floor.');
+    const savedCtx = this.ctx;
+    const savedIndex = this.own('index');
+    const savedName = nameKey ? this.own(nameKey) : undefined;
+    try {
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i]!;
+        this.ctx = def.source === 'elements' ? { kind: 'element', gid: row as string } : { kind: 'row', def, row, ids: null };
+        this.assign('index', i + 1);
+        if (nameKey) this.assign(nameKey, def.label(row));
+        const r = this.iterate(s.body, t);
+        t = r.t;
+        if (r.stop) break;
+      }
+    } finally {
+      this.ctx = savedCtx;
+      this.restore('index', savedIndex);
+      if (nameKey) this.restore(nameKey, savedName);
+    }
+    return t;
+  }
+
+  /** Stable sort by a value; text in natural order, NULL last. */
+  private sortBy(rows: unknown[], get: (row: unknown) => string | number | boolean | null): unknown[] {
+    return rows
+      .map((r, i) => ({ r, i, v: get(r) }))
+      .sort((a, b) => {
+        if (a.v === null || b.v === null) return a.v === b.v ? a.i - b.i : a.v === null ? 1 : -1;
+        if (typeof a.v === 'number' && typeof b.v === 'number') return a.v - b.v || a.i - b.i;
+        return String(a.v).localeCompare(String(b.v), 'en', { numeric: true, sensitivity: 'base' }) || a.i - b.i;
+      })
+      .map((x) => x.r);
   }
 
   /** One round of a loop body; `exit repeat` stops the loop, `next repeat` goes on with the next round (the time reached is kept). */
@@ -1055,6 +1450,12 @@ class Compiler {
         seen.add(pk);
       }
       this.defs.set(key, s);
+      const shadow = findStatement(key);
+      if (shadow && !isAmbiguous(shadow)) this.codeWarn('name.shadows-statement', s.nameSpan, { name: s.name, usage: shadow.def.usage });
+    }
+    for (const s of program.body) {
+      if (s.kind !== 'useExt' || !this.opts.library?.(s.ext)) continue;
+      this.codeWarn('ext.use-word-is-library', s.extSpan, { name: s.ext }, { fix: [{ line: s.extSpan.line, col: s.extSpan.col, end: s.extSpan.end, text: `"${s.ext}"` }] });
     }
     for (const s of program.body) if (s.kind === 'param') this.declareParam(s);
     this.checkGivenParams();
@@ -1140,6 +1541,11 @@ class Compiler {
     if (!get) throw this.err(`\`use "${name}"\` needs the saved scripts, which are not available here.`, site, 'Run the script in the viewer (Script tab), or give the compiler a `library` function; the command line takes --use-dir.');
     const text = get(name);
     if (text === null || text === undefined) {
+      const ext = extension(key);
+      if (ext && !ext.hidden) {
+        const raw = { line: nameText.line, col: nameText.col, end: nameText.end };
+        throw this.codeErr('ext.use-string-is-extension', raw, { name: name.trim(), usage: ext.options?.[0]?.usage ?? `use ${ext.ns}` }, { fix: [{ ...raw, text: name.trim() }] });
+      }
       const names = this.opts.libraryNames?.() ?? [];
       const near = nearest(name, names);
       throw this.err(`There is no saved script named "${name}" to use.`, site, near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : names.length ? `The saved scripts are ${names.slice(0, 6).map((n) => `"${n}"`).join(', ')}.` : 'Save the library script first (Script tab, Save), then run this one.');
@@ -1611,9 +2017,11 @@ class Compiler {
   }
 }
 
+const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
+
 /** What `it` reads as: the name of a set, the guid of an element or of an issue. */
 function itText(c: NonNullable<Ctx>): string {
-  return c.kind === 'set' ? c.name : c.kind === 'issue' ? c.guid : c.gid;
+  return c.kind === 'set' ? c.name : c.kind === 'issue' ? c.guid : c.kind === 'row' ? c.def.label(c.row) : c.gid;
 }
 
 /** Number as text for captions and messages: 2, 0.5, 1.25. */
@@ -1623,9 +2031,10 @@ export function fmt(n: number): string {
 
 /** Compile a parsed program. Errors come back in the result; the score is null when there is one. */
 export function compileProgram(program: Program, parseErrors: ScriptDiagnostic[], text: string, opts: CompileOptions = {}): CompileResult {
-  // Syntax errors first: compiling a program with lines left out would only add errors that follow from them.
-  if (parseErrors.some((e) => e.severity === 'error')) return { params: paramDecls(program).map((p) => ({ ...p, value: p.default })), score: null, errors: parseErrors, program };
+  // R2: syntax errors do not stop the compile; the lines that failed are left out (or poison the names they would define) and the
+  // compiler runs as a check, so the name and model errors of the other lines show in the same pass.
   const c = new Compiler(opts, text);
+  const syntax = parseErrors.some((e) => e.severity === 'error');
   let end = 0;
   try {
     c.hoist(program);
@@ -1634,9 +2043,11 @@ export function compileProgram(program: Program, parseErrors: ScriptDiagnostic[]
   } catch (e) {
     if (!(e instanceof Abort) && !(e instanceof LoopSignal)) throw e;
   }
-  const errors = [...parseErrors, ...c.diags].sort((a, b) => a.line - b.line || a.col - b.col);
+  const errors = tidy([...parseErrors, ...c.diags]);
   const params = c.paramInfos;
-  if (errors.some((e) => e.severity === 'error')) return { params, score: null, errors, program };
+  const pending = c.pendingNs.size ? [...c.pendingNs].sort() : undefined;
+  const extra = pending ? { pending } : {};
+  if (syntax || errors.some((e) => e.severity === 'error')) return { params, score: null, errors, program, ...extra };
   const cues = c.cues.map((q, i) => ({ q, i })).sort((a, b) => a.q.at - b.q.at || a.i - b.i).map((x) => x.q);
   // `speed up N times`, or (without it) a long issue round fitted to about 100 seconds: the whole film is scaled, the simulated clock is not
   const long = Math.max(end, scoreEnd(cues));
@@ -1654,8 +2065,33 @@ export function compileProgram(program: Program, parseErrors: ScriptDiagnostic[]
     cues,
     source: { kind: 'script', ...(opts.name ? { name: opts.name } : {}), text },
   };
-  return { params, score, errors, program };
+  return { params, score, errors, program, ...extra };
 }
+
+/** R5 and R7: sorted by line; one error per line (the leftmost) and no warning on a line that has an error; at most 20 errors, then one line "and N more". */
+function tidy(all: ScriptDiagnostic[]): ScriptDiagnostic[] {
+  const sorted = [...all].sort((a, b) => a.line - b.line || a.col - b.col);
+  const errorLines = new Set(sorted.filter((d) => d.severity === 'error').map((d) => d.line));
+  const seenError = new Set<number>();
+  const out: ScriptDiagnostic[] = [];
+  for (const d of sorted) {
+    if (d.severity === 'error') {
+      if (seenError.has(d.line)) continue;
+      seenError.add(d.line);
+    } else if (d.severity === 'warning' && errorLines.has(d.line)) continue;
+    out.push(d);
+  }
+  const errs = out.filter((d) => d.severity === 'error');
+  if (errs.length <= MAX_ERRORS) return out;
+  const keep = new Set(errs.slice(0, MAX_ERRORS));
+  const last = errs[MAX_ERRORS - 1]!;
+  const rest = errs.length - MAX_ERRORS;
+  const cut = out.filter((d) => d.severity !== 'error' || keep.has(d));
+  cut.push({ severity: 'info', line: last.line, col: last.col, end: last.end, message: `and ${rest} more.`, code: 'syntax.more-errors' } as ScriptDiagnostic);
+  return cut;
+}
+
+const MAX_ERRORS = 20;
 
 /** Parse and compile a script text. Never throws. */
 export function compileScript(text: string, opts: CompileOptions = {}): CompileResult {

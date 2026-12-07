@@ -1,0 +1,8 @@
+--- script
+repeat for each storey in storeys
+  wait 1
+end repeat
+--- host
+none
+--- expect
+error | collection.needs-model | 1:1-34 | `repeat for each storey` needs the model, and none is loaded. | Open a model, then run the script again. | 

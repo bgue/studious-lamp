@@ -96,6 +96,25 @@ export function coreColumn(name: string): string | null {
 
 const partitionsOf = new WeakMap<SceneModel, PartitionSet>();
 
+/** A column an extension adds (the same shape as ColumnDef of src/anim/script/ext/types.ts, which re-exports it). */
+export interface ExtColumnDef {
+  /** `percent` gives `fourd.percent`. */
+  name: string;
+  kind: 'text' | 'number' | 'yesno' | 'date';
+  describe: string;
+  /** Short name allowed in criteria and facts? Default true. */
+  short?: boolean;
+  get(globalId: string, data: object): string | number | boolean | null;
+}
+
+/** Columns of script extensions (src/anim/script/ext): `<ns>.<name>`, and the short name unless the column says `short: false`. */
+interface ExtColumnSet {
+  cols: ReadonlyArray<ExtColumnDef>;
+  data: object;
+}
+const extColumnsOf = new WeakMap<SceneModel, Map<string, ExtColumnSet>>();
+const EXT_KIND: Record<ExtColumnDef['kind'], ColumnKind> = { text: 'string', number: 'number', yesno: 'boolean', date: 'string' };
+
 const kindOf = (v: Value): ColumnKind => (v === null ? 'empty' : (typeof v as ColumnKind));
 const merge = (a: ColumnKind, b: ColumnKind): ColumnKind => (a === 'empty' ? b : b === 'empty' || a === b ? a : 'mixed');
 
@@ -113,10 +132,14 @@ export class ModelTable implements QueryTable {
   private readonly distinctCache = new Map<string, Array<{ value: Value; count: number }>>();
   private columnsCache: ColumnInfo[] | null = null;
   private partitions: PartitionSet | null = null;
+  /** Extension columns by lower-case key (`fourd.percent`, and `percent` when short). */
+  private extKeys = new Map<string, { key: string; set: ExtColumnSet; def: ExtColumnDef }>();
+  private extList: Array<{ key: string; set: ExtColumnSet; def: ExtColumnDef }> = [];
 
   constructor(model: SceneModel) {
     this.els = model.elements;
     this.partitions = partitionsOf.get(model) ?? null;
+    this.setExtColumns(extColumnsOf.get(model) ?? null);
     this.size = model.elements.length;
     const byId = new Map(model.storeys.map((s) => [s.id, s]));
     this.storeyName = new Array(this.size);
@@ -155,6 +178,28 @@ export class ModelTable implements QueryTable {
     this.partitions = set;
     this.columnsCache = null;
     this.distinctCache.clear();
+  }
+
+  /** Attach the columns of the script extensions (or detach with null). */
+  setExtColumns(sets: Map<string, ExtColumnSet> | null): void {
+    this.extKeys = new Map();
+    this.extList = [];
+    for (const [ns, set] of sets ?? []) {
+      for (const def of set.cols) {
+        const key = `${ns}.${def.name}`;
+        const entry = { key, set, def };
+        this.extList.push(entry);
+        this.extKeys.set(key.toLowerCase(), entry);
+        if (def.short !== false && !this.extKeys.has(def.name.toLowerCase())) this.extKeys.set(def.name.toLowerCase(), entry);
+      }
+    }
+    this.columnsCache = null;
+    this.distinctCache.clear();
+  }
+
+  /** The canonical key of an extension column behind a name (qualified first, then short), or null. */
+  private extColumn(name: string): string | null {
+    return this.extKeys.get(name.toLowerCase())?.key ?? null;
   }
 
   /** The partition column behind a name (any case), or null when none is attached for it. */
@@ -197,7 +242,7 @@ export class ModelTable implements QueryTable {
     // A bare property name finds the property when only one set has it: `discipline` for `XR_Classification.Discipline`.
     const own = this.propLower.get(l);
     if (own) return own;
-    return this.partitionColumn(name) ?? this.propShort.get(l) ?? null;
+    return this.partitionColumn(name) ?? this.propShort.get(l) ?? this.extColumn(name);
   }
 
   accessor(name: string): Accessor | null {
@@ -205,6 +250,15 @@ export class ModelTable implements QueryTable {
     if (col === null) return null;
     const els = this.els;
     const b = (k: number): Accessor => (r) => els[r]!.bounds[k]!;
+    const ext = !this.propCount.has(col) ? this.extKeys.get(col.toLowerCase()) : undefined;
+    if (ext) {
+      const get = ext.def.get;
+      const data = ext.set.data;
+      return (r) => {
+        const v = get(els[r]!.globalId, data);
+        return v === undefined ? null : v;
+      };
+    }
     const pcol = this.partitions && !this.propCount.has(col) ? this.partitionColumn(col) : null;
     if (pcol) {
       const sc = schemeOfColumn(this.partitions!, pcol)!;
@@ -298,6 +352,14 @@ export class ModelTable implements QueryTable {
         if (count > 0) out.push({ name: n, core: true, count, kind: 'string', doc });
       }
     }
+    for (const e of this.extList) {
+      if (this.propCount.has(e.key)) continue;
+      const acc = this.accessor(e.key);
+      if (!acc) continue;
+      let count = 0;
+      for (let r = 0; r < this.size; r++) if (acc(r) !== null) count++;
+      out.push({ name: e.key, core: true, count, kind: EXT_KIND[e.def.kind], doc: e.def.describe });
+    }
     const keys = [...this.propCount.keys()].sort((a, b) => a.localeCompare(b));
     for (const k of keys) out.push({ name: k, core: false, count: this.propCount.get(k)!, kind: this.propKind.get(k) ?? 'empty' });
     this.columnsCache = out;
@@ -341,6 +403,17 @@ export function setModelPartitions(model: SceneModel, set: PartitionSet | null):
   if (set) partitionsOf.set(model, set);
   else partitionsOf.delete(model);
   tables.get(model)?.setPartitions(set);
+}
+
+/**
+ * Make the columns of a script extension appear in the query table of a model (`<ns>.<name>`; the short name too unless `short: false`).
+ * Called by the extension's host after its data is prepared; replaces the columns of the same namespace.
+ */
+export function registerExtColumns(model: SceneModel, ns: string, cols: ReadonlyArray<ExtColumnDef>, data: object): void {
+  let m = extColumnsOf.get(model);
+  if (!m) extColumnsOf.set(model, (m = new Map()));
+  m.set(ns, { cols, data });
+  tables.get(model)?.setExtColumns(m);
 }
 
 /** Forget the cached table of a model. Call after properties were added or changed (the classifier writes some). */

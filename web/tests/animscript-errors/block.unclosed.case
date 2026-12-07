@@ -1,0 +1,8 @@
+--- script
+repeat for each clash in clashes
+  wait 1
+wait 2
+--- host
+toy
+--- expect
+error | block.unclosed | 1:1-7 | This `repeat` is never closed. | Add `end repeat` after its last statement. | Add `end repeat` after line 3.

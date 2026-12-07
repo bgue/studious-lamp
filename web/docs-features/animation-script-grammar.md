@@ -28,9 +28,10 @@ CloseQuote    ::= '"' | '“' | '”'
 
 (* Numbers. A number may be followed directly by the unit s or sec (any case). No other letter may follow it; that includes an
    exponent: "1e3" is an error ("Unexpected `e3` right after the number 1"). The query grammar of section 8 has exponents. *)
-Number        ::= ( Digits ( "." Digits? )? | "." Digits ) GluedUnit?
+Number        ::= ( Digits ( "." Digits? )? | "." Digits ) ( GluedUnit | GluedLength )?
 Digits        ::= [0-9]+
 GluedUnit     ::= "s" | "sec" | "secs" | "second" | "seconds"      /* glued to the number: "2s", "2sec", "2seconds" (any case) */
+GluedLength   ::= "mm" | "cm" | "m"                                /* glued: "2m", "20mm" (any case); checked after GluedUnit, so "2s" stays seconds */
 
 (* Words. Letters, digits and underscores; segments joined by single dots (xray names, Pset_X.Prop). *)
 Word          ::= WordStart WordChar* ( "." WordChar+ )*
@@ -73,8 +74,8 @@ Lexical notes:
 ## 2. Statements and lines
 
 ```ebnf
-Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachChunk | While | RepeatWith | If | Def      /* Def only at the top level, section 2.1 */
-                | Param | Use                                                                          /* only at the top level, section 2.2 */
+Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachIn | ForEachChunk | While | RepeatWith | If | Def      /* Def only at the top level, section 2.1 */
+                | Param | Use | UseExt                                                                         /* only at the top level, section 2.2 */
 
 (* Block statements. The header is one line; the body is the statements up to the closing line. *)
 Together      ::= "together" EOL Script "end" "together"
@@ -84,6 +85,16 @@ ForEach       ::= "repeat" "for" "each" ( "element" | "elements" ) "in" Elements
 ForEachIssue ::= "repeat" "for" "each" ( "issue" | "issues" ) ( "in" "issues" )? ( "where" Str | "in" "order" "of" IssueOrder )* EOL Script "end" "repeat"   /* each of where and in order of at most once; `it` is the issue */
 IssueOrder    ::= "nearest" | "priority" | "number" | "route"
 
+(* The generic loop: one loop over any collection of an extension or of the core (elements, sets, storeys, issues). *)
+ForEachIn     ::= "repeat" "for" "each" ItemWord LoopName? "in" LoopSource LoopTail* EOL Script "end" "repeat"
+ItemWord      ::= QName                                            /* the singular of a collection: element, set, storey, issue, clash, change, activity, system */
+LoopName      ::= Word - "in"                                      /* optional: holds the row, like `it` */
+LoopSource    ::= Elements                                         /* when the item is element */
+                | QName                                            /* the plural of the collection: sets, storeys, issues, clashes, changes, activities, systems */
+LoopTail      ::= "where" ( Criteria | Str )                       /* Str (quoted) for issues: the text of the Issues filter; Criteria over the fields of the collection otherwise */
+                | "in" "order" "of" QName ( "descending" | "ascending" )?   /* each tail at most once */
+QName         ::= Word                                             /* a name, or namespace "." name: clashes, clash.clashes */
+
 (* One-line statements. *)
 Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
                 | Visibility | Overlays | SelectStmt | Caption | Label | Hover | Wait | Put | FadeNew | CallStmt | Return
@@ -92,6 +103,14 @@ Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
                 | Run | Export                                                         /* an operator of the registry, section 3.2 */
                 | WalkTo | FlyIssue | Examine | IssueStatus | Complete | Speed | CutLevels /* issue rounds, section 3.3 */
                 | AddStmt | SubtractStmt | Log                                           /* numbers and the console, section 3.3 */
+                | Ghost | Desaturate | Highlight | ClearLook | Legend                     /* look, section 3.4 */
+                | ExtStmt                                                               /* a statement an extension declares, section 13 */
+ExtStmt       ::= Word Token*                                      /* read by the extension that owns the first word; the page of the extension gives its rules */
+
+(* The extension line. `use` + String stays the library form (rule Use). *)
+UseExt        ::= "use" ExtName UseOption*
+ExtName       ::= "clash" | "film" | "fourd" | "issues" | "plant" | "revision" | "scan" | "zones"
+UseOption     ::= Word Expr?                                       /* each option belongs to its extension; see the extension pages listed in section 13 */
 
 (* A closing line holds nothing after its block word. Any other "end" line is an error. *)
 ```
@@ -284,7 +303,7 @@ ToOpt         ::= "to" String
    "YYYY-MM-DDTHH:MM" or "YYYY-MM-DDTHH:MM:SS"; the milestone is a name of the plan (any case). *)
 At            ::= "at" ( "date" | "milestone" ) String
 
-Tint          ::= "tint" Elements TintColour FadingOpt?
+Tint          ::= "tint" Elements ( TintColour | TintBy ) FadingOpt?
 TintColour    ::= Colour | ColourName | String | TintOff | Word   /* any other Word parses too; the compiler checks it and says "I do not know the colour" */
 TintOff       ::= "off" | "none" | "clear"
 ColourName    ::= "red" | "orange" | "yellow" | "green" | "teal" | "cyan" | "blue" | "indigo" | "purple" | "magenta"
@@ -424,6 +443,31 @@ end repeat
 walk to issue 1
 ```
 
+## 3.4 Look
+
+The look statements are read by the kernel and compiled by the look extension (`use look` is not needed; the words are soft).
+
+```ebnf
+Ghost         ::= "ghost" Elements ( TintOff | ByPercent )? FadingOpt?
+Desaturate    ::= "desaturate" Elements ( TintOff | ByPercent )? FadingOpt?
+Highlight     ::= "highlight" Elements ( TintColour )? ( FadingOpt | ForOpt )*
+ClearLook     ::= "clear" "look" ( "of" Elements )? FadingOpt?
+ByPercent     ::= "by" Expr "percent"?                             /* 0 to 100 */
+TintBy        ::= "by" FieldName TintByOpt*
+FieldName     ::= QName | String                                   /* a column: storey, class, fourd.percent, "Pset_WallCommon.FireRating" */
+TintByOpt     ::= "ramp" RampName "reversed"?
+                | ( "colours" | "colors" ) TintColour ( "," TintColour )*
+                | "from" Expr "to" Expr
+                | "steps" Expr                                     /* 2 to 9 */
+                | "as" ( "categories" | "numbers" )                /* each option at most once; ramp and colours exclude each other */
+RampName      ::= "viridis" | "heat" | "blues" | "traffic" | "diverging" | "safe" | "bright"
+Legend        ::= "legend" ( "off" | LegendTitle? ( "with" LegendEntry ( "," LegendEntry )* )? ForOpt? )
+LegendTitle   ::= String ( "&" StrPart )*                           /* starts with a quoted text */
+LegendEntry   ::= TintColour Str
+```
+
+In `tint` and `highlight` a trailing tint colour ends the criteria; in `ghost` and `desaturate` a trailing `off`, `none` or `clear` does; the value-due test is the same as for `tint`.
+
 ## 4. Expressions and text
 
 ```ebnf
@@ -434,8 +478,8 @@ Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
 Primary       ::= Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
 Value         ::= Fact | Property | EList | Chunk | NumberOf | Sort    /* the text, list and element values; also usable where a number goes */
-Fact          ::= "the" FactName "of" Operand                      /* name, class, storey, type, globalid, material of an element; title, status, number, priority, level of `it` in repeat for each issue */
-FactName      ::= "name" | "class" | "storey" | "type" | "globalid" | "material" | "title" | "status" | "number" | "priority" | "level"
+Fact          ::= "the" FieldWord "of" Operand                      /* name, class, storey, type, globalid, material of an element; title, status, number, priority, level of `it` in repeat for each issue */
+FieldWord     ::= QName - ( "count" | "number" | "names" | "globalids" | "classes" | "storeys" | "types" | "elapsed" | "walked" | "selection" )   /* any field name; the compiler checks it against what the operand is (name, class, storey, type, globalid, material, title, status, priority, level, or a field of a collection row) */
 Property      ::= "property" ( String | Word ) "of" Operand        /* a property key such as "Pset_WallCommon.FireRating"; empty text when missing. A Word is a variable that holds the key: put "Pset_WallCommon.FireRating" into key, then property key of it */
 EList         ::= "the" ( "names" | "globalids" | "classes" | "storeys" | "types" ) "of" ElementsArg   /* comma-separated text, at most 500 values */
 Chunk         ::= ChunkUnit Expr ( "to" Expr )? "of" Operand        /* item 2 of x, char 1 to 3 of x: the singular only */
@@ -506,15 +550,25 @@ an error, and so is `it` outside `repeat for each`.
 
 ```ebnf
 (* Where a statement says elements. *)
-Elements      ::= "where" Criteria
+Elements      ::= ElemBase Relation* | Relation+                   /* the base narrowed by each relation in turn; no base: everything */
+ElemBase      ::= "where" Criteria
                 | ( "class" | "classes" ) ClassName ( "," ClassName )*
                 | "set" String
                 | "the" "selection"
                 | "selection"
-                | "everything"
+                | "everything" ( "except" ElemBase )?
                 | "it"
                 | "elements" String ( "," String )*
                 | "active" | "completed" | "critical"                /* 4D: states of the running schedule */
+                | ExtSet
+                | "(" Elements ")"
+ExtSet        ::= Word String?                                     /* a set an extension declares (clashing, added, deleted, ...); the pages of the extensions give them */
+Relation      ::= Within | ExtRelation
+Within        ::= "within" Length "of" ElemBase
+                | "near" ElemBase "within" Length                  /* the same, the other way round */
+ExtRelation   ::= Word ElemBase                                    /* a relation an extension declares (connected to, inside zone, ...) */
+Length        ::= Expr LengthUnit                                  /* the unit is required; a glued unit ("2m") counts */
+LengthUnit    ::= "m" | "metre" | "metres" | "meter" | "meters" | "cm" | "mm"
 ClassName     ::= Word | String
 
 (* A criteria is the tokens after where, up to the end of the line or the first token that ends it at parenthesis depth 0.
@@ -524,12 +578,15 @@ ClassName     ::= Word | String
         between, and, or, not, in, is). So "tint where class = IfcWall red" has the criteria "class = IfcWall" and the colour
         red, and "tint where name = red" keeps red as a value. A colour in double quotes never ends the criteria.
      2. A StopWord at depth 0 (inside parentheses a stop word is an ordinary word).
-     3. The end of the line.
+     3. A RelationStop word at depth 0, only when no value is due and only with its partner next: within + a number,
+        near + the start of an ElemBase, connected + to, upstream | downstream + of, inside + zone, clashing + with.
+     4. The end of the line.
    The tokens + * / & are errors inside a criteria. The tokens that are left must parse as a query (section 8). *)
 Criteria      ::= CriteriaToken+
 CriteriaToken ::= ( Word - StopWord ) | String | Number | "(" | ")" | "," | "-" | CmpOpToken
 CmpOpToken    ::= "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">="
 StopWord      ::= "over" | "ease" | "margin" | "fading" | "for" | "with" | "about" | "by" | "then" | "into"
+RelationStop  ::= "within" | "near" | "connected" | "upstream" | "downstream" | "inside" | "clashing"
 ```
 
 `class A, B` is the same as `where class IN ('A', 'B')`. `set "Name"` names a stored selection set. `elements "id"` lists
@@ -808,3 +865,19 @@ choice is stated here:
 - Where a number is wanted, text is an error ("This is text, not a number"); join text with `&`, which also formats numbers (`"Level " & 2`).
 - The label fields `activity`, `percent` and `finish` are for 4D: the HUD fills them from the activity of the element in the running schedule.
 - `explode`, `collapse` and `section box` need the viewer's 4D cue runners (`src/anim/fourd/viewerTargets.ts`); a player without them skips the cues.
+
+## 13. Extensions
+
+Extensions add statements, sets, relations and collections. Each has its own page, `animation-script-ext-<ns>.md`, whose rules are compared by a test with the grammar the extension declares. A page with no rules yet is a stub. The rules of the pages read as one grammar with this page.
+
+| Extension | Page | Words |
+| --- | --- | --- |
+| look | `animation-script-ext-look.md` | `ghost`, `desaturate`, `highlight`, `clear look`, `legend`, `tint ... by` |
+| fourd | `animation-script-ext-fourd.md` | `schedule`, `at`, `explode`, `collapse`, `focus`, `section` and the states `active`, `completed`, `critical` |
+| issues | `animation-script-ext-issues.md` | `walk to issue`, `fly to issue`, `examine`, `complete`, `repeat for each issue` |
+| clash | `animation-script-ext-clash.md` | `clashing with`, `repeat for each clash` |
+| revision | `animation-script-ext-revision.md` | `added`, `deleted`, `changed`, `repeat for each change` |
+| scan | `animation-script-ext-scan.md` | point-cloud sets |
+| plant | `animation-script-ext-plant.md` | `connected to`, `upstream of`, `downstream of`, `repeat for each system` |
+| zones | `animation-script-ext-zones.md` | `zone`, `route`, `remove zone`, `inside zone` |
+| film | `animation-script-ext-film.md` | `subtitle`, `chapter` |

@@ -1,0 +1,7 @@
+--- script
+use clash check penetration
+use clash check clearance
+--- host
+toy
+--- expect
+error | ext.use-twice | 2:1-26 | `use clash` is given twice with different checks (["penetration"] on line 1, ["clearance"] here). | A script runs one list of checks. Remove one of the lines. | 

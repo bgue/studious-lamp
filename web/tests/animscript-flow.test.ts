@@ -17,6 +17,7 @@ const resolve = (ref: ElementRef): string[] | null => {
   if ('set' in ref) return ref.set === 'Pumps' ? ['p1'] : [];
   if ('selection' in ref) return [];
   if ('schedule' in ref) return null;
+  if ('allExcept' in ref || 'ghosts' in ref) return null;
   const q = ref.query;
   if (q.includes('IfcDoor') && q.includes('Level 1')) return ['d1', 'd2'];
   if (q.includes('IfcDoor')) return DOORS;

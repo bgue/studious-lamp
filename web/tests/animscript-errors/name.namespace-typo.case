@@ -1,0 +1,8 @@
+--- script
+repeat for each element in everything
+  caption the fourdd.percent of it for 1 seconds
+end repeat
+--- host
+fzk
+--- expect
+warning | name.namespace-typo | 2:3-49 | No column is called `fourdd.percent`, so it reads as empty for every element. | Did you mean `fourd.percent`? | 

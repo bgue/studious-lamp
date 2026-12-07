@@ -59,7 +59,12 @@ export interface QuerySub {
   at: number;
   len: number;
   name: string;
+  /** `the name of it` in value position of a criteria: the fact of the loop row; `name` is its text. */
+  fact?: { field: string };
 }
+
+/** A distance with its unit: `2 m`, `20mm`. The unit is required (script-extensions.md A.6). */
+export type Length = Span & { v: Num; unit: 'm' | 'cm' | 'mm' };
 
 /** Which elements a statement acts on. */
 export type Elements = Span &
@@ -73,6 +78,12 @@ export type Elements = Span &
     | { k: 'gids'; ids: string[] }
     /** 4D: the elements in this state of the running schedule (`active`, `completed`, `critical`). */
     | { k: 'schedule'; set: 'active' | 'completed' | 'critical' }
+    /** A set word of an extension (`late`, `new`, `clashes`): resolved by the extension. */
+    | { k: 'ext'; ext: string; set: string; node: unknown }
+    /** `everything except <elements>`. */
+    | { k: 'except'; of: Elements }
+    /** A base narrowed by relations, left to right (intersection); no base: everything. `ext` is `core` for `within`. */
+    | { k: 'narrow'; base: Elements | null; relations: Array<{ ext: string; rel: string; node: unknown } & Span> }
   );
 
 /** A text of the 4D statements with where it stands (a plan name, a date, a milestone, a storey, a colour). */
@@ -141,7 +152,7 @@ export type Stmt =
   /** `at date "YYYY-MM-DD"` / `at milestone "name"`: the statements after it start at that moment of the running schedule. */
   | (Base & { kind: 'at'; what: 'date' | 'milestone'; value: Text })
   /** `tint <elements> <colour> [fading over N]`; colour null = `off`. */
-  | (Base & { kind: 'tint'; target: Elements; colour: Text | null; fading?: Num })
+  | (Base & { kind: 'tint'; target: Elements; colour: Text | null; fading?: Num; by?: TintBy })
   | (Base & { kind: 'explode'; mode: 'storeys' | 'radial'; by?: Num; over?: Num })
   | (Base & { kind: 'collapse'; over?: Num })
   | (Base & { kind: 'focus'; target: Elements | null })
@@ -169,10 +180,48 @@ export type Stmt =
   // ---- operators
   /** `run <operator id> [( name = value, ... )]`: runs a read or view operator of the registry (src/ops) at this moment. Instant.
    *  `export <operator id>(...)` is the same statement with `export` set: it runs an export operator, which hands out a file and changes nothing stored. */
-  | (Base & { kind: 'run'; op: string; opSpan: Span; args: Array<{ name: string; nameSpan: Span; value: Num }>; export?: true });
+  | (Base & { kind: 'run'; op: string; opSpan: Span; args: Array<{ name: string; nameSpan: Span; value: Num }>; export?: true })
+  // ---- script extensions (docs/design/script-extensions.md A.9)
+  /** A statement of an extension: `node` is what its `parse` returned. */
+  | (Base & { kind: 'ext'; ext: string; stmt: string; node: unknown })
+  /** `repeat for each <item> [name] in <source> [where ...] [in order of ...]`: the generic loop over a collection. */
+  | (Base & { kind: 'forEachIn'; item: string; collection: string; name?: string; nameSpan?: Span; source?: Elements; where?: Elements | Str; order?: { by: string; desc?: boolean; span?: Span }; body: Stmt[] })
+  /** `use <extension> [options]`: top level only. */
+  | (Base & { kind: 'useExt'; ext: string; extSpan: Span; options: Array<{ name: string; nameSpan: Span; value: unknown }> })
+  /** `ghost`, `desaturate`, `highlight`, `clear look`: parsed by the kernel, compiled by the look extension. */
+  | (Base & { kind: 'look'; op: 'ghost' | 'desaturate' | 'highlight' | 'clear'; target: Elements | null; amount?: Num; off?: boolean; colour?: Text; fading?: Num; for?: Num })
+  /** `legend ["Title"] [with <colour> "label", ...] [for N]` / `legend off`. */
+  | (Base & { kind: 'legend'; off?: boolean; title?: Str; entries?: Array<{ colour: Text; label: Str }>; for?: Num })
+  /** A line that did not parse (its error is already reported). Compiled as nothing; names it would have defined are poisoned. */
+  | (Base & { kind: 'error'; defines?: string[] });
+
+/** `tint <elements> by <field> ...`: parsed by the kernel, compiled by the look extension. `colour` is null then. */
+export interface TintBy {
+  field: string;
+  fieldSpan: Span;
+  ramp?: Text;
+  reversed?: boolean;
+  colours?: Text[];
+  from?: Num;
+  to?: Num;
+  steps?: Num;
+  as?: 'categories' | 'numbers';
+}
 
 export type StmtKind = Stmt['kind'];
 
+/** An extension the script turns on, by a `use` line or by its first word. */
+export interface ExtUse {
+  ns: string;
+  /** The options of its `use` line (none: only used). */
+  options: Array<{ name: string; value: unknown }>;
+  /** Where it was first named or used, for messages. */
+  at: Span;
+  explicit: boolean;
+}
+
 export interface Program {
   body: Stmt[];
+  /** Extensions the script uses (parser output, by namespace). */
+  exts?: Record<string, ExtUse>;
 }

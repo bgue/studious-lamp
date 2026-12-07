@@ -1,15 +1,47 @@
 // Errors and warnings of the animation script language: a message with line and column and, where one helps, a hint.
 // Pure module. Lines and columns are 1-based; `end` is the column after the last character of the marked text.
 
-export type Severity = 'error' | 'warning';
+export type Severity = 'error' | 'warning' | 'info';
 
+/** One edit of a fix: replace the columns `col`..`end` of `line` with `text` (an insert has col = end). */
+export interface FixEdit {
+  line: number;
+  col: number;
+  end: number;
+  text: string;
+}
+
+/** All fields after `hint` are optional and additive (docs/design/script-extensions.md B.1): `formatDiagnostic` ignores them. */
 export interface ScriptDiagnostic {
   severity: Severity;
   line: number;
   col: number;
   end: number;
+  /** What is wrong, in one sentence, with the offending text in backticks. */
   message: string;
+  /** Assembled from the parts: did-you-mean, what is expected, the extension line. */
   hint?: string;
+  /** Stable code: `syntax.unknown-statement`, `clash.pending`. */
+  code?: string;
+  /** What could stand here, at most 8, most likely first. */
+  expected?: string[];
+  /** Did-you-mean candidates, best first, at most 3. */
+  suggestions?: string[];
+  /** Applying it removes this diagnostic. */
+  fix?: { title: string; edits: FixEdit[] };
+  /** The extension a message belongs to (`clash`): the editor links the help group. */
+  extension?: string;
+  related?: Array<{ line: number; col: number; end: number; message: string }>;
+}
+
+/** The v2 parts of a diagnostic that an error carries along until it becomes a diagnostic. */
+export interface ErrorExtras {
+  code?: string;
+  expected?: string[];
+  suggestions?: string[];
+  fix?: ScriptDiagnostic['fix'];
+  extension?: string;
+  related?: ScriptDiagnostic['related'];
 }
 
 /** An error that stops the statement being read; the parser collects it and goes on with the next line. */
@@ -20,13 +52,25 @@ export class ScriptError extends Error {
     readonly col: number,
     readonly end: number,
     readonly hint?: string,
+    readonly extras: ErrorExtras = {},
   ) {
     super(message);
     this.name = 'ScriptError';
   }
+  /** The same error with v2 parts added. */
+  with(extras: ErrorExtras): ScriptError {
+    return new ScriptError(this.message, this.line, this.col, this.end, this.hint, { ...this.extras, ...extras });
+  }
   toDiagnostic(severity: Severity = 'error'): ScriptDiagnostic {
     const d: ScriptDiagnostic = { severity, line: this.line, col: this.col, end: Math.max(this.end, this.col + 1), message: this.message };
     if (this.hint) d.hint = this.hint;
+    const x = this.extras;
+    if (x.code) d.code = x.code;
+    if (x.expected?.length) d.expected = x.expected.slice(0, 8);
+    if (x.suggestions?.length) d.suggestions = x.suggestions.slice(0, 3);
+    if (x.fix) d.fix = x.fix;
+    if (x.extension) d.extension = x.extension;
+    if (x.related?.length) d.related = x.related;
     return d;
   }
 }

@@ -1,0 +1,6 @@
+--- script
+inspect everything
+--- host
+toy-ambiguous
+--- expect
+error | name.ambiguous | 1:1-8 | `inspect` could be `clash.inspect` or `plant.inspect` here. | Write the full name, or add `use clash` at the top to choose it for the whole script. | 

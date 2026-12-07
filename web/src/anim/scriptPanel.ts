@@ -10,7 +10,7 @@ import { compileScript } from './script/compiler';
 import type { CompileOptions, CompileResult, ParamValue } from './script/compiler';
 import { formatDiagnostic } from './script/diagnostics';
 import type { ScriptDiagnostic } from './script/diagnostics';
-import { EXAMPLES } from './script/examples';
+import { allExamples } from './script/examples';
 import { getPlan, registerPlan } from './fourd/plans';
 import type { FourDPlan } from '../schedule/types';
 import { highlightLine, markPieces } from './script/highlight';
@@ -805,7 +805,7 @@ export class ScriptPanel {
       at: this.examplesBtn,
       label: 'Example scripts',
       heading: 'Examples',
-      items: EXAMPLES.map((e) => ({ label: e.title, act: e.id, title: e.about, help: 'Script tab/Example' })),
+      items: allExamples().map((e) => ({ label: e.title, act: e.id, title: e.about, help: 'Script tab/Example' })),
       onPick: (id) => this.loadExample(id),
       returnFocus: this.examplesBtn,
     });
@@ -820,7 +820,7 @@ export class ScriptPanel {
   }
 
   loadExample(id: string): boolean {
-    const ex = EXAMPLES.find((e) => e.id === id);
+    const ex = allExamples().find((e) => e.id === id);
     if (!ex) return false;
     // the 4D example plays the plan "Demo": build the demo plan of the model on screen when there is none yet
     if (/schedule\s+"Demo"/.test(ex.text) && !getPlan('Demo')) {

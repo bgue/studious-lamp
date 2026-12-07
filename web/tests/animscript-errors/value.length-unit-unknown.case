@@ -1,0 +1,6 @@
+--- script
+hide everything except class IfcSlab within 20 ft of class IfcStair
+--- host
+fzk
+--- expect
+error | value.length-unit-unknown | 1:48-50 | I do not know the distance unit `ft`. | Distances are in m, cm or mm. | 

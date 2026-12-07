@@ -1,6 +1,9 @@
 // Example scripts for the editor's Examples menu. Each compiles without errors on a model that has what it names (the
 // process-plant sample for the pumps, synth5k for the storeys); the tests compile them with a fake model.
 
+import { extensions } from './ext/registry';
+import './ext';
+
 export interface ScriptExample {
   id: string;
   title: string;
@@ -277,3 +280,18 @@ end floorLabel
     },
   },
 ];
+
+/** The built-in examples and the ones the registered extensions bring (`ext.examples`); an id is never taken twice. */
+export function allExamples(): ScriptExample[] {
+  const out: ScriptExample[] = [...EXAMPLES];
+  const ids = new Set(out.map((e) => e.id));
+  for (const x of extensions()) {
+    for (const e of x.examples ?? []) {
+      const id = `${x.ns}-${e.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      if (ids.has(id)) continue;
+      ids.add(id);
+      out.push({ id, title: e.name, about: `Example of the ${x.title} extension.`, text: e.text });
+    }
+  }
+  return out;
+}

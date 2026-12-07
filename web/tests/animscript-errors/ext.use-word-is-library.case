@@ -1,0 +1,6 @@
+--- script
+use clash
+--- host
+toy-library
+--- expect
+warning | ext.use-word-is-library | 1:5-10 | `use clash` turns on the clash extension; your saved script "clash" is not loaded by it. | For the saved script write `use "clash"` with double quotes. | Add the quotes.

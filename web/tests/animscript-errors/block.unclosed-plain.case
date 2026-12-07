@@ -1,0 +1,7 @@
+--- script
+repeat 3 times
+  wait 1
+--- host
+none
+--- expect
+error |  | 1:1-7 | The `repeat` on line 1 has no `end repeat`. | Add a line `end repeat` after its last statement. | 

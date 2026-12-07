@@ -1,0 +1,8 @@
+--- script
+repeat for each clash in clashes
+  wait 1
+end if
+--- host
+toy
+--- expect
+error | block.wrong-end | 3:5-7 | `end if` closes nothing here: the open block is the `repeat` of line 1. | Close the repeat first with `end repeat`. | 

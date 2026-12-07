@@ -1,13 +1,15 @@
 // The grammar page, read as a grammar: structure lint of its ebnf blocks (no rule defined twice, none used but undefined, none
 // defined but unused), and a table that ties every kind of the syntax tree (src/anim/script/ast.ts) to a rule of the page.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { WEB } from './revision-helpers';
 import { ebnfBlocks, lintRules, readRules } from './ebnf-helpers';
 
 const read = (f: string): string => readFileSync(resolve(WEB, f), 'utf8');
-const GRAMMAR = read('docs-features/animation-script-grammar.md');
+const EXT_PAGES = readdirSync(resolve(WEB, 'docs-features')).filter((f) => /^animation-script-ext-.*\.md$/.test(f)).sort();
+// the main page and the pages of the extensions are one grammar
+const GRAMMAR = [read('docs-features/animation-script-grammar.md'), ...EXT_PAGES.map((f) => read(`docs-features/${f}`))].join('\n');
 
 /** The text of a numbered section of the page: from its `## n.` heading to the next `## ` heading. */
 function section(n: number): string {
@@ -18,7 +20,7 @@ function section(n: number): string {
 
 /** Rules that are not used by another rule on purpose: the start rule, and rules that describe words of the language for the
  *  reader or for a test that compares them with the code (the reserved names, the loop names). */
-const START_OR_PROSE_ONLY = ['Script', 'Token', 'Query', 'Summary', 'ReservedName', 'LoopVar'];
+const START_OR_PROSE_ONLY = ['Script', 'Token', 'Query', 'Summary', 'ReservedName', 'LoopVar', 'RelationStop'];
 
 describe('grammar page: structure of the ebnf blocks', () => {
   const rules = readRules(ebnfBlocks(GRAMMAR));
@@ -130,6 +132,12 @@ const STMT_RULE: Record<string, string | string[]> = {
   log: 'Log',
   speed: 'Speed',
   cutLevels: 'CutLevels',
+  forEachIn: 'ForEachIn',
+  useExt: 'UseExt',
+  ext: 'ExtStmt',
+  look: ['Ghost', 'Desaturate', 'Highlight', 'ClearLook'],
+  legend: 'Legend',
+  error: 'Statement', // a line that did not parse: kept in the tree only to poison the names it would define
 };
 
 /** Expression kind (`k` of `Num`) -> the rule that reads it. */
@@ -165,6 +173,9 @@ const ELEMENTS_RULE: Record<string, string | string[]> = {
   it: 'Elements',
   gids: 'Elements',
   schedule: 'Elements',
+  ext: 'ExtSet',
+  except: 'ElemBase',
+  narrow: 'Relation',
 };
 
 describe('grammar page: every kind of the syntax tree has a rule', () => {

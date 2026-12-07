@@ -1,0 +1,8 @@
+--- script
+repeat for each clash in clashes
+  wait 1
+end repeat
+--- host
+toy-many
+--- expect
+error | collection.too-many | 1:1-33 | There are 600 clashes; a loop can run at most 500 times. | Narrow them, for example: repeat for each clash in clashes where title = "...". | 
