@@ -367,7 +367,7 @@ function buildStyle(inp: BlenderScriptInput): Built {
     }
   } else if (!st.xray && !imaging) mapped.push('x-ray off: every element is solid');
   const focusFront = st.display.inFront && ghostable;
-  if (focusFront) mapped.push('focus in front: the focus is rendered again alone (a second scene, XRAY_FocusScene, film transparent) and composited over the picture, so the highlighted parts show through the ghosts and the solid elements, as in the viewer; set STYLE["focus_front"] to False to switch it off');
+  if (focusFront) mapped.push('focus in front: the focus is rendered again alone (a second view layer of the same scene, XRAY_FocusLayer, that sees only the focus) and composited over the picture, so the highlighted parts show through the ghosts and the solid elements, as in the viewer; set STYLE["focus_front"] to False to switch it off');
   if (ghostable) mapped.push('ghost stacking: ghosts draw their front faces only, as the viewer\'s ghost pass does (a closed solid is one layer, not two), so overlapping ghosts do not pile up to a grey wash; set STYLE["ghost_cull_back"] to False for both faces');
   const nSel = lk ? lk.elements.filter((e) => e.sel).length : 0;
   if (nSel && o.highlight) mapped.push(`selection highlight: the ${nSel} selected element${nSel === 1 ? '' : 's'} are mixed ${Math.round(SELECT_MIX * 100)} % toward the viewer's highlight colour in sRGB numbers, as the renderer does (the tint is in the colour the surface is lit from) (colour ${SELECT_TINT.join(', ')}); set STYLE["highlight"]["enabled"] to False to keep their own colour`);

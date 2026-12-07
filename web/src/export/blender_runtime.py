@@ -164,6 +164,9 @@ def clear_previous(scene):
         if obj.name.startswith(PREFIX) and obj.type in ("CAMERA", "LIGHT") and not (keep_cam and obj.type == "CAMERA"):
             bpy.data.objects.remove(obj, do_unlink=True)
     remove_compositor_nodes(scene)
+    fl = scene.view_layers.get(PREFIX + "FocusLayer")
+    if fl is not None and len(scene.view_layers) > 1:
+        scene.view_layers.remove(fl)
     for fs in list(bpy.data.scenes):
         if fs.name.startswith(PREFIX) and fs is not scene:
             bpy.data.scenes.remove(fs)
@@ -176,7 +179,9 @@ def clear_previous(scene):
             restore_object(obj, orig)
         except Exception as exc:
             note("could not restore %s: %s" % (obj.name, exc))
-        for key in ("xray_orig", "xray_role", "xray_opacity"):
+        if obj.get("xray_root") and obj.name not in scene.collection.objects:
+            scene.collection.objects.link(obj)
+        for key in ("xray_orig", "xray_role", "xray_opacity", "xray_root"):
             if key in obj:
                 del obj[key]
     for key in scene.get("xray_linesets_off", []):
@@ -1368,63 +1373,49 @@ def drop_sync_handler():
             bpy.app.handlers.render_pre.remove(h)
 
 
+FOCUS_LAYER = PREFIX + "FocusLayer"
+
+
 def sync_focus_scene(main=None):
-    """Copy what a still needs from the main scene to the focus scene: engine, size, samples, colour management, camera, world."""
-    main = main or bpy.context.scene
-    fs = next((x for x in bpy.data.scenes if x.name.startswith(PREFIX) and x is not main), None)
-    if fs is None:
-        return None
-    try:
-        fs.render.engine = main.render.engine
-        fs.render.resolution_x = main.render.resolution_x
-        fs.render.resolution_y = main.render.resolution_y
-        fs.render.resolution_percentage = main.render.resolution_percentage
-        fs.render.film_transparent = True
-        fs.frame_current = main.frame_current
-        fs.camera = main.camera
-        fs.world = main.world
-        for a in ("taa_render_samples", "taa_samples", "use_gtao", "use_raytracing", "fast_gi_distance", "use_shadows"):
-            if hasattr(main.eevee, a) and hasattr(fs.eevee, a):
-                setattr(fs.eevee, a, getattr(main.eevee, a))
-        if main.render.engine == "CYCLES":
-            fs.cycles.samples = main.cycles.samples
-            for a in ("device", "use_denoising", "max_bounces", "transparent_max_bounces"):
-                if hasattr(main.cycles, a):
-                    setattr(fs.cycles, a, getattr(main.cycles, a))
-        fs.view_settings.view_transform = main.view_settings.view_transform
-        fs.view_settings.look = main.view_settings.look
-        fs.view_settings.exposure = main.view_settings.exposure
-        fs.view_settings.gamma = main.view_settings.gamma
-        fs.display_settings.display_device = main.display_settings.display_device
-    except Exception as exc:
-        note("focus in front: could not copy the render settings (%s)" % exc)
-    return fs
+    """Kept for scripts of an earlier version that made a second scene; nothing to copy now (the focus layer is in the main scene)."""
+    return None
 
 
 def xray_sync_focus_scene(scene, *args):
-    sync_focus_scene(scene)
-
+    return None
 
 
 def setup_focus_front(scene, colls):
-    """A scene XRAY_FocusScene that holds only the XRAY_Focus collection, the camera and the light: the focus is never hidden by anything. Returns it, or None."""
+    """A second view layer XRAY_FocusLayer of the SAME scene that sees only the XRAY_Focus collection: the focus is never hidden by anything. One
+    render job draws both layers, so the still is the same every time (a second scene was a second render on its own GPU context, which headless
+    EEVEE of Blender 4.2 sometimes failed, and the focus then went missing). Returns the layer, or None."""
     if not STYLE.get("focus_front") or is_imaging():
         return None
     if not colls["focus"].objects:
         note("focus in front: no focus elements, nothing to draw in front")
         return None
-    fs = bpy.data.scenes.new(PREFIX + "FocusScene")
-    fs.collection.children.link(colls["focus"])
-    for obj in scene.collection.objects:
-        if obj.name.startswith(PREFIX) and obj.type in ("CAMERA", "LIGHT"):
-            fs.collection.objects.link(obj)
-    sync_focus_scene(scene)
-    keep = [l for l in STYLE["edges"]["lines"] if l.get("scope") in (None, "focus")]
-    setup_edges(fs, {"focus": colls["focus"]}, keep)
-    drop_sync_handler()
-    bpy.app.handlers.render_pre.append(xray_sync_focus_scene)
-    RUN_STATS["focus_scene"] = fs.name
-    return fs
+    # Elements sitting directly in the scene collection (a GLB import) cannot be excluded per layer: they are linked in the XRAY_ collections too,
+    # so take them out of the root (put back by the next run) and the layer can exclude every other collection.
+    for coll in colls.values():
+        for obj in list(coll.objects):
+            if obj.name in scene.collection.objects:
+                scene.collection.objects.unlink(obj)
+                obj["xray_root"] = 1
+    vl = scene.view_layers.new(FOCUS_LAYER)
+    vl.use_pass_z = True
+
+    def walk(lc):
+        for child in lc.children:
+            if child.collection is colls["focus"]:
+                continue
+            if colls["focus"].name in child.collection.children:
+                walk(child)  # a parent of the focus collection stays included, its other children do not
+                continue
+            child.exclude = True
+
+    walk(vl.layer_collection)
+    RUN_STATS["focus_layer"] = vl.name
+    return vl
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1498,20 +1489,41 @@ def setup_compositor(scene, fscene=None):
         out_node.location = (1000, 0)
         last = rl.outputs["Image"]
         x = -100
-        if fscene is not None:  # focus in front: the focus layer alone, alpha over the picture
+        if fscene is not None:  # focus in front: the focus layer alone, over the picture (its mask: where the depth is finite)
+            main_layer = scene.view_layers[0].name
+            rl.layer = main_layer
             rl2 = tree.nodes.new("CompositorNodeRLayers")
             rl2.name = rl2.label = PREFIX + "FocusLayer"
-            rl2.scene = fscene
-            rl2.layer = fscene.view_layers[0].name
+            rl2.scene = scene
+            rl2.layer = fscene.name
             rl2.location = (-400, -400)
-            over = tree.nodes.new("CompositorNodeAlphaOver")
-            over.name = over.label = PREFIX + "FocusOver"
-            over.location = (x, -150)
-            bg = over.inputs["Background"] if "Background" in over.inputs else over.inputs[1]
-            fg = over.inputs["Foreground"] if "Foreground" in over.inputs else over.inputs[2]
-            tree.links.new(last, bg)
-            tree.links.new(rl2.outputs["Image"], fg)
-            last = over.outputs[0]
+            msk = tree.nodes.new("ShaderNodeMath" if five else "CompositorNodeMath")
+            msk.name = msk.label = PREFIX + "FocusMask"
+            msk.operation = "LESS_THAN"
+            msk.location = (-150, -550)
+            depth_out = rl2.outputs.get("Depth") or rl2.outputs.get("Z")
+            tree.links.new(depth_out, msk.inputs[0])
+            # the sky has the camera's far distance as its depth in 4.x and 1e10 in 5.x
+            far = float(scene.camera.data.clip_end) if scene.camera is not None and scene.camera.data is not None else 1.0e3
+            msk.inputs[1].default_value = min(far * 0.99, 1.0e6)
+            if five:
+                over = tree.nodes.new("ShaderNodeMix")
+                over.data_type = "RGBA"
+                over.name = over.label = PREFIX + "FocusOver"
+                over.location = (x, -150)
+                tree.links.new(msk.outputs[0], over.inputs[0])
+                tree.links.new(last, over.inputs[6])
+                tree.links.new(rl2.outputs["Image"], over.inputs[7])
+                last = over.outputs[2]
+            else:
+                over = tree.nodes.new("CompositorNodeMixRGB")
+                over.blend_type = "MIX"
+                over.name = over.label = PREFIX + "FocusOver"
+                over.location = (x, -150)
+                tree.links.new(msk.outputs[0], over.inputs[0])
+                tree.links.new(last, over.inputs[1])
+                tree.links.new(rl2.outputs["Image"], over.inputs[2])
+                last = over.outputs[0]
             x += 300
         if bloom:
             g = tree.nodes.new("CompositorNodeGlare")
@@ -1622,8 +1634,8 @@ def main():
     setup_world(scene)
     setup_light(scene)
     setup_render(scene)
-    setup_edges(scene, colls)
     fscene = setup_focus_front(scene, colls)
+    setup_edges(scene, colls)
     setup_compositor(scene, fscene)
     RUN_STATS["elements"] = len(elements)
     RUN_STATS["focus_front"] = fscene is not None

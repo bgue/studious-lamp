@@ -425,7 +425,7 @@ def case_occluder(bpy, glb, out_dir, occ_dir, render):
     ghost_links = [l for l in wm.node_tree.links if l.from_node.bl_idname == "ShaderNodeObjectInfo" and l.from_socket.name == "Alpha"]
     check(wm.name.startswith("XRAY_Ghost") and ghost_links, "occluder: the wall uses the ghost material, whose opacity comes from the Object Info alpha")
     check(not wall.visible_shadow, "occluder: a ghosted wall casts no shadow")
-    check(g["RUN_STATS"].get("focus_front") is True and any(s.name == "XRAY_FocusScene" for s in bpy.data.scenes), "occluder: the focus in front scene exists")
+    check(g["RUN_STATS"].get("focus_front") is True and "XRAY_FocusLayer" in sc.view_layers, "occluder: the focus in front layer exists")
     focus = objs[case["selGid"]]
     if render:
         set_percentage(sc, 640)
@@ -485,8 +485,8 @@ def case_occluder(bpy, glb, out_dir, occ_dir, render):
     rec = patched(base, '"occluders": "exported"', '"occluders": "recompute"')
     g3, sc3, objs3 = run("recompute", rec)
     al3 = alphas_of(objs3)
-    ghosted_v = {k for k, v in viewer.items() if v < 0.95}
-    ghosted_b = {k for k in viewer if k in al3 and al3[k] < 0.95}
+    ghosted_v = {k for k, v in viewer.items() if v < 0.9}  # clearly ghosted: elements within 0.05 of the 0.95 line move in and out on a 0.01 difference
+    ghosted_b = {k for k in viewer if k in al3 and al3[k] < 0.9}
     union = ghosted_v | ghosted_b
     jac = len(ghosted_v & ghosted_b) / max(1, len(union))
     d = sorted(abs(al3[k] - viewer[k]) for k in union if k in al3)
@@ -494,7 +494,7 @@ def case_occluder(bpy, glb, out_dir, occ_dir, render):
     p95 = d[int(len(d) * 0.95)] if d else 0
     print("  recompute: ghosted viewer %d, Blender %d, Jaccard %.3f; opacity difference median %.3f, 95th percentile %.3f, max %.3f; blocker %.3f (viewer %.3f); clear context %.3f" % (
         len(ghosted_v), len(ghosted_b), jac, med, p95, max(d) if d else 0, al3[case["blocker"]], case["blockerAlpha"], al3[case["clearContext"]]))
-    check(jac >= 0.8, "occluder: recompute ghosts the same set of elements (Jaccard %.3f, limit 0.8: the ghosted set is small once the tank is hidden and its edge is the 0.95 threshold)" % jac)
+    check(jac >= 0.9, "occluder: recompute ghosts the same set of elements (Jaccard %.3f, limit 0.9)" % jac)
     check(abs(al3[case["blocker"]] - case["blockerAlpha"]) <= 0.1, "occluder: recompute gives the blocking wall %.3f (viewer %.3f) within 0.1" % (al3[case["blocker"]], case["blockerAlpha"]))
     check(p95 <= 0.1, "occluder: recomputed opacities are within 0.1 of the viewer's (95th percentile %.3f, median %.3f)" % (p95, med))
     check(al3[case["clearContext"]] >= 0.95, "occluder: recompute keeps the clear context element opaque (%.3f)" % al3[case["clearContext"]])
