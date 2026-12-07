@@ -13,6 +13,7 @@ import { getPlan, planNames as registryPlanNames } from '../../../fourd/plans';
 import type { FourDPlan } from '../../../../schedule/types';
 import type { ElementState } from '../../../../schedule/types';
 import { registerColumns } from '../host';
+import type { OpImpl, OpOutcome } from '../../../../ops/types';
 import type { CollectionDef, ColumnDef, CompileCtx, ExtData, ExtHost, ExtNeed, HelpEntry, ParseCtx, ScriptExtension, SetDef, Str, Unavailable } from '../types';
 import { isPending } from '../types';
 import { once, quoted } from '../clash/shared';
@@ -190,6 +191,57 @@ export function prepareFourd(need: ExtNeed, host: ExtHost): ExtData | Unavailabl
   registerColumns(host.model.scene, 'fourd', COLUMNS, data);
   return data;
 }
+
+// ---------------------------------------------------------------- the read operator fourd.stateAt (manifest: ext/ops.ts)
+
+type StateAtParams = { date: string; plan?: { [key: string]: string }; planName?: string; state?: ElementState; limit?: number };
+const STATES: readonly ElementState[] = ['existing', 'future', 'active', 'complete', 'removed', 'behind', 'ahead'];
+const refuse = (message: string, code: 'bad_params' | 'poll_refused' = 'poll_refused'): OpOutcome => ({ ok: false, error: { code, message } });
+
+/**
+ * `fourd.stateAt`: the state of every element of a 4D plan on a date (`future`, `active`, `complete`, ...), as counts and, with `state`, the
+ * elements in that state. The plan is a plan file (`xray-4d plan` makes one), so it runs headless; else the one the 4D tab built, by name when
+ * several are loaded. Only elements that are in the model count.
+ */
+export const fourdStateAtImpl: OpImpl<StateAtParams> = {
+  async execute(ctx, p): Promise<OpOutcome> {
+    const t = dateMs(p.date);
+    if (t === null) return refuse(`date: \`${p.date}\` is not a date; write it as year-month-day, like 2027-03-01`, 'bad_params');
+    let plan: FourDPlan | null = null;
+    let name = '';
+    if (p.plan) {
+      const f = await ctx.io.read(p.plan as never);
+      try { plan = JSON.parse(new TextDecoder().decode(f.bytes)) as FourDPlan; } catch { return refuse(`plan: ${f.name} is not JSON`, 'bad_params'); }
+      if (!plan || !Array.isArray(plan.elements) || !Array.isArray(plan.tasks) || !plan.window) return refuse(`plan: ${f.name} is not a 4D plan (xray-4d plan makes one)`, 'bad_params');
+      name = f.name;
+    } else {
+      const names = registryPlanNames();
+      name = p.planName ?? (names.length === 1 ? names[0]! : '');
+      if (!name) return refuse(names.length ? `${names.length} 4D plans are loaded (${quoted(names)}): give planName.` : 'No 4D plan is loaded: give a plan file (plan), or link a schedule in the 4D tab first.');
+      plan = getPlan(name);
+      if (!plan) return refuse(`There is no 4D plan called "${name}".${names.length ? ` The loaded plans are ${quoted(names)}.` : ''}`);
+    }
+    const view = viewOf(name, plan);
+    const known = ctx.model?.scene.byGlobalId;
+    const counts: Record<string, number> = {};
+    const listed: string[] = [];
+    let notInModel = 0;
+    for (const tl of plan.elements) {
+      if (known && !known.has(tl.globalId)) { notInModel++; continue; }
+      const s = view.state(tl.globalId, t)!;
+      counts[s] = (counts[s] ?? 0) + 1;
+      if (p.state === s) listed.push(tl.globalId);
+    }
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const limit = Math.max(1, Math.min(5000, Math.floor(p.limit ?? 500)));
+    return {
+      ok: true,
+      value: { date: isoDay(t), plan: name, project: plan.schedule.project, counts, total, notInModel, ...(p.state ? { state: p.state, count: listed.length, truncated: listed.length > limit, elements: listed.slice(0, limit) } : {}) },
+      summary: `On ${isoDay(t)}: ${STATES.filter((s) => counts[s]).map((s) => `${counts[s]} ${s}`).join(', ') || 'no elements of the model are in the plan'}`,
+      facts: { total, notInModel, ...Object.fromEntries(Object.entries(counts)) },
+    };
+  },
+};
 
 // ---------------------------------------------------------------- help, grammar, messages
 

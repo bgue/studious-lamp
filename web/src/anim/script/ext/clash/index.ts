@@ -9,9 +9,10 @@
 //
 // `prepare` asks the viewer's engine (engine.ts) once per run; the rows are keyed `clash:<check>|<a>|<b>`.
 
-import { registerColumns } from '../host';
+import { extHostOf, registerColumns } from '../host';
 import type { CollectionDef, ColumnDef, CompileCtx, ExtData, ExtHost, ExtNeed, HelpEntry, ParseCtx, RelationDef, ScriptExtension, SetDef, Unavailable } from '../types';
-import { isPending } from '../types';
+import { isPending, isUnavailable } from '../types';
+import type { OpImpl, OpOutcome } from '../../../../ops/types';
 import type { ClashCheck } from '../../../../issues/clash';
 import type { Elements } from '../../ast';
 import { clashEngine } from './engine';
@@ -101,12 +102,12 @@ const COLUMNS: ColumnDef[] = [
 const NO_MODEL: Unavailable = { unavailable: 'no model is open', hint: 'Open a model, then run the script again.' };
 const NO_ENGINE: Unavailable = { unavailable: 'the clash checks run in the viewer, with the model open', hint: 'Run the script in the viewer.' };
 
-export function prepareClash(need: ExtNeed, host: ExtHost): ExtData | Unavailable {
+/** The clash rows of the checks, from the viewer's engine; no column is registered (the read operator `clash.list` uses this alone). */
+export function clashData(checks: readonly ClashCheck[], host: ExtHost): ClashData | Unavailable {
   const model = host.model;
   if (!model) return NO_MODEL;
   const engine = clashEngine();
   if (!engine) return NO_ENGINE;
-  const checks = (Array.isArray(need.options.check) && need.options.check.length ? (need.options.check as ClashCheck[]) : ['penetration']) as ClashCheck[];
   const rows: ClashRow[] = [];
   if (checks.includes('penetration')) {
     host.progress(0, 1, 'Looking for penetrations');
@@ -117,11 +118,41 @@ export function prepareClash(need: ExtNeed, host: ExtHost): ExtData | Unavailabl
   if (checks.includes('clearance')) rows.push(...clearanceRows(engine.clearance() ?? [], model.scene));
   const seen = new Set<string>();
   const unique = rows.filter((r) => (seen.has(r.key) ? false : (seen.add(r.key), true)));
-  const data = dataOf(unique, checks);
-  registerColumns(model.scene, 'clash', COLUMNS, data);
   host.progress(1, 1, 'Clashes');
+  return dataOf(unique, [...checks]);
+}
+
+export function prepareClash(need: ExtNeed, host: ExtHost): ExtData | Unavailable {
+  const checks = (Array.isArray(need.options.check) && need.options.check.length ? (need.options.check as ClashCheck[]) : ['penetration']) as ClashCheck[];
+  const data = clashData(checks, host);
+  if (!isUnavailable(data) && host.model) registerColumns(host.model.scene, 'clash', COLUMNS, data);
   return data;
 }
+
+// ---------------------------------------------------------------- the read operator clash.list (manifest: ext/ops.ts)
+
+type ClashListParams = { checks?: ClashCheck[]; priority?: string; status?: string; limit?: number };
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** `clash.list`: the rows of the clash collection (worst first), as data. Needs the viewer's checks, so it refuses headless with the reason of `prepare`. */
+export const clashListImpl: OpImpl<ClashListParams> = {
+  execute(ctx, p): OpOutcome {
+    const checks = p.checks?.length ? p.checks : (['penetration'] as ClashCheck[]);
+    const d = clashData(checks, extHostOf(ctx));
+    if (isUnavailable(d)) return { ok: false, error: { code: 'poll_refused', message: `${cap(d.unavailable)}.${d.hint ? ` ${d.hint}` : ''}` } };
+    const all = bySeverity(d.rows).filter((r) => (!p.priority || r.priority === p.priority) && (!p.status || r.status === p.status));
+    const limit = Math.max(1, Math.min(2000, Math.floor(p.limit ?? 200)));
+    const rows = all.slice(0, limit).map((r) => ({ key: r.key, title: r.title, check: r.check, severity: r.severity, priority: r.priority, status: r.status, gap: r.gap, storey: r.storey, first: r.first, second: r.second, x: r.x, y: r.y, z: r.z }));
+    const by: Record<string, number> = {};
+    for (const r of all) by[r.priority] = (by[r.priority] ?? 0) + 1;
+    return {
+      ok: true,
+      value: { checks, count: all.length, byPriority: by, truncated: all.length > rows.length, rows },
+      summary: `${all.length} clash${all.length === 1 ? '' : 'es'} (${checks.join(', ')})`,
+      facts: { count: all.length, high: by['High'] ?? 0, truncated: all.length > rows.length },
+    };
+  },
+};
 
 // ---------------------------------------------------------------- help, grammar, messages
 

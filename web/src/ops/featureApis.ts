@@ -22,3 +22,4 @@ export const getImaging = (): Window['__xrayImaging'] => w()?.__xrayImaging;
 /** The clearance tool's scripting object (plugins/measure.ts); it is not declared on `Window`. */
 export const getClearance = (): { readonly enabled: boolean; setEnabled(on: boolean): void } | undefined => (w() as (Globals & { __xrayClearance?: { readonly enabled: boolean; setEnabled(on: boolean): void } }) | undefined)?.__xrayClearance;
 export const getConfigApi = (): Window['__xrayConfig'] => w()?.__xrayConfig;
+export const getSheets = (): Window['__xraySheets'] => w()?.__xraySheets;

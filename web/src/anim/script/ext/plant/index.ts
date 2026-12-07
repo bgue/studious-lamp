@@ -12,6 +12,7 @@
 import { along, buildGraph, connected, distances } from '../../../../plant/graph';
 import type { PlantGraph } from '../../../../plant/graph';
 import type { SceneModel } from '../../../../types';
+import type { OpImpl, OpOutcome } from '../../../../ops/types';
 import { registerColumns } from '../host';
 import { natural, once, warnOnce } from '../clash/shared';
 import type { CollectionDef, ColumnDef, CompileCtx, Elements, ExtData, ExtHost, ExtNeed, HelpEntry, ParseCtx, RelationDef, ScriptExtension, Unavailable } from '../types';
@@ -55,6 +56,52 @@ export function preparePlant(need: ExtNeed, host: ExtHost): ExtData | Unavailabl
   registerColumns(scene, 'plant', COLUMNS, data);
   return data;
 }
+
+// ---------------------------------------------------------------- the read operator plant.connected (manifest: ext/ops.ts)
+
+type ConnectedParams = { of: string; direction?: 'any' | 'downstream' | 'upstream'; flowFrom?: string; tolerance?: number; limit?: number };
+const GLOBAL_ID = /^[0-9A-Za-z_$]{22}$/;
+const bad = (message: string): OpOutcome => ({ ok: false, error: { code: 'bad_params', message } });
+
+/**
+ * `plant.connected`: the elements next to the ones named (`direction` any, the relation `connected to`), or, with a flow source, the ones
+ * after (`downstream`) or before (`upstream`) them. Pure over the scene, so it runs headless: the connections come from the ports of the file
+ * or from ends that touch (`source` says which).
+ */
+export const plantConnectedImpl: OpImpl<ConnectedParams> = {
+  execute(ctx, p): OpOutcome {
+    const scene = ctx.model!.scene;
+    const resolve = (text: string, what: string): string[] | OpOutcome => {
+      if (GLOBAL_ID.test(text.trim()) && scene.byGlobalId.has(text.trim())) return [text.trim()];
+      try { return ctx.model!.query(text); } catch (e) { return bad(`${what}: ${e instanceof Error ? e.message : String(e)}`); }
+    };
+    const tolerance = (p.tolerance ?? 20) / 1000;
+    const named = resolve(p.of, 'of');
+    if (!Array.isArray(named)) return named;
+    if (p.direction && p.direction !== 'any' && !p.flowFrom) return bad('flowFrom: upstream and downstream need to know where the flow starts: give flowFrom (a criteria text or a GlobalId); direction any needs no source.');
+    const graph = buildGraph(scene, { tolerance });
+    const start = named.map((g) => scene.byGlobalId.get(g)).filter((i): i is number => i !== undefined && graph.nodes.has(i));
+    const direction = p.direction ?? 'any';
+    let found: Set<number>;
+    if (direction === 'any') found = connected(graph, start);
+    else {
+      const src = resolve(p.flowFrom!, 'flowFrom');
+      if (!Array.isArray(src)) return src;
+      const ids = src.map((g) => scene.byGlobalId.get(g)).filter((i): i is number => i !== undefined && graph.nodes.has(i));
+      if (!ids.length) return { ok: false, error: { code: 'poll_refused', message: 'The flow source matches no pipe, valve or other distribution element.' } };
+      found = along(graph, distances(graph, ids), start, direction === 'downstream' ? 1 : -1);
+    }
+    const limit = Math.max(1, Math.min(5000, Math.floor(p.limit ?? 500)));
+    const all = [...found].sort((a, b) => a - b);
+    const elements = all.slice(0, limit).map((i) => { const e = scene.elements[i]!; return { globalId: e.globalId, ifcClass: e.ifcClass, name: e.name ?? '' }; });
+    return {
+      ok: true,
+      value: { source: graph.source, links: graph.links, toleranceMm: Math.round(tolerance * 1000), of: named.length, inGraph: start.length, direction, count: all.length, truncated: all.length > elements.length, elements },
+      summary: `${all.length} element${all.length === 1 ? '' : 's'} ${direction === 'any' ? 'connected to' : `${direction} of`} ${start.length} (connections from ${graph.source === 'ports' ? 'the ports of the file' : `ends that touch within ${Math.round(tolerance * 1000)} mm`})`,
+      facts: { count: all.length, start: start.length, links: graph.links, source: graph.source, direction },
+    };
+  },
+};
 
 const usable = (c: CompileCtx): PlantData | null => {
   const d = c.data<PlantData>('plant');

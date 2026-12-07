@@ -4,9 +4,10 @@
 
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
+import { bindOp } from '../ops/actionBridge';
 import { Keymap, isTypingTarget, setKeymap } from '../input/keymap';
 import { focusOwnerOf, widgetOwnsKey } from '../input/focusOwner';
-import { cycleRegion, watchRegionRing } from '../input/regions';
+import { watchRegionRing } from '../input/regions';
 import {
   bindMouseHistory,
   isNavigationMoving,
@@ -66,22 +67,8 @@ export const keymapPlugin: AppPlugin = {
     registerAction({ id: 'keys.edit', label: 'Edit shortcuts', group: 'Other', keys: [], run: () => editor.open() });
     registerAction({ id: 'keys.reset', label: 'Reset shortcuts', group: 'Other', keys: [], run: () => { km.resetAll(); showToast('Shortcuts reset to the defaults'); } });
 
-    registerAction({
-      id: 'focus.nextRegion',
-      label: 'Focus next region',
-      group: 'Panels',
-      keys: ['F6'],
-      description: 'Move keyboard focus to the next region: 3D view, left sidebar, right sidebar, top bar.',
-      run: () => void cycleRegion(app.canvas, 1),
-    });
-    registerAction({
-      id: 'focus.prevRegion',
-      label: 'Focus previous region',
-      group: 'Panels',
-      keys: ['Shift+F6'],
-      description: 'Move keyboard focus to the previous region.',
-      run: () => void cycleRegion(app.canvas, -1),
-    });
+    bindOp({ op: 'focus.nextRegion', keys: ['F6'] });
+    bindOp({ op: 'focus.prevRegion', keys: ['Shift+F6'] });
     // The canvas takes focus (keys go to the viewer, a focus ring shows after F6) without changing pointer behaviour.
     if (app.canvas.tabIndex < 0) app.canvas.tabIndex = 0;
     watchRegionRing();

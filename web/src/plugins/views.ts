@@ -892,7 +892,7 @@ export const viewsPlugin: AppPlugin = {
     bindOp({ op: 'views.save', keys: ['Ctrl+Shift+s'] });
     bindOp({ op: 'views.next', keys: ['Shift+PageDown'] });
     bindOp({ op: 'views.prev', keys: ['Shift+PageUp'] });
-    registerAction({ id: 'views.play', label: 'Play saved views', group: 'Views', keys: [], run: () => (c.playing ? c.stop() : c.play()) });
+    bindOp({ op: 'views.play', keys: [] });
     registerAction({ id: 'views.open', label: 'Open the saved views', group: 'Views', keys: [], run: () => c.tab?.show() });
 
     registerParamSection('views', {

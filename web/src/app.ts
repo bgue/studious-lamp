@@ -512,7 +512,7 @@ export class ViewerApp {
     // Keys go through the action registry (src/input/actions.ts); the keymap plugin owns dispatch, rebinding and
     // the navigation actions. These are the viewer's own base actions; plugins/keymap.ts refines `view.frame`.
     bindOp({ op: 'xray.toggle', keys: ['x'] });
-    registerAction({ id: 'view.frame', label: 'Frame all', group: 'Views', keys: ['f'], run: (app) => app.frameAll() });
+    bindOp({ op: 'view.frame', keys: ['f'] }); // plugins/keymap.ts (navigation) binds it again with the navigation switch as its enabled check
     bindOp({ op: 'select.clear', keys: ['Escape'] }, {
       // Escape first closes overlays and leaves add mode; only then does it clear the selection (the operator)
       before: () => {

@@ -8,7 +8,6 @@
 
 import type { AppPlugin, ViewerApp } from '../app';
 import { bindOp } from '../ops/actionBridge';
-import { registerAction } from '../input/actions';
 import { RevisionController } from '../revision/controller';
 import type { Banner } from '../revision/controller';
 import type { RevisionStatus } from '../revision/status';
@@ -57,6 +56,8 @@ export interface RevisionApi {
   snapshotNow(force?: boolean): Promise<boolean>;
   /** "Compare with an earlier model…": the banner asks for a stored model or an IFC file. */
   compare(): void;
+  /** What the Shift+V key does: open the walk that is open, else resume the stored one, else start the one the banner offers, else ask for an earlier model. */
+  review(): Promise<void>;
   walk: { open(): void; close(): void; state(): RevisionWalkState; goto(i: number): void };
   controller: RevisionController;
 }
@@ -88,6 +89,14 @@ export const revisionPlugin: AppPlugin = {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
     window.addEventListener('pagehide', flush);
 
+    const reviewWalk = async (): Promise<void> => {
+      if (c.walking) { walk.open(); return; }
+      const s = await c.findResumable();
+      if (s) await c.resume(s);
+      else if (c.banner?.kind === 'candidate') await c.start(c.banner.candidate.key);
+      else banner.compare();
+    };
+
     const api: RevisionApi = {
       candidates: async () => { await c.ready; const id = c.identity(); if (!id) return []; const els = app.controller.model.elements; const { guidSketch, classHistogramOf } = await import('../revision/snapshot'); return c.store!.candidates({ identity: id, guidSketch: guidSketch(els.map((e) => e.globalId)), classHistogram: classHistogramOf(els.map((e) => e.ifcClass)) }); },
       snapshots: () => c.snapshots(),
@@ -111,24 +120,13 @@ export const revisionPlugin: AppPlugin = {
       refreshSaveStates: async () => { const id = c.identity(); stored = await c.storedStatus(); storedFor = id ? identityKey(id) : null; },
       snapshotNow: (force) => c.snapshotNow(force),
       compare: () => banner.compare(),
+      review: reviewWalk,
       walk: { open: () => walk.open(), close: () => walk.close(), state: () => walk.state(), goto: (i) => walk.goto(i) },
       controller: c,
     };
     window.__xrayRevision = api;
 
-    registerAction({
-      id: 'revision.walk', label: 'Revision: review changes (walk)', group: 'Tools', keys: ['Shift+v'],
-      description: 'Open the revision walk: confirm what changed between an earlier model and this one.',
-      enabled: () => !!app.loaded,
-      run: () => {
-        if (c.walking) { walk.open(); return; }
-        void c.findResumable().then((s) => {
-          if (s) void c.resume(s);
-          else if (c.banner?.kind === 'candidate') void c.start(c.banner.candidate.key);
-          else banner.compare();
-        });
-      },
-    });
+    bindOp({ op: 'revision.walk', keys: ['Shift+v'] });
     bindOp({ op: 'revision.compare', keys: [] });
     bindOp({ op: 'revision.report', keys: [] });
   },

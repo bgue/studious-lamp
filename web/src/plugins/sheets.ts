@@ -6,7 +6,7 @@
 // the actions and window.__xraySheets. Logic in src/sheets. Docs: docs-features/sheets.md.
 
 import type { AppPlugin, ViewerApp } from '../app';
-import { registerAction } from '../input/actions';
+import { bindOp } from '../ops/actionBridge';
 import { SheetsController } from '../sheets/controller';
 import type { OpenReport } from '../sheets/controller';
 import { sheetsPane } from '../sheets/ui';
@@ -29,6 +29,8 @@ import { bcfController } from './bcf';
 declare global {
   interface Window {
     __xraySheets?: {
+      /** Open the file picker (the same as the Open PDF button). */
+      pick(): void;
       /** Open a PDF as sheets (the same as the Open PDF button and a drop). */
       openFile(file: File | Blob): Promise<OpenReport>;
       /** The PDFs of the loaded model, and their pages. */
@@ -173,11 +175,12 @@ export const sheetsPlugin: AppPlugin = {
       })();
     };
 
-    registerAction({ id: 'sheets.open', label: 'Sheets: open a PDF', group: 'Markup', keys: [], description: 'Open a PDF drawing as sheets (the model stays loaded)', run: () => { window.__xrayIssues?.open('sheets'); pick(); } });
-    registerAction({ id: 'sheets.list', label: 'Views: show the sheet pages', group: 'Panels', keys: [], description: 'Open the Views tab on the filter On sheets', run: () => window.__xrayIssues?.open('sheets') });
-    registerAction({ id: 'sheets.back', label: 'Sheets: back to the model', group: 'Markup', keys: [], description: 'Close the sheet view and return to the 3D model', run: () => c.close() });
+    bindOp({ op: 'sheets.open', keys: [] });
+    bindOp({ op: 'sheets.list', keys: [] });
+    bindOp({ op: 'sheets.back', keys: [] });
 
     window.__xraySheets = {
+      pick,
       openFile: (f) => c.openFile(f),
       docs: () => c.store.docs.map((d) => ({ ...d })),
       sheets: (docId) => c.store.sheets.filter((s) => !docId || s.docId === docId).map((s) => ({ ...s })),

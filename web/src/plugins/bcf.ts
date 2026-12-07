@@ -6,7 +6,6 @@
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
 import { bindOp } from '../ops/actionBridge';
-import { registerAction } from '../input/actions';
 import { registerParamSection } from '../ui/params';
 import { BcfController } from '../bcf/controller';
 import type { AnnotationSpec, ApplyReport, CreateTopicOptions, TopicSpec } from '../bcf/controller';
@@ -20,6 +19,8 @@ declare global {
     __xrayBcf?: {
       /** Open a .bcf / .bcfzip. Replaces the loaded topics unless `merge` is true. */
       load(src: File | Blob | ArrayBuffer | Uint8Array, opts?: { merge?: boolean }): Promise<BcfProject>;
+      /** Open the file picker of the Issues drawer (the same as the Open BCF button); the files it takes are combined. */
+      pick(): void;
       /** Every topic of the session, whatever model it belongs to (the live array). */
       readonly topics: BcfTopic[];
       /** The topics of the loaded model (same, revised or unknown model), and those opened on purpose from another model: what the drawer lists. */
@@ -135,7 +136,7 @@ export const bcfPlugin: AppPlugin = {
       },
     });
 
-    registerAction({ id: 'bcf.open', label: 'BCF: open file', group: 'BCF', keys: [], run: () => { window.__xrayIssues?.open('issues'); pickBcfFile(c); } });
+    bindOp({ op: 'bcf.open', keys: [] });
     bindOp({ op: 'bcf.create', keys: [] });
     bindOp({ op: 'bcf.export', keys: [] });
     bindOp({ op: 'bcf.clear', keys: [] });
@@ -145,6 +146,7 @@ export const bcfPlugin: AppPlugin = {
 
     app.services.provide('bcf', {
       load: (src, opts) => c.load(src, opts),
+      pick: () => pickBcfFile(c),
       get topics() {
         return c.topics;
       },

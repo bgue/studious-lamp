@@ -15,6 +15,7 @@ import { getOverlay } from '../ui/overlay';
 import { Box3, Vector3 } from 'three';
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction, getAction } from '../input/actions';
+import { bindOp } from '../ops/actionBridge';
 import { computeFlyView } from '../cinematic/flyto';
 import type { Keyframe } from '../cinematic/flythrough';
 import { loadedIdentity, identityKey } from '../markup/scope';
@@ -724,20 +725,7 @@ export const flythroughPlugin: AppPlugin = {
       description: 'Play the active fly-through of the Views tab, or stop it when it plays.',
       run: () => (c.player.playing ? c.stop() : void c.play()),
     });
-    registerAction({
-      id: 'flythrough.add',
-      label: 'Add fly-through keyframe',
-      group: 'Views',
-      keys: [],
-      description: 'Add the current view as a keyframe at the end of the active fly-through.',
-      run: () => {
-        try {
-          c.addCurrent();
-        } catch (e) {
-          c.note(e instanceof Error ? e.message : String(e));
-        }
-      },
-    });
+    bindOp({ op: 'flythrough.add', keys: [] });
 
     // Space, Left, Right and Escape while it plays. Capture phase: they do not reach the viewer's own keys.
     window.addEventListener(

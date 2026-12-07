@@ -1908,8 +1908,8 @@ export const classifyPlugin: AppPlugin = {
       },
     });
     bindOp({ op: 'classify.selection', keys: [] });
-    registerAction({ id: 'classify.all', label: 'Classify: all elements', group: 'Tools', keys: [], run: () => void api.classify('all') });
-    registerAction({ id: 'classify.review', label: 'Classify: select elements that need review', group: 'Tools', keys: [], run: () => void api.selectNeedsReview() });
+    bindOp({ op: 'classify.all', keys: [] });
+    bindOp({ op: 'classify.review', keys: [] });
     registerAction({
       id: 'classify.walk', label: 'Classify: review walk (confirm classifications)', group: 'Tools', keys: ['Shift+r'],
       description: 'Walk the classified elements in a logical order, confirm or correct each, and commit the changes to the review log.',
@@ -1921,7 +1921,7 @@ export const classifyPlugin: AppPlugin = {
       enabled: () => !!service.model, run: () => document.querySelector<HTMLInputElement>('[data-role="package-file"]')?.click(),
     });
     bindOp({ op: 'classify.decisions.export', keys: [] });
-    registerAction({ id: 'classify.stop', label: 'Classify: stop', group: 'Tools', keys: [], run: () => api.abort() });
+    bindOp({ op: 'classify.stop', keys: [] });
     bindOp({ op: 'classify.colour', keys: [] });
   },
   onModel(app) {

@@ -20,6 +20,10 @@ import { ICON, buildDrawer, buildGui, installDrop, pickPointCloud, pointCloudInp
 declare global {
   interface Window {
     __xrayPointCloud?: {
+      /** Open the file picker (the same as the Open point cloud button). */
+      pick(): void;
+      /** Show or hide the cloud (`visible` absent: the other way round); returns whether it shows now. */
+      toggle(visible?: boolean): boolean;
       /** Open a point cloud from a File, Blob or bytes; `name` decides the format when the bytes do not. */
       load(src: File | Blob | ArrayBuffer | Uint8Array, name?: string): Promise<PointCloudStats>;
       remove(): void;
@@ -96,11 +100,8 @@ export const pointcloudPlugin: AppPlugin = {
       },
     });
 
-    registerAction({ id: 'pointcloud.open', label: 'Point cloud: open file', group: 'Point cloud', keys: [], run: () => pickPointCloud(c) });
-    registerAction({
-      id: 'pointcloud.toggle', label: 'Point cloud: show / hide', group: 'Point cloud', keys: [],
-      run: () => { c.settings.visible = !c.settings.visible; c.applyDisplay(); gui?.controllersRecursive().forEach((k) => k.updateDisplay()); },
-    });
+    bindOp({ op: 'pointcloud.open', keys: [] });
+    bindOp({ op: 'pointcloud.toggle', keys: [] });
     bindOp({ op: 'pointcloud.deviation', keys: [] });
     registerAction({
       id: 'pointcloud.align3', label: 'Point cloud: align by 3 points', group: 'Point cloud', keys: [],
@@ -114,6 +115,13 @@ export const pointcloudPlugin: AppPlugin = {
     pointCloudInput(c); // the hidden picker input exists from the start (scripts and tests can feed it)
 
     window.__xrayPointCloud = {
+      pick: () => pickPointCloud(c),
+      toggle: (visible) => {
+        c.settings.visible = visible ?? !c.settings.visible;
+        c.applyDisplay();
+        gui?.controllersRecursive().forEach((k) => k.updateDisplay());
+        return c.settings.visible;
+      },
       load: (src, name) => c.load(src, name),
       remove: () => c.remove(),
       computeDeviation: () => c.computeDeviation(),

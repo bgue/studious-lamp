@@ -8,7 +8,7 @@ import type { OpContext, OpImpl, OpOutcome } from './types';
 
 type Scope = 'all' | 'selection';
 
-async function headlessRun(ctx: OpContext, scope: Scope): Promise<{ results: ClassifyResult[]; schema: unknown; needsReview: number } | OpOutcome> {
+export async function headlessRun(ctx: OpContext, scope: Scope): Promise<{ results: ClassifyResult[]; schema: unknown; needsReview: number } | OpOutcome> {
   const only = scope === 'selection' ? ctx.selection.get() : undefined;
   if (only && only.length === 0) return { ok: false, error: { code: 'poll_refused', message: 'Nothing is selected.' } };
   const [{ classifyModel }, { defaultSchema }] = await Promise.all([import('../classify/batch'), import('../classify/schema')]);

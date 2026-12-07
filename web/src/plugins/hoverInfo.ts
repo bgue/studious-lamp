@@ -7,7 +7,7 @@
 // Alt freezes the card in place so its text can be selected or copied.
 
 import type { AppPlugin, ViewerApp } from '../app';
-import { registerAction } from '../input/actions';
+import { bindOp } from '../ops/actionBridge';
 import { copyText } from '../ui/dom';
 import { fileOrder } from '../model/modelSetApp';
 import { DEFAULT_PROPERTY_FILTER, HoverCard, cardRows, parsePatterns, subtitleOf } from '../ui/hoverCard';
@@ -34,6 +34,15 @@ export const hoverInfoSettings: HoverInfoSettings = {
   propertyFilter: DEFAULT_PROPERTY_FILTER,
   allPropsInSidebar: false,
 };
+
+let toggleHover: ((on?: boolean) => boolean) | null = null;
+/**
+ * `hover.toggle`: show or hide the element card that appears when the pointer rests on an element (`on` absent: the other way round).
+ * Returns whether it shows now, or null before the plugin is installed. The card toasts the new state itself.
+ */
+export function toggleHoverInfo(on?: boolean): boolean | null {
+  return toggleHover ? toggleHover(on) : null;
+}
 
 type HighlightRenderer = { setHoverHighlight?: (id: number | null, color?: number | string) => void };
 
@@ -203,19 +212,14 @@ export const hoverInfoPlugin: AppPlugin = (() => {
     buildGui(app);
     setPropRowsProvider((gid) => sidebarRows(app, gid));
 
-    registerAction({
-      id: 'hover.toggle',
-      label: 'Toggle hover info',
-      group: 'Modes',
-      keys: ['i'],
-      description: 'Show or hide the element card that appears when the pointer rests on an element.',
-      run: () => {
-        hoverInfoSettings.showOnHover = !hoverInfoSettings.showOnHover;
-        if (!hoverInfoSettings.showOnHover) reset();
-        refreshGui();
-        c.toast(`Hover info ${hoverInfoSettings.showOnHover ? 'on' : 'off'}`);
-      },
-    });
+    toggleHover = (on) => {
+      hoverInfoSettings.showOnHover = on ?? !hoverInfoSettings.showOnHover;
+      if (!hoverInfoSettings.showOnHover) reset();
+      refreshGui();
+      c.toast(`Hover info ${hoverInfoSettings.showOnHover ? 'on' : 'off'}`);
+      return hoverInfoSettings.showOnHover;
+    };
+    bindOp({ op: 'hover.toggle', keys: ['i'] });
 
     registerParamSection('hoverInfo', {
       share: false,

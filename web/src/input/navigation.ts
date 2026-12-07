@@ -698,7 +698,7 @@ export function walkWheel(app: ViewerApp, notches: number): void {
   walkBy(app, -notches * 0.03 * modelDiagonal(app) * navSettings.moveSpeed, 0, 0);
 }
 
-function zoomStep(app: ViewerApp, dir: 1 | -1): void {
+export function zoomStep(app: ViewerApp, dir: 1 | -1): void {
   const { camera, controls } = app.renderer;
   cancelMoves();
   pushHistory(app, 'zoom');
@@ -825,7 +825,7 @@ export function stepStoreyAction(app: ViewerApp, dir: 1 | -1): void {
   showToast(next.name || `Storey ${next.id}`);
 }
 
-function cycleSelection(app: ViewerApp, dir: 1 | -1): void {
+export function cycleSelection(app: ViewerApp, dir: 1 | -1): void {
   const order = tabOrder(app.controller.selection);
   if (order.length === 0) return;
   const key = order.join(',');
@@ -838,12 +838,33 @@ function cycleSelection(app: ViewerApp, dir: 1 | -1): void {
   showToast(`${tabCursor.index + 1} / ${order.length}  ${e?.name || e?.ifcClass || `#${id}`}`);
 }
 
-function applyPose(app: ViewerApp, p: Pose | null, what: string): void {
+function applyPose(app: ViewerApp, p: Pose | null, what: string): boolean {
   if (!p) {
     showToast(`No ${what} view`);
-    return;
+    return false;
   }
   moveToPose(app, p);
+  return true;
+}
+
+/** `nav.historyBack` and `nav.historyForward`: the camera pose before (dir -1) or after (dir 1) the last view change. False when there is none. */
+export function stepHistory(app: ViewerApp, dir: 1 | -1): boolean {
+  return dir < 0 ? applyPose(app, history.goBack(currentPose(app)), 'previous') : applyPose(app, history.goForward(currentPose(app)), 'next');
+}
+
+/** `view.frame`: fly to the selection; with nothing selected (or nothing to see), frame the whole model. Returns what it framed. */
+export function frameSelectionOrAll(app: ViewerApp): 'selection' | 'all' {
+  if (app.controller.selection.size > 0) {
+    const b = boxOfIds(app, app.controller.selection);
+    if (!b.isEmpty()) {
+      frameBox(app, b);
+      return 'selection';
+    }
+  }
+  pushHistory(app);
+  cancelMoves();
+  app.frameAll();
+  return 'all';
 }
 
 /** Register every navigation action. Safe to call again (registerAction replaces by id). */
@@ -893,8 +914,8 @@ export function registerNavigationActions(): void {
     run: toggleWalking,
   });
 
-  registerAction({ id: 'nav.zoomIn', label: 'Zoom in', group: 'Navigation', keys: ['=', '+', 'code:NumpadAdd'], repeat: true, enabled: navEnabled, description: 'Move 15 % closer to the camera target.', run: (app) => zoomStep(app, 1) });
-  registerAction({ id: 'nav.zoomOut', label: 'Zoom out', group: 'Navigation', keys: ['-', 'code:NumpadSubtract'], repeat: true, enabled: navEnabled, description: 'Move 15 % further from the camera target.', run: (app) => zoomStep(app, -1) });
+  bindOp({ op: 'nav.zoomIn', keys: ['=', '+', 'code:NumpadAdd'], repeat: true }, { enabled: navEnabled });
+  bindOp({ op: 'nav.zoomOut', keys: ['-', 'code:NumpadSubtract'], repeat: true }, { enabled: navEnabled });
 
   viewAction('view.front', 'Front view', 'front', ['code:Numpad1', 'Alt+code:Digit1']);
   viewAction('view.back', 'Back view', 'back', ['Ctrl+code:Numpad1', 'Alt+Shift+code:Digit1']);
@@ -905,65 +926,17 @@ export function registerNavigationActions(): void {
   viewAction('view.iso', 'Isometric view', 'iso', ['code:Numpad0', 'Alt+code:Digit0']);
   bindOp({ op: 'view.projection', keys: ['code:Numpad5', 'Alt+code:Digit5'] }, { enabled: navEnabled });
 
-  registerAction({
-    id: 'view.frame',
-    label: 'Frame selection (or all)',
-    group: 'Views',
-    keys: ['f'],
-    description: 'Fly to the selection. With nothing selected, frame the whole model.',
-    enabled: navEnabled,
-    run(app) {
-      if (app.controller.selection.size > 0) {
-        const b = boxOfIds(app, app.controller.selection);
-        if (!b.isEmpty()) {
-          frameBox(app, b);
-          return;
-        }
-      }
-      pushHistory(app);
-      cancelMoves();
-      app.frameAll();
-    },
-  });
+  bindOp({ op: 'view.frame', keys: ['f'] }, { enabled: navEnabled });
   bindOp({ op: 'view.frameSelection', keys: ['.', 'code:NumpadDecimal'] }, { enabled: navEnabled });
   bindOp({ op: 'view.frameAll', keys: ['Home'] }, { enabled: navEnabled });
 
   bindOp({ op: 'nav.storeyUp', keys: ['PageUp'], repeat: false }, { enabled: navEnabled });
   bindOp({ op: 'nav.storeyDown', keys: ['PageDown'] }, { enabled: navEnabled });
-  registerAction({
-    id: 'nav.nextSelected',
-    label: 'Next selected element',
-    group: 'Navigation',
-    keys: ['Tab'],
-    enabled: (app) => navSettings.enabled && !!app.controller && app.controller.selection.size > 0,
-    description: 'Fly the camera to each selected element in turn, without changing the selection.',
-    run: (app) => cycleSelection(app, 1),
-  });
-  registerAction({
-    id: 'nav.prevSelected',
-    label: 'Previous selected element',
-    group: 'Navigation',
-    keys: ['Shift+Tab'],
-    enabled: (app) => navSettings.enabled && !!app.controller && app.controller.selection.size > 0,
-    run: (app) => cycleSelection(app, -1),
-  });
-  registerAction({
-    id: 'nav.historyBack',
-    label: 'Previous view',
-    group: 'Navigation',
-    keys: ['Alt+ArrowLeft'],
-    enabled: navEnabled,
-    description: 'Return to the camera pose before the last view change. Up to 50 poses.',
-    run: (app) => applyPose(app, history.goBack(currentPose(app)), 'previous'),
-  });
-  registerAction({
-    id: 'nav.historyForward',
-    label: 'Next view',
-    group: 'Navigation',
-    keys: ['Alt+ArrowRight'],
-    enabled: navEnabled,
-    run: (app) => applyPose(app, history.goForward(currentPose(app)), 'next'),
-  });
+  const hasSelection = (app: ViewerApp): boolean => navSettings.enabled && !!app.controller && app.controller.selection.size > 0;
+  bindOp({ op: 'nav.nextSelected', keys: ['Tab'] }, { enabled: hasSelection });
+  bindOp({ op: 'nav.prevSelected', keys: ['Shift+Tab'] }, { enabled: hasSelection });
+  bindOp({ op: 'nav.historyBack', keys: ['Alt+ArrowLeft'] }, { enabled: navEnabled });
+  bindOp({ op: 'nav.historyForward', keys: ['Alt+ArrowRight'] }, { enabled: navEnabled });
 }
 
 /** A new model is installed: forget poses and projection state of the old one. */

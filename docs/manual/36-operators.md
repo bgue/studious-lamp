@@ -52,6 +52,14 @@ Open a terminal in the `web` folder of the repository.
    `out/` gets `revision-earlier-to-AC20-FZK-Haus.csv` (one row per change) and a `-summary.md`.
    `node tools/xray.mjs run config.save --out out/` writes the default settings as `xray-config.xray.yaml`.
 
+9. Read a BCF file from the command line, with no viewer and no model: `node tools/xray.mjs run bcf.open --param file=issues.bcfzip --json`.
+   Any `.bcf` or `.bcfzip` will do, for instance one saved with the BCF export of the viewer. The result gives the BCF version and
+   the counts of topics, comments, viewpoints and warnings, for example `BCF 2.1: 3 issues, 4 viewpoints`. Nothing is written. With
+   `--issues other.bcfzip` the topics are added to that list for the run (`--param merge=true` keeps the ones already there).
+10. Ask the plant which parts touch the pumps:
+   `node tools/xray.mjs run plant.connected models/Process-Plant.ifc --param "of=class = 'IfcPump'" --json`
+   lists the pipe fittings and pipes next to the 11 pumps, and says the connections were worked out from ends that touch.
+
 `--select "<criteria>"` starts the run with a selection, for operators that act on it. `--json` prints the result to
 standard output; messages go to standard error. Exit codes: 0 done, 1 bad input, 2 refused, 3 failed.
 
@@ -65,8 +73,9 @@ Read and view operators leave no trace in the ledger. A write operator records o
 reduced to what is safe to keep: no names, no file paths, long text and long lists as a count and a hash. Operators
 whose parameter is a name you typed mark it private, so it never reaches the ledger.
 
-Keys keep working as before. A key press is a binding of an action to an operator; hold and repeat keys, such as
-the arrow keys of walk mode, stay plain actions.
+Keys keep working as before. A key press is a binding of an action to an operator; hold keys, such as the arrow keys
+of walk mode, stay plain actions. A key that repeats while you hold it, such as zoom, runs its operator again for each
+repeat.
 
 ## 36.4 Limits and gotchas
 
@@ -81,6 +90,11 @@ the arrow keys of walk mode, stay plain actions.
   in your browser.
 - `classify.run` on the command line uses the rules only. In the viewer it runs the panel's classifier, which may use the
   decision model you configured.
+- `bcf.open` reads the file and counts what is in it; it does not check the topics against the model. In the viewer a file
+  replaces the issues that are open unless you pass `merge`; the file picker (no parameter) merges when you have unsaved issues.
+- `clash.list` runs the penetration analysis, which needs the geometry, so it is refused on the command line. `plant.connected`
+  uses bounding boxes and runs there. `fourd.stateAt` runs there with a plan file made by `xray-4d plan`; without a file it reads
+  the plan of the 4D tab. `revision.diff` is the read form of the comparison.
 - Agents and scripts cannot run export or destructive operators on their own: the agent chip asks you each time, and a
   script may only use read and view operators.
 
@@ -90,19 +104,30 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-97 operators, 30 of them run without the viewer.
+123 operators, 35 of them run without the viewer.
 
 ### 4D
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `fourd.seekDate` | view | no | palette, mcp, script |
+| `fourd.stateAt` | read | yes | palette, cli, mcp, script |
 
 **`fourd.seekDate`**: 4D: go to a date. Shows the model as built on a date of the schedule (needs a linked schedule, see the 4D tab).
 
 - `date` (string, required): A date such as 2026-03-15 (ISO).
 
 Needs: viewer, model.
+
+**`fourd.stateAt`**: 4D: state of the elements on a date. The state of the elements of a 4D plan on a date: future, existing, active, complete, behind, ahead or removed, as counts and, with state, the elements in that state (the script sets `late at date`, `completed at date` and the others). The plan is a plan file made by `xray-4d plan`, so it runs on the command line; without a file it is the plan the 4D tab built.
+
+- `date` (string, required): The date, year-month-day such as 2027-03-01.
+- `plan` (object, a file, optional): A 4D plan file (.4d.json). The plan of the 4D tab when absent.
+- `planName` (string, optional): Which loaded plan, when several are (the name of the schedule).
+- `state` (string, `existing` / `future` / `active` / `complete` / `removed` / `behind` / `ahead`, optional): Also list the elements in this state.
+- `limit` (integer, 1..5000, default `500`): The most elements listed.
+
+Needs: model.
 
 ### BCF
 
@@ -111,6 +136,7 @@ Needs: viewer, model.
 | `bcf.clear` | view | no | palette, cli, mcp, script |
 | `bcf.create` | write | no | palette, mcp |
 | `bcf.export` | export | yes | palette, cli, mcp |
+| `bcf.open` | write | yes | palette, cli, mcp |
 | `issues.import` | write | yes | palette, cli |
 | `issues.importSchema` | read | yes | palette, cli, mcp |
 | `issues.loadSample` | write | no | palette, mcp |
@@ -133,6 +159,13 @@ Needs: viewer, model, issues.
 - `version` (string, `2.1` / `3.0`, optional): BCF version; the one set in the BCF settings when empty (headless: 2.1).
 
 Needs: issues.
+
+**`bcf.open`**: BCF: open file. Opens a BCF file (.bcf, .bcfzip, version 2.1 or 3.0). In the viewer, without a file, the Issues drawer opens with the file picker; with a file the topics replace the loaded ones, or join them with merge. On the command line it reads the topics, comments and viewpoints of the file and reports the counts; when issues are given with --issues the topics are added to that list for the run (nothing is written).
+
+- `file` (object, a file, optional): The BCF file, .bcf or .bcfzip. The file picker opens when absent (viewer only). On the command line: --param file=path/to/issues.bcfzip.
+- `merge` (boolean, default `false`): Keep the issues that are open and add the file to them; false replaces the list (a topic with the same id is replaced either way).
+
+Needs nothing but itself.
 
 **`issues.import`**: Issues: import a CSV or JSON list. Import a punch or RFI list, anchored by tag or coordinates, with the location from the partitions. On the command line it writes the issues as BCF under --out; the console summary goes to standard error.
 
@@ -166,6 +199,21 @@ Needs: model, viewer.
 - No parameters.
 
 Needs: issues.
+
+### Clashes
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `clash.list` | read | no | palette, mcp, script |
+
+**`clash.list`**: Clashes: list the rows. The clash rows of the model, worst first: the penetrations (and, when asked, what the Clearance tool found) with title, severity, priority, status, gap, storey, the two GlobalIds and where they meet. The rows of `repeat for each clash in clashes` of the script language. It runs the Penetrations analysis, which needs the geometry of the model, so it is refused on the command line.
+
+- `checks` (array, optional): The checks to list; penetration when absent. Clearance reads what the Clearance tool found.
+- `priority` (string, `High` / `Normal` / `Low`, optional): Only rows of this priority.
+- `status` (string, `opening` / `no opening` / `unknown`, optional): Only penetrations with this status.
+- `limit` (integer, 1..2000, default `200`): The most rows returned; the count says how many there are.
+
+Needs: viewer, model, geometry.
 
 ### Cleanup
 
@@ -419,6 +467,8 @@ Needs: viewer.
 | `markup.json` | export | no | palette, mcp, script |
 | `markup.new` | write | no | palette, mcp |
 | `markup.pdf` | export | no | palette, mcp, script |
+| `sheets.back` | view | no | palette, mcp, script |
+| `sheets.open` | write | no | palette, mcp |
 
 **`markup.json`**: Drawings: export JSON of all views with drawings. Downloads the views that have drawings, with the drawings, as one JSON file. Viewer only: the views live in the browser.
 
@@ -435,6 +485,18 @@ Needs: viewer, model.
 **`markup.pdf`**: Drawings: export PDF of all views with drawings. Downloads a PDF of the views that have drawings: the clean view, the marked view and a table. Viewer only: it draws the views.
 
 - No parameters.
+
+Needs: viewer, model.
+
+**`sheets.back`**: Sheets: back to the model. Close the sheet view and return to the 3D model
+
+- No parameters.
+
+Needs: viewer.
+
+**`sheets.open`**: Sheets: open a PDF. Open a PDF drawing as sheets (the model stays loaded)
+
+- `file` (object, a file, optional): The PDF drawing. The file picker opens when absent.
 
 Needs: viewer, model.
 
@@ -462,6 +524,7 @@ Needs: model, partitions.
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `explode.set` | view | no | palette, mcp, script |
+| `hover.toggle` | view | no | palette, mcp, script |
 | `imaging.cycle` | view | no | palette, mcp, script |
 | `mode.behind` | view | no | palette, mcp, script |
 | `mode.behind.cycleTreatment` | view | no | palette, mcp, script |
@@ -479,6 +542,12 @@ Needs: model, partitions.
 - `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
 
 Needs: viewer, model.
+
+**`hover.toggle`**: Toggle hover info. Show or hide the element card that appears when the pointer rests on an element.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer.
 
 **`imaging.cycle`**: Imaging: next style (standard, radiograph, MRI). Steps the render style through standard, radiograph and MRI (a style other than standard also switches x-ray on). With a style given, sets it.
 
@@ -550,8 +619,38 @@ Needs: viewer.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `nav.historyBack` | view | no | palette, mcp, script |
+| `nav.historyForward` | view | no | palette, mcp, script |
+| `nav.nextSelected` | view | no | palette, mcp, script |
+| `nav.prevSelected` | view | no | palette, mcp, script |
 | `nav.storeyDown` | view | no | palette, mcp |
 | `nav.storeyUp` | view | no | palette, mcp |
+| `nav.zoomIn` | view | no | palette, mcp, script |
+| `nav.zoomOut` | view | no | palette, mcp, script |
+
+**`nav.historyBack`**: Previous view. Return to the camera pose before the last view change. Up to 50 poses.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`nav.historyForward`**: Next view. Go forward again to the camera pose you stepped back from.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`nav.nextSelected`**: Next selected element. Fly the camera to each selected element in turn, without changing the selection.
+
+- No parameters.
+
+Needs: viewer, model, selection.
+
+**`nav.prevSelected`**: Previous selected element. Fly the camera to the previous selected element in the turn, without changing the selection.
+
+- No parameters.
+
+Needs: viewer, model, selection.
 
 **`nav.storeyDown`**: Storey down. Move the camera target to the next storey below. In Walk mode: move the eye to the next storey down.
 
@@ -560,6 +659,44 @@ Needs: viewer.
 Needs: viewer.
 
 **`nav.storeyUp`**: Storey up. Move the camera target to the next storey above. In Walk mode: move the eye to the next storey, same spot and eye height.
+
+- No parameters.
+
+Needs: viewer.
+
+**`nav.zoomIn`**: Zoom in. Move 15 % closer to the camera target.
+
+- `steps` (integer, 1..20, default `1`): How many key presses to do.
+
+Needs: viewer, model.
+
+**`nav.zoomOut`**: Zoom out. Move 15 % further from the camera target.
+
+- `steps` (integer, 1..20, default `1`): How many key presses to do.
+
+Needs: viewer, model.
+
+### Panels
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `focus.nextRegion` | view | no | palette |
+| `focus.prevRegion` | view | no | palette |
+| `sheets.list` | view | no | palette, mcp, script |
+
+**`focus.nextRegion`**: Focus next region. Move keyboard focus to the next region: 3D view, left sidebar, right sidebar, top bar.
+
+- No parameters.
+
+Needs: viewer.
+
+**`focus.prevRegion`**: Focus previous region. Move keyboard focus to the previous region.
+
+- No parameters.
+
+Needs: viewer.
+
+**`sheets.list`**: Views: show the sheet pages. Open the Views tab on the filter On sheets
 
 - No parameters.
 
@@ -603,12 +740,30 @@ Needs: model.
 
 Needs: model.
 
+### Plant
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `plant.connected` | read | yes | palette, cli, mcp, script |
+
+**`plant.connected`**: Plant: connected elements. The pipework, ducts and equipment next to the named elements (the script relation `connected to`), or after (`downstream`) or before (`upstream`) them when you say where the flow starts. Connections come from the ports of the file, or from ends that touch within the tolerance (the result says which). It uses bounding boxes, so it runs on the command line too.
+
+- `of` (string, criteria, required): The elements to start from: a criteria text such as name contains 'P-101A', or one GlobalId.
+- `direction` (string, `any` / `downstream` / `upstream`, default `"any"`): any: the elements directly connected. downstream or upstream: everything along the flow from the named elements; needs flowFrom.
+- `flowFrom` (string, criteria, optional): Where the flow starts (a criteria text or one GlobalId); needed for downstream and upstream.
+- `tolerance` (number, mm, 0..1000, default `20`): How close two ends must be to count as touching, when the file has no ports.
+- `limit` (integer, 1..5000, default `500`): The most elements returned; the count says how many there are.
+
+Needs: model.
+
 ### Point cloud
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `pointcloud.deviation` | view | no | palette, mcp, script |
+| `pointcloud.open` | view | no | palette, mcp, script |
 | `pointcloud.refine` | view | no | palette, mcp, script |
+| `pointcloud.toggle` | view | no | palette, mcp, script |
 
 **`pointcloud.deviation`**: Point cloud: compute deviation. Measures the distance of the point cloud to the model for a sample of the points and colours them by band. Needs an open point cloud.
 
@@ -616,11 +771,23 @@ Needs: model.
 
 Needs: viewer, model, geometry.
 
+**`pointcloud.open`**: Point cloud: open file. Opens a point cloud (.ply, .pcd, .xyz, .pts, .txt, .las or .e57) over the model. Without a file the file picker opens. The cloud lives in this session; it is not stored.
+
+- `file` (object, a file, optional): The point cloud file. The file picker opens when absent.
+
+Needs: viewer.
+
 **`pointcloud.refine`**: Point cloud: refine alignment (ICP). Refines the alignment of the point cloud to the model with ICP. The alignment can be undone in the point cloud panel. Needs an open point cloud.
 
 - No parameters.
 
 Needs: viewer, model, geometry.
+
+**`pointcloud.toggle`**: Point cloud: show / hide. Shows or hides the point cloud.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+
+Needs: viewer.
 
 ### Presets
 
@@ -751,21 +918,32 @@ Needs nothing but itself.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `classify.all` | write | yes | palette, cli, mcp |
 | `classify.colour` | view | no | palette, mcp, script |
 | `classify.decisions.export` | export | no | palette, mcp, script |
 | `classify.export` | export | yes | palette, cli, mcp |
+| `classify.review` | view | yes | palette, cli, mcp, script |
 | `classify.run` | write | yes | palette, cli, mcp |
 | `classify.selection` | write | yes | palette, cli, mcp |
+| `classify.stop` | view | no | palette, mcp, script |
 | `clearance.toggle` | view | no | palette, mcp, script |
 | `identity.export` | export | no | palette, mcp, script |
 | `identity.import` | write | no | palette, mcp |
 | `measure.clear` | view | no | palette, cli, mcp, script |
 | `measure.distance` | read | yes | palette, cli, mcp, script |
+| `penetrations.analyse` | view | no | palette, mcp, script |
 | `penetrations.export` | export | no | palette, mcp |
 | `penetrations.run` | view | no | palette, mcp |
 | `revision.compare` | write | yes | palette, cli, mcp |
 | `revision.diff` | read | yes | script, cli, mcp |
 | `revision.report` | export | yes | palette, cli, mcp, script |
+| `revision.walk` | write | no | palette, mcp |
+
+**`classify.all`**: Classify: all elements. Classifies all elements by discipline. In the viewer it runs the classifier of the panel; on the command line it uses the rules only (no decision model, no network).
+
+- No parameters.
+
+Needs: model.
 
 **`classify.colour`**: Classify: colour by discipline. Colours the elements by their discipline, or puts the colours back.
 
@@ -786,6 +964,12 @@ Needs: viewer.
 
 Needs: model.
 
+**`classify.review`**: Classify: select elements that need review. Selects every element whose classification needs review (a low confidence, a small margin or a failed check). In the viewer it uses the results the panel holds; on the command line it classifies by the rules first and the selection lives for the run.
+
+- No parameters.
+
+Needs: model.
+
 **`classify.run`**: Classify by rules. Classifies the elements by discipline with the rules only (no decision model, no network) and counts the results. In the viewer it runs the classifier of the panel on the selection or all elements.
 
 - `scope` (string, `all` / `selection`, default `"all"`): All elements, or the selection.
@@ -797,6 +981,12 @@ Needs: model.
 - No parameters.
 
 Needs: model.
+
+**`classify.stop`**: Classify: stop. Stops the classification that runs, after the requests in flight.
+
+- No parameters.
+
+Needs: viewer.
 
 **`clearance.toggle`**: Clearance: toggle colouring. Switches the clearance colouring (context elements by distance to the focus: clash, tight, ok) on or off.
 
@@ -830,6 +1020,13 @@ Needs: viewer.
 
 Needs: model.
 
+**`penetrations.analyse`**: Penetrations: analyse. Runs the penetration analysis again with the scope and marker settings of the panel (or the ones you give) and fills the panel. Needs the geometry of the model, so it does not run headless.
+
+- `scope` (string, `focus classes` / `focus only`, optional): Which elements to test as passing through; the setting of the panel when absent.
+- `markers` (boolean, optional): Draw the markers; the setting of the panel when absent.
+
+Needs: viewer, model, geometry.
+
 **`penetrations.export`**: Penetrations: export the report as CSV. Runs the check when it has not run and downloads the rows as CSV.
 
 - No parameters.
@@ -861,18 +1058,39 @@ Needs: model.
 
 Needs: model.
 
+**`revision.walk`**: Revision: review changes (walk). Open the revision walk: confirm what changed between an earlier model and this one. It opens the walk that is open, resumes the stored one, starts the one the banner offers, or asks for an earlier model (revision.compare).
+
+- No parameters.
+
+Needs: viewer, model.
+
 ### Views
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `flythrough.add` | write | no | palette, mcp |
+| `view.frame` | view | no | palette, mcp, script |
 | `view.frameAll` | view | no | palette, cli, mcp, script |
 | `view.frameSelection` | view | no | palette, cli, mcp, script |
 | `view.projection` | view | no | palette, cli, mcp, script |
 | `views.go` | view | no | palette, mcp, script |
 | `views.list` | read | no | palette, mcp, script |
 | `views.next` | view | no | palette, mcp, script |
+| `views.play` | view | no | palette, mcp, script |
 | `views.prev` | view | no | palette, mcp, script |
 | `views.save` | write | no | palette, mcp |
+
+**`flythrough.add`**: Add fly-through keyframe. Add the current view as a keyframe at the end of the active fly-through.
+
+- `name` (string, optional): Name of the keyframe; the next free "Keyframe n" when empty.
+
+Needs: viewer, model.
+
+**`view.frame`**: Frame selection (or all). Fly to the selection. With nothing selected, frame the whole model.
+
+- No parameters.
+
+Needs: viewer, model.
 
 **`view.frameAll`**: Frame all. 
 
@@ -908,6 +1126,13 @@ Needs: viewer.
 **`views.next`**: Next saved view. 
 
 - No parameters.
+
+Needs: viewer.
+
+**`views.play`**: Play saved views. Plays the saved views one after the other, or stops them when they play. With state on it only starts, with off it only stops.
+
+- `state` (string, `on` / `off` / `toggle`, default `"toggle"`): on, off or toggle.
+- `dwellMs` (integer, ms, 500..60000, optional): How long each view stays; the last setting when absent.
 
 Needs: viewer.
 

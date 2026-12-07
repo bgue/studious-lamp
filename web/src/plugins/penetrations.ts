@@ -8,7 +8,7 @@
 import { Box3, Vector3 } from 'three';
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
-import { registerAction } from '../input/actions';
+import { bindOp } from '../ops/actionBridge';
 import { filterRows, PEN_CSV_HEADER, penetrationCsvRows } from '../penetrations/analysis';
 import type { PenFilter, PenStatus, Penetration, PenSummary } from '../penetrations/analysis';
 import { runPenetrations, SCOPES } from '../penetrations/runner';
@@ -503,7 +503,7 @@ export const penetrationsPlugin: AppPlugin = {
       disabledReason: () => (t.run ? (t.rows.length ? null : 'No penetrations to raise') : 'Run the analysis first'),
       onChange: (cb) => t.onChange(cb),
     });
-    registerAction({ id: 'penetrations.analyse', label: 'Penetrations: analyse', group: 'Tools', keys: [], run: () => void t.analyse() });
+    bindOp({ op: 'penetrations.analyse', keys: [] });
 
     registerParamSection('penetrations', {
       collect: () => ({ scope: t.opts.scope, markers: t.opts.markers }),
