@@ -88,7 +88,11 @@ export function computeFlyView(box: Box3, cam: FlyCamera, opts: FlyOptions = {})
       else dir.copy(DEFAULT_DIRECTION);
     }
   }
-  return centreInView(box, { position: centre.clone().addScaledVector(dir, dist), target: centre }, cam.fovDeg, cam.aspect);
+  const view = { position: centre.clone().addScaledVector(dir, dist), target: centre };
+  // a whole-model framing (an explicit margin) of a wide, flat box is centred as drawn; the target of every other framing stays on the box centre
+  const size = box.getSize(new Vector3());
+  const flat = Math.max(size.x, size.z) >= 4 * Math.max(size.y, 1e-6);
+  return opts.margin !== undefined && flat ? centreInView(box, view, cam.fovDeg, cam.aspect) : view;
 }
 
 /**
