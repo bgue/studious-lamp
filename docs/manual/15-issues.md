@@ -375,6 +375,19 @@ page is not on https (some browsers give no location to a file opened from disk:
 request at all**: no map tiles, images, fonts or scripts from outside, and its security policy forbids them. Your position stays in the
 page: it is never sent, stored or tracked. From the command line add `--param gps=true` (HTML only, located models only).
 
+**Nearby: flip through the work near you.** Press **Nearby** on the live page (or in the viewer's own plan) and the issues within a radius
+of an anchor come one at a time, nearest first (ties by priority, then number). The anchor is *you* (**Near me**, once the page has a fix)
+or an issue (**Near this**: the issue shown now; it is also the anchor when there is no fix); the page says which is active and one tap
+switches. Radius chips 10, 25, 50 and 100 m (25 to start), **Same level** (on by default when the anchor is an issue with a level), and the
+count, "7 within 25 m". The page's own filter applies: only the issues of the export are in the list. **Prev** and **Next** are big buttons
+(a bar at the bottom of a phone screen), a swipe left or right on the bar, the details sheet or the panel does the same, and so do the left
+and right arrow keys and `[` and `]` on a computer; the ends wrap. Each step selects the issue, puts it in the middle of the map (the zoom
+stays unless it was off the screen), rings its pin and shows "3 of 7" and the distance and compass direction from the anchor ("18 m NE"),
+with the turn hint when the anchor is you. While you walk the list is sorted again only when the order really changes (by more than 3 m),
+and the issue you are looking at stays selected. The distances are worked out in the page; the position is not stored, put in a URL or
+written into any attribute. Choose the starting radius in the gear's Export group (**Nearby radius**, under GPS page) or with `nearby`
+(5 to 500 m) in `issues.overhead`, `issues.overheadBatch`, a job of jobs.json, `export issues.overhead(...)` and `xray run ... --nearby 40`.
+
 Large models stay light: tiny parts are left out, equal outlines are drawn once, shapes of one colour and height share one path, and
 above 6,000 shapes the smallest parts go first. The file's last line says how many elements became how many shapes.
 

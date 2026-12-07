@@ -13,6 +13,7 @@
 import { niceScale, mapContent, tableParts, xml, HTML_CSS, TABLE_SCRIPT, styleFor, lookPageCss } from './overheadSvg';
 import { themeOf } from './overheadLook';
 import { GPS_MATH_JS, contentSecurityPolicy, isOpenIssue } from './overheadGps';
+import { NEARBY_DEFAULT, nearbyRadii, parseNearby, priorityRank } from './overheadNearby';
 import type { OverheadData } from './overheadModel';
 import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
 import type { ShotsData } from './overheadShotsPage';
@@ -30,7 +31,7 @@ main.xg{max-width:1280px;margin:0 auto;padding:12px}
 .xg-legend span{display:inline-flex;gap:6px;align-items:center}
 .xg-legend i{width:11px;height:11px;border-radius:50%;border:1px solid #10151c}
 .xg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}
-.xg-bar button,.xg-nav button{font:inherit;color:#1c2430;background:#fff;border:1px solid #aeb6c2;border-radius:6px;padding:8px 12px;min-height:40px;cursor:pointer}
+.xg-bar button,.xg-nav button{font:inherit;color:#1c2430;background:#fff;border:1px solid #aeb6c2;border-radius:6px;padding:8px 12px;min-height:44px;cursor:pointer}
 .xg-bar button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
 .xg-bar button:disabled,.xg-nav button:disabled{opacity:.5;cursor:default}
 .xg-bar button:focus-visible,.xg-nav button:focus-visible,.xg-nav a:focus-visible,.xg-cl button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
@@ -66,8 +67,29 @@ td.xg-d{white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr.sel{background:#ffe9b3}
 .xo-pin.sel circle{stroke:#e5322d;stroke-width:3.2}
 .xg-priv{color:#4a5667;font-size:12px;margin:10px 0}
-@media (max-width:700px){main.xg{padding:8px}.xg-map{height:62vh}.xg-bar button,.xg-nav button{flex:1 1 auto}}
-@media print{.xg-bar,.xg-nav,ul.xg-msg{display:none}.xg-map{height:520px}}`;
+.xg-nb{margin:0 0 8px;padding:8px;background:#fff;border:1px solid #d3d8df;border-radius:6px;display:flex;flex-direction:column;gap:8px;touch-action:pan-y}
+.xg-nb[hidden]{display:none}
+.xg-nbr{display:flex;gap:6px;align-items:stretch}
+.xg-nb button{font:inherit;color:#1c2430;background:#fff;border:1px solid #aeb6c2;border-radius:6px;padding:8px 6px;min-height:44px;min-width:44px;cursor:pointer;flex:1 1 0}
+.xg-nb button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.xg-nb button:disabled{opacity:.5;cursor:default}
+.xg-nb button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
+.xg-nba{font-size:13px;color:#4a5667;overflow-wrap:anywhere}
+.xg-nbc{flex:1 1 0;align-self:center;text-align:right;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.xg-nbflip{display:flex;gap:8px;align-items:stretch;touch-action:pan-y}
+.xg-nb .xg-nbflip button{flex:0 0 27%;min-height:56px;font-size:17px;font-weight:700}
+.xg-nbi{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;text-align:center;font-size:13px;line-height:1.3}
+.xg-nbi b{font-size:18px;font-variant-numeric:tabular-nums}
+.xg-nbi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xg-nbi .xg-t{color:#0b57d0;font-weight:600}
+.xo-ring{animation:xg-ring 1.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes xg-ring{0%{opacity:1;transform:scale(.8)}70%{opacity:.35;transform:scale(1.25)}100%{opacity:1;transform:scale(.8)}}
+@media (prefers-reduced-motion:reduce){.xo-ring{animation:none}}
+@media (max-width:700px){main.xg{padding:8px}.xg-map{height:62vh}.xg-bar button,.xg-nav button{flex:1 1 auto}
+.xg-nb .xg-nbflip{position:fixed;left:0;right:0;bottom:0;z-index:25;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #aeb6c2;box-shadow:0 -2px 8px rgba(0,0,0,.2)}
+body.nbon{padding-bottom:84px}
+body.nbon .xo-pp,body.nbon .xo-pp.open{bottom:72px}}
+@media print{.xg-bar,.xg-nav,.xg-nb,ul.xg-msg{display:none}.xg-map{height:520px}}`;
 
 /** The script of the live page: the map, "You are here", the course and trail, the compass, Heading up, the clusters, the navigation and the calibration. */
 const UI_JS = `(function(){
@@ -79,6 +101,7 @@ pinsG.parentNode.insertBefore(clG,pinsG);
 var pins={},pinEl={};G.pins.forEach(function(p){pins[p.n]=p;pinEl[p.n]=$('xo-p'+p.n)});
 var framed=false,vp={cx:0,cy:0,s:1},cal=CAL0,calPts=[],sel=null,me=null,follow=false,heading=null,watchId=null,oriOn=false,course=null,trail=[],rot=0,hup=false,sig='';
 var KEY='xo-cal:'+G.id,MOVING_MS=8000,TRAIL_MAX=30;
+var nb={on:false,r:G.nb||25,same:false,touched:false,pref:null,anchor:null,mode:null,list:[],prev:null};
 function save(v){try{if(v===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}}
 function restore(){try{var s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
 // ---- messages
@@ -141,12 +164,12 @@ vp.s=Math.min(vp.s*0.5,Math.max(w,h)/(0.6*Math.min(z.w,z.h)));vp.cx=(x0+x1)/2;vp
 function showList(ns){var l=$('xo-cl-list');if(!l)return;l.textContent='';var h=document.createElement('h3');h.textContent=ns.length+' issues at this place';l.appendChild(h);
 ns.forEach(function(n){var b=document.createElement('button'),i=document.createElement('i');b.type='button';b.setAttribute('data-n',n);i.style.background=pins[n].c;b.appendChild(i);b.appendChild(document.createTextNode('#'+n+' '+pins[n].t));b.addEventListener('click',function(){hideList();select(n,false)});l.appendChild(b)});l.hidden=false}
 // ---- selection
-function select(n,fromMap){
+function select(n,fromMap,noPan){
 sel=n;var i,ps=document.querySelectorAll('.xo-pin'),rs=document.querySelectorAll('#xo-table tbody tr');
 for(i=0;i<ps.length;i++)ps[i].classList[Number(ps[i].getAttribute('data-n'))===n?'add':'remove']('sel');
 for(i=0;i<rs.length;i++)rs[i].classList[Number(rs[i].getAttribute('data-n'))===n?'add':'remove']('sel');
-if(n!==null){if(!visible(n)){setFollow(false);vp.cx=pins[n].x;vp.cy=-pins[n].y;applyView()}if(!fromMap&&map.scrollIntoView)map.scrollIntoView({block:'nearest',behavior:'smooth'});}
-clusters();draw();nav()}
+if(n!==null&&!noPan){if(!visible(n)){setFollow(false);vp.cx=pins[n].x;vp.cy=-pins[n].y;applyView()}if(!fromMap&&map.scrollIntoView)map.scrollIntoView({block:'nearest',behavior:'smooth'});}
+nbUpdate(true);clusters();draw();nav()}
 var tb=document.querySelector('#xo-table tbody');
 tb.addEventListener('click',function(e){if(e.target.closest('a'))return;var r=e.target.closest('tr');if(!r)return;var n=Number(r.getAttribute('data-n'));hideList();select(sel===n?null:n,false)});
 // ---- where a pin really is (after calibration), directions
@@ -179,7 +202,8 @@ if(i&&rh){var dl=XG.angDiff(rh.h,i.b),sm=document.createElement('small');tr.text
 else if(i){tr.textContent='Walk a few steps, or turn the compass on, for a turn hint.';tr.setAttribute('data-src','none')}}
 if(nx)nx.disabled=!me;if(at)at.disabled=!(me&&sel!==null&&!me.far);if(cr)cr.disabled=calPts.length===0;
 var cc=$('xo-cal');if(cc)cc.textContent=calText();
-var ds=document.querySelectorAll('td.xg-d'),k,r,n,v;for(k=0;k<ds.length;k++){r=ds[k].parentNode;n=Number(r.getAttribute('data-n'));v=me?info(n):null;ds[k].textContent=v?say(v):'';ds[k].setAttribute('data-v',v?String(v.d):'1000000000')}}
+var ds=document.querySelectorAll('td.xg-d'),k,r,n,v;for(k=0;k<ds.length;k++){r=ds[k].parentNode;n=Number(r.getAttribute('data-n'));v=me?info(n):null;ds[k].textContent=v?say(v):'';ds[k].setAttribute('data-v',v?String(v.d):'1000000000')}
+nbRender()}
 function calText(){if(!calPts.length)return 'Calibration: none. Stand at a pin, select it and press I\\u2019m at this pin if the dot is not where you are.';
 var q=XG.vecToEnu(T,cal.ox,cal.oy),e=q[0],n=q[1],t='Calibrated with '+calPts.length+' pin'+(calPts.length>1?'s':'')+': shifted '+Math.abs(e).toFixed(1)+' m '+(e>=0?'east':'west')+' and '+Math.abs(n).toFixed(1)+' m '+(n>=0?'north':'south');
 if(cal.rot)t+=', turned '+(cal.rot*180/Math.PI).toFixed(1)+'\\u00B0';return t+'. For this session in this browser only.'}
@@ -190,13 +214,13 @@ var far=off>500;
 me={lat:lat,lon:lon,acc:acc,raw:raw,plan:plan,far:far};
 if(far){var c=XG.planToLL(T,(b[0]+b[2])/2,(b[1]+b[3])/2);msg('far','You are '+XG.fmtDist(XG.haversine(lat,lon,c[0],c[1]))+' from the site, far outside the plan. The dot is not drawn; the distance and direction to an issue and Directions still work.');setFollow(false)}else msg('far','');
 msg('acc',acc>25?'The position is only good to about '+Math.round(acc)+' m (worse than 25 m), so the dot can be well off. Wait for a better fix or move into the open.':'');
-msg('wait','');turnMap();draw();nav();if(follow&&!far){vp.cx=plan[0];vp.cy=-plan[1];applyView()}else if(!framed&&!far){framed=true;fitWith(plan,acc)}}
+msg('wait','');turnMap();nbUpdate(true);draw();nav();if(follow&&!far){vp.cx=plan[0];vp.cy=-plan[1];applyView()}else if(!framed&&!far){framed=true;fitWith(plan,acc)}}
 // the course: from the fixes, jitter under 2.5 m (or the accuracy radius) ignored, smoothed; the trail: the last positions, in memory only
 function onPos(p){var c=p.coords,en=XG.llToEnu(T,c.latitude,c.longitude);
 course=XG.courseStep(course,en[0],en[1],c.accuracy,Date.now());
 pushTrail(XG.llToPlan(T,c.latitude,c.longitude));setMe(c.latitude,c.longitude,c.accuracy)}
 function draw(){
-ov.textContent='';if(!me||me.far)return;var x=me.plan[0],y=-me.plan[1],c,i,tp;
+ov.textContent='';drawNb();if(!me||me.far)return;var x=me.plan[0],y=-me.plan[1],c,i,tp;
 if(trail.length>1){var pts='';for(i=0;i<trail.length;i++){tp=XG.calApply(cal,trail[i]);pts+=(i?' ':'')+tp[0].toFixed(3)+','+(-tp[1]).toFixed(3)}
 c=document.createElementNS(NS,'polyline');c.setAttribute('points',pts+' '+x.toFixed(3)+','+y.toFixed(3));c.setAttribute('fill','none');c.setAttribute('stroke','#1a73e8');c.setAttribute('stroke-opacity','.55');c.setAttribute('stroke-width','3');c.setAttribute('stroke-linecap','round');c.setAttribute('stroke-linejoin','round');c.setAttribute('vector-effect','non-scaling-stroke');c.setAttribute('id','xo-trail');c.setAttribute('data-n',String(trail.length));ov.appendChild(c);
 for(i=0;i<trail.length;i++){tp=XG.calApply(cal,trail[i]);var t=document.createElementNS(NS,'g');t.setAttribute('transform','translate('+tp[0]+' '+(-tp[1])+')');t.setAttribute('class','xo-crumb');t.innerHTML='<g class="xo-u"><circle r="3.4" fill="#fff" fill-opacity="'+(0.35+0.6*(i+1)/trail.length).toFixed(2)+'" stroke="#1a73e8" stroke-width="1.5"/></g>';ov.appendChild(t)}}
@@ -226,7 +250,7 @@ if(!on){rot=0;msg('hup','');applyView();draw();return}
 var h=upHeading();
 if(h===null)msg('hup','Heading up turns the map the way you face. It needs the compass or a few steps of walking to know that, so the map stays north up until then.','');
 else{rot=XG.upRotation(h,northDeg());msg('hup','');applyView();draw()}}
-function stopWatch(){if(watchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId);watchId=null;me=null;course=null;trail=[];draw();nav();var b=$('xo-gps-btn');if(b){b.setAttribute('aria-pressed','false');b.textContent='You are here'}setFollow(false)}
+function stopWatch(){if(watchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId);watchId=null;me=null;course=null;trail=[];nbUpdate(false);draw();nav();var b=$('xo-gps-btn');if(b){b.setAttribute('aria-pressed','false');b.textContent='You are here'}setFollow(false)}
 function start(){
 var b=$('xo-gps-btn');
 if(watchId!==null){stopWatch();msg('wait','');msg('far','');msg('acc','');return}
@@ -249,6 +273,69 @@ if(!list.length){msg('next','There is no open issue on this plan.','');return}ms
 var at=-1,i;for(i=0;i<list.length;i++)if(list[i].n===sel)at=i;
 var pick=list[(at+1)%list.length].n;select(pick,false);
 if(!me.far){var p=pins[pick],z=size(),w=Math.abs(p.x-me.plan[0])*2.4,h=Math.abs(p.y-me.plan[1])*2.4;if(!visible(pick)||!(vp.s*z.w>=w*0.8)){vp.cx=(p.x+me.plan[0])/2;vp.cy=-(p.y+me.plan[1])/2;vp.s=Math.max(w/z.w,h/z.h,0.05);setFollow(false);applyView();draw()}}}
+// ---- Nearby: flip through the issues near the anchor, the device ("Near me", with a fix) or an issue ("Near this"). The distances are worked out here from the position and kept nowhere.
+function nbLv(n){return n!==null&&pins[n]?(pins[n].lv||''):''}
+function nbFrom(n){
+if(nb.mode==='me')return me?info(n):null;
+var a=pins[nb.anchor],p=pins[n];if(!a||!p)return null;
+var e=XG.vecToEnu(T,p.x-a.x,p.y-a.y);return{d:Math.hypot(e[0],e[1]),b:XG.bearing(e[0],e[1])}}
+function nbUpdate(live){
+if(!nb.on)return;
+var m=XG.nbAnchor(nb.pref,!!me,nb.anchor!==null||sel!==null),was=nb.mode;
+if(m==='this'&&nb.anchor===null)nb.anchor=sel;
+nb.mode=m;
+if(m!==was&&!nb.touched)nb.same=XG.nbSameDefault(m,m==='this'?nbLv(nb.anchor):'');
+if(!m){nb.list=[];nb.prev=null;return}
+var items=G.pins.map(function(p){var f=nbFrom(p.n);return{n:p.n,d:f?f.d:-1,p:p.p,lv:p.lv||''}});
+nb.list=XG.nbList(items,{r:nb.r,same:m==='this'&&nb.same,lv:m==='this'?nbLv(nb.anchor):'',ex:m==='this'?nb.anchor:null,prev:live&&m===was?nb.prev:null,hyst:XG.NB_HYST});
+nb.prev=nb.list.map(function(x){return x.n})}
+function nbRender(){
+var box=$('xo-nb');if(!box)return;
+document.body.classList[nb.on?'add':'remove']('nbon');box.hidden=!nb.on;
+var bt=$('xo-nb-btn'),pp=$('xo-pp-nb');if(bt)bt.setAttribute('aria-pressed',String(nb.on));
+if(!nb.on){if(pp)pp.hidden=true;return}
+var m=nb.mode,i,at=-1,f=sel!==null&&m?nbFrom(sel):null,lv=m==='this'?nbLv(nb.anchor):'',sm=$('xo-nb-same'),ch=box.querySelectorAll('.xg-chip');
+box.setAttribute('data-mode',m||'');
+$('xo-nb-me').setAttribute('aria-pressed',String(m==='me'));$('xo-nb-me').disabled=!me;
+$('xo-nb-this').setAttribute('aria-pressed',String(m==='this'));$('xo-nb-this').disabled=nb.anchor===null&&sel===null;
+$('xo-nb-anchor').textContent=m==='me'?'Near you: the distance is from the device position.':m==='this'?'Near #'+nb.anchor+' '+pins[nb.anchor].t:'Select an issue, or press You are here, to see what is near.';
+for(i=0;i<ch.length;i++)ch[i].setAttribute('aria-pressed',String(Number(ch[i].getAttribute('data-r'))===nb.r));
+sm.disabled=!(m==='this'&&lv);sm.setAttribute('aria-pressed',String(!sm.disabled&&nb.same));
+sm.title=m==='this'&&!lv?'This issue has no level, so there is nothing to compare':'Only the issues on the level of the anchor issue';
+$('xo-nb-count').textContent=m?XG.nbCount(nb.list.length,nb.r):'';
+for(i=0;i<nb.list.length;i++)if(nb.list[i].n===sel)at=i;
+var pos=at>=0?(at+1)+' of '+nb.list.length:'',dir=f?(sel===nb.anchor&&m==='this'?'this issue':XG.nbDir(f.d,f.b)):'',turn='',rh=m==='me'&&f?refHeading():null;
+if(rh)turn=XG.turnText(XG.angDiff(rh.h,f.b));
+$('xo-nb-sel').textContent=sel!==null?'#'+sel+' '+pins[sel].t:'No issue shown';
+$('xo-nb-pos').textContent=pos;$('xo-nb-dir').textContent=dir;$('xo-nb-turn').textContent=turn;
+$('xo-nb-prev').disabled=$('xo-nb-next').disabled=!nb.list.length;
+if(pp){pp.hidden=sel===null;pp.textContent=[pos,dir,turn].filter(function(x){return x}).join(' \\u00B7 ')}}
+function drawNb(){
+if(!nb.on||!nb.mode)return;var x,y,c,g,a;
+if(nb.mode==='me'){if(!me||me.far)return;x=me.plan[0];y=-me.plan[1]}else{a=pins[nb.anchor];if(!a)return;x=a.x;y=-a.y}
+c=document.createElementNS(NS,'circle');c.setAttribute('id','xo-nbr');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',nb.r/T.sc);c.setAttribute('fill','rgba(26,115,232,.06)');c.setAttribute('stroke','#1a73e8');c.setAttribute('stroke-width','1.6');c.setAttribute('stroke-dasharray','7 5');c.setAttribute('vector-effect','non-scaling-stroke');ov.appendChild(c);
+if(nb.mode==='this'){g=document.createElementNS(NS,'g');g.setAttribute('id','xo-nba');g.setAttribute('transform','translate('+x+' '+y+')');g.innerHTML='<g class="xo-u"><circle r="19" fill="none" stroke="#1a73e8" stroke-width="2.4" stroke-dasharray="4 3"/></g>';ov.appendChild(g)}
+if(sel!==null&&pins[sel]&&!(nb.mode==='this'&&sel===nb.anchor)){g=document.createElementNS(NS,'g');g.setAttribute('id','xo-ring');g.setAttribute('data-n',String(sel));g.setAttribute('transform','translate('+pins[sel].x+' '+(-pins[sel].y)+')');g.innerHTML='<g class="xo-u"><circle class="xo-ring" r="23" fill="none" stroke="#e5322d" stroke-width="3.4"/></g>';ov.appendChild(g)}}
+function nbPan(n){var z=size(),p=pins[n],v=XG.centreOn({cx:vp.cx,cy:vp.cy,s:vp.s},p.x,p.y,z.w,z.h);setFollow(false);vp.cx=v.cx;vp.cy=v.cy;vp.s=v.s;applyView();draw()}
+function nbGo(dir){
+if(!nb.on)return false;
+nbUpdate(true);
+if(!nb.list.length){msg('nb',nb.mode?'Nothing within '+nb.r+' m. Try a bigger radius.':'Select an issue, or press You are here, to see what is near.','');nav();return true}
+msg('nb','');
+var at=-1,i;for(i=0;i<nb.list.length;i++)if(nb.list[i].n===sel)at=i;
+var to=nb.list[XG.nbStep(nb.list.length,at,dir)].n;
+hideList();select(to,false,true);nbPan(to);return true}
+function nbSet(f){f();nbUpdate(false);draw();nav()}
+function nbOpen(){nb.on=!nb.on;if(nb.on){nb.pref=null;nb.anchor=null;nb.touched=false;nb.mode=null;nb.same=false;nb.r=G.nb||25}else msg('nb','');nbUpdate(false);draw();nav()}
+function nbKeys(e){
+if(!nb.on||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey)return;
+var t=e.target,g=t&&t.tagName;if(g==='INPUT'||g==='TEXTAREA'||g==='SELECT'||(t&&t.isContentEditable))return;
+if(e.key==='ArrowLeft'||e.key==='['){e.preventDefault();nbGo(-1)}else if(e.key==='ArrowRight'||e.key===']'){e.preventDefault();nbGo(1)}}
+function swipe(el){if(!el)return;var s=null;
+el.addEventListener('pointerdown',function(e){s=nb.on&&e.pointerType&&e.pointerType!=='mouse'?{x:e.clientX,y:e.clientY,t:Date.now()}:null});
+el.addEventListener('pointerup',function(e){if(!s)return;var dx=e.clientX-s.x,dy=e.clientY-s.y,t=Date.now()-s.t;s=null;if(Math.abs(dx)>=50&&Math.abs(dx)>1.6*Math.abs(dy)&&t<900)nbGo(dx<0?1:-1)});
+el.addEventListener('pointercancel',function(){s=null})}
+window.XO_NB={on:function(){return nb.on},step:nbGo};
 // ---- calibration
 function hereAtPin(){
 if(!me||sel===null)return;var p=pins[sel],pt={raw:me.raw,pin:[p.x,p.y],n:sel},last=calPts[calPts.length-1];
@@ -258,11 +345,18 @@ if(calPts.length===2){c=XG.cal2(calPts[0].raw,calPts[0].pin,calPts[1].raw,calPts
 cal=c||XG.cal1(pt.raw,pt.pin);save({cal:cal,pts:calPts});recal();
 msg('cal',(calPts.length===2?'Two pins: position and rotation corrected.':'Position corrected with one pin; do the same at a second pin, 5 m or more away, to correct the rotation too.')+note,'ok')}
 function resetCal(){cal=CAL0;calPts=[];save(null);recal();msg('cal','Calibration cleared.','')}
-function recal(){if(me){me.plan=XG.calApply(cal,me.raw)}applyView();draw();nav()}
+function recal(){if(me){me.plan=XG.calApply(cal,me.raw)}nbUpdate(true);applyView();draw();nav()}
 // ---- wire up
 function bind(id,f){var e=$(id);if(e)e.addEventListener('click',f)}
 bind('xo-gps-btn',start);bind('xo-follow',function(){var on=$('xo-follow').getAttribute('aria-pressed')!=='true';setFollow(on);if(on&&me&&!me.far){var z=size();vp.s=Math.min(vp.s,Math.max(0.05,60/z.w));vp.cx=me.plan[0];vp.cy=-me.plan[1];applyView()}else if(on&&!me)msg('wait','Follow me starts when your position arrives. Press You are here.','')});
 bind('xo-fit',function(){setFollow(false);fit()});bind('xo-next',nextNearest);bind('xo-here',hereAtPin);bind('xo-calreset',resetCal);
+bind('xo-nb-btn',nbOpen);
+bind('xo-nb-me',function(){if(!me)return;nbSet(function(){nb.pref='me';if(!nb.touched)nb.same=false})});
+bind('xo-nb-this',function(){if(sel===null&&nb.anchor===null)return;nbSet(function(){nb.pref='this';if(sel!==null)nb.anchor=sel;if(!nb.touched)nb.same=XG.nbSameDefault('this',nbLv(nb.anchor))})});
+bind('xo-nb-same',function(){nbSet(function(){nb.same=!nb.same;nb.touched=true})});
+bind('xo-nb-prev',function(){nbGo(-1)});bind('xo-nb-next',function(){nbGo(1)});
+Array.prototype.forEach.call(document.querySelectorAll('.xg-chip'),function(b){b.addEventListener('click',function(){nbSet(function(){nb.r=Number(b.getAttribute('data-r'))})})});
+document.addEventListener('keydown',nbKeys);swipe($('xo-nb'));swipe($('xo-pp-body'));swipe($('xo-nav'));
 bind('xo-compass',enableCompass);bind('xo-nr',enableCompass);bind('xo-hup',function(){setHup($('xo-hup').getAttribute('aria-pressed')!=='true')});
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(function(){applyView()}).observe(map);
 var saved=restore();if(saved&&saved.cal&&typeof saved.cal.ox==='number'){cal=saved.cal;calPts=saved.pts||[]}
@@ -279,7 +373,7 @@ function roseSvg(): string {
 }
 
 /** The page: header, the live map, the controls, the table. `d.geo` must be there. */
-export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: LayoutOptions = DEFAULT_LAYOUT): string {
+export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: LayoutOptions = DEFAULT_LAYOUT, nearby?: number): string {
   const geo = d.geo;
   if (!geo) throw new Error('The model has no location (no IfcMapConversion or IfcSite coordinates and no map location set), so the map and GPS cannot work. Set one in Settings > Map > Align manually.');
   const date = d.date.toISOString().slice(0, 10);
@@ -292,11 +386,12 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const data = {
     id: h.toString(16),
     gps: true,
+    nb: parseNearby(nearby) ?? NEARBY_DEFAULT,
     T: { lat: geo.lat, lon: geo.lon, rot: geo.rotation, sc: geo.scale, sx: geo.shift[0], sy: geo.shift[1] },
     source: geo.source,
     bounds: d.bounds.map((v) => Math.round(v * 100) / 100),
     north: d.northDeg,
-    pins: d.pins.map((p) => ({ n: p.n, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, t: p.title, c: p.colour })),
+    pins: d.pins.map((p) => ({ n: p.n, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, p: priorityRank(p.priority), ...(p.level ? { lv: p.level } : {}), t: p.title, c: p.colour })),
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const { head, rows } = tableParts(d, true);
@@ -305,9 +400,11 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const vb = `${d.bounds[0]} ${-d.bounds[3]} ${bw} ${bh}`;
   const live = `<svg id="xo-live" class="xo-svg" viewBox="${vb}" preserveAspectRatio="none" role="img" aria-label="${xml(`Plan of ${d.pins.length} issues`)}"><g id="xo-rot">${mapContent(d, upx, true)}<g id="xo-cl"></g><g id="xo-ov" pointer-events="none"></g></g></svg>`;
   const sb0 = niceScale(upx);
-  const bar = '<button type="button" id="xo-gps-btn" aria-pressed="false" title="Ask this device for its position and show it on the plan">You are here</button><button type="button" id="xo-follow" aria-pressed="false" title="Keep the dot in the middle of the map">Follow me</button><button type="button" id="xo-compass" aria-pressed="false" title="Turn on the compass: the rose follows the way the device faces (iPhones ask permission)">Compass</button><button type="button" id="xo-hup" aria-pressed="false" title="Turn the map so that the way you face is up. Labels and pins stay upright. North up is the default.">Heading up</button><button type="button" id="xo-fit">Fit the plan</button>';
+  const bar = '<button type="button" id="xo-gps-btn" aria-pressed="false" title="Ask this device for its position and show it on the plan">You are here</button><button type="button" id="xo-follow" aria-pressed="false" title="Keep the dot in the middle of the map">Follow me</button><button type="button" id="xo-compass" aria-pressed="false" title="Turn on the compass: the rose follows the way the device faces (iPhones ask permission)">Compass</button><button type="button" id="xo-hup" aria-pressed="false" title="Turn the map so that the way you face is up. Labels and pins stay upright. North up is the default.">Heading up</button><button type="button" id="xo-nb-btn" aria-pressed="false" aria-controls="xo-nb" title="Nearby: flip through the issues within a radius of you (or of an issue), nearest first. Left and right arrow keys, [ and ], or a swipe step through them.">Nearby</button><button type="button" id="xo-fit">Fit the plan</button>';
+  const chips = nearbyRadii(parseNearby(nearby) ?? NEARBY_DEFAULT).map((r) => `<button type="button" class="xg-chip" data-r="${r}" aria-pressed="false" aria-label="Radius ${r} metres">${r} m</button>`).join('');
+  const nbBox = `<section class="xg-nb" id="xo-nb" aria-label="Nearby issues" hidden><div class="xg-nbr" role="group" aria-label="Near"><button type="button" id="xo-nb-me" aria-pressed="false" title="Issues near the device position (needs a position: press You are here)">Near me</button><button type="button" id="xo-nb-this" aria-pressed="false" title="Issues near the issue that is shown now">Near this</button></div><div class="xg-nba" id="xo-nb-anchor" aria-live="polite"></div><div class="xg-nbr" role="group" aria-label="Radius">${chips}</div><div class="xg-nbr"><button type="button" id="xo-nb-same" aria-pressed="false">Same level</button><div class="xg-nbc" id="xo-nb-count" aria-live="polite"></div></div><div class="xg-nbflip"><button type="button" id="xo-nb-prev" aria-label="Previous nearby issue" title="Previous (left arrow or [)">&lsaquo; Prev</button><div class="xg-nbi"><span id="xo-nb-sel"></span><b id="xo-nb-pos"></b><span id="xo-nb-dir"></span><span class="xg-t" id="xo-nb-turn"></span></div><button type="button" id="xo-nb-next" aria-label="Next nearby issue" title="Next (right arrow or ])">Next &rsaquo;</button></div></section>`;
   const navBox = '<div class="xg-nav" id="xo-nav"><div class="xg-sel" id="xo-nav-sel"></div><div class="xg-go" id="xo-nav-go" aria-live="polite"></div><div class="xg-turn" id="xo-nav-turn" aria-live="polite"></div><a id="xo-nav-dir" target="_blank" rel="noopener" hidden>Directions</a><button type="button" id="xo-next" title="The nearest open issue, then the next nearest each time you press it">Next nearest open issue</button><button type="button" id="xo-here" title="Stand at the selected pin, then press: the position of the plan is corrected by the difference. Do it at a second pin to correct the rotation too.">I’m at this pin</button><button type="button" id="xo-calreset">Reset calibration</button><div class="xg-cal" id="xo-cal"></div></div>';
-  const privacy = 'This page loads nothing from the web and sends nothing: no map tiles, no images, no fonts, no scripts. Your position is used only in this page: it is drawn on the plan and measured against the issues, and your walking direction and the trail of your last positions are kept in memory only, gone when you close the page. A calibration (the offset you fix with I’m at this pin) is kept in this browser for this file, and Reset calibration clears it. Directions opens your maps app with the issue’s place as the destination, only when you tap it.';
+  const privacy = 'This page loads nothing from the web and sends nothing: no map tiles, no images, no fonts, no scripts. Your position is used only in this page: it is drawn on the plan and measured against the issues, and your walking direction and the trail of your last positions are kept in memory only, gone when you close the page. A calibration (the offset you fix with I’m at this pin) is kept in this browser for this file, and Reset calibration clears it. Directions opens your maps app with the issue’s place as the destination, only when you tap it. Nearby measures from your position in the page and keeps no position anywhere.';
   const shots = hasShots(shotsIn) ? shotsIn : null;
   const th = themeOf(d.look ?? 'solid');
   const dark = th.dark ? `\n.xg-map{background:${th.bg};border-color:${th.frameStroke}}` : '';
@@ -322,6 +419,7 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
 <div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}</div>
 <div class="xg-bar" role="toolbar" aria-label="Map controls">${bar}</div>
 <ul class="xg-msg" id="xo-gps-msg" role="status" aria-live="polite"></ul>
+${nbBox}
 ${lay ? `${lay.bar}\n${lay.body}` : mapHtml}
 ${navBox}
 <h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
@@ -329,7 +427,7 @@ ${navBox}
 ${rows}
 </tbody></table></div>
 <p class="xg-priv">${xml(privacy)}</p>
-<p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
+<p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. Nearby flips through the issues around you or around an issue: swipe, the arrow keys or [ and ]. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
 </main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script><script>${GPS_MATH_JS}${UI_JS}</script>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}</body></html>
 `;
 }

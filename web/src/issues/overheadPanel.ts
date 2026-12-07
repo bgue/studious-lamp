@@ -56,8 +56,11 @@ export const LAYOUT_CSS = `.xo-hd{display:flex;flex-wrap:wrap;gap:6px;align-item
 .xo-pb{display:flex;flex-direction:column;min-height:0;width:100%;background:#fff;border:1px solid #d3d8df;border-radius:6px;overflow:hidden}
 .xo-ph{display:flex;gap:4px;align-items:center;padding:6px;border-bottom:1px solid #e6e9ee}
 .xo-ph strong{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xo-pb{touch-action:pan-y}
 .xo-ph button{padding:2px 8px;min-height:28px;font-size:12px}
 .xo-pc{overflow:auto;padding:2px 10px 10px;min-height:0}
+.xo-pnb{padding:6px 10px;border-bottom:1px solid #e6e9ee;font-size:13px;font-weight:600;color:#0b57d0;font-variant-numeric:tabular-nums}
+.xo-pnb[hidden]{display:none}
 .xo-g{border-bottom:1px solid #eef0f3}
 .xo-g>summary{cursor:pointer;padding:8px 0 6px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#4a5667}
 .xo-g dl{display:grid;grid-template-columns:minmax(64px,36%) 1fr;gap:3px 8px;margin:0 0 8px;font-size:12.5px}
@@ -88,6 +91,7 @@ body{padding-bottom:48px}
 .xo-pp.open .xo-pb{border-radius:12px 12px 0 0;box-shadow:0 -3px 14px rgba(0,0,0,.28)}
 .xo-pp:not(.open){max-height:none}
 .xo-tab{writing-mode:horizontal-tb;width:100%;min-height:44px;border-radius:0;border-width:1px 0 0}
+.xo-ph button{min-height:44px;min-width:56px;padding:4px 10px;font-size:14px}
 }
 @media print{.xo-hd,.xo-pp,.xo-dv{display:none}}`;
 
@@ -138,7 +142,7 @@ if(ph.length){var row=el('div','xo-th');ph.forEach(function(x,i){var b=el('butto
 c.appendChild(g);g.addEventListener('toggle',function(){if(g.open)delete S.g.Picture;else S.g.Picture=1;save()})}
 c.scrollTop=0}
 function sync(){var n=sel();if(n===cur)return;cur=n;if(n!==null&&hasP&&!S.pp){S.pp=1;apply();save()}if(hasP)render()}
-function step(d){if(!tb||!tb.rows.length)return;var r=tb.rows,i,at=-1;for(i=0;i<r.length;i++)if(Number(r[i].getAttribute('data-n'))===cur)at=i;
+function step(d){if(window.XO_NB&&window.XO_NB.on()){window.XO_NB.step(d);return}if(!tb||!tb.rows.length)return;var r=tb.rows,i,at=-1;for(i=0;i<r.length;i++)if(Number(r[i].getAttribute('data-n'))===cur)at=i;
 var to=at<0?(d>0?0:r.length-1):(at+d+r.length)%r.length;if(Number(r[to].getAttribute('data-n'))!==cur)r[to].click()}
 function toggle(k){var o={pl:'pl',d3:'d3',pp:'pp'};S[o[k]]=S[o[k]]?0:1;if(!S.pl+!S.d3+!S.pp>2)S[o[k]]=1;apply();save()}
 function bind(i,f){var b=$(i);if(b)b.addEventListener('click',f)}
@@ -176,7 +180,7 @@ export function layoutBar(has3d: boolean, hasPanel: boolean): string {
 export function panelMarkup(open: boolean): string {
   return `<aside class="xo-pp${open ? ' open' : ''}" id="xo-pp" aria-label="Issue properties"><button type="button" class="xo-tab" id="xo-pp-tab" aria-controls="xo-pp-body" aria-expanded="${open}" aria-label="Open the properties panel" title="Open the properties panel">Properties</button>`
     + `<div class="xo-pb" id="xo-pp-body"><div class="xo-ph"><strong id="xo-pp-h">Properties</strong><button type="button" id="xo-pp-prev" aria-label="Previous issue in the table order" title="Previous issue in the table order (left arrow or [)">Prev</button><button type="button" id="xo-pp-next" aria-label="Next issue in the table order" title="Next issue in the table order (right arrow or ])">Next</button><button type="button" id="xo-pp-x" aria-label="Collapse the properties panel to its edge tab" title="Collapse the panel (Escape)">Close</button></div>`
-    + `<div class="xo-pc" id="xo-pp-c" aria-live="polite"></div></div></aside>`;
+    + `<div class="xo-pnb" id="xo-pp-nb" hidden></div><div class="xo-pc" id="xo-pp-c" aria-live="polite"></div></div></aside>`;
 }
 
 /** The JSON of the panel: for each pin the fields of the panel (overheadDetail.ts says what may be in it). `<` is escaped, so it cannot end the script block. */

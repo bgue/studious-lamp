@@ -11,7 +11,12 @@
 //     split again when zoomed in, a tap on a bubble zooms in, Heading up turns the map by the course while pins stay upright;
 //   - denied permission and a page that is not a secure context give their messages;
 //   - privacy: every request of the page is recorded: only the file itself, none carries the position, no console error (a CSP violation);
-//   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png in $GPS_SHOTS.
+//   - Nearby (the page and the viewer's plan): with a simulated fix the anchor is "me"; the count reads "N within 25 m" and the radius chips
+//     change it; Next three times selects the issues in distance order with "k of N" and "18 m NE"; the wrap; the arrow keys, [ ] and a swipe;
+//     "Near this" re-anchors on the shown issue (sorted by distance from it) and "Near me" goes back; the shown issue stays selected while the
+//     fix moves; the device position is nowhere in storage or in an attribute of the DOM; a 360 px phone: no sideways scroll, every button
+//     at least 44 px, the Prev and Next bar at the bottom of the screen;
+//   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png, gps-nearby-phone.png, gps-nearby-desktop.png, viewer-nearby.png in $GPS_SHOTS.
 // Usage: SMOKE_PORT=5935 node bench/smoke-overhead-gps.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -64,6 +69,7 @@ const hav = (a, b, c, d) => {
   const h = Math.sin(p / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(q / 2) ** 2;
   return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
 };
+const brgDeg = (a, b, c, d) => { const r = Math.PI / 180, p1 = a * r, p2 = c * r, dl = (d - b) * r; return ((Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) / r) + 360) % 360; };
 const mPerDegLat = 111195;
 const mPerDegLon = (lat) => 111195 * Math.cos((lat * Math.PI) / 180);
 
@@ -84,7 +90,8 @@ try {
   // the packed sample sidecar has no IfcSite block (the converter does not write one; the IFC read in the browser or by the CLI does), so
   // the location of FZK-Haus (IfcSite 49 06' 01.6" N, 8 26' 11.5" E) is set by hand, with a 20 degree turn to exercise the rotation
   const geo0 = await vp.evaluate(() => { const g = window.__xrayMap.georef(); return g ? g.source : null; });
-  await vp.evaluate(async () => { await window.__xrayMap.setManual({ lat: 49.10043, lon: 8.43654, rotation: 20 }, false); });
+  // (the map controller can still be starting when the model is ready: set it again until it takes)
+  await vp.evaluate(async () => { for (let i = 0; i < 40; i++) { await window.__xrayMap.setManual({ lat: 49.10043, lon: 8.43654, rotation: 20 }, false); if (window.__xrayMap.georef()) return; await new Promise((r) => setTimeout(r, 250)); } });
   const geo = await vp.evaluate(() => { const g = window.__xrayMap.georef(); return g ? { lat: g.lat, lon: g.lon, source: g.source, rotation: g.rotation } : null; });
   check('FZK-Haus gets a location set by hand (the sidecar has none)', geo0 === null && !!geo && geo.source === 'manual' && Math.abs(geo.lat - 49.1) < 0.1 && geo.rotation === 20, JSON.stringify([geo0, geo]));
 
@@ -124,6 +131,67 @@ try {
   writeFileSync(file, exp.text);
   const plain = await vp.evaluate(() => window.__xrayField.overhead.view.exportFile('html', false).text);
   check('the file allows no host and has no tile control', !/https:\/\/(tile|server)\./.test(plain.replace(/<a [^>]*>/g, '')) && !/id="xo-tiles-on"/.test(plain) && /default-src 'none'/.test(plain));
+
+  // ---- Nearby in the viewer's plan: the anchor is the shown issue (the viewer has no device position)
+  {
+    const vd = await vp.evaluate(() => { const d = window.__xrayField.overhead.view.data(); return { rot: d.northDeg, sc: d.geo ? d.geo.scale : 1, pins: d.pins.map((p) => ({ n: p.n, x: p.x, y: p.y, guid: p.guid })) }; });
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * vd.sc;
+    const anchor = vd.pins[0];
+    const order = vd.pins.filter((p) => p.n !== anchor.n).map((p) => ({ n: p.n, d: dist(anchor, p) })).sort((a, b) => a.d - b.d || a.n - b.n);
+    await vp.evaluate((g) => window.__xrayField.overhead.view.setSelected(g, false), anchor.guid);
+    await vp.click('[data-act=overhead-nearby]');
+    const nbv = () => vp.evaluate(() => ({
+      mode: document.querySelector('[data-overhead-nearby]').dataset.mode, hidden: document.querySelector('[data-overhead-nearby]').hidden,
+      count: document.querySelector('[data-overhead-nearby] .xo-nbc').textContent, pos: document.querySelector('[data-overhead-nearby] .xo-nbi b').textContent,
+      dir: document.querySelector('[data-overhead-nearby] .xo-nbi span:last-child').textContent, anchor: document.querySelector('[data-overhead-nearby] .xo-nba').textContent,
+      sel: Number(document.querySelector('.xo-pin.sel')?.dataset.n), r: document.querySelector('[data-overhead-nearby] .xo-chips [aria-pressed=true]')?.dataset.r,
+      chips: [...document.querySelectorAll('[data-overhead-nearby] .xo-chips button')].map((b) => b.dataset.r).join(','),
+    }));
+    const n0 = await nbv();
+    const within = (r) => order.filter((x) => x.d <= r).length;
+    check('viewer: Nearby opens anchored on the shown issue, radius chips 10, 25, 50, 100 with 25 on', !n0.hidden && n0.mode === 'this' && /^Near #\d+ /.test(n0.anchor) && n0.chips === '10,25,50,100' && n0.r === '25', JSON.stringify(n0));
+    check('viewer: the count reads "N within 25 m" and matches the plan distances', n0.count === `${within(25)} within 25 m`, `${n0.count} vs ${within(25)}`);
+    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+    const n100 = await nbv();
+    check('viewer: the radius chips change the count', n100.count === `${within(100)} within 100 m` && n100.r === '100', `${n100.count} vs ${within(100)}`);
+    const seen = [];
+    for (let k = 0; k < 3; k++) { await vp.click('[data-act=overhead-nb-next]'); seen.push(await nbv()); }
+    const want3 = order.slice(0, 3).map((x) => x.n);
+    check('viewer: Next three times selects the issues in distance order with "k of N"', JSON.stringify(seen.map((x) => x.sel)) === JSON.stringify(want3) && seen.map((x) => x.pos).join('|') === `1 of ${order.length}|2 of ${order.length}|3 of ${order.length}`, `${seen.map((x) => x.sel)} vs ${want3}`);
+    const dm = /^(\d+) m ([NESW]{1,2})$/.exec(seen[2].dir);
+    check('viewer: distance and compass direction from the anchor ("18 m NE")', !!dm && Math.abs(Number(dm[1]) - order[2].d) <= 0.51, `${seen[2].dir} vs ${order[2].d.toFixed(1)}`);
+    for (let k = 0; k < order.length - 3; k++) await vp.click('[data-act=overhead-nb-next]');
+    await vp.click('[data-act=overhead-nb-next]');
+    const wrapped = await nbv();
+    check('viewer: Next past the last wraps to the first, Prev from the first to the last', wrapped.pos === `1 of ${order.length}` && wrapped.sel === order[0].n && (await (async () => { await vp.click('[data-act=overhead-nb-prev]'); return (await nbv()).sel === order[order.length - 1].n; })()));
+    await vp.keyboard.press('ArrowRight');
+    const afterKey = await nbv();
+    await vp.keyboard.press('[');
+    const afterBracket = await nbv();
+    check('viewer: the arrow keys and [ ] flip too', afterKey.sel === order[0].n && afterBracket.sel === order[order.length - 1].n, `${afterKey.sel} ${afterBracket.sel}`);
+    await vp.evaluate(() => { const b = document.querySelector('[data-overhead-nearby]'); const r = b.getBoundingClientRect(); const ev = (t, x) => new PointerEvent(t, { pointerType: 'touch', pointerId: 7, clientX: x, clientY: r.top + 20, bubbles: true }); b.dispatchEvent(ev('pointerdown', r.left + 200)); b.dispatchEvent(ev('pointerup', r.left + 100)); });
+    check('viewer: a swipe left is Next', (await nbv()).sel === order[0].n);
+    // Near this: the shown issue becomes the anchor
+    await vp.click('[data-act=overhead-nb-this]');
+    const a2 = await nbv();
+    const anchor2 = vd.pins.find((p) => p.n === a2.sel);
+    const order2 = vd.pins.filter((p) => p.n !== anchor2.n).map((p) => ({ n: p.n, d: dist(anchor2, p) })).sort((a, b) => a.d - b.d || a.n - b.n);
+    await vp.click('[data-act=overhead-nb-next]');
+    check('viewer: Near this re-anchors on the shown issue and the list is sorted from it', new RegExp(`^Near #${anchor2.n} `).test(a2.anchor) && (await nbv()).sel === order2[0].n, `${a2.anchor}`);
+    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="10"]');
+    const n10 = await nbv();
+    check('viewer: the radius changes the list (10 m)', n10.count === `${order2.filter((x) => x.d <= 10).length} within 10 m`, n10.count);
+    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+    await vp.click('[data-act=overhead-nb-next]');
+    await vp.screenshot({ path: join(shots, 'viewer-nearby.png') });
+    await vp.setViewportSize({ width: 360, height: 740 });
+    await vp.waitForTimeout(300);
+    const vph = await vp.evaluate(() => { const b = document.querySelector('[data-overhead-nearby]'); const bs = [...b.querySelectorAll('button')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.right)]; }); return { box: Math.round(b.getBoundingClientRect().right), w: innerWidth, small: bs.filter((x) => x[0] < 44 || x[1] < 44).length, over: bs.filter((x) => x[2] > innerWidth).length, sw: b.scrollWidth, cw: b.clientWidth }; });
+    check('viewer: Nearby fits 360 px: buttons at least 44 px, nothing past the edge', vph.small === 0 && vph.over === 0 && vph.box <= vph.w && vph.sw <= vph.cw + 1, JSON.stringify(vph));
+    await vp.setViewportSize({ width: 1400, height: 860 });
+    await vp.click('[data-act=overhead-nearby]');
+    check('viewer: Nearby turns off', (await nbv()).hidden === true);
+  }
   await vctx.close();
 
   const G = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(exp.text)[1]);
@@ -151,6 +219,7 @@ try {
   const msgs = (page) => page.evaluate(() => [...document.querySelectorAll('#xo-gps-msg li')].map((l) => l.textContent));
   const go = (page) => page.evaluate(() => document.getElementById('xo-nav-go').textContent);
   const tapPin = async (page, n) => {
+    await page.locator(`#xo-p${n}`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
     const b = await page.locator(`#xo-p${n}`).boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   };
@@ -358,6 +427,156 @@ try {
     await wp.click('#xo-hup');
     check('turning Heading up off returns to north up', Number(await wp.getAttribute('#xo-map', 'data-rot')) === 0);
     await w.ctx.close();
+  }
+
+
+  // ------------------------------------------------------------ Nearby on the page: the anchor, the radius, flipping, live updates, privacy, the phone
+  {
+    const fix0 = at(1, 3.7, 2.3); // not on a pin: a Directions link holds the place of a pin, never the fix
+    const llOf = (n) => ({ lat: P(n).lat, lon: P(n).lon });
+    const fromFix = (f) => G.pins.map((p) => ({ n: p.n, d: hav(f.latitude, f.longitude, p.lat, p.lon), b: brgDeg(f.latitude, f.longitude, p.lat, p.lon) })).sort((a, b) => a.d - b.d || a.n - b.n);
+    const fromPin = (a) => G.pins.filter((p) => p.n !== a).map((p) => ({ n: p.n, d: hav(P(a).lat, P(a).lon, p.lat, p.lon), b: brgDeg(P(a).lat, P(a).lon, p.lat, p.lon) })).sort((x, y) => x.d - y.d || x.n - y.n);
+    const w = await open({ tag: 'nearby', geo: fix0, viewport: { width: 1280, height: 900 } });
+    const np = w.page;
+    const st = () => np.evaluate(() => ({
+      hidden: document.getElementById('xo-nb').hidden, mode: document.getElementById('xo-nb').dataset.mode, count: document.getElementById('xo-nb-count').textContent,
+      pos: document.getElementById('xo-nb-pos').textContent, dir: document.getElementById('xo-nb-dir').textContent, anchor: document.getElementById('xo-nb-anchor').textContent,
+      sel: Number(document.querySelector('.xo-pin.sel')?.dataset.n), r: document.querySelector('.xg-chip[aria-pressed=true]')?.dataset.r,
+      chips: [...document.querySelectorAll('.xg-chip')].map((b) => b.dataset.r).join(','), ring: Number(document.getElementById('xo-ring')?.dataset.n ?? 0),
+      circle: !!document.getElementById('xo-nbr'), same: document.getElementById('xo-nb-same').disabled, meOn: document.getElementById('xo-nb-me').getAttribute('aria-pressed'),
+      thisOn: document.getElementById('xo-nb-this').getAttribute('aria-pressed'), turn: document.getElementById('xo-nb-turn').textContent,
+    }));
+    await np.click('#xo-nb-btn');
+    const noFix = await st();
+    check('Nearby without a fix and no issue shown: it says what to do, Prev and Next are off', !noFix.hidden && noFix.mode === '' && /Select an issue, or press You are here/.test(noFix.anchor) && (await np.locator('#xo-nb-next').isDisabled()), JSON.stringify(noFix));
+    await np.click('#xo-gps-btn');
+    await np.waitForSelector('#xo-dot');
+    await np.waitForFunction(() => document.getElementById('xo-nb').dataset.mode === 'me');
+    const me0 = await st();
+    const near = fromFix(fix0);
+    const within = (r) => near.filter((x) => x.d <= r).length;
+    check('with a fix the anchor is "me": it is shown, Near me is on, the chips are 10, 25, 50, 100 and 25 is on', me0.mode === 'me' && me0.meOn === 'true' && me0.thisOn === 'false' && /Near you/.test(me0.anchor) && me0.chips === '10,25,50,100' && me0.r === '25' && me0.circle, JSON.stringify(me0));
+    check('the count reads "N within 25 m" and matches the haversine distances', me0.count === `${within(25)} within 25 m`, `${me0.count} vs ${within(25)}: ${near.map((x) => x.n + ':' + x.d.toFixed(1))}`);
+    check('same level is off and disabled for the device anchor', me0.same === true);
+    await np.click('.xg-chip[data-r="10"]');
+    const c10 = await st();
+    await np.click('.xg-chip[data-r="100"]');
+    const c100 = await st();
+    check('the radius chips change the count (10 m, 100 m)', c10.count === `${within(10)} within 10 m` && c100.count === `${within(100)} within 100 m` && c100.r === '100', `${c10.count} / ${c100.count}`);
+    // flip three times: distance order
+    const flips = [];
+    for (let k = 0; k < 3; k++) { await np.click('#xo-nb-next'); flips.push(await st()); }
+    const want = near.filter((x) => x.d <= 100).slice(0, 3);
+    check('Next three times selects the issues in distance order', JSON.stringify(flips.map((f) => f.sel)) === JSON.stringify(want.map((x) => x.n)), `${flips.map((f) => f.sel)} vs ${want.map((x) => x.n)}`);
+    check('"k of N" is shown', flips.map((f) => f.pos).join('|') === [1, 2, 3].map((k) => `${k} of ${within(100)}`).join('|'), flips.map((f) => f.pos).join('|'));
+    const dm = /^(\d+) m ([NESW]{1,2})$/.exec(flips[2].dir);
+    check('distance and compass direction from the anchor ("18 m NE")', !!dm && Math.abs(Number(dm[1]) - want[2].d) <= 1.6 && dm[2] === ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(want[2].b / 45) % 8], `${flips[2].dir} vs ${want[2].d.toFixed(1)} m ${want[2].b.toFixed(0)}`);
+    check('the selected pin is ringed', flips[2].ring === flips[2].sel, String(flips[2].ring));
+    const wv = await np.evaluate(() => { const v = document.getElementById('xo-live').getAttribute('viewBox').split(' ').map(Number); return v; });
+    const pinPlan = P(flips[2].sel);
+    check('the map is centred on the shown issue', Math.abs(wv[0] + wv[2] / 2 - pinPlan.x) < 0.01 && Math.abs(wv[1] + wv[3] / 2 + pinPlan.y) < 0.01, JSON.stringify(wv));
+    // the wrap
+    const N = within(100);
+    for (let k = 3; k < N; k++) await np.click('#xo-nb-next');
+    const last = await st();
+    await np.click('#xo-nb-next');
+    const wrapped = await st();
+    check('Next after the last wraps to the first', last.pos === `${N} of ${N}` && wrapped.pos === `1 of ${N}`, `${last.pos} -> ${wrapped.pos}`);
+    await np.click('#xo-nb-prev');
+    check('Prev from the first wraps to the last', (await st()).pos === `${N} of ${N}`);
+    // keys and swipe
+    await np.keyboard.press('ArrowRight');
+    const k1 = await st();
+    await np.keyboard.press(']');
+    const k2 = await st();
+    await np.keyboard.press('ArrowLeft');
+    const k3 = await st();
+    await np.keyboard.press('[');
+    const k4 = await st();
+    check('arrow keys and [ ] flip, once per press', [k1.pos, k2.pos, k3.pos, k4.pos].join('|') === [`1 of ${N}`, `${Math.min(2, N)} of ${N}`, `1 of ${N}`, `${N} of ${N}`].join('|'), [k1.pos, k2.pos, k3.pos, k4.pos].join('|'));
+    const swipe = (dx) => np.evaluate((d) => { const b = document.getElementById('xo-nb'); const r = b.getBoundingClientRect(); const ev = (t, x) => new PointerEvent(t, { pointerType: 'touch', pointerId: 9, clientX: x, clientY: r.top + 30, bubbles: true }); b.dispatchEvent(ev('pointerdown', r.left + 200)); b.dispatchEvent(ev('pointerup', r.left + 200 + d)); }, dx);
+    await swipe(-120);
+    const s1 = await st();
+    await swipe(120);
+    const s2 = await st();
+    await swipe(30);
+    const s3 = await st();
+    check('a swipe left is Next, a swipe right is Prev, a short one does nothing', s1.pos === `1 of ${N}` && s2.pos === `${N} of ${N}` && s3.pos === s2.pos, [s1.pos, s2.pos, s3.pos].join('|'));
+    // live: the fix moves a little (under 3 m): the shown issue stays selected and the order is kept; then far: still selected
+    const shown = (await st()).sel;
+    await w.ctx.setGeolocation({ ...fix0, latitude: fix0.latitude + 1 / mPerDegLat });
+    await np.waitForTimeout(400);
+    const lv1 = await st();
+    await w.ctx.setGeolocation({ ...fix0, latitude: fix0.latitude + 6 / mPerDegLat, longitude: fix0.longitude + 5 / mPerDegLon(fix0.latitude) });
+    await np.waitForTimeout(400);
+    const lv2 = await st();
+    check('walking keeps the shown issue selected', lv1.sel === shown && lv2.sel === shown, `${shown} ${lv1.sel} ${lv2.sel}`);
+    check('the count follows the walk', lv2.count === `${fromFix({ ...fix0, latitude: fix0.latitude + 6 / mPerDegLat, longitude: fix0.longitude + 5 / mPerDegLon(fix0.latitude) }).filter((x) => x.d <= 100).length} within 100 m`, lv2.count);
+    await w.ctx.setGeolocation(fix0);
+    await np.waitForTimeout(300);
+    // Near this: the shown issue is the anchor; Near me goes back
+    const showing = (await st()).sel;
+    await np.click('#xo-nb-this');
+    const t0 = await st();
+    const ord = fromPin(showing);
+    check('Near this: the anchor is the shown issue, named in the anchor line, with its radius circle', t0.mode === 'this' && t0.thisOn === 'true' && new RegExp(`^Near #${showing} `).test(t0.anchor) && t0.circle, JSON.stringify(t0));
+    check('Near this: the count is from the issue (plan distances)', t0.count === `${ord.filter((x) => x.d <= 100).length} within 100 m`, `${t0.count} vs ${ord.filter((x) => x.d <= 100).length}`);
+    await np.click('#xo-nb-next');
+    const t1 = await st();
+    check('Near this: Next goes to the nearest other issue; its direction is from the anchor issue', t1.sel === ord[0].n && /^\d+ m [NESW]{1,2}$/.test(t1.dir) && Math.abs(Number(/^(\d+)/.exec(t1.dir)[1]) - ord[0].d) <= 1.6, `${t1.sel} ${t1.dir} vs ${ord[0].n} ${ord[0].d.toFixed(1)}`);
+    const walked = [];
+    for (let k = 0; k < ord.length + 1; k++) { await np.click('#xo-nb-next'); walked.push((await st()).sel); }
+    check('Near this: the anchor issue is not in its own list', walked.length > 1 && !walked.includes(showing), JSON.stringify(walked));
+    await np.click('.xg-chip[data-r="10"]');
+    const t2 = await st();
+    check('Near this: the radius changes the list', t2.count === `${ord.filter((x) => x.d <= 10).length} within 10 m`, t2.count);
+    check('same level is disabled when the issue has no level', t2.same === true);
+    await np.click('#xo-nb-me');
+    const back = await st();
+    check('Near me switches back to the device', back.mode === 'me' && back.meOn === 'true', JSON.stringify(back));
+    // the privacy: the device position is in no storage and in no attribute or text of the DOM
+    const leak = await np.evaluate(([la, lo]) => {
+      const keys = [la.toFixed(5), lo.toFixed(5), la.toFixed(6), lo.toFixed(6)];
+      const hay = [];
+      for (const st of [localStorage, sessionStorage]) for (let i = 0; i < st.length; i++) hay.push(['storage', st.key(i), st.getItem(st.key(i))]);
+      for (const e of document.querySelectorAll('*')) { if (e.tagName === 'SCRIPT') continue; for (const a of e.attributes) hay.push(['attr', a.name, a.value]); }
+      hay.push(['text', 'body', document.body.innerText], ['url', 'url', location.href], ['title', 'title', document.title]);
+      return hay.filter((h) => keys.some((k) => String(h[2]).includes(k) || String(h[1]).includes(k))).map((h) => h.slice(0, 2).join(':'));
+    }, [fix0.latitude, fix0.longitude]);
+    const nbStore = await np.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => !/^xo-(cal|layout)/.test(k)));
+    const keys5 = [fix0.latitude.toFixed(5), fix0.longitude.toFixed(5)];
+    check('privacy: (the check can see a leak: the fix is not a pin\'s place)', G.pins.every((p) => !keys5.some((k) => String(p.lat).includes(k) || String(p.lon).includes(k))));
+    check('privacy: the device position is in no storage, URL, attribute or text; Nearby stores nothing', leak.length === 0 && nbStore.length === 0, JSON.stringify([leak, nbStore]));
+    await np.screenshot({ path: join(shots, 'gps-nearby-desktop.png') });
+    await w.ctx.close();
+  }
+
+  // the phone, 360 px: everything within reach of one thumb
+  {
+    const ph = await open({ mobile: true, viewport: { width: 360, height: 740 }, tag: 'nearby-phone', geo: at(1, 0, 0) });
+    const pp = ph.page;
+    await pp.click('#xo-gps-btn');
+    await pp.waitForSelector('#xo-dot');
+    await pp.click('#xo-nb-btn');
+    await pp.click('.xg-chip[data-r="100"]');
+    await pp.click('#xo-nb-next');
+    await pp.waitForTimeout(300);
+    const lay = await pp.evaluate(() => {
+      const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const bs = [...document.querySelectorAll('#xo-nb button, .xo-pp.open button, #xo-nb-btn, #xo-gps-btn')].filter(vis).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id || b.className, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right) }; });
+      const fl = document.querySelector('.xg-nbflip').getBoundingClientRect();
+      const chips = [...document.querySelectorAll('.xg-chip')].map((b) => Math.round(b.getBoundingClientRect().right));
+      return { sx: document.documentElement.scrollWidth > innerWidth + 1, small: bs.filter((b) => b.w < 44 || b.h < 44), over: bs.filter((b) => b.right > innerWidth), n: bs.length, flipBottom: Math.round(fl.bottom), flipH: Math.round(fl.height), vh: innerHeight, chips };
+    });
+    check('phone 360 px: no sideways scroll, every Nearby button at least 44 px, nothing past the right edge', !lay.sx && lay.small.length === 0 && lay.over.length === 0 && lay.n >= 10, JSON.stringify(lay));
+    check('phone: Prev and Next sit in a bar at the bottom of the screen (thumb reach)', lay.flipBottom >= lay.vh - 2 && lay.flipH >= 56, `${lay.flipBottom} of ${lay.vh}`);
+    const before = await pp.evaluate(() => document.getElementById('xo-nb-pos').textContent);
+    await pp.touchscreen.tap(250, 700);
+    const after = await pp.evaluate(() => document.getElementById('xo-nb-pos').textContent);
+    check('phone: a tap on Next (right of the bottom bar) flips', after !== before && /^\d+ of \d+$/.test(after), `${before} -> ${after}`);
+    await pp.evaluate(() => window.scrollTo(0, 0));
+    await pp.screenshot({ path: join(shots, 'gps-nearby-phone.png') });
+    await ph.ctx.close();
   }
 
   // ------------------------------------------------------------ denied, not secure, privacy

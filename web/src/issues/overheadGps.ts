@@ -44,6 +44,8 @@ export interface HtmlOptions {
   shots?: ShotsData;
   /** The live map page: "You are here", compass, walking direction, distance and turn hint, Directions, calibration. Needs the model to have a location. */
   gps?: boolean;
+  /** With gps: the radius (metres, 5 to 500) the Nearby mode of the page starts with (default 25). */
+  nearby?: number;
   /** The starting layout of the page: which of the 2D plan and the 3D picture show, and the properties panel (default both, closed). The panel needs `details` in the data. */
   layout?: import('./overheadDetail').LayoutOptions;
 }
@@ -111,10 +113,34 @@ var sx=0,sy=0,same=true;for(k=0;k<m.length;k++){sx+=m[k].x;sy+=m[k].y;if(Math.hy
 m.sort(function(a,b){return a.n-b.n});
 res.clusters.push({x:sx/m.length,y:sy/m.length,ns:m.map(function(a){return a.n}),same:same})}
 res.clusters.sort(function(a,b){return b.ns.length-a.ns.length||a.ns[0]-b.ns[0]});return res}
+var NB_HYST=3,NB_CHIPS=[10,25,50,100];
+function nbRadii(def){var l=NB_CHIPS.slice();if(l.indexOf(def)<0)l.push(def);return l.sort(function(a,b){return a-b})}
+function nbP(x){return x.p==null?9:x.p}
+function nbCmp(a,b){return a.d-b.d||nbP(a)-nbP(b)||a.n-b.n}
+function nbList(items,o){
+var h=o.hyst||0,was={},out=[],i,it,by={},keep=[],mx=-1,x;
+if(o.prev)for(i=0;i<o.prev.length;i++)was[o.prev[i]]=1;
+for(i=0;i<items.length;i++){it=items[i];
+if(it.n===o.ex||!(it.d>=0))continue;
+if(o.same&&o.lv&&it.lv!==o.lv)continue;
+if(it.d>o.r+(was[it.n]?h:0))continue;out.push(it)}
+out.sort(nbCmp);
+if(!o.prev||!o.prev.length||!h)return out;
+for(i=0;i<out.length;i++)by[out[i].n]=out[i];
+for(i=0;i<o.prev.length;i++){x=by[o.prev[i]];if(x)keep.push(x)}
+if(keep.length!==out.length)return out;
+for(i=0;i<keep.length;i++){if(mx-keep[i].d>h)return out;if(keep[i].d>mx)mx=keep[i].d}
+return keep}
+function nbStep(len,at,dir){if(len<1)return-1;if(at<0)return dir>0?0:len-1;return((at+dir)%len+len)%len}
+function nbDir(d,b){return fmtDist(d)+' '+compass(b)}
+function nbCount(n,r){return n+' within '+r+' m'}
+function nbAnchor(pref,fix,issue){if(pref==='me'&&fix)return'me';if(pref==='this'&&issue)return'this';return fix?'me':(issue?'this':null)}
+function nbSameDefault(mode,lv){return mode==='this'&&!!lv}
+function centreOn(v,x,y,w,h){var px=x,py=-y,out=Math.abs(px-v.cx)>v.s*w/2||Math.abs(py-v.cy)>v.s*h/2,s=v.s;if(out)s=Math.max(s,2*Math.max(Math.abs(px-v.cx)/Math.max(1,w),Math.abs(py-v.cy)/Math.max(1,h))*1.2);return{cx:px,cy:py,s:s}}
 function pie(cols,r){var m={},k,list=[],i,tot=cols.length,a0,a1,out='';for(i=0;i<cols.length;i++)m[cols[i]]=(m[cols[i]]||0)+1;for(k in m)list.push([k,m[k]]);
 list.sort(function(a,b){return b[1]-a[1]||(a[0]<b[0]?-1:1)});
 if(list.length>4){var rest=0;for(i=3;i<list.length;i++)rest+=list[i][1];list=list.slice(0,3);list.push(['#9aa3af',rest])}
 if(list.length===1)return'<circle r="'+r+'" fill="'+list[0][0]+'"/>';
 a0=-Math.PI/2;for(i=0;i<list.length;i++){a1=a0+2*Math.PI*list[i][1]/tot;out+='<path d="M0 0L'+(r*Math.cos(a0)).toFixed(2)+' '+(r*Math.sin(a0)).toFixed(2)+'A'+r+' '+r+' 0 '+(a1-a0>Math.PI?1:0)+' 1 '+(r*Math.cos(a1)).toFixed(2)+' '+(r*Math.sin(a1)).toFixed(2)+'z" fill="'+list[i][0]+'"/>';a0=a1}return out}
-return{radii:radii,vecToEnu:vecToEnu,enuToVec:enuToVec,enuToLL:enuToLL,llToEnu:llToEnu,planToLL:planToLL,llToPlan:llToPlan,bearing:bearing,compass:compass,fmtDist:fmtDist,haversine:haversine,initialBearing:initialBearing,CAL0:CAL0,calApply:calApply,calInvert:calInvert,cal1:cal1,cal2:cal2,angDiff:angDiff,turnText:turnText,courseStep:courseStep,upRotation:upRotation,easeAngle:easeAngle,cluster:cluster,pie:pie,COURSE_MIN:COURSE_MIN}})();
+return{radii:radii,vecToEnu:vecToEnu,enuToVec:enuToVec,enuToLL:enuToLL,llToEnu:llToEnu,planToLL:planToLL,llToPlan:llToPlan,bearing:bearing,compass:compass,fmtDist:fmtDist,haversine:haversine,initialBearing:initialBearing,CAL0:CAL0,calApply:calApply,calInvert:calInvert,cal1:cal1,cal2:cal2,angDiff:angDiff,turnText:turnText,courseStep:courseStep,upRotation:upRotation,easeAngle:easeAngle,cluster:cluster,pie:pie,NB_HYST:NB_HYST,nbRadii:nbRadii,nbList:nbList,nbStep:nbStep,nbDir:nbDir,nbCount:nbCount,nbAnchor:nbAnchor,nbSameDefault:nbSameDefault,centreOn:centreOn,COURSE_MIN:COURSE_MIN}})();
 `;

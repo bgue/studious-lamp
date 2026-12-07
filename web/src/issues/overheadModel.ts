@@ -102,6 +102,8 @@ export interface OverheadPin {
   type: string;
   status: string;
   priority: string;
+  /** The name of the issue's level (empty without one): what "same level" in Nearby compares. */
+  level?: string;
   title: string;
   place: string;
   assignee: string;
@@ -231,6 +233,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     type: t.topicType,
     status: t.topicStatus,
     priority: t.priority ?? '',
+    level: t.field?.level?.name?.trim() ?? '',
     title: t.title,
     place: placeText(t),
     assignee: src.people ? (t.assignedTo ?? '') : '',

@@ -120,6 +120,7 @@ Options of run:
   --panes P      issues.overhead and batch, HTML: the panes the page starts with: both (default), plan or 3d (the 3D picture needs --render)
   --panel M      issues.overhead and batch, HTML: the properties panel on the right: closed (default, an edge tab), open, or none
   --photos       issues.overhead and batch, HTML: embed the photos of the issues (flattened, captioned) in the panel's Picture group; only pictures of 1024 px or less
+  --nearby M     issues.overhead and batch, HTML with gps: the radius in metres (5 to 500, default 25) the Nearby mode of the page starts with
   --viewer FILE  with --render: the viewer page to draw with (default: xray-viewer.html when it has the render hook, else a dev server)
 
 A JSON result goes to standard output; progress and the summary go to standard error.

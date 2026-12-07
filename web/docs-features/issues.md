@@ -238,7 +238,7 @@ back. Code: `splitMath.ts` (layout state, camera glyph, framing, look from here,
   --param format=html model.ifc --issues x.bcfzip --out plan.html`) the outlines come from the vertices web-ifc read, every issue of
   the BCF is used (there is no filter state) and colours are by type; `box` needs the viewer. `gps` (boolean) is for `format=html` and
   needs a located model: on the command line FZK-Haus (IfcSite) and Process-Plant (IfcMapConversion, IfcSite) work (`xray run issues.overhead
-  --param format=html --param gps=true --issues x.bcfzip --out plan.html models/Process-Plant.ifc`). The `basemap` parameter is gone.
+  --param format=html --param gps=true --issues x.bcfzip --out plan.html models/Process-Plant.ifc`). The `basemap` parameter is gone. With `gps` the page has a Nearby mode (flip through the issues within a radius of you or of an issue, nearest first, wrapping, by buttons, swipe or keys); `nearby` (metres, 5 to 500, default 25) is the radius it starts with, also `--nearby` on the command line and a job key.
 
 ### Issue rounds from a script
 
