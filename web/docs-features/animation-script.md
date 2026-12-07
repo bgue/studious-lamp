@@ -167,6 +167,10 @@ Wherever a statement says `<elements>`:
 - `class IfcPump` or `class IfcPump, IfcValve`: shorthand for the elements of those classes.
 - `set "Name"`: the members of a stored selection set ([sets-query.md](sets-query.md)).
 - `the selection`, `everything`, `it`, `elements "gid1", "gid2"` (by GlobalId).
+- `everything except <elements>`: all the elements but those, as in `hide everything except class IfcSlab`.
+- Parentheses group: `(class IfcSlab) within 1 m of class IfcStair`.
+- **Relations** narrow the elements before them: `class IfcSlab within 1 m of class IfcStair` keeps the slabs whose bounding boxes lie within 1 metre of a stair (touching is 0 m); `near class IfcStair within 1 m` says the same the other way round. Relations can be chained, and extensions add their own (`connected to`, `inside zone`, ...). A relation word ends a `where` only outside parentheses, only when no value is due, and only with its partner word, so `where connected = true` and `where name = within` stay criteria.
+- **Distances** need a unit: `2 m`, `20 cm`, `20 mm` (also `metres`, `meters`), or glued, `2m`. A bare `20` is an error that says so. Seconds stay seconds: `2s`.
 - `active`, `completed`, `critical`: 4D, the elements of the running schedule in that state at that moment.
 - `the count of` and `there are` take the short forms too: `the count of class IfcDoor`, `there are set "Pumps"`. After a `where`, put the elements in parentheses when more follows: `the count of (where class = IfcDoor and storey = "Level 1") > 3`.
 
@@ -184,6 +188,18 @@ Wherever a statement says `<elements>`:
   handler `put`s are its own; it reads the script's names and `it`, and a `put` inside never changes an outer name. Recursion is allowed up to
   16 calls deep. A function only computes (no camera, wait or caption). A name clash with a statement or reserved word is an error.
 - A bare word in a `where` value position that is the name of a variable stands for its value: `where storey = name`.
+
+### Loops over collections
+
+`repeat for each <item> [name] in <collection> [where <criteria>] [in order of <field> [descending]]` ... `end repeat` is one loop for everything a script can walk through. The core collections are `elements` (`repeat for each element in <elements>`), `sets`, `storeys` and `issues`; extensions add their own (clashes, changes, systems, ...). Inside, `it` is the row: `the name of it`, `the elevation of it` read its fields, and an optional name after the item word (`repeat for each storey floor in storeys`) holds it too. A storey is also the elements on it, so `isolate where storey = the name of it` works inside. `where` filters the rows with the [criteria language](sets-query.md) over the fields of the collection; `in order of` takes one of its orders or any field. A loop runs at most 500 times; a longer collection is an error that says how to narrow it. The older forms (`repeat for each element in ...`, `repeat for each set in sets`, `repeat for each issue ...`) work as before.
+
+### Extensions
+
+Some features belong to an extension that a script names once, at the top: `use clash`, `use revision "earlier.ifc"`, `use plant tolerance 50 mm`. The word after `use` is an extension; `use "Name"` in double quotes still loads a saved script. Each extension has its own options and its own page (see the index at the end of the [grammar](animation-script-grammar.md)). Its words are reachable short (`clashes`) and with the extension in front (`clash.clashes`); when two extensions use the same short word the script must say which, and a handler of your own with the same name as a statement wins, with a warning. Data an extension has to work out (clashes, changes) is prepared when you press Run; the editor check leaves such loops unchecked and says so, and **Check with data** works the data out and checks again. Every message has a code; see [animation-script-errors.md](animation-script-errors.md).
+
+### Look statements (syntax)
+
+The look statements are read by the language and played by the look extension: `ghost <elements> [off | by N percent] [fading over N seconds]`, `desaturate <elements> [off | by N percent] [fading ...]`, `highlight <elements> [<colour>] [fading ... | for N seconds]`, `clear look [of <elements>] [fading ...]`, `tint <elements> by <field> [ramp <name> [reversed] | colours <c>, <c> | from A to B | steps N | as categories | as numbers]`, and `legend ["Title"] [with <colour> "label", ...] [for N seconds]` or `legend off`. Without the look extension in the build they report that they are not available.
 
 ### Variables and numbers
 
@@ -239,7 +255,7 @@ Captions, labels and the hover card are drawn by the HUD layer over the view, no
   A wavy underline marks the place of an error (red) or a warning (amber). `Ctrl+Enter` runs; Enter keeps the indentation.
 - **Problems** list under the editor, live as you type. Each row has line, column, a message and a hint ("Did you mean `fading`?", the
   nearest setting paths, the nearest preset names). A click jumps to the place. The tab button shows the number of errors.
-- **Run, Pause, Stop** use the score player. The line being played is highlighted. If the player is not part of the build, Run says so.
+- **Run, Pause, Stop** use the score player. Run first works out the data that extensions need (`use clash`, ...), then compiles. **Check with data** appears when the check left a loop unchecked for that reason; it does the same preparing and checks again. The line being played is highlighted. If the player is not part of the build, Run says so.
 - **Examples** menu: a walk around the pumps (process-plant sample), peeling back the slabs storey by storey (synth5k), highlighting each
   selection set with a caption, and changing the look over time.
 - **Parameters**: when the script has `param` lines, a small form above Run holds one field for each. The values stay in this browser only (not in share links). **Reset to defaults** clears them. The example "One script, any floor" uses a parameter and the saved library "Floor helpers" (`use`).

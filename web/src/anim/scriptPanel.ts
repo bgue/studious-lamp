@@ -17,6 +17,8 @@ import { highlightLine, markPieces } from './script/highlight';
 import { paramDecls, parseScript } from './script/parser';
 import type { ParamDecl } from './script/parser';
 import { runScript } from './script/runner';
+import { collectNeeds, prepareScript } from './script/prepare';
+import type { ExtData, ExtHost, Unavailable } from './script/ext/types';
 import type { RunResult } from './script/runner';
 import { ELEMENT_HELP, EXPRESSION_HELP, STATEMENT_HELP, TIMING_NOTES } from './script/scriptHelp';
 import { cleanName, emptyDoc, exportFileName, exportText, findScript, importText, loadDoc, removeScript, saveDoc, uniqueScriptName, upsertScript } from './scriptStore';
@@ -26,6 +28,8 @@ import { downloadData } from '../tools/download';
 export interface ScriptPanelDeps {
   /** Fresh options for each compile (the model, the sets and the settings may have changed). */
   compileOptions(): CompileOptions;
+  /** What extensions prepare with (the model, services, files). Absent or null: nothing is prepared and extension data stays pending. */
+  prepareHost?(): ExtHost | null;
   player(): ScorePlayerApi | null;
   /** The identity key of the loaded model (scripts are kept per model). */
   modelKey(): string;
@@ -143,6 +147,10 @@ export class ScriptPanel {
   private nameIn!: HTMLInputElement;
   private savedSel!: HTMLSelectElement;
   private runBtn!: HTMLButtonElement;
+  private checkBtn!: HTMLButtonElement;
+  /** What `prepareScript` worked out (by extension); read by every compile until the next prepare. */
+  private prepared: Record<string, ExtData | Unavailable> = {};
+  private preparedFor = '';
   private pauseBtn!: HTMLButtonElement;
   private stopBtn!: HTMLButtonElement;
   private recBtn!: HTMLButtonElement;
@@ -187,7 +195,8 @@ export class ScriptPanel {
     this.recBtn = el('button', 'as-btn', { type: 'button', title: 'Record the script as a video', ...HELP('Record'), 'data-act': 'record' }, 'Record') as HTMLButtonElement;
     this.msg = el('div', 'as-msg', { role: 'status', 'aria-live': 'polite', 'data-script-status': '1' });
     const runRow = el('div', 'as-row');
-    runRow.append(this.runBtn, this.pauseBtn, this.stopBtn);
+    this.checkBtn = el('button', 'as-btn', { type: 'button', ...HELP('Run'), 'data-act': 'check-data', hidden: '', title: 'Work out the data the script needs (clashes, changes, ...) and check it with that data' }, 'Check with data') as HTMLButtonElement;
+    runRow.append(this.runBtn, this.checkBtn, this.pauseBtn, this.stopBtn);
     if (this.deps.record) runRow.append(this.recBtn);
     runRow.append(this.msg);
 
@@ -233,7 +242,8 @@ export class ScriptPanel {
     pane.append(root);
 
     // events
-    this.runBtn.addEventListener('click', () => this.run());
+    this.runBtn.addEventListener('click', () => void this.runPrepared());
+    this.checkBtn.addEventListener('click', () => void this.checkWithData());
     this.pauseBtn.addEventListener('click', () => this.togglePause());
     this.stopBtn.addEventListener('click', () => this.stop());
     this.recBtn.addEventListener('click', () => this.record());
@@ -380,7 +390,7 @@ export class ScriptPanel {
   private onKey(e: KeyboardEvent): void {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
-      this.run();
+      void this.runPrepared();
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
@@ -515,6 +525,7 @@ export class ScriptPanel {
       else if (text.trim().length === 0) this.setStatus('');
       else this.setStatus(`No errors: ${r.score!.cues.length} step${r.score!.cues.length === 1 ? '' : 's'}, ${Math.round(r.score!.duration * 10) / 10} seconds${warns ? `, ${warns} warning${warns === 1 ? '' : 's'}` : ''}.`, 'good');
     }
+    this.checkBtn.hidden = !(r.pending && r.pending.length > 0);
     this.updateButtons();
     return r;
   }
@@ -526,7 +537,7 @@ export class ScriptPanel {
       const v = this.paramValues[d.name];
       if (v !== undefined) params[d.name] = v;
     }
-    return { ...this.deps.compileOptions(), name: cleanName(this.nameIn?.value ?? '') || undefined, ...(Object.keys(params).length ? { params } : {}) };
+    return { ...this.deps.compileOptions(), prepared: this.prepared, name: cleanName(this.nameIn?.value ?? '') || undefined, ...(Object.keys(params).length ? { params } : {}) };
   }
 
   /** The values the form gives now, for each declared parameter. */
@@ -618,6 +629,31 @@ export class ScriptPanel {
   }
 
   // ---------------------------------------------------------------- run
+
+  /** Work out what the extensions the script uses need; the model they were worked out for is remembered. False when nothing could be prepared. */
+  private async prepare(): Promise<boolean> {
+    const host = this.deps.prepareHost?.() ?? null;
+    if (!host) return false;
+    const program = parseScript(this.text).program;
+    if (collectNeeds(program).length === 0) return false;
+    if (this.preparedFor !== host.modelKey) this.prepared = {};
+    this.setStatus('Working out the data the script needs...', '');
+    this.prepared = { ...this.prepared, ...(await prepareScript(program, host)) };
+    this.preparedFor = host.modelKey ?? '';
+    return true;
+  }
+
+  /** Check with data: prepare, then compile, so the loops over extension data are checked for real. */
+  async checkWithData(): Promise<CompileResult> {
+    await this.prepare();
+    return this.recompile();
+  }
+
+  /** Run always prepares first, then compiles and plays. */
+  async runPrepared(): Promise<RunResult> {
+    await this.prepare();
+    return this.run();
+  }
 
   run(): RunResult {
     this.recompile();

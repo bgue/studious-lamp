@@ -25,6 +25,7 @@ import type { ScriptPanelState } from '../anim/scriptPanel';
 import { cleanName, findScript, loadDoc, removeScript, saveDoc, upsertScript } from '../anim/scriptStore';
 import type { ScriptStorage } from '../anim/scriptStore';
 import './scriptExt';
+import { viewerContext } from '../ops/viewerContext';
 import { registerBuiltinOps } from '../ops/builtin';
 import { opRegistry } from '../ops/default';
 import { identityKey, loadedIdentity } from '../markup/scope';
@@ -252,6 +253,11 @@ export const animScriptPlugin: AppPlugin = {
     const ensurePanel = (pane: HTMLElement, ctx: { onVisible(cb: (v: boolean) => void): () => void; setBadge(t: string): void; visible(): boolean }): (() => void) => {
       const p = new ScriptPanel({
         compileOptions,
+        prepareHost: () => {
+          if (!app.loaded) return null;
+          const c = viewerContext(app, 'script');
+          return { model: c.model, services: c.services, io: c.io, params: {}, signal: c.signal, progress: (d, t, w) => c.progress(d, t, w ?? ''), modelKey: modelKey() };
+        },
         player: () => getScorePlayer(),
         modelKey,
         storage: store,
