@@ -3,6 +3,9 @@
 //   alpha   -> renderer.state.alpha, written again after every controller step (the x-ray smoothing writes the alpha of occluders)
 //   tint    -> renderer.state.color: the element's own colour mixed toward the tint, written every frame, the original kept for the restore
 //   glow    -> renderer.setEdgeGlow with the critical elements as a red accent
+//   look    -> the look cues of the script (src/anim/look): ghost (an alpha factor that goes on top of every other alpha writer),
+//              saturation (the element's own colour pulled toward its grey) and highlight (a strong tint above the tint), all three
+//              on the same colour and alpha arrays and put back by reset()
 //   focus   -> the selection (quietly: the camera does not fly), which is what the x-ray focus is made from
 // reset() puts hides, alphas, colours, glow and selection back as they were at begin().
 
@@ -12,6 +15,8 @@ import { getCinematic } from '../../plugins/cinematic';
 import { CRITICAL_RGB, GLOW_RGB } from './look';
 import type { LookSink } from './runner';
 import type { TintTarget } from './cues';
+import type { LookTarget } from '../look/runner';
+import { composeColour, ghostAlpha } from '../look/mix';
 
 export const GLOW_STRENGTH = 0.55;
 
@@ -29,7 +34,7 @@ interface Tint {
   a: number;
 }
 
-export class ViewerLookSink implements LookSink, TintTarget {
+export class ViewerLookSink implements LookSink, TintTarget, LookTarget {
   private n = 0;
   private baseHides = new Set<ElementId>();
   private ours = new Set<ElementId>();
@@ -39,6 +44,10 @@ export class ViewerLookSink implements LookSink, TintTarget {
   private origColor = new Float32Array(0);
   private tints = new Map<ElementId, Tint>();
   private glow = new Map<ElementId, 1 | 2>();
+  /** Look cues of the script: alpha factor below 1, saturation level below 1, highlight colour. */
+  private ghosts = new Map<ElementId, number>();
+  private sats = new Map<ElementId, number>();
+  private highs = new Map<ElementId, Tint>();
   private glowDirty = false;
   private glowOn = false;
   private touchWanted = false;
@@ -62,6 +71,9 @@ export class ViewerLookSink implements LookSink, TintTarget {
     this.alphaIds.clear();
     this.origColor = new Float32Array(n * 3).fill(NaN);
     this.tints.clear();
+    this.ghosts.clear();
+    this.sats.clear();
+    this.highs.clear();
     this.glow.clear();
     this.hidesDirty = false;
     this.glowDirty = false;
@@ -114,25 +126,11 @@ export class ViewerLookSink implements LookSink, TintTarget {
 
   setTint(id: number, rgb: readonly [number, number, number] | null, amount: number): void {
     if (!this.began || id < 0 || id >= this.n) return;
-    const color = this.app.renderer.state.color;
-    const o = id * 3;
     if (rgb === null || amount <= 0.001) {
-      if (this.tints.delete(id)) {
-        if (!Number.isNaN(this.origColor[o]!)) {
-          color[o] = this.origColor[o]!;
-          color[o + 1] = this.origColor[o + 1]!;
-          color[o + 2] = this.origColor[o + 2]!;
-          this.origColor[o] = NaN;
-        }
-        this.touchWanted = true;
-      }
+      if (this.tints.delete(id)) this.releaseColour(id);
       return;
     }
-    if (Number.isNaN(this.origColor[o]!)) {
-      this.origColor[o] = color[o]!;
-      this.origColor[o + 1] = color[o + 1]!;
-      this.origColor[o + 2] = color[o + 2]!;
-    }
+    this.holdColour(id);
     const cur = this.tints.get(id);
     if (cur) {
       cur.r = rgb[0];
@@ -140,6 +138,84 @@ export class ViewerLookSink implements LookSink, TintTarget {
       cur.b = rgb[2];
       cur.a = amount;
     } else this.tints.set(id, { r: rgb[0], g: rgb[1], b: rgb[2], a: amount });
+  }
+
+  /** Remember the colour an element had before any look wrote to it (once). */
+  private holdColour(id: number): void {
+    const color = this.app.renderer.state.color;
+    const o = id * 3;
+    if (Number.isNaN(this.origColor[o]!)) {
+      this.origColor[o] = color[o]!;
+      this.origColor[o + 1] = color[o + 1]!;
+      this.origColor[o + 2] = color[o + 2]!;
+    }
+  }
+
+  /** No tint, saturation or highlight is left on the element: its own colour goes back. */
+  private releaseColour(id: number): void {
+    if (this.tints.has(id) || this.sats.has(id) || this.highs.has(id)) return;
+    const color = this.app.renderer.state.color;
+    const o = id * 3;
+    if (!Number.isNaN(this.origColor[o]!)) {
+      color[o] = this.origColor[o]!;
+      color[o + 1] = this.origColor[o + 1]!;
+      color[o + 2] = this.origColor[o + 2]!;
+      this.origColor[o] = NaN;
+    }
+    this.touchWanted = true;
+  }
+
+  // ---------------------------------------------------------------- LookTarget (the look cues of the script)
+
+  /** The alpha factor of the ghost look (1: none). */
+  getGhost(id: number): number {
+    return this.ghosts.get(id) ?? 1;
+  }
+
+  setGhost(id: number, factor: number): void {
+    if (!this.began || id < 0 || id >= this.n) return;
+    if (factor >= 0.999) {
+      if (this.ghosts.delete(id)) {
+        if (!this.alphaIds.has(id)) this.app.renderer.state.alpha[id] = 1;
+        this.touchWanted = true;
+      }
+    } else this.ghosts.set(id, Math.max(0.02, factor));
+  }
+
+  /** The saturation level of the desaturate look (1: the element's own colour). */
+  getSaturation(id: number): number {
+    return this.sats.get(id) ?? 1;
+  }
+
+  setSaturation(id: number, level: number): void {
+    if (!this.began || id < 0 || id >= this.n) return;
+    if (level >= 0.999) {
+      if (this.sats.delete(id)) this.releaseColour(id);
+    } else {
+      this.holdColour(id);
+      this.sats.set(id, Math.max(0, level));
+    }
+  }
+
+  getHighlight(id: number): { rgb: readonly [number, number, number]; amount: number } | null {
+    const h = this.highs.get(id);
+    return h ? { rgb: [h.r, h.g, h.b], amount: h.a } : null;
+  }
+
+  setHighlight(id: number, rgb: readonly [number, number, number] | null, amount: number): void {
+    if (!this.began || id < 0 || id >= this.n) return;
+    if (rgb === null || amount <= 0.001) {
+      if (this.highs.delete(id)) this.releaseColour(id);
+      return;
+    }
+    this.holdColour(id);
+    const cur = this.highs.get(id);
+    if (cur) {
+      cur.r = rgb[0];
+      cur.g = rgb[1];
+      cur.b = rgb[2];
+      cur.a = amount;
+    } else this.highs.set(id, { r: rgb[0], g: rgb[1], b: rgb[2], a: amount });
   }
 
   setGlow(id: number, kind: 0 | 1 | 2): void {
@@ -176,18 +252,25 @@ export class ViewerLookSink implements LookSink, TintTarget {
   /** Write the overrides into the renderer state (after the controller step of every frame). */
   applyFrame(): void {
     if (!this.began) return;
-    if (this.alphaIds.size === 0 && this.tints.size === 0 && this.glow.size === 0 && !this.glowOn) return; // a play without 4D: nothing to write
+    if (this.alphaIds.size === 0 && this.tints.size === 0 && this.glow.size === 0 && !this.glowOn && this.ghosts.size === 0 && this.sats.size === 0 && this.highs.size === 0) return; // a play without 4D or looks: nothing to write
     const r = this.app.renderer;
     const alpha = r.state.alpha;
     for (const id of this.alphaIds) alpha[id] = this.alphaOvr[id]!;
+    // The ghost goes on top of whoever wrote the alpha this frame (the visibility fades and the x-ray smoothing write absolute values).
+    for (const [id, f] of this.ghosts) alpha[id] = ghostAlpha(alpha[id]!, f, this.alphaIds.has(id));
     const color = r.state.color;
-    for (const [id, t] of this.tints) {
-      const o = id * 3;
-      const k = this.origColor[o];
-      if (k === undefined || Number.isNaN(k)) continue;
-      color[o] = k + (t.r - k) * t.a;
-      color[o + 1] = this.origColor[o + 1]! + (t.g - this.origColor[o + 1]!) * t.a;
-      color[o + 2] = this.origColor[o + 2]! + (t.b - this.origColor[o + 2]!) * t.a;
+    if (this.tints.size > 0 || this.sats.size > 0 || this.highs.size > 0) {
+      const ids = new Set<number>([...this.tints.keys(), ...this.sats.keys(), ...this.highs.keys()]);
+      for (const id of ids) {
+        const o = id * 3;
+        if (Number.isNaN(this.origColor[o]!)) continue;
+        const t = this.tints.get(id);
+        const h = this.highs.get(id);
+        const out = composeColour([this.origColor[o]!, this.origColor[o + 1]!, this.origColor[o + 2]!], this.sats.get(id) ?? 1, t ? { rgb: [t.r, t.g, t.b], amount: t.a } : null, h ? { rgb: [h.r, h.g, h.b], amount: h.a } : null);
+        color[o] = out[0];
+        color[o + 1] = out[1];
+        color[o + 2] = out[2];
+      }
     }
     if (this.glow.size > 0) {
       const all = new Set<number>(this.glow.keys());
@@ -216,8 +299,10 @@ export class ViewerLookSink implements LookSink, TintTarget {
     const alpha = r.state.alpha;
     for (const id of this.alphaIds) alpha[id] = 1;
     this.alphaIds.clear();
+    for (const id of this.ghosts.keys()) alpha[id] = 1;
+    this.ghosts.clear();
     const color = r.state.color;
-    for (const id of this.tints.keys()) {
+    for (const id of new Set<number>([...this.tints.keys(), ...this.sats.keys(), ...this.highs.keys()])) {
       const o = id * 3;
       if (!Number.isNaN(this.origColor[o]!)) {
         color[o] = this.origColor[o]!;
@@ -226,6 +311,8 @@ export class ViewerLookSink implements LookSink, TintTarget {
       }
     }
     this.tints.clear();
+    this.sats.clear();
+    this.highs.clear();
     this.glow.clear();
     if (this.glowOn) {
       this.glowOn = false;
@@ -237,8 +324,8 @@ export class ViewerLookSink implements LookSink, TintTarget {
   }
 
   /** Counts of what is applied now (smoke checks). */
-  stats(): { hidden: number; alphaOverrides: number; tinted: number; glow: number } {
-    return { hidden: this.ours.size, alphaOverrides: this.alphaIds.size, tinted: this.tints.size, glow: this.glow.size };
+  stats(): { hidden: number; alphaOverrides: number; tinted: number; glow: number; ghosted: number; desaturated: number; highlighted: number } {
+    return { hidden: this.ours.size, alphaOverrides: this.alphaIds.size, tinted: this.tints.size, glow: this.glow.size, ghosted: this.ghosts.size, desaturated: this.sats.size, highlighted: this.highs.size };
   }
 
   /** Drop everything without touching the viewer (the model changed). */
@@ -248,6 +335,9 @@ export class ViewerLookSink implements LookSink, TintTarget {
     this.ours.clear();
     this.alphaIds.clear();
     this.tints.clear();
+    this.ghosts.clear();
+    this.sats.clear();
+    this.highs.clear();
     this.glow.clear();
     this.glowOn = false;
   }

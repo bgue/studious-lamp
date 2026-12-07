@@ -19,6 +19,8 @@ import { activeCues, anyItemAt, chaptersOf, clock, niceScale, scaleText } from '
 import { fourdViewAt } from '../fourd/live';
 import { layoutFourD } from './fourd';
 import type { FourDDescription } from './fourd';
+import { layoutEntries } from './legend';
+import { legendAt, legendOn } from '../look/legend';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -49,6 +51,8 @@ export interface HudDescription {
   scale: { metres: number; rect: Rect } | null;
   /** Additive (4D): what a running `schedule4d` cue put on the HUD; null without one. */
   fourd?: FourDDescription | null;
+  /** Additive (look extension): the legend of the script's `legend` statement; null without one. */
+  legend?: { title: string | null; entries: string[]; alpha: number; rect: Rect } | null;
 }
 
 const FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
@@ -99,7 +103,7 @@ export class ScoreHudLayer implements HudLayer {
     const s = this.score;
     if (!s) return false;
     const st = this.settings();
-    return st.progress || st.compass || st.scaleBar || anyItemAt(s, t) || fourdViewAt(s, t) !== null;
+    return st.progress || st.compass || st.scaleBar || anyItemAt(s, t) || fourdViewAt(s, t) !== null || legendOn(s, t);
   }
 
   draw(ctx: Ctx, frame: HudFrame): void {
@@ -120,7 +124,7 @@ export class ScoreHudLayer implements HudLayer {
     ctx.scale(frame.pixelRatio, frame.pixelRatio);
     ctx.textBaseline = 'top';
     ctx.lineJoin = 'round';
-    const desc: HudDescription = { t, caption: null, labels: [], more: 0, hover: null, progress: null, compass: null, scale: null, fourd: null };
+    const desc: HudDescription = { t, caption: null, labels: [], more: 0, hover: null, progress: null, compass: null, scale: null, fourd: null, legend: null };
     const occupied: Rect[] = [];
     const paint: Array<() => void> = [];
 
@@ -232,6 +236,27 @@ export class ScoreHudLayer implements HudLayer {
       paint.push(...lay.paint);
       fourdLate = lay.late;
       topLeftBottom = Math.max(margin, lay.topLeftBottom);
+    }
+
+    // ---- the legend of the script (`legend`, `tint ... by`): bottom left, or top left when something sits there
+    const lg = legendAt(score, t);
+    if (lg) {
+      const size = compact ? 11 : 12;
+      const maxW = Math.min(280, Math.round(W * 0.5));
+      const bottom = H - Math.max(margin, Math.round(H * 0.07)) - barLift - (st.scaleBar ? 26 : 0);
+      const o = { x: margin, maxW, maxH: Math.round(H * 0.5), size };
+      let lay = layoutEntries(ctx, lg.title, lg.entries, { ...o, bottom });
+      const hits = (r: Rect): boolean => occupied.some((q) => r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h);
+      if (lay && (fd || hits(lay.rect))) {
+        const top = layoutEntries(ctx, lg.title, lg.entries, { ...o, bottom: topLeftBottom + lay.rect.h });
+        if (top && !hits(top.rect)) lay = top;
+      }
+      if (lay) {
+        const placed = lay;
+        desc.legend = { title: lg.title, entries: placed.entries, alpha: lg.alpha, rect: placed.rect };
+        occupied.push(placed.rect);
+        paint.push(() => placed.paint(lg.alpha));
+      }
     }
 
     // ---- hover card

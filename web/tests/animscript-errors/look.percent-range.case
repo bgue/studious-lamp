@@ -1,0 +1,6 @@
+--- script
+ghost everything by 140 percent
+--- host
+fzk
+--- expect
+error | look.percent-range | 1:21-24 | The amount 140 is outside 0 to 100 percent. | `ghost ... by 85 percent` makes the elements 85 percent see-through. | 

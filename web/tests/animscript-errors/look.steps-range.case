@@ -1,0 +1,6 @@
+--- script
+tint class IfcWindow by BaseQuantities.GrossArea steps 12
+--- host
+fzk
+--- expect
+error | look.steps-range | 1:56-58 | The number of steps 12 is outside 2 to 9. | For example: tint everything by Pset_WallCommon.ThermalTransmittance ramp heat steps 5. | 

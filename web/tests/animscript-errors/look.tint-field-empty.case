@@ -1,0 +1,6 @@
+--- script
+tint class IfcWallStandardCase by firerating
+--- host
+fzk
+--- expect
+error | look.tint-field-empty | 1:35-45 | No element here has a value for `firerating`. | Use a column of the model, such as class or storey, or a property written with its set, such as Pset_WallCommon.FireRating. | 

@@ -1,0 +1,6 @@
+--- script
+tint class IfcNothing by class
+--- host
+fzk
+--- expect
+warning | look.nothing-matched | 1:6-22 | No element matches these elements, so nothing is tinted. | Check the elements after `tint`. | 

@@ -1,0 +1,6 @@
+--- script
+tint everything by class colours red, blue
+--- host
+fzk
+--- expect
+warning | look.colours-few | 1:20-25 | You gave 2 colours and `class` has 8 different values; the rest are grey. | Give a colour for each value, or leave out `colours` to use the palette. | 

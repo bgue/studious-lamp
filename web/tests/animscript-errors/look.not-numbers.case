@@ -1,0 +1,6 @@
+--- script
+tint everything by storey as numbers
+--- host
+fzk
+--- expect
+error | look.not-numbers | 1:20-26 | `storey` has no numbers here (for example "Erdgeschoss"), so it cannot be tinted `as numbers`. | Leave out `as numbers` to give each value its own colour. | 

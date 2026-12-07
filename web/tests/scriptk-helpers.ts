@@ -146,6 +146,8 @@ export const toyRows = (n: number): ToyClash[] => Array.from({ length: n }, (_, 
 export const HOSTS: Record<string, () => { opts: () => import('../src/anim/script/compiler').CompileOptions; list: readonly ScriptExtension[] }> = {
   none: () => ({ opts: () => ({}), list: BUILTIN_EXTENSIONS }),
   fzk: () => ({ opts: () => modelOptions(fzkModel()), list: BUILTIN_EXTENSIONS }),
+  /** Without the look extension: `ghost` and its like give `ext.not-built`. */
+  'no-look': () => ({ opts: () => ({}), list: BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'look') }),
   toy: () => ({ opts: () => ({ resolve: () => ['g1'], library: () => null, prepared: { clash: { rows: toyRows(3) } } }), list: [...BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'clash'), TOY_CLASH] }),
   'toy-ambiguous': () => ({ opts: () => ({ resolve: () => ['g1'] }), list: [...BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'clash' && e.ns !== 'plant'), TOY_CLASH, TOY_PLANT] }),
   'toy-many': () => ({ opts: () => ({ resolve: () => ['g1'], prepared: { clash: { rows: toyRows(600) } } }), list: [...BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'clash'), TOY_CLASH] }),

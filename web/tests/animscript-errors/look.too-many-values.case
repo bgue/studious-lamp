@@ -1,0 +1,6 @@
+--- script
+tint everything by name
+--- host
+fzk
+--- expect
+warning | look.too-many-values | 1:20-24 | `name` has 80 different values here; the 11 most common get a colour and the rest are grey. | Tint by a field with fewer values, or narrow the elements. | 

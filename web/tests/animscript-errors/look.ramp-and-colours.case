@@ -1,0 +1,6 @@
+--- script
+tint class IfcWindow by BaseQuantities.GrossArea ramp heat colours red, blue
+--- host
+fzk
+--- expect
+error | look.ramp-and-colours | 1:55-59 | `ramp` and `colours` cannot both be given. | A ramp makes the colours itself. Keep one of the two. | 

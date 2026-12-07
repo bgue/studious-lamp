@@ -1,6 +1,6 @@
 --- script
 ghost everything
 --- host
-none
+no-look
 --- expect
 error | ext.not-built | 1:1-17 | `ghost` is not available in this build. | It belongs to the look extension, which has not been installed here. | 

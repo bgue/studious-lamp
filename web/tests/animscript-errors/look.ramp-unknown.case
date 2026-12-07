@@ -1,0 +1,6 @@
+--- script
+tint class IfcWindow by BaseQuantities.GrossArea ramp heet
+--- host
+fzk
+--- expect
+error | look.ramp-unknown | 1:55-59 | I do not know the ramp `heet`. | Did you mean `heat`? The ramps are viridis, heat, blues, traffic, diverging; the palettes are safe and bright. | 

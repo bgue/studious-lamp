@@ -1,0 +1,6 @@
+--- script
+legend "Status"
+--- host
+fzk
+--- expect
+error | look.legend-empty | 1:1-16 | There is nothing for the legend to show yet. | Put a `tint ... by <field>` before it, or list the entries: legend "Status" with red "Late", green "On time". | 

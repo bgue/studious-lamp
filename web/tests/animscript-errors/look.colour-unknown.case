@@ -1,0 +1,6 @@
+--- script
+highlight class IfcDoor oragne
+--- host
+fzk
+--- expect
+error | look.colour-unknown | 1:25-31 | I do not know the colour "oragne". | Did you mean `orange`? Write #rrggbb (like #e53935) or one of red, orange, yellow, green, teal, cyan, blue, indigo, purple, magenta, pink, brown, grey, gray, white, black. | 

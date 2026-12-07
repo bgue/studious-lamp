@@ -140,3 +140,86 @@ export function paintSwatch(ctx: Ctx, e: LegendEntry, x: number, y: number, w: n
     ctx.fillRect(x, y, w, 1.5);
   }
 }
+
+// ---------------------------------------------------------------- the legend of the script (`legend`, `tint ... by`)
+
+export interface EntriesLayout {
+  rect: Rect;
+  /** The labels in order. */
+  entries: string[];
+  paint(alpha?: number): void;
+}
+
+/**
+ * A legend of plain entries (a colour and a label each) with an optional title: the panel the script's `legend` statement draws.
+ * Its bottom left corner is at (x, bottom). Long lists run in columns so the panel stays under `maxH` high. Null when it does not fit.
+ */
+export function layoutEntries(ctx: Ctx, title: string | null, list: ReadonlyArray<{ colour: string; label: string }>, o: { x: number; bottom: number; maxW: number; maxH: number; size: number }): EntriesLayout | null {
+  if (list.length === 0) return null;
+  const size = o.size;
+  const pad = 8;
+  const sw = 12;
+  const gap = 14;
+  const rowH = Math.round(size * 1.5);
+  const labelMax = Math.max(60, o.maxW - 2 * pad - sw - 6);
+  ctx.font = font(size);
+  const clip = (t: string): string => {
+    if (ctx.measureText(t).width <= labelMax) return t;
+    let s = t;
+    while (s.length > 1 && ctx.measureText(`${s}...`).width > labelMax) s = s.slice(0, -1);
+    return `${s}...`;
+  };
+  const labels = list.map((e) => clip(e.label));
+  const widths = labels.map((l) => ctx.measureText(l).width);
+  ctx.font = font(size, true);
+  const titleText = title ? clip(title) : '';
+  const titleW = titleText ? ctx.measureText(titleText).width : 0;
+  const titleH = titleText ? rowH + 2 : 0;
+  const perCol = Math.max(1, Math.min(list.length, Math.floor((o.maxH - 2 * pad - titleH) / rowH)));
+  const cols = Math.ceil(list.length / perCol);
+  const colW: number[] = [];
+  for (let c = 0; c < cols; c++) colW.push(Math.max(...widths.slice(c * perCol, (c + 1) * perCol)) + sw + 6);
+  const bodyW = colW.reduce((a, b) => a + b, 0) + gap * (cols - 1);
+  const w = Math.min(o.maxW, Math.ceil(Math.max(bodyW, titleW)) + 2 * pad);
+  const h = titleH + perCol * rowH + 2 * pad - (rowH - size) + 2;
+  const rect: Rect = { x: o.x, y: o.bottom - h, w, h };
+  if (rect.y < 0) return null;
+  const paint = (alpha = 1): void => {
+    const keep = ctx.globalAlpha;
+    ctx.globalAlpha = keep * alpha;
+    ctx.fillStyle = PANEL;
+    ctx.beginPath();
+    const k = 5;
+    ctx.moveTo(rect.x + k, rect.y);
+    ctx.lineTo(rect.x + rect.w - k, rect.y);
+    ctx.arcTo(rect.x + rect.w, rect.y, rect.x + rect.w, rect.y + k, k);
+    ctx.lineTo(rect.x + rect.w, rect.y + rect.h - k);
+    ctx.arcTo(rect.x + rect.w, rect.y + rect.h, rect.x + rect.w - k, rect.y + rect.h, k);
+    ctx.lineTo(rect.x + k, rect.y + rect.h);
+    ctx.arcTo(rect.x, rect.y + rect.h, rect.x, rect.y + rect.h - k, k);
+    ctx.lineTo(rect.x, rect.y + k);
+    ctx.arcTo(rect.x, rect.y, rect.x + k, rect.y, k);
+    ctx.closePath();
+    ctx.fill();
+    let y0 = rect.y + pad;
+    if (titleText) {
+      ctx.font = font(size, true);
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.98)';
+      ctx.fillText(titleText, rect.x + pad, y0);
+      y0 += titleH;
+    }
+    ctx.font = font(size);
+    list.forEach((e, i) => {
+      const c = Math.floor(i / perCol);
+      const r = i % perCol;
+      const x = rect.x + pad + colW.slice(0, c).reduce((a, b) => a + b, 0) + gap * c;
+      const y = y0 + r * rowH;
+      ctx.fillStyle = e.colour;
+      ctx.fillRect(x, y + 1, sw, size - 1);
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.96)';
+      ctx.fillText(labels[i]!, x + sw + 6, y);
+    });
+    ctx.globalAlpha = keep;
+  };
+  return { rect, entries: labels, paint };
+}
