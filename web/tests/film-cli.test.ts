@@ -79,6 +79,21 @@ describe.skipIf(!can)('xray film on Process-Plant', () => {
       const colours = new Set<number>();
       for (let k = 0; k < first.px.length; k += first.bpp * 7) colours.add((first.px[k]! >> 4) * 256 + (first.px[k + 1]! >> 4) * 16 + (first.px[k + 2]! >> 4));
       expect(colours.size).toBeGreaterThan(20);
+      // the overview still: the model is centred in the frame and fills at least half of its width
+      const box = ((i: Img) => {
+        let x0 = i.w, x1 = 0, y0 = i.h, y1 = 0;
+        for (let y = 0; y < i.h; y++) {
+          const r = y * i.w * i.bpp; // the sky of a row is the colour at its left edge
+          for (let x = 0; x < i.w; x++) {
+            const k = r + x * i.bpp;
+            if (Math.abs(i.px[k]! - i.px[r]!) + Math.abs(i.px[k + 1]! - i.px[r + 1]!) + Math.abs(i.px[k + 2]! - i.px[r + 2]!) > 45) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          }
+        }
+        return { cx: (x0 + x1) / 2 / i.w, cy: (y0 + y1) / 2 / i.h, w: (x1 - x0) / i.w };
+      })(second);
+      expect(Math.abs(box.cx - 0.5)).toBeLessThan(0.1);
+      expect(Math.abs(box.cy - 0.5)).toBeLessThan(0.1);
+      expect(box.w).toBeGreaterThan(0.5);
       // no progress bar: the bottom row holds no blue bar
       const row = (i: Img) => count({ ...i, px: i.px.subarray((i.h - 1) * i.w * i.bpp), h: 1 }, (r, g, b) => b > 220 && r < 120);
       expect(row(first)).toBe(0);

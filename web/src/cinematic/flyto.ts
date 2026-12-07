@@ -88,7 +88,42 @@ export function computeFlyView(box: Box3, cam: FlyCamera, opts: FlyOptions = {})
       else dir.copy(DEFAULT_DIRECTION);
     }
   }
-  return { position: centre.clone().addScaledVector(dir, dist), target: centre };
+  return centreInView(box, { position: centre.clone().addScaledVector(dir, dist), target: centre }, cam.fovDeg, cam.aspect);
+}
+
+/**
+ * Slide the view sideways and up or down (the direction and the distance stay) until the picture of the box is centred in the frame. The box
+ * centre is not the centre of what is drawn when the camera looks down at a flat, wide model with a tall part on it: the model then sits low.
+ * A view that does not see the whole box in front of it is left as it is.
+ */
+export function centreInView(box: Box3, view: FlyView, fovDeg: number, aspect: number): FlyView {
+  const f = new Vector3().subVectors(view.target, view.position);
+  const dist = f.length();
+  if (!(dist > 1e-9)) return view;
+  f.divideScalar(dist);
+  const right = new Vector3().crossVectors(f, new Vector3(0, 1, 0));
+  if (right.lengthSq() < 1e-8) return view;
+  right.normalize();
+  const up = new Vector3().crossVectors(right, f);
+  const ty = Math.tan((fovDeg * Math.PI) / 360);
+  const tx = ty * aspect;
+  const position = view.position.clone();
+  const target = view.target.clone();
+  for (let pass = 0; pass < 3; pass++) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const c = new Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(position);
+      const depth = c.dot(f);
+      if (!(depth > dist * 0.05)) return view;
+      const x = c.dot(right) / depth / tx;
+      const y = c.dot(up) / depth / ty;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    const shift = new Vector3().addScaledVector(right, ((x0 + x1) / 2) * tx * dist).addScaledVector(up, ((y0 + y1) / 2) * ty * dist);
+    position.add(shift);
+    target.add(shift);
+  }
+  return { position, target };
 }
 
 /** An eased interpolation between two views, driven by an external clock. */
