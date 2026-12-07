@@ -264,6 +264,7 @@ Needs: model.
 - `section` (boolean, default `true`): Put the section box, section plane and the peel or behind cuts in the script.
 - `elements` (string, `ids` / `classes`, default `"ids"`): ids: lists of GlobalIds (focus, context, hidden, tinted) as well as the classes. classes: by IFC class only.
 - `tints` (boolean, default `true`): Per-element colours (with elements = ids).
+- `highlight` (boolean, default `true`): Mix the viewer's selection highlight (orange, 35 %) into the selected elements, as the viewer draws them.
 - `maxIds` (integer, 0..20000, default `500`): The longest GlobalId list written; longer lists are cut and the script says so.
 
 Needs: model.
