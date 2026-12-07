@@ -301,7 +301,8 @@ try {
   await ph.context.close();
 
   // Chromium without a GPU warns when the decision provider probes WebGPU (the Shape check selects it): not an app error.
-  const real = errors.filter((e) => !/favicon|No available adapters/i.test(e));
+  // GL Driver Message: a performance notice of the software GL driver (a GPU stall on ReadPixels), not an app error; other smokes ignore it too.
+  const real = errors.filter((e) => !/favicon|No available adapters|GL Driver Message/i.test(e));
   console.log('console errors/warnings:', real.length ? '\n' + real.join('\n') : 'none');
   check('no console errors', real.length === 0, real.slice(0, 2).join(' | '));
   if (checks.some((c) => !c.ok)) exitCode = 1;
