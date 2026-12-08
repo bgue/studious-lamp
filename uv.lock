@@ -3495,6 +3495,7 @@ dependencies = [
     { name = "tl-mod-permits" },
     { name = "tl-mod-qr" },
     { name = "tl-mod-quality" },
+    { name = "tl-mod-requisitions" },
     { name = "tl-mod-scaffold" },
     { name = "tl-mod-schedule" },
     { name = "tl-mod-schemareg" },
@@ -3522,6 +3523,7 @@ requires-dist = [
     { name = "tl-mod-permits", editable = "packages/tl-modules/permits" },
     { name = "tl-mod-qr", editable = "packages/tl-modules/qr" },
     { name = "tl-mod-quality", editable = "packages/tl-modules/quality" },
+    { name = "tl-mod-requisitions", editable = "packages/tl-modules/requisitions" },
     { name = "tl-mod-scaffold", editable = "packages/tl-modules/scaffold" },
     { name = "tl-mod-schedule", editable = "packages/tl-modules/schedule" },
     { name = "tl-mod-schemareg", editable = "packages/tl-modules/schemareg" },
@@ -3538,6 +3540,7 @@ dependencies = [
     { name = "tl-api" },
     { name = "tl-mod-forms" },
     { name = "tl-mod-qr" },
+    { name = "tl-mod-requisitions" },
     { name = "tl-tui" },
 ]
 
@@ -3548,6 +3551,7 @@ requires-dist = [
     { name = "tl-api", editable = "packages/tl-api" },
     { name = "tl-mod-forms", editable = "packages/tl-modules/forms" },
     { name = "tl-mod-qr", editable = "packages/tl-modules/qr" },
+    { name = "tl-mod-requisitions", editable = "packages/tl-modules/requisitions" },
     { name = "tl-tui", editable = "packages/tl-tui" },
 ]
 
