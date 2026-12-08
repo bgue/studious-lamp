@@ -24,6 +24,7 @@ EXPECTED_ROWS: frozenset[tuple[str, str]] = frozenset(
     [
         ("RaiseRequisition", "labor"),  # --- T01a labour (marker)
         # --- T01b material (marker)
+        ("RaiseRequisition", "material"),
         # --- T01c general (marker)
     ]
 )
@@ -39,6 +40,15 @@ VALID_ANSWERS: dict[tuple[str, str], dict[str, str]] = {
         "for_record_id": "",
     },
     # --- T01b material (marker)
+    ("RaiseRequisition", "material"): {
+        "subject": "Pipe, 2 in",
+        "item_id": "ITEM-1",
+        "qty": "2.5",
+        "uom": "m",
+        "need_by": "",
+        "priority": "normal",
+        "for_record_id": "",
+    },
     # --- T01c general (marker)
 }
 
