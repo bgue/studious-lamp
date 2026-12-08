@@ -1,6 +1,6 @@
 --- script
 repeat for each storey in storeys
-  wait 1
+  wait 1 second
 end repeat
 --- host
 none

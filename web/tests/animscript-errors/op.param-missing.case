@@ -1,0 +1,6 @@
+--- script
+run select.where(n = 3)
+--- host
+fzk-ops
+--- expect
+error | op.param-missing | 1:5-17 | `select.where` needs the parameter `criteria`. | Give it as an argument, for example: run select.where(criteria = ...). The parameters are criteria, n and mode. | 

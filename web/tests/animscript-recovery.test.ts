@@ -25,7 +25,7 @@ describe('recovery: the named cases', () => {
     expect(e.map((x) => [x.code, x.line])).toEqual([['block.unclosed', 2]]);
   });
   it('case 36: a wrong end names the open block', () => {
-    const e = compileOn('toy', 'repeat for each clash in clashes\n  wait 1\nend if').errors;
+    const e = compileOn('toy', 'repeat for each clash in clashes\n  wait 1 second\nend if').errors;
     expect(e.map((x) => [x.code, x.line])).toEqual([['block.wrong-end', 3]]);
     expect(e[0]!.message).toContain('the `repeat` of line 1');
   });

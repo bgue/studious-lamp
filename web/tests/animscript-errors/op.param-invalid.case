@@ -1,0 +1,6 @@
+--- script
+run select.where(criteria = "x", mode = "swap")
+--- host
+fzk-ops
+--- expect
+error | op.param-invalid | 1:34-47 | `mode` must be one of "replace", "add", "remove". | The operator select.where is described in the command palette. | 

@@ -189,7 +189,7 @@ describe('4D compiler', () => {
     const c = cues('fly to critical over 1 seconds margin 2\nlabel completed with activity, percent, finish for 2 seconds\nselect active');
     expect(c[0]).toMatchObject({ to: { frame: { schedule: 'critical' }, margin: 2 } });
     expect(c[1]).toMatchObject({ kind: 'label', elements: { schedule: 'completed' }, fields: ['activity', 'percent', 'finish'] });
-    expect(compile('label active with name, percent for 2').errors).toEqual([]);
+    expect(compile('label active with name, percent for 2 seconds').errors).toEqual([]);
   });
 
   it('the 4D words cannot be names of variables', () => {

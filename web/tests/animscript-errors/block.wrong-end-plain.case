@@ -1,8 +1,8 @@
 --- script
 repeat 3 times
-  wait 1
+  wait 1 second
 end if
 --- host
 none
 --- expect
-error |  | 3:5-7 | `end if` does not match: the open block (line 1) is a `repeat`. | Write `end repeat` to close the `repeat` of line 1. | 
+error | block.wrong-end-plain | 3:5-7 | `end if` does not match: the open block (line 1) is a `repeat`. | Write `end repeat` to close the `repeat` of line 1. | 

@@ -1,0 +1,8 @@
+--- script
+select class IfcBeam
+fly to class IfcBeam
+highlight class IfcBeam orange
+--- host
+none
+--- expect
+

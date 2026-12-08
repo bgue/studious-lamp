@@ -155,10 +155,10 @@ describe('animation script grammar: keywords and limits', () => {
     for (const w of ['default', 'contains', 'begins', 'ends']) expect(listed.has(w), w).toBe(false);
   });
 
-  it('states that the criteria end at a tint colour, that there is no continuation line and that durations are seconds only', () => {
+  it('states that the criteria end at a tint colour, that there is no continuation line and that durations are seconds or minutes', () => {
     expect(ebnf).toMatch(/In a tint only: a tint colour/);
     expect(grammar).toMatch(/\*\*No line continuation\.\*\*/);
-    expect(grammar).toMatch(/\*\*Durations are in seconds only\.\*\*/);
+    expect(grammar).toMatch(/\*\*Durations are in seconds or minutes\.\*\*/);
     expect(grammar).toMatch(/`5--3`/);
   });
 });
@@ -174,15 +174,16 @@ describe('animation script grammar: what the notes say is what the code does', (
   it('5--3 starts a comment, a glued ≠ is a lexical error, durations are seconds only', () => {
     expect((lexLine('wait 5--3', 1) as Array<{ text: string }>).map((t) => t.text)).toEqual(['wait', '5']);
     expect(compileScript('wait 3≠4', {}).errors[0]!.message).toBe('Unexpected `≠` right after the number 3.');
-    expect(compileScript('wait 2minutes', {}).errors[0]!.message).toBe('Unexpected `minutes` right after the number 2.');
+    expect(compileScript('wait 2x', {}).errors[0]!.message).toBe('Unexpected `x` right after the number 2.');
+    expect(compileScript('wait 2minutes', {}).errors).toEqual([]);
     expect(compileScript('wait 2secs', {}).errors).toEqual([]);
     expect(compileScript('wait 1 \\\n 2', {}).errors.length).toBeGreaterThan(0);
   });
   it('U+2007 and U+202F are spaces', () => {
     for (const sp of ['\u00a0', '\u2007', '\u202f']) expect((lexLine(`wait${sp}2`, 1) as Array<{ text: string }>).map((t) => t.text), JSON.stringify(sp)).toEqual(['wait', '2']);
   });
-  it('the error shown for 2minutes in the guide is the message of the code', () => {
-    const lex = lexLine('wait 2minutes', 2);
+  it('the error shown for 2x in the guide is the message of the code', () => {
+    const lex = lexLine('wait 2x', 2);
     const e = lex as { message: string; col: number; hint?: string };
     const guide = read(GUIDE);
     expect(guide).toContain(`Line 2, column ${e.col}: ${e.message}`);

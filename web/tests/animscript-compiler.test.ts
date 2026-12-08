@@ -251,7 +251,7 @@ describe('compiler: repeat', () => {
   it('caps the cue count and the total duration (one hour)', () => {
     const cues = compileScript('repeat 400 times\n  repeat 20 times\n    select nothing\n  end repeat\nend repeat', { limits: { maxSteps: 1e9 } });
     expect(cues.errors[0]!.message).toMatch(/more than 5000 steps/);
-    const long = compileScript('repeat 100 times\n  wait 100\nend repeat\nmode solid');
+    const long = compileScript('repeat 100 times\n  wait 100 seconds\nend repeat\nmode solid');
     expect(long.score).toBeNull();
     expect(long.errors[0]!.message).toMatch(/longer than 1 hour/);
     expect(ok('wait 3600\nmode solid').duration).toBe(3600);

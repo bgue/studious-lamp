@@ -1,0 +1,8 @@
+--- script
+highlight class IfcBeam orange
+ghost class IfcBeam
+--- host
+empty
+--- expect
+warning | look.nothing-matched | 1:11-24 | No element matches these elements, so nothing is highlighted. | Check the elements after `highlight`. | 
+warning | look.nothing-matched | 2:7-20 | No element matches these elements, so nothing is ghosted. | Check the elements after `ghost`. | 

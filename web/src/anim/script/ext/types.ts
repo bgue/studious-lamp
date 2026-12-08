@@ -247,6 +247,10 @@ export interface CompileCtx {
   allIds(): string[] | null;
   /** Names of the columns and property keys of the open model (for did-you-mean); empty without a model. */
   columnNames(): string[];
+  /** The warning `look.nothing-matched` when the elements match nothing in the open model (see the kernel's `select` and `fly to`). */
+  noMatch(target: Elements, done: string, stmt: string): void;
+  /** Throws when `name` is a dotted column (`fourd.percnt`) that cannot exist: a column an extension does not have, or an unknown namespace. `at` is the word. */
+  column(name: string, at: Span): void;
   /** A fact of an element (core columns and property keys); null when missing. */
   fact(gid: string, field: string): string | number | boolean | null;
   /** Bounds [xMin, yMin, zMin, xMax, yMax, zMax] of an element in viewer metres; null when unknown. */

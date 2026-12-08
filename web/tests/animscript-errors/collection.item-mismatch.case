@@ -1,6 +1,6 @@
 --- script
 repeat for each storey in clashes
-  wait 1
+  wait 1 second
 end repeat
 --- host
 toy

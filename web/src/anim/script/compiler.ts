@@ -26,11 +26,11 @@ import { scoreEnd, SCORE_SCHEMA } from '../score';
 import { checkParams } from '../../ops/schema';
 import type { OpParams, OpSchema } from '../../ops/types';
 import type { Cue, Ease, ElementRef, Score } from '../score';
-import type { ChunkUnit, Elements, Length, Num, Program, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
-import { ScriptError, didYouMean, editDistance, nearest } from './diagnostics';
+import type { ChunkUnit, Elements, Length, Num, Program, QueryCol, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
+import { ScriptError, didYouMean, editDistance, fixCandidate, nearest, typoFix } from './diagnostics';
 import type { Severity } from './diagnostics';
 import './ext';
-import { collections as allCollections, extension, extensions, findCollection, findStatement, isAmbiguous, listText, makeError, opAlias, opCheck, statementByKind, template, userExtensions, fmtCount } from './ext/registry';
+import { collections as allCollections, extension, extensions, findCollection, findColumn, findStatement, isAmbiguous, listText, makeError, opAlias, opCheck, statementByKind, template, userExtensions, fmtCount } from './ext/registry';
 import type { CollectionDef, CompileCtx, SetDef, ExtData, ScriptExtension, Unavailable } from './ext/types';
 import { PENDING, isPending, isUnavailable } from './ext/types';
 import { SOFT_WORDS } from './parser';
@@ -421,7 +421,7 @@ class Compiler {
         const gid = this.elementOf(n.of);
         const field = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
         if (field.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Pset_WallCommon.FireRating" of it.');
-        return this.fact(gid, field, n);
+        return this.fact(gid, field, n.fieldSpan ?? n, !!n.fieldSpan && !n.fieldNode);
       }
       case 'elist':
         return this.elementList(n);
@@ -638,14 +638,14 @@ class Compiler {
   }
 
   /** One fact of an element as a value; empty text when the element or the fact is missing. */
-  private fact(gid: string, field: string, at: Span): Val {
+  private fact(gid: string, field: string, at: Span, exact = false): Val {
     const f = field.trim();
     const lower = f.toLowerCase();
     const builtin = ['name', 'class', 'storey', 'type', 'globalid', 'material'].includes(lower);
     if (lower === 'globalid') return gid;
     if (!this.opts.elementField) throw this.err('Reading element properties needs the model, and none is loaded.', at, 'Open a model, then run the script again.');
     const v = this.opts.elementField(gid, builtin ? lower : f);
-    if (v === null && f.includes('.')) this.checkNamespaceTypos({ query: f });
+    if (v === null && f.includes('.')) this.checkNamespaceTypos({ query: f }, at, exact);
     return v ?? '';
   }
 
@@ -689,6 +689,7 @@ class Compiler {
   /** A length of time in seconds: not negative, not longer than the limit. */
   private secs(n: Num | undefined, fallback: number, what: string): number {
     if (!n) return fallback;
+    if (n.k === 'num' && n.bare) this.codeWarn('value.time-unit-missing', n, { n: fmt(n.v), sec: n.v === 1 ? 'second' : 'seconds', min: n.v === 1 ? 'minute' : 'minutes' }, { fix: [{ line: n.line, col: n.end, end: n.end, text: n.v === 1 ? ' second' : ' seconds' }] });
     const v = this.num(n);
     if (v < 0) throw this.err(`${what} cannot be negative (it is ${fmt(v)}).`, n);
     if (v > this.lim.maxDuration) throw this.err(`${what} is longer than the limit of ${this.lim.maxDuration} seconds.`, n);
@@ -782,25 +783,51 @@ class Compiler {
     return q;
   }
 
-  /** `name.namespace-typo`: a dotted column whose prefix is one letter away from an extension and which no element has. */
-  private checkNamespaceTypos(e: { query: string }): void {
-    const bare = e.query.replace(/'(?:[^']|'')*'/g, "''");
+  /**
+   * A dotted name (`fourd.percent`) that no element has. In a namespace of an extension the name must be one of its columns; a
+   * namespace that is no extension must still be a property set of the model. `soft`: a one-letter typo of an extension name, which
+   * stays a warning in a criteria (the property may exist after all). `exact`: `at` is the word itself, so a fix may replace it.
+   */
+  qualifiedProblem(full: string, at: Span, exact: boolean): { err: ScriptError; soft: boolean; hard?: ScriptError } | null {
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_.]*)$/.exec(full);
+    if (!m) return null;
+    const prefix = m[1]!.toLowerCase();
+    const rest = m[2]!;
+    const ext = extension(prefix);
+    if (ext) {
+      const cols = (ext.columns ?? []).map((x) => x.name);
+      if (cols.length === 0 || cols.some((x) => x.toLowerCase() === rest.toLowerCase())) return null;
+      const near = nearest(rest, cols);
+      const best = fixCandidate(rest, near);
+      return { soft: false, err: makeError('name.column-unknown', { name: full, ns: ext.ns, list: listText(cols, 12), best: best ? `${ext.ns}.${best}` : '' }, at, { suggestions: near.map((n) => `${ext.ns}.${n}`), ...(best && exact ? { fix: [{ line: at.line, col: at.col, end: at.end, text: `${ext.ns}.${best}` }] } : {}) }) };
+    }
+    const fields = this.opts.fieldNames?.();
+    if (!fields || fields.some((f) => f.toLowerCase().startsWith(`${prefix}.`))) return null;
+    const all = this.allIds();
+    if (!all || !this.opts.elementField) return null;
+    for (let i = 0; i < Math.min(all.length, 4000); i++) if (this.opts.elementField(all[i]!, full) !== null) return null;
     const names = userExtensions().map((x) => x.ns);
+    const typo = names.find((n) => n.length > 2 && editDistance(prefix, n) === 1);
+    const near = typo ? [typo] : nearest(prefix, names);
+    const best = fixCandidate(prefix, near);
+    const unknown = makeError('name.namespace-unknown', { name: full, ns: m[1]!, list: listText(names), best: best ?? '' }, at, { suggestions: near, ...(best && exact ? { fix: [{ line: at.line, col: at.col, end: at.col + m[1]!.length, text: best }] } : {}) });
+    return typo ? { soft: true, err: makeError('name.namespace-typo', { name: full }, at, { suggestions: [`${typo}.${rest}`] }), hard: unknown } : { soft: false, err: unknown };
+  }
+
+  /** `name.column-unknown`, `name.namespace-unknown` (errors) and `name.namespace-typo` (a warning) for the dotted names of a criteria or a fact. */
+  private checkNamespaceTypos(e: { query: string; cols?: QueryCol[] }, only?: Span, exact = false): void {
+    const bare = e.query.replace(/'(?:[^']|'')*'/g, "''");
     for (const m of bare.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_.]*)/g)) {
-      const prefix = m[1]!.toLowerCase();
-      if (names.includes(prefix)) continue;
-      const near = names.find((n) => n.length > 2 && editDistance(prefix, n) === 1);
-      if (!near) continue;
       const full = m[0]!;
       const key = `typo:${full.toLowerCase()}`;
       if (this.causes.has(key)) continue;
-      const all = this.allIds();
-      if (!all || !this.opts.elementField) continue;
-      let real = false;
-      for (let i = 0; i < Math.min(all.length, 4000) && !real; i++) real = this.opts.elementField(all[i]!, full) !== null;
-      if (real) continue;
-      this.causes.add(key);
-      this.codeWarn('name.namespace-typo', this.site, { name: full }, { suggestions: [`${near}.${m[2]}`] });
+      const col = e.cols?.find((x) => x.name.toLowerCase() === full.toLowerCase());
+      const found = this.qualifiedProblem(full, only ?? col ?? this.site, only ? exact : !!col);
+      if (!found) continue;
+      if (found.soft) {
+        this.causes.add(key);
+        this.report(makeError('name.namespace-typo', { name: full }, this.site, { suggestions: found.err.extras.suggestions ?? [] }), 'warning');
+      } else throw found.err;
     }
   }
 
@@ -893,6 +920,7 @@ class Compiler {
           if (margin < 1 || margin > 6) throw this.err(`The margin ${fmt(margin)} is outside 1 to 6.`, s.margin, 'The margin is how much room to leave around the elements: 1 is tight, 2.2 is the default.');
         }
         this.emit({ kind: 'camera', at: t, dur, ease: this.ease(s.ease, 'inOut'), to: { frame: frame, ...(margin !== undefined ? { margin } : {}) } }, s);
+        this.warnNoMatch(s.target, 'flown to', 'fly to', 'select.nothing-matched');
         return t + dur;
       }
       case 'flyView': {
@@ -954,6 +982,7 @@ class Compiler {
       }
       case 'select':
         this.emit({ kind: 'select', at: t, dur: 0, elements: s.target ? this.ref(s.target) : null }, s);
+        if (s.target) this.warnNoMatch(s.target, 'selected', 'select', 'select.nothing-matched');
         return t;
       case 'caption': {
         const dur = this.secs(s.for, DEFAULT_SECONDS.caption, 'The time');
@@ -1072,8 +1101,7 @@ class Compiler {
           } else if (!op.surfaces.includes('script') || (op.effect !== 'read' && op.effect !== 'view')) {
             throw this.err(`The operator "${s.op}" cannot run from a script.`, s.opSpan, op.effect === 'export' && op.surfaces.includes('script') ? `It hands out a file: write export ${s.op}(...), the explicit statement for an export.` : 'A script may run read and view operators only: it can be scrubbed and restored, a change of stored data cannot.');
           }
-          const checked = checkParams(op.params, params);
-          if (!checked.ok) throw this.err(`The operator "${s.op}": ${checked.message}.`, s.args[0]?.nameSpan ?? s.opSpan);
+          const checked = this.checkRunParams(s, op.params, params);
           const extCheck = opCheck(opId)?.(checked.params);
           if (extCheck) {
             const arg = extCheck.param ? s.args.find((a) => a.name === extCheck.param) : undefined;
@@ -1273,6 +1301,11 @@ class Compiler {
       now: () => ({ running: self.running ? { t0: self.running.t0, dur: self.running.dur } : null, t: self.curT }),
       allIds: () => self.allIds(),
       columnNames: () => [...(self.opts.fieldNames?.() ?? [])],
+      noMatch: (target, done, stmt) => self.warnNoMatch(target, done, stmt, 'look.nothing-matched'),
+      column: (name, at) => {
+        const p = self.qualifiedProblem(name, at, true);
+        if (p) throw p.hard ?? p.err;
+      },
       fact: (gid, field) => self.opts.elementField?.(gid, field) ?? null,
       bounds: (gid) => {
         let b = self.boundsCache.get(gid);
@@ -1294,7 +1327,121 @@ class Compiler {
     const f = c.def.fields.find((x) => x.name.toLowerCase() === field.trim().toLowerCase());
     if (f) return f.get(c.row) ?? '';
     const names = c.def.fields.map((x) => x.name);
-    throw this.codeErr('collection.field-unknown', at, { item: c.def.item, name: field.trim(), fields: listText(names, 12) }, { suggestions: nearest(field.trim(), names) });
+    throw this.codeErr('collection.field-unknown', at, { a: article(c.def.item) === 'an' ? 'An' : 'A', item: c.def.item, name: field.trim(), fields: listText(names, 12) }, { suggestions: nearest(field.trim(), names) });
+  }
+
+  /** Elements whose meaning does not change while the script is compiled: no `it`, no variable, no fact of the row of a loop. */
+  private isStatic(e: Elements): boolean {
+    switch (e.k) {
+      case 'query':
+        return !(e.subs ?? []).some((x) => x.fact || this.lookup(x.name.toLowerCase()) !== undefined);
+      case 'set':
+      case 'everything':
+      case 'gids':
+        return true;
+      case 'except':
+        return this.isStatic(e.of);
+      case 'narrow':
+        return this.ctx === null && (e.base === null || this.isStatic(e.base));
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * A warning when the elements of a statement match nothing in the open model, so the statement does nothing. Only for elements that
+   * are the same in every pass (not `it`, not a variable) and only with a model. A criteria that names a column the model does not have
+   * says so (`clas`, did you mean `class`).
+   */
+  warnNoMatch(target: Elements, done: string, stmt: string, code: string): void {
+    if (!this.opts.resolve || !this.isStatic(target)) return;
+    let ids: string[];
+    try {
+      ids = this.idsOf(target, 'listed');
+    } catch {
+      return;
+    }
+    if (ids.length > 0) return;
+    const q = target.k === 'query' ? target : undefined;
+    const known = this.opts.fieldNames?.();
+    if (q && known) {
+      let cols: Array<{ name: string }> = [];
+      try {
+        cols = columnsOf(parseQuery(this.queryText(q)));
+      } catch {
+        cols = [];
+      }
+      const have = new Set(known.map((n) => n.toLowerCase()));
+      const bad = cols.find((c) => !have.has(c.name.toLowerCase()) && !findColumn(c.name) && !c.name.includes('.'));
+      if (bad) {
+        const at = q.cols?.find((x) => x.name.toLowerCase() === bad.name.toLowerCase()) ?? target;
+        const near = nearest(bad.name, known);
+        const fix = typoFix(at, bad.name, near);
+        this.codeWarn('select.field-unknown', at, { name: bad.name, stmt, best: fix?.[0]?.text ?? '', list: listText(known.filter((n) => !n.includes('.')), 8) }, { suggestions: near, ...(fix ? { fix } : {}) });
+        return;
+      }
+    }
+    this.codeWarn(code, target, { done, stmt });
+  }
+
+  /** The parameters of a `run` against the schema of the operator: an unknown name first, then a missing one, then a value of the wrong kind. */
+  private checkRunParams(s: Extract<Stmt, { kind: 'run' }>, schema: OpSchema, params: OpParams): { ok: true; params: OpParams } {
+    const props = schema.properties ?? {};
+    const names = Object.keys(props);
+    const list = names.length ? `The parameters are ${listText(names)}.` : 'It takes no parameters.';
+    const argSpan = (a: (typeof s.args)[number]): Span => ({ line: a.nameSpan.line, col: a.nameSpan.col, end: Math.max(a.value.end, a.nameSpan.end) });
+    if (schema.additionalProperties !== true && (schema.properties || schema.type === 'object')) {
+      for (const a of s.args) {
+        if (props[a.name]) continue;
+        const near = nearest(a.name, names);
+        const fix = typoFix(a.nameSpan, a.name, near);
+        throw this.codeErr('op.param-unknown', a.nameSpan, { name: a.name, op: s.op, list, best: fix?.[0]?.text ?? '' }, { suggestions: near, ...(fix ? { fix } : {}) });
+      }
+    }
+    for (const k of schema.required ?? []) {
+      if (params[k] === undefined) throw this.codeErr('op.param-missing', s.opSpan, { name: k, op: s.op, others: names.length > 1 ? ` The parameters are ${listText(names)}.` : '' });
+    }
+    const checked = checkParams(schema, params);
+    if (checked.ok) return checked;
+    // the fault reads `path: what is wrong`; the path starts with the parameter it is about
+    const m = /^(.*?): (.*)$/.exec(checked.message);
+    const path = m?.[1] ?? '';
+    const rest = m?.[2] ?? checked.message;
+    const name = /^[^.[]+/.exec(path)?.[0] ?? path;
+    const arg = s.args.find((a) => a.name === name);
+    const at = arg ? argSpan(arg) : s.opSpan;
+    const typed = /^expected (\w+), got (\w+)$/.exec(rest);
+    if (typed && path === name) {
+      const want = ({ integer: 'a whole number', number: 'a number', string: 'text', boolean: 'yes or no', array: 'a list', object: 'a record', null: 'empty' } as Record<string, string>)[typed[1]!] ?? typed[1]!;
+      const v = params[name];
+      const got = typeof v === 'string' ? `the text "${v}"` : typeof v === 'number' ? `the number ${fmt(v)}` : typeof v === 'boolean' ? `${v ? 'yes' : 'no'}` : `${typed[2]}`;
+      const sample = ({ integer: '3', number: '1.5', string: '"text"', boolean: 'yes' } as Record<string, string>)[typed[1]!] ?? '...';
+      throw this.codeErr('op.param-type', at, { name: path, want, got, op: s.op, sample });
+    }
+    const problem = /^(must|longer|more|not a)/.test(rest) ? (rest.startsWith('not a') ? `is ${rest}` : rest) : `: ${rest}`;
+    throw this.codeErr('op.param-invalid', at, { name: path, problem: problem.startsWith(':') ? problem : ` ${problem}`, op: s.op });
+  }
+
+  /** The rows whose fields pass the criteria of a `where` (the criteria language over the fields of the collection). */
+  private filterRows<T>(def: CollectionDef, rows: T[], where: Extract<Elements, { k: 'query' }>): T[] {
+    const field = (name: string): CollectionDef['fields'][number] | undefined => def.fields.find((f) => f.name.toLowerCase() === name.toLowerCase());
+    const fieldNames = def.fields.map((f) => f.name);
+    const text = this.queryText(where);
+    let comp: { test(row: number): boolean };
+    try {
+      const expr = parseQuery(text);
+      for (const col of columnsOf(expr)) {
+        if (field(col.name)) continue;
+        const at = where.cols?.find((x) => x.name.toLowerCase() === col.name.toLowerCase()) ?? where;
+        throw this.codeErr('collection.field-unknown', at, { a: article(def.item) === 'an' ? 'An' : 'A', item: def.item, name: col.name, fields: listText(fieldNames, 12), best: nearest(col.name, fieldNames)[0] ?? '' }, { suggestions: nearest(col.name, fieldNames), ...(typoFix(at, col.name, nearest(col.name, fieldNames)) ? { fix: typoFix(at, col.name, nearest(col.name, fieldNames))! } : {}) });
+      }
+      const table: QueryTable = { size: rows.length, accessor: (name) => { const f = field(name); return f ? (r) => f.get(rows[r]) : null; } };
+      comp = compileQuery(expr, table);
+    } catch (e) {
+      if (e instanceof ScriptError) throw e;
+      throw this.err(`In the criteria: ${e instanceof Error ? e.message : String(e)}.`, where);
+    }
+    return rows.filter((_, i) => comp.test(i));
   }
 
   /** The generic loop over a collection (A.7). */
@@ -1305,7 +1452,7 @@ class Compiler {
     const ext = found.hit.ext;
     this.what = `repeat for each ${def.item}`;
     if (def.item === 'issue') {
-      return this.forEachIssue({ kind: 'forEachIssue', ...(s.where && 'parts' in s.where ? { where: s.where } : {}), ...(s.order ? { order: s.order.by as 'nearest' } : {}), body: s.body, line: s.line, col: s.col, end: s.end }, t);
+      return this.forEachIssue({ kind: 'forEachIssue', ...(s.where && 'parts' in s.where ? { where: s.where } : {}), ...(s.where && 'k' in s.where && s.where.k === 'query' ? { criteria: s.where } : {}), ...(s.order ? { order: s.order.by as 'nearest' } : {}), body: s.body, line: s.line, col: s.col, end: s.end }, t);
     }
     const field = (name: string): CollectionDef['fields'][number] | undefined => def.fields.find((f) => f.name.toLowerCase() === name.toLowerCase());
     const fieldNames = def.fields.map((f) => f.name);
@@ -1325,22 +1472,7 @@ class Compiler {
       rows = [...r];
     }
     // where: the criteria over the fields of the collection
-    if (s.where && 'k' in s.where && s.where.k === 'query') {
-      const text = this.queryText(s.where);
-      let comp: { test(row: number): boolean };
-      try {
-        const expr = parseQuery(text);
-        for (const col of columnsOf(expr)) if (!field(col.name)) throw this.codeErr('collection.field-unknown', s.where, { item: def.item, name: col.name, fields: listText(fieldNames, 12) }, { suggestions: nearest(col.name, fieldNames) });
-        const all = rows;
-        const table: QueryTable = { size: all.length, accessor: (name) => { const f = field(name); return f ? (r) => f.get(all[r]) : null; } };
-        comp = compileQuery(expr, table);
-      } catch (e) {
-        if (e instanceof ScriptError) throw e;
-        throw this.err(`In the criteria: ${e instanceof Error ? e.message : String(e)}.`, s.where);
-      }
-      const keep = rows.filter((_, i) => comp.test(i));
-      rows = keep;
-    }
+    if (s.where && 'k' in s.where && s.where.k === 'query') rows = this.filterRows(def, rows, s.where);
     // order
     const orderKey = s.order?.by ?? def.defaultOrder;
     if (orderKey) {
@@ -1860,6 +1992,7 @@ class Compiler {
   private forEachIssue(s: Extract<Stmt, { kind: 'forEachIssue' }>, t: number): number {
     const src = this.needIssues(s);
     let items = src.list();
+    if (s.criteria && s.criteria.k === 'query') items = this.filterRows(findCollection('issues')!.hit.def, items, s.criteria);
     if (s.where) {
       const q = this.text(s.where).trim();
       if (!src.filter) throw this.err('`where` needs the issue filter, which is not available here.', s.where);

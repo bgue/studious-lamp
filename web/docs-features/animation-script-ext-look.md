@@ -58,7 +58,7 @@ A ramp that needs numbers (`viridis`, `heat`, ...) on text is an error (`look.ra
 ```xrayanim
 tint everything by class
 legend "Element class"
-wait 2
+wait 2 seconds
 legend off
 legend "Status" with red "Late", green "On time" for 4 seconds
 ```

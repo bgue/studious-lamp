@@ -1,0 +1,6 @@
+--- script
+select class IfcWall banana 3 m of class IfcDoor
+--- host
+none
+--- expect
+error | syntax.unexpected | 1:22-28 | I did not expect `banana` here. | A select statement is `select <elements>` or `select nothing`. | 

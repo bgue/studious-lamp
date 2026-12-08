@@ -1,0 +1,6 @@
+--- script
+select where clas = IfcBeam
+--- host
+empty
+--- expect
+warning | select.field-unknown | 1:14-18 | No element matches, and no column is called `clas`. | Did you mean `class`? The columns include name, class and storey. | Change `clas` to `class`.

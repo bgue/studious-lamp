@@ -38,7 +38,7 @@ describe('run statement: parsing', () => {
 
 describe('run statement: compiling', () => {
   it('emits one instant op cue at the time it stands, with the params after defaults', () => {
-    const r = compile('wait 2\nrun select.where(criteria = "class = IfcWall")\nwait 1');
+    const r = compile('wait 2 seconds\nrun select.where(criteria = "class = IfcWall")\nwait 1 second');
     expect(r.errors).toEqual([]);
     expect(r.score!.cues.filter((c) => c.kind === 'op')).toEqual([{ kind: 'op', at: 2, dur: 0, op: 'select.where', params: { criteria: 'class = IfcWall', n: 2 }, line: 2 }]);
     expect(r.score!.duration).toBe(3);
@@ -61,11 +61,11 @@ describe('run statement: compiling', () => {
     for (const id of ['issues.delete', 'issues.add', 'palette.only']) expect(errors(`run ${id}`), id).toEqual([`The operator "${id}" cannot run from a script.`]);
   });
   it('checks the parameters against the schema and reports on the line', () => {
-    expect(errors('run select.where(n = 1)')).toEqual(['The operator "select.where": criteria: required.']);
+    expect(errors('run select.where(n = 1)')).toEqual(['`select.where` needs the parameter `criteria`.']);
     expect(errors('run select.where(criteria = 3)')[0]).toMatch(/criteria/);
     expect(errors('run select.where(criteria = "x", zz = 1)')[0]).toMatch(/zz/);
     expect(errors('run select.where(criteria = "x", criteria = "y")')).toEqual(['The parameter `criteria` is given twice.']);
-    expect(compile('wait 1\nrun select.where(n = 1)').errors[0]!.line).toBe(2);
+    expect(compile('wait 1 second\nrun select.where(n = 1)').errors[0]!.line).toBe(2);
   });
   it('without a catalog the statement compiles unchecked (the run checks it)', () => {
     expect(compile('run anything.at.all(x = 1)', null).score!.cues).toHaveLength(1);

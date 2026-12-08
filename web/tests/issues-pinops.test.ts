@@ -143,7 +143,7 @@ describe('the script statement', () => {
   });
   it('the other operators compile, a missing parameter is an error on the line', () => {
     expect(compile('run issues.pinsShow(where = "Type = \'RFI\'")\nrun issues.pinsReset\nrun issues.filter(where = "status = \'Open\'")\nrun issues.filter').errors).toEqual([]);
-    expect(compile('wait 1\nrun issues.pinsHide').errors[0]).toMatchObject({ line: 2 });
+    expect(compile('wait 1 second\nrun issues.pinsHide').errors[0]).toMatchObject({ line: 2 });
     expect(compile('run issues.pinsColour(by = 3)').errors.length).toBeGreaterThan(0);
   });
 });

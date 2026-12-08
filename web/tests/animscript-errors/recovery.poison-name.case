@@ -1,9 +1,9 @@
 --- script
 put 3 gap
 wait n
-wait 1
+wait 1 second
 --- host
 none
 --- expect
-error |  | 1:7-10 | Expected `into` and a name after the value, found `gap`. | For example: put 2 * 3 into pause, or put "Level " & 2 into name. | 
-error |  | 2:6-7 | I do not know the name `n`. | Give a name a value first: put 5 into pause. | 
+error | syntax.expected | 1:7-10 | Expected `into` and a name after the value, found `gap`. | For example: put 2 * 3 into pause, or put "Level " & 2 into name. | 
+error | name.unknown | 2:6-7 | I do not know the name `n`. | Give a name a value first: put 5 into pause. | 

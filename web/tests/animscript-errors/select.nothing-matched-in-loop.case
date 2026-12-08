@@ -1,0 +1,9 @@
+--- script
+put "IfcBeam" into kind
+repeat with i from 1 to 2
+  select where class = kind
+end repeat
+--- host
+empty
+--- expect
+

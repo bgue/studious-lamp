@@ -1,0 +1,6 @@
+--- script
+select where fourd.percent > 3
+--- host
+none
+--- expect
+

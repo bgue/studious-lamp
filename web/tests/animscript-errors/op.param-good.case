@@ -1,0 +1,6 @@
+--- script
+run select.where(criteria = "class = IfcWall", n = 3)
+--- host
+fzk-ops
+--- expect
+

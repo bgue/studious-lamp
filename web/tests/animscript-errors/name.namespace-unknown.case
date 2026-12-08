@@ -1,0 +1,6 @@
+--- script
+tint everything by foo.bar
+--- host
+fzk
+--- expect
+error | name.namespace-unknown | 1:20-27 | There is no extension called `foo`, so `foo.bar` is not a column. | The extensions are clash, film, fourd, issues, plant, revision and 2 more. | 

@@ -901,7 +901,7 @@
  },
  {
   "id": "docs-features/animation-script-grammar.md#8",
-  "code": "fly to class IfcPump over 3 seconds\ntogether\n  orbit 90 degrees about class IfcPump over 3 seconds\n  caption \"The pumps\" \"Seen from the side\" for 3 seconds\nend together\nwait 1\nmode solid\n",
+  "code": "fly to class IfcPump over 3 seconds\ntogether\n  orbit 90 degrees about class IfcPump over 3 seconds\n  caption \"The pumps\" \"Seen from the side\" for 3 seconds\nend together\nwait 1 second\nmode solid\n",
   "score": {
    "schema": "xray-score/1",
    "duration": 7,
@@ -949,7 +949,7 @@
    ],
    "source": {
     "kind": "script",
-    "text": "fly to class IfcPump over 3 seconds\ntogether\n  orbit 90 degrees about class IfcPump over 3 seconds\n  caption \"The pumps\" \"Seen from the side\" for 3 seconds\nend together\nwait 1\nmode solid\n"
+    "text": "fly to class IfcPump over 3 seconds\ntogether\n  orbit 90 degrees about class IfcPump over 3 seconds\n  caption \"The pumps\" \"Seen from the side\" for 3 seconds\nend together\nwait 1 second\nmode solid\n"
    }
   },
   "diagnostics": []
@@ -3556,7 +3556,7 @@
  },
  {
   "id": "examples:slabs",
-  "code": "-- Peel back the slabs, top level first (try it on the synth5k sample)\nput 1.5 into fade\nmode solid\nfly to everything over 3 seconds\ncaption \"Peel back\" \"One storey at a time\" for 2 seconds\nhide where class = IfcSlab and storey = \"Level 5\" fading over fade seconds\nwait 0.5\nhide where class = IfcSlab and storey = \"Level 4\" fading over fade seconds\nwait 0.5\nhide where class = IfcSlab and storey = \"Level 3\" fading over fade seconds\ncaption \"Inside\" \"The services show through the open storeys\" for 3 seconds\nshow everything fading over 2 seconds\n",
+  "code": "-- Peel back the slabs, top level first (try it on the synth5k sample)\nput 1.5 into fade\nmode solid\nfly to everything over 3 seconds\ncaption \"Peel back\" \"One storey at a time\" for 2 seconds\nhide where class = IfcSlab and storey = \"Level 5\" fading over fade seconds\nwait 0.5 seconds\nhide where class = IfcSlab and storey = \"Level 4\" fading over fade seconds\nwait 0.5 seconds\nhide where class = IfcSlab and storey = \"Level 3\" fading over fade seconds\ncaption \"Inside\" \"The services show through the open storeys\" for 3 seconds\nshow everything fading over 2 seconds\n",
   "score": {
    "schema": "xray-score/1",
    "duration": 15.5,
@@ -3633,7 +3633,7 @@
    ],
    "source": {
     "kind": "script",
-    "text": "-- Peel back the slabs, top level first (try it on the synth5k sample)\nput 1.5 into fade\nmode solid\nfly to everything over 3 seconds\ncaption \"Peel back\" \"One storey at a time\" for 2 seconds\nhide where class = IfcSlab and storey = \"Level 5\" fading over fade seconds\nwait 0.5\nhide where class = IfcSlab and storey = \"Level 4\" fading over fade seconds\nwait 0.5\nhide where class = IfcSlab and storey = \"Level 3\" fading over fade seconds\ncaption \"Inside\" \"The services show through the open storeys\" for 3 seconds\nshow everything fading over 2 seconds\n"
+    "text": "-- Peel back the slabs, top level first (try it on the synth5k sample)\nput 1.5 into fade\nmode solid\nfly to everything over 3 seconds\ncaption \"Peel back\" \"One storey at a time\" for 2 seconds\nhide where class = IfcSlab and storey = \"Level 5\" fading over fade seconds\nwait 0.5 seconds\nhide where class = IfcSlab and storey = \"Level 4\" fading over fade seconds\nwait 0.5 seconds\nhide where class = IfcSlab and storey = \"Level 3\" fading over fade seconds\ncaption \"Inside\" \"The services show through the open storeys\" for 3 seconds\nshow everything fading over 2 seconds\n"
    }
   },
   "diagnostics": []

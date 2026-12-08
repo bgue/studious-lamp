@@ -48,9 +48,9 @@ mode solid
 fly to everything over 3 seconds
 caption "Peel back" "One storey at a time" for 2 seconds
 hide where class = IfcSlab and storey = "Level 5" fading over fade seconds
-wait 0.5
+wait 0.5 seconds
 hide where class = IfcSlab and storey = "Level 4" fading over fade seconds
-wait 0.5
+wait 0.5 seconds
 hide where class = IfcSlab and storey = "Level 3" fading over fade seconds
 caption "Inside" "The services show through the open storeys" for 3 seconds
 show everything fading over 2 seconds

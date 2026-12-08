@@ -43,11 +43,11 @@
 
 import { QueryError } from '../../query/lexer';
 import { parseQuery } from '../../query/parser';
-import { ScriptError, didYouMean, nearest } from './diagnostics';
+import { ScriptError, didYouMean, nearest, typoFix } from './diagnostics';
 import type { ScriptDiagnostic } from './diagnostics';
 import { lexScript, lowerWord } from './lexer';
 import type { SourceLine, Tok } from './lexer';
-import type { ChunkUnit, Ease, Elements, ExtUse, Length, Num, Program, QuerySub, Span, Stmt, Str, StrPart, Text, TintBy, Value } from './ast';
+import type { ChunkUnit, Ease, Elements, ExtUse, Length, Num, Program, QueryCol, QuerySub, Span, Stmt, Str, StrPart, Text, TintBy, Value } from './ast';
 import './ext';
 import { extension, findCollection, findRelations, findSet, findStatement, isAmbiguous, makeError, relationWords, setStartWords, statementWords, userExtensions, collections as allCollections, listText } from './ext/registry';
 import type { Ambiguous } from './ext/registry';
@@ -75,6 +75,7 @@ const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else
 const CMP_OPS = new Map<string, '=' | '<>' | '<' | '>' | '<=' | '>='>([['=', '='], ['==', '='], ['<>', '<>'], ['!=', '<>'], ['≠', '<>'], ['<', '<'], ['>', '>'], ['<=', '<='], ['≤', '<='], ['>=', '>='], ['≥', '>=']]);
 const SCHEDULE_VIEWS = ['planned', 'actual', 'variance'] as const;
 const SECOND_UNITS = new Set(['s', 'sec', 'secs', 'second', 'seconds']);
+const MINUTE_UNITS = new Set(['min', 'mins', 'minute', 'minutes']);
 const DEGREE_UNITS = new Set(['degree', 'degrees', 'deg']);
 /** Element facts of `the <field> of`, and the lists of `the <plural> of <elements>`. */
 const FIELD_WORDS = ['name', 'class', 'storey', 'type', 'globalid', 'material', 'title', 'status', 'number', 'priority', 'level'];
@@ -101,6 +102,8 @@ class Cursor {
   lengthOk = false;
   /** The trailing word that ends a `where` in the elements being read (a tint colour, `off`), for the elements of a relation too. */
   trailing: 'colour' | 'off' | false = false;
+  /** Where the last `parseElements` ended: a word right there that is close to a relation word is a typo of it. */
+  elemEnd = -1;
   /** The extensions named by `use` lines and the ones touched so far (shared by the cursors of one script). */
   state: ParseState | null = null;
   constructor(
@@ -157,6 +160,17 @@ const describe = (t: Tok | undefined): string => {
   if (t.type === 'string') return `the text "${t.text}"`;
   return `\`${t.text}\``;
 };
+
+/** The relation words and `except`: what may follow elements (the typo `withn` is then a `within`). */
+const relationStarts = (): string[] => [...[...relationWords()].filter((w) => !w.includes('.')), 'except'];
+
+/** "I did not expect `x` here.", with the words that could stand there as did-you-mean and, for a close match, a fix. */
+function unexpected(c: Cursor, t: Tok, candidates: readonly string[], usage: string): ScriptError {
+  const cand = [...new Set([...candidates, ...(c.elemEnd === c.i ? relationStarts() : [])])];
+  const near = t.type === 'word' ? nearest(t.text, cand) : [];
+  const fix = t.type === 'word' ? typoFix(tspan(t), t.text, near) : undefined;
+  return makeError('syntax.unexpected', { word: describe(t), usage, best: fix?.[0]?.text ?? '' }, tspan(t), { suggestions: near, ...(fix ? { fix } : {}) });
+}
 
 // ---------------------------------------------------------------- numbers
 
@@ -262,6 +276,7 @@ function parsePrimary(c: Cursor): Num {
   if (t.type === 'number') {
     if (t.length && !c.lengthOk) throw makeError('value.length-not-here', { text: `${t.text}${t.length}` }, tspan(t));
     c.i++;
+    if (t.unit === 'min') return { k: 'bin', op: '*', a: { k: 'num', v: t.num!, ...tspan(t) }, b: { k: 'num', v: 60, ...tspan(t) }, ...tspan(t) };
     return { k: 'num', v: t.num!, ...tspan(t) };
   }
   if (t.type === 'string' && c.rich) {
@@ -315,7 +330,7 @@ function parsePrimary(c: Cursor): Num {
         const fieldTok = c.peek(1)!;
         c.i += 3;
         const of = parseOperand(c);
-        return { k: 'prop', field: FIELD_WORDS.includes(w1) ? w1 : fieldTok.text, of, ...span(tspan(t), of) };
+        return { k: 'prop', field: FIELD_WORDS.includes(w1) ? w1 : fieldTok.text, fieldSpan: tspan(fieldTok), of, ...span(tspan(t), of) };
       }
     }
     if (w === 'property' && (n?.type === 'string' || (n?.type === 'word' && c.word(2) === 'of'))) {
@@ -324,7 +339,7 @@ function parsePrimary(c: Cursor): Num {
       if (!c.eatWord('of')) throw c.fail(`Expected \`of\` and the element after the property name, found ${describe(c.peek())}.`, 'For example: property "Pset_WallCommon.FireRating" of it.');
       const of = parseOperand(c);
       const fieldNode: Num | undefined = f.type === 'word' ? { k: 'var', name: f.text, ...tspan(f) } : undefined;
-      return { k: 'prop', field: f.type === 'string' ? f.text : '', ...(fieldNode ? { fieldNode } : {}), of, ...span(tspan(t), of) };
+      return { k: 'prop', field: f.type === 'string' ? f.text : '', ...(fieldNode ? { fieldNode } : {}), fieldSpan: tspan(f), of, ...span(tspan(t), of) };
     }
     if (w === 'sort' && ['items', 'words', 'lines'].includes(c.word(1))) {
       const unit = CHUNK_ANY.get(c.word(1)) as 'item' | 'word' | 'line';
@@ -504,9 +519,27 @@ function parseCat(c: Cursor): Num {
 
 /** A number with an optional unit word after it. */
 function parseQuantity(c: Cursor, units: Set<string>): Num {
+  const first = c.peek();
   const n = parseExpr(c);
+  const t = c.peek();
   const w = c.word();
-  if (units.has(w)) c.i++;
+  if (units.has(w)) {
+    c.i++;
+    return n;
+  }
+  if (units === SECOND_UNITS) {
+    if (MINUTE_UNITS.has(w)) {
+      c.i++;
+      return { k: 'bin', op: '*', a: n, b: { k: 'num', v: 60, ...tspan(t!) }, ...span(n, tspan(t!)) };
+    }
+    // `minutez`: a word that is not an option or a keyword but is close to a time unit
+    if (t && t.type === 'word' && !STOP_WORDS.has(w)) {
+      const near = nearest(t.text, ['seconds', 'minutes']);
+      if (near.length) throw unexpected(c, t, ['seconds', 'minutes'], 'Write the time with a unit: 2 seconds or 2 minutes.');
+    }
+    // a plain number, no unit written (`for 3`): kept for a warning
+    if (n.k === 'num' && first?.type === 'number' && !first.unit && !first.length) return { ...n, bare: true };
+  }
   return n;
 }
 
@@ -526,8 +559,7 @@ function parseIssueOptions(c: Cursor, allowed: IssueOpt[], usage: string): { ove
     const t = c.peek()!;
     const w = lowerWord(t) as IssueOpt;
     if (t.type !== 'word' || !allowed.includes(w)) {
-      const dym = t.type === 'word' ? didYouMean(t.text, allowed) : '';
-      throw c.fail(`I did not expect ${describe(t)} here.`, `${dym ? `${dym} ` : ''}${usage}`);
+      throw unexpected(c, t, allowed, usage);
     }
     if (o[w] !== undefined) throw c.fail(`\`${w}\` is given twice in this statement.`);
     c.i++;
@@ -627,8 +659,7 @@ function parseOptions(c: Cursor, allowed: OptionKey[]): Options {
     const w = lowerWord(t) as OptionKey;
     if (t.type !== 'word' || !allowed.includes(w)) {
       const usage = allowed.map((k) => `\`${OPTION_USAGE[k]}\``).join(', ');
-      const dym = t.type === 'word' ? didYouMean(t.text, allowed) : '';
-      throw c.fail(`I did not expect ${describe(t)} here.`, `${dym ? `${dym} ` : ''}This statement can end with ${usage}.`);
+      throw unexpected(c, t, allowed, `This statement can end with ${usage}.`);
     }
     if (o[w] !== undefined) throw c.fail(`\`${w}\` is given twice in this statement.`);
     c.i++;
@@ -646,10 +677,11 @@ function parseOptions(c: Cursor, allowed: OptionKey[]): Options {
 // ---------------------------------------------------------------- elements
 
 /** The query text of a `where` clause, built from script tokens, and where each token starts in it. */
-export function buildQuery(toks: readonly Tok[]): { text: string; starts: number[]; subs: QuerySub[] } {
+export function buildQuery(toks: readonly Tok[]): { text: string; starts: number[]; subs: QuerySub[]; cols: QueryCol[] } {
   let text = '';
   const starts: number[] = [];
   const subs: QuerySub[] = [];
+  const cols: QueryCol[] = [];
   let valuePos = false;
   let betweenPending = false;
   let prevIn = false;
@@ -683,12 +715,14 @@ export function buildQuery(toks: readonly Tok[]): { text: string; starts: number
       } else {
         piece = valuePos ? `'${t.text.replace(/'/g, "''")}'` : t.text;
         if (valuePos) pendingSub = t.text;
+        else cols.push({ name: t.text, line: t.line, col: t.col, end: t.end });
         // `name contains "xd"`: after a column the word `contains` makes the next word or string a value (the query parser reads it as LIKE '%xd%')
         valuePos = !inValue && operandBefore && t.text.toLowerCase() === 'contains';
         afterOperand = !inValue && !valuePos;
       }
     } else if (t.type === 'string') {
       piece = valuePos ? `'${t.text.replace(/'/g, "''")}'` : `"${t.text.replace(/"/g, '""')}"`;
+      if (!valuePos) cols.push({ name: t.text, line: t.line, col: t.col, end: t.end });
       valuePos = false;
       afterOperand = !inValue;
     } else if (t.type === 'number') {
@@ -712,7 +746,7 @@ export function buildQuery(toks: readonly Tok[]): { text: string; starts: number
     text += (glue ? '' : ' ') + piece;
     prev = piece;
   }
-  return { text, starts, subs };
+  return { text, starts, subs, cols };
 }
 
 /** `by <field> [ramp <name> [reversed]] [colours c, c] [from A to B] [steps N] [as categories|numbers]`, after the elements of a `tint`. */
@@ -727,7 +761,7 @@ function parseTintBy(c: Cursor): TintBy {
     const t = c.peek()!;
     const w = lowerWord(t);
     if (t.type !== 'word' || w === 'fading') break;
-    if (!['ramp', 'colours', 'colors', 'from', 'steps', 'as'].includes(w)) throw c.fail(`I did not expect ${describe(t)} here.`, `${didYouMean(t.text, ['ramp', 'colours', 'from', 'steps', 'as', 'fading'])} A tint by a field can have \`ramp <name> [reversed]\`, \`colours c, c, ...\`, \`from A to B\`, \`steps N\`, \`as categories|numbers\` and \`fading over N\`.`.trim());
+    if (!['ramp', 'colours', 'colors', 'from', 'steps', 'as'].includes(w)) throw unexpected(c, t, ['ramp', 'colours', 'from', 'steps', 'as', 'fading'], 'A tint by a field can have `ramp <name> [reversed]`, `colours c, c, ...`, `from A to B`, `steps N`, `as categories|numbers` and `fading over N`.');
     const key = w === 'colors' ? 'colours' : w;
     if (seen.has(key)) throw c.fail(`\`${w}\` is given twice in this statement.`);
     seen.add(key);
@@ -828,7 +862,7 @@ function parseWhere(c: Cursor, kw: Tok, trailing: 'colour' | 'off' | false = fal
     throw c.fail('Expected a condition after `where`.', 'For example: where class = IfcPump and storey = "Level 2".', kw);
   }
   const merged = mergeFacts(toks);
-  const { text, starts, subs } = buildQuery(merged);
+  const { text, starts, subs, cols } = buildQuery(merged);
   try {
     parseQuery(text);
   } catch (e) {
@@ -845,7 +879,7 @@ function parseWhere(c: Cursor, kw: Tok, trailing: 'colour' | 'off' | false = fal
     const m = /^the (\S+) of it$/.exec(sub.name);
     if (m) sub.fact = { field: m[1]! };
   }
-  return { k: 'query', query: text, ...(subs.length ? { subs } : {}), ...span(tspan(kw), tspan(toks[toks.length - 1]!)) };
+  return { k: 'query', query: text, ...(subs.length ? { subs } : {}), ...(cols.length ? { cols } : {}), ...span(tspan(kw), tspan(toks[toks.length - 1]!)) };
 }
 
 const ELEMENT_HELP = 'Write `where <criteria>`, `class IfcPump`, `set "Name"`, `the selection`, `everything`, `it`, `elements "id", "id"`, or `active`, `completed`, `critical`.';
@@ -868,6 +902,7 @@ function parseElements(c: Cursor, trailing: boolean | 'colour' | 'off' = false):
     return { k: 'narrow', base, relations, ...span(start, end) };
   } finally {
     c.trailing = was;
+    c.elemEnd = c.i;
   }
 }
 
@@ -1094,9 +1129,21 @@ function parseLength(c: Cursor): Length {
 
 function endOfStatement(c: Cursor, hintWords: string[], usage: string): void {
   if (c.atEnd) return;
-  const t = c.peek()!;
-  const dym = t.type === 'word' ? didYouMean(t.text, hintWords) : '';
-  throw c.fail(`I did not expect ${describe(t)} here.`, `${dym ? `${dym} ` : ''}${usage}`);
+  throw unexpected(c, c.peek()!, hintWords, usage);
+}
+
+/** `collection.unknown`: the word after `in` is not a collection. */
+function unknownCollection(w: Tok): ScriptError {
+  const plurals = allCollections().map((x) => x.def.plural);
+  const near = nearest(w.text, plurals);
+  const fix = typoFix(tspan(w), w.text, near);
+  return makeError('collection.unknown', { name: w.text, list: listText(plurals), best: fix?.[0]?.text ?? '' }, tspan(w), { suggestions: near, ...(fix ? { fix } : {}) });
+}
+
+/** `collection.item-mismatch`: the word after `each` is not what the collection after `in` holds. */
+function collectionMismatch(given: Tok, def: { item: string; plural: string }): ScriptError {
+  const at = tspan(given);
+  return makeError('collection.item-mismatch', { plural: def.plural, item: def.item, given: given.text }, at, { fix: [{ line: at.line, col: at.col, end: at.end, text: def.item }] });
 }
 
 function parseValue(c: Cursor): Value {
@@ -1539,8 +1586,7 @@ class Parser {
           const o = c.peek()!;
           const w = lowerWord(o);
           if (o.type !== 'word' || !['view', 'from', 'to', 'over', 'fade'].includes(w)) {
-            const dym = o.type === 'word' ? didYouMean(o.text, ['view', 'from', 'to', 'over', 'fade']) : '';
-            throw c.fail(`I did not expect ${describe(o)} here.`, `${dym ? `${dym} ` : ''}A schedule statement can end with \`view planned|actual|variance\`, \`from "date"\`, \`to "date"\`, \`over N seconds\` and \`fade N seconds\`.`);
+            throw unexpected(c, o, ['view', 'from', 'to', 'over', 'fade'], 'A schedule statement can end with `view planned|actual|variance`, `from "date"`, `to "date"`, `over N seconds` and `fade N seconds`.');
           }
           if ((out as unknown as Record<string, unknown>)[w] !== undefined) throw c.fail(`\`${w}\` is given twice in this statement.`);
           c.i++;
@@ -1780,7 +1826,8 @@ class Parser {
         if (this.hasUse) return this.parseCallStmt(c, t0, lineSpan());
         const cands = [...STATEMENT_WORDS.filter((w) => w !== 'end'), ...SOFT_WORDS, ...statementWords(), ...this.defNames];
         const near = nearest(first, cands);
-        const e = makeError('syntax.unknown-statement', { word: t0.text, best: near[0] ?? '' }, tspan(t0), { suggestions: near, ...(near[0] ? { fix: [{ line: t0.line, col: t0.col, end: t0.end, text: near[0] }] } : {}) });
+        const fix = typoFix(tspan(t0), t0.text, near);
+        const e = makeError('syntax.unknown-statement', { word: t0.text, best: fix?.[0]?.text ?? near[0] ?? '' }, tspan(t0), { suggestions: near, ...(fix ? { fix } : {}) });
         throw near.length ? e : new ScriptError(e.message, e.line, e.col, e.end, `Statements start with ${STATEMENT_WORDS.filter((w) => w !== 'end').join(', ')}${this.defNames.size ? `, or the name of a handler (${[...this.defNames].join(', ')})` : ''}.`, e.extras);
       }
     }
@@ -1826,16 +1873,30 @@ class Parser {
         return ok((body) => ({ kind: 'forEachIn', item: 'element', collection: 'core.elements', ...(name ? { name: name.text, nameSpan: tspan(name) } : {}), source: target, ...(order ? { order } : {}), body, ...at }), true);
       }
       if (kw === 'issue' || kw === 'issues') {
-        const usage = 'For example: repeat for each issue in issues where "Type = \'Inspection\'" in order of nearest.';
+        const usage = 'For example: repeat for each issue in issues where status = "open" in order of nearest.';
+        const issuesDef = findCollection('issues')!.hit.def;
         c.i++;
-        if (c.word() === 'in' && c.word(1) === 'issues') c.i += 2;
+        // `in issues` (a misspelt word is reported with the collections), but `in order of` has no source word
+        if (c.word() === 'in' && c.word(1) !== 'order' && c.peek(1)?.type === 'word') {
+          const src = c.peek(1)!;
+          const sh = findCollection(src.text);
+          if (!sh || !sh.plural) throw unknownCollection(src);
+          if (sh.hit.def !== issuesDef) throw collectionMismatch(kind!, sh.hit.def);
+          c.i += 2;
+        }
         let where: Str | undefined;
+        let criteria: Elements | undefined;
         let order: 'nearest' | 'priority' | 'number' | 'route' | undefined;
         while (!c.atEnd) {
           if (c.eatWord('where')) {
-            if (where) throw c.fail('`where` is given twice in this statement.');
-            if (c.peek()?.type !== 'string') throw c.fail(`Expected the filter in double quotes after \`where\`, found ${describe(c.peek())}.`, 'The filter is the text of the Issues filter, for example: where "Type = \'Inspection\' and Status = \'In progress\'".');
-            where = parseStr(c, 'the filter');
+            if (where || criteria) throw c.fail('`where` is given twice in this statement.');
+            const kwTok = c.toks[c.i - 1]!;
+            const a = c.peek();
+            // the old form is one quoted Issues filter; a quoted word followed by an operator is a column of the criteria
+            const quotedFilter = a?.type === 'string' && (c.peek(1) === undefined || c.word(1) === 'in');
+            if (quotedFilter) where = parseStr(c, 'the filter');
+            else if (!a) throw c.failEnd('Expected the filter after `where`.', usage);
+            else criteria = parseWhere(c, kwTok);
           } else if (c.word() === 'in' && c.word(1) === 'order') {
             if (order) throw c.fail('`in order of` is given twice in this statement.');
             c.i += 2;
@@ -1845,9 +1906,9 @@ class Parser {
             if (ow !== 'nearest' && ow !== 'priority' && ow !== 'number' && ow !== 'route') throw c.fail(`Expected \`nearest\`, \`priority\`, \`number\` or \`route\` after \`in order of\`, found ${describe(o)}.`, `${o?.type === 'word' ? didYouMean(o.text, ['nearest', 'priority', 'number', 'route']) : ''} ${usage}`.trim());
             c.i++;
             order = ow;
-          } else throw c.fail(`I did not expect ${describe(c.peek())} here.`, usage);
+          } else throw unexpected(c, c.peek()!, ['where', 'in'], usage);
         }
-        return ok((body) => ({ kind: 'forEachIssue', ...(where ? { where } : {}), ...(order ? { order } : {}), body, ...at }));
+        return ok((body) => ({ kind: 'forEachIssue', ...(where ? { where } : {}), ...(criteria ? { criteria } : {}), ...(order ? { order } : {}), body, ...at }));
       }
       const unit = CHUNK_ANY.get(kw);
       if (unit) {
@@ -1882,12 +1943,8 @@ class Parser {
           const w = c.peek();
           if (!w || w.type !== 'word') throw c.fail(`Expected \`${def.plural}\` after \`in\`, found ${describe(w)}.`, `For example: repeat for each ${def.item} in ${def.plural}.`);
           const sh = findCollection(w.text);
-          const plurals = allCollections().map((x) => x.def.plural);
-          if (!sh || !sh.plural) throw makeError('collection.unknown', { name: w.text, list: listText([...allCollections().map((x) => x.def.plural)]) }, tspan(w), { suggestions: nearest(w.text, plurals) });
-          if (sh.hit.def !== def) {
-            const first = tspan(kind);
-            throw makeError('collection.item-mismatch', { plural: sh.hit.def.plural, item: sh.hit.def.item, given: kind.text }, first, { fix: [{ line: first.line, col: first.col, end: first.end, text: sh.hit.def.item }] });
-          }
+          if (!sh || !sh.plural) throw unknownCollection(w);
+          if (sh.hit.def !== def) throw collectionMismatch(kind, sh.hit.def);
           c.i++;
         }
         touch(c, found.hit.ext, at);
@@ -1904,10 +1961,15 @@ class Parser {
           } else if (c.word() === 'in' && c.word(1) === 'order') {
             if (order) throw c.fail('`in order of` is given twice in this statement.');
             order = orderTail();
-          } else throw c.fail(`I did not expect ${describe(c.peek())} here.`, `A loop over ${def.plural} can end with \`where <filter>\` and \`in order of <field> [descending]\`.`);
+          } else throw unexpected(c, c.peek()!, ['where', 'in'], `A loop over ${def.plural} can end with \`where <filter>\` and \`in order of <field> [descending]\`.`);
         }
         const collection = `${found.hit.ext.ns}.${def.plural}`;
         return ok((body) => ({ kind: 'forEachIn', item: def.item, collection, ...(name ? { name: name.text, nameSpan: tspan(name) } : {}), ...(source ? { source } : {}), ...(where ? { where } : {}), ...(order ? { order } : {}), body, ...at }), true);
+      }
+      // `repeat for each x in issues`: the word after `each` names the thing in the collection, it is not a variable of your own
+      if (kind && kind.type === 'word' && c.word(1) === 'in' && c.peek(2)?.type === 'word') {
+        const sh = findCollection(c.peek(2)!.text);
+        if (sh?.plural) throw collectionMismatch(kind, sh.hit.def);
       }
       const items = ['element', 'set', 'item', 'word', 'line', 'char', ...allCollections().map((x) => x.def.item)];
       throw c.fail(`Expected \`element\` or \`set\` after \`repeat for each\`, found ${describe(kind)}.`, `${kind?.type === 'word' ? didYouMean(kind.text, items) : ''} For the pieces of a text write \`repeat for each item v in list\` (also word, line, char).`.trim());

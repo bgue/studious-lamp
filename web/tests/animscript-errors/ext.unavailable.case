@@ -1,6 +1,6 @@
 --- script
 repeat for each clash in clashes
-  wait 1
+  wait 1 second
 end repeat
 --- host
 toy-unavailable

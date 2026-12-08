@@ -1,0 +1,6 @@
+--- script
+select where foo.bar > 3
+--- host
+fzk
+--- expect
+error | name.namespace-unknown | 1:14-21 | There is no extension called `foo`, so `foo.bar` is not a column. | The extensions are clash, film, fourd, issues, plant, revision and 2 more. | 

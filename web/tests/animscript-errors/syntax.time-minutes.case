@@ -1,0 +1,11 @@
+--- script
+wait 2 minutes
+wait 1 minute
+wait 1.5min
+wait 2 mins
+caption "Done" for 1 minute
+fly to everything over 1 minute
+--- host
+fzk
+--- expect
+

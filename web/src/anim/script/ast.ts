@@ -14,7 +14,8 @@ export type Ease = 'linear' | 'in' | 'out' | 'inOut';
  *  arguments of calls read all of it: text, `&`, comparisons, `and` `or` `not`, `there are`. It is evaluated when the script compiles. */
 export type Num = Span &
   (
-    | { k: 'num'; v: number }
+    /** `bare`: written where a time stands, with no unit (`for 3`): the compiler warns `value.time-unit-missing`. */
+    | { k: 'num'; v: number; bare?: true }
     | { k: 'var'; name: string }
     | { k: 'neg'; a: Num }
     | { k: 'bin'; op: '+' | '-' | '*' | '/' | '^' | 'mod' | 'div'; a: Num; b: Num }
@@ -25,7 +26,7 @@ export type Num = Span &
     /** `a contains b`, `a is in b`, `a is not in b`, `a begins with b`, `a ends with b`: text tests, without regard to case. */
     | { k: 'textTest'; op: 'contains' | 'in' | 'notin' | 'begins' | 'ends'; a: Num; b: Num }
     /** `the name of it`, `the class of x`, `property "Pset.Prop" of it`: a fact of the element whose GlobalId `of` gives. */
-    | { k: 'prop'; field: string; fieldNode?: Num; of: Num }
+    | { k: 'prop'; field: string; fieldNode?: Num; fieldSpan?: Span; of: Num }
     /** `the names of <elements>` (also globalids, classes, storeys, types): comma-separated text. */
     | { k: 'elist'; field: 'name' | 'globalid' | 'class' | 'storey' | 'type'; target: Elements }
     /** `item 2 of x`, `char 1 to 3 of x`: a chunk of text (`to`: a range). */
@@ -57,6 +58,11 @@ export interface Str extends Span {
 }
 
 /** A bare word in a query that may be a variable: where it sits in `query` (the quoted word) and its name. */
+/** A column named in a criteria (a word or quoted name in column position) and where it was written, for the span of "no such field". */
+export interface QueryCol extends Span {
+  name: string;
+}
+
 export interface QuerySub {
   at: number;
   len: number;
@@ -72,7 +78,7 @@ export type Length = Span & { v: Num; unit: 'm' | 'cm' | 'mm' };
 export type Elements = Span &
   (
     /** `subs`: bare words of the query in value position (`storey = name`): a variable of that name gives its value when the script compiles. */
-    | { k: 'query'; query: string; subs?: QuerySub[] }
+    | { k: 'query'; query: string; subs?: QuerySub[]; cols?: QueryCol[] }
     | { k: 'set'; name: string }
     | { k: 'selection' }
     | { k: 'everything' }
@@ -162,7 +168,7 @@ export type Stmt =
   | (Base & { kind: 'section'; around: Elements | { storey: Text } | null; over?: Num })
   // ---- issue rounds
   /** `repeat for each issue [in issues] [where "<filter>"] [in order of nearest|priority|number]`: `it` is the issue. */
-  | (Base & { kind: 'forEachIssue'; where?: Str; order?: 'nearest' | 'priority' | 'number' | 'route'; body: Stmt[] })
+  | (Base & { kind: 'forEachIssue'; where?: Str; criteria?: Elements; order?: 'nearest' | 'priority' | 'number' | 'route'; body: Stmt[] })
   /** `walk to issue it [at N metres per second | over N seconds]`. `issue` is `it`, a pin number or a guid. */
   | (Base & { kind: 'issueWalk'; issue: Num; speed?: Num; over?: Num })
   /** `fly to issue it [over N seconds]`. */

@@ -66,6 +66,7 @@ export function compileLook(s: LookNode, c: CompileCtx, t: number): number {
     return t + dur;
   }
   const elements = c.ref(s.target as Elements);
+  c.noMatch(s.target as Elements, s.op === 'ghost' ? 'ghosted' : s.op === 'desaturate' ? 'desaturated' : 'highlighted', s.op);
   if (s.op === 'ghost') {
     at({ elements, ghost: s.off ? null : percent(c, s.amount, 85, 'ghost', 'see-through') }, t, dur);
     return t + dur;
@@ -139,6 +140,7 @@ export function compileTintBy(s: TintNode, c: CompileCtx, t: number): number {
   const from = by.from ? c.num(by.from) : undefined;
   const to = by.to ? c.num(by.to) : undefined;
 
+  c.column(field, at);
   const ids = c.ids(s.target, 'listed');
   if (ids.length === 0) {
     c.warn('look.nothing-matched', s.target, { done: 'tinted', stmt: 'tint' });

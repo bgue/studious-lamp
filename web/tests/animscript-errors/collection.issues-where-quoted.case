@@ -1,0 +1,8 @@
+--- script
+repeat for each issue in issues where "Status = 'Open'" in order of number
+  wait 1 second
+end repeat
+--- host
+fzk-issues
+--- expect
+

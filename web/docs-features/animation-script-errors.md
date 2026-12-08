@@ -9,12 +9,12 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `block.wrong-end` | error | `end {given}` closes nothing here: the open block is the `{kind}` of line {line}. | Close the {kind} first with `end {word}`. |  |
 | `clash.check-unknown` | error | I do not know the clash check `{name}`. | The checks are penetration and clearance. Write: use clash check penetration, clearance. |  |
 | `clash.pending` | info | The clash check runs when the script runs, so `{what}` is not checked yet. | Press Run, or Check with data, to work it out now. |  |
-| `collection.field-unknown` | error | A {item} has no `{name}`. | {dym} A {item} has {fields}. |  |
+| `collection.field-unknown` | error | {a} {item} has no `{name}`. | {dym} {a} {item} has {fields}. | Change `{name}` to `{best}`. |
 | `collection.item-mismatch` | error | The things in `{plural}` are called `{item}`, not `{given}`. | Write: repeat for each {item} in {plural}. | Change `{given}` to `{item}`. |
 | `collection.needs-model` | error | `repeat for each {item}` needs the model, and none is loaded. | Open a model, then run the script again. |  |
 | `collection.order-unknown` | error | I cannot put {plural} in order of `{name}`. | {dym} The orders are {orders}, or any field of a {item}; add `descending` to turn it round. |  |
 | `collection.too-many` | error | There are {count} {plural}; a loop can run at most {max} times. | Narrow them, for example: {example}. |  |
-| `collection.unknown` | error | I do not know what to loop over in `{name}`. | {dym} You can loop over {list}, or over the items, words, lines and chars of a text. |  |
+| `collection.unknown` | error | I do not know what to loop over in `{name}`. | {dym} You can loop over {list}, or over the items, words, lines and chars of a text. | Change to `{best}`. |
 | `ext.not-built` | error | `{word}` is not available in this build. | It belongs to the {ns} extension, which has not been installed here. |  |
 | `ext.option-unknown` | error | The {ns} extension has no option `{name}`. | {dym} Write: {usage}. |  |
 | `ext.pending` | info | The {what} are worked out when the script runs, so this loop is not checked yet. | Press Run, or Check with data, to work them out now. |  |
@@ -44,8 +44,14 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `look.tint-field-empty` | error | No element here has a value for `{field}`. | {dym} Use a column of the model, such as class or storey, or a property written with its set, such as Pset_WallCommon.FireRating. |  |
 | `look.too-many-values` | warning | `{field}` has {count} different values here; the {shown} most common get a colour and the rest are grey. | Tint by a field with fewer values, or narrow the elements. |  |
 | `name.ambiguous` | error | `{name}` could be `{a}` or `{b}` here. | Write the full name, or add `use {ns}` at the top to choose it for the whole script. |  |
+| `name.column-unknown` | error | `{name}` is not a column of the {ns} extension. | {dym} The {ns} columns are {list}. | Change to `{best}`. |
 | `name.namespace-typo` | warning | No column is called `{name}`, so it reads as empty for every element. | {dym} |  |
+| `name.namespace-unknown` | error | There is no extension called `{ns}`, so `{name}` is not a column. | {dym} The extensions are {list}. | Change `{ns}` to `{best}`. |
 | `name.shadows-statement` | warning | Your handler `{name}` has the same name as the statement `{usage}`; this script calls your handler. | Rename the handler to use the statement. |  |
+| `op.param-invalid` | error | `{name}`{problem}. | The operator {op} is described in the command palette. |  |
+| `op.param-missing` | error | `{op}` needs the parameter `{name}`. | Give it as an argument, for example: run {op}({name} = ...).{others} |  |
+| `op.param-type` | error | `{name}` should be {want}, got {got}. | Write it like this: run {op}({name} = {sample}). |  |
+| `op.param-unknown` | error | `{name}` is not a parameter of `{op}`. | {dym} {list} | Change `{name}` to `{best}`. |
 | `plant.flow-nothing` | error | The flow source matches no pipe, valve or other distribution element. | Check the name in `use plant flow from ...`, or use `select ...` to see what it matches. |  |
 | `plant.inferred` | warning | This model has no ports, so connections are worked out from ends that touch within {mm} mm ({links} links). | Check the result on a run you know. Change the distance with: use plant tolerance 50 mm. |  |
 | `plant.no-direction` | error | `{word}` needs to know which way the flow goes, and this model does not say (it has no ports with a flow direction). | Say where the flow starts, at the top: use plant flow from where name = "P-101A". `connected to` works without it. |  |
@@ -57,12 +63,16 @@ Every message the script compiler can give has a stable code, `<area>.<name>`, a
 | `revision.pending` | info | The comparison with the earlier model runs when the script runs, so `{what}` is not checked yet. | Press Run, or Check with data, to work it out now. |  |
 | `scan.no-cloud` | error | `scan deviation` needs a point cloud, and none is open. | Open a point cloud and align it, then run the script again. |  |
 | `scan.not-computed` | error | `scan deviation` is not built yet: the point cloud does not say which element each point belongs to. | The deviation colours of the point cloud tool are available; per element numbers are not. |  |
+| `select.field-unknown` | warning | No element matches, and no column is called `{name}`. | {dym} The columns include {list}. | Change `{name}` to `{best}`. |
+| `select.nothing-matched` | warning | No element matches these elements, so nothing is {done}. | Check the elements after `{stmt}`. |  |
 | `syntax.expected-word` | error | Expected `{word}` after {after}. | For example: within 2 m of class IfcStair, or near class IfcStair within 2 m. |  |
 | `syntax.more-errors` | info | and {n} more. | Fix the first ones; the rest may go with them. |  |
+| `syntax.unexpected` | error | I did not expect {word} here. | {dym} {usage} | Change to `{best}`. |
 | `syntax.unknown-statement` | error | I do not know the statement `{word}`. | {dym} | Change to `{best}`. |
 | `value.length-not-here` | error | A distance such as `{text}` cannot stand here. | Write a plain number; distances belong after `within`, `radius` and the like. |  |
 | `value.length-unit-missing` | error | A distance needs a unit: {n} what? | Write {n} mm, 2 cm or 0.02 m. |  |
 | `value.length-unit-unknown` | error | I do not know the distance unit `{unit}`. | Distances are in m, cm or mm. |  |
+| `value.time-unit-missing` | warning | A time needs a unit: {n} what? | Write {n} {sec} or {n} {min}; a plain number still counts as seconds, but the unit makes the script clear. | Add `{sec}`. |
 | `zones.bad-size` | error | The {what} of "{name}" must be {rule}. | For example: {example}. |  |
 | `zones.expected` | error | Expected {what}, found {found}. | {example} |  |
 | `zones.no-anchor` | warning | Nothing is at the anchor of "{name}", so the zone is not drawn. | Check the elements after `around`: {example}. |  |

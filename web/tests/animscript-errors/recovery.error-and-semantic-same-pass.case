@@ -5,4 +5,4 @@ wait x
 none
 --- expect
 error | syntax.unknown-statement | 1:1-5 | I do not know the statement `flyy`. | Did you mean `fly`? | Change to `fly`.
-error |  | 2:6-7 | I do not know the name `x`. | Give a name a value first: put 5 into pause. | 
+error | name.unknown | 2:6-7 | I do not know the name `x`. | Give a name a value first: put 5 into pause. | 

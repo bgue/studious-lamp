@@ -1,0 +1,8 @@
+--- script
+repeat for each issue in issues where stauts = "open"
+  wait 1 second
+end repeat
+--- host
+fzk-issues
+--- expect
+error | collection.field-unknown | 1:39-45 | An issue has no `stauts`. | Did you mean `status`? An issue has title, status, number, priority, level and type. | Change `stauts` to `status`.

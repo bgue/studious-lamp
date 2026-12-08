@@ -65,6 +65,7 @@ import { withRegistry } from '../src/anim/script/ext/registry';
 import { isPending } from '../src/anim/script/ext/types';
 import type { ScriptExtension } from '../src/anim/script/ext/types';
 import { compileScript } from '../src/anim/script/compiler';
+import { demoSource } from './issue-walk-helpers';
 import type { CompileResult } from '../src/anim/script/compiler';
 
 export interface ToyClash { title: string; check: string; severity: string; priority: string; status: string; gap: number }
@@ -143,10 +144,25 @@ export const TOY_PLANT: ScriptExtension = {
 
 export const toyRows = (n: number): ToyClash[] => Array.from({ length: n }, (_, i) => ({ title: `Clash ${i + 1}`, check: 'penetration', severity: i % 2 ? 'High' : 'Low', priority: i % 2 ? 'High' : 'Low', status: 'New', gap: i / 10 }));
 
+/** A small operator catalog for the cases of `run`: `select.where` takes a required `criteria` text and a whole number `n`, and nothing else. */
+export const FAKE_OPS: import('../src/anim/script/compiler').OpCatalog = (() => {
+  const table: Record<string, { effect: string; surfaces: string[]; params: import('../src/ops/types').OpSchema }> = {
+    'select.where': { effect: 'view', surfaces: ['script', 'mcp'], params: { type: 'object', properties: { criteria: { type: 'string' }, n: { type: 'integer', default: 2 }, mode: { type: 'string', enum: ['replace', 'add', 'remove'], default: 'replace' } }, required: ['criteria'], additionalProperties: false } },
+    'model.info': { effect: 'read', surfaces: ['script'], params: { type: 'object', properties: {}, additionalProperties: false } },
+  };
+  return { get: (id) => table[id], list: () => Object.keys(table).map((id) => ({ id })) };
+})();
+
 /** The hosts a golden case may name. */
 export const HOSTS: Record<string, () => { opts: () => import('../src/anim/script/compiler').CompileOptions; list: readonly ScriptExtension[] }> = {
   none: () => ({ opts: () => ({}), list: BUILTIN_EXTENSIONS }),
   fzk: () => ({ opts: () => modelOptions(fzkModel()), list: BUILTIN_EXTENSIONS }),
+  /** A model in which no element matches anything (every query resolves to no element), with an operator catalog and the demo issues. */
+  empty: () => ({ opts: () => ({ resolve: () => [], setNames: () => [], fieldNames: () => ['name', 'class', 'storey'], elementField: () => null }), list: BUILTIN_EXTENSIONS }),
+  /** The FZK-Haus model with a small operator catalog (`run select.where(...)`). */
+  'fzk-ops': () => ({ opts: () => ({ ...modelOptions(fzkModel()), ops: FAKE_OPS }), list: BUILTIN_EXTENSIONS }),
+  /** The FZK-Haus model with the demo issues (Open, In progress, Closed; Inspection, Punch, RFI). */
+  'fzk-issues': () => ({ opts: () => ({ ...modelOptions(fzkModel()), issues: demoSource().source }), list: BUILTIN_EXTENSIONS }),
   /** Without the look extension: `ghost` and its like give `ext.not-built`. */
   'no-look': () => ({ opts: () => ({}), list: BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'look') }),
   toy: () => ({ opts: () => ({ resolve: () => ['g1'], library: () => null, prepared: { clash: { rows: toyRows(3) } } }), list: [...BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'clash'), TOY_CLASH] }),

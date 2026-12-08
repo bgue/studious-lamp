@@ -1,0 +1,8 @@
+--- script
+repeat for each x in issues
+  wait 1 second
+end repeat
+--- host
+fzk-issues
+--- expect
+error | collection.item-mismatch | 1:17-18 | The things in `issues` are called `issue`, not `x`. | Write: repeat for each issue in issues. | Change `x` to `issue`.

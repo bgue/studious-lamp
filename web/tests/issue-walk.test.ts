@@ -51,7 +51,7 @@ describe('parser: the issue statements', () => {
     expect(msg('walk to issue it at 1 over 2')).toMatch(/either/);
     expect(msg('walk to issue it at 2 knots')).toMatch(/did not expect/);
     expect(msg('repeat for each issue in order of fastest\nend repeat')).toMatch(/nearest/);
-    expect(msg('repeat for each issue where Type\nend repeat')).toMatch(/double quotes/);
+    expect(msg('repeat for each issue where\nend repeat')).toMatch(/Expected the filter after/);
     expect(msg('examine issue it for 2 seconds for 3 seconds')).toMatch(/twice/);
   });
 });

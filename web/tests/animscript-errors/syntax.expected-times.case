@@ -3,4 +3,4 @@ repeat 3
 --- host
 none
 --- expect
-error |  | 1:9-10 | Expected `times` after the count, found the end of the line. | For example: repeat 3 times, repeat while n < 5, or repeat with i from 1 to 5. | 
+error | syntax.expected | 1:9-10 | Expected `times` after the count, found the end of the line. | For example: repeat 3 times, repeat while n < 5, or repeat with i from 1 to 5. | 

@@ -196,7 +196,7 @@ describe('script: export statement', () => {
     expect(STATEMENT_WORDS).toContain('export');
   });
   it('emits an op cue with export set, params checked against the schema', () => {
-    const r = compile('wait 1\nexport issues.overhead(format = "html", where = "Priority = \'High\'", near = "#12", radius = 15, sameLevel = true)');
+    const r = compile('wait 1 second\nexport issues.overhead(format = "html", where = "Priority = \'High\'", near = "#12", radius = 15, sameLevel = true)');
     expect(r.errors).toEqual([]);
     expect(r.score!.cues.filter((c) => c.kind === 'op')).toEqual([expect.objectContaining({ kind: 'op', at: 1, op: 'issues.overhead', export: true, params: expect.objectContaining({ format: 'html', radius: 15, sameLevel: true, look: 'current' }) })]);
   });

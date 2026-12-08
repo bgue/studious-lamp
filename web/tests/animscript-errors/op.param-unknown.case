@@ -1,0 +1,6 @@
+--- script
+run select.where(critera = "x")
+--- host
+fzk-ops
+--- expect
+error | op.param-unknown | 1:18-25 | `critera` is not a parameter of `select.where`. | Did you mean `criteria`? The parameters are criteria, n and mode. | Change `critera` to `criteria`.

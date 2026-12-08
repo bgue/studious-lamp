@@ -1,7 +1,7 @@
 --- script
 repeat 3 times
-  wait 1
+  wait 1 second
 --- host
 none
 --- expect
-error |  | 1:1-7 | The `repeat` on line 1 has no `end repeat`. | Add a line `end repeat` after its last statement. | 
+error | block.unclosed-plain | 1:1-7 | The `repeat` on line 1 has no `end repeat`. | Add a line `end repeat` after its last statement. | 

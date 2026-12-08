@@ -3,4 +3,4 @@ select
 --- host
 none
 --- expect
-error |  | 1:7-8 | Expected which elements. | Write `where <criteria>`, `class IfcPump`, `set "Name"`, `the selection`, `everything`, `it`, `elements "id", "id"`, or `active`, `completed`, `critical`. | 
+error | syntax.expected | 1:7-8 | Expected which elements. | Write `where <criteria>`, `class IfcPump`, `set "Name"`, `the selection`, `everything`, `it`, `elements "id", "id"`, or `active`, `completed`, `critical`. | 

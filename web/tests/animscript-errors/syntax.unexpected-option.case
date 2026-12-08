@@ -1,0 +1,8 @@
+--- script
+fly to class IfcWall ovr 3 seconds
+highlight class IfcDoor orange fr 3 seconds
+--- host
+fzk
+--- expect
+error | syntax.unexpected | 1:22-25 | I did not expect `ovr` here. | Did you mean `over`? This statement can end with `over N seconds`, `ease in, ease out, ease in out or ease linear`, `margin N`. | Change to `over`.
+error | syntax.unexpected | 2:32-34 | I did not expect `fr` here. | Did you mean `for`? This statement can end with `fading over N seconds`, `for N seconds`. | Change to `for`.

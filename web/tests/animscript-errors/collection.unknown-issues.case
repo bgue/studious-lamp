@@ -1,0 +1,8 @@
+--- script
+repeat for each issue in isues
+  wait 1 second
+end repeat
+--- host
+fzk-issues
+--- expect
+error | collection.unknown | 1:26-31 | I do not know what to loop over in `isues`. | Did you mean `issues`? You can loop over elements, sets, storeys, activities, issues, clashes and 2 more, or over the items, words, lines and chars of a text. | Change to `issues`.

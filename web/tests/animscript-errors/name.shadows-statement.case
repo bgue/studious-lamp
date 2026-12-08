@@ -1,9 +1,9 @@
 --- script
 on inspect
-  wait 1
+  wait 1 second
 end inspect
 --- host
 toy
 --- expect
 warning | name.shadows-statement | 1:4-11 | Your handler `inspect` has the same name as the statement `inspect <elements>`; this script calls your handler. | Rename the handler to use the statement. | 
-warning |  | 1:4-11 | The handler `inspect` is never called, so it does nothing (its lines are not checked either). |  | 
+warning | name.unused | 1:4-11 | The handler `inspect` is never called, so it does nothing (its lines are not checked either). |  | 

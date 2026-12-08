@@ -26,11 +26,12 @@ StringChar    ::= '""' | [^"“”]
 OpenQuote     ::= '"' | '“' | '”' | '„'
 CloseQuote    ::= '"' | '“' | '”'
 
-(* Numbers. A number may be followed directly by the unit s or sec (any case). No other letter may follow it; that includes an
+(* Numbers. A number may be followed directly by a time unit such as s, sec or min (any case). No other letter may follow it; that includes an
    exponent: "1e3" is an error ("Unexpected `e3` right after the number 1"). The query grammar of section 8 has exponents. *)
 Number        ::= ( Digits ( "." Digits? )? | "." Digits ) ( GluedUnit | GluedLength )?
 Digits        ::= [0-9]+
 GluedUnit     ::= "s" | "sec" | "secs" | "second" | "seconds"      /* glued to the number: "2s", "2sec", "2seconds" (any case) */
+                | "min" | "mins" | "minute" | "minutes"            /* glued: "2min", "0.5minutes"; a minute is 60 seconds */
 GluedLength   ::= "mm" | "cm" | "m"                                /* glued: "2m", "20mm" (any case); checked after GluedUnit, so "2s" stays seconds */
 
 (* Words. Letters, digits and underscores; segments joined by single dots (xray names, Pset_X.Prop). *)
@@ -63,12 +64,13 @@ Lexical notes:
   `5 - -3` or `5 - (-3)`. A lone `#` that is not a colour starts a comment too.
 - **No line continuation.** A statement ends at the end of its line; a backslash is an error, and a line that goes on is read
   as a new statement.
-- **Durations are in seconds only.** The units are `s`, `sec`, `secs`, `second` and `seconds`; `2minutes` and `2ms` are lexical
-  errors. For a longer time write `wait 90` or `wait 1.5 * 60`.
+- **Durations are in seconds or minutes.** The units are `s`, `sec`, `secs`, `second` and `seconds`, and `min`, `mins`, `minute` and
+  `minutes` (`wait 2 minutes` is `wait 120 seconds`); `2ms` and `2x` are lexical errors. A time written with no unit (`for 3`) still
+  counts as seconds but gives the warning `value.time-unit-missing`; write `for 3 seconds`.
 - The comparison signs `≠`, `≤` and `≥` are ordinary words to the lexer, so they need a space on each side: `a ≠ b`. Glued to a
   number (`3≠4`) the lexer reports "Unexpected `≠` right after the number 3"; glued between two words (`x≠y`) they make one word
   `x≠y`, which is a name that does not exist.
-- A number may not be followed by a letter other than a seconds unit: `2x`, `1e3` and `2minutes` are errors. The criteria of
+- A number may not be followed by a letter other than a time unit: `2x` and `1e3` are errors. The criteria of
   `where` are read with the same lexer, so they cannot hold an exponent either (section 8).
 
 ## 2. Statements and lines
@@ -82,8 +84,11 @@ Together      ::= "together" EOL Script "end" "together"
 Repeat        ::= "repeat" Expr ( "times" | "time" ) EOL Script "end" "repeat"
 ForEach       ::= "repeat" "for" "each" ( "element" | "elements" ) "in" Elements EOL Script "end" "repeat"
                 | "repeat" "for" "each" ( "set" | "sets" ) "in" "sets" EOL Script "end" "repeat"      /* "sets" is accepted after "each" like "elements" */
-ForEachIssue ::= "repeat" "for" "each" ( "issue" | "issues" ) ( "in" "issues" )? ( "where" Str | "in" "order" "of" IssueOrder )* EOL Script "end" "repeat"   /* each of where and in order of at most once; `it` is the issue */
+ForEachIssue ::= "repeat" "for" "each" ( "issue" | "issues" ) ( "in" "issues" )? ( "where" ( Str | Query ) | "in" "order" "of" IssueOrder )* EOL Script "end" "repeat"   /* each of where and in order of at most once; `it` is the issue */
 IssueOrder    ::= "nearest" | "priority" | "number" | "route"
+(* where: a single quoted text that is the Issues filter ("Type = 'Inspection'", the old form), or the criteria of section 8 over the fields
+   of an issue: title, status, number, priority, level, type (where status = "open" and priority = High). A quoted text alone, or followed
+   by in order of, is the filter; a quoted name followed by an operator starts the criteria. *)
 
 (* The generic loop: one loop over any collection of an extension or of the core (elements, sets, storeys, issues). *)
 ForEachIn     ::= "repeat" "for" "each" ItemWord LoopName? "in" LoopSource LoopTail* EOL Script "end" "repeat"
@@ -233,8 +238,9 @@ MarginOpt     ::= "margin" Expr
 ForOpt        ::= "for" Quantity
 FadingOpt     ::= "fading" "over"? Quantity
 
-Quantity      ::= Expr Unit?                                       /* a number of seconds, or of degrees where the statement says so */
+Quantity      ::= Expr Unit?                                       /* seconds or minutes, or degrees where the statement says so; no unit: seconds, with a warning */
 Unit          ::= "s" | "sec" | "secs" | "second" | "seconds"      /* a separate word; glued units are read by the lexer */
+                | "min" | "mins" | "minute" | "minutes"            /* times only: a minute is 60 seconds */
 
 Ease          ::= "linear" | "inout" | "inoutsine" | "in" "out"? | "out"
 
@@ -854,7 +860,7 @@ together
   orbit 90 degrees about class IfcPump over 3 seconds
   caption "The pumps" "Seen from the side" for 3 seconds
 end together
-wait 1
+wait 1 second
 mode solid
 ```
 
@@ -871,7 +877,7 @@ choice is stated here:
 - **Corrected in the grammar:** the reserved names are exactly the compiler's `RESERVED` set (`param`, `use`, `exit` and `next`
   are reserved; `default`, `contains`, `begins` and `ends` are not); the stop words of the criteria include `then` and `into`.
 
-- A seconds unit may be glued to the number in any spelling (`2s`, `2sec`, `2secs`, `2second`, `2seconds`) or written after a space.
+- A time unit may be glued to the number in any spelling (`2s`, `2sec`, `2secs`, `2second`, `2seconds`, `2min`, `2minutes`) or written after a space.
 - `repeat N time` (the singular) is accepted, and so are `repeat for each elements in ...` and `repeat for each sets in sets`.
 - A boolean word (`on`, `off`, `yes`, `no`, `true`, `false`) is a boolean only when it is alone. In a list such as `set a to on, 2` it is a name.
 - The compiler accepts the `label` fields `name`, `class`, `storey`, `material`, `globalid`, `type`, `activity`, `percent` and `finish` without a model property (`LABEL_FIELDS`).

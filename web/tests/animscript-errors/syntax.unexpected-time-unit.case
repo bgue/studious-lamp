@@ -1,0 +1,6 @@
+--- script
+wait 2 minutez
+--- host
+fzk
+--- expect
+error | syntax.unexpected | 1:8-15 | I did not expect `minutez` here. | Did you mean `minutes`? Write the time with a unit: 2 seconds or 2 minutes. | Change to `minutes`.

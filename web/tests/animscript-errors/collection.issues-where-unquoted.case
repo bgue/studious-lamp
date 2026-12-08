@@ -1,0 +1,11 @@
+--- script
+repeat for each issue in issues where status = "open" in order of nearest
+  wait 1 second
+end repeat
+repeat for each issue in issues where status = open and priority = High
+  wait 1 second
+end repeat
+--- host
+fzk-issues
+--- expect
+

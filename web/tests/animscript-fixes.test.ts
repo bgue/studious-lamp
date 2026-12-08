@@ -10,7 +10,10 @@ describe('script language fixes', () => {
   });
   it('accepts a seconds unit glued to the number in every spelling', () => {
     for (const u of ['s', 'sec', 'secs', 'second', 'seconds']) expect(errs(`wait 2${u}`), u).toEqual([]);
-    expect(errs('wait 2min').length).toBe(1);
+    for (const u of ['min', 'mins', 'minute', 'minutes']) expect(errs(`wait 2${u}`), u).toEqual([]);
+    expect(errs('wait 2 minutes')).toEqual([]);
+    expect(compileScript('wait 2 minutes').score!.duration).toBe(120);
+    expect(compileScript('wait 0.5minutes').score!.duration).toBe(30);
   });
   it('says that a caption takes `for`, not `over` or `ease`', () => {
     const e = compileScript('caption "A" over 2');
