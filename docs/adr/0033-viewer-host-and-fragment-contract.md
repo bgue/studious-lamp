@@ -1,11 +1,11 @@
 # ADR-0033 — Viewer host and fragment contract: one fragment URI, VIEW and CREATE, a sandboxed pane, signed model bytes
 
-Status: proposed; decisions 7 and 8 accepted by the owner 2026-12-08 (decisions 7 and 8 only; decision 7a, which
-answers the owner's condition on decision 7, and the rest of the ADR are proposed)
+Status: proposed; decisions 7, 7a and 8 accepted by the owner 2026-12-08 (7a with the longer late window for photo
+records); the rest of the ADR is proposed
 Date: 2026-12-08
 Deciders: repository owner (decides; approver of every gate); design lead (draft); orchestrator (plan of record
 `build-spec/tranche-2026-12-08.md`, check F1 to F15). New CSP, bearer route, core interface, schema package and
-settings: a human gate (§25.5). Revised 2026-12-08 on the owner's answers (external mode, hosting, decisions 7 and 8).
+settings: a human gate (§25.5). Revised 2026-12-08 on the owner's answers (external mode, hosting, decisions 7, 7a and 8).
 Brief sections: §10 (`xref` fields), §10.6, §23 (models), §16, §8, §18.12 (agents propose), §20.1 (file slots), §25.5.
 Builds on ADR-0006 (no AGPL code in the product), ADR-0009, ADR-0010, ADR-0016, ADR-0017, ADR-0029, ADR-0031. Folds
 in and partly supersedes ADR-0023 (decision 9). Specs: `specs/drawings-model-panel.md`, `module-designs/models.md`.
@@ -186,7 +186,8 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    through decision 3 or the record's own attach action; an upload not attached within 24 hours is removed.
    *Reason: a slot bounds type and size where an unslotted file would allow any type up to 5 GiB.*
 
-7a. **Offline and later sync (the owner's condition on decision 7).** Status: proposed. A phone that is offline
+7a. **Offline and later sync (the owner's condition on decision 7).** Status: accepted by the owner 2026-12-08
+   (with the longer window for photo records). A phone that is offline
    queues the create command and its photos in the store and forward outbox of ADR-0031 (decisions 9, 10, 16, 17;
    `module-designs/forms-store-and-forward.md` §4). No new mechanism, no replica, nothing written while offline.
    - **(a) Order and ids.** Bytes first, command second (§4.3): the outbox uploads each photo, puts the answered ids
@@ -201,8 +202,30 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
      again restarts the clock, and the outbox does that for any upload older than 12 hours before it delivers. A
      command that names a removed, unknown or other account's upload is refused whole with the reason `upload_missing`
      and writes nothing; the item goes to "Needs attention" with its photos, and "Send again" uploads them and uses a
-     new key. The 72 hour bound on a queued item (`forms.late_accept_hours`, ADR-0031 decision 16) applies unchanged.
+     new key.
      *Reason: a record that quietly lost its photo is worse than one that arrives late.*
+     **Late window for photo records (owner 2026-12-08: 72 hours is too short for them).** A queued create that is
+     delivered with at least one upload (a photo, or a viewer snapshot) may be up to 7 days old:
+     `forms.late_accept_hours_with_photo`, default 168, a setting of its own. 7 days is the proposed default; the
+     owner can change the setting. It applies to the create commands that carry a `photo`: `RaisePunchItem`,
+     `RaiseTechnical` and `RaiseRequisition`, sent directly or as the `target_command` of `CreateFromFragment`
+     (`PlanInspection` has the slot but is never queued, see f). Every other queued item, a create without uploads
+     included, keeps the 72 hours of `forms.late_accept_hours` (ADR-0031 decision 16). Age is measured as decision 16
+     measures it, from Submit to receipt. "Too late" for such a record means: the command is refused whole with the
+     reason `too_late`, nothing is written, the uploads it names are freed at once, and the item is listed under
+     "Needs attention" with its photos, the same as `upload_missing`. Nothing is sent again by itself: the person
+     looks at it and submits it again as a new item (new Submit time, new key), or discards it.
+     Checked for a phone offline the full 7 days: the phone keeps the bytes and the server holds them only from the
+     moment they arrive, so the 24 hour hold and the held bound never see the days offline; uploads go up just
+     before their command, so the 12 hour refresh only matters when a drain is interrupted, as before; the session
+     has ended (12 hours), so the person signs in before anything is sent; the outbox checks the age before it
+     uploads, so an item past the window costs no bytes, and the server's check stays the authority. One condition:
+     a key must not outlive the idempotency window, so the setting is refused unless it is at least
+     `forms.late_accept_hours` and below `idempotency.retention_days`. That default is 7 days today, which 168 hours
+     equals and does not stay below. Proposed with the settings gate: raise the `idempotency.retention_days` default
+     to 14 (the purge job is not shipped, so nothing behaves differently today). If the owner prefers to leave it
+     at 7, the photo window default becomes 144 hours (6 days). This one point awaits the owner's answer.
+     *Reason: a photo record raised on a remote site is the costliest item to lose and to raise again from memory.*
    - **(c) Limits for a backlog.** 15 MiB a file and 10 a record stay. The rate becomes 120 uploads per person per
      10 minutes, and a second bound caps what one account holds unattached: 100 uploads and 500 MiB. Over either
      answers 429 with `Retry-After`. A repeat of bytes already held counts against neither. The outbox drains one
@@ -222,16 +245,22 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
      the snapshot goes through the upload route marked as a snapshot and is re-encoded there before it is stored.
    - **(f) Schema and settings, all additive.** The unattached upload row (W2) holds `content_sha256`, `received_at`
      and `kind` (`photo` or `snapshot`). Company settings, platform admin: `web.upload.rate_per_10min` (120),
-     `web.upload.held_max_count` (100), `web.upload.held_max_bytes` (500 MiB). `models.Viewpoint` is
+     `web.upload.held_max_count` (100), `web.upload.held_max_bytes` (500 MiB), `forms.late_accept_hours_with_photo`
+     (168; `forms.late_accept_hours` itself arrives with P2-FORMS-SF, unchanged at 72). The owner confirmed the
+     three upload numbers on 2026-12-08. `models.Viewpoint` is
      `tl:offline: draft_only` with the drafting command `CreateFromFragment`, which may be queued only when
      `capture_allowed` allows its `target_command` on the target type; the Models module makes both calls. One new
-     refusal word, `upload_missing`. No core interface changes here: these ride gates 3 and 6. `PlanInspection` is
-     not a drafting command, so an inspection is planned online only until the owner decides otherwise.
-   - **(g) Work.** This tranche builds the server half, so a phone outbox needs no change to it later: W2 +0.5 (hash
-     and repeat upload, held bound, 12 and 24 hour clocks, snapshot kind, key on the create route), MOD-3 +0.25
+     refusal word, `upload_missing`; `too_late` is the word of ADR-0031, reused. No core interface changes here:
+     these ride gates 3 and 6. `PlanInspection` is not a drafting command, so an inspection is planned online only
+     (owner confirmed 2026-12-08; no offline-class change).
+   - **(g) Work.** This tranche builds the server half, so a phone outbox needs no change to it later (owner
+     confirmed 2026-12-08; the phone outbox stays Phase 3): W2 +0.75 (0.5: hash and repeat upload, held bound, 12 and
+     24 hour clocks, snapshot kind, key on the create route; 0.25: the late window setting, `captured_at` beside the
+     key on the create route, the `too_late` refusal that frees its uploads), MOD-3 +0.25
      (whole refusal on `upload_missing`, the capture rule, create without prefill), MOD-1 and PHOTO-1a unchanged.
      The phone half is a new item SF-CREATE, about 2 points, built with P2-FORMS-SF in Phase 3 (ADR-0031 decision
-     17): create forms and photo blobs in the outbox, "Needs attention", the snapshot queue. Deferred (listed in
+     17): create forms and photo blobs in the outbox, "Needs attention", the age check before upload, the snapshot
+     queue. Deferred (listed in
      `DEFERRED.md`): SF-CREATE itself, device or EXIF time as a record time, stored model bytes offline, queued
      `PlanInspection`, resumable upload of one large photo, last-known prefill for offline create forms.
 
@@ -302,7 +331,7 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
 | S8 | Settings (added) | Only a platform admin sets origin and `allowed`; a change needs a restart; `enabled` without `allowed` refused |
 | S9 | EXIF (added) | No external path sends an original `photo` file; thumbnails carry no metadata |
 | S10 | External models (added) | No separate setting (owner 2026-12-08), so the notice and class rules carry the weight; the server never fetches or proxies a locator; `https` only; class rules refuse restricted and privileged references; the notice shows on every surface; our record still answers hidden like missing (walk and twin tests) |
-| S11 | Offline uploads (added, decision 7a) | The 24 hour removal runs and is tested; the held bound per account holds under a flood; the server's own hash decides and files are never shared between accounts, so a hash or id another account uses answers `upload_missing` like an unknown one; a repeat delivery writes once; access is checked at receipt, never as it was at capture |
+| S11 | Offline uploads (added, decision 7a) | The 24 hour removal runs and is tested; the held bound per account holds under a flood; the server's own hash decides and files are never shared between accounts, so a hash or id another account uses answers `upload_missing` like an unknown one; a repeat delivery writes once; access is checked at receipt, never as it was at capture; a create past its late window is refused whole as `too_late`, writes nothing and frees its uploads; the photo window setting is refused unless it is below the idempotency retention |
 One review covers the range `<trunk before wave 2>..<head>`; S3 is also reviewed when WEB-V1 merges (see notes).
 
 ## Gates (decision 13)
@@ -350,12 +379,16 @@ Each gate has the owner as approver and one APPROVALS line before its merge.
 | FIX-1 | 0.25 | None |
 | MOD-1 | 3.25 | Model, scope, viewpoint (decision 3 fields), subject rows |
 | WEB-V1 | 2 | Decisions 2, 5, 10: pane slot, CSP, frame, bridge, settings, reference page, conformance test |
-| W2 | 3 | Decisions 7, 7a: upload route, repeat upload by hash, held bound; punch, RFI and inspection forms on `CREATE_UI` |
+| W2 | 3.25 | Decisions 7, 7a: upload route, repeat upload by hash, held bound, the late window for photo records; punch, RFI and inspection forms on `CREATE_UI` |
 | MOD-2 | 2 | Decisions 1, 4, 6, 9: parser, resolver, byte route, `xref`, locator, locations route |
 | PANEL | 1.5 | Decision 2: locations in the pane, TUI list and link |
-| MOD-3 | 2.75 | Decisions 3, 7a: `CreateFromFragment`, prefill, agent proposal, `upload_missing`, the capture rule |
+| MOD-3 | 3.75 | Decisions 3, 7a: `CreateFromFragment`, prefill, agent proposal, `upload_missing`, the capture rule |
 | Close | 2 | Sec rows, review, demos |
-| Total | 20.25 | Plan reserve of about 4 on top; SF-CREATE (about 2, Phase 3) is outside this total |
+| Total | 21.5 | Plan reserve of about 4 on top; SF-CREATE (about 2, Phase 3) is outside this total |
+
+MOD-3 follows the tranche plan (`build-spec/tranche-2026-12-08.md`, wave 4): 3.5, plus 0.25 for decision 7a, is 3.75;
+the 2.5 this table started from was the first draft. W1 and MOD-2 are 3 each in the plan and still 2 here: the plan
+governs, and its total with decision 7a is about 23.5.
 
 ## Design lead notes
 Not part of the decision.
