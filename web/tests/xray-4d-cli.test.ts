@@ -86,6 +86,36 @@ describe('xray-4d link and plan on FZK-Haus', () => {
   });
 });
 
+describe('xray-4d --progress', () => {
+  it('lays site progress over the schedule: plan, conflicts on stderr, report section, two files merged', async () => {
+    const base = json<FourDPlan>(p('build.4d.json'));
+    const dd = base.schedule.dataDate!;
+    const links = json<FourDLinks>(p('links.json'));
+    const linked = new Set(links.links!.filter((l) => l.status === 'accepted' && l.role === 'build').map((l) => l.activity));
+    const target = base.tasks.find((t) => linked.has(t.code) && !t.milestone && t.start > Date.parse(`${dd.slice(0, 10)}T00:00:00Z`) + 3 * 86400000)!;
+    expect(target).toBeTruthy();
+    const rec = (id: string, kind: string, tid: string, state: string, date: string, extra: object = {}) => ({ id, target: { kind, id: tid }, state, date, recordedAt: `${date}T10:00:00Z`, ...extra });
+    const day = dd.slice(0, 10);
+    const next = new Date(Date.parse(`${day}T00:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);
+    writeFileSync(p('a.progress.json'), JSON.stringify({ schema: 'xray-progress/1', records: [rec('a1', 'activity', target.code, 'started', next)] }));
+    writeFileSync(p('b.progress.json'), JSON.stringify({ schema: 'xray-progress/1', records: [rec('b1', 'activity', target.code, 'percent', next, { percent: 40 }), rec('b2', 'activity', 'NOPE-1', 'started', next)] }));
+    const r = await cli(['plan', FZK, XER, p('links.json'), '--config', CFG, '--view', 'actual', '--window', 'all', '--progress', p('a.progress.json'), '--progress', p('b.progress.json'), '-o', p('site.4d.json')]);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain('site progress: 3 records from 2 files');
+    expect(r.err).toMatch(/NOPE-1 is not in this schedule/);
+    const plan = json<FourDPlan>(p('site.4d.json'));
+    expect(plan.siteProgress).toEqual({ records: 2, activities: 1, conflicts: 1 });
+    expect(plan.tasks.find((t) => t.code === target.code)!.site).toBe(true);
+    expect(plan.schedule.dataDate).toBe(`${next}T17:00`);
+    expect((await cli(['plan', FZK, XER, p('links.json'), '--config', CFG, '--progress', p('missing.progress.json')])).code).toBe(3);
+    writeFileSync(p('bad.progress.json'), '{"schema":"nope"}');
+    expect((await cli(['plan', FZK, XER, p('links.json'), '--config', CFG, '--progress', p('bad.progress.json')])).code).toBe(3);
+    const l = await cli(['link', FZK, XER, '--config', CFG, '--progress', p('b.progress.json'), '-o', p('links2.json'), '--report', p('report2.html')]);
+    expect(l.code).toBe(0);
+    expect(readFileSync(p('report2.html'), 'utf8')).toContain('Site progress (1 applied, 1 conflicts)');
+  });
+});
+
 describe('IFC 4D write-back', () => {
   let api: IfcAPI;
   beforeAll(async () => { api = await createIfcApi({ url: wasmPath }); }, 60000);

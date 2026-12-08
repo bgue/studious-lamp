@@ -143,3 +143,18 @@ describe('the file', () => {
     expect(() => parseProgress('nope')).toThrow(/not a progress file/);
   });
 });
+
+describe('script data', () => {
+  it('the activities carry site, and the column reads it from the plan task', async () => {
+    const { PlanView, activityRows } = await import('../src/anim/script/ext/fourd/data');
+    const model = buildModel();
+    const config = buildConfig({ view: 'actual' });
+    const l: FourDLinks = { id: 'l', model: { identity_key: 'x' }, links: [{ id: '1', activity: 'A310', role: 'build', elements: ['WALLA2', 'WALLB2'], status: 'accepted' }] };
+    const plan = buildPlan(sched, l, model, config.style, { config, progress: [rec('A310', 'started', '2027-01-26')] });
+    const view = new PlanView('p', plan);
+    const rows = activityRows(view, view.defaultDate());
+    expect(rows.find((r) => r.code === 'A310')!.site).toBe(true);
+    expect(rows.find((r) => r.code === 'A200')!.site).toBe(false);
+    expect(view.taskOf('WALLA2', view.defaultDate())!.site).toBe(true);
+  });
+});
