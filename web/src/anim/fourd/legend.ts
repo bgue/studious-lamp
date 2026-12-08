@@ -63,6 +63,11 @@ export function legendContent(plan: FourDPlan): LegendContent {
   return { trades, moreTrades: Math.max(0, all.length - trades.length), states: entries };
 }
 
-/** Whether the film shows the legend / the strip (style `legend` and `strip`, default on). */
+/** Whether the film shows the legend / the strip (style `legend`; `gantt` or `strip`, default the strip). */
 export const legendOn = (plan: FourDPlan): boolean => plan.style.legend !== 'off';
-export const stripOn = (plan: FourDPlan): boolean => plan.style.strip !== 'off';
+export const stripOn = (plan: FourDPlan): boolean => ganttMode(plan) === 'strip';
+
+export type GanttMode = 'off' | 'strip' | 'panel';
+/** What the film draws along the bottom: style `gantt`, else the old `strip` switch (default: the thin strip). */
+export const ganttModeOf = (style: Pick<FourDPlan['style'], 'gantt' | 'strip'>): GanttMode => style.gantt ?? (style.strip === 'off' ? 'off' : 'strip');
+export const ganttMode = (plan: FourDPlan): GanttMode => ganttModeOf(plan.style);

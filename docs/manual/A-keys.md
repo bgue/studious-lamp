@@ -26,6 +26,7 @@ style. In the **Game** style, `w a s d q e` fly the camera at all times (see **n
 | Zoom in (15 %) | `=`, `+`, `code:NumpadAdd` |
 | Zoom out (15 %) | `-`, `code:NumpadSubtract` |
 | Storey up, down | `PageUp`, `PageDown` |
+| Open or close the 4D Gantt chart | `Shift+g` |
 | Next, previous selected element | `Tab`, `Shift+Tab` |
 | Previous, next camera position (history of 50) | `Alt+ArrowLeft`, `Alt+ArrowRight`, or mouse buttons 4 and 5 |
 

@@ -34,6 +34,9 @@ import { buildWorkSchedule } from '../ifcsave/workSchedule';
 import { readNativeTasks } from '../ifcsave/nativeTasks';
 import { sourcesOf } from '../ifcsave/source';
 import type { WorkScheduleSave } from '../ifcsave/workSchedule';
+import { ganttActivities } from '../schedule/gantt';
+import type { GanttActivity } from '../schedule/gantt';
+import { ganttStartCue } from './ganttState';
 import type { ActivityLink, FourDConfig, FourDLinks, FourDPlan, FourDStyle, Schedule, ScheduleProject, TaskType } from '../schedule/types';
 import { colourOf } from './values';
 import type { Map4dController } from './controller';
@@ -533,6 +536,66 @@ export class ScheduleController {
     return plan;
   }
 
+  // ------------------------------------------------------------ the Gantt (src/map4d/ganttPanel.ts)
+
+  private ganttCache: { plan: FourDPlan; baseline: Schedule | null; acts: GanttActivity[] } | null = null;
+  private ganttLinks: { links: FourDLinks | null; byCode: Map<string, string[]>; byGid: Map<string, string[]> } | null = null;
+
+  /** The activities of the plan with WBS, float, percent, actual dates (site progress laid over the schedule) and the baseline, for the Gantt. */
+  ganttActivities(): GanttActivity[] {
+    const plan = this.plan;
+    if (!plan) return [];
+    const c = this.ganttCache;
+    if (c && c.plan === plan && c.baseline === this.baseline) return c.acts;
+    const sched = this.progress.applying ? this.progress.overlay()?.schedule ?? this.schedule : this.schedule;
+    const acts = ganttActivities(plan, sched, this.baseline);
+    this.ganttCache = { plan, baseline: this.baseline, acts };
+    return acts;
+  }
+
+  private ganttIndex(): NonNullable<ScheduleController['ganttLinks']> {
+    const links = this.links;
+    if (this.ganttLinks && this.ganttLinks.links === links) return this.ganttLinks;
+    const byCode = new Map<string, string[]>();
+    const byGid = new Map<string, string[]>();
+    for (const l of links?.links ?? []) {
+      if (l.status !== 'accepted') continue;
+      const list = byCode.get(l.activity) ?? [];
+      for (const g of l.elements) { list.push(g); const codes = byGid.get(g) ?? []; if (!codes.includes(l.activity)) codes.push(l.activity); byGid.set(g, codes); }
+      byCode.set(l.activity, list);
+    }
+    this.ganttLinks = { links, byCode, byGid };
+    return this.ganttLinks;
+  }
+
+  /** GlobalIds of the elements an activity builds or removes (accepted links). */
+  activityElements(code: string): string[] { return this.ganttIndex().byCode.get(code) ?? []; }
+
+  /** The activity codes of some elements (accepted links). */
+  activitiesOfElements(globalIds: Iterable<string>): Set<string> {
+    const by = this.ganttIndex().byGid;
+    const out = new Set<string>();
+    for (const g of globalIds) for (const c of by.get(g) ?? []) out.add(c);
+    return out;
+  }
+
+  /** The globalIds of the elements selected in 3D now. */
+  selectedGlobalIds(): string[] { return this.map.resolve({ selection: true }).globalIds; }
+
+  /** Select the elements of some activities in 3D and, when asked, fly to them. Returns how many elements were found. */
+  selectActivities(codes: readonly string[], opts: { frame?: boolean; add?: boolean } = {}): number {
+    const ids = new Set<string>();
+    for (const c of codes) for (const g of this.activityElements(c)) ids.add(g);
+    const m = this.app.controller.model;
+    const eids = [...ids].map((g) => m.byGlobalId.get(g)).filter((i): i is number => i !== undefined);
+    if (opts.add) this.app.selectIds(eids, true); else this.app.selectIds(eids);
+    if (opts.frame && eids.length) this.frameIds(eids);
+    return eids.length;
+  }
+
+  /** Fly the camera to some elements (the selection framing the F key uses). */
+  frameIds(ids: number[]): void { void import('../input/navigation').then((n) => n.moveToBox(this.app, n.boxOfIds(this.app, ids), { tag: 'gantt' })); }
+
   get planKey(): string { return planName(this.app.modelName); }
   get duration(): number { return this.playDur; }
 
@@ -552,6 +615,9 @@ export class ScheduleController {
       this.note = r.note;
     }
     this.playDur = Math.max(0.5, mapSpan(plan));
+    // a film with the Gantt panel starts as the viewer's panel is: expanded or collapsed (the script's own `gantt` statements come later and win)
+    const start = ganttStartCue(plan);
+    if (start) extra = [start, ...extra];
     const score = makeFourDScore({ name: planName(this.app.modelName) }, this.playDur, extra);
     this.lastScore = score;
     this.emit();

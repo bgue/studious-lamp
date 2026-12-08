@@ -38,6 +38,7 @@ const EXPECT = {
   'smoke-pointer-undo': 82,
   'smoke-issue-clash': 110,
   'smoke-4d-play': 142,
+  'smoke-4d-gantt': 120, // est
   'smoke-animation-script': 100,
   'help-smoke': 148,
   'smoke-views': 460,
@@ -55,7 +56,7 @@ const EXPECT = {
 };
 
 /** The fast tier, in this order. */
-const FAST = ['smoke-right-sidebar', 'smoke-keys', 'smoke-tree-keys', 'smoke-pointer-undo', 'smoke-issue-clash', 'smoke-4d-play', 'smoke-animation-script', 'help-smoke'];
+const FAST = ['smoke-right-sidebar', 'smoke-keys', 'smoke-tree-keys', 'smoke-pointer-undo', 'smoke-issue-clash', 'smoke-4d-play', 'smoke-4d-gantt', 'smoke-animation-script', 'help-smoke'];
 
 /** Time limit in seconds: four times the expected duration, at least 5 minutes, 15 minutes for a smoke with no measurement. */
 function limitOf(name) {

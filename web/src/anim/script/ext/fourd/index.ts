@@ -251,15 +251,20 @@ const HELP: HelpEntry[] = [
   { id: 'fourd.live', group: '4D schedule', syntax: 'late | ahead | not started', summary: 'Elements that are behind, ahead of or not yet started in the schedule that plays now. Known only while it plays: use them in `tint`, `select` and the like, not in a count.', example: 'at date "2027-03-01"\n  tint late red' },
   { id: 'fourd.dated', group: '4D schedule', syntax: 'active | completed | critical | late | ahead | not started at date "YYYY-MM-DD" [of plan "Name"]', summary: 'The same, worked out for a date of the plan, so they can be counted and looped over.', example: 'caption the count of (late at date "2027-03-01") & " elements late" for 2 seconds' },
   { id: 'fourd.activities', group: '4D schedule', syntax: 'repeat for each activity in activities [where <filter>]', summary: 'Visit each activity of the plan, earliest first. `it` is the elements of the activity; read code, name, percent, plannedStart, plannedFinish, status, critical with `the <field> of it`.', example: 'repeat for each activity in activities where critical = true\n  isolate it\n  caption the name of it for 2 seconds\nend repeat' },
+  { id: 'fourd.gantt', group: '4D schedule', syntax: 'gantt expand | collapse | strip | off', summary: 'The Gantt of the film while a schedule plays. `expand` opens the compact Gantt panel along the bottom (rows around the current activities, the date line moving), `collapse` folds it to its header, `strip` shows the thin band, `off` hides it. It takes no time and is part of a recorded film. The style option `gantt` (4D tab, Style) sets how the film starts; a recording made from the viewer starts as the Gantt panel of the 4D tab was (open or collapsed).', example: 'schedule "Tower A"\ngantt expand\nwait 20 seconds\ngantt collapse' },
   { id: 'fourd.use', group: '4D schedule', syntax: 'use fourd plan "Name" [date "YYYY-MM-DD"]', summary: 'Choose the plan (needed when several are loaded) and the date the columns fourd.percent, fourd.state and the others are read at (default: the data date).', example: 'use fourd plan "Tower A"' },
   { id: 'fourd.columns', group: '4D schedule', syntax: 'fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...', summary: 'Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, siteProgress, float.', example: 'use fourd plan "Tower A"\nselect where fourd.percent < 50' },
 ];
 
-const EBNF = `StateSet      ::= StateWord ( "at" "date" String )? ( "of" "plan" String )?
+const EBNF = `GanttStmt     ::= "gantt" ( "expand" | "collapse" | "strip" | "off" )
+StateSet      ::= StateWord ( "at" "date" String )? ( "of" "plan" String )?
 StateWord     ::= "active" | "completed" | "critical" | "late" | "ahead" | "not" "started"
 FourdOption   ::= "plan" String | "date" String
 FourdLoop     ::= "repeat" "for" "each" "activity" "in" "activities" ( "where" Criteria )? ( "in" "order" "of" ( "plannedStart" | "code" | "name" | "percent" | "status" ) ( "descending" )? )?
 FourdColumn   ::= "fourd.activity" | "fourd.percent" | "fourd.plannedStart" | "fourd.plannedFinish" | "fourd.actualStart" | "fourd.actualFinish" | "fourd.state" | "fourd.late" | "fourd.ahead" | "fourd.notStarted" | "fourd.critical" | "fourd.siteProgress" | "fourd.float"`;
+
+interface GanttNode { mode: 'expand' | 'collapse' | 'strip' | 'off' }
+const GANTT_MODES = ['expand', 'collapse', 'strip', 'off'] as const;
 
 export const FOURD_EXTENSION: ScriptExtension = {
   ns: 'fourd',
@@ -290,6 +295,25 @@ export const FOURD_EXTENSION: ScriptExtension = {
       },
     },
   ],
+  statements: [
+    {
+      word: 'gantt',
+      kind: 'fourd.gantt',
+      usage: 'gantt expand | collapse | strip | off',
+      parse(p: ParseCtx): GanttNode {
+        const t = p.cursor.peek();
+        const w = t && t.type === 'word' ? t.text.toLowerCase() : '';
+        if (!(GANTT_MODES as readonly string[]).includes(w)) throw p.fail('syntax.expected-word', { word: '`expand`, `collapse`, `strip` or `off`', after: '`gantt`' }, t);
+        p.cursor.next();
+        p.end([], 'A gantt statement is `gantt expand`, `gantt collapse`, `gantt strip` or `gantt off`.');
+        return { mode: w as GanttNode['mode'] };
+      },
+      compile(node, c, t) {
+        c.emit({ kind: 'gantt', at: t, dur: 0, mode: (node as GanttNode).mode }, c.site());
+        return t;
+      },
+    },
+  ],
   sets: SETS,
   collections: [activities as CollectionDef<unknown>],
   columns: COLUMNS,
@@ -303,5 +327,5 @@ export const FOURD_EXTENSION: ScriptExtension = {
   },
   help: HELP,
   // No `examples`: the Script tab lists them in its example menu and compiles each one without a model, where these scripts can only say "worked out when the script runs". The help entries carry the examples.
-  grammar: { ebnf: EBNF, keywords: ['schedule', 'at', 'active', 'completed', 'critical', 'late', 'ahead', 'not', 'started', 'activity', 'activities', 'plan', 'date'] },
+  grammar: { ebnf: EBNF, keywords: ['schedule', 'at', 'gantt', 'expand', 'collapse', 'strip', 'active', 'completed', 'critical', 'late', 'ahead', 'not', 'started', 'activity', 'activities', 'plan', 'date'] },
 };

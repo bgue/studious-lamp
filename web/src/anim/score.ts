@@ -182,7 +182,9 @@ export type Cue =
   /** Narration text of a film (sidecar subtitles); lasts `dur`. */
   | (CueBase & { kind: 'subtitle'; text: string })
   /** A chapter mark of a film. */
-  | (CueBase & { kind: 'chapter'; title: string });
+  | (CueBase & { kind: 'chapter'; title: string })
+  /** The Gantt of a 4D film (drawn by the HUD, so it is in the video): expand or collapse the panel, the thin strip, or off. Added with the Gantt chart. */
+  | (CueBase & { kind: 'gantt'; mode: 'expand' | 'collapse' | 'strip' | 'off' });
 
 export type CueKind = Cue['kind'];
 

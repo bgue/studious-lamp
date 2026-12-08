@@ -5,10 +5,12 @@
 
 import type { FourDView } from '../fourd/live';
 import { AHEAD_RGB, BEHIND_RGB, CRITICAL_RGB, GLOW_RGB, toHex } from '../fourd/look';
-import { legendContent, legendOn, stripOn } from '../fourd/legend';
+import { ganttMode, legendContent, legendOn } from '../fourd/legend';
+import type { GanttNow } from '../fourd/ganttState';
 import type { LegendContent } from '../fourd/legend';
 import type { FourDPlan } from '../../schedule/types';
 import { layoutLegend } from './legend';
+import { ganttBodyHeight, ganttPanelHeight, ganttPanelLayout, paintGanttPanel, panelOptions, rowsThatFit } from './ganttPanel';
 import { paintStrip, stripGroups, stripHeight, stripLayout, stripRange } from './strip';
 import { isoDate } from '../fourd/live';
 import type { Rect } from './place';
@@ -38,6 +40,8 @@ export interface FourDDescription {
   legend: { rect: Rect; entries: string[] } | null;
   /** The schedule strip along the bottom (additive). */
   strip?: { rect: Rect; rows: number; bars: number; marker: number } | null;
+  /** The Gantt panel (style `gantt: panel`, or the script's `gantt expand`): rect as drawn (its height follows the glide), rows, open 0..1 (additive). */
+  gantt?: { rect: Rect; rows: string[]; open: number; marker: number } | null;
   dataDate: { x: number } | null;
 }
 
@@ -61,6 +65,8 @@ export interface FourDLayoutInput {
   /** CSS pixels at the right of the bottom edge to keep free (on-screen controls such as the gizmo); 0 in a video. */
   reserveRight?: number;
   progressBar: boolean;
+  /** What the Gantt shows now (style and the script's `gantt` cues); absent: the plan's style. */
+  gantt?: GanttNow;
 }
 
 export interface FourDLayout {
@@ -117,6 +123,7 @@ export function layoutFourD(ctx: Ctx, inp: FourDLayoutInput): FourDLayout {
     milestone: null,
     legend: null,
     strip: null,
+    gantt: null,
     dataDate: null,
   };
   let y = margin;
@@ -325,7 +332,8 @@ export function layoutFourD(ctx: Ctx, inp: FourDLayoutInput): FourDLayout {
   const bottomEdge = H - inp.bottomLift - 6;
   let legendBottom = H - inp.bottomLift - 14;
   const plan = inp.plan;
-  if (plan && stripOn(plan)) {
+  const gnow: GanttNow | null = plan ? inp.gantt ?? { mode: ganttMode(plan), open: 1 } : null;
+  if (plan && gnow?.mode === 'strip') {
     const rowH = compact ? 4 : 7;
     const gs = stripGroups(plan);
     const h = stripHeight(gs.length, plan.milestones.some((m) => m.at >= stripRange(plan)[0] && m.at <= stripRange(plan)[1]), rowH);
@@ -336,6 +344,24 @@ export function layoutFourD(ctx: Ctx, inp: FourDLayoutInput): FourDLayout {
       desc.strip = { rect, rows: lay.rows.length, bars: lay.rows.reduce((n, r) => n + r.bars.length, 0), marker: lay.marker.x };
       occupied.push({ x: rect.x - 4, y: rect.y - 2, w: rect.w + 8, h: rect.h + 4 });
       paint.push(() => paintStrip(ctx, lay, { from: isoDate(lay.from), to: isoDate(lay.to), now: v.date }));
+      legendBottom = rect.y - 8;
+    }
+  } else if (plan && gnow?.mode === 'panel') {
+    const o = panelOptions(compact);
+    const reserve = Math.min(Math.max(0, inp.reserveRight ?? 0), W * 0.5);
+    const w = Math.max(60, W - 2 * margin - reserve);
+    // as many rows as the free height allows (at most a third of the frame)
+    const room = Math.min(H * 0.34, bottomEdge - topLeftBottom);
+    const nrows = rowsThatFit(room, o);
+    const open = nrows > 0 ? gnow.open : 0;
+    const fullH = o.headerH + ganttBodyHeight(nrows, o);
+    const h = ganttPanelHeight(nrows, o, open);
+    const rect: Rect = { x: margin, y: bottomEdge - h, w, h: fullH };
+    if (rect.y + 0 >= topLeftBottom || h <= o.headerH) {
+      const lay = ganttPanelLayout(plan, rect, v.planMs, o, open, nrows);
+      desc.gantt = { rect: { x: rect.x, y: rect.y, w: rect.w, h }, rows: lay.rows.map((r) => r.code), open, marker: lay.marker.x };
+      occupied.push({ x: rect.x - 4, y: rect.y - 2, w: rect.w + 8, h: h + 4 });
+      paint.push(() => paintGanttPanel(ctx, lay, v.date));
       legendBottom = rect.y - 8;
     }
   }

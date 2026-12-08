@@ -3,7 +3,7 @@
 
 import { NO_PARAMS } from '../input/ops';
 import type { AnyOp } from '../ops/types';
-import { getCleanup, getIfcSave, getPenetrations, getSchedule4d } from '../ops/featureApis';
+import { getCleanup, getGantt, getIfcSave, getPenetrations, getSchedule4d } from '../ops/featureApis';
 
 const base = { version: 1, params: NO_PARAMS, undo: 'none', surfaces: ['palette', 'mcp'], ledger: 'never', replay: 'note' } as const;
 const impl = (k: string) => (): Promise<never> => import('./displayOpsImpl').then((m) => (m as unknown as Record<string, never>)[k]!);
@@ -90,6 +90,20 @@ export const DISPLAY_OPS: AnyOp[] = [
     description: 'Shows the model as built on a date of the schedule (needs a linked schedule, see the 4D tab).',
     params: { type: 'object', properties: { date: { type: 'string', maxLength: 40, description: 'A date such as 2026-03-15 (ISO).' } }, required: ['date'], additionalProperties: false },
     poll: () => (typeof window !== 'undefined' && !getSchedule4d() ? 'The 4D schedule is not available.' : null),
+  },
+  {
+    ...base, id: 'fourd.ganttShow', label: '4D: Gantt chart', group: '4D', effect: 'view', needs: ['viewer', 'model'], load: impl('fourdGanttShow'), surfaces: ['palette', 'mcp', 'script'],
+    description: 'Opens, folds or closes the Gantt chart along the bottom of the 3D view (it needs a 4D plan, see the 4D tab), and can zoom its time scale. State: open (expanded), collapse (header only), toggle (fold or expand) or close.',
+    params: {
+      type: 'object',
+      properties: {
+        state: { type: 'string', enum: ['open', 'collapse', 'toggle', 'close'], default: 'open', description: 'open the chart expanded, fold it to its header, toggle, or close it.' },
+        zoom: { type: 'string', enum: ['fit', 'weeks', 'months'], description: 'Also zoom the time scale: fit the whole job, weeks or months.' },
+      },
+      additionalProperties: false,
+    },
+    poll: () => (typeof window !== 'undefined' && !getGantt() ? 'The Gantt chart is not available.' : null),
+    result: { type: 'object', properties: { shown: { type: 'boolean' }, collapsed: { type: 'boolean' }, rows: { type: 'integer' }, activities: { type: 'integer' } } },
   },
   {
     ...base, id: 'fourd.progressList', label: '4D: site progress records', group: '4D', effect: 'read', needs: ['viewer', 'model'], load: impl('fourdProgressList'), surfaces: ['palette', 'mcp'],

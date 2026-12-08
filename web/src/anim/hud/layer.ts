@@ -17,6 +17,7 @@ import type { HudSettings } from './settings';
 import { fitText, wrapText } from './text';
 import { activeCues, anyItemAt, chaptersOf, clock, niceScale, scaleText } from './timing';
 import { fourdViewAt } from '../fourd/live';
+import { ganttAt } from '../fourd/ganttState';
 import { layoutFourD } from './fourd';
 import type { FourDDescription } from './fourd';
 import { layoutEntries } from './legend';
@@ -230,6 +231,7 @@ export class ScoreHudLayer implements HudLayer {
         compass: st.compass,
         progressBar: st.progress,
         reserveRight: frame.recording ? 0 : frame.reserveRight ?? 0,
+        gantt: ganttAt(score, t, fd.plan),
       });
       desc.fourd = lay.desc;
       occupied.push(...lay.occupied);

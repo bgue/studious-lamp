@@ -11,6 +11,7 @@ export const getTopBar = (): Window['__xrayTopBar'] => w()?.__xrayTopBar;
 export const getPenetrations = (): Window['__xrayPenetrations'] => w()?.__xrayPenetrations;
 export const getIfcSave = (): Window['__xrayIfcSave'] => w()?.__xrayIfcSave;
 export const getCleanup = (): Window['__xrayCleanup'] => w()?.__xrayCleanup;
+export const getGantt = (): Window['__xrayGantt'] => w()?.__xrayGantt;
 export const getSchedule4d = (): Window['__xray4dSchedule'] => w()?.__xray4dSchedule;
 export const getCinematic = (): import('../plugins/cinematic').Cinematic | undefined => (w() as (Globals & { __cinematic?: import('../plugins/cinematic').Cinematic }) | undefined)?.__cinematic;
 export const getIdentity = (): Window['__xrayIdentity'] => w()?.__xrayIdentity;

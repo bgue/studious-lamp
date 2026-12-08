@@ -16,6 +16,7 @@ import type { ElementValues } from '../map4d/assignments';
 import type { ImportOutcome } from '../map4d/linkio';
 import { buildMapPanel } from '../map4d/panel';
 import { ScheduleController } from '../map4d/scheduleController';
+import { installGantt } from '../map4d/ganttPanel';
 import type { LinkSummary, PlayResult, ScheduleSummary } from '../map4d/scheduleController';
 import type { ParsedConfig } from '../map4d/scheduleConfig';
 import type { PanelHandle } from '../map4d/panel';
@@ -128,6 +129,7 @@ export const map4dPlugin: AppPlugin = (() => {
   let tab: RightTabHandle | null = null;
   let panel: PanelHandle | null = null;
   let sched: ScheduleController | null = null;
+  let gantt: ReturnType<typeof installGantt> | null = null;
   return {
     name: 'map4d',
     install(app) {
@@ -135,6 +137,7 @@ export const map4dPlugin: AppPlugin = (() => {
       ctl = c;
       const sc = new ScheduleController(app, c);
       sched = sc;
+      gantt = installGantt(app, sc);
       // Settings -> Configuration: the fourd section reads and writes the 4D configuration of the schedule controller.
       bindFourDLive({
         collect: () => ({ config: JSON.parse(JSON.stringify(sc.config)) as Record<string, unknown> }),
@@ -226,6 +229,7 @@ export const map4dPlugin: AppPlugin = (() => {
         run: () => tab?.show(),
       });
     },
+    onStatic() { gantt?.selectionChanged(); },
     onModel() { ctl?.onModel(); sched?.onModel(); panel?.render(); panel?.repick(); },
   };
 })();

@@ -778,7 +778,7 @@ The words each extension declares (`ext.grammar.keywords`, written by `tests/ani
 | Extension clash | `clash`, `clashes`, `clashing`, `penetration`, `clearance`, `check` |
 | Extension core | `within`, `near`, `of`, `except` |
 | Extension film | `subtitle`, `chapter`, `picture` |
-| Extension fourd | `schedule`, `at`, `active`, `completed`, `critical`, `late`, `ahead`, `not`, `started`, `activity`, `activities`, `plan`, `date` |
+| Extension fourd | `schedule`, `at`, `gantt`, `expand`, `collapse`, `strip`, `active`, `completed`, `critical`, `late`, `ahead`, `not`, `started`, `activity`, `activities`, `plan`, `date` |
 | Extension issues | `issue`, `issues`, `walk`, `examine`, `complete`, `speed`, `cut` |
 | Extension look | `ghost`, `desaturate`, `highlight`, `legend`, `look`, `ramp`, `reversed`, `colours`, `colors`, `steps`, `categories`, `numbers`, `percent` |
 | Extension plant | `plant`, `flow`, `tolerance`, `connected`, `upstream`, `downstream`, `system`, `systems` |
@@ -901,7 +901,7 @@ Extensions add statements, sets, relations and collections. Each has its own pag
 | Extension | Page | Words |
 | --- | --- | --- |
 | look | `animation-script-ext-look.md` | `ghost`, `desaturate`, `highlight`, `clear look`, `legend`, `tint ... by` |
-| fourd | `animation-script-ext-fourd.md` | `schedule`, `at`, `explode`, `collapse`, `focus`, `section` and the states `active`, `completed`, `critical` |
+| fourd | `animation-script-ext-fourd.md` | `schedule`, `at`, `gantt`, `explode`, `collapse`, `focus`, `section` and the states `active`, `completed`, `critical` |
 | issues | `animation-script-ext-issues.md` | `walk to issue`, `fly to issue`, `examine`, `complete`, `repeat for each issue` |
 | clash | `animation-script-ext-clash.md` | `clashing with`, `repeat for each clash` |
 | revision | `animation-script-ext-revision.md` | `added`, `deleted`, `changed`, `repeat for each change` |

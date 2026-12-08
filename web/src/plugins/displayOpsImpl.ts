@@ -1,7 +1,7 @@
 // Implementations of the display, sets, presets, flythrough, 4D and exchange operators (`displayOps.ts`). Loaded on the first run. They reach the
 // features through `ctx.services` where a service exists, else through the typed readers of `ops/featureApis.ts`.
 
-import { getCinematic, getCleanup, getIfcSave, getPenetrations, getSchedule4d, getTopBar } from '../ops/featureApis';
+import { getCinematic, getCleanup, getGantt, getIfcSave, getPenetrations, getSchedule4d, getTopBar } from '../ops/featureApis';
 import type { OpContext, OpImpl, OpOutcome } from '../ops/types';
 
 const done = (summary: string | undefined, facts: Record<string, number | boolean | string> = {}, value: unknown = facts): OpOutcome => ({ ok: true, value, ...(summary ? { summary } : {}), facts });
@@ -158,6 +158,20 @@ export const fourdSeekDate: OpImpl<{ date: string }> = {
     if (!Number.isFinite(ms)) return failed('date: not a date; use 2026-03-15', 'bad_params');
     const ok = await s.seekDate(ms);
     return ok ? done(`Showing ${p.date}`, { date: word(p.date) }) : failed('There is no plan to show: link a schedule in the 4D tab first.', 'poll_refused');
+  },
+};
+
+export const fourdGanttShow: OpImpl<{ state?: 'open' | 'collapse' | 'toggle' | 'close'; zoom?: 'fit' | 'weeks' | 'months' }> = {
+  execute(_ctx, p) {
+    const g = getGantt();
+    const s = getSchedule4d();
+    if (!g || !s) return missing('The Gantt chart');
+    if ('error' in s.plan()) return failed('There is no 4D plan to chart: open and link a schedule in the 4D tab first.', 'poll_refused');
+    const how = p.state ?? 'open';
+    if (how === 'open') g.open(); else if (how === 'collapse') g.collapse(true); else if (how === 'toggle') g.toggle(); else g.close();
+    if (p.zoom && how !== 'close') g.zoom(p.zoom);
+    const st = g.state();
+    return done(st.shown ? `Gantt chart ${st.collapsed ? 'folded to its header' : 'open'}` : 'Gantt chart closed', { shown: st.shown, collapsed: st.collapsed, rows: st.rows, activities: st.activities });
   },
 };
 

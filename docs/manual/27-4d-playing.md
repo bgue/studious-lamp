@@ -169,6 +169,15 @@ section box go back as they were.
 - Temporary works are drawn only in the film and are not part of the IFC model (27A.1). Only demolition has a `removed` state for the building itself.
 - A software renderer needs minutes for a short film; plan a long render for a machine with a GPU.
 
+## 27.6A The Gantt chart [G]
+
+The 4D tab has a **Gantt** button (key `Shift+G`). It opens a chart docked under the 3D view: one row per activity, grouped by the work breakdown, with bars from the start to the finish, a red bar for the critical path, the trade colours, a progress fill, a diamond for a milestone and a line for the date the 3D view shows. Drag the divider to resize it, press the arrow in its title bar to collapse it to the title bar, and press again to open it. On a phone it is a bottom sheet.
+
+- **Synced with 3D and the film.** Scrubbing or playing moves the date line. Press a bar to jump the 3D view to its start and select its elements; select elements in 3D and their bars are marked.
+- **Key.** The strip at the bottom names the bar colours: critical, trade, progress, baseline, milestone, not modelled.
+- **Filter, zoom and pan.** Filter by text, trade or critical only; the zoom buttons or Ctrl+wheel change the scale from months to days; the wheel and a drag pan. Only the rows in view are drawn, so a plan of thousands of activities stays smooth. Hover for a tooltip with the code, name, dates, float and progress.
+- **The film.** The Style option **Gantt** is `off`, `strip` (default, the strip of 27.1) or `panel`. With `panel` the film shows the chart as drawn here, and the Record start state is the interactive panel: open or collapsed. The script statements `gantt expand`, `gantt collapse`, `gantt strip` and `gantt off` change it during the film. Command line: `xray-4d render --gantt off|strip|panel`. Operator: `fourd.ganttShow`.
+
 ## 27.7 More in the next chapter
 
 Temporary works (scaffold, falsework, formwork) and the storyboard PDF are in chapter 27A.

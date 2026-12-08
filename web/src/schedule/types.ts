@@ -140,6 +140,8 @@ export interface FourDStyle {
   legend?: 'on' | 'off';
   /** The schedule strip of the film (a thin Gantt band along the bottom with the current date). Absent: on. */
   strip?: 'on' | 'off';
+  /** The Gantt of the film: off; strip (the thin band, same as `strip: on`); panel (a compact Gantt with rows around the current activities and the date line). Absent: from `strip`. Added with the Gantt chart; the script statement `gantt expand | collapse | off` changes it during the film. */
+  gantt?: 'off' | 'strip' | 'panel';
   /** The active elements are the x-ray focus (occluders ghost). */
   xrayFocus: boolean;
   sectionBox: 'auto' | 'off';

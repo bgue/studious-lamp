@@ -75,6 +75,8 @@ While a `schedule4d` cue runs the HUD layer draws, besides captions and labels:
 
 The options are in the **On-screen display** block of the fly-through section of the Views tab (and in `HudSettings`, `src/anim/hud/settings.ts`): `scheduleDate`, `sCurve`, `activities`, `milestones` and `legend`, all on by default. They are saved with the other HUD options.
 
+A third style option, `gantt: 'off' | 'strip' | 'panel'` (default `strip`; `xray-4d render --gantt`), chooses between no schedule band, this strip and the full Gantt panel of the 4D tab (`src/anim/hud/ganttPanel.ts`, state in `src/anim/fourd/ganttState.ts`); the script statements `gantt expand|collapse|strip|off` change it during the film and the Record start state follows the interactive panel.
+
 The legend and the strip are also part of the film's **style** (they travel in the `.4d.json` and in the plan): `legend: 'on' | 'off'` and `strip: 'on' | 'off'`, both on when absent. Film step > Style has a switch for each; `xray-4d plan` and `xray-4d render` take `--legend on|off` and `--strip on|off`. The legend is drawn when both the HUD option and the style say on. Both are drawn by the HUD layer only while a `schedule4d` cue runs, so a plain fly-through never shows them; the video export and the packed page's autoplay use the same layer and show them. A storyboard PDF repeats the legend once per page: see [4d-storyboard.md](4d-storyboard.md).
 
 ## Showing it without a schedule: the demo plan

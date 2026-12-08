@@ -15,6 +15,8 @@ import { setExisting, setSource, setSplit, setStyle, setTradeQuery, setValueMap,
 import type { ScheduleController } from './scheduleController';
 import { buildTempWorksSection } from './tempWorksPanel';
 import { buildProgressSection } from './progressPanel';
+import { ganttModeOf } from '../anim/fourd/legend';
+import { openGantt } from './ganttPanel';
 import { getTempWorksLayer } from '../anim/fourd/tempWorksLayer';
 
 const STYLE_ID = 'xray-4d-schedule-style';
@@ -490,13 +492,14 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
   fadeRow.append(fadeIn, autoLbl);
   const issuesFilm = check('issues in film', 'Issues and drawings in the film', (v) => sc.setStyle({ issuesInFilm: v }));
   const legendChk = check('legend', 'Colour legend', (v) => sc.setStyle({ legend: v ? 'on' : 'off' }));
-  const stripChk = check('strip', 'Schedule strip', (v) => sc.setStyle({ strip: v ? 'on' : 'off' }));
+  const stripChk = check('strip', 'Schedule strip', (v) => sc.setStyle({ strip: v ? 'on' : 'off', ...(st().gantt !== undefined ? { gantt: v ? 'strip' as const : 'off' as const } : {}) }));
+  const ganttSel = select('gantt', 'Gantt in the film', [['off', 'Off'], ['strip', 'Thin strip'], ['panel', 'Gantt panel']], (v) => sc.setStyle({ gantt: v as 'off' | 'strip' | 'panel', strip: v === 'off' ? 'off' : 'on' }));
   const splitSel = select('split', 'Split', [['', 'By trade'], ['none', 'All at once'], ['sweep_x', 'Sweep along x'], ['sweep_y', 'Sweep along y'], ['sweep_z', 'Sweep up'], ['by_storey', 'Storey by storey'], ['by_name', 'By name']], (v) => sc.setConfig(setSplit(sc.config, '*', v as SplitRule | '')));
   field('View', view); field('Unbuilt parts', unbuilt); field('Window', win); field('', winRow);
   field('Film length by', paceMode); field('Value', paceVal); field('Pace', pace); field('Camera', camera); field('Explode', explode); field('Finale', finale);
   field('X-ray active work', xray.wrap); field('Section box', secBox); field('Labels', labels); field('Critical float', critRow);
   field('Fade in (s)', fadeRow); field('Issues and drawings in the film', issuesFilm.wrap);
-  field('Colour legend', legendChk.wrap); field('Schedule strip', stripChk.wrap);
+  field('Colour legend', legendChk.wrap); field('Schedule strip', stripChk.wrap); field('Gantt in the film', ganttSel);
   field('Captions', captions.wrap); field('Milestone hold', hold); field('Default split', splitSel);
   const colourBox = el('div', 'x4-list', { 'data-x4': 'trade-colours' });
   colourBox.style.maxHeight = '220px';
@@ -525,7 +528,7 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
     captions.input.checked = s.captions; hold.value = String(s.milestoneHold);
     fadeAuto.checked = s.fadeIn === undefined; fadeIn.disabled = s.fadeIn === undefined; fadeIn.value = s.fadeIn === undefined ? '' : String(s.fadeIn); fadeIn.placeholder = 'auto';
     issuesFilm.input.checked = s.issuesInFilm === true;
-    legendChk.input.checked = s.legend !== 'off'; stripChk.input.checked = s.strip !== 'off';
+    legendChk.input.checked = s.legend !== 'off'; stripChk.input.checked = ganttModeOf(s) === 'strip'; ganttSel.value = ganttModeOf(s);
     splitSel.value = sc.config.split?.['*'] ?? '';
     colourBox.replaceChildren();
     const colours = sc.tradeColours();
@@ -578,8 +581,15 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
   boardBtn.setAttribute('data-x4', 'film-storyboard');
   const scriptBtn = btn('Open as script', 'Open film as script', () => { void sc.openAsScript().then((r) => pMsg.say(r.message, !r.ok)); });
   scriptBtn.setAttribute('data-x4', 'film-script');
+  const ganttBtn = btn('Gantt', 'Gantt button', () => {
+    const p = sc.plan ?? sc.buildPlan();
+    if ('error' in p) { pMsg.say(p.error, true); return; }
+    openGantt();
+    pMsg.say('The Gantt chart is along the bottom of the 3D view. Shift+G folds it to its header and opens it again.', false);
+  });
+  ganttBtn.setAttribute('data-x4', 'film-gantt');
   const pRow = el('div', 'x4-row', { 'data-x4': 'film-controls' });
-  pRow.append(playBtn, pauseBtn, stopBtn, recBtn, boardBtn, scriptBtn);
+  pRow.append(playBtn, pauseBtn, stopBtn, recBtn, ganttBtn, boardBtn, scriptBtn);
   const slider = help(el('input', '', { type: 'range', min: '0', max: '1000', step: '1', value: '0', 'aria-label': 'Schedule date', 'data-x4': 'scrub' }), 'Scrub date');
   const dateOut = el('span', 'x4-date', { 'data-x4': 'scrub-date' }, '');
   const sRow = el('div', 'x4-row');
@@ -638,6 +648,7 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
       needLink.style.display = noSchedule ? 'none' : '';
     }
     playBtn.disabled = !ready;
+    ganttBtn.disabled = !ready;
     recBtn.disabled = !ready;
     scriptBtn.disabled = !ready;
     if (!boardBtn.textContent?.startsWith('Rend')) boardBtn.disabled = !ready;

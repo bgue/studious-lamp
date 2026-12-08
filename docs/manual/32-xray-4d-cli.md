@@ -115,7 +115,7 @@ written, as a check.
 ### render and pack
 
 ```
-xray-4d render model.ifc build.4d.json [--script film.xrayanim] [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--hud on|off] [--legend on|off] [--strip on|off] -o build.mp4
+xray-4d render model.ifc build.4d.json [--script film.xrayanim] [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--hud on|off] [--legend on|off] [--strip on|off] [--gantt off|strip|panel] -o build.mp4
 xray-4d pack   model.ifc build.4d.json [--script film.xrayanim] [--loop] [--title T] -o build.html
 ```
 
@@ -130,7 +130,7 @@ and 10 s at 640x360 and 24 fps in 54 s (about 0.2 s per frame). Larger sizes cos
 
 A script with `param` lines takes `--param name=value` (repeatable), and `--use-dir folder` finds the libraries of its `use` lines (chapter 23A).
 
-`--legend` and `--strip` switch the colour legend and the schedule strip of the film for this render. Both are on unless the plan says off.
+`--gantt off|strip|panel` sets the Gantt option of the film (27.6A; `panel` draws the chart under the picture). `--legend` and `--strip` switch the colour legend and the schedule strip of the film for this render. Both are on unless the plan says off.
 
 `pack` is `xray-pack` with the plan, the autoplay and the kiosk options. The page plays itself, and a press or a wheel turn
 stops it. `--loop` plays it again and again. If you give a script, its camera moves and captions are added to the plan's film.

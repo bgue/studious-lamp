@@ -6167,6 +6167,24 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Tick the box to show the chart. Clear it for a clean picture.',
     'Report: Limitations and extensions, 4D schedule',
   ),
+  '4D tab/Style gantt': h(
+    'The list sets what the film draws along the bottom: nothing, the thin strip, or a Gantt panel.',
+    'The panel shows rows for the running activities. A line marks the date as the film plays.',
+    'Pick Gantt panel for rows with names. A script can open and fold it with gantt expand and gantt collapse.',
+    'Report: Limitations and extensions, 4D schedule',
+  ),
+  '4D tab/Gantt button': h(
+    'The button opens the Gantt chart of the schedule along the bottom of the 3D view.',
+    'Bars show the activities by WBS, with the baseline, the progress and the film date. A click on a bar selects its parts in 3D.',
+    'Click the button. Press Shift+G to fold the chart to its header bar and open it again.',
+    'Report: Limitations and extensions, 4D schedule',
+  ),
+  '4D tab/Gantt chart': h(
+    'The chart lists the activities of the 4D schedule by WBS, with a bar for each.',
+    'The date line follows the film. Parts you select in 3D light up their rows. A click on the date scale moves the film to that day.',
+    'Click a bar to select its parts. Click the header bar, or press Shift+G, to fold it. Drag its top edge to resize it.',
+    'Report: Limitations and extensions, 4D schedule',
+  ),
   '4D tab/Storyboard PDF': h(
     'The button saves a PDF with still pictures of the film at set dates.',
     'You get pages of small pictures with dates, running work and a colour key, ready to print.',

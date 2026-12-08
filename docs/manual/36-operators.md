@@ -104,16 +104,24 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-128 operators, 38 of them run without the viewer.
+129 operators, 38 of them run without the viewer.
 
 ### 4D
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `fourd.ganttShow` | view | no | palette, mcp, script |
 | `fourd.progressList` | read | no | palette, mcp |
 | `fourd.progressMark` | write | no | palette, mcp |
 | `fourd.seekDate` | view | no | palette, mcp, script |
 | `fourd.stateAt` | read | yes | palette, cli, mcp, script |
+
+**`fourd.ganttShow`**: 4D: Gantt chart. Opens, folds or closes the Gantt chart along the bottom of the 3D view (it needs a 4D plan, see the 4D tab), and can zoom its time scale. State: open (expanded), collapse (header only), toggle (fold or expand) or close.
+
+- `state` (string, `open` / `collapse` / `toggle` / `close`, default `"open"`): open the chart expanded, fold it to its header, toggle, or close it.
+- `zoom` (string, `fit` / `weeks` / `months`, optional): Also zoom the time scale: fit the whole job, weeks or months.
+
+Needs: viewer, model.
 
 **`fourd.progressList`**: 4D: site progress records. The site progress records of this model and schedule (what people marked Started, Installed or N % on site), what they change in the plan and the conflicts with the schedule.
 
