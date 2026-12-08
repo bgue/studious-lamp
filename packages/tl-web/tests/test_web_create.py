@@ -1,10 +1,9 @@
 """The create routes: ``POST /web/p/{project}/new/{command}[/form]`` (P2-VP1-S1).
 
-The table ships empty, so the tests install a test-only row, ``labour_row`` (``make_labour_row()``
-in ``conftest.py``, shared with the walk): the labour form of ``RaiseRequisition`` written exactly
-as T01a will promote it (the worked example of the interface this piece freezes). The ``labour``
-fixture is ``monkeypatch.setitem(present.CREATE_UI, ("RaiseRequisition", "labor"), row)``, the one
-table the routes and the log buttons read.
+The table holds the labour form of ``RaiseRequisition`` (T01a), ``labour_row`` in ``conftest.py``,
+shared with the walk: the real row of ``CREATE_UI``. The ``labour`` fixture is
+``monkeypatch.setitem(present.CREATE_UI, ("RaiseRequisition", "labor"), row)``, the one table the
+routes and the log buttons read.
 
 Order of refusals (module docstring of ``tl_web.create``): CSRF, then the one 404 page for a
 command that is not a row (or a variant that is not, or a project id that is not one), then the

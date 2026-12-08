@@ -68,8 +68,7 @@ Textual module). The rows are keyed `(command, variant)`: the variant picks one 
 (`RaiseRequisition`: `labor`, `material`, `general`). A row holds `command`, `variant`, `label`, `page` (the log slug
 that offers the form), `view_word` (the module's read word, for the hidden-project rule), `fields` (`FormField`; the
 kinds `number`, `date` and `record` are new) and `build` (answers to the command model with the `ENVELOPE` placeholder).
-The command model is the one source of the field rules; the forms engine is not used. The table is empty until a form
-ticket adds its row.
+The command model is the one source of the field rules; the forms engine is not used.
 - **Two routes**, both POST, both with `csrf.verify`, cookie principal only (an agent token behind the cookie is the
   401): `POST /web/p/{project}/new/{command}/form` (field `variant`) answers the form into `#log-panel`;
   `POST /web/p/{project}/new/{command}` (fields `variant` and the row's names) validates, builds, stamps the actor and
@@ -88,7 +87,7 @@ ticket adds its row.
   `build` receives the record's **id**; a value that is not among the options (hidden or never existing) is refused with
   one text. Options come from `WebReadClient` (`OPTION_READS` in `create.py`: `awp.IWP` to `list_iwps`, `awp.CWP` to
   `list_cwps`); a record type with no read there offers no options.
-- **Add a form (T01).** Add one literal row to `CREATE_UI` (copy `labour_row` in `tests/conftest.py`, the worked
+- **Add a form (T01).** Add one literal row to `CREATE_UI` (the labour row in `tl_tui/create_ui.py` is the worked
   example), the name of the row to `EXPECTED_ROWS` and its valid answers to `VALID_ANSWERS` in
   `packages/tl-tui/tests/test_create_ui.py`. The log page whose slug is `row.page` shows a "New <label>" button inside
   `#log-actions`; no row, no button. No other file changes.
