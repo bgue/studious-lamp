@@ -50,6 +50,30 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     return { ...c, schema: 'xray-4d-config/1', ...(temporaryWorks ? { temporaryWorks } : {}), style: { ...parser.DEFAULT_STYLE, ...(c.style ?? {}) } };
   }
 
+  /** `--progress file.progress.json` (repeatable): the records of the files, merged. Records that are wrong are named and left out. */
+  function loadProgress(list, parser, io) {
+    const files = [].concat(list ?? []);
+    if (!files.length) return undefined;
+    const lists = [];
+    for (const f of files) {
+      let parsed;
+      try { parsed = parser.parseProgress(readFile(f, 'progress file').toString('utf8')); } catch (e) { throw input(`progress file ${f}: ${e.message}`); }
+      for (const pr of parsed.problems) io.err(`xray-4d: warning: ${f}: ${pr}`);
+      lists.push(parsed.file.records);
+    }
+    const records = parser.mergeRecords(...lists);
+    io.err(`site progress: ${records.length} record${records.length === 1 ? '' : 's'} from ${files.length} file${files.length === 1 ? '' : 's'}`);
+    return records;
+  }
+
+  /** Say what the site progress did (the conflicts are listed, not dropped). */
+  function sayProgress(parser, schedule, links, records, io) {
+    if (!records?.length) return;
+    const o = parser.applyProgress(schedule, links, records);
+    io.err(`site progress: ${parser.summarizeOverlay(o)}${o.dataDate ? `; the plan reads the schedule as of ${o.dataDate.replace('T', ' ')}` : ''}`);
+    for (const c of o.conflicts) io.err(`xray-4d: warning: site progress: ${c.message}`);
+  }
+
   function loadSchedule(path, parser, project) {
     const bytes = new Uint8Array(readFile(path, 'schedule'));
     try {
@@ -145,7 +169,8 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
       ...(idProperty ? { idProperty } : {}), native: nat.native, priorLinks, suggest: args['no-suggest'] ? false : true,
       scheduleFileName: basename(xerPath), modelFileName: basename(modelPath), onWarning: (w) => { warnings.push(w); io.err(`xray-4d: warning: ${w}`); },
     });
-    const report = parser.buildReport(schedule, links, m.model, { config });
+    const progress = loadProgress(args.progress, parser, io);
+    const report = parser.buildReport(schedule, links, m.model, { config, ...(progress ? { progress } : {}) });
     const cov = report.coverage.elements;
     const acts = report.coverage.activities;
     io.err(`coverage: elements ${(cov.byCount * 100).toFixed(1)} % by count, ${(cov.byVolume * 100).toFixed(1)} % by volume (${cov.linked} of ${cov.considered}); activities ${acts.linked} of ${acts.total} linked`);
@@ -247,8 +272,10 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
       io.err(`xray-4d: warning: links.json was made for another model (${links.model.identity_key}, this one is ${m.model.identityKey}); elements are matched by GlobalId`);
     }
     if (links.schedule?.source_hash && links.schedule.source_hash !== schedule.sourceHash) io.err('xray-4d: warning: links.json was made for another schedule file (hash differs)');
+    const progress = loadProgress(args.progress, parser, io);
+    sayProgress(parser, schedule, links, progress, io);
     const t0 = performance.now();
-    const plan = parser.buildPlan(schedule, links, m.model, style, { ...(baseline ? { baseline } : {}), config, ...(args['no-temporary-works'] ? { temporaryWorks: false } : {}) });
+    const plan = parser.buildPlan(schedule, links, m.model, style, { ...(baseline ? { baseline } : {}), ...(progress ? { progress } : {}), config, ...(args['no-temporary-works'] ? { temporaryWorks: false } : {}) });
     const secs = plan.timeMap.length ? plan.timeMap[plan.timeMap.length - 1][1] : 0;
     const tw = plan.temporaryWorks?.groups.length ?? 0;
     io.err(`plan: view ${style.view}, ${plan.elements.length} elements, ${plan.tasks.length} activities, ${plan.milestones.length} milestones${tw ? `, ${tw} temporary works groups` : ''}, ${secs.toFixed(1)} s, ${fmtMs(performance.now() - t0)}`);
@@ -516,10 +543,10 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     const stage = (s) => io.err(`--- ${s}`);
     const shared = { config: args.config, project: args.project };
     stage('link');
-    const code = await doLink({ _: [modelPath, xerPath], ...shared, out: join(dir, 'links.json'), report: join(dir, 'link-report.html'), 'min-coverage': args['min-coverage'], assignments: args.assignments, prior: args.prior, 'id-property': args['id-property'], 'write-ifc': args['write-ifc'] ? join(dir, 'model.4d.ifc') : undefined }, io);
+    const code = await doLink({ _: [modelPath, xerPath], ...shared, out: join(dir, 'links.json'), report: join(dir, 'link-report.html'), progress: args.progress, 'min-coverage': args['min-coverage'], assignments: args.assignments, prior: args.prior, 'id-property': args['id-property'], 'write-ifc': args['write-ifc'] ? join(dir, 'model.4d.ifc') : undefined }, io);
     if (code !== EXIT_OK) return code;
     stage('plan');
-    await doPlan({ _: [modelPath, xerPath, join(dir, 'links.json')], ...shared, out: join(dir, 'build.4d.json'), view: args.view, baseline: args.baseline, window: args.window, length: args.length, pace: args.pace, 'no-temporary-works': args['no-temporary-works'], legend: args.legend, strip: args.strip }, io);
+    await doPlan({ _: [modelPath, xerPath, join(dir, 'links.json')], ...shared, out: join(dir, 'build.4d.json'), view: args.view, baseline: args.baseline, window: args.window, length: args.length, pace: args.pace, 'no-temporary-works': args['no-temporary-works'], legend: args.legend, strip: args.strip, progress: args.progress }, io);
     const planPath = join(dir, 'build.4d.json');
     if (!args['no-render']) {
       stage('render');
@@ -537,7 +564,7 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     link: {
       summary: 'link activities to model elements (links.json), with a coverage report and optional IFC write-back',
       usage: 'xray-4d link <model.ifc> <schedule> --config map.4d.json [--assignments a.json] [--prior links.json] [--id-property P] [--min-coverage 0.9] [--write-ifc out.ifc] [--report r.html] -o links.json',
-      options: { ...COMMON, '--assignments': 'string', '--prior': 'string', '--id-property': 'string', '--min-coverage': 'string', '--write-ifc': 'string', '--report': 'string', '--out': 'string', '--no-suggest': 'bool' },
+      options: { ...COMMON, '--assignments': 'string', '--prior': 'string', '--id-property': 'string', '--min-coverage': 'string', '--write-ifc': 'string', '--report': 'string', '--out': 'string', '--progress': 'list', '--no-suggest': 'bool' },
       optionHelp: [cfgHelp, '  --project NAME   the schedule project (when the .xer holds several projects, or the IFC several work schedules)',
         '  <schedule>       a P6 .xer, a Microsoft Project .xml, a .csv table or an IFC with a work schedule; the format is detected from the content',
         '  --assignments F  a LinkML dataset (the mapping tool\'s export): its assignments (location, trade, zone) are used',
@@ -545,15 +572,16 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
         '  --id-property P  element property holding activity ids, comma separated (default Xray_4D.ActivityIds when elements have it)',
         '  --min-coverage X exit 4 when the share of elements linked (by count) is below X (0..1); the files are still written',
         '  --write-ifc FILE write a copy of the model with IfcWorkSchedule, IfcTask, IfcTaskTime and assignments (IFC4 / IFC4X3; IFC2X3 is skipped with a warning)',
+        '  --progress FILE  site progress (a .progress.json, repeatable): the report lists what it changes and the conflicts',
         '  --report FILE    the link report (self-contained HTML)', '  --no-suggest     do not propose links from names', '  -o, --out FILE  links.json (default: standard output)'],
       run: doLink,
     },
     plan: {
       summary: 'build the 4D plan (build.4d.json): per-element states over time, time map, milestones',
-      usage: 'xray-4d plan <model.ifc> <schedule> <links.json> --config map.4d.json [--view planned|actual|variance] [--baseline b.xer|.xml|.csv] [--window all|lookahead:6w|range:A..B] [--length 120s | --pace 1w=2s] [--explode auto|floor|off] [--fade 0.6s|auto] [--finale none|dolly|orbit] [--zone-camera "Storey=Saved view"]... [--views views.json] [--issues] [--legend on|off] [--strip on|off] [--no-temporary-works] [--write-ifc out.ifc] -o build.4d.json',
-      options: { ...COMMON, '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--explode': 'string', '--fade': 'string', '--finale': 'string', '--zone-camera': 'list', '--views': 'string', '--issues': 'bool', '--legend': 'string', '--strip': 'string', '--no-temporary-works': 'bool', '--write-ifc': 'string', '--out': 'string' },
+      usage: 'xray-4d plan <model.ifc> <schedule> <links.json> --config map.4d.json [--view planned|actual|variance] [--baseline b.xer|.xml|.csv] [--window all|lookahead:6w|range:A..B] [--length 120s | --pace 1w=2s] [--explode auto|floor|off] [--fade 0.6s|auto] [--finale none|dolly|orbit] [--zone-camera "Storey=Saved view"]... [--views views.json] [--issues] [--legend on|off] [--strip on|off] [--no-temporary-works] [--progress site.progress.json]... [--write-ifc out.ifc] -o build.4d.json',
+      options: { ...COMMON, '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--explode': 'string', '--fade': 'string', '--finale': 'string', '--zone-camera': 'list', '--views': 'string', '--issues': 'bool', '--legend': 'string', '--strip': 'string', '--no-temporary-works': 'bool', '--write-ifc': 'string', '--progress': 'list', '--out': 'string' },
       optionHelp: [cfgHelp, '  --project NAME   the schedule project', '  --view V         planned (default from the config), actual or variance',
-        '  --baseline FILE  a baseline schedule in any of the formats (.xer, .xml, .csv), matched by activity ID', '  --window W       all, lookahead:6w (from the data date) or range:2027-05-01..2027-07-01',
+        '  --baseline FILE  a baseline schedule in any of the formats (.xer, .xml, .csv), matched by activity ID', '  --progress FILE  site progress (a .progress.json from the field page or the viewer, repeatable, merged): laid over the schedule before planning; conflicts are listed on stderr', '  --window W       all, lookahead:6w (from the data date) or range:2027-05-01..2027-07-01',
         '  --length T       film length, 120s or 2m          --pace P   schedule time per video second, 1w=2s or 3d=1s',
         '  --finale F       none, dolly (dolly-in, then a 90 degree orbit, ~14 s after the last work) or orbit (the orbit only)',
         '  --zone-camera Z  "Storey=Saved view" (repeatable): the director flies to that saved view while the work lies on that storey. Saved views live in the viewer; with --views views.json (a Views tab export) the names are checked, else the option only takes effect in the viewer',
@@ -597,7 +625,7 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     all: {
       summary: 'link, plan, render and pack in one run, stopping at the first failure',
       usage: 'xray-4d all <model.ifc> <schedule> --config map.4d.json -o out/ [--no-render] [--min-coverage 0.9] [--write-ifc] [--script F] [--view V] [--window W] [--length T] [--size S] [--fps N]',
-      options: { ...COMMON, '--assignments': 'string', '--prior': 'string', '--id-property': 'string', '--min-coverage': 'string', '--write-ifc': 'bool', '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--script': 'string', '--param': 'list', '--use-dir': 'string', '--size': 'string', '--fps': 'string', '--format': 'string', '--hud': 'string', '--legend': 'string', '--strip': 'string', '--loop': 'bool', '--no-render': 'bool', '--no-temporary-works': 'bool', '--out': 'string' },
+      options: { ...COMMON, '--assignments': 'string', '--prior': 'string', '--id-property': 'string', '--min-coverage': 'string', '--write-ifc': 'bool', '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--script': 'string', '--param': 'list', '--use-dir': 'string', '--size': 'string', '--fps': 'string', '--format': 'string', '--hud': 'string', '--legend': 'string', '--strip': 'string', '--loop': 'bool', '--no-render': 'bool', '--no-temporary-works': 'bool', '--progress': 'list', '--out': 'string' },
       optionHelp: [cfgHelp, '  -o, --out DIR    output directory: links.json, link-report.html, build.4d.json, build.mp4, build.html (model.4d.ifc with --write-ifc)', '  --no-render      skip the video', '  other options    as for link, plan, render and pack'],
       run: doAll,
     },

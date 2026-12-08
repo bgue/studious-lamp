@@ -12,6 +12,7 @@
 // Installs after the issues plugin: it asks it for the controller. window.__xrayField is for scripts and the smoke tests.
 
 import type { AppPlugin, ViewerApp } from '../app';
+import { getPlan } from '../anim/fourd/plans';
 import { registerAction } from '../input/actions';
 import { registerTool } from '../tools/registry';
 import { ICONS } from '../tools/icons';
@@ -763,6 +764,8 @@ export const fieldIssuesPlugin: AppPlugin = {
         georef: window.__xrayMap?.georef() ?? null,
         geoStatus: window.__xrayMap?.state().status ?? 'Location of the model',
         hulls: () => (app.loaded ? hullsOfMesh(app.loaded.geometry as unknown as MeshLike) : null),
+        // the plan the 4D tab built (field progress capture)
+        progressPlan: () => getPlan(`4d:${app.modelName}`),
         // the photos of the issues as 1024 px flattened JPEGs: read only when an export asks for them
         photoShots: async (guids) => {
           const ph = app.services.get('photos');

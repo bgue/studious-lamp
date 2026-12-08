@@ -375,6 +375,8 @@ export interface PlanTask {
   elements: number;
   /** Marked 'not in the model' in the configuration and without elements: the HUD names it while it runs. */
   notModelled?: boolean;
+  /** Its dates or percent come from site progress records (src/schedule/progress.ts). */
+  site?: boolean;
 }
 
 export interface FourDPlan {
@@ -393,4 +395,6 @@ export interface FourDPlan {
   progress: Array<{ at: number; planned: number; actual?: number }>;
   /** Temporary works (scaffold, falsework, formwork) with their own timelines; absent when the configuration has no rules. */
   temporaryWorks?: TempWorksPlan;
+  /** Site progress laid over the schedule: records that counted, activities they changed, conflicts listed. Absent: none was applied. */
+  siteProgress?: { records: number; activities: number; conflicts: number };
 }

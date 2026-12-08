@@ -92,6 +92,30 @@ export const DISPLAY_OPS: AnyOp[] = [
     poll: () => (typeof window !== 'undefined' && !getSchedule4d() ? 'The 4D schedule is not available.' : null),
   },
   {
+    ...base, id: 'fourd.progressList', label: '4D: site progress records', group: '4D', effect: 'read', needs: ['viewer', 'model'], load: impl('fourdProgressList'), surfaces: ['palette', 'mcp'],
+    description: 'The site progress records of this model and schedule (what people marked Started, Installed or N % on site), what they change in the plan and the conflicts with the schedule.',
+    params: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 2000, default: 200, description: 'The most records listed.' } }, additionalProperties: false },
+    poll: () => (typeof window !== 'undefined' && !getSchedule4d() ? 'The 4D schedule is not available.' : null),
+    result: { type: 'object', properties: { records: { type: 'array' }, count: { type: 'integer' }, applying: { type: 'boolean' }, applied: { type: 'array' }, conflicts: { type: 'array' } } },
+  },
+  {
+    ...base, id: 'fourd.progressMark', label: '4D: mark site progress', group: '4D', effect: 'write', undo: 'own', ledger: 'run', needs: ['viewer', 'model'], load: impl('fourdProgressMark'), surfaces: ['palette', 'mcp'],
+    description: 'Records site progress on an activity (activity: its code, such as A310) or on the elements selected in 3D: started, installed or a percent complete, on a date (today when absent) with a note. The plan, the film and the S-curve then show it over the P6 schedule (Apply site progress). Needs a schedule in the 4D tab.',
+    params: {
+      type: 'object',
+      properties: {
+        state: { type: 'string', enum: ['started', 'installed', 'percent', 'not-started'], description: 'started, installed, percent (with percent) or not-started.' },
+        percent: { type: 'number', minimum: 0, maximum: 100, description: 'With state percent: how far the work is, 0 to 100.' },
+        activity: { type: 'string', maxLength: 120, description: 'The activity code. The elements selected in 3D when absent.' },
+        date: { type: 'string', maxLength: 10, description: 'The day the work stood so, 2027-03-01. Today when absent.' },
+        note: { type: 'string', maxLength: 500, description: 'A short note kept with the record.' },
+      },
+      required: ['state'],
+      additionalProperties: false,
+    },
+    poll: () => (typeof window !== 'undefined' && !getSchedule4d() ? 'The 4D schedule is not available.' : null),
+  },
+  {
     ...base, id: 'penetrations.run', label: 'Penetrations: run the check', group: 'Tools', effect: 'view', needs: ['viewer', 'model', 'geometry'], load: impl('penetrationsRun'),
     description: 'Finds where pipes, ducts and cables pass through walls, slabs and beams, and whether there is an opening. Needs the geometry of the model, so it does not run headless.',
     params: {

@@ -109,6 +109,8 @@ export interface OverheadViewState {
   panel: PanelMode;
   /** HTML export: embed the photos of the issues in the panel (flattened, 1024 px). Off by default. */
   photos: boolean;
+  /** HTML export: field progress capture for the 4D schedule (the activities near each pin, marks saved as a .progress.json). Off by default. */
+  progress: boolean;
   /** HTML export with GPS: the radius in metres (5 to 500) that the Nearby mode of the page starts with. */
   nearby: number;
   /** HTML export with GPS: the pin number the Nearby mode of the page starts anchored on, or null (it starts with no anchor). */
@@ -263,7 +265,7 @@ const CSS = `
 @media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
 `;
 
-const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed', photos: false, nearby: NEARBY_DEFAULT, nearPin: null };
+const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed', photos: false, progress: false, nearby: NEARBY_DEFAULT, nearPin: null };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -1031,12 +1033,18 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     photosChk.addEventListener('change', () => { st.photos = photosChk.checked; updateEstimate(); });
     const photosL = el('label', undefined, { title: 'Embed the photos of the issues in the exported page: flattened with their marks, captioned, 1024 px. A tap on a thumbnail in the panel opens a larger one. Off: no picture of a photo is in the file.' });
     photosL.append(photosChk, document.createTextNode(" Include the issues' photos"));
+    // field progress capture for 4D: the activities of the 4D tab's plan near each pin; the marks stay in the page and leave as a .progress.json
+    const progChk = el('input', undefined, { type: 'checkbox', 'data-field': 'overhead-progress' }) as HTMLInputElement;
+    progChk.checked = st.progress;
+    progChk.addEventListener('change', () => { st.progress = progChk.checked; updateEstimate(); });
+    const progL = el('label', undefined, { title: 'Let people on site mark the work near a pin Started, Installed or N % in the exported page. Needs the plan of the 4D tab (open a schedule, link it, press Play). The marks stay in the page; a button saves them as a .progress.json that the 4D tab reads. Off: nothing of the schedule goes into the page.' });
+    progL.append(progChk, document.createTextNode(' Field progress for 4D (mark work near a pin)'));
     subsetWhere = () => whereIn.value.trim();
     subsetSplit = () => splitSel.value;
     const subsetRun = (format: 'svg' | 'html'): boolean => {
       if ((!subsetWhere() && !subsetSplit()) || !host.runExport) return false;
       const rg = st.rect ? `bbox:${st.rect.map((v) => v.toFixed(3)).join(',')}` : st.region;
-      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), ...(format === 'html' ? { panes: st.panes, panel: st.panel } : {}), ...(format === 'html' && st.photos ? { photos: true } : {}) };
+      const params: Record<string, unknown> = { region: rg, filter: st.filter, format, look: st.look, ...(st.props.length ? { props: [...st.props] } : {}), ...(format === 'html' && st.gps ? { gps: true, nearby: st.nearby, ...(st.nearPin ? { nearPin: st.nearPin } : {}) } : {}), ...(format === 'html' ? { panes: st.panes, panel: st.panel } : {}), ...(format === 'html' && st.photos ? { photos: true } : {}), ...(format === 'html' && st.progress ? { progress: true } : {}) };
       if (subsetWhere()) params['where'] = subsetWhere();
       if (subsetSplit()) params['splitBy'] = subsetSplit();
       void host.runExport(params);
@@ -1068,6 +1076,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       panesL,
       panelL,
       photosL,
+      progL,
       (() => { const r = el('div', 'xo-prow'); r.append(svgBtn, htmlBtn); return r; })(),
       gpsDetails,
       expDetails,
@@ -1398,11 +1407,22 @@ export function createOverheadView(host: OverheadHost): OverheadView {
           } catch (e) { host.say(`Photos left out: ${e instanceof Error ? e.message : String(e)}`); }
         }
       }
+      let progNote = '';
+      if (st.progress) {
+        const plan = host.source()?.progressPlan?.() ?? null;
+        if (!plan) host.say('Field progress left out: the 4D tab has no plan yet (open a schedule, link it, press Play).');
+        else {
+          const { pageProgressFrom, progressPageId } = await import('./overheadProgress');
+          const src = host.source()!;
+          const pp = pageProgressFrom(plan, src.scene, d.pins, progressPageId(src.modelName, plan.schedule.sourceHash), src.modelName);
+          if (pp) { d.progress = pp; progNote = `, ${pp.acts.length} activities to mark`; }
+        }
+      }
       const text = buildOverheadHtml(d, { ...opt, ...(shots ? { shots } : {}) });
       const name = overheadFileName((host.source()?.modelName ?? 'model'), d.regionSlug, 'html');
       if (download) downloadData(name, text, 'text/html;charset=utf-8');
       const pics = report ? `, ${report.areaBytes ? `area picture ${(report.areaBytes / 1024).toFixed(0)} KB` : ''}${report.shots ? `${report.areaBytes ? ', ' : ''}${report.shots} shots ${(report.shotBytes / 1024).toFixed(0)} KB${report.reduced ? ' (lowered to fit)' : ''}` : ''}` : '';
-      const line = `${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB${pics}${photoNote}`;
+      const line = `${name}: ${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB${pics}${photoNote}${progNote}`;
       host.say(line);
       say2(`Saved ${line}. ${d.footNote}`);
       return { name, text, data: d, report };

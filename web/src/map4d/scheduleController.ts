@@ -23,6 +23,7 @@ import { fromSceneModel } from '../schedule/model';
 import type { FourDModel, SceneLike } from '../schedule/model';
 import { linkSchedule } from '../schedule/link';
 import { buildPlan } from '../schedule/plan';
+import { ProgressController } from './progressController';
 import { formatDate } from '../schedule/planTime';
 import { buildReport, renderReportHtml } from '../schedule/report';
 import type { LinkReport } from '../schedule/report';
@@ -104,6 +105,13 @@ export class ScheduleController {
   note = '';
   persistent = false;
   readonly store = new ScheduleStore();
+  /** Site progress records laid over the schedule when the plan and the report are built (progressController.ts). */
+  readonly progress: ProgressController = new ProgressController({
+    schedule: () => this.schedule, links: () => this.links, modelKey: () => this.key, modelName: () => this.app.modelName,
+    elementName: (g) => this.fourDModel()?.elements.find((e) => e.globalId === g)?.name,
+    selection: () => this.map.resolve({ selection: true }).globalIds,
+    changed: () => this.progressChanged(),
+  });
   private bytes: Uint8Array | null = null;
   private baselineBytes: Uint8Array | null = null;
   private pendingName = '';
@@ -374,7 +382,14 @@ export class ScheduleController {
 
   private refreshReport(): void {
     const model = this.fourDModel();
-    this.report = this.schedule && this.links && model ? buildReport(this.schedule, this.links, model, { config: this.config, maxIds: 2000 }) : null;
+    this.report = this.schedule && this.links && model ? buildReport(this.schedule, this.links, model, { config: this.config, maxIds: 2000, ...(this.progress.active() ? { progress: this.progress.active()! } : {}) }) : null;
+  }
+
+  /** The site progress records or their switch changed: build the plan and the report again. */
+  progressChanged(): void {
+    if (this.plan) this.buildPlan();
+    this.refreshReport();
+    this.emit();
   }
 
   linkSummary(): LinkSummary | null {
@@ -509,7 +524,7 @@ export class ScheduleController {
     if (!this.links) { const r = this.link(); if ('error' in r) return r; }
     if (!this.links!.links?.some((l) => l.status === 'accepted')) return { error: 'No link is accepted yet. Link the schedule and accept links first.' };
     const style: FourDStyle = { ...this.config.style, colours: this.tradeColours() };
-    const plan = buildPlan(schedule, this.links!, model, style, { config: this.config, ...(this.baseline ? { baseline: this.baseline } : {}) });
+    const plan = buildPlan(schedule, this.links!, model, style, { config: this.config, ...(this.baseline ? { baseline: this.baseline } : {}), ...(this.progress.active() ? { progress: this.progress.active()! } : {}) });
     registerPlan(planName(this.app.modelName), plan);
     this.plan = plan;
     this.playDur = Math.max(0.5, mapSpan(plan));

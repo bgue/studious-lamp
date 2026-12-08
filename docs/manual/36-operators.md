@@ -104,14 +104,32 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-126 operators, 38 of them run without the viewer.
+128 operators, 38 of them run without the viewer.
 
 ### 4D
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `fourd.progressList` | read | no | palette, mcp |
+| `fourd.progressMark` | write | no | palette, mcp |
 | `fourd.seekDate` | view | no | palette, mcp, script |
 | `fourd.stateAt` | read | yes | palette, cli, mcp, script |
+
+**`fourd.progressList`**: 4D: site progress records. The site progress records of this model and schedule (what people marked Started, Installed or N % on site), what they change in the plan and the conflicts with the schedule.
+
+- `limit` (integer, 1..2000, default `200`): The most records listed.
+
+Needs: viewer, model.
+
+**`fourd.progressMark`**: 4D: mark site progress. Records site progress on an activity (activity: its code, such as A310) or on the elements selected in 3D: started, installed or a percent complete, on a date (today when absent) with a note. The plan, the film and the S-curve then show it over the P6 schedule (Apply site progress). Needs a schedule in the 4D tab.
+
+- `state` (string, `started` / `installed` / `percent` / `not-started`, required): started, installed, percent (with percent) or not-started.
+- `percent` (number, 0..100, optional): With state percent: how far the work is, 0 to 100.
+- `activity` (string, optional): The activity code. The elements selected in 3D when absent.
+- `date` (string, optional): The day the work stood so, 2027-03-01. Today when absent.
+- `note` (string, optional): A short note kept with the record.
+
+Needs: viewer, model.
 
 **`fourd.seekDate`**: 4D: go to a date. Shows the model as built on a date of the schedule (needs a linked schedule, see the 4D tab).
 
@@ -405,6 +423,8 @@ Needs: viewer.
 - `shotLimit` (integer, 1..500, optional): With render and shots: at most this many issues get a picture (the first pins of the file). Default 60.
 - `panes` (string, `both` / `plan` / `3d`, default `"both"`): html: which panes the page starts with, the 2D plan, the 3D picture (a file made with render has one) or both. The viewer of the page can show and hide them from the layout bar in its header and drag the dividers; the layout is kept in that browser.
 - `panel` (string, `open` / `closed` / `none`, default `"closed"`): html: the properties panel on the right (the selected issue's number, title, type, status, priority, level, area, position, description, dates and property sets, as key : value groups, and its own picture when the file has shots; Previous and Next follow the table). open: starts open; closed: starts collapsed to an edge tab and opens when an issue is selected; none: no panel and none of its data in the file. People (assignee, author, comment authors) and property values that name a person (assignee, owner, inspector, created by, contact, e-mail, phone) are in the file only when the export opts in to people; tokens and keys never.
+- `progress` (boolean, default `false`): html: field progress capture for the 4D schedule. The page lists, for the selected pin, the activities of the 4D plan whose elements stand nearest, and lets the person on site mark one Started, Installed or N % with today's date and a note. The marks stay in the page (localStorage), work offline, and leave only as a .progress.json the person saves (activity codes, states, dates, notes: no position, no name). The viewer reads that file (4D tab, Site progress). Needs the plan of the 4D tab or progressPlan. Activity level, not element level. Default false.
+- `progressPlan` (object, a file, optional): With progress: a 4D plan file (.4d.json from xray-4d plan) to take the activities from. Implies progress. The plan of the 4D tab when absent.
 - `photos` (boolean, default `false`): html with the panel: embed the photos of each issue in the page (the Picture group shows thumbnails, a tap opens a larger one): the flattened pictures with their captions, downsized to 1024 px JPEG data. Default false: nothing of a photo is read or embedded. Photos are never in the SVG. On the command line only pictures of 1024 px or less can be embedded.
 
 Needs: model.
@@ -418,6 +438,8 @@ Needs: model.
 - `panes` (string, `both` / `plan` / `3d`, optional): The default of panes for the jobs that do not set it (both). See issues.overhead.
 - `panel` (string, `open` / `closed` / `none`, optional): The default of panel for the jobs that do not set it (closed). See issues.overhead.
 - `photos` (boolean, optional): The default of photos for the jobs that do not set it (false). See issues.overhead.
+- `progress` (boolean, optional): The default of progress (field progress capture) for the jobs that do not set it (false). See issues.overhead.
+- `progressPlan` (object, a file, optional): A 4D plan file for the progress of every job. See issues.overhead.
 - `nearPin` (integer, 1.., optional): The default of nearPin (the pin number a GPS page starts in Nearby on) for the jobs that do not set it. See issues.overhead.
 - `nearby` (number, 5..500, optional): The default of nearby (the radius in metres of the Nearby mode of a GPS page, 25) for the jobs that do not set it. See issues.overhead.
 

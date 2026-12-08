@@ -90,6 +90,8 @@ export interface ActivityRow {
   actualFinish: string | null;
   status: 'not started' | 'in progress' | 'complete';
   critical: boolean;
+  /** Site progress records changed its dates or percent. */
+  site: boolean;
   /** Not carried by the plan. */
   float: number | null;
   members: string[];
@@ -107,7 +109,7 @@ export function activityRows(v: PlanView, t: number): ActivityRow[] {
         plannedStart: actual ? null : isoDay(k.start), plannedFinish: actual ? null : isoDay(k.end),
         actualStart: actual ? isoDay(k.start) : null, actualFinish: actual ? isoDay(k.end) : null,
         status: percent >= 100 ? 'complete' : percent > 0 ? 'in progress' : 'not started',
-        critical: k.critical, float: null, members: v.members.get(k.code) ?? [],
+        critical: k.critical, site: k.site === true, float: null, members: v.members.get(k.code) ?? [],
       };
     });
 }

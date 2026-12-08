@@ -6,14 +6,14 @@ Sets and columns of the 4D plan. `late`, `ahead` and `not started` are live sets
 - `active | completed | critical | late | ahead | not started at date "YYYY-MM-DD" [of plan "Name"]`: The same, worked out for a date of the plan, so they can be counted and looped over.
 - `repeat for each activity in activities [where <filter>]`: Visit each activity of the plan, earliest first. `it` is the elements of the activity; read code, name, percent, plannedStart, plannedFinish, status, critical with `the <field> of it`.
 - `use fourd plan "Name" [date "YYYY-MM-DD"]`: Choose the plan (needed when several are loaded) and the date the columns fourd.percent, fourd.state and the others are read at (default: the data date).
-- `fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...`: Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, float.
+- `fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...`: Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, siteProgress, float.
 
 ```ebnf
 StateSet      ::= StateWord ( "at" "date" String )? ( "of" "plan" String )?
 StateWord     ::= "active" | "completed" | "critical" | "late" | "ahead" | "not" "started"
 FourdOption   ::= "plan" String | "date" String
 FourdLoop     ::= "repeat" "for" "each" "activity" "in" "activities" ( "where" Criteria )? ( "in" "order" "of" ( "plannedStart" | "code" | "name" | "percent" | "status" ) ( "descending" )? )?
-FourdColumn   ::= "fourd.activity" | "fourd.percent" | "fourd.plannedStart" | "fourd.plannedFinish" | "fourd.actualStart" | "fourd.actualFinish" | "fourd.state" | "fourd.late" | "fourd.ahead" | "fourd.notStarted" | "fourd.critical" | "fourd.float"
+FourdColumn   ::= "fourd.activity" | "fourd.percent" | "fourd.plannedStart" | "fourd.plannedFinish" | "fourd.actualStart" | "fourd.actualFinish" | "fourd.state" | "fourd.late" | "fourd.ahead" | "fourd.notStarted" | "fourd.critical" | "fourd.siteProgress" | "fourd.float"
 ```
 
 See `animation-script-grammar.md`, section 13, for the index of the extension pages.

@@ -138,6 +138,7 @@ const COLUMNS: ColumnDef[] = [
   { name: 'ahead', kind: 'yesno', short: false, describe: 'Ahead of its plan at the data date.', get: dataColumn((v, g, t) => (v.state(g, t) === null ? null : v.state(g, t) === 'ahead')) },
   { name: 'notStarted', kind: 'yesno', short: false, describe: 'Work on the element has not started at the data date.', get: dataColumn((v, g, t) => (v.state(g, t) === null ? null : v.state(g, t) === 'future')) },
   { name: 'critical', kind: 'yesno', short: false, describe: 'Is its activity on the critical path?', get: dataColumn((v, g, t) => v.taskOf(g, t)?.critical ?? null) },
+  { name: 'siteProgress', kind: 'yesno', short: false, describe: 'Site progress records changed its activity (dates or percent come from the field, not from P6).', get: dataColumn((v, g, t) => (v.taskOf(g, t) ? v.taskOf(g, t)!.site === true : null)) },
   { name: 'float', kind: 'number', short: false, describe: 'The float of its activity in days; empty: the plan does not carry it.', get: () => null },
 ];
 
@@ -157,6 +158,7 @@ const activities: CollectionDef<ActivityRow> = {
     { name: 'actualFinish', kind: 'date', describe: 'actual finish, YYYY-MM-DD', get: (r) => r.actualFinish },
     { name: 'status', kind: 'text', describe: 'not started, in progress or complete', get: (r) => r.status },
     { name: 'critical', kind: 'yesno', describe: 'is it on the critical path', get: (r) => r.critical },
+    { name: 'siteProgress', kind: 'yesno', describe: 'do site progress records change it', get: (r) => r.site },
     { name: 'float', kind: 'number', describe: 'float in days (empty: not in the plan)', get: (r) => r.float },
   ],
   orders: { plannedStart: (rows) => [...(rows as ActivityRow[])].sort((a, b) => (a.plannedStart ?? a.actualStart ?? '').localeCompare(b.plannedStart ?? b.actualStart ?? '') || a.code.localeCompare(b.code, 'en', { numeric: true })) },
@@ -250,14 +252,14 @@ const HELP: HelpEntry[] = [
   { id: 'fourd.dated', group: '4D schedule', syntax: 'active | completed | critical | late | ahead | not started at date "YYYY-MM-DD" [of plan "Name"]', summary: 'The same, worked out for a date of the plan, so they can be counted and looped over.', example: 'caption the count of (late at date "2027-03-01") & " elements late" for 2 seconds' },
   { id: 'fourd.activities', group: '4D schedule', syntax: 'repeat for each activity in activities [where <filter>]', summary: 'Visit each activity of the plan, earliest first. `it` is the elements of the activity; read code, name, percent, plannedStart, plannedFinish, status, critical with `the <field> of it`.', example: 'repeat for each activity in activities where critical = true\n  isolate it\n  caption the name of it for 2 seconds\nend repeat' },
   { id: 'fourd.use', group: '4D schedule', syntax: 'use fourd plan "Name" [date "YYYY-MM-DD"]', summary: 'Choose the plan (needed when several are loaded) and the date the columns fourd.percent, fourd.state and the others are read at (default: the data date).', example: 'use fourd plan "Tower A"' },
-  { id: 'fourd.columns', group: '4D schedule', syntax: 'fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...', summary: 'Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, float.', example: 'use fourd plan "Tower A"\nselect where fourd.percent < 50' },
+  { id: 'fourd.columns', group: '4D schedule', syntax: 'fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...', summary: 'Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, siteProgress, float.', example: 'use fourd plan "Tower A"\nselect where fourd.percent < 50' },
 ];
 
 const EBNF = `StateSet      ::= StateWord ( "at" "date" String )? ( "of" "plan" String )?
 StateWord     ::= "active" | "completed" | "critical" | "late" | "ahead" | "not" "started"
 FourdOption   ::= "plan" String | "date" String
 FourdLoop     ::= "repeat" "for" "each" "activity" "in" "activities" ( "where" Criteria )? ( "in" "order" "of" ( "plannedStart" | "code" | "name" | "percent" | "status" ) ( "descending" )? )?
-FourdColumn   ::= "fourd.activity" | "fourd.percent" | "fourd.plannedStart" | "fourd.plannedFinish" | "fourd.actualStart" | "fourd.actualFinish" | "fourd.state" | "fourd.late" | "fourd.ahead" | "fourd.notStarted" | "fourd.critical" | "fourd.float"`;
+FourdColumn   ::= "fourd.activity" | "fourd.percent" | "fourd.plannedStart" | "fourd.plannedFinish" | "fourd.actualStart" | "fourd.actualFinish" | "fourd.state" | "fourd.late" | "fourd.ahead" | "fourd.notStarted" | "fourd.critical" | "fourd.siteProgress" | "fourd.float"`;
 
 export const FOURD_EXTENSION: ScriptExtension = {
   ns: 'fourd',

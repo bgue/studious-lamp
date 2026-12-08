@@ -161,6 +161,40 @@ export const fourdSeekDate: OpImpl<{ date: string }> = {
   },
 };
 
+// ---------------------------------------------------------------- 4D site progress
+
+export const fourdProgressList: OpImpl<{ limit?: number }> = {
+  async execute(_ctx, p) {
+    const s = getSchedule4d();
+    if (!s) return missing('The 4D schedule');
+    await s.progress.sync();
+    const pc = s.progress;
+    const limit = Math.max(1, Math.min(2000, Math.floor(p.limit ?? 200)));
+    const o = pc.overlay();
+    const records = [...pc.records].reverse().slice(0, limit);
+    return {
+      ok: true,
+      value: { records, count: pc.records.length, applying: pc.applying, applied: o?.applied ?? [], conflicts: o?.conflicts ?? [] },
+      summary: pc.summary(),
+      facts: { records: pc.records.length, applying: pc.applying, applied: o?.applied.length ?? 0, conflicts: o?.conflicts.length ?? 0 },
+    };
+  },
+};
+
+export const fourdProgressMark: OpImpl<{ state: 'started' | 'installed' | 'percent' | 'not-started'; percent?: number; activity?: string; date?: string; note?: string }> = {
+  async execute(_ctx, p) {
+    const s = getSchedule4d();
+    if (!s) return missing('The 4D schedule');
+    await s.progress.sync();
+    const pc = s.progress;
+    const before = new Set(pc.records.map((r) => r.id));
+    const r = pc.mark({ state: p.state, ...(p.percent !== undefined ? { percent: p.percent } : {}), ...(p.activity ? { activity: p.activity } : {}), ...(p.date ? { date: p.date } : {}), ...(p.note ? { note: p.note } : {}) });
+    if (!r.ok) return failed(r.message, 'bad_params');
+    const made = pc.records.filter((x) => !before.has(x.id)).map((x) => x.id);
+    return { ok: true, value: { added: r.added, ids: made }, summary: r.message, facts: { added: r.added, state: word(p.state) }, undo: () => { for (const id of made) pc.remove(id); } };
+  },
+};
+
 // ---------------------------------------------------------------- penetrations
 
 export const penetrationsRun: OpImpl<{ scope?: 'focus classes' | 'focus only'; markers?: boolean }> = {

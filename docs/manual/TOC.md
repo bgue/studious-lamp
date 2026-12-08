@@ -222,6 +222,11 @@ Sources: `wd/4d-playback.md`, `wd/4d-director.md`, `wd/4d-schedule.md`
 ### 27A. Temporary works and the storyboard PDF
 Sources: `wd/4d-temporary-works.md`, `wd/4d-storyboard.md`
 - 27A.1 Scaffold, falsework and formwork from rules. 27A.2 Storyboard PDF from the film bar; `xray-4d storyboard`.
+
+### 27B. Site progress
+Sources: `web/src/schedule/progress.ts`
+- 27B.1 Record Started, Installed or N % on an activity or on selected elements; Apply site progress; `.progress.json`. 27B.2 Try it. 27B.3 Merge rule, roll-up, conflicts. 27B.4 Mark on site in the exported issue page. 27B.5 Script column, report section, `--progress`.
+
 ### 28. Exchanging 4D data
 Sources: `schema/linkml/README.md`, `.4d.json` in `wd/4d-schedule.md`
 - 28.1 Import and export `.4d.json` and the LinkML dataset.

@@ -92,12 +92,16 @@ export type IssuesOverheadParams = {
   panes?: string; panel?: string;
   /** HTML: embed the photos of the issues (flattened, 1024 px). Default false: nothing of a photo is read or written. */
   photos?: boolean;
+  /** HTML: field progress capture (the activities near each pin, marks saved as a .progress.json). Default false. */
+  progress?: boolean;
+  /** A 4D plan file (xray-4d plan) the progress activities come from; the plan of the 4D tab when absent. Implies progress. */
+  progressPlan?: { $file: string };
   /** HTML with gps: the radius in metres (5 to 500) that the Nearby mode of the page starts with. */
   nearby?: number;
   /** HTML with gps: the pin number the page starts in Nearby on. */
   nearPin?: number;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string; photos?: boolean; nearby?: number; nearPin?: number };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -119,6 +123,10 @@ interface Run {
   panel?: string;
   /** `photos` of the run when a job does not say (batch). */
   photos?: boolean;
+  /** `progress` and `progressPlan` of the run, and the plan once read. */
+  progress?: boolean;
+  progressPlan?: { $file: string };
+  progressPlanData?: import('../schedule/types').FourDPlan | null;
   /** `nearby` and `nearPin` of the run when a job does not say (batch). */
   nearby?: number;
   nearPin?: number;
@@ -217,6 +225,27 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
         } catch (e) { return fail('failed', `The photos could not be read: ${e instanceof Error ? e.message : String(e)}`); }
       }
     } else if (wantPhotos) ctx.log?.('[overhead] photos: the page has no properties panel (panel = none), so no photo is embedded');
+    // field progress capture: only when asked for, HTML only; the activities come from a 4D plan
+    const planFile = p.progressPlan ?? run.progressPlan;
+    const wantProgress = p.progress ?? run.progress ?? planFile !== undefined;
+    if (wantProgress && format !== 'html') return fail('bad_params', 'progress is for format html');
+    if (wantProgress) {
+      let plan = run.progressPlanData;
+      if (plan === undefined) {
+        if (planFile) {
+          try {
+            const f = await ctx.io.read(planFile as never);
+            plan = JSON.parse(new TextDecoder().decode(f.bytes)) as import('../schedule/types').FourDPlan;
+          } catch (e) { return fail('bad_params', `progressPlan: ${e instanceof Error ? e.message : 'could not be read'}`); }
+          if (!plan || !Array.isArray(plan.tasks) || !Array.isArray(plan.elements)) return fail('bad_params', 'progressPlan: this is not a 4D plan (xray-4d plan makes one)');
+        } else plan = src.progressPlan?.() ?? null;
+        run.progressPlanData = plan;
+      }
+      if (!plan) return fail('bad_params', 'progress needs a 4D plan: build one in the 4D tab (open a schedule, link it, press Play) or give progressPlan=build.4d.json (xray-4d plan)');
+      const { pageProgressFrom, progressPageId } = await import('./overheadProgress');
+      const pp = pageProgressFrom(plan, src.scene, data.pins, progressPageId(src.modelName, plan.schedule.sourceHash), src.modelName);
+      if (pp) { data.progress = pp; ctx.log?.(`[overhead] progress: ${pp.acts.length} activities, ${Object.keys(pp.pin).length} pins with activities near them`); } else ctx.log?.('[overhead] progress: the plan has no activity to mark');
+    }
     if (gps && nearPin && !data.pins.some((x) => x.n === nearPin)) ctx.log?.(`[overhead] ${p.name ?? data.regionLabel}: nearPin=${nearPin}: no issue #${nearPin} with a pin on this page, so it starts without an anchor`);
     if (gps && !data.geo) return fail('bad_params', 'The model has no location (no IfcMapConversion in a UTM system and no IfcSite latitude and longitude), so gps is not possible. In the viewer, set a map location (Settings > Map > Align manually) and export from there.');
     let name;
@@ -267,12 +296,12 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string; photos?: boolean; nearby?: number; nearPin?: number } = {}): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const field = ctx.viewer ? ctx.services.get('field') : undefined;
   const src = field?.overhead ? field.overhead.source() : headlessSource(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}) };
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}) };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */
