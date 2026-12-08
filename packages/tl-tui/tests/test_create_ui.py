@@ -22,14 +22,22 @@ from tl_tui.create_ui import CREATE_UI, CreateUi
 #: The ``(command, variant)`` rows of the table; each form ticket adds its rows under its marker.
 EXPECTED_ROWS: frozenset[tuple[str, str]] = frozenset(
     [
-        # --- T01a labour (marker)
+        ("RaiseRequisition", "labor"),  # --- T01a labour (marker)
         # --- T01b material (marker)
         # --- T01c general (marker)
     ]
 )
 #: Valid answers of each row (what a form posts, a ``record`` answer being the record's id).
 VALID_ANSWERS: dict[tuple[str, str], dict[str, str]] = {
-    # --- T01a labour (marker)
+    ("RaiseRequisition", "labor"): {  # --- T01a labour (marker)
+        "subject": "Pipefitters wave one",
+        "craft": "Pipefitter",
+        "headcount": "6",
+        "start_date": "2026-11-02",
+        "end_date": "2026-11-13",
+        "priority": "normal",
+        "for_record_id": "",
+    },
     # --- T01b material (marker)
     # --- T01c general (marker)
 }

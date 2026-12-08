@@ -57,9 +57,6 @@ from tl_core.confidentiality import use_viewer, viewer_for
 from tl_core.files.service import CompleteUpload, FileService, RegisterUpload
 from tl_mod_correspondence.confseed import Hidden, seed_hidden_world
 from tl_mod_correspondence.testing import CorrWorld
-from tl_mod_requisitions.commands import RaiseRequisition
-from tl_tui.action_ui import ENVELOPE, FormField
-from tl_tui.create_ui import CreateUi
 from tl_web import present
 from tl_web.reads import WebReadClient
 
@@ -698,58 +695,13 @@ def req_world_ro(world: World, monkeypatch_module: pytest.MonkeyPatch) -> ReqWor
     return _req_world(world, monkeypatch_module)
 
 
-# --- a test-only create form: the worked example T01a promotes (P2-VP1-S1) --------------------
-
-LABOUR_LABEL = "Raise a labour requisition"
-LABOUR_PRIORITIES = ("low", "normal", "high", "urgent")
-
-
-def make_labour_row() -> CreateUi:
-    """The labour form of ``RaiseRequisition``: what T01a promotes into ``CREATE_UI``."""
-
-    def build(answers: dict[str, str]) -> RaiseRequisition:
-        body = {
-            "kind": "labor",
-            "subject": answers["subject"],
-            "craft": answers["craft"],
-            "headcount": answers["headcount"],
-            "start_date": answers["start_date"],
-            "end_date": answers["end_date"],
-            "priority": answers["priority"],
-        }
-        return RaiseRequisition.model_validate(
-            {**ENVELOPE, "requisition": body, "for_record_id": answers["for_record_id"] or None}
-        )
-
-    return CreateUi(
-        command="RaiseRequisition",
-        variant="labor",
-        label=LABOUR_LABEL,
-        page="requisitions",
-        view_word="requisitions.view",
-        fields=(
-            FormField("subject", "Subject"),
-            FormField("craft", "Craft"),
-            FormField("headcount", "Headcount", kind="number"),
-            FormField("start_date", "Start date", kind="date"),
-            FormField("end_date", "End date", kind="date"),
-            FormField(
-                "priority", "Priority", kind="choice", choices=LABOUR_PRIORITIES, default="normal"
-            ),
-            FormField(
-                "for_record_id", "For", kind="record", record_types=("awp.IWP", "awp.CWP"),
-                required=False,
-            ),
-        ),
-        build=build,
-    )  # fmt: skip
+# --- the labour form of RaiseRequisition: the real row of CREATE_UI (T01a) -----------------------
 
 
 @pytest.fixture
 def labour_row() -> Any:
-    """``labour_row()``: the labour form of ``RaiseRequisition``, written exactly as T01a will
-    promote it into ``CREATE_UI`` (a fresh one each time; the table itself is empty in S1)."""
-    return make_labour_row()
+    """``labour_row``: the labour form of ``RaiseRequisition``, the real row of ``CREATE_UI``."""
+    return present.CREATE_UI[("RaiseRequisition", "labor")]
 
 
 @pytest.fixture

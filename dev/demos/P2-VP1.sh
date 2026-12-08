@@ -10,8 +10,10 @@
 #   3  POST .../new/RaiseRequisition/form without X-CSRF-Token is 403 csrf_refused; with the token, and
 #      with a variant that is no CREATE_UI row (nosuch), it is the generic 404 page; an unknown project
 #      is the same page byte for byte; no event was written (the event count is equal before and after).
-# Clause 4 ("uma raises a labour requisition in the web and sees it in the log") belongs to T01a and is
-# added there; it is not stubbed here.
+#  4  uma raises a labour requisition in the web and sees it in the log: the button on the log, the form's
+#      fields, the submit (a posted requester=rob is ignored) answering `<label>: done` with HX-Refresh, one
+#      Requisition.Raised event more, the subject in the log and in `tl req ls` with uma as requester; a headcount of 0 answers a
+#      status line `! ` and writes no event.
 #
 # Seeding: no module declares a class source for an IWP in a real ledger yet, so a restricted IWP is
 # modelled the way the API and web tests do: a small class table in the ledger and a `ConfidentialSource`
@@ -85,6 +87,7 @@ sign_in() { # sign_in JAR NAME: a web sign-in; the cookie goes into JAR
     "$TL_DEMO_URL/web/sign-in")"
 }
 event_count() { TL_DEMO_MODE=count uv run python "$workdir/driver.py" 2> >(grep -v 'UV_NATIVE_TLS' >&2); }
+raised_count() { TL_DEMO_MODE=raised uv run python "$workdir/driver.py" 2> >(grep -v 'UV_NATIVE_TLS' >&2); }
 
 # The driver: `count` prints the number of events; `classes` writes the class table that makes the second
 # IWP restricted. The launcher: the server of `tl serve` with that class table installed as a source.
@@ -101,6 +104,10 @@ TABLE = "p2vp1_demo_class"
 if mode == "count":
     with open_uow(target, readonly=True) as uow:
         print(uow.conn().execute(text("SELECT COUNT(*) FROM events")).scalar_one())
+elif mode == "raised":
+    with open_uow(target, readonly=True) as uow:
+        print(uow.conn().execute(text(
+            "SELECT COUNT(*) FROM events WHERE event_type = 'Requisition.Raised'")).scalar_one())
 elif mode == "classes":
     hidden = os.environ["TL_DEMO_HIDDEN_IWP"]
     with open_uow(target) as uow:
@@ -269,9 +276,49 @@ run_backend() {
   [ "$before" = "$after" ] || fail "events were written: $before before, $after after"
   echo "PASS clause 3"
 
+  step "[$backend] clause 4: uma raises a labour requisition in the web and sees it in the log"
+  subject="Pipefitters wave four"
+  sign_in "$workdir/jar-uma" uma
+  expect_code "$code" 303 "the uma sign-in"
+  fetch "$workdir/jar-uma" uma-log GET /web/p/P123/requisitions
+  expect_code "$code" 200 "the requisition log for uma"
+  has "$workdir/uma-log.body" "New Raise a labour requisition" "the log offers no labour button"
+  csrf="$(csrf_of "$workdir/uma-log.body")"
+  [ -n "$csrf" ] || fail "the page carries no CSRF token"
+  fetch "$workdir/jar-uma" uma-form POST /web/p/P123/new/RaiseRequisition/form -H "Origin: $TL_DEMO_URL" \
+    -H "X-CSRF-Token: $csrf" -d variant=labor
+  expect_code "$code" 200 "the labour form"
+  has "$workdir/uma-form.body" "f-subject" "the labour form has no subject field"
+  has "$workdir/uma-form.body" "f-headcount" "the labour form has no headcount field"
+  has "$workdir/uma-form.body" "f-for_record_id" "the labour form has no for field"
+  before="$(raised_count)"
+  fetch "$workdir/jar-uma" uma-raise POST /web/p/P123/new/RaiseRequisition -H "Origin: $TL_DEMO_URL" \
+    -H "X-CSRF-Token: $csrf" -d variant=labor --data-urlencode "subject=$subject" -d craft=Pipefitter \
+    -d headcount=2 -d start_date=2026-12-01 -d end_date=2026-12-04 -d priority=normal \
+    -d for_record_id="$IWP_LOW" -d requester=rob
+  expect_code "$code" 200 "the labour submit"
+  # header names are case-insensitive (RFC 9110); the server sends them lower-cased
+  grep -qi "^hx-refresh: true" "$workdir/uma-raise.head" || fail "the labour submit does not refresh the log"
+  has "$workdir/uma-raise.body" "Raise a labour requisition: done" "the labour submit is not done"
+  after="$(raised_count)"
+  [ "$((after - before))" = 1 ] || fail "requisitions raised: $before before, $after after (expected one more)"
+  fetch "$workdir/jar-uma" uma-log-after GET /web/p/P123/requisitions
+  has "$workdir/uma-log-after.body" "$subject" "the log does not list the new requisition"
+  as ada tl req ls --project P123 --limit 100 | grep -- "$subject" > "$workdir/cli-new.txt" || fail "tl req ls lacks the new requisition"
+  grep -q "uma" "$workdir/cli-new.txt" || fail "tl req ls does not show uma as requester: $(cat "$workdir/cli-new.txt")"
+  lacks "$workdir/cli-new.txt" "rob" "tl req ls shows rob, not uma, as requester"
+  before="$(event_count)"
+  fetch "$workdir/jar-uma" uma-bad POST /web/p/P123/new/RaiseRequisition -H "Origin: $TL_DEMO_URL" \
+    -H "X-CSRF-Token: $csrf" -d variant=labor --data-urlencode "subject=$subject" -d craft=Pipefitter \
+    -d headcount=0 -d start_date=2026-12-01 -d end_date=2026-12-04 -d priority=normal -d for_record_id=
+  has "$workdir/uma-bad.body" "! " "a headcount of 0 answers no status line"
+  after="$(event_count)"
+  [ "$before" = "$after" ] || fail "a refused headcount wrote events: $before before, $after after"
+  echo "PASS clause 4"
+
   stop_server
   drop_pg
-  echo "[$backend] clauses 1-3 passed"
+  echo "[$backend] clauses 1-4 passed"
 }
 
 for backend in ${TL_DEMO_BACKENDS:-sqlite postgres}; do
