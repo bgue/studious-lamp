@@ -1,26 +1,23 @@
 # ADR-0033 — Viewer host and fragment contract: one fragment URI, VIEW and CREATE, a sandboxed pane, signed model bytes
 
-Status: proposed
+Status: proposed; decision 8 accepted by the owner 2026-12-08 (decision 8 only; the rest of the ADR is proposed)
 Date: 2026-12-08
-Deciders: repository owner (decides; approver of every gate below); design lead (draft); orchestrator (plan of record
-`docs/build-spec/tranche-2026-12-08.md`, plan check F1 to F15). Changes the web content policy, adds a bearer route
-with no session, a core interface, a schema package and settings, so a human gate (§25.5) and APPROVALS lines apply.
-Brief sections: §10 (the `xref` fields), §10.6 sketches 9 and 10, §23 (models), §16 (web readiness), §8 (permissions),
-§18.12 (agents propose), §20.1 (file slots), §25.5 (gates). Builds on ADR-0006 (no AGPL code in the product),
-ADR-0009, ADR-0010, ADR-0016, ADR-0017, ADR-0029, ADR-0031. Folds in and partly supersedes ADR-0023 (decision 9).
-Specs: `specs/drawings-model-panel.md`, `module-designs/models.md`.
+Deciders: repository owner (decides; approver of every gate); design lead (draft); orchestrator (plan of record
+`build-spec/tranche-2026-12-08.md`, check F1 to F15). New CSP, bearer route, core interface, schema package and
+settings: a human gate (§25.5). Revised 2026-12-08 on the owner's answers (external mode, hosting, decision 8).
+Brief sections: §10 (`xref` fields), §10.6, §23 (models), §16, §8, §18.12 (agents propose), §20.1 (file slots), §25.5.
+Builds on ADR-0006 (no AGPL code in the product), ADR-0009, ADR-0010, ADR-0016, ADR-0017, ADR-0029, ADR-0031. Folds
+in and partly supersedes ADR-0023 (decision 9). Specs: `specs/drawings-model-panel.md`, `module-designs/models.md`.
 
 ## Context
-The owner has a client-side model viewer built on xeokit and web-ifc, with its own markup, BCF issues and exports to
-static HTML and PDF. xeokit is AGPL, so the viewer stays a separate app that we load by URL from its own origin and
-never bundle or serve. The owner wants it as a collapsible pane on any web page, behind a flag, with two verbs: VIEW
-(open an element, a mini-model scope or a drawing region) and CREATE (start a record from a model fragment, with a
-photo, as field practice expects). No URI convention exists. Today the web client sends one constant policy
-(`tl_web/app.py` `CSP`, no `frame-src`, so no frame can load), `/web/` bodies are capped at 64 KiB
-(`tl_api.auth.BODY_LIMITS`), `tl_web/files.py` mirrors file reads only (no upload), and the session cookie is
-`Path=/web`. Models (lite) has no element index, so the server cannot map an element id to a record. A fragment is a
-new way to name hidden things, so every answer about one must look the same for hidden, missing and unknown
-(phrase 140, ADR-0016).
+The owner has a client-side model viewer on xeokit and web-ifc, with its own markup, BCF issues and exports to static
+HTML and PDF. xeokit is AGPL, so the viewer stays a separate app loaded by URL from its own origin, never bundled or
+served by us. The owner wants it as a collapsible pane on any web page, behind a flag, with two verbs: VIEW (an
+element, a mini-model scope or a drawing region) and CREATE (start a record from a model fragment, with a photo). No
+URI convention exists. Today the web client sends one constant policy (`tl_web/app.py` `CSP`, no `frame-src`), `/web/`
+bodies are capped at 64 KiB (`tl_api.auth.BODY_LIMITS`), `tl_web/files.py` mirrors file reads only, and the session
+cookie is `Path=/web`. Models (lite) has no element index, so no element id can be mapped to a record. A fragment is
+a new way to name hidden things, so hidden, missing and unknown must answer alike (phrase 140, ADR-0016).
 
 ## Decision
 
@@ -63,12 +60,11 @@ new way to name hidden things, so every answer about one must look the same for 
    when the flags and the origin setting allow it (decision 10), else nothing. To show something, the page script
    posts the fragment to `POST /web/p/{project}/viewer/open`. The server parses it, resolves the document, revision
    and scope under the reader's class filter, and answers an **open packet**: the canonical fragment, a plain label
-   (at most 120 characters), and for a model up to 20 signed source URLs (decision 4). The script hands the packet to
-   the frame over the bridge. The frame `src` is always the fixed viewer entry address; a fragment never appears in a
-   URL sent to the viewer's host. A drawing fragment does not use the frame: the server answers the existing PDF page
-   `/web/p/{project}/files/{file_id}/view?page=&box=`. A record's own locations come from
-   `GET /records/{id}/locations` (decision 9), each hit carrying a fragment. The TUI shows the same hits as a text
-   list with one "open in the browser" link per hit, built by the server from `TL_WEB_URL`.
+   (at most 120 characters), and for a model up to 20 source URLs (signed or external, decision 4). The script hands
+   the packet to the frame over the bridge. The frame `src` is always the fixed viewer entry address; a fragment never
+   appears in a URL sent to the viewer's host. A stored drawing does not use the frame: the server answers the PDF
+   page `/web/p/{project}/files/{file_id}/view?page=&box=`. A record's own locations come from `GET
+   /records/{id}/locations` (decision 9). The TUI shows the hits as text, each with an "open in the browser" link.
    *Reason: the server builds every link and every byte URL, so the page and the viewer never name a file.*
 
 3. **CREATE.** One command, `models.CreateFromFragment` `{target_command, target_args, fragment, viewpoint?,
@@ -95,27 +91,44 @@ new way to name hidden things, so every answer about one must look the same for 
    `propose_create_from_fragment`, which files a proposal holding the command; agents attach no photo in v1.
    *Reason: one typed command gives people and agents the same checks, and a proposal can hold exactly one command.*
 
-4. **Model bytes.** Model and scope files are files of document revisions in our own store; a Models record holds
-   no URL. The viewer fetches bytes only from `GET /viewer-bytes/{token}`, outside `/web`, so the session cookie is
-   never sent and none is set. A token is issued only inside an open packet, after the class filter; it is an
-   HMAC-SHA-256 over `{file id, project, account, expiry, random id}` under a key derived from the web secret with
-   its own label. Scope: one file per token, GET and HEAD, byte ranges allowed. TTL: `viewer.bytes_ttl_seconds`,
-   default 300, bounds 60 to 900; the viewer asks for a fresh packet (`open` again) when one runs out. At redemption
-   the server checks the signature and expiry and runs the class filter again as the issuing account, so a
-   reclassification or a disabled account bites at once. Every failure is one 404 with one body. Answer headers:
-   `Access-Control-Allow-Origin` set to exactly the viewer origin, no credentials, `Cache-Control: private,
-   no-store`, octet-stream, `nosniff`. A file over `viewer.bytes_max_size` is refused, never truncated (R-P3-6).
-   Limits: 20 tokens per packet, 60 packets per person per 10 minutes. Logged: at issue the actor, project, model
-   record, file id, expiry and token id (a hash); at redemption the token id, status and byte count. The token is
-   never logged; the access-log filter that hides `/web/q/` codes also hides this path.
-   *Reason: bytes leave only after the filter, to one reader, for minutes, and the viewer's host never sees a cookie.*
+4. **Model bytes: two modes, set per file on the Models record (`storage`).**
+   **`stored` (enforced).** The file is a file of a document revision in our store; the record holds no URL. The
+   viewer fetches it only from `GET /viewer-bytes/{token}`, outside `/web`, so the session cookie is never sent and
+   none is set. A token is issued only inside an open packet, after the class filter; it is an HMAC-SHA-256 over
+   `{file id, project, account, expiry, random id}` under a key derived from the web secret with its own label.
+   Scope: one file per token, GET and HEAD, byte ranges allowed. TTL: `viewer.bytes_ttl_seconds`, default 300,
+   bounds 60 to 900; the viewer asks for a fresh packet when one runs out. At redemption the server checks signature
+   and expiry and runs the class filter again as the issuing account, so a reclassification or a disabled account
+   bites at once. Every failure is one 404 with one body. Headers: `Access-Control-Allow-Origin` exactly the viewer
+   origin, no credentials, `private, no-store`, octet-stream, `nosniff`. A file over `viewer.bytes_max_size` is
+   refused, never truncated (R-P3-6). Limits: 20 sources per packet, 60 packets per person per 10 minutes. Logged:
+   at issue the actor, project, model record, file id, expiry and token id (a hash); at redemption the token id,
+   status and byte count; never the token (the access-log filter for `/web/q/` codes also hides this path).
+   **`external` (not enforced).** The file stays in the owner's storage; the record holds one `https` locator (at
+   most 2 000 characters, no user or password part) and no bytes. Our server never fetches, proxies, caches, signs
+   or checks it; the open packet hands the locator to the viewer, which fetches it itself under its own rules, with
+   whatever sign-in that storage asks for (those credentials never pass through us or the bridge). What we promise:
+   the Models record, its fragments, the locations read, resolve and prefill follow the class filter as for any of
+   OUR records, so hidden still equals missing for them. What we cannot promise: who can fetch the bytes (anyone
+   holding the locator), a TTL, a fetch log, a size bound, or that a pinned revision still names the same bytes.
+   Rules: off unless `viewer.external_models.allowed` is true; an external model or scope record is class
+   `internal` and a stricter class is refused while it is external; a `restricted` or `privileged` record may not
+   carry an `xref` to it and a Viewpoint of it is always `internal`, so it cannot link to such a record (ordinary
+   refusals: the actor reads both ends); the record screens, the pane header, the hit list and the TUI list show
+   **"external, access not enforced by the platform"** beside it; a snapshot of it is still re-encoded and stored by
+   us. An external drawing opens in the viewer frame only, never in our PDF page. A packet may mix both modes; each
+   source says `signed` or `external`.
+   *Reason: stored bytes leave only after the filter, for minutes; external bytes were never ours to guard, so we say so.*
 
 5. **Origin, CSP, sandbox, bridge.** One company setting `viewer.origin` holds an `https` origin (scheme, host,
    optional port; `http://localhost` allowed in dev and test only). It is refused when it equals the product's own
-   origin or shares its registrable domain. `viewer.entry_path` (default `/`) is the path loaded. **CSP:** `CSP`
+   origin or shares its registrable domain. `viewer.entry_path` (default `/`) is the path loaded.
+   **Deployment:** the viewer is a static app, so the owner may host its files on any separate domain (object storage
+   or a CDN) and name it in the setting; same-site hosting stays refused. **CSP:** `CSP`
    becomes a function of that one value, read once at mount (setting effect `restart`): `frame-src <origin>` when
    set, `frame-src 'none'` when not; nothing else changes (`frame-ancestors 'none'`, `script-src 'self'` stay). No
-   record, model or request can add an origin. **Frame:** `sandbox="allow-scripts allow-same-origin
+   record, model, external locator or request can add an origin, and `/web` pages gain no `connect-src` or
+   `img-src` host: external bytes are fetched inside the frame, under the viewer's own policy. **Frame:** `sandbox="allow-scripts allow-same-origin
    allow-downloads"`, `allow=""`, `referrerpolicy="no-referrer"`. `allow-same-origin` is needed so the frame keeps
    its real origin (without it `event.origin` is `null` and no exact target origin can be used); it is safe only
    because the origin is never ours, which the setting check enforces. No top navigation, popups, popups escaping
@@ -132,8 +145,10 @@ new way to name hidden things, so every answer about one must look the same for 
    | `result` | page to viewer | `id`, `ok`, one fixed text | Tells the viewer the hand-over ended |
    The page accepts a message only when `event.origin` equals `viewer.origin` exactly **and** `event.source` is the
    frame's own window, and drops anything else silently. It posts with `targetOrigin` set to exactly `viewer.origin`,
-   never `*`. No session token, CSRF token, cookie value, record text or account name ever crosses the bridge; the
-   only secrets that cross are the signed byte URLs of decision 4. Text from the viewer is shown as text only.
+   never `*`. No session token, CSRF token, cookie value or account name ever crosses the bridge; what crosses is the
+   fragment, the label and the source URLs of decision 4 (signed or external). Viewer text is shown as text only.
+   The owner implements the viewer side. WEB-V1 delivers the reference page (the fake viewer, one static file the
+   owner builds against) and a message conformance test that either side can run against it.
    *Reason: one static origin keeps the policy constant, and the viewer is treated as untrusted content throughout.*
 
 6. **The `xref` property set.** Defined in the platform schema package `tl.spatial@1.0.0`
@@ -167,8 +182,8 @@ new way to name hidden things, so every answer about one must look the same for 
    through decision 3 or the record's own attach action; an upload not attached within 24 hours is removed.
    *Reason: a slot bounds type and size where an unslotted file would allow any type up to 5 GiB.*
 
-8. **Create forms: ACTION_UI-style forms built from command models, not forms-engine create sources.** Read in the
-   code: `FormSource.binding` is frozen and keyed on an existing record, so a create source is a change to a frozen
+8. **Create forms: ACTION_UI-style forms built from command models, not forms-engine create sources.**
+   Status: accepted by the owner 2026-12-08 (decision 8 only; the rest of the ADR is proposed). Read in the code: `FormSource.binding` is frozen and keyed on an existing record, so a create source is a change to a frozen
    contract; a template per create command would repeat the field rules the command model already holds; format 2
    has no record picker and no repeated lines; the web fill projection leaves photo fields out; and fragment, viewpoint and
    photos are server-held context, not answers. `ACTION_UI` already turns answers into a command model and runs it
@@ -198,7 +213,7 @@ new way to name hidden things, so every answer about one must look the same for 
     | Key | Scope | Default | Who may set |
     |---|---|---|---|
     | `viewer.origin`, `viewer.entry_path` | company | empty, `/` | platform admin; effect `restart`, risk `dangerous` |
-    | `viewer.pane.allowed` | company | false | platform admin |
+    | `viewer.pane.allowed`, `viewer.external_models.allowed` | company | false | platform admin |
     | `viewer.pane.enabled` | project | false | project admin or platform admin |
     | `viewer.bytes_ttl_seconds`, `viewer.bytes_max_size` | company | 300, 2 GiB | platform admin |
     The pane exists for a request only when the origin is set, `allowed` is true and the project's `enabled` is true.
@@ -225,41 +240,39 @@ new way to name hidden things, so every answer about one must look the same for 
 | # | Row | What the review must see |
 |---|---|---|
 | S1 | Fragment resolve, prefill and locations answer hidden like missing | Five-reader walk on each; a twin test compares whole answers for missing against hidden; no count, rank or id gap |
-| S2 | Model bytes only through signed URLs after the filter | No other route serves a model file to the viewer origin; TTL, one file per token, filter again at redemption, no cookie, token never logged |
-| S3 | CSP, sandbox and bridge | `frame-src` from the one setting; own origin and same site refused; origin and source checks; exact target origin; size caps; closed shapes; no tokens |
+| S2 | Stored model bytes only through signed URLs after the filter | No other route serves a stored model file to the viewer origin; TTL, one file per token, filter again at redemption, no cookie, token never logged |
+| S3 | CSP, sandbox and bridge | `frame-src` from the one setting, unchanged by any external locator; reference page and conformance test pass; own origin and same site refused; origin and source checks; exact target origin; size caps; closed shapes; no tokens |
 | S4 | Photo upload | Cookie and CSRF; signature check; size and count caps; body-limit row; snapshot re-encode in the bounded worker; upload id bound to its account |
 | S5 | Exports are downloads only | Static HTML exports served by `download_headers` (octet-stream, attachment, sandbox policy); never inline, never framed, no `frame-src 'self'` |
 | S6 | Prefill only from readable rows | Prefill reads through the reader's filter; a hidden source gives an empty field and the same page bytes otherwise |
 | S7 | `xref` and viewpoint class (added) | Write refused when the model is stricter than the record; snapshot never on the target record; known limit: a model reclassified later leaves ids in `xref` (the locations read hides the hit) |
 | S8 | Settings (added) | Only a platform admin sets origin and `allowed`; a change needs a restart; `enabled` without `allowed` refused |
 | S9 | EXIF (added) | No external path sends an original `photo` file; thumbnails carry no metadata |
+| S10 | External models (added) | Off by default; the server never fetches or proxies a locator; `https` only; class rules refuse restricted and privileged references; the notice shows on every surface; our record still answers hidden like missing (walk and twin tests) |
 One review covers the range `<trunk before wave 2>..<head>`; S3 is also reviewed when WEB-V1 merges (see notes).
 
 ## Gates (decision 13)
 Each gate has the owner as approver and one APPROVALS line before its merge.
 1. Acceptance of this ADR, and of ADR-0023 as amended by decision 9.
-2. The CSP, frame and bridge change (WEB-V1), with the change to `specs/web-client-i1` section 5.
-3. The Models schema: model, scope, viewpoint, `CreateFromFragment` (MOD-1, MOD-3).
+2. The CSP, frame and bridge change and the settings of decision 10 (WEB-V1), with `specs/web-client-i1` section 5.
+3. The Models schema: model, scope (both with `storage` and the external locator), viewpoint, `CreateFromFragment`.
 4. The `photo` slot on the four types (PHOTO-1a).
 5. The `tl.spatial` package and the `xref` property set (MOD-2).
 6. The web upload route and its body-limit row (W2).
 7. The bearer route `/viewer-bytes/` and its signing key (MOD-2).
-8. New route and tool allows: locations, viewer open, the create route pair, the two MCP tools (MOD-2, MOD-3).
-9. The `tl_core.locators` contract freeze and the `throughline.locators` entry-point group (MOD-2).
-10. The settings of decision 10 and their access (WEB-V1).
+8. New route and tool allows (locations, viewer open, the create pair, two MCP tools) and the `tl_core.locators`
+   contract freeze with its entry-point group (MOD-2, MOD-3).
 
 ## Consequences
 - Contracts changed: new `tl_core/locators/` (contract, fragment parser, registry, fake, `xref` locator) and the
   entry-point group `throughline.locators`; `ClientInterface.locations`; module `models` (lite) with `models.Model`,
   `models.Scope`, `models.Viewpoint`, the command `CreateFromFragment` and two MCP tools; package `tl.spatial@1.0.0`;
-  the slot `photo` on four types; six settings; `CREATE_UI` and three `FormField` kinds; in `tl-web` the pane slot,
+  the slot `photo` on four types; seven settings; `CREATE_UI` and three `FormField` kinds; in `tl-web` the pane slot,
   the bridge script, the routes of decision 11 and a CSP that is no longer a constant; one body-limit row and one
   public-path entry in `tl_api.auth`; subject rows in `tl_core/confidentiality.py` by the wave's one owner (MOD-1).
-- Existing events unchanged: no event, ledger column, hash or archive format changes. New events are those of the
-  new Models records; `xref` uses the existing property-set event; files use the existing file events.
-- No data migration: no existing table or row changes; promoted columns are added by the existing mechanism.
-- ADR-0023 is accepted as amended; `module-designs/models.md` keeps its converter and workspace for Phase 3.
-- Not built here: BCF import and export, a converter, an element index, drawing-region CREATE, mechanical automation.
+- Existing events unchanged: no event, ledger column, hash or archive format changes; `xref` and files use the
+  existing events. No data migration: no existing table or row changes; promoted columns use the existing mechanism.
+- ADR-0023 is accepted as amended; `module-designs/models.md` keeps its converter for Phase 3. Not built here: BCF import and export, a converter, an element index, drawing-region CREATE, mechanical automation.
 
 ## Alternatives considered
 | Option | Why not |
@@ -267,8 +280,7 @@ Each gate has the owner as approver and one APPROVALS line before its merge.
 | Bundle the viewer in `tl-web` (no frame) | xeokit is AGPL (ADR-0006); its script would also run in our origin with the session |
 | A viewer origin per model or project | `frame-src` would depend on data; one bad row would widen the policy (plan check F3) |
 | `xref` as a key on commands, like `intent` | A ledger column, a hash change and an archive verifier change; not current state; cannot be edited (F12) |
-| The viewer stores and serves its own model files | Bytes outside our class filter: a hidden model leaks to anyone with its URL (F1) |
-| Fragment as JSON in base64 | Not readable, no canonical form, no room for a grammar test; the 2 KB cap cut selections to 50 |
+| The viewer's storage as the only place for model files | No enforced mode at all (F1); kept as the labelled `external` mode, never for restricted work |
 | Forms-engine create sources | Decision 8: frozen record-keyed contract, duplicate field rules, no pickers or lines, no photo projection |
 | Cookie-authenticated byte route with credentialed CORS | Sends our session to requests made by untrusted script; a token names one file for minutes |
 | A sandbox without `allow-same-origin` | Opaque origin: no origin check, target origin `*`, and the viewer's own workers and storage break |
@@ -283,7 +295,7 @@ Each gate has the owner as approver and one APPROVALS line before its merge.
 | PHOTO-1a | 0.5 | Decision 7: slot definition |
 | FIX-1 | 0.25 | None |
 | MOD-1 | 3.25 | Model, scope, viewpoint (decision 3 fields), subject rows |
-| WEB-V1 | 2 | Decisions 2, 5, 10: pane slot, CSP, frame, bridge, settings, fake viewer |
+| WEB-V1 | 2 | Decisions 2, 5, 10: pane slot, CSP, frame, bridge, settings, reference page, conformance test |
 | W2 | 2.5 | Decision 7: upload route; punch, RFI and inspection forms on `CREATE_UI` |
 | MOD-2 | 2 | Decisions 1, 4, 6, 9: parser, resolver, byte route, `xref`, locator, locations route |
 | PANEL | 1.5 | Decision 2: locations in the pane, TUI list and link |
@@ -292,38 +304,27 @@ Each gate has the owner as approver and one APPROVALS line before its merge.
 | Total | 19.5 | Plan reserve of about 4 on top |
 
 ## Design lead notes
-Not part of the decision. Where I disagree with the plan, what the plan check missed, and what I would cut or move.
-1. **The byte route is in the wrong item.** The plan puts the signed-URL route in WEB-V1 (wave 2). It needs the
-   resolver and Models records, which arrive in MOD-1 and MOD-2. I moved it to MOD-2 above. WEB-V1 is then honestly
-   2 points; MOD-2 is nearer 3 (parser, resolver, token route, `xref`, locator, route) than 2.
-2. **W1 cannot start beside the ADR.** Decision 8 shapes W1's builder piece. Ask the owner to accept decision 8
-   on day one, or start W1 with the requisition and work order read pages only and hold the form piece.
-3. **Sizes.** W1 at 2 covers two logs, two record pages, the create table and three forms; the plan check asked for
-   2 pieces and 8 tickets and the plan gives 1 and 4. I expect 3. MOD-3 carries a composite command across four
-   modules, the atomic unit of work and the agent path; I expect 3.5. Realistic total 23 to 24 before reserve, so
-   plan for 27, or order MOD-3 as requisitions, punch, RFI, inspection so a slip drops the tail without rework.
-   `PlanInspection` is planning, not a field raise; it is the weakest fit of the four.
-4. **Missed: where the model bytes are today.** Decision 4 only works if the owner's existing web material is
-   registered as document revision files in our store. Nobody has sized that load. It may be the real critical path.
-5. **Missed: the viewer side of the bridge.** The owner's app must implement `ready`, `open` and the hand-overs. That
-   work is outside this repository and unsized. The fake viewer proves our half only; the close demo needs one run
-   against the real viewer, and the fake should ship as the reference page the owner builds against.
-6. **Missed: the sandbox trade.** Exact origin checks need `allow-same-origin`, which is safe only when the viewer
-   is on another site. If the owner planned a sub-domain of the product's own domain, decision 5 refuses it.
+Not part of the decision.
+1. **The byte route is in the wrong item.** WEB-V1 (wave 2) cannot build the signed-URL route: it needs the resolver
+   and Models records. I moved it to MOD-2, which is then nearer 3 points than 2 (more with the external mode).
+2. **W1 and the ADR.** Settled: the owner accepted decision 8 on 2026-12-08, so W1's form piece may start.
+3. **Sizes.** W1 at 2 covers two logs, two record pages, the create table and three forms (the plan check asked for
+   2 pieces and 8 tickets; the plan gives 1 and 4): I expect 3. MOD-3 carries a composite command across four modules,
+   one unit of work and the agent path: I expect 3.5. Plan for 27 in all, and build MOD-3 as requisitions, punch,
+   RFI, inspection so a slip drops the tail. `PlanInspection` is planning, not a field raise: the weakest fit.
+4. **Model bytes, two modes.** With "either", loading files into our store is off the critical path: a model can
+   start `external` and move to `stored`. Every model that restricted work points at still needs the (unsized) load.
+5. **The viewer side of the bridge** is the owner's work; the close demo needs one run against the real viewer.
+6. **The sandbox trade.** Exact origin checks need `allow-same-origin`, safe only when the viewer is on another
+   site. The owner is agnostic on hosting, so this costs nothing: static files on a separate domain, named once.
 7. **Missed: the 64 KiB `/web/` body cap** lives in `tl_api/auth.py`, which no stream owns in the plan. W2 must own
    that row, and the public-path entry for `/viewer-bytes/` needs an owner too (MOD-2).
-8. **Missed: class mismatch.** An internal punch item pointing at a restricted model leaks through raw property
-   values and through a snapshot on the record. Decisions 3 and 6 close the write side; the reclassify case is a
-   known limit (S7) that the owner should see.
+8. **Missed: class mismatch.** An internal punch item pointing at a restricted model leaks through raw property values
+   and a snapshot on the record. Decisions 3 and 6 close the write side; a later reclassify is a known limit (S7).
 9. **Missed: the CSP is asserted as a constant** in the web spec and its tests. The gate must cover the spec edit,
    and the setting must be restart-only or the header becomes a database read on every answer.
-10. **Missed: two issue lists.** The viewer keeps its own BCF issues and we keep punch items. Field people will not
-    know which to use. Suggest the viewer hides or relabels its own issue button when embedded.
-11. **Review timing.** One security review at the close is late for the CSP and bridge. Review S3 when WEB-V1 merges,
-    before PANEL and MOD-3 build on it; keep the range review for the rest.
-12. **Cut or defer.** Drawing-region CREATE (VIEW of a region is enough for v1); `selection-changed` could go with no
-    loss (the page needs nothing until a hand-over); agent photos; HEIC photos (refused in v1, an owner question);
-    the TUI link needs a browser session, so it opens the sign-in page first, which is fine and should be said.
-13. **Check before MOD-2 is cut.** That a platform package can bind a property set to the four module types and
-    promote columns without X5a. The `co.acme.engineering` fixture does this for one requisition type, which
-    suggests yes, but the plan states it as fact and I have not seen it run for all four.
+10. **Missed: two issue lists** (the viewer's BCF issues, our punch items). Relabel the viewer's button when embedded.
+11. **Review timing.** The close is late for the CSP and bridge: review S3 when WEB-V1 merges, the rest at the close.
+12. **Cut or defer.** Drawing-region CREATE; `selection-changed` (the page needs nothing until a hand-over); agent
+    photos; HEIC (refused in v1, taken as the default). The TUI link opens the sign-in page first; say so.
+13. **Check before MOD-2 is cut:** a platform package binding `xref` to all four types without X5a (seen for one).
