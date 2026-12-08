@@ -111,7 +111,7 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    the Models record, its fragments, the locations read, resolve and prefill follow the class filter as for any of
    OUR records, so hidden still equals missing for them. What we cannot promise: who can fetch the bytes (anyone
    holding the locator), a TTL, a fetch log, a size bound, or that a pinned revision still names the same bytes.
-   Rules: off unless `viewer.external_models.allowed` is true; an external model or scope record is class
+   Rules: no separate setting (owner 2026-12-08: external mode is available wherever the pane is); an external model or scope record is class
    `internal` and a stricter class is refused while it is external; a `restricted` or `privileged` record may not
    carry an `xref` to it and a Viewpoint of it is always `internal`, so it cannot link to such a record (ordinary
    refusals: the actor reads both ends); the record screens, the pane header, the hit list and the TUI list show
@@ -213,7 +213,7 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
     | Key | Scope | Default | Who may set |
     |---|---|---|---|
     | `viewer.origin`, `viewer.entry_path` | company | empty, `/` | platform admin; effect `restart`, risk `dangerous` |
-    | `viewer.pane.allowed`, `viewer.external_models.allowed` | company | false | platform admin |
+    | `viewer.pane.allowed` | company | false | platform admin |
     | `viewer.pane.enabled` | project | false | project admin or platform admin |
     | `viewer.bytes_ttl_seconds`, `viewer.bytes_max_size` | company | 300, 2 GiB | platform admin |
     The pane exists for a request only when the origin is set, `allowed` is true and the project's `enabled` is true.
@@ -248,7 +248,7 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
 | S7 | `xref` and viewpoint class (added) | Write refused when the model is stricter than the record; snapshot never on the target record; known limit: a model reclassified later leaves ids in `xref` (the locations read hides the hit) |
 | S8 | Settings (added) | Only a platform admin sets origin and `allowed`; a change needs a restart; `enabled` without `allowed` refused |
 | S9 | EXIF (added) | No external path sends an original `photo` file; thumbnails carry no metadata |
-| S10 | External models (added) | Off by default; the server never fetches or proxies a locator; `https` only; class rules refuse restricted and privileged references; the notice shows on every surface; our record still answers hidden like missing (walk and twin tests) |
+| S10 | External models (added) | No separate setting (owner 2026-12-08), so the notice and class rules carry the weight; the server never fetches or proxies a locator; `https` only; class rules refuse restricted and privileged references; the notice shows on every surface; our record still answers hidden like missing (walk and twin tests) |
 One review covers the range `<trunk before wave 2>..<head>`; S3 is also reviewed when WEB-V1 merges (see notes).
 
 ## Gates (decision 13)
