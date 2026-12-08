@@ -6549,8 +6549,8 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
   ),
   'Script tab/Problems': h(
     'The list shows each error and each warning of the script with its line and column.',
-    'Each row says what is wrong and how to fix it. A click takes you to the spot.',
-    'Click a row. Fix the marked text.',
+    'Each row says what is wrong and how to fix it. A click takes you to the spot. Open Details under a row for the technical part: the grammar rule and the words that fit.',
+    'Click a row. Fix the marked text. Copy details copies every problem with its technical part, for a bug report or an agent.',
     'Report: Onboarding checklist',
   ),
   'Script tab/Parameters': h(

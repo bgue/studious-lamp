@@ -6,6 +6,7 @@ import type { ViewerApp } from '../app';
 import { getScorePlayer } from '../anim/score';
 import type { ElementRef, PlayOptions, ScorePlayerApi } from '../anim/score';
 import { compileScript } from '../anim/script/compiler';
+import type { ScriptDiagnostic } from '../anim/script/diagnostics';
 import type { CompileOptions } from '../anim/script/compiler';
 import { runScript } from '../anim/script/runner';
 import { lexLine } from '../anim/script/lexer';
@@ -23,6 +24,9 @@ import { viewerContext } from '../ops/viewerContext';
 import { AGENT_SCRIPT_LIMITS } from '../mcp/protocol';
 import type { ModelInfoResult, ScriptCheckResult, ScriptDiag } from '../mcp/protocol';
 import { getAgentIssues } from './issuesPort';
+
+/** A diagnostic as the bridge returns it: line, severity and the message with its hint, plus column, code and the technical trace. */
+const scriptDiag = (d: ScriptDiagnostic): ScriptDiag => ({ line: d.line, col: d.col, severity: d.severity, message: d.hint ? `${d.message} ${d.hint}` : d.message, ...(d.code ? { code: d.code } : {}), ...(d.trace ? { trace: d.trace } : {}) });
 import type { AgentDeps, Params, StartRunResult } from './dispatcher';
 
 const tokens = new WeakMap<object, number>();
@@ -158,7 +162,7 @@ export function createDeps(app: ViewerApp, ui: HostUi): AgentDeps {
 
     check(text, params): ScriptCheckResult {
       const { score, errors } = compileScript(text, compileOptions(params));
-      const diags: ScriptDiag[] = errors.map((d) => ({ line: d.line, severity: d.severity, message: d.hint ? `${d.message} ${d.hint}` : d.message }));
+      const diags: ScriptDiag[] = errors.map(scriptDiag);
       // A wait makes no cue, so the compiler's own duration limit does not see it: the agent limit is checked on the score.
       if (score && score.duration > AGENT_SCRIPT_LIMITS.maxDuration) diags.push({ line: 1, severity: 'error', message: `The script runs longer than ${AGENT_SCRIPT_LIMITS.maxDuration} seconds.` });
       const ok = score !== null && !diags.some((d) => d.severity === 'error');
@@ -188,7 +192,7 @@ export function createDeps(app: ViewerApp, ui: HostUi): AgentDeps {
       if (!res.ok || !res.score) {
         runOpts = null;
         const first = res.errors.find((e) => e.severity === 'error');
-        if (first) return { ok: false, error: { code: 'compile_error', message: `Line ${first.line}: ${first.message}` } };
+        if (first) return { ok: false, error: { code: 'compile_error', message: `Line ${first.line}: ${first.message}`, diagnostics: res.errors.map(scriptDiag) } };
         if (/busy/.test(res.message)) return { ok: false, error: { code: 'busy', message: res.message } };
         return { ok: false, error: { code: 'internal', message: res.message } };
       }

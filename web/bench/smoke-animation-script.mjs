@@ -1,7 +1,7 @@
 // Headless smoke test for the animation script editor (docs-features/animation-script.md): the Script tab of the right sidebar, typing
 // a script, errors with line numbers that jump to the line, the examples, saving per model and reloading, export and import of a
 // .xrayanim file, that scripts stay out of the params document, the line highlight with a fake player, "player not available" when
-// no player is registered, and the phone layout (bottom sheet).
+// no player is registered, the Details of a problem and Copy details (technical trace), and the phone layout (bottom sheet).
 // Screenshots: bench/animation-script.png (desktop), bench/animation-script-phone.png.
 // Usage: SMOKE_PORT=5810 XRAY_VITE_CACHE_DIR=/tmp/animscript-vite-cache node bench/smoke-animation-script.mjs    (SMOKE_REUSE=1 uses a server already on that port)
 import { spawn } from 'node:child_process';
@@ -76,7 +76,7 @@ let browser;
 try {
   await waitForServer();
   browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
   watch(page, 'desktop');
   await page.goto(`${base}/?model=process-plant`);
@@ -110,6 +110,27 @@ try {
     const s = await state(page);
     return /Line 3, column 17/.test(s.status) && !s.running;
   })());
+
+  // ---- the technical Details of a problem, and Copy details
+  await setScript(page, 'wait 1 second\nselect class IfcPump withn storey "L1"\nfly to');
+  await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
+  const det0 = await page.evaluate(() => [...document.querySelectorAll('[data-script-errors] li')].map((li) => { const d = li.querySelector('details.as-details'); return { has: !!d, open: !!d?.open }; }));
+  check('every problem has a collapsed Details line under its message and hint', det0.length === 2 && det0.every((d) => d.has && !d.open), JSON.stringify(det0));
+  const rowsBefore = await errRows(page);
+  check('the human message and hint stay on the row (Details adds, it does not replace)', /Line 2, column 22/.test(rowsBefore[0].text) && /Did you mean `within`/.test(rowsBefore[0].text), rowsBefore[0].text);
+  await page.locator('[data-script-details="0"] summary').click();
+  const det1 = await page.evaluate(() => { const d = document.querySelector('[data-script-details="0"]'); const pre = d.querySelector('pre'); const cs = getComputedStyle(pre); return { open: d.open, text: pre.textContent, mono: /mono|Menlo|Consolas|SFMono/i.test(cs.fontFamily), visible: pre.getBoundingClientRect().height > 0 }; });
+  check('opening Details shows the technical block in monospace: code, rule path, found, expected, caret', det1.open && det1.visible && det1.mono && /^error\[syntax\.unexpected\] line 2, col 22/.test(det1.text) && /rule: Script > Statement > Simple > SelectStmt > Elements > Relation/.test(det1.text) && /found: word "withn"/.test(det1.text) && /expected: within \|/.test(det1.text) && /\n {2}\| {22}\^{5}\n/.test(det1.text), det1.text);
+  const noJump = await page.evaluate(() => document.activeElement?.tagName);
+  check('opening Details does not jump to the line (the summary is not the row button)', noJump !== 'TEXTAREA');
+  check('there is a Copy details button while there are problems', await page.evaluate(() => { const b = document.querySelector('[data-act=copy-details]'); return !!b && !b.closest('[hidden]') && b.getBoundingClientRect().height > 0; }));
+  await page.click('[data-act=copy-details]');
+  await page.waitForTimeout(200);
+  const copied = await page.evaluate(() => window.__copied);
+  check('Copy details copies every problem: the human line and the technical block, with the code', typeof copied === 'string' && /Line 2, column 22: I did not expect/.test(copied) && /error\[syntax\.unexpected\] line 2, col 22/.test(copied) && /rule: Script > Statement/.test(copied) && /\^{5}/.test(copied) && /Line 3, column 7/.test(copied) && /syntax\.expected/.test(copied), String(copied).slice(0, 200));
+  check('the button says Copied for a moment', await page.evaluate(() => document.querySelector('[data-act=copy-details]').textContent) === 'Copied');
+  await setScript(page, 'wait 1 second');
+  check('with no problem the Copy details button is hidden', await page.evaluate(() => { const b = document.querySelector('[data-act=copy-details]'); return !b || !!b.closest('[hidden]') || b.getBoundingClientRect().height === 0; }));
 
   // auto-indent
   await setScript(page, '');
@@ -362,6 +383,21 @@ try {
   });
   check('phone: the Script tab is in the bottom sheet and fills the width without overflow', phone.state.phone && phone.state.tab === 'script' && phone.dockW >= 340 && phone.over === 0 && phone.scroll, JSON.stringify(phone));
   check('phone: large buttons and 16 px text', phone.runH >= 36 && phone.fs === '16px', `${phone.runH}px, ${phone.fs}`);
+  // a long source line makes a wide technical block: it scrolls sideways inside its box and nothing else overflows
+  await setScript(page, `wait 1 second\nselect class IfcPump withn storey "L1" and name = "${'a very long text that no phone screen can show on one line '.repeat(3)}"\nfly to`);
+  await page.locator('[data-script-details="0"] summary').scrollIntoViewIfNeeded();
+  await page.locator('[data-script-details="0"] summary').click();
+  const wide = await page.evaluate(() => {
+    const dock = document.getElementById('dock').getBoundingClientRect();
+    const d = document.querySelector('[data-script-details="0"]');
+    const pre = d.querySelector('pre');
+    const r = pre.getBoundingClientRect();
+    const cs = getComputedStyle(pre);
+    const outside = [...document.querySelectorAll('[data-script-panel] button, [data-script-panel] summary, .as-details pre, [data-script-errors], [data-script-errors] li')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.right > dock.right + 1 || b.left < dock.left - 1); });
+    const over = outside.length;
+    return { who: outside.map((e) => `${e.tagName}.${e.className}:${Math.round(e.getBoundingClientRect().left)}-${Math.round(e.getBoundingClientRect().right)} dock ${Math.round(dock.left)}-${Math.round(dock.right)}`), open: d.open, scrollsSideways: pre.scrollWidth > pre.clientWidth && (cs.overflowX === 'auto' || cs.overflowX === 'scroll'), boxFits: r.right <= dock.right + 1 && r.left >= dock.left - 1, over, page: document.documentElement.scrollWidth <= window.innerWidth };
+  });
+  check('phone: the open Details block scrolls sideways inside its box and nothing overflows the sheet or the page', wide.open && wide.scrollsSideways && wide.boxFits && wide.over === 0 && wide.page, JSON.stringify(wide));
   const align = await page.evaluate(() => { const ta = document.querySelector('[data-script-text]'); const l = document.querySelectorAll('.as-hl .as-l'); return { n: l.length, lines: ta.value.split('\n').length, h: l[0]?.getBoundingClientRect().height }; });
   check('phone: the coloured copy has one 20 px row per line', align.n === align.lines && Math.abs(align.h - 20) < 0.5, JSON.stringify(align));
   await shot(page, 'animation-script-phone.png');

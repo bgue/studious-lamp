@@ -165,6 +165,18 @@ describe('agent dispatcher: script_run', () => {
     expect(f.log.filter((x) => x.startsWith('say:'))).toEqual([]);
   });
 
+  it('a compile_error carries the diagnostics with their trace, and script_check passes them through', async () => {
+    const f = fake();
+    const d = new AgentDispatcher(f.deps);
+    const diag = { line: 2, col: 5, severity: 'error' as const, message: 'Unknown word', code: 'syntax.unexpected', trace: { phase: 'parse' as const, rule: ['Script', 'Statement'], excerpt: '2 | x' } };
+    f.s.check = { ok: false, errors: [diag], duration: null, cues: 0 };
+    const r = await d.call('script_run', { text: 't', say: 's' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.diagnostics).toEqual([diag]);
+    const c = await d.call('script_check', { text: 't' });
+    expect(c.ok && (c.result as { errors: unknown[] }).errors).toEqual([diag]);
+  });
+
   it('leave maps through to the player', async () => {
     const f = fake();
     const d = new AgentDispatcher(f.deps);

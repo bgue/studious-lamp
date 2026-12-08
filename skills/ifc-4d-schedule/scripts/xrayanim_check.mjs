@@ -8,20 +8,128 @@ function scoreEnd(cues) {
 	for (const c of cues) end = Math.max(end, c.at + Math.max(0, c.dur));
 	return end;
 }
+// src/ops/schema.ts
+var isObj$1 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var COLOUR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+var typeOf = (v) => v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
+/** Type test of the subset: `integer` is a number with no fraction; an absent `type` accepts anything. */
+function typeOk(t, v) {
+	switch (t) {
+		case "integer": return typeof v === "number" && Number.isInteger(v);
+		case "number": return typeof v === "number" && Number.isFinite(v);
+		case "array": return Array.isArray(v);
+		case "object": return isObj$1(v);
+		case "null": return v === null;
+		default: return typeof v === t;
+	}
+}
+var at = (path) => path === "" ? "params" : path;
+/** The first fault of `value` against `schema` as `path: message`, or null. Paths read `criteria`, `ids[2]`, `a.b`. */
+function validate(schema, value, path = "") {
+	if (schema.type && !typeOk(schema.type, value)) return `${at(path)}: expected ${schema.type}, got ${typeOf(value)}`;
+	if (schema.enum && !schema.enum.some((e) => e === value)) return `${at(path)}: must be one of ${schema.enum.map((e) => JSON.stringify(e)).join(", ")}`;
+	if (typeof value === "number") {
+		if (schema.minimum !== void 0 && value < schema.minimum) return `${at(path)}: must be at least ${schema.minimum}`;
+		if (schema.maximum !== void 0 && value > schema.maximum) return `${at(path)}: must be at most ${schema.maximum}`;
+	}
+	if (typeof value === "string") {
+		if (schema.maxLength !== void 0 && value.length > schema.maxLength) return `${at(path)}: longer than ${schema.maxLength} characters`;
+		if (schema.format === "globalId" && (value.length === 0 || value.length > 80 || /\s/.test(value))) return `${at(path)}: not a GlobalId`;
+		if (schema.format === "criteria" && value.trim() === "") return `${at(path)}: the criteria are empty`;
+		if (schema.format === "colour" && !COLOUR.test(value)) return `${at(path)}: not a colour like #aabbcc`;
+	}
+	if (schema.format === "file" && schema.type === "object") {
+		if (!isObj$1(value) || typeof value["$file"] !== "string" || value["$file"] === "") return `${at(path)}: expected a file reference { "$file": "..." }`;
+		return null;
+	}
+	if (Array.isArray(value)) {
+		if (schema.maxItems !== void 0 && value.length > schema.maxItems) return `${at(path)}: more than ${schema.maxItems} items`;
+		if (schema.items) for (let i = 0; i < value.length; i++) {
+			const f = validate(schema.items, value[i], `${path}[${i}]`);
+			if (f) return f;
+		}
+	}
+	if (isObj$1(value) && (schema.properties || schema.required)) {
+		for (const k of schema.required ?? []) if (value[k] === void 0) return `${path ? `${path}.` : ""}${k}: required`;
+		const props = schema.properties ?? {};
+		for (const [k, v] of Object.entries(value)) {
+			const p = props[k];
+			const sub = path ? `${path}.${k}` : k;
+			if (!p) {
+				if (schema.additionalProperties !== true) return `${sub}: unknown parameter`;
+				continue;
+			}
+			const f = validate(p, v, sub);
+			if (f) return f;
+		}
+	}
+	return null;
+}
+/** A copy of `params` with the schema's defaults filled in (objects recursively). */
+function applyDefaults(schema, value) {
+	if (value === void 0) return schema.default === void 0 ? void 0 : JSON.parse(JSON.stringify(schema.default));
+	if (isObj$1(value) && schema.properties) {
+		const out = {};
+		for (const [k, v] of Object.entries(value)) out[k] = schema.properties[k] ? applyDefaults(schema.properties[k], v) : v;
+		for (const [k, p] of Object.entries(schema.properties)) {
+			if (out[k] !== void 0) continue;
+			const d = applyDefaults(p, void 0);
+			if (d !== void 0) out[k] = d;
+		}
+		return out;
+	}
+	return value;
+}
+/** Defaults, then validation. */
+function checkParams(schema, params) {
+	if (!isObj$1(params)) return {
+		ok: false,
+		message: "params: expected an object"
+	};
+	const filled = applyDefaults(schema, params);
+	const fault = validate(schema, filled);
+	return fault ? {
+		ok: false,
+		message: fault
+	} : {
+		ok: true,
+		params: filled
+	};
+}
 // src/anim/script/diagnostics.ts
 /** An error that stops the statement being read; the parser collects it and goes on with the next line. */
-var ScriptError = class extends Error {
+var ScriptError = class ScriptError extends Error {
 	line;
 	col;
 	end;
 	hint;
-	constructor(message, line, col, end, hint) {
+	extras;
+	/** The grammar rule path at the throw, outermost first; set by the parser while the error travels up. */
+	rule;
+	/** The phase the error comes from; the parser says `lex`, the compiler leaves it unset (`compile`). */
+	phase;
+	constructor(message, line, col, end, hint, extras = {}) {
 		super(message);
 		this.line = line;
 		this.col = col;
 		this.end = end;
 		this.hint = hint;
+		this.extras = extras;
 		this.name = "ScriptError";
+	}
+	/** The same error with v2 parts added. */
+	with(extras) {
+		const e = new ScriptError(this.message, this.line, this.col, this.end, this.hint, {
+			...this.extras,
+			...extras,
+			...this.extras.resolving || extras.resolving ? { resolving: {
+				...this.extras.resolving,
+				...extras.resolving
+			} } : {}
+		});
+		if (this.rule) e.rule = this.rule;
+		if (this.phase) e.phase = this.phase;
+		return e;
 	}
 	toDiagnostic(severity = "error") {
 		const d = {
@@ -32,11 +140,51 @@ var ScriptError = class extends Error {
 			message: this.message
 		};
 		if (this.hint) d.hint = this.hint;
+		const x = this.extras;
+		d.code = x.code ?? inferCode(this.message, severity);
+		if (x.expected?.length) d.expected = x.expected.slice(0, 8);
+		if (x.suggestions?.length) d.suggestions = x.suggestions.slice(0, 3);
+		if (x.fix) d.fix = x.fix;
+		if (x.extension) d.extension = x.extension;
+		if (x.related?.length) d.related = x.related;
 		return d;
 	}
 };
+/** "Line 3, column 5: message. Hint." for a log or a plain list. */
+function formatDiagnostic(d) {
+	const where = d.line > 0 ? `Line ${d.line}, column ${d.col}: ` : "";
+	const hint = d.hint ? ` ${d.hint}` : "";
+	return `${where}${d.message}${hint}`;
+}
+/** The one-word form of a trace phase for the header of the detail block. */
+var foundText = (f) => f.text === void 0 ? f.kind : `${f.kind} ${f.kind === "string" ? `"${f.text}"` : JSON.stringify(f.text)}`;
+/**
+* The technical block of a diagnostic, several lines, stable (tests snapshot it): the header with code and place, the excerpt with a
+* caret, the grammar rule path, what was found and expected, the hint, and the compile detail or the stack of an internal error.
+*/
+function formatDiagnosticDetail(d) {
+	const t = d.trace;
+	const out = [];
+	out.push(`${d.severity}[${d.code ?? "script.error"}]${d.line > 0 ? ` line ${d.line}, col ${d.col}` : ""}`);
+	if (t?.excerpt) out.push(t.excerpt);
+	if (t) out.push(`phase: ${t.phase}`);
+	if (t?.rule?.length) out.push(`rule: ${t.rule.join(" > ")}`);
+	if (t?.found) out.push(`found: ${foundText(t.found)}`);
+	if (t?.expected?.length) out.push(`expected: ${t.expected.join(" | ")}`);
+	if (d.hint) out.push(`hint: ${d.hint}`);
+	if (t?.stmt) out.push(`statement: ${t.stmt}`);
+	if (t?.resolving) {
+		const { kind, ...rest } = t.resolving;
+		out.push(`resolving: ${kind}${Object.entries(rest).map(([k, v]) => ` ${k}=${typeof v === "string" && /[\s,]/.test(v) ? JSON.stringify(v) : v}`).join("")}`);
+	}
+	if (t?.internal) {
+		out.push(`internal: ${t.internal.name}: ${t.internal.message}`);
+		for (const f of t.internal.stack) out.push(`  at ${f}`);
+	}
+	return out.join("\n");
+}
 /** Edit distance (Levenshtein) of two short words. */
-function editDistance(a, b) {
+function editDistance$1(a, b) {
 	if (a === b) return 0;
 	const m = a.length;
 	const n = b.length;
@@ -61,8 +209,8 @@ function nearest(word, candidates, max = 3) {
 		else if (w.length >= 2 && (l.startsWith(w) || w.startsWith(l))) s = .5;
 		else if (w.length >= 3 && l.slice(0, 3) === w.slice(0, 3)) s = 1;
 		else {
-			const d = editDistance(w, l);
-			const last = l.includes(".") ? editDistance(w, l.slice(l.lastIndexOf(".") + 1)) : d;
+			const d = editDistance$1(w, l);
+			const last = l.includes(".") ? editDistance$1(w, l.slice(l.lastIndexOf(".") + 1)) : d;
 			s = Math.min(d, last + .25);
 		}
 		const limit = w.length <= 3 ? 1 : Math.max(2, Math.floor(w.length / 3) + 1);
@@ -81,6 +229,6539 @@ function didYouMean(word, candidates, max = 3) {
 	const q = near.map((n) => `\`${n}\``);
 	return `Did you mean ${q.length === 1 ? q[0] : `${q.slice(0, -1).join(", ")} or ${q[q.length - 1]}`}?`;
 }
+/** How far a written word may be from a candidate for a one-click fix: 1 edit for words of up to 5 letters, 2 for longer ones. */
+var fixDistance = (word) => word.length <= 5 ? 1 : 2;
+/** Edit distance where swapping two neighbouring letters (`shwo`, `show`) costs one edit. */
+function typoDistance(a, b) {
+	const m = a.length;
+	const n = b.length;
+	const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+	for (let j = 0; j <= n; j++) d[0][j] = j;
+	for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+		const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+		d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+		if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+	}
+	return d[m][n];
+}
+/**
+* The candidate a fix may put in place of `word`: the best one, when it is within the bar of `fixDistance` and no other candidate
+* is as close (an ambiguous typo gets the "did you mean" text and no fix). Case is ignored. Null: no fix.
+*/
+function fixCandidate(word, near) {
+	const w = word.toLowerCase();
+	const bar = fixDistance(w);
+	const ds = near.map((c) => typoDistance(w, c.toLowerCase()));
+	const best = Math.min(...ds);
+	if (!(best <= bar) || ds.filter((d) => d === best).length > 1) return null;
+	return near[ds.indexOf(best)];
+}
+/** The fix edit for a typo: replace the span of `word` by the candidate, or none when the match is not close (see `fixCandidate`). */
+function typoFix(at, word, near) {
+	const best = fixCandidate(word, near);
+	return best ? [{
+		line: at.line,
+		col: at.col,
+		end: at.end,
+		text: best
+	}] : void 0;
+}
+/** A stable code for a message that was written without one (the older messages): by the way it starts. The first rule that fits wins. */
+var CODE_RULES = [
+	[/^I did not expect/, "syntax.unexpected"],
+	[/^Expected /, "syntax.expected"],
+	[/is given twice in this statement/, "syntax.repeated"],
+	[/^Unexpected character|no closing quote|^Use double quotes|^Unexpected `.*` right after the number/, "syntax.character"],
+	[/^Blocks are nested/, "block.too-deep"],
+	[/^The `.*` on line \d+ has no `end/, "block.unclosed-plain"],
+	[/^`end .*` does not match: the open block/, "block.wrong-end-plain"],
+	[/has no block to close|block is empty/, "block.unmatched"],
+	[/is never called/, "name.unused"],
+	[/goes at the top level|is outside a (loop|function|handler)|^`return` is outside|^A one-line `if`/, "block.misplaced"],
+	[/^A function cannot do this|^The function `|^A function returns/, "block.function"],
+	[/^In the criteria|^Two comparisons in a row|cannot be used in a criteria/, "syntax.criteria"],
+	[/^The line ends too soon|^A statement starts with a word|^A caption does not take|^A walk takes either/, "syntax.unexpected"],
+	[/^Put the statements of an `else/, "block.misplaced"],
+	[/known only while the schedule plays|running schedule are known only/, "plan.live-only"],
+	[/takes (no|\d+) value|but this call gives|ended without giving a value|does not return a value/, "call.values"],
+	[/^The parameter `.*` is a/, "value.type"],
+	[/^I do not know the name/, "name.unknown"],
+	[/is a word of the language and cannot/, "name.reserved"],
+	[/is already defined|is declared twice|is listed twice|^The parameter `.*` is given twice|^The library ".*" defines/, "name.duplicate"],
+	[/^`it` /, "name.it-misplaced"],
+	[/^I do not know /, "name.unknown"],
+	[/^There is no operator/, "op.unknown"],
+	[/^The operator ".*" (does not export|cannot run)/, "op.not-allowed"],
+	[/^The operator "/, "op.params"],
+	[/^There is no (saved script|preset|4D plan|issue)|^There is no saved view|^The plan has no milestone|^The library ".*" has an error|^The scripts use each other/, "name.not-found"],
+	[/selection set/, "select.set"],
+	[/divides by zero|square root|not a real number/, "value.math"],
+	[/is not a number|is not a mode|is not a date|is not a field|^This is .*, not|cannot be compared|can only be compared|yes\/no value/, "value.type"],
+	[/outside|must be a whole number|needs a whole number|must be more than|cannot be negative|too large|more than \d+ turns|is empty/, "value.range"],
+	[/more than \d+ (steps|statements|lines|characters)|^The script is too long|runs longer|loop can run at most|^This `repeat .*` loop ran|longer than the limit|is called \d+ levels deep/, "limit.exceeded"],
+	[/does not run\.|^The text has no/, "loop.empty"],
+	[/^The list is cut at/, "limit.cut"],
+	[/names cannot be checked now/, "name.unchecked"],
+	[/is a group of settings/, "name.not-setting"],
+	[/^The script has no parameter/, "name.param-unknown"],
+	[/needs the (model|issues|stored|issue filter|saved scripts)|needs a running schedule|^Issue statements need|^Reading element properties/, "ext.needs-data"],
+	[/issue|pin/i, "issue.problem"]
+];
+/** The inferred code of an uncoded message; every diagnostic carries a code (the generic `script.*` ones when no rule fits). */
+function inferCode(message, severity = "error") {
+	for (const [re, code] of CODE_RULES) if (re.test(message)) return code;
+	return severity === "error" ? "script.error" : severity === "warning" ? "script.warning" : "script.info";
+}
+// src/anim/script/lexer.ts
+/** Hard caps: a script is a short text. */
+var MAX_SOURCE_CHARS = 2e5;
+var MAX_SOURCE_LINES = 5e3;
+var isWordStart = (c) => /[A-Za-z_À-￿]/.test(c);
+var isWordPart = (c) => /[A-Za-z0-9_À-￿]/.test(c) && !/[\u2007\u202F]/.test(c);
+var isDigit$1 = (c) => c >= "0" && c <= "9";
+var OPEN_QUOTES = /* @__PURE__ */ new Set([
+	"\"",
+	"“",
+	"”",
+	"„"
+]);
+var CLOSE_QUOTES = /* @__PURE__ */ new Set([
+	"\"",
+	"”",
+	"“"
+]);
+var NBSP = /[\u00A0\u2007\u202F]/;
+/** The lexer's mark on an error: the phase and the grammar rules (section 1 of the grammar) it was in. */
+function lexFault(e) {
+	e.phase = "lex";
+	e.rule = /no closing quote/.test(e.message) ? [
+		"Script",
+		"Token",
+		"String"
+	] : /right after the number/.test(e.message) ? [
+		"Script",
+		"Token",
+		"Number"
+	] : /too long|more than \d+ lines/.test(e.message) ? ["Script"] : ["Script", "Token"];
+	return e;
+}
+/** Split a text into lines of tokens. Lines with a lexical error are left out; the errors are collected. */
+function lexScript(source) {
+	const errors = [];
+	const out = [];
+	if (source.length > 2e5) {
+		errors.push(lexFault(new ScriptError(`The script is too long (more than ${MAX_SOURCE_CHARS} characters).`, 1, 1, 2, "Split it into several scripts.")));
+		return {
+			lines: out,
+			errors
+		};
+	}
+	const rawLines = source.split(/\r\n|\r|\n/);
+	if (rawLines.length > 5e3) {
+		errors.push(lexFault(new ScriptError(`The script has more than ${MAX_SOURCE_LINES} lines.`, MAX_SOURCE_LINES, 1, 2, "Use `repeat` instead of writing the same lines again and again.")));
+		return {
+			lines: out,
+			errors
+		};
+	}
+	rawLines.forEach((text, idx) => {
+		const lineNo = idx + 1;
+		const r = lexLine(text, lineNo);
+		if (r instanceof ScriptError) errors.push(lexFault(r));
+		else if (r.length > 0) out.push({
+			line: lineNo,
+			tokens: r,
+			text
+		});
+	});
+	return {
+		lines: out,
+		errors
+	};
+}
+/** Tokens of one line, or the first lexical error of it. */
+function lexLine(text, line) {
+	const toks = [];
+	const n = text.length;
+	let i = 0;
+	while (i < n) {
+		const c = text[i];
+		if (c === " " || c === "	" || NBSP.test(c)) {
+			i++;
+			continue;
+		}
+		if (c === "#") {
+			const cm = /^#[0-9a-fA-F]{6}(?![A-Za-z0-9_])/.exec(text.slice(i));
+			if (cm) {
+				toks.push({
+					type: "colour",
+					text: cm[0].toLowerCase(),
+					line,
+					col: i + 1,
+					end: i + 1 + cm[0].length
+				});
+				i += cm[0].length;
+				continue;
+			}
+		}
+		if (c === "#" || c === "-" && text[i + 1] === "-") break;
+		const start = i;
+		if (OPEN_QUOTES.has(c)) {
+			let s = "";
+			i++;
+			for (;;) {
+				if (i >= n) return new ScriptError("This text has no closing quote.", line, start + 1, n + 1, "End it with a double quote \".");
+				const d = text[i];
+				if (CLOSE_QUOTES.has(d)) {
+					if (d === "\"" && text[i + 1] === "\"") {
+						s += "\"";
+						i += 2;
+						continue;
+					}
+					i++;
+					break;
+				}
+				s += d;
+				i++;
+			}
+			toks.push({
+				type: "string",
+				text: s,
+				line,
+				col: start + 1,
+				end: i + 1
+			});
+			continue;
+		}
+		if (isDigit$1(c) || c === "." && isDigit$1(text[i + 1] ?? "")) {
+			const m = /^(?:\d+\.?\d*|\.\d+)/.exec(text.slice(i));
+			i += m[0].length;
+			const tok = {
+				type: "number",
+				text: m[0],
+				num: Number(m[0]),
+				line,
+				col: start + 1,
+				end: i + 1
+			};
+			if (i < n && isWordPart(text[i])) {
+				const wm = /^[A-Za-z_]+[A-Za-z0-9_]*/.exec(text.slice(i));
+				const word = wm ? wm[0] : text[i];
+				if ([
+					"s",
+					"sec",
+					"secs",
+					"second",
+					"seconds"
+				].includes(word.toLowerCase())) {
+					tok.unit = "s";
+					i += word.length;
+					tok.end = i + 1;
+				} else if ([
+					"min",
+					"mins",
+					"minute",
+					"minutes"
+				].includes(word.toLowerCase())) {
+					tok.unit = "min";
+					i += word.length;
+					tok.end = i + 1;
+				} else if ([
+					"mm",
+					"cm",
+					"m"
+				].includes(word.toLowerCase())) {
+					tok.length = word.toLowerCase();
+					i += word.length;
+					tok.end = i + 1;
+				} else return new ScriptError(`Unexpected \`${word}\` right after the number ${m[0]}.`, line, i + 1, i + 1 + word.length, "Durations are in seconds or minutes: write 2s, 2 seconds or 2 minutes. Write a space between a number and a word.");
+			}
+			toks.push(tok);
+			continue;
+		}
+		if (isWordStart(c)) {
+			i++;
+			while (i < n && isWordPart(text[i])) i++;
+			while (text[i] === "." && i + 1 < n && isWordPart(text[i + 1])) {
+				i++;
+				while (i < n && isWordPart(text[i])) i++;
+			}
+			toks.push({
+				type: "word",
+				text: text.slice(start, i),
+				line,
+				col: start + 1,
+				end: i + 1
+			});
+			continue;
+		}
+		const two = text.slice(i, i + 2);
+		if (two === "!=" || two === "<>" || two === "<=" || two === ">=" || two === "==" || two === "&&") {
+			toks.push({
+				type: "punct",
+				text: two,
+				line,
+				col: start + 1,
+				end: i + 3
+			});
+			i += 2;
+			continue;
+		}
+		if ("=<>(),+-*/&^".includes(c)) {
+			toks.push({
+				type: "punct",
+				text: c,
+				line,
+				col: start + 1,
+				end: i + 2
+			});
+			i++;
+			continue;
+		}
+		if (c === "'") return new ScriptError("Use double quotes \" for text, not single quotes '.", line, start + 1, start + 2);
+		return new ScriptError(`Unexpected character \`${c}\`.`, line, start + 1, start + 2, "A script line holds words, numbers, \"quoted text\" and a few signs: + - * / ^ & && ( ) , = < >.");
+	}
+	return toks;
+}
+/** Lower-case word of a token, or ''. */
+var lowerWord = (t) => t && t.type === "word" ? t.text.toLowerCase() : "";
+// src/anim/script/ext/catalogue.ts
+var CORE_DIAGNOSTICS = {
+	"internal.error": {
+		severity: "error",
+		message: "Something went wrong inside the script compiler at line {line}.",
+		hint: "This is a bug in the script compiler, not in your script. Copy the details and report them."
+	},
+	"syntax.unknown-statement": {
+		severity: "error",
+		message: "I do not know the statement `{word}`.",
+		hint: "{dym}",
+		fix: "Change to `{best}`."
+	},
+	"op.param-unknown": {
+		severity: "error",
+		message: "`{name}` is not a parameter of `{op}`.",
+		hint: "{dym} {list}",
+		fix: "Change `{name}` to `{best}`."
+	},
+	"op.param-missing": {
+		severity: "error",
+		message: "`{op}` needs the parameter `{name}`.",
+		hint: "Give it as an argument, for example: run {op}({name} = ...).{others}"
+	},
+	"op.param-type": {
+		severity: "error",
+		message: "`{name}` should be {want}, got {got}.",
+		hint: "Write it like this: run {op}({name} = {sample})."
+	},
+	"op.param-invalid": {
+		severity: "error",
+		message: "`{name}`{problem}.",
+		hint: "The operator {op} is described in the command palette."
+	},
+	"syntax.unexpected": {
+		severity: "error",
+		message: "I did not expect {word} here.",
+		hint: "{dym} {usage}",
+		fix: "Change to `{best}`."
+	},
+	"ext.unknown": {
+		severity: "error",
+		message: "There is no extension called `{name}`.",
+		hint: "{dym} The extensions are {list}."
+	},
+	"ext.use-word-is-library": {
+		severity: "warning",
+		message: "`use {name}` turns on the {name} extension; your saved script \"{name}\" is not loaded by it.",
+		hint: "For the saved script write `use \"{name}\"` with double quotes.",
+		fix: "Add the quotes."
+	},
+	"ext.use-string-is-extension": {
+		severity: "error",
+		message: "There is no saved script called \"{name}\".",
+		hint: "For the {name} extension write `{usage}` without quotes around `{name}`.",
+		fix: "Remove the quotes."
+	},
+	"ext.option-unknown": {
+		severity: "error",
+		message: "The {ns} extension has no option `{name}`.",
+		hint: "{dym} Write: {usage}."
+	},
+	"ext.use-twice": {
+		severity: "error",
+		message: "`use {ns}` is given twice with different {what} ({first} on line {line}, {second} here).",
+		hint: "A script {once}. Remove one of the lines."
+	},
+	"ext.unavailable": {
+		severity: "error",
+		message: "`{use}` needs the {ns} extension, and it cannot work here: {reason}.",
+		hint: "{help}"
+	},
+	"ext.pending": {
+		severity: "info",
+		message: "The {what} are worked out when the script runs, so this loop is not checked yet.",
+		hint: "Press Run, or Check with data, to work them out now."
+	},
+	"ext.not-built": {
+		severity: "error",
+		message: "`{word}` is not available in this build.",
+		hint: "It belongs to the {ns} extension, which has not been installed here."
+	},
+	"name.ambiguous": {
+		severity: "error",
+		message: "`{name}` could be `{a}` or `{b}` here.",
+		hint: "Write the full name, or add `use {ns}` at the top to choose it for the whole script."
+	},
+	"name.shadows-statement": {
+		severity: "warning",
+		message: "Your handler `{name}` has the same name as the statement `{usage}`; this script calls your handler.",
+		hint: "Rename the handler to use the statement."
+	},
+	"select.nothing-matched": {
+		severity: "warning",
+		message: "No element matches these elements, so nothing is {done}.",
+		hint: "Check the elements after `{stmt}`."
+	},
+	"select.field-unknown": {
+		severity: "warning",
+		message: "No element matches, and no column is called `{name}`.",
+		hint: "{dym} The columns include {list}.",
+		fix: "Change `{name}` to `{best}`."
+	},
+	"name.column-unknown": {
+		severity: "error",
+		message: "`{name}` is not a column of the {ns} extension.",
+		hint: "{dym} The {ns} columns are {list}.",
+		fix: "Change to `{best}`."
+	},
+	"name.namespace-unknown": {
+		severity: "error",
+		message: "There is no extension called `{ns}`, so `{name}` is not a column.",
+		hint: "{dym} The extensions are {list}.",
+		fix: "Change `{ns}` to `{best}`."
+	},
+	"name.namespace-typo": {
+		severity: "warning",
+		message: "No column is called `{name}`, so it reads as empty for every element.",
+		hint: "{dym}"
+	},
+	"collection.unknown": {
+		severity: "error",
+		message: "I do not know what to loop over in `{name}`.",
+		hint: "{dym} You can loop over {list}, or over the items, words, lines and chars of a text.",
+		fix: "Change to `{best}`."
+	},
+	"collection.item-mismatch": {
+		severity: "error",
+		message: "The things in `{plural}` are called `{item}`, not `{given}`.",
+		hint: "Write: repeat for each {item} in {plural}.",
+		fix: "Change `{given}` to `{item}`."
+	},
+	"collection.field-unknown": {
+		severity: "error",
+		message: "{a} {item} has no `{name}`.",
+		hint: "{dym} {a} {item} has {fields}.",
+		fix: "Change `{name}` to `{best}`."
+	},
+	"collection.order-unknown": {
+		severity: "error",
+		message: "I cannot put {plural} in order of `{name}`.",
+		hint: "{dym} The orders are {orders}, or any field of a {item}; add `descending` to turn it round."
+	},
+	"collection.too-many": {
+		severity: "error",
+		message: "There are {count} {plural}; a loop can run at most {max} times.",
+		hint: "Narrow them, for example: {example}."
+	},
+	"value.length-unit-missing": {
+		severity: "error",
+		message: "A distance needs a unit: {n} what?",
+		hint: "Write {n} mm, 2 cm or 0.02 m."
+	},
+	"value.time-unit-missing": {
+		severity: "warning",
+		message: "A time needs a unit: {n} what?",
+		hint: "Write {n} {sec} or {n} {min}; a plain number still counts as seconds, but the unit makes the script clear.",
+		fix: "Add `{sec}`."
+	},
+	"value.length-unit-unknown": {
+		severity: "error",
+		message: "I do not know the distance unit `{unit}`.",
+		hint: "Distances are in m, cm or mm."
+	},
+	"value.length-not-here": {
+		severity: "error",
+		message: "A distance such as `{text}` cannot stand here.",
+		hint: "Write a plain number; distances belong after `within`, `radius` and the like."
+	},
+	"block.unclosed": {
+		severity: "error",
+		message: "This `{kind}` is never closed.",
+		hint: "Add `end {word}` after its last statement.",
+		fix: "Add `end {word}` after line {last}."
+	},
+	"block.wrong-end": {
+		severity: "error",
+		message: "`end {given}` closes nothing here: the open block is the `{kind}` of line {line}.",
+		hint: "Close the {kind} first with `end {word}`."
+	},
+	"collection.needs-model": {
+		severity: "error",
+		message: "`repeat for each {item}` needs the model, and none is loaded.",
+		hint: "Open a model, then run the script again."
+	},
+	"syntax.expected-word": {
+		severity: "error",
+		message: "Expected `{word}` after {after}.",
+		hint: "For example: within 2 m of class IfcStair, or near class IfcStair within 2 m."
+	},
+	"syntax.more-errors": {
+		severity: "info",
+		message: "and {n} more.",
+		hint: "Fix the first ones; the rest may go with them."
+	}
+};
+// src/anim/script/ext/registry.ts
+var exts = [];
+var version$1 = 0;
+var listeners = /* @__PURE__ */ new Set();
+/** Add an extension; returns the function that removes it again. A namespace may be registered once. */
+function registerExtension(ext) {
+	if (!/^[a-z][a-z0-9]*$/.test(ext.ns)) throw new Error(`Extension namespace "${ext.ns}" must be one lower-case word.`);
+	if (exts.some((e) => e.ns === ext.ns)) throw new Error(`The extension "${ext.ns}" is already registered.`);
+	exts.push(ext);
+	changed();
+	return () => {
+		const i = exts.indexOf(ext);
+		if (i >= 0) exts.splice(i, 1);
+		changed();
+	};
+}
+function changed() {
+	version$1++;
+	cache = null;
+	for (const l of listeners) l();
+}
+/** Every registered extension, in registration order (the kernel's `core` first). */
+var extensions = () => exts;
+var extension = (ns) => exts.find((e) => e.ns === ns.toLowerCase());
+/** The extensions a person can name: not hidden ones. Sorted. */
+var userExtensions = () => exts.filter((e) => !e.hidden).sort((a, b) => a.ns < b.ns ? -1 : 1);
+var cache = null;
+function tables$1() {
+	if (cache && cache.v === version$1) return cache.t;
+	const t = {
+		statements: /* @__PURE__ */ new Map(),
+		sets: [],
+		relations: [],
+		collections: [],
+		columns: /* @__PURE__ */ new Map()
+	};
+	for (const ext of exts) {
+		for (const def of ext.statements ?? []) for (const key of [def.word.toLowerCase(), `${ext.ns}.${def.word.toLowerCase()}`]) {
+			const l = t.statements.get(key) ?? [];
+			l.push({
+				ext,
+				def
+			});
+			t.statements.set(key, l);
+		}
+		for (const def of ext.sets ?? []) t.sets.push({
+			ext,
+			def,
+			words: def.words.map((w) => w.toLowerCase())
+		});
+		for (const def of ext.relations ?? []) t.relations.push({
+			ext,
+			def
+		});
+		for (const def of ext.collections ?? []) t.collections.push({
+			ext,
+			def
+		});
+		for (const def of ext.columns ?? []) {
+			const keys = [`${ext.ns}.${def.name.toLowerCase()}`];
+			if (def.short !== false) keys.push(def.name.toLowerCase());
+			for (const key of keys) {
+				const l = t.columns.get(key) ?? [];
+				l.push({
+					ext,
+					def
+				});
+				t.columns.set(key, l);
+			}
+		}
+	}
+	cache = {
+		v: version$1,
+		t
+	};
+	return t;
+}
+/** Choose among hits by the extensions the script names with a `use` line (A.4). */
+function pick(hits, used, written) {
+	if (hits.length === 0) return null;
+	if (hits.length === 1) return hits[0];
+	const named = hits.filter((h) => used.has(h.ext.ns));
+	if (named.length === 1) return named[0];
+	return { ambiguous: hits.map((h) => ({
+		ext: h.ext,
+		written: written(h)
+	})) };
+}
+var isAmbiguous = (x) => typeof x === "object" && x !== null && "ambiguous" in x;
+/** A statement word of an extension: the first word of a line (short or `ns.word`). */
+function findStatement(word, used = /* @__PURE__ */ new Set()) {
+	const w = word.toLowerCase();
+	return pick(tables$1().statements.get(w) ?? [], used, (h) => `${h.ext.ns}.${h.def.word}`);
+}
+/** A statement definition by its tree kind (`clash.check`). */
+function statementByKind(kind) {
+	for (const e of exts) for (const def of e.statements ?? []) if (def.kind === kind) return {
+		ext: e,
+		def
+	};
+	return null;
+}
+/** The statement words of all extensions (short form), for the highlighter and "did you mean". */
+var statementWords = () => [...new Set([...tables$1().statements.keys()].filter((k) => !k.includes(".")))];
+/** A set word at the start of `words` (lower case words of the tokens ahead); the longest match. `qualified`: `ns.word` form. */
+function findSet(words, used = /* @__PURE__ */ new Set()) {
+	let best = 0;
+	let hits = [];
+	for (const s of tables$1().sets) {
+		const variants = [s.words, [`${s.ext.ns}.${s.words[0]}`, ...s.words.slice(1)]];
+		for (const v of variants) {
+			if (v.length > words.length) continue;
+			if (!v.every((w, i) => words[i] === w)) continue;
+			if (v.length > best) {
+				best = v.length;
+				hits = [];
+			}
+			if (v.length === best && !hits.some((h) => h.def === s.def)) hits.push({
+				ext: s.ext,
+				def: s.def
+			});
+		}
+	}
+	if (best === 0) return null;
+	return {
+		hit: pick(hits, used, (h) => `${h.ext.ns}.${h.def.words.join(" ")}`),
+		length: best
+	};
+}
+/** The first words of all set words: the parser reads them as the start of an element base. */
+var setStartWords = () => new Set(tables$1().sets.flatMap((s) => [s.words[0], `${s.ext.ns}.${s.words[0]}`]));
+/** A relation at the start of `words`: by its first word and, when it has one, its second. */
+function findRelations(first) {
+	const f = first.toLowerCase();
+	return tables$1().relations.filter((r) => r.def.words[0] === f || `${r.ext.ns}.${r.def.words[0]}` === f).map((r) => ({
+		ext: r.ext,
+		def: r.def
+	}));
+}
+var relationWords = () => new Set(tables$1().relations.flatMap((r) => [r.def.words[0], `${r.ext.ns}.${r.def.words[0]}`]));
+/** A collection by its item or plural word (short or `ns.plural`). */
+function findCollection(word) {
+	const w = word.toLowerCase();
+	for (const c of tables$1().collections) {
+		if (c.def.item === w || `${c.ext.ns}.${c.def.item}` === w) return {
+			hit: {
+				ext: c.ext,
+				def: c.def
+			},
+			plural: false
+		};
+		if (c.def.plural === w || `${c.ext.ns}.${c.def.plural}` === w) return {
+			hit: {
+				ext: c.ext,
+				def: c.def
+			},
+			plural: true
+		};
+	}
+	return null;
+}
+var collections = () => tables$1().collections.map((c) => ({
+	ext: c.ext,
+	def: c.def
+}));
+/** A column of an extension by name, qualified or short. */
+function findColumn(name, used = /* @__PURE__ */ new Set()) {
+	return pick(tables$1().columns.get(name.toLowerCase()) ?? [], used, (h) => `${h.ext.ns}.${h.def.name}`);
+}
+/** The extension an operator alias belongs to (`picture` -> `film.picture`). */
+function opAlias(name) {
+	for (const e of exts) {
+		const hit = e.opAliases?.[name];
+		if (hit) return hit;
+	}
+	return null;
+}
+/** The compile-time argument check an extension gives for an operator id, if any. */
+function opCheck(id) {
+	for (const e of exts) {
+		const hit = e.opChecks?.[id];
+		if (hit) return hit;
+	}
+	return null;
+}
+/** The template of a code: the core catalogue first, then every registered extension (also a hidden one). */
+function template(code) {
+	return CORE_DIAGNOSTICS[code] ?? exts.map((e) => e.diagnostics[code]).find((t) => t !== void 0);
+}
+var THIN = " ";
+/** A count over 999 is written with a thin space. */
+var fmtCount = (n) => Math.abs(n) > 999 ? String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, THIN) : String(n);
+/** A list cut at 6 with "and N more", joined with commas and "and". */
+function listText(items, max = 6) {
+	const shown = items.slice(0, max).map((x) => x);
+	const more = items.length - shown.length;
+	if (more > 0) return `${shown.join(", ")} and ${more} more`;
+	if (shown.length <= 1) return shown.join("");
+	return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+function fill(text, args = {}, dym = "") {
+	return text.replace(/\{dym\}/g, dym).replace(/\{(\w+)\}/g, (m, k) => k in args ? typeof args[k] === "number" ? fmtCount(args[k]) : String(args[k]) : m).replace(/\s{2,}/g, " ").trim();
+}
+/** An error from a catalogue code. The text comes only from the template (B.1). */
+function makeError(code, args, at, opts = {}) {
+	const t = template(code);
+	if (!t) throw new Error(`Unknown diagnostic code "${code}".`);
+	const sugg = opts.suggestions ?? [];
+	const dym = sugg.length ? sentence(sugg) : "";
+	const message = fill(t.message, args);
+	const hint = t.hint ? fill(t.hint, args, dym) : "";
+	const owner = exts.find((e) => e.diagnostics[code] !== void 0);
+	const extras = { code };
+	if (sugg.length) extras.suggestions = sugg.slice(0, 3);
+	if (opts.expected?.length) extras.expected = opts.expected.slice(0, 8);
+	if (opts.fix && t.fix) extras.fix = {
+		title: fill(t.fix, args),
+		edits: opts.fix
+	};
+	if (owner && !owner.hidden) extras.extension = owner.ns;
+	if (opts.related) extras.related = opts.related;
+	const resolving = resolvingOf(code, args);
+	if (resolving) extras.resolving = resolving;
+	return new ScriptError(message, at.line, at.col, Math.max(at.end, at.col + 1), hint || void 0, extras);
+}
+/** "Did you mean `a`, `b` or `c`?" */
+function sentence(candidates) {
+	const q = candidates.slice(0, 3).map((n) => `\`${n}\``);
+	return `Did you mean ${q.length === 1 ? q[0] : `${q.slice(0, -1).join(", ")} or ${q[q.length - 1]}`}?`;
+}
+// src/anim/script/trace.ts
+var splitSource = (source) => source.split(/\r\n|\r|\n/);
+var WINDOW = 120;
+/**
+* The source line with a line-number gutter and a caret line under the columns `col`..`end`, plus one line of context before and after
+* when those lines have text. Empty when the line is not in the source.
+*/
+function buildExcerpt(lines, line, col, end) {
+	if (lines[line - 1] === void 0) return "";
+	const show = [
+		line - 1,
+		line,
+		line + 1
+	].filter((n) => n >= 1 && n <= lines.length && (n === line || (lines[n - 1] ?? "").trim() !== ""));
+	const w = String(show[show.length - 1]).length;
+	const clean = (t) => t.replace(/\t/g, " ").replace(/\s+$/, "");
+	const out = [];
+	for (const n of show) {
+		let shown = clean(lines[n - 1] ?? "");
+		let shift = 0;
+		if (n === line) {
+			const c = Math.min(Math.max(col, 1), shown.length + 1);
+			let from = 0;
+			if (shown.length > WINDOW) from = Math.max(0, Math.min(c - 1 - 30, shown.length - WINDOW));
+			const cut = shown.length > from + WINDOW;
+			shown = (from > 0 ? "…" : "") + shown.slice(from, from + WINDOW) + (cut ? "…" : "");
+			shift = (from > 0 ? 1 : 0) - from;
+			out.push(`${String(n).padStart(w)} | ${shown}`);
+			const startAt = c - 1 + shift;
+			const stop = Math.max(end, c + 1) - 1 + shift;
+			const width = Math.max(1, Math.min(stop, shown.length + 1) - startAt);
+			out.push(`${" ".repeat(w)} | ${" ".repeat(Math.max(0, startAt))}${"^".repeat(width)}`);
+		} else out.push(`${String(n).padStart(w)} | ${shown.length > WINDOW ? `${shown.slice(0, WINDOW)}…` : shown}`);
+	}
+	return out.join("\n");
+}
+/** The token at a column of a source line (re-lexed), or the end of the line. */
+function foundAt(lines, line, col) {
+	const text = lines[line - 1] ?? "";
+	const toks = lexLine(text, line);
+	if (toks instanceof ScriptError) {
+		const ch = text[col - 1];
+		return ch === void 0 ? {
+			kind: "end-of-line",
+			line,
+			col
+		} : {
+			kind: "character",
+			text: ch,
+			line,
+			col
+		};
+	}
+	const t = toks.find((x) => col >= x.col && col < x.end);
+	if (t) return {
+		kind: t.type,
+		text: t.text,
+		line,
+		col: t.col
+	};
+	let lastLine = lines.length;
+	while (lastLine > 1 && (lines[lastLine - 1] ?? "").trim() === "") lastLine--;
+	return {
+		kind: line >= lastLine ? "end-of-input" : "end-of-line",
+		line,
+		col
+	};
+}
+/** The words an `Expected ...` message names, when it names a short list: ``Expected `to` after `fly` `` gives `to`; `Expected on, off or auto ...` gives three. */
+function expectedFromMessage(message) {
+	const m = /^Expected (.+?)(?: after | before | in | at | and |, found | here|\.|$)/.exec(message);
+	if (!m) return void 0;
+	const raw = m[1].split(/, | or /).map((p) => p.trim()).filter(Boolean);
+	if (raw.length === 0 || raw.length > 8 || raw.some((p) => !/^`[^`]+`$|^[A-Za-z]+$/.test(p) || /^(which|a|an|the|what|some|how)$/i.test(p))) return void 0;
+	return raw.map((p) => p.replace(/^`|`$/g, ""));
+}
+/** Put the trace on `d`. `lines` is the source split into lines. */
+function attachTrace(d, lines, input) {
+	const t = { phase: input.phase };
+	if (input.rule?.length) t.rule = input.rule;
+	if (d.line > 0 && (input.phase === "lex" || input.phase === "parse")) {
+		if (input.phase === "lex" && /no closing quote/.test(d.message)) t.found = {
+			kind: "end-of-line",
+			line: d.line,
+			col: (lines[d.line - 1] ?? "").length + 1
+		};
+		else t.found = foundAt(lines, d.line, d.col);
+	}
+	const expected = d.expected?.length ? d.expected : input.phase === "parse" ? expectedFromMessage(d.message) : void 0;
+	if (expected?.length) t.expected = expected.slice(0, 8);
+	if (input.stmt) t.stmt = input.stmt;
+	if (input.resolving) t.resolving = input.resolving;
+	if (input.internal) t.internal = input.internal;
+	const ex = d.line > 0 ? buildExcerpt(lines, d.line, d.col, d.end) : "";
+	if (ex) t.excerpt = ex;
+	d.trace = t;
+	return d;
+}
+/** The frames of an error stack that lie in src/anim/script, as `Function (src/anim/script/file.ts:line:col)`; at most 12. */
+function trimStack(stack) {
+	if (!stack) return [];
+	const frames = stack.split("\n").filter((l) => /^\s+at /.test(l)).map((l) => l.trim().replace(/^at /, ""));
+	const mine = [];
+	for (const f of frames) {
+		const m = /^(?:(.*?) \()?.*?(src\/anim\/script\/[^:()\s]+):(\d+):(\d+)\)?$/.exec(f);
+		if (m) mine.push(`${m[1] ? `${m[1]} ` : ""}(${m[2]}:${m[3]}:${m[4]})`.trim());
+	}
+	if (mine.length) return mine.slice(0, 12);
+	return frames.slice(0, 4).map((f) => f.replace(/\/[^\s()]*\//g, ""));
+}
+/** The diagnostic for a bug: the compiler or the parser threw something that is not a `ScriptError`. */
+function internalDiagnostic(err, at, phase, lines, stmt) {
+	const e = err instanceof Error ? err : null;
+	const line = Math.max(1, at.line);
+	const col = at.col ?? 1;
+	const t = template("internal.error");
+	return attachTrace({
+		severity: "error",
+		line,
+		col,
+		end: Math.max(at.end ?? col + 1, col + 1),
+		message: fill(t.message, { line }),
+		hint: t.hint,
+		code: "internal.error"
+	}, lines, {
+		phase,
+		...stmt ? { stmt } : {},
+		internal: {
+			name: e?.name ?? typeof err,
+			message: e ? e.message : String(err),
+			stack: trimStack(e?.stack)
+		}
+	});
+}
+/** The resolving facts of a catalogue error, from its code and the arguments of its template. */
+function resolvingOf(code, args) {
+	const str = (k) => args[k] === void 0 ? void 0 : String(args[k]);
+	const prefix = code.split(".")[0];
+	const name = str("name");
+	if (prefix === "op") return {
+		kind: "operator",
+		...str("op") ? { op: str("op") } : {},
+		...name ? { param: name } : {}
+	};
+	if (code === "collection.field-unknown" || code === "select.field-unknown" || prefix === "name" && /column/.test(code)) {
+		const item = str("item");
+		if (code === "collection.field-unknown") return {
+			kind: "collection",
+			...item ? { collection: item } : {},
+			...name ? { field: name } : {}
+		};
+		const dot = name?.indexOf(".") ?? -1;
+		return {
+			kind: "column",
+			namespace: dot > 0 ? name.slice(0, dot) : "(none)",
+			column: dot > 0 ? name.slice(dot + 1) : name ?? ""
+		};
+	}
+	if (prefix === "collection") return {
+		kind: "collection",
+		...str("plural") ?? str("item") ? { collection: str("plural") ?? str("item") } : {},
+		...name ? { field: name } : {}
+	};
+	if (prefix === "ext") {
+		const keep = { kind: "ext" };
+		for (const k of [
+			"use",
+			"ns",
+			"reason",
+			"word"
+		]) if (args[k] !== void 0 && String(args[k]).length <= 80) keep[k] = String(args[k]);
+		return keep;
+	}
+	if (prefix === "name" && name) return {
+		kind: "name",
+		name
+	};
+}
+// src/anim/script/ext/core/index.ts
+/** Does this token start an element base (`where`, `class`, a set word, `(`, ...)? */
+function startsElement(t) {
+	if (!t) return false;
+	if (t.type === "punct") return t.text === "(";
+	if (t.type !== "word") return false;
+	const w = t.text.toLowerCase();
+	return [
+		"where",
+		"class",
+		"classes",
+		"set",
+		"the",
+		"selection",
+		"everything",
+		"it",
+		"elements",
+		"active",
+		"completed",
+		"critical"
+	].includes(w) || setStartWords().has(w);
+}
+var natural$2 = (a, b) => a.localeCompare(b, "en", {
+	numeric: true,
+	sensitivity: "base"
+});
+var storeys = {
+	item: "storey",
+	plural: "storeys",
+	filter: "criteria",
+	fields: [
+		{
+			name: "name",
+			kind: "text",
+			describe: "the name of the storey",
+			get: (r) => r.name
+		},
+		{
+			name: "elevation",
+			kind: "number",
+			describe: "its elevation in metres",
+			get: (r) => r.elevation
+		},
+		{
+			name: "count",
+			kind: "number",
+			describe: "how many elements are on it",
+			get: (r) => r.ids.length
+		}
+	],
+	orders: {
+		elevation: (rows) => [...rows].sort((a, b) => (a.elevation ?? Infinity) - (b.elevation ?? Infinity) || natural$2(a.name, b.name)),
+		name: (rows) => [...rows].sort((a, b) => natural$2(a.name, b.name))
+	},
+	defaultOrder: "elevation",
+	rows(c) {
+		const all = c.allIds();
+		if (!all) throw c.err("collection.needs-model", c.site(), { item: "storey" });
+		const by = /* @__PURE__ */ new Map();
+		for (const g of all) {
+			const n = c.fact(g, "storey");
+			if (n === null || n === "") continue;
+			const key = String(n);
+			let row = by.get(key);
+			if (!row) {
+				const e = c.fact(g, "storeyElevation");
+				row = {
+					name: key,
+					elevation: typeof e === "number" ? e : null,
+					ids: []
+				};
+				by.set(key, row);
+			}
+			row.ids.push(g);
+		}
+		return [...by.values()];
+	},
+	key: (r) => `core:storey:${r.name}`,
+	elements: (r) => r.ids,
+	label: (r) => r.name
+};
+var sets = {
+	item: "set",
+	plural: "sets",
+	filter: "criteria",
+	fields: [{
+		name: "name",
+		kind: "text",
+		describe: "the name of the set",
+		get: (r) => r.name
+	}, {
+		name: "count",
+		kind: "number",
+		describe: "how many elements it holds",
+		get: (r) => r.ids.length
+	}],
+	orders: { name: (rows) => [...rows].sort((a, b) => natural$2(a.name, b.name)) },
+	defaultOrder: "name",
+	rows(c) {
+		const names = c.options().setNames?.();
+		if (!names) throw c.err("collection.needs-model", c.site(), { item: "set" });
+		return names.map((name) => ({
+			name,
+			ids: c.ids({
+				k: "set",
+				name,
+				...c.site()
+			}, "listed")
+		}));
+	},
+	key: (r) => `core:set:${r.name}`,
+	elements: (r) => r.ids,
+	label: (r) => r.name
+};
+var elements = {
+	item: "element",
+	plural: "elements",
+	filter: "criteria",
+	source: "elements",
+	anyField: true,
+	fields: [],
+	orders: {},
+	defaultOrder: "",
+	rows: () => [],
+	key: (g) => `core:element:${g}`,
+	elements: (g) => [g],
+	label: (g) => g
+};
+var within = {
+	words: ["within"],
+	starts: (next) => next?.type === "number",
+	parse(p) {
+		const dist = p.length();
+		if (!p.cursor.eatWord("of")) throw p.fail("syntax.expected-word", {
+			word: "of",
+			after: "the distance"
+		});
+		return {
+			dist,
+			of: p.elementBase()
+		};
+	},
+	resolve: (node, c) => withinResolve(node, c)
+};
+var near = {
+	words: ["near"],
+	starts: (next) => startsElement(next),
+	parse(p) {
+		const of = p.elementBase();
+		if (!p.cursor.eatWord("within")) throw p.fail("syntax.expected-word", {
+			word: "within",
+			after: "`near` and the elements"
+		});
+		return {
+			of,
+			dist: p.length()
+		};
+	},
+	resolve: (node, c) => withinResolve(node, c)
+};
+/** Elements whose bounds lie within a distance of the bounds of any element of `of` (gap between the boxes; touching is 0). */
+function withinResolve(node, c) {
+	const d = c.metres(node.dist);
+	const anchors = [];
+	for (const g of c.ids(node.of, "measured from")) {
+		const b = c.bounds(g);
+		if (b) anchors.push(b);
+	}
+	if (anchors.length === 0) return () => false;
+	const lo = [
+		Infinity,
+		Infinity,
+		Infinity
+	];
+	const hi = [
+		-Infinity,
+		-Infinity,
+		-Infinity
+	];
+	for (const b of anchors) for (let k = 0; k < 3; k++) {
+		lo[k] = Math.min(lo[k], b[k]);
+		hi[k] = Math.max(hi[k], b[k + 3]);
+	}
+	const gap = (a, b) => {
+		let s = 0;
+		for (let k = 0; k < 3; k++) {
+			const g = Math.max(0, b[k] - a[k + 3], a[k] - b[k + 3]);
+			s += g * g;
+		}
+		return Math.sqrt(s);
+	};
+	return (gid) => {
+		const b = c.bounds(gid);
+		if (!b) return false;
+		for (let k = 0; k < 3; k++) if (b[k] > hi[k] + d || b[k + 3] < lo[k] - d) return false;
+		for (const a of anchors) if (gap(a, b) <= d + 1e-9) return true;
+		return false;
+	};
+}
+var CORE_EXTENSION = {
+	ns: "core",
+	hidden: true,
+	implicit: true,
+	title: "Core",
+	summary: "The collections elements, sets and storeys, and the relation within N m of.",
+	collections: [
+		elements,
+		sets,
+		storeys
+	],
+	relations: [within, near],
+	diagnostics: {},
+	help: [],
+	grammar: {
+		ebnf: "",
+		keywords: [
+			"within",
+			"near",
+			"of",
+			"except"
+		]
+	}
+};
+// src/anim/script/ext/look/catalogue.ts
+var LOOK_DIAGNOSTICS = {
+	"look.tint-field-empty": {
+		severity: "error",
+		message: "No element here has a value for `{field}`.",
+		hint: "{dym} Use a column of the model, such as class or storey, or a property written with its set, such as Pset_WallCommon.FireRating."
+	},
+	"look.ramp-needs-numbers": {
+		severity: "error",
+		message: "`ramp {ramp}` needs numbers, and `{field}` is text (for example \"{sample}\").",
+		hint: "Leave out the ramp to give each value its own colour.",
+		fix: "Leave out `ramp {ramp}`"
+	},
+	"look.too-many-values": {
+		severity: "warning",
+		message: "`{field}` has {count} different values here; the {shown} most common get a colour and the rest are grey.",
+		hint: "Tint by a field with fewer values, or narrow the elements."
+	},
+	"look.legend-empty": {
+		severity: "error",
+		message: "There is nothing for the legend to show yet.",
+		hint: "Put a `tint ... by <field>` before it, or list the entries: legend \"Status\" with red \"Late\", green \"On time\"."
+	},
+	"look.percent-range": {
+		severity: "error",
+		message: "The amount {n} is outside 0 to 100 percent.",
+		hint: "`{stmt} ... by 85 percent` makes the elements 85 percent {effect}."
+	},
+	"look.ramp-unknown": {
+		severity: "error",
+		message: "I do not know the ramp `{name}`.",
+		hint: "{dym} The ramps are {ramps}; the palettes are safe and bright."
+	},
+	"look.ramp-and-colours": {
+		severity: "error",
+		message: "`ramp` and `colours` cannot both be given.",
+		hint: "A ramp makes the colours itself. Keep one of the two."
+	},
+	"look.steps-range": {
+		severity: "error",
+		message: "The number of steps {n} is outside 2 to 9.",
+		hint: "For example: tint everything by Pset_WallCommon.ThermalTransmittance ramp heat steps 5."
+	},
+	"look.not-numbers": {
+		severity: "error",
+		message: "`{field}` has no numbers here (for example \"{sample}\"), so it cannot be tinted `as numbers`.",
+		hint: "Leave out `as numbers` to give each value its own colour."
+	},
+	"look.from-to-text": {
+		severity: "error",
+		message: "`from {from} to {to}` needs numbers, and `{field}` is text (for example \"{sample}\").",
+		hint: "Leave out `from` and `to`, or tint by a numeric field."
+	},
+	"look.colours-few": {
+		severity: "warning",
+		message: "You gave {given} colours and `{field}` has {count} different values; the rest are grey.",
+		hint: "Give a colour for each value, or leave out `colours` to use the palette."
+	},
+	"look.colour-unknown": {
+		severity: "error",
+		message: "I do not know the colour \"{name}\".",
+		hint: "{dym} Write #rrggbb (like #e53935) or one of {names}."
+	},
+	"look.nothing-matched": {
+		severity: "warning",
+		message: "No element matches these elements, so nothing is {done}.",
+		hint: "Check the elements after `{stmt}`."
+	}
+};
+/** The text a value is grouped and labelled by; null for no value. */
+function categoryOf(v) {
+	if (v === null || v === void 0) return null;
+	if (typeof v === "boolean") return v ? "Yes" : "No";
+	const s = String(v).trim();
+	return s === "" ? null : s;
+}
+function bucketCategories(rows) {
+	const groups = /* @__PURE__ */ new Map();
+	let empty = 0;
+	for (const [id, raw] of rows) {
+		const key = categoryOf(raw);
+		if (key === null) {
+			empty++;
+			continue;
+		}
+		const g = groups.get(key);
+		if (g) g.push(id);
+		else groups.set(key, [id]);
+	}
+	const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+	const distinct = sorted.length;
+	const keep = distinct > 12 ? 11 : distinct;
+	const buckets = sorted.slice(0, keep).map(([label, ids]) => ({
+		label,
+		ids
+	}));
+	if (distinct > keep) buckets.push({
+		label: "Other",
+		ids: sorted.slice(keep).flatMap(([, ids]) => ids),
+		other: true
+	});
+	return {
+		buckets,
+		distinct,
+		empty
+	};
+}
+/** The number a value stands for, or null. A text counts when it reads as a number (`as numbers`). */
+function numberOf(v, lenient) {
+	if (typeof v === "number") return Number.isFinite(v) ? v : null;
+	if (lenient && typeof v === "string" && v.trim() !== "") {
+		const n = Number(v.trim().replace(",", "."));
+		return Number.isFinite(n) ? n : null;
+	}
+	return null;
+}
+/** `12`, `0.5`, `1 250`: at most three decimals, none when whole; thousands set apart with a thin space. */
+function formatNumber(n) {
+	const r = Math.round(n * 1e3) / 1e3;
+	const [i, f] = String(r).split(".");
+	const head = Math.abs(Number(i)) > 999 ? i.replace(/\B(?=(\d{3})+(?!\d))/g, " ") : i;
+	return f ? `${head}.${f}` : head;
+}
+function bucketNumbers(rows, o) {
+	const nums = rows.filter((r) => r[1] !== null);
+	const empty = rows.length - nums.length;
+	const lo = o.from ?? Math.min(...nums.map((r) => r[1]));
+	const hi = o.to ?? Math.max(...nums.map((r) => r[1]));
+	const lowest = Math.min(lo, hi);
+	const highest = Math.max(lo, hi);
+	const steps = highest > lowest ? o.steps : 1;
+	const width = (highest - lowest) / steps;
+	const groups = Array.from({ length: steps }, () => []);
+	for (const [id, v] of nums) groups[steps === 1 ? 0 : Math.min(steps - 1, Math.max(0, Math.floor((v - lowest) / width)))].push(id);
+	const buckets = [];
+	groups.forEach((ids, i) => {
+		if (ids.length === 0) return;
+		const from = lowest + i * width;
+		const to = i === steps - 1 ? highest : lowest + (i + 1) * width;
+		const label = steps === 1 ? formatNumber(lowest) : `${formatNumber(from)} to ${formatNumber(to)}`;
+		buckets.push({
+			label,
+			ids,
+			index: i,
+			from,
+			to
+		});
+	});
+	return {
+		buckets,
+		steps,
+		min: lowest,
+		max: highest,
+		empty
+	};
+}
+// src/anim/script/ext/look/ramps.ts
+/** The named colours of the script (the same table as the parser's; a test keeps the two equal). */
+var COLOUR_NAMES$1 = {
+	red: "#e53935",
+	orange: "#fb8c00",
+	yellow: "#fdd835",
+	green: "#43a047",
+	teal: "#00897b",
+	cyan: "#00acc1",
+	blue: "#1e88e5",
+	indigo: "#3949ab",
+	purple: "#8e24aa",
+	magenta: "#d81b60",
+	pink: "#f48fb1",
+	brown: "#6d4c41",
+	grey: "#9e9e9e",
+	gray: "#9e9e9e",
+	white: "#ffffff",
+	black: "#212121"
+};
+/** The colour of everything past the colours of a categorical tint, and of the bucket "Other". */
+var OTHER_COLOUR = "#9e9e9e";
+/** Stops of each continuous ramp, from 0 to 1. */
+var RAMPS = {
+	viridis: [
+		"#440154",
+		"#3b528b",
+		"#21918c",
+		"#5ec962",
+		"#fde725"
+	],
+	heat: [
+		"#ffffb2",
+		"#fecc5c",
+		"#fd8d3c",
+		"#f03b20",
+		"#bd0026"
+	],
+	blues: [
+		"#eff3ff",
+		"#bdd7e7",
+		"#6baed6",
+		"#3182bd",
+		"#08519c"
+	],
+	traffic: [
+		"#2e9e4f",
+		"#f2b705",
+		"#d93a2f"
+	],
+	diverging: [
+		"#2166ac",
+		"#f7f7f7",
+		"#b2182b"
+	]
+};
+/** Palettes of categories. `safe` is Okabe and Ito (colour-blind safe; the black is a dark purple, so it shows on the dark panel of the legend); `bright` has twelve distinct colours. */
+var PALETTES = {
+	safe: [
+		"#e69f00",
+		"#56b4e9",
+		"#009e73",
+		"#f0e442",
+		"#0072b2",
+		"#d55e00",
+		"#cc79a7",
+		"#6a3d9a"
+	],
+	bright: [
+		"#e6194b",
+		"#3cb44b",
+		"#ffe119",
+		"#4363d8",
+		"#f58231",
+		"#911eb4",
+		"#46f0f0",
+		"#f032e6",
+		"#bcf60c",
+		"#fabebe",
+		"#008080",
+		"#e6beff"
+	]
+};
+var RAMP_NAMES = [...Object.keys(RAMPS), ...Object.keys(PALETTES)];
+var isRamp = (name) => name.toLowerCase() in RAMPS;
+var isPalette = (name) => name.toLowerCase() in PALETTES;
+var toRgb = (h) => {
+	const n = parseInt(h.slice(1), 16);
+	return [
+		n >> 16 & 255,
+		n >> 8 & 255,
+		n & 255
+	];
+};
+var toHex = (c) => `#${c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("")}`;
+/** Mix of two hex colours: `k` 0 is `a`, 1 is `b`. */
+function mixHex(a, b, k) {
+	const x = toRgb(a);
+	const y = toRgb(b);
+	return toHex([
+		x[0] + (y[0] - x[0]) * k,
+		x[1] + (y[1] - x[1]) * k,
+		x[2] + (y[2] - x[2]) * k
+	]);
+}
+/** The colour of a ramp at `k` in 0..1 (clamped), straight between its stops in sRGB. */
+function sampleRamp(name, k, reversed = false) {
+	const stops = RAMPS[name.toLowerCase()];
+	if (!stops) throw new Error(`No ramp called ${name}.`);
+	const p = Math.min(1, Math.max(0, reversed ? 1 - k : k)) * (stops.length - 1);
+	const i = Math.min(stops.length - 2, Math.floor(p));
+	return mixHex(stops[i], stops[i + 1], p - i);
+}
+/** `n` colours of a ramp, evenly spaced from its first stop to its last. One colour: the middle. */
+function rampColours(name, n, reversed = false) {
+	if (n <= 1) return [sampleRamp(name, .5, reversed)];
+	return Array.from({ length: n }, (_, i) => sampleRamp(name, i / (n - 1), reversed));
+}
+/** The first `n` colours of a palette; past the end the colours come round again, lighter each time. */
+function paletteColours(name, n) {
+	const base = PALETTES[name.toLowerCase()] ?? PALETTES.safe;
+	return Array.from({ length: n }, (_, i) => {
+		const round = Math.floor(i / base.length);
+		const c = base[i % base.length];
+		return round === 0 ? c : mixHex(c, "#ffffff", Math.min(.7, .4 * round));
+	});
+}
+// src/anim/script/ext/look/compile.ts
+var states$1 = /* @__PURE__ */ new WeakMap();
+var stateOf = (c) => {
+	let s = states$1.get(c);
+	if (!s) states$1.set(c, s = { last: null });
+	return s;
+};
+/** The colour a script text names: `#rrggbb` or one of the colour names. */
+function colourOf$1(t) {
+	const v = t.v.trim().toLowerCase();
+	if (/^#[0-9a-f]{6}$/.test(v)) return v;
+	return COLOUR_NAMES$1[v] ?? null;
+}
+function colour(t) {
+	const hit = colourOf$1(t);
+	if (hit) return hit;
+	const names = Object.keys(COLOUR_NAMES$1);
+	throw makeError("look.colour-unknown", {
+		name: t.v,
+		names: names.join(", ")
+	}, t, { suggestions: nearest(t.v, names) });
+}
+var ease = "inOut";
+/** A percentage 0..100 as a fraction; `dflt` when the statement gives none. */
+function percent(c, n, dflt, stmt, effect) {
+	if (!n) return dflt / 100;
+	const v = c.num(n);
+	if (!(v >= 0 && v <= 100)) throw makeError("look.percent-range", {
+		n: formatNumber(v),
+		stmt,
+		effect
+	}, n);
+	return v / 100;
+}
+/** `ghost`, `desaturate`, `highlight`, `clear look`. */
+function compileLook(s, c, t) {
+	const dur = c.secs(s.fading, 0, "The fading time");
+	const at = (cue, when, d) => c.emit({
+		kind: "look",
+		at: when,
+		dur: d,
+		ease,
+		...cue
+	}, s);
+	if (s.op === "clear") {
+		at({
+			elements: s.target ? c.ref(s.target) : null,
+			clear: true
+		}, t, dur);
+		return t + dur;
+	}
+	const elements = c.ref(s.target);
+	c.noMatch(s.target, s.op === "ghost" ? "ghosted" : s.op === "desaturate" ? "desaturated" : "highlighted", s.op);
+	if (s.op === "ghost") {
+		at({
+			elements,
+			ghost: s.off ? null : percent(c, s.amount, 85, "ghost", "see-through")
+		}, t, dur);
+		return t + dur;
+	}
+	if (s.op === "desaturate") {
+		const amount = s.off ? 0 : percent(c, s.amount, 100, "desaturate", "grey");
+		at({
+			elements,
+			saturation: s.off ? null : 1 - amount
+		}, t, dur);
+		return t + dur;
+	}
+	const rgb = s.off ? null : colour(s.colour ?? {
+		v: "yellow",
+		line: s.line,
+		col: s.col,
+		end: s.end
+	});
+	at({
+		elements,
+		highlight: rgb
+	}, t, dur);
+	if (s.for && rgb) {
+		const hold = c.secs(s.for, 0, "The time");
+		at({
+			elements,
+			highlight: null
+		}, t + hold, dur);
+		return t + Math.max(hold, dur);
+	}
+	return t + dur;
+}
+var titleOf = (field) => {
+	const last = field.split(".").pop() ?? field;
+	return last.charAt(0).toUpperCase() + last.slice(1);
+};
+/** Colours of a custom list spread over `n` steps (the list is the stops of a ramp). */
+function spread(list, n) {
+	if (list.length === 0) return [];
+	if (n <= 1) return [list[0]];
+	return Array.from({ length: n }, (_, i) => {
+		const p = i / (n - 1) * (list.length - 1);
+		const j = Math.min(list.length - 2, Math.floor(p));
+		return list.length === 1 ? list[0] : mixHex(list[j], list[j + 1], p - j);
+	});
+}
+/** The column or property names nearest to a field that has no values: by edit distance of the whole name or of the part after the last dot (nearest() would also count every name that shares three first letters, which is noise for `Pset_...` keys). */
+function closestFields(field, names) {
+	const w = field.toLowerCase();
+	const limit = Math.max(2, Math.floor(w.length / 4));
+	const scored = names.map((n) => {
+		const l = n.toLowerCase();
+		const last = l.includes(".") ? l.slice(l.lastIndexOf(".") + 1) : l;
+		return {
+			n,
+			s: Math.min(editDistance$1(w, l), editDistance$1(w, last) + .25)
+		};
+	}).filter((x) => x.s <= limit).sort((a, b) => a.s - b.s || a.n.length - b.n.length);
+	return scored.length ? scored.slice(0, 3).map((x) => x.n) : nearest(field, names).filter((n) => n.toLowerCase().startsWith(w.slice(0, 5)));
+}
+function compileTintBy(s, c, t) {
+	const by = s.by;
+	const field = by.field;
+	const at = by.fieldSpan;
+	const dur = c.secs(s.fading, 0, "The fading time");
+	const rampName = by.ramp?.v.trim().toLowerCase();
+	if (by.ramp && rampName && !RAMP_NAMES.includes(rampName)) throw makeError("look.ramp-unknown", {
+		name: by.ramp.v,
+		ramps: RAMP_NAMES.filter(isRamp).join(", ")
+	}, by.ramp, { suggestions: nearest(rampName, RAMP_NAMES) });
+	if (by.ramp && by.colours) throw makeError("look.ramp-and-colours", {}, by.ramp);
+	const custom = by.colours?.map(colour);
+	let steps = 5;
+	if (by.steps) {
+		const n = c.num(by.steps);
+		if (!Number.isInteger(n) || n < 2 || n > 9) throw makeError("look.steps-range", { n: formatNumber(n) }, by.steps);
+		steps = n;
+	} else if (custom && custom.length >= 2 && custom.length <= 9) steps = custom.length;
+	const from = by.from ? c.num(by.from) : void 0;
+	const to = by.to ? c.num(by.to) : void 0;
+	c.column(field, at);
+	const ids = c.ids(s.target, "listed");
+	if (ids.length === 0) {
+		c.warn("look.nothing-matched", s.target, {
+			done: "tinted",
+			stmt: "tint"
+		});
+		return t + dur;
+	}
+	const rows = ids.map((id) => [id, c.fact(id, field)]);
+	const present = rows.filter((r) => r[1] !== null && r[1] !== void 0 && String(r[1]).trim() !== "");
+	if (present.length === 0) throw makeError("look.tint-field-empty", { field }, at, { suggestions: closestFields(field, c.columnNames()) });
+	const sample = String(present[0][1]);
+	const everyNumber = present.every((r) => typeof r[1] === "number");
+	const asNumbers = by.as === "numbers" || by.as === void 0 && everyNumber;
+	let buckets;
+	if (asNumbers) {
+		const nums = rows.map(([id, v]) => [id, numberOf(v, true)]);
+		if (nums.every((r) => r[1] === null)) throw makeError("look.not-numbers", {
+			field,
+			sample
+		}, at);
+		const r = bucketNumbers(nums, {
+			steps,
+			...from !== void 0 ? { from } : {},
+			...to !== void 0 ? { to } : {}
+		});
+		const name = rampName ?? "viridis";
+		const palette = custom ?? (isPalette(name) ? paletteColours(name, r.steps) : rampColours(name, r.steps));
+		let cols = custom ? spread(custom, r.steps) : palette;
+		if (by.reversed) cols = [...cols].reverse();
+		buckets = r.buckets.map((b) => ({
+			label: b.label,
+			ids: b.ids,
+			colour: cols[b.index]
+		}));
+	} else {
+		if (rampName && isRamp(rampName) && by.as === void 0) {
+			const rs = by.rampSpan ?? by.ramp;
+			throw makeError("look.ramp-needs-numbers", {
+				ramp: by.ramp.v,
+				field,
+				sample
+			}, by.ramp, { fix: [{
+				line: rs.line,
+				col: rs.col - 1,
+				end: rs.end,
+				text: ""
+			}] });
+		}
+		if (from !== void 0 || to !== void 0) throw makeError("look.from-to-text", {
+			from: formatNumber(from ?? 0),
+			to: formatNumber(to ?? 0),
+			field,
+			sample
+		}, by.from ?? by.to ?? at);
+		const r = bucketCategories(rows);
+		if (r.distinct > 12) c.warn("look.too-many-values", at, {
+			field,
+			count: r.distinct,
+			shown: 11
+		});
+		const n = r.buckets.length;
+		let cols;
+		if (custom) {
+			cols = r.buckets.map((_, i) => custom[i] ?? "#9e9e9e");
+			if (custom.length < r.buckets.filter((b) => !b.other).length) c.warn("look.colours-few", at, {
+				given: custom.length,
+				field,
+				count: r.distinct
+			});
+		} else if (rampName && isRamp(rampName)) cols = rampColours(rampName, n);
+		else cols = paletteColours(rampName ?? "safe", n);
+		if (by.reversed) cols = [...cols].reverse();
+		buckets = r.buckets.map((b, i) => ({
+			label: b.label,
+			ids: b.ids,
+			colour: b.other ? OTHER_COLOUR : cols[i]
+		}));
+	}
+	for (const b of buckets) c.emit({
+		kind: "tint",
+		at: t,
+		dur,
+		ease,
+		elements: { globalIds: b.ids },
+		colour: b.colour
+	}, s);
+	stateOf(c).last = {
+		title: titleOf(field),
+		entries: buckets.map((b) => ({
+			colour: b.colour,
+			label: b.label
+		}))
+	};
+	return t + dur;
+}
+function compileLegend(s, c, t) {
+	if (s.off) {
+		c.emit({
+			kind: "legend",
+			at: t,
+			dur: 0,
+			entries: null
+		}, s);
+		return t;
+	}
+	let title = s.title ? c.text(s.title) : void 0;
+	let entries;
+	if (s.entries) entries = s.entries.map((e) => ({
+		colour: colour(e.colour),
+		label: c.text(e.label)
+	}));
+	else {
+		const last = stateOf(c).last;
+		if (last) {
+			entries = last.entries;
+			title ??= last.title;
+		}
+	}
+	if (!entries || entries.length === 0) throw makeError("look.legend-empty", {}, s);
+	const dur = s.for ? c.secs(s.for, 0, "The time") : 0;
+	c.emit({
+		kind: "legend",
+		at: t,
+		dur,
+		...title ? { title } : {},
+		entries
+	}, s);
+	return t;
+}
+// src/anim/script/ext/look/index.ts
+var LOOK_EXTENSION = {
+	ns: "look",
+	hidden: true,
+	title: "Look",
+	summary: "Ghost, desaturate, highlight, legend and tint by a field.",
+	diagnostics: LOOK_DIAGNOSTICS,
+	help: [
+		{
+			id: "ghost",
+			group: "Look",
+			syntax: "ghost <elements> [by N percent] [fading over N]   |   ghost <elements> off",
+			summary: "Make the elements see-through (85 percent by default). The ghost goes on top of show and hide: a ghosted element that is hidden and shown again comes back ghosted. Lasts the fading time.",
+			example: "ghost everything except class IfcWindow by 85 percent fading over 1 seconds"
+		},
+		{
+			id: "desaturate",
+			group: "Look",
+			syntax: "desaturate <elements> [by N percent] [fading over N]   |   desaturate <elements> off",
+			summary: "Pull the colour of the elements toward grey (fully by default). A tint put on afterwards keeps its colour. Lasts the fading time.",
+			example: "desaturate class IfcSlab by 100 percent"
+		},
+		{
+			id: "highlight",
+			group: "Look",
+			syntax: "highlight <elements> [<colour>] [fading over N] [for N]   |   highlight <elements> off",
+			summary: "Colour the elements strongly (yellow by default), above any tint. With `for N` it ends by itself and the script waits that long; without, it stays until `highlight ... off` or `clear look`.",
+			example: "highlight class IfcDoor orange for 3 seconds"
+		},
+		{
+			id: "clear look",
+			group: "Look",
+			syntax: "clear look [of <elements>] [fading over N]",
+			summary: "Take away every ghost, desaturate, highlight and tint of these elements (of all elements when none are named). Lasts the fading time.",
+			example: "clear look fading over 1 seconds"
+		},
+		{
+			id: "tint by",
+			group: "Look",
+			syntax: "tint <elements> by <field> [ramp <name> [reversed]] [colours c, c, ...] [from A to B] [steps N] [as categories|numbers] [fading over N]",
+			summary: "Colour the elements by a column or property: text gives each value its own colour (the 11 most common; the rest grey), numbers go into 2 to 9 equal steps along a ramp (viridis, heat, blues, traffic, diverging). Elements without a value are left alone. Lasts the fading time.",
+			example: "tint everything by class"
+		},
+		{
+			id: "legend",
+			group: "Look",
+			syntax: "legend [\"Title\"] [with <colour> \"label\", ...] [for N]   |   legend off",
+			summary: "Show a colour key on the screen: the colours of the last `tint ... by`, or the entries you list. Does not wait; it stays until `legend off`, or for the `for N` seconds. It is part of a recorded film.",
+			example: "legend \"Status\" with red \"Late\", green \"On time\""
+		}
+	],
+	examples: [{
+		name: "Progress: done in colour, the rest ghosted",
+		model: "AC20-FZK-Haus",
+		text: `-- The ground floor is done: it keeps its colour. The rest of the house is see-through and grey.
+ghost everything except where storey = "Erdgeschoss" by 85 percent fading over 1 seconds
+desaturate everything except where storey = "Erdgeschoss" fading over 1 seconds
+tint where storey = "Erdgeschoss" green fading over 1 seconds
+legend "Progress" with green "Done: ground floor", grey "Still to come"
+fly to where storey = "Erdgeschoss" over 3 seconds
+caption "Ground floor finished" "The upper floors are still to come." for 3 seconds
+`
+	}],
+	grammar: {
+		ebnf: "",
+		keywords: [
+			"ghost",
+			"desaturate",
+			"highlight",
+			"legend",
+			"look",
+			"ramp",
+			"reversed",
+			"colours",
+			"colors",
+			"steps",
+			"categories",
+			"numbers",
+			"percent"
+		]
+	},
+	handles: {
+		look: compileLook,
+		legend: compileLegend,
+		tintBy: compileTintBy
+	}
+};
+// src/anim/fourd/plans.ts
+var plans = /* @__PURE__ */ new Map();
+function getPlan(name) {
+	return plans.get(name) ?? null;
+}
+function planNames() {
+	return [...plans.keys()];
+}
+// src/classify/facets/defs.ts
+var FACET_IDS = [
+	"Trade",
+	"Placement",
+	"Material",
+	"Phase",
+	"Orientation",
+	"ClassRepair"
+];
+/** Version written to `XR_<Facet>.SchemeVersion` and to the `facets.version` field of the schema. */
+var FACETS_VERSION = "xr-facets/1";
+var c$1 = (code, label, description = label) => ({
+	code,
+	label,
+	description
+});
+var DEFAULT_CODES = {
+	Trade: [
+		c$1("EARTH", "Earthworks", "Excavation, fill, grading and shoring"),
+		c$1("CONC", "Concrete works", "Cast-in-place and precast concrete: foundations, slabs, walls, columns, beams, stairs"),
+		c$1("STEEL", "Steel works", "Structural and miscellaneous steel: columns, beams, braces, stairs, railings"),
+		c$1("TIMBER", "Timber works", "Structural and finish carpentry: timber and glulam frames, joists, rafters, CLT panels"),
+		c$1("MASON", "Masonry", "Brick, block and stone walls"),
+		c$1("ROOF", "Roofing", "Roof coverings, membranes, insulation above the deck, flashings"),
+		c$1("FACADE", "Facade and cladding", "Exterior wall systems, cladding, curtain walling, rainscreens"),
+		c$1("GLAZ", "Glazing", "Windows, glazed screens, skylights"),
+		c$1("DRYLN", "Drylining and partitions", "Plasterboard walls and ceilings, metal stud partitions, suspended ceilings"),
+		c$1("FINISH", "Finishes", "Floor, wall and ceiling finishes, paint, tiling, joinery, furniture"),
+		c$1("DOORS", "Doors and ironmongery", "Doors, frames, hardware, shutters"),
+		c$1("MECH", "Mechanical (HVAC)", "Ducts, air handling, chillers, boilers, heating and cooling pipework"),
+		c$1("PLUMB", "Plumbing", "Water supply, drainage, sanitary fixtures"),
+		c$1("ELEC", "Electrical", "Power, lighting, cable routes, switchgear, data and communications"),
+		c$1("FIRE", "Fire protection", "Sprinklers, standpipes, fire alarm and detection"),
+		c$1("LIFT", "Vertical transport", "Elevators, escalators, hoists"),
+		c$1("SITE", "Site works", "Paving, landscaping, site utilities, fences, roads"),
+		c$1("OTHER", "Other", "Work that fits none of the other trades")
+	],
+	Placement: [
+		c$1("EXT", "Exterior", "Outside the building, exposed to weather"),
+		c$1("INT", "Interior", "Inside the building envelope, not exposed to weather"),
+		c$1("BOUNDARY", "Envelope boundary", "On the building envelope: weather on one side, building on the other")
+	],
+	Material: [
+		c$1("CONCRETE", "Concrete", "Concrete, reinforced concrete, precast, grout, screed"),
+		c$1("STEEL", "Steel", "Structural steel, reinforcing steel, stainless steel, cast iron"),
+		c$1("TIMBER", "Timber", "Wood, glulam, CLT, plywood, OSB, timber boards"),
+		c$1("MASONRY", "Masonry", "Brick, concrete block, calcium silicate, aerated block"),
+		c$1("GYPSUM", "Gypsum", "Plasterboard, drywall, gypsum plaster"),
+		c$1("GLASS", "Glass", "Glass and glazing units"),
+		c$1("ALUMINIUM", "Aluminium", "Aluminium frames and sheet"),
+		c$1("INSULATION", "Insulation", "Mineral wool, EPS, XPS, PIR, glass wool"),
+		c$1("PLASTIC", "Plastic", "PVC, polyethylene, polypropylene and other polymers"),
+		c$1("STONE", "Stone", "Natural stone, granite, marble, slate"),
+		c$1("EARTH", "Earth", "Soil, gravel, sand, clay, fill"),
+		c$1("OTHER", "Other", "Another material, or a mix with no main material")
+	],
+	Phase: [
+		c$1("SUBSTR", "Substructure", "Below ground: excavation, footings, foundation walls, piles, ground slab"),
+		c$1("FRAME", "Frame", "The load-bearing structure above ground: columns, beams, floor slabs, structural walls, stairs"),
+		c$1("ENVELOPE", "Envelope", "The weather barrier: external walls, windows, external doors, roof"),
+		c$1("SERVICES", "Services", "Mechanical, plumbing, electrical, fire and vertical transport installations"),
+		c$1("FITOUT", "Fit-out", "Interior partitions, doors, ceilings, finishes, fixed furniture"),
+		c$1("EXTERNAL", "External works", "Site works outside the building")
+	],
+	Orientation: [
+		c$1("HORIZONTAL", "Horizontal", "A slab-like or compact element lying flat (its plane or footprint is horizontal)"),
+		c$1("VERTICAL", "Vertical", "A wall-like element standing upright, or a linear element along the vertical axis"),
+		c$1("INCLINED", "Inclined", "Tilted between horizontal and vertical (roofs, ramps, braces)"),
+		c$1("ALONG_X", "Along X", "A horizontal linear element parallel to the model X axis (within 5 degrees)"),
+		c$1("ALONG_Y", "Along Y", "A horizontal linear element parallel to the model Y axis (within 5 degrees)"),
+		c$1("DIAGONAL", "Diagonal", "A horizontal linear element at an angle to both model axes")
+	],
+	ClassRepair: [c$1("KEEP", "Keep the class", "The IFC class is right, or no better class is known"), ...[
+		["IfcColumn", "Column"],
+		["IfcBeam", "Beam"],
+		["IfcMember", "Member (brace, truss member)"],
+		["IfcWall", "Wall"],
+		["IfcSlab", "Slab"],
+		["IfcRoof", "Roof"],
+		["IfcFooting", "Footing"],
+		["IfcPile", "Pile"],
+		["IfcStair", "Stair"],
+		["IfcStairFlight", "Stair flight"],
+		["IfcRamp", "Ramp"],
+		["IfcRailing", "Railing"],
+		["IfcDoor", "Door"],
+		["IfcWindow", "Window"],
+		["IfcCurtainWall", "Curtain wall"],
+		["IfcPlate", "Plate"],
+		["IfcCovering", "Covering (ceiling, flooring, cladding)"],
+		["IfcPipeSegment", "Pipe segment"],
+		["IfcDuctSegment", "Duct segment"],
+		["IfcFurniture", "Furniture"],
+		["IfcLightFixture", "Light fixture"],
+		["IfcSanitaryTerminal", "Sanitary terminal"],
+		["IfcPump", "Pump"],
+		["IfcTank", "Tank"],
+		["IfcFan", "Fan"]
+	].map(([code, label]) => c$1(code, label, `Suggested IFC4 class ${code}`))]
+};
+var DEFAULT_DESCRIPTION = {
+	Trade: "Who builds it (the work package)?",
+	Placement: "Where does it sit (exterior, interior, on the envelope) and does it carry load?",
+	Material: "What is it mainly made of?",
+	Phase: "When in the job is it built?",
+	Orientation: "Which way does it point? (measured from the geometry)",
+	ClassRepair: "What is it, when its IFC class is generic or the geometry contradicts it? (suggestions only)"
+};
+/** The default definition of a facet. A new object each call. */
+function defaultFacetDef(id, minConfidence = .6) {
+	return {
+		id,
+		enabled: true,
+		minConfidence,
+		description: DEFAULT_DESCRIPTION[id],
+		codes: DEFAULT_CODES[id].map((x) => ({ ...x }))
+	};
+}
+function defaultFacetDefs(minConfidence = .6) {
+	const out = {};
+	for (const id of FACET_IDS) out[id] = defaultFacetDef(id, minConfidence);
+	return out;
+}
+var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+var str = (v) => typeof v === "string" && v.trim() !== "";
+/**
+* Check the `facets` section of a schema file. Never throws. A missing section, a missing facet or a facet without codes gets the
+* defaults; a malformed code list is an error (a plain-language message is pushed to `errors`).
+*/
+function parseFacets(v, errors, schemaMinConfidence = .6) {
+	const defs = defaultFacetDefs(schemaMinConfidence);
+	if (v === void 0) return {
+		version: FACETS_VERSION,
+		facets: defs
+	};
+	if (!isObj(v)) {
+		errors.push("\"facets\" must be an object with one entry per facet.");
+		return {
+			version: FACETS_VERSION,
+			facets: defs
+		};
+	}
+	if (v["version"] !== void 0 && !str(v["version"])) errors.push("\"facets.version\" must be text such as xr-facets/1.");
+	for (const id of FACET_IDS) {
+		const raw = v[id];
+		if (raw === void 0) continue;
+		const path = `facets.${id}`;
+		if (!isObj(raw)) {
+			errors.push(`"${path}" must be an object.`);
+			continue;
+		}
+		const d = defs[id];
+		if (raw["enabled"] !== void 0) {
+			if (typeof raw["enabled"] === "boolean") d.enabled = raw["enabled"];
+			else errors.push(`"${path}.enabled" must be true or false.`);
+		}
+		if (raw["minConfidence"] !== void 0) {
+			if (typeof raw["minConfidence"] === "number" && raw["minConfidence"] >= 0 && raw["minConfidence"] <= 1) d.minConfidence = raw["minConfidence"];
+			else errors.push(`"${path}.minConfidence" must be a number from 0 to 1.`);
+		}
+		if (str(raw["description"])) d.description = raw["description"].trim();
+		if (raw["codes"] !== void 0) {
+			if (!Array.isArray(raw["codes"]) || raw["codes"].length === 0) {
+				errors.push(`"${path}.codes" must be a list with at least one code.`);
+				continue;
+			}
+			const seen = /* @__PURE__ */ new Set();
+			const codes = [];
+			raw["codes"].forEach((x, i) => {
+				if (!isObj(x) || !str(x["code"]) || !str(x["label"])) {
+					errors.push(`${path}.codes[${i}] needs a "code" and a "label".`);
+					return;
+				}
+				const code = x["code"].trim();
+				if (seen.has(code)) {
+					errors.push(`The ${id} code "${code}" appears twice.`);
+					return;
+				}
+				seen.add(code);
+				codes.push({
+					code,
+					label: x["label"].trim(),
+					description: str(x["description"]) ? x["description"].trim() : x["label"].trim()
+				});
+			});
+			if (codes.length) d.codes = codes;
+		}
+	}
+	return {
+		version: str(v["version"]) ? v["version"].trim() : FACETS_VERSION,
+		facets: defs
+	};
+}
+// src/classify/concrete/defs.ts
+var CONCRETE_FACET_IDS = [
+	"ConcreteGeometry",
+	"ConcreteElement",
+	"ConcreteMethod",
+	"ConcreteSpec",
+	"ConcreteReinforcement"
+];
+var c = (code, label, group) => ({
+	code,
+	label,
+	...group ? { group } : {}
+});
+c("PAD_FOOTING", "Pad footing", "Foundations"), c("STRIP_FOOTING", "Strip footing", "Foundations"), c("RAFT", "Raft", "Foundations"), c("PILE_CAP", "Pile cap", "Foundations"), c("PILE", "Pile", "Foundations"), c("GRADE_BEAM", "Grade beam", "Foundations"), c("PLINTH", "Plinth", "Foundations"), c("SLAB_ON_GRADE", "Slab on grade", "Slabs"), c("SUSPENDED_SLAB", "Suspended slab", "Slabs"), c("FLAT_SLAB", "Flat slab", "Slabs"), c("RIBBED_SLAB", "Ribbed slab", "Slabs"), c("WAFFLE_SLAB", "Waffle slab", "Slabs"), c("TRANSFER_SLAB", "Transfer slab", "Slabs"), c("TOPPING", "Topping", "Slabs"), c("LANDING", "Landing", "Slabs"), c("BEAM", "Beam", "Frame"), c("DOWNSTAND_BEAM", "Downstand beam", "Frame"), c("UPSTAND_BEAM", "Upstand beam", "Frame"), c("TRANSFER_BEAM", "Transfer beam", "Frame"), c("COLUMN", "Column", "Frame"), c("PIER", "Pier", "Frame"), c("WALL", "Wall", "Walls"), c("SHEAR_WALL", "Shear wall", "Walls"), c("CORE_WALL", "Core wall", "Walls"), c("RETAINING_WALL", "Retaining wall", "Walls"), c("BASEMENT_WALL", "Basement wall", "Walls"), c("PARAPET", "Parapet", "Walls"), c("STAIR", "Stair", "Other"), c("RAMP", "Ramp", "Other"), c("CORBEL", "Corbel", "Other"), c("CURB", "Curb", "Other"), c("EQUIPMENT_PAD", "Equipment pad", "Other"), c("PRECAST_PANEL", "Precast panel", "Other"), c("OTHER", "Other concrete element", "Other");
+c("CAST_IN_PLACE", "Cast in place"), c("PRECAST", "Precast"), c("POST_TENSIONED", "Post-tensioned"), c("TILT_UP", "Tilt-up"), c("COMPOSITE_DECK", "Composite deck (concrete on metal deck)"), c("UNKNOWN", "Unknown");
+c("REINFORCED", "Reinforced"), c("POST_TENSIONED", "Post-tensioned"), c("FIBRE", "Fibre reinforced"), c("PLAIN", "Plain (unreinforced)"), c("UNKNOWN", "Unknown");
+c("ONE_WAY", "One-way"), c("TWO_WAY", "Two-way");
+// src/query/table.ts
+/** Core columns: canonical name, description. Matching ignores case; ALIASES adds other spellings. */
+var CORE_COLUMNS = [
+	["class", "IFC class, such as IfcWall"],
+	["name", "Element name"],
+	["storey", "Storey name"],
+	["storeyElevation", "Storey elevation, m"],
+	["material", "Material name"],
+	["globalId", "IFC GlobalId"],
+	["id", "Viewer element index"],
+	["xMin", "Bounds, viewer x, m"],
+	["xMax", "Bounds, viewer x, m"],
+	["yMin", "Bounds, viewer y (up), m"],
+	["yMax", "Bounds, viewer y (up), m"],
+	["zMin", "Bounds, viewer z, m"],
+	["zMax", "Bounds, viewer z, m"],
+	["sizeX", "Bounds size along x, m"],
+	["sizeY", "Bounds size along y (height), m"],
+	["sizeZ", "Bounds size along z, m"],
+	["volume", "Bounding box volume, m3"]
+];
+new Map([
+	["unit", "Partition unit (facility, tag prefix or XY cluster): the cell name"],
+	["part", "Partition part (storey, facility part or elevation band): the cell name"],
+	["cell", "Partition cell (space, grid bay or chainage): the cell name"],
+	["facility", "IfcBuilding, IfcBridge, ... of the file: name"],
+	["zone", "IfcZone of the file: name"],
+	["system", "IfcSystem of the file: name"]
+].map(([n]) => [n, n]));
+new Map([...FACET_IDS, ...CONCRETE_FACET_IDS].map((f) => [f.toLowerCase(), `XR_${f}.Code`]));
+new Map(CORE_COLUMNS.map(([n]) => [n.toLowerCase(), n]));
+var extColumnsOf = /* @__PURE__ */ new WeakMap();
+var tables = /* @__PURE__ */ new WeakMap();
+/**
+* Make the columns of a script extension appear in the query table of a model (`<ns>.<name>`; the short name too unless `short: false`).
+* Called by the extension's host after its data is prepared; replaces the columns of the same namespace.
+*/
+function registerExtColumns(model, ns, cols, data) {
+	let m = extColumnsOf.get(model);
+	if (!m) extColumnsOf.set(model, m = /* @__PURE__ */ new Map());
+	m.set(ns, {
+		cols,
+		data
+	});
+	tables.get(model)?.setExtColumns(m);
+}
+// src/anim/script/ext/host.ts
+/** Make the columns of an extension appear in the query table of a model: `<ns>.<name>`, and the short name unless `short: false`. */
+function registerColumns(model, ns, cols, data) {
+	registerExtColumns(model, ns, cols, data);
+}
+// src/anim/script/ext/types.ts
+var PENDING = Object.freeze({ pending: true });
+var isPending = (v) => typeof v === "object" && v !== null && v.pending === true;
+var isUnavailable = (v) => typeof v === "object" && v !== null && typeof v.unavailable === "string";
+// src/anim/script/ext/clash/shared.ts
+/** Causes already reported in a compile (R4: once per cause). The compile facade is one object per compile. */
+var reported = /* @__PURE__ */ new WeakMap();
+/**
+* Report a cause the first time (throws the error `make` builds) and answer null for every later use of the same cause in the same
+* compile, so forty lines that use an unavailable thing give one message.
+*/
+function once(c, key, make) {
+	let s = reported.get(c);
+	if (!s) reported.set(c, s = /* @__PURE__ */ new Set());
+	if (s.has(key)) return null;
+	s.add(key);
+	throw make();
+}
+var quoted = (names) => names.map((n) => `"${n}"`).join(", ");
+var natural$1 = (a, b) => a.localeCompare(b, "en", {
+	numeric: true,
+	sensitivity: "base"
+});
+/** Run `f` (a warning) the first time a cause comes up in a compile; later uses of the same cause do nothing. */
+function warnOnce(c, key, f) {
+	let s = reported.get(c);
+	if (!s) reported.set(c, s = /* @__PURE__ */ new Set());
+	if (s.has(`warn:${key}`)) return;
+	s.add(`warn:${key}`);
+	f();
+}
+new Map([
+	"future",
+	"existing",
+	"active",
+	"complete",
+	"removed",
+	"behind",
+	"ahead"
+].map((s, i) => [s, i]));
+/** The plan's time map; for a plan without one, a unit map of the window (plan window -> 0..1 s). */
+function mapOf(plan) {
+	if (plan.timeMap && plan.timeMap.length >= 2) return plan.timeMap;
+	if (plan.timeMap && plan.timeMap.length === 1) return [plan.timeMap[0], [plan.timeMap[0][0], plan.timeMap[0][1] + 1]];
+	return [[plan.window.from, 0], [plan.window.to, 1]];
+}
+/** Total video seconds the time map spans (last second minus first). */
+function mapSpan(plan) {
+	const m = mapOf(plan);
+	return m[m.length - 1][1] - m[0][1];
+}
+/** Video seconds (from the start of the map) at plan time `ms`: the inverse of planTimeAt; the first second of a hold. */
+function secondsAtPlan(plan, ms) {
+	const m = mapOf(plan);
+	const s0 = m[0][1];
+	if (ms <= m[0][0]) return 0;
+	const last = m[m.length - 1];
+	if (ms >= last[0]) {
+		for (const pt of m) if (pt[0] >= last[0]) return pt[1] - s0;
+		return last[1] - s0;
+	}
+	let lo = 0;
+	let hi = m.length - 1;
+	while (lo < hi) {
+		const mid = lo + hi + 1 >> 1;
+		if (m[mid][0] <= ms) lo = mid;
+		else hi = mid - 1;
+	}
+	if (m[lo][0] === ms) while (lo > 0 && m[lo - 1][0] === m[lo][0]) lo--;
+	const a = m[lo];
+	const b = m[Math.min(lo + 1, m.length - 1)];
+	const dp = b[0] - a[0];
+	return (dp > 0 ? a[1] + (ms - a[0]) / dp * (b[1] - a[1]) : a[1]) - s0;
+}
+/** Index of the last interval with `from <= t` (binary search); -1 before the first one. */
+function intervalAt(iv, t) {
+	let lo = 0;
+	let hi = iv.length - 1;
+	let ans = -1;
+	while (lo <= hi) {
+		const mid = lo + hi >> 1;
+		if (iv[mid].from <= t) {
+			ans = mid;
+			lo = mid + 1;
+		} else hi = mid - 1;
+	}
+	return ans;
+}
+/** The state of one element at plan time `t`: its latest interval started by `t` (the last state holds); `future` before the first. */
+function stateAt(tl, t) {
+	const i = intervalAt(tl.intervals, t);
+	if (i < 0) return {
+		state: "future",
+		index: -1,
+		interval: null
+	};
+	const interval = tl.intervals[i];
+	return {
+		state: interval.state,
+		index: i,
+		interval
+	};
+}
+// src/anim/script/ext/fourd/data.ts
+/** Plan time (ms, local read as UTC) of an ISO date `YYYY-MM-DD`, with an optional `THH:MM[:SS]`; null when it is not a real date. */
+function dateMs(text) {
+	const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text.trim());
+	if (!m) return null;
+	const [y, mo, d, h, mi, se] = [
+		m[1],
+		m[2],
+		m[3],
+		m[4] ?? "0",
+		m[5] ?? "0",
+		m[6] ?? "0"
+	].map(Number);
+	const ms = Date.UTC(y, mo - 1, d, h, mi, se);
+	const back = new Date(ms);
+	if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d || h > 23 || mi > 59 || se > 59) return null;
+	return ms;
+}
+var isoDay = (ms) => {
+	const d = new Date(ms);
+	return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+};
+/** What a script can ask of one plan, indexed once. */
+var PlanView = class {
+	name;
+	plan;
+	byGid = /* @__PURE__ */ new Map();
+	tasks = /* @__PURE__ */ new Map();
+	/** GlobalIds per task code (the elements whose timeline names the task). */
+	members = /* @__PURE__ */ new Map();
+	constructor(name, plan) {
+		this.name = name;
+		this.plan = plan;
+		for (const t of plan.tasks) this.tasks.set(t.code, t);
+		for (const tl of plan.elements) {
+			this.byGid.set(tl.globalId, tl);
+			const seen = /* @__PURE__ */ new Set();
+			for (const iv of tl.intervals) {
+				if (!iv.task || seen.has(iv.task)) continue;
+				seen.add(iv.task);
+				(this.members.get(iv.task) ?? this.members.set(iv.task, []).get(iv.task)).push(tl.globalId);
+			}
+		}
+	}
+	/** The date the columns are read at when the script names none: the data date of the schedule, else the start of the window. */
+	defaultDate() {
+		return (this.plan.schedule.dataDate ? dateMs(this.plan.schedule.dataDate) : null) ?? this.plan.window["from"];
+	}
+	state(gid, t) {
+		const tl = this.byGid.get(gid);
+		return tl ? stateAt(tl, t).state : null;
+	}
+	/** The elements in a state at a plan time, in the order of the plan. */
+	inState(states, t) {
+		const out = [];
+		for (const tl of this.plan.elements) if (states.includes(stateAt(tl, t).state)) out.push(tl.globalId);
+		return out;
+	}
+	/** The task an element is in at `t`: its latest interval's task, else the task of its first interval. */
+	taskOf(gid, t) {
+		const tl = this.byGid.get(gid);
+		if (!tl) return null;
+		const iv = stateAt(tl, t).interval ?? tl.intervals[0];
+		return iv?.task ? this.tasks.get(iv.task) ?? null : null;
+	}
+	/** How far the element's work is at `t`, percent: 100 once complete, 0 before it starts, in between by the task's dates. */
+	percent(gid, t) {
+		const tl = this.byGid.get(gid);
+		if (!tl) return null;
+		const { state, interval } = stateAt(tl, t);
+		if (state === "complete" || state === "ahead" || state === "existing" || state === "removed") return 100;
+		if (state === "future") return 0;
+		if (!interval) return 0;
+		const span = Math.max(1, interval.to - interval.from);
+		return Math.round(Math.min(1, Math.max(0, (t - interval.from) / span)) * 1e3) / 10;
+	}
+};
+function activityRows(v, t) {
+	const actual = v.plan.style.view === "actual";
+	return [...v.plan.tasks].sort((a, b) => a.start - b.start || (a.code < b.code ? -1 : 1)).map((k) => {
+		const span = Math.max(1, k.end - k.start);
+		const percent = k.milestone ? t >= k.end ? 100 : 0 : Math.round(Math.min(1, Math.max(0, (t - k.start) / span)) * 1e3) / 10;
+		return {
+			code: k.code,
+			name: k.name,
+			percent,
+			plannedStart: actual ? null : isoDay(k.start),
+			plannedFinish: actual ? null : isoDay(k.end),
+			actualStart: actual ? isoDay(k.start) : null,
+			actualFinish: actual ? isoDay(k.end) : null,
+			status: percent >= 100 ? "complete" : percent > 0 ? "in progress" : "not started",
+			critical: k.critical,
+			site: k.site === true,
+			float: null,
+			members: v.members.get(k.code) ?? []
+		};
+	});
+}
+// src/anim/script/ext/fourd/index.ts
+var views = /* @__PURE__ */ new WeakMap();
+var viewOf = (name, plan) => {
+	let v = views.get(plan);
+	if (!v) views.set(plan, v = new PlanView(name, plan));
+	return v;
+};
+function plansOf(c) {
+	const o = c.options();
+	return {
+		names: [...o.planNames?.() ?? planNames()],
+		get: (n) => o.plans ? o.plans(n) : getPlan(n)
+	};
+}
+/** The plan a script means; throws the message why it cannot be told the first time, and answers null for the later uses of the same cause. */
+function planFor(c, d, named, what) {
+	const { names, get } = plansOf(c);
+	const want = named ?? d.planName ?? void 0;
+	if (want !== void 0) {
+		const p = get(want);
+		if (!p) return once(c, `plan:${want}`, () => c.err("fourd.plan-unknown", c.site(), {
+			name: want,
+			list: names.length ? `The loaded plans are ${quoted(names)}.` : "No plan is loaded: link a schedule in the 4D tab first."
+		}));
+		return viewOf(want, p);
+	}
+	if (names.length === 0) return once(c, "no-plan", () => c.err("fourd.no-plan", c.site(), { what }));
+	if (names.length > 1) return once(c, "which-plan", () => c.err("fourd.which-plan", c.site(), {
+		what,
+		count: names.length,
+		list: quoted(names),
+		first: `"${names[0]}"`
+	}));
+	return viewOf(names[0], get(names[0]));
+}
+var dataOf$1 = (c) => c.data("fourd");
+function parseDated(p) {
+	const date = p.str("the date");
+	let plan;
+	if (p.cursor.word() === "of" && p.cursor.word(1) === "plan") {
+		p.cursor.next();
+		p.cursor.next();
+		plan = p.str("the plan name");
+	}
+	return {
+		date,
+		...plan ? { plan } : {}
+	};
+}
+function datedSet(words, states, critical = false) {
+	return {
+		words: [
+			...words,
+			"at",
+			"date"
+		],
+		how: {
+			parse: parseDated,
+			resolve(node, c) {
+				const n = node;
+				const d = dataOf$1(c);
+				if (isPending(d)) return [];
+				const what = `${words.join(" ")} at date`;
+				const view = planFor(c, d, n.plan ? c.text(n.plan) : void 0, what);
+				if (!view) return [];
+				const text = c.text(n.date);
+				const t = dateMs(text);
+				if (t === null) throw c.err("fourd.bad-date", c.site(), { text });
+				const known = new Set(c.allIds() ?? []);
+				return view.inState(states, t).filter((g) => (known.size === 0 || known.has(g)) && (!critical || view.taskOf(g, t)?.critical === true));
+			}
+		}
+	};
+}
+var SETS$3 = [
+	{
+		words: ["late"],
+		how: { live: { schedule: "behind" } }
+	},
+	{
+		words: ["ahead"],
+		how: { live: { schedule: "ahead" } }
+	},
+	{
+		words: ["not", "started"],
+		how: { live: { schedule: "future" } }
+	},
+	datedSet(["late"], ["behind"]),
+	datedSet(["ahead"], ["ahead"]),
+	datedSet(["not", "started"], ["future"]),
+	datedSet(["active"], ["active", "behind"]),
+	datedSet(["completed"], ["complete", "ahead"]),
+	datedSet(["critical"], ["active", "behind"], true)
+];
+var dataColumn = (f) => (g, data) => {
+	const d = data;
+	const v = currentView(d);
+	return v ? f(v, g, d.date ?? v.defaultDate()) : null;
+};
+/** The plan the columns read: the named one, else the only loaded one; null when it cannot be told (the columns are then empty). */
+function currentView(d) {
+	const names = planNames();
+	const name = d.planName ?? (names.length === 1 ? names[0] : null);
+	const plan = name === null ? null : getPlan(name);
+	return name !== null && plan ? viewOf(name, plan) : null;
+}
+var COLUMNS$4 = [
+	{
+		name: "activity",
+		kind: "text",
+		short: false,
+		describe: "The code of the activity the element belongs to.",
+		get: dataColumn((v, g, t) => v.taskOf(g, t)?.code ?? null)
+	},
+	{
+		name: "percent",
+		kind: "number",
+		short: false,
+		describe: "How far the element's work is at the data date, 0 to 100.",
+		get: dataColumn((v, g, t) => v.percent(g, t))
+	},
+	{
+		name: "plannedStart",
+		kind: "date",
+		short: false,
+		describe: "The planned start of its activity, YYYY-MM-DD.",
+		get: dataColumn((v, g, t) => v.plan.style.view === "actual" ? null : v.taskOf(g, t) ? isoDay(v.taskOf(g, t).start) : null)
+	},
+	{
+		name: "plannedFinish",
+		kind: "date",
+		short: false,
+		describe: "The planned finish of its activity, YYYY-MM-DD.",
+		get: dataColumn((v, g, t) => v.plan.style.view === "actual" ? null : v.taskOf(g, t) ? isoDay(v.taskOf(g, t).end) : null)
+	},
+	{
+		name: "actualStart",
+		kind: "date",
+		short: false,
+		describe: "The actual start (only in a plan built from the actual dates), YYYY-MM-DD.",
+		get: dataColumn((v, g, t) => v.plan.style.view === "actual" && v.taskOf(g, t) ? isoDay(v.taskOf(g, t).start) : null)
+	},
+	{
+		name: "actualFinish",
+		kind: "date",
+		short: false,
+		describe: "The actual finish (only in a plan built from the actual dates), YYYY-MM-DD.",
+		get: dataColumn((v, g, t) => v.plan.style.view === "actual" && v.taskOf(g, t) ? isoDay(v.taskOf(g, t).end) : null)
+	},
+	{
+		name: "state",
+		kind: "text",
+		short: false,
+		describe: "future, existing, active, complete, removed, behind or ahead at the data date.",
+		get: dataColumn((v, g, t) => v.state(g, t))
+	},
+	{
+		name: "late",
+		kind: "yesno",
+		short: false,
+		describe: "Behind its plan at the data date (a plan built for the variance view).",
+		get: dataColumn((v, g, t) => v.state(g, t) === null ? null : v.state(g, t) === "behind")
+	},
+	{
+		name: "ahead",
+		kind: "yesno",
+		short: false,
+		describe: "Ahead of its plan at the data date.",
+		get: dataColumn((v, g, t) => v.state(g, t) === null ? null : v.state(g, t) === "ahead")
+	},
+	{
+		name: "notStarted",
+		kind: "yesno",
+		short: false,
+		describe: "Work on the element has not started at the data date.",
+		get: dataColumn((v, g, t) => v.state(g, t) === null ? null : v.state(g, t) === "future")
+	},
+	{
+		name: "critical",
+		kind: "yesno",
+		short: false,
+		describe: "Is its activity on the critical path?",
+		get: dataColumn((v, g, t) => v.taskOf(g, t)?.critical ?? null)
+	},
+	{
+		name: "siteProgress",
+		kind: "yesno",
+		short: false,
+		describe: "Site progress records changed its activity (dates or percent come from the field, not from P6).",
+		get: dataColumn((v, g, t) => v.taskOf(g, t) ? v.taskOf(g, t).site === true : null)
+	},
+	{
+		name: "float",
+		kind: "number",
+		short: false,
+		describe: "The float of its activity in days; empty: the plan does not carry it.",
+		get: () => null
+	}
+];
+var activities = {
+	item: "activity",
+	plural: "activities",
+	filter: "criteria",
+	fields: [
+		{
+			name: "code",
+			kind: "text",
+			describe: "the activity code",
+			get: (r) => r.code
+		},
+		{
+			name: "name",
+			kind: "text",
+			describe: "the name",
+			get: (r) => r.name
+		},
+		{
+			name: "percent",
+			kind: "number",
+			describe: "how far it is at the data date, 0 to 100",
+			get: (r) => r.percent
+		},
+		{
+			name: "plannedStart",
+			kind: "date",
+			describe: "planned start, YYYY-MM-DD",
+			get: (r) => r.plannedStart
+		},
+		{
+			name: "plannedFinish",
+			kind: "date",
+			describe: "planned finish, YYYY-MM-DD",
+			get: (r) => r.plannedFinish
+		},
+		{
+			name: "actualStart",
+			kind: "date",
+			describe: "actual start, YYYY-MM-DD",
+			get: (r) => r.actualStart
+		},
+		{
+			name: "actualFinish",
+			kind: "date",
+			describe: "actual finish, YYYY-MM-DD",
+			get: (r) => r.actualFinish
+		},
+		{
+			name: "status",
+			kind: "text",
+			describe: "not started, in progress or complete",
+			get: (r) => r.status
+		},
+		{
+			name: "critical",
+			kind: "yesno",
+			describe: "is it on the critical path",
+			get: (r) => r.critical
+		},
+		{
+			name: "siteProgress",
+			kind: "yesno",
+			describe: "do site progress records change it",
+			get: (r) => r.site
+		},
+		{
+			name: "float",
+			kind: "number",
+			describe: "float in days (empty: not in the plan)",
+			get: (r) => r.float
+		}
+	],
+	orders: { plannedStart: (rows) => [...rows].sort((a, b) => (a.plannedStart ?? a.actualStart ?? "").localeCompare(b.plannedStart ?? b.actualStart ?? "") || a.code.localeCompare(b.code, "en", { numeric: true })) },
+	defaultOrder: "plannedStart",
+	rows(c) {
+		const d = dataOf$1(c);
+		if (isPending(d)) return d;
+		const view = planFor(c, d, void 0, "repeat for each activity");
+		if (!view) return [];
+		return activityRows(view, d.date ?? view.defaultDate());
+	},
+	key: (r) => `fourd:${r.code}`,
+	elements: (r) => r.members,
+	label: (r) => `${r.code} ${r.name}`.trim()
+};
+function prepareFourd(need, host) {
+	if (!host.model) return {
+		unavailable: "no model is open",
+		hint: "Open a model, then run the script again."
+	};
+	const planName = typeof need.options.plan === "string" ? need.options.plan : null;
+	let date = null;
+	if (typeof need.options.date === "string") {
+		date = dateMs(need.options.date);
+		if (date === null) return {
+			unavailable: `\`${need.options.date}\` is not a date`,
+			hint: "Write it as year-month-day, like use fourd date \"2027-03-01\"."
+		};
+	}
+	if (planName !== null && !getPlan(planName)) {
+		const names = planNames();
+		return {
+			unavailable: `there is no 4D plan called "${planName}"`,
+			hint: names.length ? `The loaded plans are ${quoted(names)}.` : "No plan is loaded: link a schedule in the 4D tab first."
+		};
+	}
+	const data = {
+		planName,
+		date
+	};
+	registerColumns(host.model.scene, "fourd", COLUMNS$4, data);
+	return data;
+}
+var HELP$4 = [
+	{
+		id: "fourd.live",
+		group: "4D schedule",
+		syntax: "late | ahead | not started",
+		summary: "Elements that are behind, ahead of or not yet started in the schedule that plays now. Known only while it plays: use them in `tint`, `select` and the like, not in a count.",
+		example: "at date \"2027-03-01\"\n  tint late red"
+	},
+	{
+		id: "fourd.dated",
+		group: "4D schedule",
+		syntax: "active | completed | critical | late | ahead | not started at date \"YYYY-MM-DD\" [of plan \"Name\"]",
+		summary: "The same, worked out for a date of the plan, so they can be counted and looped over.",
+		example: "caption the count of (late at date \"2027-03-01\") & \" elements late\" for 2 seconds"
+	},
+	{
+		id: "fourd.activities",
+		group: "4D schedule",
+		syntax: "repeat for each activity in activities [where <filter>]",
+		summary: "Visit each activity of the plan, earliest first. `it` is the elements of the activity; read code, name, percent, plannedStart, plannedFinish, status, critical with `the <field> of it`.",
+		example: "repeat for each activity in activities where critical = true\n  isolate it\n  caption the name of it for 2 seconds\nend repeat"
+	},
+	{
+		id: "fourd.gantt",
+		group: "4D schedule",
+		syntax: "gantt expand | collapse | strip | off",
+		summary: "The Gantt of the film while a schedule plays. `expand` opens the compact Gantt panel along the bottom (rows around the current activities, the date line moving), `collapse` folds it to its header, `strip` shows the thin band, `off` hides it. It takes no time and is part of a recorded film. The style option `gantt` (4D tab, Style) sets how the film starts; a recording made from the viewer starts as the Gantt panel of the 4D tab was (open or collapsed).",
+		example: "schedule \"Tower A\"\ngantt expand\nwait 20 seconds\ngantt collapse"
+	},
+	{
+		id: "fourd.use",
+		group: "4D schedule",
+		syntax: "use fourd plan \"Name\" [date \"YYYY-MM-DD\"]",
+		summary: "Choose the plan (needed when several are loaded) and the date the columns fourd.percent, fourd.state and the others are read at (default: the data date).",
+		example: "use fourd plan \"Tower A\""
+	},
+	{
+		id: "fourd.columns",
+		group: "4D schedule",
+		syntax: "fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...",
+		summary: "Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, siteProgress, float.",
+		example: "use fourd plan \"Tower A\"\nselect where fourd.percent < 50"
+	}
+];
+var EBNF$4 = `GanttStmt     ::= "gantt" ( "expand" | "collapse" | "strip" | "off" )
+StateSet      ::= StateWord ( "at" "date" String )? ( "of" "plan" String )?
+StateWord     ::= "active" | "completed" | "critical" | "late" | "ahead" | "not" "started"
+FourdOption   ::= "plan" String | "date" String
+FourdLoop     ::= "repeat" "for" "each" "activity" "in" "activities" ( "where" Criteria )? ( "in" "order" "of" ( "plannedStart" | "code" | "name" | "percent" | "status" ) ( "descending" )? )?
+FourdColumn   ::= "fourd.activity" | "fourd.percent" | "fourd.plannedStart" | "fourd.plannedFinish" | "fourd.actualStart" | "fourd.actualFinish" | "fourd.state" | "fourd.late" | "fourd.ahead" | "fourd.notStarted" | "fourd.critical" | "fourd.siteProgress" | "fourd.float"`;
+var GANTT_MODES = [
+	"expand",
+	"collapse",
+	"strip",
+	"off"
+];
+var FOURD_EXTENSION = {
+	ns: "fourd",
+	implicit: true,
+	title: "4D schedule",
+	summary: "The 4D plan: schedule, at, the live sets active, completed, critical, late, ahead and not started, and the activities.",
+	options: [{
+		name: "plan",
+		plural: "plans",
+		once: "reads one plan",
+		usage: "use fourd plan \"Tower A\"",
+		parse(p) {
+			const t = p.cursor.peek();
+			if (!t || t.type !== "string") throw p.fail("syntax.expected-word", {
+				word: "\"the plan name\"",
+				after: "`plan`"
+			}, t);
+			return p.cursor.next().text;
+		}
+	}, {
+		name: "date",
+		plural: "dates",
+		once: "reads the plan at one date",
+		usage: "use fourd date \"2027-03-01\"",
+		parse(p) {
+			const t = p.cursor.peek();
+			if (!t || t.type !== "string") throw p.fail("syntax.expected-word", {
+				word: "\"YYYY-MM-DD\"",
+				after: "`date`"
+			}, t);
+			return p.cursor.next().text;
+		}
+	}],
+	statements: [{
+		word: "gantt",
+		kind: "fourd.gantt",
+		usage: "gantt expand | collapse | strip | off",
+		parse(p) {
+			const t = p.cursor.peek();
+			const w = t && t.type === "word" ? t.text.toLowerCase() : "";
+			if (!GANTT_MODES.includes(w)) throw p.fail("syntax.expected-word", {
+				word: "`expand`, `collapse`, `strip` or `off`",
+				after: "`gantt`"
+			}, t);
+			p.cursor.next();
+			p.end([], "A gantt statement is `gantt expand`, `gantt collapse`, `gantt strip` or `gantt off`.");
+			return { mode: w };
+		},
+		compile(node, c, t) {
+			c.emit({
+				kind: "gantt",
+				at: t,
+				dur: 0,
+				mode: node.mode
+			}, c.site());
+			return t;
+		}
+	}],
+	sets: SETS$3,
+	collections: [activities],
+	columns: COLUMNS$4,
+	prepare: prepareFourd,
+	diagnostics: {
+		"fourd.pending": {
+			severity: "info",
+			message: "The plan is read when the script runs, so `{what}` is not checked yet.",
+			hint: "Press Run, or Check with data, to read it now."
+		},
+		"fourd.which-plan": {
+			severity: "error",
+			message: "`{what}` needs one plan, and {count} are loaded ({list}).",
+			hint: "Say which at the top: use fourd plan {first}."
+		},
+		"fourd.no-plan": {
+			severity: "error",
+			message: "`{what}` needs a 4D plan, and none is loaded.",
+			hint: "Link a schedule in the 4D tab, then run the script again."
+		},
+		"fourd.plan-unknown": {
+			severity: "error",
+			message: "There is no 4D plan called \"{name}\".",
+			hint: "{list}"
+		},
+		"fourd.bad-date": {
+			severity: "error",
+			message: "`{text}` is not a date.",
+			hint: "Write it as year-month-day in double quotes, like at date \"2027-03-01\"."
+		}
+	},
+	help: HELP$4,
+	grammar: {
+		ebnf: EBNF$4,
+		keywords: [
+			"schedule",
+			"at",
+			"gantt",
+			"expand",
+			"collapse",
+			"strip",
+			"active",
+			"completed",
+			"critical",
+			"late",
+			"ahead",
+			"not",
+			"started",
+			"activity",
+			"activities",
+			"plan",
+			"date"
+		]
+	}
+};
+var ISSUES_EXTENSION = {
+	ns: "issues",
+	implicit: true,
+	title: "Issue rounds",
+	summary: "Walk to, fly to and examine issues; the loop over issues.",
+	collections: [{
+		item: "issue",
+		plural: "issues",
+		filter: "text",
+		fields: [
+			{
+				name: "title",
+				kind: "text",
+				describe: "the title",
+				get: (r) => r.title
+			},
+			{
+				name: "status",
+				kind: "text",
+				describe: "the status",
+				get: (r) => r.status
+			},
+			{
+				name: "number",
+				kind: "number",
+				describe: "the number on the pin",
+				get: (r) => r.number
+			},
+			{
+				name: "priority",
+				kind: "text",
+				describe: "the priority",
+				get: (r) => r.priority
+			},
+			{
+				name: "level",
+				kind: "text",
+				describe: "the level",
+				get: (r) => r.level
+			},
+			{
+				name: "type",
+				kind: "text",
+				describe: "the type",
+				get: (r) => r.type
+			}
+		],
+		orders: {
+			number: (r) => r,
+			nearest: (r) => r,
+			priority: (r) => r,
+			route: (r) => r
+		},
+		defaultOrder: "number",
+		rows: () => [],
+		key: (r) => `issues:${r.guid}`,
+		label: (r) => r.guid
+	}],
+	diagnostics: {},
+	help: [],
+	grammar: {
+		ebnf: "",
+		keywords: [
+			"issue",
+			"issues",
+			"walk",
+			"examine",
+			"complete",
+			"speed",
+			"cut"
+		]
+	}
+};
+// src/anim/script/ext/clash/engine.ts
+var engine = null;
+var clashEngine = () => engine;
+// src/bcf/model.ts
+function viewerToIfc(v, shift) {
+	return [
+		v[0] + shift[0],
+		-v[2] + shift[1],
+		v[1] + shift[2]
+	];
+}
+// src/issues/clash.ts
+/** The identity of a result: the check type and the sorted GlobalId pair. The same pair in either order is one result. */
+function clashKey(check, a, b) {
+	const [x, y] = a <= b ? [a, b] : [b, a];
+	return `${check}|${x}|${y}`;
+}
+// src/penetrations/clash.ts
+var STATUS_TEXT = {
+	none: "no opening",
+	opening: "opening",
+	unknown: "unknown"
+};
+/** Larger is worse: no opening, then an opening too small for the element, then unknown, then a fitting opening. */
+function penetrationSeverity(r) {
+	return (r.status === "none" ? 4e3 : r.status === "opening" && r.gapMm !== null && r.gapMm < 0 ? 3e3 : r.status === "unknown" ? 2e3 : 1e3) + Math.min(999, Math.max(r.sizeMm[0], r.sizeMm[1])) / 1e3;
+}
+function penetrationResult(r, ctx) {
+	const a = ctx.guid(r.mep);
+	const b = ctx.guid(r.host);
+	if (!a || !b) return null;
+	const sev = penetrationSeverity(r);
+	const [x, y, z] = r.location;
+	const half = Math.max(.75, 2 * Math.max(r.sizeMm[1], r.hostThicknessMm) / 1e3);
+	const region = [
+		x - half,
+		y - half,
+		z - half,
+		x + half,
+		y + half,
+		z + half
+	];
+	return {
+		check: "penetration",
+		a,
+		b,
+		severity: sev,
+		title: `Penetration: ${ctx.label(r.mep)} through ${ctx.label(r.host)}`,
+		description: `${STATUS_TEXT[r.status]}${r.gapMm !== null ? `, gap ${r.gapMm} mm` : ""}; ${r.orientation}; ${r.sizeMm[0]} x ${r.sizeMm[1]} mm; host thickness ${r.hostThicknessMm} mm; storey ${ctx.storeyName(r.storey)}`,
+		priority: sev >= 3e3 ? "High" : sev >= 2e3 ? "Normal" : "Low",
+		location: [
+			x,
+			y,
+			z
+		],
+		region,
+		attach: { kind: "penetration" }
+	};
+}
+// src/anim/script/ext/clash/rows.ts
+var label = (scene, id) => {
+	const e = scene.elements[id];
+	if (!e) return `#${id}`;
+	return e.name && e.name.trim() ? e.name : `${e.ifcClass.replace(/^Ifc/, "")} #${id}`;
+};
+/** The rows of a penetration analysis. A row with no GlobalId on one of its elements is left out, as in the Penetrations panel's raise. */
+function penetrationRows(rows, scene) {
+	const out = [];
+	const storeyName = (s) => s === null ? "-" : scene.storeys[s]?.name ?? String(s);
+	for (const p of rows) {
+		const r = penetrationResult(p, {
+			guid: (id) => scene.elements[id]?.globalId || void 0,
+			label: (id) => label(scene, id),
+			storeyName
+		});
+		if (!r) continue;
+		out.push(rowOf$1(r, scene, STATUS_TEXT[p.status], p.gapMm, p.storey));
+	}
+	return out;
+}
+/** The rows of the results a clearance run holds. */
+function clearanceRows(results, scene) {
+	return results.map((r) => rowOf$1(r, scene, "", r.attach.kind === "measurement" ? Math.round(r.attach.distanceM * 1e3) : null, storeyOfPair(scene, r.a, r.b)));
+}
+function storeyOfPair(scene, a, b) {
+	for (const g of [a, b]) {
+		const id = scene.byGlobalId.get(g);
+		const s = id === void 0 ? null : scene.elements[id]?.storey ?? null;
+		if (s !== null && scene.storeys[s]) return s;
+	}
+	return null;
+}
+function rowOf$1(r, scene, status, gap, storeyIx) {
+	const [x, y, z] = viewerToIfc(r.location, scene.originShift);
+	const st = storeyIx === null ? void 0 : scene.storeys[storeyIx];
+	return {
+		key: `clash:${clashKey(r.check, r.a, r.b)}`,
+		title: r.title,
+		check: r.check,
+		severity: r.severity,
+		priority: r.priority,
+		status,
+		gap,
+		storey: st?.name ?? "-",
+		elevation: st ? st.elevation : null,
+		first: r.a,
+		second: r.b,
+		x,
+		y,
+		z,
+		at: [
+			r.location[0],
+			r.location[1],
+			r.location[2]
+		]
+	};
+}
+/** Worst first; ties by title, so the order never depends on the engine. */
+function bySeverity(rows) {
+	return [...rows].sort((a, b) => b.severity - a.severity || a.title.localeCompare(b.title, "en", { numeric: true }) || (a.key < b.key ? -1 : 1));
+}
+function dataOf(rows, checks) {
+	const sorted = bySeverity(rows);
+	const byElement = /* @__PURE__ */ new Map();
+	for (const r of sorted) for (const g of [r.first, r.second]) {
+		const e = byElement.get(g);
+		if (e) {
+			e.count++;
+			if (r.severity > e.worst) e.worst = r.severity;
+		} else byElement.set(g, {
+			count: 1,
+			worst: r.severity
+		});
+	}
+	return {
+		checks,
+		rows: sorted,
+		byElement
+	};
+}
+/** The elements of every clash, each once, in the order of the rows. */
+function clashingElements(d) {
+	const seen = /* @__PURE__ */ new Set();
+	const out = [];
+	for (const r of d.rows) for (const g of [r.first, r.second]) if (!seen.has(g)) {
+		seen.add(g);
+		out.push(g);
+	}
+	return out;
+}
+/** The elements that clash with any of `of` (the partners; an element of `of` is in the answer only when it clashes with another one). */
+function partnersOf(d, of) {
+	const out = /* @__PURE__ */ new Set();
+	for (const r of d.rows) {
+		if (of.has(r.first)) out.add(r.second);
+		if (of.has(r.second)) out.add(r.first);
+	}
+	return out;
+}
+var dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+/** A walk that always goes to the nearest clash left, starting at the worst one. */
+function nearestChain(rows) {
+	const left = bySeverity(rows);
+	const out = [];
+	let at = null;
+	while (left.length) {
+		let best = 0;
+		if (at) {
+			let bd = Infinity;
+			for (let i = 0; i < left.length; i++) {
+				const d = dist2(at, left[i].at);
+				if (d < bd - 1e-12) {
+					bd = d;
+					best = i;
+				}
+			}
+		}
+		const [next] = left.splice(best, 1);
+		out.push(next);
+		at = next.at;
+	}
+	return out;
+}
+// src/anim/script/ext/clash/index.ts
+var CHECKS = ["penetration", "clearance"];
+var natural = (a, b) => a.localeCompare(b, "en", {
+	numeric: true,
+	sensitivity: "base"
+});
+var PRIORITY_RANK$1 = {
+	High: 0,
+	Normal: 1,
+	Low: 2
+};
+var dataOrPending = (c) => c.data("clash");
+var clashes = {
+	item: "clash",
+	plural: "clashes",
+	filter: "criteria",
+	fields: [
+		{
+			name: "title",
+			kind: "text",
+			describe: "what clashes with what",
+			get: (r) => r.title
+		},
+		{
+			name: "check",
+			kind: "text",
+			describe: "the check that found it: penetration or clearance",
+			get: (r) => r.check
+		},
+		{
+			name: "severity",
+			kind: "number",
+			describe: "how bad it is; larger is worse",
+			get: (r) => r.severity
+		},
+		{
+			name: "priority",
+			kind: "text",
+			describe: "High, Normal or Low",
+			get: (r) => r.priority
+		},
+		{
+			name: "status",
+			kind: "text",
+			describe: "opening, no opening or unknown (a penetration)",
+			get: (r) => r.status || null
+		},
+		{
+			name: "gap",
+			kind: "number",
+			describe: "the clearance to the opening in millimetres; below 0 the opening is too small",
+			get: (r) => r.gap
+		},
+		{
+			name: "storey",
+			kind: "text",
+			describe: "the storey",
+			get: (r) => r.storey
+		},
+		{
+			name: "first",
+			kind: "element",
+			describe: "the GlobalId of the pipe, duct or focus element",
+			get: (r) => r.first
+		},
+		{
+			name: "second",
+			kind: "element",
+			describe: "the GlobalId of the wall, slab or other element it meets",
+			get: (r) => r.second
+		},
+		{
+			name: "x",
+			kind: "number",
+			describe: "where they meet, east, in metres",
+			get: (r) => r.x
+		},
+		{
+			name: "y",
+			kind: "number",
+			describe: "where they meet, north, in metres",
+			get: (r) => r.y
+		},
+		{
+			name: "z",
+			kind: "number",
+			describe: "where they meet, up, in metres",
+			get: (r) => r.z
+		}
+	],
+	orders: {
+		severity: (rows) => bySeverity(rows),
+		nearest: (rows) => nearestChain(rows),
+		route: (rows) => {
+			const groups = /* @__PURE__ */ new Map();
+			for (const r of rows) {
+				const k = r.elevation === null ? "x" : String(r.elevation);
+				(groups.get(k) ?? groups.set(k, []).get(k)).push(r);
+			}
+			return [...groups.values()].sort((a, b) => (a[0].elevation ?? Infinity) - (b[0].elevation ?? Infinity)).flatMap((g) => nearestChain(g));
+		},
+		storey: (rows) => [...rows].sort((a, b) => (a.elevation ?? Infinity) - (b.elevation ?? Infinity) || natural(a.storey, b.storey) || b.severity - a.severity || natural(a.title, b.title)),
+		priority: (rows) => [...rows].sort((a, b) => (PRIORITY_RANK$1[a.priority] ?? 9) - (PRIORITY_RANK$1[b.priority] ?? 9) || b.severity - a.severity || natural(a.title, b.title))
+	},
+	defaultOrder: "severity",
+	rows(c) {
+		const d = dataOrPending(c);
+		return isPending(d) ? d : d.rows;
+	},
+	key: (r) => r.key,
+	elements: (r) => [r.first, r.second],
+	label: (r) => r.title
+};
+var elementsOfAll = (_node, c) => {
+	const d = dataOrPending(c);
+	return isPending(d) ? [] : clashingElements(d);
+};
+var SETS$2 = [{
+	words: ["clashes"],
+	how: {
+		parse: () => null,
+		resolve: elementsOfAll
+	}
+}, {
+	words: ["clashing"],
+	how: {
+		parse: () => null,
+		resolve: elementsOfAll
+	}
+}];
+var clashingWith = {
+	words: ["clashing", "with"],
+	parse: (p) => p.elementBase(),
+	resolve: (node, c) => {
+		const d = dataOrPending(c);
+		if (isPending(d)) return /* @__PURE__ */ new Set();
+		return partnersOf(d, new Set(c.ids(node, "listed")));
+	}
+};
+var COLUMNS$3 = [
+	{
+		name: "count",
+		kind: "number",
+		short: false,
+		describe: "How many clashes the element is in (0 when none).",
+		get: (g, data) => data.byElement.get(g)?.count ?? 0
+	},
+	{
+		name: "clashing",
+		kind: "yesno",
+		short: false,
+		describe: "Is the element in a clash?",
+		get: (g, data) => data.byElement.has(g)
+	},
+	{
+		name: "worst",
+		kind: "number",
+		short: false,
+		describe: "The severity of the worst clash the element is in (empty when none).",
+		get: (g, data) => data.byElement.get(g)?.worst ?? null
+	}
+];
+var NO_MODEL = {
+	unavailable: "no model is open",
+	hint: "Open a model, then run the script again."
+};
+var NO_ENGINE = {
+	unavailable: "the clash checks run in the viewer, with the model open",
+	hint: "Run the script in the viewer."
+};
+/** The clash rows of the checks, from the viewer's engine; no column is registered (the read operator `clash.list` uses this alone). */
+function clashData(checks, host) {
+	const model = host.model;
+	if (!model) return NO_MODEL;
+	const engine = clashEngine();
+	if (!engine) return NO_ENGINE;
+	const rows = [];
+	if (checks.includes("penetration")) {
+		host.progress(0, 1, "Looking for penetrations");
+		const pen = engine.penetrations();
+		if (!pen) return {
+			unavailable: "the Penetrations tool is not here",
+			hint: "Run the script in the viewer, with a model that has geometry."
+		};
+		rows.push(...penetrationRows(pen, model.scene));
+	}
+	if (checks.includes("clearance")) rows.push(...clearanceRows(engine.clearance() ?? [], model.scene));
+	const seen = /* @__PURE__ */ new Set();
+	const unique = rows.filter((r) => seen.has(r.key) ? false : (seen.add(r.key), true));
+	host.progress(1, 1, "Clashes");
+	return dataOf(unique, [...checks]);
+}
+function prepareClash(need, host) {
+	const data = clashData(Array.isArray(need.options.check) && need.options.check.length ? need.options.check : ["penetration"], host);
+	if (!isUnavailable(data) && host.model) registerColumns(host.model.scene, "clash", COLUMNS$3, data);
+	return data;
+}
+var CLASH_EXTENSION = {
+	ns: "clash",
+	title: "Clashes",
+	summary: "Penetrations and clearance clashes of the model, as a collection and a set.",
+	options: [{
+		name: "check",
+		plural: "checks",
+		once: "runs one list of checks",
+		usage: "use clash check penetration, clearance",
+		parse(p) {
+			const out = [];
+			do {
+				const t = p.cursor.peek();
+				const w = t?.type === "word" ? t.text.toLowerCase() : "";
+				if (!t || !CHECKS.includes(w)) throw p.fail("clash.check-unknown", { name: t?.text ?? "nothing" }, t);
+				p.cursor.next();
+				if (!out.includes(w)) out.push(w);
+			} while (p.cursor.eatPunct(","));
+			return out;
+		}
+	}],
+	sets: SETS$2,
+	relations: [clashingWith],
+	collections: [clashes],
+	columns: COLUMNS$3,
+	prepare: prepareClash,
+	diagnostics: {
+		"clash.pending": {
+			severity: "info",
+			message: "The clash check runs when the script runs, so `{what}` is not checked yet.",
+			hint: "Press Run, or Check with data, to work it out now."
+		},
+		"clash.check-unknown": {
+			severity: "error",
+			message: "I do not know the clash check `{name}`.",
+			hint: "The checks are penetration and clearance. Write: use clash check penetration, clearance."
+		}
+	},
+	help: [
+		{
+			id: "clash.loop",
+			group: "Clashes",
+			syntax: "repeat for each clash in clashes [where <filter>] [in order of severity|nearest|route|storey]",
+			summary: "Visit each penetration of the model, worst first. `it` is the pair of elements; `the title of it` and the other fields (severity, priority, status, gap, storey, x, y, z) are read with `the <field> of it`.",
+			example: "repeat for each clash in clashes where priority = \"High\" in order of nearest\n  fly to it over 1.5 seconds margin 3\n  caption the title of it for 2 seconds\nend repeat"
+		},
+		{
+			id: "clash.set",
+			group: "Clashes",
+			syntax: "clashes | clashing",
+			summary: "Every element that is in a clash. `the count of clashes` is the number of clashes (rows), not of elements; count the elements with `the count of (clashing)`.",
+			example: "select clashes"
+		},
+		{
+			id: "clash.with",
+			group: "Clashes",
+			syntax: "<elements> clashing with <elements>",
+			summary: "The elements that clash with the ones named after `with`.",
+			example: "select class IfcWall clashing with class IfcPipeSegment"
+		},
+		{
+			id: "clash.use",
+			group: "Clashes",
+			syntax: "use clash check penetration, clearance",
+			summary: "Choose the checks: penetration (the default) is the Penetrations tool; clearance reads what the Clearance tool found.",
+			example: "use clash check penetration"
+		},
+		{
+			id: "clash.columns",
+			group: "Clashes",
+			syntax: "clash.count | clash.clashing | clash.worst",
+			summary: "Columns of every element for criteria: how many clashes it is in, whether it is in one, the worst severity.",
+			example: "select where clash.count > 1"
+		}
+	],
+	examples: [{
+		name: "Plant clash round",
+		model: "Process-Plant",
+		text: [
+			"-- The worst penetrations first, each one flown to and marked.",
+			"put the count of clashes into n",
+			"caption n & \" penetrations\" for 2 seconds",
+			"repeat for each clash in clashes where priority = \"High\" in order of nearest",
+			"  fly to it over 1.5 seconds margin 3",
+			"  highlight it red for 2 seconds",
+			"  caption the title of it for 2 seconds",
+			"  if index >= 5 then exit repeat",
+			"end repeat",
+			"clear look"
+		].join("\n")
+	}],
+	grammar: {
+		ebnf: `ClashSet      ::= "clashes" | "clashing"                           /* the elements of every clash */
+ClashWith     ::= "clashing" "with" ElemBase
+ClashOption   ::= "check" ClashCheck ( "," ClashCheck )*
+ClashCheck    ::= "penetration" | "clearance"
+ClashLoop     ::= "repeat" "for" "each" "clash" "in" "clashes" ( "where" Criteria )? ( "in" "order" "of" ClashOrder ( "descending" )? )?
+ClashOrder    ::= "severity" | "nearest" | "route" | "storey" | "priority" | ClashField
+ClashField    ::= "title" | "check" | "severity" | "priority" | "status" | "gap" | "storey" | "first" | "second" | "x" | "y" | "z"
+ClashColumn   ::= "clash.count" | "clash.clashing" | "clash.worst"`,
+		keywords: [
+			"clash",
+			"clashes",
+			"clashing",
+			"penetration",
+			"clearance",
+			"check"
+		]
+	}
+};
+// src/classify/defaultSchema.ts
+var raw = {
+	schema: "xray-classification-schema/1",
+	title: "Throughline-aligned default",
+	version: "1.0.0",
+	codeList: "Discipline",
+	edition: "local:xray-throughline-aligned-default@1.0.0",
+	notice: "Throughline-aligned default. The discipline codes follow the Throughline `Discipline` code list where it has an entry (PIP, MEC, ELE, INS, CIV, STR; origin \"throughline\"). ARC, PLB, FPR, TEL and GEN are added (origin \"added\"); a crosswalk to a company code is suggested where one fits, because a Throughline project value must map to a company value. This list is a stand-in: load the project's actual `Discipline` code list (the company standards edition) in the Classify drawer to replace it.",
+	psetName: "XR_Classification",
+	minConfidence: .6,
+	properties: {
+		"discipline": "Discipline",
+		"subDiscipline": "SubDiscipline",
+		"masterformatDivision": "MasterFormatDivision",
+		"masterformatTitle": "MasterFormatTitle",
+		"masterformatSection": "MasterFormatSection",
+		"confidence": "Confidence",
+		"source": "Source",
+		"needsReview": "NeedsReview"
+	},
+	fallbackDiscipline: "GEN",
+	fallbackSubDiscipline: "UNC",
+	disciplines: [
+		{
+			"code": "ARC",
+			"label": "Architectural",
+			"description": "Building envelope and interior fit-out that is not primarily structural: walls, partitions, doors, windows, finishes, roofs, stairs, furniture.",
+			"origin": "added",
+			"subDisciplines": [
+				{
+					"code": "WAL",
+					"label": "Walls and partitions",
+					"description": "Non-structural walls, partitions and cladding walls."
+				},
+				{
+					"code": "DOR",
+					"label": "Doors and frames",
+					"description": "Doors, door frames and hardware."
+				},
+				{
+					"code": "WIN",
+					"label": "Windows and glazing",
+					"description": "Windows, curtain walls, glazing, mullions and shading."
+				},
+				{
+					"code": "FIN",
+					"label": "Floors, ceilings and finishes",
+					"description": "Floor, ceiling and wall finishes and coverings."
+				},
+				{
+					"code": "ROF",
+					"label": "Roofing and envelope",
+					"description": "Roofs, roof coverings, insulation and weather membranes."
+				},
+				{
+					"code": "STA",
+					"label": "Stairs and railings",
+					"description": "Stairs, ramps and railings."
+				},
+				{
+					"code": "FUR",
+					"label": "Furnishings and equipment",
+					"description": "Furniture, casework, fittings and conveying equipment."
+				}
+			]
+		},
+		{
+			"code": "STR",
+			"label": "Structural",
+			"description": "Load-bearing frame and foundations: footings, piles, columns, beams, slabs, structural walls, bracing, reinforcement.",
+			"origin": "throughline",
+			"subDisciplines": [
+				{
+					"code": "FND",
+					"label": "Foundations and piles",
+					"description": "Footings, pile caps, piles and foundation walls."
+				},
+				{
+					"code": "COL",
+					"label": "Columns",
+					"description": "Columns and pillars."
+				},
+				{
+					"code": "BEM",
+					"label": "Beams and framing",
+					"description": "Beams, girders and framing members."
+				},
+				{
+					"code": "SLB",
+					"label": "Slabs and decks",
+					"description": "Floor and roof slabs and structural decks."
+				},
+				{
+					"code": "WLS",
+					"label": "Structural walls",
+					"description": "Load-bearing walls, shear walls and cores."
+				},
+				{
+					"code": "BRC",
+					"label": "Bracing and connections",
+					"description": "Bracing, plates, connections and other structural members."
+				},
+				{
+					"code": "REB",
+					"label": "Reinforcement",
+					"description": "Reinforcing bars, meshes and tendons."
+				}
+			]
+		},
+		{
+			"code": "MEC",
+			"label": "Mechanical and HVAC",
+			"description": "Heating, ventilation and air conditioning: ducts, air terminals, fans, air handling, chillers, boilers, hydronic piping.",
+			"origin": "throughline",
+			"subDisciplines": [
+				{
+					"code": "DUC",
+					"label": "Ductwork",
+					"description": "Duct segments and duct fittings."
+				},
+				{
+					"code": "TRM",
+					"label": "Air terminals and diffusers",
+					"description": "Air terminals, diffusers, grilles and terminal boxes."
+				},
+				{
+					"code": "EQP",
+					"label": "HVAC equipment",
+					"description": "Fans, air handling units, chillers, boilers, coils, heat recovery."
+				},
+				{
+					"code": "HYD",
+					"label": "Hydronic piping",
+					"description": "Heating and cooling water piping and fittings."
+				},
+				{
+					"code": "ACC",
+					"label": "Dampers and duct accessories",
+					"description": "Dampers, silencers and other duct accessories."
+				}
+			]
+		},
+		{
+			"code": "PLB",
+			"label": "Plumbing",
+			"description": "Building plumbing: domestic water supply, sanitary drainage and vent, storm drainage, fixtures and plumbing equipment.",
+			"origin": "added",
+			"crosswalk": "PIP",
+			"subDisciplines": [
+				{
+					"code": "SUP",
+					"label": "Domestic water supply",
+					"description": "Cold and hot domestic water piping and fittings."
+				},
+				{
+					"code": "DRN",
+					"label": "Sanitary drainage and vent",
+					"description": "Waste, soil and vent piping, floor drains, interceptors."
+				},
+				{
+					"code": "FIX",
+					"label": "Plumbing fixtures",
+					"description": "Sinks, basins, toilets, urinals, showers and taps."
+				},
+				{
+					"code": "EQP",
+					"label": "Plumbing equipment",
+					"description": "Water heaters, booster pumps and plumbing tanks."
+				},
+				{
+					"code": "STM",
+					"label": "Storm drainage",
+					"description": "Roof drains and storm water piping inside the building."
+				}
+			]
+		},
+		{
+			"code": "FPR",
+			"label": "Fire protection",
+			"description": "Fire suppression: sprinklers, standpipes, hose connections, fire pumps and tanks, extinguishers.",
+			"origin": "added",
+			"crosswalk": "PIP",
+			"subDisciplines": [
+				{
+					"code": "SPR",
+					"label": "Sprinkler systems",
+					"description": "Sprinkler heads and sprinkler piping."
+				},
+				{
+					"code": "STP",
+					"label": "Standpipes and hose",
+					"description": "Standpipes, hose reels, hydrants, fire water mains on a site and fire department connections."
+				},
+				{
+					"code": "EQP",
+					"label": "Fire pumps and tanks",
+					"description": "Fire pumps, jockey pumps and fire water tanks."
+				},
+				{
+					"code": "EXT",
+					"label": "Extinguishers and special agents",
+					"description": "Extinguishers, cabinets and special suppression agents."
+				}
+			]
+		},
+		{
+			"code": "ELE",
+			"label": "Electrical",
+			"description": "Electrical power and lighting: switchboards, transformers, cable trays, conduit, cables, luminaires, sockets, generators.",
+			"origin": "throughline",
+			"subDisciplines": [
+				{
+					"code": "PWR",
+					"label": "Power distribution",
+					"description": "Switchboards, panelboards, transformers, breakers and motor connections."
+				},
+				{
+					"code": "CND",
+					"label": "Conduit and cable trays",
+					"description": "Cable trays, ladders, conduit and their fittings."
+				},
+				{
+					"code": "WIR",
+					"label": "Cable and wiring",
+					"description": "Cables, wires and junction boxes."
+				},
+				{
+					"code": "LTG",
+					"label": "Lighting",
+					"description": "Luminaires and lamps."
+				},
+				{
+					"code": "DEV",
+					"label": "Wiring devices",
+					"description": "Switches, sockets, outlets and similar wiring devices."
+				},
+				{
+					"code": "GEN",
+					"label": "Generation and storage",
+					"description": "Generators, batteries, UPS and solar devices."
+				}
+			]
+		},
+		{
+			"code": "TEL",
+			"label": "Telecom and low voltage",
+			"description": "Telecom and low voltage: data and voice networks, audio and video, security and access control, fire alarm and detection.",
+			"origin": "added",
+			"crosswalk": "ELE",
+			"subDisciplines": [
+				{
+					"code": "DAT",
+					"label": "Data and communications",
+					"description": "Data, voice and network equipment, outlets and cabling."
+				},
+				{
+					"code": "AVS",
+					"label": "Audio and visual",
+					"description": "Audio and visual equipment."
+				},
+				{
+					"code": "SEC",
+					"label": "Security and access",
+					"description": "Security cameras, card readers and access control."
+				},
+				{
+					"code": "ALM",
+					"label": "Fire alarm and detection",
+					"description": "Fire alarm panels, detectors, sounders and call points."
+				}
+			]
+		},
+		{
+			"code": "CIV",
+			"label": "Civil and site",
+			"description": "Civil and site works outside the building: earthwork, roads, paving, site drainage and utilities, landscaping.",
+			"origin": "throughline",
+			"subDisciplines": [
+				{
+					"code": "ERT",
+					"label": "Earthwork",
+					"description": "Excavation, fill, grading and geotechnical elements."
+				},
+				{
+					"code": "PAV",
+					"label": "Paving and roads",
+					"description": "Roads, pavements, kerbs and rail track."
+				},
+				{
+					"code": "DRN",
+					"label": "Site drainage",
+					"description": "Site storm and sewer drainage, culverts and chambers."
+				},
+				{
+					"code": "UTL",
+					"label": "Site utilities",
+					"description": "Site water, gas and utility mains."
+				},
+				{
+					"code": "LND",
+					"label": "Landscape and site improvements",
+					"description": "Planting, fences, site furniture and other site improvements."
+				},
+				{
+					"code": "FND",
+					"label": "Equipment foundations and plinths",
+					"description": "Foundations, plinths, tank ring walls, concrete bunds and pump or skid bases for equipment outside the building."
+				}
+			]
+		},
+		{
+			"code": "PIP",
+			"label": "Piping and process",
+			"description": "Piping and process: process and utility piping, valves, supports, vessels, process pumps and compressors, heat exchangers.",
+			"origin": "throughline",
+			"subDisciplines": [
+				{
+					"code": "PRC",
+					"label": "Process piping",
+					"description": "Process piping segments, fittings, flange bolting and pipe insulation on process lines."
+				},
+				{
+					"code": "UTL",
+					"label": "Utility piping",
+					"description": "Utility piping such as air, steam, cooling water, condensate, fuel gas and nitrogen, with its fittings, bolting and insulation."
+				},
+				{
+					"code": "VLV",
+					"label": "Valves and in-line items",
+					"description": "Valves and in-line items."
+				},
+				{
+					"code": "SUP",
+					"label": "Pipe supports",
+					"description": "Pipe supports, hangers and guides."
+				},
+				{
+					"code": "VES",
+					"label": "Vessels and tanks",
+					"description": "Vessels, drums and tanks."
+				},
+				{
+					"code": "EQP",
+					"label": "Process equipment",
+					"description": "Other process equipment."
+				},
+				{
+					"code": "PMP",
+					"label": "Pumps and compressors",
+					"description": "Process pumps and compressors."
+				},
+				{
+					"code": "HTX",
+					"label": "Heat exchangers",
+					"description": "Heat exchangers, coolers and heaters."
+				}
+			]
+		},
+		{
+			"code": "INS",
+			"label": "Instrumentation",
+			"description": "Instrumentation and control: sensors, transmitters, controllers, actuators, control networks.",
+			"origin": "throughline",
+			"subDisciplines": [
+				{
+					"code": "SNS",
+					"label": "Sensors and transmitters",
+					"description": "Sensors, transmitters, meters and gauges."
+				},
+				{
+					"code": "CTL",
+					"label": "Controllers and actuators",
+					"description": "Controllers, actuators and control valves."
+				},
+				{
+					"code": "NET",
+					"label": "Control networks",
+					"description": "Control networks, fieldbus and junction boxes for instruments."
+				}
+			]
+		},
+		{
+			"code": "GEN",
+			"label": "General and unclassified",
+			"description": "Fallback for an element that no other discipline fits. Always needs review.",
+			"origin": "added",
+			"subDisciplines": [{
+				"code": "UNC",
+				"label": "Unclassified",
+				"description": "Unclassified."
+			}]
+		}
+	],
+	masterformat: {
+		"edition": "MasterFormat 2018",
+		"note": "Divisions 00 to 49 of the 2018 edition. Reserved divisions are not listed. A section number is optional and has the form \"23 31 13\".",
+		"appliesTo": "building",
+		"divisions": [
+			{
+				"division": "00",
+				"title": "Procurement and Contracting Requirements",
+				"description": "Bidding, contract forms and conditions. Not a physical element."
+			},
+			{
+				"division": "01",
+				"title": "General Requirements",
+				"description": "General requirements of the project. Not a physical element."
+			},
+			{
+				"division": "02",
+				"title": "Existing Conditions",
+				"description": "Demolition, site remediation and existing structures."
+			},
+			{
+				"division": "03",
+				"title": "Concrete",
+				"description": "Cast-in-place and precast concrete, reinforcing, formwork."
+			},
+			{
+				"division": "04",
+				"title": "Masonry",
+				"description": "Brick, block, stone and other masonry."
+			},
+			{
+				"division": "05",
+				"title": "Metals",
+				"description": "Structural steel, metal decking, stairs, railings, metal fabrications."
+			},
+			{
+				"division": "06",
+				"title": "Wood, Plastics, and Composites",
+				"description": "Wood framing, plastics and composites, millwork."
+			},
+			{
+				"division": "07",
+				"title": "Thermal and Moisture Protection",
+				"description": "Insulation, waterproofing, roofing, cladding, fire and smoke protection, joint sealants."
+			},
+			{
+				"division": "08",
+				"title": "Openings",
+				"description": "Doors, windows, curtain walls, glazing, louvers and hardware."
+			},
+			{
+				"division": "09",
+				"title": "Finishes",
+				"description": "Plaster, gypsum board, tile, ceilings, flooring, painting and wall coverings."
+			},
+			{
+				"division": "10",
+				"title": "Specialties",
+				"description": "Signage, partitions, lockers, toilet accessories, fire extinguishers."
+			},
+			{
+				"division": "11",
+				"title": "Equipment",
+				"description": "Equipment such as kitchen, laboratory, loading dock and medical equipment."
+			},
+			{
+				"division": "12",
+				"title": "Furnishings",
+				"description": "Furniture, casework, window treatments and fixed seating."
+			},
+			{
+				"division": "13",
+				"title": "Special Construction",
+				"description": "Special structures and rooms, such as clean rooms and pre-engineered buildings."
+			},
+			{
+				"division": "14",
+				"title": "Conveying Equipment",
+				"description": "Elevators, escalators, lifts and other conveying equipment."
+			},
+			{
+				"division": "21",
+				"title": "Fire Suppression",
+				"description": "Fire sprinklers, standpipes, fire pumps and extinguishing systems."
+			},
+			{
+				"division": "22",
+				"title": "Plumbing",
+				"description": "Plumbing piping, fixtures, pumps, water heaters and drainage."
+			},
+			{
+				"division": "23",
+				"title": "Heating, Ventilating, and Air Conditioning (HVAC)",
+				"description": "Ducts, air handling, fans, diffusers, chillers, boilers, hydronic piping, controls."
+			},
+			{
+				"division": "25",
+				"title": "Integrated Automation",
+				"description": "Building automation and integrated control systems."
+			},
+			{
+				"division": "26",
+				"title": "Electrical",
+				"description": "Power distribution, wiring, raceways, lighting, switchgear, generators."
+			},
+			{
+				"division": "27",
+				"title": "Communications",
+				"description": "Data, voice, audio and video communications cabling and equipment."
+			},
+			{
+				"division": "28",
+				"title": "Electronic Safety and Security",
+				"description": "Access control, intrusion detection, video surveillance, fire alarm."
+			},
+			{
+				"division": "31",
+				"title": "Earthwork",
+				"description": "Excavation, fill, grading, piles, shoring and soil stabilisation."
+			},
+			{
+				"division": "32",
+				"title": "Exterior Improvements",
+				"description": "Paving, curbs, fences, planting, irrigation and site improvements."
+			},
+			{
+				"division": "33",
+				"title": "Utilities",
+				"description": "Site water, sewer, storm drainage, gas, electrical and communications utilities."
+			},
+			{
+				"division": "34",
+				"title": "Transportation",
+				"description": "Roads, rail, aviation and bridge-related transportation systems."
+			},
+			{
+				"division": "35",
+				"title": "Waterway and Marine Construction",
+				"description": "Waterway, marine and dam construction."
+			},
+			{
+				"division": "40",
+				"title": "Process Interconnections",
+				"description": "Process piping, valves, instrumentation and control of process systems."
+			},
+			{
+				"division": "41",
+				"title": "Material Processing and Handling Equipment",
+				"description": "Conveyors, cranes, hoists, material handling and processing equipment."
+			},
+			{
+				"division": "42",
+				"title": "Process Heating, Cooling, and Drying Equipment",
+				"description": "Furnaces, ovens, boilers, dryers and process heat exchangers."
+			},
+			{
+				"division": "43",
+				"title": "Process Gas and Liquid Handling, Purification, and Storage Equipment",
+				"description": "Process pumps, compressors, tanks, filters and gas and liquid handling."
+			},
+			{
+				"division": "44",
+				"title": "Pollution and Waste Control Equipment",
+				"description": "Air, water and solid waste pollution control equipment."
+			},
+			{
+				"division": "45",
+				"title": "Industry-Specific Manufacturing Equipment",
+				"description": "Equipment for a specific manufacturing industry."
+			},
+			{
+				"division": "46",
+				"title": "Water and Wastewater Equipment",
+				"description": "Water and wastewater treatment equipment."
+			},
+			{
+				"division": "48",
+				"title": "Electrical Power Generation",
+				"description": "Power generation equipment such as solar, wind, hydroelectric and thermal."
+			}
+		]
+	},
+	facets: {
+		"version": "xr-facets/1",
+		"Trade": {
+			"enabled": true,
+			"minConfidence": .6,
+			"description": "Who builds it (the work package)?",
+			"codes": [
+				{
+					"code": "EARTH",
+					"label": "Earthworks",
+					"description": "Excavation, fill, grading and shoring"
+				},
+				{
+					"code": "CONC",
+					"label": "Concrete works",
+					"description": "Cast-in-place and precast concrete: foundations, slabs, walls, columns, beams, stairs"
+				},
+				{
+					"code": "STEEL",
+					"label": "Steel works",
+					"description": "Structural and miscellaneous steel: columns, beams, braces, stairs, railings"
+				},
+				{
+					"code": "TIMBER",
+					"label": "Timber works",
+					"description": "Structural and finish carpentry: timber and glulam frames, joists, rafters, CLT panels"
+				},
+				{
+					"code": "MASON",
+					"label": "Masonry",
+					"description": "Brick, block and stone walls"
+				},
+				{
+					"code": "ROOF",
+					"label": "Roofing",
+					"description": "Roof coverings, membranes, insulation above the deck, flashings"
+				},
+				{
+					"code": "FACADE",
+					"label": "Facade and cladding",
+					"description": "Exterior wall systems, cladding, curtain walling, rainscreens"
+				},
+				{
+					"code": "GLAZ",
+					"label": "Glazing",
+					"description": "Windows, glazed screens, skylights"
+				},
+				{
+					"code": "DRYLN",
+					"label": "Drylining and partitions",
+					"description": "Plasterboard walls and ceilings, metal stud partitions, suspended ceilings"
+				},
+				{
+					"code": "FINISH",
+					"label": "Finishes",
+					"description": "Floor, wall and ceiling finishes, paint, tiling, joinery, furniture"
+				},
+				{
+					"code": "DOORS",
+					"label": "Doors and ironmongery",
+					"description": "Doors, frames, hardware, shutters"
+				},
+				{
+					"code": "MECH",
+					"label": "Mechanical (HVAC)",
+					"description": "Ducts, air handling, chillers, boilers, heating and cooling pipework"
+				},
+				{
+					"code": "PLUMB",
+					"label": "Plumbing",
+					"description": "Water supply, drainage, sanitary fixtures"
+				},
+				{
+					"code": "ELEC",
+					"label": "Electrical",
+					"description": "Power, lighting, cable routes, switchgear, data and communications"
+				},
+				{
+					"code": "FIRE",
+					"label": "Fire protection",
+					"description": "Sprinklers, standpipes, fire alarm and detection"
+				},
+				{
+					"code": "LIFT",
+					"label": "Vertical transport",
+					"description": "Elevators, escalators, hoists"
+				},
+				{
+					"code": "SITE",
+					"label": "Site works",
+					"description": "Paving, landscaping, site utilities, fences, roads"
+				},
+				{
+					"code": "OTHER",
+					"label": "Other",
+					"description": "Work that fits none of the other trades"
+				}
+			]
+		},
+		"Placement": {
+			"enabled": true,
+			"minConfidence": .6,
+			"description": "Where does it sit (exterior, interior, on the envelope) and does it carry load?",
+			"codes": [
+				{
+					"code": "EXT",
+					"label": "Exterior",
+					"description": "Outside the building, exposed to weather"
+				},
+				{
+					"code": "INT",
+					"label": "Interior",
+					"description": "Inside the building envelope, not exposed to weather"
+				},
+				{
+					"code": "BOUNDARY",
+					"label": "Envelope boundary",
+					"description": "On the building envelope: weather on one side, building on the other"
+				}
+			]
+		},
+		"Material": {
+			"enabled": true,
+			"minConfidence": .6,
+			"description": "What is it mainly made of?",
+			"codes": [
+				{
+					"code": "CONCRETE",
+					"label": "Concrete",
+					"description": "Concrete, reinforced concrete, precast, grout, screed"
+				},
+				{
+					"code": "STEEL",
+					"label": "Steel",
+					"description": "Structural steel, reinforcing steel, stainless steel, cast iron"
+				},
+				{
+					"code": "TIMBER",
+					"label": "Timber",
+					"description": "Wood, glulam, CLT, plywood, OSB, timber boards"
+				},
+				{
+					"code": "MASONRY",
+					"label": "Masonry",
+					"description": "Brick, concrete block, calcium silicate, aerated block"
+				},
+				{
+					"code": "GYPSUM",
+					"label": "Gypsum",
+					"description": "Plasterboard, drywall, gypsum plaster"
+				},
+				{
+					"code": "GLASS",
+					"label": "Glass",
+					"description": "Glass and glazing units"
+				},
+				{
+					"code": "ALUMINIUM",
+					"label": "Aluminium",
+					"description": "Aluminium frames and sheet"
+				},
+				{
+					"code": "INSULATION",
+					"label": "Insulation",
+					"description": "Mineral wool, EPS, XPS, PIR, glass wool"
+				},
+				{
+					"code": "PLASTIC",
+					"label": "Plastic",
+					"description": "PVC, polyethylene, polypropylene and other polymers"
+				},
+				{
+					"code": "STONE",
+					"label": "Stone",
+					"description": "Natural stone, granite, marble, slate"
+				},
+				{
+					"code": "EARTH",
+					"label": "Earth",
+					"description": "Soil, gravel, sand, clay, fill"
+				},
+				{
+					"code": "OTHER",
+					"label": "Other",
+					"description": "Another material, or a mix with no main material"
+				}
+			]
+		},
+		"Phase": {
+			"enabled": true,
+			"minConfidence": .6,
+			"description": "When in the job is it built?",
+			"codes": [
+				{
+					"code": "SUBSTR",
+					"label": "Substructure",
+					"description": "Below ground: excavation, footings, foundation walls, piles, ground slab"
+				},
+				{
+					"code": "FRAME",
+					"label": "Frame",
+					"description": "The load-bearing structure above ground: columns, beams, floor slabs, structural walls, stairs"
+				},
+				{
+					"code": "ENVELOPE",
+					"label": "Envelope",
+					"description": "The weather barrier: external walls, windows, external doors, roof"
+				},
+				{
+					"code": "SERVICES",
+					"label": "Services",
+					"description": "Mechanical, plumbing, electrical, fire and vertical transport installations"
+				},
+				{
+					"code": "FITOUT",
+					"label": "Fit-out",
+					"description": "Interior partitions, doors, ceilings, finishes, fixed furniture"
+				},
+				{
+					"code": "EXTERNAL",
+					"label": "External works",
+					"description": "Site works outside the building"
+				}
+			]
+		},
+		"Orientation": {
+			"enabled": true,
+			"minConfidence": .6,
+			"description": "Which way does it point? (measured from the geometry)",
+			"codes": [
+				{
+					"code": "HORIZONTAL",
+					"label": "Horizontal",
+					"description": "A slab-like or compact element lying flat (its plane or footprint is horizontal)"
+				},
+				{
+					"code": "VERTICAL",
+					"label": "Vertical",
+					"description": "A wall-like element standing upright, or a linear element along the vertical axis"
+				},
+				{
+					"code": "INCLINED",
+					"label": "Inclined",
+					"description": "Tilted between horizontal and vertical (roofs, ramps, braces)"
+				},
+				{
+					"code": "ALONG_X",
+					"label": "Along X",
+					"description": "A horizontal linear element parallel to the model X axis (within 5 degrees)"
+				},
+				{
+					"code": "ALONG_Y",
+					"label": "Along Y",
+					"description": "A horizontal linear element parallel to the model Y axis (within 5 degrees)"
+				},
+				{
+					"code": "DIAGONAL",
+					"label": "Diagonal",
+					"description": "A horizontal linear element at an angle to both model axes"
+				}
+			]
+		},
+		"ClassRepair": {
+			"enabled": true,
+			"minConfidence": .6,
+			"description": "What is it, when its IFC class is generic or the geometry contradicts it? (suggestions only)",
+			"codes": [
+				{
+					"code": "KEEP",
+					"label": "Keep the class",
+					"description": "The IFC class is right, or no better class is known"
+				},
+				{
+					"code": "IfcColumn",
+					"label": "Column",
+					"description": "Suggested IFC4 class IfcColumn"
+				},
+				{
+					"code": "IfcBeam",
+					"label": "Beam",
+					"description": "Suggested IFC4 class IfcBeam"
+				},
+				{
+					"code": "IfcMember",
+					"label": "Member (brace, truss member)",
+					"description": "Suggested IFC4 class IfcMember"
+				},
+				{
+					"code": "IfcWall",
+					"label": "Wall",
+					"description": "Suggested IFC4 class IfcWall"
+				},
+				{
+					"code": "IfcSlab",
+					"label": "Slab",
+					"description": "Suggested IFC4 class IfcSlab"
+				},
+				{
+					"code": "IfcRoof",
+					"label": "Roof",
+					"description": "Suggested IFC4 class IfcRoof"
+				},
+				{
+					"code": "IfcFooting",
+					"label": "Footing",
+					"description": "Suggested IFC4 class IfcFooting"
+				},
+				{
+					"code": "IfcPile",
+					"label": "Pile",
+					"description": "Suggested IFC4 class IfcPile"
+				},
+				{
+					"code": "IfcStair",
+					"label": "Stair",
+					"description": "Suggested IFC4 class IfcStair"
+				},
+				{
+					"code": "IfcStairFlight",
+					"label": "Stair flight",
+					"description": "Suggested IFC4 class IfcStairFlight"
+				},
+				{
+					"code": "IfcRamp",
+					"label": "Ramp",
+					"description": "Suggested IFC4 class IfcRamp"
+				},
+				{
+					"code": "IfcRailing",
+					"label": "Railing",
+					"description": "Suggested IFC4 class IfcRailing"
+				},
+				{
+					"code": "IfcDoor",
+					"label": "Door",
+					"description": "Suggested IFC4 class IfcDoor"
+				},
+				{
+					"code": "IfcWindow",
+					"label": "Window",
+					"description": "Suggested IFC4 class IfcWindow"
+				},
+				{
+					"code": "IfcCurtainWall",
+					"label": "Curtain wall",
+					"description": "Suggested IFC4 class IfcCurtainWall"
+				},
+				{
+					"code": "IfcPlate",
+					"label": "Plate",
+					"description": "Suggested IFC4 class IfcPlate"
+				},
+				{
+					"code": "IfcCovering",
+					"label": "Covering (ceiling, flooring, cladding)",
+					"description": "Suggested IFC4 class IfcCovering"
+				},
+				{
+					"code": "IfcPipeSegment",
+					"label": "Pipe segment",
+					"description": "Suggested IFC4 class IfcPipeSegment"
+				},
+				{
+					"code": "IfcDuctSegment",
+					"label": "Duct segment",
+					"description": "Suggested IFC4 class IfcDuctSegment"
+				},
+				{
+					"code": "IfcFurniture",
+					"label": "Furniture",
+					"description": "Suggested IFC4 class IfcFurniture"
+				},
+				{
+					"code": "IfcLightFixture",
+					"label": "Light fixture",
+					"description": "Suggested IFC4 class IfcLightFixture"
+				},
+				{
+					"code": "IfcSanitaryTerminal",
+					"label": "Sanitary terminal",
+					"description": "Suggested IFC4 class IfcSanitaryTerminal"
+				},
+				{
+					"code": "IfcPump",
+					"label": "Pump",
+					"description": "Suggested IFC4 class IfcPump"
+				},
+				{
+					"code": "IfcTank",
+					"label": "Tank",
+					"description": "Suggested IFC4 class IfcTank"
+				},
+				{
+					"code": "IfcFan",
+					"label": "Fan",
+					"description": "Suggested IFC4 class IfcFan"
+				}
+			]
+		}
+	}
+};
+({
+	...raw,
+	...raw.facets === void 0 ? {} : { facets: parseFacets(raw.facets, [], raw.minConfidence) }
+});
+// src/classify/state.ts
+/** A name without digits and punctuation: "Pump P-101" and "Pump P-102" share a stem. */
+function nameStem(name) {
+	return name.toLowerCase().replace(/[\d_.,:;()\[\]#/\\-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+}
+// src/revision/types.ts
+var CATEGORIES = [
+	"new",
+	"deleted",
+	"changed",
+	"rematched",
+	"unchanged"
+];
+var CHANGE_FLAGS = [
+	"geometry",
+	"placement",
+	"class",
+	"type",
+	"attributes",
+	"storey",
+	"material",
+	"properties",
+	"systems"
+];
+var DEFAULT_REVISION_OPTIONS = {
+	areaTol: .005,
+	momentTol: .01,
+	moveTol: .001,
+	extentTolAbs: .002,
+	extentTolRel: .001,
+	elevationTol: .01,
+	propRelTol: 1e-4,
+	ignoreProps: ["Xray_", "XR_"],
+	guidPairFloor: .05,
+	gridCell: 1,
+	matchShapeTol: .05,
+	matchMin: .8,
+	matchMargin: .05,
+	matchHigh: .95,
+	candidateOverlap: .3,
+	candidateStemSimilarity: .9,
+	geometryAffectsClassification: false
+};
+var withOptions = (o) => ({
+	...DEFAULT_REVISION_OPTIONS,
+	...o ?? {}
+});
+// src/revision/geomSig.ts
+/** Relative difference |a-b| / max(|a|,|b|,1e-9). */
+var rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-9);
+// src/markup/model.ts
+/** Shapes drawn on the view (points are fractions) and markups anchored in 3D. */
+var SHAPE_KINDS = [
+	"cloud",
+	"rect",
+	"ellipse",
+	"line",
+	"arrow",
+	"polyline",
+	"polygon",
+	"highlight",
+	"highlightBox",
+	"pen"
+];
+var ANCHOR_KINDS = [
+	"text",
+	"callout",
+	"pointer",
+	"measure"
+];
+[...SHAPE_KINDS, ...ANCHOR_KINDS];
+// src/revision/snapshot.ts
+/** A GlobalId without the "~n" that the federation adds to a clash. */
+var stripFederation = (gid) => gid.indexOf("~") < 0 ? gid : gid.replace(/~\d+$/, "");
+/** 32-bit FNV-1a with a final avalanche, so the sketch is not biased by the base-64 alphabet of a GUID. */
+function hash32(s) {
+	let h = 2166136261;
+	for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+	h ^= h >>> 16;
+	h = Math.imul(h, 2246822507);
+	h ^= h >>> 13;
+	h = Math.imul(h, 3266489909);
+	h ^= h >>> 16;
+	return h >>> 0;
+}
+// src/revision/match.ts
+/** The columns of a snapshot as Float64 arrays; centroids relative to `ref` (IFC world frame, usually the head's origin shift). */
+function frameOf(s, ref) {
+	const n = s.globalId.length;
+	const f = {
+		n,
+		cx: new Float64Array(n),
+		cy: new Float64Array(n),
+		cz: new Float64Array(n),
+		area: new Float64Array(n),
+		vol: new Float64Array(n),
+		m1: new Float64Array(n),
+		m2: new Float64Array(n),
+		m3: new Float64Array(n),
+		ex: new Float64Array(n),
+		ey: new Float64Array(n),
+		ez: new Float64Array(n),
+		diag: new Float64Array(n)
+	};
+	const dx = s.originShift[0] - ref[0], dy = s.originShift[1] - ref[1], dz = s.originShift[2] - ref[2];
+	for (let i = 0; i < n; i++) {
+		const o = i * 11;
+		f.area[i] = s.sig[o];
+		f.vol[i] = s.sig[o + 1];
+		f.cx[i] = s.sig[o + 2] + dx;
+		f.cy[i] = s.sig[o + 3] + dy;
+		f.cz[i] = s.sig[o + 4] + dz;
+		f.m1[i] = s.sig[o + 5];
+		f.m2[i] = s.sig[o + 6];
+		f.m3[i] = s.sig[o + 7];
+		f.ex[i] = s.sig[o + 8];
+		f.ey[i] = s.sig[o + 9];
+		f.ez[i] = s.sig[o + 10];
+		f.diag[i] = Math.hypot(f.ex[i], f.ey[i], f.ez[i]);
+	}
+	return f;
+}
+/** The largest relative difference of the three moment eigenvalues. */
+var momentDiff = (a, i, b, j) => Math.max(rel(a.m1[i], b.m1[j]), rel(a.m2[i], b.m2[j]), rel(a.m3[i], b.m3[j]));
+/**
+* The geometry and placement test of one pair. `offset` is the global offset that was removed before matching (head minus base).
+*   shape differs                       -> geometry
+*   else centroid moved or extent turned -> placement (rotated when the extent changed)
+*/
+var SAME_SHAPE = Object.freeze({ flags: Object.freeze([]) });
+function compareShape(a, i, b, j, o, offset = [
+	0,
+	0,
+	0
+]) {
+	if (!(rel(a.area[i], b.area[j]) <= o.areaTol && momentDiff(a, i, b, j) <= o.momentTol)) return { flags: ["geometry"] };
+	const dx = b.cx[j] - a.cx[i] - offset[0], dy = b.cy[j] - a.cy[i] - offset[1], dz = b.cz[j] - a.cz[i] - offset[2];
+	const move = Math.hypot(dx, dy, dz);
+	const biggest = Math.max(a.ex[i], a.ey[i], a.ez[i], b.ex[j], b.ey[j], b.ez[j]);
+	const rotated = Math.max(Math.abs(a.ex[i] - b.ex[j]), Math.abs(a.ey[i] - b.ey[j]), Math.abs(a.ez[i] - b.ez[j])) > Math.max(o.extentTolAbs, o.extentTolRel * biggest);
+	if (move > o.moveTol || rotated) return {
+		flags: ["placement"],
+		move,
+		delta: [
+			dx,
+			dy,
+			dz
+		],
+		...rotated ? { rotated: true } : {}
+	};
+	return SAME_SHAPE;
+}
+/** About how many elements the global-offset estimate looks at. */
+var OFFSET_SAMPLE = 6e3;
+var clamp01 = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
+var bucket = (area) => Math.round(Math.log(area + 1e-9) / .04);
+var baseClass = (c) => c.replace(/(StandardCase|ElementedCase)$/, "");
+/** Cells are packed into one safe integer: 17 bits per axis (+-65 km of 1 m cells around the head's origin). */
+var cellKey = (x, y, z, cell) => {
+	const cl = (v) => Math.max(0, Math.min(131071, Math.floor(v / cell) + 65536));
+	return (cl(x) * 131072 + cl(y)) * 131072 + cl(z);
+};
+/**
+* The global offset between two models whose GUIDs share almost nothing: the most frequent centroid delta among elements that are
+* unique on both sides by (class, name, shape bucket). [0,0,0] when there is too little evidence.
+*/
+function estimateOffset(base, head, a, b, D, N) {
+	const key = (s, f, i) => `${s.ifcClass[i]}|${s.name[i]}|${bucket(f.area[i])}`;
+	const keep = Math.max(1, Math.ceil(Math.max(D.length, N.length) / OFFSET_SAMPLE));
+	const mapOf = (s, f, ids) => {
+		const m = /* @__PURE__ */ new Map();
+		for (const i of ids) {
+			if (f.area[i] <= 0 || !s.name[i]) continue;
+			if (keep > 1 && hash32(s.name[i]) % keep !== 0) continue;
+			const k = key(s, f, i);
+			m.set(k, m.has(k) ? -1 : i);
+		}
+		return m;
+	};
+	const mb = mapOf(base, a, D), mh = mapOf(head, b, N);
+	const deltas = [];
+	for (const [k, i] of mb) {
+		const j = mh.get(k);
+		if (i < 0 || j === void 0 || j < 0) continue;
+		deltas.push([
+			b.cx[j] - a.cx[i],
+			b.cy[j] - a.cy[i],
+			b.cz[j] - a.cz[i]
+		]);
+	}
+	if (deltas.length === 0) return [
+		0,
+		0,
+		0
+	];
+	const votes = /* @__PURE__ */ new Map();
+	const r = (v) => Math.round(v * 100);
+	for (const d of deltas) {
+		const k = `${r(d[0])},${r(d[1])},${r(d[2])}`;
+		votes.set(k, (votes.get(k) ?? 0) + 1);
+	}
+	let best = "", top = 0;
+	for (const [k, c] of votes) if (c > top || c === top && k < best) {
+		best = k;
+		top = c;
+	}
+	if (top < Math.min(3, Math.ceil(deltas.length / 2))) return [
+		0,
+		0,
+		0
+	];
+	const [bx, by, bz] = best.split(",").map((x) => Number(x) / 100);
+	const near = deltas.filter((d) => Math.hypot(d[0] - bx, d[1] - by, d[2] - bz) <= .05);
+	const med = (k) => {
+		const v = near.map((d) => d[k]).sort((x, y) => x - y);
+		return v[Math.floor(v.length / 2)];
+	};
+	return [
+		med(0),
+		med(1),
+		med(2)
+	];
+}
+/**
+* One-to-one pairs between D (base indices) and N (head indices):
+*   candidates  head elements in the 27 grid cells around the base centroid, plus the same non-empty Tag, plus the same (name, shape)
+*   score       0.30 g + 0.25 p + 0.20 m + 0.15 c + 0.10 s (see the design)
+*   take        greedily by score while score >= matchMin and the margin over the next best candidate of either side >= matchMargin
+*/
+function matchLeftovers(ctx, D, N) {
+	const { base, head, a, b, options: o, offset } = ctx;
+	if (D.length === 0 || N.length === 0) return [];
+	const cell = o.gridCell;
+	class Buckets {
+		first = /* @__PURE__ */ new Map();
+		next;
+		constructor(n) {
+			this.next = new Int32Array(n).fill(-1);
+		}
+		add(k, j) {
+			const f = this.first.get(k);
+			if (f !== void 0) this.next[j] = f;
+			this.first.set(k, j);
+		}
+		/** The members, or null when there are more than `max` (a bucket that big says nothing). */
+		each(k, max, fn) {
+			let j = this.first.get(k) ?? -1;
+			if (max < Infinity) {
+				let c = 0;
+				for (let x = j; x >= 0; x = this.next[x]) if (++c > max) return;
+			}
+			for (; j >= 0; j = this.next[j]) fn(j);
+		}
+	}
+	const nN = head.globalId.length;
+	const grid = new Buckets(nN), byTag = new Buckets(nN), byNameShape = new Buckets(nN);
+	for (const j of N) {
+		if (b.area[j] <= 0) continue;
+		grid.add(cellKey(b.cx[j], b.cy[j], b.cz[j], cell), j);
+		if (head.tag[j]) byTag.add(head.tag[j], j);
+		if (head.name[j]) byNameShape.add(`${head.name[j]}|${bucket(b.area[j])}`, j);
+	}
+	const stemB = /* @__PURE__ */ new Map();
+	const stemOf = (s, cache, i) => {
+		let v = cache.get(i);
+		if (v === void 0) {
+			v = nameStem(s.name[i]);
+			cache.set(i, v);
+		}
+		return v;
+	};
+	const stemA = /* @__PURE__ */ new Map();
+	const nD = base.globalId.length;
+	const best1d = new Float64Array(nD), best2d = new Float64Array(nD), bestPd = new Int32Array(nD).fill(-1);
+	const best1n = new Float64Array(nN), best2n = new Float64Array(nN), bestPn = new Int32Array(nN).fill(-1);
+	const stamp = new Int32Array(nN);
+	const pairs = [];
+	let stampId = 0;
+	const consider = (i, j) => {
+		const area = rel(a.area[i], b.area[j]);
+		if (area >= o.matchShapeTol) return;
+		const mom = momentDiff(a, i, b, j);
+		if (mom >= o.matchShapeTol) return;
+		const g = 1 - clamp01(Math.max(area, mom) / o.matchShapeTol);
+		const p = 1 - clamp01(Math.hypot(b.cx[j] - a.cx[i] - offset[0], b.cy[j] - a.cy[i] - offset[1], b.cz[j] - a.cz[i] - offset[2]) / Math.max(.5, .5 * a.diag[i]));
+		let m = 0;
+		if (base.tag[i] && base.tag[i] === head.tag[j] || base.name[i] && base.name[i] === head.name[j]) m = 1;
+		else if (base.name[i] && head.name[j]) {
+			const sa = stemOf(base, stemA, i);
+			if (sa && sa === stemOf(head, stemB, j)) m = .7;
+		}
+		const ca = base.ifcClass[i], cb = head.ifcClass[j];
+		const c = ca === cb ? 1 : baseClass(ca) === baseClass(cb) ? .5 : 0;
+		const sa = base.storey[i], sb = head.storey[j];
+		const s = !sa && !sb || sa && sb && (sa.name === sb.name || Math.abs(sa.elevation - sb.elevation) <= o.elevationTol) ? 1 : 0;
+		const score = .3 * g + .25 * p + .2 * m + .15 * c + .1 * s;
+		if (score > best1d[i]) {
+			best2d[i] = best1d[i];
+			best1d[i] = score;
+			bestPd[i] = j;
+		} else if (score > best2d[i]) best2d[i] = score;
+		if (score > best1n[j]) {
+			best2n[j] = best1n[j];
+			best1n[j] = score;
+			bestPn[j] = i;
+		} else if (score > best2n[j]) best2n[j] = score;
+		if (score >= o.matchMin) pairs.push({
+			d: i,
+			n: j,
+			score
+		});
+	};
+	const lo = (v, r) => Math.floor((v - r) / cell);
+	const hi = (v, r) => Math.floor((v + r) / cell);
+	for (const i of D) {
+		if (a.area[i] <= 0) continue;
+		stampId++;
+		const x = a.cx[i] + offset[0], y = a.cy[i] + offset[1], z = a.cz[i] + offset[2];
+		const visit = (j) => {
+			if (stamp[j] === stampId) return;
+			stamp[j] = stampId;
+			consider(i, j);
+		};
+		const r = Math.min(.8 * Math.max(.5, .5 * a.diag[i]), 1.5 * cell);
+		const x0 = lo(x, r), x1 = hi(x, r), y0 = lo(y, r), y1 = hi(y, r), z0 = lo(z, r), z1 = hi(z, r);
+		for (let ix = x0; ix <= x1; ix++) for (let iy = y0; iy <= y1; iy++) for (let iz = z0; iz <= z1; iz++) grid.each(cellKey((ix + .5) * cell, (iy + .5) * cell, (iz + .5) * cell, cell), Infinity, visit);
+		if (base.tag[i]) byTag.each(base.tag[i], 64, visit);
+		if (base.name[i]) byNameShape.each(`${base.name[i]}|${bucket(a.area[i])}`, 64, visit);
+	}
+	pairs.sort((p, q) => q.score - p.score || p.d - q.d || p.n - q.n);
+	const usedD = new Uint8Array(nD), usedN = new Uint8Array(nN);
+	const out = [];
+	for (const pr of pairs) {
+		if (usedD[pr.d] || usedN[pr.n]) continue;
+		const nextD = bestPd[pr.d] === pr.n ? best2d[pr.d] : best1d[pr.d];
+		const nextN = bestPn[pr.n] === pr.d ? best2n[pr.n] : best1n[pr.n];
+		if (pr.score - Math.max(nextD, nextN) < o.matchMargin - 1e-12) continue;
+		usedD[pr.d] = 1;
+		usedN[pr.n] = 1;
+		out.push(pr);
+	}
+	return out;
+}
+// src/revision/diff.ts
+var sameStorey = (a, b, tol) => {
+	if (!a || !b) return !a && !b;
+	return a.name === b.name && Math.abs(a.elevation - b.elevation) <= tol;
+};
+var sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+var propEqual = (a, b, tol) => {
+	if (a === b) return true;
+	if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-12) <= tol;
+	return false;
+};
+/** The loaded properties that differ (added, removed, changed). Attr.* keys and the ignored prefixes are not compared. */
+function diffProps(a, b, o) {
+	const out = [];
+	if (!a && !b) return out;
+	const skip = (k) => k.startsWith("Attr.") || o.ignoreProps.some((p) => k.startsWith(p));
+	const seen = /* @__PURE__ */ new Set();
+	if (a) for (const k of Object.keys(a)) {
+		if (skip(k)) continue;
+		seen.add(k);
+		const bv = b?.[k];
+		if (bv === void 0) out.push({
+			key: k,
+			before: a[k]
+		});
+		else if (!propEqual(a[k], bv, o.propRelTol)) out.push({
+			key: k,
+			before: a[k],
+			after: bv
+		});
+	}
+	if (b) {
+		for (const k of Object.keys(b)) if (!skip(k) && !seen.has(k) && !(a && k in a)) out.push({
+			key: k,
+			after: b[k]
+		});
+	}
+	return out.sort((x, y) => x.key < y.key ? -1 : x.key > y.key ? 1 : 0);
+}
+/** The attribute, property and structure flags of a matched pair (everything but geometry and placement). */
+var NO_ATTRIBUTE_CHANGE = Object.freeze({ flags: Object.freeze([]) });
+function attributeFlags(base, i, head, j, o) {
+	let flags = null;
+	const add = (f) => {
+		(flags ??= []).push(f);
+	};
+	if (base.ifcClass[i] !== head.ifcClass[j]) add("class");
+	const pa = base.props[i], pb = head.props[j];
+	if (base.typeName[i] !== head.typeName[j] || (pa?.["Attr.PredefinedType"] ?? "") !== (pb?.["Attr.PredefinedType"] ?? "")) add("type");
+	if (base.name[i] !== head.name[j] || base.tag[i] !== head.tag[j] || (pa?.["Attr.Description"] ?? "") !== (pb?.["Attr.Description"] ?? "")) add("attributes");
+	if (!sameStorey(base.storey[i], head.storey[j], o.elevationTol)) add("storey");
+	if (base.material[i] !== head.material[j]) add("material");
+	let props;
+	if (pa || pb) {
+		const d = diffProps(pa ?? null, pb ?? null, o);
+		if (d.length) {
+			add("properties");
+			props = d;
+		}
+	}
+	if (!sameList(base.systems[i], head.systems[j])) add("systems");
+	return flags === null ? NO_ATTRIBUTE_CHANGE : {
+		flags,
+		...props ? { props } : {}
+	};
+}
+var order = (f) => CHANGE_FLAGS.filter((x) => f.includes(x));
+/** Compare two models. Pure; the same inputs give the same entries in the same order. */
+function diffModels(base, head, opts) {
+	const o = withOptions(opts);
+	const nb = base.globalId.length, nh = head.globalId.length;
+	const ref = [
+		head.originShift[0],
+		head.originShift[1],
+		head.originShift[2]
+	];
+	const a = frameOf(base, ref), b = frameOf(head, ref);
+	const counts = Object.fromEntries(CATEGORIES.map((c) => [c, 0]));
+	const flagCounts = Object.fromEntries(CHANGE_FLAGS.map((f) => [f, 0]));
+	const headEntries = new Array(nh);
+	const byGid = /* @__PURE__ */ new Map();
+	for (let i = 0; i < nb; i++) {
+		const g = stripFederation(base.globalId[i]);
+		if (g && !byGid.has(g)) byGid.set(g, i);
+	}
+	const baseUsed = new Uint8Array(nb);
+	const headMatched = new Uint8Array(nh);
+	let pairs = 0;
+	const finish = (i, j, category, score, offset) => {
+		const shape = compareShape(a, i, b, j, o, offset);
+		const at = attributeFlags(base, i, head, j, o);
+		const flags = shape.flags.length === 0 && at.flags.length === 0 ? [] : order([...shape.flags, ...at.flags]);
+		const affected = base.classifySignature[i] !== head.classifySignature[j];
+		if (category === "changed" && flags.length === 0) {
+			counts.unchanged++;
+			return;
+		}
+		counts[category]++;
+		for (const f of flags) flagCounts[f]++;
+		headEntries[j] = {
+			key: head.globalId[j],
+			category,
+			base: base.globalId[i],
+			head: head.globalId[j],
+			flags,
+			...shape.move !== void 0 ? {
+				move: shape.move,
+				delta: shape.delta
+			} : {},
+			...shape.rotated ? { rotated: true } : {},
+			...score !== void 0 ? { score } : {},
+			...at.props ? { props: at.props } : {},
+			classifyAffected: affected
+		};
+	};
+	for (let j = 0; j < nh; j++) {
+		const g = stripFederation(head.globalId[j]);
+		const i = g ? byGid.get(g) : void 0;
+		if (i === void 0 || baseUsed[i]) continue;
+		baseUsed[i] = 1;
+		headMatched[j] = 1;
+		pairs++;
+		finish(i, j, "changed", void 0, [
+			0,
+			0,
+			0
+		]);
+	}
+	const D = [], N = [];
+	for (let i = 0; i < nb; i++) if (!baseUsed[i]) D.push(i);
+	for (let j = 0; j < nh; j++) if (!headMatched[j]) N.push(j);
+	let offset = [
+		0,
+		0,
+		0
+	];
+	const rematchedBase = new Uint8Array(nb);
+	if (D.length && N.length) {
+		if (pairs < o.guidPairFloor * Math.min(nb, nh)) offset = estimateOffset(base, head, a, b, D, N);
+		const matched = matchLeftovers({
+			base,
+			head,
+			a,
+			b,
+			options: o,
+			offset
+		}, D, N);
+		for (const m of matched) {
+			rematchedBase[m.d] = 1;
+			headMatched[m.n] = 1;
+			finish(m.d, m.n, "rematched", m.score, offset);
+		}
+	}
+	const entries = [];
+	for (let j = 0; j < nh; j++) {
+		const e = headEntries[j];
+		if (e) entries.push(e);
+		else if (!headMatched[j]) {
+			counts.new++;
+			entries.push({
+				key: head.globalId[j],
+				category: "new",
+				head: head.globalId[j],
+				flags: [],
+				classifyAffected: true
+			});
+		}
+	}
+	for (let i = 0; i < nb; i++) {
+		if (baseUsed[i] || rematchedBase[i]) continue;
+		counts.deleted++;
+		entries.push({
+			key: `del:${base.globalId[i]}`,
+			category: "deleted",
+			base: base.globalId[i],
+			flags: [],
+			classifyAffected: false
+		});
+	}
+	return {
+		base: base.identity,
+		head: head.identity,
+		options: o,
+		counts,
+		flagCounts,
+		entries,
+		offset
+	};
+}
+// src/revision/transient.ts
+/** The diff of two snapshots, nothing else happens. The earlier model is the base, the open one the head. */
+function compareTransient(base, head, opts = {}) {
+	return diffModels(base, head, {
+		geometryAffectsClassification: false,
+		...opts
+	});
+}
+// src/anim/script/ext/revision/data.ts
+var ORDER = [
+	"new",
+	"changed",
+	"rematched",
+	"deleted",
+	"unchanged"
+];
+function emptyData(state, earlier, stored) {
+	return {
+		state,
+		earlier,
+		stored,
+		rows: [],
+		byHead: /* @__PURE__ */ new Map(),
+		headIds: /* @__PURE__ */ new Set(),
+		deleted: [],
+		counts: {
+			new: 0,
+			deleted: 0,
+			changed: 0,
+			rematched: 0,
+			unchanged: 0
+		},
+		geometry: false
+	};
+}
+function dataFromDiff(base, head, diff, earlier, stored) {
+	const hi = new Map(head.globalId.map((g, i) => [g, i]));
+	const bi = new Map(base.globalId.map((g, i) => [g, i]));
+	const rows = [];
+	const byHead = /* @__PURE__ */ new Map();
+	const deleted = [];
+	for (const e of diff.entries) {
+		const isDel = e.category === "deleted";
+		const snap = isDel ? base : head;
+		const g = isDel ? e.base : e.head;
+		const i = (isDel ? bi : hi).get(g);
+		const row = {
+			key: e.key,
+			category: e.category,
+			flags: e.flags.join(", "),
+			move: e.move !== void 0 ? Math.round(e.move * 1e3) / 1e3 : null,
+			class: i === void 0 ? "" : snap.ifcClass[i] ?? "",
+			name: i === void 0 ? "" : snap.name[i] ?? "",
+			storey: i === void 0 ? "" : snap.storey[i]?.name ?? "",
+			element: g
+		};
+		rows.push(row);
+		if (isDel) deleted.push(g);
+		else byHead.set(g, row);
+	}
+	rows.sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category));
+	return {
+		state: "ok",
+		earlier,
+		stored,
+		rows,
+		byHead,
+		headIds: new Set(head.globalId),
+		deleted,
+		counts: diff.counts,
+		geometry: head.sig.some((v) => v !== 0)
+	};
+}
+// src/anim/script/ext/revision/port.ts
+var port$1 = null;
+var revisionPort = () => port$1;
+// src/anim/script/ext/revision/index.ts
+/** The data when it can be used; null when it is pending, or when its cause was reported (the first use reports it, the later ones are silent). */
+function usable$1(c, word) {
+	const d = c.data("revision");
+	if (isPending(d)) return null;
+	if (d.state === "no-earlier") return once(c, "no-earlier", () => c.err("revision.no-earlier", c.site(), { word }));
+	if (d.state === "not-found") {
+		const list = d.stored.length ? `The stored earlier models are ${d.stored.map((n) => `"${n}"`).join(" and ")}.` : "No earlier model is stored here.";
+		return once(c, "not-found", () => c.err("revision.earlier-not-found", c.site(), {
+			name: d.earlier,
+			list
+		}));
+	}
+	return d;
+}
+/** Statements that act on elements of the open model: `deleted` is not in it, so most of them have nothing to act on. */
+var ACTING = /* @__PURE__ */ new Set([
+	"show",
+	"hide",
+	"isolate",
+	"select",
+	"focus",
+	"fly",
+	"tint",
+	"label",
+	"highlight",
+	"ghost",
+	"desaturate",
+	"explode",
+	"orbit"
+]);
+/** The nearest statement word before the set on this line (the parser hands a set no statement, only the line's tokens). */
+function statementBefore(p) {
+	for (let k = -2;; k--) {
+		const t = p.cursor.peek(k);
+		if (!t) return "";
+		if (t.type === "word" && ACTING.has(t.text.toLowerCase())) return t.text.toLowerCase();
+	}
+}
+var fixed = (ids, word) => ({
+	parse: () => null,
+	resolve(_node, c) {
+		const d = usable$1(c, word);
+		return d ? ids(d) : [];
+	}
+});
+var headOf = (cats) => (d) => d.rows.filter((r) => cats.includes(r.category)).map((r) => r.element);
+var SETS$1 = [
+	{
+		words: ["new"],
+		how: fixed(headOf(["new"]), "new")
+	},
+	{
+		words: ["changed"],
+		how: fixed(headOf(["changed", "rematched"]), "changed")
+	},
+	{
+		words: ["changes"],
+		how: fixed(headOf([
+			"new",
+			"changed",
+			"rematched"
+		]), "changes")
+	},
+	{
+		words: ["deleted"],
+		how: {
+			parse(p) {
+				return { stmt: statementBefore(p) };
+			},
+			resolve(node, c) {
+				const d = usable$1(c, "deleted");
+				if (!d) return [];
+				const stmt = node?.stmt ?? "";
+				if (stmt && d.deleted.length) warnOnce(c, `deleted-draws:${stmt}`, () => c.warn("revision.deleted-nothing", c.site(), { stmt }));
+				return d.deleted;
+			}
+		},
+		refuse: {
+			hide: "revision.deleted-not-here",
+			isolate: "revision.deleted-not-here",
+			label: "revision.deleted-not-here",
+			tintBy: "revision.deleted-not-here"
+		}
+	}
+];
+var changes = {
+	item: "change",
+	plural: "changes",
+	filter: "criteria",
+	fields: [
+		{
+			name: "category",
+			kind: "text",
+			describe: "new, changed, deleted or rematched (the same element under a new GlobalId)",
+			get: (r) => r.category
+		},
+		{
+			name: "flags",
+			kind: "text",
+			describe: "the kinds of change, comma separated: geometry, placement, class, type, attributes, storey, material, properties, systems",
+			get: (r) => r.flags
+		},
+		{
+			name: "move",
+			kind: "number",
+			describe: "how far the element moved, in metres (empty when it did not, or the shapes were not compared)",
+			get: (r) => r.move
+		},
+		{
+			name: "class",
+			kind: "text",
+			describe: "the IFC class",
+			get: (r) => r.class
+		},
+		{
+			name: "name",
+			kind: "text",
+			describe: "the name",
+			get: (r) => r.name
+		},
+		{
+			name: "storey",
+			kind: "text",
+			describe: "the storey",
+			get: (r) => r.storey
+		},
+		{
+			name: "element",
+			kind: "element",
+			describe: "the GlobalId (of the earlier model for a deleted element)",
+			get: (r) => r.element
+		}
+	],
+	orders: {
+		category: (rows) => rows,
+		storey: (rows) => [...rows].sort((a, b) => natural$1(a.storey, b.storey) || natural$1(a.class, b.class) || natural$1(a.name, b.name)),
+		class: (rows) => [...rows].sort((a, b) => natural$1(a.class, b.class) || natural$1(a.name, b.name))
+	},
+	defaultOrder: "category",
+	rows(c) {
+		const d = c.data("revision");
+		if (isPending(d)) return d;
+		const u = usable$1(c, "repeat for each change");
+		return u ? u.rows : [];
+	},
+	key: (r) => `revision:${r.key}`,
+	elements: (r) => [r.element],
+	label: (r) => `${r.category} ${r.class} ${r.name}`.trim()
+};
+var rowOf = (g, data) => data.byHead.get(g);
+var known = (g, data) => data.state === "ok" && data.headIds.has(g);
+var COLUMNS$2 = [
+	{
+		name: "new",
+		kind: "yesno",
+		describe: "Is the element new since the earlier model?",
+		get: (g, d) => known(g, d) ? rowOf(g, d)?.category === "new" : null
+	},
+	{
+		name: "changed",
+		kind: "yesno",
+		describe: "Has the element changed since the earlier model?",
+		get: (g, d) => known(g, d) ? ["changed", "rematched"].includes(rowOf(g, d)?.category ?? "") : null
+	},
+	{
+		name: "category",
+		kind: "text",
+		describe: "new, changed, rematched or unchanged.",
+		get: (g, d) => known(g, d) ? rowOf(g, d)?.category ?? "unchanged" : null
+	},
+	{
+		name: "flags",
+		kind: "text",
+		describe: "The kinds of change, comma separated (empty when none).",
+		get: (g, d) => known(g, d) ? rowOf(g, d)?.flags ?? "" : null
+	},
+	{
+		name: "move",
+		kind: "number",
+		describe: "How far the element moved, in metres.",
+		get: (g, d) => known(g, d) ? rowOf(g, d)?.move ?? null : null
+	}
+].map((c) => ({
+	...c,
+	short: false
+}));
+async function prepareRevision(need, host) {
+	if (!host.model) return {
+		unavailable: "no model is open",
+		hint: "Open a model, then run the script again."
+	};
+	const port = revisionPort();
+	if (!port) return {
+		unavailable: "comparing with an earlier model runs in the viewer",
+		hint: "Run the script in the viewer, with the model open."
+	};
+	const name = typeof need.options[""] === "string" ? need.options[""] : "";
+	let data;
+	if (!name) data = emptyData("no-earlier", "", []);
+	else {
+		host.progress(0, 3, "Reading the earlier model");
+		let { snap: base, names } = await port.stored(name);
+		if (!base) base = await port.pick(host);
+		if (!base) data = emptyData("not-found", name, names);
+		else {
+			host.progress(1, 3, "Reading the open model");
+			const head = await port.head(host);
+			if (!head) return {
+				unavailable: "the open model could not be read",
+				hint: "Open it again, then run the script again."
+			};
+			host.progress(2, 3, "Comparing the two models");
+			data = dataFromDiff(base, head, compareTransient(base, head), name, names);
+		}
+	}
+	registerColumns(host.model.scene, "revision", COLUMNS$2, data);
+	return data;
+}
+var REVISION_EXTENSION = {
+	ns: "revision",
+	title: "Revisions",
+	summary: "What is new, changed or deleted since an earlier model, compared in memory.",
+	options: [{
+		name: "",
+		plural: "earlier models",
+		once: "compares with one earlier model",
+		usage: "use revision \"earlier.ifc\"",
+		parse(p) {
+			const t = p.cursor.next();
+			if (t.type !== "string") throw p.fail("syntax.expected-word", {
+				word: "\"the earlier model\"",
+				after: "`use revision`"
+			}, t);
+			return t.text;
+		}
+	}],
+	sets: SETS$1,
+	collections: [changes],
+	columns: COLUMNS$2,
+	prepare: prepareRevision,
+	diagnostics: {
+		"revision.pending": {
+			severity: "info",
+			message: "The comparison with the earlier model runs when the script runs, so `{what}` is not checked yet.",
+			hint: "Press Run, or Check with data, to work it out now."
+		},
+		"revision.no-earlier": {
+			severity: "error",
+			message: "`{word}` needs an earlier model to compare with, and none is named.",
+			hint: "Add a line at the top: use revision \"earlier.ifc\".",
+			fix: "Add the line."
+		},
+		"revision.earlier-not-found": {
+			severity: "error",
+			message: "I cannot find the earlier model \"{name}\".",
+			hint: "{list} On the command line give the file with --earlier."
+		},
+		"revision.deleted-not-here": {
+			severity: "error",
+			message: "`{stmt} deleted` cannot work: deleted elements are not in this model.",
+			hint: "They can be counted and listed: the count of deleted, repeat for each change in changes where category = \"deleted\"."
+		},
+		"revision.deleted-nothing": {
+			severity: "warning",
+			message: "`{stmt} deleted` has nothing to act on: deleted elements are not in this model, and drawing them as ghosts is not built.",
+			hint: "Count them or list them: the count of deleted, repeat for each change in changes where category = \"deleted\"."
+		}
+	},
+	help: [
+		{
+			id: "revision.use",
+			group: "Revisions",
+			syntax: "use revision \"<earlier model>\"",
+			summary: "Name the earlier model to compare with: a stored one by name, or an IFC file (the viewer asks for it when it is not stored). Nothing is stored by the comparison.",
+			example: "use revision \"Plant rev A.ifc\""
+		},
+		{
+			id: "revision.sets",
+			group: "Revisions",
+			syntax: "new | changed | changes | deleted",
+			summary: "The elements that are new, changed (also an element that kept its look but got a new GlobalId), new or changed, or gone since the earlier model. `deleted` is not in the open model: count it and list it; it cannot be hidden or labelled.",
+			example: "use revision \"Plant rev A.ifc\"\nselect new"
+		},
+		{
+			id: "revision.loop",
+			group: "Revisions",
+			syntax: "repeat for each change in changes [where <filter>] [in order of category|storey|class]",
+			summary: "Visit each change. `it` is the element; read category, flags, move, class, name, storey and element with `the <field> of it`.",
+			example: "use revision \"Plant rev A.ifc\"\nrepeat for each change in changes where category = \"new\"\n  fly to it over 1 seconds\nend repeat"
+		},
+		{
+			id: "revision.columns",
+			group: "Revisions",
+			syntax: "revision.new | revision.changed | revision.category | revision.flags | revision.move",
+			summary: "Columns of every element for criteria and `tint ... by`.",
+			example: "use revision \"Plant rev A.ifc\"\nselect where class = IfcWall and revision.changed"
+		}
+	],
+	grammar: {
+		ebnf: `RevisionSet   ::= "new" | "changed" | "deleted" | "changes"       /* changes: new and changed together */
+RevisionOption ::= String                                          /* the earlier model: a stored one by name, or an IFC file */
+RevisionLoop  ::= "repeat" "for" "each" "change" "in" "changes" ( "where" Criteria )? ( "in" "order" "of" ( "category" | "storey" | "class" ) ( "descending" )? )?
+RevisionColumn ::= "revision.new" | "revision.changed" | "revision.category" | "revision.flags" | "revision.move"`,
+		keywords: [
+			"revision",
+			"new",
+			"changed",
+			"deleted",
+			"changes",
+			"change"
+		]
+	}
+};
+// src/anim/script/ext/scan/port.ts
+var port = null;
+var scanPort = () => port;
+// src/anim/script/ext/scan/index.ts
+var OPS = [
+	">",
+	">=",
+	"<",
+	"<=",
+	"="
+];
+function parseScanSet(p) {
+	const t = p.cursor.peek();
+	if (!t || t.type !== "punct" || !OPS.includes(t.text)) throw p.fail("syntax.expected-word", {
+		word: "a comparison such as `>`",
+		after: "`scan deviation`"
+	}, t);
+	p.cursor.next();
+	return {
+		op: t.text,
+		len: p.length()
+	};
+}
+function resolveScan(_node, c) {
+	const d = c.data("scan");
+	if (isPending(d)) return [];
+	once(c, `scan:${d.state}`, () => c.err(d.state === "no-cloud" ? "scan.no-cloud" : "scan.not-computed", c.site(), {}));
+	return [];
+}
+var SETS = [{
+	words: ["scan", "deviation"],
+	how: {
+		parse: parseScanSet,
+		resolve: resolveScan
+	}
+}];
+var empty = () => null;
+var COLUMNS$1 = [
+	{
+		name: "deviation",
+		kind: "number",
+		short: false,
+		describe: "The 95th percentile of the distance of the scan points to the element, in metres (not built: empty).",
+		get: empty
+	},
+	{
+		name: "max",
+		kind: "number",
+		short: false,
+		describe: "The largest distance of a scan point to the element, in metres (not built: empty).",
+		get: empty
+	},
+	{
+		name: "mean",
+		kind: "number",
+		short: false,
+		describe: "The mean distance of the scan points to the element, in metres (not built: empty).",
+		get: empty
+	},
+	{
+		name: "points",
+		kind: "number",
+		short: false,
+		describe: "How many scan points belong to the element (not built: empty).",
+		get: empty
+	}
+];
+function prepareScan(need, host) {
+	if (!host.model) return {
+		unavailable: "no model is open",
+		hint: "Open a model, then run the script again."
+	};
+	const port = scanPort();
+	const tol = typeof need.options.tolerance === "number" ? need.options.tolerance : .02;
+	const data = {
+		state: port?.hasCloud() ? "not-computed" : "no-cloud",
+		tolerance: tol
+	};
+	registerColumns(host.model.scene, "scan", COLUMNS$1, data);
+	return data;
+}
+var SCAN_EXTENSION = {
+	ns: "scan",
+	title: "Point cloud",
+	summary: "Elements by how far the scan deviates from the model.",
+	options: [{
+		name: "tolerance",
+		plural: "tolerances",
+		once: "sets one tolerance",
+		usage: "use scan tolerance 20 mm",
+		parse(p) {
+			const len = p.length();
+			if (len.v.k !== "num") throw p.fail("syntax.expected-word", {
+				word: "a number of millimetres",
+				after: "`tolerance`"
+			}, len);
+			return len.v.v * (len.unit === "mm" ? .001 : len.unit === "cm" ? .01 : 1);
+		}
+	}],
+	sets: SETS,
+	columns: COLUMNS$1,
+	prepare: prepareScan,
+	diagnostics: {
+		"scan.no-cloud": {
+			severity: "error",
+			message: "`scan deviation` needs a point cloud, and none is open.",
+			hint: "Open a point cloud and align it, then run the script again."
+		},
+		"scan.not-computed": {
+			severity: "error",
+			message: "`scan deviation` is not built yet: the point cloud does not say which element each point belongs to.",
+			hint: "The deviation colours of the point cloud tool are available; per element numbers are not."
+		}
+	},
+	help: [
+		{
+			id: "scan.set",
+			group: "Point cloud",
+			syntax: "scan deviation <op> <length>",
+			summary: "The elements the point cloud deviates from by more (or less) than a distance: the 95th percentile of the distance of the points that belong to the element. Needs an open, aligned point cloud. The per element numbers are not built yet.",
+			example: "select scan deviation > 20 mm"
+		},
+		{
+			id: "scan.use",
+			group: "Point cloud",
+			syntax: "use scan tolerance <length>",
+			summary: "The distance under which a point counts as on the element (default 20 mm).",
+			example: "use scan tolerance 10 mm"
+		},
+		{
+			id: "scan.columns",
+			group: "Point cloud",
+			syntax: "scan.deviation | scan.max | scan.mean | scan.points",
+			summary: "Columns of every element, in metres (points: a count). Not built yet: they are empty.",
+			example: "select where scan.deviation > 0.02"
+		}
+	],
+	grammar: {
+		ebnf: `ScanSet       ::= "scan" "deviation" CmpOp Length
+ScanOption    ::= "tolerance" Length
+ScanColumn    ::= "scan.deviation" | "scan.max" | "scan.mean" | "scan.points"`,
+		keywords: [
+			"scan",
+			"deviation",
+			"tolerance"
+		]
+	}
+};
+// src/plant/graph.ts
+var RUN = /^Ifc(Pipe|Duct|CableCarrier|Cable)(Segment|Fitting)$|^IfcFlow(Segment|Fitting)$/;
+var DISTRIBUTION = /^Ifc(Pipe|Duct|CableCarrier|Cable|Flow|Distribution|Valve|Pump|Tank|HeatExchanger|Boiler|Chiller|Compressor|Fan|Filter|Junction|Electric|Interceptor|Sanitary|Fire|Burner|Damper|AirTerminal|Coil|Evaporator|Condenser|Tube|Unitary|WasteTerminal|StackTerminal|Medical|Motor|Transformer|Switching|Protective|Outlet|Actuator|Controller)/;
+var isDistribution = (cls) => DISTRIBUTION.test(cls);
+/** Pipework and the devices that sit in it: these stay inside one system; equipment (pumps, tanks, exchangers) joins systems. */
+var inline = (cls) => RUN.test(cls) || /^Ifc(Valve|Damper|Junction|Flow(Meter|Controller)|Sensor|Actuator)/.test(cls);
+var isRun = (cls) => RUN.test(cls);
+/** The axis a run element is long along, with the width of its ends, or null when it is not a long thin element. */
+function longAxis(b) {
+	const ext = [
+		b[3] - b[0],
+		b[4] - b[1],
+		b[5] - b[2]
+	];
+	let a = 0;
+	if (ext[1] > ext[a]) a = 1;
+	if (ext[2] > ext[a]) a = 2;
+	const others = [
+		0,
+		1,
+		2
+	].filter((i) => i !== a).map((i) => ext[i]);
+	const thin = Math.max(...others);
+	return ext[a] > 2 * thin ? {
+		axis: a,
+		thin
+	} : null;
+}
+var gap = (a, b) => {
+	let g = 0;
+	for (let i = 0; i < 3; i++) g = Math.max(g, b[i] - a[i + 3], a[i] - b[i + 3]);
+	return g;
+};
+/** Does the contact of `other` with run element `e` lie at an end of `e`? */
+function atEnd(e, other, tol) {
+	const la = longAxis(e);
+	if (!la) return true;
+	const w = Math.max(tol, la.thin) + tol;
+	const i = la.axis;
+	return other[i + 3] >= e[i] - tol && other[i] <= e[i] + w || other[i] <= e[i + 3] + tol && other[i + 3] >= e[i + 3] - w;
+}
+function sharesSystem(a, b, sysOf) {
+	const sa = sysOf.get(a);
+	const sb = sysOf.get(b);
+	if (!sa || !sb) return true;
+	for (const s of sa) if (sb.has(s)) return true;
+	return false;
+}
+function systemsOf(scene) {
+	const m = /* @__PURE__ */ new Map();
+	for (const s of scene.relations.systems) for (const e of s.elements) (m.get(e) ?? m.set(e, /* @__PURE__ */ new Set()).get(e)).add(s.name);
+	return m;
+}
+/** The graph: from the file's ports when it has any, else inferred from touching ends. */
+function buildGraph(scene, opts = {}) {
+	const tolerance = opts.tolerance ?? .02;
+	const sysOf = systemsOf(scene);
+	const adj = /* @__PURE__ */ new Map();
+	const nodes = /* @__PURE__ */ new Set();
+	const add = (a, b) => {
+		if (a === b) return false;
+		const la = adj.get(a) ?? adj.set(a, []).get(a);
+		if (la.includes(b)) return false;
+		la.push(b);
+		(adj.get(b) ?? adj.set(b, []).get(b)).push(a);
+		return true;
+	};
+	let links = 0;
+	if (scene.relations.ports.length) {
+		for (const [a, b] of scene.relations.ports) {
+			nodes.add(a);
+			nodes.add(b);
+			if (add(a, b)) links++;
+		}
+		return {
+			adj,
+			source: "ports",
+			links,
+			tolerance,
+			nodes
+		};
+	}
+	const els = scene.elements.filter((e) => e.bounds && (isDistribution(e.ifcClass) || sysOf.has(e.id)));
+	for (const e of els) nodes.add(e.id);
+	const cell = 2;
+	const grid = /* @__PURE__ */ new Map();
+	const keys = (b) => {
+		const out = [];
+		const lo = [
+			0,
+			1,
+			2
+		].map((i) => Math.floor((b[i] - tolerance) / cell));
+		const hi = [
+			0,
+			1,
+			2
+		].map((i) => Math.floor((b[i + 3] + tolerance) / cell));
+		for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) out.push(`${x},${y},${z}`);
+		return out;
+	};
+	const seen = /* @__PURE__ */ new Set();
+	for (const e of els) {
+		const b = e.bounds;
+		for (const k of keys(b)) {
+			const list = grid.get(k) ?? grid.set(k, []).get(k);
+			for (const o of list) {
+				const pk = o.id < e.id ? `${o.id}:${e.id}` : `${e.id}:${o.id}`;
+				if (seen.has(pk)) continue;
+				seen.add(pk);
+				const ob = o.bounds;
+				if (gap(b, ob) > tolerance) continue;
+				if (inline(e.ifcClass) && inline(o.ifcClass) && !sharesSystem(e.id, o.id, sysOf)) continue;
+				if (isRun(e.ifcClass) && isRun(o.ifcClass) && (!atEnd(b, ob, tolerance) || !atEnd(ob, b, tolerance))) continue;
+				if (add(e.id, o.id)) links++;
+			}
+			list.push(e);
+		}
+	}
+	return {
+		adj,
+		source: "inferred",
+		links,
+		tolerance,
+		nodes
+	};
+}
+/** Breadth-first distance from the sources over the whole graph. */
+function distances(g, from) {
+	const dist = /* @__PURE__ */ new Map();
+	let frontier = [];
+	for (const s of from) if (g.nodes.has(s) && !dist.has(s)) {
+		dist.set(s, 0);
+		frontier.push(s);
+	}
+	while (frontier.length) {
+		const next = [];
+		for (const u of frontier) for (const v of g.adj.get(u) ?? []) if (!dist.has(v)) {
+			dist.set(v, dist.get(u) + 1);
+			next.push(v);
+		}
+		frontier = next;
+	}
+	return dist;
+}
+/** Everything reachable from `start` along edges that point away from (dir 1) or towards (dir -1) the source, excluding `start` itself. */
+function along(g, dist, start, dir) {
+	const out = /* @__PURE__ */ new Set();
+	const own = new Set(start);
+	const stack = [...own];
+	while (stack.length) {
+		const u = stack.pop();
+		const du = dist.get(u);
+		if (du === void 0) continue;
+		for (const v of g.adj.get(u) ?? []) {
+			const dv = dist.get(v);
+			if (dv === void 0 || dv !== du + dir || out.has(v) || own.has(v)) continue;
+			out.add(v);
+			stack.push(v);
+		}
+	}
+	return out;
+}
+/** Elements linked directly to one of `start` (an end touching an end, or a port connection), excluding `start` itself. */
+function connected(g, start) {
+	const own = new Set(start);
+	const out = /* @__PURE__ */ new Set();
+	for (const u of own) for (const v of g.adj.get(u) ?? []) if (!own.has(v)) out.add(v);
+	return out;
+}
+// src/anim/script/ext/plant/index.ts
+function systemRows(scene) {
+	const groups = scene.spatial?.groups.filter((g) => /system/i.test(g.ifcClass) && g.elements.length);
+	if (groups?.length) return groups.map((g) => ({
+		name: g.name,
+		count: g.elements.filter((e) => scene.byGlobalId.has(e)).length,
+		elements: g.elements.filter((e) => scene.byGlobalId.has(e))
+	}));
+	return scene.relations.systems.map((s) => ({
+		name: s.name,
+		count: s.elements.length,
+		elements: s.elements.map((i) => scene.elements[i].globalId)
+	}));
+}
+function preparePlant(need, host) {
+	const model = host.model;
+	if (!model) return {
+		unavailable: "no model is open",
+		hint: "Open a model, then run the script again."
+	};
+	const scene = model.scene;
+	const graph = buildGraph(scene, { tolerance: typeof need.options.tolerance === "number" ? need.options.tolerance : .02 });
+	const systems = systemRows(scene);
+	const systemOf = /* @__PURE__ */ new Map();
+	for (const s of systems) for (const g of s.elements) (systemOf.get(g) ?? systemOf.set(g, []).get(g)).push(s.name);
+	const data = {
+		graph,
+		scene,
+		flow: need.options.flow ?? null,
+		systems,
+		systemOf
+	};
+	registerColumns(scene, "plant", COLUMNS, data);
+	return data;
+}
+var usable = (c) => {
+	const d = c.data("plant");
+	return isPending(d) ? null : d;
+};
+var idsOf = (d, gids) => gids.map((g) => d.scene.byGlobalId.get(g)).filter((i) => i !== void 0);
+var gidsOf = (d, ids) => new Set([...ids].map((i) => d.scene.elements[i].globalId));
+function noteInferred(c, d) {
+	if (d.graph.source !== "inferred") return;
+	warnOnce(c, "inferred", () => c.warn("plant.inferred", c.site(), {
+		mm: Math.round(d.graph.tolerance * 1e3),
+		links: d.graph.links
+	}));
+}
+var parseBase = (p) => p.elementBase();
+var connectedTo = {
+	words: ["connected", "to"],
+	parse: parseBase,
+	resolve(node, c) {
+		const d = usable(c);
+		if (!d) return /* @__PURE__ */ new Set();
+		noteInferred(c, d);
+		const start = c.ids(node, "listed");
+		const ids = idsOf(d, start).filter((i) => d.graph.nodes.has(i));
+		if (!ids.length) {
+			const classes = [...new Set(start.map((g) => d.scene.elements[d.scene.byGlobalId.get(g) ?? -1]?.ifcClass).filter(Boolean))].slice(0, 3).join(", ") || "nothing";
+			warnOnce(c, `nothing:${start.length}`, () => c.warn("plant.nothing-connected", c.site(), {
+				count: start.length,
+				classes
+			}));
+			return /* @__PURE__ */ new Set();
+		}
+		return gidsOf(d, connected(d.graph, ids));
+	}
+};
+/** Distances from the flow source; throws the message when the script did not say where the flow starts. */
+function directed(c, d, word) {
+	if (!d.flow) return once(c, "no-direction", () => c.err("plant.no-direction", c.site(), { word }));
+	const src = idsOf(d, c.ids(d.flow, "plant flow")).filter((i) => d.graph.nodes.has(i));
+	if (!src.length) return once(c, "flow-nothing", () => c.err("plant.flow-nothing", c.site(), {}));
+	return distances(d.graph, src);
+}
+var flowRelation = (word, dir) => ({
+	words: [word, "of"],
+	parse: parseBase,
+	resolve(node, c) {
+		const d = usable(c);
+		if (!d) return /* @__PURE__ */ new Set();
+		noteInferred(c, d);
+		const dist = directed(c, d, `${word} of`);
+		if (!dist) return /* @__PURE__ */ new Set();
+		const ids = idsOf(d, c.ids(node, "listed")).filter((i) => d.graph.nodes.has(i));
+		return gidsOf(d, along(d.graph, dist, ids, dir));
+	}
+});
+var systems = {
+	item: "system",
+	plural: "systems",
+	filter: "criteria",
+	fields: [{
+		name: "name",
+		kind: "text",
+		describe: "the name of the system",
+		get: (r) => r.name
+	}, {
+		name: "count",
+		kind: "number",
+		describe: "how many elements are in it",
+		get: (r) => r.count
+	}],
+	orders: {
+		name: (rows) => [...rows].sort((a, b) => natural$1(a.name, b.name)),
+		count: (rows) => [...rows].sort((a, b) => b.count - a.count || natural$1(a.name, b.name))
+	},
+	defaultOrder: "name",
+	rows(c) {
+		const d = c.data("plant");
+		return isPending(d) ? d : d.systems;
+	},
+	key: (r) => `plant:${r.name}`,
+	elements: (r) => r.elements,
+	label: (r) => r.name
+};
+var COLUMNS = [{
+	name: "system",
+	kind: "text",
+	short: false,
+	describe: "The system the element is in (several are joined with a comma; empty when none).",
+	get: (g, data) => data.systemOf.get(g)?.join(", ") ?? ""
+}, {
+	name: "connections",
+	kind: "number",
+	short: false,
+	describe: "How many elements it is connected to.",
+	get: (g, data) => {
+		const d = data;
+		const i = d.scene.byGlobalId.get(g);
+		return i === void 0 ? null : d.graph.adj.get(i)?.length ?? 0;
+	}
+}];
+var PLANT_EXTENSION = {
+	ns: "plant",
+	title: "Plant",
+	summary: "Connections, flow direction and systems of a distribution model.",
+	options: [{
+		name: "flow",
+		plural: "flow sources",
+		once: "says where the flow starts once",
+		usage: "use plant flow from where name = \"P-101A\"",
+		parse(p) {
+			const t = p.cursor.peek();
+			if (!t || t.type !== "word" || t.text.toLowerCase() !== "from") throw p.fail("syntax.expected-word", {
+				word: "`from`",
+				after: "`flow`"
+			}, t);
+			p.cursor.next();
+			return p.elementBase();
+		}
+	}, {
+		name: "tolerance",
+		plural: "tolerances",
+		once: "sets one tolerance",
+		usage: "use plant tolerance 50 mm",
+		parse(p) {
+			const len = p.length();
+			if (len.v.k !== "num") throw p.fail("syntax.expected-word", {
+				word: "a number of millimetres",
+				after: "`tolerance`"
+			}, len);
+			const f = len.unit === "mm" ? .001 : len.unit === "cm" ? .01 : 1;
+			return len.v.v * f;
+		}
+	}],
+	relations: [
+		connectedTo,
+		flowRelation("upstream", -1),
+		flowRelation("downstream", 1)
+	],
+	collections: [systems],
+	columns: COLUMNS,
+	prepare: preparePlant,
+	diagnostics: {
+		"plant.no-direction": {
+			severity: "error",
+			message: "`{word}` needs to know which way the flow goes, and this model does not say (it has no ports with a flow direction).",
+			hint: "Say where the flow starts, at the top: use plant flow from where name = \"P-101A\". `connected to` works without it."
+		},
+		"plant.flow-nothing": {
+			severity: "error",
+			message: "The flow source matches no pipe, valve or other distribution element.",
+			hint: "Check the name in `use plant flow from ...`, or use `select ...` to see what it matches."
+		},
+		"plant.inferred": {
+			severity: "warning",
+			message: "This model has no ports, so connections are worked out from ends that touch within {mm} mm ({links} links).",
+			hint: "Check the result on a run you know. Change the distance with: use plant tolerance 50 mm."
+		},
+		"plant.nothing-connected": {
+			severity: "warning",
+			message: "Nothing is connected to these {count} elements.",
+			hint: "Only distribution elements (pipes, ducts, fittings, valves, pumps and the like) have connections; these are {classes}."
+		}
+	},
+	help: [
+		{
+			id: "plant.relations",
+			group: "Plant",
+			syntax: "connected to <elements> | upstream of <elements> | downstream of <elements>",
+			summary: "Pipework next to, before or after elements. Connections are read from the ports of the file, or worked out from ends that touch (a warning says so). Upstream and downstream need to know where the flow starts: use plant flow from <elements>.",
+			example: "use plant flow from where name contains \"V-301\"\nisolate class IfcValve downstream of where name contains \"P-101A\""
+		},
+		{
+			id: "plant.systems",
+			group: "Plant",
+			syntax: "repeat for each system in systems [where <filter>] [in order of name|count]",
+			summary: "Visit each system of the model. `it` is its elements; `the name of it` and `the count of it` read its fields.",
+			example: "repeat for each system in systems\n  isolate it fading over 0.5 seconds\n  caption the name of it for 1 seconds\nend repeat"
+		},
+		{
+			id: "plant.use",
+			group: "Plant",
+			syntax: "use plant [flow from <elements>] [tolerance <length>]",
+			summary: "Where the flow starts, and how close two ends must be to touch (default 20 mm).",
+			example: "use plant flow from where name contains \"V-301\" tolerance 50 mm"
+		},
+		{
+			id: "plant.columns",
+			group: "Plant",
+			syntax: "plant.system | plant.connections",
+			summary: "Columns of every element for criteria and `tint ... by`.",
+			example: "select where plant.connections = 0 and class = IfcPipeSegment"
+		}
+	],
+	grammar: {
+		ebnf: `PlantRelation ::= "connected" "to" ElemBase
+                | ( "upstream" | "downstream" ) "of" ElemBase
+PlantOption   ::= "flow" "from" ElemBase | "tolerance" Length
+PlantLoop     ::= "repeat" "for" "each" "system" "in" "systems" ( "where" Criteria )? ( "in" "order" "of" ( "name" | "count" ) ( "descending" )? )?
+PlantColumn   ::= "plant.system" | "plant.connections"`,
+		keywords: [
+			"plant",
+			"flow",
+			"tolerance",
+			"connected",
+			"upstream",
+			"downstream",
+			"system",
+			"systems"
+		]
+	}
+};
+// src/anim/zones/shapes.ts
+/** The degrees of a swing as a pair `[from, to]` with `to - from` in (0, 360]; null for a full circle. */
+function sweepOf(g) {
+	if (g.from === void 0 && g.to === void 0) return null;
+	const from = g.from ?? 0;
+	let to = g.to ?? 360;
+	let span = to - from;
+	if (!(span > 0)) span = (span % 360 + 360) % 360 || 360;
+	if (span >= 360 - 1e-9) return null;
+	to = from + span;
+	return [from, to];
+}
+/** The plan angle, in degrees [0, 360), of the direction from (ax, az) to (px, pz) in the viewer frame. */
+function planAngle(ax, az, px, pz) {
+	return (Math.atan2(-(pz - az), px - ax) * 180 / Math.PI % 360 + 360) % 360;
+}
+var inSweep = (a, sweep) => {
+	const [from, to] = sweep;
+	let d = ((a - from) % 360 + 360) % 360;
+	if (d > 360 - 1e-9) d = 0;
+	return d <= to - from + 1e-9;
+};
+/** Is the plan point (px, pz) inside the shape standing at `frame`? Height is not looked at. */
+function containsPlan(g, f, px, pz) {
+	const d = Math.hypot(px - f.x, pz - f.z);
+	if (d > g.radius + 1e-9) return false;
+	if (g.inner !== void 0 && d < g.inner - 1e-9) return false;
+	const sweep = sweepOf(g);
+	if (!sweep || d < 1e-9) return true;
+	return inSweep(planAngle(f.x, f.z, px, pz), sweep);
+}
+/** Does an element with these viewer bounds count as inside? Its centre in the plan, and its height range against the prism when the script gave a height. */
+function contains(g, f, b) {
+	if (!containsPlan(g, f, (b[0] + b[3]) / 2, (b[2] + b[5]) / 2)) return false;
+	if (!f.bounded) return true;
+	return b[4] >= f.base - 1e-9 && b[1] <= f.base + f.height + 1e-9;
+}
+/** The distance from a plan point to the polyline, in metres. */
+function distanceToPolyline(pts, px, pz) {
+	if (pts.length === 0) return Infinity;
+	if (pts.length === 1) return Math.hypot(px - pts[0][0], pz - pts[0][1]);
+	let best = Infinity;
+	for (let i = 0; i + 1 < pts.length; i++) {
+		const [ax, az] = pts[i];
+		const [bx, bz] = pts[i + 1];
+		const dx = bx - ax;
+		const dz = bz - az;
+		const len2 = dx * dx + dz * dz;
+		const t = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
+		best = Math.min(best, Math.hypot(px - (ax + t * dx), pz - (az + t * dz)));
+	}
+	return best;
+}
+/** Is the element's centre within half the width of the route? */
+function inCorridor(pts, width, b) {
+	return distanceToPolyline(pts, (b[0] + b[3]) / 2, (b[2] + b[5]) / 2) <= width / 2 + 1e-9;
+}
+// src/anim/zones/frame.ts
+var reader = () => null;
+/** The origin shift of the open model (IFC frame), or zero when there is no model or no reader. */
+function currentShift() {
+	try {
+		return reader() ?? [
+			0,
+			0,
+			0
+		];
+	} catch {
+		return [
+			0,
+			0,
+			0
+		];
+	}
+}
+/** IFC metres to the viewer frame: v = (x - sx, z - sz, -(y - sy)). */
+function ifcToViewer(p, shift) {
+	return [
+		p[0] - shift[0],
+		p[2] - shift[2],
+		-(p[1] - shift[1])
+	];
+}
+// src/anim/script/ext/zones/colour.ts
+var ZONE_COLOURS = {
+	red: "#e53935",
+	orange: "#fb8c00",
+	yellow: "#fdd835",
+	green: "#43a047",
+	teal: "#00897b",
+	cyan: "#00acc1",
+	blue: "#1e88e5",
+	indigo: "#3949ab",
+	purple: "#8e24aa",
+	magenta: "#d81b60",
+	pink: "#f48fb1",
+	brown: "#6d4c41",
+	grey: "#9e9e9e",
+	gray: "#9e9e9e",
+	white: "#ffffff",
+	black: "#212121"
+};
+/** `#rrggbb` of a colour word or hex text; null when it is neither. */
+function zoneColour(text) {
+	const t = text.trim().toLowerCase();
+	if (/^#[0-9a-f]{6}$/.test(t)) return t;
+	return ZONE_COLOURS[t] ?? null;
+}
+// src/anim/script/ext/zones/index.ts
+var MAX_ZONES = 50;
+var DEFAULT_HEIGHT = .2;
+var DEFAULT_COLOUR = "#e53935";
+var ZONES_DIAGNOSTICS = {
+	"zones.unknown": {
+		severity: "error",
+		message: "There is no zone called \"{name}\" at this point of the script.",
+		hint: "{dym} A zone exists from its `zone` line until `remove zone`."
+	},
+	"zones.expected": {
+		severity: "error",
+		message: "Expected {what}, found {found}.",
+		hint: "{example}"
+	},
+	"zones.bad-size": {
+		severity: "error",
+		message: "The {what} of \"{name}\" must be {rule}.",
+		hint: "For example: {example}."
+	},
+	"zones.too-many": {
+		severity: "error",
+		message: "There are already {max} zones at this point of the script; \"{name}\" would be one more.",
+		hint: "Take some away first: remove zone \"Name\", or remove zones."
+	},
+	"zones.not-measurable": {
+		severity: "error",
+		message: "`inside zone \"{name}\"` cannot be worked out: {why}.",
+		hint: "Anchor the zone on elements of the model, or on a point, so the shape is known when the script is checked."
+	},
+	"zones.no-anchor": {
+		severity: "warning",
+		message: "Nothing is at the anchor of \"{name}\", so the zone is not drawn.",
+		hint: "Check the elements after `around`: {example}."
+	}
+};
+var states = /* @__PURE__ */ new WeakMap();
+/** The zones alive at this point of the script. The facade of a compile is one object per compile, so the map is too. */
+var aliveOf = (c) => {
+	let m = states.get(c);
+	if (!m) states.set(c, m = /* @__PURE__ */ new Map());
+	return m;
+};
+var span$1 = (a, b) => ({
+	line: a.line,
+	col: a.col,
+	end: a.line === b.line ? b.end : a.end
+});
+var tokSpan = (t) => ({
+	line: t.line,
+	col: t.col,
+	end: t.end
+});
+var wordOf = (t) => t && t.type === "word" ? t.text.toLowerCase() : "";
+function expect(p, what, example) {
+	const t = p.cursor.peek();
+	throw p.fail("zones.expected", {
+		what,
+		found: t ? `\`${t.text}\`` : "the end of the line",
+		example
+	}, t ?? p.cursor.last());
+}
+function parseAnchor(p, what, example, full = false) {
+	const c = p.cursor;
+	const t = c.peek();
+	if (!t) expect(p, what, example);
+	if (wordOf(t) === "point") {
+		c.next();
+		const x = p.expr();
+		if (!c.eatPunct(",")) throw p.fail("zones.expected", {
+			what: "`,` and the y of the point",
+			found: c.peek() ? `\`${c.peek().text}\`` : "the end of the line",
+			example: "point 10, -8, 0 (x, y, and z when it is not 0, in metres of the IFC file)"
+		}, c.peek() ?? c.last());
+		const y = p.expr();
+		let z;
+		if (c.eatPunct(",")) z = p.expr();
+		return {
+			k: "point",
+			x,
+			y,
+			...z ? { z } : {},
+			...span$1(tokSpan(t), tokSpan(c.last()))
+		};
+	}
+	const e = full ? p.elements() : p.elementBase();
+	return {
+		k: "elements",
+		elements: e,
+		...span$1(e, e)
+	};
+}
+function parseColour(p) {
+	const t = p.cursor.peek();
+	if (!t || t.type !== "colour" && t.type !== "word" && t.type !== "string") expect(p, "a colour", "colour red, or colour #e53935");
+	p.cursor.next();
+	return {
+		v: t.text,
+		...tokSpan(t)
+	};
+}
+function parseZone(p) {
+	const c = p.cursor;
+	const name = p.str("the zone name");
+	let shape;
+	if (c.eatWord("radius")) shape = {
+		kind: "radius",
+		radius: p.length()
+	};
+	else if (c.eatWord("swing")) {
+		const sw = {
+			kind: "swing",
+			radius: p.length()
+		};
+		if (c.eatWord("from")) {
+			sw.from = p.expr();
+			if (!c.eatWord("to")) expect(p, "`to` and the last angle", "swing 18 m from 20 to 200 degrees");
+			sw.to = p.expr();
+			c.eatWord("degrees", "degree", "deg");
+		}
+		shape = sw;
+	} else expect(p, "`radius` or `swing` and a distance", "zone \"Exclusion\" radius 3 m around class IfcPump");
+	const node = {
+		name,
+		shape,
+		around: void 0
+	};
+	const seen = /* @__PURE__ */ new Set();
+	for (;;) {
+		const w = wordOf(c.peek());
+		if (w !== "height" && w !== "inner" && w !== "colour" && w !== "color") break;
+		const key = w === "color" ? "colour" : w;
+		if (seen.has(key)) throw p.fail("zones.expected", {
+			what: `\`${w}\` once`,
+			found: `\`${w}\` again`,
+			example: "give each of height, inner and colour once"
+		}, c.peek());
+		seen.add(key);
+		c.next();
+		if (key === "height") node.height = p.length();
+		else if (key === "inner") node.inner = p.length();
+		else node.colour = parseColour(p);
+	}
+	if (!c.eatWord("around")) expect(p, "`around` and the elements or a point", "zone \"Exclusion\" radius 3 m around class IfcPump");
+	node.around = parseAnchor(p, "the elements or `point x, y` after `around`", "around class IfcPump, or around point 10, -8, 0", true);
+	const o = p.options(["fading"]);
+	if (o.fading) node.fading = o.fading;
+	return node;
+}
+function parseRoute(p) {
+	const c = p.cursor;
+	const node = {
+		name: p.str("the route name"),
+		stops: []
+	};
+	for (;;) {
+		const w = wordOf(c.peek());
+		if (w === "width") {
+			c.next();
+			node.width = p.length();
+		} else if (w === "colour" || w === "color") {
+			c.next();
+			node.colour = parseColour(p);
+		} else break;
+	}
+	if (!c.eatWord("through")) expect(p, "`through` and the first stop", "route \"Delivery\" width 3 m through point -5, -12 then point 10, -12");
+	const example = "through point -5, -12 then class IfcPump";
+	node.stops.push(parseAnchor(p, "the first stop", example));
+	if (wordOf(c.peek()) !== "then") expect(p, "`then` and a second stop (a route has at least two)", example);
+	while (c.eatWord("then")) node.stops.push(parseAnchor(p, "the next stop after `then`", example));
+	const o = p.options(["fading"]);
+	if (o.fading) node.fading = o.fading;
+	return node;
+}
+function parseRemove(p) {
+	const c = p.cursor;
+	const w = wordOf(c.peek());
+	if (w !== "zone" && w !== "route" && w !== "zones") expect(p, "`zone`, `route` or `zones`", "remove zone \"Exclusion\", or remove zones");
+	c.next();
+	const node = { what: w };
+	if (w !== "zones") node.name = p.str(`the name of the ${w}`);
+	const o = p.options(["fading"]);
+	if (o.fading) node.fading = o.fading;
+	return node;
+}
+/** Where an anchor stands at compile time, in the viewer frame: its centre in the plan and its floor. Null when it cannot be told. */
+function anchorFrame(a, c) {
+	if (a.k === "point") {
+		const [x, y, z] = [
+			c.num(a.x),
+			c.num(a.y),
+			a.z ? c.num(a.z) : 0
+		];
+		const v = ifcToViewer([
+			x,
+			y,
+			z
+		], currentShift());
+		return {
+			x: v[0],
+			z: v[2],
+			base: v[1]
+		};
+	}
+	let ids;
+	try {
+		ids = c.ids(a.elements, "measured from");
+	} catch {
+		return { why: "the elements it stands on are not known when the script is checked" };
+	}
+	const lo = [
+		Infinity,
+		Infinity,
+		Infinity
+	];
+	const hi = [
+		-Infinity,
+		-Infinity,
+		-Infinity
+	];
+	let any = false;
+	for (const g of ids) {
+		const b = c.bounds(g);
+		if (!b) continue;
+		any = true;
+		for (let k = 0; k < 3; k++) {
+			lo[k] = Math.min(lo[k], b[k]);
+			hi[k] = Math.max(hi[k], b[k + 3]);
+		}
+	}
+	if (!any) return null;
+	return {
+		x: (lo[0] + hi[0]) / 2,
+		z: (lo[2] + hi[2]) / 2,
+		base: lo[1]
+	};
+}
+var anchorRef = (a, c) => a.k === "point" ? { point: [
+	c.num(a.x),
+	c.num(a.y),
+	a.z ? c.num(a.z) : 0
+] } : c.ref(a.elements);
+function colourOf(node, c) {
+	if (!node.colour) return DEFAULT_COLOUR;
+	const hex = zoneColour(node.colour.v);
+	if (hex) return hex;
+	throw c.err("zones.expected", node.colour, {
+		what: "a colour",
+		found: `\`${node.colour.v}\``,
+		example: "colour red, orange, or #e53935"
+	});
+}
+function positive(c, l, what, name, example) {
+	const v = c.metres(l);
+	if (!(v > 0)) throw c.err("zones.bad-size", l, {
+		what,
+		name,
+		rule: "more than 0",
+		example
+	});
+	return v;
+}
+function compileZone(n, c, t) {
+	const name = c.text(n.name).trim();
+	if (name === "") throw c.err("zones.expected", n.name, {
+		what: "a name for the zone",
+		found: "empty text",
+		example: "zone \"Exclusion\" radius 3 m around class IfcPump"
+	});
+	const alive = aliveOf(c);
+	if (!alive.has(name) && alive.size >= MAX_ZONES) throw c.err("zones.too-many", n.name, {
+		max: MAX_ZONES,
+		name
+	});
+	const dur = c.secs(n.fading, 0, "The fading time");
+	const radius = positive(c, n.shape.radius, "radius", name, "radius 3 m");
+	const sw = {
+		kind: "swing",
+		radius
+	};
+	const geom = { radius };
+	if (n.shape.kind === "swing" && n.shape.from && n.shape.to) {
+		sw.from = c.num(n.shape.from);
+		sw.to = c.num(n.shape.to);
+		geom.from = sw.from;
+		geom.to = sw.to;
+	}
+	if (n.inner) {
+		const inner = positive(c, n.inner, "inner radius", name, "inner 1 m");
+		if (inner >= radius) throw c.err("zones.bad-size", n.inner, {
+			what: "inner radius",
+			name,
+			rule: `less than its radius (${radius} m)`,
+			example: "radius 6 m inner 2 m"
+		});
+		sw.inner = inner;
+		geom.inner = inner;
+	}
+	const shape = n.shape.kind === "radius" && sw.inner === void 0 ? {
+		kind: "radius",
+		radius
+	} : sw;
+	let height;
+	if (n.height) height = positive(c, n.height, "height", name, "height 12 m");
+	const colour = colourOf(n, c);
+	const anchor = anchorRef(n.around, c);
+	const where = anchorFrame(n.around, c);
+	if (where && !("why" in where)) alive.set(name, {
+		kind: "zone",
+		test: {
+			geom,
+			frame: {
+				x: where.x,
+				z: where.z,
+				base: where.base,
+				height: height ?? DEFAULT_HEIGHT,
+				bounded: height !== void 0
+			}
+		}
+	});
+	else {
+		if (where === null && n.around.k === "elements") c.warn("zones.no-anchor", n.around, {
+			name,
+			example: "around class IfcPump"
+		});
+		alive.set(name, {
+			kind: "zone",
+			test: { why: where && "why" in where ? where.why : "nothing is at its anchor" }
+		});
+	}
+	c.emit({
+		kind: "zone",
+		at: t,
+		dur,
+		name,
+		shape,
+		anchor,
+		colour,
+		...height !== void 0 ? { height } : {}
+	}, n.name);
+	return t + dur;
+}
+function compileRoute(n, c, t) {
+	const name = c.text(n.name).trim();
+	if (name === "") throw c.err("zones.expected", n.name, {
+		what: "a name for the route",
+		found: "empty text",
+		example: "route \"Delivery\" through point -5, -12 then point 10, -12"
+	});
+	const alive = aliveOf(c);
+	if (!alive.has(name) && alive.size >= MAX_ZONES) throw c.err("zones.too-many", n.name, {
+		max: MAX_ZONES,
+		name
+	});
+	const dur = c.secs(n.fading, 0, "The fading time");
+	const width = n.width ? positive(c, n.width, "width", name, "width 3 m") : 1;
+	const colour = colourOf(n, c);
+	const stops = n.stops.map((s) => anchorRef(s, c));
+	const frames = n.stops.map((s) => anchorFrame(s, c));
+	const bad = frames.find((f) => f === null || "why" in f);
+	if (bad === void 0) alive.set(name, {
+		kind: "route",
+		test: {
+			corridor: frames.map((f) => [f.x, f.z]),
+			width
+		}
+	});
+	else alive.set(name, {
+		kind: "route",
+		test: { why: bad && "why" in bad ? bad.why : "a stop has no element" }
+	});
+	c.emit({
+		kind: "zone",
+		at: t,
+		dur,
+		name,
+		shape: {
+			kind: "route",
+			width,
+			stops
+		},
+		anchor: stops[0],
+		colour
+	}, n.name);
+	return t + dur;
+}
+function compileRemove(n, c, t) {
+	const dur = c.secs(n.fading, 0, "The fading time");
+	const alive = aliveOf(c);
+	if (n.what === "zones") {
+		alive.clear();
+		c.emit({
+			kind: "zoneRemove",
+			at: t,
+			dur,
+			name: null
+		}, c.site());
+		return t + dur;
+	}
+	const name = c.text(n.name).trim();
+	if (!alive.has(name)) throw unknownZone(name, [...alive.keys()], n.name);
+	alive.delete(name);
+	c.emit({
+		kind: "zoneRemove",
+		at: t,
+		dur,
+		name
+	}, n.name);
+	return t + dur;
+}
+var editDistance = (a, b) => {
+	const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)]);
+	for (let j = 1; j <= b.length; j++) d[0][j] = j;
+	for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+	return d[a.length][b.length];
+};
+function unknownZone(name, names, at) {
+	const near = names.map((n) => ({
+		n,
+		d: editDistance(n.toLowerCase(), name.toLowerCase())
+	})).filter((x) => x.d <= Math.max(2, Math.floor(name.length / 3))).sort((a, b) => a.d - b.d).map((x) => `"${x.n}"`).slice(0, 3);
+	return makeError("zones.unknown", { name }, at, { suggestions: near });
+}
+function insideZone(n, c) {
+	const name = c.text(n.name).trim();
+	const e = aliveOf(c).get(name);
+	if (!e) throw unknownZone(name, [...aliveOf(c).keys()], n.name);
+	const t = e.test;
+	if ("why" in t) throw c.err("zones.not-measurable", n.name, {
+		name,
+		why: t.why
+	});
+	if ("corridor" in t) {
+		const { corridor, width } = t;
+		return (gid) => {
+			const b = c.bounds(gid);
+			return b !== null && inCorridor(corridor, width, b);
+		};
+	}
+	const { geom, frame } = t;
+	return (gid) => {
+		const b = c.bounds(gid);
+		return b !== null && contains(geom, frame, b);
+	};
+}
+var ZONES_EXTENSION = {
+	ns: "zones",
+	title: "Zones",
+	summary: "Zones, swings and routes drawn in the model, and the elements inside them.",
+	statements: [
+		{
+			word: "zone",
+			kind: "zones.zone",
+			usage: "zone \"Name\" radius N m | swing N m [from A to B degrees] [inner N m] [height N m] [colour c] around <elements> | point x, y[, z] [fading over N]",
+			parse: (p) => parseZone(p),
+			compile: (node, c, t) => compileZone(node, c, t)
+		},
+		{
+			word: "route",
+			kind: "zones.route",
+			usage: "route \"Name\" [width N m] [colour c] through <stop> then <stop> ... [fading over N]",
+			parse: (p) => parseRoute(p),
+			compile: (node, c, t) => compileRoute(node, c, t)
+		},
+		{
+			word: "remove",
+			kind: "zones.remove",
+			usage: "remove zone \"Name\" | remove route \"Name\" | remove zones [fading over N]",
+			parse: (p) => parseRemove(p),
+			compile: (node, c, t) => compileRemove(node, c, t)
+		}
+	],
+	relations: [{
+		words: ["inside", "zone"],
+		parse: (p) => ({ name: p.str("the zone name") }),
+		resolve: (node, c) => insideZone(node, c)
+	}],
+	diagnostics: ZONES_DIAGNOSTICS,
+	help: [
+		{
+			id: "zones.zone",
+			group: "Zones",
+			syntax: "zone \"Name\" radius N m | swing N m [from A to B degrees] [inner N m] [height N m] [colour c] around <elements> | point x, y[, z] [fading over N]",
+			summary: "Draw a disc (radius) or a swing (a sector of a circle, with an optional hole) in the model, around elements or a point given in the metres of the IFC file. The height defaults to a thin disc of 0.2 m; the colour to red. It stays until `remove zone`. `inside zone \"Name\"` then picks the elements in it.",
+			example: "zone \"Crane\" swing 18 m from 20 to 200 degrees height 12 m colour orange around point 10, -8, 0"
+		},
+		{
+			id: "zones.route",
+			group: "Zones",
+			syntax: "route \"Name\" [width N m] [colour c] through <stop> then <stop> ... [fading over N]",
+			summary: "Draw a flat ribbon through two or more stops; a stop is elements (their centre) or `point x, y[, z]`. The width defaults to 1 m. `inside zone \"Name\"` picks the elements within half the width of the route.",
+			example: "route \"Delivery\" width 3 m through point -5, -12 then point 10, -12"
+		},
+		{
+			id: "zones.remove",
+			group: "Zones",
+			syntax: "remove zone \"Name\" | remove route \"Name\" | remove zones [fading over N]",
+			summary: "Take a zone or a route away, or all of them. After that line `inside zone \"Name\"` no longer knows the name.",
+			example: "remove zones fading over 1 seconds"
+		}
+	],
+	examples: [{
+		name: "Exclusion zone",
+		text: [
+			"-- A zone around a pump, then the pipes inside it.",
+			"zone \"Exclusion\" radius 3 m colour red around where name contains \"P-101A\" fading over 1 seconds",
+			"caption \"Keep clear of P-101A\" \"The pipes inside the red disc are yellow.\" for 2 seconds",
+			"tint class IfcPipeSegment inside zone \"Exclusion\" yellow",
+			"wait 2",
+			"remove zone \"Exclusion\" fading over 1 seconds"
+		].join("\n")
+	}],
+	grammar: {
+		ebnf: "",
+		keywords: [
+			"zone",
+			"route",
+			"remove",
+			"zones",
+			"radius",
+			"swing",
+			"inner",
+			"height",
+			"width",
+			"through",
+			"point",
+			"inside"
+		]
+	}
+};
+// src/anim/record/sidecars.ts
+/** Letters, digits, spaces, `-` and `_`; starts with a letter or digit, no space at the end, at most 80 characters. */
+var isPictureName = (name) => name.length <= 80 && /^[\p{L}\p{N}](?:[\p{L}\p{N} _-]*[\p{L}\p{N}_-])?$/u.test(name);
+/** The nearest good name, for the hint: bad characters become `-`. */
+function pictureNameFix(name) {
+	const s = name.replace(/[^\p{L}\p{N} _-]+/gu, "-").replace(/^[-_ ]+|[ ]+$/g, "").slice(0, 80);
+	return s === "" ? "picture" : s;
+}
+// src/anim/script/ext/film/index.ts
+/** Seconds a subtitle shows when the script says nothing: 2 s and 1 s per 15 characters, at most 8 s. */
+var subtitleSeconds = (text) => Math.min(8, 2 + Math.ceil(text.length / 15));
+// src/anim/script/ext/index.ts
+/** The built-in extensions in registration order. */
+var BUILTIN_EXTENSIONS = [
+	CORE_EXTENSION,
+	LOOK_EXTENSION,
+	FOURD_EXTENSION,
+	ISSUES_EXTENSION,
+	CLASH_EXTENSION,
+	REVISION_EXTENSION,
+	SCAN_EXTENSION,
+	PLANT_EXTENSION,
+	ZONES_EXTENSION,
+	{
+		ns: "film",
+		title: "Film",
+		summary: "Subtitles, chapters and pictures for a rendered film.",
+		opAliases: { picture: "film.picture" },
+		opChecks: { "film.picture": (p) => {
+			const name = typeof p["name"] === "string" ? p["name"] : "picture";
+			return isPictureName(name) ? null : {
+				code: "film.picture-name",
+				args: {
+					name,
+					good: pictureNameFix(name)
+				},
+				param: "name"
+			};
+		} },
+		statements: [{
+			word: "subtitle",
+			kind: "film.subtitle",
+			usage: "subtitle \"text\" [for N seconds]",
+			parse(p) {
+				const text = p.str("the subtitle text");
+				const o = p.options(["for"]);
+				return {
+					text,
+					...o.for ? { for: o.for } : {}
+				};
+			},
+			compile(node, c, t) {
+				const n = node;
+				const text = c.text(n.text).trim();
+				if (text === "") throw c.err("film.empty", n.text, {
+					what: "subtitle",
+					example: "subtitle \"Keep clear of the pump.\" for 4 seconds"
+				});
+				const dur = c.secs(n.for, subtitleSeconds(text), "The time");
+				c.emit({
+					kind: "subtitle",
+					at: t,
+					dur,
+					text
+				}, n.text);
+				return t + dur;
+			}
+		}, {
+			word: "chapter",
+			kind: "film.chapter",
+			usage: "chapter \"Title\"",
+			parse(p) {
+				const title = p.str("the chapter title");
+				p.end([], "A chapter statement is `chapter \"Title\"`.");
+				return { title };
+			},
+			compile(node, c, t) {
+				const n = node;
+				const title = c.text(n.title).trim();
+				if (title === "") throw c.err("film.empty", n.title, {
+					what: "chapter",
+					example: "chapter \"Pump area\""
+				});
+				c.emit({
+					kind: "chapter",
+					at: t,
+					dur: 0,
+					title
+				}, n.title);
+				return t;
+			}
+		}],
+		diagnostics: {
+			"film.picture-name": {
+				severity: "error",
+				message: "The picture name \"{name}\" cannot be a file name.",
+				hint: "Use letters, digits, spaces, `-` and `_`: export picture(name = \"{good}\")."
+			},
+			"film.empty": {
+				severity: "error",
+				message: "A {what} needs some text.",
+				hint: "For example: {example}."
+			}
+		},
+		help: [
+			{
+				id: "film.subtitle",
+				group: "Film",
+				syntax: "subtitle \"text\" [for N seconds]",
+				summary: "Narration for the film. It is written to the .vtt subtitle file of a recording (also when the export leaves the captions out) and is not drawn in the picture; use `caption` for text in the picture. Like `caption` it waits: the next statement starts when it ends, so put it in `together` to speak over a move. Without `for` it lasts 2 seconds plus 1 per 15 characters, at most 8.",
+				example: "subtitle \"Keep 3 metres clear of the pump while it is lifted.\" for 4 seconds"
+			},
+			{
+				id: "film.chapter",
+				group: "Film",
+				syntax: "chapter \"Title\"",
+				summary: "Mark a chapter at this moment. A recording writes the chapters to a .chapters.vtt file (and, with `xray film`, to film.json). It takes no time.",
+				example: "chapter \"Pump area\""
+			},
+			{
+				id: "film.picture",
+				group: "Film",
+				syntax: "export picture(name = \"pump-room\" [, hud = true])",
+				summary: "Save a still. In a recording it is the composed frame (with the HUD unless `hud = false`) and goes next to the video as <name>.png; in live play the browser downloads a PNG of the view.",
+				example: "export picture(name = \"pump-room\")"
+			}
+		],
+		examples: [{
+			name: "Narrated chapters",
+			text: [
+				"chapter \"Overview\"",
+				"subtitle \"The whole site.\" for 3 seconds",
+				"chapter \"Closer\"",
+				"together",
+				"  subtitle \"A closer look at the pumps.\" for 3 seconds",
+				"  fly to class IfcPump over 3 seconds",
+				"end together"
+			].join("\n")
+		}],
+		grammar: {
+			ebnf: "",
+			keywords: [
+				"subtitle",
+				"chapter",
+				"picture"
+			]
+		}
+	}
+];
+var done = false;
+/** Idempotent. */
+function registerBuiltins() {
+	if (done) return;
+	done = true;
+	for (const e of BUILTIN_EXTENSIONS) registerExtension(e);
+}
+registerBuiltins();
 // src/query/lexer.ts
 /** A parse or tokenize error. `pos` is the 0-based character offset in the query text. */
 var QueryError = class extends Error {
@@ -109,7 +6790,7 @@ var KEYWORDS = /* @__PURE__ */ new Set([
 ]);
 var isIdentStart = (c) => /[A-Za-z_À-￿]/.test(c);
 var isIdentPart = (c) => /[A-Za-z0-9_À-￿]/.test(c);
-var isDigit$1 = (c) => c >= "0" && c <= "9";
+var isDigit = (c) => c >= "0" && c <= "9";
 /** Split a query into tokens. Throws QueryError for an unterminated string or an unknown character. */
 function tokenize(src) {
 	const out = [];
@@ -149,7 +6830,7 @@ function tokenize(src) {
 			});
 			continue;
 		}
-		if (isDigit$1(c) || c === "." && isDigit$1(src[i + 1] ?? "")) {
+		if (isDigit(c) || c === "." && isDigit(src[i + 1] ?? "")) {
 			const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(src.slice(i));
 			i += m[0].length;
 			if (i < n && isIdentPart(src[i])) throw new QueryError(`Unexpected "${src[i]}" after the number ${m[0]}`, i);
@@ -224,6 +6905,246 @@ function tokenize(src) {
 		end: n
 	});
 	return out;
+}
+// src/query/compile.ts
+var NUMERIC = /^\s*[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\s*$/;
+function boolFromString(s) {
+	const l = s.trim().toLowerCase();
+	if (l === "true" || l === "yes") return true;
+	if (l === "false" || l === "no") return false;
+	return null;
+}
+/** Order of two values: negative, 0 or positive; null when either is NULL. */
+function compareValues(a, b) {
+	if (a === null || b === null) return null;
+	const ta = typeof a;
+	const tb = typeof b;
+	if (ta === "number" && tb === "number") return a - b;
+	if (ta === "string" && tb === "string") {
+		if (a === b) return 0;
+		const la = a.toLowerCase();
+		const lb = b.toLowerCase();
+		return la < lb ? -1 : la > lb ? 1 : 0;
+	}
+	if (ta === "boolean" && tb === "boolean") return Number(a) - Number(b);
+	if (ta === "boolean" || tb === "boolean") {
+		const [bv, other, flip] = ta === "boolean" ? [
+			a,
+			b,
+			1
+		] : [
+			b,
+			a,
+			-1
+		];
+		if (typeof other === "number") return flip * (Number(bv) - other);
+		const ob = boolFromString(other);
+		if (ob !== null) return flip * (Number(bv) - Number(ob));
+		return flip * compareValues(String(bv), other);
+	}
+	const [num, str, flip] = ta === "number" ? [
+		a,
+		b,
+		1
+	] : [
+		b,
+		a,
+		-1
+	];
+	if (NUMERIC.test(str)) return flip * (num - Number(str));
+	return flip * compareValues(String(num), str);
+}
+function cmpTest(op, c) {
+	switch (op) {
+		case "=": return c === 0;
+		case "!=": return c !== 0;
+		case "<": return c < 0;
+		case "<=": return c <= 0;
+		case ">": return c > 0;
+		case ">=": return c >= 0;
+	}
+}
+/** Regular expression for a LIKE pattern (anchored, case-insensitive). */
+function likeToRegExp(pattern) {
+	let re = "";
+	for (let i = 0; i < pattern.length; i++) {
+		const c = pattern[i];
+		if (c === "\\" && (pattern[i + 1] === "%" || pattern[i + 1] === "_" || pattern[i + 1] === "\\")) re += pattern[++i].replace(/[\\]/, "\\\\");
+		else if (c === "%") re += "[\\s\\S]*";
+		else if (c === "_") re += "[\\s\\S]";
+		else re += c.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+	}
+	return new RegExp(`^${re}$`, "i");
+}
+var asText = (v) => typeof v === "string" ? v : String(v);
+/** Compile an AST against a table. Never throws for unknown columns; they are NULL and listed in `unknown`. */
+function compile(ast, table) {
+	const unknown = [];
+	const operand = (o) => {
+		if (o.kind === "lit") {
+			const v = o.value;
+			return () => v;
+		}
+		if (o.kind === "call") {
+			if (!table.call) throw new QueryError(`${o.name}( ) works in issue queries only, not on elements`, o.pos);
+			return table.call(o.name, o.args, o.pos);
+		}
+		const acc = table.accessor(o.name);
+		if (acc) return acc;
+		if (!unknown.includes(o.name)) unknown.push(o.name);
+		return () => null;
+	};
+	const build = (e) => {
+		switch (e.kind) {
+			case "and": {
+				const parts = e.items.map(build);
+				return (r) => {
+					let unk = false;
+					for (const p of parts) {
+						const v = p(r);
+						if (v === false) return false;
+						if (v === null) unk = true;
+					}
+					return unk ? null : true;
+				};
+			}
+			case "or": {
+				const parts = e.items.map(build);
+				return (r) => {
+					let unk = false;
+					for (const p of parts) {
+						const v = p(r);
+						if (v === true) return true;
+						if (v === null) unk = true;
+					}
+					return unk ? null : false;
+				};
+			}
+			case "not": {
+				const inner = build(e.expr);
+				return (r) => {
+					const v = inner(r);
+					return v === null ? null : !v;
+				};
+			}
+			case "cmp": {
+				const a = operand(e.left);
+				const b = operand(e.right);
+				const op = e.op;
+				if (e.left.kind === "col" && e.right.kind === "lit" && e.right.value !== null) {
+					const lit = e.right.value;
+					const generic = (v) => {
+						const c = compareValues(v, lit);
+						return c === null ? null : cmpTest(op, c);
+					};
+					if (typeof lit === "number") return (r) => {
+						const v = a(r);
+						return typeof v === "number" ? cmpTest(op, v - lit) : generic(v);
+					};
+					if (typeof lit === "string") {
+						const low = lit.toLowerCase();
+						return (r) => {
+							const v = a(r);
+							if (typeof v !== "string") return generic(v);
+							if (v === lit) return cmpTest(op, 0);
+							const lv = v.toLowerCase();
+							return cmpTest(op, lv < low ? -1 : lv > low ? 1 : 0);
+						};
+					}
+				}
+				return (r) => {
+					const c = compareValues(a(r), b(r));
+					return c === null ? null : cmpTest(op, c);
+				};
+			}
+			case "like": {
+				const a = operand(e.left);
+				const neg = e.neg;
+				let fixed = null;
+				if (e.pattern.kind === "lit") {
+					if (e.pattern.value === null) return () => null;
+					fixed = likeToRegExp(asText(e.pattern.value));
+				}
+				const p = fixed ? null : operand(e.pattern);
+				return (r) => {
+					const v = a(r);
+					if (v === null) return null;
+					let re = fixed;
+					if (!re) {
+						const pv = p(r);
+						if (pv === null) return null;
+						re = likeToRegExp(asText(pv));
+					}
+					return re.test(asText(v)) !== neg;
+				};
+			}
+			case "in": {
+				const a = operand(e.left);
+				const list = e.list.map(operand);
+				const neg = e.neg;
+				if (e.list.every((o) => o.kind === "lit" && typeof o.value === "string")) {
+					const set = new Set(e.list.map((o) => o.value.toLowerCase()));
+					const general = (v) => {
+						for (const g of list) if (compareValues(v, g(0)) === 0) return !neg;
+						return neg;
+					};
+					return (r) => {
+						const v = a(r);
+						if (v === null) return null;
+						if (typeof v === "string") return set.has(v.toLowerCase()) !== neg;
+						return general(v);
+					};
+				}
+				return (r) => {
+					const v = a(r);
+					if (v === null) return null;
+					let unk = false;
+					for (const g of list) {
+						const c = compareValues(v, g(r));
+						if (c === 0) return !neg;
+						if (c === null) unk = true;
+					}
+					return unk ? null : neg;
+				};
+			}
+			case "between": {
+				const a = operand(e.left);
+				const lo = operand(e.lo);
+				const hi = operand(e.hi);
+				const neg = e.neg;
+				return (r) => {
+					const v = a(r);
+					const c1 = compareValues(v, lo(r));
+					const c2 = compareValues(v, hi(r));
+					const t1 = c1 === null ? null : c1 >= 0;
+					const t2 = c2 === null ? null : c2 <= 0;
+					const res = t1 === false || t2 === false ? false : t1 === null || t2 === null ? null : true;
+					return res === null ? null : res !== neg;
+				};
+			}
+			case "isnull": {
+				const a = operand(e.left);
+				const neg = e.neg;
+				return (r) => a(r) === null !== neg;
+			}
+			case "truthy": {
+				if (e.operand.kind === "lit" && typeof e.operand.value === "string") throw new QueryError(`A text value alone is not a condition: compare it, as in name = '${e.operand.value}'`, e.operand.pos);
+				const a = operand(e.operand);
+				return (r) => {
+					const v = a(r);
+					if (v === null) return null;
+					if (typeof v === "boolean") return v;
+					if (typeof v === "number") return v !== 0;
+					return boolFromString(v) === true;
+				};
+			}
+		}
+	};
+	const root = build(ast);
+	return {
+		test: (r) => root(r) === true,
+		unknown
+	};
 }
 // src/query/parser.ts
 function describe$1(t) {
@@ -322,6 +7243,21 @@ var Parser$1 = class {
 				left
 			};
 		}
+		if (t.type === "ident" && t.value.toLowerCase() === "contains") {
+			this.next();
+			const p = this.operand("CONTAINS");
+			if (p.kind !== "lit" || typeof p.value !== "string") throw new QueryError("CONTAINS needs a text in quotes, such as CONTAINS 'XD'", p.pos);
+			return {
+				kind: "like",
+				neg: false,
+				left,
+				pattern: {
+					kind: "lit",
+					value: `%${p.value}%`,
+					pos: p.pos
+				}
+			};
+		}
 		let neg = false;
 		if (this.isKw("NOT")) {
 			this.next();
@@ -376,10 +7312,59 @@ var Parser$1 = class {
 			operand: left
 		};
 	}
+	call() {
+		const id = this.next();
+		this.next();
+		const args = [];
+		if (!this.isPunct(")")) for (;;) {
+			const t = this.t;
+			if (t.type === "string") {
+				this.next();
+				args.push({
+					value: t.value,
+					pos: t.pos
+				});
+			} else if (t.type === "number") {
+				this.next();
+				args.push({
+					value: t.num,
+					pos: t.pos
+				});
+			} else if (t.type === "punct" && t.value === "-" && this.toks[this.i + 1]?.type === "number") {
+				this.next();
+				args.push({
+					value: -this.next().num,
+					pos: t.pos
+				});
+			} else throw new QueryError(`Expected a text or a number in ${id.value}( ), found ${describe$1(t)}`, t.pos);
+			if (this.isPunct(",")) {
+				this.next();
+				continue;
+			}
+			break;
+		}
+		if (!this.isPunct(")")) throw new QueryError(`Expected "," or ")" in ${id.value}( ), found ${describe$1(this.t)}`, this.t.pos);
+		const close = this.next();
+		return {
+			kind: "call",
+			name: id.value,
+			args,
+			pos: id.pos,
+			end: close.end
+		};
+	}
 	operand(after) {
 		const t = this.t;
 		switch (t.type) {
 			case "ident":
+				if (this.toks[this.i + 1]?.type === "punct" && this.toks[this.i + 1].value === "(") return this.call();
+				this.next();
+				return {
+					kind: "col",
+					name: t.value,
+					quoted: false,
+					pos: t.pos
+				};
 			case "qident":
 				this.next();
 				return {
@@ -430,188 +7415,54 @@ var Parser$1 = class {
 function parseQuery(src) {
 	return new Parser$1(tokenize(src)).parse();
 }
-// src/anim/script/lexer.ts
-/** Hard caps: a script is a short text. */
-var MAX_SOURCE_CHARS = 2e5;
-var MAX_SOURCE_LINES = 5e3;
-var isWordStart = (c) => /[A-Za-z_À-￿]/.test(c);
-var isWordPart = (c) => /[A-Za-z0-9_À-￿]/.test(c) && !/[\u2007\u202F]/.test(c);
-var isDigit = (c) => c >= "0" && c <= "9";
-var OPEN_QUOTES = /* @__PURE__ */ new Set([
-	"\"",
-	"“",
-	"”",
-	"„"
-]);
-var CLOSE_QUOTES = /* @__PURE__ */ new Set([
-	"\"",
-	"”",
-	"“"
-]);
-var NBSP = /[\u00A0\u2007\u202F]/;
-/** Split a text into lines of tokens. Lines with a lexical error are left out; the errors are collected. */
-function lexScript(source) {
-	const errors = [];
+/** Every column referenced in the AST, in order of first appearance. */
+function columnsOf(e) {
 	const out = [];
-	if (source.length > 2e5) {
-		errors.push(new ScriptError(`The script is too long (more than ${MAX_SOURCE_CHARS} characters).`, 1, 1, 2, "Split it into several scripts."));
-		return {
-			lines: out,
-			errors
-		};
-	}
-	const rawLines = source.split(/\r\n|\r|\n/);
-	if (rawLines.length > 5e3) {
-		errors.push(new ScriptError(`The script has more than ${MAX_SOURCE_LINES} lines.`, MAX_SOURCE_LINES, 1, 2, "Use `repeat` instead of writing the same lines again and again."));
-		return {
-			lines: out,
-			errors
-		};
-	}
-	rawLines.forEach((text, idx) => {
-		const lineNo = idx + 1;
-		const r = lexLine(text, lineNo);
-		if (r instanceof ScriptError) errors.push(r);
-		else if (r.length > 0) out.push({
-			line: lineNo,
-			tokens: r,
-			text
-		});
-	});
-	return {
-		lines: out,
-		errors
+	const seen = /* @__PURE__ */ new Set();
+	const op = (o) => {
+		if (o.kind === "col" && !seen.has(o.name)) {
+			seen.add(o.name);
+			out.push({
+				name: o.name,
+				pos: o.pos
+			});
+		}
 	};
+	const walk = (x) => {
+		switch (x.kind) {
+			case "and":
+			case "or":
+				x.items.forEach(walk);
+				break;
+			case "not":
+				walk(x.expr);
+				break;
+			case "cmp":
+				op(x.left);
+				op(x.right);
+				break;
+			case "like":
+				op(x.left);
+				op(x.pattern);
+				break;
+			case "in":
+				op(x.left);
+				x.list.forEach(op);
+				break;
+			case "between":
+				op(x.left);
+				op(x.lo);
+				op(x.hi);
+				break;
+			case "isnull":
+				op(x.left);
+				break;
+			case "truthy": op(x.operand);
+		}
+	};
+	walk(e);
+	return out;
 }
-/** Tokens of one line, or the first lexical error of it. */
-function lexLine(text, line) {
-	const toks = [];
-	const n = text.length;
-	let i = 0;
-	while (i < n) {
-		const c = text[i];
-		if (c === " " || c === "	" || NBSP.test(c)) {
-			i++;
-			continue;
-		}
-		if (c === "#") {
-			const cm = /^#[0-9a-fA-F]{6}(?![A-Za-z0-9_])/.exec(text.slice(i));
-			if (cm) {
-				toks.push({
-					type: "colour",
-					text: cm[0].toLowerCase(),
-					line,
-					col: i + 1,
-					end: i + 1 + cm[0].length
-				});
-				i += cm[0].length;
-				continue;
-			}
-		}
-		if (c === "#" || c === "-" && text[i + 1] === "-") break;
-		const start = i;
-		if (OPEN_QUOTES.has(c)) {
-			let s = "";
-			i++;
-			for (;;) {
-				if (i >= n) return new ScriptError("This text has no closing quote.", line, start + 1, n + 1, "End it with a double quote \".");
-				const d = text[i];
-				if (CLOSE_QUOTES.has(d)) {
-					if (d === "\"" && text[i + 1] === "\"") {
-						s += "\"";
-						i += 2;
-						continue;
-					}
-					i++;
-					break;
-				}
-				s += d;
-				i++;
-			}
-			toks.push({
-				type: "string",
-				text: s,
-				line,
-				col: start + 1,
-				end: i + 1
-			});
-			continue;
-		}
-		if (isDigit(c) || c === "." && isDigit(text[i + 1] ?? "")) {
-			const m = /^(?:\d+\.?\d*|\.\d+)/.exec(text.slice(i));
-			i += m[0].length;
-			const tok = {
-				type: "number",
-				text: m[0],
-				num: Number(m[0]),
-				line,
-				col: start + 1,
-				end: i + 1
-			};
-			if (i < n && isWordPart(text[i])) {
-				const wm = /^[A-Za-z_]+[A-Za-z0-9_]*/.exec(text.slice(i));
-				const word = wm ? wm[0] : text[i];
-				if ([
-					"s",
-					"sec",
-					"secs",
-					"second",
-					"seconds"
-				].includes(word.toLowerCase())) {
-					tok.unit = "s";
-					i += word.length;
-					tok.end = i + 1;
-				} else return new ScriptError(`Unexpected \`${word}\` right after the number ${m[0]}.`, line, i + 1, i + 1 + word.length, "Write a space after the number, or use `s` for seconds (`2s`).");
-			}
-			toks.push(tok);
-			continue;
-		}
-		if (isWordStart(c)) {
-			i++;
-			while (i < n && isWordPart(text[i])) i++;
-			while (text[i] === "." && i + 1 < n && isWordPart(text[i + 1])) {
-				i++;
-				while (i < n && isWordPart(text[i])) i++;
-			}
-			toks.push({
-				type: "word",
-				text: text.slice(start, i),
-				line,
-				col: start + 1,
-				end: i + 1
-			});
-			continue;
-		}
-		const two = text.slice(i, i + 2);
-		if (two === "!=" || two === "<>" || two === "<=" || two === ">=" || two === "==" || two === "&&") {
-			toks.push({
-				type: "punct",
-				text: two,
-				line,
-				col: start + 1,
-				end: i + 3
-			});
-			i += 2;
-			continue;
-		}
-		if ("=<>(),+-*/&^".includes(c)) {
-			toks.push({
-				type: "punct",
-				text: c,
-				line,
-				col: start + 1,
-				end: i + 2
-			});
-			i++;
-			continue;
-		}
-		if (c === "'") return new ScriptError("Use double quotes \" for text, not single quotes '.", line, start + 1, start + 2);
-		return new ScriptError(`Unexpected character \`${c}\`.`, line, start + 1, start + 2, "A script line holds words, numbers, \"quoted text\" and a few signs: + - * / ^ & && ( ) , = < >.");
-	}
-	return toks;
-}
-/** Lower-case word of a token, or ''. */
-var lowerWord = (t) => t && t.type === "word" ? t.text.toLowerCase() : "";
 // src/anim/script/parser.ts
 /** The statement words, in the order of the reference. */
 var STATEMENT_WORDS = [
@@ -638,6 +7489,8 @@ var STATEMENT_WORDS = [
 	"collapse",
 	"focus",
 	"section",
+	"run",
+	"export",
 	"if",
 	"else",
 	"on",
@@ -648,6 +7501,14 @@ var STATEMENT_WORDS = [
 	"use",
 	"exit",
 	"next",
+	"walk",
+	"examine",
+	"complete",
+	"add",
+	"subtract",
+	"log",
+	"speed",
+	"cut",
 	"end"
 ];
 /** The colour words of `tint` and their colours (#rrggbb). */
@@ -697,6 +7558,7 @@ var STOP_WORDS = /* @__PURE__ */ new Set([
 /** Statements that may stand in a function: it computes, it does not act on the timeline. */
 var FUNCTION_KINDS = /* @__PURE__ */ new Set([
 	"put",
+	"add",
 	"if",
 	"while",
 	"repeat",
@@ -707,7 +7569,7 @@ var FUNCTION_KINDS = /* @__PURE__ */ new Set([
 	"seed",
 	"return"
 ]);
-/** Words that cannot follow `then` on the same line: they open or close a block. */
+/** Words that cannot follow `then` on the same line: they open or close a block, or are top-level only (`param`, `use`). */
 var BLOCK_WORDS = /* @__PURE__ */ new Set([
 	"together",
 	"repeat",
@@ -715,7 +7577,9 @@ var BLOCK_WORDS = /* @__PURE__ */ new Set([
 	"on",
 	"function",
 	"else",
-	"end"
+	"end",
+	"param",
+	"use"
 ]);
 var CMP_OPS = /* @__PURE__ */ new Map([
 	["=", "="],
@@ -742,6 +7606,12 @@ var SECOND_UNITS = /* @__PURE__ */ new Set([
 	"second",
 	"seconds"
 ]);
+var MINUTE_UNITS = /* @__PURE__ */ new Set([
+	"min",
+	"mins",
+	"minute",
+	"minutes"
+]);
 var DEGREE_UNITS = /* @__PURE__ */ new Set([
 	"degree",
 	"degrees",
@@ -754,7 +7624,12 @@ var FIELD_WORDS = [
 	"storey",
 	"type",
 	"globalid",
-	"material"
+	"material",
+	"title",
+	"status",
+	"number",
+	"priority",
+	"level"
 ];
 var LIST_WORDS = /* @__PURE__ */ new Map([
 	["names", "name"],
@@ -763,6 +7638,20 @@ var LIST_WORDS = /* @__PURE__ */ new Map([
 	["storeys", "storey"],
 	["types", "type"]
 ]);
+/** `the <word> of`: words that are not a fact (they have their own forms). Any other word is a field of the thing `of` names (C.5). */
+var NOT_FIELDS = /* @__PURE__ */ new Set([
+	"count",
+	"number",
+	"names",
+	"globalids",
+	"classes",
+	"storeys",
+	"types",
+	"elapsed",
+	"walked",
+	"selection"
+]);
+var isFieldWord = (w) => /^[a-z_][a-z0-9_.]*$/i.test(w) && !NOT_FIELDS.has(w.toLowerCase());
 /** The chunk words: `item 2 of x` (singular) and `the number of items in x` / `repeat for each item` (either). */
 var CHUNK_ONE = /* @__PURE__ */ new Map([
 	["item", "item"],
@@ -817,6 +7706,14 @@ var Cursor = class {
 	i = 0;
 	/** Reading a full expression (text, comparisons, `there are`) rather than only a number. */
 	rich = false;
+	/** A number may carry a glued length unit (`2m`): set while a length is read. */
+	lengthOk = false;
+	/** The trailing word that ends a `where` in the elements being read (a tint colour, `off`), for the elements of a relation too. */
+	trailing = false;
+	/** Where the last `parseElements` ended: a word right there that is close to a relation word is a typo of it. */
+	elemEnd = -1;
+	/** The extensions named by `use` lines and the ones touched so far (shared by the cursors of one script). */
+	state = null;
 	constructor(toks, lineNo) {
 		this.toks = toks;
 		this.lineNo = lineNo;
@@ -857,20 +7754,195 @@ var Cursor = class {
 	/** An error that points just after the last token read. */
 	failEnd(message, hint) {
 		const l = this.toks[this.toks.length - 1];
-		return new ScriptError(message, this.lineNo, l.end, l.end + 1, hint);
+		return new ScriptError(message, this.lineNo, l.end, l.end + 1, hint, expectedFor(message));
 	}
 	/** An error that points at the next token (or the end of the line). */
 	fail(message, hint, tok = this.peek()) {
 		if (!tok) return this.failEnd(message, hint);
-		return new ScriptError(message, tok.line, tok.col, tok.end, hint);
+		return new ScriptError(message, tok.line, tok.col, tok.end, hint, expectedFor(message));
 	}
 };
+/** The words that could stand where an `Expected which elements` error stops. */
+var expectedFor = (message) => /^Expected which elements/.test(message) ? { expected: ELEMENT_WORDS } : {};
 var describe = (t) => {
 	if (!t) return "the end of the line";
 	if (t.type === "string") return `the text "${t.text}"`;
 	return `\`${t.text}\``;
 };
-function parseExpr(c) {
+/** The grammar productions being read, outermost first (names of docs-features/animation-script-grammar.md). Parsing is synchronous, so one stack serves. */
+var ruleStack = [];
+/** The rule path now; an error that is thrown picks it up once, at the innermost rule it passes. */
+function markRule(e) {
+	if (e instanceof ScriptError) {
+		if (!e.rule) e.rule = ruleStack.slice();
+	} else if (typeof e === "object" && e !== null && !bugRules.has(e)) bugRules.set(e, ruleStack.slice());
+}
+/** The rule path at the throw of something that is not a `ScriptError` (a bug). */
+var bugRules = /* @__PURE__ */ new WeakMap();
+/** Every rule name the parser can put in a trace: they are all nonterminals of the grammar page (a test checks that). */
+var TRACE_RULES = /* @__PURE__ */ new Set([
+	"Script",
+	"Statement",
+	"Simple",
+	"Together",
+	"If",
+	"Param",
+	"Use",
+	"UseExt",
+	"Def",
+	"Handler",
+	"Function",
+	"Repeat",
+	"While",
+	"RepeatWith",
+	"ForEach",
+	"ForEachIssue",
+	"ForEachIn",
+	"ExtStmt",
+	"Relation",
+	"Elements"
+]);
+/** Run `f` inside the rules `names` (pushed in order). */
+function inRules(names, f) {
+	const depth = ruleStack.length;
+	ruleStack.push(...names);
+	try {
+		return f();
+	} catch (e) {
+		markRule(e);
+		throw e;
+	} finally {
+		ruleStack.length = depth;
+	}
+}
+/** A parse function that stands for the grammar rule `name`: the same function, with the rule on the stack while it runs. */
+function traced(name, f) {
+	TRACE_RULES.add(name);
+	return (...a) => inRules([name], () => f(...a));
+}
+var SIMPLE_RULES = {
+	fly: "Fly",
+	orbit: "Orbit",
+	set: "SetStmt",
+	mode: "ModeStmt",
+	apply: "ApplyStmt",
+	show: "Visibility",
+	hide: "Visibility",
+	isolate: "Visibility",
+	select: "SelectStmt",
+	caption: "Caption",
+	label: "Label",
+	hover: "Hover",
+	wait: "Wait",
+	put: "Put",
+	schedule: "Schedule",
+	at: "At",
+	tint: "Tint",
+	explode: "Explode",
+	collapse: "Collapse",
+	focus: "Focus",
+	section: "Section",
+	run: "Run",
+	export: "Export",
+	return: "Return",
+	fade: "FadeNew",
+	exit: "ExitRepeat",
+	next: "NextRepeat",
+	walk: "WalkTo",
+	examine: "Examine",
+	complete: "Complete",
+	add: "AddStmt",
+	subtract: "SubtractStmt",
+	log: "Log",
+	speed: "Speed",
+	cut: "CutLevels",
+	ghost: "Ghost",
+	desaturate: "Desaturate",
+	highlight: "Highlight",
+	clear: "ClearLook",
+	legend: "Legend"
+};
+for (const r of [
+	"Fly",
+	"Orbit",
+	"SetStmt",
+	"ModeStmt",
+	"ApplyStmt",
+	"Visibility",
+	"SelectStmt",
+	"Caption",
+	"Label",
+	"Hover",
+	"Wait",
+	"Put",
+	"Schedule",
+	"At",
+	"Tint",
+	"Explode",
+	"Collapse",
+	"Focus",
+	"Section",
+	"Run",
+	"Export",
+	"Return",
+	"FadeNew",
+	"ExitRepeat",
+	"NextRepeat",
+	"WalkTo",
+	"Examine",
+	"Complete",
+	"AddStmt",
+	"SubtractStmt",
+	"Log",
+	"CutLevels",
+	"Ghost",
+	"Desaturate",
+	"Highlight",
+	"ClearLook",
+	"Legend"
+]) TRACE_RULES.add(r);
+/** The rules below `Statement` for a line, by its first words: `Simple Fly`, `Together`, `Def Handler`. Empty when the line starts with no statement word. */
+function statementRules(toks) {
+	const w = (k) => lowerWord(toks[k]);
+	const first = w(0);
+	if (first === "together" || first === "if" || first === "param" || first === "use") return [first === "use" && toks[1]?.type === "word" ? "UseExt" : first[0].toUpperCase() + first.slice(1)];
+	if (first === "on") return ["Def", "Handler"];
+	if (first === "function") return ["Def", "Function"];
+	if (first === "repeat") {
+		if (w(1) === "while" || w(1) === "until") return ["While"];
+		if (w(1) === "with") return ["RepeatWith"];
+		if (w(1) === "for" && w(2) === "each") return [w(3) === "issue" || w(3) === "issues" ? "ForEachIssue" : w(3) === "element" || w(3) === "elements" || w(3) === "set" || w(3) === "sets" ? "ForEach" : "ForEachIn"];
+		return ["Repeat"];
+	}
+	const simple = SIMPLE_RULES[first];
+	if (simple) return ["Simple", simple];
+	return findStatement(first) ? ["Simple", "ExtStmt"] : [];
+}
+/** The relation words and `except`: what may follow elements (the typo `withn` is then a `within`). */
+var relationStarts = () => [...[...relationWords()].filter((w) => !w.includes(".")), "except"];
+/** "I did not expect `x` here.", with the words that could stand there as did-you-mean and, for a close match, a fix. */
+function unexpected(c, t, candidates, usage) {
+	const afterElements = c.elemEnd === c.i;
+	const cand = [.../* @__PURE__ */ new Set([...candidates, ...afterElements ? relationStarts() : []])];
+	const near = t.type === "word" ? nearest(t.text, cand) : [];
+	const fix = t.type === "word" ? typoFix(tspan(t), t.text, near) : void 0;
+	const err = makeError("syntax.unexpected", {
+		word: describe(t),
+		usage,
+		best: fix?.[0]?.text ?? ""
+	}, tspan(t), {
+		suggestions: near,
+		expected: afterElements ? [.../* @__PURE__ */ new Set([...relationStarts(), ...candidates])] : cand,
+		...fix ? { fix } : {}
+	});
+	if (afterElements) err.rule = [
+		...ruleStack,
+		"Elements",
+		"Relation"
+	];
+	return err;
+}
+function parseExprImpl(c) {
 	let left = parseTerm(c);
 	for (;;) {
 		const t = c.peek();
@@ -887,7 +7959,8 @@ function parseExpr(c) {
 		} else return left;
 	}
 }
-function parseTerm(c) {
+var parseExpr = traced("Expr", parseExprImpl);
+function parseTermImpl(c) {
 	let left = parseUnary(c);
 	for (;;) {
 		const t = c.peek();
@@ -905,7 +7978,8 @@ function parseTerm(c) {
 		} else return left;
 	}
 }
-function parseUnary(c) {
+var parseTerm = traced("Term", parseTermImpl);
+function parseUnaryImpl(c) {
 	const t = c.peek();
 	if (t && t.type === "punct" && t.text === "-") {
 		c.i++;
@@ -924,8 +7998,9 @@ function parseUnary(c) {
 	}
 	return parsePower(c);
 }
+var parseUnary = traced("Unary", parseUnaryImpl);
 /** `a ^ b`: right to left, and tighter than a minus sign in front (-2 ^ 2 is -4). */
-function parsePower(c) {
+function parsePowerImpl(c) {
 	const base = parsePrimary(c);
 	const t = c.peek();
 	if (t && t.type === "punct" && t.text === "^") {
@@ -941,8 +8016,9 @@ function parsePower(c) {
 	}
 	return base;
 }
+var parsePower = traced("Power", parsePowerImpl);
 /** The thing after `of` / `in` of a property, a chunk or a sort: one value (a name, text, a call, `it`, another `the ... of`). */
-function parseOperand(c) {
+function parseOperandImpl(c) {
 	const was = c.rich;
 	c.rich = true;
 	try {
@@ -951,6 +8027,7 @@ function parseOperand(c) {
 		c.rich = was;
 	}
 }
+var parseOperand = traced("Operand", parseOperandImpl);
 /** Does `item`, `word`, `line` or `char` at the cursor start a chunk (`item 2 of x`), rather than being a name? It does when an `of` follows the number. */
 function looksLikeChunk(c) {
 	if (!CHUNK_ONE.has(c.word())) return false;
@@ -996,7 +8073,7 @@ function startsValue(c) {
 	if (!t || t.type !== "word") return false;
 	const w = lowerWord(t);
 	const w1 = c.word(1);
-	if (w === "the") return w1 === "count" || w1 === "number" && c.word(2) === "of" || (FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1)) && c.word(2) === "of";
+	if (w === "the") return w1 === "count" || w1 === "elapsed" && c.word(2) === "time" || w1 === "walked" && c.word(2) === "distance" || w1 === "number" && c.word(2) === "of" || (FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1) || c.peek(1)?.type === "word" && isFieldWord(w1)) && c.word(2) === "of";
 	if (w === "property") {
 		const n = c.peek(1);
 		return n?.type === "string" || n?.type === "word" && c.word(2) === "of";
@@ -1008,11 +8085,27 @@ function startsValue(c) {
 	].includes(w1);
 	return looksLikeChunk(c);
 }
-function parsePrimary(c) {
+function parsePrimaryImpl(c) {
 	const t = c.peek();
 	if (!t) throw c.failEnd("Expected a number here.", "Write a number such as 2, or a name you set with `put`.");
 	if (t.type === "number") {
+		if (t.length && !c.lengthOk) throw makeError("value.length-not-here", { text: `${t.text}${t.length}` }, tspan(t));
 		c.i++;
+		if (t.unit === "min") return {
+			k: "bin",
+			op: "*",
+			a: {
+				k: "num",
+				v: t.num,
+				...tspan(t)
+			},
+			b: {
+				k: "num",
+				v: 60,
+				...tspan(t)
+			},
+			...tspan(t)
+		};
 		return {
 			k: "num",
 			v: t.num,
@@ -1038,6 +8131,20 @@ function parsePrimary(c) {
 		if (w === "the" && c.word(1) === "count") {
 			c.i += 2;
 			if (!c.eatWord("of")) throw c.fail(`Expected \`of\` after \`the count\`, found ${describe(c.peek())}.`, "For example: the count of class IfcDoor.");
+			const ct = c.peek();
+			const coll = ct && ct.type === "word" ? findCollection(ct.text) : null;
+			if (coll && coll.plural && coll.hit.def.source !== "elements") {
+				const nx = c.peek(1);
+				if (!(nx && nx.type === "word" && (nx.text.toLowerCase() === "where" || relationWords().has(nx.text.toLowerCase())))) {
+					c.i++;
+					touch(c, coll.hit.ext, tspan(ct));
+					return {
+						k: "countRows",
+						collection: `${coll.hit.ext.ns}.${coll.hit.def.plural}`,
+						...span(tspan(t), tspan(ct))
+					};
+				}
+			}
 			const target = parseElementsArg(c);
 			return {
 				k: "count",
@@ -1047,7 +8154,7 @@ function parsePrimary(c) {
 		}
 		if (w === "the") {
 			const w1 = c.word(1);
-			if (w1 === "number" && c.word(2) === "of") {
+			if (w1 === "number" && c.word(2) === "of" && CHUNK_ANY.has(c.word(3))) {
 				c.i += 3;
 				const u = c.peek();
 				const unit = CHUNK_ANY.get(lowerWord(u));
@@ -1062,14 +8169,12 @@ function parsePrimary(c) {
 					...span(tspan(t), of)
 				};
 			}
-			if (FIELD_WORDS.includes(w1) && c.word(2) === "of") {
+			if (w1 === "elapsed" && c.word(2) === "time" || w1 === "walked" && c.word(2) === "distance") {
 				c.i += 3;
-				const of = parseOperand(c);
 				return {
-					k: "prop",
-					field: w1,
-					of,
-					...span(tspan(t), of)
+					k: "var",
+					name: w1,
+					...tspan(t)
 				};
 			}
 			if (LIST_WORDS.has(w1) && c.word(2) === "of") {
@@ -1080,6 +8185,18 @@ function parsePrimary(c) {
 					field: LIST_WORDS.get(w1),
 					target,
 					...span(tspan(t), target)
+				};
+			}
+			if ((FIELD_WORDS.includes(w1) || c.peek(1)?.type === "word" && isFieldWord(w1)) && c.word(2) === "of") {
+				const fieldTok = c.peek(1);
+				c.i += 3;
+				const of = parseOperand(c);
+				return {
+					k: "prop",
+					field: FIELD_WORDS.includes(w1) ? w1 : fieldTok.text,
+					fieldSpan: tspan(fieldTok),
+					of,
+					...span(tspan(t), of)
 				};
 			}
 		}
@@ -1097,6 +8214,7 @@ function parsePrimary(c) {
 				k: "prop",
 				field: f.type === "string" ? f.text : "",
 				...fieldNode ? { fieldNode } : {},
+				fieldSpan: tspan(f),
 				of,
 				...span(tspan(t), of)
 			};
@@ -1188,8 +8306,9 @@ function parsePrimary(c) {
 	}
 	throw c.fail(`Expected a number, found ${describe(t)}.`, t.type === "string" ? "Numbers are written without quotes." : void 0);
 }
+var parsePrimary = traced("Primary", parsePrimaryImpl);
 /** `name(arg, arg)`: the name and the `(` touch. */
-function parseCall(c) {
+function parseCallImpl(c) {
 	const t = c.next();
 	c.i++;
 	const args = [];
@@ -1215,8 +8334,9 @@ function parseCall(c) {
 		...span(tspan(t), tspan(c.last()))
 	};
 }
+var parseCall = traced("CallExpr", parseCallImpl);
 /** Elements after `the count of` / `there are`: as everywhere, or in parentheses (needed when more follows a `where`). */
-function parseElementsArg(c) {
+function parseElementsArgImpl(c) {
 	try {
 		return parseElementsArg1(c);
 	} catch (e) {
@@ -1224,6 +8344,7 @@ function parseElementsArg(c) {
 		throw e;
 	}
 }
+var parseElementsArg = traced("ElementsArg", parseElementsArgImpl);
 function parseElementsArg1(c) {
 	const t = c.peek();
 	if (t && t.type === "punct" && t.text === "(") {
@@ -1238,6 +8359,7 @@ function parseElementsArg1(c) {
 		const inner = c.toks.slice(c.i + 1, j);
 		if (inner.length === 0) throw c.fail("Expected which elements inside the parentheses.", ELEMENT_HELP, t);
 		const ic = new Cursor(inner, c.lineNo);
+		ic.state = c.state;
 		const e = parseElements(ic);
 		if (!ic.atEnd) throw ic.fail(`I did not expect ${describe(ic.peek())} after the elements.`, "Elements are `where <criteria>`, `class IfcDoor`, `set \"Name\"`, ... A criteria joins its tests with `and` inside the `where`: where class = IfcDoor and storey = \"Level 1\".");
 		c.i = j + 1;
@@ -1255,7 +8377,7 @@ function parseFull(c) {
 		c.rich = was;
 	}
 }
-function parseOr(c) {
+function parseOrImpl(c) {
 	let left = parseAnd(c);
 	for (;;) {
 		if (!c.eatWord("or")) return left;
@@ -1268,7 +8390,8 @@ function parseOr(c) {
 		};
 	}
 }
-function parseAnd(c) {
+var parseOr = traced("Cond", parseOrImpl);
+function parseAndImpl(c) {
 	let left = parseNot(c);
 	for (;;) {
 		if (!c.eatWord("and")) return left;
@@ -1281,7 +8404,8 @@ function parseAnd(c) {
 		};
 	}
 }
-function parseNot(c) {
+var parseAnd = traced("CAnd", parseAndImpl);
+function parseNotImpl(c) {
 	const t = c.peek();
 	if (t && t.type === "word" && t.text.toLowerCase() === "not") {
 		c.i++;
@@ -1296,7 +8420,8 @@ function parseNot(c) {
 	}
 	return parseCmp(c);
 }
-function parseCmp(c) {
+var parseNot = traced("CNot", parseNotImpl);
+function parseCmpImpl(c) {
 	const left = parseCat(c);
 	const w = c.word();
 	const w1 = c.word(1);
@@ -1339,7 +8464,8 @@ function parseCmp(c) {
 		...span(left, right)
 	};
 }
-function parseCat(c) {
+var parseCmp = traced("Cmp", parseCmpImpl);
+function parseCatImpl(c) {
 	let left = parseExpr(c);
 	for (;;) {
 		let space = false;
@@ -1355,14 +8481,70 @@ function parseCat(c) {
 		};
 	}
 }
+var parseCat = traced("Cat", parseCatImpl);
 /** A number with an optional unit word after it. */
-function parseQuantity(c, units) {
+function parseQuantityImpl(c, units) {
+	const first = c.peek();
 	const n = parseExpr(c);
+	const t = c.peek();
 	const w = c.word();
-	if (units.has(w)) c.i++;
+	if (units.has(w)) {
+		c.i++;
+		return n;
+	}
+	if (units === SECOND_UNITS) {
+		if (MINUTE_UNITS.has(w)) {
+			c.i++;
+			return {
+				k: "bin",
+				op: "*",
+				a: n,
+				b: {
+					k: "num",
+					v: 60,
+					...tspan(t)
+				},
+				...span(n, tspan(t))
+			};
+		}
+		if (t && t.type === "word" && !STOP_WORDS.has(w)) {
+			if (nearest(t.text, ["seconds", "minutes"]).length) throw unexpected(c, t, ["seconds", "minutes"], "Write the time with a unit: 2 seconds or 2 minutes.");
+		}
+		if (n.k === "num" && first?.type === "number" && !first.unit && !first.length) return {
+			...n,
+			bare: true
+		};
+	}
 	return n;
 }
-function parseStr(c, what) {
+var parseQuantity = traced("Quantity", parseQuantityImpl);
+/** `issue <it|number|text>` after `to` / `examine` / `complete`: the issue a statement acts on. */
+function parseIssueRef(c, usage) {
+	if (!c.eatWord("issue")) throw c.fail(`Expected \`issue\` and which one, found ${describe(c.peek())}.`, usage);
+	if (c.atEnd) throw c.failEnd("Expected which issue after `issue`.", usage);
+	return parseOperand(c);
+}
+/** The options of the issue statements: `over N seconds`, `for N seconds`, `at N metres per second`. */
+function parseIssueOptions(c, allowed, usage) {
+	const o = {};
+	while (!c.atEnd) {
+		const t = c.peek();
+		const w = lowerWord(t);
+		if (t.type !== "word" || !allowed.includes(w)) throw unexpected(c, t, allowed, usage);
+		if (o[w] !== void 0) throw c.fail(`\`${w}\` is given twice in this statement.`);
+		c.i++;
+		if (w === "at") {
+			o.at = parseExpr(c);
+			if (c.eatWord("metres", "meters", "metre", "meter", "m")) {
+				if (c.eatPunct("/")) {
+					if (!c.eatWord("s", "sec")) throw c.fail(`Expected \`s\` after \`m/\`, found ${describe(c.peek())}.`, "Write at 1.4 metres per second.");
+				} else if (!c.eatWord("per") || !c.eatWord("second", "seconds", "sec", "s")) throw c.fail(`Expected \`per second\` after the metres, found ${describe(c.peek())}.`, "Write at 1.4 metres per second.");
+			} else if (c.word() === "per") throw c.fail("Expected `metres` before `per second`.", "Write at 1.4 metres per second.");
+		} else o[w] = parseQuantity(c, SECOND_UNITS);
+	}
+	return o;
+}
+function parseStrImpl(c, what) {
 	const first = c.peek();
 	if (!first) throw c.failEnd(`Expected ${what}.`, "Write it in double quotes, like \"Level 2\".");
 	const parts = [];
@@ -1404,6 +8586,14 @@ function parseStr(c, what) {
 		...span(tspan(first), tspan(endTok))
 	};
 }
+var parseStr = traced("Str", parseStrImpl);
+var SOFT_WORDS = [
+	"ghost",
+	"desaturate",
+	"highlight",
+	"clear",
+	"legend"
+];
 var OPTION_USAGE = {
 	over: "over N seconds",
 	ease: "ease in, ease out, ease in out or ease linear",
@@ -1412,7 +8602,7 @@ var OPTION_USAGE = {
 	for: "for N seconds",
 	by: "by N"
 };
-function parseEase(c) {
+function parseEaseImpl(c) {
 	const t = c.peek();
 	const w = lowerWord(t);
 	if (w === "linear") {
@@ -1438,16 +8628,13 @@ function parseEase(c) {
 		"linear"
 	]) : void 0);
 }
+var parseEase = traced("Ease", parseEaseImpl);
 function parseOptions(c, allowed) {
 	const o = {};
 	while (!c.atEnd) {
 		const t = c.peek();
 		const w = lowerWord(t);
-		if (t.type !== "word" || !allowed.includes(w)) {
-			const usage = allowed.map((k) => `\`${OPTION_USAGE[k]}\``).join(", ");
-			const dym = t.type === "word" ? didYouMean(t.text, allowed) : "";
-			throw c.fail(`I did not expect ${describe(t)} here.`, `${dym ? `${dym} ` : ""}This statement can end with ${usage}.`);
-		}
+		if (t.type !== "word" || !allowed.includes(w)) throw unexpected(c, t, allowed, `This statement can end with ${allowed.map((k) => `\`${OPTION_USAGE[k]}\``).join(", ")}.`);
 		if (o[w] !== void 0) throw c.fail(`\`${w}\` is given twice in this statement.`);
 		c.i++;
 		if (w === "ease") o.ease = parseEase(c);
@@ -1465,14 +8652,19 @@ function buildQuery(toks) {
 	let text = "";
 	const starts = [];
 	const subs = [];
+	const cols = [];
 	let valuePos = false;
 	let betweenPending = false;
 	let prevIn = false;
 	const parens = [];
 	let prev = "";
+	let afterOperand = false;
 	for (const t of toks) {
 		let piece = t.text;
 		let pendingSub = "";
+		const operandBefore = afterOperand;
+		const inValue = valuePos;
+		afterOperand = false;
 		const wasIn = prevIn;
 		prevIn = false;
 		if (t.type === "word") {
@@ -1494,11 +8686,25 @@ function buildQuery(toks) {
 			} else {
 				piece = valuePos ? `'${t.text.replace(/'/g, "''")}'` : t.text;
 				if (valuePos) pendingSub = t.text;
-				valuePos = false;
+				else cols.push({
+					name: t.text,
+					line: t.line,
+					col: t.col,
+					end: t.end
+				});
+				valuePos = !inValue && operandBefore && t.text.toLowerCase() === "contains";
+				afterOperand = !inValue && !valuePos;
 			}
 		} else if (t.type === "string") {
 			piece = valuePos ? `'${t.text.replace(/'/g, "''")}'` : `"${t.text.replace(/"/g, "\"\"")}"`;
+			if (!valuePos) cols.push({
+				name: t.text,
+				line: t.line,
+				col: t.col,
+				end: t.end
+			});
 			valuePos = false;
+			afterOperand = !inValue;
 		} else if (t.type === "number") valuePos = false;
 		else if (t.text === "(") {
 			parens.push(wasIn);
@@ -1530,67 +8736,189 @@ function buildQuery(toks) {
 	return {
 		text,
 		starts,
-		subs
+		subs,
+		cols
 	};
 }
+/** `by <field> [ramp <name> [reversed]] [colours c, c] [from A to B] [steps N] [as categories|numbers]`, after the elements of a `tint`. */
+function parseTintByImpl(c) {
+	c.i++;
+	const f = c.peek();
+	if (!f || f.type !== "word" && f.type !== "string") throw c.fail(`Expected the field to tint by after \`by\`, found ${describe(f)}.`, "For example: tint everything by class, tint class IfcWall by \"Pset_WallCommon.FireRating\", or tint everything by fourd.percent ramp traffic.");
+	c.i++;
+	const out = {
+		field: f.text,
+		fieldSpan: tspan(f)
+	};
+	const seen = /* @__PURE__ */ new Set();
+	while (!c.atEnd) {
+		const t = c.peek();
+		const w = lowerWord(t);
+		if (t.type !== "word" || w === "fading") break;
+		if (![
+			"ramp",
+			"colours",
+			"colors",
+			"from",
+			"steps",
+			"as"
+		].includes(w)) throw unexpected(c, t, [
+			"ramp",
+			"colours",
+			"from",
+			"steps",
+			"as",
+			"fading"
+		], "A tint by a field can have `ramp <name> [reversed]`, `colours c, c, ...`, `from A to B`, `steps N`, `as categories|numbers` and `fading over N`.");
+		const key = w === "colors" ? "colours" : w;
+		if (seen.has(key)) throw c.fail(`\`${w}\` is given twice in this statement.`);
+		seen.add(key);
+		const keyTok = t;
+		c.i++;
+		if (key === "ramp") {
+			const r = c.peek();
+			if (!r || r.type !== "word") throw c.fail(`Expected the name of a ramp after \`ramp\`, found ${describe(r)}.`, "The ramps are viridis, heat, blues, traffic and diverging.");
+			c.i++;
+			out.ramp = {
+				v: r.text,
+				...tspan(r)
+			};
+			if (c.eatWord("reversed")) out.reversed = true;
+			out.rampSpan = span(tspan(keyTok), tspan(c.last()));
+		} else if (key === "colours") {
+			const cols = [];
+			for (;;) {
+				const col = c.peek();
+				if (!col || !(col.type === "colour" || col.type === "word" || col.type === "string")) throw c.fail(`Expected a colour, found ${describe(col)}.`, "For example: colours red, green, #1e88e5.");
+				c.i++;
+				cols.push({
+					v: col.text,
+					...tspan(col)
+				});
+				if (!c.eatPunct(",")) break;
+			}
+			out.colours = cols;
+		} else if (key === "from") {
+			out.from = parseExpr(c);
+			if (!c.eatWord("to")) throw c.fail(`Expected \`to\` and the last value, found ${describe(c.peek())}.`, "For example: from 0 to 100.");
+			out.to = parseExpr(c);
+		} else if (key === "steps") out.steps = parseExpr(c);
+		else {
+			const a = c.peek();
+			const aw = lowerWord(a);
+			if (aw !== "categories" && aw !== "numbers") throw c.fail(`Expected \`categories\` or \`numbers\` after \`as\`, found ${describe(a)}.`, "For example: as numbers.");
+			c.i++;
+			out.as = aw;
+		}
+	}
+	return out;
+}
+var parseTintBy = traced("TintBy", parseTintByImpl);
 var isColourTok = (t) => !!t && (t.type === "colour" || t.type === "word" && (t.text.toLowerCase() in COLOUR_NAMES || TINT_OFF.includes(t.text.toLowerCase())));
-function parseWhere(c, kw, endColour = false) {
+var isOffTok = (t) => !!t && t.type === "word" && TINT_OFF.includes(t.text.toLowerCase());
+/** Is a value due after this token (a comparison sign, `like`, an opening bracket, `and` ...)? Then the next word is a value, not a stop word. */
+function valueDue(prev) {
+	return prev.type === "punct" && [
+		"=",
+		"==",
+		"!=",
+		"<>",
+		"<",
+		"<=",
+		">",
+		">=",
+		"(",
+		","
+	].includes(prev.text) || prev.type === "word" && [
+		"like",
+		"contains",
+		"between",
+		"and",
+		"or",
+		"not",
+		"in",
+		"is"
+	].includes(prev.text.toLowerCase());
+}
+/** Does a relation (`within 2 m of`, `connected to`, ...) start at token `i`? Only with its partner word (or number) next (A.6). */
+function relationAt(toks, i) {
+	const t = toks[i];
+	if (!t || t.type !== "word") return false;
+	const w = t.text.toLowerCase();
+	if (!relationWords().has(w)) return false;
+	for (const r of findRelations(w)) {
+		const [, second] = r.def.words;
+		if (second) {
+			if (lowerWord(toks[i + 1]) === second) return true;
+		} else if (r.def.starts ? r.def.starts(toks[i + 1], toks[i + 2]) : true) return true;
+	}
+	return false;
+}
+/** `the name of it` in value position of a criteria becomes one word, a fact of the loop row (read when the script compiles). */
+function mergeFacts(toks) {
+	const out = [];
+	for (let j = 0; j < toks.length; j++) {
+		const t = toks[j];
+		const prev = out[out.length - 1];
+		if (t.type === "word" && t.text.toLowerCase() === "the" && prev && valueDue(prev) && toks[j + 1]?.type === "word" && lowerWord(toks[j + 2]) === "of" && lowerWord(toks[j + 3]) === "it" && isFieldWord(toks[j + 1].text)) {
+			const last = toks[j + 3];
+			out.push({
+				type: "word",
+				text: `the ${toks[j + 1].text} of it`,
+				line: t.line,
+				col: t.col,
+				end: last.end
+			});
+			j += 3;
+		} else out.push(t);
+	}
+	return out;
+}
+function parseWhereImpl(c, kw, trailing = false) {
 	const toks = [];
 	let depth = 0;
 	while (!c.atEnd) {
 		const t = c.peek();
-		if (endColour && depth <= 0 && toks.length > 0 && isColourTok(t)) {
-			const prev = toks[toks.length - 1];
+		if (trailing && depth <= 0 && toks.length > 0 && (trailing === "colour" ? isColourTok(t) : isOffTok(t))) {
 			const n = c.peek(1);
-			if (!(prev.type === "punct" && [
-				"=",
-				"==",
-				"!=",
-				"<>",
-				"<",
-				"<=",
-				">",
-				">=",
-				"(",
-				","
-			].includes(prev.text) || prev.type === "word" && [
-				"like",
-				"between",
-				"and",
-				"or",
-				"not",
-				"in",
-				"is"
-			].includes(prev.text.toLowerCase())) && (!n || lowerWord(n) === "fading")) break;
+			if (!valueDue(toks[toks.length - 1]) && (!n || lowerWord(n) === "fading" || trailing === "colour" && ["for"].includes(lowerWord(n)))) break;
 		}
 		if (t.type === "punct" && t.text === "(") depth++;
 		else if (t.type === "punct" && t.text === ")") depth--;
 		else if (depth <= 0 && t.type === "word" && STOP_WORDS.has(t.text.toLowerCase())) break;
+		else if (depth <= 0 && toks.length > 0 && t.type === "word" && !valueDue(toks[toks.length - 1]) && (relationAt(c.toks, c.i) || t.text.toLowerCase() === "in" && c.word(1) === "order" && c.word(2) === "of")) break;
 		else if (t.type === "punct" && (t.text === "+" || t.text === "*" || t.text === "/" || t.text === "&")) throw c.fail(`\`${t.text}\` cannot be used in a criteria query.`);
 		toks.push(t);
 		c.i++;
 	}
 	if (toks.length === 0) throw c.fail("Expected a condition after `where`.", "For example: where class = IfcPump and storey = \"Level 2\".", kw);
-	const { text, starts, subs } = buildQuery(toks);
+	const merged = mergeFacts(toks);
+	const { text, starts, subs, cols } = buildQuery(merged);
 	try {
 		parseQuery(text);
 	} catch (e) {
 		if (e instanceof QueryError) {
 			let k = 0;
 			for (let j = 0; j < starts.length; j++) if (starts[j] <= e.pos) k = j;
-			const bad = toks[k];
+			const bad = merged[k];
 			const hint = /expected AND, OR/i.test(e.bare) ? "Put text values with spaces in double quotes, like storey = \"Level 2\"." : void 0;
 			throw new ScriptError(`In the criteria: ${e.bare}.`, bad.line, bad.col, bad.end, hint);
 		}
 		throw e;
 	}
+	for (const sub of subs) {
+		const m = /^the (\S+) of it$/.exec(sub.name);
+		if (m) sub.fact = { field: m[1] };
+	}
 	return {
 		k: "query",
 		query: text,
 		...subs.length ? { subs } : {},
+		...cols.length ? { cols } : {},
 		...span(tspan(kw), tspan(toks[toks.length - 1]))
 	};
 }
+var parseWhere = traced("Criteria", parseWhereImpl);
 var ELEMENT_HELP = "Write `where <criteria>`, `class IfcPump`, `set \"Name\"`, `the selection`, `everything`, `it`, `elements \"id\", \"id\"`, or `active`, `completed`, `critical`.";
 var ELEMENT_WORDS = [
 	"where",
@@ -1605,122 +8933,387 @@ var ELEMENT_WORDS = [
 	"completed",
 	"critical"
 ];
-function parseElements(c, endColour = false) {
+/** Elements: a base narrowed by relations, left to right; or relations alone (everything, narrowed). */
+function parseElementsImpl(c, trailing = false) {
+	const tr = trailing === true ? "colour" : trailing;
+	const was = c.trailing;
+	c.trailing = tr;
+	try {
+		const first = c.peek();
+		if (!first) throw c.failEnd("Expected which elements.", ELEMENT_HELP);
+		const start = tspan(first);
+		const base = relationAt(c.toks, c.i) ? null : parseElemBase(c, tr);
+		const relations = [];
+		while (relationAt(c.toks, c.i)) relations.push(parseRelation(c));
+		if (relations.length === 0) return base;
+		const end = relations[relations.length - 1];
+		return {
+			k: "narrow",
+			base,
+			relations,
+			...span(start, end)
+		};
+	} finally {
+		c.trailing = was;
+		c.elemEnd = c.i;
+	}
+}
+var parseElements = traced("Elements", parseElementsImpl);
+function parseRelationImpl(c) {
+	const t = c.peek();
+	const hit = findRelations(lowerWord(t)).filter((r) => {
+		const [, second] = r.def.words;
+		return second ? lowerWord(c.peek(1)) === second : r.def.starts ? r.def.starts(c.peek(1), c.peek(2)) : true;
+	})[0];
+	c.i += hit.def.words.length;
+	const node = hit.def.parse(makeCtx(c, null));
+	return {
+		ext: hit.ext.ns,
+		rel: hit.def.words.join(" "),
+		node,
+		...span(tspan(t), tspan(c.last()))
+	};
+}
+var parseRelation = traced("Relation", parseRelationImpl);
+/** The word list of the tokens ahead (lower case words only, cut at the first other token), for set word lookup. */
+function wordsAhead(c, n = 4) {
+	const out = [];
+	for (let k = 0; k < n; k++) {
+		const x = c.peek(k);
+		if (!x || x.type !== "word") break;
+		out.push(x.text.toLowerCase());
+	}
+	return out;
+}
+/** One base of an element expression. */
+function parseElemBaseImpl(c, trailing = false) {
 	const t = c.peek();
 	if (!t) throw c.failEnd("Expected which elements.", ELEMENT_HELP);
 	const w = lowerWord(t);
-	if (t.type === "word") switch (w) {
-		case "where":
-			c.i++;
-			return parseWhere(c, t, endColour);
-		case "active":
-		case "completed":
-		case "critical":
-			c.i++;
-			return {
-				k: "schedule",
-				set: w,
-				...tspan(t)
-			};
-		case "class":
-		case "classes": {
-			c.i++;
-			const names = [];
-			for (;;) {
-				const n = c.peek();
-				if (!n || n.type !== "word" && n.type !== "string") throw c.fail(`Expected a class name after \`${t.text}\`, found ${describe(n)}.`, "For example: class IfcPump, or class IfcPump, IfcPipeSegment.");
-				c.i++;
-				names.push(n);
-				if (!c.eatPunct(",")) break;
-			}
-			const q = (n) => `'${n.text.replace(/'/g, "''")}'`;
-			const query = names.length === 1 ? `class = ${q(names[0])}` : `class IN (${names.map(q).join(", ")})`;
-			const subs = [];
-			let from = 0;
-			for (const n of names) {
-				const piece = q(n);
-				const at = query.indexOf(piece, from);
-				from = at + piece.length;
-				if (n.type === "word") subs.push({
-					at,
-					len: piece.length,
-					name: n.text
-				});
-			}
-			return {
-				k: "query",
-				query,
-				...subs.length ? { subs } : {},
-				...span(tspan(t), tspan(names[names.length - 1]))
-			};
+	if (t.type === "punct" && t.text === "(") {
+		let depth = 0;
+		let j = c.i;
+		for (; j < c.toks.length; j++) {
+			const x = c.toks[j];
+			if (x.type === "punct" && x.text === "(") depth++;
+			else if (x.type === "punct" && x.text === ")" && --depth === 0) break;
 		}
-		case "set": {
-			c.i++;
-			const n = c.peek();
-			if (!n || n.type !== "string") throw c.fail(`Expected the name of a selection set in double quotes after \`set\`, found ${describe(n)}.`, "For example: set \"Pumps\".");
-			c.i++;
-			return {
-				k: "set",
-				name: n.text,
-				...span(tspan(t), tspan(n))
-			};
-		}
-		case "the":
-			if (c.word(1) === "selection") {
-				c.i += 2;
+		if (j >= c.toks.length) throw c.fail(`Expected \`)\` to close the \`(\` at column ${t.col}.`, void 0, t);
+		const inner = c.toks.slice(c.i + 1, j);
+		if (inner.length === 0) throw c.fail("Expected which elements inside the parentheses.", ELEMENT_HELP, t);
+		const ic = new Cursor(inner, c.lineNo);
+		ic.lengthOk = c.lengthOk;
+		ic.state = c.state;
+		const e = parseElements(ic);
+		if (!ic.atEnd) throw ic.fail(`I did not expect ${describe(ic.peek())} after the elements.`, "Elements are `where <criteria>`, `class IfcDoor`, `set \"Name\"`, ... A criteria joins its tests with `and` inside the `where`: where class = IfcDoor and storey = \"Level 1\".");
+		c.i = j + 1;
+		return {
+			...e,
+			line: t.line,
+			col: t.col,
+			end: c.last().end
+		};
+	}
+	if (t.type === "word") {
+		const ahead = wordsAhead(c);
+		const sw = findSet(ahead, usedNs(c));
+		if (sw && (![
+			"where",
+			"class",
+			"classes",
+			"set",
+			"the",
+			"selection",
+			"everything",
+			"it",
+			"elements",
+			"active",
+			"completed",
+			"critical"
+		].includes(w) || [
+			"active",
+			"completed",
+			"critical"
+		].includes(w) && sw.length > 1)) {
+			if (isAmbiguous(sw.hit)) throw ambiguousError(sw.hit, ahead.slice(0, sw.length).join(" "), tspan(t));
+			const hit = sw.hit;
+			touch(c, hit.ext, tspan(t));
+			const how = hit.def.how;
+			if ("parse" in how) {
+				c.i += sw.length;
+				const node = how.parse(makeCtx(c, null));
 				return {
-					k: "selection",
+					k: "ext",
+					ext: hit.ext.ns,
+					set: hit.def.words.join(" "),
+					node,
 					...span(tspan(t), tspan(c.last()))
 				};
 			}
-			break;
-		case "selection":
-			c.i++;
+			c.i += sw.length;
 			return {
-				k: "selection",
-				...tspan(t)
-			};
-		case "everything":
-			c.i++;
-			return {
-				k: "everything",
-				...tspan(t)
-			};
-		case "it":
-			c.i++;
-			return {
-				k: "it",
-				...tspan(t)
-			};
-		case "elements": {
-			c.i++;
-			const ids = [];
-			let endTok = t;
-			for (;;) {
-				const n = c.peek();
-				if (!n || n.type !== "string") throw c.fail(`Expected a GlobalId in double quotes, found ${describe(n)}.`, "For example: elements \"2O2Fr$t4X7Zf8NOew3FLOH\", \"0Ib9fvY1X9u8wNBF1eRZkH\".");
-				c.i++;
-				ids.push(n.text);
-				endTok = n;
-				if (!c.eatPunct(",")) break;
-			}
-			return {
-				k: "gids",
-				ids,
-				...span(tspan(t), tspan(endTok))
+				k: "ext",
+				ext: hit.ext.ns,
+				set: hit.def.words.join(" "),
+				node: void 0,
+				...span(tspan(t), tspan(c.last()))
 			};
 		}
+		switch (w) {
+			case "where":
+				c.i++;
+				return parseWhere(c, t, trailing);
+			case "active":
+			case "completed":
+			case "critical":
+				c.i++;
+				return {
+					k: "schedule",
+					set: w,
+					...tspan(t)
+				};
+			case "class":
+			case "classes": {
+				c.i++;
+				const names = [];
+				for (;;) {
+					const n = c.peek();
+					if (!n || n.type !== "word" && n.type !== "string") throw c.fail(`Expected a class name after \`${t.text}\`, found ${describe(n)}.`, "For example: class IfcPump, or class IfcPump, IfcPipeSegment.");
+					c.i++;
+					names.push(n);
+					if (!c.eatPunct(",")) break;
+				}
+				const q = (n) => `'${n.text.replace(/'/g, "''")}'`;
+				const query = names.length === 1 ? `class = ${q(names[0])}` : `class IN (${names.map(q).join(", ")})`;
+				const subs = [];
+				let from = 0;
+				for (const n of names) {
+					const piece = q(n);
+					const at = query.indexOf(piece, from);
+					from = at + piece.length;
+					if (n.type === "word") subs.push({
+						at,
+						len: piece.length,
+						name: n.text
+					});
+				}
+				return {
+					k: "query",
+					query,
+					...subs.length ? { subs } : {},
+					...span(tspan(t), tspan(names[names.length - 1]))
+				};
+			}
+			case "set": {
+				c.i++;
+				const n = c.peek();
+				if (!n || n.type !== "string") throw c.fail(`Expected the name of a selection set in double quotes after \`set\`, found ${describe(n)}.`, "For example: set \"Pumps\".");
+				c.i++;
+				return {
+					k: "set",
+					name: n.text,
+					...span(tspan(t), tspan(n))
+				};
+			}
+			case "the":
+				if (c.word(1) === "selection") {
+					c.i += 2;
+					return {
+						k: "selection",
+						...span(tspan(t), tspan(c.last()))
+					};
+				}
+				break;
+			case "selection":
+				c.i++;
+				return {
+					k: "selection",
+					...tspan(t)
+				};
+			case "everything":
+				c.i++;
+				if (c.word() === "except") {
+					c.i++;
+					if (c.atEnd) throw c.failEnd("Expected which elements after `except`.", "For example: everything except class IfcWall.");
+					const of = parseElemBase(c, trailing);
+					return {
+						k: "except",
+						of,
+						...span(tspan(t), of)
+					};
+				}
+				return {
+					k: "everything",
+					...tspan(t)
+				};
+			case "it":
+				c.i++;
+				return {
+					k: "it",
+					...tspan(t)
+				};
+			case "elements": {
+				c.i++;
+				const ids = [];
+				let endTok = t;
+				for (;;) {
+					const n = c.peek();
+					if (!n || n.type !== "string") throw c.fail(`Expected a GlobalId in double quotes, found ${describe(n)}.`, "For example: elements \"2O2Fr$t4X7Zf8NOew3FLOH\", \"0Ib9fvY1X9u8wNBF1eRZkH\".");
+					c.i++;
+					ids.push(n.text);
+					endTok = n;
+					if (!c.eatPunct(",")) break;
+				}
+				return {
+					k: "gids",
+					ids,
+					...span(tspan(t), tspan(endTok))
+				};
+			}
+		}
 	}
-	const dym = t.type === "word" ? didYouMean(t.text, ELEMENT_WORDS) : "";
+	const dym = t.type === "word" ? didYouMean(t.text, [...ELEMENT_WORDS, ...setStartWords()]) : "";
 	throw c.fail(`Expected which elements, found ${describe(t)}.`, `${dym ? `${dym} ` : ""}${ELEMENT_HELP}`);
 }
+var parseElemBase = traced("ElemBase", parseElemBaseImpl);
+var NO_USED = /* @__PURE__ */ new Set();
+function usedNs(c) {
+	return c.state?.used ?? NO_USED;
+}
+function touch(c, ext, at) {
+	const st = c.state;
+	if (st && !st.exts[ext.ns] && !ext.hidden) st.exts[ext.ns] = {
+		ns: ext.ns,
+		options: [],
+		at,
+		explicit: false
+	};
+}
+function ambiguousError(a, name, at) {
+	const [x, y] = a.ambiguous;
+	return makeError("name.ambiguous", {
+		name,
+		a: x.written,
+		b: y.written,
+		ns: x.ext.ns
+	}, at);
+}
+/** The narrow facade an extension parses with. */
+function makeCtx(c, parser) {
+	const here = () => c.peek();
+	return {
+		cursor: c,
+		elements: (o) => parseElements(c, o?.trailing ?? false),
+		elementBase: () => parseElemBase(c, c.trailing),
+		expr: () => parseExpr(c),
+		full: () => parseFull(c),
+		str: (what) => parseStr(c, what),
+		length: () => parseLength(c),
+		quantity: () => parseQuantity(c, SECOND_UNITS),
+		options: (allowed) => parseOptions(c, allowed),
+		end: (hintWords, usage) => endOfStatement(c, hintWords, usage),
+		fail: (code, args = {}, at) => {
+			const tok = at ?? here() ?? c.last();
+			return makeError(code, args, "type" in tok ? tspan(tok) : tok);
+		}
+	};
+}
+/** `20 mm`, `2m`, `0.5 metres`: a number and its unit; the unit is required. */
+function parseLengthImpl(c) {
+	const first = c.peek();
+	if (!first) throw c.failEnd("Expected a distance.", "Write a number and a unit: 20 mm, 2 cm or 0.02 m.");
+	const was = c.lengthOk;
+	c.lengthOk = true;
+	let v;
+	try {
+		v = parseExpr(c);
+	} finally {
+		c.lengthOk = was;
+	}
+	const lastTok = c.last();
+	if (lastTok.type === "number" && lastTok.length && v.end === lastTok.end && (v.k === "num" || v.k === "neg")) return {
+		v,
+		unit: lastTok.length,
+		...span(tspan(first), tspan(lastTok))
+	};
+	const w = c.peek();
+	const lw = lowerWord(w);
+	const UNITS = {
+		m: "m",
+		metre: "m",
+		metres: "m",
+		meter: "m",
+		meters: "m",
+		cm: "cm",
+		mm: "mm"
+	};
+	if (w && w.type === "word" && UNITS[lw]) {
+		c.i++;
+		return {
+			v,
+			unit: UNITS[lw],
+			...span(tspan(first), tspan(w))
+		};
+	}
+	const shown = first.type === "number" ? first.text : v.k === "var" ? v.name : "it";
+	if (w && w.type === "word" && ![
+		"of",
+		"then",
+		"and",
+		"for",
+		"over",
+		"fading",
+		"with",
+		"by",
+		"ease",
+		"margin",
+		"around",
+		"to",
+		"from",
+		"colour",
+		"color",
+		"height",
+		"inner",
+		"radius",
+		"swing",
+		"width"
+	].includes(lw)) throw makeError("value.length-unit-unknown", { unit: w.text }, tspan(w));
+	throw makeError("value.length-unit-missing", { n: shown }, span(tspan(first), tspan(lastTok)));
+}
+var parseLength = traced("Length", parseLengthImpl);
 function endOfStatement(c, hintWords, usage) {
 	if (c.atEnd) return;
-	const t = c.peek();
-	const dym = t.type === "word" ? didYouMean(t.text, hintWords) : "";
-	throw c.fail(`I did not expect ${describe(t)} here.`, `${dym ? `${dym} ` : ""}${usage}`);
+	throw unexpected(c, c.peek(), hintWords, usage);
 }
-function parseValue(c) {
+/** `collection.unknown`: the word after `in` is not a collection. */
+function unknownCollection(w) {
+	const plurals = collections().map((x) => x.def.plural);
+	const near = nearest(w.text, plurals);
+	const fix = typoFix(tspan(w), w.text, near);
+	return makeError("collection.unknown", {
+		name: w.text,
+		list: listText(plurals),
+		best: fix?.[0]?.text ?? ""
+	}, tspan(w), {
+		suggestions: near,
+		...fix ? { fix } : {}
+	});
+}
+/** `collection.item-mismatch`: the word after `each` is not what the collection after `in` holds. */
+function collectionMismatch(given, def) {
+	const at = tspan(given);
+	return makeError("collection.item-mismatch", {
+		plural: def.plural,
+		item: def.item,
+		given: given.text
+	}, at, { fix: [{
+		line: at.line,
+		col: at.col,
+		end: at.end,
+		text: def.item
+	}] });
+}
+function parseValueImpl(c) {
 	const t = c.peek();
 	if (!t) throw c.failEnd("Expected a value after `to`.", "A number, on or off, or text in double quotes.");
 	if (t.type === "string") {
@@ -1760,14 +9353,49 @@ function parseValue(c) {
 		...span(items[0], items[items.length - 1])
 	};
 }
+var parseValue = traced("Value", parseValueImpl);
 var blk = (kind) => ({
 	word: kind,
 	kind
 });
-var article = (kind) => /^[aeiou]/.test(kind) ? "an" : "a";
+/** The names a line that failed to parse would have defined (`put ... into n`, a loop variable, a handler): they are poisoned, so no follow-on error appears. */
+function definesOf(toks) {
+	const w = lowerWord(toks[0]);
+	const names = [];
+	if (w === "put") {
+		const i = toks.findIndex((t, j) => j > 0 && t.type === "word" && t.text.toLowerCase() === "into");
+		if (i > 0 && toks[i + 1]?.type === "word") names.push(toks[i + 1].text.toLowerCase());
+	} else if (w === "repeat" && lowerWord(toks[1]) === "with" && toks[2]?.type === "word") names.push(toks[2].text.toLowerCase());
+	else if (w === "repeat" && lowerWord(toks[1]) === "for") {
+		if (toks.findIndex((t, j) => j > 2 && t.type === "word" && t.text.toLowerCase() === "in") === 4 && toks[3]?.type === "word") names.push(toks[3].text.toLowerCase());
+	} else if ((w === "on" || w === "function") && toks[1]?.type === "word") names.push(toks[1].text.toLowerCase());
+	return names.length ? { defines: names } : {};
+}
+var article$1 = (kind) => /^[aeiou]/.test(kind) ? "an" : "a";
 var Parser = class {
 	lines;
 	errors = [];
+	/** Bugs found while reading (anything thrown that is not a `ScriptError`), already as diagnostics. */
+	bugs = [];
+	/** The source lines, for the excerpt of a bug. */
+	sourceLines = [];
+	/** An error that is recorded and not thrown: it gets the rule path of the place it is recorded at. */
+	addError(e) {
+		markRule(e);
+		this.errors.push(e);
+	}
+	/** A bug: something that is not a `ScriptError` was thrown while reading a line. The line is dropped; the others still parse. */
+	bug(e, sl) {
+		const t0 = sl.tokens[0];
+		const d = internalDiagnostic(e, {
+			line: sl.line,
+			col: t0.col,
+			end: sl.tokens[sl.tokens.length - 1].end
+		}, "parse", this.sourceLines);
+		const rule = typeof e === "object" && e !== null ? bugRules.get(e) : void 0;
+		if (rule?.length && d.trace) d.trace.rule = rule;
+		this.bugs.push(d);
+	}
 	idx = 0;
 	/** Set by parseBlock when an `else` line ended an `if` branch (the line is kept, the block goes on with the next branch). */
 	elseLine = null;
@@ -1781,8 +9409,22 @@ var Parser = class {
 	defNames = /* @__PURE__ */ new Set();
 	/** The script has a `use "Name"` line: a statement it does not know may be a handler of that library (the compiler checks the name). */
 	hasUse;
+	/** The extensions named by `use` lines, and the ones the script touches. */
+	state;
+	/** Open blocks, outermost first, for `end` words that name an outer block. */
+	open = [];
+	/** An `end` closed an outer block: the index in `open` the unwinding stops at. */
+	unwindTo = null;
+	/** `use <ext>` lines seen: the options each had, to find a second line with other options. */
+	useSeen = /* @__PURE__ */ new Map();
 	constructor(lines) {
 		this.lines = lines;
+		const used = /* @__PURE__ */ new Set();
+		for (const sl of lines) if (lowerWord(sl.tokens[0]) === "use" && sl.tokens[1]?.type === "word" && extension(lowerWord(sl.tokens[1]))) used.add(lowerWord(sl.tokens[1]));
+		this.state = {
+			used,
+			exts: {}
+		};
 		this.hasUse = lines.some((sl) => lowerWord(sl.tokens[0]) === "use" && sl.tokens[1]?.type === "string");
 		for (const sl of lines) {
 			const f = lowerWord(sl.tokens[0]);
@@ -1790,79 +9432,162 @@ var Parser = class {
 			if ((f === "on" || f === "function") && n && n.type === "word") this.defNames.add(n.text.toLowerCase());
 		}
 	}
+	cur(toks, line) {
+		const c = new Cursor(toks, line);
+		c.state = this.state;
+		return c;
+	}
 	parseProgram() {
-		return { body: this.parseBlock(null, 0, 0) };
+		return {
+			body: this.parseBlock(null, 0, 0),
+			...Object.keys(this.state.exts).length ? { exts: this.state.exts } : {}
+		};
+	}
+	/** The error of a block that was never closed, at its opener. */
+	unclosedError(b, lastLine) {
+		const l = this.lines.find((x) => x.line === b.line);
+		const t = l?.tokens[0];
+		const at = {
+			line: b.line,
+			col: t?.col ?? 1,
+			end: t?.end ?? 2
+		};
+		if (b.closer.v2) {
+			const text = this.lines.find((x) => x.line === lastLine)?.text ?? "";
+			const indent = /^\s*/.exec(l?.text ?? "")[0];
+			return makeError("block.unclosed", {
+				kind: b.closer.kind,
+				word: b.closer.word,
+				last: lastLine
+			}, at, { fix: [{
+				line: lastLine,
+				col: text.length + 1,
+				end: text.length + 1,
+				text: `\n${indent}end ${b.closer.word}`
+			}] });
+		}
+		return new ScriptError(`The \`${b.closer.kind}\` on line ${b.line} has no \`end ${b.closer.word}\`.`, b.line, at.col, at.end, `Add a line \`end ${b.closer.word}\` after its last statement.`);
 	}
 	/** Statements until the `end` of the block (or the end of the script). Returns at the line after `end`. */
 	parseBlock(closer, openLine, depth) {
+		return inRules(["Script"], () => this.parseBlockImpl(closer, openLine, depth));
+	}
+	parseBlockImpl(closer, openLine, depth) {
 		const body = [];
-		while (this.idx < this.lines.length) {
-			const sl = this.lines[this.idx];
-			const c = new Cursor(sl.tokens, sl.line);
-			const first = c.word();
-			if (first === "else") {
-				this.idx++;
-				if (closer && closer.word === "if" && !closer.afterElse) {
-					this.elseLine = sl;
-					return body;
-				}
-				const t = c.peek();
-				let msg;
-				let hint;
-				if (!closer) {
-					msg = "`else` has no `if` before it.";
-					hint = "`else` goes between the branches of an `if ... end if`.";
-				} else if (closer.word === "if") {
-					msg = `\`else\` comes after the \`else\` of the \`if\` on line ${openLine}; an \`if\` has one \`else\`, last.`;
-					hint = "Use `else if <condition> then` for another branch before it.";
-				} else {
-					msg = `\`else\` is inside ${article(closer.kind)} \`${closer.kind}\` (line ${openLine}), not directly in an \`if\`.`;
-					hint = `Close the \`${closer.kind}\` with \`end ${closer.word}\` before \`else\`.`;
-				}
-				this.errors.push(new ScriptError(msg, t.line, t.col, t.end, hint));
-				continue;
-			}
-			if (first === "end") {
-				this.idx++;
-				const what = c.word(1);
-				const endTok = c.peek(1);
-				if (closer === null) {
-					this.errors.push(c.fail(`\`end${what ? ` ${what}` : ""}\` has no block to close.`, "Every `end` closes a block above it: `end together`, `end repeat`, `end if`, or `end <name>` for a handler or a function.", c.peek()));
+		if (closer) this.open.push({
+			closer,
+			line: openLine
+		});
+		const myIdx = this.open.length - 1;
+		try {
+			while (this.idx < this.lines.length) {
+				const sl = this.lines[this.idx];
+				const c = this.cur(sl.tokens, sl.line);
+				const first = c.word();
+				if (first === "else") {
+					this.idx++;
+					if (closer && closer.word === "if" && !closer.afterElse) {
+						this.elseLine = sl;
+						return body;
+					}
+					const t = c.peek();
+					let msg;
+					let hint;
+					if (!closer) {
+						msg = "`else` has no `if` before it.";
+						hint = "`else` goes between the branches of an `if ... end if`.";
+					} else if (closer.word === "if") {
+						msg = `\`else\` comes after the \`else\` of the \`if\` on line ${openLine}; an \`if\` has one \`else\`, last.`;
+						hint = "Use `else if <condition> then` for another branch before it.";
+					} else {
+						msg = `\`else\` is inside ${article$1(closer.kind)} \`${closer.kind}\` (line ${openLine}), not directly in an \`if\`.`;
+						hint = `Close the \`${closer.kind}\` with \`end ${closer.word}\` before \`else\`.`;
+					}
+					this.addError(new ScriptError(msg, t.line, t.col, t.end, hint));
 					continue;
 				}
-				if (!endTok || what !== closer.word) {
-					this.errors.push(c.fail(endTok ? `\`end ${endTok.text}\` does not match: the open block (line ${openLine}) is ${article(closer.kind)} \`${closer.kind}\`.` : `\`end\` needs the block name: \`end ${closer.word}\`.`, `Write \`end ${closer.word}\` to close the \`${closer.kind}\` of line ${openLine}.`, endTok ?? c.peek()));
+				if (first === "end") {
+					this.idx++;
+					const what = c.word(1);
+					const endTok = c.peek(1);
+					if (closer === null) {
+						this.addError(c.fail(`\`end${what ? ` ${what}` : ""}\` has no block to close.`, "Every `end` closes a block above it: `end together`, `end repeat`, `end if`, or `end <name>` for a handler or a function.", c.peek()));
+						continue;
+					}
+					if (!endTok || what !== closer.word) {
+						let k = -1;
+						if (endTok) {
+							for (let i = myIdx - 1; i >= 0; i--) if (this.open[i].closer.word === what) {
+								k = i;
+								break;
+							}
+						}
+						if (k >= 0) {
+							for (let i = myIdx; i > k; i--) this.addError(this.unclosedError(this.open[i], sl.line - 1));
+							this.unwindTo = k;
+							return body;
+						}
+						if (closer.v2) this.addError(makeError("block.wrong-end", {
+							given: endTok?.text ?? "",
+							kind: closer.kind,
+							line: openLine,
+							word: closer.word
+						}, endTok ? tspan(endTok) : tspan(c.peek())));
+						else this.addError(c.fail(endTok ? `\`end ${endTok.text}\` does not match: the open block (line ${openLine}) is ${article$1(closer.kind)} \`${closer.kind}\`.` : `\`end\` needs the block name: \`end ${closer.word}\`.`, `Write \`end ${closer.word}\` to close the \`${closer.kind}\` of line ${openLine}.`, endTok ?? c.peek()));
+						return body;
+					}
+					if (c.peek(2)) this.addError(c.fail(`I did not expect ${describe(c.peek(2))} after \`end ${closer.word}\`.`, void 0, c.peek(2)));
 					return body;
 				}
-				if (c.peek(2)) this.errors.push(c.fail(`I did not expect ${describe(c.peek(2))} after \`end ${closer.word}\`.`, void 0, c.peek(2)));
-				return body;
+				this.idx++;
+				sl.line;
+				try {
+					const stmt = this.parseStatement(c, sl, depth);
+					if (stmt && !(stmt.kind === "error" && !stmt.defines?.length)) body.push(stmt);
+				} catch (e) {
+					if (e instanceof ScriptError) {
+						this.addError(e);
+						const node = {
+							kind: "error",
+							...definesOf(sl.tokens),
+							line: sl.line,
+							col: sl.tokens[0].col,
+							end: sl.tokens[sl.tokens.length - 1].end
+						};
+						if (node.kind === "error" && node.defines?.length) body.push(node);
+					} else this.bug(e, sl);
+				}
+				if (this.unwindTo !== null) {
+					if (this.unwindTo === myIdx) this.unwindTo = null;
+					return body;
+				}
 			}
-			this.idx++;
-			try {
-				const stmt = this.parseStatement(c, sl, depth);
-				if (stmt) body.push(stmt);
-			} catch (e) {
-				if (e instanceof ScriptError) this.errors.push(e);
-				else throw e;
-			}
+			if (closer !== null) this.addError(this.unclosedError({
+				closer,
+				line: openLine
+			}, this.lines.length ? this.lines[this.lines.length - 1].line : openLine));
+			return body;
+		} finally {
+			if (closer) this.open.pop();
 		}
-		if (closer !== null) {
-			const t = this.lines.find((x) => x.line === openLine)?.tokens[0];
-			this.errors.push(new ScriptError(`The \`${closer.kind}\` on line ${openLine} has no \`end ${closer.word}\`.`, openLine, t?.col ?? 1, t?.end ?? 2, `Add a line \`end ${closer.word}\` after its last statement.`));
-		}
-		return body;
 	}
 	/** The body of a `repeat` loop: `exit repeat` and `next repeat` are allowed inside. */
-	loopBody(sl, depth) {
+	loopBody(sl, depth, v2 = false) {
 		this.loops++;
 		try {
-			return this.parseBlock(blk("repeat"), sl.line, depth + 1);
+			return this.parseBlock(v2 ? {
+				...blk("repeat"),
+				v2: true
+			} : blk("repeat"), sl.line, depth + 1);
 		} finally {
 			this.loops--;
 		}
 	}
 	/** A statement, checked against where it stands: a function only computes. */
 	parseStatement(c, sl, depth) {
+		return inRules(["Statement", ...statementRules(sl.tokens)], () => this.parseStatementChecked(c, sl, depth));
+	}
+	parseStatementChecked(c, sl, depth) {
 		const stmt = this.parseStatement1(c, sl, depth);
 		if (stmt && this.defKind === "function" && !FUNCTION_KINDS.has(stmt.kind)) throw new ScriptError(`A function cannot do this: it only computes a value.`, stmt.line, stmt.col, stmt.end, "Use `put`, `if`, `repeat` and `return` in a function; a handler (`on name ... end name`) can move the camera, show and hide, and wait.");
 		return stmt;
@@ -1873,6 +9598,7 @@ var Parser = class {
 		const lineSpan = () => span(tspan(t0), tspan(sl.tokens[sl.tokens.length - 1]));
 		if (t0.type !== "word") throw c.fail(`A statement starts with a word, not ${describe(t0)}.`, `Statements: ${STATEMENT_WORDS.filter((w) => w !== "end").join(", ")}.`);
 		c.i++;
+		if (this.defNames.has(first) && !STATEMENT_WORDS.includes(first)) return this.parseCallStmt(c, t0, lineSpan());
 		switch (first) {
 			case "fly":
 				if (!c.eatWord("to")) throw c.fail(`Expected \`to\` after \`fly\`, found ${describe(c.peek())}.`, "For example: fly to class IfcPump over 3 seconds.");
@@ -1887,6 +9613,19 @@ var Parser = class {
 						...lineSpan()
 					};
 				}
+				if (c.word() === "issue") {
+					const usage = "For example: fly to issue it over 3 seconds.";
+					c.i++;
+					if (c.atEnd) throw c.failEnd("Expected which issue after `issue`.", usage);
+					const issue = parseOperand(c);
+					const o = parseIssueOptions(c, ["over"], usage);
+					return {
+						kind: "issueFly",
+						issue,
+						...o.over ? { over: o.over } : {},
+						...lineSpan()
+					};
+				}
 				return {
 					kind: "flyTo",
 					target: parseElements(c),
@@ -1897,6 +9636,91 @@ var Parser = class {
 					]),
 					...lineSpan()
 				};
+			case "add":
+			case "subtract": {
+				const value = parseExpr(c);
+				const word = first === "add" ? "to" : "from";
+				if (!c.eatWord(word)) throw c.fail(`Expected \`${word}\` and a name after the number, found ${describe(c.peek())}.`, first === "add" ? "For example: add 1 to count." : "For example: subtract 1 from count.");
+				const n = c.peek();
+				if (!n || n.type !== "word") throw c.fail(`Expected the name of a number you put, found ${describe(n)}.`);
+				c.i++;
+				endOfStatement(c, [], first === "add" ? "An add statement is `add <number> to <name>`." : "A subtract statement is `subtract <number> from <name>`.");
+				return {
+					kind: "add",
+					value,
+					name: n.text,
+					nameSpan: tspan(n),
+					sign: first === "add" ? 1 : -1,
+					...lineSpan()
+				};
+			}
+			case "log": {
+				const text = parseStr(c, "the text to log");
+				endOfStatement(c, [], "A log statement is `log \"text\"`, or `log \"text \" & the title of it`.");
+				return {
+					kind: "log",
+					text,
+					...lineSpan()
+				};
+			}
+			case "cut": {
+				if (!c.eatWord("levels")) throw c.fail(`Expected \`levels\` after \`cut\`, found ${describe(c.peek())}.`, "For example: cut levels auto.");
+				const m = c.eatWord("on", "off", "auto");
+				if (!m) throw c.fail(`Expected on, off or auto after \`cut levels\`, found ${describe(c.peek())}.`, "For example: cut levels off.");
+				endOfStatement(c, [], "A cut statement is `cut levels on`, `cut levels off` or `cut levels auto`.");
+				return {
+					kind: "cutLevels",
+					mode: m.text.toLowerCase(),
+					...lineSpan()
+				};
+			}
+			case "speed": {
+				if (!c.eatWord("up")) throw c.fail(`Expected \`up\` after \`speed\`, found ${describe(c.peek())}.`, "For example: speed up 4 times.");
+				const factor = parseExpr(c);
+				c.eatWord("times", "time", "x");
+				endOfStatement(c, [], "A speed statement is `speed up N times`.");
+				return {
+					kind: "speed",
+					factor,
+					...lineSpan()
+				};
+			}
+			case "walk": {
+				const usage = "For example: walk to issue it at 1.4 metres per second, or walk to issue it over 6 seconds.";
+				if (!c.eatWord("to")) throw c.fail(`Expected \`to\` after \`walk\`, found ${describe(c.peek())}.`, usage);
+				const issue = parseIssueRef(c, usage);
+				const o = parseIssueOptions(c, ["at", "over"], usage);
+				if (o.at && o.over) throw c.fail("A walk takes either `at` a pace or `over` a time, not both.", usage);
+				return {
+					kind: "issueWalk",
+					issue,
+					...o.at ? { speed: o.at } : {},
+					...o.over ? { over: o.over } : {},
+					...lineSpan()
+				};
+			}
+			case "examine": {
+				const usage = "For example: examine issue it for 4 seconds.";
+				const issue = parseIssueRef(c, usage);
+				const o = parseIssueOptions(c, ["for"], usage);
+				return {
+					kind: "issueExamine",
+					issue,
+					...o.for ? { for: o.for } : {},
+					...lineSpan()
+				};
+			}
+			case "complete": {
+				const usage = "For example: complete issue it.";
+				const issue = parseIssueRef(c, usage);
+				endOfStatement(c, [], usage);
+				return {
+					kind: "issueStatus",
+					issue,
+					complete: true,
+					...lineSpan()
+				};
+			}
 			case "orbit": {
 				const degrees = parseQuantity(c, DEGREE_UNITS);
 				let about;
@@ -1911,6 +9735,20 @@ var Parser = class {
 				};
 			}
 			case "set": {
+				if (c.word() === "status" && c.word(1) === "of") {
+					const usage = "For example: set status of issue it to \"Closed\".";
+					c.i += 2;
+					const issue = parseIssueRef(c, usage);
+					if (!c.eatWord("to")) throw c.fail(`Expected \`to\` and the new status, found ${describe(c.peek())}.`, usage);
+					const status = parseStr(c, "the new status");
+					endOfStatement(c, [], usage);
+					return {
+						kind: "issueStatus",
+						issue,
+						status,
+						...lineSpan()
+					};
+				}
 				if (c.word() === "the" && c.word(1) === "random" && c.word(2) === "seed") {
 					c.i += 3;
 					if (!c.eatWord("to")) throw c.fail(`Expected \`to\` and a number after \`set the random seed\`, found ${describe(c.peek())}.`, "For example: set the random seed to 7.");
@@ -2114,16 +9952,13 @@ var Parser = class {
 						"to",
 						"over",
 						"fade"
-					].includes(w)) {
-						const dym = o.type === "word" ? didYouMean(o.text, [
-							"view",
-							"from",
-							"to",
-							"over",
-							"fade"
-						]) : "";
-						throw c.fail(`I did not expect ${describe(o)} here.`, `${dym ? `${dym} ` : ""}A schedule statement can end with \`view planned|actual|variance\`, \`from "date"\`, \`to "date"\`, \`over N seconds\` and \`fade N seconds\`.`);
-					}
+					].includes(w)) throw unexpected(c, o, [
+						"view",
+						"from",
+						"to",
+						"over",
+						"fade"
+					], "A schedule statement can end with `view planned|actual|variance`, `from \"date\"`, `to \"date\"`, `over N seconds` and `fade N seconds`.");
 					if (out[w] !== void 0) throw c.fail(`\`${w}\` is given twice in this statement.`);
 					c.i++;
 					if (w === "view") {
@@ -2160,6 +9995,18 @@ var Parser = class {
 			}
 			case "tint": {
 				const target = parseElements(c, true);
+				if (c.word() === "by") {
+					const by = parseTintBy(c);
+					const o = parseOptions(c, ["fading"]);
+					return {
+						kind: "tint",
+						target,
+						colour: null,
+						by,
+						...o.fading ? { fading: o.fading } : {},
+						...lineSpan()
+					};
+				}
 				const col = c.peek();
 				let colour;
 				if (col && col.type === "colour") {
@@ -2262,6 +10109,39 @@ var Parser = class {
 					...lineSpan()
 				};
 			}
+			case "run":
+			case "export": {
+				const exporting = first === "export";
+				const id = c.peek();
+				if (!id || id.type !== "word") throw c.fail(`Expected the id of an operator after \`${first}\`, found ${describe(id)}.`, exporting ? "For example: export issues.overhead(format = \"html\", where = \"Priority = 'High'\")." : "For example: run model.info, or run select.where(criteria = \"class = IfcWall\").");
+				c.i++;
+				const args = [];
+				if (c.eatPunct("(")) {
+					if (!c.eatPunct(")")) for (;;) {
+						const n = c.peek();
+						if (!n || n.type !== "word") throw c.fail(`Expected the name of a parameter, found ${describe(n)}.`, "Write name = value, separated by commas: run select.where(criteria = \"class = IfcWall\").");
+						c.i++;
+						if (!c.eatPunct("=")) throw c.fail(`Expected \`=\` and a value after \`${n.text}\`, found ${describe(c.peek())}.`, `For example: ${n.text} = "text" or ${n.text} = 3.`);
+						args.push({
+							name: n.text,
+							nameSpan: tspan(n),
+							value: parseFull(c)
+						});
+						if (c.eatPunct(",")) continue;
+						if (c.eatPunct(")")) break;
+						throw c.fail(`Expected \`,\` or \`)\`, found ${describe(c.peek())}.`, "Separate the parameters with commas and close the list with a bracket.");
+					}
+				}
+				endOfStatement(c, [], exporting ? "An export statement is `export <operator id>(name = value, ...)`." : "A run statement is `run <operator id>` or `run <operator id>(name = value, ...)`.");
+				return {
+					kind: "run",
+					op: id.text,
+					opSpan: tspan(id),
+					args,
+					...exporting ? { export: true } : {},
+					...lineSpan()
+				};
+			}
 			case "fade": {
 				if (!(c.eatWord("new") && c.eatWord("elements"))) throw c.fail(`Expected \`new elements\` after \`fade\`, found ${describe(c.peek())}.`, "For example: fade new elements over 1.5 seconds, or fade new elements instantly.");
 				if (c.eatWord("instantly", "instant")) {
@@ -2325,7 +10205,8 @@ var Parser = class {
 			case "use": {
 				if (depth > 0 || this.defKind) throw new ScriptError("`use` goes at the top level of the script, not inside a block.", t0.line, t0.col, t0.end, "Write the `use \"Name\"` lines first.");
 				const n = c.peek();
-				if (!n || n.type !== "string") throw c.fail(`Expected the name of a saved script in double quotes after \`use\`, found ${describe(n)}.`, "For example: use \"Floor helpers\".");
+				if (n && n.type === "word") return this.parseUseExt(c, t0, lineSpan());
+				if (!n || n.type !== "string") throw c.fail(`Expected the name of a saved script in double quotes after \`use\`, found ${describe(n)}.`, "For example: use \"Floor helpers\", or use clash.");
 				c.i++;
 				endOfStatement(c, [], "A use line is `use \"Name\"`.");
 				return {
@@ -2399,131 +10280,487 @@ var Parser = class {
 				};
 			case "repeat": {
 				if (depth >= 8) throw new ScriptError(`Blocks are nested more than 8 deep.`, sl.line, t0.col, t0.end, "Flatten the script.");
-				if (c.eatWord("for")) {
-					if (!c.eatWord("each")) throw c.fail(`Expected \`each\` after \`repeat for\`, found ${describe(c.peek())}.`, "For example: repeat for each element in class IfcPump.");
-					const kind = c.peek();
-					const kw = lowerWord(kind);
-					if (kw === "element" || kw === "elements") {
-						c.i++;
-						if (!c.eatWord("in")) throw c.fail(`Expected \`in\` and the elements, found ${describe(c.peek())}.`, "For example: repeat for each element in class IfcPump.");
-						const target = parseElements(c);
-						endOfStatement(c, [], "Nothing follows the elements on a `repeat for each` line.");
-						return {
-							kind: "forEach",
-							each: "element",
-							target,
-							body: this.loopBody(sl, depth),
-							...lineSpan()
-						};
-					}
-					if (kw === "set" || kw === "sets") {
-						c.i++;
-						if (!c.eatWord("in") || !c.eatWord("sets")) throw c.fail("Expected `in sets` after `repeat for each set`.", "Write: repeat for each set in sets.", c.peek() ?? c.last());
-						endOfStatement(c, [], "Nothing follows `in sets`.");
-						return {
-							kind: "forEach",
-							each: "set",
-							body: this.loopBody(sl, depth),
-							...lineSpan()
-						};
-					}
-					const unit = CHUNK_ANY.get(kw);
-					if (unit) {
-						c.i++;
-						const n = c.peek();
-						if (!n || n.type !== "word" || n.text.toLowerCase() === "in") throw c.fail(`Expected a name for each ${unit} after \`repeat for each ${kind.text}\`, found ${describe(n)}.`, `For example: repeat for each ${unit} v in list.`);
-						c.i++;
-						if (!c.eatWord("in")) throw c.fail(`Expected \`in\` and the text, found ${describe(c.peek())}.`, `For example: repeat for each ${unit} ${n.text} in list.`);
-						const list = parseFull(c);
-						endOfStatement(c, [], "Nothing follows the text on a `repeat for each` line.");
-						const body = this.loopBody(sl, depth);
-						return {
-							kind: "forEachChunk",
-							unit,
-							name: n.text,
-							nameSpan: tspan(n),
-							list,
-							body,
-							...lineSpan()
-						};
-					}
-					throw c.fail(`Expected \`element\` or \`set\` after \`repeat for each\`, found ${describe(kind)}.`, `${kind?.type === "word" ? didYouMean(kind.text, [
-						"element",
-						"set",
-						"item",
-						"word",
-						"line",
-						"char"
-					]) : ""} For the pieces of a text write \`repeat for each item v in list\` (also word, line, char).`.trim());
+				let built = null;
+				try {
+					built = this.repeatHeader(c, sl, lineSpan());
+				} catch (e) {
+					if (!(e instanceof ScriptError)) throw e;
+					this.addError(e);
 				}
-				if (c.eatWord("with")) {
-					const n = c.peek();
-					if (!n || n.type !== "word") throw c.fail(`Expected a name for the counter after \`repeat with\`, found ${describe(n)}.`, "For example: repeat with i from 1 to 5.");
-					c.i++;
-					if (!c.eatWord("from")) throw c.fail(`Expected \`from\` after \`repeat with ${n.text}\`, found ${describe(c.peek())}.`, `For example: repeat with ${n.text} from 1 to 5.`);
-					const from = parseExpr(c);
-					const down = !!c.eatWord("down");
-					if (!c.eatWord("to")) throw c.fail(`Expected \`${down ? "down to" : "to"}\` and the last value, found ${describe(c.peek())}.`, `For example: repeat with ${n.text} from 5 down to 1.`);
-					const to = parseExpr(c);
-					let by;
-					if (c.eatWord("by")) by = parseExpr(c);
-					endOfStatement(c, ["by"], "A counting loop is `repeat with i from A to B [by S]`.");
-					const body = this.loopBody(sl, depth);
-					return {
-						kind: "repeatWith",
-						name: n.text,
-						nameSpan: tspan(n),
-						from,
-						to,
-						down,
-						...by ? { by } : {},
-						body,
-						...lineSpan()
-					};
-				}
-				if (c.word() === "while" || c.word() === "until") {
-					const until = c.word() === "until";
-					c.i++;
-					return {
-						kind: "while",
-						until,
-						cond: this.header(() => parseFull(c), c),
-						body: this.loopBody(sl, depth),
-						...lineSpan()
-					};
-				}
-				const times = parseExpr(c);
-				if (!c.eatWord("times", "time")) throw c.fail(`Expected \`times\` after the count, found ${describe(c.peek())}.`, "For example: repeat 3 times, repeat while n < 5, or repeat with i from 1 to 5.");
-				endOfStatement(c, [], "Nothing follows `times`.");
-				return {
-					kind: "repeat",
-					times,
-					body: this.loopBody(sl, depth),
+				const body = this.loopBody(sl, depth, built?.v2 ?? false);
+				return built ? built.build(body) : {
+					kind: "error",
+					...definesOf(sl.tokens),
 					...lineSpan()
 				};
 			}
+			case "ghost":
+			case "desaturate":
+			case "highlight":
+			case "clear":
+			case "legend": return this.parseLook(c, t0, first, lineSpan());
 			default: {
-				if (this.defNames.has(first) || this.hasUse) {
-					const args = [];
-					if (!c.atEnd) {
-						for (;;) {
-							args.push(parseFull(c));
-							if (!c.eatPunct(",")) break;
-						}
-						endOfStatement(c, [], `Give the values of the call separated by commas: ${t0.text} 1, 2.`);
-					}
+				const found = findStatement(first, this.state.used);
+				if (found && isAmbiguous(found)) throw ambiguousError(found, first, tspan(t0));
+				if (found) {
+					if (this.defKind === "function" && !found.def.pure) throw new ScriptError("A function cannot do this: it only computes a value.", t0.line, t0.col, tspan(sl.tokens[sl.tokens.length - 1]).end, "Use `put`, `if`, `repeat` and `return` in a function; a handler (`on name ... end name`) can move the camera, show and hide, and wait.");
+					touch(c, found.ext, tspan(t0));
+					const node = found.def.parse(makeCtx(c, this));
 					return {
-						kind: "call",
-						name: t0.text,
-						nameSpan: tspan(t0),
-						args,
+						kind: "ext",
+						ext: found.ext.ns,
+						stmt: found.def.kind,
+						node,
 						...lineSpan()
 					};
 				}
-				const dym = didYouMean(t0.text, [...STATEMENT_WORDS, ...this.defNames]);
-				throw c.fail(`I do not know the statement \`${t0.text}\`.`, `${dym ? `${dym} ` : ""}Statements start with ${STATEMENT_WORDS.filter((w) => w !== "end").join(", ")}${this.defNames.size ? `, or the name of a handler (${[...this.defNames].join(", ")})` : ""}.`, t0);
+				if (this.hasUse) return this.parseCallStmt(c, t0, lineSpan());
+				const near = nearest(first, [
+					...STATEMENT_WORDS.filter((w) => w !== "end"),
+					...SOFT_WORDS,
+					...statementWords(),
+					...this.defNames
+				]);
+				const fix = typoFix(tspan(t0), t0.text, near);
+				const e = makeError("syntax.unknown-statement", {
+					word: t0.text,
+					best: fix?.[0]?.text ?? near[0] ?? ""
+				}, tspan(t0), {
+					suggestions: near,
+					...fix ? { fix } : {}
+				});
+				throw near.length ? e : new ScriptError(e.message, e.line, e.col, e.end, `Statements start with ${STATEMENT_WORDS.filter((w) => w !== "end").join(", ")}${this.defNames.size ? `, or the name of a handler (${[...this.defNames].join(", ")})` : ""}.`, e.extras);
 			}
 		}
+	}
+	/** The header of a `repeat` line (after the word `repeat`): returns how to build the statement once its body is read. */
+	repeatHeader(c, sl, at) {
+		const ok = (build, v2 = false) => ({
+			build,
+			v2
+		});
+		if (c.eatWord("for")) {
+			if (!c.eatWord("each")) throw c.fail(`Expected \`each\` after \`repeat for\`, found ${describe(c.peek())}.`, "For example: repeat for each element in class IfcPump.");
+			const kind = c.peek();
+			const kw = lowerWord(kind);
+			/** An optional name for the row, then `in`. */
+			const nameThenIn = (what) => {
+				const n = c.peek();
+				let name = null;
+				if (n && n.type === "word" && n.text.toLowerCase() !== "in") {
+					name = n;
+					c.i++;
+				}
+				if (!c.eatWord("in")) throw c.fail(`Expected \`in\` and ${what}, found ${describe(c.peek())}.`, name ? `For example: repeat for each ${kw} ${name.text} in ...` : `For example: repeat for each ${kw} in ...`);
+				return name;
+			};
+			/** `in order of <field> [descending|ascending]`, when it is next. */
+			const orderTail = () => {
+				if (!(c.word() === "in" && c.word(1) === "order")) return void 0;
+				c.i += 2;
+				if (!c.eatWord("of")) throw c.fail(`Expected \`of\` after \`in order\`, found ${describe(c.peek())}.`, "For example: in order of elevation.");
+				const f = c.peek();
+				if (!f || f.type !== "word" && f.type !== "string") throw c.fail(`Expected the name of a field after \`in order of\`, found ${describe(f)}.`, "For example: in order of elevation descending.");
+				c.i++;
+				const dir = c.eatWord("descending", "ascending");
+				return {
+					by: f.text,
+					...dir?.text.toLowerCase() === "descending" ? { desc: true } : {},
+					span: tspan(f)
+				};
+			};
+			if (kw === "element" || kw === "elements") {
+				c.i++;
+				const name = nameThenIn("the elements");
+				const target = parseElements(c);
+				const order = orderTail();
+				endOfStatement(c, [], "Nothing follows the elements on a `repeat for each` line, except `in order of <column>`.");
+				if (!name && !order) return ok((body) => ({
+					kind: "forEach",
+					each: "element",
+					target,
+					body,
+					...at
+				}));
+				touch(c, extension("core"), at);
+				return ok((body) => ({
+					kind: "forEachIn",
+					item: "element",
+					collection: "core.elements",
+					...name ? {
+						name: name.text,
+						nameSpan: tspan(name)
+					} : {},
+					source: target,
+					...order ? { order } : {},
+					body,
+					...at
+				}), true);
+			}
+			if (kw === "issue" || kw === "issues") {
+				const usage = "For example: repeat for each issue in issues where status = \"open\" in order of nearest.";
+				const issuesDef = findCollection("issues").hit.def;
+				c.i++;
+				if (c.word() === "in" && c.word(1) !== "order" && c.peek(1)?.type === "word") {
+					const src = c.peek(1);
+					const sh = findCollection(src.text);
+					if (!sh || !sh.plural) throw unknownCollection(src);
+					if (sh.hit.def !== issuesDef) throw collectionMismatch(kind, sh.hit.def);
+					c.i += 2;
+				}
+				let where;
+				let criteria;
+				let order;
+				while (!c.atEnd) if (c.eatWord("where")) {
+					if (where || criteria) throw c.fail("`where` is given twice in this statement.");
+					const kwTok = c.toks[c.i - 1];
+					const a = c.peek();
+					if (a?.type === "string" && (c.peek(1) === void 0 || c.word(1) === "in")) where = parseStr(c, "the filter");
+					else if (!a) throw c.failEnd("Expected the filter after `where`.", usage);
+					else criteria = parseWhere(c, kwTok);
+				} else if (c.word() === "in" && c.word(1) === "order") {
+					if (order) throw c.fail("`in order of` is given twice in this statement.");
+					c.i += 2;
+					if (!c.eatWord("of")) throw c.fail(`Expected \`of\` after \`in order\`, found ${describe(c.peek())}.`, usage);
+					const o = c.peek();
+					const ow = lowerWord(o);
+					if (ow !== "nearest" && ow !== "priority" && ow !== "number" && ow !== "route") throw c.fail(`Expected \`nearest\`, \`priority\`, \`number\` or \`route\` after \`in order of\`, found ${describe(o)}.`, `${o?.type === "word" ? didYouMean(o.text, [
+						"nearest",
+						"priority",
+						"number",
+						"route"
+					]) : ""} ${usage}`.trim());
+					c.i++;
+					order = ow;
+				} else throw unexpected(c, c.peek(), ["where", "in"], usage);
+				return ok((body) => ({
+					kind: "forEachIssue",
+					...where ? { where } : {},
+					...criteria ? { criteria } : {},
+					...order ? { order } : {},
+					body,
+					...at
+				}));
+			}
+			const unit = CHUNK_ANY.get(kw);
+			if (unit) {
+				c.i++;
+				const n = c.peek();
+				if (!n || n.type !== "word" || n.text.toLowerCase() === "in") throw c.fail(`Expected a name for each ${unit} after \`repeat for each ${kind.text}\`, found ${describe(n)}.`, `For example: repeat for each ${unit} v in list.`);
+				c.i++;
+				if (!c.eatWord("in")) throw c.fail(`Expected \`in\` and the text, found ${describe(c.peek())}.`, `For example: repeat for each ${unit} ${n.text} in list.`);
+				const list = parseFull(c);
+				endOfStatement(c, [], "Nothing follows the text on a `repeat for each` line.");
+				return ok((body) => ({
+					kind: "forEachChunk",
+					unit,
+					name: n.text,
+					nameSpan: tspan(n),
+					list,
+					body,
+					...at
+				}));
+			}
+			if (kw === "set" || kw === "sets") {
+				const save = c.i;
+				c.i++;
+				if (!nameThenIn("`sets`") && c.word() === "sets" && c.atEnd === false && c.peek(1) === void 0) {
+					c.i++;
+					return ok((body) => ({
+						kind: "forEach",
+						each: "set",
+						body,
+						...at
+					}));
+				}
+				c.i = save;
+			}
+			const found = kind && kind.type === "word" ? findCollection(kind.text) : null;
+			if (found && kind) {
+				const def = found.hit.def;
+				c.i++;
+				const name = nameThenIn(`\`${def.plural}\``);
+				let source;
+				if (def.source === "elements") source = parseElements(c);
+				else {
+					const w = c.peek();
+					if (!w || w.type !== "word") throw c.fail(`Expected \`${def.plural}\` after \`in\`, found ${describe(w)}.`, `For example: repeat for each ${def.item} in ${def.plural}.`);
+					const sh = findCollection(w.text);
+					if (!sh || !sh.plural) throw unknownCollection(w);
+					if (sh.hit.def !== def) throw collectionMismatch(kind, sh.hit.def);
+					c.i++;
+				}
+				touch(c, found.hit.ext, at);
+				let where;
+				let order;
+				while (!c.atEnd) if (c.word() === "where") {
+					if (where) throw c.fail("`where` is given twice in this statement.");
+					const kwTok = c.next();
+					if (def.filter === "text") {
+						if (c.peek()?.type !== "string") throw c.fail(`Expected the filter in double quotes after \`where\`, found ${describe(c.peek())}.`, "The filter is the text of the Issues filter, for example: where \"Type = 'Inspection'\".");
+						where = parseStr(c, "the filter");
+					} else where = parseWhere(c, kwTok);
+				} else if (c.word() === "in" && c.word(1) === "order") {
+					if (order) throw c.fail("`in order of` is given twice in this statement.");
+					order = orderTail();
+				} else throw unexpected(c, c.peek(), ["where", "in"], `A loop over ${def.plural} can end with \`where <filter>\` and \`in order of <field> [descending]\`.`);
+				const collection = `${found.hit.ext.ns}.${def.plural}`;
+				return ok((body) => ({
+					kind: "forEachIn",
+					item: def.item,
+					collection,
+					...name ? {
+						name: name.text,
+						nameSpan: tspan(name)
+					} : {},
+					...source ? { source } : {},
+					...where ? { where } : {},
+					...order ? { order } : {},
+					body,
+					...at
+				}), true);
+			}
+			if (kind && kind.type === "word" && c.word(1) === "in" && c.peek(2)?.type === "word") {
+				const sh = findCollection(c.peek(2).text);
+				if (sh?.plural) throw collectionMismatch(kind, sh.hit.def);
+			}
+			const items = [
+				"element",
+				"set",
+				"item",
+				"word",
+				"line",
+				"char",
+				...collections().map((x) => x.def.item)
+			];
+			throw c.fail(`Expected \`element\` or \`set\` after \`repeat for each\`, found ${describe(kind)}.`, `${kind?.type === "word" ? didYouMean(kind.text, items) : ""} For the pieces of a text write \`repeat for each item v in list\` (also word, line, char).`.trim());
+		}
+		if (c.eatWord("with")) {
+			const n = c.peek();
+			if (!n || n.type !== "word") throw c.fail(`Expected a name for the counter after \`repeat with\`, found ${describe(n)}.`, "For example: repeat with i from 1 to 5.");
+			c.i++;
+			if (!c.eatWord("from")) throw c.fail(`Expected \`from\` after \`repeat with ${n.text}\`, found ${describe(c.peek())}.`, `For example: repeat with ${n.text} from 1 to 5.`);
+			const from = parseExpr(c);
+			const down = !!c.eatWord("down");
+			if (!c.eatWord("to")) throw c.fail(`Expected \`${down ? "down to" : "to"}\` and the last value, found ${describe(c.peek())}.`, `For example: repeat with ${n.text} from 5 down to 1.`);
+			const to = parseExpr(c);
+			let by;
+			if (c.eatWord("by")) by = parseExpr(c);
+			endOfStatement(c, ["by"], "A counting loop is `repeat with i from A to B [by S]`.");
+			return ok((body) => ({
+				kind: "repeatWith",
+				name: n.text,
+				nameSpan: tspan(n),
+				from,
+				to,
+				down,
+				...by ? { by } : {},
+				body,
+				...at
+			}));
+		}
+		if (c.word() === "while" || c.word() === "until") {
+			const until = c.word() === "until";
+			c.i++;
+			const cond = this.header(() => parseFull(c), c);
+			return ok((body) => ({
+				kind: "while",
+				until,
+				cond,
+				body,
+				...at
+			}));
+		}
+		const times = parseExpr(c);
+		if (!c.eatWord("times", "time")) throw c.fail(`Expected \`times\` after the count, found ${describe(c.peek())}.`, "For example: repeat 3 times, repeat while n < 5, or repeat with i from 1 to 5.");
+		endOfStatement(c, [], "Nothing follows `times`.");
+		return ok((body) => ({
+			kind: "repeat",
+			times,
+			body,
+			...at
+		}));
+	}
+	/** `use <extension> [options]` (A.3): options are read by the extension. */
+	parseUseExt(c, t0, at) {
+		const n = c.next();
+		const ns = n.text.toLowerCase();
+		const ext = extension(ns);
+		if (!ext || ext.hidden) {
+			const names = userExtensions().map((e) => e.ns);
+			const near = nearest(ns, names);
+			throw makeError("ext.unknown", {
+				name: n.text,
+				list: listText(names)
+			}, tspan(n), { suggestions: near });
+		}
+		const options = [];
+		const defs = ext.options ?? [];
+		const usage = defs[0]?.usage ?? `use ${ns}`;
+		while (!c.atEnd) {
+			const t = c.peek();
+			let def = t.type === "word" ? defs.find((d) => d.name === t.text.toLowerCase()) : void 0;
+			let nameSpan = tspan(t);
+			if (def) c.i++;
+			else {
+				def = t.type !== "word" ? defs.find((d) => d.name === "") : void 0;
+				if (!def) throw makeError("ext.option-unknown", {
+					ns,
+					name: t.text,
+					usage
+				}, tspan(t), { suggestions: t.type === "word" ? nearest(t.text, defs.map((d) => d.name).filter(Boolean)) : [] });
+				nameSpan = {
+					line: t.line,
+					col: t.col,
+					end: t.col
+				};
+			}
+			options.push({
+				name: def.name,
+				nameSpan,
+				value: def.parse(makeCtx(c, this))
+			});
+		}
+		const key = JSON.stringify(options.map((o) => [o.name, o.value]));
+		const shown = options.map((o) => typeof o.value === "string" ? `"${o.value}"` : typeof o.value === "object" ? JSON.stringify(o.value) : String(o.value)).join(" ");
+		const prev = this.useSeen.get(ns);
+		if (prev && prev.key !== key) {
+			const d = defs.find((x) => options.some((o) => o.name === x.name)) ?? defs[0];
+			throw makeError("ext.use-twice", {
+				ns,
+				what: d?.plural ?? "options",
+				first: prev.shown,
+				line: prev.line,
+				second: shown,
+				once: d?.once ?? `uses ${ns} with one setting`
+			}, at);
+		}
+		if (!prev) this.useSeen.set(ns, {
+			line: t0.line,
+			shown,
+			key
+		});
+		const known = this.state.exts[ns];
+		this.state.exts[ns] = {
+			ns,
+			options: options.map((o) => ({
+				name: o.name,
+				value: o.value
+			})),
+			at: known?.at ?? at,
+			explicit: true
+		};
+		return {
+			kind: "useExt",
+			ext: ns,
+			extSpan: tspan(n),
+			options,
+			...at
+		};
+	}
+	/** A call of a handler as a statement: `name arg, arg`. */
+	parseCallStmt(c, t0, at) {
+		const args = [];
+		if (!c.atEnd) {
+			for (;;) {
+				args.push(parseFull(c));
+				if (!c.eatPunct(",")) break;
+			}
+			endOfStatement(c, [], `Give the values of the call separated by commas: ${t0.text} 1, 2.`);
+		}
+		return {
+			kind: "call",
+			name: t0.text,
+			nameSpan: tspan(t0),
+			args,
+			...at
+		};
+	}
+	/** `ghost`, `desaturate`, `highlight`, `clear look`, `legend`: parsed here (core grammar, C.3); the look extension compiles them. */
+	parseLook(c, t0, first, at) {
+		if (first === "legend") {
+			if (c.eatWord("off")) {
+				endOfStatement(c, [], "`legend off` takes nothing after it.");
+				return {
+					kind: "legend",
+					off: true,
+					...at
+				};
+			}
+			let title;
+			if (c.peek()?.type === "string") title = parseStr(c, "the legend title");
+			const entries = [];
+			if (c.eatWord("with")) for (;;) {
+				const col = c.peek();
+				if (!col || !(col.type === "colour" || col.type === "word" || col.type === "string")) throw c.fail(`Expected a colour and a label, found ${describe(col)}.`, "For example: legend \"Status\" with red \"Late\", green \"On time\".");
+				c.i++;
+				const label = parseStr(c, "the label");
+				entries.push({
+					colour: {
+						v: col.text,
+						...tspan(col)
+					},
+					label
+				});
+				if (!c.eatPunct(",")) break;
+			}
+			const o = parseOptions(c, ["for"]);
+			return {
+				kind: "legend",
+				...title ? { title } : {},
+				...entries.length ? { entries } : {},
+				...o.for ? { for: o.for } : {},
+				...at
+			};
+		}
+		if (first === "clear") {
+			if (!c.eatWord("look")) throw c.fail(`Expected \`look\` after \`clear\`, found ${describe(c.peek())}.`, "For example: clear look, or clear look of class IfcWall fading over 1 seconds.");
+			let target = null;
+			if (c.eatWord("of")) target = parseElements(c);
+			const o = parseOptions(c, ["fading"]);
+			return {
+				kind: "look",
+				op: "clear",
+				target,
+				...o.fading ? { fading: o.fading } : {},
+				...at
+			};
+		}
+		const op = first;
+		const target = parseElements(c, op === "highlight" ? "colour" : "off");
+		let off = false;
+		let colour;
+		let amount;
+		const n = c.peek();
+		if (op === "highlight") {
+			if (n && (n.type === "colour" || n.type === "string" || n.type === "word" && !["fading", "for"].includes(n.text.toLowerCase()))) {
+				c.i++;
+				if (TINT_OFF.includes(n.text.toLowerCase()) && n.type === "word") off = true;
+				else colour = {
+					v: n.text,
+					...tspan(n)
+				};
+			}
+		} else if (n && n.type === "word" && TINT_OFF.includes(n.text.toLowerCase())) {
+			c.i++;
+			off = true;
+		} else if (n && n.type === "word" && n.text.toLowerCase() === "by") {
+			c.i++;
+			amount = parseExpr(c);
+			c.eatWord("percent");
+		}
+		const o = parseOptions(c, op === "highlight" ? ["fading", "for"] : ["fading"]);
+		return {
+			kind: "look",
+			op,
+			target,
+			...amount ? { amount } : {},
+			...off ? { off: true } : {},
+			...colour ? { colour } : {},
+			...o.fading ? { fading: o.fading } : {},
+			...o.for ? { for: o.for } : {},
+			...at
+		};
 	}
 	/** Parse a block header (a condition): on an error, record it and carry on with a condition that is never true, so the lines of
 	*  the block are not read as statements of the outer level. */
@@ -2532,7 +10769,7 @@ var Parser = class {
 			return f();
 		} catch (e) {
 			if (!(e instanceof ScriptError)) throw e;
-			this.errors.push(e);
+			this.addError(e);
 			c.i = c.toks.length;
 			return {
 				k: "bool",
@@ -2555,7 +10792,7 @@ var Parser = class {
 			oneLine = !c.atEnd;
 		} catch (e) {
 			if (!(e instanceof ScriptError)) throw e;
-			this.errors.push(e);
+			this.addError(e);
 			cond = {
 				k: "bool",
 				v: false,
@@ -2563,15 +10800,15 @@ var Parser = class {
 				col: 1,
 				end: 2
 			};
-			const k = thenAt(new Cursor(sl.tokens, sl.line));
+			const k = thenAt(this.cur(sl.tokens, sl.line));
 			if (k >= 0 && k < sl.tokens.length - 1) return null;
 			c.i = c.toks.length;
 		}
 		if (oneLine) {
 			const rest = sl.tokens.slice(c.i);
 			const w = lowerWord(rest[0]);
-			if (BLOCK_WORDS.has(w)) throw new ScriptError(`A one-line \`if\` holds one plain statement, not \`${rest[0].text}\`.`, rest[0].line, rest[0].col, rest[0].end, "Put the statement on its own lines: end the `if` line with `then` and close with `end if`.");
-			const rc = new Cursor(rest, sl.line);
+			if (BLOCK_WORDS.has(w)) throw new ScriptError(`A one-line \`if\` holds one plain statement, not \`${rest[0].text}\`.`, rest[0].line, rest[0].col, rest[0].end, w === "param" || w === "use" ? `\`${w}\` goes at the top level of the script, not after \`then\`.` : "Put the statement on its own lines: end the `if` line with `then` and close with `end if`.");
+			const rc = this.cur(rest, sl.line);
 			const stmt = this.parseStatement(rc, {
 				...sl,
 				tokens: rest
@@ -2609,7 +10846,7 @@ var Parser = class {
 			const el = this.elseLine;
 			if (!el) break;
 			openLine = el.line;
-			const ec = new Cursor(el.tokens, el.line);
+			const ec = this.cur(el.tokens, el.line);
 			ec.i = 1;
 			if (ec.eatWord("if")) {
 				let c2;
@@ -2619,7 +10856,7 @@ var Parser = class {
 					if (!ec.atEnd) throw ec.fail("Put the statements of an `else if` on the lines below it.", "A one-line form exists only for a plain `if`.");
 				} catch (e) {
 					if (!(e instanceof ScriptError)) throw e;
-					this.errors.push(e);
+					this.addError(e);
 					c2 = {
 						k: "bool",
 						v: false,
@@ -2637,7 +10874,7 @@ var Parser = class {
 				};
 				branches.push(cur);
 			} else {
-				if (!ec.atEnd) this.errors.push(ec.fail("Put the statements of an `else` on the lines below it.", "Write `else` alone on its line; for another test use `else if <condition> then`."));
+				if (!ec.atEnd) this.addError(ec.fail("Put the statements of an `else` on the lines below it.", "Write `else` alone on its line; for another test use `else if <condition> then`."));
 				afterElse = true;
 			}
 		}
@@ -2677,7 +10914,7 @@ var Parser = class {
 			}
 		} catch (e) {
 			if (!(e instanceof ScriptError)) throw e;
-			this.errors.push(e);
+			this.addError(e);
 			headerOk = false;
 		}
 		const was = this.defKind;
@@ -2706,83 +10943,276 @@ var Parser = class {
 		};
 	}
 };
-/** Parse a script text. Never throws. */
+/** Parse a script text. Never throws: a bug inside the parser comes back as an `internal.error` diagnostic. */
 function parseScript(source) {
-	const lex = lexScript(source);
-	const p = new Parser(lex.lines);
-	const program = p.parseProgram();
-	const errors = [...lex.errors, ...p.errors].map((e) => e.toDiagnostic());
+	const lines = splitSource(source);
+	ruleStack.length = 0;
+	let lex = {
+		lines: [],
+		errors: []
+	};
+	let program = { body: [] };
+	const found = [];
+	const bugs = [];
+	try {
+		lex = lexScript(source);
+		const parser = new Parser(lex.lines);
+		parser.sourceLines = lines;
+		try {
+			program = parser.parseProgram();
+		} catch (e) {
+			bugs.push(internalDiagnostic(e, { line: 1 }, "parse", lines));
+		}
+		found.push(...parser.errors);
+		bugs.push(...parser.bugs);
+	} catch (e) {
+		bugs.push(internalDiagnostic(e, { line: 1 }, "lex", lines));
+	} finally {
+		ruleStack.length = 0;
+	}
+	const seen = /* @__PURE__ */ new Set();
+	const errors = [...lex.errors, ...found].map((e) => attachTrace(e.toDiagnostic(), lines, {
+		phase: e.phase ?? "parse",
+		...e.rule?.length ? { rule: e.rule } : { rule: ["Script"] }
+	})).concat(bugs).filter((d) => seen.has(d.line) ? false : (seen.add(d.line), true));
 	errors.sort((a, b) => a.line - b.line || a.col - b.col);
 	return {
 		program,
 		errors
 	};
 }
-/** The parameters declared at the top level of a parsed script (the form of the Script tab is built from them). */
-function paramDecls(program) {
+// src/issues/walkMath.ts
+/** Walking pace in metres per second. */
+var WALK_SPEED = 1.4;
+/** The shortest default walk (seconds), so that a few steps are still seen. */
+var WALK_MIN_SECONDS = .5;
+var PRIORITY_RANK = {
+	critical: 0,
+	urgent: 0,
+	blocker: 0,
+	high: 1,
+	major: 1,
+	normal: 2,
+	medium: 2,
+	moderate: 2,
+	low: 3,
+	minor: 3,
+	trivial: 4
+};
+/** Lower first; an unknown or empty priority last. */
+var priorityRank = (p) => PRIORITY_RANK[p.trim().toLowerCase()] ?? 9;
+var planDistance = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+/**
+* The order of a round. `number`: by pin number. `priority`: most urgent first, then by number. `nearest`: a nearest-neighbour walk that begins at
+* `start` (the camera) or, without one, at the issue with the lowest number; ties go to the lower number. Issues without a pin are left out.
+*/
+function orderIssues(items, order, start) {
+	const pinned = items.filter((i) => i.x !== null && i.y !== null).slice().sort((a, b) => a.number - b.number);
+	if (order === null || order === "number") return pinned;
+	if (order === "priority") return pinned.slice().sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || a.number - b.number);
+	const left = pinned.slice();
 	const out = [];
-	for (const s of program.body) {
-		if (s.kind !== "param") continue;
-		out.push({
-			name: s.name,
-			kind: s.default.k === "str" ? "text" : s.default.k === "num" ? "number" : "yesno",
-			default: s.default.v,
-			line: s.line,
-			col: s.col,
-			end: s.end
-		});
+	let at = start ? [start[0], start[1]] : null;
+	while (left.length) {
+		let best = 0;
+		if (at) {
+			let bd = Infinity;
+			for (let i = 0; i < left.length; i++) {
+				const d = planDistance(at, [left[i].x, left[i].y]);
+				if (d < bd - 1e-9) {
+					bd = d;
+					best = i;
+				}
+			}
+		}
+		const [next] = left.splice(best, 1);
+		out.push(next);
+		at = [next.x, next.y];
 	}
 	return out;
 }
-// src/anim/fourd/plans.ts
-var plans = /* @__PURE__ */ new Map();
-function getPlan(name) {
-	return plans.get(name) ?? null;
+/**
+* How long a walk of `distance` metres takes. Default: at 1.4 m/s, but never more than WALK_CAP_SECONDS (and at least WALK_MIN_SECONDS for a
+* walk of any length). `speed`: exactly at that pace. `seconds`: exactly that long. A walk of no length takes no time.
+*/
+function walkTime(distance, o = {}) {
+	if (!(distance > 1e-9)) return {
+		seconds: 0,
+		speed: o.speed ?? 1.4,
+		capped: false
+	};
+	if (o.seconds !== void 0) return {
+		seconds: Math.max(0, o.seconds),
+		speed: o.seconds > 0 ? distance / o.seconds : Infinity,
+		capped: false
+	};
+	if (o.speed !== void 0 && o.speed > 0) return {
+		seconds: distance / o.speed,
+		speed: o.speed,
+		capped: false
+	};
+	const raw = distance / WALK_SPEED;
+	const seconds = Math.min(12, Math.max(WALK_MIN_SECONDS, raw));
+	return {
+		seconds,
+		speed: distance / seconds,
+		capped: raw > 12
+	};
 }
-new Map([
-	"future",
-	"existing",
-	"active",
-	"complete",
-	"removed",
-	"behind",
-	"ahead"
-].map((s, i) => [s, i]));
-/** The plan's time map; for a plan without one, a unit map of the window (plan window -> 0..1 s). */
-function mapOf(plan) {
-	if (plan.timeMap && plan.timeMap.length >= 2) return plan.timeMap;
-	if (plan.timeMap && plan.timeMap.length === 1) return [plan.timeMap[0], [plan.timeMap[0][0], plan.timeMap[0][1] + 1]];
-	return [[plan.window.from, 0], [plan.window.to, 1]];
-}
-/** Total video seconds the time map spans (last second minus first). */
-function mapSpan(plan) {
-	const m = mapOf(plan);
-	return m[m.length - 1][1] - m[0][1];
-}
-/** Video seconds (from the start of the map) at plan time `ms`: the inverse of planTimeAt; the first second of a hold. */
-function secondsAtPlan(plan, ms) {
-	const m = mapOf(plan);
-	const s0 = m[0][1];
-	if (ms <= m[0][0]) return 0;
-	const last = m[m.length - 1];
-	if (ms >= last[0]) {
-		for (const pt of m) if (pt[0] >= last[0]) return pt[1] - s0;
-		return last[1] - s0;
+// src/issues/walkRoute.ts
+var NO_LEVEL = "";
+var d2 = (a, b) => planDistance(a, b);
+/** Nearest neighbour from `from` (ties: the lower index). Returns indices. */
+function nearestPath(from, pts) {
+	const left = pts.map((_, i) => i);
+	const out = [];
+	let at = from;
+	while (left.length) {
+		let best = 0;
+		if (at) {
+			let bd = Infinity;
+			for (let k = 0; k < left.length; k++) {
+				const d = d2(at, pts[left[k]]);
+				if (d < bd - 1e-9) {
+					bd = d;
+					best = k;
+				}
+			}
+		}
+		const [i] = left.splice(best, 1);
+		out.push(i);
+		at = pts[i];
 	}
-	let lo = 0;
-	let hi = m.length - 1;
-	while (lo < hi) {
-		const mid = lo + hi + 1 >> 1;
-		if (m[mid][0] <= ms) lo = mid;
-		else hi = mid - 1;
-	}
-	if (m[lo][0] === ms) while (lo > 0 && m[lo - 1][0] === m[lo][0]) lo--;
-	const a = m[lo];
-	const b = m[Math.min(lo + 1, m.length - 1)];
-	const dp = b[0] - a[0];
-	return (dp > 0 ? a[1] + (ms - a[0]) / dp * (b[1] - a[1]) : a[1]) - s0;
+	return out;
 }
-// src/anim/script/compiler.ts
+/** 2-opt on an open path that starts at a fixed point: reverse a stretch whenever that makes the path shorter. Never longer than the input. */
+function twoOpt(from, pts, order, budget = 4e5) {
+	const n = order.length;
+	if (n < 3) return order;
+	const r = order.slice();
+	const P = (k) => pts[r[k]];
+	let evals = 0;
+	let improved = true;
+	while (improved && evals < budget) {
+		improved = false;
+		for (let i = 0; i < n - 1 && evals < budget; i++) for (let j = i + 1; j < n && evals < budget; j++) {
+			evals++;
+			const a = i > 0 ? P(i - 1) : from;
+			const before = (a ? d2(a, P(i)) : 0) + (j < n - 1 ? d2(P(j), P(j + 1)) : 0);
+			if ((a ? d2(a, P(j)) : 0) + (j < n - 1 ? d2(P(i), P(j + 1)) : 0) < before - 1e-9) {
+				for (let lo = i, hi = j; lo < hi; lo++, hi--) {
+					const t = r[lo];
+					r[lo] = r[hi];
+					r[hi] = t;
+				}
+				improved = true;
+			}
+		}
+	}
+	return r;
+}
+/** The order of the levels: the start level first, then always the level nearest in elevation to the one before (ties: the lower); levels of unknown height last. */
+function levelOrder(levels, startElevation) {
+	const known = levels.filter((l) => l.elevation !== null).sort((a, b) => a.elevation - b.elevation || a.name.localeCompare(b.name, void 0, { numeric: true }));
+	const unknown = levels.filter((l) => l.elevation === null).sort((a, b) => a.name.localeCompare(b.name, void 0, { numeric: true }));
+	const out = [];
+	const left = known.slice();
+	let cur = null;
+	while (left.length) {
+		let bi = 0;
+		if (cur === null) {
+			if (startElevation !== null && startElevation !== void 0) {
+				let bd = Infinity;
+				left.forEach((l, i) => {
+					const d = Math.abs(l.elevation - startElevation);
+					if (d < bd - 1e-9) {
+						bd = d;
+						bi = i;
+					}
+				});
+			}
+		} else {
+			let bd = Infinity;
+			left.forEach((l, i) => {
+				const d = Math.abs(l.elevation - cur);
+				if (d < bd - 1e-9) {
+					bd = d;
+					bi = i;
+				}
+			});
+		}
+		const [l] = left.splice(bi, 1);
+		out.push(l.name);
+		cur = l.elevation;
+	}
+	return [...out, ...unknown.map((l) => l.name)];
+}
+function planRoute(items, o) {
+	const stairs = o.stairs ?? [];
+	const byLevel = /* @__PURE__ */ new Map();
+	for (const i of items.slice().sort((a, b) => a.number - b.number)) {
+		const k = i.level || NO_LEVEL;
+		(byLevel.get(k) ?? byLevel.set(k, []).get(k)).push(i);
+	}
+	const levels = levelOrder([...byLevel.entries()].map(([name, xs]) => {
+		const e = xs.map((x) => x.elevation).filter((v) => v !== null);
+		return {
+			name,
+			elevation: e.length ? Math.min(...e) : null
+		};
+	}), o.startElevation);
+	const order = [];
+	const legs = [];
+	let at = o.start ? [o.start[0], o.start[1]] : null;
+	let prevLevel = null;
+	for (const lv of levels) {
+		const xs = byLevel.get(lv);
+		const pts = xs.map((x) => [x.x, x.y]);
+		let entry = at;
+		let via;
+		const changing = prevLevel !== null && prevLevel !== lv;
+		if (changing && at && stairs.length) {
+			let best = stairs[0];
+			let bd = Infinity;
+			for (const s of stairs) {
+				const near = Math.min(...pts.map((p) => d2([s.x, s.y], p)));
+				const d = d2(at, [s.x, s.y]) + near;
+				if (d < bd - 1e-9) {
+					bd = d;
+					best = s;
+				}
+			}
+			via = [best.x, best.y];
+			entry = via;
+		}
+		twoOpt(entry, pts, nearestPath(entry, pts), o.budget).forEach((k, n) => {
+			const to = pts[k];
+			const from = at ?? to;
+			const v = n === 0 ? via : void 0;
+			const metres = v ? d2(from, v) + d2(v, to) : d2(from, to);
+			legs.push({
+				guid: xs[k].guid,
+				from,
+				to,
+				...v ? { via: v } : {},
+				metres,
+				levelChange: n === 0 && changing,
+				level: lv
+			});
+			order.push(xs[k]);
+			at = to;
+		});
+		prevLevel = lv;
+	}
+	const distance = legs.reduce((s, l) => s + l.metres, 0);
+	return {
+		order,
+		legs,
+		distance,
+		seconds: distance / WALK_SPEED,
+		levels
+	};
+}
 var LIMITS = {
 	maxIterations: 500,
 	maxSteps: 2e4,
@@ -2821,6 +11251,7 @@ var LABEL_FIELDS = [
 	"percent",
 	"finish"
 ];
+/** Words that cannot be a name (`put`, a handler, a function, a parameter, a loop variable): the statement words except `fade`, and the words below. */
 var RESERVED = /* @__PURE__ */ new Set([
 	...STATEMENT_WORDS.filter((w) => w !== "fade"),
 	"then",
@@ -2881,6 +11312,12 @@ function parsePlanDate(text) {
 	return ms;
 }
 var Abort = class extends Error {};
+/** An error that follows from an earlier one (a name whose `put` failed, an extension that is not available): dropped, never shown (R3, R4). */
+var PoisonError = class extends ScriptError {
+	constructor() {
+		super("poison", 0, 0, 1);
+	}
+};
 /** `return` in a function or a handler: unwinds to the call. */
 var ReturnSignal = class {
 	value;
@@ -2979,6 +11416,26 @@ var Compiler = class {
 	libStack = [];
 	libsDone = /* @__PURE__ */ new Set();
 	paramInfos = [];
+	/** Names whose definition failed (`put` with an error, a line that did not parse): errors that depend on them are dropped (R3). */
+	poisoned = /* @__PURE__ */ new Set();
+	/** Handlers whose body has a line that did not parse: not compiled, not reported. */
+	brokenDefs = /* @__PURE__ */ new Set();
+	/** Causes already reported (R4): an unavailable extension, pending data. */
+	causes = /* @__PURE__ */ new Set();
+	pendingNs = /* @__PURE__ */ new Set();
+	pendingHit = false;
+	/** What the statement being compiled is, for `ext.unavailable` ("repeat for each clash"). */
+	what = "";
+	site = {
+		line: 1,
+		col: 1,
+		end: 2
+	};
+	/** The kind of the statement being compiled (`site` is its span), for the trace of a diagnostic. */
+	siteKind = "";
+	curT = 0;
+	allIdsCache;
+	boundsCache = /* @__PURE__ */ new Map();
 	constructor(opts, sourceText) {
 		this.opts = opts;
 		this.sourceText = sourceText;
@@ -2989,6 +11446,7 @@ var Compiler = class {
 		this.rngState = fnv1a(sourceText);
 	}
 	report(e, severity = "error") {
+		if (e instanceof PoisonError) return;
 		const d = e.toDiagnostic(severity);
 		const lib = this.libStack[this.libStack.length - 1];
 		if (lib) {
@@ -3001,8 +11459,49 @@ var Compiler = class {
 		if (this.seen.has(key)) return;
 		this.seen.add(key);
 		const top = this.callStack[this.callStack.length - 1];
-		if (top) d.message += ` (inside \`${top.name}\`, called on line ${top.line})`;
+		if (top) {
+			d.message += ` (inside \`${top.name}\`, called on line ${top.line})`;
+			d.related = [...d.related ?? [], {
+				line: top.line,
+				col: 1,
+				end: 2,
+				message: `\`${top.name}\` is called here.`
+			}];
+		}
+		const x = e.extras;
+		const prepared = d.code === "ext.unavailable" || /(^|\.)pending$/.test(d.code ?? "");
+		attachTrace(d, this.srcLines(), {
+			phase: e.phase ?? (prepared ? "prepare" : "compile"),
+			...this.siteKind ? { stmt: this.siteKind } : {},
+			...x.resolving ? { resolving: x.resolving } : {}
+		});
 		this.diags.push(d);
+	}
+	srcLinesCache = null;
+	srcLines() {
+		return this.srcLinesCache ??= splitSource(this.sourceText);
+	}
+	/** Something that is not a `ScriptError` was thrown while compiling a statement: a bug. It becomes an `internal.error` diagnostic and the statement is dropped. */
+	bug(e, at = this.site, stmt = this.siteKind || void 0) {
+		const d = internalDiagnostic(e, at, "compile", this.srcLines(), stmt);
+		const key = `${d.severity}|${d.line}|${d.col}|${d.message}`;
+		if (this.seen.has(key)) return;
+		this.seen.add(key);
+		this.diags.push(d);
+	}
+	/** An error from a catalogue code (core or extension), at a span. */
+	codeErr(code, at, args = {}, o = {}) {
+		return makeError(code, args, at, o);
+	}
+	/** A warning or an info from a catalogue code, at the severity of its template. */
+	codeWarn(code, at, args = {}, o = {}) {
+		this.report(makeError(code, args, at, o), template(code)?.severity ?? "warning");
+	}
+	/** Report a cause once (R4); later uses of it are dropped silently. Returns the error to throw: the real one the first time, a poison after. */
+	once(cause, make) {
+		if (this.causes.has(cause)) return new PoisonError();
+		this.causes.add(cause);
+		return make();
 	}
 	warn(message, at, hint) {
 		this.report(new ScriptError(message, at.line, at.col, at.end, hint), "warning");
@@ -3041,10 +11540,11 @@ var Compiler = class {
 				const key = n.name.toLowerCase();
 				if (key === "it") {
 					if (!this.ctx) throw this.err("`it` has no meaning here.", n, "Use `it` only inside `repeat for each`.");
-					return this.ctx.kind === "set" ? this.ctx.name : this.ctx.gid;
+					return itText(this.ctx);
 				}
-				const v = this.lookup(key) ?? CONSTANTS.get(key);
+				const v = this.lookup(key) ?? CONSTANTS.get(key) ?? this.simValue(key);
 				if (v === void 0) {
+					if (this.poisoned.has(key)) throw new PoisonError();
 					const dym = didYouMean(n.name, this.names());
 					throw this.err(`I do not know the name \`${n.name}\`.`, n, dym || "Give a name a value first: put 5 into pause.");
 				}
@@ -3083,10 +11583,16 @@ var Compiler = class {
 				return false;
 			}
 			case "prop": {
+				if (n.of.k === "var" && n.of.name.toLowerCase() === "it" && this.ctx?.kind === "issue") {
+					const f = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
+					if (f.trim() === "") throw this.err("The property name is empty.", n, "Write it like property \"Field.Specialty\" of it.");
+					return this.issueFact(this.issueByGuid(this.ctx.guid, n), f);
+				}
+				if (n.of.k === "var" && n.of.name.toLowerCase() === "it" && this.ctx?.kind === "row") return this.rowField(this.ctx, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n);
 				const gid = this.elementOf(n.of);
 				const field = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
 				if (field.trim() === "") throw this.err("The property name is empty.", n, "Write it like property \"Pset_WallCommon.FireRating\" of it.");
-				return this.fact(gid, field, n);
+				return this.fact(gid, field, n.fieldSpan ?? n, !!n.fieldSpan && !n.fieldNode);
 			}
 			case "elist": return this.elementList(n);
 			case "chunk": {
@@ -3107,6 +11613,7 @@ var Compiler = class {
 			case "not": return !this.bool(n.a);
 			case "call": return this.callFunction(n);
 			case "count": return this.count(n.target);
+			case "countRows": return this.countRows(n);
 			case "there": return this.count(n.target) > 0 !== n.none;
 		}
 	}
@@ -3152,6 +11659,21 @@ var Compiler = class {
 			case ">=": return r >= 0;
 		}
 	}
+	/** `the count of clashes`: the rows of a collection (the loop would visit this many before `where` and the cap). */
+	countRows(n) {
+		const found = findCollection(n.collection);
+		if (!found) throw this.err(`I do not know the collection \`${n.collection}\`.`, n);
+		const def = found.hit.def;
+		if (def.item === "issue") return this.needIssues(n).list().length;
+		return this.guardPending(found.hit.ext.ns, def.plural, () => {
+			const r = def.rows(this.facade());
+			if (isPending(r)) {
+				this.pendingHit = true;
+				return 0;
+			}
+			return r.length;
+		});
+	}
 	/** How many elements match: needs the model, as `repeat for each element` does. */
 	count(target) {
 		return this.idsOf(target, "counted").length;
@@ -3159,8 +11681,85 @@ var Compiler = class {
 	/** The GlobalIds of elements, in the model as it is now. */
 	idsOf(target, what) {
 		if (target.k === "schedule") throw this.err(`The elements of a running schedule are known only while it plays, so they cannot be ${what} here.`, target, "Use elements of the model: where ..., class ..., set \"...\".");
+		if (target.k === "except") {
+			const all = this.allIdsOrThrow(target, what);
+			const out = new Set(this.idsOf(target.of, what));
+			return all.filter((g) => !out.has(g));
+		}
+		if (target.k === "ext") return this.extIds(target, what);
+		if (target.k === "narrow") return this.narrowIds(target, what);
 		const ids = this.opts.resolve?.(this.ref(target));
 		if (!ids) throw this.err(`${what === "counted" ? "Counting" : "Listing"} elements needs the model, and none is loaded.`, target, "Open a model, then run the script again.");
+		return ids;
+	}
+	allIdsOrThrow(at, what) {
+		const all = this.allIds();
+		if (!all) throw this.err(`${what === "counted" ? "Counting" : "Listing"} elements needs the model, and none is loaded.`, at, "Open a model, then run the script again.");
+		return all;
+	}
+	allIds() {
+		if (this.allIdsCache === void 0) this.allIdsCache = this.opts.resolve?.({ all: true }) ?? null;
+		return this.allIdsCache;
+	}
+	/** The elements of a set word of an extension, at compile time. */
+	extIds(e, what) {
+		const hit = this.extSet(e);
+		const how = hit.def.how;
+		if ("live" in how) throw this.err(`\`${e.set}\` is known only while the schedule plays, so it cannot be ${what} here.`, e, "Name a date to count it, or use elements of the model.");
+		if ("column" in how) {
+			const ids = this.opts.resolve?.({ query: how.column });
+			if (!ids) throw this.err(`${what === "counted" ? "Counting" : "Listing"} elements needs the model, and none is loaded.`, e, "Open a model, then run the script again.");
+			return ids;
+		}
+		return this.guardPending(hit.ext.ns, e.set, () => how.resolve(e.node, this.facade()));
+	}
+	extSet(e) {
+		const ext = extension(e.ext);
+		const def = ext?.sets?.find((s) => s.words.join(" ") === e.set);
+		if (!ext || !def) throw this.err(`I do not know \`${e.set}\`.`, e);
+		return {
+			ext,
+			def
+		};
+	}
+	/** Run something that reads prepared data: when it is pending, say so once, and drop the statement without an error. */
+	guardPending(ns, what, f) {
+		this.pendingHit = false;
+		let r;
+		try {
+			r = f();
+		} catch (e) {
+			if (this.pendingHit) {
+				this.pendingHit = false;
+				this.pendingInfo(ns, what);
+				throw new PoisonError();
+			}
+			throw e;
+		}
+		if (this.pendingHit) {
+			this.pendingHit = false;
+			this.pendingInfo(ns, what);
+			throw new PoisonError();
+		}
+		return r;
+	}
+	pendingInfo(ns, what) {
+		this.pendingNs.add(ns);
+		if (this.causes.has(`pending:${ns}`)) return;
+		this.causes.add(`pending:${ns}`);
+		const own = extension(ns)?.diagnostics[`${ns}.pending`] ? `${ns}.pending` : "ext.pending";
+		this.codeWarn(own, this.site, { what });
+	}
+	/** `narrow`: the base (everything when there is none) cut by each relation in turn. */
+	narrowIds(e, what) {
+		let ids = e.base ? this.idsOf(e.base, what) : this.allIdsOrThrow(e, what);
+		for (const r of e.relations) {
+			const ext = extension(r.ext);
+			const def = ext?.relations?.find((x) => x.words.join(" ") === r.rel);
+			if (!ext || !def) throw this.err(`I do not know the relation \`${r.rel}\`.`, r);
+			const res = this.guardPending(ext.ns, r.rel, () => def.resolve(r.node, this.facade()));
+			ids = typeof res === "function" ? ids.filter(res) : ids.filter((g) => res.has(g));
+		}
 		return ids;
 	}
 	/** The GlobalId of the element an expression names: `it`, or text holding a GlobalId. */
@@ -3168,6 +11767,8 @@ var Compiler = class {
 		if (n.k === "var" && n.name.toLowerCase() === "it") {
 			if (!this.ctx) throw this.err("`it` has no meaning here.", n, "Use `it` inside `repeat for each element`, or give a GlobalId in text.");
 			if (this.ctx.kind === "set") throw this.err("`it` is a selection set here, not an element.", n, "Loop over elements (`repeat for each element in set \"Name\"`) to read their names and properties.");
+			if (this.ctx.kind === "issue") throw this.err("`it` is an issue here, not an element.", n, "Read its facts with `the title of it`, `the type of it`, `the status of it`; act on it with `walk to issue it`.");
+			if (this.ctx.kind === "row") throw this.err(`\`it\` is ${article(this.ctx.def.item)} ${this.ctx.def.item} here, not an element.`, n, `Read its fields with \`the <field> of it\`.`);
 			return this.ctx.gid;
 		}
 		const v = this.evaluate(n);
@@ -3175,7 +11776,7 @@ var Compiler = class {
 		return v;
 	}
 	/** One fact of an element as a value; empty text when the element or the fact is missing. */
-	fact(gid, field, at) {
+	fact(gid, field, at, exact = false) {
 		const f = field.trim();
 		const lower = f.toLowerCase();
 		const builtin = [
@@ -3188,7 +11789,9 @@ var Compiler = class {
 		].includes(lower);
 		if (lower === "globalid") return gid;
 		if (!this.opts.elementField) throw this.err("Reading element properties needs the model, and none is loaded.", at, "Open a model, then run the script again.");
-		return this.opts.elementField(gid, builtin ? lower : f) ?? "";
+		const v = this.opts.elementField(gid, builtin ? lower : f);
+		if (v === null && f.includes(".")) this.checkNamespaceTypos({ query: f }, at, exact);
+		return v ?? "";
 	}
 	/** `the names of <elements>`: the values, comma-separated, at most as many as a loop may run. */
 	elementList(n) {
@@ -3231,6 +11834,16 @@ var Compiler = class {
 	/** A length of time in seconds: not negative, not longer than the limit. */
 	secs(n, fallback, what) {
 		if (!n) return fallback;
+		if (n.k === "num" && n.bare) this.codeWarn("value.time-unit-missing", n, {
+			n: fmt(n.v),
+			sec: n.v === 1 ? "second" : "seconds",
+			min: n.v === 1 ? "minute" : "minutes"
+		}, { fix: [{
+			line: n.line,
+			col: n.end,
+			end: n.end,
+			text: n.v === 1 ? " second" : " seconds"
+		}] });
 		const v = this.num(n);
 		if (v < 0) throw this.err(`${what} cannot be negative (it is ${fmt(v)}).`, n);
 		if (v > this.lim.maxDuration) throw this.err(`${what} is longer than the limit of ${this.lim.maxDuration} seconds.`, n);
@@ -3244,10 +11857,11 @@ var Compiler = class {
 			const key = p.name.toLowerCase();
 			if (key === "it") {
 				if (!this.ctx) throw this.err("`it` has no meaning here.", p.span, "Use `it` inside `repeat for each`.");
-				out += this.ctx.kind === "set" ? this.ctx.name : this.ctx.gid;
+				out += itText(this.ctx);
 			} else {
 				const v = this.lookup(key) ?? CONSTANTS.get(key);
 				if (v === void 0) {
+					if (this.poisoned.has(key)) throw new PoisonError();
 					const dym = didYouMean(p.name, this.names());
 					throw this.err(`I do not know the name \`${p.name}\`.`, p.span, dym || "Write text in double quotes, like \"Pumps\".");
 				}
@@ -3258,7 +11872,9 @@ var Compiler = class {
 	}
 	ref(e) {
 		switch (e.k) {
-			case "query": return { query: this.queryText(e) };
+			case "query":
+				this.checkNamespaceTypos(e);
+				return { query: this.queryText(e) };
 			case "set": {
 				const names = this.opts.setNames?.();
 				if (names && !names.includes(e.name)) {
@@ -3272,8 +11888,21 @@ var Compiler = class {
 			case "gids": return { globalIds: [...e.ids] };
 			case "it":
 				if (!this.ctx) throw this.err("`it` has no meaning here.", e, "Use `it` inside `repeat for each`.");
+				if (this.ctx.kind === "issue") throw this.err("`it` is an issue here, not elements.", e, "Use it with an issue statement: walk to issue it, fly to issue it, examine issue it.");
+				if (this.ctx.kind === "row") {
+					if (!this.ctx.def.elements) throw this.err(`\`it\` is ${article(this.ctx.def.item)} ${this.ctx.def.item} here, not elements.`, e, `A ${this.ctx.def.item} has no elements to act on; read its fields with \`the ${this.ctx.def.fields[0]?.name ?? "name"} of it\`.`);
+					return { globalIds: this.ctx.ids ?? (this.ctx.ids = this.ctx.def.elements(this.ctx.row, this.facade())) };
+				}
 				return this.ctx.kind === "set" ? { set: this.ctx.name } : { globalIds: [this.ctx.gid] };
 			case "schedule": return { schedule: e.set };
+			case "except": return { allExcept: this.ref(e.of) };
+			case "ext": {
+				const how = this.extSet(e).def.how;
+				if ("live" in how) return how.live;
+				if ("column" in how) return { query: how.column };
+				return { globalIds: this.idsOf(e, "listed") };
+			}
+			case "narrow": return { globalIds: this.idsOf(e, "listed") };
 		}
 	}
 	/** The query of a `where`, with the bare words that name a variable replaced by its value. */
@@ -3281,10 +11910,97 @@ var Compiler = class {
 		if (!e.subs) return e.query;
 		let q = e.query;
 		for (const sub of [...e.subs].sort((a, b) => b.at - a.at)) {
-			const v = this.lookup(sub.name.toLowerCase());
+			let v;
+			if (sub.fact) {
+				if (this.ctx?.kind === "row") v = this.rowField(this.ctx, sub.fact.field, this.site);
+				else if (this.ctx?.kind === "element") v = this.fact(this.ctx.gid, sub.fact.field, this.site);
+				else throw this.err("`it` has no meaning here.", this.site, "Use `the name of it` inside `repeat for each`.");
+			} else v = this.lookup(sub.name.toLowerCase());
 			if (v !== void 0) q = q.slice(0, sub.at) + queryLiteral(v) + q.slice(sub.at + sub.len);
 		}
 		return q;
+	}
+	/**
+	* A dotted name (`fourd.percent`) that no element has. In a namespace of an extension the name must be one of its columns; a
+	* namespace that is no extension must still be a property set of the model. `soft`: a one-letter typo of an extension name, which
+	* stays a warning in a criteria (the property may exist after all). `exact`: `at` is the word itself, so a fix may replace it.
+	*/
+	qualifiedProblem(full, at, exact) {
+		const m = /^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_.]*)$/.exec(full);
+		if (!m) return null;
+		const prefix = m[1].toLowerCase();
+		const rest = m[2];
+		const ext = extension(prefix);
+		if (ext) {
+			const cols = (ext.columns ?? []).map((x) => x.name);
+			if (cols.length === 0 || cols.some((x) => x.toLowerCase() === rest.toLowerCase())) return null;
+			const near = nearest(rest, cols);
+			const best = fixCandidate(rest, near);
+			return {
+				soft: false,
+				err: makeError("name.column-unknown", {
+					name: full,
+					ns: ext.ns,
+					list: listText(cols, 12),
+					best: best ? `${ext.ns}.${best}` : ""
+				}, at, {
+					suggestions: near.map((n) => `${ext.ns}.${n}`),
+					...best && exact ? { fix: [{
+						line: at.line,
+						col: at.col,
+						end: at.end,
+						text: `${ext.ns}.${best}`
+					}] } : {}
+				})
+			};
+		}
+		const fields = this.opts.fieldNames?.();
+		if (!fields || fields.some((f) => f.toLowerCase().startsWith(`${prefix}.`))) return null;
+		const all = this.allIds();
+		if (!all || !this.opts.elementField) return null;
+		for (let i = 0; i < Math.min(all.length, 4e3); i++) if (this.opts.elementField(all[i], full) !== null) return null;
+		const names = userExtensions().map((x) => x.ns);
+		const typo = names.find((n) => n.length > 2 && editDistance$1(prefix, n) === 1);
+		const near = typo ? [typo] : nearest(prefix, names);
+		const best = fixCandidate(prefix, near);
+		const unknown = makeError("name.namespace-unknown", {
+			name: full,
+			ns: m[1],
+			list: listText(names),
+			best: best ?? ""
+		}, at, {
+			suggestions: near,
+			...best && exact ? { fix: [{
+				line: at.line,
+				col: at.col,
+				end: at.col + m[1].length,
+				text: best
+			}] } : {}
+		});
+		return typo ? {
+			soft: true,
+			err: makeError("name.namespace-typo", { name: full }, at, { suggestions: [`${typo}.${rest}`] }),
+			hard: unknown
+		} : {
+			soft: false,
+			err: unknown
+		};
+	}
+	/** `name.column-unknown`, `name.namespace-unknown` (errors) and `name.namespace-typo` (a warning) for the dotted names of a criteria or a fact. */
+	checkNamespaceTypos(e, only, exact = false) {
+		const bare = e.query.replace(/'(?:[^']|'')*'/g, "''");
+		for (const m of bare.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_.]*)/g)) {
+			const full = m[0];
+			const key = `typo:${full.toLowerCase()}`;
+			if (this.causes.has(key)) continue;
+			const col = e.cols?.find((x) => x.name.toLowerCase() === full.toLowerCase());
+			const found = this.qualifiedProblem(full, only ?? col ?? this.site, only ? exact : !!col);
+			if (!found) continue;
+			if (found.soft) {
+				this.causes.add(key);
+				this.report(makeError("name.namespace-typo", { name: full }, this.site, { suggestions: found.err.extras.suggestions ?? [] }), "warning");
+			} else throw found.err;
+		}
 	}
 	plan(name, at) {
 		const found = (this.opts.plans ?? getPlan)(name);
@@ -3331,11 +12047,20 @@ var Compiler = class {
 			this.report(this.err(`The script runs more than ${this.lim.maxSteps} statements (loops count each pass).`, s, "Use smaller loops."));
 			throw new Abort();
 		}
+		this.site = s;
+		this.siteKind = s.kind;
+		this.curT = t;
 		try {
 			return this.stmt1(s, t);
 		} catch (e) {
 			if (e instanceof ScriptError) {
 				this.report(e);
+				if (s.kind === "put" || s.kind === "add") this.poisoned.add(s.name.toLowerCase());
+				return t;
+			}
+			if (e instanceof Error && !(e instanceof Abort)) {
+				this.bug(e, s, s.kind);
+				if (s.kind === "put" || s.kind === "add") this.poisoned.add(s.name.toLowerCase());
 				return t;
 			}
 			throw e;
@@ -3345,6 +12070,8 @@ var Compiler = class {
 		return e ?? fallback;
 	}
 	stmt1(s, t) {
+		const refused = refusalTarget(s);
+		if (refused) this.checkRefused(refused.target, refused.key, refused.stmt);
 		switch (s.kind) {
 			case "flyTo": {
 				const dur = this.secs(s.over, DEFAULT_SECONDS.fly, "The time");
@@ -3364,6 +12091,7 @@ var Compiler = class {
 						...margin !== void 0 ? { margin } : {}
 					}
 				}, s);
+				this.warnNoMatch(s.target, "flown to", "fly to", "select.nothing-matched");
 				return t + dur;
 			}
 			case "flyView": {
@@ -3480,6 +12208,7 @@ var Compiler = class {
 					dur: 0,
 					elements: s.target ? this.ref(s.target) : null
 				}, s);
+				if (s.target) this.warnNoMatch(s.target, "selected", "select", "select.nothing-matched");
 				return t;
 			case "caption": {
 				const dur = this.secs(s.for, DEFAULT_SECONDS.caption, "The time");
@@ -3517,7 +12246,11 @@ var Compiler = class {
 				}, s);
 				return t + dur;
 			}
-			case "wait": return t + this.secs(s.seconds, 0, "The wait");
+			case "wait": {
+				const w = this.secs(s.seconds, 0, "The wait");
+				this.simClock += w;
+				return t + w;
+			}
 			case "put": {
 				const key = s.name.toLowerCase();
 				if (RESERVED.has(key)) throw this.err(`\`${s.name}\` is a word of the language and cannot be a name.`, s.nameSpan, "Choose another name, like pause or gap.");
@@ -3572,6 +12305,7 @@ var Compiler = class {
 				return this.timeAtPlan(r, ms);
 			}
 			case "tint": {
+				if (s.by) return this.handler("tintBy", "tint ... by", s.by.fieldSpan)(s, this.facade(), t);
 				const dur = this.secs(s.fading, 0, "The fading time");
 				const colour = s.colour ? this.colour(s.colour) : null;
 				this.emit({
@@ -3619,6 +12353,79 @@ var Compiler = class {
 					elements: s.target ? this.ref(s.target) : null
 				}, s);
 				return t;
+			case "run": {
+				const params = {};
+				const seen = /* @__PURE__ */ new Set();
+				for (const a of s.args) {
+					if (seen.has(a.name)) throw this.err(`The parameter \`${a.name}\` is given twice.`, a.nameSpan, "Give each parameter once.");
+					seen.add(a.name);
+					params[a.name] = this.evaluate(a.value);
+				}
+				const cat = this.opts.ops;
+				const opId = cat && !cat.get(s.op) ? opAlias(s.op) ?? s.op : s.op;
+				if (cat) {
+					const op = cat.get(opId);
+					if (!op) {
+						const near = didYouMean(s.op, cat.list().map((o) => o.id));
+						throw this.err(`There is no operator "${s.op}".`, s.opSpan, near || "Operators are listed in the command palette and by the op_list tool.");
+					}
+					if (s.export) {
+						if (!op.surfaces.includes("script") || op.effect !== "export") throw this.err(`The operator "${s.op}" does not export a file from a script.`, s.opSpan, op.effect === "read" || op.effect === "view" ? `Write run ${s.op}(...): it does not hand out a file.` : "A script may export with the operators that write a file and change nothing stored, such as issues.overhead.");
+					} else if (!op.surfaces.includes("script") || op.effect !== "read" && op.effect !== "view") throw this.err(`The operator "${s.op}" cannot run from a script.`, s.opSpan, op.effect === "export" && op.surfaces.includes("script") ? `It hands out a file: write export ${s.op}(...), the explicit statement for an export.` : "A script may run read and view operators only: it can be scrubbed and restored, a change of stored data cannot.");
+					const checked = this.checkRunParams(s, op.params, params);
+					const extCheck = opCheck(opId)?.(checked.params);
+					if (extCheck) {
+						const arg = extCheck.param ? s.args.find((a) => a.name === extCheck.param) : void 0;
+						throw this.codeErr(extCheck.code, arg ? arg.nameSpan : s.opSpan, extCheck.args ?? {});
+					}
+					this.emit({
+						kind: "op",
+						at: t,
+						dur: 0,
+						op: opId,
+						params: checked.params,
+						...s.export ? { export: true } : {}
+					}, s);
+				} else this.emit({
+					kind: "op",
+					at: t,
+					dur: 0,
+					op: s.op,
+					params,
+					...s.export ? { export: true } : {}
+				}, s);
+				return t;
+			}
+			case "add": {
+				const key = s.name.toLowerCase();
+				const cur = this.lookup(key);
+				if (typeof cur !== "number") throw this.err(cur === void 0 ? `I do not know the name \`${s.name}\`.` : `\`${s.name}\` is ${typeName(cur)}, not a number.`, s.nameSpan, `Give it a number first: put 0 into ${s.name}.`);
+				this.assign(key, cur + s.sign * this.num(s.value));
+				return t;
+			}
+			case "log":
+				this.emit({
+					kind: "log",
+					at: t,
+					dur: 0,
+					text: this.text(s.text),
+					clock: this.simClock
+				}, s);
+				return t;
+			case "cutLevels":
+				this.cut3d = s.mode;
+				return t;
+			case "speed": {
+				const f = this.num(s.factor);
+				if (!(f >= .1 && f <= 100)) throw this.err(`The speed ${fmt(f)} is outside 0.1 to 100 times.`, s.factor, "Write speed up 4 times; speed up 1 times keeps real time.");
+				this.speed = f;
+				return t;
+			}
+			case "forEachIssue": return this.forEachIssue(s, t);
+			case "issueWalk": return this.issueWalk(s, t);
+			case "issueFly": return this.issueFly(s, t);
+			case "issueExamine": return this.issueExamine(s, t);
+			case "issueStatus": return this.issueStatus(s, t);
 			case "section": {
 				const dur = this.secs(s.over, DEFAULT_SECONDS.section, "The time");
 				const around = s.around === null ? null : "storey" in s.around ? { storey: s.around.storey.v } : this.ref(s.around);
@@ -3705,7 +12512,423 @@ var Compiler = class {
 					seconds: this.secs(s.seconds, 0, "The fade time")
 				}, s);
 				return t;
+			case "error":
+				for (const n of s.defines ?? []) this.poisoned.add(n);
+				return t;
+			case "useExt": return t;
+			case "ext": {
+				const h = statementByKind(s.stmt);
+				if (!h) throw this.err(`I do not know the statement \`${s.stmt}\`.`, s);
+				this.what = s.stmt.split(".").pop() ?? s.stmt;
+				return h.def.compile(s.node, this.facade(), t);
+			}
+			case "look": return this.handler("look", s.op === "clear" ? "clear look" : s.op, s)(s, this.facade(), t);
+			case "legend": return this.handler("legend", "legend", s)(s, this.facade(), t);
+			case "forEachIn": return this.forEachIn(s, t);
 		}
+	}
+	/** The compiler of a tree node the kernel parses for the look extension; an error when it is not installed. */
+	handler(k, word, at) {
+		const ext = extensions().find((x) => x.handles?.[k]);
+		if (!ext) throw this.codeErr("ext.not-built", at, {
+			word,
+			ns: "look"
+		});
+		return ext.handles[k];
+	}
+	/** A statement that an extension's set refuses (`hide deleted`): the message comes from the extension. */
+	checkRefused(e, key, stmt) {
+		const walk = (x) => {
+			if (x.k === "ext") {
+				const code = this.extSet(x).def.refuse?.[key];
+				if (code) throw this.codeErr(code, x, {
+					stmt,
+					set: x.set
+				});
+			} else if (x.k === "except") walk(x.of);
+			else if (x.k === "narrow" && x.base) walk(x.base);
+		};
+		walk(e);
+	}
+	/** The narrow facade an extension compiles with (script-extensions.md A.9). */
+	fac = null;
+	facade() {
+		if (this.fac) return this.fac;
+		const self = this;
+		this.fac = {
+			num: (n) => self.num(n),
+			text: (s) => self.text(s),
+			value: (n) => self.evaluate(n),
+			secs: (n, fallback, what) => self.secs(n, fallback, what),
+			metres: (l) => {
+				const v = self.num(l.v) * (l.unit === "m" ? 1 : l.unit === "cm" ? .01 : .001);
+				if (v < 0) throw self.err("A distance cannot be negative.", l);
+				return v;
+			},
+			ref: (e) => self.ref(e),
+			ids: (e, why) => self.idsOf(e, why === "counted" ? "counted" : "listed"),
+			data: (ns) => {
+				if (!extension(ns)?.prepare) return {};
+				const p = self.opts.prepared?.[ns];
+				if (p === void 0) {
+					self.pendingHit = true;
+					self.pendingNs.add(ns);
+					return PENDING;
+				}
+				if (isUnavailable(p)) throw self.once(`unavail:${ns}`, () => makeError("ext.unavailable", {
+					use: self.what || ns,
+					ns,
+					reason: p.unavailable,
+					help: p.hint ?? ""
+				}, self.site));
+				return p;
+			},
+			emit: (cue, at) => self.emit(cue, at),
+			err: (code, at, args) => self.codeErr(code, at, args),
+			warn: (code, at, args) => self.codeWarn(code, at, args),
+			now: () => ({
+				running: self.running ? {
+					t0: self.running.t0,
+					dur: self.running.dur
+				} : null,
+				t: self.curT
+			}),
+			allIds: () => self.allIds(),
+			columnNames: () => [...self.opts.fieldNames?.() ?? []],
+			noMatch: (target, done, stmt) => self.warnNoMatch(target, done, stmt, "look.nothing-matched"),
+			column: (name, at) => {
+				const p = self.qualifiedProblem(name, at, true);
+				if (p) throw p.hard ?? p.err;
+			},
+			fact: (gid, field) => self.opts.elementField?.(gid, field) ?? null,
+			bounds: (gid) => {
+				let b = self.boundsCache.get(gid);
+				if (b === void 0) {
+					const v = [
+						"xMin",
+						"yMin",
+						"zMin",
+						"xMax",
+						"yMax",
+						"zMax"
+					].map((f) => self.opts.elementField?.(gid, f));
+					b = v.every((x) => typeof x === "number") ? v : null;
+					self.boundsCache.set(gid, b);
+				}
+				return b;
+			},
+			site: () => self.site,
+			options: () => self.opts
+		};
+		return this.fac;
+	}
+	/** `the <field> of it` inside a loop over a collection: a field of the row. */
+	rowField(c, field, at) {
+		const f = c.def.fields.find((x) => x.name.toLowerCase() === field.trim().toLowerCase());
+		if (f) return f.get(c.row) ?? "";
+		const names = c.def.fields.map((x) => x.name);
+		throw this.codeErr("collection.field-unknown", at, {
+			a: article(c.def.item) === "an" ? "An" : "A",
+			item: c.def.item,
+			name: field.trim(),
+			fields: listText(names, 12)
+		}, { suggestions: nearest(field.trim(), names) });
+	}
+	/** Elements whose meaning does not change while the script is compiled: no `it`, no variable, no fact of the row of a loop. */
+	isStatic(e) {
+		switch (e.k) {
+			case "query": return !(e.subs ?? []).some((x) => x.fact || this.lookup(x.name.toLowerCase()) !== void 0);
+			case "set":
+			case "everything":
+			case "gids": return true;
+			case "except": return this.isStatic(e.of);
+			case "narrow": return this.ctx === null && (e.base === null || this.isStatic(e.base));
+			default: return false;
+		}
+	}
+	/**
+	* A warning when the elements of a statement match nothing in the open model, so the statement does nothing. Only for elements that
+	* are the same in every pass (not `it`, not a variable) and only with a model. A criteria that names a column the model does not have
+	* says so (`clas`, did you mean `class`).
+	*/
+	warnNoMatch(target, done, stmt, code) {
+		if (!this.opts.resolve || !this.isStatic(target)) return;
+		let ids;
+		try {
+			ids = this.idsOf(target, "listed");
+		} catch {
+			return;
+		}
+		if (ids.length > 0) return;
+		const q = target.k === "query" ? target : void 0;
+		const known = this.opts.fieldNames?.();
+		if (q && known) {
+			let cols = [];
+			try {
+				cols = columnsOf(parseQuery(this.queryText(q)));
+			} catch {
+				cols = [];
+			}
+			const have = new Set(known.map((n) => n.toLowerCase()));
+			const bad = cols.find((c) => !have.has(c.name.toLowerCase()) && !findColumn(c.name) && !c.name.includes("."));
+			if (bad) {
+				const at = q.cols?.find((x) => x.name.toLowerCase() === bad.name.toLowerCase()) ?? target;
+				const near = nearest(bad.name, known);
+				const fix = typoFix(at, bad.name, near);
+				this.codeWarn("select.field-unknown", at, {
+					name: bad.name,
+					stmt,
+					best: fix?.[0]?.text ?? "",
+					list: listText(known.filter((n) => !n.includes(".")), 8)
+				}, {
+					suggestions: near,
+					...fix ? { fix } : {}
+				});
+				return;
+			}
+		}
+		this.codeWarn(code, target, {
+			done,
+			stmt
+		});
+	}
+	/** The parameters of a `run` against the schema of the operator: an unknown name first, then a missing one, then a value of the wrong kind. */
+	checkRunParams(s, schema, params) {
+		const props = schema.properties ?? {};
+		const names = Object.keys(props);
+		const list = names.length ? `The parameters are ${listText(names)}.` : "It takes no parameters.";
+		const argSpan = (a) => ({
+			line: a.nameSpan.line,
+			col: a.nameSpan.col,
+			end: Math.max(a.value.end, a.nameSpan.end)
+		});
+		if (schema.additionalProperties !== true && (schema.properties || schema.type === "object")) for (const a of s.args) {
+			if (props[a.name]) continue;
+			const near = nearest(a.name, names);
+			const fix = typoFix(a.nameSpan, a.name, near);
+			throw this.codeErr("op.param-unknown", a.nameSpan, {
+				name: a.name,
+				op: s.op,
+				list,
+				best: fix?.[0]?.text ?? ""
+			}, {
+				suggestions: near,
+				...fix ? { fix } : {}
+			}).with({ resolving: {
+				kind: "operator",
+				schema: "/additionalProperties",
+				keyword: "additionalProperties"
+			} });
+		}
+		for (const k of schema.required ?? []) if (params[k] === void 0) throw this.codeErr("op.param-missing", s.opSpan, {
+			name: k,
+			op: s.op,
+			others: names.length > 1 ? ` The parameters are ${listText(names)}.` : ""
+		}).with({ resolving: {
+			kind: "operator",
+			schema: "/required",
+			keyword: "required"
+		} });
+		const checked = checkParams(schema, params);
+		if (checked.ok) return checked;
+		const m = /^(.*?): (.*)$/.exec(checked.message);
+		const path = m?.[1] ?? "";
+		const rest = m?.[2] ?? checked.message;
+		const name = /^[^.[]+/.exec(path)?.[0] ?? path;
+		const arg = s.args.find((a) => a.name === name);
+		const at = arg ? argSpan(arg) : s.opSpan;
+		const typed = /^expected (\w+), got (\w+)$/.exec(rest);
+		if (typed && path === name) {
+			const want = {
+				integer: "a whole number",
+				number: "a number",
+				string: "text",
+				boolean: "yes or no",
+				array: "a list",
+				object: "a record",
+				null: "empty"
+			}[typed[1]] ?? typed[1];
+			const v = params[name];
+			const got = typeof v === "string" ? `the text "${v}"` : typeof v === "number" ? `the number ${fmt(v)}` : typeof v === "boolean" ? `${v ? "yes" : "no"}` : `${typed[2]}`;
+			const sample = {
+				integer: "3",
+				number: "1.5",
+				string: "\"text\"",
+				boolean: "yes"
+			}[typed[1]] ?? "...";
+			throw this.codeErr("op.param-type", at, {
+				name: path,
+				want,
+				got,
+				op: s.op,
+				sample
+			}).with({ resolving: {
+				kind: "operator",
+				schema: schemaPointer(path),
+				keyword: "type"
+			} });
+		}
+		const problem = /^(must|longer|more|not a)/.test(rest) ? rest.startsWith("not a") ? `is ${rest}` : rest : `: ${rest}`;
+		throw this.codeErr("op.param-invalid", at, {
+			name: path,
+			problem: problem.startsWith(":") ? problem : ` ${problem}`,
+			op: s.op
+		}).with({ resolving: {
+			kind: "operator",
+			schema: schemaPointer(path),
+			keyword: faultKeyword(rest)
+		} });
+	}
+	/** The rows whose fields pass the criteria of a `where` (the criteria language over the fields of the collection). */
+	filterRows(def, rows, where) {
+		const field = (name) => def.fields.find((f) => f.name.toLowerCase() === name.toLowerCase());
+		const fieldNames = def.fields.map((f) => f.name);
+		const text = this.queryText(where);
+		let comp;
+		try {
+			const expr = parseQuery(text);
+			for (const col of columnsOf(expr)) {
+				if (field(col.name)) continue;
+				const at = where.cols?.find((x) => x.name.toLowerCase() === col.name.toLowerCase()) ?? where;
+				throw this.codeErr("collection.field-unknown", at, {
+					a: article(def.item) === "an" ? "An" : "A",
+					item: def.item,
+					name: col.name,
+					fields: listText(fieldNames, 12),
+					best: nearest(col.name, fieldNames)[0] ?? ""
+				}, {
+					suggestions: nearest(col.name, fieldNames),
+					...typoFix(at, col.name, nearest(col.name, fieldNames)) ? { fix: typoFix(at, col.name, nearest(col.name, fieldNames)) } : {}
+				});
+			}
+			comp = compile(expr, {
+				size: rows.length,
+				accessor: (name) => {
+					const f = field(name);
+					return f ? (r) => f.get(rows[r]) : null;
+				}
+			});
+		} catch (e) {
+			if (e instanceof ScriptError) throw e;
+			throw this.err(`In the criteria: ${e instanceof Error ? e.message : String(e)}.`, where);
+		}
+		return rows.filter((_, i) => comp.test(i));
+	}
+	/** The generic loop over a collection (A.7). */
+	forEachIn(s, t) {
+		const found = findCollection(s.collection);
+		if (!found) throw this.err(`I do not know the collection \`${s.collection}\`.`, s);
+		const def = found.hit.def;
+		const ext = found.hit.ext;
+		this.what = `repeat for each ${def.item}`;
+		if (def.item === "issue") return this.forEachIssue({
+			kind: "forEachIssue",
+			...s.where && "parts" in s.where ? { where: s.where } : {},
+			...s.where && "k" in s.where && s.where.k === "query" ? { criteria: s.where } : {},
+			...s.order ? { order: s.order.by } : {},
+			body: s.body,
+			line: s.line,
+			col: s.col,
+			end: s.end
+		}, t);
+		const field = (name) => def.fields.find((f) => f.name.toLowerCase() === name.toLowerCase());
+		const fieldNames = def.fields.map((f) => f.name);
+		let rows;
+		if (def.source === "elements") {
+			const ids = this.idsOf(s.source, "listed");
+			if (ids.length > this.lim.maxIterations) throw this.err(`These elements number ${ids.length}; a loop can run at most ${this.lim.maxIterations} times.`, s.source, "Narrow the elements with `where`, for example by storey or by name.");
+			rows = ids;
+		} else {
+			this.pendingHit = false;
+			const r = def.rows(this.facade());
+			if (isPending(r) || this.pendingHit) {
+				this.pendingHit = false;
+				this.pendingInfo(ext.ns, def.plural);
+				return t;
+			}
+			rows = [...r];
+		}
+		if (s.where && "k" in s.where && s.where.k === "query") rows = this.filterRows(def, rows, s.where);
+		const orderKey = s.order?.by ?? def.defaultOrder;
+		if (orderKey) {
+			const named = Object.entries(def.orders).find(([k]) => k.toLowerCase() === orderKey.toLowerCase());
+			const f = field(orderKey);
+			if (named) rows = named[1](rows, this.facade());
+			else if (f) rows = this.sortBy(rows, (r) => f.get(r));
+			else if (def.anyField) {
+				const keyed = this.sortBy(rows, (r) => this.opts.elementField?.(r, orderKey) ?? null);
+				if (rows.length > 0 && rows.every((r) => (this.opts.elementField?.(r, orderKey) ?? null) === null)) throw this.codeErr("collection.order-unknown", s.order.span ?? s, {
+					plural: def.plural,
+					name: orderKey,
+					item: def.item,
+					orders: "any column"
+				}, {});
+				rows = keyed;
+			} else {
+				const names = [...Object.keys(def.orders), ...fieldNames];
+				throw this.codeErr("collection.order-unknown", s.order.span ?? s, {
+					plural: def.plural,
+					name: orderKey,
+					item: def.item,
+					orders: listText(Object.keys(def.orders))
+				}, { suggestions: nearest(orderKey, names) });
+			}
+			if (s.order?.desc) rows = [...rows].reverse();
+		}
+		if (rows.length > this.lim.maxIterations) {
+			const tf = def.fields.find((x) => x.kind === "text");
+			throw this.codeErr("collection.too-many", s, {
+				count: rows.length,
+				plural: def.plural,
+				max: this.lim.maxIterations,
+				example: `repeat for each ${def.item} in ${def.plural} where ${tf?.name ?? "name"} = "..."`
+			});
+		}
+		if (rows.length === 0) this.warn(`No ${def.item} matches, so the loop does not run.`, s.source ?? s);
+		const nameKey = s.name?.toLowerCase();
+		if (nameKey && RESERVED.has(nameKey)) throw this.err(`\`${s.name}\` is a word of the language and cannot be a name.`, s.nameSpan ?? s, "Choose another name, like row or floor.");
+		const savedCtx = this.ctx;
+		const savedIndex = this.own("index");
+		const savedName = nameKey ? this.own(nameKey) : void 0;
+		try {
+			for (let i = 0; i < rows.length; i++) {
+				const row = rows[i];
+				this.ctx = def.source === "elements" ? {
+					kind: "element",
+					gid: row
+				} : {
+					kind: "row",
+					def,
+					row,
+					ids: null
+				};
+				this.assign("index", i + 1);
+				if (nameKey) this.assign(nameKey, def.label(row));
+				const r = this.iterate(s.body, t);
+				t = r.t;
+				if (r.stop) break;
+			}
+		} finally {
+			this.ctx = savedCtx;
+			this.restore("index", savedIndex);
+			if (nameKey) this.restore(nameKey, savedName);
+		}
+		return t;
+	}
+	/** Stable sort by a value; text in natural order, NULL last. */
+	sortBy(rows, get) {
+		return rows.map((r, i) => ({
+			r,
+			i,
+			v: get(r)
+		})).sort((a, b) => {
+			if (a.v === null || b.v === null) return a.v === b.v ? a.i - b.i : a.v === null ? 1 : -1;
+			if (typeof a.v === "number" && typeof b.v === "number") return a.v - b.v || a.i - b.i;
+			return String(a.v).localeCompare(String(b.v), "en", {
+				numeric: true,
+				sensitivity: "base"
+			}) || a.i - b.i;
+		}).map((x) => x.r);
 	}
 	/** One round of a loop body; `exit repeat` stops the loop, `next repeat` goes on with the next round (the time reached is kept). */
 	iterate(body, t) {
@@ -3790,6 +13013,20 @@ var Compiler = class {
 				seen.add(pk);
 			}
 			this.defs.set(key, s);
+			const shadow = findStatement(key);
+			if (shadow && !isAmbiguous(shadow)) this.codeWarn("name.shadows-statement", s.nameSpan, {
+				name: s.name,
+				usage: shadow.def.usage
+			});
+		}
+		for (const s of program.body) {
+			if (s.kind !== "useExt" || !this.opts.library?.(s.ext)) continue;
+			this.codeWarn("ext.use-word-is-library", s.extSpan, { name: s.ext }, { fix: [{
+				line: s.extSpan.line,
+				col: s.extSpan.col,
+				end: s.extSpan.end,
+				text: `"${s.ext}"`
+			}] });
 		}
 		for (const s of program.body) if (s.kind === "param") this.declareParam(s);
 		this.checkGivenParams();
@@ -3883,6 +13120,21 @@ var Compiler = class {
 		if (!get) throw this.err(`\`use "${name}"\` needs the saved scripts, which are not available here.`, site, "Run the script in the viewer (Script tab), or give the compiler a `library` function; the command line takes --use-dir.");
 		const text = get(name);
 		if (text === null || text === void 0) {
+			const ext = extension(key);
+			if (ext && !ext.hidden) {
+				const raw = {
+					line: nameText.line,
+					col: nameText.col,
+					end: nameText.end
+				};
+				throw this.codeErr("ext.use-string-is-extension", raw, {
+					name: name.trim(),
+					usage: ext.options?.[0]?.usage ?? `use ${ext.ns}`
+				}, { fix: [{
+					...raw,
+					text: name.trim()
+				}] });
+			}
 			const names = this.opts.libraryNames?.() ?? [];
 			const near = nearest(name, names);
 			throw this.err(`There is no saved script named "${name}" to use.`, site, near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(" or ")}?` : names.length ? `The saved scripts are ${names.slice(0, 6).map((n) => `"${n}"`).join(", ")}.` : "Save the library script first (Script tab, Save), then run this one.");
@@ -3916,6 +13168,13 @@ var Compiler = class {
 	}
 	/** Warn about handlers and functions nothing calls (their body is checked only where it runs). */
 	finish() {
+		if (this.issuesNow && this.issueUse) this.cues.unshift({
+			kind: "overlays",
+			at: 0,
+			dur: 0,
+			issues: true,
+			line: this.issueUse.line
+		});
 		for (const [key, d] of this.defs) if (!this.called.has(key) && !this.defLib.has(d)) this.warn(`The ${d.form === "on" ? "handler" : "function"} \`${d.name}\` is never ${d.form === "on" ? "called" : "used"}, so it does nothing (its lines are not checked either).`, d.nameSpan);
 	}
 	/** Run a handler (its statements from time `t`) or a function (a value). The arguments are worked out in the caller's frame. */
@@ -4045,6 +13304,275 @@ var Compiler = class {
 		t ^= t + Math.imul(t ^ t >>> 7, t | 61);
 		return ((t ^ t >>> 14) >>> 0) / 4294967296;
 	}
+	issuesNow = false;
+	get usesIssues() {
+		return this.issuesNow;
+	}
+	issueUse = null;
+	issueIdx = null;
+	walker = null;
+	/** The level of the issue the walker stands at (null: not known yet). */
+	walkerLevel = null;
+	/** The simulated clock, seconds: real walking time at pace, examining and waiting; and the metres walked. The film itself may be sped up. */
+	simClock = 0;
+	walkedTotal = 0;
+	/** `speed up N times`; null: fit a long round to about 100 seconds. */
+	speed = null;
+	/** `cut levels on|off|auto`: the 3D section box follows the level walked. */
+	cut3d = "auto";
+	stairCache = null;
+	simValue(key) {
+		if (key === "elapsed") return Math.round(this.simClock * 100) / 100;
+		if (key === "walked") return Math.round(this.walkedTotal * 100) / 100;
+	}
+	stairs() {
+		return this.stairCache ??= this.opts.issues?.stairs?.() ?? [];
+	}
+	/** The stair, ramp or ladder passed between two points, the one that makes the way shortest; undefined without any. */
+	viaStair(from, to) {
+		let best;
+		let bd = Infinity;
+		for (const s of this.stairs()) {
+			const d = planDistance(from, [s.x, s.y]) + planDistance([s.x, s.y], to);
+			if (d < bd - 1e-9) {
+				bd = d;
+				best = [s.x, s.y];
+			}
+		}
+		return best;
+	}
+	/** The statuses the script has set so far, so that `the status of it` reads what the round has made of it. */
+	statusNow = /* @__PURE__ */ new Map();
+	/** The issue source, or an error that says how to get one. Marks the script as one that shows the issue pins. */
+	needIssues(at) {
+		const src = this.opts.issues;
+		if (!src) throw this.err("Issue statements need the issues of the open model, and there are none here.", at, "Open a model with issues (the Issues tab), then run the script again.");
+		this.issuesNow = true;
+		this.issueUse ??= at;
+		return src;
+	}
+	issueIndex(at) {
+		if (!this.issueIdx) {
+			const list = this.needIssues(at).list();
+			this.issueIdx = {
+				byGuid: new Map(list.map((i) => [i.guid, i])),
+				byNumber: new Map(list.map((i) => [i.number, i]))
+			};
+		}
+		return this.issueIdx;
+	}
+	issueByGuid(guid, at) {
+		const r = this.issueIndex(at).byGuid.get(guid);
+		if (!r) throw this.err(`I do not know the issue ${guid}.`, at, "Use `it` in `repeat for each issue`, or the number of a pin.");
+		return r;
+	}
+	/** The issue an expression names: `it` in an issue loop, a pin number, or the guid as text. */
+	issueOf(n) {
+		if (n.k === "var" && n.name.toLowerCase() === "it") {
+			if (this.ctx?.kind !== "issue") throw this.err("`it` is not an issue here.", n, "Use it inside `repeat for each issue`, or name the pin number: walk to issue 12.");
+			return this.issueByGuid(this.ctx.guid, n);
+		}
+		const idx = this.issueIndex(n);
+		const v = this.evaluate(n);
+		if (typeof v === "number") {
+			const r = idx.byNumber.get(v);
+			if (!r) throw this.err(`There is no issue with the pin number ${fmt(v)}.`, n, "The numbers are the ones on the pins.");
+			return r;
+		}
+		if (typeof v === "string") {
+			const r = idx.byGuid.get(v) ?? (/^\d+$/.test(v.trim()) ? idx.byNumber.get(Number(v)) : void 0);
+			if (!r) throw this.err(`I do not know the issue "${v}".`, n, "Give `it`, the number of a pin, or the guid of an issue.");
+			return r;
+		}
+		throw this.err(`This is ${typeName(v)}, not an issue.`, n, "Give `it` or the number of a pin.");
+	}
+	/** One fact of an issue; what the script set for the status wins over the real status. */
+	issueFact(r, field) {
+		switch (field.trim().toLowerCase()) {
+			case "title":
+			case "name": return r.title;
+			case "type": return r.type;
+			case "status": return this.statusNow.get(r.guid) ?? r.status;
+			case "number":
+			case "pin": return r.number;
+			case "priority": return r.priority;
+			case "level":
+			case "storey": return r.level;
+			case "guid":
+			case "globalid": return r.guid;
+		}
+		const v = this.opts.issues?.field?.(r.guid, field.trim()) ?? "";
+		return typeof v === "number" || typeof v === "boolean" ? v : String(v);
+	}
+	forEachIssue(s, t) {
+		const src = this.needIssues(s);
+		let items = src.list();
+		if (s.criteria && s.criteria.k === "query") items = this.filterRows(findCollection("issues").hit.def, items, s.criteria);
+		if (s.where) {
+			const q = this.text(s.where).trim();
+			if (!src.filter) throw this.err("`where` needs the issue filter, which is not available here.", s.where);
+			if (q !== "") {
+				const r = src.filter(q);
+				if (r.error) throw this.err(`The issue filter does not work: ${r.error}`, s.where, `Write it as in the Issues filter, for example "Type = 'Inspection' and Status = 'In progress'".`);
+				const keep = new Set(r.guids);
+				items = items.filter((i) => keep.has(i.guid));
+			}
+		}
+		const start = this.walker ?? src.start?.() ?? null;
+		let ordered;
+		if (s.order === "route") {
+			const pinned = items.filter((i) => i.x !== null && i.y !== null);
+			const plan = planRoute(pinned.map((i) => ({
+				guid: i.guid,
+				number: i.number,
+				x: i.x,
+				y: i.y,
+				level: i.level,
+				elevation: i.elevation
+			})), {
+				start,
+				startElevation: src.startElevation?.() ?? null,
+				stairs: this.stairs()
+			});
+			const byGuid = new Map(pinned.map((i) => [i.guid, i]));
+			ordered = plan.order.map((i) => byGuid.get(i.guid));
+			if (ordered.length) {
+				const mins = Math.round(plan.seconds / 6) / 10;
+				this.emit({
+					kind: "log",
+					at: t,
+					dur: 0,
+					text: `route: ${ordered.length} issues on ${plan.levels.length} level${plan.levels.length === 1 ? "" : "s"} (${plan.levels.map((l) => l || "no level").join(", ")}), about ${Math.round(plan.distance)} m, ${mins} min walking at ${WALK_SPEED} m/s`,
+					clock: this.simClock
+				}, s);
+			}
+		} else ordered = orderIssues(items, s.order ?? null, start);
+		if (ordered.length > this.lim.maxIterations) throw this.err(`These issues number ${ordered.length}; a loop can run at most ${this.lim.maxIterations} times.`, s, "Narrow them with `where`, for example by type, status or level.");
+		if (ordered.length === 0) this.warn("No issue with a pin matches, so the loop does not run.", s);
+		const savedCtx = this.ctx;
+		const savedIndex = this.own("index");
+		try {
+			for (let i = 0; i < ordered.length; i++) {
+				this.ctx = {
+					kind: "issue",
+					guid: ordered[i].guid
+				};
+				this.assign("index", i + 1);
+				const r = this.iterate(s.body, t);
+				t = r.t;
+				if (r.stop) break;
+			}
+		} finally {
+			this.ctx = savedCtx;
+			this.restore("index", savedIndex);
+		}
+		return t;
+	}
+	pinOf(r, s, what) {
+		if (r.x === null || r.y === null) {
+			this.warn(`Issue ${r.number} has no pin, so it cannot ${what}.`, s, "Place the pin of the issue first.");
+			return null;
+		}
+		return [r.x, r.y];
+	}
+	tagOf(r) {
+		return `#${r.number} ${r.type}${r.type ? " " : ""}"${r.title}"`;
+	}
+	issueWalk(s, t) {
+		const r = this.issueOf(s.issue);
+		const to = this.pinOf(r, s, "be walked to");
+		if (!to) return t;
+		let speed;
+		if (s.speed) {
+			speed = this.num(s.speed);
+			if (!(speed > 0) || speed > 30) throw this.err(`The pace ${fmt(speed)} metres per second is outside 0 to 30.`, s.speed, `A walking pace is about ${WALK_SPEED} metres per second.`);
+		}
+		const over = s.over ? this.secs(s.over, 0, "The time") : void 0;
+		const from = this.walker ?? this.opts.issues?.start?.() ?? to;
+		const via = this.walkerLevel !== null && this.walkerLevel !== r.level ? this.viaStair(from, to) : void 0;
+		const metres = via ? planDistance(from, via) + planDistance(via, to) : planDistance(from, to);
+		const w = walkTime(metres, {
+			...speed !== void 0 ? { speed } : {},
+			...over !== void 0 ? { seconds: over } : {}
+		});
+		if (t + w.seconds > this.lim.maxDuration) throw this.err(`The walk is longer than the limit of ${this.lim.maxDuration} seconds.`, s, "Use a faster pace or `over N seconds`.");
+		const real = metres < 1e-9 ? 0 : over !== void 0 ? over : speed !== void 0 ? metres / speed : metres / WALK_SPEED;
+		this.emit({
+			kind: "issueWalk",
+			at: t,
+			dur: w.seconds,
+			ease: "linear",
+			guid: r.guid,
+			from: [from[0], from[1]],
+			to,
+			...via ? { via } : {},
+			tag: this.tagOf(r),
+			metres,
+			real,
+			clock: this.simClock,
+			level: r.level,
+			...this.walkerLevel !== null ? { levelFrom: this.walkerLevel } : {},
+			...this.cut3d !== "auto" ? { cut3d: this.cut3d } : {}
+		}, s);
+		this.simClock += real;
+		this.walkedTotal += metres;
+		this.walker = to;
+		this.walkerLevel = r.level;
+		this.issuesNow = true;
+		return t + w.seconds;
+	}
+	issueFly(s, t) {
+		const r = this.issueOf(s.issue);
+		if (!this.pinOf(r, s, "be flown to")) return t;
+		const dur = this.secs(s.over, DEFAULT_SECONDS.fly, "The time");
+		this.emit({
+			kind: "issueFly",
+			at: t,
+			dur,
+			ease: "inOut",
+			guid: r.guid
+		}, s);
+		return t + dur;
+	}
+	issueExamine(s, t) {
+		const r = this.issueOf(s.issue);
+		if (!this.pinOf(r, s, "be examined")) return t;
+		const dur = this.secs(s.for, DEFAULT_SECONDS.caption, "The time");
+		this.emit({
+			kind: "issueExamine",
+			at: t,
+			dur,
+			guid: r.guid,
+			tag: this.tagOf(r),
+			real: dur,
+			clock: this.simClock
+		}, s);
+		this.simClock += dur;
+		this.emit({
+			kind: "caption",
+			at: t,
+			dur,
+			title: `#${r.number} ${r.type}`.trim(),
+			text: r.title
+		}, s);
+		return t + dur;
+	}
+	issueStatus(s, t) {
+		const r = this.issueOf(s.issue);
+		const status = (s.complete ? "Closed" : this.text(s.status)).trim();
+		if (status === "") throw this.err("The status is empty.", s, "Write it like set status of issue it to \"In progress\".");
+		this.emit({
+			kind: "issueStatus",
+			at: t,
+			dur: 0,
+			guid: r.guid,
+			status,
+			tag: this.tagOf(r),
+			clock: this.simClock
+		}, s);
+		this.statusNow.set(r.guid, status);
+		return t;
+	}
 	forEach(s, t) {
 		let items;
 		if (s.each === "set") {
@@ -4119,42 +13647,69 @@ var Compiler = class {
 		return path;
 	}
 };
+var article = (word) => /^[aeiou]/i.test(word) ? "an" : "a";
+/** What `it` reads as: the name of a set, the guid of an element or of an issue. */
+function itText(c) {
+	return c.kind === "set" ? c.name : c.kind === "issue" ? c.guid : c.kind === "row" ? c.def.label(c.row) : c.gid;
+}
+/** The JSON-schema keyword a fault message of `validate` (src/ops/schema.ts) is about. */
+function faultKeyword(rest) {
+	if (/^expected \w+, got /.test(rest) || /^expected a file reference/.test(rest)) return /file reference/.test(rest) ? "format" : "type";
+	if (/^must be one of/.test(rest)) return "enum";
+	if (/^must be at least/.test(rest)) return "minimum";
+	if (/^must be at most/.test(rest)) return "maximum";
+	if (/^longer than/.test(rest)) return "maxLength";
+	if (/^more than \d+ items/.test(rest)) return "maxItems";
+	if (/^not a |^the criteria are empty/.test(rest)) return "format";
+	if (/^required$/.test(rest)) return "required";
+	if (/^unknown parameter$/.test(rest)) return "additionalProperties";
+	return "schema";
+}
+/** The JSON pointer into the operator's schema for a fault path (`n`, `ids[2]`, `a.b`): `/properties/n`, `/properties/ids/items`, `/properties/a/properties/b`. */
+function schemaPointer(path) {
+	return (path.match(/[^.[\]]+|\[\d+\]/g) ?? []).map((p) => p.startsWith("[") ? "/items" : `/properties/${p}`).join("");
+}
 /** Number as text for captions and messages: 2, 0.5, 1.25. */
 function fmt(n) {
 	return Number.isInteger(n) ? String(n) : String(Math.round(n * 1e6) / 1e6);
 }
 /** Compile a parsed program. Errors come back in the result; the score is null when there is one. */
 function compileProgram(program, parseErrors, text, opts = {}) {
-	if (parseErrors.some((e) => e.severity === "error")) return {
-		params: paramDecls(program).map((p) => ({
-			...p,
-			value: p.default
-		})),
-		score: null,
-		errors: parseErrors,
-		program
-	};
 	const c = new Compiler(opts, text);
+	const syntax = parseErrors.some((e) => e.severity === "error");
 	let end = 0;
 	try {
 		c.hoist(program);
 		end = c.seq(program.body, 0);
 		c.finish();
 	} catch (e) {
-		if (!(e instanceof Abort) && !(e instanceof LoopSignal)) throw e;
+		if (e instanceof Error && !(e instanceof Abort)) c.bug(e);
+		else if (!(e instanceof Abort) && !(e instanceof LoopSignal)) throw e;
 	}
-	const errors = [...parseErrors, ...c.diags].sort((a, b) => a.line - b.line || a.col - b.col);
+	const errors = tidy([...parseErrors, ...c.diags]);
 	const params = c.paramInfos;
-	if (errors.some((e) => e.severity === "error")) return {
+	const pending = c.pendingNs.size ? [...c.pendingNs].sort() : void 0;
+	const extra = pending ? { pending } : {};
+	if (syntax || errors.some((e) => e.severity === "error")) return {
 		params,
 		score: null,
 		errors,
-		program
+		program,
+		...extra
 	};
 	const cues = c.cues.map((q, i) => ({
 		q,
 		i
 	})).sort((a, b) => a.q.at - b.q.at || a.i - b.i).map((x) => x.q);
+	const long = Math.max(end, scoreEnd(cues));
+	const k = c.speed ?? (c.usesIssues && long > 120 ? long / 100 : 1);
+	if (Math.abs(k - 1) > 1e-9) {
+		for (const q of cues) {
+			q.at /= k;
+			q.dur /= k;
+		}
+		end /= k;
+	}
 	return {
 		params,
 		score: {
@@ -4168,10 +13723,97 @@ function compileProgram(program, parseErrors, text, opts = {}) {
 			}
 		},
 		errors,
-		program
+		program,
+		...extra
 	};
 }
+/** R5 and R7: sorted by line; one error per line (the leftmost) and no warning on a line that has an error; at most 20 errors, then one line "and N more". */
+function tidy(all) {
+	const sorted = [...all].sort((a, b) => a.line - b.line || a.col - b.col);
+	const errorLines = new Set(sorted.filter((d) => d.severity === "error").map((d) => d.line));
+	const seenError = /* @__PURE__ */ new Set();
+	const out = [];
+	for (const d of sorted) {
+		if (d.severity === "error") {
+			if (seenError.has(d.line)) continue;
+			seenError.add(d.line);
+		} else if (d.severity === "warning" && errorLines.has(d.line)) continue;
+		out.push(d);
+	}
+	const errs = out.filter((d) => d.severity === "error");
+	if (errs.length <= MAX_ERRORS) return out;
+	const keep = new Set(errs.slice(0, MAX_ERRORS));
+	const last = errs[MAX_ERRORS - 1];
+	const rest = errs.length - MAX_ERRORS;
+	const cut = out.filter((d) => d.severity !== "error" || keep.has(d));
+	cut.push({
+		severity: "info",
+		line: last.line,
+		col: last.col,
+		end: last.end,
+		message: `and ${rest} more.`,
+		code: "syntax.more-errors"
+	});
+	return cut;
+}
+var MAX_ERRORS = 20;
 /** Parse and compile a script text. Never throws. */
+/** The elements a statement acts on, with the key a set lists in its `refuse` table and the word for the message (`hide deleted`). */
+function refusalTarget(s) {
+	switch (s.kind) {
+		case "visibility": return {
+			target: s.target,
+			key: s.op,
+			stmt: s.op
+		};
+		case "flyTo": return {
+			target: s.target,
+			key: "fly",
+			stmt: "fly to"
+		};
+		case "orbit": return s.about ? {
+			target: s.about,
+			key: "orbit",
+			stmt: "orbit"
+		} : null;
+		case "select": return s.target ? {
+			target: s.target,
+			key: "select",
+			stmt: "select"
+		} : null;
+		case "focus": return s.target ? {
+			target: s.target,
+			key: "focus",
+			stmt: "focus"
+		} : null;
+		case "label": return {
+			target: s.target,
+			key: "label",
+			stmt: "label"
+		};
+		case "hover": return {
+			target: s.target,
+			key: "hover",
+			stmt: "hover"
+		};
+		case "section": return s.around && "k" in s.around ? {
+			target: s.around,
+			key: "section",
+			stmt: "section box"
+		} : null;
+		case "tint": return {
+			target: s.target,
+			key: s.by ? "tintBy" : "tint",
+			stmt: "tint"
+		};
+		case "look": return s.target ? {
+			target: s.target,
+			key: s.op,
+			stmt: s.op
+		} : null;
+		default: return null;
+	}
+}
 function compileScript(text, opts = {}) {
 	const { program, errors } = parseScript(text);
 	return compileProgram(program, errors, text, opts);
@@ -4189,7 +13831,9 @@ function check(text, plans = {}, extra = {}) {
 			col: e.col,
 			message: e.message,
 			hint: e.hint,
-			severity: e.severity ?? "error"
+			severity: e.severity ?? "error",
+			...e.code ? { code: e.code } : {},
+			...e.trace ? { trace: e.trace } : {}
 		})),
 		params: r.params.map((p) => ({
 			name: p.name,
@@ -4202,13 +13846,17 @@ function check(text, plans = {}, extra = {}) {
 		kinds: r.score ? [...new Set(r.score.cues.map((c) => c.kind))] : []
 	};
 }
+/** The human line and the technical block of each diagnostic, for `--verbose` (printed on standard error). */
+function verbose(errors) {
+	return errors.map((d) => `${formatDiagnostic(d)}\n${formatDiagnosticDetail(d)}`).join("\n\n");
+}
 
 // ---- CLI
 import { readFileSync as __read, readdirSync as __dir } from 'node:fs';
 import { dirname as __dirname, join as __join } from 'node:path';
 const __args = process.argv.slice(2);
 if (!__args.length || __args.includes('--help')) {
-  console.log('usage: node xrayanim_check.mjs film.xrayanim [--plan NAME=plan.4d.json ...] [--param name=value ...]\nuse "Name" lines are resolved against NAME.xrayanim files next to the script. Compiles the script with the X-ray viewer\'s compiler; prints JSON {ok, errors, cues, duration, kinds}; exit 1 on errors.');
+  console.log('usage: node xrayanim_check.mjs film.xrayanim [--plan NAME=plan.4d.json ...] [--param name=value ...] [--verbose]\n--verbose also prints, on standard error, the technical block of each diagnostic (rule path, found, expected, excerpt); the JSON on standard output always carries the trace of each diagnostic.\nuse "Name" lines are resolved against NAME.xrayanim files next to the script. Compiles the script with the X-ray viewer\'s compiler; prints JSON {ok, errors, cues, duration, kinds}; exit 1 on errors.');
   process.exit(__args.length ? 0 : 2);
 }
 const __plans = {};
@@ -4220,4 +13868,5 @@ const __libs = () => __dir(__folder).filter((f) => /\.xrayanim$/i.test(f)).map((
 const __library = (n) => { const hit = __libs().find((f) => f.toLowerCase() === n.trim().toLowerCase()); return hit ? __read(__join(__folder, hit + '.xrayanim'), 'utf8') : null; };
 const __r = check(__read(__args[0], 'utf8'), __plans, { params: __params, library: __library, libraryNames: __libs });
 console.log(JSON.stringify(__r, null, 2));
+if (__args.includes('--verbose') && __r.errors.length) console.error(verbose(__r.errors));
 process.exit(__r.ok ? 0 : 1);

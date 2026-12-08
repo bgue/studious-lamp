@@ -1,5 +1,5 @@
 // `xray film`: record an animation script as a film with its sidecars (docs/design/script-extensions.md C.11, D.3).
-//   xray film script.xrayanim model.ifc --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json]
+//   xray film script.xrayanim model.ifc --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose]
 //             [--param name=value]... [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues file] [--cloud file] [--hud on|off] [--viewer FILE|URL]
 // Writes DIR/<script>.mp4 (or .webm, or a zip of frames for png), <script>.vtt, <script>.chapters.vtt, stills/<name>.png and film.json.
 // A headless Chromium (Playwright, optional) runs the viewer; the script is compiled and recorded in the page by window.__xrayScript and window.__xrayRecord,
@@ -30,7 +30,8 @@ Options:
   --hud on|off      draw the HUD (timer, captions, labels, legend) into the video frames; default on. Stills never have it unless the picture says hud = true. Subtitles are written either way
   --stills-only     the stills only: no video
   --check           compile only and print the diagnostics (exit 0 clean, 2 script errors)
-  --json            the result as JSON on standard output
+  --json            the result as JSON on standard output; each diagnostic carries its "trace" (phase, grammar rule path, found and expected, excerpt)
+  --verbose         after each diagnostic line, print its technical block (error[code] line, excerpt with caret, rule path, found, expected)
   --param name=value  a script parameter (repeatable)
   --use-dir DIR     the *.xrayanim files that "use" may name
   --earlier FILE    the earlier model for revision (an IFC file)
@@ -49,7 +50,7 @@ class FilmError extends Error {
 const input = (m) => new FilmError(m, FILM_INPUT);
 
 const VALUE = new Set(['out', 'size', 'fps', 'format', 'hud', 'param', 'use-dir', 'earlier', 'plan', 'issues', 'cloud', 'viewer']);
-const FLAG = new Set(['stills-only', 'check', 'json']);
+const FLAG = new Set(['stills-only', 'check', 'json', 'verbose']);
 
 export function parseFilmArgs(argv) {
   const a = { _: [], param: [] };
@@ -231,15 +232,21 @@ export async function runFilm(argv, io) {
         return { errors: r.errors, duration: r.score ? r.score.duration : null, cues: r.score ? r.score.cues.length : 0 };
       }, { scriptText, params, libraries });
       const diags = compiled.errors.map((d) => ({ severity: d.severity, line: d.line, col: d.col, ...(d.code ? { code: d.code } : {}), message: d.message }));
+      // the JSON on standard output also carries the hint and the trace of each diagnostic (the files keep the short form)
+      const diagsFull = compiled.errors.map((d, i) => ({ ...diags[i], ...(d.hint ? { hint: d.hint } : {}), ...(d.trace ? { trace: d.trace } : {}) }));
       const hasErrors = compiled.errors.some((d) => d.severity === 'error') || compiled.duration === null;
-      for (const d of compiled.errors) log(`${basename(scriptPath)}:${fmtDiag(d)}`);
+      const details = a.verbose && compiled.errors.length ? await v.page.evaluate((ds) => ds.map((d) => window.__xrayScript.detail(d)), compiled.errors) : [];
+      compiled.errors.forEach((d, i) => {
+        log(`${basename(scriptPath)}:${fmtDiag(d)}`);
+        if (details[i]) log(details[i].replace(/^/gm, '    '));
+      });
       if (hasErrors) {
-        if (a.json) io.out(JSON.stringify({ ok: false, diagnostics: diags }));
+        if (a.json) io.out(JSON.stringify({ ok: false, diagnostics: diagsFull }));
         else io.err(`${basename(scriptPath)}: the script has errors`);
         return FILM_SCRIPT;
       }
       if (a.check) {
-        if (a.json) io.out(JSON.stringify({ ok: true, duration: compiled.duration, diagnostics: diags }));
+        if (a.json) io.out(JSON.stringify({ ok: true, duration: compiled.duration, diagnostics: diagsFull }));
         else io.err(`${basename(scriptPath)}: no errors${diags.length ? `, ${diags.length} warning${diags.length > 1 ? 's' : ''}` : ''}, ${compiled.duration.toFixed(2)} s`);
         return FILM_OK;
       }

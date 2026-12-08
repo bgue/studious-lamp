@@ -75,7 +75,10 @@ export function makeScriptCommand({ loadParser, CliError, EXIT_OK, EXIT_USAGE, E
     const text = parser.scriptFromPlan(plan, result, { planName, header });
     const check = parser.compileScript(text, { plans: (n) => (n === planName ? plan : null) });
     const errors = check.errors.filter((e) => e.severity === 'error');
-    if (errors.length > 0) throw new CliError(`the generated script does not compile (line ${errors[0].line}: ${errors[0].message})`, 1);
+    if (errors.length > 0) {
+      const detail = args.verbose ? `\n${errors.map((e) => parser.formatDiagnosticDetail(e)).join('\n\n')}` : '';
+      throw new CliError(`the generated script does not compile (line ${errors[0].line}: ${errors[0].message})${detail}`, 1);
+    }
 
     if (args.out) writeFileSync(resolve(args.out), text);
     else io.out(text.replace(/\n$/, ''));
@@ -88,8 +91,8 @@ export function makeScriptCommand({ loadParser, CliError, EXIT_OK, EXIT_USAGE, E
 
   return {
     summary: 'the 4D director: a camera, explode, section box, caption and label script (.xrayanim) from a plan and its model',
-    usage: 'xray-4d script <build.4d.json> --model <model.ifc|sidecar.json> [--style calm|dynamic] [--labels N] [--explode auto|floor|off] [--fade S] [--no-explode] [--no-section] [--name NAME] -o film.xrayanim [--notes notes.txt]',
-    options: { '--model': 'string', '--style': 'string', '--labels': 'int', '--explode': 'string', '--fade': 'string', '--no-explode': 'bool', '--no-section': 'bool', '--name': 'string', '--out': 'string', '--notes': 'string' },
+    usage: 'xray-4d script <build.4d.json> --model <model.ifc|sidecar.json> [--style calm|dynamic] [--labels N] [--explode auto|floor|off] [--fade S] [--no-explode] [--no-section] [--verbose] [--name NAME] -o film.xrayanim [--notes notes.txt]',
+    options: { '--model': 'string', '--style': 'string', '--labels': 'int', '--explode': 'string', '--fade': 'string', '--no-explode': 'bool', '--no-section': 'bool', '--verbose': 'bool', '--name': 'string', '--out': 'string', '--notes': 'string' },
     optionHelp: [
       '  --model FILE     the model the plan was made for: an IFC file, or the sidecar .json of the IFC reader (element boxes and storeys)',
       '  --style S        calm (6 s shots, slower moves) or dynamic (4 s shots; default)',
@@ -97,6 +100,7 @@ export function makeScriptCommand({ loadParser, CliError, EXIT_OK, EXIT_USAGE, E
       '  --explode E      auto (default), floor (each floor apart while it is built) or off',
       '  --fade S         seconds a new part takes to fade in (the schedule line gets `fade S seconds`)',
       '  --no-explode     no explode, collapse or milestone beats',
+      '  --verbose        if the generated script does not compile, print the technical block of each error (rule path, found, expected, excerpt)',
       '  --no-section     no section boxes',
       '  --name NAME      the plan name written in the script\'s schedule statement (default: the plan file name); register the plan under it',
       '  -o, --out FILE   write the script here (default: standard output)',

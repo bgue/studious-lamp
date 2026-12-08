@@ -5,7 +5,7 @@
 
 import { AGENT_SCRIPT_LIMITS, MUTATING_TOOLS, PACING, isToolName } from '../mcp/protocol';
 import type {
-  BridgeError, ErrorCode, IssueListResult, IssueProposeResult, ModelInfoResult, QueryResult, RunState, ScreenshotResult, ScriptCheckResult,
+  BridgeError, ErrorCode, IssueListResult, IssueProposeResult, ModelInfoResult, QueryResult, RunState, ScreenshotResult, ScriptCheckResult, ScriptDiag,
   ScriptRunResult, ScriptStatusResult, ScriptStopResult, ToolName, OpListResult, OpRunResult,
 } from '../mcp/protocol';
 import type { OpEffect, OpListEntry, OpOutcome, OpParams } from '../ops/types';
@@ -62,12 +62,12 @@ interface Run {
 }
 
 class Fail extends Error {
-  constructor(readonly code: ErrorCode, message: string) {
+  constructor(readonly code: ErrorCode, message: string, readonly diagnostics?: ScriptDiag[]) {
     super(message);
   }
 }
-const fail = (code: ErrorCode, message: string): never => {
-  throw new Fail(code, message);
+const fail = (code: ErrorCode, message: string, diagnostics?: ScriptDiag[]): never => {
+  throw new Fail(code, message, diagnostics);
 };
 
 const MAX_RUNS = 20;
@@ -157,7 +157,7 @@ export class AgentDispatcher {
       }
       return { ok: true, result };
     } catch (e) {
-      if (e instanceof Fail) return { ok: false, error: { code: e.code, message: e.message } };
+      if (e instanceof Fail) return { ok: false, error: { code: e.code, message: e.message, ...(e.diagnostics ? { diagnostics: e.diagnostics } : {}) } };
       return { ok: false, error: { code: 'internal', message: e instanceof Error ? e.message : String(e) } };
     }
   }
@@ -314,7 +314,7 @@ export class AgentDispatcher {
     if (!chk.ok) {
       const first = chk.errors.find((e) => e.severity === 'error');
       const msg = first ? `Line ${first.line}: ${first.message}` : 'The script has errors.';
-      return fail(/longer than|more than \d+ steps|limit of/i.test(msg) ? 'limit' : 'compile_error', msg);
+      return fail(/longer than|more than \d+ steps|limit of/i.test(msg) ? 'limit' : 'compile_error', msg, chk.errors);
     }
     if (chk.duration !== null && chk.duration > AGENT_SCRIPT_LIMITS.maxDuration) fail('limit', `The script is longer than ${AGENT_SCRIPT_LIMITS.maxDuration} seconds.`);
     if (chk.cues > AGENT_SCRIPT_LIMITS.maxCues) fail('limit', `The script has more than ${AGENT_SCRIPT_LIMITS.maxCues} steps.`);
@@ -342,7 +342,7 @@ export class AgentDispatcher {
     if (!r.ok) {
       this.runs.delete(run.id);
       this.activeId = null;
-      return fail(r.error.code, r.error.message);
+      return fail(r.error.code, r.error.message, r.error.diagnostics);
     }
     run.duration = r.duration;
     this.deps.onChange?.();

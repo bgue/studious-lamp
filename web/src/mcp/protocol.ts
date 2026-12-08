@@ -69,6 +69,8 @@ export type ErrorCode =
 export interface BridgeError {
   code: ErrorCode;
   message: string;
+  /** For `compile_error`: the diagnostics of the script, with their traces. */
+  diagnostics?: ScriptDiag[];
 }
 
 // ------------------------------------------------------------------ tool arguments and results
@@ -95,10 +97,27 @@ export interface ScriptCheckArgs {
   text: string;
   params?: Record<string, string | number | boolean>;
 }
+/** The technical part of a script diagnostic (the same shape as `DiagnosticTrace` of the compiler; declared here because this file does not import the script modules). */
+export interface ScriptDiagTrace {
+  phase: 'lex' | 'parse' | 'compile' | 'prepare' | 'run';
+  /** Grammar rule path, outermost first. */
+  rule?: string[];
+  found?: { kind: string; text?: string; line: number; col: number };
+  expected?: string[];
+  stmt?: string;
+  resolving?: { kind: string } & Record<string, string | number>;
+  excerpt?: string;
+  internal?: { name: string; message: string; stack: string[] };
+}
 export interface ScriptDiag {
   line: number;
   severity: 'error' | 'warning' | 'info';
   message: string;
+  col?: number;
+  /** Stable code, `syntax.unexpected`. */
+  code?: string;
+  /** The technical part: phase, grammar rule path, what was found and expected, what was resolved, the source excerpt. */
+  trace?: ScriptDiagTrace;
 }
 export interface ScriptCheckResult {
   ok: boolean;

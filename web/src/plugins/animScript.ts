@@ -15,6 +15,7 @@ import type { ElementRef, Score } from '../anim/score';
 import { compileScript } from '../anim/script/compiler';
 import type { CompileOptions, ParamValue } from '../anim/script/compiler';
 import { fieldText } from '../anim/hud/fields';
+import { formatDiagnosticDetail } from '../anim/script/diagnostics';
 import type { ScriptDiagnostic } from '../anim/script/diagnostics';
 import { allExamples } from '../anim/script/examples';
 import { modelToken } from '../anim/script/prepare';
@@ -40,6 +41,8 @@ import { addRightSidebarTab } from './rightSidebar';
 export interface ScriptApi {
   /** Compile a script text against the loaded model. `params` gives values for its `param` lines (a name it does not declare is a warning). */
   compile(text: string, opts?: ScriptRunOptions): { score: Score | null; errors: ScriptDiagnostic[]; params: Array<{ name: string; kind: string; default: ParamValue; value: ParamValue }> };
+  /** The technical block of a diagnostic (`formatDiagnosticDetail`): the same text the Details disclosure of the Script tab shows. */
+  detail(d: ScriptDiagnostic): string;
   /** Compile and play a script text (through the editor when the tab is built). */
   run(text: string, opts?: ScriptRunOptions): RunResult;
   /** Set values in the Parameters form of the Script tab (by parameter name). */
@@ -294,6 +297,7 @@ export const animScriptPlugin: AppPlugin = {
     });
 
     const api: ScriptApi = {
+      detail: (d) => formatDiagnosticDetail(d),
       compile: (text, opts) => {
         const r = compileScript(text, withRun(opts));
         return { score: r.score, errors: r.errors, params: r.params };

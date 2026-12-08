@@ -3,12 +3,12 @@
 // saved per model and .xrayanim export and import. Plain DOM: a transparent textarea over a coloured copy of its text.
 // Phone: the right sidebar is a bottom sheet there, so the panel has one column, 16 px text and large buttons.
 
-import { el } from '../ui/dom';
+import { copyText, el } from '../ui/dom';
 import { openMenu } from '../ui/popupMenu';
 import type { ScorePlayerApi } from './score';
 import { compileScript } from './script/compiler';
 import type { CompileOptions, CompileResult, ParamValue } from './script/compiler';
-import { formatDiagnostic } from './script/diagnostics';
+import { formatDiagnostic, formatDiagnosticDetail, formatDiagnosticsText } from './script/diagnostics';
 import type { ScriptDiagnostic } from './script/diagnostics';
 import { allExamples } from './script/examples';
 import { getPlan, registerPlan } from './fourd/plans';
@@ -111,6 +111,11 @@ const CSS = `
 .as-err.warning { border-left-color: #e0b252; }
 .as-err:hover { background: #1d2636; } .as-err:focus-visible { outline: 2px solid var(--sb-accent, #3b9cff); outline-offset: 1px; }
 .as-err b { color: #fff; font-weight: 600; } .as-err .as-hint { display: block; color: var(--sb-dim, #8d99a8); margin-top: 1px; }
+.as-tools { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.as-tools[hidden] { display: none; }
+.as-details { margin: 2px 0 0 3px; min-width: 0; }
+.as-details summary { cursor: pointer; color: var(--sb-dim, #8d99a8); font-size: 11px; padding: 2px 0; }
+.as-details pre { margin: 2px 0 4px; padding: 5px 7px; background: #0b1017; border: 1px solid #1e2634; border-radius: 3px; max-width: 100%; overflow-x: auto; white-space: pre; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #bcd6f2; }
 .as-ref { border: 1px solid #2a3344; border-radius: 4px; padding: 4px 8px; background: #11161f; }
 .as-ref summary { cursor: pointer; font-weight: 600; padding: 3px 0; }
 .as-ref h4 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sb-dim, #8d99a8); }
@@ -143,6 +148,8 @@ export class ScriptPanel {
   private gutterIn!: HTMLElement;
   private gutter!: HTMLElement;
   private errList!: HTMLElement;
+  private copyBtn!: HTMLButtonElement;
+  private toolsRow!: HTMLElement;
   private msg!: HTMLElement;
   private nameIn!: HTMLInputElement;
   private savedSel!: HTMLSelectElement;
@@ -238,7 +245,10 @@ export class ScriptPanel {
 
     this.paramBox = el('div', 'as-params', { 'data-script-params': '1', ...HELP('Parameters'), hidden: '' });
 
-    root.append(this.paramBox, runRow, fileRow, fileRow2, ed, this.errList, this.buildReference());
+    this.copyBtn = el('button', 'as-btn', { type: 'button', ...HELP('Problems'), 'data-act': 'copy-details', title: 'Copy every problem with its technical details: for a bug report, or to give to an agent' }, 'Copy details') as HTMLButtonElement;
+    this.toolsRow = el('div', 'as-tools', { hidden: '' });
+    this.toolsRow.append(this.copyBtn);
+    root.append(this.paramBox, runRow, fileRow, fileRow2, ed, this.errList, this.toolsRow, this.buildReference());
     pane.append(root);
 
     // events
@@ -265,8 +275,9 @@ export class ScriptPanel {
       const n = (e.target as HTMLElement).closest<HTMLElement>('[data-line]');
       if (n) this.selectLine(Number(n.dataset['line']));
     });
+    this.copyBtn.addEventListener('click', () => void this.copyDetails());
     this.errList.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-i]');
       const d = b ? this.diags[Number(b.dataset['i'])] : undefined;
       if (d) this.jumpTo(d);
     });
@@ -490,8 +501,24 @@ export class ScriptPanel {
       b.append(el('b', '', {}, `Line ${d.line}, column ${d.col}: `), document.createTextNode(d.message));
       if (d.hint) b.append(el('span', 'as-hint', {}, d.hint));
       li.append(b);
+      // the technical part: collapsed, monospace, scrolls sideways (not part of the button, so a click on it does not jump)
+      if (d.trace) {
+        const det = el('details', 'as-details', { 'data-script-details': String(i) });
+        det.append(el('summary', '', {}, 'Details'), el('pre', '', { tabindex: '0', 'aria-label': 'Technical details' }, formatDiagnosticDetail(d)));
+        li.append(det);
+      }
       this.errList.append(li);
     });
+    this.toolsRow.hidden = this.diags.length === 0;
+  }
+
+  /** Copy every problem as text: the human line and the technical block of each. */
+  private async copyDetails(): Promise<void> {
+    const ok = await copyText(formatDiagnosticsText(this.diags));
+    this.copyBtn.textContent = ok ? 'Copied' : 'Copy failed';
+    setTimeout(() => {
+      this.copyBtn.textContent = 'Copy details';
+    }, 1500);
   }
 
   private updateButtons(): void {

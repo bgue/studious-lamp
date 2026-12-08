@@ -92,7 +92,7 @@ Usage:
   xray run <operator> [--param name=value ...] [--params FILE.json] [--select CRITERIA]
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [model.ifc ...]
   xray batch <jobs.json> [--issues FILE] --out DIR [--json] [--render] [model.ifc ...]
-  xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json]
+  xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
 
 Commands:
