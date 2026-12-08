@@ -18,6 +18,7 @@ import { buildLiveHtml } from './overheadGpsPage';
 import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
 import { DEFAULT_LAYOUT } from './overheadDetail';
 import { layoutWanted, pageLayout, planPaneHtml } from './overheadPanel';
+import { progressPart } from './overheadProgress';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export function xml(s: string): string {
@@ -379,13 +380,13 @@ export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string 
   const lay = pageLayout(d, layout, plan, shots ? shotsMarkup(shots, d) : null);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
-<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}</style></head><body><main>
+<style>${HTML_CSS}${lookPageCss(d.look ?? 'solid') ? `\n${lookPageCss(d.look ?? 'solid')}` : ''}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}</style></head><body><main>
 ${lay ? `${lay.bar}\n${lay.body}` : plan}
-<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
+${progressPart(d.progress, 'block')}<h2>${d.pins.length} issue${d.pins.length === 1 ? '' : 's'}</h2>
 <div class="tw"><table id="xo-table"><thead><tr>${head}</tr></thead><tbody>
 ${rows}
 </tbody></table></div>
 <p class="note">Hover a row to mark its pin; ${lay?.data ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${shots ? `<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}</body></html>
+</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${shots ? `<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}</body></html>
 `;
 }

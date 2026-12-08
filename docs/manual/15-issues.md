@@ -395,6 +395,10 @@ button (below Find related...) opens the plan in Nearby on that issue, and the i
 `nearPin` (the pin number, as in the table) starts an exported page on that anchor: **Nearby starts near issue #** in the gear's Export group,
 `nearPin` in `issues.overhead`, `issues.overheadBatch`, a job and `export issues.overhead(...)`, and `xray run ... --near-pin 12`.
 
+**Site progress on the page.** With **Field progress for 4D** ticked in the gear's Export group (`progress`, `--progress`; a 4D plan from the 4D tab or `--progress-plan`), every
+page form gets a **Site progress** block under the plan: select a pin, pick one of the activities near it, mark it Started, Installed or N %, and save a `.progress.json`. It works offline and
+sends nothing (chapter 27B).
+
 Nearby needs no GPS. In the office, select a pin (on the plan, in the 3D view, or in the Issues list) and press **What's nearby** (the
 Nearby button of the plan, or the button in the Issue tab's detail): that pin is the anchor, the distances are plan distances, and Same
 level is on when the levels are known. Every exported page with a properties panel (the table page, with or without the 3D picture) has the

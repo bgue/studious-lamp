@@ -83,7 +83,7 @@ try {
   await page.evaluate(() => window.__xray4dSchedule.open('schedule'));
   await page.waitForSelector('#dk-pane-4d .x4');
   const secs = await page.evaluate(() => [...document.querySelectorAll('#dk-pane-4d details[data-sec]')].map((d) => d.getAttribute('data-sec')));
-  check('the 4D tab keeps the mapping sections and adds Schedule, Configure, Link, Style, Temporary works and Play before Import / Export', ['values', 'assign', 'suggest', 'coverage', 'schedule', 'configure', 'link', 'style', 'tempworks', 'play', 'io'].every((s, i) => secs[i] === s), secs.join());
+  check('the 4D tab keeps the mapping sections and adds Schedule, Configure, Link, Style, Temporary works, Site progress and Play before Import / Export', ['values', 'assign', 'suggest', 'coverage', 'schedule', 'configure', 'link', 'style', 'tempworks', 'progress', 'play', 'io'].every((s, i) => secs[i] === s), secs.join());
 
   // 1. load the schedule by the file input
   await page.setInputFiles('#dk-pane-4d input[data-x4=xer-input]', XER);
@@ -202,6 +202,47 @@ try {
   check('the links export as a LinkML dataset with schedule, activities, links', ds.schedule?.project === 'FZK-HAUS' && ds.activities.length > 20 && ds.links.length >= 10 && ds.model.identity_key && !exL.includes('reviewed_by'), `${ds.activities?.length} activities, ${ds.links?.length} links, ${ds.schedule?.project}`);
   const imL = await page.evaluate((t) => { const n0 = window.__xray4dSchedule.links().links.length; const r = window.__xray4dSchedule.importLinks(t); return { r, n0, n1: window.__xray4dSchedule.links().links.length }; }, exL);
   check('the exported links import again with the same count', imL.r.links === ds.links.length && imL.r.problems.length === 0 && !imL.r.otherSchedule && imL.n1 === imL.n0, JSON.stringify(imL));
+
+  // 5b. site progress: mark an activity by the UI, the overlay, the toggle, the file round trip
+  // the sample schedule has the early work complete; find an activity with elements that the field can start (a record newer than the data date)
+  const sp0 = await page.evaluate(() => {
+    const pc = window.__xray4dSchedule.progress;
+    const n = pc.records.length;
+    for (const a of pc.activities().filter((x) => x.elements > 0)) {
+      pc.mark({ state: 'started', date: '2027-06-01', activity: a.code });
+      const ok = (pc.overlay()?.applied.length ?? 0) > 0;
+      pc.undo();
+      if (ok) return { code: a.code, name: a.name, n };
+    }
+    return { code: undefined, n };
+  });
+  check('Site progress lists activities with elements, starts empty and has one the field can start', !!sp0.code && sp0.n === 0 && (await page.evaluate(() => window.__xray4dSchedule.progress.records.length)) === 0, JSON.stringify(sp0));
+  await page.evaluate(({ c, d }) => {
+    const q = (k) => document.querySelector(`#dk-pane-4d [data-x4=${k}]`);
+    const t = q('progress-target'); t.value = c; t.dispatchEvent(new Event('change', { bubbles: true }));
+    const dt = q('progress-date'); dt.value = d; dt.dispatchEvent(new Event('input', { bubbles: true })); dt.dispatchEvent(new Event('change', { bubbles: true }));
+    const nt = q('progress-note'); nt.value = 'smoke note'; nt.dispatchEvent(new Event('input', { bubbles: true }));
+    q('progress-started').click();
+  }, { c: sp0.code, d: '2027-06-01' });
+  const sp1 = await page.evaluate(() => ({ recs: window.__xray4dSchedule.progress.records.map((r) => ({ t: r.target.id, s: r.state, d: r.date, n: r.note })), msg: document.querySelector('#dk-pane-4d [data-x4=progress-msg]')?.textContent, list: document.querySelector('#dk-pane-4d [data-x4=progress-list]')?.textContent, on: window.__xray4dSchedule.progress.applying }));
+  check('Started marks the activity with date and note, lists it and switches Apply on', sp1.recs.length === 1 && sp1.recs[0].t === sp0.code && sp1.recs[0].s === 'started' && sp1.recs[0].d === '2027-06-01' && sp1.recs[0].n === 'smoke note' && /Marked/.test(sp1.msg) && sp1.list.includes(sp0.code) && sp1.on === true, JSON.stringify(sp1).slice(0, 240));
+  const sp2 = await page.evaluate(() => { const o = window.__xray4dSchedule.progress.overlay(); return { applied: o?.applied.length, summary: window.__xray4dSchedule.progress.summary() }; });
+  check('the overlay applies the record, the status line says so', sp2.applied >= 1 && /updated/.test(sp2.summary), JSON.stringify(sp2));
+  const exP = await page.evaluate(() => window.__xray4dSchedule.progress.exportText());
+  const pj = JSON.parse(exP);
+  check('the records export as xray-progress/1 with no position', pj.schema === 'xray-progress/1' && pj.records.length === 1 && !/"(lat|lon|latitude|longitude|gps|position|accuracy)"/i.test(exP), exP.slice(0, 160));
+  await page.evaluate(() => document.querySelector('#dk-pane-4d [data-x4=progress-apply]').click());
+  check('the Apply toggle switches the overlay off', (await page.evaluate(() => window.__xray4dSchedule.progress.applying)) === false);
+  await page.evaluate(() => document.querySelector('#dk-pane-4d [data-x4=progress-apply]').click());
+  page.once('dialog', (d) => d.accept());
+  await page.evaluate(() => document.querySelector('#dk-pane-4d [data-x4=progress-clear]').click());
+  const sp3 = await page.evaluate(() => window.__xray4dSchedule.progress.records.length);
+  const imP = await page.evaluate((t) => window.__xray4dSchedule.progress.importText(t), exP);
+  const sp4 = await page.evaluate(() => window.__xray4dSchedule.progress.records.length);
+  check('Remove all empties the list and the saved file imports again', sp3 === 0 && sp4 === 1, JSON.stringify({ sp3, sp4, imP }).slice(0, 200));
+  await page.evaluate(() => document.querySelector('#dk-pane-4d [data-x4=progress-undo]').click());
+  check('Undo last takes the marking back', (await page.evaluate(() => window.__xray4dSchedule.progress.records.length)) === 0);
+  await page.evaluate(() => { window.__xray4dSchedule.progress.setApplying(false); });
 
   // 6. style
   await page.evaluate(() => window.__xray4dSchedule.step('film')); // Style is in step 3

@@ -61,6 +61,8 @@ export interface OverheadSource {
   hulls?(): PlanHulls | null;
   /** The flattened photos of issues as small JPEGs (the `photos` export). Called only when the export asks for photos. */
   photoShots?(guids: readonly string[]): Promise<import('./overheadPhotos').PhotoShots>;
+  /** The 4D plan of the 4D tab (the `progress` export without a plan file), or null when none is built. */
+  progressPlan?(): import('../schedule/types').FourDPlan | null;
 }
 
 export interface OverheadOptions {
@@ -161,6 +163,8 @@ export interface OverheadData {
   subsetText?: string;
   /** By pin number: what the properties panel shows of the issue. Only when asked for (`detail`), and only for the pins of this data. */
   details?: Record<number, PinDetail>;
+  /** Only with the `progress` export: the activities of the 4D plan and the ones near each pin (overheadProgress.ts). */
+  progress?: import('./overheadProgress').PageProgress;
 }
 
 /** The most outlines of one kind: the cells with the most members first. */

@@ -89,6 +89,11 @@ the film), `--zone-camera "Erdgeschoss=EG south"` (repeatable: a saved view for 
 the names), `--legend on|off`, `--strip on|off` and `--no-temporary-works` (leave out the rules of chapter 27A). `xray-4d all` takes
 `--no-temporary-works` too.
 
+`--progress site.progress.json` (repeatable; the files are merged) lays site progress records (chapter 27B) over the schedule before the plan is
+built. A line on standard error says what changed ("3 activities updated from site progress, 1 conflict") and each conflict is a warning line; the plan then
+has `siteProgress` counts and the changed activities carry `site: true`. `xray-4d link --progress` adds the **Site progress** section to the link report;
+`xray-4d all` passes it to both. A file that is not a progress file is an input error (exit 3).
+
 The style comes from the configuration; flags override it. `--length` fits the film to a length. `--pace 1w=2s` fixes the
 speed (one schedule week per 2 s). Give one of them, not both. `lookahead:6w` starts at the data date. A baseline `.xer` is
 matched by activity code and gives the planned side of the variance view.
@@ -224,6 +229,19 @@ issue list (the summary of the import goes to standard error, like `issues.impor
 The run above writes into `packs/` one file per level, named `<model>-<level>-<look>.html` (`Process-Plant-Grade-glow.html`, ...), an
 `index.html` that links them with the number of issues in each, and `result.json`. Every file is self-contained and makes no network request.
 `--out` must then be a folder (end it with `/`).
+
+### Marking progress on site: `--progress`
+
+For a 4D job, the pack can carry a **Site progress** block (chapter 27B): on the phone a person taps a pin, picks one of the activities near it and marks it Started,
+Installed or N %, offline, and saves a `.progress.json`. The block takes its activities from a 4D plan file:
+
+```
+node tools/xray.mjs run issues.overhead --param format=html --param gps=true --progress --progress-plan build.4d.json \
+     --issues punch.json --out packs/ models/Haus.ifc
+```
+
+`--progress-plan FILE` (parameter `progressPlan`) alone implies `--progress` (parameter `progress`, also a job field). The page holds the activity codes, names and
+dates of the plan, and no more of the schedule. `xray-4d plan --progress file` reads the files the phones saved.
 
 ### Which issues, and which part of the plan
 

@@ -16,6 +16,10 @@ work, you need files.
 | Link dataset (LinkML) | model and schedule references, activities, elements, assignments, links, ties | **Export JSON** (mapping; Film step, Import / Export), **Export links** (links; Link step) | **Import JSON**, **Import links**; `xray-4d --prior`, `--assignments` |
 | 4D plan (`xray-4d-plan/1`), for example `build.4d.json` | per element: states over time, the time map, milestones | `xray-4d plan` | `xray-4d render`, `pack`, `script`, and packed pages (`xray-pack --plans`) |
 
+A fourth file is small and separate: the **progress file** (`xray-progress/1`, `*.progress.json`) that chapter 27B describes. It holds the site progress
+records (activity code or element GlobalId, Started, Installed or N %, a date, a note), written by the **Site progress** section and by the exported issue
+pages, read by the same section and by `xray-4d --progress`. It is not part of the link dataset: records come from many hands and change daily, links do not.
+
 The configuration is a recipe. The link dataset is the work you reviewed. The plan is a calculation from both, and you can
 rebuild it at any time. Keep the first two; the third follows.
 
@@ -99,6 +103,7 @@ models, not to one file. Keep one per project, next to the schedule export, and 
 - The tab edits one source per attribute; a file with more keeps them, but only the first is edited in the tab.
 - A mapping-only export has no schedule. The links export has one.
 - The sidecar of a glb carries no saved 4D values. Always keep the IFC.
+- A progress file is read for the schedule file it names (its hash). Records of another schedule still open and are listed as conflicts where the activity is not found.
 
 ## See also
 

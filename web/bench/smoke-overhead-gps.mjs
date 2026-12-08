@@ -19,7 +19,7 @@
 //   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png, gps-nearby-phone.png, gps-nearby-desktop.png, gps-nearby-phone-expanded.png, gps-nearby-anchor.png, viewer-nearby.png in $GPS_SHOTS.
 // Usage: SMOKE_PORT=5935 node bench/smoke-overhead-gps.mjs
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -261,6 +261,60 @@ try {
     await vp.click('[data-act=overhead-nearby]');
     check('viewer: Nearby turns off', (await nbv()).hidden === true);
   }
+  // ------------------------------------------------------------ field progress: the export with the 4D plan, then the page offline
+  const plan0 = await vp.evaluate(async () => {
+    const sc = window.__xray4dSchedule;
+    const [xer, cfg] = await Promise.all([fetch('/samples/fzk-haus.xer').then((r) => r.arrayBuffer()), fetch('/samples/fzk-haus.4d.json').then((r) => r.text())]);
+    sc.load(new Uint8Array(xer), 'fzk-haus.xer');
+    sc.loadConfig(cfg);
+    sc.link();
+    const p = sc.plan();
+    return 'error' in p ? { error: p.error } : { n: p.elements.length };
+  });
+  check('the viewer has a 4D plan to take activities from', !!plan0.n, JSON.stringify(plan0));
+  const noProg = await vp.evaluate(async () => (await window.__xrayField.overhead.view.exportHtml(false)).text);
+  check('without the option the page has no Site progress block', !/id="xo-prog"/.test(noProg) && !/xo-prog-data/.test(noProg));
+  await gear(vp);
+  await vp.check('[data-field=overhead-progress]');
+  const progExp = await vp.evaluate(async () => { const r = await window.__xrayField.overhead.view.exportHtml(false); return { name: r.name, text: r.text }; });
+  check('with the option the page has the block, the data and the CSP still allows nothing', /id="xo-prog"/.test(progExp.text) && /id="xo-prog-data"/.test(progExp.text) && /default-src 'none'/.test(progExp.text));
+  const PD = JSON.parse(/id="xo-prog-data"[^>]*>([\s\S]*?)<\/script>/.exec(progExp.text)[1]);
+  check('the page data holds activities and the nearest ones per pin, and no device position', (PD.acts ?? PD.a ?? []).length > 3 && !/"(lat|lon|latitude|longitude)"/.test(JSON.stringify(PD).replace(/"xo-geo"/g, '')) , Object.keys(PD).join());
+  const progFile = join(tmp, 'progress-' + progExp.name);
+  writeFileSync(progFile, progExp.text);
+  const preqs = [];
+  const pctx0 = await browser.newContext({ viewport: { width: 1100, height: 1000 }, acceptDownloads: true });
+  const pg = await pctx0.newPage();
+  watch(pg, 'progress');
+  pg.on('request', (r) => { if (!r.url().startsWith('data:')) preqs.push(r.url()); });
+  await pg.goto(pathToFileURL(progFile).href);
+  check('the file shows the Site progress block', (await pg.locator('#xo-prog').count()) === 1 && (await pg.locator('#xp-save').isDisabled()));
+  // select a pin: the table page or the live page both set .xo-pin.sel
+  await pg.locator('#xo-p1').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  const pb = await pg.locator('#xo-p1').boundingBox();
+  await pg.mouse.click(pb.x + pb.width / 2, pb.y + pb.height / 2);
+  await pg.waitForFunction(() => document.querySelectorAll('#xp-near button').length > 0, null, { timeout: 5000 });
+  const nearBtns = await pg.locator('#xp-near button').count();
+  check('selecting a pin lists the nearest activities to mark (up to 6)', nearBtns >= 1 && nearBtns <= 6, String(nearBtns));
+  const code0 = await pg.locator('#xp-near button').first().getAttribute('data-c');
+  await pg.locator('#xp-near button').first().click();
+  await pg.fill('#xp-note', 'rebar done');
+  await pg.click('button[data-s=installed]');
+  const listed = await pg.locator('#xp-list li').count();
+  check('Installed adds a mark to the list and enables saving', listed === 1 && !(await pg.locator('#xp-save').isDisabled()) && (await pg.textContent('#xp-list')).includes(code0), (await pg.textContent('#xp-list')).slice(0, 80));
+  await pg.reload();
+  check('the mark is kept by the page after a reload (localStorage)', (await pg.locator('#xp-list li').count()) === 1);
+  const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#xp-save')]);
+  const dlPath = join(tmp, 'dl.progress.json');
+  await dl.saveAs(dlPath);
+  const dtext = readFileSync(dlPath, 'utf8');
+  const dj = JSON.parse(dtext);
+  check('Save gives a .progress.json under the page CSP: xray-progress/1, the mark, the note, no position', /\.progress\.json$/.test(dl.suggestedFilename()) && dj.schema === 'xray-progress/1' && dj.records.length === 1 && dj.records[0].target.id === code0 && dj.records[0].state === 'installed' && dj.records[0].note === 'rebar done' && !/"(lat|lon|latitude|longitude|gps|position|accuracy)"/i.test(dtext), dl.suggestedFilename() + ' ' + dtext.slice(0, 160));
+  check('the page made no request but the file itself', preqs.every((u) => u.startsWith('file:')), preqs.join(' ').slice(0, 200));
+  await pg.screenshot({ path: join(shots, 'progress-page.png'), fullPage: false });
+  await pctx0.close();
+  check('no page errors from the progress page', errors.filter((e) => e.startsWith('[progress')).length === 0, errors.filter((e) => e.startsWith('[progress')).slice(0, 2).join(' | '));
+
   await vctx.close();
 
   const G = JSON.parse(/id="xo-geo">([\s\S]*?)<\/script>/.exec(exp.text)[1]);

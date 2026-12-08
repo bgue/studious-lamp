@@ -105,6 +105,8 @@ export interface Schedule4dApi {
   readonly playing: boolean;
   /** The note about what the film cannot do in this build (no director). */
   readonly note: string;
+  /** Site progress records of this model and schedule: mark, list, undo, export (src/map4d/progressController.ts). */
+  readonly progress: import('../map4d/progressController').ProgressController;
 }
 
 declare global {
@@ -193,6 +195,7 @@ export const map4dPlugin: AppPlugin = (() => {
         reset: () => sc.reset(),
         get playing() { return sc.playing; },
         get note() { return sc.note; },
+        get progress() { return sc.progress; },
       };
       tab = addRightSidebarTab({
         id: '4d',

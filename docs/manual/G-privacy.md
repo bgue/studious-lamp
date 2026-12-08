@@ -64,6 +64,7 @@ parameters file or packed page (see below).
 | `xray-sheets` | PDF files you opened (the bytes), and sheet data and sheet drawings (no bytes in the data record) |
 | `xray-4d-map` | 4D assignments (location, trade, zone), value lists, class table |
 | `xray-4d-schedule` | 4D configuration, links with review state, and the `.xer` as it was read (not stored above 24 MB) |
+| `xray-4d-progress` | Site progress records (chapter 27B), one set per model and schedule file |
 | `xray-revisions` | Snapshots of earlier model versions (3 per file name, 300 MB in all), review sessions, ghost shapes (up to 64 MB) |
 | `xray-classification-review` | The classification review log, per model fingerprint |
 | `xray-activity-ledger` | The activity ledger of each model set (chapter 18C): files with sha256, settings, runs, decisions, saves. No keys, no pictures, no reviewer names |
@@ -145,6 +146,17 @@ What a link or a view does hold: the model's name, camera, settings, and (for a 
 elements. Treat a view link like the model's name plus a hint about what you looked at.
 
 Unit tests check these rules on the parameters document, the share link, the views and the packed output.
+
+## What a progress file holds
+
+The site progress of chapter 27B travels in a `.progress.json`. It holds, for each record: an id, the target (an **activity code** or an **element GlobalId**), the
+state (Started, Installed or a percent), the date, the time it was recorded, where it was made (viewer or field page), your **note** if you typed one, and the name of the activity
+as a label. The file's head names the model, the schedule project, the schedule's hash and its data date.
+
+It holds **no position**: the field page never reads the GPS position of the phone for progress, and the file has no coordinates, no pin number and no accuracy. It holds **no name of a
+person** unless you type one in **Recorded by** (the viewer only; the field page has no such box). It holds no picture: photos are named by id at most, and the pictures stay in their own storage.
+Notes are your own text: read them before you forward the file. The records are kept in IndexedDB (`xray-4d-progress`) in the viewer, and in the local storage of the page's own origin on the
+field page. Neither is sent anywhere. A test checks the keys the field page writes.
 
 ## What goes into an IFC you save
 
