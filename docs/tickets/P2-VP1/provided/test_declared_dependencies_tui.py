@@ -1,12 +1,13 @@
 """Every ``tl_mod_*`` package that ``tl_tui`` imports is declared as a dependency of ``tl-tui``,
 except the debt pinned below (P2-VP1-T03).
 
-``tl_tui`` imports ``tl_mod_requisitions`` (create_ui, embedded, requisition_text, work_order_text and two widgets) but the ``tl-tui`` metadata did not name
-``tl-mod-requisitions``: it imported only because the workspace installs every package. These tests
-read the installed metadata of ``tl-tui`` (what ``pyproject.toml`` declares, after ``uv sync``).
+``tl_tui`` imports ``tl_mod_requisitions`` (create_ui, embedded, requisition_text,
+work_order_text and two widgets), but the ``tl-tui`` metadata did not name it: it imported only because the workspace installs every
+package. These tests read the installed metadata of ``tl-tui`` (what ``pyproject.toml``
+declares, after ``uv sync``).
 
-``KNOWN_UNDECLARED`` is existing debt, not a licence: it may only shrink. A new ``tl_mod_*`` import
-without a dependency line, and ``tl-mod-requisitions`` itself, fail the tests.
+``KNOWN_UNDECLARED`` is existing debt, not a licence: it may only shrink. A new ``tl_mod_*``
+import without a dependency line, and ``tl-mod-requisitions`` itself, fail the tests.
 """
 
 from __future__ import annotations
@@ -79,7 +80,10 @@ def test_tl_tui_lists_the_requisitions_module() -> None:
 
 
 def test_the_requisitions_imports_work_from_a_clean_interpreter() -> None:
-    code = "import tl_tui.requisition_text, tl_tui.work_order_text, tl_tui.create_ui, tl_mod_requisitions.views"
+    code = (
+        "import tl_tui.requisition_text, tl_tui.work_order_text, tl_tui.create_ui"
+        ", tl_mod_requisitions.views"
+    )
     done = subprocess.run(
         [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=False
     )

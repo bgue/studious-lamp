@@ -1,12 +1,13 @@
 """Every ``tl_mod_*`` package that ``tl_web`` imports is declared as a dependency of ``tl-web``,
 except the debt pinned below (P2-VP1-T03).
 
-``tl_web`` imports ``tl_mod_requisitions`` (pages/requisitions and pages/work_orders) but the ``tl-web`` metadata did not name
-``tl-mod-requisitions``: it imported only because the workspace installs every package. These tests
-read the installed metadata of ``tl-web`` (what ``pyproject.toml`` declares, after ``uv sync``).
+``tl_web`` imports ``tl_mod_requisitions`` (pages/requisitions and pages/work_orders),
+but the ``tl-web`` metadata did not name it: it imported only because the workspace installs every
+package. These tests read the installed metadata of ``tl-web`` (what ``pyproject.toml`` declares,
+after ``uv sync``).
 
-``KNOWN_UNDECLARED`` is existing debt, not a licence: it may only shrink. A new ``tl_mod_*`` import
-without a dependency line, and ``tl-mod-requisitions`` itself, fail the tests.
+``KNOWN_UNDECLARED`` is existing debt, not a licence: it may only shrink. A new ``tl_mod_*``
+import without a dependency line, and ``tl-mod-requisitions`` itself, fail the tests.
 """
 
 from __future__ import annotations
