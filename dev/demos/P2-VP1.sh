@@ -269,7 +269,7 @@ run_backend() {
   fetch "$workdir/jar-amy" no-row-submit POST /web/p/P123/new/RaiseRequisition -H "Origin: $TL_DEMO_URL" -H "X-CSRF-Token: $csrf" \
     -d variant=nosuch -d subject=Nothing
   expect_code "$code" 404 "the create submit with the token and no CREATE_UI row"
-  fetch "$workdir/jar-amy" no-project POST /web/p/-no-such-project/new/RaiseRequisition/form -H "Origin: $TL_DEMO_URL" -H "X-CSRF-Token: $csrf" -d variant=nosuch
+  fetch "$workdir/jar-amy" no-project POST /web/p/-no-such-project/new/RaiseRequisition/form -H "Origin: $TL_DEMO_URL" -H "X-CSRF-Token: $csrf" -d variant=labor
   expect_code "$code" 404 "the create form of an unknown project"
   cmp -s "$workdir/no-row.body" "$workdir/no-project.body" || fail "an unknown project answers differently from a missing CREATE_UI row"
   after="$(event_count)"

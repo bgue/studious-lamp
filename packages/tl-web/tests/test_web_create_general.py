@@ -1,7 +1,7 @@
 """The general requisition form on the web (P2-VP1-T01c): ``RaiseRequisition``, ``variant=general``.
 
 The row is the real ``CREATE_UI`` entry (``("RaiseRequisition", "general")``); nothing here
-monkeypatches the table. The helpers (``send``, ``raised``, ``json_message``, ``req_world``) are
+monkeypatches the table. The helpers (``send``, ``raised``, ``req_world``) are
 copies of the ones in ``test_web_create.py``, kept here so this file imports no other test module.
 """
 
