@@ -1,4 +1,4 @@
-# P2-VP1 STATE  r=4 base=b4b9b4d5 C=3 ck=0 gate=pass wt=/home/user/wt/p2-vp1
+# P2-VP1 STATE  r=5 base=cadb3e0f C=4 ck=0 gate=pass wt=/home/user/wt/p2-vp1
 ## BOARD
 S1 p mrg f cf56be7c create UI; 811/811 web+tui, api 65, demo cl1-3, mut 5/5
 T02 t mrg l a5a59aa9 tl-api declares tl-mod-requisitions
@@ -6,7 +6,7 @@ T01a t mrg f 0d9b4cbe labour row promoted, demo clause 4; review full pass
 T01b t mrg f 432a6373 material, one line; item is a plain text id; pass
 T01c t mrg f b7c5a04b general; type a choice of three codes; pass
 T03 t mrg l 83ec7492 tl-tui, tl-web declare tl-mod-requisitions; full review pass; mrg b4b9b4d5
-T04 t stg l a50e747b demo F1 one-liner, T01c docstring, T01c report Commit line
+T04 t mrg l 49ef5898 demo variant=labor, T01c docstring, report line; merged cadb3e0f
 PHOTO-1a p blk f - held: owner APPROVALS line, ADR-0033 decision 7
 ## DEC
 D1 2026-12-08 owner accepted ADR-0033 decision 8 (CREATE_UI forms from command models); rest of ADR proposed
@@ -26,20 +26,21 @@ D14 2026-12-08 r4 Q4 residual debt (undeclared tl_mod_* imports) kept in DEFERRE
 ## SEC
 F1 LO closed S1 review: report silent on "nav one line each"; no nav list exists, logs register via PAGE_MODULES; noted in README, T01a report repeats it
 F2 LO accepted S1 review: _options uses type:key as value when two types share a key
-F3 LO open->T04 T01c review: test_web_create_general.py:3-5 docstring still lists json_message (helper removed)
-F4 LO open->T04 T01c review: docs/reports/P2-VP1/T01c.md:3 Commit line is a placeholder
-F5 LO open->T04 security review (was F1 there): dev/demos/P2-VP1.sh:272 unknown-project check posts variant=nosuch, gets the missing-row 404, never reaches the project check; send variant=labor
+F3 LO fixed@49ef5898 T01c review: test_web_create_general.py:3-5 docstring still lists json_message (helper removed)
+F4 LO fixed@49ef5898 T01c review: docs/reports/P2-VP1/T01c.md:3 Commit line is a placeholder
+F5 LO fixed@49ef5898 security review (was F1 there): dev/demos/P2-VP1.sh:272 unknown-project check posts variant=nosuch, gets the missing-row 404, never reaches the project check; send variant=labor
 ## OPEN
 Q1 ADR-0033 revision for external model files needs owner read before acceptance raised orch
 Q2 hidden-project rule (404 before the command's own word): stands as implemented, S1 merged; ADR-0033 d8 wording to follow in the ADR revision needs orch raised r1
 Q4 closed r4: T03 merged. Residual undeclared tl_mod_* (tui awp; web awp, correspondence, documents, materials) pinned as debt in the T03 tests; DEFERRED.md row added r4; no action here
 Q5 closed r3: DEFERRED.md row (record pick for the item id, later wave); no action here
 ## NEXT
-1. orch: dispatch T04 alone (lite, one slot): worktree /home/user/wt/t04, branch p2/vp1-t04-demo-and-doc-fixes from p2/vp1 head; gate: just check, just gate packages/tl-web/tests/test_web_create_general.py (tee .gate/summary.txt); implementer runs bash dev/demos/P2-VP1.sh, clause 3 must PASS with variant=labor
-2. orch: merge T04 (--no-ff) when P; then rerun bash dev/demos/P2-VP1.sh (sqlite, postgres) and just check; no whole gate needed (one docstring, one shell line, one report line)
-3. DONE round (fresh supervisor, loads throughline-docs): docs/reports/P2-VP1.md (<= 80 lines from this file), AGENTS.md row for the tl-web create forms, packages/tl-web/README.md and tl-tui README table, learnings (T02 report: bare uv sync strips workspace packages, use uv sync --all-packages); F3, F4, F5 closed by T04, record fixed@sha in SEC; 88 with REPORT
-4. Security review row for W1 belongs to the wave; this increment's review is done (D13)
+1. DONE r5: all tickets mrg; ck0; whole gate PASS on b4b9b4d5; gate-pg 805 PASS; demo clauses 1-4 PASS sqlite and postgres on cadb3e0f; security review pass (D13)
+2. Report docs/reports/P2-VP1.md written; five learnings L-P2-VP1-1..5; AGENTS.md and tl-tui README rows added
+3. orch: tranche wave 2 per docs/build-spec/tranche-2026-12-08.md
+4. orch: merge p2/vp1 to main at the tranche release only (not now); then STATUS.md line for P2-VP1
 5. PHOTO-1a stays blk until the owner's APPROVALS line and ADR-0033 decision 7; do not stage
+6. Q1, Q2 stay open for the ADR-0033 revision (owner read)
 ## REFS
 Tickets: T04-demo-and-doc-fixes.md (staged r4), docs/tickets/P2-VP1/T01a-labour-form.md, T03-ui-dependencies.md (provided tests provided/test_declared_dependencies_{tui,web}.py), T01b-material-form.md, T01c-general-form.md. Spec S1 and report: S1-create-ui.md, docs/reports/P2-VP1/S1.md.
 Interface: packages/tl-tui/src/tl_tui/create_ui.py (CreateUi, CREATE_UI, shared fields, markers); routes packages/tl-web/src/tl_web/create.py; tests packages/tl-web/tests/test_web_create.py (labour, patterns), conftest.py (ReqWorld, req_world_ro, labour fixture); pins packages/tl-tui/tests/test_create_ui.py (EXPECTED_ROWS, VALID_ANSWERS under markers).
