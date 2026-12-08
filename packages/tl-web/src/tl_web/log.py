@@ -239,6 +239,21 @@ class WebLog[Row]:
     def _action_views(self, record_id: str, actions: Sequence[WebAction]) -> list[dict[str, Any]]:
         return action_views(self.project, record_id, actions)
 
+    def _create_views(self) -> list[dict[str, Any]]:
+        """One "New <label>" button per row of ``CREATE_UI`` that this log offers (its ``page`` is
+        the log's slug), asking ``tl_web.create`` for the form. No row, no button."""
+        base = f"/web/p/{self.project}/new"
+        return [
+            {
+                "command": row.command,
+                "label": row.label,
+                "url": f"{base}/{quote(row.command, safe='')}/form",
+                "vals": {"variant": row.variant},
+            }
+            for row in present.CREATE_UI.values()
+            if row.page == self.SLUG
+        ]
+
     def _open_url(self, row: Row) -> str:
         key = self.row_open_key(row)
         if key is None:
@@ -267,6 +282,7 @@ class WebLog[Row]:
             "page_blocks": present.page_blocks,
             "panel_image": self.panel_image(row) if row is not None else "",
             "actions": self._action_views(self.row_key(row), actions) if row is not None else [],
+            "creates": self._create_views(),
             "open_url": self._open_url(row) if row is not None else "",
         }
 

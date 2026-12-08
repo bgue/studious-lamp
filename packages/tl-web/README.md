@@ -22,6 +22,7 @@ Spec: `docs/build-spec/specs/web-client-i1.md`.
 | `reads.py` | `WebReadClient` and `MIRRORS` (each read method to its route's `operation_id`) |
 | `present.py` | the only importer of `tl_tui` text modules (`display`, `rfi_text`, `details`, `labels_load`, ...) |
 | `actions.py` | the offered-action form and `POST /p/{project}/records/{record_id}/do/{command}` |
+| `create.py` | the create forms: `POST /p/{project}/new/{command}/form` and `POST /p/{project}/new/{command}` |
 | `csrf.py`, `session.py` | the token and origin checks; the `tl_session` cookie |
 | `files.py` | file bytes and page-1 pictures (cookie mirrors of the JSON file routes) |
 | `pages/` | one module per page; `record_*.py` hold the record screen's tabs |
@@ -44,6 +45,8 @@ Path `/web/p/{project}/<slug>`.
   - `mto`: material take-off lines (M4).
   - `items`: the item library, with the projects per item (M4).
   - `locations`: the location tree (M4).
+  - `requisitions`: the requisition log, `?kind=` and `?state=` (M9).
+  - `work-orders`: the work order log, `?state=` (M9).
 - Record screen `records/{record_id}?tab=`: Details, Properties, History, Links, Trace, Thread, Files.
 - File viewer `files/{file_id}/view`; bytes at `/web/files/{file_id}/content?scope=`, page 1 at
   `/web/files/{file_id}/page1.png?scope=`.
@@ -58,6 +61,37 @@ Path `/web/p/{project}/<slug>`.
 4. Add a `MIRRORS` row in `reads.py` for each read the page needs. A read the client lacks is a stop, not a new query.
 5. Add a `WALK` marker in `packages/tl-web/tests/walk.py` and a `test_web_<slug>.py`, modelled on
    `test_web_document_log.py` (recipe: `docs/tickets/P2-WEB1/TWINS.md`).
+
+## Create forms (`/web/p/{project}/new/{command}`, P2-VP1)
+A form that makes a record is one row of `CREATE_UI` (`tl_tui/create_ui.py`, re-exported by `present.py`; it imports no
+Textual module). The rows are keyed `(command, variant)`: the variant picks one form of a command that has several
+(`RaiseRequisition`: `labor`, `material`, `general`). A row holds `command`, `variant`, `label`, `page` (the log slug
+that offers the form), `view_word` (the module's read word, for the hidden-project rule), `fields` (`FormField`; the
+kinds `number`, `date` and `record` are new) and `build` (answers to the command model with the `ENVELOPE` placeholder).
+The command model is the one source of the field rules; the forms engine is not used. The table is empty until a form
+ticket adds its row.
+- **Two routes**, both POST, both with `csrf.verify`, cookie principal only (an agent token behind the cookie is the
+  401): `POST /web/p/{project}/new/{command}/form` (field `variant`) answers the form into `#log-panel`;
+  `POST /web/p/{project}/new/{command}` (fields `variant` and the row's names) validates, builds, stamps the actor and
+  `project:<id>` scope, runs `tl_api.commands.run_command` and answers `<label>: done` with `HX-Refresh: true`.
+- **Order of refusals**, each before any write: (a) CSRF, 403 `csrf_refused`; (b) a command that is not a row (any
+  variant), a variant that is not a row of it, a command no module declares, or a project id that is not one: the one 404
+  page; (c) a person who holds no `row.view_word` on the project: the same 404 page, byte for byte (hidden is missing,
+  and no read is made); (d) a field problem (required, choice, date shape, a `record` not among the reader's options):
+  the status line `! <text>`, 422; (e) everything `run_command` refuses (the command's own access word, validation,
+  version, guards): the status line `! <the API's text>`, with the API's status.
+- **The requester is the actor.** A posted `requester` or any name that is not a field of the row is ignored; a `build`
+  that needs one is a bug. No `Idempotency-Key` is offered: a double submit makes two records.
+- **Field kinds.** `number` is digits with an optional fraction, but the model decides (`inputmode="decimal"`, no
+  `type=number`): a comma or a unit reaches the model's refusal text. `date` is `type="date"`, ISO only. `record` is a
+  pick from the records of `record_types` this reader may read, shown as `<key> · <title>`; the browser posts the key and
+  `build` receives the record's **id**; a value that is not among the options (hidden or never existing) is refused with
+  one text. Options come from `WebReadClient` (`OPTION_READS` in `create.py`: `awp.IWP` to `list_iwps`, `awp.CWP` to
+  `list_cwps`); a record type with no read there offers no options.
+- **Add a form (T01).** Add one literal row to `CREATE_UI` (copy `labour_row` in `tests/conftest.py`, the worked
+  example), the name of the row to `EXPECTED_ROWS` and its valid answers to `VALID_ANSWERS` in
+  `packages/tl-tui/tests/test_create_ui.py`. The log page whose slug is `row.page` shows a "New <label>" button inside
+  `#log-actions`; no row, no button. No other file changes.
 
 ## Forms (`/web/forms`, V3-F3)
 A signed-in person fills a general form, or the form a record offers (an inspection or a permit, reached
