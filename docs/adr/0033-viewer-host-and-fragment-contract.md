@@ -1,10 +1,11 @@
 # ADR-0033 — Viewer host and fragment contract: one fragment URI, VIEW and CREATE, a sandboxed pane, signed model bytes
 
-Status: proposed; decision 8 accepted by the owner 2026-12-08 (decision 8 only; the rest of the ADR is proposed)
+Status: proposed; decisions 7 and 8 accepted by the owner 2026-12-08 (decisions 7 and 8 only; decision 7a, which
+answers the owner's condition on decision 7, and the rest of the ADR are proposed)
 Date: 2026-12-08
 Deciders: repository owner (decides; approver of every gate); design lead (draft); orchestrator (plan of record
 `build-spec/tranche-2026-12-08.md`, check F1 to F15). New CSP, bearer route, core interface, schema package and
-settings: a human gate (§25.5). Revised 2026-12-08 on the owner's answers (external mode, hosting, decision 8).
+settings: a human gate (§25.5). Revised 2026-12-08 on the owner's answers (external mode, hosting, decisions 7 and 8).
 Brief sections: §10 (`xref` fields), §10.6, §23 (models), §16, §8, §18.12 (agents propose), §20.1 (file slots), §25.5.
 Builds on ADR-0006 (no AGPL code in the product), ADR-0009, ADR-0010, ADR-0016, ADR-0017, ADR-0029, ADR-0031. Folds
 in and partly supersedes ADR-0023 (decision 9). Specs: `specs/drawings-model-panel.md`, `module-designs/models.md`.
@@ -169,7 +170,10 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    the refusal tells nothing new). Schema label: `schema`; approver: the owner; one APPROVALS line.
    *Reason: a property set is current state, editable, already allowed on all four targets, and needs no ledger change.*
 
-7. **Photo slot and web upload.** A file slot `photo` on the four targets: JPEG, PNG and WebP by signature
+7. **Photo slot and web upload.**
+   Status: accepted by the owner 2026-12-08 as written, with one condition: "we might be offline (potentially
+   mobile) and syncing the photo and ledger later". Decision 7a answers the condition.
+   A file slot `photo` on the four targets: JPEG, PNG and WebP by signature
    (`tl_core.filesig`), at most 15 MiB each and 10 per record, optional everywhere. A person's photo is stored as
    uploaded, EXIF and GPS included; thumbnails are derived without metadata. EXIF is part of the file, so only people
    who can read the record can read it; any path that sends a file outside the company (guest link, transmittal,
@@ -181,6 +185,55 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    v1, 30 uploads per person per 10 minutes. It answers an upload id, which only the same account may attach, and only
    through decision 3 or the record's own attach action; an upload not attached within 24 hours is removed.
    *Reason: a slot bounds type and size where an unslotted file would allow any type up to 5 GiB.*
+
+7a. **Offline and later sync (the owner's condition on decision 7).** Status: proposed. A phone that is offline
+   queues the create command and its photos in the store and forward outbox of ADR-0031 (decisions 9, 10, 16, 17;
+   `module-designs/forms-store-and-forward.md` §4). No new mechanism, no replica, nothing written while offline.
+   - **(a) Order and ids.** Bytes first, command second (§4.3): the outbox uploads each photo, puts the answered ids
+     in `upload_ids`, then delivers the command once with one `Idempotency-Key` minted at Submit (P2-X1); a command
+     whose uploads are not all answered is not sent. The upload id stays server-issued. The phone sends the SHA-256
+     of the bytes with each upload; the server computes its own, refuses a mismatch, and answers the same id when
+     the same account sends the same bytes to the same project again while the first upload is unattached. The
+     online create route takes the same key as a hidden field, so a double submit on a poor connection writes once.
+     *Reason: a dropped connection is retried without a second file, and no id chosen by a client has to be trusted.*
+   - **(b) The 24 hours** count from the moment the server has the bytes, never from when the photo was taken; days
+     offline cost nothing, because the phone holds the bytes until its command is accepted. Sending the same bytes
+     again restarts the clock, and the outbox does that for any upload older than 12 hours before it delivers. A
+     command that names a removed, unknown or other account's upload is refused whole with the reason `upload_missing`
+     and writes nothing; the item goes to "Needs attention" with its photos, and "Send again" uploads them and uses a
+     new key. The 72 hour bound on a queued item (`forms.late_accept_hours`, ADR-0031 decision 16) applies unchanged.
+     *Reason: a record that quietly lost its photo is worse than one that arrives late.*
+   - **(c) Limits for a backlog.** 15 MiB a file and 10 a record stay. The rate becomes 120 uploads per person per
+     10 minutes, and a second bound caps what one account holds unattached: 100 uploads and 500 MiB. Over either
+     answers 429 with `Retry-After`. A repeat of bytes already held counts against neither. The outbox drains one
+     record at a time (its photos, then its command, which frees the held space), so a backlog of any length passes.
+     *Reason: bound what the server holds for one account, not how fast an honest backlog drains.*
+   - **(d) Times.** As ADR-0031 decision 17: the receipt time is the only time applied. `recorded_at` and the typed
+     dates of the new record are the authority's; `captured_at` (the device clock at Submit) and the measured skew
+     are kept on the delivery event and shown on the record as "Raised on site <captured>, received <received>". A
+     photo's EXIF time stays in the file and is never read as a time of the record. Fragment, access and class are
+     resolved at receipt as the person then is (decision 3 step d): a create has no target version, so only lost
+     access, a hidden or missing thing, or `upload_missing` refuse it. Anything the phone shows offline (pick lists,
+     location text) is last-known under "As of <time>. Not live." (ADR-0031 decision 15).
+   - **(e) Viewer offline.** Whether the viewer page and a model open offline is the viewer's own caching; stored
+     bytes need a fresh signed URL, so they do not. If the viewer does post `create-from-selection` offline, the phone
+     queues what the page was given: the fragment string, the viewpoint JSON (16 KiB) and the raw snapshot (2 MiB) as
+     a blob. Nothing needs the server before queuing: the form comes from `CREATE_UI` without prefill, and at sync
+     the snapshot goes through the upload route marked as a snapshot and is re-encoded there before it is stored.
+   - **(f) Schema and settings, all additive.** The unattached upload row (W2) holds `content_sha256`, `received_at`
+     and `kind` (`photo` or `snapshot`). Company settings, platform admin: `web.upload.rate_per_10min` (120),
+     `web.upload.held_max_count` (100), `web.upload.held_max_bytes` (500 MiB). `models.Viewpoint` is
+     `tl:offline: draft_only` with the drafting command `CreateFromFragment`, which may be queued only when
+     `capture_allowed` allows its `target_command` on the target type; the Models module makes both calls. One new
+     refusal word, `upload_missing`. No core interface changes here: these ride gates 3 and 6. `PlanInspection` is
+     not a drafting command, so an inspection is planned online only until the owner decides otherwise.
+   - **(g) Work.** This tranche builds the server half, so a phone outbox needs no change to it later: W2 +0.5 (hash
+     and repeat upload, held bound, 12 and 24 hour clocks, snapshot kind, key on the create route), MOD-3 +0.25
+     (whole refusal on `upload_missing`, the capture rule, create without prefill), MOD-1 and PHOTO-1a unchanged.
+     The phone half is a new item SF-CREATE, about 2 points, built with P2-FORMS-SF in Phase 3 (ADR-0031 decision
+     17): create forms and photo blobs in the outbox, "Needs attention", the snapshot queue. Deferred (listed in
+     `DEFERRED.md`): SF-CREATE itself, device or EXIF time as a record time, stored model bytes offline, queued
+     `PlanInspection`, resumable upload of one large photo, last-known prefill for offline create forms.
 
 8. **Create forms: ACTION_UI-style forms built from command models, not forms-engine create sources.**
    Status: accepted by the owner 2026-12-08 (decision 8 only; the rest of the ADR is proposed). Read in the code: `FormSource.binding` is frozen and keyed on an existing record, so a create source is a change to a frozen
@@ -249,6 +302,7 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
 | S8 | Settings (added) | Only a platform admin sets origin and `allowed`; a change needs a restart; `enabled` without `allowed` refused |
 | S9 | EXIF (added) | No external path sends an original `photo` file; thumbnails carry no metadata |
 | S10 | External models (added) | No separate setting (owner 2026-12-08), so the notice and class rules carry the weight; the server never fetches or proxies a locator; `https` only; class rules refuse restricted and privileged references; the notice shows on every surface; our record still answers hidden like missing (walk and twin tests) |
+| S11 | Offline uploads (added, decision 7a) | The 24 hour removal runs and is tested; the held bound per account holds under a flood; the server's own hash decides and files are never shared between accounts, so a hash or id another account uses answers `upload_missing` like an unknown one; a repeat delivery writes once; access is checked at receipt, never as it was at capture |
 One review covers the range `<trunk before wave 2>..<head>`; S3 is also reviewed when WEB-V1 merges (see notes).
 
 ## Gates (decision 13)
@@ -296,12 +350,12 @@ Each gate has the owner as approver and one APPROVALS line before its merge.
 | FIX-1 | 0.25 | None |
 | MOD-1 | 3.25 | Model, scope, viewpoint (decision 3 fields), subject rows |
 | WEB-V1 | 2 | Decisions 2, 5, 10: pane slot, CSP, frame, bridge, settings, reference page, conformance test |
-| W2 | 2.5 | Decision 7: upload route; punch, RFI and inspection forms on `CREATE_UI` |
+| W2 | 3 | Decisions 7, 7a: upload route, repeat upload by hash, held bound; punch, RFI and inspection forms on `CREATE_UI` |
 | MOD-2 | 2 | Decisions 1, 4, 6, 9: parser, resolver, byte route, `xref`, locator, locations route |
 | PANEL | 1.5 | Decision 2: locations in the pane, TUI list and link |
-| MOD-3 | 2.5 | Decision 3: `CreateFromFragment`, prefill, agent proposal |
+| MOD-3 | 2.75 | Decisions 3, 7a: `CreateFromFragment`, prefill, agent proposal, `upload_missing`, the capture rule |
 | Close | 2 | Sec rows, review, demos |
-| Total | 19.5 | Plan reserve of about 4 on top |
+| Total | 20.25 | Plan reserve of about 4 on top; SF-CREATE (about 2, Phase 3) is outside this total |
 
 ## Design lead notes
 Not part of the decision.
