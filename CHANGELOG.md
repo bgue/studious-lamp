@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v48 - 2026-12-08
 
 - **4D film: calmer picture, controls for the look.** The date badge and the "Now" badge are one status line at the foot of the film's Gantt panel (alone as a slim bar when the Gantt is off), in the video and in `xray-4d render` too, and captions keep clear of it. The colour legend is a narrow vertical stack at the right under the S-curve ("+N more", narrower on a phone). The view cube and section strip fold while a film plays or records and come back after (Style: **View cube while playing**, on by default; never in a video). New Style options **Inactive work** (0 to 100 %, grey out the work that is not under way, default 0) and **Temporary works** (off, on, alpha with an opacity), also in a **Look** part of the Play bar that works live, the script statements `inactive N %` and `temporary works off|on|alpha N %`, and `xray-4d plan|render|all --inactive-desaturate N --temporary-works off|on|alpha:N`. Old 4D files stay valid. Manual chapters 27, 27A, 27.6A and 32.
