@@ -19,10 +19,20 @@ from tl_tui import create_ui
 from tl_tui.action_ui import ENVELOPE, FormField
 from tl_tui.create_ui import CREATE_UI, CreateUi
 
-#: The ``(command, variant)`` rows of the table. S1 ships none; T01 changes this one constant.
-EXPECTED_ROWS: frozenset[tuple[str, str]] = frozenset()
+#: The ``(command, variant)`` rows of the table; each form ticket adds its rows under its marker.
+EXPECTED_ROWS: frozenset[tuple[str, str]] = frozenset(
+    [
+        # --- T01a labour (marker)
+        # --- T01b material (marker)
+        # --- T01c general (marker)
+    ]
+)
 #: Valid answers of each row (what a form posts, a ``record`` answer being the record's id).
-VALID_ANSWERS: dict[tuple[str, str], dict[str, str]] = {}
+VALID_ANSWERS: dict[tuple[str, str], dict[str, str]] = {
+    # --- T01a labour (marker)
+    # --- T01b material (marker)
+    # --- T01c general (marker)
+}
 
 
 def test_a_fresh_import_loads_no_textual_and_nothing_from_the_widgets() -> None:

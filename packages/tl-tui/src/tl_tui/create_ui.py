@@ -43,5 +43,27 @@ class CreateUi:
     build: Callable[[dict[str, str]], Command]  # answers -> command model with the ENVELOPE
 
 
-#: ``(command, variant)`` -> the form. Literal entries; empty until a form ticket adds its row.
-CREATE_UI: Mapping[tuple[str, str], CreateUi] = {}
+#: The fields every requisition form shares (the same questions, the same words).
+PRIORITIES = ("low", "normal", "high", "urgent")
+PRIORITY_FIELD = FormField(
+    "priority", "Priority", kind="choice", choices=PRIORITIES, default="normal"
+)
+NEED_BY_FIELD = FormField("need_by", "Needed by", kind="date", required=False)
+FOR_FIELD = FormField(
+    "for_record_id", "For", kind="record", record_types=("awp.IWP", "awp.CWP"), required=False
+)
+
+# Each form ticket adds its build function under its own marker and its row in ``CREATE_UI`` under
+# its own marker, and nothing else in this file, so three tickets merge without a conflict.
+# --- build functions: T01a labour (marker)
+
+# --- build functions: T01b material (marker)
+
+# --- build functions: T01c general (marker)
+
+#: ``(command, variant)`` -> the form. Literal entries, one per form ticket.
+CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
+    # --- rows: T01a labour (marker)
+    # --- rows: T01b material (marker)
+    # --- rows: T01c general (marker)
+}

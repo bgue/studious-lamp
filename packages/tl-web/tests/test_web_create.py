@@ -300,8 +300,9 @@ def test_b_everything_that_is_not_a_row_is_the_one_404_page_byte_for_byte(
 
 
 def test_b_the_404_of_a_row_less_command_is_the_generic_404_of_the_web(
-    req_world: Any,  # no ``labour`` row: the table is empty
+    req_world: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(present, "CREATE_UI", {})  # no row at all
     w = req_world.world
     web = w.web("uma")
     bare = send(web, f"{P}/new/RaiseRequisition", {"variant": "labor"})
@@ -468,7 +469,10 @@ def test_other_logs_and_an_empty_table_offer_no_button(
         assert [n for n in page.all() if "data-new" in n.attrs] == [], slug
 
 
-def test_with_no_row_the_requisition_log_has_no_button(req_world: Any, htmlkit: Any) -> None:
+def test_with_no_row_the_requisition_log_has_no_button(
+    req_world: Any, htmlkit: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(present, "CREATE_UI", {})  # no row at all
     page = htmlkit.parse(req_world.world.web("uma").client.get(f"{P}/requisitions").text)
     assert [n for n in page.all() if "data-new" in n.attrs] == []
     assert page.regions() == list(htmlkit.LOG_REGIONS)

@@ -8,7 +8,7 @@
 #   2  a hidden requisition (raised for a restricted IWP) is absent for amy and present for the admin
 #      (ada); its key answers amy with the generic 404 page;
 #   3  POST .../new/RaiseRequisition/form without X-CSRF-Token is 403 csrf_refused; with the token, and
-#      with no CREATE_UI row (the table is empty in S1), it is the generic 404 page; an unknown project
+#      with a variant that is no CREATE_UI row (nosuch), it is the generic 404 page; an unknown project
 #      is the same page byte for byte; no event was written (the event count is equal before and after).
 # Clause 4 ("uma raises a labour requisition in the web and sees it in the log") belongs to T01a and is
 # added there; it is not stubbed here.
@@ -246,7 +246,7 @@ run_backend() {
   cmp -s "$workdir/amy-hidden.body" "$workdir/amy-missing.body" || fail "the hidden key and a missing key answer differently"
   echo "PASS clause 2"
 
-  step "[$backend] clause 3: a create POST without the token, with it (no CREATE_UI row), an unknown project; no event written"
+  step "[$backend] clause 3: a create POST without the token, with it (a variant that is no row), an unknown project; no event written"
   csrf="$(csrf_of "$workdir/req-log.body")"
   [ -n "$csrf" ] || fail "the page carries no CSRF token"
   before="$(event_count)"
@@ -256,13 +256,13 @@ run_backend() {
   fetch "$workdir/jar-amy" no-token-submit POST /web/p/P123/new/RaiseRequisition -H "Origin: $TL_DEMO_URL" -d variant=labor
   expect_code "$code" 403 "the create submit without X-CSRF-Token"
   has "$workdir/no-token-submit.body" '"csrf_refused"' "the submit refusal is not csrf_refused"
-  fetch "$workdir/jar-amy" no-row POST /web/p/P123/new/RaiseRequisition/form -H "Origin: $TL_DEMO_URL" -H "X-CSRF-Token: $csrf" -d variant=labor
+  fetch "$workdir/jar-amy" no-row POST /web/p/P123/new/RaiseRequisition/form -H "Origin: $TL_DEMO_URL" -H "X-CSRF-Token: $csrf" -d variant=nosuch
   expect_code "$code" 404 "the create form with the token and no CREATE_UI row"
   has "$workdir/no-row.body" "<title>Not found" "no CREATE_UI row does not answer the generic 404 page"
   fetch "$workdir/jar-amy" no-row-submit POST /web/p/P123/new/RaiseRequisition -H "Origin: $TL_DEMO_URL" -H "X-CSRF-Token: $csrf" \
-    -d variant=labor -d subject=Nothing
+    -d variant=nosuch -d subject=Nothing
   expect_code "$code" 404 "the create submit with the token and no CREATE_UI row"
-  fetch "$workdir/jar-amy" no-project POST /web/p/-no-such-project/new/RaiseRequisition/form -H "Origin: $TL_DEMO_URL" -H "X-CSRF-Token: $csrf" -d variant=labor
+  fetch "$workdir/jar-amy" no-project POST /web/p/-no-such-project/new/RaiseRequisition/form -H "Origin: $TL_DEMO_URL" -H "X-CSRF-Token: $csrf" -d variant=nosuch
   expect_code "$code" 404 "the create form of an unknown project"
   cmp -s "$workdir/no-row.body" "$workdir/no-project.body" || fail "an unknown project answers differently from a missing CREATE_UI row"
   after="$(event_count)"

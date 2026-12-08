@@ -20,3 +20,5 @@ per form, no framework and no forms-engine create sources. Fix the `tl-api` depe
 Additive only, no data migration; hidden looks exactly like missing; web security rules of `docs/build-spec/tranche-2026-12-08.md`
 section 5 apply (cookie plus CSRF on every unsafe route). Demo: `dev/demos/P2-VP1.sh` (a person raises a labour requisition in
 the web and sees it in the log). No new schema in S1, T01 or T02.
+Navigation: no nav list exists in `tl-web`; a log is reachable because its page module is in `PAGE_MODULES` (`tl_web/routers.py`) and
+its page links to the log (S1 review F1). T01a to T01c add no nav line; the requisition log offers one "New ..." button per `CREATE_UI` row.

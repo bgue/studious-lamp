@@ -754,6 +754,7 @@ def labour_row() -> Any:
 
 @pytest.fixture
 def labour(monkeypatch: pytest.MonkeyPatch, labour_row: Any) -> Any:
-    """The labour row installed in the table the routes and the log buttons read."""
-    monkeypatch.setitem(present.CREATE_UI, ("RaiseRequisition", "labor"), labour_row)
+    """The table the routes and the log buttons read is this one row and nothing else, whatever
+    rows the real table holds (so a form ticket adding a row cannot break a test of this file)."""
+    monkeypatch.setattr(present, "CREATE_UI", {("RaiseRequisition", "labor"): labour_row})
     return labour_row
