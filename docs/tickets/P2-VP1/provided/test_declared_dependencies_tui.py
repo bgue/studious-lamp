@@ -2,8 +2,8 @@
 except the debt pinned below (P2-VP1-T03).
 
 ``tl_tui`` imports ``tl_mod_requisitions`` (create_ui, embedded, requisition_text,
-work_order_text and two widgets), but the ``tl-tui`` metadata did not name it: it imported only because the workspace installs every
-package. These tests read the installed metadata of ``tl-tui`` (what ``pyproject.toml``
+work_order_text and two widgets), but the ``tl-tui`` metadata did not name it: it imported
+only because the workspace installs every package. These tests read the installed metadata of ``tl-tui`` (what ``pyproject.toml``
 declares, after ``uv sync``).
 
 ``KNOWN_UNDECLARED`` is existing debt, not a licence: it may only shrink. A new ``tl_mod_*``
