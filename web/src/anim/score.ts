@@ -184,7 +184,11 @@ export type Cue =
   /** A chapter mark of a film. */
   | (CueBase & { kind: 'chapter'; title: string })
   /** The Gantt of a 4D film (drawn by the HUD, so it is in the video): expand or collapse the panel, the thin strip, or off. Added with the Gantt chart. */
-  | (CueBase & { kind: 'gantt'; mode: 'expand' | 'collapse' | 'strip' | 'off' });
+  | (CueBase & { kind: 'gantt'; mode: 'expand' | 'collapse' | 'strip' | 'off' })
+  /** The inactive work of a 4D film (built, or not yet active, while other work is active) is drawn this many percent (0..100) greyer; 0 is off. `inactive desaturate 70 percent`. */
+  | (CueBase & { kind: 'inactive'; percent: number })
+  /** The temporary works of a 4D film: off, on, or see-through at `opacity` percent (absent: the opacity of the style). `temporary works see-through 40 percent`. */
+  | (CueBase & { kind: 'tempWorks'; mode: 'off' | 'on' | 'alpha'; opacity?: number });
 
 export type CueKind = Cue['kind'];
 

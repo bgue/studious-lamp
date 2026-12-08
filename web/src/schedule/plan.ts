@@ -308,7 +308,8 @@ export function buildPlan(schedule: Schedule, links: FourDLinks, model: FourDMod
     schema: 'xray-4d-plan/1',
     model: { identityKey: model.identityKey, name: model.name },
     schedule: { project: schedule.project.shortName, ...(schedule.project.dataDate ? { dataDate: schedule.project.dataDate } : {}), sourceHash: schedule.sourceHash },
-    style,
+    // the older switch `temporaryWorks: false` (xray-4d plan --no-temporary-works) is the style `temporaryWorks: off`
+    style: opts.temporaryWorks === false ? { ...style, temporaryWorks: 'off' } : style,
     window: { from: wf, to: wt },
     elements,
     tasks,

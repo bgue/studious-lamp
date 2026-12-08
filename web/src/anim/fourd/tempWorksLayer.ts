@@ -10,6 +10,8 @@ import type { SceneLike } from '../../schedule/model';
 import { TEMP_COLOURS, TEMP_OPACITY, fadeShare, generatePieces, groupPhase, groupProgress, pieceAlpha } from '../../schedule/tempworks';
 import type { TempPieces } from '../../schedule/tempworks';
 import type { FourDPlan, TempWorksGroup, TempWorksKind } from '../../schedule/types';
+import { DEFAULT_TEMP_OPACITY, filmLookOf } from './filmLook';
+import type { TempMode } from './filmLook';
 
 const VERT = `
 attribute float aAlpha;
@@ -43,6 +45,8 @@ export interface TempWorksGroupState { id: string; kind: TempWorksKind; label: s
 export interface TempWorksTarget {
   update(planMs: number): void;
   reset(): void;
+  /** Off (not drawn), on (as designed) or alpha (see-through: `opacity` is 0..100 percent). */
+  setLook(mode: TempMode, opacity: number): void;
 }
 
 interface Built {
@@ -63,6 +67,8 @@ export class TempWorksLayer {
   private built: Built | null = null;
   private attached = false;
   private on = true;
+  private mode: TempMode = 'on';
+  private opacity = DEFAULT_TEMP_OPACITY;
   private offVersion = -1;
   private planMs = NaN;
   private readonly cache = new WeakMap<FourDPlan, Built>();
@@ -73,10 +79,29 @@ export class TempWorksLayer {
 
   get visible(): boolean { return this.on; }
 
+  /** The look of the film (style `temporaryWorks`, the script's `temporary works ...`, the viewer's quick controls): off, on, or see-through at an opacity. */
+  setLook(mode: TempMode, opacity: number): void {
+    this.mode = mode;
+    this.opacity = Math.min(100, Math.max(0, opacity));
+    this.applyLook();
+  }
+
+  get look(): { mode: TempMode; opacity: number } { return { mode: this.mode, opacity: this.opacity }; }
+
+  private applyLook(): void {
+    this.group.visible = this.on && this.mode !== 'off';
+    for (const o of this.group.children) {
+      const m = (o as InstancedMesh).material as ShaderMaterial | undefined;
+      const k = o.name.replace('temporary-works-', '') as TempWorksKind;
+      if (m?.uniforms?.['uOpacity']) m.uniforms['uOpacity'].value = this.mode === 'alpha' ? this.opacity / 100 : TEMP_OPACITY[k];
+    }
+    this.app.renderer.markDirty();
+  }
+
   /** The layer's own toggle: hides every piece without touching the plan. */
   setVisible(v: boolean): void {
     this.on = v;
-    this.group.visible = v;
+    this.group.visible = this.on && this.mode !== 'off';
     this.app.renderer.markDirty();
   }
 
@@ -93,8 +118,11 @@ export class TempWorksLayer {
   bind(plan: FourDPlan): TempWorksTarget | null {
     const b = this.prepare(plan);
     if (!b) return null;
+    const l = filmLookOf(plan.style);
+    this.mode = l.temp;
+    this.opacity = l.tempOpacity;
     this.show(b);
-    return { update: (t) => this.update(t), reset: () => this.reset() };
+    return { update: (t) => this.update(t), reset: () => this.reset(), setLook: (m, o) => this.setLook(m, o) };
   }
 
   private build(plan: FourDPlan, groups: TempWorksGroup[]): Built {
@@ -162,7 +190,7 @@ export class TempWorksLayer {
     }
     b.lastP.fill(-1);
     this.offVersion = -1;
-    this.group.visible = this.on;
+    this.applyLook();
     if (!this.attached) { this.app.renderer.scene.add(this.group); this.attached = true; }
     this.planMs = NaN;
     this.zero(b);
@@ -228,6 +256,8 @@ export class TempWorksLayer {
   /** The film ended or stopped: nothing is drawn. */
   reset(): void {
     this.detach();
+    this.mode = 'on';
+    this.opacity = DEFAULT_TEMP_OPACITY;
     this.planMs = NaN;
     if (this.built) this.built.lastP.fill(-1);
     this.app.renderer.markDirty();

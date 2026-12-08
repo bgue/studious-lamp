@@ -33,6 +33,10 @@ export interface GizmoApi {
   state: GizmoState;
   setVisible(v: boolean): void;
   setCollapsed(v: boolean): void;
+  /** Fold the cube and the section strip away while a 4D film plays or records (`true`) and give them back as they were (`false`). Not saved; a person who opens the gizmo meanwhile keeps it open. */
+  holdMinimised(v: boolean): void;
+  /** True while `holdMinimised(true)` is in force. */
+  readonly minimisedByFilm: boolean;
   lookFrom(r: Region): void;
   roll(sign: 1 | -1): void;
   turn(sign: 1 | -1): void;
@@ -597,7 +601,30 @@ function setVisible(v: boolean): void {
   applyState();
 }
 
+/** The collapsed flag before a film folded the gizmo away (null: not folded by a film). */
+let heldCollapsed: boolean | null = null;
+
+function holdMinimised(v: boolean): void {
+  if (v) {
+    if (heldCollapsed !== null) return;
+    heldCollapsed = state.collapsed;
+    if (!state.collapsed) {
+      state.collapsed = true; // not saved: the next visit starts as the person left it
+      applyState();
+    }
+    return;
+  }
+  if (heldCollapsed === null) return;
+  const was = heldCollapsed;
+  heldCollapsed = null;
+  if (state.collapsed !== was) {
+    state.collapsed = was;
+    applyState();
+  }
+}
+
 function setCollapsed(v: boolean): void {
+  heldCollapsed = null; // a person's choice wins over the film's
   state.collapsed = v;
   save();
   applyState();
@@ -676,6 +703,10 @@ const api: GizmoApi = {
   state,
   setVisible,
   setCollapsed,
+  holdMinimised,
+  get minimisedByFilm() {
+    return heldCollapsed !== null;
+  },
   lookFrom,
   roll,
   turn,

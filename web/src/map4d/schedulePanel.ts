@@ -18,6 +18,9 @@ import { buildProgressSection } from './progressPanel';
 import { ganttModeOf } from '../anim/fourd/legend';
 import { openGantt } from './ganttPanel';
 import { getTempWorksLayer } from '../anim/fourd/tempWorksLayer';
+import { filmLookOf } from '../anim/fourd/filmLook';
+import type { TempMode } from '../anim/fourd/filmLook';
+import { minimiseGizmoSetting, setMinimiseGizmoSetting } from './playUi';
 
 const STYLE_ID = 'xray-4d-schedule-style';
 const CSS = `
@@ -43,6 +46,7 @@ const CSS = `
 .x4 .x4-film-need{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .x4 .x4-film-need>span{flex:1 1 140px}
 .x4 details[data-sec]{scroll-margin-top:92px}
+.x4 .x4-slide{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.x4 .x4-slide input[type=range]{width:110px}.x4 .x4-slide-out{min-width:34px}.x4 .x4-look>summary{cursor:pointer;font-size:11px;color:var(--sb-dim,#8d99a8)}.x4 .x4-look[open]>summary{margin-bottom:4px}
 .x4 .x4-film-status{font-size:11px;color:var(--sb-dim,#8d99a8)}
 .x4 .x4-film-status:empty{display:none}
 .x4 .x4-notin{border-color:var(--sb-line,#262d3a)}
@@ -423,6 +427,41 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
     decidedBox.style.display = decided.length ? '' : 'none';
   }
 
+  // ---------------------------------------------------------------- look controls (Style section and the quick controls of the film bar)
+  /** Inactive work (how grey) and temporary works (off, on, see-through at an opacity): the same two controls in the Style section and in the film bar. They change the running film at once. */
+  const lookControls = (where: 'style' | 'play'): { inactive: HTMLElement; temp: HTMLElement; sync(): void } => {
+    const key = (k: string): Record<string, string> => (where === 'style' ? { 'data-style': k } : { 'data-x4': `look-${k}` });
+    const slider = (k: string, label: string, step: string, onInput: (v: number) => void): { wrap: HTMLElement; input: HTMLInputElement; out: HTMLElement } => {
+      const wrap = el('span', 'x4-slide');
+      const input = help(el('input', '', { type: 'range', min: '0', max: '100', step, 'aria-label': label, ...key(k) }), where === 'style' ? 'Style ' + k : 'Look ' + k);
+      const out = el('span', 'x4-dim x4-slide-out', undefined, '');
+      input.addEventListener('input', () => { out.textContent = `${input.value} %`; onInput(Number(input.value)); });
+      wrap.append(input, out);
+      return { wrap, input, out };
+    };
+    const inactive = slider('inactive', 'Inactive work: desaturate percent', '5', (v) => sc.setLook({ desaturateInactive: v }));
+    const tempSel = help(el('select', '', { 'aria-label': 'Temporary works', ...key('temporary works') }), where === 'style' ? 'Style temporary works' : 'Look temporary works');
+    for (const [v, t] of [['off', 'Off'], ['on', 'On'], ['alpha', 'See-through']] as Array<[TempMode, string]>) tempSel.append(el('option', '', { value: v }, t));
+    const opacity = slider('temporary works opacity', 'Temporary works opacity percent', '5', (v) => sc.setLook({ temporaryWorksOpacity: v }));
+    tempSel.addEventListener('change', () => sc.setLook({ temporaryWorks: tempSel.value as TempMode }));
+    const temp = el('span', 'x4-slide');
+    temp.append(tempSel, opacity.wrap);
+    return {
+      inactive: inactive.wrap,
+      temp,
+      sync(): void {
+        const l = filmLookOf(sc.config.style);
+        if (document.activeElement !== inactive.input) inactive.input.value = String(l.inactive);
+        inactive.out.textContent = `${l.inactive} %`;
+        tempSel.value = l.temp;
+        if (document.activeElement !== opacity.input) opacity.input.value = String(l.tempOpacity);
+        opacity.out.textContent = `${l.tempOpacity} %`;
+        opacity.wrap.style.display = l.temp === 'alpha' ? '' : 'none';
+      },
+    };
+  };
+  const styleLook = lookControls('style');
+
   // ---------------------------------------------------------------- Style
   const ySec = section('Style', 'style', false, 'Style');
   const yGrid = el('div', 'x4-grid');
@@ -500,6 +539,8 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
   field('X-ray active work', xray.wrap); field('Section box', secBox); field('Labels', labels); field('Critical float', critRow);
   field('Fade in (s)', fadeRow); field('Issues and drawings in the film', issuesFilm.wrap);
   field('Colour legend', legendChk.wrap); field('Schedule strip', stripChk.wrap); field('Gantt in the film', ganttSel);
+  const foldGizmo = check('fold cube', 'Fold the view cube while the film plays', (v) => setMinimiseGizmoSetting(v));
+  field('Inactive work', styleLook.inactive); field('Temporary works', styleLook.temp); field('View cube while playing', foldGizmo.wrap);
   field('Captions', captions.wrap); field('Milestone hold', hold); field('Default split', splitSel);
   const colourBox = el('div', 'x4-list', { 'data-x4': 'trade-colours' });
   colourBox.style.maxHeight = '220px';
@@ -528,6 +569,7 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
     captions.input.checked = s.captions; hold.value = String(s.milestoneHold);
     fadeAuto.checked = s.fadeIn === undefined; fadeIn.disabled = s.fadeIn === undefined; fadeIn.value = s.fadeIn === undefined ? '' : String(s.fadeIn); fadeIn.placeholder = 'auto';
     issuesFilm.input.checked = s.issuesInFilm === true;
+    styleLook.sync(); foldGizmo.input.checked = minimiseGizmoSetting();
     legendChk.input.checked = s.legend !== 'off'; stripChk.input.checked = ganttModeOf(s) === 'strip'; ganttSel.value = ganttModeOf(s);
     splitSel.value = sc.config.split?.['*'] ?? '';
     colourBox.replaceChildren();
@@ -590,6 +632,13 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
   ganttBtn.setAttribute('data-x4', 'film-gantt');
   const pRow = el('div', 'x4-row', { 'data-x4': 'film-controls' });
   pRow.append(playBtn, pauseBtn, stopBtn, recBtn, ganttBtn, boardBtn, scriptBtn);
+  // quick look controls: they change the film that is playing, without restarting it
+  const playLook = lookControls('play');
+  const lookBox = el('details', 'x4-look', { 'data-x4': 'film-look' });
+  lookBox.append(help(el('summary', '', undefined, 'Look'), 'Film look'));
+  const lookGrid = el('div', 'x4-grid');
+  lookGrid.append(el('label', '', undefined, 'Inactive'), playLook.inactive, el('label', '', undefined, 'Temporary works'), playLook.temp);
+  lookBox.append(lookGrid, el('div', 'x4-dim', undefined, 'Inactive: how grey the built work is while other work is active. Temporary works: scaffold, falsework and formwork.'));
   const slider = help(el('input', '', { type: 'range', min: '0', max: '1000', step: '1', value: '0', 'aria-label': 'Schedule date', 'data-x4': 'scrub' }), 'Scrub date');
   const dateOut = el('span', 'x4-date', { 'data-x4': 'scrub-date' }, '');
   const sRow = el('div', 'x4-row');
@@ -603,7 +652,7 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
   const filmStatus = el('div', 'x4-film-status', { 'data-x4': 'film-status' });
   const controls = el('div', '', { 'data-x4': 'film-ready' });
   controls.style.cssText = 'display:flex;flex-direction:column;gap:6px';
-  controls.append(pRow, sRow);
+  controls.append(pRow, sRow, lookBox);
   bar.append(need, controls, filmStatus, pNote, pMsg.box);
   root.prepend(bar);
 
@@ -678,6 +727,7 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
     renderConfigure();
     renderLink();
     renderStyle();
+    playLook.sync();
     tw.render();
     prog.render();
     renderPlay();

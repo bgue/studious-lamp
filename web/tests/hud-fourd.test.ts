@@ -183,7 +183,9 @@ describe('the HUD layer draws the 4D items', () => {
     expect(ctx.has(`${v.date}  W${String(v.week).padStart(2, '0')}`)).toBe(true); // the date replaces it on the progress bar
     const d = layer.last!.fourd!;
     expect(d.date).toBe(v.date);
-    expect(d.panel).not.toBeNull();
+    expect(d.panel).toBeNull(); // no date badge in the viewport: the status line has the date
+    expect(d.status!.date).toBe(v.date);
+    expect(d.status!.text).toContain(v.date);
     expect(d.actualPct).not.toBeNull();
   });
 
@@ -222,15 +224,19 @@ describe('the HUD layer draws the 4D items', () => {
     expect(ctx.has(/Actual/)).toBe(false);
   });
 
-  it('lists the current activities with trade swatches', () => {
+  it('names the current activities in the status line, with trade swatches, and draws no Now badge', () => {
     const { ctx, layer } = draw(score(), 12);
-    const a = layer.last!.fourd!.activities!;
-    expect(a.rows.length).toBeGreaterThan(0);
-    expect(a.rows.length).toBeLessThanOrEqual(5);
-    expect(ctx.has(/^Now: \d+ activit/)).toBe(true);
-    for (const r of a.rows) {
-      expect(ctx.rects.some((q) => q.style === r.colour && q.w === 10)).toBe(true);
-      expect(ctx.has(String(r.elements))).toBe(true);
+    const d = layer.last!.fourd!;
+    expect(d.activities).toBeNull();
+    expect(ctx.has(/^Now: \d+ activit/)).toBe(false);
+    const s = d.status!;
+    expect(s.activities.length).toBeGreaterThan(0);
+    expect(s.activities.length).toBeLessThanOrEqual(5);
+    expect(ctx.has('Now')).toBe(true);
+    const v = fourdViewAt(score(), 12)!.view;
+    for (const r of v.activities.filter((a) => s.activities.includes(a.name))) {
+      expect(ctx.rects.some((q) => q.style === r.colour && q.w === 8)).toBe(true);
+      expect(ctx.has(`${r.name} (${r.elements})`)).toBe(true);
     }
   });
 
@@ -301,8 +307,9 @@ describe('legend and strip layout', () => {
         expect(r.y + r.h).toBeLessThanOrEqual(h);
       }
       expect(overlap(d.legend!.rect, d.strip!.rect)).toBe(false);
-      for (const p of [d.panel, d.activities?.rect]) if (p) expect(overlap(p, d.legend!.rect) || overlap(p, d.strip!.rect)).toBe(false);
-      expect(ctx.has('Trades') || w < 500).toBe(true);
+      // the status line sits under the strip, apart from the legend and the strip
+      expect(overlap(d.status!.rect, d.strip!.rect) || overlap(d.status!.rect, d.legend!.rect)).toBe(false);
+      expect(d.status!.rect.y).toBeGreaterThanOrEqual(d.strip!.rect.y + d.strip!.rect.h);
       expect(ctx.has('Active')).toBe(true);
       expect(d.strip!.rows).toBeGreaterThan(1);
     });

@@ -14,7 +14,7 @@ import type { FourDPlan } from '../../../../schedule/types';
 import type { ElementState } from '../../../../schedule/types';
 import { registerColumns } from '../host';
 import type { OpImpl, OpOutcome } from '../../../../ops/types';
-import type { CollectionDef, ColumnDef, CompileCtx, ExtData, ExtHost, ExtNeed, HelpEntry, ParseCtx, ScriptExtension, SetDef, Str, Unavailable } from '../types';
+import type { CollectionDef, ColumnDef, CompileCtx, ExtData, ExtHost, ExtNeed, HelpEntry, Num, ParseCtx, ScriptExtension, SetDef, Span, Str, Tok, Unavailable } from '../types';
 import { isPending } from '../types';
 import { once, quoted } from '../clash/shared';
 import { activityRows, dateMs, isoDay, PlanView } from './data';
@@ -252,11 +252,15 @@ const HELP: HelpEntry[] = [
   { id: 'fourd.dated', group: '4D schedule', syntax: 'active | completed | critical | late | ahead | not started at date "YYYY-MM-DD" [of plan "Name"]', summary: 'The same, worked out for a date of the plan, so they can be counted and looped over.', example: 'caption the count of (late at date "2027-03-01") & " elements late" for 2 seconds' },
   { id: 'fourd.activities', group: '4D schedule', syntax: 'repeat for each activity in activities [where <filter>]', summary: 'Visit each activity of the plan, earliest first. `it` is the elements of the activity; read code, name, percent, plannedStart, plannedFinish, status, critical with `the <field> of it`.', example: 'repeat for each activity in activities where critical = true\n  isolate it\n  caption the name of it for 2 seconds\nend repeat' },
   { id: 'fourd.gantt', group: '4D schedule', syntax: 'gantt expand | collapse | strip | off', summary: 'The Gantt of the film while a schedule plays. `expand` opens the compact Gantt panel along the bottom (rows around the current activities, the date line moving), `collapse` folds it to its header, `strip` shows the thin band, `off` hides it. It takes no time and is part of a recorded film. The style option `gantt` (4D tab, Style) sets how the film starts; a recording made from the viewer starts as the Gantt panel of the 4D tab was (open or collapsed).', example: 'schedule "Tower A"\ngantt expand\nwait 20 seconds\ngantt collapse' },
+  { id: 'fourd.inactive', group: '4D schedule', syntax: 'inactive desaturate N percent | inactive off', summary: 'How grey the inactive work is drawn while a schedule plays: the built work (and, in a ghost view, the work not yet started) loses N percent of its colour while other work is active. The active work keeps its colour and its glow. It takes no time and is part of a recorded film. The style option `desaturateInactive` (4D tab, Style) sets how the film starts; `inactive off` is 0 percent.', example: 'schedule "Tower A"\ninactive desaturate 70 percent\nwait 20 seconds\ninactive off' },
+  { id: 'fourd.tempworks', group: '4D schedule', syntax: 'temporary works off | on | see-through [N percent]', summary: 'The scaffolding, falsework and formwork of the film: `off` leaves them out, `on` draws them as designed, `see-through 40 percent` draws them at 40 percent opacity (0 is invisible, 100 solid; without a number, the opacity of the style, 40 percent unless set). It takes no time and is part of a recorded film. The style options `temporaryWorks` and `temporaryWorksOpacity` (4D tab, Style) set how the film starts.', example: 'schedule "Tower A"\ntemporary works see-through 40 percent\nwait 20 seconds\ntemporary works off' },
   { id: 'fourd.use', group: '4D schedule', syntax: 'use fourd plan "Name" [date "YYYY-MM-DD"]', summary: 'Choose the plan (needed when several are loaded) and the date the columns fourd.percent, fourd.state and the others are read at (default: the data date).', example: 'use fourd plan "Tower A"' },
   { id: 'fourd.columns', group: '4D schedule', syntax: 'fourd.percent | fourd.state | fourd.activity | fourd.late | fourd.critical | ...', summary: 'Columns of every element for criteria and `tint ... by`: activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, siteProgress, float.', example: 'use fourd plan "Tower A"\nselect where fourd.percent < 50' },
 ];
 
 const EBNF = `GanttStmt     ::= "gantt" ( "expand" | "collapse" | "strip" | "off" )
+InactiveStmt  ::= "inactive" ( "desaturate" Number "percent"? | "off" )
+TempWorksStmt ::= "temporary" "works" ( "off" | "on" | "see-through" ( Number "percent"? )? )
 StateSet      ::= StateWord ( "at" "date" String )? ( "of" "plan" String )?
 StateWord     ::= "active" | "completed" | "critical" | "late" | "ahead" | "not" "started"
 FourdOption   ::= "plan" String | "date" String
@@ -264,6 +268,17 @@ FourdLoop     ::= "repeat" "for" "each" "activity" "in" "activities" ( "where" C
 FourdColumn   ::= "fourd.activity" | "fourd.percent" | "fourd.plannedStart" | "fourd.plannedFinish" | "fourd.actualStart" | "fourd.actualFinish" | "fourd.state" | "fourd.late" | "fourd.ahead" | "fourd.notStarted" | "fourd.critical" | "fourd.siteProgress" | "fourd.float"`;
 
 interface GanttNode { mode: 'expand' | 'collapse' | 'strip' | 'off' }
+interface InactiveNode { percent?: Num; off: boolean; at: Span }
+interface TempWorksNode { mode: 'off' | 'on' | 'alpha'; opacity?: Num; at: Span }
+const tokSpan = (t: Tok): Span => ({ line: t.line, col: t.col, end: t.end });
+const wordOf = (t: Tok | undefined): string => (t && t.type === 'word' ? t.text.toLowerCase() : '');
+/** A percent argument: a number (or expression) and an optional `percent` / `%`. */
+function percentArg(p: ParseCtx): Num {
+  const n = p.expr();
+  if (p.cursor.word() === 'percent') p.cursor.next();
+  else p.cursor.eatPunct('%');
+  return n;
+}
 const GANTT_MODES = ['expand', 'collapse', 'strip', 'off'] as const;
 
 export const FOURD_EXTENSION: ScriptExtension = {
@@ -313,6 +328,68 @@ export const FOURD_EXTENSION: ScriptExtension = {
         return t;
       },
     },
+    {
+      word: 'inactive',
+      kind: 'fourd.inactive',
+      usage: 'inactive desaturate N percent | inactive off',
+      parse(p: ParseCtx): InactiveNode {
+        const first = p.cursor.peek();
+        const w = wordOf(first);
+        if (w === 'off' || w === 'normal') {
+          p.cursor.next();
+          p.end([], 'An inactive statement is `inactive desaturate 70 percent` or `inactive off`.');
+          return { off: true, at: tokSpan(first!) };
+        }
+        if (w !== 'desaturate') throw p.fail('syntax.expected-word', { word: '`desaturate N percent` or `off`', after: '`inactive`' }, first);
+        p.cursor.next();
+        const at = tokSpan(first!);
+        const t = p.cursor.peek();
+        if (!t) throw p.fail('syntax.expected-word', { word: 'how many percent, like 70', after: '`inactive desaturate`' }, p.cursor.last());
+        const percent = percentArg(p);
+        p.end([], 'An inactive statement is `inactive desaturate 70 percent` or `inactive off`.');
+        return { percent, off: false, at };
+      },
+      compile(node, c, t) {
+        const n = node as InactiveNode;
+        const pct = n.off || !n.percent ? 0 : c.num(n.percent);
+        if (!(pct >= 0 && pct <= 100)) throw c.err('fourd.bad-percent', n.at, { what: 'inactive desaturate', value: String(pct) });
+        c.emit({ kind: 'inactive', at: t, dur: 0, percent: Math.round(pct) }, n.at);
+        return t;
+      },
+    },
+    {
+      word: 'temporary',
+      kind: 'fourd.tempworks',
+      usage: 'temporary works off | on | see-through [N percent]',
+      parse(p: ParseCtx): TempWorksNode {
+        const works = p.cursor.peek();
+        if (wordOf(works) !== 'works') throw p.fail('syntax.expected-word', { word: '`works`', after: '`temporary`' }, works ?? p.cursor.last());
+        p.cursor.next();
+        const at = tokSpan(works!);
+        const t = p.cursor.peek();
+        let w = wordOf(t);
+        if (w === 'see' && p.cursor.peek(1)?.text === '-' && wordOf(p.cursor.peek(2)) === 'through') { p.cursor.next(); p.cursor.next(); p.cursor.next(); w = 'see-through'; }
+        else if (w === 'see-through' || w === 'seethrough' || w === 'alpha') p.cursor.next();
+        else if (w === 'off' || w === 'on') p.cursor.next();
+        else throw p.fail('syntax.expected-word', { word: '`off`, `on` or `see-through`', after: '`temporary works`' }, t ?? p.cursor.last());
+        if (w === 'off' || w === 'on') {
+          p.end([], 'A temporary works statement is `temporary works off`, `temporary works on` or `temporary works see-through 40 percent`.');
+          return { mode: w, at };
+        }
+        const more = p.cursor.peek();
+        let opacity: Num | undefined;
+        if (more) opacity = percentArg(p);
+        p.end([], 'A temporary works statement is `temporary works off`, `temporary works on` or `temporary works see-through 40 percent`.');
+        return { mode: 'alpha', ...(opacity ? { opacity } : {}), at };
+      },
+      compile(node, c, t) {
+        const n = node as TempWorksNode;
+        const op = n.opacity ? c.num(n.opacity) : undefined;
+        if (op !== undefined && !(op >= 0 && op <= 100)) throw c.err('fourd.bad-percent', n.at, { what: 'temporary works see-through', value: String(op) });
+        c.emit({ kind: 'tempWorks', at: t, dur: 0, mode: n.mode, ...(op !== undefined ? { opacity: Math.round(op) } : {}) }, n.at);
+        return t;
+      },
+    },
   ],
   sets: SETS,
   collections: [activities as CollectionDef<unknown>],
@@ -323,9 +400,10 @@ export const FOURD_EXTENSION: ScriptExtension = {
     'fourd.which-plan': { severity: 'error', message: '`{what}` needs one plan, and {count} are loaded ({list}).', hint: 'Say which at the top: use fourd plan {first}.' },
     'fourd.no-plan': { severity: 'error', message: '`{what}` needs a 4D plan, and none is loaded.', hint: 'Link a schedule in the 4D tab, then run the script again.' },
     'fourd.plan-unknown': { severity: 'error', message: 'There is no 4D plan called "{name}".', hint: '{list}' },
+    'fourd.bad-percent': { severity: 'error', message: '`{what}` takes a percent from 0 to 100, and {value} is outside it.', hint: 'Write it like {what} 70 percent.' },
     'fourd.bad-date': { severity: 'error', message: '`{text}` is not a date.', hint: 'Write it as year-month-day in double quotes, like at date "2027-03-01".' },
   },
   help: HELP,
   // No `examples`: the Script tab lists them in its example menu and compiles each one without a model, where these scripts can only say "worked out when the script runs". The help entries carry the examples.
-  grammar: { ebnf: EBNF, keywords: ['schedule', 'at', 'gantt', 'expand', 'collapse', 'strip', 'active', 'completed', 'critical', 'late', 'ahead', 'not', 'started', 'activity', 'activities', 'plan', 'date'] },
+  grammar: { ebnf: EBNF, keywords: ['schedule', 'at', 'gantt', 'expand', 'collapse', 'strip', 'active', 'completed', 'critical', 'late', 'ahead', 'not', 'started', 'activity', 'activities', 'plan', 'date', 'inactive', 'desaturate', 'percent', 'temporary', 'works', 'on', 'off', 'see-through', 'see', 'through'] },
 };

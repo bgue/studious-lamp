@@ -4,6 +4,7 @@
 
 import type { LegendContent, LegendEntry } from '../fourd/legend';
 import type { Rect } from './place';
+import { fitText } from './text';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -112,6 +113,102 @@ export function layoutLegend(ctx: Ctx, c: LegendContent, o: { x: number; bottom:
     }
   };
   return { rect, entries, paint };
+}
+
+// ---------------------------------------------------------------- the vertical stack at the right edge (the 4D film)
+
+export interface LegendRows {
+  trades: LegendEntry[];
+  states: LegendEntry[];
+  /** Entries left out; the last row then reads "+N more". */
+  more: number;
+}
+
+/**
+ * The rows of a legend of at most `maxRows` rows (the "+N more" row counts). Everything when it fits; otherwise the trades give way
+ * first (the state key stays: at most `maxRows - 2` of it, so that a trade or two and the "+N more" row remain). Null when less than
+ * three rows fit: the legend is left out then.
+ */
+export function legendRows(c: LegendContent, maxRows: number): LegendRows | null {
+  const total = c.trades.length + c.states.length;
+  const extra = c.moreTrades;
+  if (maxRows < 3) return null;
+  if (total + (extra > 0 ? 1 : 0) <= maxRows) return { trades: c.trades, states: c.states, more: extra };
+  const avail = maxRows - 1;
+  const states = Math.min(c.states.length, Math.max(1, avail - Math.min(c.trades.length, 1)));
+  const trades = Math.min(c.trades.length, avail - states);
+  return { trades: c.trades.slice(0, trades), states: c.states.slice(0, states), more: c.trades.length - trades + c.states.length - states + extra };
+}
+
+export interface LegendStackLayout {
+  rect: Rect;
+  /** Labels in order (trades, then states), the "+N more" row included. */
+  entries: string[];
+  rows: number;
+  more: number;
+  paint(): void;
+}
+
+/**
+ * A narrow vertical legend with its right edge at `right`, its top at `top`, and at most `bottom` down: small swatches and labels, one
+ * per row, the rest as "+N more". Null when it does not fit (fewer than three rows).
+ */
+export function layoutLegendStack(ctx: Ctx, c: LegendContent, o: { right: number; top: number; bottom: number; maxW: number; size: number }): LegendStackLayout | null {
+  const size = o.size;
+  const pad = 6;
+  const sw = 9;
+  const rowH = Math.round(size * 1.5);
+  const sep = 4;
+  const room = Math.floor((o.bottom - o.top - 2 * pad + 2) / rowH);
+  const rows = legendRows(c, room);
+  if (!rows) return null;
+  ctx.font = font(size);
+  const labelMax = Math.max(30, o.maxW - 2 * pad - sw - 5);
+  const measure = (t: string): number => ctx.measureText(t).width;
+  const label = (e: LegendEntry): string => fitText(measure, e.label, labelMax);
+  const moreText = rows.more > 0 ? `+${rows.more} more` : '';
+  const list: Array<{ e: LegendEntry; text: string }> = [...rows.trades, ...rows.states].map((e) => ({ e, text: label(e) }));
+  const widest = Math.max(measure(moreText), ...list.map((i) => sw + 5 + measure(i.text)));
+  const w = Math.min(o.maxW, Math.ceil(widest) + 2 * pad);
+  const gaps = rows.trades.length && rows.states.length ? sep : 0;
+  const h = pad * 2 + (list.length + (moreText ? 1 : 0)) * rowH - (rowH - size) + gaps;
+  const rect: Rect = { x: o.right - w, y: o.top, w, h };
+  const entries = [...list.map((i) => i.text), ...(moreText ? [moreText] : [])];
+  const paint = (): void => {
+    ctx.fillStyle = PANEL;
+    ctx.beginPath();
+    const k = 5;
+    ctx.moveTo(rect.x + k, rect.y);
+    ctx.lineTo(rect.x + rect.w - k, rect.y);
+    ctx.arcTo(rect.x + rect.w, rect.y, rect.x + rect.w, rect.y + k, k);
+    ctx.lineTo(rect.x + rect.w, rect.y + rect.h - k);
+    ctx.arcTo(rect.x + rect.w, rect.y + rect.h, rect.x + rect.w - k, rect.y + rect.h, k);
+    ctx.lineTo(rect.x + k, rect.y + rect.h);
+    ctx.arcTo(rect.x, rect.y + rect.h, rect.x, rect.y + rect.h - k, k);
+    ctx.lineTo(rect.x, rect.y + k);
+    ctx.arcTo(rect.x, rect.y, rect.x + k, rect.y, k);
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = font(size);
+    let y = rect.y + pad;
+    list.forEach((it, i) => {
+      if (i === rows.trades.length && gaps) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.fillRect(rect.x + pad, y - 1, rect.w - 2 * pad, 1);
+        y += sep;
+      }
+      paintSwatch(ctx, it.e, rect.x + pad, y + 1, sw, size - 2);
+      ctx.font = font(size);
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.96)';
+      ctx.fillText(it.text, rect.x + pad + sw + 5, y);
+      y += rowH;
+    });
+    if (moreText) {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.95)';
+      ctx.fillText(moreText, rect.x + pad, y);
+    }
+  };
+  return { rect, entries, rows: list.length + (moreText ? 1 : 0), more: rows.more, paint };
 }
 
 /** One swatch: a fill, a glow (fill with a bright edge), an outline or a faint ghost. Plain rectangles only. */

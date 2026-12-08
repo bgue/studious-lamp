@@ -11,6 +11,9 @@ import { registerPlan } from '../anim/fourd/plans';
 import { makeFourDScore } from '../anim/fourd/api';
 import { mapSpan, planTimeAt, secondsAtPlan } from '../anim/fourd/timeline';
 import { getScorePlayer } from '../anim/score';
+import { getLiveSchedule } from '../anim/fourd/liveTask';
+import { filmLookOf } from '../anim/fourd/filmLook';
+import { syncGizmoToFilm } from './playUi';
 import type { Cue, Score } from '../anim/score';
 import { downloadBlob } from '../tools/download';
 import { loadPdfLibs } from '../sheets/pdfRuntime';
@@ -134,7 +137,12 @@ export class ScheduleController {
   ready(): Promise<void> { return Promise.all([this.ready_, this.nativeReady]).then(() => undefined); }
   private nativeReady: Promise<void> = Promise.resolve();
   onChange(cb: () => void): () => void { this.listeners.add(cb); return () => this.listeners.delete(cb); }
-  private emit(): void { for (const l of [...this.listeners]) l(); }
+  private emit(): void {
+    syncGizmoToFilm(this.playing || this.recording);
+    for (const l of [...this.listeners]) l();
+  }
+  /** A recording is being set up or made (the export dialog is open): the film has the viewport then, as in a play. */
+  private recording = false;
 
   get hasModel(): boolean { return !!this.app.loaded; }
 
@@ -342,6 +350,22 @@ export class ScheduleController {
   }
 
   setStyle(patch: Partial<FourDStyle>): void { this.setConfig(setStyle(this.config, patch)); }
+
+  /**
+   * The look options (inactive work, temporary works) while a film plays: kept in the configuration like every style option, but the
+   * plan and the running film stay (a plain `setStyle` drops the plan). The running film changes at once.
+   */
+  setLook(patch: Pick<Partial<FourDStyle>, 'desaturateInactive' | 'temporaryWorks' | 'temporaryWorksOpacity'>): void {
+    this.config = setStyle(this.config, patch);
+    if (this.plan) this.plan.style = { ...this.plan.style, ...patch };
+    const live = getLiveSchedule();
+    if (live) {
+      const look = filmLookOf(this.config.style);
+      if (patch.desaturateInactive !== undefined) live.setInactive?.(look.inactive);
+      if (patch.temporaryWorks !== undefined || patch.temporaryWorksOpacity !== undefined) live.setTempWorks?.(look.temp, look.tempOpacity);
+    }
+    this.changed();
+  }
 
   // ------------------------------------------------------------ linking
 
@@ -697,7 +721,10 @@ export class ScheduleController {
     if (!rec) return { ok: false, message: 'Video export is not available in this build.' };
     const score = await this.score();
     if ('error' in score) return { ok: false, message: score.error };
-    const res = await rec.dialog('4D schedule', score, `${this.app.modelName}-4d`);
+    this.recording = true;
+    this.emit();
+    let res: Awaited<ReturnType<typeof rec.dialog>>;
+    try { res = await rec.dialog('4D schedule', score, `${this.app.modelName}-4d`); } finally { this.recording = false; this.emit(); }
     return res ? { ok: res.ok, message: res.message } : { ok: true, message: 'Export cancelled.' };
   }
 

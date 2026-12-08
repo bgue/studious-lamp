@@ -96,19 +96,20 @@ export class HudOverlay {
       project: this.projector(cam),
       recording: false,
       reserveRight: this.gizmoReserve(),
+      reserveRightH: this.gizmoReserve(true),
     });
     this.drawn = true;
   }
 
   /** How much of the bottom edge the gizmo covers, from its right end (CSS pixels), so the 4D strip stops before it. */
-  private gizmoReserve(): number {
+  private gizmoReserve(height = false): number {
     try {
       const g = document.getElementById('xray-gizmo');
       if (!g || g.offsetParent === null) return 0;
       const gr = g.getBoundingClientRect();
       const cr = this.canvas.getBoundingClientRect();
       if (gr.width === 0 || gr.top >= cr.bottom || gr.bottom <= cr.bottom - 120 || gr.left >= cr.right) return 0;
-      return Math.max(0, Math.round(cr.right - gr.left + 8));
+      return height ? Math.max(0, Math.round(cr.bottom - gr.top + 8)) : Math.max(0, Math.round(cr.right - gr.left + 8));
     } catch {
       return 0;
     }

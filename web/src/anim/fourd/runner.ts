@@ -6,6 +6,8 @@ import type { FourDPlan, PlanTask } from '../../schedule/types';
 import type { CueRunner } from '../player';
 import type { Look } from './look';
 import { lookFor } from './look';
+import { clampPercent, filmLookOf, inactiveLevel, isInactiveState } from './filmLook';
+import type { FilmLook, TempMode } from './filmLook';
 import { PlanEvaluator, S_ACTIVE, S_AHEAD, S_BEHIND, S_COMPLETE, S_FUTURE, planTimeAt, secondsPerMs } from './timeline';
 
 /** What the runner changes in the viewer. Calls are batched: nothing is drawn until commit(). */
@@ -19,6 +21,8 @@ export interface LookSink {
   setGlow(id: number, kind: 0 | 1 | 2): void;
   /** The x-ray focus: these elements (an empty list: none). */
   setFocus(ids: readonly number[]): void;
+  /** The colour level of inactive work (the film's `desaturateInactive`): 1 = own colour, 0 = grey. Optional: a sink without the channel shows inactive work as it is. */
+  setInactive?(id: number, level: number): void;
   /** The frame's changes are all in. */
   commit(): void;
   /** Put everything back as it was before the first call. */
@@ -37,7 +41,9 @@ export interface Schedule4dRunnerOptions {
   /** Fade time of what appears or disappears, seconds of film; absent: the plan's style, else the rule (10 % of the interval or 0.6 s). 0: at once. */
   fadeIn?: number;
   /** Temporary works drawn beside the model (scaffold, falsework, formwork): told the plan time every frame. */
-  tempWorks?: { update(planMs: number): void; reset(): void };
+  tempWorks?: { update(planMs: number): void; reset(): void; /** Temporary works look: mode and the opacity (0..100) of `alpha`. */ setLook?(mode: TempMode, opacity: number): void };
+  /** The look the film starts with (default: the style of the plan). */
+  look?: FilmLook;
 }
 
 export type ScheduleSet = 'active' | 'completed' | 'critical' | 'future' | 'behind' | 'ahead';
@@ -65,6 +71,11 @@ export class Schedule4dRunner implements CueRunner {
   /** The fade setting each element started its current state with (NaN: not seen yet), so a `fadeDefault` changes only what starts later. */
   private readonly fadeOf: Float64Array;
   private readonly lastCode: Int8Array;
+  /** The inactive-work and temporary-works look now: starts as the style says, and `setInactive` / `setTempWorks` change it (the script statements, the viewer's quick controls). */
+  readonly look: FilmLook;
+  private lookDirty = true;
+  private anyActive = false;
+  private activeCount = 0;
 
   constructor(opts: Schedule4dRunnerOptions) {
     this.plan = opts.plan;
@@ -74,6 +85,7 @@ export class Schedule4dRunner implements CueRunner {
     this.focusEvery = opts.focusEveryS ?? 0.25;
     this.fadeS = opts.fadeIn ?? opts.plan.style.fadeIn;
     this.tempWorks = opts.tempWorks;
+    this.look = { ...(opts.look ?? filmLookOf(opts.plan.style)) };
     this.evaluator = new PlanEvaluator(opts.plan);
     for (const t of opts.plan.tasks) this.tasks.set(t.code, t);
     this.hid = new Uint8Array(this.evaluator.n);
@@ -85,6 +97,21 @@ export class Schedule4dRunner implements CueRunner {
   /** A `fadeDefault` cue: activities that start from now on fade over this many seconds (0: at once). */
   setFadeSeconds(s: number): void {
     this.fadeS = s;
+  }
+
+  /** Desaturate inactive work by `percent` (0: off) from the next frame on. */
+  setInactive(percent: number): void {
+    const v = clampPercent(percent);
+    if (v === this.look.inactive) return;
+    this.look.inactive = v;
+    this.lookDirty = true;
+  }
+
+  /** Temporary works: off, on, or see-through at `opacity` percent (absent: the opacity as it was). */
+  setTempWorks(mode: TempMode, opacity?: number): void {
+    this.look.temp = mode;
+    if (opacity !== undefined) this.look.tempOpacity = clampPercent(opacity);
+    this.tempWorks?.setLook?.(this.look.temp, this.look.tempOpacity);
   }
 
   update(progress: number): void {
@@ -103,9 +130,35 @@ export class Schedule4dRunner implements CueRunner {
       this.apply(e, t, spm);
     }
     if (this.transient.size) for (const e of [...this.transient]) if (!seen.has(e)) this.apply(e, t, spm);
+    this.applyInactive(seen);
     this.updateFocus(p);
+    if (this.first) { this.first = false; this.tempWorks?.setLook?.(this.look.temp, this.look.tempOpacity); }
     this.tempWorks?.update(t);
     this.sink.commit();
+  }
+
+  private first = true;
+
+  /** The inactive-work look: every element that is built or not yet active gets its colour level while other work is active. */
+  private applyInactive(changed: ReadonlySet<number>): void {
+    if (!this.sink.setInactive) return;
+    const any = this.activeCount > 0;
+    const all = this.lookDirty || any !== this.anyActive;
+    this.anyActive = any;
+    this.lookDirty = false;
+    const level = inactiveLevel(this.look.inactive);
+    const n = this.evaluator.n;
+    if (all) {
+      for (let e = 0; e < n; e++) this.setLevel(e, level, any);
+    } else if (level < 1) {
+      for (const e of changed) this.setLevel(e, level, any);
+    }
+  }
+
+  private setLevel(e: number, level: number, any: boolean): void {
+    const id = this.ids[e]!;
+    if (id < 0) return;
+    this.sink.setInactive!(id, isInactiveState(this.evaluator.code[e]!, any) ? level : 1);
   }
 
   private apply(e: number, t: number, spm: number): void {
@@ -113,6 +166,7 @@ export class Schedule4dRunner implements CueRunner {
     const isActive = code === S_ACTIVE || code === S_BEHIND ? 1 : 0;
     if (isActive !== this.activeFlag[e]) {
       this.activeFlag[e] = isActive;
+      this.activeCount += isActive ? 1 : -1;
       this.activeVersion++;
     }
     if (code !== this.lastCode[e]) {

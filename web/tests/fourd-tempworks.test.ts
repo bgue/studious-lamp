@@ -266,6 +266,9 @@ describe('temporary works in the plan', () => {
   it('is left out with temporaryWorks: false, and without rules; the rest of the plan does not change', () => {
     const off = buildPlan(schedule, links, model, { ...DEFAULT_STYLE }, { config, temporaryWorks: false });
     expect(off.temporaryWorks).toBeUndefined();
+    // the older switch is the style `temporaryWorks: off`; a plan built without it keeps the style as it was
+    expect(off.style.temporaryWorks).toBe('off');
+    expect(plan.style.temporaryWorks).toBeUndefined();
     const none = buildPlan(schedule, links, model, { ...DEFAULT_STYLE }, { config: buildConfig() });
     expect(none.temporaryWorks).toBeUndefined();
     expect(off.elements).toEqual(none.elements);

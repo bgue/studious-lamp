@@ -24,6 +24,8 @@ export interface HudFrame {
   /** Additive: CSS pixels at the right of the bottom edge covered by on-screen controls (the gizmo); bottom-anchored HUD bands
    *  such as the 4D schedule strip stop before it. 0 or absent in a video. */
   reserveRight?: number;
+  /** How high that control stands above the bottom edge, CSS pixels; 0 in a video. */
+  reserveRightH?: number;
 }
 
 export interface HudLayer {

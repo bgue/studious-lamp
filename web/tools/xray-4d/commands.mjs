@@ -226,6 +226,21 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     }
     // the older --strip switch alone decides when --gantt is not given
     if (args.strip !== undefined && args.gantt === undefined) delete style.gantt;
+    // the look of the film: how grey the inactive work is, and what the temporary works look like
+    if (args['inactive-desaturate'] !== undefined) {
+      const n = Number(String(args['inactive-desaturate']).replace(/%$/, ''));
+      if (!Number.isFinite(n) || n < 0 || n > 100) throw usage(`--inactive-desaturate must be a percent from 0 to 100, got "${args['inactive-desaturate']}"`);
+      style.desaturateInactive = Math.round(n);
+    }
+    if (args['temporary-works'] !== undefined) {
+      if (args['no-temporary-works']) throw usage('use --temporary-works or --no-temporary-works, not both');
+      const m = /^(off|on|alpha)(?::(\d+(?:\.\d+)?)%?)?$/.exec(String(args['temporary-works']).trim());
+      if (!m || (m[2] !== undefined && m[1] !== 'alpha') || (m[2] !== undefined && Number(m[2]) > 100)) throw usage(`--temporary-works must be off, on or alpha:N (N a percent opacity 0 to 100), got "${args['temporary-works']}"`);
+      style.temporaryWorks = m[1];
+      if (m[2] !== undefined) style.temporaryWorksOpacity = Math.round(Number(m[2]));
+    }
+    // the older --no-temporary-works switch is --temporary-works off
+    if (args['no-temporary-works']) style.temporaryWorks = 'off';
   }
 
   async function doPlan(args, io) {
@@ -380,7 +395,7 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
       const page = join(dir, 'page.html');
       io.err('assembling the viewer page ...');
       let packPlan = planPath;
-      if (args.legend !== undefined || args.strip !== undefined || args.gantt !== undefined) {
+      if (args.legend !== undefined || args.strip !== undefined || args.gantt !== undefined || args['inactive-desaturate'] !== undefined || args['temporary-works'] !== undefined) {
         // the flags change the plan's style for this render only: a patched copy, same file name so the plan keeps its name
         const style = { ...plan.style };
         applyOnOff(args, style);
@@ -552,11 +567,11 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     const code = await doLink({ _: [modelPath, xerPath], ...shared, out: join(dir, 'links.json'), report: join(dir, 'link-report.html'), progress: args.progress, 'min-coverage': args['min-coverage'], assignments: args.assignments, prior: args.prior, 'id-property': args['id-property'], 'write-ifc': args['write-ifc'] ? join(dir, 'model.4d.ifc') : undefined }, io);
     if (code !== EXIT_OK) return code;
     stage('plan');
-    await doPlan({ _: [modelPath, xerPath, join(dir, 'links.json')], ...shared, out: join(dir, 'build.4d.json'), view: args.view, baseline: args.baseline, window: args.window, length: args.length, pace: args.pace, 'no-temporary-works': args['no-temporary-works'], legend: args.legend, strip: args.strip, gantt: args.gantt, progress: args.progress }, io);
+    await doPlan({ _: [modelPath, xerPath, join(dir, 'links.json')], ...shared, out: join(dir, 'build.4d.json'), view: args.view, baseline: args.baseline, window: args.window, length: args.length, pace: args.pace, 'no-temporary-works': args['no-temporary-works'], 'temporary-works': args['temporary-works'], 'inactive-desaturate': args['inactive-desaturate'], legend: args.legend, strip: args.strip, gantt: args.gantt, progress: args.progress }, io);
     const planPath = join(dir, 'build.4d.json');
     if (!args['no-render']) {
       stage('render');
-      await doRender({ _: [modelPath, planPath], out: join(dir, `build.${args.format === 'webm' ? 'webm' : 'mp4'}`), size: args.size, fps: args.fps, format: args.format, hud: args.hud, legend: args.legend, strip: args.strip, gantt: args.gantt, script: args.script, param: args.param, 'use-dir': args['use-dir'] }, io);
+      await doRender({ _: [modelPath, planPath], out: join(dir, `build.${args.format === 'webm' ? 'webm' : 'mp4'}`), size: args.size, fps: args.fps, format: args.format, hud: args.hud, legend: args.legend, strip: args.strip, gantt: args.gantt, 'temporary-works': args['temporary-works'], 'inactive-desaturate': args['inactive-desaturate'], script: args.script, param: args.param, 'use-dir': args['use-dir'] }, io);
     }
     stage('pack');
     await doPack({ _: [modelPath, planPath], out: join(dir, 'build.html'), script: args.script, param: args.param, 'use-dir': args['use-dir'], loop: args.loop }, io);
@@ -584,8 +599,8 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     },
     plan: {
       summary: 'build the 4D plan (build.4d.json): per-element states over time, time map, milestones',
-      usage: 'xray-4d plan <model.ifc> <schedule> <links.json> --config map.4d.json [--view planned|actual|variance] [--baseline b.xer|.xml|.csv] [--window all|lookahead:6w|range:A..B] [--length 120s | --pace 1w=2s] [--explode auto|floor|off] [--fade 0.6s|auto] [--finale none|dolly|orbit] [--zone-camera "Storey=Saved view"]... [--views views.json] [--issues] [--legend on|off] [--strip on|off] [--gantt off|strip|panel] [--no-temporary-works] [--progress site.progress.json]... [--write-ifc out.ifc] -o build.4d.json',
-      options: { ...COMMON, '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--explode': 'string', '--fade': 'string', '--finale': 'string', '--zone-camera': 'list', '--views': 'string', '--issues': 'bool', '--legend': 'string', '--strip': 'string', '--gantt': 'string', '--no-temporary-works': 'bool', '--write-ifc': 'string', '--progress': 'list', '--out': 'string' },
+      usage: 'xray-4d plan <model.ifc> <schedule> <links.json> --config map.4d.json [--view planned|actual|variance] [--baseline b.xer|.xml|.csv] [--window all|lookahead:6w|range:A..B] [--length 120s | --pace 1w=2s] [--explode auto|floor|off] [--fade 0.6s|auto] [--finale none|dolly|orbit] [--zone-camera "Storey=Saved view"]... [--views views.json] [--issues] [--legend on|off] [--strip on|off] [--gantt off|strip|panel] [--inactive-desaturate N] [--temporary-works off|on|alpha:N] [--no-temporary-works] [--progress site.progress.json]... [--write-ifc out.ifc] -o build.4d.json',
+      options: { ...COMMON, '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--explode': 'string', '--fade': 'string', '--finale': 'string', '--zone-camera': 'list', '--views': 'string', '--issues': 'bool', '--legend': 'string', '--strip': 'string', '--gantt': 'string', '--inactive-desaturate': 'string', '--temporary-works': 'string', '--no-temporary-works': 'bool', '--write-ifc': 'string', '--progress': 'list', '--out': 'string' },
       optionHelp: [cfgHelp, '  --project NAME   the schedule project', '  --view V         planned (default from the config), actual or variance',
         '  --baseline FILE  a baseline schedule in any of the formats (.xer, .xml, .csv), matched by activity ID', '  --progress FILE  site progress (a .progress.json from the field page or the viewer, repeatable, merged): laid over the schedule before planning; conflicts are listed on stderr', '  --window W       all, lookahead:6w (from the data date) or range:2027-05-01..2027-07-01',
         '  --length T       film length, 120s or 2m          --pace P   schedule time per video second, 1w=2s or 3d=1s',
@@ -594,19 +609,21 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
         '  --explode E      auto, floor (each floor apart while it is built) or off          --fade S   seconds a new part takes to appear (0 = at once, auto)',
         '  --legend on|off  the colour legend in the film (default on)        --strip on|off   the schedule strip along the bottom (default on)', '  --gantt off|strip|panel  the Gantt of the film: off, the thin strip (default) or a compact Gantt panel with rows around the current activities',
         '  --issues         keep the issue pins and drawings on screen while the film plays',
-        '  --no-temporary-works  leave the scaffold, falsework and formwork rules of the configuration out of the plan',
+        '  --inactive-desaturate N  take N percent (0 to 100) of the colour out of the inactive work (built, or not yet active, while other work is active); default 0',
+        '  --temporary-works M  off, on or alpha:N (see-through at N percent opacity, 0 to 100): how scaffold, falsework and formwork look in the film (default on)',
+        '  --no-temporary-works  the same as --temporary-works off, and the rules of the configuration are left out of the plan',
         '  --write-ifc FILE also write the model copy with the work schedule (the plan\'s view dates are the task dates)', '  -o, --out FILE  build.4d.json (default: standard output)'],
       run: doPlan,
     },
     render: {
       summary: 'render the 4D film to mp4, webm or a PNG zip (headless Chromium, frame by frame)',
-      usage: 'xray-4d render <model.ifc> <build.4d.json> [--script film.xrayanim [--param name=value ...] [--use-dir folder]] [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--hud on|off] [--legend on|off] [--strip on|off] [--gantt off|strip|panel] -o build.mp4',
-      options: { '--script': 'string', '--param': 'list', '--use-dir': 'string', '--size': 'string', '--fps': 'string', '--format': 'string', '--hud': 'string', '--legend': 'string', '--strip': 'string', '--gantt': 'string', '--out': 'string' },
+      usage: 'xray-4d render <model.ifc> <build.4d.json> [--script film.xrayanim [--param name=value ...] [--use-dir folder]] [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--hud on|off] [--legend on|off] [--strip on|off] [--gantt off|strip|panel] [--inactive-desaturate N] [--temporary-works off|on|alpha:N] -o build.mp4',
+      options: { '--script': 'string', '--param': 'list', '--use-dir': 'string', '--size': 'string', '--fps': 'string', '--format': 'string', '--hud': 'string', '--legend': 'string', '--strip': 'string', '--gantt': 'string', '--inactive-desaturate': 'string', '--temporary-works': 'string', '--out': 'string' },
       optionHelp: ['  --script FILE    an .xrayanim script whose cues (camera, captions) play with the plan',
         '  --param N=V      a value for a "param" line of the script (repeatable), like --param floor="Level 2"; a name the script does not declare is a warning',
         '  --use-dir DIR    resolve the script\'s `use "Name"` lines against the .xrayanim files of this folder (name = file name without the extension)', '  --size WxH       default 1920x1080', '  --fps N          1 to 120, default 30',
         '  --format F       mp4, webm or png (a zip of frames); default from the file extension', '  --hud on|off     composite the HUD (date, progress, captions); default on',
-        '  --legend on|off  the colour legend (default: the plan\'s style, on)      --strip on|off   the schedule strip (default: the plan\'s style, on)', '  --gantt off|strip|panel  the Gantt of the film (default: the plan\'s style, the strip); a script can change it with `gantt expand`, `gantt collapse`, `gantt off`', '  -o, --out FILE  the video file (required)',
+        '  --legend on|off  the colour legend (default: the plan\'s style, on)      --strip on|off   the schedule strip (default: the plan\'s style, on)', '  --gantt off|strip|panel  the Gantt of the film (default: the plan\'s style, the strip); a script can change it with `gantt expand`, `gantt collapse`, `gantt off`', '  --inactive-desaturate N  take N percent of the colour out of the inactive work (default: the plan\'s style, 0)', '  --temporary-works off|on|alpha:N  scaffold, falsework and formwork: off, on or see-through at N percent opacity (default: the plan\'s style, on); a script can change both with `inactive desaturate 70 percent` and `temporary works off`', '  -o, --out FILE  the video file (required)',
         'Needs Playwright with Chromium. Exit 5 when the render fails.'],
       run: doRender,
     },
@@ -630,8 +647,8 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     },
     all: {
       summary: 'link, plan, render and pack in one run, stopping at the first failure',
-      usage: 'xray-4d all <model.ifc> <schedule> --config map.4d.json -o out/ [--no-render] [--min-coverage 0.9] [--write-ifc] [--script F] [--view V] [--window W] [--length T] [--size S] [--fps N]',
-      options: { ...COMMON, '--assignments': 'string', '--prior': 'string', '--id-property': 'string', '--min-coverage': 'string', '--write-ifc': 'bool', '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--script': 'string', '--param': 'list', '--use-dir': 'string', '--size': 'string', '--fps': 'string', '--format': 'string', '--hud': 'string', '--legend': 'string', '--strip': 'string', '--gantt': 'string', '--loop': 'bool', '--no-render': 'bool', '--no-temporary-works': 'bool', '--progress': 'list', '--out': 'string' },
+      usage: 'xray-4d all <model.ifc> <schedule> --config map.4d.json -o out/ [--no-render] [--min-coverage 0.9] [--write-ifc] [--script F] [--view V] [--window W] [--length T] [--size S] [--fps N] [--inactive-desaturate N] [--temporary-works off|on|alpha:N]',
+      options: { ...COMMON, '--assignments': 'string', '--prior': 'string', '--id-property': 'string', '--min-coverage': 'string', '--write-ifc': 'bool', '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--script': 'string', '--param': 'list', '--use-dir': 'string', '--size': 'string', '--fps': 'string', '--format': 'string', '--hud': 'string', '--legend': 'string', '--strip': 'string', '--gantt': 'string', '--inactive-desaturate': 'string', '--temporary-works': 'string', '--loop': 'bool', '--no-render': 'bool', '--no-temporary-works': 'bool', '--progress': 'list', '--out': 'string' },
       optionHelp: [cfgHelp, '  -o, --out DIR    output directory: links.json, link-report.html, build.4d.json, build.mp4, build.html (model.4d.ifc with --write-ifc)', '  --no-render      skip the video', '  other options    as for link, plan, render and pack'],
       run: doAll,
     },

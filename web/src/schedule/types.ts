@@ -142,6 +142,12 @@ export interface FourDStyle {
   strip?: 'on' | 'off';
   /** The Gantt of the film: off; strip (the thin band, same as `strip: on`); panel (a compact Gantt with rows around the current activities and the date line). Absent: from `strip`. Added with the Gantt chart; the script statement `gantt expand | collapse | off` changes it during the film. */
   gantt?: 'off' | 'strip' | 'panel';
+  /** Percent (0..100) by which the colour of inactive work (built, or not yet active, while other work is active) is drawn greyer in the film. Absent or 0: none (the default). The script statement `inactive desaturate 70 percent` changes it during the film. */
+  desaturateInactive?: number;
+  /** Scaffold, falsework and formwork in the film: off (not drawn), on (as designed), alpha (see-through at `temporaryWorksOpacity`). Absent: on. `--no-temporary-works` is `off`. The script statement `temporary works off | on | see-through N percent` changes it during the film. */
+  temporaryWorks?: 'off' | 'on' | 'alpha';
+  /** Opacity (0..100 percent) of the temporary works when `temporaryWorks` is alpha. Absent: 40. */
+  temporaryWorksOpacity?: number;
   /** The active elements are the x-ray focus (occluders ghost). */
   xrayFocus: boolean;
   sectionBox: 'auto' | 'off';

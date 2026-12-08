@@ -133,6 +133,38 @@ export class ScoreHudLayer implements HudLayer {
     const cam = st.compass || st.scaleBar ? this.src.camera() : null;
     const barLift = st.progress ? 18 : 0;
 
+    // ---- 4D: status line, S-curve, milestone, legend (while a schedule4d cue runs). Laid out first: a caption at the bottom keeps above its bottom stack.
+    let topLeftBottom = margin;
+    let fourdLate: Array<() => void> = [];
+    let fourdTop = H;
+    const fd = fourdViewAt(score, t);
+    if (fd) {
+      const lay = layoutFourD(ctx, {
+        view: fd.view,
+        plan: fd.plan,
+        settings: st,
+        W,
+        H,
+        margin,
+        compact,
+        cueAt: fd.cue.at,
+        cueDur: Math.max(0, fd.cue.dur),
+        duration: frame.duration,
+        bottomLift: barLift + (st.scaleBar ? 26 : 0),
+        compass: st.compass,
+        progressBar: st.progress,
+        reserveRight: frame.recording ? 0 : frame.reserveRight ?? 0,
+        reserveRightH: frame.recording ? 0 : frame.reserveRightH ?? 0,
+        gantt: ganttAt(score, t, fd.plan),
+      });
+      desc.fourd = lay.desc;
+      occupied.push(...lay.occupied);
+      paint.push(...lay.paint);
+      fourdLate = lay.late;
+      topLeftBottom = Math.max(margin, lay.topLeftBottom);
+      fourdTop = lay.bottomTop;
+    }
+
     // ---- caption
     const caps = activeCues(score, 'caption', t);
     caps.sort((a, b) => a.cue.at - b.cue.at || a.index - b.index);
@@ -157,7 +189,7 @@ export class ScoreHudLayer implements HudLayer {
         const x = Math.round((W - bw) / 2);
         let y: number;
         if (st.captionPosition === 'top') y = margin + (compact && st.compass ? 52 : 0);
-        else y = H - Math.max(margin, Math.round(H * 0.07)) - barLift - (compact && st.scaleBar ? 22 : 0) - bh;
+        else y = Math.min(H - Math.max(margin, Math.round(H * 0.07)) - barLift - (compact && st.scaleBar ? 22 : 0) - bh, fourdTop - 8 - bh);
         y = Math.max(margin / 2, Math.round(y));
         const rect: Rect = { x, y, w: bw, h: bh };
         desc.caption = { title: cap.cue.title ?? '', text: cap.cue.text ?? '', alpha: cap.alpha, rect };
@@ -209,35 +241,6 @@ export class ScoreHudLayer implements HudLayer {
         occupied.push(rect);
         paint.push(() => this.drawScale(ctx, x, y, sc.px, scaleText(sc.metres)));
       }
-    }
-
-    // ---- 4D: date, activities, S-curve, milestone, legend (while a schedule4d cue runs)
-    let topLeftBottom = margin;
-    let fourdLate: Array<() => void> = [];
-    const fd = fourdViewAt(score, t);
-    if (fd) {
-      const lay = layoutFourD(ctx, {
-        view: fd.view,
-        plan: fd.plan,
-        settings: st,
-        W,
-        H,
-        margin,
-        compact,
-        cueAt: fd.cue.at,
-        cueDur: Math.max(0, fd.cue.dur),
-        duration: frame.duration,
-        bottomLift: barLift + (st.scaleBar ? 26 : 0),
-        compass: st.compass,
-        progressBar: st.progress,
-        reserveRight: frame.recording ? 0 : frame.reserveRight ?? 0,
-        gantt: ganttAt(score, t, fd.plan),
-      });
-      desc.fourd = lay.desc;
-      occupied.push(...lay.occupied);
-      paint.push(...lay.paint);
-      fourdLate = lay.late;
-      topLeftBottom = Math.max(margin, lay.topLeftBottom);
     }
 
     // ---- the legend of the script (`legend`, `tint ... by`): bottom left, or top left when something sits there

@@ -3,6 +3,9 @@
 
 export interface LiveSchedule {
   taskInfo(modelId: number): { code: string; name: string; percent: number; finish: number } | null;
+  /** Change the look of the running film (the script's `inactive` and `temporary works` statements, the viewer's quick controls). */
+  setInactive?(percent: number): void;
+  setTempWorks?(mode: 'off' | 'on' | 'alpha', opacity?: number): void;
 }
 
 let live: LiveSchedule | null = null;

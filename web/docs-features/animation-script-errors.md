@@ -90,6 +90,7 @@ If the parser or the compiler throws something that is not a script error, that 
 | `film.empty` | error | A {what} needs some text. | For example: {example}. |  |
 | `film.picture-name` | error | The picture name "{name}" cannot be a file name. | Use letters, digits, spaces, `-` and `_`: export picture(name = "{good}"). |  |
 | `fourd.bad-date` | error | `{text}` is not a date. | Write it as year-month-day in double quotes, like at date "2027-03-01". |  |
+| `fourd.bad-percent` | error | `{what}` takes a percent from 0 to 100, and {value} is outside it. | Write it like {what} 70 percent. |  |
 | `fourd.no-plan` | error | `{what}` needs a 4D plan, and none is loaded. | Link a schedule in the 4D tab, then run the script again. |  |
 | `fourd.pending` | info | The plan is read when the script runs, so `{what}` is not checked yet. | Press Run, or Check with data, to read it now. |  |
 | `fourd.plan-unknown` | error | There is no 4D plan called "{name}". | {list} |  |
