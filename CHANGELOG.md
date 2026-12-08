@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v46 - 2026-12-08
 
 - **4D Gantt chart.** The 4D tab gets a **Gantt** button (`Shift+G`): a bottom-docked, resizable, collapsible chart (a bottom sheet on a phone) with one row per activity grouped by the work breakdown, critical, trade, progress, baseline and milestone marks, a key, filter, zoom and pan, tooltips, and a date line synced with the 3D view and the film; press a bar to jump and select, select in 3D to mark bars. The film style gets `gantt: off|strip|panel` (default strip), the script statements `gantt expand|collapse|strip|off`, the Record start state follows the interactive panel, `xray-4d render --gantt`, and the operator `fourd.ganttShow`. Manual chapter 27.6A.
