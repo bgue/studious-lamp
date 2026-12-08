@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v47 - 2026-12-08
 
 - **Script errors with a technical trace.** Every message of the animation script language keeps its plain sentence and hint, and now also carries a `trace` for a developer or an agent: the phase (`lex`, `parse`, `compile`, `prepare`, `run`), the grammar rule path (`Script > Statement > Simple > SelectStmt > Elements > Relation`, names from the grammar page), the token found, the words that would have fitted, what the compiler was resolving (an operator and the JSON-schema path and keyword that failed, a column and its namespace, a collection and its field) and the source line with a caret. The Script tab shows it under each problem in a collapsed **Details** line and has a **Copy details** button; `xray film --check --verbose`, `xray-4d script --verbose` and the skill checker `xrayanim_check.mjs --verbose` print it, `--json` carries it, and the agent tools `script_check` and `script_run` return it. A bug inside the parser or compiler is no longer thrown at the caller: it becomes the error `internal.error` ("Something went wrong inside the script compiler at line N.") with the JavaScript error and its stack. There is no fix button; correct the text yourself. See `animation-script-errors.md` and manual chapter 23.2.
