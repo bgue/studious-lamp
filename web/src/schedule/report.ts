@@ -6,6 +6,8 @@ import { equalsQuery } from '../query';
 import type { FourDConfig, FourDLinks, Schedule, ScheduleTask } from './types';
 import { bboxVolume, storeyOrder } from './model';
 import type { FourDModel } from './model';
+import { applyProgress } from './progress';
+import type { AppliedChange, ProgressConflict, ProgressRecord } from './progress';
 import { formatDate, isBuildType, isMilestone, parseLocal, plannedSpan } from './planTime';
 
 export type CheckSeverity = 'error' | 'warning' | 'info';
@@ -35,6 +37,8 @@ export interface LinkReport {
   ties: Array<{ element: string; name: string; candidates: Array<{ code: string; name: string }> }>;
   lowConfidence: Array<{ activity: string; name: string; confidence: number; source: string; status: string; elements: number; reasons: string[] }>;
   checks: ReportCheck[];
+  /** Site progress laid over the schedule (ReportOptions.progress): what changed and what did not fit. Absent without records. */
+  siteProgress?: { records: number; applied: AppliedChange[]; conflicts: ProgressConflict[]; dataDate?: string };
 }
 
 export interface ReportOptions {
@@ -43,6 +47,8 @@ export interface ReportOptions {
   config?: FourDConfig;
   /** Largest number of GlobalIds listed per unlinked group (default 20). */
   maxIds?: number;
+  /** Site progress records (src/schedule/progress.ts): the report lists what they change and the conflicts. */
+  progress?: readonly ProgressRecord[];
 }
 
 const pct = (a: number, b: number): number => (b > 0 ? a / b : 1);
@@ -134,6 +140,7 @@ export function buildReport(schedule: Schedule, links: FourDLinks, model: FourDM
     .sort((a, b) => a.confidence - b.confidence || a.activity.localeCompare(b.activity));
 
   const checks = [...logicChecks(schedule), ...spatialChecks(schedule, links, model, taskOf)];
+  const site = opts.progress?.length ? applyProgress(schedule, links, opts.progress) : undefined;
 
   return {
     schedule: { project: schedule.project.shortName, sourceHash: schedule.sourceHash, ...(schedule.project.dataDate ? { dataDate: schedule.project.dataDate } : {}) },
@@ -149,6 +156,7 @@ export function buildReport(schedule: Schedule, links: FourDLinks, model: FourDM
       byTrade, byWbs,
     },
     unlinkedElements, unlinkedActivities, ties, lowConfidence, checks,
+    ...(site ? { siteProgress: { records: site.considered, applied: site.applied, conflicts: site.conflicts, ...(site.dataDate ? { dataDate: site.dataDate } : {}) } } : {}),
   };
 }
 
@@ -251,6 +259,7 @@ function spatialChecks(schedule: Schedule, links: FourDLinks, model: FourDModel,
 // ---------------------------------------------------------------- HTML
 
 const esc = (s: unknown): string => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const snapText = (t: AppliedChange['from']): string => `${t.status === 'complete' ? 'complete' : t.status === 'active' ? 'in progress' : 'not started'}${t.percent !== undefined ? ` ${t.percent} %` : ''}${t.actualStart ? `, from ${t.actualStart.slice(0, 10)}` : ''}${t.actualEnd ? ` to ${t.actualEnd.slice(0, 10)}` : ''}`;
 const p1 = (x: number): string => `${(x * 100).toFixed(1)}%`;
 
 /** A self-contained HTML page (inline CSS, no scripts, no external assets). */
@@ -295,7 +304,12 @@ ${table(['Activity', 'Name', 'WBS'], r.unlinkedActivities.filter((a) => a.notMod
 ${table(['Element', 'Name', 'Candidate activities'], r.ties.map((t) => [`<code>${esc(t.element)}</code>`, esc(t.name), t.candidates.map((x) => `${esc(x.code)} ${esc(x.name)}`).join('<br>')]))}
 <h2>Links to review (${r.lowConfidence.length})</h2>
 ${table(['Activity', 'Name', 'Confidence', 'Source', 'Status', 'Elements', 'Reasons'], r.lowConfidence.map((l) => [esc(l.activity), esc(l.name), l.confidence.toFixed(2), esc(l.source), esc(l.status), String(l.elements), l.reasons.map(esc).join('<br>')]))}
-<h2>Checks (${r.checks.length})</h2>
+${r.siteProgress ? `<h2>Site progress (${r.siteProgress.applied.length} applied, ${r.siteProgress.conflicts.length} conflicts)</h2>
+<p class="meta">${r.siteProgress.records} records counted${r.siteProgress.dataDate ? `; the plan reads the schedule as of ${esc(r.siteProgress.dataDate.replace('T', ' '))}` : ''}.</p>
+${table(['Activity', 'Name', 'From', 'To', 'By'], r.siteProgress.applied.map((a) => [esc(a.code), esc(a.name), esc(snapText(a.from)), esc(snapText(a.to)), a.source === 'rollup' ? 'its elements' : 'activity record']))}
+<h3>Conflicts</h3>
+${table(['Kind', 'Target', 'Message'], r.siteProgress.conflicts.map((k) => [esc(k.kind), esc(k.target.id), esc(k.message)]))}
+` : ''}<h2>Checks (${r.checks.length})</h2>
 ${table(['Severity', 'Check', 'Message', 'References'], r.checks.map((k) => [sev(k.severity), esc(k.kind), esc(k.message), k.refs.slice(0, 12).map(esc).join(', ') + (k.refs.length > 12 ? ` (+${k.refs.length - 12})` : '')]))}
 </body></html>
 `;

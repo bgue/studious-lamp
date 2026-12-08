@@ -22,6 +22,8 @@ import { DAY, actualSpan, isBuildType, isCritical, isMilestone, parseLocal, plan
 import type { Span, WorkCalendar } from './planTime';
 import { compile, parseQuery, QueryError } from '../query';
 import { buildTempWorksGroups } from './tempworks';
+import { applyProgress } from './progress';
+import type { ProgressRecord } from './progress';
 
 export { parseLocal, formatLocal, isCritical } from './planTime';
 
@@ -36,6 +38,8 @@ export interface PlanOptions {
   overlap?: number;
   /** false: leave the temporary works of the configuration out of the plan (xray-4d plan --no-temporary-works). */
   temporaryWorks?: boolean;
+  /** Site progress records laid over the schedule before planning (src/schedule/progress.ts). Absent or empty: the schedule as it is. */
+  progress?: readonly ProgressRecord[];
 }
 
 /** Weight of a non-working day in the time map, in working hours (a working day weighs its hours). */
@@ -136,6 +140,9 @@ function varianceRaws(plan: Slot, act: Slot | undefined, dd: number | undefined,
 // ---------------------------------------------------------------- the plan
 
 export function buildPlan(schedule: Schedule, links: FourDLinks, model: FourDModel, style: FourDStyle, opts: PlanOptions = {}): FourDPlan {
+  const site = opts.progress?.length ? applyProgress(schedule, links, opts.progress) : undefined;
+  if (site) schedule = site.schedule;
+  const siteCodes = new Set(site?.applied.map((a) => a.code));
   const dd = parseLocal(schedule.project.dataDate);
   const baseByCode = new Map((opts.baseline?.tasks ?? []).map((t) => [t.code, t]));
   const taskByCode = new Map(schedule.tasks.map((t) => [t.code, t]));
@@ -265,7 +272,7 @@ export function buildPlan(schedule: Schedule, links: FourDLinks, model: FourDMod
     const end = ms ? at : sp.end;
     if (end < wf || start > wt) continue;
     const a = actAttr.get(t.code);
-    tasks.push({ code: t.code, name: t.name, start, end, critical: isCritical(t, style), milestone: ms, ...(a?.location !== undefined ? { location: a.location } : {}), ...(a?.trade !== undefined ? { trade: a.trade } : {}), elements: elCount.get(t.code) ?? 0, ...(opts.config?.activities?.[t.code]?.notModelled && !elCount.get(t.code) ? { notModelled: true } : {}) });
+    tasks.push({ code: t.code, name: t.name, start, end, critical: isCritical(t, style), milestone: ms, ...(a?.location !== undefined ? { location: a.location } : {}), ...(a?.trade !== undefined ? { trade: a.trade } : {}), elements: elCount.get(t.code) ?? 0, ...(opts.config?.activities?.[t.code]?.notModelled && !elCount.get(t.code) ? { notModelled: true } : {}), ...(siteCodes.has(t.code) ? { site: true } : {}) });
     if (ms) milestones.push({ code: t.code, name: t.name, at });
     else if (!elCount.get(t.code)) { events.push(Math.max(start, wf + 1), Math.min(end, wt)); }
   }
@@ -308,6 +315,7 @@ export function buildPlan(schedule: Schedule, links: FourDLinks, model: FourDMod
     milestones,
     timeMap,
     progress,
+    ...(site ? { siteProgress: { records: site.considered, activities: site.applied.length, conflicts: site.conflicts.length } } : {}),
     ...(tw.groups.length ? { temporaryWorks: { version: 1 as const, groups: tw.groups } } : {}),
   };
 }
