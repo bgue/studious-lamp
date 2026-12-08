@@ -5694,9 +5694,9 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Report: Limitations and extensions, classification',
   ),
   '4D tab/Section Schedule': h(
-    'The section loads a P6 schedule file and shows what it holds.',
-    'You see the project, the date of the last update and the number of activities.',
-    'Open the section. Click Open .xer. Pick a file.',
+    'The section loads a schedule file and shows what it holds. It reads P6, Microsoft Project XML and CSV tables.',
+    'You see the project, the date of the last update and the number of activities. A file saved with 4D can bring its own plan. A baseline gives the variance view its reference.',
+    'Open the section. Click Open schedule. Pick a file. Click Baseline to add an earlier version.',
     'Report: Limitations and extensions, 4D schedule',
   ),
   '4D tab/Section Configure': h(
@@ -5724,9 +5724,27 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Report: Limitations and extensions, 4D schedule',
   ),
   '4D tab/Open schedule': h(
-    'The button opens a P6 export file with the extension .xer.',
-    'The viewer reads the file and lists the project and its counts below.',
+    'The button opens a schedule file: a P6 export, a Microsoft Project XML or a CSV table.',
+    'The viewer finds the format from the content, reads the file and lists the project and its counts below.',
     'Click the button. Pick the file. You can also drop the file on the viewer.',
+    'Report: Limitations and extensions, 4D schedule',
+  ),
+  '4D tab/Use the schedule in the model': h(
+    'The button reads the work schedule that the IFC file of the model holds.',
+    'A file saved with 4D by this viewer or by another tool carries its tasks, dates and links. You need no separate file.',
+    'Click the button. It shows only when the model holds a schedule.',
+    'Report: Limitations and extensions, 4D schedule',
+  ),
+  '4D tab/Open baseline': h(
+    'The button opens an earlier version of the schedule as the baseline.',
+    'The variance view compares the schedule against it. The viewer pairs activities by their ID. Any of the three formats works.',
+    'Open the schedule first. Click Baseline. Pick the file. Then choose the variance view in the Style section.',
+    'Report: Limitations and extensions, 4D schedule',
+  ),
+  '4D tab/Clear baseline': h(
+    'The button removes the baseline.',
+    'The variance view then compares against the target dates of the schedule.',
+    'Click the button. It shows only while a baseline is set.',
     'Report: Limitations and extensions, 4D schedule',
   ),
   '4D tab/Schedule project': h(
@@ -6152,7 +6170,7 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
   '4D tab/Step Link': h(
     'The step opens the schedule and links its activities to the elements.',
     'It holds the schedule, its settings and the matching. There you find your earlier choices and the tasks that have no parts.',
-    'Click the step. Open the .xer file, check Configure and press Link schedule.',
+    'Click the step. Open the schedule file, check Configure and press Link schedule.',
     'Report: Limitations and extensions, 4D schedule',
   ),
   '4D tab/Step Film': h(

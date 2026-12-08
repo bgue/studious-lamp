@@ -29,9 +29,10 @@ memory. Plan files are for the command line and for packed pages.
 2. In the **Link** section of the same step, press **Export links**. You get a link dataset: schedule, activities, links, ties and unlinked lists.
 3. Open the dataset in a text editor. Find a link: it has an id like `ln-A1200-build`, an activity, a role, a list of
    GlobalIds, a source, a confidence, reasons and a status.
-4. Reload the page and choose **FZK-Haus** (the one without 4D). In the **Link** step, in **Schedule**, open the sample's `fzk-haus.xer` (it
-   is in `web/public/samples` of the repository). Then press **Import .4d.json** and **Import links** and pick your two
-   files. The setup and the reviewed links come back.
+4. Reload the page and choose **FZK-Haus** (the one without 4D). In the **Link** step, in **Schedule**, open the sample's `fzk-haus.xer`
+   (it is in `web/public/samples` of the repository, with its twins `fzk-haus.mspdi.xml` and `fzk-haus.csv`, which hold the same
+   schedule and give the same links). Then press **Import .4d.json** and **Import links** and pick your two files. The setup and the
+   reviewed links come back.
 
 ### Rules for importing
 
@@ -45,9 +46,68 @@ memory. Plan files are for the command line and for packed pages.
 
 ### Keys keep the work
 
-Records point at elements by their GlobalId and at activities by their P6 Activity ID. A new `.xer` from next week, or a
+Records point at elements by their GlobalId and at activities by their activity ID (the P6 Activity ID, or the ID rule of the format, 28.1A). A new schedule file from next week, or a
 re-exported IFC with the same GlobalIds, finds the same links. Changed activities keep their decisions; new activities
 arrive unlinked. This is why you can run the linker every week without losing a month of review.
+
+## 28.1A Schedule files: XER, Microsoft Project XML, CSV and IFC
+
+The schedule comes in from four kinds of file. The viewer and `xray-4d` read the **content** of the file to tell them apart, so the
+name does not matter. Each is turned into the same internal schedule: tasks with an **activity ID**, a name, dates, progress,
+milestone and summary flags, predecessors and a data date. Only the activity ID needs care: it is the key of every link, so
+**the same activity must keep the same ID when you export again**.
+
+| Format | Activity ID (the key of the link) | Dates | Summaries (never build geometry) | Data date |
+| --- | --- | --- | --- | --- |
+| Primavera P6 `.xer` | `task_code` | early, target, late, actual, remaining | tasks of type WBS summary and the WBS tree | `last_recalc_date` |
+| Microsoft Project XML `.xml` | the task custom field whose name is **Activity ID**, Activity Code, Task ID, Task Code or Act ID; else the **WBS** code if the codes of all tasks are filled in and different; else the **Outline Number** under the same condition; else the **UID**. A repeated ID is written `ID#UID` with a warning. | Start / Finish (early dates), baseline 0 (target dates), actual, early and late when present | tasks with the Summary flag; they also make the WBS path | `StatusDate` |
+| CSV table | the `id` column; without one, the `name` column; a repeated one is written `ID#row` | `start`, `finish`, `actual start`, `actual finish`, `baseline start`, `baseline finish` | rows that other rows name in a `parent` column, or the type `summary` | a `Data date` row above the header; else the latest actual date; else none |
+| IFC work schedule | the `Identification` of the `IfcTask`, else its name | `IfcTaskTime`: ScheduleStart/Finish, Early and Late, Actual, Completion, StatusTime | tasks with nested tasks (`IfcRelNests`) | the latest StatusTime, else the creation date of the `IfcWorkSchedule` |
+
+**Microsoft Project XML** is the file that Project writes with *File, Save As, XML* (MSPDI). Other tools write it too (Project
+Online, Primavera, many planners). Besides the table: milestones come from the Milestone flag (or a zero duration), `Critical` and
+`TotalSlack` set the critical flag and the float, predecessor links bring type and lag, the calendars bring working days and
+holidays (with base calendars), and the other text and outline code fields become activity codes named by their alias (so `Level`
+and `Trade` columns can drive the Configure step as they do in P6); number fields become user fields. Inactive tasks and the project summary
+task (UID 0) are left out. To keep stable IDs, add a text field called **Activity ID** in Project and fill it.
+
+**CSV** is what Excel writes with *Save As, CSV*, comma or semicolon separated, UTF-8 or Windows-1252, with quotes where a cell has the
+separator. The header row is found among the first ten rows, so a `Project;Name` and a `Data date;2027-05-19 08:00` row can sit above it. Column names
+are matched without regard to case, spaces, dashes and underscores:
+
+| Column | Accepted names |
+| --- | --- |
+| ID | id, activity id, activity code, code, task id, task code |
+| Name | name, activity name, task name, task, activity, description |
+| Start (required) | start, start date, planned start, early start |
+| Finish (required) | finish, finish date, end, end date, planned finish |
+| Actual | actual start, actual finish (actual end) |
+| Baseline | baseline start, baseline finish (target start, target finish) |
+| Progress | % complete, percent complete, progress |
+| WBS | wbs, group (levels separated by `/` or `>`), or parent, parent id (another row's ID) |
+| Type | type (task, milestone, finish milestone, summary, loe, resource) or milestone (yes/no) |
+| Links | predecessors: IDs separated by `;`, `|` or a space, each with an optional `FS`, `SS`, `FF` or `SF` and a lag such as `+2d` or `-4h` (no spaces) |
+| Critical | critical, driving (yes/no) |
+
+Every other column with values becomes an activity code named after its header (a column of numbers becomes a user field), so a
+`Level` and a `Trade` column work with **Configure** at once. An ID or a name and a start and a finish are required. Dates may be
+ISO (`2027-03-14`, with `08:00`), `14.03.2027`, `14/03/2027` or `03/14/2027`, `14 Mar 2027`, `Mar 14, 2027` or Excel serial numbers. Day
+before month, or month before day, is decided by looking down the column for a day above 12, then at the other date columns; if the file
+cannot tell, it is **refused with a message naming the column and the row**, and you write the dates as `2027-03-14`. A date without a time is
+08:00 for a start and 17:00 for a finish (a milestone finishes when it starts); percent may be 0 to 100, `45%` or a fraction. An
+unreadable date, or a missing column, stops the read with the row number and the column. Rows with no start or finish are kept but take no part
+in the film, with a warning.
+
+**IFC work schedule.** A model saved by this viewer with the 4D box on carries an `IfcWorkSchedule` named *Xray 4D* with one `IfcTask`
+per linked activity (the task code is the activity ID, the dates are those of the plan), `IfcTaskTime` with schedule and actual dates, the
+task-to-element assignments and the `IfcRelSequence` predecessor links. Press **Use the schedule in the model** in the Link step to read it back: the
+codes and dates are the ones that were saved. A work schedule from another 4D tool is read the same way (IFC4 and IFC4X3; IFC2X3 keeps
+its times elsewhere and is not read). A file with several work schedules asks for one. Only the activities that had elements are in
+the saved schedule; to bring back every activity, keep the schedule file.
+
+**Baseline.** Any of the formats can be the baseline, matched to the schedule by activity ID, in the viewer (**Baseline** in the Schedule
+section) and on the command line (`--baseline`). A P6 baseline holds the baseline project; for a Microsoft Project file, the baseline is the file itself
+(save the earlier version as its own XML).
 
 ## 28.2 What the dataset contains
 

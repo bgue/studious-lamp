@@ -53,7 +53,7 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
   function loadSchedule(path, parser, project) {
     const bytes = new Uint8Array(readFile(path, 'schedule'));
     try {
-      return parser.parseXer(bytes, { project });
+      return parser.parseSchedule(bytes, { project, name: basename(path) });
     } catch (e) {
       throw input(`${basename(path)}: ${e.message}`);
     }
@@ -108,7 +108,7 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
   // ------------------------------------------------------------ link
   async function doLink(args, io) {
     const [modelPath, xerPath] = args._;
-    if (!modelPath || !xerPath || args._.length > 2) throw usage('link needs a model and a schedule: xray-4d link model.ifc schedule.xer --config map.4d.json -o links.json');
+    if (!modelPath || !xerPath || args._.length > 2) throw usage('link needs a model and a schedule: xray-4d link model.ifc schedule.xer|.xml|.csv --config map.4d.json -o links.json');
     if (!args.config) throw usage('link needs --config <map.4d.json>');
     const minCov = args['min-coverage'] === undefined ? undefined : Number(args['min-coverage']);
     if (minCov !== undefined && !(minCov >= 0 && minCov <= 1)) throw usage('--min-coverage needs a number from 0 to 1');
@@ -536,9 +536,10 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
   return {
     link: {
       summary: 'link activities to model elements (links.json), with a coverage report and optional IFC write-back',
-      usage: 'xray-4d link <model.ifc> <schedule.xer> --config map.4d.json [--assignments a.json] [--prior links.json] [--id-property P] [--min-coverage 0.9] [--write-ifc out.ifc] [--report r.html] -o links.json',
+      usage: 'xray-4d link <model.ifc> <schedule> --config map.4d.json [--assignments a.json] [--prior links.json] [--id-property P] [--min-coverage 0.9] [--write-ifc out.ifc] [--report r.html] -o links.json',
       options: { ...COMMON, '--assignments': 'string', '--prior': 'string', '--id-property': 'string', '--min-coverage': 'string', '--write-ifc': 'string', '--report': 'string', '--out': 'string', '--no-suggest': 'bool' },
-      optionHelp: [cfgHelp, '  --project NAME   the schedule project (when the .xer holds several)',
+      optionHelp: [cfgHelp, '  --project NAME   the schedule project (when the .xer holds several projects, or the IFC several work schedules)',
+        '  <schedule>       a P6 .xer, a Microsoft Project .xml, a .csv table or an IFC with a work schedule; the format is detected from the content',
         '  --assignments F  a LinkML dataset (the mapping tool\'s export): its assignments (location, trade, zone) are used',
         '  --prior FILE     an earlier links.json: accepted links are kept, the others passed through',
         '  --id-property P  element property holding activity ids, comma separated (default Xray_4D.ActivityIds when elements have it)',
@@ -549,10 +550,10 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     },
     plan: {
       summary: 'build the 4D plan (build.4d.json): per-element states over time, time map, milestones',
-      usage: 'xray-4d plan <model.ifc> <schedule.xer> <links.json> --config map.4d.json [--view planned|actual|variance] [--baseline b.xer] [--window all|lookahead:6w|range:A..B] [--length 120s | --pace 1w=2s] [--explode auto|floor|off] [--fade 0.6s|auto] [--finale none|dolly|orbit] [--zone-camera "Storey=Saved view"]... [--views views.json] [--issues] [--legend on|off] [--strip on|off] [--no-temporary-works] [--write-ifc out.ifc] -o build.4d.json',
+      usage: 'xray-4d plan <model.ifc> <schedule> <links.json> --config map.4d.json [--view planned|actual|variance] [--baseline b.xer|.xml|.csv] [--window all|lookahead:6w|range:A..B] [--length 120s | --pace 1w=2s] [--explode auto|floor|off] [--fade 0.6s|auto] [--finale none|dolly|orbit] [--zone-camera "Storey=Saved view"]... [--views views.json] [--issues] [--legend on|off] [--strip on|off] [--no-temporary-works] [--write-ifc out.ifc] -o build.4d.json',
       options: { ...COMMON, '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--explode': 'string', '--fade': 'string', '--finale': 'string', '--zone-camera': 'list', '--views': 'string', '--issues': 'bool', '--legend': 'string', '--strip': 'string', '--no-temporary-works': 'bool', '--write-ifc': 'string', '--out': 'string' },
       optionHelp: [cfgHelp, '  --project NAME   the schedule project', '  --view V         planned (default from the config), actual or variance',
-        '  --baseline FILE  a baseline .xer, matched by activity ID', '  --window W       all, lookahead:6w (from the data date) or range:2027-05-01..2027-07-01',
+        '  --baseline FILE  a baseline schedule in any of the formats (.xer, .xml, .csv), matched by activity ID', '  --window W       all, lookahead:6w (from the data date) or range:2027-05-01..2027-07-01',
         '  --length T       film length, 120s or 2m          --pace P   schedule time per video second, 1w=2s or 3d=1s',
         '  --finale F       none, dolly (dolly-in, then a 90 degree orbit, ~14 s after the last work) or orbit (the orbit only)',
         '  --zone-camera Z  "Storey=Saved view" (repeatable): the director flies to that saved view while the work lies on that storey. Saved views live in the viewer; with --views views.json (a Views tab export) the names are checked, else the option only takes effect in the viewer',
@@ -595,7 +596,7 @@ export function makeCommands({ loadParser, CliError, EXIT_OK, EXIT_USAGE, EXIT_I
     },
     all: {
       summary: 'link, plan, render and pack in one run, stopping at the first failure',
-      usage: 'xray-4d all <model.ifc> <schedule.xer> --config map.4d.json -o out/ [--no-render] [--min-coverage 0.9] [--write-ifc] [--script F] [--view V] [--window W] [--length T] [--size S] [--fps N]',
+      usage: 'xray-4d all <model.ifc> <schedule> --config map.4d.json -o out/ [--no-render] [--min-coverage 0.9] [--write-ifc] [--script F] [--view V] [--window W] [--length T] [--size S] [--fps N]',
       options: { ...COMMON, '--assignments': 'string', '--prior': 'string', '--id-property': 'string', '--min-coverage': 'string', '--write-ifc': 'bool', '--view': 'string', '--baseline': 'string', '--window': 'string', '--length': 'string', '--pace': 'string', '--script': 'string', '--param': 'list', '--use-dir': 'string', '--size': 'string', '--fps': 'string', '--format': 'string', '--hud': 'string', '--legend': 'string', '--strip': 'string', '--loop': 'bool', '--no-render': 'bool', '--no-temporary-works': 'bool', '--out': 'string' },
       optionHelp: [cfgHelp, '  -o, --out DIR    output directory: links.json, link-report.html, build.4d.json, build.mp4, build.html (model.4d.ifc with --write-ifc)', '  --no-render      skip the video', '  other options    as for link, plan, render and pack'],
       run: doAll,

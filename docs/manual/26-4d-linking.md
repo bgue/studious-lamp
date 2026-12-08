@@ -35,8 +35,9 @@ is listed for a person to decide. A tied activity also gets no suggestion.
 The 4D sample already did this for you. To see the steps, repeat them.
 
 1. Choose **FZK-Haus** in Sample Projects. Open the **4D** tab. It opens on the **Link** step, because no schedule is loaded.
-2. In **Schedule**, press **Open .xer**, or drop an `.xer` file on the viewer. The sample file is
-   `web/public/samples/fzk-haus.xer`. The summary shows the project (FZK-HAUS), data date (19 May 2027), 46 activities,
+2. In **Schedule**, press **Open schedule**, or drop a schedule file (`.xer`, `.xml` or `.csv`) on the viewer. The sample file is
+   `web/public/samples/fzk-haus.xer`; the same schedule as Microsoft Project XML and as CSV is next to it
+   (`fzk-haus.mspdi.xml`, `fzk-haus.csv`) and gives the same links. The summary shows the project (FZK-HAUS), data date (19 May 2027), 46 activities,
    their types, the code types (Level, Trade, Phase) with value counts and the user fields. A file with several projects
    shows a list: pick one and press **Use project**.
 3. In **Configure**, set **Location from** to `Activity code: Level` and **Trade from** to `Activity code: Trade`. Leave
@@ -54,6 +55,22 @@ The 4D sample already did this for you. To see the steps, repeat them.
 > Picture (4d-link-step): the Link step after a run: coverage table, ties, unlinked groups and the suggestions list.
 
 Press **Save** in **Configure** to keep the setup for this model. It is also kept after every change.
+
+### The schedule from a file, from the model, and a baseline
+
+The **Schedule** section reads three kinds of file with the one **Open schedule** button, and with a drop on the viewer. The format
+is found from the content, so a `.xml` or `.csv` that is not a schedule (an issue list, for example) is not taken for one. Chapter 28 gives the
+rules for each format, and above all the **activity ID** each one uses: the link of an activity is kept by its ID, so a re-exported
+file keeps your work only while its IDs stay the same.
+
+- **Use the schedule in the model** appears when the model's own IFC holds a work schedule (`IfcWorkSchedule`, `IfcTask`,
+  `IfcTaskTime`), for example a model saved by this viewer with the 4D box on, or by another 4D tool. It also shows in the
+  **Link** section while no schedule is open. The model then needs no separate schedule file. A file with several work
+  schedules asks you to pick one, as a P6 file with several projects does.
+- **Baseline** opens an earlier version of the schedule (any of the formats) for comparison. The summary then says "Baseline:
+  project, data date, and how many activities matched". Set the film's **View** to **Variance** (Style) to see the work that
+  runs behind or ahead of the baseline dates; in the **Planned** view the baseline dates replace the schedule's own planned
+  dates. **Clear baseline** takes it away. It is kept with the model, like the schedule.
 
 ### Reading the result
 
@@ -157,8 +174,10 @@ Everything is deterministic. The same schedule, model and configuration give the
 - The tab picks one source per attribute. A configuration file with several sources keeps them and shows them, and only
   the first is edited. The `activities` overrides and the model side (`config.model`) are read from the file and not
   edited in the tab.
-- A baseline `.xer` is not loaded in the viewer yet. The command line takes one.
-- Files above 24 MB are not stored in the browser; the configuration and links are.
+- A baseline is matched to the schedule by activity ID. Activities the baseline does not have keep their own dates. Activities that
+  the schedule no longer has are ignored.
+- Schedule files above 24 MB are not stored in the browser (the schedule and its baseline count together); the configuration and
+  links are.
 - The sample's key trick is the trade query. If a trade has no query and the model gives no trade, its activities find
   nothing.
 

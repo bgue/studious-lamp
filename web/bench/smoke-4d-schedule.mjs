@@ -94,6 +94,34 @@ try {
   const shown = await page.locator('#dk-pane-4d [data-x4=schedule-summary]').innerText();
   check('the summary is drawn in the tab', /FZK-HAUS/.test(shown) && /2027-05-19/.test(shown) && /Level/.test(shown) && /Trade/.test(shown), shown.replace(/\s+/g, ' ').slice(0, 160));
 
+  // 1b. the other formats by the same input (detected by content), then the XER again; a baseline in the CSV format, cleared
+  const MSPDI = resolve(root, 'public', 'samples', 'fzk-haus.mspdi.xml');
+  const CSV = resolve(root, 'public', 'samples', 'fzk-haus.csv');
+  await page.setInputFiles('#dk-pane-4d input[data-x4=xer-input]', MSPDI);
+  await page.waitForFunction(() => /Microsoft Project/.test(window.__xray4dSchedule.summary()?.format ?? ''), null, { timeout: 30000 });
+  const sumX = await page.evaluate(() => window.__xray4dSchedule.summary());
+  check('a Microsoft Project XML opens by the Schedule button: project, data date, 46 activities and 14 summaries', sumX.project === 'FZK-HAUS' && sumX.dataDate === '2027-05-19T08:00' && sumX.tasks === 60 && sumX.byType.wbsSummary === 14, JSON.stringify({ ...sumX, hash: undefined }));
+  await page.setInputFiles('#dk-pane-4d input[data-x4=xer-input]', CSV);
+  await page.waitForFunction(() => /CSV/.test(window.__xray4dSchedule.summary()?.format ?? ''), null, { timeout: 30000 });
+  const sumC = await page.evaluate(() => window.__xray4dSchedule.summary());
+  check('a CSV table opens by the same button', sumC.project === 'FZK-HAUS' && sumC.tasks === 46 && sumC.relations === 64 && sumC.codeTypes.some((c) => c.name === 'Trade'), JSON.stringify({ ...sumC, hash: undefined }));
+  const bad = await page.evaluate(() => window.__xray4dSchedule.load('hello world', 'notes.csv'));
+  check('a file that is no schedule is refused with a reason and keeps the open schedule', !bad.ok && /not a schedule file/.test(bad.message) && (await page.evaluate(() => window.__xray4dSchedule.summary()?.tasks)) === 46, bad.message.slice(0, 90));
+  await page.setInputFiles('#dk-pane-4d input[data-x4=xer-input]', XER);
+  await page.waitForFunction(() => /Primavera/.test(window.__xray4dSchedule.summary()?.format ?? ''), null, { timeout: 30000 });
+  check('the model has no schedule of its own, so "Use the schedule in the model" is offered only when it does', await page.evaluate(() => window.__xray4dSchedule.modelSchedule.available === false && getComputedStyle(document.querySelector('#dk-pane-4d button[data-x4=model-schedule]')).display === 'none'));
+  await page.setInputFiles('#dk-pane-4d input[data-x4=baseline-input]', CSV);
+  await page.waitForFunction(() => window.__xray4dSchedule.summary()?.baseline, null, { timeout: 30000 });
+  const sumB = await page.evaluate(() => window.__xray4dSchedule.summary().baseline);
+  check('a baseline in another format is set and matched by activity ID', sumB.fileName === 'fzk-haus.csv' && sumB.project === 'FZK-HAUS' && sumB.matched === 46 && sumB.dataDate === '2027-05-19T08:00', JSON.stringify(sumB));
+  await page.waitForFunction(() => /Baseline/.test(document.querySelector('#dk-pane-4d [data-x4=schedule-summary]')?.textContent ?? ''));
+  const shownB = await page.locator('#dk-pane-4d [data-x4=schedule-summary]').innerText();
+  check('the summary names the baseline, its project and data date', /Baseline/.test(shownB) && /FZK-HAUS/.test(shownB) && /data date 2027-05-19/.test(shownB), shownB.replace(/\s+/g, ' ').slice(0, 260));
+  const same = await page.evaluate(async (xer) => window.__xray4dSchedule.loadBaseline(Uint8Array.from(atob(xer), (c) => c.charCodeAt(0)), 'same.xer'), readFileSync(XER).toString('base64'));
+  check('the schedule itself is refused as its baseline', !same.ok && /earlier version/.test(same.message), same.message);
+  await page.locator('#dk-pane-4d button[data-x4=baseline-clear]').click();
+  check('Clear baseline removes it', (await page.evaluate(() => window.__xray4dSchedule.summary().baseline)) === undefined);
+
   // 2. configure in the UI
   const guessed = await page.evaluate(() => window.__xray4dSchedule.config().schedule);
   check('a first guess picks Level for the location and Trade for the trade', JSON.stringify(guessed.location) === '[{"code":"Level"}]' && JSON.stringify(guessed.trade) === '[{"code":"Trade"}]', JSON.stringify(guessed));
@@ -368,6 +396,15 @@ try {
   const reopened = await openFile(page, outPath, 'the saved file');
   const hasProps = await page.evaluate(() => window.__xray.app.controller.model.elements.filter((e) => e.props && typeof e.props['Xray_4D.ActivityIds'] === 'string').length);
   check('the saved model reopens with ActivityIds in the element properties', reopened.n === opened.n && hasProps === accepted, `${hasProps} elements`);
+  // the saved IFC carries its work schedule: the Schedule section offers it, and it reads back with the same codes and the data date
+  const own = await page.evaluate(async () => {
+    const a = window.__xray4dSchedule;
+    await a.ready();
+    const offered = a.modelSchedule.available && getComputedStyle(document.querySelector('#dk-pane-4d button[data-x4=model-schedule]')).display !== 'none';
+    const r = await a.useModelSchedule();
+    return { offered, r, sum: a.summary() };
+  });
+  check('the saved model offers "Use the schedule in the model", and it reads the work schedule back (project, data date, one activity per linked code)', own.offered && own.r.ok && own.sum.project === 'FZK-HAUS' && own.sum.dataDate === '2027-05-19T08:00' && own.sum.tasks === codes.length && /IFC/.test(own.sum.format), JSON.stringify({ offered: own.offered, msg: own.r.message, tasks: own.sum?.tasks, want: codes.length }));
   await page.evaluate(async () => { window.__xray4dSchedule.reset(); await window.__xray4dSchedule.ready(); });
   const rl = await page.evaluate(async (xer) => {
     const bytes = Uint8Array.from(atob(xer), (c) => c.charCodeAt(0));

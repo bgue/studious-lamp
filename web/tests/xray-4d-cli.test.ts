@@ -86,6 +86,27 @@ describe('xray-4d link and plan on FZK-Haus', () => {
   });
 });
 
+describe('xray-4d with the other schedule formats', () => {
+  const MSPDI = resolve(web, 'public/samples/fzk-haus.mspdi.xml');
+  const CSV = resolve(web, 'public/samples/fzk-haus.csv');
+  const accepted = (f: string): string[] => json<FourDLinks>(f).links!.filter((l) => l.status === 'accepted').map((l) => `${l.activity}:${[...l.elements].sort().join(',')}`).sort();
+
+  it('links the same elements from the Microsoft Project XML and the CSV table as from the XER', async () => {
+    for (const [name, file] of [['mspdi', MSPDI], ['csv', CSV]] as const) {
+      const r = await cli(['link', FZK, file, '--config', CFG, '-o', p(`${name}.links.json`), '--min-coverage', '1']);
+      expect(r.code).toBe(0);
+      expect(accepted(p(`${name}.links.json`))).toEqual(accepted(p('links.json')));
+    }
+  });
+
+  it('plans with a baseline in another format than the schedule', async () => {
+    const r = await cli(['plan', FZK, XER, p('links.json'), '--config', CFG, '--view', 'variance', '--baseline', CSV, '-o', p('var.4d.json')]);
+    expect(r.code).toBe(0);
+    expect(json<FourDPlan>(p('var.4d.json')).style.view).toBe('variance');
+    expect((await cli(['plan', FZK, XER, p('links.json'), '--config', CFG, '--baseline', resolve(web, 'package.json')])).code).toBe(3);
+  });
+});
+
 describe('IFC 4D write-back', () => {
   let api: IfcAPI;
   beforeAll(async () => { api = await createIfcApi({ url: wasmPath }); }, 60000);

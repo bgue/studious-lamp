@@ -55,8 +55,15 @@ export interface Map4dApi {
 
 /** window.__xray4dSchedule: the schedule workflow of the 4D tab (src/map4d/scheduleController.ts), for scripts and smoke tests. */
 export interface Schedule4dApi {
-  /** Read an XER file (text, or bytes). A file with several projects waits for chooseProject (summary().pendingProjects). */
+  /** Read a schedule file (P6 .xer, Microsoft Project XML, CSV table or an IFC with a work schedule: the format is detected from the content; text, or bytes). A file with several projects waits for chooseProject (summary().pendingProjects). */
   load(input: string | Uint8Array, name?: string, project?: string): { ok: boolean; message: string };
+  /** Use the work schedule inside the model's IFC file (IfcWorkSchedule, IfcTask, IfcTaskTime). */
+  useModelSchedule(project?: string): Promise<{ ok: boolean; message: string }>;
+  /** Whether the model's IFC holds a work schedule to use. */
+  readonly modelSchedule: { readonly available: boolean; readonly file: string };
+  /** Set the baseline (any format; matched by activity ID): the variance view compares against it. summary().baseline tells what is set. */
+  loadBaseline(input: string | Uint8Array, name?: string, project?: string): { ok: boolean; message: string };
+  clearBaseline(): void;
   chooseProject(shortName: string): { ok: boolean; message: string };
   /** The schedule's summary, or null; `pendingProjects` lists the projects of a file that waits for a choice. */
   summary(): (ScheduleSummary & { pendingProjects?: string[] }) | { pendingProjects: string[] } | null;
@@ -155,7 +162,11 @@ export const map4dPlugin: AppPlugin = (() => {
       window.__xray4dMap = api;
       const open = (id?: string): void => { tab?.show(); if (id) panel?.openSection(id); };
       window.__xray4dSchedule = {
-        load: (input, name = 'schedule.xer', project) => sc.loadXer(input, name, project),
+        load: (input, name = 'schedule.xer', project) => sc.loadSchedule(input, name, project),
+        useModelSchedule: (project) => sc.useModelSchedule(project),
+        get modelSchedule() { return sc.modelSchedule; },
+        loadBaseline: (input, name = 'baseline.xer', project) => sc.loadBaseline(input, name, project),
+        clearBaseline: () => sc.clearBaseline(),
         chooseProject: (n) => sc.chooseProject(n),
         summary: () => { const s = sc.summary(); const p = sc.pendingProjects?.map((x) => x.shortName); return s ? { ...s, ...(p ? { pendingProjects: p } : {}) } : p ? { pendingProjects: p } : null; },
         config: () => JSON.parse(JSON.stringify(sc.config)) as FourDConfig,

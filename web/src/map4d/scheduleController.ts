@@ -26,7 +26,9 @@ import { buildPlan } from '../schedule/plan';
 import { formatDate } from '../schedule/planTime';
 import { buildReport, renderReportHtml } from '../schedule/report';
 import type { LinkReport } from '../schedule/report';
-import { listXerProjects, parseXer } from '../schedule/xer';
+import { FORMAT_LABEL, detectScheduleFormat, listScheduleProjects, parseSchedule, serializeSchedule } from '../schedule/read';
+import type { ScheduleFormat } from '../schedule/read';
+import { ifcHasSchedule } from '../schedule/ifcSchedule';
 import { buildWorkSchedule } from '../ifcsave/workSchedule';
 import { readNativeTasks } from '../ifcsave/nativeTasks';
 import { sourcesOf } from '../ifcsave/source';
@@ -58,7 +60,14 @@ export interface ScheduleSummary {
   codeTypes: Array<{ name: string; values: number }>;
   udfs: string[];
   warnings: number;
+  /** The file format the schedule was read from ('Primavera P6 (.xer)', 'Microsoft Project XML', 'CSV table', 'IFC work schedule'). */
+  format?: string;
+  /** The baseline the variance view compares against, when one is set. */
+  baseline?: { fileName: string; project: string; projectName?: string; dataDate?: string; tasks: number; matched: number; hash: string };
 }
+
+/** What the model's own IFC files hold: a work schedule to use instead of a separate file. */
+export interface ModelScheduleInfo { available: boolean; file: string }
 
 export interface LinkSummary {
   elements: { considered: number; linked: number; tied: number; unlinked: number; ratio: number };
@@ -84,12 +93,22 @@ export class ScheduleController {
   plan: FourDPlan | null = null;
   /** Projects of a file that holds several, waiting for a choice. */
   pendingProjects: ScheduleProject[] | null = null;
+  /** The format of the schedule file now open. */
+  format: ScheduleFormat | null = null;
+  /** The baseline schedule (any format) the variance view and the planned dates compare against; null when none is set. */
+  baseline: Schedule | null = null;
+  baselineName = '';
+  /** The model's IFC file holds a work schedule (IfcWorkSchedule or IfcTask): the Schedule section offers it. */
+  modelSchedule: ModelScheduleInfo = { available: false, file: '' };
   /** Why the film does not do what the style asks (no director in this build). */
   note = '';
   persistent = false;
   readonly store = new ScheduleStore();
   private bytes: Uint8Array | null = null;
+  private baselineBytes: Uint8Array | null = null;
   private pendingName = '';
+  /** The whole IFC while its work schedules wait for a choice (several in one file); never stored. */
+  private pendingIfc: { bytes: Uint8Array; name: string } | null = null;
   private key: string | null = null;
   private token = 0;
   private ready_: Promise<void> = Promise.resolve();
@@ -114,7 +133,8 @@ export class ScheduleController {
   onModel(): void {
     const my = ++this.token;
     this.stopPlay();
-    this.schedule = null; this.fileName = ''; this.bytes = null; this.links = null; this.report = null; this.plan = null; this.pendingProjects = null;
+    this.schedule = null; this.fileName = ''; this.bytes = null; this.links = null; this.report = null; this.plan = null; this.pendingProjects = null; this.pendingIfc = null;
+    this.format = null; this.baseline = null; this.baselineName = ''; this.baselineBytes = null; this.modelSchedule = { available: false, file: '' };
     this.config = emptyConfig();
     this.modelCache = null; this.note = '';
     this.key = null;
@@ -130,10 +150,20 @@ export class ScheduleController {
         if (rec.config) this.config = rec.config;
         if (rec.file?.bytes) {
           try {
-            this.schedule = parseXer(new Uint8Array(rec.file.bytes), { project: rec.file.project });
-            this.bytes = new Uint8Array(rec.file.bytes);
+            const data = new Uint8Array(rec.file.bytes);
+            this.schedule = parseSchedule(data, { project: rec.file.project, name: rec.file.name });
+            this.format = detectScheduleFormat(data);
+            this.bytes = data;
             this.fileName = rec.file.name;
           } catch { this.schedule = null; }
+        }
+        if (rec.baseline?.bytes) {
+          try {
+            const data = new Uint8Array(rec.baseline.bytes);
+            this.baseline = parseSchedule(data, { project: rec.baseline.project, name: rec.baseline.name });
+            this.baselineBytes = data;
+            this.baselineName = rec.baseline.name;
+          } catch { this.baseline = null; }
         }
         if (rec.links && this.schedule && rec.links.schedule?.source_hash === this.schedule.sourceHash) {
           this.links = rec.links;
@@ -160,33 +190,90 @@ export class ScheduleController {
 
   // ------------------------------------------------------------ the schedule
 
-  /** Read an XER file. A file with several projects waits for `chooseProject` (see `pendingProjects`). */
-  loadXer(input: Uint8Array | string, name: string, project?: string): { ok: boolean; message: string } {
+  /** Read a schedule file in any supported format (P6 .xer, Microsoft Project XML, CSV, the work schedule of an IFC), detected from its content. A file with several projects waits for `chooseProject` (see `pendingProjects`). */
+  loadSchedule(input: Uint8Array | string, name: string, project?: string): { ok: boolean; message: string } {
     const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
-    let projects: ScheduleProject[];
-    try { projects = listXerProjects(data); } catch (e) { return { ok: false, message: `${name}: ${e instanceof Error ? e.message : String(e)}` }; }
-    if (projects.length === 0) return { ok: false, message: `${name} is not a usable XER file: it has no project.` };
+    let listed: ReturnType<typeof listScheduleProjects>;
+    try { listed = listScheduleProjects(data, { name }); } catch (e) { return { ok: false, message: `${name}: ${e instanceof Error ? e.message : String(e)}` }; }
+    const { format, projects } = listed;
+    if (projects.length === 0) return { ok: false, message: `${name} is not a usable ${FORMAT_LABEL[format]} file: it has no project.` };
     const wanted = project ?? (this.config.schedule.project && projects.some((p) => p.shortName === this.config.schedule.project) ? this.config.schedule.project : undefined);
     if (projects.length > 1 && !wanted) {
-      this.bytes = data; this.pendingName = name; this.pendingProjects = projects;
+      if (format === 'ifc') this.pendingIfc = { bytes: data, name };
+      else { this.bytes = data; this.pendingName = name; }
+      this.pendingProjects = projects;
       this.emit();
-      return { ok: true, message: `${name} holds ${projects.length} projects. Pick one.` };
+      return { ok: true, message: `${name} holds ${projects.length} ${format === 'ifc' ? 'work schedules' : 'projects'}. Pick one.` };
     }
     let schedule: Schedule;
-    try { schedule = parseXer(data, wanted !== undefined ? { project: wanted } : {}); } catch (e) { return { ok: false, message: `${name}: ${e instanceof Error ? e.message : String(e)}` }; }
+    try { schedule = parseSchedule(data, { name, ...(wanted !== undefined ? { project: wanted } : {}) }); } catch (e) { return { ok: false, message: `${name}: ${e instanceof Error ? e.message : String(e)}` }; }
     const changed = this.schedule?.sourceHash !== schedule.sourceHash;
-    this.pendingProjects = null;
-    this.schedule = schedule; this.bytes = data; this.fileName = name;
+    this.pendingProjects = null; this.pendingIfc = null;
+    // the schedule of a model's IFC is kept as its own small JSON, not as the whole IFC
+    this.schedule = schedule; this.bytes = format === 'ifc' ? serializeSchedule(schedule) : data; this.fileName = name; this.format = format;
     if (changed) { this.links = null; this.report = null; }
     this.plan = null;
     this.config = guessConfig(schedule, this.config);
     this.changed();
-    return { ok: true, message: `Read ${name}: project ${schedule.project.shortName}, ${schedule.tasks.length} activities.` };
+    return { ok: true, message: `Read ${name} (${FORMAT_LABEL[format]}): project ${schedule.project.shortName}, ${schedule.tasks.length} activities${schedule.warnings.length ? `, ${schedule.warnings.length} warning${schedule.warnings.length > 1 ? 's' : ''}` : ''}.` };
+  }
+
+  /** The same, under its first name (the XER was the only format at first); kept for scripts. */
+  loadXer(input: Uint8Array | string, name: string, project?: string): { ok: boolean; message: string } { return this.loadSchedule(input, name, project); }
+
+  /** Use the work schedule inside the model's IFC file (IfcWorkSchedule, IfcTask, IfcTaskTime) as the schedule. */
+  async useModelSchedule(project?: string): Promise<{ ok: boolean; message: string }> {
+    const loaded = this.app.loaded;
+    const srcs = loaded ? sourcesOf.get(loaded) ?? [] : [];
+    if (!loaded || !srcs.length) return { ok: false, message: 'The model has no IFC file to read a schedule from.' };
+    for (const src of srcs) {
+      const bytes = new Uint8Array(await src.blob.arrayBuffer());
+      if (!ifcHasSchedule(new TextDecoder('latin1').decode(bytes))) continue;
+      return this.loadSchedule(bytes, src.fileName, project);
+    }
+    return { ok: false, message: 'The model has no work schedule (IfcWorkSchedule or IfcTask).' };
+  }
+
+  // ------------------------------------------------------------ the baseline
+
+  /** Set the baseline: a schedule in any format whose activity IDs match the schedule's; the variance view compares against it, and the planned view takes its dates. */
+  loadBaseline(input: Uint8Array | string, name: string, project?: string): { ok: boolean; message: string } {
+    const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+    let base: Schedule;
+    try {
+      const listed = listScheduleProjects(data, { name });
+      const want = project ?? (this.schedule && listed.projects.some((p) => p.shortName === this.schedule!.project.shortName) ? this.schedule.project.shortName : undefined);
+      if (listed.projects.length > 1 && !want) return { ok: false, message: `${name} holds ${listed.projects.length} projects (${listed.projects.map((p) => p.shortName).join(', ')}) and none is called like the schedule's. Open the baseline as its own file with one project.` };
+      base = parseSchedule(data, { name, ...(want !== undefined ? { project: want } : {}) });
+    } catch (e) { return { ok: false, message: `${name}: ${e instanceof Error ? e.message : String(e)}` }; }
+    if (this.schedule?.sourceHash === base.sourceHash) return { ok: false, message: `${name} is the schedule itself. A baseline is an earlier version of it.` };
+    this.baseline = base; this.baselineName = name; this.baselineBytes = detectScheduleFormat(data) === 'ifc' ? serializeSchedule(base) : data;
+    this.plan = null;
+    this.changed();
+    const m = this.baselineMatch();
+    const warn = this.schedule && m.matched < Math.max(1, Math.floor(m.total / 2)) ? ` Only ${m.matched} of the schedule's ${m.total} activity IDs are in the baseline; activities are matched by ID.` : '';
+    return { ok: !warn || m.matched > 0, message: `Baseline ${name}: project ${base.project.shortName}${base.project.dataDate ? `, data date ${base.project.dataDate.slice(0, 10)}` : ''}, ${base.tasks.length} activities${this.schedule ? `, ${m.matched} matched by ID` : ''}.${warn}` };
+  }
+
+  /** Forget the baseline. */
+  clearBaseline(): void {
+    if (!this.baseline) return;
+    this.baseline = null; this.baselineName = ''; this.baselineBytes = null;
+    this.plan = null;
+    this.changed();
+  }
+
+  /** How many of the schedule's activities the baseline has (matched by activity ID). */
+  baselineMatch(): { matched: number; total: number } {
+    if (!this.schedule || !this.baseline) return { matched: 0, total: this.schedule?.tasks.length ?? 0 };
+    const codes = new Set(this.baseline.tasks.map((t) => t.code));
+    return { matched: this.schedule.tasks.filter((t) => codes.has(t.code)).length, total: this.schedule.tasks.length };
   }
 
   chooseProject(shortName: string): { ok: boolean; message: string } {
+    if (this.pendingIfc) return this.loadSchedule(this.pendingIfc.bytes, this.pendingIfc.name, shortName);
     if (!this.bytes) return { ok: false, message: 'No schedule file is waiting.' };
-    return this.loadXer(this.bytes, this.pendingName || this.fileName || 'schedule.xer', shortName);
+    return this.loadSchedule(this.bytes, this.pendingName || this.fileName || 'schedule.xer', shortName);
   }
 
   summary(): ScheduleSummary | null {
@@ -207,6 +294,8 @@ export class ScheduleController {
       codeTypes: Object.entries(s.codeTypes).map(([name, v]) => ({ name, values: v.length })),
       udfs: s.udfLabels,
       warnings: s.warnings.length,
+      ...(this.format ? { format: FORMAT_LABEL[this.format] } : {}),
+      ...(this.baseline ? { baseline: { fileName: this.baselineName, project: this.baseline.project.shortName, ...(this.baseline.project.name ? { projectName: this.baseline.project.name } : {}), ...(this.baseline.project.dataDate ? { dataDate: this.baseline.project.dataDate } : {}), tasks: this.baseline.tasks.length, matched: this.baselineMatch().matched, hash: this.baseline.sourceHash } } : {}),
     };
   }
 
@@ -258,17 +347,18 @@ export class ScheduleController {
         const ids = new Map<number, string>();
         for (const e of loaded.model.elements) if (e.expressId !== undefined && (e.file === src.fileName || (srcs.length === 1 && e.file === undefined))) ids.set(e.expressId, e.globalId);
         const text = new TextDecoder('latin1').decode(new Uint8Array(await src.blob.arrayBuffer()));
+        if (token === this.token && !this.modelSchedule.available && ifcHasSchedule(text)) this.modelSchedule = { available: true, file: src.fileName };
         for (const [g, codes] of readNativeTasks(text, ids).native) out.set(g, [...(out.get(g) ?? []), ...codes]);
       }
     } catch { return; }
-    if (token === this.token && out.size) { this.native = out; this.emit(); }
+    if (token === this.token && (out.size || this.modelSchedule.available)) { if (out.size) this.native = out; this.emit(); }
   }
 
   /** Run the linker with the accepted assignments of the mapping tool and the decisions made earlier. */
   link(): LinkSummary | { error: string } {
     const schedule = this.schedule;
     const model = this.fourDModel();
-    if (!schedule) return { error: 'Open a schedule (.xer) first.' };
+    if (!schedule) return { error: 'Open a schedule (.xer, .xml or .csv) first.' };
     if (!model) return { error: 'Open a model first.' };
     const warnings: string[] = [];
     this.links = linkSchedule(schedule, model, this.config, this.map.assignments, {
@@ -414,16 +504,16 @@ export class ScheduleController {
   buildPlan(): FourDPlan | { error: string } {
     const schedule = this.schedule;
     const model = this.fourDModel();
-    if (!schedule) return { error: 'Open a schedule (.xer) first.' };
+    if (!schedule) return { error: 'Open a schedule (.xer, .xml or .csv) first.' };
     if (!model) return { error: 'Open a model first.' };
     if (!this.links) { const r = this.link(); if ('error' in r) return r; }
     if (!this.links!.links?.some((l) => l.status === 'accepted')) return { error: 'No link is accepted yet. Link the schedule and accept links first.' };
     const style: FourDStyle = { ...this.config.style, colours: this.tradeColours() };
-    const plan = buildPlan(schedule, this.links!, model, style, { config: this.config });
+    const plan = buildPlan(schedule, this.links!, model, style, { config: this.config, ...(this.baseline ? { baseline: this.baseline } : {}) });
     registerPlan(planName(this.app.modelName), plan);
     this.plan = plan;
     this.playDur = Math.max(0.5, mapSpan(plan));
-    record({ kind: 'fourd.plan', data: { scheduleSha256: schedule.sourceHash, file: this.fileName, links: this.links?.links?.filter((l) => l.status === 'accepted').length ?? 0, digest: digestLines([JSON.stringify(this.config.style)]) } });
+    record({ kind: 'fourd.plan', data: { scheduleSha256: schedule.sourceHash, file: this.fileName, ...(this.baseline ? { baselineSha256: this.baseline.sourceHash, baselineFile: this.baselineName } : {}), links: this.links?.links?.filter((l) => l.status === 'accepted').length ?? 0, digest: digestLines([JSON.stringify(this.config.style)]) } });
     this.emit();
     return plan;
   }
@@ -590,16 +680,22 @@ export class ScheduleController {
     if (!this.key) return false;
     const s = this.schedule;
     const bytes = this.bytes && this.bytes.byteLength <= MAX_STORED_XER ? this.bytes.slice().buffer as ArrayBuffer : undefined;
+    // the 24 MB rule holds for the schedule and the baseline together: a baseline that would take the pair over it is not stored (it is kept for this session)
+    const b = this.baseline;
+    const used = bytes ? bytes.byteLength : 0;
+    const baseBytes = b && this.baselineBytes && used + this.baselineBytes.byteLength <= MAX_STORED_XER ? this.baselineBytes.slice().buffer as ArrayBuffer : undefined;
     const rec: ScheduleRecord = {
       schema: 'xray-4d-schedule/1', key: this.key, saved: new Date().toISOString(), config: this.config, links: this.links,
       file: s ? { name: this.fileName, hash: s.sourceHash, project: s.project.shortName, ...(bytes ? { bytes } : {}) } : null,
+      ...(b ? { baseline: { name: this.baselineName, hash: b.sourceHash, project: b.project.shortName, ...(baseBytes ? { bytes: baseBytes } : {}) } } : {}),
     };
     return this.store.put(rec);
   }
 
   /** Forget the schedule, the links and the config of this model (the stored record too). */
   reset(): void {
-    this.schedule = null; this.bytes = null; this.fileName = ''; this.links = null; this.report = null; this.plan = null; this.pendingProjects = null;
+    this.schedule = null; this.bytes = null; this.fileName = ''; this.links = null; this.report = null; this.plan = null; this.pendingProjects = null; this.pendingIfc = null;
+    this.format = null; this.baseline = null; this.baselineName = ''; this.baselineBytes = null;
     this.config = emptyConfig();
     this.stopPlay();
     this.changed();

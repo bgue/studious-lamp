@@ -1,4 +1,4 @@
-// The schedule sections of the 4D tab: Schedule (open an .xer), Configure (what the schedule's codes mean, value table, trade queries),
+// The schedule sections of the 4D tab: Schedule (open an .xer, a Microsoft Project .xml, a .csv, or the schedule in the model; a baseline), Configure (what the schedule's codes mean, value table, trade queries),
 // Link (coverage, unlinked elements, suggestions, report), Style (the film options) and Play (play, scrub, record, save into the IFC).
 // Draws the schedule controller (scheduleController.ts); holds no data of its own. Every control carries a help key `4D tab/<name>`
 // (src/ui/helpText.ts). Called by buildMapPanel (panel.ts), which owns the tab's root element and styles.
@@ -86,26 +86,39 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
   // ---------------------------------------------------------------- Schedule
   const sSec = section('Schedule', 'schedule', true, 'Schedule');
   const sMsg = msgBox();
-  const xerIn = help(el('input', '', { type: 'file', accept: '.xer,.XER,text/plain', 'data-x4': 'xer-input' }), 'Open schedule');
+  const xerIn = help(el('input', '', { type: 'file', accept: '.xer,.xml,.csv,.XER,.XML,.CSV,text/plain,text/csv,text/xml,application/xml', 'data-x4': 'xer-input' }), 'Open schedule');
   xerIn.style.display = 'none';
   xerIn.addEventListener('change', () => {
     const f = xerIn.files?.[0];
     xerIn.value = '';
     if (f) void sc.map.ready().then(() => loadFile(f));
   });
-  const openBtn = btn('Open .xer', 'Open schedule', () => xerIn.click(), 'primary');
+  const openBtn = btn('Open schedule', 'Open schedule', () => xerIn.click(), 'primary');
+  const modelBtn = btn('Use the schedule in the model', 'Use the schedule in the model', () => { void sc.useModelSchedule().then((r) => sMsg.say(r.message, !r.ok)); });
+  modelBtn.setAttribute('data-x4', 'model-schedule');
+  const baseIn = help(el('input', '', { type: 'file', accept: '.xer,.xml,.csv,.XER,.XML,.CSV,text/plain,text/csv,text/xml,application/xml', 'data-x4': 'baseline-input' }), 'Open baseline');
+  baseIn.style.display = 'none';
+  baseIn.addEventListener('change', () => {
+    const f = baseIn.files?.[0];
+    baseIn.value = '';
+    if (f) void f.arrayBuffer().then((b) => { const r = sc.loadBaseline(new Uint8Array(b), f.name); sMsg.say(r.message, !r.ok); });
+  });
+  const baseBtn = btn('Baseline', 'Open baseline', () => baseIn.click());
+  baseBtn.setAttribute('data-x4', 'baseline-open');
+  const baseClear = btn('Clear baseline', 'Clear baseline', () => { sc.clearBaseline(); sMsg.say('Baseline cleared.'); });
+  baseClear.setAttribute('data-x4', 'baseline-clear');
   const projectSel = help(el('select', 'grow', { 'aria-label': 'Project' }), 'Schedule project');
   const projectBtn = btn('Use project', 'Use project', () => { const r = sc.chooseProject(projectSel.value); sMsg.say(r.message, !r.ok); });
   const projectRow = el('div', 'x4-row');
   projectRow.append(projectSel, projectBtn);
   const openRow = el('div', 'x4-row');
-  openRow.append(openBtn, xerIn);
+  openRow.append(openBtn, modelBtn, baseBtn, baseClear, xerIn, baseIn);
   const summary = el('div', 'x4-sum', { 'data-x4': 'schedule-summary' });
-  const sDim = el('div', 'x4-dim', undefined, 'Open a P6 export (.xer) or drop the file on the viewer.');
+  const sDim = el('div', 'x4-dim', undefined, 'Open a P6 export (.xer), a Microsoft Project XML (.xml) or a CSV table, or drop the file on the viewer. A model saved with 4D carries its own schedule. Baseline compares the variance view against an earlier version.');
   sSec.append(sDim, openRow, projectRow, summary, sMsg.box);
 
   async function loadFile(f: File): Promise<void> {
-    const r = sc.loadXer(new Uint8Array(await f.arrayBuffer()), f.name);
+    const r = sc.loadSchedule(new Uint8Array(await f.arrayBuffer()), f.name);
     sMsg.say(r.message, !r.ok);
   }
 
@@ -115,16 +128,21 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
     summary.replaceChildren();
     const s = sc.summary();
     sDim.style.display = s ? 'none' : '';
+    modelBtn.style.display = sc.modelSchedule.available ? '' : 'none';
+    modelBtn.title = sc.modelSchedule.available ? `Read the work schedule of ${sc.modelSchedule.file} (IfcWorkSchedule, IfcTask)` : '';
+    baseBtn.disabled = !s;
+    baseClear.style.display = sc.baseline ? '' : 'none';
     if (!s) return;
     const row = (k: string, v: string): void => { summary.append(el('span', '', undefined, k), el('span', '', undefined, v)); };
     row('Project', s.projectName ? `${s.project}, ${s.projectName}` : s.project);
-    row('File', s.fileName);
+    row('File', s.format ? `${s.fileName} (${s.format})` : s.fileName);
     row('Data date', s.dataDate ? s.dataDate.replace('T', ' ') : 'none');
     const types = Object.entries(s.byType).map(([t, n]) => `${n} ${t}`).join(', ');
     row('Activities', `${s.tasks} (${types})`);
     row('WBS, relations', `${s.wbs} nodes, ${s.relations} relations`);
     row('Code types', s.codeTypes.length ? s.codeTypes.map((c) => `${c.name} (${c.values})`).join(', ') : 'none');
     if (s.udfs.length) row('User fields', s.udfs.join(', '));
+    if (s.baseline) row('Baseline', `${s.baseline.projectName ? `${s.baseline.project}, ${s.baseline.projectName}` : s.baseline.project}, data date ${s.baseline.dataDate ? s.baseline.dataDate.slice(0, 10) : 'none'} (${s.baseline.fileName}, ${s.baseline.matched} of ${s.tasks} activities matched)`);
     if (s.warnings) row('Warnings', String(s.warnings));
   }
 
@@ -262,8 +280,10 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
   }, 'primary');
   const reportBtn = btn('Open report', 'Open report', () => { if (!sc.openReport()) lMsg.say('The browser blocked the new window. Allow pop-ups for this page.', true); });
   const selUnlinked = btn('Select unlinked', 'Select unlinked', () => { const n = sc.selectUnlinked(); lMsg.say(`Selected ${plural(n, 'element')} that no accepted link builds.`); });
+  const useModelLink = btn('Use the schedule in the model', 'Use the schedule in the model', () => { void sc.useModelSchedule().then((r) => lMsg.say(r.message, !r.ok)); });
+  useModelLink.setAttribute('data-x4', 'model-schedule-link');
   const lRow = el('div', 'x4-row');
-  lRow.append(linkBtn, selUnlinked, reportBtn);
+  lRow.append(linkBtn, selUnlinked, reportBtn, useModelLink);
   const covBox = el('div', '', { 'data-x4': 'link-coverage' });
   const groupBox = el('div', 'x4-list', { 'data-x4': 'unlinked-groups' });
   const noElBox = el('div', 'x4-list', { 'data-x4': 'unlinked-activities' });
@@ -323,6 +343,7 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
     const sum = sc.linkSummary();
     linkBtn.disabled = !sc.schedule || !sc.hasModel;
     reportBtn.disabled = !sc.report;
+    useModelLink.style.display = sc.modelSchedule.available && !sc.schedule ? '' : 'none';
     selUnlinked.disabled = !sc.links || (sc.links.unlinked_elements?.length ?? 0) === 0;
     expLinks.disabled = !sc.links;
     const gapOpen = noElBox.querySelector<HTMLDetailsElement>('details:not(.x4-notin)')?.open ?? false;
@@ -331,7 +352,7 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
     noElBox.replaceChildren();
     sugBox.replaceChildren();
     decidedList.replaceChildren();
-    if (!sum || !sc.report) { covBox.append(el('div', 'x4-dim', undefined, sc.schedule ? 'Not linked yet. Press Link schedule.' : 'Open a schedule first.')); return; }
+    if (!sum || !sc.report) { covBox.append(el('div', 'x4-dim', undefined, sc.schedule ? 'Not linked yet. Press Link schedule.' : sc.modelSchedule.available ? 'Open a schedule first, or use the schedule in the model.' : 'Open a schedule first.')); return; }
     const t = el('table', '', { 'data-x4': 'coverage-schedule' });
     const head = el('tr');
     for (const h of ['', 'Linked', 'Of', '']) head.append(el('th', '', undefined, h));

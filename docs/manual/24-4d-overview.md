@@ -15,7 +15,8 @@ Then the film is easy: at each step, the right ingredients arrive.
 
 4D is that job, in five stages. Each stage makes one thing you can look at and correct.
 
-1. **Schedule and model.** You bring a Primavera P6 export (`.xer`) and an IFC model. The schedule lists activities with
+1. **Schedule and model.** You bring a schedule (a Primavera P6 export `.xer`, a Microsoft Project XML `.xml`, a CSV table
+   from a spreadsheet, or the schedule already inside the IFC) and an IFC model. The schedule lists activities with
    dates. The model lists elements with a class, a storey and a name.
 2. **Location, trade and zone.** Each element gets three labels: where it is (its **location**, usually a storey), what
    kind of work builds it (its **trade**) and which part of the site it is in (its **zone**). Each activity gets the
@@ -75,7 +76,10 @@ becomes a wrong promise.
 
 - A model: an IFC file (or the FZK-Haus sample). Elements need stable GlobalIds. The links use them as keys, so a
   re-exported model keeps your work.
-- A schedule: a `.xer` file exported from Primavera P6. One file can hold several projects; you pick one.
+- A schedule: a `.xer` file exported from Primavera P6, a Microsoft Project XML file (`.xml`), a CSV table (`.csv`, as Excel
+  writes it), or the work schedule of an IFC that was saved with 4D ("Use the schedule in the model"). The format is found
+  from the content, not from the name. A P6 file can hold several projects; you pick one. Chapter 28 lists what each format
+  must contain.
 - For a good result, the schedule should say location and trade somewhere: an activity code type called Level or Trade, a
   user field, or a level in the WBS. Chapter 26 shows how to point at it. If it says nothing, the viewer can still
   propose links from activity names, but expect more review.

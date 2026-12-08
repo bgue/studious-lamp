@@ -1,5 +1,5 @@
 // Where the schedule workflow keeps its work between sessions: IndexedDB database `xray-4d-schedule`, one record per model (the same key as
-// the mapping store, src/map4d/store.ts): the 4D configuration, the links with their review state, and the XER file the links were made
+// the mapping store, src/map4d/store.ts): the 4D configuration, the links with their review state, and the schedule file the links were made
 // for (its bytes, so the links can be shown again after a reload). Nothing goes anywhere else. Without IndexedDB (a private window, node)
 // the store keeps nothing. Tested in tests/map4d-schedule-store.test.ts.
 
@@ -8,7 +8,7 @@ import type { FourDConfig, FourDLinks } from '../schedule/types';
 export const SCHEDULE_DB = 'xray-4d-schedule';
 const DB_VERSION = 1;
 const RECORDS = 'models';
-/** XER files larger than this are not stored (the config and links are). */
+/** Schedule files (XER, Microsoft Project XML, CSV, or the schedule of an IFC) larger than this are not stored, the schedule and its baseline together (the config and links are). */
 export const MAX_STORED_XER = 24 * 1024 * 1024;
 
 export interface ScheduleRecord {
@@ -19,6 +19,8 @@ export interface ScheduleRecord {
   links: FourDLinks | null;
   /** The schedule the links were made for. `bytes` is the file as it was read (any encoding). */
   file: { name: string; hash: string; project: string; bytes?: ArrayBuffer } | null;
+  /** The baseline schedule (any format): same shape as `file`. Stored only while schedule and baseline together stay within MAX_STORED_XER. */
+  baseline?: { name: string; hash: string; project: string; bytes?: ArrayBuffer };
 }
 
 export interface ScheduleBackend {

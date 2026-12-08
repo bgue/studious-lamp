@@ -61,7 +61,7 @@ await tour.step('28.1 Try it step 4: reload on FZK-Haus, open the .xer, Import .
   await step(page, 'Link');
   const schedule = await sec(page, 'schedule');
   const ch = page.waitForEvent('filechooser');
-  await schedule.getByRole('button', { name: /Open \.xer/ }).click();
+  await schedule.getByRole('button', { name: /Open schedule/ }).click();
   await (await ch).setFiles(XER);
   await page.waitForFunction(() => window.__xray4dSchedule.summary()?.project === 'FZK-HAUS', null, { timeout: 60000 });
   const cfg = await sec(page, 'configure');

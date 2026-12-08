@@ -20,6 +20,7 @@ import { registerTool } from '../tools/registry';
 import { note, section } from '../tools/ui';
 import { el } from '../ui/dom';
 import { installDropZone } from '../ui/dropZone';
+import { detectScheduleFormat } from '../schedule/read';
 
 /** Above this total size the loader warns (and carries on). */
 export const LARGE_INPUT_BYTES = 100 * 1024 * 1024;
@@ -330,13 +331,13 @@ export const fileLoaderPlugin: AppPlugin = (() => {
     promptOff = askPrompt(files.length, (what) => { promptOff = null; if (what) void openFiles(files, what); });
   };
 
-  /** An .xer or a .4d.json dropped or picked: the schedule workflow of the 4D tab reads it. */
+  /** A schedule (.xer, Microsoft Project .xml, a schedule .csv) or a .4d.json dropped or picked: the schedule workflow of the 4D tab reads it. */
   async function openSchedule(files: File[]): Promise<void> {
     const api = window.__xray4dSchedule;
     if (!api) { fail('This build has no 4D tab'); return; }
     api.open('schedule');
     for (const f of files) {
-      if (/\.xer$/i.test(f.name)) {
+      if (!/\.4d\.json$/i.test(f.name)) {
         const r = api.load(new Uint8Array(await f.arrayBuffer()), f.name);
         setStatus(r.message);
       } else {
@@ -346,13 +347,23 @@ export const fileLoaderPlugin: AppPlugin = (() => {
     }
   }
 
+  /** An .xml or .csv file is a schedule only when its content says so (a CSV may be an issue list, an XML anything): the first 64 kB are tested. */
+  async function isScheduleFile(f: File): Promise<boolean> {
+    try {
+      return detectScheduleFormat(new Uint8Array(await f.slice(0, 65536).arrayBuffer())) !== null;
+    } catch { return false; }
+  }
+
   /** How a load relates to the open model: a plain open replaces it; add and remove re-federate its sources and keep the user's state. */
   type LoadMode = 'open' | 'add' | 'remove';
 
   async function openFiles(files: File[], mode: LoadMode = 'open'): Promise<void> {
     if (!app) return;
-    // a P6 schedule (.xer) and a 4D configuration (.4d.json) go to the 4D tab; the other files open as a model
-    const sched = files.filter((f) => /\.xer$/i.test(f.name) || /\.4d\.json$/i.test(f.name));
+    // a schedule (.xer, or an .xml / .csv whose content is one) and a 4D configuration (.4d.json) go to the 4D tab; the other files open as a model
+    const maybe = files.filter((f) => /\.(xml|csv)$/i.test(f.name));
+    const sniffed = new Set<File>();
+    for (const f of maybe) if (await isScheduleFile(f)) sniffed.add(f);
+    const sched = files.filter((f) => /\.xer$/i.test(f.name) || /\.4d\.json$/i.test(f.name) || sniffed.has(f));
     if (sched.length > 0) {
       void openSchedule(sched);
       files = files.filter((f) => !sched.includes(f));

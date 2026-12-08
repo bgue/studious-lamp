@@ -33,7 +33,7 @@ async function setTradeQueries(page, except = []) {
   }
 }
 
-await tour.step('26.1 Try it steps 1-3: FZK-Haus, 4D tab opens on Link, Open .xer, the summary, Configure sources', async () => {
+await tour.step('26.1 Try it steps 1-3: FZK-Haus, 4D tab opens on Link, Open schedule, the summary, Configure sources', async () => {
   const page = await open('model=fzk-haus');
   await ui.tab(page, '4D');
   await page.waitForSelector('#dk-pane-4d .x4');
@@ -43,9 +43,9 @@ await tour.step('26.1 Try it steps 1-3: FZK-Haus, 4D tab opens on Link, Open .xe
   const secs = await page.evaluate(() => [...document.querySelectorAll('#dk-pane-4d details[data-sec]')].filter((d) => d.getBoundingClientRect().height > 0).map((d) => d.querySelector(':scope > summary').textContent.trim()));
   tour.check('"It holds the sections Schedule, Configure and Link"', ['Schedule', 'Configure', 'Link'].every((s, i) => secs[i]?.startsWith(s)), secs.join(' | '));
   const schedule = await sec(page, 'schedule');
-  tour.check('step 2: Schedule has the button "Open .xer"', (await schedule.getByRole('button', { name: /Open \.xer/ }).count()) === 1, (await schedule.locator('button').allInnerTexts()).join());
+  tour.check('step 2: Schedule has the button "Open schedule"', (await schedule.getByRole('button', { name: /Open schedule/ }).count()) === 1, (await schedule.locator('button').allInnerTexts()).join());
   const ch = page.waitForEvent('filechooser');
-  await schedule.getByRole('button', { name: /Open \.xer/ }).click();
+  await schedule.getByRole('button', { name: /Open schedule/ }).click();
   await (await ch).setFiles(XER);
   await page.waitForFunction(() => window.__xray4dSchedule.summary()?.project === 'FZK-HAUS', null, { timeout: 60000 });
   await page.waitForFunction(() => /FZK-HAUS/.test(document.querySelector('#dk-pane-4d [data-x4=schedule-summary]')?.textContent ?? '') && /Crew size|Responsible/.test(document.querySelector('#dk-pane-4d [data-x4=schedule-summary]')?.textContent ?? ''), null, { timeout: 60000 }).catch(() => {});
@@ -83,7 +83,7 @@ await tour.step('26.1 Try it steps 6-8: Link schedule, read the result, suggesti
   const page = await open('model=fzk-haus');
   await toLink(page);
   const ch = page.waitForEvent('filechooser');
-  await (await sec(page, 'schedule')).getByRole('button', { name: /Open \.xer/ }).click();
+  await (await sec(page, 'schedule')).getByRole('button', { name: /Open schedule/ }).click();
   await (await ch).setFiles(XER);
   await page.waitForFunction(() => window.__xray4dSchedule.summary()?.project === 'FZK-HAUS', null, { timeout: 60000 });
   const cfgSec = await sec(page, 'configure');
@@ -147,7 +147,7 @@ await tour.step('26.1 Activities with nothing in the model: Not modelled, Mark a
   const page = await open('model=fzk-haus');
   await toLink(page);
   const ch = page.waitForEvent('filechooser');
-  await (await sec(page, 'schedule')).getByRole('button', { name: /Open \.xer/ }).click();
+  await (await sec(page, 'schedule')).getByRole('button', { name: /Open schedule/ }).click();
   await (await ch).setFiles(XER);
   await page.waitForFunction(() => window.__xray4dSchedule.summary()?.project === 'FZK-HAUS', null, { timeout: 60000 });
   const cfg = await sec(page, 'configure');
@@ -228,7 +228,7 @@ await tour.step('26.3 Save the links into the IFC: Save IFC with 4D links, Activ
   await page.evaluate(async () => { await window.__xray4dMap.ready(); await window.__xray4dSchedule.ready(); });
   await toLink(page);
   const ch = page.waitForEvent('filechooser');
-  await (await sec(page, 'schedule')).getByRole('button', { name: /Open \.xer/ }).click();
+  await (await sec(page, 'schedule')).getByRole('button', { name: /Open schedule/ }).click();
   await (await ch).setFiles(XER);
   await page.waitForFunction(() => window.__xray4dSchedule.summary()?.project === 'FZK-HAUS', null, { timeout: 60000 });
   await page.evaluate((c) => window.__xray4dSchedule.loadConfig(c), JSON.stringify(SAMPLE));
@@ -262,7 +262,7 @@ await tour.step('26.3 Save the links into the IFC: Save IFC with 4D links, Activ
   await page2.evaluate(async () => { await window.__xray4dMap.ready(); await window.__xray4dSchedule.ready(); });
   await toLink(page2);
   const ch3 = page2.waitForEvent('filechooser');
-  await (await sec(page2, 'schedule')).getByRole('button', { name: /Open \.xer/ }).click();
+  await (await sec(page2, 'schedule')).getByRole('button', { name: /Open schedule/ }).click();
   await (await ch3).setFiles(XER);
   await page2.waitForFunction(() => window.__xray4dSchedule.summary()?.project === 'FZK-HAUS', null, { timeout: 60000 });
   const c2s = await sec(page2, 'configure');

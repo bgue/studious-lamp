@@ -51,6 +51,10 @@ The kind of file is taken from its first bytes, so a wrongly named file still op
 | Format | Read | Write | Notes |
 | --- | --- | --- | --- |
 | Primavera P6 export (`.xer`) | yes | no | The schedule. One at a time. |
+| Microsoft Project XML (MSPDI, `.xml`) | yes | no | A schedule. Found by content, so a name is not needed. Activity ID: the custom field "Activity ID", else the WBS code, else the outline number, else the UID (28.1A). |
+| Schedule table (`.csv`) | yes | no | A schedule from a spreadsheet: id, name, start and finish columns, comma or semicolon, UTF-8 or Windows-1252. A `.csv` that is not a schedule is not taken for one. |
+| IFC work schedule (`IfcWorkSchedule`, `IfcTask`, `IfcTaskTime`) | yes | yes | Read from the model with **Use the schedule in the model** (IFC4 and IFC4X3); written by Save IFC with the 4D box on. |
+| Baseline | yes | no | Any of the three schedule file formats, set with **Baseline** in the Schedule section, matched by activity ID. |
 | 4D configuration (`.4d.json`, `xray-4d-config/1`) | yes | yes | How activity codes, user fields and WBS levels map to location, trade and zone. Dropping one on the viewer loads it as a configuration. |
 | Storyboard (`.pdf`) | no | yes, **Storyboard PDF** or `xray-4d storyboard` | Still frames of the film with date, week, running work and the legend (27A.2). It is a picture book, not a file you can read back. |
 | 4D plan (`xray-4d-plan/1`) | `xray-4d`, packed pages | `xray-4d plan` | What each element does at each date. Used by the player and by `xray-4d`. It also ends in `.4d.json`, like the configuration. The `schema` field tells them apart. |
@@ -62,7 +66,7 @@ The kind of file is taken from its first bytes, so a wrongly named file still op
 The schema is `schema/linkml/xray_4d.yaml`. Two files are made from it: `xray_4d.sql` (SQL tables) and `xray_4d.schema.json`
 (JSON Schema). `links.json`, which the viewer writes, validates against the JSON Schema.
 
-- An activity is identified by its P6 Activity ID. An element is identified by its IFC GlobalId. A new XER or a re-exported IFC keeps every assignment and link.
+- An activity is identified by its Activity ID (the P6 `task_code`, or the ID rule of the format, 28.1A). An element is identified by its IFC GlobalId. A new XER or a re-exported IFC keeps every assignment and link.
 - Rows have a status: `proposed`, `accepted`, `rejected` or `superseded`. Only accepted rows drive the 4D plan and go into the IFC.
 - Schedule dates have no time zone (as P6 writes them). Record times (`created_at`, `reviewed_at`) have one.
 - `reviewed_by` is personal data. It stays in the dataset. It is never in a link or a packed page, and goes into the IFC only if you ask.

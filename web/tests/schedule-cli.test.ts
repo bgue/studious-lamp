@@ -69,6 +69,19 @@ describe('xray-4d inspect', () => {
     expect(r.stdout).toMatch(/calendar Baustelle \(defekt\): clndr_data could not be read/);
   });
 
+  it('inspects a Microsoft Project XML, a CSV table and an IFC with a work schedule by their content', () => {
+    for (const [f, format, tasks] of [['fzk-haus.mspdi.xml', 'mspdi', 60], ['fzk-haus.csv', 'csv', 46]] as const) {
+      const r = run('inspect', resolve(web, 'public/samples', f), '--json');
+      expect(r.status).toBe(0);
+      const j = JSON.parse(r.stdout);
+      expect(j).toMatchObject({ format, encoding: format, project: { shortName: 'FZK-HAUS', dataDate: '2027-05-19T08:00' } });
+      expect(j.activities.total).toBe(tasks);
+      expect(j.relations.total).toBe(64);
+    }
+    const human = run('inspect', resolve(web, 'public/samples/fzk-haus.csv'));
+    expect(human.stdout).toMatch(/File\s+fzk-haus.csv\s+\(CSV table\)/);
+  });
+
   it('exits 2 for usage problems and 3 for input problems', () => {
     expect(run().status).toBe(2);
     expect(run('frobnicate').status).toBe(2);
@@ -79,7 +92,7 @@ describe('xray-4d inspect', () => {
     expect(run('inspect', fx('missing.xer')).status).toBe(3);
     const notXer = run('inspect', resolve(web, 'package.json'));
     expect(notXer.status).toBe(3);
-    expect(notXer.stderr).toMatch(/not an XER file/);
+    expect(notXer.stderr).toMatch(/not a schedule file/);
   });
 
   it('prints help for the tool and for inspect, exit 0', () => {
@@ -88,7 +101,7 @@ describe('xray-4d inspect', () => {
     expect(top.stdout).toMatch(/inspect/);
     const h = run('inspect', '--help');
     expect(h.status).toBe(0);
-    expect(h.stdout).toMatch(/Usage: xray-4d inspect <schedule\.xer>/);
+    expect(h.stdout).toMatch(/Usage: xray-4d inspect <schedule\.xer/);
     expect(h.stdout).toMatch(/--depth N/);
   });
 });

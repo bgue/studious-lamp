@@ -1,6 +1,8 @@
 // Bundle entry for the xray-4d CLI: tools/xray-4d.mjs builds this (vite ssr, one ES module, no dependencies) into
 // tools/xray-4d/schedule.bundle.mjs when it is missing or older than src/schedule. Only pure modules are re-exported.
 export { parseXer, decodeXer, parseCalendarData } from '../../src/schedule/xer';
+// Every schedule format (P6 XER, Microsoft Project XML, CSV, the IFC work schedule), detected by content.
+export { parseSchedule, detectScheduleFormat, listScheduleProjects, FORMAT_LABEL } from '../../src/schedule/read';
 export { calendarDate, isWorking, workingIntervals, workingMinutesBetween, addWorkingMinutes } from '../../src/schedule/calendar';
 export type { Schedule, ScheduleTask, ScheduleCalendar, ScheduleWbs } from '../../src/schedule/types';
 // The pipeline the link / plan / report commands run (pure modules), and the IFC 4D write-back.

@@ -4,8 +4,7 @@
 
 The schedule changes every week. If the film and the link report are made by clicking, they get made when someone has
 time. If they are made by a command, they can be made every Monday by a machine, and the only human work left is
-looking at what it found. The command line also reaches things the viewer's tab does not: a baseline schedule, a
-whole-job render with no browser window, and a full write of the schedule into a copy of the IFC.
+looking at what it found. The command line also reaches things the viewer's tab does not: a whole-job render with no browser window, and a full write of the schedule into a copy of the IFC.
 
 ### The idea
 
@@ -14,7 +13,7 @@ leaves a file that a person can open and correct, and every step is deterministi
 That is what makes a weekly run safe.
 
 ```
-schedule.xer + model.ifc --link--> links.json (+ link-report.html, + model.4d.ifc)
+schedule (.xer, .xml, .csv or IFC) + model.ifc --link--> links.json (+ link-report.html, + model.4d.ifc)
 links.json --plan--> build.4d.json --script--> film.xrayanim (editable)
                                    --render--> build.mp4
                                    --pack----> build.html (kiosk page, autoplay)
@@ -24,7 +23,7 @@ xray-4d all ... -o out/   every step in one run, stopping at the first failure
 Run it from the `web/` folder of the repository (Node 22 needed):
 
 ```
-node tools/xray-4d.mjs inspect schedule.xer
+node tools/xray-4d.mjs inspect schedule.xer      # or schedule.xml, schedule.csv, model.ifc
 npm run 4d -- inspect schedule.xer --json
 ```
 
@@ -34,7 +33,7 @@ Every command has `--help`.
 
 | Command | Does | Main output |
 | --- | --- | --- |
-| `inspect` | reads an XER and reports on it | a text report, or JSON with `--json` |
+| `inspect` | reads a schedule (XER, Microsoft Project XML, CSV or IFC) and reports on it | a text report, or JSON with `--json` |
 | `link` | links activities to elements | `links.json`, optional report and IFC copy |
 | `plan` | builds the 4D plan | `build.4d.json` |
 | `script` | the director writes an editable script | `film.xrayanim` |
@@ -52,19 +51,23 @@ Progress and warnings go to stderr, results to `-o`. For `link` and `plan`, leav
    64 relations, the code types Level, Trade and Phase with their values, the calendar with its holidays, and the WBS
    tree with the activity count of each node.
 3. Add `--depth 3` to see more WBS levels. Add `--json` for a machine-readable summary (`xray-4d-inspect/1`).
+4. Run it on `public/samples/fzk-haus.mspdi.xml` and `public/samples/fzk-haus.csv`: the `File` line names the format, and the project, data date and
+   64 relations are the same. (The XML shows 60 activities because its 14 WBS summaries count as activities of type WBS summary.)
 
 A file with several projects needs `--project NAME`; without it, the error lists them.
 
 ### inspect
 
-`inspect schedule.xer [--project NAME] [--depth N] [--json]`. The reader looks fields up by name, so a different P6 version
-with other column order still reads. It takes UTF-8, or Windows-1252 as P6 writes it. Data problems become warnings; only
-a file that is not an XER, or a project choice that cannot be made, stops the tool.
+`inspect schedule [--project NAME] [--depth N] [--json]`. The file may be a P6 `.xer`, a Microsoft Project XML, a CSV table or an
+IFC with a work schedule (chapter 28.1A): the tool finds the format from the content and prints it on the `File` line (and as
+`format` in the JSON). The P6 reader looks fields up by name, so a different P6 version with other column order still reads. It takes
+UTF-8, or Windows-1252 as P6 and Excel write it. Data problems become warnings; only a file that is no schedule (exit 3 with the
+message "not a schedule file"), or a project choice that cannot be made, stops the tool.
 
 ### link
 
 ```
-xray-4d link model.ifc schedule.xer --config map.4d.json [--assignments a.json] [--prior links.json]
+xray-4d link model.ifc schedule --config map.4d.json [--assignments a.json] [--prior links.json]
              [--id-property P] [--min-coverage 0.9] [--project NAME] [--write-ifc out.ifc] [--report r.html] -o links.json
 ```
 
@@ -79,7 +82,7 @@ exit code is 4. That makes the exit code a gate for a pipeline without hiding th
 ### plan
 
 ```
-xray-4d plan model.ifc schedule.xer links.json --config map.4d.json [--view planned|actual|variance] [--baseline b.xer]
+xray-4d plan model.ifc schedule links.json --config map.4d.json [--view planned|actual|variance] [--baseline b.xer|.xml|.csv]
              [--window all|lookahead:6w|range:2027-05-01..2027-07-01] [--length 120s | --pace 1w=2s] [--write-ifc out.ifc]
              -o build.4d.json
 ```
@@ -90,8 +93,8 @@ the names), `--legend on|off`, `--strip on|off` and `--no-temporary-works` (leav
 `--no-temporary-works` too.
 
 The style comes from the configuration; flags override it. `--length` fits the film to a length. `--pace 1w=2s` fixes the
-speed (one schedule week per 2 s). Give one of them, not both. `lookahead:6w` starts at the data date. A baseline `.xer` is
-matched by activity code and gives the planned side of the variance view.
+speed (one schedule week per 2 s). Give one of them, not both. `lookahead:6w` starts at the data date. A baseline in any
+of the schedule formats is matched by activity ID and gives the reference side of the variance view (the viewer's **Baseline** button does the same).
 
 ### script
 
@@ -143,7 +146,7 @@ model. The last line on stdout is a JSON summary (file, pages, frames, bytes). E
 ### all
 
 ```
-xray-4d all model.ifc schedule.xer --config map.4d.json -o out/ [--no-render] [--min-coverage 0.9] [--write-ifc]
+xray-4d all model.ifc schedule --config map.4d.json -o out/ [--no-render] [--min-coverage 0.9] [--write-ifc]
             [--script F] [--view V] [--window W] [--length T] [--size S] [--fps N]
 ```
 

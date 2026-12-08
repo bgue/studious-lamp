@@ -208,7 +208,7 @@ function formatCounts(counts, labels) {
 export function formatInspect(s) {
   const lines = [];
   const p = s.project;
-  if (s.file) lines.push(`File         ${s.file}`);
+  if (s.file) lines.push(`File         ${s.file}${s.format ? `  (${s.format === 'xer' ? 'Primavera P6 XER' : s.format === 'mspdi' ? 'Microsoft Project XML' : s.format === 'csv' ? 'CSV table' : s.format === 'ifc' ? 'IFC work schedule' : s.format})` : ''}`);
   lines.push(`Project      ${p.shortName}${p.name ? `  ${p.name}` : ''}`);
   lines.push(`Data date    ${p.dataDate ?? 'not set'}`);
   lines.push(`Source       sha256 ${s.sourceHash.slice(0, 16)}..., ${s.encoding}`);
@@ -257,21 +257,24 @@ export function formatInspect(s) {
 
 async function inspect(args, io) {
   const file = args._[0];
-  if (!file) throw usage('inspect needs a schedule file: xray-4d inspect schedule.xer [--project X] [--json]');
+  if (!file) throw usage('inspect needs a schedule file: xray-4d inspect <schedule file> [--project X] [--json]');
   if (args._.length > 1) throw usage(`inspect takes one file, got ${args._.length}`);
   const path = resolve(file);
   if (!existsSync(path) || !statSync(path).isFile()) throw input(`cannot read ${file}`);
   const bytes = new Uint8Array(readFileSync(path));
   const parser = await loadParser();
-  const { encoding } = parser.decodeXer(bytes);
   let schedule;
+  let format;
   try {
-    schedule = parser.parseXer(bytes, { project: args.project });
+    format = parser.detectScheduleFormat(bytes);
+    schedule = parser.parseSchedule(bytes, { project: args.project, name: basename(file) });
   } catch (e) {
     throw input(`${basename(file)}: ${e.message}`);
   }
+  const encoding = format === 'xer' ? parser.decodeXer(bytes).encoding : format;
   const summary = summarize(schedule, { encoding, depth: args.depth ?? 2 });
   summary.file = basename(file);
+  summary.format = format;
   io.out(args.json ? JSON.stringify(summary, null, 2) : formatInspect(summary));
   return EXIT_OK;
 }
@@ -281,8 +284,8 @@ const INSPECT_OPTIONS = { '--project': 'string', '--json': 'bool', '--depth': 'i
 /** Subcommand table: name -> { summary, usage, options, run }. Later commands are added here. */
 export const COMMANDS = {
   inspect: {
-    summary: 'projects, data date, activity counts, codes, user fields, calendars, WBS tree and warnings of a P6 .xer file',
-    usage: 'xray-4d inspect <schedule.xer> [--project NAME] [--depth N] [--json]',
+    summary: 'projects, data date, activity counts, codes, user fields, calendars, WBS tree and warnings of a schedule file (P6 .xer, Microsoft Project .xml, .csv, or an IFC with a work schedule)',
+    usage: 'xray-4d inspect <schedule.xer|.xml|.csv|.ifc> [--project NAME] [--depth N] [--json]',
     options: INSPECT_OPTIONS,
     optionHelp: [
       '  --project NAME   the project to read, by short name (needed when the file holds several)',
