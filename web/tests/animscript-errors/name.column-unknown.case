@@ -4,3 +4,5 @@ tint everything by fourd.percnt
 fzk
 --- expect
 error | name.column-unknown | 1:20-32 | `fourd.percnt` is not a column of the fourd extension. | Did you mean `fourd.percent`? The fourd columns are activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, siteProgress and 1 more. | Change to `fourd.percent`.
+--- trace
+1:20 | compile |  |  | tint | {"kind":"column","namespace":"fourd","column":"percnt"} | 

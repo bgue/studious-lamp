@@ -8,3 +8,7 @@ fzk
 error | syntax.unexpected | 1:22-30 | I did not expect `conected` here. | Did you mean `connected`? A select statement is `select <elements>` or `select nothing`. | Change to `connected`.
 error | syntax.unexpected | 2:22-29 | I did not expect `upstrem` here. | Did you mean `upstream`? A select statement is `select <elements>` or `select nothing`. | Change to `upstream`.
 error | syntax.unexpected | 3:19-24 | I did not expect `excpt` here. | Did you mean `except`? A select statement is `select <elements>` or `select nothing`. | Change to `except`.
+--- trace
+1:22 | parse | Script > Statement > Simple > SelectStmt > Elements > Relation | word conected |  |  | within, near, clashing, connected, upstream, downstream, inside, except
+2:22 | parse | Script > Statement > Simple > SelectStmt > Elements > Relation | word upstrem |  |  | within, near, clashing, connected, upstream, downstream, inside, except
+3:19 | parse | Script > Statement > Simple > SelectStmt > Elements > Relation | word excpt |  |  | within, near, clashing, connected, upstream, downstream, inside, except

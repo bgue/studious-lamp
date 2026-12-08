@@ -4,3 +4,5 @@ hide everything except class IfcSlab within 2 m class IfcStair
 fzk
 --- expect
 error | syntax.expected-word | 1:49-54 | Expected `of` after the distance. | For example: within 2 m of class IfcStair, or near class IfcStair within 2 m. | 
+--- trace
+1:49 | parse | Script > Statement > Simple > Visibility > Elements > Relation | word class |  |  | of

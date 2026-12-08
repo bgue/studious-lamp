@@ -5,6 +5,7 @@
 import type { DiagnosticTemplate } from './types';
 
 export const CORE_DIAGNOSTICS: Record<string, DiagnosticTemplate> = {
+  'internal.error': { severity: 'error', message: 'Something went wrong inside the script compiler at line {line}.', hint: 'This is a bug in the script compiler, not in your script. Copy the details and report them.' },
   'syntax.unknown-statement': { severity: 'error', message: 'I do not know the statement `{word}`.', hint: '{dym}', fix: 'Change to `{best}`.' },
   'op.param-unknown': { severity: 'error', message: '`{name}` is not a parameter of `{op}`.', hint: '{dym} {list}', fix: 'Change `{name}` to `{best}`.' },
   'op.param-missing': { severity: 'error', message: '`{op}` needs the parameter `{name}`.', hint: 'Give it as an argument, for example: run {op}({name} = ...).{others}' },

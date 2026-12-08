@@ -5,3 +5,5 @@ repeat 3 times
 none
 --- expect
 error | block.unclosed-plain | 1:1-7 | The `repeat` on line 1 has no `end repeat`. | Add a line `end repeat` after its last statement. | 
+--- trace
+1:1 | parse | Script > Statement > Repeat > Script | word repeat |  |  | 

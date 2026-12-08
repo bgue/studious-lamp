@@ -131,6 +131,20 @@ export const TOY_CLASH: ScriptExtension = {
   grammar: { ebnf: '', keywords: ['clash', 'clashes'] },
 };
 
+/** An extension that throws: `explode2` fails in compile, `parseboom` fails in parse. For the internal-error tests and its golden case. */
+export const TOY_BOOM: ScriptExtension = {
+  ns: 'boom',
+  title: 'Boom',
+  summary: 'A test extension whose statements throw.',
+  statements: [
+    { word: 'explode2', kind: 'boom.compile', usage: 'explode2', parse: () => ({}), compile: () => { throw new TypeError('compile boom'); } },
+    { word: 'parseboom', kind: 'boom.parse', usage: 'parseboom', parse: () => { throw new RangeError('parse boom'); }, compile: (_n, _c, t) => t + 1 },
+  ],
+  diagnostics: {},
+  help: [],
+  grammar: { ebnf: '', keywords: ['explode2', 'parseboom'] },
+};
+
 /** A second extension with a statement of the same word as the toy clash one: `inspect` is then ambiguous. */
 export const TOY_PLANT: ScriptExtension = {
   ns: 'plant',
@@ -165,6 +179,7 @@ export const HOSTS: Record<string, () => { opts: () => import('../src/anim/scrip
   'fzk-issues': () => ({ opts: () => ({ ...modelOptions(fzkModel()), issues: demoSource().source }), list: BUILTIN_EXTENSIONS }),
   /** Without the look extension: `ghost` and its like give `ext.not-built`. */
   'no-look': () => ({ opts: () => ({}), list: BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'look') }),
+  boom: () => ({ opts: () => ({}), list: [...BUILTIN_EXTENSIONS, TOY_BOOM] }),
   toy: () => ({ opts: () => ({ resolve: () => ['g1'], library: () => null, prepared: { clash: { rows: toyRows(3) } } }), list: [...BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'clash'), TOY_CLASH] }),
   'toy-ambiguous': () => ({ opts: () => ({ resolve: () => ['g1'] }), list: [...BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'clash' && e.ns !== 'plant'), TOY_CLASH, TOY_PLANT] }),
   'toy-many': () => ({ opts: () => ({ resolve: () => ['g1'], prepared: { clash: { rows: toyRows(600) } } }), list: [...BUILTIN_EXTENSIONS.filter((e) => e.ns !== 'clash'), TOY_CLASH] }),

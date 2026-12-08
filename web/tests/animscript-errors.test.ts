@@ -11,19 +11,26 @@ import { WEB } from './revision-helpers';
 
 const DIR = resolve(WEB, 'tests/animscript-errors');
 
-interface Case { file: string; script: string; host: string; expect: string[] }
+interface Case { file: string; script: string; host: string; expect: string[]; /** The optional `--- trace` section: one line per diagnostic, see `traceLine`; null when the case has none. */ trace: string[] | null }
 
 function parseCase(file: string): Case {
   const text = readFileSync(resolve(DIR, file), 'utf8');
-  const parts = text.split(/^--- (script|host|expect)\n/m);
+  const parts = text.split(/^--- (script|host|expect|trace)\n/m);
   const get = (k: string): string => {
     const i = parts.indexOf(k);
     return i < 0 ? '' : parts[i + 1]!.replace(/\n$/, '');
   };
-  return { file, script: get('script'), host: get('host').trim() || 'none', expect: get('expect').split('\n').filter(Boolean) };
+  return { file, script: get('script'), host: get('host').trim() || 'none', expect: get('expect').split('\n').filter(Boolean), trace: parts.indexOf('trace') < 0 ? null : get('trace').split('\n').filter(Boolean) };
 }
 
 const line = (d: ScriptDiagnostic): string => [d.severity, d.code ?? '', `${d.line}:${d.col}-${d.end}`, d.message, d.hint ?? '', d.fix?.title ?? ''].join(' | ');
+
+/** The technical part of a diagnostic on one line: phase | rule path | found | expected (what a `--- trace` section holds). */
+const traceLine = (d: ScriptDiagnostic): string => {
+  const t = d.trace;
+  const f = t?.found;
+  return [`${d.line}:${d.col}`, t?.phase ?? '', t?.rule?.join(' > ') ?? '', f ? (f.text === undefined ? f.kind : `${f.kind} ${f.text}`) : '', t?.stmt ?? '', t?.resolving ? JSON.stringify(t.resolving) : '', t?.expected?.join(', ') ?? ''].join(' | ');
+};
 
 export const cases = (): Case[] => readdirSync(DIR).filter((f) => f.endsWith('.case')).sort().map(parseCase);
 
@@ -33,7 +40,8 @@ describe('error golden cases', () => {
     it('writes the expectations', () => {
       for (const c of all) {
         const r = compileOn(c.host, c.script);
-        writeFileSync(resolve(DIR, c.file), `--- script\n${c.script}\n--- host\n${c.host}\n--- expect\n${r.errors.map(line).join('\n')}\n`);
+        const trace = c.trace ? `--- trace\n${r.errors.map(traceLine).join('\n')}\n` : '';
+        writeFileSync(resolve(DIR, c.file), `--- script\n${c.script}\n--- host\n${c.host}\n--- expect\n${r.errors.map(line).join('\n')}\n${trace}`);
       }
     });
     return;
@@ -47,6 +55,12 @@ describe('error golden cases', () => {
   for (const c of all) {
     it(`${c.file}: the exact list of diagnostics`, () => {
       expect(compileOn(c.host, c.script).errors.map(line)).toEqual(c.expect);
+    });
+  }
+
+  for (const c of all.filter((x) => x.trace)) {
+    it(`${c.file}: the trace of each diagnostic`, () => {
+      expect(compileOn(c.host, c.script).errors.map(traceLine)).toEqual(c.trace);
     });
   }
 

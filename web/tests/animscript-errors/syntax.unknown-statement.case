@@ -4,3 +4,5 @@ ghst everything
 none
 --- expect
 error | syntax.unknown-statement | 1:1-5 | I do not know the statement `ghst`. | Did you mean `ghost`? | Change to `ghost`.
+--- trace
+1:1 | parse | Script > Statement | word ghst |  |  | 

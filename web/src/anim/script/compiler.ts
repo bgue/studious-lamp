@@ -28,6 +28,8 @@ import type { OpParams, OpSchema } from '../../ops/types';
 import type { Cue, Ease, ElementRef, Score } from '../score';
 import type { ChunkUnit, Elements, Length, Num, Program, QueryCol, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
 import { ScriptError, didYouMean, editDistance, fixCandidate, nearest, typoFix } from './diagnostics';
+import type { TraceResolving } from './diagnostics';
+import { attachTrace, internalDiagnostic, splitSource } from './trace';
 import type { Severity } from './diagnostics';
 import './ext';
 import { collections as allCollections, extension, extensions, findCollection, findColumn, findStatement, isAmbiguous, listText, makeError, opAlias, opCheck, statementByKind, template, userExtensions, fmtCount } from './ext/registry';
@@ -267,6 +269,8 @@ class Compiler {
   /** What the statement being compiled is, for `ext.unavailable` ("repeat for each clash"). */
   private what = '';
   private site: Span = { line: 1, col: 1, end: 2 };
+  /** The kind of the statement being compiled (`site` is its span), for the trace of a diagnostic. */
+  private siteKind = '';
   private curT = 0;
   private allIdsCache: string[] | null | undefined;
   private readonly boundsCache = new Map<string, [number, number, number, number, number, number] | null>();
@@ -300,6 +304,25 @@ class Compiler {
       d.message += ` (inside \`${top.name}\`, called on line ${top.line})`;
       d.related = [...(d.related ?? []), { line: top.line, col: 1, end: 2, message: `\`${top.name}\` is called here.` }];
     }
+    const x = e.extras;
+    const prepared = d.code === 'ext.unavailable' || /(^|\.)pending$/.test(d.code ?? '');
+    attachTrace(d, this.srcLines(), {
+      phase: e.phase ?? (prepared ? 'prepare' : 'compile'),
+      ...(this.siteKind ? { stmt: this.siteKind } : {}),
+      ...(x.resolving ? { resolving: x.resolving as TraceResolving } : {}),
+    });
+    this.diags.push(d);
+  }
+  private srcLinesCache: string[] | null = null;
+  private srcLines(): string[] {
+    return (this.srcLinesCache ??= splitSource(this.sourceText));
+  }
+  /** Something that is not a `ScriptError` was thrown while compiling a statement: a bug. It becomes an `internal.error` diagnostic and the statement is dropped. */
+  bug(e: unknown, at: Span = this.site, stmt: string | undefined = this.siteKind || undefined): void {
+    const d = internalDiagnostic(e, at, 'compile', this.srcLines(), stmt);
+    const key = `${d.severity}|${d.line}|${d.col}|${d.message}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
     this.diags.push(d);
   }
   /** An error from a catalogue code (core or extension), at a span. */
@@ -889,6 +912,7 @@ class Compiler {
       throw new Abort();
     }
     this.site = s;
+    this.siteKind = s.kind;
     this.curT = t;
     try {
       return this.stmt1(s, t);
@@ -896,6 +920,12 @@ class Compiler {
       if (e instanceof ScriptError) {
         this.report(e);
         // a `put` or `add` that failed leaves its name unknown: errors that only follow from that are dropped (R3)
+        if (s.kind === 'put' || s.kind === 'add') this.poisoned.add(s.name.toLowerCase());
+        return t;
+      }
+      // a bug (anything else that is an Error, but not our own control flow): say so, drop the statement, go on
+      if (e instanceof Error && !(e instanceof Abort)) {
+        this.bug(e, s, s.kind);
         if (s.kind === 'put' || s.kind === 'add') this.poisoned.add(s.name.toLowerCase());
         return t;
       }
@@ -1395,11 +1425,11 @@ class Compiler {
         if (props[a.name]) continue;
         const near = nearest(a.name, names);
         const fix = typoFix(a.nameSpan, a.name, near);
-        throw this.codeErr('op.param-unknown', a.nameSpan, { name: a.name, op: s.op, list, best: fix?.[0]?.text ?? '' }, { suggestions: near, ...(fix ? { fix } : {}) });
+        throw this.codeErr('op.param-unknown', a.nameSpan, { name: a.name, op: s.op, list, best: fix?.[0]?.text ?? '' }, { suggestions: near, ...(fix ? { fix } : {}) }).with({ resolving: { kind: 'operator', schema: '/additionalProperties', keyword: 'additionalProperties' } });
       }
     }
     for (const k of schema.required ?? []) {
-      if (params[k] === undefined) throw this.codeErr('op.param-missing', s.opSpan, { name: k, op: s.op, others: names.length > 1 ? ` The parameters are ${listText(names)}.` : '' });
+      if (params[k] === undefined) throw this.codeErr('op.param-missing', s.opSpan, { name: k, op: s.op, others: names.length > 1 ? ` The parameters are ${listText(names)}.` : '' }).with({ resolving: { kind: 'operator', schema: '/required', keyword: 'required' } });
     }
     const checked = checkParams(schema, params);
     if (checked.ok) return checked;
@@ -1416,10 +1446,10 @@ class Compiler {
       const v = params[name];
       const got = typeof v === 'string' ? `the text "${v}"` : typeof v === 'number' ? `the number ${fmt(v)}` : typeof v === 'boolean' ? `${v ? 'yes' : 'no'}` : `${typed[2]}`;
       const sample = ({ integer: '3', number: '1.5', string: '"text"', boolean: 'yes' } as Record<string, string>)[typed[1]!] ?? '...';
-      throw this.codeErr('op.param-type', at, { name: path, want, got, op: s.op, sample });
+      throw this.codeErr('op.param-type', at, { name: path, want, got, op: s.op, sample }).with({ resolving: { kind: 'operator', schema: schemaPointer(path), keyword: 'type' } });
     }
     const problem = /^(must|longer|more|not a)/.test(rest) ? (rest.startsWith('not a') ? `is ${rest}` : rest) : `: ${rest}`;
-    throw this.codeErr('op.param-invalid', at, { name: path, problem: problem.startsWith(':') ? problem : ` ${problem}`, op: s.op });
+    throw this.codeErr('op.param-invalid', at, { name: path, problem: problem.startsWith(':') ? problem : ` ${problem}`, op: s.op }).with({ resolving: { kind: 'operator', schema: schemaPointer(path), keyword: faultKeyword(rest) } });
   }
 
   /** The rows whose fields pass the criteria of a `where` (the criteria language over the fields of the collection). */
@@ -2187,6 +2217,26 @@ function itText(c: NonNullable<Ctx>): string {
   return c.kind === 'set' ? c.name : c.kind === 'issue' ? c.guid : c.kind === 'row' ? c.def.label(c.row) : c.gid;
 }
 
+/** The JSON-schema keyword a fault message of `validate` (src/ops/schema.ts) is about. */
+function faultKeyword(rest: string): string {
+  if (/^expected \w+, got /.test(rest) || /^expected a file reference/.test(rest)) return /file reference/.test(rest) ? 'format' : 'type';
+  if (/^must be one of/.test(rest)) return 'enum';
+  if (/^must be at least/.test(rest)) return 'minimum';
+  if (/^must be at most/.test(rest)) return 'maximum';
+  if (/^longer than/.test(rest)) return 'maxLength';
+  if (/^more than \d+ items/.test(rest)) return 'maxItems';
+  if (/^not a |^the criteria are empty/.test(rest)) return 'format';
+  if (/^required$/.test(rest)) return 'required';
+  if (/^unknown parameter$/.test(rest)) return 'additionalProperties';
+  return 'schema';
+}
+
+/** The JSON pointer into the operator's schema for a fault path (`n`, `ids[2]`, `a.b`): `/properties/n`, `/properties/ids/items`, `/properties/a/properties/b`. */
+export function schemaPointer(path: string): string {
+  const parts = path.match(/[^.[\]]+|\[\d+\]/g) ?? [];
+  return parts.map((p) => (p.startsWith('[') ? '/items' : `/properties/${p}`)).join('');
+}
+
 /** Number as text for captions and messages: 2, 0.5, 1.25. */
 export function fmt(n: number): string {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 1e6) / 1e6);
@@ -2204,7 +2254,8 @@ export function compileProgram(program: Program, parseErrors: ScriptDiagnostic[]
     end = c.seq(program.body, 0);
     c.finish();
   } catch (e) {
-    if (!(e instanceof Abort) && !(e instanceof LoopSignal)) throw e;
+    if (e instanceof Error && !(e instanceof Abort)) c.bug(e);
+    else if (!(e instanceof Abort) && !(e instanceof LoopSignal)) throw e;
   }
   const errors = tidy([...parseErrors, ...c.diags]);
   const params = c.paramInfos;

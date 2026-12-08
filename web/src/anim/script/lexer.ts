@@ -51,23 +51,30 @@ const OPEN_QUOTES = new Set(['"', '“', '”', '„']);
 const CLOSE_QUOTES = new Set(['"', '”', '“']);
 const NBSP = /[\u00A0\u2007\u202F]/; // no-break spaces pasted from documents count as spaces
 
+/** The lexer's mark on an error: the phase and the grammar rules (section 1 of the grammar) it was in. */
+function lexFault(e: ScriptError): ScriptError {
+  e.phase = 'lex';
+  e.rule = /no closing quote/.test(e.message) ? ['Script', 'Token', 'String'] : /right after the number/.test(e.message) ? ['Script', 'Token', 'Number'] : /too long|more than \d+ lines/.test(e.message) ? ['Script'] : ['Script', 'Token'];
+  return e;
+}
+
 /** Split a text into lines of tokens. Lines with a lexical error are left out; the errors are collected. */
 export function lexScript(source: string): LexResult {
   const errors: ScriptError[] = [];
   const out: SourceLine[] = [];
   if (source.length > MAX_SOURCE_CHARS) {
-    errors.push(new ScriptError(`The script is too long (more than ${MAX_SOURCE_CHARS} characters).`, 1, 1, 2, 'Split it into several scripts.'));
+    errors.push(lexFault(new ScriptError(`The script is too long (more than ${MAX_SOURCE_CHARS} characters).`, 1, 1, 2, 'Split it into several scripts.')));
     return { lines: out, errors };
   }
   const rawLines = source.split(/\r\n|\r|\n/);
   if (rawLines.length > MAX_SOURCE_LINES) {
-    errors.push(new ScriptError(`The script has more than ${MAX_SOURCE_LINES} lines.`, MAX_SOURCE_LINES, 1, 2, 'Use `repeat` instead of writing the same lines again and again.'));
+    errors.push(lexFault(new ScriptError(`The script has more than ${MAX_SOURCE_LINES} lines.`, MAX_SOURCE_LINES, 1, 2, 'Use `repeat` instead of writing the same lines again and again.')));
     return { lines: out, errors };
   }
   rawLines.forEach((text, idx) => {
     const lineNo = idx + 1;
     const r = lexLine(text, lineNo);
-    if (r instanceof ScriptError) errors.push(r);
+    if (r instanceof ScriptError) errors.push(lexFault(r));
     else if (r.length > 0) out.push({ line: lineNo, tokens: r, text });
   });
   return { lines: out, errors };

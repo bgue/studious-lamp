@@ -1,0 +1,10 @@
+--- script
+wait 1 second
+explode2
+wait 1 second
+--- host
+boom
+--- expect
+error | internal.error | 2:1-9 | Something went wrong inside the script compiler at line 2. | This is a bug in the script compiler, not in your script. Copy the details and report them. | 
+--- trace
+2:1 | compile |  |  | ext |  | 

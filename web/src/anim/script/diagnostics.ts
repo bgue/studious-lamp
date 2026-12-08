@@ -32,6 +32,41 @@ export interface ScriptDiagnostic {
   /** The extension a message belongs to (`clash`): the editor links the help group. */
   extension?: string;
   related?: Array<{ line: number; col: number; end: number; message: string }>;
+  /** The technical side of the diagnostic (where in the grammar, what was found, what was resolved). Optional and additive. */
+  trace?: DiagnosticTrace;
+}
+
+export type TracePhase = 'lex' | 'parse' | 'compile' | 'prepare' | 'run';
+
+/** The token (or the end of the line) the parser stopped at. */
+export interface TraceFound {
+  /** `word`, `string`, `number`, `punct`, `colour`, `character` (lexer) or `end-of-line` / `end-of-input`. */
+  kind: string;
+  text?: string;
+  line: number;
+  col: number;
+}
+
+/** What a compile-phase error was resolving: `kind` is `operator`, `column`, `collection`, `name`, ..., the rest are plain facts (`op`, `schema`, `keyword`). */
+export type TraceResolving = { kind: string } & Record<string, string | number>;
+
+/**
+ * The technical part of a diagnostic, for a developer or an agent. Every field after `phase` is optional.
+ * `rule` names nonterminals of the grammar (docs-features/animation-script-grammar.md), outermost first.
+ */
+export interface DiagnosticTrace {
+  phase: TracePhase;
+  rule?: string[];
+  found?: TraceFound;
+  /** Token kinds or keywords that would be accepted at the place. */
+  expected?: string[];
+  /** Compile phase: the kind of the statement being compiled. */
+  stmt?: string;
+  resolving?: TraceResolving;
+  /** The source line with a line-number gutter, a caret under the marked columns, and a line of context before and after. */
+  excerpt?: string;
+  /** A bug in the script compiler (code `internal.error`): the JS error, its stack trimmed to src/anim/script. */
+  internal?: { name: string; message: string; stack: string[] };
 }
 
 /** The v2 parts of a diagnostic that an error carries along until it becomes a diagnostic. */
@@ -42,10 +77,16 @@ export interface ErrorExtras {
   fix?: ScriptDiagnostic['fix'];
   extension?: string;
   related?: ScriptDiagnostic['related'];
+  /** Compile phase: what was being resolved (see `TraceResolving`); merged by `with`. */
+  resolving?: TraceResolving;
 }
 
 /** An error that stops the statement being read; the parser collects it and goes on with the next line. */
 export class ScriptError extends Error {
+  /** The grammar rule path at the throw, outermost first; set by the parser while the error travels up. */
+  rule?: string[];
+  /** The phase the error comes from; the parser says `lex`, the compiler leaves it unset (`compile`). */
+  phase?: TracePhase;
   constructor(
     message: string,
     readonly line: number,
@@ -59,7 +100,10 @@ export class ScriptError extends Error {
   }
   /** The same error with v2 parts added. */
   with(extras: ErrorExtras): ScriptError {
-    return new ScriptError(this.message, this.line, this.col, this.end, this.hint, { ...this.extras, ...extras });
+    const e = new ScriptError(this.message, this.line, this.col, this.end, this.hint, { ...this.extras, ...extras, ...(this.extras.resolving || extras.resolving ? { resolving: { ...this.extras.resolving, ...extras.resolving } as TraceResolving } : {}) });
+    if (this.rule) e.rule = this.rule;
+    if (this.phase) e.phase = this.phase;
+    return e;
   }
   toDiagnostic(severity: Severity = 'error'): ScriptDiagnostic {
     const d: ScriptDiagnostic = { severity, line: this.line, col: this.col, end: Math.max(this.end, this.col + 1), message: this.message };
@@ -80,6 +124,45 @@ export function formatDiagnostic(d: ScriptDiagnostic): string {
   const where = d.line > 0 ? `Line ${d.line}, column ${d.col}: ` : '';
   const hint = d.hint ? ` ${d.hint}` : '';
   return `${where}${d.message}${hint}`;
+}
+
+/** The one-word form of a trace phase for the header of the detail block. */
+const foundText = (f: NonNullable<DiagnosticTrace['found']>): string => (f.text === undefined ? f.kind : `${f.kind} ${f.kind === 'string' ? `"${f.text}"` : JSON.stringify(f.text)}`);
+
+/**
+ * The technical block of a diagnostic, several lines, stable (tests snapshot it): the header with code and place, the excerpt with a
+ * caret, the grammar rule path, what was found and expected, the hint, and the compile detail or the stack of an internal error.
+ */
+export function formatDiagnosticDetail(d: ScriptDiagnostic): string {
+  const t = d.trace;
+  const out: string[] = [];
+  out.push(`${d.severity}[${d.code ?? 'script.error'}]${d.line > 0 ? ` line ${d.line}, col ${d.col}` : ''}`);
+  if (t?.excerpt) out.push(t.excerpt);
+  if (t) out.push(`phase: ${t.phase}`);
+  if (t?.rule?.length) out.push(`rule: ${t.rule.join(' > ')}`);
+  if (t?.found) out.push(`found: ${foundText(t.found)}`);
+  if (t?.expected?.length) out.push(`expected: ${t.expected.join(' | ')}`);
+  if (d.hint) out.push(`hint: ${d.hint}`);
+  if (t?.stmt) out.push(`statement: ${t.stmt}`);
+  if (t?.resolving) {
+    const { kind, ...rest } = t.resolving;
+    out.push(`resolving: ${kind}${Object.entries(rest).map(([k, v]) => ` ${k}=${typeof v === 'string' && /[\s,]/.test(v) ? JSON.stringify(v) : v}`).join('')}`);
+  }
+  if (t?.internal) {
+    out.push(`internal: ${t.internal.name}: ${t.internal.message}`);
+    for (const f of t.internal.stack) out.push(`  at ${f}`);
+  }
+  return out.join('\n');
+}
+
+/** The diagnostic as plain JSON data (trace included), safe to stringify and send. */
+export function diagnosticJson(d: ScriptDiagnostic): ScriptDiagnostic {
+  return JSON.parse(JSON.stringify(d)) as ScriptDiagnostic;
+}
+
+/** Human line, then the technical block, for each diagnostic: what the Script tab copies and the CLIs print with `--verbose`. */
+export function formatDiagnosticsText(list: readonly ScriptDiagnostic[]): string {
+  return list.map((d) => `${formatDiagnostic(d)}\n${formatDiagnosticDetail(d)}`).join('\n\n');
 }
 
 /** Edit distance (Levenshtein) of two short words. */

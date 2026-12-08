@@ -4,6 +4,7 @@
 
 import { ScriptError } from '../diagnostics';
 import type { ErrorExtras, FixEdit } from '../diagnostics';
+import { resolvingOf } from '../trace';
 import { CORE_DIAGNOSTICS } from './catalogue';
 import type { CollectionDef, ColumnDef, DiagnosticTemplate, RelationDef, ScriptExtension, SetDef, StatementDef } from './types';
 import type { Span } from '../ast';
@@ -251,6 +252,8 @@ export function makeError(code: string, args: Record<string, string | number>, a
   if (opts.fix && t.fix) extras.fix = { title: fill(t.fix, args), edits: opts.fix };
   if (owner && !owner.hidden) extras.extension = owner.ns;
   if (opts.related) extras.related = opts.related;
+  const resolving = resolvingOf(code, args);
+  if (resolving) extras.resolving = resolving;
   return new ScriptError(message, at.line, at.col, Math.max(at.end, at.col + 1), hint || undefined, extras);
 }
 

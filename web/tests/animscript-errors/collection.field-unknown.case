@@ -6,3 +6,5 @@ end repeat
 toy
 --- expect
 error | collection.field-unknown | 2:11-29 | A clash has no `prioriti`. | Did you mean `priority`? A clash has title, check, severity, priority, status and gap. | 
+--- trace
+2:11 | compile |  |  | caption | {"kind":"collection","collection":"clash","field":"prioriti"} | 

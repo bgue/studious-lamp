@@ -6,3 +6,6 @@ empty
 --- expect
 warning | select.nothing-matched | 1:8-21 | No element matches these elements, so nothing is selected. | Check the elements after `select`. | 
 warning | select.nothing-matched | 2:8-21 | No element matches these elements, so nothing is flown to. | Check the elements after `fly to`. | 
+--- trace
+1:8 | compile |  |  | select |  | 
+2:8 | compile |  |  | flyTo |  | 

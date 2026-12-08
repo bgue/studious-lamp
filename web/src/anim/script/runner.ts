@@ -4,6 +4,7 @@ import type { Cue, Score, ScorePlayerApi } from '../score';
 import { compileScript } from './compiler';
 import type { CompileOptions } from './compiler';
 import { formatDiagnostic } from './diagnostics';
+import { internalDiagnostic, splitSource } from './trace';
 import type { ScriptDiagnostic } from './diagnostics';
 import { parseScript } from './parser';
 import { prepareScript } from './prepare';
@@ -21,6 +22,8 @@ export interface RunResult {
   message: string;
   errors: ScriptDiagnostic[];
   score: Score | null;
+  /** When the score player threw: a run-phase diagnostic with the JS error in its trace. `errors` stays the compile diagnostics. */
+  failure?: ScriptDiagnostic;
 }
 
 export const NO_PLAYER_MESSAGE = 'The score player is not available in this build, so the script cannot run.';
@@ -44,7 +47,11 @@ export function runScript(text: string, opts: CompileOptions, player: ScorePlaye
       },
     });
   } catch (e) {
-    return { ok: false, message: `The player failed: ${e instanceof Error ? e.message : String(e)}`, errors, score };
+    const failure = internalDiagnostic(e, { line: 1 }, 'run', splitSource(text));
+    failure.code = 'run.player-failed';
+    failure.message = `The player failed: ${e instanceof Error ? e.message : String(e)}`;
+    failure.hint = 'The script compiled; the score player threw while starting it.';
+    return { ok: false, message: failure.message, errors, score, failure };
   }
   if (!started) return { ok: false, message: 'The player did not start (it may be busy).', errors, score };
   return { ok: true, message: `Playing: ${score.cues.length} step${score.cues.length === 1 ? '' : 's'}, ${Math.round(score.duration * 10) / 10} seconds.`, errors, score };

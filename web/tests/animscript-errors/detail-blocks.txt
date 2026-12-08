@@ -1,0 +1,128 @@
+### lex: no closing quote
+    wait 1
+    caption "abc
+    wait 2
+---
+error[syntax.character] line 2, col 9
+1 | wait 1
+2 | caption "abc
+  |         ^^^^
+3 | wait 2
+phase: lex
+rule: Script > Token > String
+found: end-of-line
+hint: End it with a double quote ".
+
+### lex: a letter after a number
+    fly to everything
+    wait 2x
+---
+error[syntax.character] line 2, col 7
+1 | fly to everything
+2 | wait 2x
+  |       ^
+phase: lex
+rule: Script > Token > Number
+found: character "x"
+hint: Durations are in seconds or minutes: write 2s, 2 seconds or 2 minutes. Write a space between a number and a word.
+
+### parse: a misspelt relation word
+    select class IfcPump withn storey "L1"
+---
+error[syntax.unexpected] line 1, col 22
+1 | select class IfcPump withn storey "L1"
+  |                      ^^^^^
+phase: parse
+rule: Script > Statement > Simple > SelectStmt > Elements > Relation
+found: word "withn"
+expected: within | near | clashing | connected | upstream | downstream | inside | except
+hint: Did you mean `within`? A select statement is `select <elements>` or `select nothing`.
+
+### parse: the line ends too soon
+    wait 1
+    fly to
+---
+error[syntax.expected] line 2, col 7
+1 | wait 1
+2 | fly to
+  |       ^
+phase: parse
+rule: Script > Statement > Simple > Fly > Elements
+found: end-of-input
+expected: where | class | set | the | selection | everything | it | elements
+hint: Write `where <criteria>`, `class IfcPump`, `set "Name"`, `the selection`, `everything`, `it`, `elements "id", "id"`, or `active`, `completed`, `critical`.
+
+### parse: a word where `to` is expected
+    fly x everything
+---
+error[syntax.expected] line 1, col 5
+1 | fly x everything
+  |     ^
+phase: parse
+rule: Script > Statement > Simple > Fly
+found: word "x"
+expected: to
+hint: For example: fly to class IfcPump over 3 seconds.
+
+### parse: a block that is never closed (context on both sides)
+    wait 1
+    repeat 2 times
+      wait 1
+    wait 2
+---
+error[block.unclosed-plain] line 2, col 1
+1 | wait 1
+2 | repeat 2 times
+  | ^^^^^^
+3 |   wait 1
+phase: parse
+rule: Script > Statement > Repeat > Script
+found: word "repeat"
+hint: Add a line `end repeat` after its last statement.
+
+### parse: an unknown statement
+    flyy to everything
+---
+error[syntax.unknown-statement] line 1, col 1
+1 | flyy to everything
+  | ^^^^
+phase: parse
+rule: Script > Statement
+found: word "flyy"
+hint: Did you mean `fly`?
+
+### compile: an operator argument of the wrong type
+    run select.where(criteria = "x", n = "two")
+---
+error[op.param-type] line 1, col 34
+1 | run select.where(criteria = "x", n = "two")
+  |                                  ^^^^^^^^^
+phase: compile
+hint: Write it like this: run select.where(n = 3).
+statement: run
+resolving: operator op=select.where param=n schema=/properties/n keyword=type
+
+### compile: an unknown column
+    wait 1
+    select where fourd.percnt < 50
+    wait 1
+---
+error[name.column-unknown] line 2, col 14
+1 | wait 1
+2 | select where fourd.percnt < 50
+  |              ^^^^^^^^^^^^
+3 | wait 1
+phase: compile
+hint: Did you mean `fourd.percent`? The fourd columns are activity, percent, plannedStart, plannedFinish, actualStart, actualFinish, state, late, ahead, notStarted, critical, siteProgress and 1 more.
+statement: select
+resolving: column namespace=fourd column=percnt
+
+### compile: a warning, nothing matches
+    select class IfcBeam
+---
+warning[select.nothing-matched] line 1, col 8
+1 | select class IfcBeam
+  |        ^^^^^^^^^^^^^
+phase: compile
+hint: Check the elements after `select`.
+statement: select
