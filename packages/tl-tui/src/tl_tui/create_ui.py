@@ -22,8 +22,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from tl_core.services.commands import Command
+from tl_mod_requisitions.commands import RaiseRequisition
 
-from tl_tui.action_ui import FormField
+from tl_tui.action_ui import ENVELOPE, FormField
 
 __all__ = ["CREATE_UI", "CreateUi"]
 
@@ -59,11 +60,44 @@ FOR_FIELD = FormField(
 
 # --- build functions: T01b material (marker)
 
+
 # --- build functions: T01c general (marker)
+def build_general(answers: dict[str, str]) -> RaiseRequisition:
+    body = {
+        "kind": "general",
+        "subject": answers["subject"],
+        "general_type": answers["general_type"],
+        "need_by": answers["need_by"] or None,
+        "priority": answers["priority"],
+    }
+    return RaiseRequisition.model_validate(
+        {**ENVELOPE, "requisition": body, "for_record_id": answers["for_record_id"] or None}
+    )
+
 
 #: ``(command, variant)`` -> the form. Literal entries, one per form ticket.
 CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
     # --- rows: T01a labour (marker)
     # --- rows: T01b material (marker)
     # --- rows: T01c general (marker)
+    ("RaiseRequisition", "general"): CreateUi(
+        command="RaiseRequisition",
+        variant="general",
+        label="Raise a general requisition",
+        page="requisitions",
+        view_word="requisitions.view",
+        fields=(
+            FormField("subject", "Subject"),
+            FormField(
+                "general_type",
+                "Type",
+                kind="choice",
+                choices=("crane_lift", "hot_work_support", "other"),
+            ),
+            NEED_BY_FIELD,
+            PRIORITY_FIELD,
+            FOR_FIELD,
+        ),
+        build=build_general,
+    ),
 }
