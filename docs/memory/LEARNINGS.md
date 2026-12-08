@@ -301,3 +301,23 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-X2-4** · 2026-11-15 · tags: tests, api
   Admin-only streams (`Agent.*`) never reach webhooks. A webhook contract or scenario test must exclude them, or it fails on the stream and not on the code under test.
   Evidence: T07 report; `docs/reports/P2-X2/T07.md`. Status: active
+
+- **L-P2-VP1-1** · 2026-12-08 · tags: process, tests
+  When several tickets add to one module, give each a per-ticket function name (`build_labour`, `build_material`) and its own marker comment in the shared file and in the shared pin test. A bare `build` binds to the last definition, and the markers let the three branches merge with no conflict.
+  Evidence: T01a, T01b, T01c reports; clean merge of the three. Status: active
+
+- **L-P2-VP1-2** · 2026-12-08 · tags: process, tests
+  A ticket that expects "event count +1" must name the event type: a create with `--for` writes the record, `Requisition.Raised` and a `requires` link (four events, not one). Count the named event in demos.
+  Evidence: T01a deviation 1 (298 to 302). Status: active
+
+- **L-P2-VP1-3** · 2026-12-08 · tags: tooling, tests
+  The server lower-cases response header names. A demo or test that greps a header uses a case-insensitive match (`grep -i`).
+  Evidence: T01a deviation 3 (`HX-Refresh`). Status: active
+
+- **L-P2-VP1-4** · 2026-12-08 · tags: tests, process
+  A demo negative check must reach the check it names. `variant=nosuch` hit the missing-row 404 and never the unknown-project check; send a valid variant. Make a helper that prints nothing on success echo the passed check, so the expected line in a ticket can be seen.
+  Evidence: security review F1, T04 report. Status: active
+
+- **L-P2-VP1-5** · 2026-12-08 · tags: tooling, env
+  `ruff format` puts two blank lines before a comment that sits directly above a top-level `def`, which shows as a whitespace-only difference in a shared marker region. Also `just check` takes longer than the 120 s foreground limit: run it in the background from the start. Ticket headers should not hardcode a worktree path; the harness gives its own.
+  Evidence: T01a, T01b, T03 reports. Status: active
