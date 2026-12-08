@@ -73,4 +73,8 @@ Stop and write *Blocked* if: the code list `GeneralRequisitionType` is not loade
 (implementer writes here)
 
 ## Decision
-(supervisor or orchestrator writes here)
+Owner-delegated, recorded by the orchestrator on the retry of this ticket (branch `p2/vp1-t01c-general`):
+1. Blank choice: no blank option. The type field keeps the three-code list only (`crane_lift`, `hot_work_support`, `other`). The test asserts exactly those three.
+2. Missing type: the route's text is correct. The test pins `! Type: choose crane_lift, hot_work_support, other`, status 422, no event.
+3. Bad `need_by`: keep the web field check. The test pins `! Needed by: write the date as YYYY-MM-DD` (as the labour tests do), status 422, no event. The route is not changed.
+Scope of the retry: only the three failing tests in `packages/tl-web/tests/test_web_create_general.py` were edited, plus this section. No other file changed.

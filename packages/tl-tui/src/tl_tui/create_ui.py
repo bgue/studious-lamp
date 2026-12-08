@@ -88,7 +88,6 @@ def build_material(answers: dict[str, str]) -> RaiseRequisition:
     )
 
 
-
 # --- build functions: T01c general (marker)
 def build_general(answers: dict[str, str]) -> RaiseRequisition:
     body = {

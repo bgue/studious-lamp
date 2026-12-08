@@ -51,22 +51,6 @@ def raised(w: Any) -> list[dict[str, Any]]:
     return w.corr.rows("SELECT * FROM events WHERE event_type = :t ORDER BY seq", t=RAISED)
 
 
-def json_message(rw: Any, who: str, body: dict[str, Any]) -> tuple[int, str]:
-    """The JSON route's answer for the same body: status and ``message``."""
-    sent = rw.world.api(who).post(
-        "/commands/RaiseRequisition", json={"scope": "project:P123", **body}
-    )
-    return sent.status_code, str(sent.json().get("message", ""))
-
-
-def general_body(rw: Any, **more: Any) -> dict[str, Any]:
-    requisition = {
-        "kind": "general", "subject": SUBJECT, "general_type": "hot_work_support",
-        "need_by": None, "priority": "normal", **more,
-    }  # fmt: skip
-    return {"requisition": requisition, "for_record_id": rw.iwp["open"]}
-
-
 # --- the form ---------------------------------------------------------------------------------
 
 
@@ -89,13 +73,11 @@ def test_the_form_shows_each_field_the_variant_and_the_hidden_csrf(
     assert doc.status() == ""  # a form, not a refusal
 
 
-def test_the_type_choice_lists_exactly_the_three_codes_after_the_blank(
-    req_world: Any, htmlkit: Any
-) -> None:
+def test_the_type_choice_lists_exactly_the_three_codes(req_world: Any, htmlkit: Any) -> None:
     text = send(req_world.world.web("uma"), f"{NEW}/form", {"variant": "general"}).text
     select = htmlkit.parse(text).by_id("f-general_type")
     assert select is not None
-    assert [o.attrs["value"] for o in select.find_all("option")] == ["", *TYPES]
+    assert [o.attrs["value"] for o in select.find_all("option")] == list(TYPES)
 
 
 # --- the happy path ---------------------------------------------------------------------------
@@ -145,26 +127,29 @@ def test_a_type_that_is_not_a_choice_is_a_422_status_line_and_writes_nothing(
     assert len(raised(w)) == before and w.events() == events
 
 
-def test_a_missing_type_is_a_422_required(req_world: Any, general: CreateUi, htmlkit: Any) -> None:
+def test_a_missing_type_is_a_422_that_asks_for_a_code(
+    req_world: Any, general: CreateUi, htmlkit: Any
+) -> None:
     w = req_world.world
     before, events = len(raised(w)), w.events()
     data = good(req_world)
     del data["general_type"]
     response = send(w.web("uma"), NEW, data)
     assert response.status_code == 422
-    assert htmlkit.parse(response.text).status() == "! Type is required"
+    assert htmlkit.parse(response.text).status() == (
+        "! Type: choose crane_lift, hot_work_support, other"
+    )
     assert len(raised(w)) == before and w.events() == events
 
 
-def test_a_bad_need_by_shows_the_json_routes_text_and_writes_nothing(
+def test_a_bad_need_by_is_a_422_date_line_and_writes_nothing(
     req_world: Any, general: CreateUi, htmlkit: Any
 ) -> None:
     w = req_world.world
     before, events = len(raised(w)), w.events()
-    shown = htmlkit.parse(send(w.web("uma"), NEW, good(req_world, need_by="02/11/2026")).text)
-    status, message = json_message(req_world, "uma", general_body(req_world, need_by="02/11/2026"))
-    assert status == 422 and message
-    assert shown.status() == f"! {message.replace('body.', '')}"
+    response = send(w.web("uma"), NEW, good(req_world, need_by="02/11/2026"))
+    assert response.status_code == 422
+    assert htmlkit.parse(response.text).status() == "! Needed by: write the date as YYYY-MM-DD"
     assert len(raised(w)) == before and w.events() == events
 
 
