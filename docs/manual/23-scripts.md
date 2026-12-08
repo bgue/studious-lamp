@@ -147,6 +147,14 @@ loaded it is an error.
 The editor colours statement words, options, text, numbers and comments, and underlines a problem in red (error) or amber (warning).
 Warnings do not stop the script. Errors do.
 
+Each problem also has a collapsed **Details** line. Open it for the technical part of the message: the phase (`lex`, `parse`, `compile`),
+the grammar rules the parser was in (`Script > Statement > Simple > SelectStmt > ...`, rules of the grammar page), the word it found,
+the words that would have fitted, and for a name or an operator argument what was being looked up. The source line is shown with a caret
+under the mark. **Copy details** copies every problem, the plain sentence and then this block, for a bug report or for an agent. If the
+compiler itself fails, the line says "Something went wrong inside the script compiler" and the details hold the JavaScript error. From a
+command line, `xray film --check script.xrayanim model.ifc --verbose` prints the same blocks and `--json` prints each problem as data with
+its `trace`. The fields are listed in `animation-script-errors.md`.
+
 The messages you will meet:
 
 | Message | What to do |

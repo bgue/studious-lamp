@@ -105,12 +105,13 @@ of the schedule formats is matched by activity ID and gives the reference side o
 
 ```
 xray-4d script build.4d.json --model model.ifc [--style calm|dynamic] [--labels N] [--no-explode] [--no-section]
-               [--explode auto|floor|off] [--fade S] [--name NAME] -o film.xrayanim [--notes notes.txt]
+               [--explode auto|floor|off] [--fade S] [--verbose] [--name NAME] -o film.xrayanim [--notes notes.txt]
 ```
 
 This is the director of chapter 27. The plan carries no geometry, so it needs `--model`: the IFC itself, or the sidecar
 JSON. The notes file has one line per decision: time, date, and what and why. The script is compiled once before it is
-written, as a check.
+written, as a check. If that check fails (a bug, since the director writes the script), add `--verbose` to print the technical block of
+each error: the rule path of the grammar, what was found and expected, and the excerpt of the line.
 
 ### render and pack
 
