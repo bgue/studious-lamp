@@ -84,3 +84,11 @@ The server never parses an expression. `check` and `evaluate` hand it to the chi
 | Make rule and inbound sources free text | A client could pose as automation, and loop protection reads the depth from the source. |
 | Run rules inside the writing transaction | A rule would block or fail a person's write; the worker follows the ledger instead. |
 | One stream for all inbound deliveries | Concurrent deliveries would contend on one stream version. |
+
+## Addendum 2026-12-08 (owner): staging for automation that does a person's work
+Agents, workflows, cron jobs and rules will make changes of more kinds over time. The owner agreed on 2026-12-08 that
+a change which a person's role would otherwise own goes through the staging path (the proposal stream, ADR-0027 and
+ADR-0029), so it can be reviewed and merged into the base ledger on accept. Mechanical automation (ingest, derivation,
+projections) stays a service actor running on its declared access, and is marked as automated. What may be changed, and
+how each kind is handled (refuse, stage, accept by policy), is set in a registry per record type and command at global
+and project level; the detailed design is deferred (`DEFERRED.md`, 2026-12-05).
