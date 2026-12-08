@@ -22,8 +22,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from tl_core.services.commands import Command
+from tl_mod_requisitions.commands import RaiseRequisition
 
-from tl_tui.action_ui import FormField
+from tl_tui.action_ui import ENVELOPE, FormField
 
 __all__ = ["CREATE_UI", "CreateUi"]
 
@@ -57,7 +58,20 @@ FOR_FIELD = FormField(
 # its own marker, and nothing else in this file, so three tickets merge without a conflict.
 # --- build functions: T01a labour (marker)
 
+
 # --- build functions: T01b material (marker)
+def build_material(answers: dict[str, str]) -> RaiseRequisition:
+    body = {
+        "kind": "material",
+        "subject": answers["subject"],
+        "need_by": answers["need_by"] or None,
+        "priority": answers["priority"],
+        "lines": [{"item_id": answers["item_id"], "qty": answers["qty"], "uom": answers["uom"]}],
+    }
+    return RaiseRequisition.model_validate(
+        {**ENVELOPE, "requisition": body, "for_record_id": answers["for_record_id"] or None}
+    )
+
 
 # --- build functions: T01c general (marker)
 
@@ -65,5 +79,22 @@ FOR_FIELD = FormField(
 CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
     # --- rows: T01a labour (marker)
     # --- rows: T01b material (marker)
+    ("RaiseRequisition", "material"): CreateUi(
+        command="RaiseRequisition",
+        variant="material",
+        label="Raise a material requisition",
+        page="requisitions",
+        view_word="requisitions.view",
+        fields=(
+            FormField("subject", "Subject"),
+            FormField("item_id", "Item id"),
+            FormField("qty", "Quantity", kind="number"),
+            FormField("uom", "Unit"),
+            NEED_BY_FIELD,
+            PRIORITY_FIELD,
+            FOR_FIELD,
+        ),
+        build=build_material,
+    ),
     # --- rows: T01c general (marker)
 }
