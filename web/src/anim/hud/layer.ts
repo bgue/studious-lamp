@@ -380,7 +380,9 @@ export class ScoreHudLayer implements HudLayer {
           if (c <= 0 || c >= frame.duration) continue;
           ctx.fillRect(Math.round((c / frame.duration) * W) - 1, H - 8, 2, 8);
         }
-        const text = fd && st.scheduleDate ? fd.view.date + `  W${String(fd.view.week).padStart(2, '0')}` : `${clock(t)} / ${clock(frame.duration)}`;
+        // a 4D film shows its date in the status line (hud/status.ts): no second date tag here
+        if (fd && st.scheduleDate) return;
+        const text = `${clock(t)} / ${clock(frame.duration)}`;
         ctx.font = font(11);
         const w = ctx.measureText(text).width + 10;
         ctx.fillStyle = 'rgba(12, 16, 22, 0.6)';

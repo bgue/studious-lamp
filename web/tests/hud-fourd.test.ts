@@ -172,7 +172,7 @@ describe('the 4D view at a moment', () => {
 });
 
 describe('the HUD layer draws the 4D items', () => {
-  it('draws the date and week instead of the m:ss clock, and the % complete', () => {
+  it('draws the date and week in the status line, with no m:ss clock and no second date tag, and the % complete', () => {
     const { ctx, layer } = draw(score(), 12);
     const v = fourdViewAt(score(), 12)!.view;
     expect(ctx.has(v.date)).toBe(true);
@@ -180,7 +180,7 @@ describe('the HUD layer draws the 4D items', () => {
     expect(ctx.has(/^Planned \d+\.\d %/)).toBe(true);
     expect(ctx.has(/Actual \d+\.\d %/)).toBe(true);
     expect(ctx.has(/^\d:\d\d \/ \d:\d\d$/)).toBe(false); // no m:ss clock
-    expect(ctx.has(`${v.date}  W${String(v.week).padStart(2, '0')}`)).toBe(true); // the date replaces it on the progress bar
+    expect(ctx.has(`${v.date}  W${String(v.week).padStart(2, '0')}`)).toBe(false); // no date tag on the progress bar: the status line has the date
     const d = layer.last!.fourd!;
     expect(d.date).toBe(v.date);
     expect(d.panel).toBeNull(); // no date badge in the viewport: the status line has the date
