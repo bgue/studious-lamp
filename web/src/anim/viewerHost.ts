@@ -292,7 +292,7 @@ export class ViewerScoreHost implements PlayerHost {
   }
 
   /** 4D: what the running schedule has done to the viewer (window.__xray4d.live). */
-  fourdLive(): { planMs: number | null; progress: number | null; hidden: number; alphaOverrides: number; tinted: number; glow: number; active: number; completed: number } {
+  fourdLive(): { planMs: number | null; progress: number | null; hidden: number; alphaOverrides: number; tinted: number; glow: number; active: number; completed: number; inactive: number } {
     const r = this.schedule;
     return {
       planMs: r && Number.isFinite(r.planTime) ? r.planTime : null,

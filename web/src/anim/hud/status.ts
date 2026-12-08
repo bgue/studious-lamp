@@ -145,7 +145,7 @@ export interface StatusLayout {
   text: string;
 }
 
-export const statusHeight = (compact: boolean, lines = compact ? 2 : 1): number => (compact ? 6 + lines * 14 : 24);
+export const statusHeight = (compact: boolean, lines = compact ? 2 : 1): number => (compact || lines === 2 ? 6 + lines * 14 : 24);
 
 /** Lay the status line out for `view`. Null when it has nothing to show (both parts off). */
 export function layoutStatus(ctx: Ctx, v: FourDView, o: StatusOptions): StatusLayout | null {
@@ -171,8 +171,9 @@ export function layoutStatus(ctx: Ctx, v: FourDView, o: StatusOptions): StatusLa
   const hasAct = o.activities && (items.length > 0 || v.moreActivities > 0 || v.notInModel);
   let fitted: FittedActivities | null = null;
   let outside = '';
-  const lines = o.compact && head && hasAct ? 2 : 1;
-  const sepW = head && hasAct && !o.compact ? 16 : 0;
+  // two rows on a phone, and on a narrow picture where the head leaves less than ~200 px for the activities
+  const lines = head && hasAct && (o.compact || inner - headW - 16 < 200) ? 2 : 1;
+  const sepW = head && hasAct && lines === 1 ? 16 : 0;
   // Room for the activities: on one line what the head leaves, on the second line (compact) the whole inner width.
   let room = lines === 2 || !head ? inner : inner - headW - sepW;
   if (hasAct) {

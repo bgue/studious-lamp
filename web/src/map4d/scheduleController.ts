@@ -11,6 +11,7 @@ import { registerPlan } from '../anim/fourd/plans';
 import { makeFourDScore } from '../anim/fourd/api';
 import { mapSpan, planTimeAt, secondsAtPlan } from '../anim/fourd/timeline';
 import { getScorePlayer } from '../anim/score';
+import { onPlayChange } from '../anim/player';
 import { getLiveSchedule } from '../anim/fourd/liveTask';
 import { filmLookOf } from '../anim/fourd/filmLook';
 import { syncGizmoToFilm } from './playUi';
@@ -132,13 +133,16 @@ export class ScheduleController {
   private lastScore: Score | null = null;
   private playDur = 0;
 
-  constructor(private readonly app: ViewerApp, readonly map: Map4dController) {}
+  constructor(private readonly app: ViewerApp, readonly map: Map4dController) {
+    // a 4D film (any score with a schedule: the Play button, a script, a recording) folds the view cube and the section strip while it plays
+    onPlayChange((playing, score) => syncGizmoToFilm('play', playing && !!score && score.cues.some((c) => c.kind === 'schedule4d')));
+  }
 
   ready(): Promise<void> { return Promise.all([this.ready_, this.nativeReady]).then(() => undefined); }
   private nativeReady: Promise<void> = Promise.resolve();
   onChange(cb: () => void): () => void { this.listeners.add(cb); return () => this.listeners.delete(cb); }
   private emit(): void {
-    syncGizmoToFilm(this.playing || this.recording);
+    syncGizmoToFilm('record', this.recording);
     for (const l of [...this.listeners]) l();
   }
   /** A recording is being set up or made (the export dialog is open): the film has the viewport then, as in a play. */

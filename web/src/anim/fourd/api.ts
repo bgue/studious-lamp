@@ -11,6 +11,7 @@ import type { FourDPlan } from '../../schedule/types';
 import { getScorePlayer, SCORE_SCHEMA } from '../score';
 import type { Cue, PlayOptions, Score } from '../score';
 import { buildDemoPlan } from './demoPlan';
+import { getLiveSchedule } from './liveTask';
 import type { DemoModel, DemoPlanOptions } from './demoPlan';
 import { planNames, registerPlan } from './plans';
 import { Schedule4dRunner } from './runner';
@@ -26,6 +27,8 @@ export interface FourDLive {
   glow: number;
   active: number;
   completed: number;
+  /** Elements drawn greyer by the inactive-work look. */
+  inactive?: number;
 }
 
 export interface FourDApi {
@@ -34,6 +37,8 @@ export interface FourDApi {
   play(plan: FourDPlan | { name: string }, seconds: number, extra?: Cue[], opts?: PlayOptions): boolean;
   state(at: number, plan?: FourDPlan): { planMs: number; counts: Record<string, number>; total: number };
   live(): FourDLive;
+  /** The look of the running film (inactive work, temporary works) and what it shows now; `patch` changes it at once (as the Look controls of the 4D tab do). Null when no film runs. */
+  look(patch?: { inactive?: number; temp?: 'off' | 'on' | 'alpha'; opacity?: number }): FourDLook | null;
   bench(plan?: FourDPlan, frames?: number): { frames: number; elements: number; msPerFrame: number; maxMs: number; buildMs: number };
   registerPlan(name: string, plan: FourDPlan): void;
   plans(): string[];
@@ -45,9 +50,21 @@ declare global {
   }
 }
 
+export interface FourDLook {
+  inactive: number;
+  temp: 'off' | 'on' | 'alpha';
+  opacity: number;
+  /** Elements that are drawn greyer now (the inactive channel of the sink). */
+  inactiveElements: number;
+  /** The temporary works layer: in the scene, shown, and the opacity of each kind's material (null: no temporary works in the plan). */
+  tempWorks: { attached: boolean; visible: boolean; opacity: Record<string, number> } | null;
+}
+
 export interface FourDApiHost {
   model(): DemoModel | null;
   live(): FourDLive;
+  /** The temporary works layer as it is now (null: none built). */
+  tempWorks?(): { attached: boolean; visible: boolean; opacity: Record<string, number> } | null;
 }
 
 const nullSink: LookSink = {
@@ -96,6 +113,13 @@ export function install4dApi(host: FourDApiHost): FourDApi {
       return { planMs: ms, counts, total: ev.n };
     },
     live: () => host.live(),
+    look: (patch) => {
+      const l = getLiveSchedule();
+      if (!l?.look) return null;
+      if (patch?.inactive !== undefined) l.setInactive?.(patch.inactive);
+      if (patch?.temp !== undefined || patch?.opacity !== undefined) l.setTempWorks?.(patch.temp ?? l.look.temp, patch.opacity);
+      return { inactive: l.look.inactive, temp: l.look.temp, opacity: l.look.tempOpacity, inactiveElements: (host.live() as FourDLive & { inactive?: number }).inactive ?? 0, tempWorks: host.tempWorks?.() ?? null };
+    },
     bench: (plan, frames = 120) => {
       const p = plan ?? last;
       if (!p) throw new Error('No plan: call demoPlan() first');

@@ -38,6 +38,7 @@ Erdgeschoss" to it.
 ### Choices and settings
 
 - **Show in the film** is their own layer switch. The rules are saved in the 4D configuration (`temporaryWorks`) and travel in `Export .4d.json`.
+- **Look while it plays**: Style **Temporary works** (off, on, alpha with an opacity 0 to 100) and the **Look** part of the Play bar change them at once; the script has `temporary works off|on|alpha N %`, and `--temporary-works off|on|alpha:N` does it on the command line (27.2, 32.2).
 - `xray-4d plan` reads the rules. `--no-temporary-works` leaves them out. `render` and `pack` show whatever the plan carries (32.2).
 
 ### Limits and gotchas

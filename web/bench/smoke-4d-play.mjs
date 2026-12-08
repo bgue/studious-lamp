@@ -3,7 +3,9 @@
 //   - visibility counts at several plan times match the plan's own state counts (hidden = future, active = tinted = glowing), and fall
 //     monotonically; tints are in the renderer colours of the active elements; the explode lifts the top storey and the collapse
 //     returns it; the section box is on while its cue runs; the focus follows the active elements; the HUD draws the schedule date,
-//     the S-curve and the legend (the overlay canvas has pixels where they sit);
+//     the S-curve and the legend (the overlay canvas has pixels where they sit); the date and the activities are one status line at the
+//     bottom (no date badge, no Now badge), the legend is a narrow vertical stack on the right edge; the view cube is folded while the
+//     film plays and back after; the inactive-work look greys the built elements and leaves the active ones alone;
 //   - at the end everything is restored (hides, colours, alpha, glow, selection, explode offsets, section box) and the camera is
 //     where it was; a seek gives the picture of a plan time; the cost of the state update;
 //   - a frame by frame video export of a 2 s schedule clip (640x360, 24 fps): the schedule renders in it (first and last frame
@@ -135,7 +137,8 @@ const page_snapshot = () => {
     sectionOn: !!window.__xraySection?.config.box.enabled,
     glowMask: r.glowMask ? Array.from(r.glowMask).filter((v) => v > 0).length : 0,
     glowRed: r.glowMask ? Array.from(r.glowMask).filter((v) => v === 2).length : 0,
-    hud: hs.last?.fourd ? { date: hs.last.fourd.date, week: hs.last.fourd.week, planned: hs.last.fourd.plannedPct, curve: !!hs.last.fourd.curve, legend: hs.last.fourd.legend?.entries ?? null, activities: hs.last.fourd.activities?.rows.length ?? 0, milestone: hs.last.fourd.milestone?.name ?? null, panel: hs.last.fourd.panel, clock: hs.last.fourd.clockText } : null,
+    hud: hs.last?.fourd ? { date: hs.last.fourd.date, week: hs.last.fourd.week, planned: hs.last.fourd.plannedPct, curve: !!hs.last.fourd.curve, legend: hs.last.fourd.legend?.entries ?? null, activities: hs.last.fourd.status?.activities.length ?? 0, milestone: hs.last.fourd.milestone?.name ?? null, panel: hs.last.fourd.panel, badge: hs.last.fourd.activities, status: hs.last.fourd.status ? { text: hs.last.fourd.status.text, placement: hs.last.fourd.status.placement, more: hs.last.fourd.status.more, outside: hs.last.fourd.status.outside, rect: hs.last.fourd.status.rect } : null, clock: hs.last.fourd.clockText } : null,
+    gizmo: window.__xrayGizmo ? { collapsed: window.__xrayGizmo.state.collapsed, byFilm: window.__xrayGizmo.minimisedByFilm } : null,
     hudDrawn: hs.drawn,
     camera: r.camera.position.toArray(),
   };
@@ -210,18 +213,20 @@ async function main(browser) {
   check('critical work has a red edge glow while it is active', shots.some((x) => x.s.glowRed > 0), shots.map((x) => x.s.glowRed).join(','));
   check('the HUD shows the schedule date and ISO week, % complete, the S-curve, the activities and the legend', shots.every((x) => x.s.hud && /^\d{4}-\d{2}-\d{2}$/.test(x.s.hud.date) && x.s.hud.week > 0 && x.s.hud.curve && x.s.hud.legend && x.s.hud.legend.length >= 2) && shots.some((x) => x.s.hud.activities > 0), JSON.stringify(at(10).hud));
   check('the HUD date replaces the m:ss clock on the progress bar', /^\d{4}-\d{2}-\d{2} {2}W\d{2}$/.test(at(10).hud.clock) && at(10).hudDrawn === true, at(10).hud.clock);
+  check('no date badge and no Now badge in the viewport: the status line has the date and the activity', shots.every((x) => x.s.hud.panel === null && x.s.hud.badge === null && x.s.hud.status.text.includes(x.s.hud.date)) && shots.some((x) => /\bNow\b/.test(x.s.hud.status.text)), JSON.stringify(at(10).hud.status));
+  check('the view cube and the section strip are folded while the film plays', shots.every((x) => x.s.gizmo?.collapsed === true && x.s.gizmo?.byFilm === true), JSON.stringify(shots.map((x) => x.s.gizmo)));
   check('a milestone caption is held in some frame', shots.some((x) => x.s.hud?.milestone), shots.map((x) => x.s.hud?.milestone).filter(Boolean).join(' | ') || 'none seen at the checkpoints (held for 1 s of video)');
   const px = await page.evaluate(() => {
     const hs = window.__xrayFlythrough.hudState();
     const o = document.querySelector('canvas.xray-hud');
-    if (!o || !hs.last?.fourd?.panel) return null;
-    const r = hs.last.fourd.panel;
+    if (!o || !hs.last?.fourd?.status) return null;
+    const r = hs.last.fourd.status.rect;
     const d = o.getContext('2d').getImageData(Math.floor(r.x * hs.pixelRatio), Math.floor(r.y * hs.pixelRatio), Math.ceil(r.w * hs.pixelRatio), Math.ceil(r.h * hs.pixelRatio)).data;
     let n = 0;
     for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
     return { n, total: d.length / 4 };
   });
-  check('the date panel is drawn on the HUD canvas', px && px.n > px.total * 0.5, JSON.stringify(px));
+  check('the status line is drawn on the HUD canvas', px && px.n > px.total * 0.5, JSON.stringify(px));
 
   // ---- the end: everything restored
   await page.waitForFunction(() => !window.__xrayFlythrough.state().playing, null, { timeout: 600000, polling: 250 });
@@ -234,6 +239,7 @@ async function main(browser) {
   check('at the end: the edge glow of the schedule is off', after.glowMask === before.glowMask, `${after.glowMask} (before ${before.glowMask})`);
   check('at the end: the selection, the explode offsets and the section box are back', after.selection === before.selection && after.maxLift < 1e-6 && after.sectionOn === before.sectionOn, JSON.stringify({ sel: after.selection, lift: after.maxLift, sec: after.sectionOn }));
   check('at the end: the camera is where it was and the HUD is clear', Math.hypot(...after.camera.map((v, i) => v - before.camera[i])) < 1e-3 && after.hudDrawn === false, JSON.stringify({ cam: after.camera, drawn: after.hudDrawn }));
+  check('at the end: the view cube is back as it was', after.gizmo?.collapsed === before.gizmo?.collapsed && after.gizmo?.byFilm === false, JSON.stringify({ before: before.gizmo, after: after.gizmo }));
 
   // ---- seek: the picture of a plan time
   await page.evaluate(() => { const plan = window.__xray4d.demoPlan(); window.__xray4d.play(plan, 20, []); });
@@ -250,10 +256,37 @@ async function main(browser) {
   check('the colour legend is drawn (pixels in its box) with trades and the state key', !!boxFwd?.legend && boxFwd.legend.painted > 0.3 && boxFwd.entries.includes('Active') && boxFwd.entries.length >= 5, JSON.stringify({ legend: boxFwd?.legend?.painted, entries: boxFwd?.entries }));
   check('the schedule strip is drawn and its pixels change with the date', !!boxFwd?.strip && boxFwd.strip.painted > 0.3 && !!boxBack?.strip && boxFwd.strip.hash !== boxBack.strip.hash, JSON.stringify({ fwd: boxFwd?.strip?.hash, back: boxBack?.strip?.hash, rows: boxFwd?.rows }));
   check('the legend and the strip do not overlap', !!boxFwd?.legend && !!boxFwd?.strip && !ov(boxFwd.legend.rect, boxFwd.strip.rect), JSON.stringify({ l: boxFwd?.legend?.rect, s: boxFwd?.strip?.rect }));
+  const lg = boxFwd?.legend?.rect;
+  const vw = await page.evaluate(() => document.querySelector('canvas.xray-hud').getBoundingClientRect().width);
+  check('the legend is a vertical stack at the right edge, narrower than 220 px (not a band across the viewport)', !!lg && lg.w < 220 && lg.h > lg.w && lg.x + lg.w > vw - 60 && lg.x > vw * 0.6, JSON.stringify({ lg, vw }));
   await page.evaluate(() => window.__xrayFlythrough.seek(12));
   await sleep(page, 300);
   const again = await page.evaluate(page_snapshot);
   check('seek back shows an earlier picture (more hidden), seek forward again the same as playing there', back.live.hidden > fwd.live.hidden && back.counts && back.live.hidden === back.counts.future && Math.abs(again.live.hidden - fwd.live.hidden) <= Math.max(2, info.n * 0.02), `12 s: ${fwd.live.hidden}, seek 5 s: ${back.live.hidden}, seek 12 s: ${again.live.hidden}`);
+  // ---- inactive work: the built elements go grey with the Inactive slider, the active ones keep their colour
+  await page.evaluate(() => window.__xrayFlythrough.seek(12));
+  await sleep(page, 400);
+  const sat = () => page.evaluate(() => {
+    const col = window.__xray.app.renderer.state.color;
+    const m = window.__xray.app.controller.model;
+    const out = [];
+    for (let i = 0; i < m.elements.length; i++) out.push(Math.max(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]) - Math.min(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]));
+    return { sat: out, look: window.__xray4d.look(), live: window.__xray4d.live() };
+  });
+  const s0 = await sat();
+  const l80 = await page.evaluate(() => window.__xray4d.look({ inactive: 80 }));
+  await sleep(page, 400);
+  const s1 = await sat();
+  const greyed = s1.sat.filter((v, i) => v < s0.sat[i] - 0.02).length;
+  const richer = s1.sat.filter((v, i) => v > s0.sat[i] + 0.02).length;
+  const fwdCounts = fwd.counts;
+  check('inactive work: the Inactive slider (80 %) greys the built elements (read from the renderer colours), none gets richer', l80?.inactive === 80 && greyed > 0 && richer === 0 && s1.live.inactive > 0 && greyed <= fwdCounts.complete + (fwdCounts.existing ?? 0) + (fwdCounts.ahead ?? 0), JSON.stringify({ greyed, richer, inactiveSet: s1.live.inactive, counts: fwdCounts }));
+  const active12 = await page.evaluate(() => window.__xray4d.live().active);
+  check('inactive work: the active elements keep their colour and glow', active12 > 0 && s1.live.glow === s0.live.glow && s1.live.glow >= active12, JSON.stringify({ active: active12, glow0: s0.live.glow, glow1: s1.live.glow }));
+  await page.evaluate(() => window.__xray4d.look({ inactive: 0 }));
+  await sleep(page, 400);
+  const s2 = await sat();
+  check('inactive work: back to 0 % gives the colours back, and the film kept playing (no restart)', s2.live.inactive === 0 && s2.sat.every((v, i) => Math.abs(v - s0.sat[i]) < 0.02) && s2.live.planMs === s0.live.planMs, JSON.stringify({ inactive: s2.live.inactive }));
   await page.evaluate(() => window.__xrayFlythrough.stop());
   await sleep(page, 500);
 
@@ -301,7 +334,13 @@ async function main(browser) {
     const i = (y * withData.w + x) * 4;
     if (Math.abs(withData.data[i] - clean.data[i]) + Math.abs(withData.data[i + 1] - clean.data[i + 1]) + Math.abs(withData.data[i + 2] - clean.data[i + 2]) > 60) hudPx++;
   }
-  check('video export: the date panel and activities are in the video frame (top left pixels differ with the HUD switch)', noHud.res.ok && hudPx > 200, `${hudPx} differing pixels in the top-left`);
+  check('video export: the top left of the frame is clear (the date and the activities are the status line at the bottom)', noHud.res.ok && hudPx < 200, `${hudPx} differing pixels in the top-left`);
+  let stPx = 0;
+  for (let y = Math.floor(withData.h * 0.9); y < withData.h; y++) for (let x = 0; x < Math.floor(withData.w * 0.8); x++) {
+    const i = (y * withData.w + x) * 4;
+    if (Math.abs(withData.data[i] - clean.data[i]) + Math.abs(withData.data[i + 1] - clean.data[i + 1]) + Math.abs(withData.data[i + 2] - clean.data[i + 2]) > 60) stPx++;
+  }
+  check('video export: the status line is in the video frame (the bottom edge differs with the HUD switch)', stPx > 300, `${stPx} differing pixels in the bottom 10 %`);
   let barPx = 0;
   for (let y = Math.floor(withData.h * 0.6); y < withData.h; y++) for (let x = 0; x < Math.floor(withData.w * 0.9); x++) {
     const k = (y * withData.w + x) * 4;

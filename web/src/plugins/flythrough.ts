@@ -36,6 +36,7 @@ import { HudOverlay } from '../anim/hud/overlay';
 import type { HudSettings } from '../anim/hud/settings';
 import { setScorePlayer } from '../anim/score';
 import { install4dApi } from '../anim/fourd/api';
+import { getTempWorksLayer } from '../anim/fourd/tempWorksLayer';
 import type { PlayOptions, Score } from '../anim/score';
 import { FlythroughPanel } from '../views/flythroughPanel';
 import type { FlyHost, FlyState } from '../views/flythroughPanel';
@@ -598,7 +599,7 @@ export const flythroughPlugin: AppPlugin = {
     setScorePlayer(c.player);
     const api = buildApi(c);
     app.services.provide('flythrough', api);
-    install4dApi({ model: () => (app.loaded ? app.controller.model : null), live: () => c.host.fourdLive() });
+    install4dApi({ model: () => (app.loaded ? app.controller.model : null), live: () => c.host.fourdLive(), tempWorks: () => { const l = getTempWorksLayer(app); return { attached: l.group.parent !== null, visible: l.group.visible, opacity: Object.fromEntries(l.group.children.map((o) => [o.name.replace('temporary-works-', ''), ((o as { material?: { uniforms?: Record<string, { value: number }> } }).material?.uniforms?.['uOpacity']?.value) ?? -1])) }; } });
     c.overlay = new PathOverlay(app.renderer.scene, () => app.renderer.markDirty());
     c.hudLayer = new ScoreHudLayer(appHudSource(app, (ref, key) => c.host.resolveRef(ref, key)), () => c.store.hud);
     setHudLayer(c.hudLayer);

@@ -20,15 +20,29 @@ export function setMinimiseGizmoSetting(on: boolean): void {
     /* private window: kept for this page only */
   }
   memory = on;
+  resyncGizmo();
 }
 
 let memory: boolean | null = null;
 const wanted = (): boolean => memory ?? minimiseGizmoSetting();
 
-/** Fold the gizmo while `busy` (a film plays or records) when the setting allows; give it back otherwise. Safe to call often. */
-export function syncGizmoToFilm(busy: boolean): void {
+const reasons = new Set<string>();
+
+/** Fold the gizmo while a film plays or records (`busy`, for one `reason`) when the setting allows; give it back when no reason is left. Safe to call often. */
+export function syncGizmoToFilm(reason: 'play' | 'record', busy: boolean): void {
+  if (busy) reasons.add(reason);
+  else reasons.delete(reason);
   try {
-    window.__xrayGizmo?.holdMinimised?.(busy && wanted());
+    window.__xrayGizmo?.holdMinimised?.(reasons.size > 0 && wanted());
+  } catch {
+    /* no gizmo in this build */
+  }
+}
+
+/** Fold or give back again after the setting changed (the box in the Style section). */
+export function resyncGizmo(): void {
+  try {
+    window.__xrayGizmo?.holdMinimised?.(reasons.size > 0 && wanted());
   } catch {
     /* no gizmo in this build */
   }

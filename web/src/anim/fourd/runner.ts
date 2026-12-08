@@ -105,6 +105,11 @@ export class Schedule4dRunner implements CueRunner {
     if (v === this.look.inactive) return;
     this.look.inactive = v;
     this.lookDirty = true;
+    // at once, also while the film is paused (no frame updates the runner then)
+    if (!this.disposed && Number.isFinite(this.planTime)) {
+      this.applyInactive(new Set());
+      this.sink.commit();
+    }
   }
 
   /** Temporary works: off, on, or see-through at `opacity` percent (absent: the opacity as it was). */

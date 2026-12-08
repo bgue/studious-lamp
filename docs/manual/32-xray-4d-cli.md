@@ -116,7 +116,7 @@ each error: the rule path of the grammar, what was found and expected, and the e
 ### render and pack
 
 ```
-xray-4d render model.ifc build.4d.json [--script film.xrayanim] [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--hud on|off] [--legend on|off] [--strip on|off] [--gantt off|strip|panel] -o build.mp4
+xray-4d render model.ifc build.4d.json [--script film.xrayanim] [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--hud on|off] [--legend on|off] [--strip on|off] [--gantt off|strip|panel] [--inactive-desaturate N] [--temporary-works off|on|alpha:N] -o build.mp4
 xray-4d pack   model.ifc build.4d.json [--script film.xrayanim] [--loop] [--title T] -o build.html
 ```
 
@@ -131,7 +131,7 @@ and 10 s at 640x360 and 24 fps in 54 s (about 0.2 s per frame). Larger sizes cos
 
 A script with `param` lines takes `--param name=value` (repeatable), and `--use-dir folder` finds the libraries of its `use` lines (chapter 23A).
 
-`--gantt off|strip|panel` sets the Gantt option of the film (27.6A; `panel` draws the chart under the picture). `--legend` and `--strip` switch the colour legend and the schedule strip of the film for this render. Both are on unless the plan says off.
+`--inactive-desaturate N` (0 to 100, default 0) greys the work that is not under way; `--temporary-works off|on|alpha:N` hides the temporary works, draws them as they are, or makes them see-through at N % opacity (`--no-temporary-works` is the same as `off`; the two together are refused). `plan` and `all` take both and keep them in the style of the plan. `--gantt off|strip|panel` sets the Gantt option of the film (27.6A; `panel` draws the chart under the picture). `--legend` and `--strip` switch the colour legend and the schedule strip of the film for this render. Both are on unless the plan says off.
 
 `pack` is `xray-pack` with the plan, the autoplay and the kiosk options. The page plays itself, and a press or a wheel turn
 stops it. `--loop` plays it again and again. If you give a script, its camera moves and captions are added to the plan's film.

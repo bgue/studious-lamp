@@ -231,7 +231,7 @@ try {
     const frames = [];
     const app = window.__xray.app;
     const orig = app.stepFrame.bind(app);
-    app.stepFrame = (now) => { orig(now); const g = window.__xrayFlythrough.hudState().last?.fourd?.gantt; frames.push(g ? { open: g.open, rows: g.rows.length, h: g.rect.h, strip: !!window.__xrayFlythrough.hudState().last?.fourd?.strip } : null); };
+    app.stepFrame = (now) => { orig(now); const fd = window.__xrayFlythrough.hudState().last?.fourd; const g = fd?.gantt; frames.push(g ? { open: g.open, rows: g.rows.length, h: g.rect.h, strip: !!fd.strip, status: fd.status ? { rect: fd.status.rect, below: fd.status.rect.y >= g.rect.y + g.rect.h - 1, placement: fd.status.placement, text: fd.status.text, date: fd.status.date, badge: fd.activities, panel: fd.panel } : null } : null); };
     let res;
     try { res = await window.__xrayRecord.run(score, { size: '640x360', fps: 8, format: 'auto', hud: true }, { download: false }); } finally { app.stepFrame = orig; }
     return { ok: res.ok, frames: res.file?.frames, desc: frames };
@@ -254,6 +254,29 @@ try {
     return { diff, w: a.w, h: a.h };
   });
   check('the video frames differ along the bottom between the expanded and the collapsed panel', px.diff > 800, JSON.stringify(px));
+  const stFrames = rec.desc.filter((f) => f?.status);
+  check('the status line is at the bottom of the Gantt panel in every recorded frame: date, activity, no separate badges', stFrames.length >= 20 && stFrames.every((f) => f.status.below && f.status.placement === 'panel' && f.status.text.includes(f.status.date) && f.status.badge === null && f.status.panel === null) && stFrames.some((f) => /Now/.test(f.status.text)), JSON.stringify(stFrames[3]?.status));
+  const stPx = await page.evaluate(async (rect) => {
+    const mb = await import('/node_modules/mediabunny/dist/bundles/mediabunny.mjs');
+    const grab = async () => {
+      const input = new mb.Input({ source: new mb.BlobSource(window.__xrayRecord.lastBlob()), formats: mb.ALL_FORMATS });
+      const track = await input.getPrimaryVideoTrack();
+      const w = await new mb.CanvasSink(track, {}).getCanvas(1.0);
+      const c = w.canvas;
+      // the HUD is laid out for the viewer's picture and scaled into the video: margins are equal on both sides, so the width gives the scale
+      const k = c.width / (rect.x * 2 + rect.w);
+      return { w: c.width, h: c.height, d: c.getContext('2d').getImageData(Math.floor(rect.x * k), Math.floor(rect.y * k), Math.max(1, Math.floor(rect.w * k)), Math.max(1, Math.floor(rect.h * k))).data };
+    };
+    const withHud = await grab();
+    const plan = window.__xray4dSchedule.plan();
+    const score = window.__xray4d.score(plan, 3, [{ kind: 'gantt', at: 1.5, dur: 0, mode: 'collapse' }]);
+    await window.__xrayRecord.run(score, { size: '640x360', fps: 8, format: 'auto', hud: false }, { download: false });
+    const clean = await grab();
+    let diff = 0;
+    for (let i = 0; i < withHud.d.length; i += 4) if (Math.abs(withHud.d[i] - clean.d[i]) + Math.abs(withHud.d[i + 1] - clean.d[i + 1]) + Math.abs(withHud.d[i + 2] - clean.d[i + 2]) > 60) diff++;
+    return { diff, area: withHud.d.length / 4, rect, vw: withHud.w, vh: withHud.h, cw: clean.w, ch: clean.h };
+  }, stFrames[Math.min(8, stFrames.length - 1)].status.rect);
+  check('a recorded video frame contains the status line (its rectangle differs with the HUD switch)', stPx.diff > stPx.area * 0.3, JSON.stringify(stPx));
   // the same through a script statement
   const scr = await page.evaluate(() => { const c = window.__xrayScript; return !!c; });
   void scr;

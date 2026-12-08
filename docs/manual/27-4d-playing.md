@@ -42,19 +42,20 @@ being fitted inside a closed wall stay visible without hiding the building.
 
 While the film runs, the HUD draws:
 
-- **Schedule date** (top left), the week, `Planned x %` and, when the plan has actuals, `Actual y %`.
-- **Activities** below it: `Now: n activities`, the five with the most elements, each with a swatch in its trade colour.
-  A critical activity has a red outline.
-- **Also under way (not in the model)**: a line under "Now" that appears while an activity you marked **Not modelled**
-  (chapter 26) is running, for example "Also under way (not in the model): Earthworks, Drainage". It names at most two, then
-  "+N more". It has no elements to show, so without the line the film would look idle while that work goes on.
+- **Status line** (bottom, at the foot of the film's Gantt panel, above the thin strip; alone as a slim bar when the Gantt is off):
+  the schedule date, the week, `Planned x %` with a small bar and, when the plan has actuals, `Actual y %`, then `Now:` and the
+  activities under way, each with its element count (the ones with the most elements first; what does not fit becomes "+N more",
+  and on a phone the line takes two rows). Work you marked **Not modelled** (chapter 26) that is running appears at its end as
+  "Not in model: Earthworks +1", so the film does not look idle while that work goes on. It is in the video and in `xray-4d render`,
+  and captions are kept clear of it. It replaces the separate date badge and "Now" badge of earlier versions.
 - **S-curve** (top right): planned progress over the whole window, actual progress up to the last actual sample, and a
   marker for now.
 - **Milestone caption** (top centre), held for the milestone hold you set.
-- **Colour legend** (bottom left, above the strip): the trades that appear in the film, each with its colour (at most 8, then "+N
-  more"), and a key to the states: Planned (a faint ghost), Active (trade colour with a bright edge), Built, Existing, Removed (red),
-  Critical (red outline), and Behind and Ahead when the plan has actuals or you use the variance view. Temporary works add their own
-  colours. The panel is light on dark, so a video looks the same in any viewer theme.
+- **Colour legend** (a narrow vertical stack at the right edge, under the S-curve, so it does not take up the viewport): the
+  trades that appear in the film, each with its colour (at most 8, then "+N more"), and a key to the states: Planned (a faint
+  ghost), Active (trade colour with a bright edge), Built, Existing, Removed (red), Critical (red outline), and Behind and Ahead
+  when the plan has actuals or you use the variance view. Temporary works add their own colours. On a phone it is narrower still
+  or left out when there is no room. The panel is light on dark, so a video looks the same in any viewer theme.
 - **Schedule strip** (along the bottom, above the progress bar): a thin Gantt band over the film's dates. One row per trade (the 12 that start
   first, the rest folded into "Other"), one bar per activity, critical ones edged in red, running ones bright, milestones as amber
   diamonds, and a white marker for today's date. It shows where in the whole job the film is.
@@ -81,8 +82,16 @@ They are drawn only while a 4D film runs, never in a plain fly-through.
 | Camera per floor | a saved view for each storey | see 27.3 |
 | Finale | none, dolly, orbit | what the camera does after the last work; see 27.3 |
 | Legend, Strip | on, off | the colour legend and the schedule strip |
+| Inactive work | 0 to 100 % (default 0) | how much the work that is not under way is greyed while the film plays: 0 leaves the colours, 100 makes built, planned and removed parts grey. Active work keeps its colour |
+| Temporary works | off, on, alpha (default on) | scaffolding, hoarding and the other rules of chapter 27A: hidden, as drawn, or see-through with the opacity 0 to 100 (default 40) |
+| View cube while playing | on, off | on (default) folds the view cube and the section strip while a film plays or records and puts them back after; they are never in a video |
 | Labels | 0 to 12 | most activity labels at once |
 | Critical float | hours, or driving path only | what counts as critical |
+
+**Look while it plays.** The Play bar has a **Look** part (a fold under the controls) with an **Inactive** slider and the
+**Temporary works** choice (off, on, alpha, with an opacity slider). They act at once on the running or paused film, without
+restarting it, and also set the Style fields. In a script: `inactive 70 %`, `temporary works off`, `temporary works alpha 30 %`
+(chapter 23, the 4D extension). On the command line: `--inactive-desaturate N` and `--temporary-works off|on|alpha:N` (chapter 32).
 
 The option called **View** here (planned, actual, variance) is not a saved view from chapter 13. It picks which set of dates
 the plan uses:
@@ -176,7 +185,7 @@ The 4D tab has a **Gantt** button (key `Shift+G`). It opens a chart docked under
 - **Synced with 3D and the film.** Scrubbing or playing moves the date line. Press a bar to jump the 3D view to its start and select its elements; select elements in 3D and their bars are marked.
 - **Key.** The strip at the bottom names the bar colours: critical, trade, progress, baseline, milestone, not modelled.
 - **Filter, zoom and pan.** Filter by text, trade or critical only; the zoom buttons or Ctrl+wheel change the scale from months to days; the wheel and a drag pan. Only the rows in view are drawn, so a plan of thousands of activities stays smooth. Hover for a tooltip with the code, name, dates, float and progress.
-- **The film.** The Style option **Gantt** is `off`, `strip` (default, the strip of 27.1) or `panel`. With `panel` the film shows the chart as drawn here, and the Record start state is the interactive panel: open or collapsed. The script statements `gantt expand`, `gantt collapse`, `gantt strip` and `gantt off` change it during the film. Command line: `xray-4d render --gantt off|strip|panel`. Operator: `fourd.ganttShow`.
+- **The film.** The Style option **Gantt** is `off`, `strip` (default, the strip of 27.1) or `panel`. With `panel` the film shows the chart as drawn here, and the Record start state is the interactive panel: open or collapsed. The script statements `gantt expand`, `gantt collapse`, `gantt strip` and `gantt off` change it during the film. Command line: `xray-4d render --gantt off|strip|panel`. Operator: `fourd.ganttShow`. In the film the date, week, % and the activities under way are one status line at the foot of the panel (27.1); with `strip` it sits above the strip, and with `off` it is a slim bar on its own.
 
 ## 27.7 More in the next chapter
 

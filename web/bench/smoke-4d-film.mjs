@@ -155,6 +155,68 @@ try {
   const afterStop = await page.evaluate(() => !!window.__xray.app.renderer.scene.getObjectByName('temporary-works')?.parent);
   check('after Stop the layer is out of the scene', afterStop === false);
 
+  // the look of the film while it plays: the quick controls of the film bar change it at once, without restarting; the view cube folds
+  await page.evaluate(() => window.__xray4dSchedule.step('film'));
+  await page.evaluate(() => window.__xray4dSchedule.open('play'));
+  const gz0 = await page.evaluate(() => ({ collapsed: window.__xrayGizmo.state.collapsed, cls: document.getElementById('xray-gizmo').classList.contains('collapsed'), w: document.getElementById('xray-gizmo').getBoundingClientRect().width }));
+  await page.locator('#dk-pane-4d [data-x4=film-bar] button', { hasText: /^Play$/ }).click();
+  await page.waitForFunction(() => window.__xray4dSchedule.playing === true && window.__xrayFlythrough.state().time > 0.5, null, { timeout: 240000 });
+  const gz1 = await page.evaluate(() => ({ collapsed: window.__xrayGizmo.state.collapsed, cls: document.getElementById('xray-gizmo').classList.contains('collapsed'), byFilm: window.__xrayGizmo.minimisedByFilm, w: document.getElementById('xray-gizmo').getBoundingClientRect().width }));
+  check('the view cube and the section strip fold into their button while the film plays', gz0.collapsed === false && gz1.collapsed === true && gz1.cls === true && gz1.byFilm === true && gz1.w < (gz0.w ?? 1e9), JSON.stringify({ gz0, gz1 }));
+  const hudNow = await page.evaluate(() => { const f = window.__xrayFlythrough.hudState().last?.fourd; return f ? { badge: f.activities, panel: f.panel, status: f.status ? { text: f.status.text, date: f.status.date, rect: f.status.rect, placement: f.status.placement } : null, legend: f.legend?.rect ?? null } : null; });
+  check('no Now badge and no date badge: one status line with the date and the activity', hudNow && hudNow.badge === null && hudNow.panel === null && hudNow.status && hudNow.status.text.includes(hudNow.status.date), JSON.stringify(hudNow?.status));
+  check('the legend is a narrow vertical stack on the right', hudNow?.legend && hudNow.legend.w < 220 && hudNow.legend.h > hudNow.legend.w && hudNow.legend.x > 400, JSON.stringify(hudNow?.legend));
+  await page.locator('#dk-pane-4d [data-x4=film-look] > summary').click();
+  const t0 = await page.evaluate(() => window.__xrayFlythrough.state().time);
+  await page.locator('#dk-pane-4d [data-x4=look-inactive]').fill('70');
+  await page.waitForTimeout(500);
+  const lk1 = await page.evaluate(() => ({ look: window.__xray4d.look(), live: window.__xray4d.live(), cfg: window.__xray4dSchedule.config().style.desaturateInactive, time: window.__xrayFlythrough.state().time, playing: window.__xray4dSchedule.playing }));
+  check('the Inactive slider changes the film that plays, at once and without restarting it', lk1.look?.inactive === 70 && lk1.cfg === 70 && lk1.playing && lk1.time >= t0, JSON.stringify({ look: lk1.look, cfg: lk1.cfg, t0, time: lk1.time }));
+  await page.evaluate(() => { const ts = window.__xray4dSchedule.plan().tasks.filter((t) => !t.milestone && t.elements > 0).sort((a, b) => b.elements - a.elements); const k = ts[0]; window.__xray4dSchedule.seekDate((k.start + k.end) / 2); });
+  await page.waitForTimeout(1200);
+  const lk2 = await page.evaluate(() => window.__xray4d.live());
+  check('inactive work is greyed in the viewer (elements drawn greyer)', lk2.inactive > 0, JSON.stringify(lk2));
+  const twState = () => page.evaluate(() => { const o = window.__xray.app.renderer.scene.getObjectByName('temporary-works'); const l = window.__xray4d.look(); return { found: !!o, visible: o?.visible, tw: l?.tempWorks, look: l && { temp: l.temp, opacity: l.opacity } }; });
+  await page.locator('#dk-pane-4d [data-x4="look-temporary works"]').selectOption('off');
+  await page.waitForTimeout(300);
+  const tOff = await twState();
+  check('Temporary works Off hides the scaffold, falsework and formwork of the running film', tOff.found && tOff.visible === false && tOff.look.temp === 'off', JSON.stringify(tOff));
+  await page.locator('#dk-pane-4d [data-x4="look-temporary works"]').selectOption('on');
+  await page.waitForTimeout(300);
+  const tOn = await twState();
+  check('Temporary works On shows them as designed (solid)', tOn.visible === true && tOn.look.temp === 'on' && Object.values(tOn.tw.opacity).every((v) => v > 0.5), JSON.stringify(tOn));
+  await page.locator('#dk-pane-4d [data-x4="look-temporary works"]').selectOption('alpha');
+  await page.locator('#dk-pane-4d [data-x4="look-temporary works opacity"]').fill('25');
+  await page.waitForTimeout(300);
+  const tAlpha = await twState();
+  check('Temporary works See-through draws them at the opacity of the slider (25 %)', tAlpha.visible === true && tAlpha.look.temp === 'alpha' && Object.values(tAlpha.tw.opacity).length > 0 && Object.values(tAlpha.tw.opacity).every((v) => Math.abs(v - 0.25) < 1e-6), JSON.stringify(tAlpha));
+  const cfgLook = await page.evaluate(() => { const c = window.__xray4dSchedule.config().style; return { temporaryWorks: c.temporaryWorks, op: c.temporaryWorksOpacity, des: c.desaturateInactive }; });
+  check('the look goes into the configuration (the .4d.json), and the Style section shows it', cfgLook.temporaryWorks === 'alpha' && cfgLook.op === 25 && cfgLook.des === 70, JSON.stringify(cfgLook));
+  await page.locator('#dk-pane-4d [data-x4=film-bar] button', { hasText: /^Stop$/ }).click();
+  await page.waitForFunction(() => window.__xray4dSchedule.playing === false);
+  const gz2 = await page.evaluate(() => ({ collapsed: window.__xrayGizmo.state.collapsed, byFilm: window.__xrayGizmo.minimisedByFilm, cls: document.getElementById('xray-gizmo').classList.contains('collapsed') }));
+  check('after Stop the view cube is back as it was', gz2.collapsed === false && gz2.byFilm === false && gz2.cls === false, JSON.stringify(gz2));
+  const twAfter = await page.evaluate(() => !!window.__xray.app.renderer.scene.getObjectByName('temporary-works')?.parent);
+  check('and the temporary works are out of the scene again', twAfter === false);
+  // the setting that turns the folding off
+  await page.evaluate(() => window.__xray4dSchedule.open('style'));
+  const styleUi = await page.evaluate(() => { const q = (k) => document.querySelector(`#dk-pane-4d [data-style="${k}"]`); return { inactive: q('inactive')?.value, tw: q('temporary works')?.value, op: q('temporary works opacity')?.value, fold: q('fold cube')?.checked }; });
+  check('Style section: Inactive work, Temporary works and the view cube setting show the values', styleUi.inactive === '70' && styleUi.tw === 'alpha' && styleUi.op === '25' && styleUi.fold === true, JSON.stringify(styleUi));
+  await page.locator('#dk-pane-4d [data-style="fold cube"]').uncheck();
+  await page.evaluate(() => window.__xray4dSchedule.open('play'));
+  await page.locator('#dk-pane-4d [data-x4=film-bar] button', { hasText: /^Play$/ }).click();
+  await page.waitForFunction(() => window.__xray4dSchedule.playing === true && window.__xrayFlythrough.state().time > 0.5, null, { timeout: 240000 });
+  const gz3 = await page.evaluate(() => window.__xrayGizmo.state.collapsed);
+  check('with the setting off the view cube stays open during the film', gz3 === false, String(gz3));
+  await page.locator('#dk-pane-4d [data-x4=film-bar] button', { hasText: /^Stop$/ }).click();
+  await page.waitForFunction(() => window.__xray4dSchedule.playing === false);
+  await page.evaluate(() => window.__xray4dSchedule.open('style'));
+  await page.locator('#dk-pane-4d [data-style="fold cube"]').check();
+  // put the look back for the rest of the smoke
+  await page.locator('#dk-pane-4d [data-style="inactive"]').fill('0');
+  await page.locator('#dk-pane-4d [data-style="temporary works"]').selectOption('on');
+  await page.waitForTimeout(300);
+
   // issue pins and drawings: hidden while the film plays, back after Stop; the style setting keeps them
   await addIssueAndDrawing(page);
   await page.waitForFunction(() => document.querySelector('svg.xray-svg-overlay g[data-layer="bcf-markup"]')?.childElementCount > 0 && document.querySelector('svg.xray-svg-overlay g[data-layer="markup"]')?.childElementCount > 0, null, { timeout: 60000 });

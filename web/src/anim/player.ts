@@ -32,6 +32,19 @@ export interface PlayerHost {
   flush?(time: number): void;
 }
 
+/** Told when a score starts or stops playing (the 4D tab folds the gizmo while a film plays). */
+type PlayListener = (playing: boolean, score: Score | null) => void;
+const playListeners = new Set<PlayListener>();
+export function onPlayChange(cb: PlayListener): () => void {
+  playListeners.add(cb);
+  return () => playListeners.delete(cb);
+}
+const notifyPlay = (playing: boolean, score: Score | null): void => {
+  for (const l of [...playListeners]) {
+    try { l(playing, score); } catch { /* a listener must not stop the player */ }
+  }
+};
+
 interface CueState {
   cue: Cue;
   index: number;
@@ -81,6 +94,7 @@ export class ScorePlayer implements ScorePlayerApi {
     this.isPaused = false;
     this.lastNow = null;
     this.reset();
+    notifyPlay(true, score);
     const from = Math.max(0, opts.from ?? 0);
     this.t = 0;
     if (from > 0) this.replayTo(from);
@@ -102,6 +116,7 @@ export class ScorePlayer implements ScorePlayerApi {
     if (!this.isPlaying) return;
     this.isPlaying = false;
     this.isPaused = false;
+    notifyPlay(false, null);
     this.host.abandon?.();
     const cb = this.opts.onEnd;
     this.states = [];
@@ -212,6 +227,7 @@ export class ScorePlayer implements ScorePlayerApi {
     if (!this.isPlaying) return;
     this.isPlaying = false;
     this.isPaused = false;
+    notifyPlay(false, null);
     // Whatever still runs ends at its final state, so a stop in the middle of a fade leaves no half-way elements.
     this.host.finish();
     if (restore) this.host.restore(keepCamera);
