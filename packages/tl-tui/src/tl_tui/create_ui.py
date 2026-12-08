@@ -58,7 +58,35 @@ FOR_FIELD = FormField(
 # its own marker, and nothing else in this file, so three tickets merge without a conflict.
 # --- build functions: T01a labour (marker)
 
+
+def build_labour(answers: dict[str, str]) -> RaiseRequisition:
+    body = {
+        "kind": "labor",
+        "subject": answers["subject"],
+        "craft": answers["craft"],
+        "headcount": answers["headcount"],
+        "start_date": answers["start_date"],
+        "end_date": answers["end_date"],
+        "priority": answers["priority"],
+    }
+    return RaiseRequisition.model_validate(
+        {**ENVELOPE, "requisition": body, "for_record_id": answers["for_record_id"] or None}
+    )
+
+
 # --- build functions: T01b material (marker)
+def build_material(answers: dict[str, str]) -> RaiseRequisition:
+    body = {
+        "kind": "material",
+        "subject": answers["subject"],
+        "need_by": answers["need_by"] or None,
+        "priority": answers["priority"],
+        "lines": [{"item_id": answers["item_id"], "qty": answers["qty"], "uom": answers["uom"]}],
+    }
+    return RaiseRequisition.model_validate(
+        {**ENVELOPE, "requisition": body, "for_record_id": answers["for_record_id"] or None}
+    )
+
 
 
 # --- build functions: T01c general (marker)
@@ -78,7 +106,41 @@ def build_general(answers: dict[str, str]) -> RaiseRequisition:
 #: ``(command, variant)`` -> the form. Literal entries, one per form ticket.
 CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
     # --- rows: T01a labour (marker)
+    ("RaiseRequisition", "labor"): CreateUi(
+        command="RaiseRequisition",
+        variant="labor",
+        label="Raise a labour requisition",
+        page="requisitions",
+        view_word="requisitions.view",
+        fields=(
+            FormField("subject", "Subject"),
+            FormField("craft", "Craft"),
+            FormField("headcount", "Headcount", kind="number"),
+            FormField("start_date", "Start date", kind="date"),
+            FormField("end_date", "End date", kind="date"),
+            PRIORITY_FIELD,
+            FOR_FIELD,
+        ),
+        build=build_labour,
+    ),
     # --- rows: T01b material (marker)
+    ("RaiseRequisition", "material"): CreateUi(
+        command="RaiseRequisition",
+        variant="material",
+        label="Raise a material requisition",
+        page="requisitions",
+        view_word="requisitions.view",
+        fields=(
+            FormField("subject", "Subject"),
+            FormField("item_id", "Item id"),
+            FormField("qty", "Quantity", kind="number"),
+            FormField("uom", "Unit"),
+            NEED_BY_FIELD,
+            PRIORITY_FIELD,
+            FOR_FIELD,
+        ),
+        build=build_material,
+    ),
     # --- rows: T01c general (marker)
     ("RaiseRequisition", "general"): CreateUi(
         command="RaiseRequisition",
