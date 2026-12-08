@@ -26,6 +26,7 @@ EXPECTED_ROWS: frozenset[tuple[str, str]] = frozenset(
         # --- T01b material (marker)
         ("RaiseRequisition", "material"),
         # --- T01c general (marker)
+        ("RaiseRequisition", "general"),
     ]
 )
 #: Valid answers of each row (what a form posts, a ``record`` answer being the record's id).
@@ -50,6 +51,13 @@ VALID_ANSWERS: dict[tuple[str, str], dict[str, str]] = {
         "for_record_id": "",
     },
     # --- T01c general (marker)
+    ("RaiseRequisition", "general"): {
+        "subject": "Crane for the rack",
+        "general_type": "hot_work_support",
+        "need_by": "",
+        "priority": "normal",
+        "for_record_id": "",
+    },
 }
 
 
