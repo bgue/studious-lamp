@@ -16,6 +16,7 @@ PAGE_MODULES: tuple[str, ...] = (
     "tl_web.files",
     "tl_web.log",
     "tl_web.actions",
+    "tl_web.create",
     "tl_web.pages.rfis",
     "tl_web.pages.correspondence",
     "tl_web.pages.documents",
@@ -37,6 +38,8 @@ PAGE_MODULES: tuple[str, ...] = (
     "tl_web.pages.readiness",
     "tl_web.pages.scan",
     "tl_web.pages.forms",
+    "tl_web.pages.requisitions",
+    "tl_web.pages.work_orders",
 )
 
 

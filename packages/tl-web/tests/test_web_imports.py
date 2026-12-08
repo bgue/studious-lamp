@@ -21,11 +21,13 @@ from tl_web import routers
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "tl_web"
 ROOT = Path(__file__).resolve().parents[3]
-#: The page modules today, in match order (twin tickets T09 to T14 add theirs here).
+#: The page modules today, in match order (twin tickets T09 to T14 add theirs here; P2-VP1-S1
+#: added ``create`` after ``actions`` and the requisition and work order logs).
 PAGE_MODULES = (
     "tl_web.files",
     "tl_web.log",
     "tl_web.actions",
+    "tl_web.create",
     "tl_web.pages.rfis",
     "tl_web.pages.correspondence",
     "tl_web.pages.documents",
@@ -47,6 +49,8 @@ PAGE_MODULES = (
     "tl_web.pages.readiness",
     "tl_web.pages.scan",
     "tl_web.pages.forms",
+    "tl_web.pages.requisitions",
+    "tl_web.pages.work_orders",
 )
 
 

@@ -45,14 +45,23 @@ from tl_mod_engineering.handlers.tags import ReclassifyTag, RenameTag
 
 @dataclass(frozen=True)
 class FormField:
-    """One thing the form asks. ``name`` is the key in the returned dict."""
+    """One thing the form asks. ``name`` is the key in the returned dict.
+
+    ``number``, ``date`` and ``record`` are asked by the web's create forms (``create_ui``); the
+    terminal's form widget treats any kind but ``text`` and ``choice`` as a line. ``number`` is
+    digits with an optional fraction, bounded by the command model and never trusted from the
+    browser. ``date`` is ISO (``YYYY-MM-DD``) only. ``record`` is a pick from the records of
+    ``record_types`` that the reader can see: the browser posts the record's key and ``build``
+    receives the record's id.
+    """
 
     name: str
     label: str
-    kind: Literal["line", "text", "choice"] = "line"
+    kind: Literal["line", "text", "choice", "number", "date", "record"] = "line"
     choices: tuple[str, ...] = ()
     required: bool = True
     default: str = ""
+    record_types: tuple[str, ...] = ()
 
 
 #: The placeholder envelope of a built command; ``stamp`` replaces it before the command is sent.

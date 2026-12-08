@@ -29,7 +29,7 @@ import functools
 import json
 from collections.abc import Callable, Sequence
 from datetime import date
-from typing import TYPE_CHECKING, Any, get_type_hints
+from typing import TYPE_CHECKING, Any, Literal, get_type_hints
 
 from fastapi import Request, Response
 from tl_api.context import ApiContext
@@ -47,6 +47,7 @@ from tl_api.routes import links as links_routes
 from tl_api.routes import materials as materials_routes
 from tl_api.routes import records as records_routes
 from tl_api.routes import reference as reference_routes
+from tl_api.routes import requisitions as requisitions_routes
 from tl_api.routes import settings as settings_routes
 from tl_api.routes import threads as threads_routes
 from tl_core.auth.types import Principal
@@ -54,6 +55,12 @@ from tl_mod_forms import routes as forms_routes
 from tl_schema.forms import ConformanceReport, FormMetadata
 
 if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as dependencies
+    from tl_api.routes.requisitions import (
+        RequisitionDetailBody,
+        RequisitionList,
+        WorkOrderDetailBody,
+        WorkOrderList,
+    )
     from tl_core.services.link_trace import TraceNode
     from tl_mod_correspondence import reports_technical
     from tl_mod_correspondence import views as correspondence_views
@@ -120,6 +127,10 @@ MIRRORS: dict[str, str] = {
     "get_form_submission": "get_form_submission",
     "get_setting": "get_setting",
     "project_people": "project_people",
+    "list_requisitions": "list_requisitions",
+    "get_requisition": "get_requisition",
+    "list_work_orders": "list_work_orders",
+    "get_work_order": "get_work_order",
 }
 
 
@@ -606,3 +617,77 @@ class WebReadClient:
         """The names of the people on a project: the route's own answer for this caller (a caller
         not on the project, and no admin, gets the caller alone, as for a missing project)."""
         return self._call(auth_routes.people_of_project, project=project, me=self._principal)
+
+    # --- requisitions (P2-VP1): the requisition log, the work order log and their records -------
+
+    def _call_requisitions(self, route: Callable[..., Any], **params: Any) -> Any:
+        """A requisitions route: its ``guard(requisitions.view)`` runs first, in the request's
+        context. The route's ``Reader`` nests that guard, so ``guard_action`` cannot see it: this
+        runs the same authorizer checks and then the route's own access-word check
+        (``_view_reader``: ``requisitions.view`` on the project)."""
+        word = requisitions_routes.VIEW_WORD
+        principal = self._principal
+
+        def run() -> Any:
+            self._ctx.authorizer.authorize(principal, word, self._path)
+            self._ctx.authorize(principal.actor, word, self._path)
+            actor = requisitions_routes._view_reader(  # pyright: ignore[reportPrivateUsage]
+                params["project"], self._ctx, principal.actor, principal
+            )
+            return route(ctx=self._ctx, actor=actor, **params)
+
+        return self._request_context.copy().run(run)
+
+    def list_requisitions(
+        self,
+        project: str,
+        *,
+        kind: Literal["labor", "material", "general", "scaffold"] | None = None,
+        state: str | None = None,
+        requester: str | None = None,
+        for_key: str | None = None,
+        limit: int = 200,
+    ) -> RequisitionList:
+        """The requisitions a viewer may read, by key; ``for_key`` is the IWP or CWP they serve."""
+        found: RequisitionList = self._call_requisitions(
+            requisitions_routes.list_requisitions,
+            project=project,
+            kind=kind,
+            state=state,
+            requester=requester,
+            for_=for_key,
+            limit=limit,
+        )
+        return found
+
+    def get_requisition(self, project: str, key: str) -> RequisitionDetailBody:
+        """One requisition with its kind fields and its work order (or None)."""
+        found: RequisitionDetailBody = self._call_requisitions(
+            requisitions_routes.get_requisition, project=project, key=key
+        )
+        return found
+
+    def list_work_orders(
+        self,
+        project: str,
+        *,
+        state: str | None = None,
+        assigned_to: str | None = None,
+        limit: int = 200,
+    ) -> WorkOrderList:
+        """The work orders a viewer may read, by key."""
+        found: WorkOrderList = self._call_requisitions(
+            requisitions_routes.list_work_orders,
+            project=project,
+            state=state,
+            assigned_to=assigned_to,
+            limit=limit,
+        )
+        return found
+
+    def get_work_order(self, project: str, key: str) -> WorkOrderDetailBody:
+        """One work order with the key of its requisition."""
+        found: WorkOrderDetailBody = self._call_requisitions(
+            requisitions_routes.get_work_order, project=project, key=key
+        )
+        return found

@@ -286,6 +286,17 @@ WALK: dict[tuple[str, str], Row] = {
         _readiness,
     ),
 
+    # --- VP1 S1 rows (requisition and work order logs): add them under this line
+    ("GET", "/web/p/{project}/requisitions"): Row(
+        "requisition keys, subjects, kinds, states, requesters and the requisition panel with its "
+        "kind fields and work order key",
+        _page("requisitions"),
+    ),
+    ("GET", "/web/p/{project}/work-orders"): Row(
+        "work order keys, kinds, states, assignees, dates, hours and the work order panel",
+        _page("work-orders"),
+    ),
+
     ("GET", "/web/p/{project}/{log}/panel/{number:path}"): Row(
         "the panel of one row of a log: details, files, clocks, links", _panels
     ),
@@ -329,6 +340,19 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
             ("GET", "/web/forms/for/{key}"),
             ("POST", "/web/forms/for/{key}/submit"),
             ("GET", "/web/forms/done/{key}"),
+        )
+    },
+    **{
+        (method, path): (
+            "the create routes: a command and a variant select a row of CREATE_UI and the answer "
+            "is a form, a status line or the one 404 page; the five readers, the one 404 (the "
+            "hidden requisition, the hidden IWP and an unknown key answer alike), the closed agent "
+            "answer and the CSRF refusal are walked in test_web_create_walk.py and "
+            "test_web_create.py"
+        )
+        for method, path in (
+            ("POST", "/web/p/{project}/new/{command}/form"),
+            ("POST", "/web/p/{project}/new/{command}"),
         )
     },
     ("GET", "/web/q/{code}"): (

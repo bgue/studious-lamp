@@ -1,0 +1,47 @@
+"""The create commands of the web without the terminal: what a create form asks and how it builds.
+
+``CREATE_UI`` is the sibling of ``ACTION_UI`` (``action_ui``) for a command that makes a record
+(ADR-0033 decision 8). One row per create form, keyed by ``(command, variant)``: ``variant`` picks
+one form of a command that has several (``RaiseRequisition`` has ``labor``, ``material`` and
+``general``). A row names the page (the log slug) that offers the form, the module's read word (a
+person who lacks it on the project gets the 404 page, hidden is missing), the questions
+(``FormField``, with the kinds ``number``, ``date`` and ``record``) and ``build``, which turns the
+answers into the command model with the placeholder ``ENVELOPE``; ``action_ui.stamp`` puts the real
+actor and the project scope on it just before it is run.
+
+``build`` never takes the requester or any other person from the answers: the actor of the command
+is the requester. A ``record`` answer reaches ``build`` as the record's id, and an empty optional
+answer as ``""``. Nothing here imports ``textual``, ``tl_tui.widgets`` or any other terminal module,
+so the web client uses the same table. The table ships empty; each form is one literal row added
+by its own ticket.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+from tl_core.services.commands import Command
+
+from tl_tui.action_ui import FormField
+
+__all__ = ["CREATE_UI", "CreateUi"]
+
+
+@dataclass(frozen=True, kw_only=True)
+class CreateUi:
+    """How one create form is presented: what it asks and how the command is built.
+
+    Every field is a keyword, so a row reads the same whatever the order here."""
+
+    command: str  # a command name, as in ``ACTION_UI``
+    variant: str = ""  # one form of a command that has several ("labor", "material", "general")
+    label: str  # "Raise a labour requisition"
+    page: str  # the log slug where the form is offered ("requisitions")
+    view_word: str  # the module's read word ("requisitions.view"), for the hidden-project rule
+    fields: tuple[FormField, ...]
+    build: Callable[[dict[str, str]], Command]  # answers -> command model with the ENVELOPE
+
+
+#: ``(command, variant)`` -> the form. Literal entries; empty until a form ticket adds its row.
+CREATE_UI: Mapping[tuple[str, str], CreateUi] = {}
