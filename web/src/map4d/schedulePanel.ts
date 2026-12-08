@@ -506,6 +506,11 @@ export function buildSchedulePanel(root: HTMLElement, app: ViewerApp, sc: Schedu
 
   function renderStyle(): void {
     const s = st();
+    // a redraw while someone types in a number field (a plan rebuilt in the background) must not wipe what they typed before Enter
+    const typing = document.activeElement instanceof HTMLInputElement && ySec.contains(document.activeElement) && document.activeElement.type !== 'checkbox' ? { input: document.activeElement, value: document.activeElement.value } : null;
+    try { fillStyle(s); } finally { if (typing) typing.input.value = typing.value; }
+  }
+  function fillStyle(s: ReturnType<typeof st>): void {
     view.value = s.view; unbuilt.value = s.unbuilt; win.value = s.window.kind;
     weeks.style.display = s.window.kind === 'lookahead' ? '' : 'none';
     rangeFrom.style.display = rangeTo.style.display = s.window.kind === 'range' ? '' : 'none';

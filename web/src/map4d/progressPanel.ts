@@ -21,7 +21,7 @@ export function buildProgressSection(body: HTMLElement, sc: ScheduleController):
 
   const applyWrap = el('label', 'x4-check');
   const apply = help(el('input', '', { type: 'checkbox', 'aria-label': 'Apply site progress', 'data-x4': 'progress-apply' }), 'apply');
-  apply.addEventListener('change', () => pc.setApplying(apply.checked));
+  apply.addEventListener('change', () => { pc.setApplying(apply.checked); render(); });
   applyWrap.append(apply, el('span', '', undefined, 'Apply site progress'));
   const status = el('div', 'x4-dim', { 'data-x4': 'progress-status' });
 
@@ -42,6 +42,7 @@ export function buildProgressSection(body: HTMLElement, sc: ScheduleController):
     const r = pc.mark({ state, ...(state === 'percent' ? { percent } : {}), ...(date.value ? { date: date.value } : {}), ...(note.value.trim() ? { note: note.value } : {}), ...(by.value.trim() ? { by: by.value } : {}), ...(activity ? { activity } : {}) });
     say(r.message, !r.ok);
     if (r.ok) note.value = '';
+    render();
   };
   const mk = (text: string, key: string, state: ProgressState): HTMLButtonElement => {
     const b = help(el('button', '', { type: 'button', 'data-x4': `progress-${state}` }, text), key);
@@ -54,9 +55,9 @@ export function buildProgressSection(body: HTMLElement, sc: ScheduleController):
 
   const list = el('div', 'x4-list', { 'data-x4': 'progress-list' });
   const undoBtn = help(el('button', '', { type: 'button', 'data-x4': 'progress-undo' }, 'Undo last'), 'undo');
-  undoBtn.addEventListener('click', () => { const r = pc.undo(); say(r ? `Took back the marking of ${r.label ?? r.target.id}.` : 'Nothing to undo.', !r); });
+  undoBtn.addEventListener('click', () => { const r = pc.undo(); say(r ? `Took back the marking of ${r.label ?? r.target.id}.` : 'Nothing to undo.', !r); render(); });
   const clearBtn = help(el('button', '', { type: 'button', 'data-x4': 'progress-clear' }, 'Remove all'), 'remove all');
-  clearBtn.addEventListener('click', () => { if (pc.records.length && window.confirm(`Remove all ${pc.records.length} site progress records?`)) { pc.clear(); say('Removed all records.'); } });
+  clearBtn.addEventListener('click', () => { if (pc.records.length && window.confirm(`Remove all ${pc.records.length} site progress records?`)) { pc.clear(); say('Removed all records.'); render(); } });
   const exportBtn = help(el('button', '', { type: 'button', 'data-x4': 'progress-export' }, 'Save .progress.json'), 'save file');
   exportBtn.addEventListener('click', () => { if (!pc.records.length) { say('No records to save.', true); return; } downloadData(pc.fileName(), pc.exportText(), 'application/json'); say('Saved the progress file.'); });
   const fileIn = help(el('input', '', { type: 'file', accept: '.json,.progress.json,application/json', 'data-x4': 'progress-file', multiple: 'multiple' }), 'open file');
@@ -67,6 +68,7 @@ export function buildProgressSection(body: HTMLElement, sc: ScheduleController):
     void (async () => {
       await pc.sync();
       for (const file of files) { const r = pc.importText(await file.text(), file.name); say(r.message, !r.ok); }
+      render();
     })();
   });
   const openBtn = help(el('button', '', { type: 'button', 'data-x4': 'progress-open' }, 'Open .progress.json'), 'open file');
@@ -81,7 +83,7 @@ export function buildProgressSection(body: HTMLElement, sc: ScheduleController):
     const fs = Array.from(e.dataTransfer?.files ?? []).filter((x) => /\.json$/i.test(x.name));
     if (!fs.length) return;
     e.preventDefault();
-    void (async () => { await pc.sync(); for (const file of fs) { const r = pc.importText(await file.text(), file.name); say(r.message, !r.ok); } })();
+    void (async () => { await pc.sync(); for (const file of fs) { const r = pc.importText(await file.text(), file.name); say(r.message, !r.ok); } render(); })();
   });
 
   let lastSel = -1;
@@ -110,7 +112,7 @@ export function buildProgressSection(body: HTMLElement, sc: ScheduleController):
       const row = el('div', 'x4-item', { 'data-record': r.id });
       const text = el('span', 'grow', undefined, `${r.target.kind === 'activity' ? r.target.id : r.label ?? r.target.id}: ${describeRecord(r)}${r.note ? ` – ${r.note}` : ''}${r.origin === 'field' ? ' (field page)' : ''}`);
       const del = help(el('button', '', { type: 'button', 'aria-label': `Remove record ${r.id}` }, 'Remove'), 'remove');
-      del.addEventListener('click', () => pc.remove(r.id));
+      del.addEventListener('click', () => { pc.remove(r.id); render(); });
       row.append(text, del);
       list.append(row);
     }

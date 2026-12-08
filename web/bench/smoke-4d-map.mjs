@@ -72,7 +72,7 @@ try {
   // ---------------------------------------------------------------- desktop
   const { ctx, page } = await newPage({ width: 1600, height: 950 }, 'desktop');
   const tabs = await page.locator('#dock .dk-tab').allTextContents();
-  check('the right sidebar has a 4D tab (order 50) after Script', JSON.stringify(tabs) === JSON.stringify(['Properties', 'Classification', 'Parameters', 'Script', '4D']), tabs.join());
+  check('the right sidebar has a 4D tab (order 50) after Script', JSON.stringify(tabs) === JSON.stringify(['Properties', 'Classification', 'Parameters', 'Issue', 'Script', '4D']), tabs.join());
   const opened = await openFile(page, FZK, 'AC20-FZK-Haus.ifc');
   await page.evaluate(() => window.__xray4dMap.open());
   await page.waitForSelector('#dk-pane-4d .x4');
