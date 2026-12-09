@@ -50,6 +50,7 @@ import {
   mergeViews,
   moveView,
   parseViewsDocument,
+  sanitizeView,
   savePackedSeen,
   saveViews,
   stepIndex,
@@ -115,7 +116,7 @@ export interface ViewsApi {
   /** Save the current state as a view (name optional). */
   save(name?: string): SavedView;
   /** Restore a view by id, name or 1-based position (or the id of a view that only has drawings). animate defaults to true (false: jump). */
-  restore(key: string, opts?: { animate?: boolean }): RestoreResult;
+  restore(key: string, opts?: { animate?: boolean; /** Seconds the camera takes; the navigation move time when absent. */ over?: number }): RestoreResult;
   update(key: string): SavedView;
   rename(key: string, name: string): void;
   duplicate(key: string): SavedView;
@@ -132,6 +133,10 @@ export interface ViewsApi {
   importJson(text: string): { added: number; replaced: number; bad: string[]; error?: string };
   /** The current camera, as a view stores it. */
   camera(): ViewCamera;
+  /** Put the live camera at `cam` (a jump, or an eased move over `over` seconds; 0 jumps). */
+  moveCamera(cam: ViewCamera, opts?: { over?: number }): void;
+  /** Replace the stored shot `key` by `shot` (the id, the creation time and the drawings link stay; the name is made unique). Returns the stored shot. */
+  put(key: string, shot: SavedView): SavedView;
   /** Capture the current state as a view without adding it to the list (the markup tool keeps its own views). */
   capture(name?: string): SavedView;
   /** Restore a view object that is not in the list (a markup set). Same effect as restore(). */
@@ -302,11 +307,11 @@ class ViewsController {
   }
 
   /** Restore an entry: a saved view the usual way; a view with a drawing layer through the layer, so its drawings show. */
-  restoreEntry(e: ViewEntry, animate = true): RestoreResult {
+  restoreEntry(e: ViewEntry, animate = true, ms?: number): RestoreResult {
     const mk = this.mk;
     if (e.viewId) {
       mk?.untint();
-      const r = this.restore(this.index(e.viewId), animate);
+      const r = this.restore(this.index(e.viewId), animate, ms);
       if (e.setId && mk && mk.get(e.setId) && !r.skipped.includes('xr session')) {
         mk.activeId = e.setId;
         mk.selected = null;
@@ -445,7 +450,7 @@ class ViewsController {
 
   // ---------------------------------------------------------------- restore
 
-  restoreView(view: SavedView, animate: boolean): RestoreResult {
+  restoreView(view: SavedView, animate: boolean, ms?: number): RestoreResult {
     const app = this.app;
     if (!app.loaded) throw new Error('No model loaded');
     if (this.inXr) {
@@ -485,7 +490,7 @@ class ViewsController {
       else if (!view.exploded && cin.exploded) cin.collapse?.();
     }
 
-    this.moveCamera(view.camera, animate && !reducedMotion());
+    this.moveCamera(view.camera, animate && !reducedMotion(), ms);
     app.renderer.markDirty();
 
     const res: RestoreResult = { name: view.name, missing: plan.missing, skipped, applied: Object.keys(plan.params) };
@@ -503,9 +508,9 @@ class ViewsController {
     return res;
   }
 
-  restore(i: number, animate = true): RestoreResult {
+  restore(i: number, animate = true, ms?: number): RestoreResult {
     const v = this.views[i]!;
-    const r = this.restoreView(v, animate);
+    const r = this.restoreView(v, animate, ms);
     if (r.skipped.includes('xr session')) {
       this.stop(false);
       return r;
@@ -515,7 +520,8 @@ class ViewsController {
     return r;
   }
 
-  moveCamera(cam: ViewCamera, animate: boolean): void {
+  /** Put the camera at `cam`: an eased move (over `ms`, default the navigation move time) or a jump. */
+  moveCamera(cam: ViewCamera, animate: boolean, ms?: number): void {
     const app = this.app;
     const { camera, controls } = app.renderer;
     const ortho = isPseudoOrtho();
@@ -549,7 +555,7 @@ class ViewsController {
     if (controls.minDistance > dist) controls.minDistance = dist * 0.5;
     if (controls.maxDistance > 0 && controls.maxDistance < dist * 1.05) controls.maxDistance = dist * 1.05;
     const view = { direction: [dir.x, dir.y, dir.z] as Vec3, up: [...cam.up] as Vec3 };
-    if (animate) turnTo(app, view, target, dist);
+    if (animate) turnTo(app, view, target, dist, ms);
     else {
       const smooth = navSettings.smoothMoves;
       navSettings.smoothMoves = false;
@@ -673,7 +679,8 @@ function buildApi(c: ViewsController): ViewsApi {
       const i = findView(c.views, key);
       if (i >= 0) {
         const e = c.entries().find((x) => x.viewId === c.views[i]!.id);
-        return e ? c.restoreEntry(e, opts?.animate ?? true) : c.restore(i, opts?.animate ?? true);
+        const ms = opts?.over === undefined ? undefined : Math.max(0, opts.over * 1000);
+        return e ? c.restoreEntry(e, opts?.animate ?? true, ms) : c.restore(i, opts?.animate ?? true, ms);
       }
       return c.restoreEntry(c.entry(key), opts?.animate ?? true);
     },
@@ -711,6 +718,23 @@ function buildApi(c: ViewsController): ViewsApi {
     camera: () => {
       const v = captureView(c.vapp, 'x', { ortho: isPseudoOrtho() });
       return v.camera;
+    },
+    moveCamera: (cam, opts) => {
+      if (!c.app.loaded) throw new Error('No model loaded');
+      c.stop(false);
+      const ms = opts?.over === undefined ? undefined : Math.max(0, opts.over * 1000);
+      c.moveCamera(cam, ms !== 0 && !reducedMotion(), ms);
+      c.app.renderer.markDirty();
+    },
+    put: (key, shot) => {
+      const i = c.index(key);
+      const old = c.views[i]!;
+      const clean = sanitizeView({ ...shot, id: old.id, created: old.created }, new Date());
+      if (typeof clean === 'string') throw new Error(clean);
+      const next: SavedView = { ...clean, id: old.id, created: old.created, name: uniqueName(clean.name, c.views, old.id), updated: shot.updated };
+      if (old.drawings) next.drawings = old.drawings;
+      c.commit(c.views.map((v, k) => (k === i ? next : v)));
+      return stripView(next);
     },
     capture: (name) => {
       if (!c.app.loaded) throw new Error('No model loaded');

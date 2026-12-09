@@ -77,9 +77,9 @@ function settle(app: ViewerApp, v: View, target: Vector3, dist: number): void {
 
 /**
  * Turn the camera to `view`. `target` and `distance` default to the current ones. Records the view history and
- * eases over the navigation move time when smooth moves are on (else jumps).
+ * eases over the navigation move time (or `ms`, 0 jumps) when smooth moves are on (else jumps).
  */
-export function turnTo(app: ViewerApp, view: View, target?: Vector3, distance?: number): void {
+export function turnTo(app: ViewerApp, view: View, target?: Vector3, distance?: number, ms?: number): void {
   const { camera, controls } = app.renderer;
   cancelNavigationMoves();
   cinematicCancel();
@@ -87,7 +87,7 @@ export function turnTo(app: ViewerApp, view: View, target?: Vector3, distance?: 
   const t1 = (target ?? controls.target).clone();
   const d0 = Math.max(camera.position.distanceTo(controls.target), 1e-6);
   const d1 = distance ?? d0;
-  if (!navSettings.smoothMoves) {
+  if (!navSettings.smoothMoves || ms === 0) {
     move = null;
     settle(app, view, t1, d1);
     return;
@@ -102,7 +102,7 @@ export function turnTo(app: ViewerApp, view: View, target?: Vector3, distance?: 
     d1,
     view,
     start: Number.NaN,
-    ms: VIEW_MOVE_MS,
+    ms: ms ?? VIEW_MOVE_MS,
     lastPos: camera.position.clone(),
     lastTarget: controls.target.clone(),
   };

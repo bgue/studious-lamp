@@ -13,7 +13,6 @@
 // When it lands, `shotViewSettings` below returns the settings of a shot as `view.<path>: value` and the registry gets one `view.*` field per
 // setting a shot may carry, so `shot.set path = "view.xray.alphaMax" value = 0.3` edits the snapshot. Until then it returns nothing.
 
-import { editDistance } from '../anim/script/diagnostics';
 import { checkField, createFieldRegistry, fieldTypeText, parseField, wrapDegrees } from '../registry/field';
 import type { FieldDef } from '../registry/field';
 import type { SavedView, ShotOutput, Vec3 } from '../views/model';
@@ -57,6 +56,17 @@ const withPose = (s: SavedView, p: Pose): SavedView => ({
   ...s,
   camera: { position: roundVec(p.position), target: roundVec(p.target), up: roundVec(p.up, 1e-6), fov: Math.round(p.fov * 1e6) / 1e6, ortho: s.camera.ortho },
 });
+/** Levenshtein distance (kept here: modules outside the script code do not import src/anim/script). */
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length]!;
+}
+
 /** Angles and distances read to 0.0001, so the rounding of the stored camera (1e-6 m) is not a difference. */
 const r4 = (n: number): number => Math.round(n * 1e4) / 1e4;
 const without = <T extends object>(o: T, k: keyof T): T => {
