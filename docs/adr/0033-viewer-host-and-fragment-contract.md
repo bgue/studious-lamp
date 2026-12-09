@@ -1,7 +1,7 @@
 # ADR-0033 — Viewer host and fragment contract: one fragment URI, VIEW and CREATE, a sandboxed pane, signed model bytes
 
 Status: proposed; decisions 7, 7a and 8 accepted by the owner 2026-12-08 (7a with the longer late window for photo
-records); the rest of the ADR is proposed
+records and the idempotency retention default of 14 days); the rest of the ADR is proposed
 Date: 2026-12-08
 Deciders: repository owner (decides; approver of every gate); design lead (draft); orchestrator (plan of record
 `build-spec/tranche-2026-12-08.md`, check F1 to F15). New CSP, bearer route, core interface, schema package and
@@ -221,10 +221,13 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
      has ended (12 hours), so the person signs in before anything is sent; the outbox checks the age before it
      uploads, so an item past the window costs no bytes, and the server's check stays the authority. One condition:
      a key must not outlive the idempotency window, so the setting is refused unless it is at least
-     `forms.late_accept_hours` and below `idempotency.retention_days`. That default is 7 days today, which 168 hours
-     equals and does not stay below. Proposed with the settings gate: raise the `idempotency.retention_days` default
-     to 14 (the purge job is not shipped, so nothing behaves differently today). If the owner prefers to leave it
-     at 7, the photo window default becomes 144 hours (6 days). This one point awaits the owner's answer.
+     `forms.late_accept_hours` and below `idempotency.retention_days`. That default was 7 days, which 168 hours
+     equals and does not stay below. **Accepted by the owner 2026-12-08:** the `idempotency.retention_days` default
+     becomes 14 days, so it stays above the photo window of 168 hours (7 days), which does not change. The default
+     is defined in `schema/settings/platform.yaml` (key `idempotency.retention_days`, `default: 7`, maximum 90, so
+     14 is inside the range); W2 changes it there to 14, and updates the "default 7" text in
+     `schema/core/idempotency.yaml` with it. It is an additive settings default change and rides W2. The purge job
+     is not shipped, so nothing behaves differently today.
      *Reason: a photo record raised on a remote site is the costliest item to lose and to raise again from memory.*
    - **(c) Limits for a backlog.** 15 MiB a file and 10 a record stay. The rate becomes 120 uploads per person per
      10 minutes, and a second bound caps what one account holds unattached: 100 uploads and 500 MiB. Over either
@@ -246,7 +249,9 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    - **(f) Schema and settings, all additive.** The unattached upload row (W2) holds `content_sha256`, `received_at`
      and `kind` (`photo` or `snapshot`). Company settings, platform admin: `web.upload.rate_per_10min` (120),
      `web.upload.held_max_count` (100), `web.upload.held_max_bytes` (500 MiB), `forms.late_accept_hours_with_photo`
-     (168; `forms.late_accept_hours` itself arrives with P2-FORMS-SF, unchanged at 72). The owner confirmed the
+     (168; `forms.late_accept_hours` itself arrives with P2-FORMS-SF, unchanged at 72), and the existing platform
+     setting `idempotency.retention_days`, whose default W2 raises from 7 to 14 in `schema/settings/platform.yaml`
+     (owner 2026-12-08). The owner confirmed the
      three upload numbers on 2026-12-08. `models.Viewpoint` is
      `tl:offline: draft_only` with the drafting command `CreateFromFragment`, which may be queued only when
      `capture_allowed` allows its `target_command` on the target type; the Models module makes both calls. One new
@@ -331,7 +336,7 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
 | S8 | Settings (added) | Only a platform admin sets origin and `allowed`; a change needs a restart; `enabled` without `allowed` refused |
 | S9 | EXIF (added) | No external path sends an original `photo` file; thumbnails carry no metadata |
 | S10 | External models (added) | No separate setting (owner 2026-12-08), so the notice and class rules carry the weight; the server never fetches or proxies a locator; `https` only; class rules refuse restricted and privileged references; the notice shows on every surface; our record still answers hidden like missing (walk and twin tests) |
-| S11 | Offline uploads (added, decision 7a) | The 24 hour removal runs and is tested; the held bound per account holds under a flood; the server's own hash decides and files are never shared between accounts, so a hash or id another account uses answers `upload_missing` like an unknown one; a repeat delivery writes once; access is checked at receipt, never as it was at capture; a create past its late window is refused whole as `too_late`, writes nothing and frees its uploads; the photo window setting is refused unless it is below the idempotency retention |
+| S11 | Offline uploads (added, decision 7a) | The 24 hour removal runs and is tested; the held bound per account holds under a flood; the server's own hash decides and files are never shared between accounts, so a hash or id another account uses answers `upload_missing` like an unknown one; a repeat delivery writes once; access is checked at receipt, never as it was at capture; a create past its late window is refused whole as `too_late`, writes nothing and frees its uploads; the photo window setting is refused unless it is below the idempotency retention (default 14 days after W2 changes `idempotency.retention_days` in `schema/settings/platform.yaml`; photo window 168 hours) |
 One review covers the range `<trunk before wave 2>..<head>`; S3 is also reviewed when WEB-V1 merges (see notes).
 
 ## Gates (decision 13)
@@ -379,7 +384,7 @@ Each gate has the owner as approver and one APPROVALS line before its merge.
 | FIX-1 | 0.25 | None |
 | MOD-1 | 3.25 | Model, scope, viewpoint (decision 3 fields), subject rows |
 | WEB-V1 | 2 | Decisions 2, 5, 10: pane slot, CSP, frame, bridge, settings, reference page, conformance test |
-| W2 | 3.25 | Decisions 7, 7a: upload route, repeat upload by hash, held bound, the late window for photo records; punch, RFI and inspection forms on `CREATE_UI` |
+| W2 | 3.25 | Decisions 7, 7a: upload route, repeat upload by hash, held bound, the late window for photo records, the `idempotency.retention_days` default 7 to 14 in `schema/settings/platform.yaml`; punch, RFI and inspection forms on `CREATE_UI` |
 | MOD-2 | 2 | Decisions 1, 4, 6, 9: parser, resolver, byte route, `xref`, locator, locations route |
 | PANEL | 1.5 | Decision 2: locations in the pane, TUI list and link |
 | MOD-3 | 3.75 | Decisions 3, 7a: `CreateFromFragment`, prefill, agent proposal, `upload_missing`, the capture rule |
