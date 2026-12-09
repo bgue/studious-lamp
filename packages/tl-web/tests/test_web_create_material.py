@@ -73,7 +73,11 @@ def test_the_form_shows_each_field_the_variant_and_the_hidden_csrf(
     assert response.status_code == 200
     doc = htmlkit.parse(response.text)
     names = {"subject", "item_id", "qty", "uom", "need_by", "priority", "for_record_id"}
-    assert set(doc.field_names()) == names | {"variant", "csrf"}
+    assert set(doc.field_names()) == names | {
+        "variant",
+        "csrf",
+        "idempotency_key",
+    }  # P2-VP2 S9: the hidden key
     by_name = {n.attrs["name"]: n for n in doc.all() if n.attrs.get("name")}
     assert by_name["csrf"].attrs["value"] == web.csrf and by_name["csrf"].attrs["type"] == "hidden"
     assert by_name["variant"].attrs["value"] == "material"

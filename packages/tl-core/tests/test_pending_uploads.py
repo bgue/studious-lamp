@@ -22,6 +22,7 @@ from tl_core.files.uploads import (
     UploadRefused,
 )
 from tl_core.services.commands import CreateRecord
+from tl_core.services.errors import SlotFullError
 from tl_core.services.records import handle_create_record
 from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
@@ -460,10 +461,10 @@ def test_a_unique_index_race_is_answered_as_a_repeat(env: Env) -> None:
 # --- carry note (S6 review F3) ---------------------------------------------------------------
 
 
-def test_the_slot_count_with_scan_inline_off_does_not_see_quarantined_photos(db: DbTarget) -> None:
-    """S6 review F3: the count of a slot counts ``available`` files only. With ``scan_inline`` off
-    a new file is quarantined, so the eleventh photo of a punch item is NOT refused. This pins
-    what is true today; the fix (count quarantined too) is S9's, and flips the last assertion."""
+def test_the_slot_count_with_scan_inline_off_sees_quarantined_photos(db: DbTarget) -> None:
+    """S6 review F3, closed by P2-VP2 S9: the count of a slot counts ``quarantined`` files as well
+    as ``available`` ones. With ``scan_inline`` off a new file is quarantined, and the eleventh
+    photo of a punch item is refused."""
     scope = "project:P123"
     service = FileService(Store(), secret=b"s", scan_inline=False)
     with use_viewer(Viewer(actor=ALICE, level=1, account=ALICE)):
@@ -507,8 +508,10 @@ def test_the_slot_count_with_scan_inline_off_does_not_see_quarantined_photos(db:
         assert set(statuses) == {"quarantined"}
         with open_uow(db, readonly=True) as uow:
             assert len(list_files(uow, scope, record, slot="photo")) == 10
-        eleventh = attach(10)  # still accepted: the gap S9 closes
-        assert eleventh.status == "quarantined"
+        with pytest.raises(SlotFullError, match=r"^slot 'photo' holds at most 10 files$"):
+            attach(10)
+        with open_uow(db, readonly=True) as uow:
+            assert len(list_files(uow, scope, record, slot="photo")) == 10
 
 
 @pytest.fixture(autouse=True)

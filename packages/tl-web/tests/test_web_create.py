@@ -78,8 +78,16 @@ def test_the_form_shows_each_field_the_variant_and_the_hidden_csrf(
     response = send(web, f"{NEW}/form", {"variant": "labor"})
     assert response.status_code == 200
     doc = htmlkit.parse(response.text)
-    assert set(doc.field_names()) == {f.name for f in labour.fields} | {"variant", "csrf"}
+    # the hidden ``idempotency_key`` is new (P2-VP2 S9): one key per render, so a double submit
+    # writes once
+    assert set(doc.field_names()) == {f.name for f in labour.fields} | {
+        "variant",
+        "csrf",
+        "idempotency_key",
+    }
     by_name = {n.attrs["name"]: n for n in doc.all() if n.attrs.get("name")}
+    assert by_name["idempotency_key"].attrs["type"] == "hidden"
+    assert 1 <= len(by_name["idempotency_key"].attrs["value"]) <= 128
     assert by_name["csrf"].attrs["value"] == web.csrf and by_name["csrf"].attrs["type"] == "hidden"
     assert by_name["variant"].attrs["value"] == "labor"
     assert doc.by_id("f-headcount").attrs["inputmode"] == "decimal"  # type: ignore[union-attr]
@@ -166,19 +174,22 @@ def test_a_posted_requester_or_any_name_not_in_the_row_changes_nothing(
     assert "user:rob" not in made[0]["payload"]
 
 
-def test_a_double_submit_makes_two_requisitions_and_a_key_is_not_a_gate(
+def test_a_double_submit_with_one_key_makes_one_requisition_and_two_keys_make_two(
     req_world: Any, labour: CreateUi
 ) -> None:
-    """The route offers no ``Idempotency-Key`` (ADR-0027 is the API's path): pinned."""
+    """P2-VP2 S9 flips the old pin (the route offered no key): the same key is one write, the
+    header wins over the hidden field, and a second key is a second record."""
     w = req_world.world
     before = len(raised(w))
     web = w.web("uma")
     for _ in range(2):
-        response = send(
-            web, NEW, good(req_world, idempotency_key="same"), **{"Idempotency-Key": "same"}
-        )
-        assert response.status_code == 200
-    assert len(raised(w)) == before + 2
+        response = send(web, NEW, good(req_world, idempotency_key="same"))
+        assert response.status_code == 200 and response.headers["HX-Refresh"] == "true"
+    assert len(raised(w)) == before + 1
+    send(web, NEW, good(req_world, idempotency_key="same"), **{"Idempotency-Key": "other"})
+    assert len(raised(w)) == before + 2  # the header won: a new key, a new record
+    send(web, NEW, good(req_world, idempotency_key="other"))
+    assert len(raised(w)) == before + 2  # and it is remembered
 
 
 # --- refusals: (d) field problems and (e) the command's own -----------------------------------

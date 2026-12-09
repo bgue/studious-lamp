@@ -47,17 +47,18 @@ from tl_mod_engineering.handlers.tags import ReclassifyTag, RenameTag
 class FormField:
     """One thing the form asks. ``name`` is the key in the returned dict.
 
-    ``number``, ``date`` and ``record`` are asked by the web's create forms (``create_ui``); the
-    terminal's form widget treats any kind but ``text`` and ``choice`` as a line. ``number`` is
-    digits with an optional fraction, bounded by the command model and never trusted from the
-    browser. ``date`` is ISO (``YYYY-MM-DD``) only. ``record`` is a pick from the records of
-    ``record_types`` that the reader can see: the browser posts the record's key and ``build``
-    receives the record's id.
+    ``number``, ``date``, ``record`` and ``photo`` are asked by the web's create forms
+    (``create_ui``); the terminal's form widget treats any kind but ``text`` and ``choice`` as a
+    line. ``number`` is digits with an optional fraction, bounded by the command model and never
+    trusted from the browser. ``date`` is ISO (``YYYY-MM-DD``) only. ``record`` is a pick from the
+    records of ``record_types`` that the reader can see: the browser posts the record's key and
+    ``build`` receives the record's id. ``photo`` is the web's uploader (up to 10 images, attached
+    to the new record's ``photo`` slot); it adds no key to the answers ``build`` receives.
     """
 
     name: str
     label: str
-    kind: Literal["line", "text", "choice", "number", "date", "record"] = "line"
+    kind: Literal["line", "text", "choice", "number", "date", "record", "photo"] = "line"
     choices: tuple[str, ...] = ()
     required: bool = True
     default: str = ""
