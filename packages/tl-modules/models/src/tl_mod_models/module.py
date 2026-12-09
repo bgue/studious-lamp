@@ -2,8 +2,8 @@
 
 The entry point ``throughline.modules`` / ``models`` names ``spec``. Five commands, each marked
 excluded from delegation in its row (authorization is closed for agents: no access word of this
-module is an agent word), a CLI group, and the confidential source of an external model. There is
-no route and no tool yet: the read views are the next piece's.
+module is an agent word), a CLI group, the confidential source of an external model, and the read
+router of the models list and detail (``read_routers``, P2-VP2-T10). There is no tool yet.
 """
 
 from __future__ import annotations
@@ -75,5 +75,6 @@ def spec() -> ModuleSpec:
         # adds the row here (``check_offline`` needs the name in command_words).
         offline_drafts={},
         commands="tl_mod_models.module:COMMANDS",
+        read_routers=("tl_mod_models.routes:router",),
         cli_groups=("tl_mod_models.cli:model_app",),
     )
