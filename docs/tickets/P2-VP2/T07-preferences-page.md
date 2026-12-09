@@ -29,6 +29,7 @@ may explore: `packages/tl-core/src/tl_core/settings/permission.py` (one function
 
 ## Allowed paths
 - `packages/tl-core/src/tl_core/viewer/pane.py`; `packages/tl-web/src/tl_web/preferences.py`; `packages/tl-web/src/tl_web/templates/preferences.html` (create)
+- `packages/tl-web/tests/test_preferences.py` (one test only, orchestrator decision r7: `test_the_route_is_post_only_and_out_of_the_openapi_schema` is renamed `test_the_route_is_get_and_post_and_out_of_the_openapi_schema` and expects verbs `{"GET","POST"}`; the openapi-absence half stays; nothing else in the file changes)
 - `packages/tl-core/tests/test_viewer_pane.py` (add); `packages/tl-web/tests/test_preferences_page.py` (create)
 - `docs/reports/P2-VP2/T07.md` (create)
 
