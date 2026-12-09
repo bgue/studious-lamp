@@ -278,7 +278,7 @@ try {
     const s = await state(page);
     const text = await page.evaluate(() => window.__xrayScript.text());
     // the clash round has no data in the editor check (its loop runs when the script runs), so only its tail is a cue there
-    check(`example "${ex[i].title}" loads and compiles without errors`, text.length > 100 && s.errors === 0 && s.cues > (/fire-rated/.test(ex[i].title) ? 1 : /Inspection round|Punch close-out/.test(ex[i].title) ? 1 : /Plant clash round/.test(ex[i].title) ? 0 : 3) && s.name === ex[i].title, `${s.cues} cues, ${s.duration}s, ${s.errors} errors, ${s.warnings} warnings`);
+    check(`example "${ex[i].title}" loads and compiles without errors`, text.length > 100 && s.errors === 0 && (s.task ? s.cues === null : s.cues > (/fire-rated/.test(ex[i].title) ? 1 : /Inspection round|Punch close-out/.test(ex[i].title) ? 1 : /Plant clash round/.test(ex[i].title) ? 0 : 3)) && s.name === ex[i].title, `${s.cues} cues, ${s.duration}s, ${s.errors} errors, ${s.warnings} warnings`);
   }
   await shot(page, 'animation-script.png');
 
@@ -357,7 +357,7 @@ try {
   // ---- the reference
   await page.locator('[data-script-reference] summary').click();
   const ref = await page.evaluate(() => ({ items: document.querySelectorAll('[data-script-reference] [data-statement]').length, ext: [...new Set([...document.querySelectorAll('[data-script-reference] [data-ext-statement]')].map((n) => n.getAttribute('data-ext')))], hasFading: /fading over N seconds/.test(document.querySelector('[data-script-reference]').textContent) }));
-  check('the statement reference lists every statement (the 4D statements included)', ref.items === 58 && ref.hasFading, `${ref.items} statements`);
+  check('the statement reference lists every statement (the 4D statements included)', ref.items === 67 && ref.hasFading, `${ref.items} statements`);
   check('the reference lists the statements of the extensions (look among them)', ref.ext.includes('look'), ref.ext.join(', '));
   await setScript(page, '');
   await page.click('[data-insert=wait]');
