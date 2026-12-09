@@ -268,7 +268,13 @@ Overlay       ::= "issues" | "drawings"
 (* The default fade for elements that appear or disappear from here on; "instantly" is 0. *)
 FadeNew       ::= "fade" "new" "elements" ( "over" Quantity | "instantly" | "instant" )
 
-SelectStmt    ::= "select" ( "nothing" | "none" | Elements )
+SelectStmt    ::= "select" ( "nothing" | "none" | Elements | SelectIssues )
+(* The issues extension: select issues in the Issues list (the multi-selection). Runs the operator issues.select. *)
+SelectIssues  ::= "all" "issues"
+                | ( "issues" | "issue" ) ( Expr ( "," Expr )*                                  /* issue numbers */
+                                         | "within" Length "of" "issue"? Expr SameLevel?      /* within N m of issue N */
+                                         | "where" Str )                                       /* an Issues query */
+SameLevel     ::= "on" "the"? "same" "level"
 
 Caption       ::= "caption" Str Str? ForOpt?                       /* a bare word after the title is read as text, see Str */
 
@@ -334,7 +340,14 @@ back does not run it again). A refusal while playing (no model, nothing selected
 
 ```ebnf
 Run           ::= "run" Word ( "(" ( RunArg ( "," RunArg )* )? ")" )?
-Export        ::= "export" Word "(" ( RunArg ( "," RunArg )* )? ")"
+Export        ::= "export" ( Word "(" ( RunArg ( "," RunArg )* )? ")" | FieldExport )
+(* The issues extension: an interactive page and/or PDF sheets for people on site, from the selection unless `for` says otherwise. Runs the
+   operator issues.exportField (an export operator; the browser downloads the file, one zip when there are several). With a `with` clause, what it
+   does not name is off. *)
+FieldExport   ::= "field" Str ( "as" ( "html" | "pdf" | "both" ) | "for" FieldWhich | "with" FieldItem ( "," "and"? FieldItem )* )*
+FieldWhich    ::= "the"? ( "selection" | ( "shown" | "filtered" | "open" | "all" ) "issues"? | ( "issues" | "issue" ) "within" Length "of" "issue"? Expr SameLevel? )
+FieldItem     ::= "gps" | "compass" | "heading" "up" | "nearby" | "photos" | "progress" | "site" "plan" | "summary" | "per" "level" | "one" "file" "per" "level"
+                | ( "captions" | "caption" ) Str?                  /* the caption words: number, id, tags, title, a property; default "number, title" */
 RunArg        ::= Word "=" Full                                    /* the parameter name, then its value */
 ```
 
@@ -779,7 +792,7 @@ The words each extension declares (`ext.grammar.keywords`, written by `tests/ani
 | Extension core | `within`, `near`, `of`, `except` |
 | Extension film | `subtitle`, `chapter`, `picture` |
 | Extension fourd | `schedule`, `at`, `gantt`, `expand`, `collapse`, `strip`, `active`, `completed`, `critical`, `late`, `ahead`, `not`, `started`, `activity`, `activities`, `plan`, `date`, `inactive`, `desaturate`, `percent`, `temporary`, `works`, `on`, `off`, `see-through`, `see`, `through` |
-| Extension issues | `issue`, `issues`, `walk`, `examine`, `complete`, `speed`, `cut` |
+| Extension issues | `issue`, `issues`, `walk`, `examine`, `complete`, `speed`, `cut`, `field`, `within`, `level`, `same` |
 | Extension look | `ghost`, `desaturate`, `highlight`, `legend`, `look`, `ramp`, `reversed`, `colours`, `colors`, `steps`, `categories`, `numbers`, `percent` |
 | Extension plant | `plant`, `flow`, `tolerance`, `connected`, `upstream`, `downstream`, `system`, `systems` |
 | Extension revision | `revision`, `new`, `changed`, `deleted`, `changes`, `change` |

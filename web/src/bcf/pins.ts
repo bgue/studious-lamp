@@ -13,6 +13,8 @@ import type { DrawOp, LayoutContext } from './annotate';
 import type { BcfController } from './controller';
 import { isShapeType } from './model';
 import { OcclusionCache } from './attach';
+import { anchorPoint } from './annotate';
+import { captionHeight, captionWidth, layoutCaptions } from '../issues/issueCaption';
 import type { BcfAnnotationType, BcfShapeType } from './model';
 
 export type PlaceKind = 'pin' | BcfAnnotationType;
@@ -304,7 +306,40 @@ export class BcfMarkupView {
       g.appendChild(title);
       layer.appendChild(g);
     }
+    this.drawCaptions(layer, ctx);
     this.wire(layer);
+  }
+
+  /** Captions next to the pin heads: laid out in pixels (no overlaps, the lowest ranks hidden). */
+  private drawCaptions(layer: SVGGElement, ctx: LayoutContext): void {
+    const cap = this.c.pinCaption;
+    if (!cap) return;
+    const items: Array<{ id: number; x: number; y: number; w: number; h: number; priority: number }> = [];
+    const text: string[] = [];
+    const obstacles: Array<{ x: number; y: number }> = [];
+    for (const t of this.c.pinnedTopics()) {
+      const pin = t.pin!;
+      const P = ctx.project(anchorPoint({ point: pin.position, elementGuid: pin.elementGuid, local: pin.local }, ctx).p);
+      if (!P.visible) continue;
+      const head = { x: P.x, y: P.y - 20 };
+      obstacles.push(head);
+      const c = cap(t);
+      if (!c || !c.text) continue;
+      const active = t.guid === this.c.selectedTopic;
+      items.push({ id: text.length, x: head.x, y: head.y, w: captionWidth(c.text.length), h: captionHeight(), priority: c.rank + (active ? 1e6 : 0) });
+      text.push(c.text);
+    }
+    if (!items.length) return;
+    const r = layoutCaptions(items, { pinR: 12, width: ctx.width, height: ctx.height, obstacles });
+    for (const pl of r.placed) {
+      const g = svgEl('g', { 'data-bcf-cap': String(pl.id) });
+      g.appendChild(svgEl('rect', { x: String(pl.x), y: String(pl.y), width: String(captionWidth(text[pl.id]!.length)), height: String(captionHeight()), rx: '3', fill: 'rgba(18,23,34,0.78)' }));
+      const tx = svgEl('text', { x: String(pl.x + 4), y: String(pl.y + captionHeight() - 6), fill: '#e8edf3', 'font-size': '11', 'font-family': 'system-ui, sans-serif' });
+      tx.textContent = text[pl.id]!;
+      g.appendChild(tx);
+      g.style.pointerEvents = 'none';
+      layer.appendChild(g);
+    }
   }
 
   /** Pointer handlers on the interactive parts (the overlay itself ignores the pointer). */
@@ -327,6 +362,8 @@ export class BcfMarkupView {
           if (f) { this.c.applyViewpoint(f.topic.guid, f.ref.guid); this.emit(); }
           return;
         }
+        // Ctrl/Cmd or Shift: add the issue to the picked set (the multi-selection) instead of opening it
+        if (e.ctrlKey || e.metaKey || e.shiftKey) { document.dispatchEvent(new CustomEvent('xray:pin-pick', { detail: { guid: key.slice(4), mode: 'toggle' } })); return; }
         this.activateTopic(key.slice(4));
       });
     }

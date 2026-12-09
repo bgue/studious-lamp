@@ -7,6 +7,8 @@ import { startTour, ui } from './lib.mjs';
 import { drawThreeThings } from './views-helpers.mjs';
 
 const tour = await startTour('tour-15-issues');
+/** "New issue" is in the "+" menu of the Issues list header. */
+const newIssue = async (page) => { await page.locator('[data-act=fi-menu-plus]').click(); await page.getByRole('menuitem', { name: 'New issue' }).click(); };
 const issues = (page) => page.evaluate(() => (window.__xrayBcf.currentTopics ?? window.__xrayBcf.topics).map((t) => ({ guid: t.guid, title: t.title, status: t.topicStatus, priority: t.priority, assignedTo: t.assignedTo, due: t.dueDate, comments: t.comments.length })));
 const items = (page) => page.locator('#sidebar .tr.k-issue');
 // on a wide screen the detail of the selected issue is in the Properties tab of the right sidebar
@@ -40,7 +42,8 @@ await tour.step('15.1 Try it: Make issue from the view with drawings, the Issues
   await page.waitForTimeout(400);
   tour.check('step 4: "Your issue is in the list"', (await items(page).count()) === 1, await page.locator('#sidebar').innerText().then((t) => t.replace(/\s+/g, ' ').slice(0, 200)));
   const tags = await items(page).first().innerText();
-  tour.check('step 4: "with status, priority, the number of views, comments and assignee"', /1 view/i.test(tags), tags.replace(/\n/g, ' | '));
+  tour.check('step 4: "with its number and title (status as a colour badge)"', /^\s*1\b/.test(tags) && /View 1/.test(tags), tags.replace(/\n/g, ' | '));
+  tour.check('step 4: the Issues list header has Search, Filter, "+" (New issue, Quick create), a camera button and "..."', (await Promise.all(['fi-filter', 'fi-menu-plus', 'fi-camera', 'fi-menu-more'].map((a) => page.locator(`[data-act=${a}]`).count()))).every((n) => n === 1));
   const sb = await status(page);
   tour.check('step 4: "The status bar shows 1 open issues"', /1 open issues?/.test(sb), sb.slice(0, 200));
   // step 5
@@ -54,6 +57,8 @@ await tour.step('15.1 Try it: Make issue from the view with drawings, the Issues
   await page.getByRole('button', { name: 'Clear', exact: true }).first().click().catch(() => {});
   // step 6
   await ui.tab(page, 'Views');
+  const vback = page.getByRole('button', { name: '‹ Views' });
+  if (await vback.count()) await vback.first().click();
   await page.locator('#sidebar .vw-chip', { hasText: /^In an issue/ }).click();
   await page.waitForTimeout(400);
   tour.check('step 6: "click In an issue to list the views that issues point at"', (await page.locator('#sidebar .vw-row').count()) === 1 && /Issue/.test(await page.locator('#sidebar .vw-row').first().innerText()), await page.locator('#sidebar .vw-row').first().innerText().catch(() => ''));
@@ -62,7 +67,7 @@ await tour.step('15.1 Try it: Make issue from the view with drawings, the Issues
   await ui.clearSelection(page);
   await ui.clickElement(page, { cls: 'IfcDoor' });
   await ui.tab(page, 'Issues');
-  await page.getByRole('button', { name: 'New issue' }).first().click();
+  await newIssue(page);
   await page.waitForTimeout(500);
   const dlg = page.locator('#bcf-form');
   const labels = await dlg.locator('label, .bcf-field').allInnerTexts().catch(() => []);
@@ -90,7 +95,7 @@ await tour.step('15.2 Status, priority, assignee, due date, comments, history, l
   const page = await tour.open('model=fzk-haus');
   await ui.clickElement(page, { cls: 'IfcWindow' });
   await ui.tab(page, 'Issues');
-  await page.getByRole('button', { name: 'New issue' }).first().click();
+  await newIssue(page);
   await page.locator('#bcf-f-create').waitFor();
   const dlg = page.locator('#bcf-form');
   await page.locator('#bcf-f-title').fill('Window sill too low');
@@ -126,19 +131,19 @@ await tour.step('15.2 Status, priority, assignee, due date, comments, history, l
   // list, chips, search
   await ui.tab(page, 'Issues');
   await page.waitForTimeout(400);
-  const chips = await page.locator('#sidebar .is-fchip').allInnerTexts();
-  tour.check('"The list has a search box and the chips All, Open and Closed, each with a count"', chips.length === 3 && /^All 1/.test(chips[0]) && /^Open 1/.test(chips[1]) && /^Closed 0/.test(chips[2]), chips.join(' | '));
-  await page.getByPlaceholder('Search title, description, comments').fill('sill');
+  const hdr = await page.locator('[data-issues-header]').innerText();
+  tour.check('"The list has a search box, Filter, +, the camera and a menu"', await page.getByPlaceholder('Search issues').count() === 1 && /Filter/.test(hdr) && (await page.locator('[data-act=fi-camera]').count()) === 1, hdr.replace(/\s+/g, ' '));
+  await page.getByPlaceholder('Search issues').fill('sill');
   await page.waitForTimeout(300);
   const nHit = await items(page).count();
-  await page.getByPlaceholder('Search title, description, comments').fill('zzzz');
+  await page.getByPlaceholder('Search issues').fill('zzzz');
   await page.waitForTimeout(300);
   const nMiss = await items(page).count();
   tour.check('"Search matches title, description, assignee, labels and comment text"', nHit === 1 && nMiss === 0, `${nHit} / ${nMiss}`);
-  await page.getByPlaceholder('Search title, description, comments').fill('Checked on');
+  await page.getByPlaceholder('Search issues').fill('Checked on');
   await page.waitForTimeout(300);
   tour.check('search finds comment text', (await items(page).count()) === 1);
-  await page.getByPlaceholder('Search title, description, comments').fill('');
+  await page.getByPlaceholder('Search issues').fill('');
   // top bar search finds issues
   await page.evaluate(() => document.activeElement?.blur?.());
   await page.mouse.move(900, 500);
@@ -165,6 +170,26 @@ await tour.step('15.2 Status, priority, assignee, due date, comments, history, l
   const [pd] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }).catch(() => null), page.getByRole('button', { name: /^PDF report/ }).click()]);
   const pb = pd ? readFileSync(await pd.path()) : Buffer.alloc(0);
   tour.check('15.4 the PDF report downloads', pb.subarray(0, 5).toString() === '%PDF-', `${pd?.suggestedFilename()} ${pb.length} bytes`);
+});
+
+await tour.step('15.4b Export for the field: the dialog from the list menu', async () => {
+  const page = await tour.open('model=fzk-haus');
+  await ui.clickElement(page, { cls: 'IfcWindow' });
+  await ui.tab(page, 'Issues');
+  await newIssue(page);
+  await page.locator('#bcf-f-title').fill('Sill height');
+  await page.locator('#bcf-f-create').click();
+  await page.waitForTimeout(2500);
+  const back = page.getByRole('button', { name: '\u2039 Issues' });
+  if (await back.count()) await back.click();
+  await page.locator('[data-act=fi-menu-more]').click();
+  await page.getByRole('menuitem', { name: /Export for the field/ }).click();
+  await page.locator('[data-fx=dialog]').waitFor();
+  const txt = await page.locator('[data-fx=dialog]').innerText();
+  tour.check('"The dialog asks Which issues, Format, Captions and Output"', ['Which issues', 'Format', 'Captions'].every((w) => new RegExp(w, 'i').test(txt)), txt.replace(/\s+/g, ' ').slice(0, 200));
+  tour.check('"a live count says how many issues are exported"', /\b1\b/.test(await page.locator('[data-fx=count]').innerText()));
+  await page.locator('[data-fx=cancel]').click();
+  tour.check('"Cancel closes it without exporting"', (await page.locator('[data-fx=dialog]').count()) === 0);
 });
 
 await tour.finish();

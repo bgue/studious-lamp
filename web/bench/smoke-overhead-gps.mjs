@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { gear } from './overheadGear.mjs';
+import { gear, nbOption } from './overheadGear.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -55,6 +55,14 @@ async function waitForServer() {
 }
 
 let failed = false;
+/** The exported page keeps the Nearby options (chips, Near this/me, the Near # field) in a collapsed group: open it, act, close it. */
+async function npo(np, how, sel, val) {
+  const was = await np.evaluate(() => document.getElementById('xo-nb').classList.contains('open'));
+  if (!was) await np.click('#xo-nb-opts');
+  if (how === 'fill') await np.fill(sel, val); else await np.click(sel);
+  if (!was && await np.evaluate(() => document.getElementById('xo-nb').classList.contains('open'))) await np.click('#xo-nb-opts');
+}
+
 function check(name, ok, detail = '') {
   if (!ok) failed = true;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
@@ -163,7 +171,7 @@ try {
     const within = (r) => order.filter((x) => x.d <= r).length;
     check('viewer: Nearby opens anchored on the shown issue, radius chips 10, 25, 50, 100 with 25 on', !n0.hidden && n0.mode === 'this' && /^Near #\d+ /.test(n0.anchor) && n0.chips === '10,25,50,100' && n0.r === '25', JSON.stringify(n0));
     check('viewer: the count reads "N within 25 m" and matches the plan distances', n0.count === `${within(25)} within 25 m`, `${n0.count} vs ${within(25)}`);
-    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+    await nbOption(vp, '[data-overhead-nearby] .xo-chips button[data-r="100"]');
     const n100 = await nbv();
     check('viewer: the radius chips change the count', n100.count === `${within(100)} within 100 m` && n100.r === '100', `${n100.count} vs ${within(100)}`);
     const seen = [];
@@ -186,23 +194,25 @@ try {
     await vp.evaluate(() => { const b = document.querySelector('[data-overhead-nearby]'); const r = b.getBoundingClientRect(); const ev = (t, x) => new PointerEvent(t, { pointerType: 'touch', pointerId: 7, clientX: x, clientY: r.top + 20, bubbles: true }); b.dispatchEvent(ev('pointerdown', r.left + 200)); b.dispatchEvent(ev('pointerup', r.left + 100)); });
     check('viewer: a swipe left is Next', (await nbv()).sel === order[0].n);
     // Near this: the shown issue becomes the anchor
-    await vp.click('[data-act=overhead-nb-this]');
+    await nbOption(vp, '[data-act=overhead-nb-this]');
     const a2 = await nbv();
     const anchor2 = vd.pins.find((p) => p.n === a2.sel);
     const order2 = vd.pins.filter((p) => p.n !== anchor2.n).map((p) => ({ n: p.n, d: dist(anchor2, p) })).sort((a, b) => a.d - b.d || a.n - b.n);
     await vp.click('[data-act=overhead-nb-next]');
     check('viewer: Near this re-anchors on the shown issue and the list is sorted from it', new RegExp(`^Near #${anchor2.n} `).test(a2.anchor) && (await nbv()).sel === order2[0].n, `${a2.anchor}`);
-    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="10"]');
+    await nbOption(vp, '[data-overhead-nearby] .xo-chips button[data-r="10"]');
     const n10 = await nbv();
     check('viewer: the radius changes the list (10 m)', n10.count === `${order2.filter((x) => x.d <= 10).length} within 10 m`, n10.count);
-    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+    await nbOption(vp, '[data-overhead-nearby] .xo-chips button[data-r="100"]');
     await vp.click('[data-act=overhead-nb-next]');
     await vp.screenshot({ path: join(shots, 'viewer-nearby.png') });
     await vp.setViewportSize({ width: 360, height: 740 });
     await vp.waitForTimeout(300);
-    const vph = await vp.evaluate(() => { const b = document.querySelector('[data-overhead-nearby]'); const bs = [...b.querySelectorAll('button')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.right)]; }); return { box: Math.round(b.getBoundingClientRect().right), w: innerWidth, small: bs.filter((x) => x[0] < 44 || x[1] < 44).length, over: bs.filter((x) => x[2] > innerWidth).length, sw: b.scrollWidth, cw: b.clientWidth }; });
+    const vph = await vp.evaluate(() => { const b = document.querySelector('[data-overhead-nearby]'); const bs = [...b.querySelectorAll('button')].filter((x) => x.getBoundingClientRect().width > 0).map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), Math.round(r.right)]; }); return { box: Math.round(b.getBoundingClientRect().right), w: innerWidth, small: bs.filter((x) => x[0] < 44 || x[1] < 44).length, over: bs.filter((x) => x[2] > innerWidth).length, sw: b.scrollWidth, cw: b.clientWidth }; });
     check('viewer: Nearby fits 360 px: buttons at least 44 px, nothing past the edge', vph.small === 0 && vph.over === 0 && vph.box <= vph.w && vph.sw <= vph.cw + 1, JSON.stringify(vph));
     await vp.setViewportSize({ width: 1400, height: 860 });
+    await vp.waitForTimeout(300);
+    await vp.click('[data-act=overhead-fit]');
     // anchoring a pin directly: long-press, right-click, the Near # field; the pin need not be selected, and the anchor stays while flipping
     {
       await vp.evaluate(() => window.__xrayField.overhead.view.setSelected(null, false));
@@ -225,7 +235,7 @@ try {
       await vp.click('[data-act=overhead-nb-menu-go]');
       check('viewer: Work near this anchors on the pressed pin without selecting it first; the anchor has its own ring and the label names it', new RegExp(`^Near #${pA.n} \\S`).test(await lab()) && (await ringOf()), await lab());
       const ordA = vd.pins.filter((p) => p.n !== pA.n).map((p) => ({ n: p.n, d: dist(vd.pins.find((q) => q.n === pA.n), p) })).sort((a, b) => a.d - b.d || a.n - b.n);
-      await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+      await nbOption(vp, '[data-overhead-nearby] .xo-chips button[data-r="100"]');
       await vp.click('[data-act=overhead-nb-next]');
       await vp.click('[data-act=overhead-nb-next]');
       check('viewer: flipping from the chosen anchor keeps it ("Near #' + pA.n + '") and walks its list', new RegExp(`^Near #${pA.n} `).test(await lab()) && (await nbv()).sel === ordA[1]?.n, `${await lab()} ${(await nbv()).sel} vs ${ordA[1]?.n}`);
@@ -581,9 +591,9 @@ try {
     check('with a fix the anchor is "me": it is shown, Near me is on, the chips are 10, 25, 50, 100 and 25 is on', me0.mode === 'me' && me0.meOn === 'true' && me0.thisOn === 'false' && /Near you/.test(me0.anchor) && me0.chips === '10,25,50,100' && me0.r === '25' && me0.circle, JSON.stringify(me0));
     check('the count reads "N within 25 m" and matches the haversine distances', me0.count === `${within(25)} within 25 m`, `${me0.count} vs ${within(25)}: ${near.map((x) => x.n + ':' + x.d.toFixed(1))}`);
     check('same level is off and disabled for the device anchor', me0.same === true);
-    await np.click('.xg-chip[data-r="10"]');
+    await npo(np, 'click', '.xg-chip[data-r="10"]');
     const c10 = await st();
-    await np.click('.xg-chip[data-r="100"]');
+    await npo(np, 'click', '.xg-chip[data-r="100"]');
     const c100 = await st();
     check('the radius chips change the count (10 m, 100 m)', c10.count === `${within(10)} within 10 m` && c100.count === `${within(100)} within 100 m` && c100.r === '100', `${c10.count} / ${c100.count}`);
     // flip three times: distance order
@@ -639,7 +649,7 @@ try {
     await np.waitForTimeout(300);
     // Near this: the shown issue is the anchor; Near me goes back
     const showing = (await st()).sel;
-    await np.click('#xo-nb-this');
+    await npo(np, 'click', '#xo-nb-this');
     const t0 = await st();
     const ord = fromPin(showing);
     check('Near this: the anchor is the shown issue, named in the anchor line, with its radius circle', t0.mode === 'this' && t0.thisOn === 'true' && new RegExp(`^Near #${showing} `).test(t0.anchor) && t0.circle, JSON.stringify(t0));
@@ -650,11 +660,11 @@ try {
     const walked = [];
     for (let k = 0; k < ord.length + 1; k++) { await np.click('#xo-nb-next'); walked.push((await st()).sel); }
     check('Near this: the anchor issue is not in its own list', walked.length > 1 && !walked.includes(showing), JSON.stringify(walked));
-    await np.click('.xg-chip[data-r="10"]');
+    await npo(np, 'click', '.xg-chip[data-r="10"]');
     const t2 = await st();
     check('Near this: the radius changes the list', t2.count === `${ord.filter((x) => x.d <= 10).length} within 10 m`, t2.count);
     check('same level is disabled when the issue has no level', t2.same === true);
-    await np.click('#xo-nb-me');
+    await npo(np, 'click', '#xo-nb-me');
     const back = await st();
     check('Near me switches back to the device', back.mode === 'me' && back.meOn === 'true', JSON.stringify(back));
     // the privacy: the device position is in no storage and in no attribute or text of the DOM
@@ -716,13 +726,13 @@ try {
     await press(3, 0, 'right');
     await np.click('#xo-nb-menu-go');
     check('page: choosing it anchors on #3', /^Near #3 /.test(await lab()), await lab());
-    await np.fill('#xo-nb-pin', '5');
+    await npo(np, 'fill', '#xo-nb-pin', '5');
     await np.press('#xo-nb-pin', 'Enter');
     check('page: the Near # field anchors on that number', /^Near #5 /.test(await lab()), await lab());
     await np.click('#xo-nb-next');
     await np.click('#xo-nb-prev');
     check('page: and the anchor stays "Near #5" while flipping', /^Near #5 /.test(await lab()));
-    await np.fill('#xo-nb-pin', '99');
+    await npo(np, 'fill', '#xo-nb-pin', '99');
     await np.press('#xo-nb-pin', 'Enter');
     check('page: an unknown number leaves the anchor and says so', /^Near #5 /.test(await lab()) && /no issue #99/i.test(await np.evaluate(() => document.body.textContent)));
     const store = await np.evaluate(() => JSON.stringify([Object.keys(localStorage).map((k) => localStorage.getItem(k)), location.href]));

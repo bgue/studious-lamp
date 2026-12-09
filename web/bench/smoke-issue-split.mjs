@@ -108,6 +108,13 @@ async function splitChecks(page, label, phone) {
   const dims = await page.evaluate(() => { const c = document.getElementById('c'); return { cw: c.clientWidth, ch: c.clientHeight, bw: c.width, bh: c.height }; });
   check(q('the renderer resized to its pane'), Math.abs(dims.bw - dims.cw * (await page.evaluate(() => devicePixelRatio))) < 3 && dims.cw === Math.round(cv.w), JSON.stringify(dims));
 
+  // ---- fair shares: neither pane is squeezed, the plan keeps its map, the Nearby row is compact
+  const fair = phone ? Math.min(cv.h, pl.h) / (cv.h + pl.h) : Math.min(cv.w, pl.w) / (cv.w + pl.w);
+  check(q('both panes keep a fair share (at least 30%)'), fair >= 0.3, `${(fair * 100).toFixed(0)}%`);
+  const mapH = (await rect(page, '[data-overhead-map]')).h;
+  const nbBox = await page.evaluate(() => { const n = document.querySelector('[data-overhead] .xo-nb'); if (!n || n.hidden) return 0; return n.getBoundingClientRect().height; });
+  check(q('the plan keeps most of its height for the map and Nearby is at most 15% of it'), mapH >= pl.h * 0.5 && nbBox <= pl.h * 0.15, JSON.stringify({ mapH, nbBox, plan: pl.h }));
+
   // ---- pins in both panes with the same numbers
   const planNums = await page.evaluate(() => [...document.querySelectorAll('[data-overhead-map] .xo-pin')].map((e) => Number(e.dataset.n)));
   const pinned = await page.evaluate(() => window.__xrayField.pinsShown().length);

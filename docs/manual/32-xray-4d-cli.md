@@ -234,6 +234,17 @@ The run above writes into `packs/` one file per level, named `<model>-<level>-<l
 `index.html` that links them with the number of issues in each, and `result.json`. Every file is self-contained and makes no network request.
 `--out` must then be a folder (end it with `/`).
 
+
+### Try it: a field export of the issues within 15 m of issue 12
+
+```
+node tools/xray.mjs run issues.exportField --param "near=#12" --param radius=15 --param sameLevel=true \
+     --param format=html --param captions=number --param captions=title --param name="Level 2 walk" \
+     --issues web/public/samples/process-plant-punch.json --out packs/ models/Process-Plant.ifc
+```
+
+It is the same operator as the **Export for the field...** dialog (chapter 15.4b), so it writes one HTML page (or PDF sheets, or a zip of both) for just those issues.
+
 ### Marking progress on site: `--progress`
 
 For a 4D job, the pack can carry a **Site progress** block (chapter 27B): on the phone a person taps a pin, picks one of the activities near it and marks it Started,

@@ -19,6 +19,7 @@ import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './ove
 import { DEFAULT_LAYOUT } from './overheadDetail';
 import { layoutWanted, pageLayout, planPaneHtml } from './overheadPanel';
 import { progressPart } from './overheadProgress';
+import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
 
 /** XML text: the five characters, and the control characters XML 1.0 cannot hold are dropped. */
 export function xml(s: string): string {
@@ -117,6 +118,24 @@ export function shapePaths(d: OverheadData, o: { halo?: boolean } = {}): string[
   return [...plain, ...anch];
 }
 
+/** The captions of a static plan: laid out in pixels (no overlaps, the lowest ranks hidden when it is crowded), a text beside each pin that found room. */
+function staticCaptions(d: OverheadData, upx: number, off: Array<[number, number]>): string {
+  const withCap = d.pins.map((p, i) => ({ p, i })).filter((e) => e.p.caption);
+  if (!withCap.length) return '';
+  const bw = d.bounds[2] - d.bounds[0];
+  const bh = d.bounds[3] - d.bounds[1];
+  const px = (e: { p: OverheadPin; i: number }): { x: number; y: number } => ({ x: (e.p.x - d.bounds[0]) / upx + off[e.i]![0], y: (d.bounds[3] - e.p.y) / upx + off[e.i]![1] });
+  const items = withCap.map((e) => { const c = px(e); return { id: e.i, x: c.x, y: c.y, w: captionWidth(e.p.caption!.length), h: captionHeight(), priority: e.p.capRank ?? 0 }; });
+  const all = d.pins.map((p, i) => px({ p, i }));
+  const res = layoutCaptions(items, { pinR: PIN_R + 2, width: bw / upx, height: bh / upx, obstacles: all });
+  const out = res.placed.map((pl) => {
+    const e = items.find((x) => x.id === pl.id)!;
+    const p = d.pins[pl.id]!;
+    return fixed(p.x, p.y, upx, false, `<text class="xo-cap" x="${f2(pl.x - e.x + 4)}" y="${f2(pl.y - e.y + e.h - 6)}">${xml(p.caption!)}</text>`, ` data-cap="${p.n}"`);
+  });
+  return out.length ? `<g class="xo-caps">${out.join('')}</g>` : '';
+}
+
 /** The plan alone, in plan coordinates (inside a viewBox of x0, -y1, w, h). `upx`: metres per pixel; `dynamic`: size pins by --u instead. */
 export function mapContent(d: OverheadData, upx: number, dynamic: boolean): string {
   const out: string[] = [];
@@ -148,7 +167,8 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   for (const o of d.outlines) labels.push(fixed(o.rect[0], o.rect[3], upx, dynamic, `<text class="xo-lbl xo-lbl-${o.kind}" x="3" dy="11">${xml(trunc(o.label, 26))}</text>`));
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
-  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow'), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}" data-g="${xml(p.guid)}"`)).join('')}</g>`);
+  const caps = !dynamic && upx > 0 ? staticCaptions(d, upx, off) : '';
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow'), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}" data-g="${xml(p.guid)}"${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
   return out.join('');
 }
 
@@ -157,6 +177,7 @@ export function styleFor(look: Look): string {
   const t = themeOf(look);
   return `.xo-bg{fill:${t.bg}}
 .xo-title{font:700 19px ${FONT};fill:${t.title}}
+.xo-cap{font:600 11px ${FONT};fill:${t.title};paint-order:stroke;stroke:${t.bg};stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .xo-meta{font:13px ${FONT};fill:${t.meta}}
 .xo-key{font:600 11px ${FONT};fill:${t.key};text-transform:uppercase;letter-spacing:.04em}
 .xo-small{font:11px ${FONT};fill:${t.small}}
@@ -371,7 +392,7 @@ export function lookPageCss(look: Look): string {
 }
 
 export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string {
-  if (o.gps) return buildLiveHtml(d, o.shots, o.layout, o.nearby, o.nearPin);
+  if (o.gps) return buildLiveHtml(d, o.shots, o.layout, o.nearby, o.nearPin, { ...(o.compass !== undefined ? { compass: o.compass } : {}), ...(o.headingUp ? { headingUp: true } : {}), ...(o.nearbyMode !== undefined ? { nearbyMode: o.nearbyMode } : {}) });
   const { head, rows } = tableParts(d);
   const title = d.title ?? `${d.modelName}: issues, ${d.regionLabel}`;
   const shots = hasShots(o.shots) ? o.shots : null;

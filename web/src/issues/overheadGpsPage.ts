@@ -21,6 +21,7 @@ import { DEFAULT_LAYOUT } from './overheadDetail';
 import type { LayoutOptions } from './overheadDetail';
 import { pageLayout } from './overheadPanel';
 import { progressPart } from './overheadProgress';
+import { CAPTION_JS } from './issueCaption';
 
 const CSS = `
 main.xg{max-width:1280px;margin:0 auto;padding:12px}
@@ -107,6 +108,20 @@ body.nbon .xo-pp.peek{max-height:none}
 body.nbon .xo-pp.peek .xo-pc,body.nbon .xo-pp.peek #xo-pp-prev,body.nbon .xo-pp.peek #xo-pp-next{display:none}
 body.nbon .xo-pnb{cursor:pointer;touch-action:none}
 body.nbon .xo-pnb::before{content:'';display:block;width:36px;height:4px;margin:0 auto 5px;border-radius:2px;background:#c3cad4}}
+.xg-cap{position:absolute;z-index:1;font:600 11px system-ui,sans-serif;line-height:1.3;color:#1c2430;white-space:nowrap;pointer-events:none;padding:0 3px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+.xg-cap.hov{background:#fff;border:1px solid #aeb6c2;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.25);z-index:3}
+.xg-nonb #xo-nb-btn{display:none}
+#xo-caps{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.xg-nocmp #xo-compass,.xg-nocmp #xo-hup,.xg-nocmp #xo-nr{display:none}
+@media (min-width:701px){
+.xg-nb{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;padding:3px 6px;margin:0 0 6px}
+.xg-nb .xg-nbsum{display:block;flex:0 1 auto;width:auto;text-align:left;font-weight:600;min-height:36px;padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46%}
+.xg-nb .xg-nbflip{flex:1 1 280px;gap:6px;align-items:center}
+.xg-nb .xg-nbflip button{flex:0 0 auto;min-width:72px;min-height:36px;font-size:14px;padding:3px 10px}
+.xg-nbi{flex-direction:row;gap:10px;align-items:center;justify-content:center;font-size:13px}
+.xg-nbi b{font-size:14px}
+.xg-nb:not(.open) .xg-opts{display:none}
+.xg-nb.open .xg-opts{flex:1 1 100%}}
 @media print{.xg-bar,.xg-nav,.xg-nb,ul.xg-msg{display:none}.xg-map{height:520px}}`;
 
 /** The script of the live page: the map, "You are here", the course and trail, the compass, Heading up, the clusters, the navigation and the calibration. */
@@ -141,7 +156,19 @@ if(rose)rose.setAttribute('transform','rotate('+(rot-northDeg())+')');
 if(face){if(oriOn&&heading!==null){face.setAttribute('transform','rotate('+(heading-northDeg()+rot)+')');face.setAttribute('visibility','visible')}else face.setAttribute('visibility','hidden')}
 map.setAttribute('data-rot',String(Math.round(rot*10)/10));map.setAttribute('data-north',String(Math.round(rot-northDeg())))}
 function applyView(){var z=size();svg.setAttribute('viewBox',(vp.cx-vp.s*z.w/2)+' '+(vp.cy-vp.s*z.h/2)+' '+(vp.s*z.w)+' '+(vp.s*z.h));svg.style.setProperty('--u',String(vp.s));svg.style.setProperty('--ur',(-rot)+'deg');
-rotG.setAttribute('transform','rotate('+rot+' '+vp.cx+' '+vp.cy+')');drawRose();scaleBar();clusters()}
+rotG.setAttribute('transform','rotate('+rot+' '+vp.cx+' '+vp.cy+')');drawRose();scaleBar();clusters();caps()}
+// ---- captions: a short text beside each pin that shows, laid out in pixels so that none covers another (the same algorithm as the viewer's); a hidden one shows on hover
+function capEl(n,x,y,hov){var s=document.createElement('span');s.className='xg-cap'+(hov?' hov':'');s.setAttribute('data-n',String(n));s.textContent=pins[n].cap;s.style.left=Math.round(x)+'px';s.style.top=Math.round(y)+'px';return s}
+var capHidden={};
+function caps(){var box=$('xo-caps');if(!box||!G.cap)return;var z=size(),items=[],all=[],n,p,q,x,y,res,i;
+for(n in pins){p=pins[n];if(pinEl[n]&&pinEl[n].classList.contains('cl'))continue;q=toScreen(p.x,p.y);x=q[0]+z.w/2;y=q[1]+z.h/2;if(x<-12||y<-12||x>z.w+12||y>z.h+12)continue;all.push({x:x,y:y});
+if(p.cap)items.push({id:p.n,x:x,y:y,w:XCAP.width(p.cap.length),h:XCAP.height(),priority:(p.n===sel?1e6:0)+(p.cr||0)})}
+res=XCAP.layout(items,{pinR:11,width:z.w,height:z.h,obstacles:all});
+box.textContent='';capHidden={};
+for(i=0;i<res.placed.length;i++)box.appendChild(capEl(res.placed[i].id,res.placed[i].x,res.placed[i].y,false));
+for(i=0;i<res.hidden.length;i++){q=toScreen(pins[res.hidden[i]].x,pins[res.hidden[i]].y);capHidden[res.hidden[i]]=[q[0]+z.w/2+13,q[1]+z.h/2-8]}
+box.setAttribute('data-shown',String(res.placed.length));box.setAttribute('data-hidden',String(res.hidden.length))}
+map.addEventListener('pointerover',function(e){var box=$('xo-caps');if(!box)return;var old=box.querySelector('.hov');if(old)old.remove();var pin=e.target.closest&&e.target.closest('.xo-pin');if(!pin)return;var n=Number(pin.getAttribute('data-n'));if(capHidden[n])box.appendChild(capEl(n,capHidden[n][0],capHidden[n][1],true))});
 function fit(){var z=size(),b=G.bounds;vp.s=Math.max((b[2]-b[0])/z.w,(b[3]-b[1])/z.h)*1.04;vp.cx=(b[0]+b[2])/2;vp.cy=-(b[1]+b[3])/2;applyView()}
 // the first fix after You are here frames the plan and the dot together (nearby positions only)
 function fitWith(p,acc){var z=size(),b=G.bounds,r=Math.min(Math.max(acc||0,3),60),x0=Math.min(b[0],p[0]-r),x1=Math.max(b[2],p[0]+r),y0=Math.min(b[1],p[1]-r),y1=Math.max(b[3],p[1]+r);vp.s=Math.max((x1-x0)/z.w,(y1-y0)/z.h)*1.1;vp.cx=(x0+x1)/2;vp.cy=-(y0+y1)/2;applyView()}
@@ -261,6 +288,7 @@ var oriListening=false;
 function listenOri(){if(oriListening)return;oriListening=true;window.addEventListener('deviceorientationabsolute',onOri,true);window.addEventListener('deviceorientation',onOri,true);
 setTimeout(function(){if(!oriOn&&navigator.maxTouchPoints>0)msg('compass','This device gave no compass reading, so the rose shows north only. Your walking direction still works.','')},2500)}
 function enableCompass(){
+if(G.cmp===0)return;
 var DOE=window.DeviceOrientationEvent;
 if(DOE&&typeof DOE.requestPermission==='function'){try{DOE.requestPermission().then(function(r){if(r==='granted')listenOri();else if(navigator.maxTouchPoints>0)msg('compass','The compass was not allowed, so the rose shows north only. Location itself still works.','')}).catch(function(){})}catch(x){}}else listenOri()}
 // The dot, its arrow and its cone sit in an upright (counter-rotated) group, so their angles add the map's turn. ---- Heading up: the way you face is up. The compass when there is one, else the walking direction; pins and labels stay upright.
@@ -359,7 +387,7 @@ var at=-1,i;for(i=0;i<nb.list.length;i++)if(nb.list[i].n===sel)at=i;
 var to=nb.list[XG.nbStep(nb.list.length,at,dir)].n;
 hideList();select(to,false,true);nbPan(to);return true}
 function nbSet(f){f();nbUpdate(false);draw();nav()}
-function nbStart(){nb.on=true;nb.peek=true;var bx=$('xo-nb');if(bx)bx.classList.remove('open');nb.pref=null;nb.anchor=null;nb.touched=false;nb.mode=null;nb.same=false;nb.r=G.nb||25}
+function nbStart(){if(G.nbm===0)return;nb.on=true;nb.peek=true;var bx=$('xo-nb');if(bx)bx.classList.remove('open');nb.pref=null;nb.anchor=null;nb.touched=false;nb.mode=null;nb.same=false;nb.r=G.nb||25}
 function nbOpen(){if(nb.on){nb.on=false;msg('nb','')}else nbStart();nbUpdate(false);draw();nav()}
 // the anchor chosen directly (long-press or right-click on a pin, or its number): it does not have to be selected first, and it stays locked while flipping
 function nbAnchorTo(n){if(!pins[n]){msg('nb','There is no issue #'+n+' on this page.','');return false}
@@ -417,7 +445,8 @@ var saved=restore();if(saved&&saved.cal&&typeof saved.cal.ox==='number'){cal=sav
 if(!navigator.geolocation)msg('perm','This browser has no location service, so You are here cannot work.','err');
 else if(window.isSecureContext===false&&location.protocol!=='file:')msg('perm','This page is not on a secure (https) address, so the browser will not give it your location.','err');
 fit();
-if(G.np&&pins[G.np]){nbStart();nb.pref='this';nb.anchor=G.np;nb.same=XG.nbSameDefault('this',nbLv(G.np));nbUpdate(false);
+if(G.hu&&G.cmp!==0)setHup(true);
+if(G.np&&pins[G.np]&&G.nbm!==0){nbStart();nb.pref='this';nb.anchor=G.np;nb.same=XG.nbSameDefault('this',nbLv(G.np));nbUpdate(false);
 var z0=size(),a0=pins[G.np];vp.s=Math.max(0.01,2*nb.r/T.sc/0.7/Math.min(z0.w,z0.h));vp.cx=a0.x;vp.cy=-a0.y;applyView();draw()}
 nav();
 })();`;
@@ -430,7 +459,19 @@ function roseSvg(): string {
 }
 
 /** The page: header, the live map, the controls, the table. `d.geo` must be there. */
-export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: LayoutOptions = DEFAULT_LAYOUT, nearby?: number, nearPin?: number): string {
+export interface LiveExt {
+  /** Show the compass rose and the compass button (default true). */
+  compass?: boolean;
+  /** Start with the map turned the way the device faces (default false). */
+  headingUp?: boolean;
+  /** The Nearby mode (default true). */
+  nearbyMode?: boolean;
+}
+
+export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: LayoutOptions = DEFAULT_LAYOUT, nearby?: number, nearPin?: number, ext: LiveExt = {}): string {
+  const wantNb = ext.nearbyMode !== false;
+  const wantCmp = ext.compass !== false;
+  const hasCap = d.pins.some((p) => p.caption);
   const geo = d.geo;
   if (!geo) throw new Error('The model has no location (no IfcMapConversion or IfcSite coordinates and no map location set), so the map and GPS cannot work. Set one in Settings > Map > Align manually.');
   const date = d.date.toISOString().slice(0, 10);
@@ -444,12 +485,13 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
     id: h.toString(16),
     gps: true,
     nb: parseNearby(nearby) ?? NEARBY_DEFAULT,
-    ...(nearPin !== undefined && d.pins.some((p) => p.n === nearPin) ? { np: nearPin } : {}),
+    ...(nearPin !== undefined && wantNb && d.pins.some((p) => p.n === nearPin) ? { np: nearPin } : {}),
+    ...(wantNb ? {} : { nbm: 0 }), ...(wantCmp ? {} : { cmp: 0 }), ...(ext.headingUp && wantCmp ? { hu: 1 } : {}), ...(hasCap ? { cap: 1 } : {}),
     T: { lat: geo.lat, lon: geo.lon, rot: geo.rotation, sc: geo.scale, sx: geo.shift[0], sy: geo.shift[1] },
     source: geo.source,
     bounds: d.bounds.map((v) => Math.round(v * 100) / 100),
     north: d.northDeg,
-    pins: d.pins.map((p) => ({ n: p.n, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, p: priorityRank(p.priority), ...(p.level ? { lv: p.level } : {}), t: p.title, c: p.colour })),
+    pins: d.pins.map((p) => ({ n: p.n, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, p: priorityRank(p.priority), ...(p.level ? { lv: p.level } : {}), t: p.title, c: p.colour, ...(p.caption ? { cap: p.caption, cr: p.capRank ?? 0 } : {}) })),
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const { head, rows } = tableParts(d, true);
@@ -466,12 +508,12 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const shots = hasShots(shotsIn) ? shotsIn : null;
   const th = themeOf(d.look ?? 'solid');
   const dark = th.dark ? `\n.xg-map{background:${th.bg};border-color:${th.frameStroke}}` : '';
-  const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div></div><div class="xg-menu" id="xo-nb-menu" role="menu" hidden><button type="button" role="menuitem" id="xo-nb-menu-go"></button></div>`;
+  const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div>${hasCap ? '<div id="xo-caps" aria-hidden="true"></div>' : ''}</div><div class="xg-menu" id="xo-nb-menu" role="menu" hidden><button type="button" role="menuitem" id="xo-nb-menu-go"></button></div>`;
   const lay = pageLayout(d, layout, mapHtml, shots ? shotsMarkup(shots, d) : null, false);
   const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
-<style>${css}</style></head><body><main class="xg">
+<style>${css}</style></head><body><main class="xg${wantCmp ? '' : ' xg-nocmp'}${wantNb ? '' : ' xg-nonb'}">
 <h1>${xml(d.title ?? `${d.modelName} · issues overhead view`)}</h1>
 <p class="xg-meta">${meta('Region', d.regionLabel)}${meta('Filter', d.filtered ? d.filterText : 'Not applied')}${d.subsetText ? meta('Subset', d.subsetText) : ''}${meta('Date', date)}${meta('Issues', `${d.pins.length}${d.noPin ? `, ${d.noPin} without a pin not shown` : ''}`)}${meta('Location', geo.status)}</p>
 <div class="xg-legend" aria-label="Pins by ${xml(d.legendBy)}">${legend}</div>
@@ -486,6 +528,6 @@ ${rows}
 </tbody></table></div>
 <p class="xg-priv">${xml(privacy)}</p>
 <p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. Nearby flips through the issues around you or around an issue: swipe, the arrow keys or [ and ]. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
-</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script><script>${GPS_MATH_JS}${UI_JS}</script>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}</body></html>
+</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script><script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}</body></html>
 `;
 }

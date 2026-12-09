@@ -48,6 +48,12 @@ export interface HtmlOptions {
   nearby?: number;
   /** With gps: the number of the issue the page starts in Nearby on (anchored on it). Ignored when the page has no pin with that number. */
   nearPin?: number;
+  /** With gps: show the compass rose and button (default true). */
+  compass?: boolean;
+  /** With gps: start with the map turned the way the device faces (default false). */
+  headingUp?: boolean;
+  /** With gps: the Nearby mode (default true). */
+  nearbyMode?: boolean;
   /** The starting layout of the page: which of the 2D plan and the 3D picture show, and the properties panel (default both, closed). The panel needs `details` in the data. */
   layout?: import('./overheadDetail').LayoutOptions;
 }

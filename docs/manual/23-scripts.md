@@ -223,6 +223,8 @@ The full grammar is in `web/docs-features/animation-script-grammar.md`. This is 
 | `hide <elements> [fading over N seconds]` | Hide elements | instant |
 | `isolate <elements> [fading over N seconds]` | Show only these | instant |
 | `select <elements>` / `select nothing` | Select, or clear the selection | instant |
+| `select all issues` / `select issues 3, 5, 9` / `select issues within 10 m of issue 12 [on the same level]` / `select issues where "<query>"` | Select issues in the Issues list (the multi-selection), by number, by distance from an issue in plan, or by a query | instant |
+| `export field "<name>" [as html\|pdf\|both] [for the selection\|shown issues\|open issues\|all issues\|issues within N m of issue N] [with gps, compass, heading up, nearby, photos, progress, site plan, summary, per level, captions "<words>"]` | Hand out an interactive page and/or PDF sheets for people on site: the selected issues unless `for` says otherwise. What a `with` list leaves out is off. The browser downloads it (one zip when there are several files). See 15.4b | instant |
 | `caption "Title" ["More text"] [for N seconds]` | Lower-third caption | 3 s |
 | `label <elements> with <field>, ... [for N seconds]` | Tag each element (at most 12 shown). Fields: `name`, `class`, `storey`, `material`, `globalid`, `type`, `activity`, `percent`, `finish` (the last three for 4D), or `"Pset.Prop"` | 3 s |
 | `hover <elements> [for N seconds]` | Hover card of the first element | 2 s |
