@@ -72,6 +72,12 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | `POST /web/p/{project}/viewer/open`, cut from WEB-V1 (P2-VP2), 2026-12-09 | It needs the resolver and Models records; WEB-V1 proves the pane with the fake viewer and a canned packet | Wave 3, MOD-2 (same tranche) |
 | The web inspection create form with a photo, if W2b slips (it is the droppable tail); an inspection planned offline stays deferred (row above), 2026-12-09 | `PlanInspection` is planning, not a field raise: the weakest fit of the four | Wave 4 as a ticket, only if dropped |
 | A run against the owner's real viewer as a release gate, 2026-12-09 | The release proof is the fake viewer and the conformance test; the real viewer is the owner's own sign-off | Owner, when the viewer build is ready |
+| Navigation: go straight to the record when exactly one matches a `navigate` (ADR-0033 decision 5a), 2026-12-09 | A message from an untrusted frame must not move the page; a half-filled form would be lost. The person clicks the row | When field use asks for it: an owner decision, with a person-gesture proof |
+| Navigation: load the viewer by itself on the next page so the pane follows across a page change, 2026-12-09 | It reverses "the viewer loads on demand only" (decision 2, owner 2026-12-09) and reloads the model on every page | Owner decision; best taken with the kept-alive frame row above |
+| Navigation: live follow of the viewer's selection (records listed on every `selection-changed`, no press), 2026-12-09 | Up to 4 server reads a second from an untrusted frame; `selection-changed` stays for Create only | After real use of the "records here" press |
+| `create` and `attach` words in the bridge capability list, 2026-12-09 | Version 1 lists `navigate` only; the viewer learns a refused hand-over from `result` | Before the v1 freeze (WEB-V1 merge) if the owner's viewer wants them, else `tl: 2` |
+| An element index for the reverse read (place to records), 2026-12-09 | v1 scans at most 2 000 readable `xref` rows of the model and parses their fragments; an index is a generated table and a schema gate | When one model carries more records than the cap, or the read is slow |
+| The reverse read as an MCP tool and in the TUI, 2026-12-09 | A new tool is denied for agents until allowed; navigation is a web pane feature in v1 | With the next Models tool round |
 
 ## Platform features (owner, 2026-11-07, parts B to E)
 | Item | Why deferred | Phase |

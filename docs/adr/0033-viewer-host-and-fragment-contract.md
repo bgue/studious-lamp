@@ -2,7 +2,11 @@
 
 Status: accepted by the owner 2026-12-09, all decisions. Decisions 7, 7a and 8 were accepted earlier, 2026-12-08 (7a
 with the longer late window for photo records and the idempotency retention default of 14 days). Decision 10 was
-amended on acceptance with the personal pane preference; the viewer limits of decision 5 are accepted for v1
+amended on acceptance with the personal pane preference; the viewer limits of decision 5 are accepted for v1.
+Amended 2026-12-09, owner-directed: the bridge of decision 5 is two-way (navigation by model, optional and **off by
+default**, decision 5a and the keys of decision 10); the viewer may ask for a fresh packet (`need-packet`, supervisor
+question Q10: yes); the six drafted message shapes (P2-VP2 decision D19) are approved as drafted and merged into one
+version 1 table of twelve types; "What a packet is" added to decision 5
 Date: 2026-12-08
 Deciders: repository owner (decides; approver of every gate); design lead (draft); orchestrator (plan of record
 `build-spec/tranche-2026-12-08.md`, check F1 to F15). New CSP, bearer route, core interface, schema package and
@@ -52,7 +56,9 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    and is the only form stored or compared. Refused: more than 6 000 characters, any byte outside printable ASCII,
    any `%` (no percent-encoding exists in the grammar), an unknown key, a repeated key, keys out of order, a model key
    on a drawing or the reverse, `r` without `p`, more than 200 ids, a bad id shape. Element ids are opaque: they are
-   format-checked, stored and handed back, and never looked up, counted or mapped to a record. The syntax check uses
+   format-checked, stored and handed back, and never looked up in a model, counted or mapped to model content. The
+   one use (added 2026-12-09): the reverse read of decision 9 compares them, as strings, with the ids stored in the
+   `xref` values of records the reader can read; there is still no element index. The syntax check uses
    the string alone; every check after it reads data as the signed-in reader. The person sees one text for every
    refusal, malformed or not: **"That location is not available."** The API answers 422 `fragment_malformed` for a
    syntax failure and 404 `fragment_not_available` for everything else, both with that text and nothing more.
@@ -63,8 +69,9 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    when the flags and the origin setting allow it (decision 10), else nothing. To show something, the page script
    posts the fragment to `POST /web/p/{project}/viewer/open`. The server parses it, resolves the document, revision
    and scope under the reader's class filter, and answers an **open packet**: the canonical fragment, a plain label
-   (at most 120 characters), and for a model up to 20 source URLs (signed or external, decision 4). The script hands
-   the packet to the frame over the bridge. The frame `src` is always the fixed viewer entry address; a fragment never
+   (at most 120 characters), for a model up to 20 source URLs (signed or external, decision 4), the capability list
+   and `ttl_seconds` (decision 5, "What a packet is"). The script hands
+   the packet to the frame over the bridge, unchanged. The frame `src` is always the fixed viewer entry address; a fragment never
    appears in a URL sent to the viewer's host. A stored drawing does not use the frame: the server answers the PDF
    page `/web/p/{project}/files/{file_id}/view?page=&box=`. A record's own locations come from `GET
    /records/{id}/locations` (decision 9). The TUI shows the hits as text, each with an "open in the browser" link.
@@ -105,7 +112,8 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    none is set. A token is issued only inside an open packet, after the class filter; it is an HMAC-SHA-256 over
    `{file id, project, account, expiry, random id}` under a key derived from the web secret with its own label.
    Scope: one file per token, GET and HEAD, byte ranges allowed. TTL: `viewer.bytes_ttl_seconds`, default 300,
-   bounds 60 to 900; the viewer asks for a fresh packet when one runs out. At redemption the server checks signature
+   bounds 60 to 900; the viewer asks for a fresh packet when one runs out (the `need-packet` message of decision 5;
+   every fresh packet is a new `viewer/open` call, filtered again and counted in the limit below). At redemption the server checks signature
    and expiry and runs the class filter again as the issuing account, so a reclassification or a disabled account
    bites at once. Every failure is one 404 with one body. Headers: `Access-Control-Allow-Origin` exactly the viewer
    origin, no credentials, `private, no-store`, octet-stream, `nosniff`. **CORS and ranges:** `Vary: Origin`; never
@@ -156,25 +164,74 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    runs single-threaded; no popups, so no interactive sign-in for external files (decision 4); no fullscreen
    (`allow=""` stays and the frame has no `allowfullscreen`), so the pane at its widest is the largest view. The
    viewer build must work inside these; they are listed in the contract kit (`build-spec/viewer-contract-kit.md`).
+   **What a packet is** (plain words, for the owner and the viewer builder; the kit's messaging page carries this
+   text). A packet is one small bundle of plain data that one side hands the other over the bridge. Nothing else
+   crosses.
+   - **The open packet** is how our page tells the viewer what to show. It holds: the canonical fragment (the
+     place); a plain label of at most 120 characters; 1 to 20 sources, each a URL marked `signed` (our stored file;
+     the URL carries a token that works for a few minutes, for that one file) or `external` (the owner's own link,
+     which we never check); the capability list (what the page accepts beyond the basics; in version 1 the one word
+     `navigate`, or empty); and `ttl_seconds`, how long the signed URLs last, counted from receipt.
+   - **Who makes it.** Only the server, in `viewer/open`, after it has checked as the signed-in reader that they may
+     see the model. The page script passes it on unchanged. The viewer never builds one; the page never edits one.
+   - **Why it is separate from the frame address.** The frame always loads the same fixed viewer address. A place
+     or a token put in that address would reach the viewer host's logs, the browser history and referrers. The
+     packet travels by message, inside the browser, to the one origin named in the setting.
+   - **A fresh packet.** Signed URLs run out (default 300 seconds). When a source answers 404 or `ttl_seconds` has
+     passed, the viewer sends `need-packet`. The page asks the server again for the place the PAGE last opened (the
+     viewer names nothing), the server runs the same checks again, and the page sends `open` with the same `id`.
+     The viewer keeps its camera and loads what it still needs. If the reader lost access meanwhile there is no
+     packet: the page sends `close`.
+   - **The hand-over packets** go the other way, when the person presses Create or Attach in the viewer: the
+     fragment (what is selected), the viewpoint (camera, clipping planes, selected ids; at most 16 KiB) and one
+     snapshot picture (PNG or JPEG, at most 2 MiB). The page treats all three as untrusted; the server checks again.
+   - **The small ones.** `show` (page to viewer) and `navigate` (viewer to page) carry one fragment; `clear`,
+     `close` and `need-packet` carry nothing. `show`, `clear` and `navigate` exist only while navigation is on.
+   - **What never travels, in either direction:** cookies, session or CSRF tokens, account or person names, record
+     ids, record titles or text, how many records matched, and any address for the page to go to.
+   ```
+   page to viewer:  {"tl":1,"type":"open","id":"p-17","json":"{\"fragment\":\"tlf:1/m/D@R?e=G1\",
+     \"label\":\"Pipe rack A, level 2\",\"sources\":[{\"url\":\"https://viewer-bytes.example/viewer-bytes/<token>\",
+     \"mode\":\"signed\"}],\"capabilities\":[],\"ttl_seconds\":300}"}
+   viewer to page:  {"tl":1,"type":"create-from-selection","id":"v-4","json":"{\"fragment\":\"tlf:1/m/D@R?e=G1.G2\",
+     \"viewpoint\":{\"perspective_camera\":{...},\"components\":{\"selection\":[\"G1\",\"G2\"]}}}",
+     "blob":<the PNG, 310 KiB>}
+   ```
    **Bridge** (`static/viewerbridge.js`): every message is
    `{tl: 1, type, id, json, blob?}`, where `json` is a string of at most 64 KiB parsed against a closed shape per
-   type, and `blob` is allowed only on the two hand-over types (PNG or JPEG, at most 2 MiB).
-   | Type | Direction | Body | Effect |
+   type, and `blob` is allowed only on the two hand-over types (PNG or JPEG, at most 2 MiB). Version 1 has twelve
+   types, six each way (owner 2026-12-09: the six first shapes approved as drafted, `need-packet` added, navigation
+   added). "Nav" marks the three that exist only while navigation is on for the person (decision 5a).
+   | Type | Direction | Body (closed) | Effect |
    |---|---|---|---|
-   | `ready` | viewer to page | viewer version, verbs offered | The page may now post; nothing is posted before it |
-   | `open` | page to viewer | open packet (decision 2) | The viewer loads the sources and shows the fragment |
-   | `selection-changed` | viewer to page | fragment | Enables Create and Attach; no server call; at most 4 a second |
-   | `create-from-selection` | viewer to page | fragment, viewpoint, snapshot blob | Starts decision 3 |
-   | `attach-view` | viewer to page | fragment, viewpoint, snapshot blob | Decision 3 on the shown record |
-   | `result` | page to viewer | `id`, `ok`, one fixed text | Tells the viewer the hand-over ended |
+   | `ready` | viewer to page | `viewer_version`, `versions` (`[1]`), `verbs` (the types the viewer handles or sends, from `open`, `show`, `selection-changed`, `create-from-selection`, `attach-view`, `navigate`, `need-packet`) | The page may now post; nothing is posted before it |
+   | `hello` | page to viewer | `version` (1), `capabilities` (closed list; `navigate` or empty) | The page's one answer to `ready`: the version both speak, and whether navigation is on. The viewer hides its "records here" control unless `navigate` is listed |
+   | `open` | page to viewer | open packet: `fragment`, `label`, `sources` (1 to 20 of `{url, mode}`), `capabilities`, `ttl_seconds` (when a source is signed) | The viewer loads the sources and shows the fragment. With the `id` of a `need-packet` it is a fresh packet: keep the view, load what is needed |
+   | `show` (Nav) | page to viewer | `fragment`, `label`, `mode` (`select`, `highlight` or `isolate`) | No bytes: show another place in the model already open. The fragment's `e` names the elements, `b` the section box, `c` the camera (none: fit to the elements). Sent only for the same `kind/doc@rev` as the last `open`; the viewer ignores any other |
+   | `clear` (Nav) | page to viewer | empty | Drop what `show` selected, highlighted or isolated; the model stays loaded |
+   | `close` | page to viewer | empty | Unload the model and free memory: the pane collapsed, or a fresh packet was refused |
+   | `result` | page to viewer | `ok`, `text` (one of five fixed texts: the four drafted and "Shown on the page.") | Ends the viewer message with the same `id` (a hand-over or a `navigate`) |
+   | `selection-changed` | viewer to page | `fragment` | Enables Create and Attach; no server call; at most 4 a second. Never starts navigation |
+   | `create-from-selection` | viewer to page | `fragment`, `viewpoint`, snapshot blob | Starts decision 3 |
+   | `attach-view` | viewer to page | `fragment`, `viewpoint`, snapshot blob | Decision 3 on the shown record |
+   | `navigate` (Nav) | viewer to page | `fragment` (a model, with `s` or with `e` of at most 20 ids) and nothing else | The person asked in the viewer for the records at this place. The page asks the server (decision 9, reverse read) and lists the answer in the pane header. The page never changes address on a message |
+   | `need-packet` | viewer to page | empty | The signed URLs ran out. The page calls `viewer/open` again for the fragment it last opened and sends `open` with this `id`; refused, it sends `close` |
+   Shapes drafted in P2-VP2 (D19) and approved: one camera exactly in a viewpoint; a source is `{url (https), mode}`;
+   `blob` is described in the schema by `{type, size}`. Added here, all additive: `hello`, `show`, `clear`, `close`,
+   `navigate`, `need-packet`; three more `verbs`; `capabilities` and `ttl_seconds` on the packet; the fifth text.
    The page accepts a message only when `event.origin` equals `viewer.origin` exactly **and** `event.source` is the
    frame's own window, and drops anything else silently. It posts with `targetOrigin` set to exactly `viewer.origin`,
    never `*`. No session token, CSRF token, cookie value or account name ever crosses the bridge; what crosses is the
-   fragment, the label and the source URLs of decision 4 (signed or external). Viewer text is shown as text only.
+   fragment, the label and the source URLs of decision 4 (signed or external). Navigation adds no data to that
+   (checked 2026-12-09): page to viewer it adds one capability word, a number of seconds, a mode word and one fixed
+   text; viewer to page it adds only a fragment. Viewer text is shown as text only.
    **Version rule.** `tl` is the bridge version and only 1 exists. Either side drops, silently, a message whose `tl`
    it does not know. `ready` lists the versions the viewer speaks and the page answers in the highest both know. A
    later `tl: 2` may add types or fields; the shapes of version 1 never change, and a page that knows only 1 drops
-   every `tl: 2` message.
+   every `tl: 2` message. **What freezes when (2026-12-09):** the fragment grammar is frozen now (its parser is
+   merged). The version 1 message shapes may still GROW, by whole types and optional fields only, until WEB-V1
+   merges; from that merge they are frozen and any change is `tl: 2` and an owner decision. The kit says so on its
+   first page, and each kit release before the freeze lists what was added.
    **Hostile cases the conformance test must cover** (each is dropped with no server call, no answer and no change
    on the page): a message from another origin; the right origin from a window that is not the frame (a second
    tab, a nested frame); origin `null`; any message before `ready`; an unknown `type`; an unknown `tl`; a type sent
@@ -184,12 +241,53 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    and HTML named as an image); a transferred port or other transferable (ignored); a repeated hand-over `id`
    (the first counts); a flood (`selection-changed` over 4 a second, hand-overs over 6 a minute); viewer text
    that carries markup (shown as text); a message after the pane closed or the frame navigated elsewhere.
+   Added with navigation and `need-packet` (2026-12-09), each dropped the same way: a `navigate` while navigation
+   is off for the person; `hello`, `show`, `clear` or `close` sent by the viewer (wrong direction); a `navigate`
+   whose fragment is a drawing, has neither `s` nor `e`, or has more than 20 ids; a `navigate` or `need-packet`
+   with any other key (an address, a record id, a label, a fragment on `need-packet`); a `navigate` flood (over 1 a
+   second or 30 in 10 minutes; one in flight, later ones dropped); a `need-packet` before the page has sent any
+   `open`, or over 1 in 10 seconds or 12 in 10 minutes. And three that are asserted, not dropped: an accepted
+   `navigate` leaves the page address unchanged and follows no link (only a click on the page's own list does); it
+   leaves a form the person is filling untouched; no text from the viewer appears in the list.
    The owner implements the viewer side. FRAG-0 publishes the contract kit he builds against (grammar and vectors,
    the message schema, sample packets, a fake host page that stands in for our page, the constraints sheet). WEB-V1
    delivers the reference page (the fake viewer, one static file that stands in for his viewer) and the message
    conformance test that either side can run. The release proof is the fake viewer; a run against the real viewer
    is the owner's own sign-off, separate from the release.
    *Reason: one static origin keeps the policy constant, and the viewer is treated as untrusted content throughout.*
+
+5a. **Navigation by model, both ways (owner-directed 2026-12-09; optional, off by default).** One switch per
+   person (decision 10) turns both directions on. Off is the default and the state WEB-V1 ships first.
+   **The page drives the viewer.** While the frame is alive on a page, a click or Enter on a location the server
+   rendered (a record's locations, a row of a hit list or log, decision 9) makes the pane follow: the same model
+   gets `show`, another model a new `viewer/open` and `open`, a record with no place the reader can see gets
+   `clear` and the one text in the pane header. Highlight, isolate, section box and camera are the `mode` word and
+   the fragment's own `b` and `c`; there is no separate camera message. The page sends only fragments the server
+   gave it, never one echoed from the viewer, and at most 4 `show` a second. Sequence "person opens a record, the
+   pane follows": (1) the record page renders, with no frame (decision 2 stands: the viewer loads on demand); (2)
+   the person presses "Show the model"; `/pane` answers the frame and says whether navigation is on; (3) viewer
+   `ready`, page `hello`; (4) the page posts the record's first location to `viewer/open` and sends `open`; (5) the
+   person clicks another location or row: `show`, or `open` for another model; (6) the pane collapses: `close`.
+   With navigation off, steps 1 to 4 and 6 are the same and step 5 needs "View in model", which sends `open`.
+   **The viewer drives the page.** Sequence "person clicks an element, goes to a record": (1) the person selects
+   an element and presses the viewer's "records here" control, which the viewer shows only when `navigate` is
+   listed; (2) the viewer sends `navigate` with the fragment; (3) the bridge checks origin, source, shape, the
+   parser, the switch and the rate, else drops; (4) the page posts the fragment to `POST
+   /web/p/{project}/viewer/records` with the cookie and CSRF token; (5) the server resolves and reads as the reader
+   (decision 9, reverse read) and answers a rendered list; (6) the page puts it in the pane header under "Records
+   at this place" and sends `result` "Shown on the page.", the same text for no rows and for many; (7) the person
+   clicks a row: an ordinary link the server built, a full page load; (8) on the new page the pane follows as
+   above, once the person shows the model.
+   **Navigation is a suggestion from an untrusted frame.** So: the server decides which records exist for the
+   reader, never the viewer; the message carries a fragment only, so there is no address or record id to trust; the
+   page shows what it would open (type, number, title, from the server) and moves only on the person's own click in
+   our page, even for a single row, because a frame that could move the page could throw away a half-filled form;
+   limits are 1 `navigate` a second and 30 in 10 minutes at the bridge, and 60 reverse reads per person per 10
+   minutes at the server (429); nothing about the answer goes back to the viewer but the fixed text.
+   **Not built (listed in `DEFERRED.md`):** going straight to the record when one row matches; loading the viewer
+   by itself on the next page so the pane follows across a page change; `create` and `attach` capability words; an
+   element index; the reverse read as an MCP tool; live follow of the selection without the "records here" press.
+   *Reason: following is useful only if the person asked for it, and a viewer may point but never steer.*
 
 6. **The `xref` property set.** Defined in the platform schema package `tl.spatial@1.0.0`
    (`schema/fixtures/packages/`), `applies_to` the three requisition types, `quality.PunchItem`,
@@ -335,6 +433,21 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    locator `xref` that reads the promoted columns of decision 6 for the record itself; `fake` stays for tests and
    `none` stays the default. The fragment grammar and its parser freeze when FRAG-0 merges (the owner builds against
    them); the other types freeze in `tl_core/locators/contract.py` when MOD-2 merges.
+   **Reverse read, place to records (added 2026-12-09 for decision 5a; MOD-2).** `tl_core.locators.referrers(viewer,
+   project, fragment)`, `ClientInterface.referrers`, the API route `POST /projects/{project}/locations/records` and
+   its web mirror `POST /web/p/{project}/viewer/records`. Input: one model fragment with `s`, or `e` of at most 20
+   ids. Steps: parse; refuse unless navigation is on for the reader; resolve document, revision and scope as the
+   reader; read the rows of the six `xref` types whose promoted `kind` is `model` and `document_id` is that
+   document (and `scope_id` that scope, when the fragment has no `e`) through the reader's class filter, newest
+   first, at most 2 000; for `e`, parse each row's stored `fragment` and keep the rows that share an id. The
+   revision is not compared: a GlobalId names the same element in every revision. Answer: at most 50 rows (type,
+   number, title, location text, a link the server builds) and a "More" cursor; no total. No row, a hidden model
+   and a missing one give one text, "No records you can see mention this place."; a refusal gives the text of
+   decision 1. **What it needs:** only the promoted columns of decision 6 and the parser of decision 1; no new
+   table, column, index, event or schema line. **What it costs:** up to six reads on a promoted column and at most
+   2 000 short parses a call (when the cap is reached, counted after the filter, the list says "Only the newest
+   2 000 records on this model were searched."); about 0.5 point in MOD-2. It returns rows only once records carry
+   `xref` values, which the web writes from MOD-3 on.
    *Reason: one fragment string replaces three ways of describing a place, and the leaks the spec check found go.*
 
 10. **Feature flag and settings.**
@@ -345,6 +458,8 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
     | `viewer.pane.enabled` | project | false | project admin or platform admin |
     | `viewer.bytes_ttl_seconds`, `viewer.bytes_max_size` | company | 300, 2 GiB | platform admin |
     | `ui.web.viewer_pane` (bool) | platform, company, project, user | true | the person, for themselves; lockable; effect `live` |
+    | `viewer.navigation.enabled` | project | true | project admin or platform admin; the project's force-off |
+    | `ui.web.viewer_navigation` (bool) | platform, company, project, user | **false** | the person, for themselves; lockable; effect `live` |
     The pane exists for a request only when the origin is set, `allowed` is true, the project's `enabled` is true
     and `ui.web.viewer_pane` resolves to true for the person. Setting `enabled` to true while `allowed` is false is
     refused by a settings check; turning `allowed` off turns every project off at once. An agent never sets any of
@@ -384,6 +499,30 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
     effect on the next request with no restart; an agent and another person cannot set it;
     (g) the `Content-Security-Policy` header is the same for on and off (the limit above, pinned), and sign-out
     clears the two browser storage keys.
+    **Navigation switch (owner-directed 2026-12-09; default off).** Navigation (decision 5a) is on for a request
+    only when the pane exists for it (the four conditions above), the project's `viewer.navigation.enabled` is true
+    and `ui.web.viewer_navigation` resolves to true for the person. The layer rules are those of the pane key: a
+    person writes only their own layer; a company may lock the key on or off and a lock beats every personal value;
+    a platform, company or project value is only a default (a company that wants it on for everyone sets its layer
+    to true, with or without a lock); a project forces it off only through `viewer.navigation.enabled`. The shipped
+    default is off at every layer, so a person opts in: a second switch on "My preferences", "Follow records in the
+    model and find records from the model", drawn only where the pane is on, shown fixed when locked.
+    **Checked in two places.** Server: one function decides it; its answer is in the `/pane` answer (an attribute
+    of the frame), in the capability list of every open packet (`viewer/open`), and is the first check of the
+    reverse read. Client: the bridge reads the attribute once when the frame is made and keeps it; no message can
+    change it.
+    **What navigation off guarantees:** the page script never sends `show` or `clear` and follows nothing by
+    itself; a `navigate` from the viewer is dropped with no server call, no list and no answer; `hello` and every
+    packet list no `navigate`, so the viewer hides its control; the reverse read refuses with the one text for any
+    fragment and reads nothing. **What it keeps:** `open` on "View in model", `need-packet`, `close`, both
+    hand-overs, and `selection-changed`, which enables Create and Attach only and never causes a server call.
+    **Navigation off-tests** (each for the default, personal off, locked off and the project flag off):
+    (h) the `/pane` attribute and every packet's capability list are empty (the packet part is MOD-2's);
+    (i) the bridge drops `navigate` and makes no request, and never posts `show` or `clear` (WEB-V1, node test);
+    (j) the reverse read refuses a valid fragment with the one text and the read function is never called (MOD-2);
+    (k) layers as (e), and: a new person has it off; pane off means navigation off; locked on does not beat the
+    project flag (A2);
+    (l) writes as (f): the switch needs the CSRF token and writes only the caller's own layer (A2).
     *Reason: plain booleans say exactly who allowed what, and off is the state with no frame, no request and no token.*
 
 11. **Confidentiality per route.** In every row a hidden, a missing and an unknown thing give the same status, body
@@ -397,7 +536,8 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
     | `POST /web/p/{project}/new/{command}/form` | fragment, viewpoint | Fragment: the one refusal. Prefill from a hidden row: empty field, nothing said |
     | `POST /web/p/{project}/new/{command}` | form, fragment, viewpoint, upload ids | The one refusal; nothing written. A hidden `record` field value fails as an unknown one |
     | `POST /web/uploads/p/{project}` | one image | Unknown or hidden project: the 404 page. Another person's upload id: unknown |
-    | `GET /web/p/{project}/pane` | none | Empty when off for the company, the project or the person; depends on settings only, never on what exists |
+    | `GET /web/p/{project}/pane` | none | Empty when off for the company, the project or the person; depends on settings only, never on what exists. The navigation attribute likewise depends on settings only |
+    | `POST /web/p/{project}/viewer/records` and `POST /projects/{project}/locations/records` (MOD-2) | one model fragment | Navigation off, or the model hidden, missing or unknown: the one refusal text of decision 1. No visible record: one empty text. Hidden records are not there; no total, no gap |
     | `GET` and `POST /web/me/preferences` (A2) | the one switch | The caller's own layer only; names no project, record or model |
     | MCP `propose_create_from_fragment`, `get_locations` | as above | The same functions and texts; an agent reads `internal` only |
     | Viewpoint and snapshot reads (records, files) | ids | Hidden with the model document, as any record and its files |
@@ -407,7 +547,7 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
 |---|---|---|
 | S1 | Fragment resolve, prefill and locations answer hidden like missing | Five-reader walk on each; a twin test compares whole answers for missing against hidden; no count, rank or id gap |
 | S2 | Stored model bytes only through signed URLs after the filter | No other route serves a stored model file to the viewer origin; TTL, one file per token, filter again at redemption, no cookie, token never logged. CORS and ranges as decision 4: exact origin with `Vary: Origin`, never credentials, never `*`; the preflight allows only `GET`, `HEAD` and `Range` and answers alike for any token; one range per request (206, else 416); only the three length and range headers exposed; the 404 looks the same with and without a `Range` |
-| S3 | CSP, sandbox and bridge | `frame-src` from the one setting, unchanged by any external locator; reference page and conformance test pass, the hostile cases of decision 5 included; an unknown `tl` version is dropped; own origin and same site refused against the vendored public suffix list; origin and source checks; exact target origin; size caps; closed shapes; no tokens; no `allowfullscreen`, `allow=""` |
+| S3 | CSP, sandbox and bridge | `frame-src` from the one setting, unchanged by any external locator; reference page and conformance test pass, the hostile cases of decision 5 included; an unknown `tl` version is dropped; own origin and same site refused against the vendored public suffix list; origin and source checks; exact target origin; size caps; closed shapes; no tokens; no `allowfullscreen`, `allow=""`; twelve types, each accepted in its one direction only; `need-packet` re-opens only the fragment the page holds |
 | S4 | Photo upload | Cookie and CSRF; signature check; size and count caps; body-limit row; snapshot re-encode in the bounded worker; upload id bound to its account |
 | S5 | Exports are downloads only | Static HTML exports served by `download_headers` (octet-stream, attachment, sandbox policy); never inline, never framed, no `frame-src 'self'` |
 | S6 | Prefill only from readable rows | Prefill reads through the reader's filter; a hidden source gives an empty field and the same page bytes otherwise |
@@ -415,29 +555,32 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
 | S8 | Settings and the pane preference (added; amended 2026-12-09) | Only a platform admin sets origin and `allowed` and locks `ui.web.viewer_pane`; an origin change needs a restart; `enabled` without `allowed` refused; a person writes only their own layer of the preference, with CSRF, and an agent never; the off-state tests (a) to (g) of decision 10 pass for personal off and locked off; the stated limit is checked as a limit: `frame-src` is the same for on and off |
 | S9 | EXIF (added) | No external path sends an original `photo` file; thumbnails carry no metadata |
 | S10 | External models (added) | No separate setting (owner 2026-12-08), so the notice and class rules carry the weight; the server never fetches or proxies a locator; `https` only; class rules refuse restricted and privileged references; the notice shows on every surface; our record still answers hidden like missing (walk and twin tests) |
+| S12 | Navigation by model (added 2026-12-09, decisions 5a, 9, 10) | Off by default; off-tests (h) to (l) pass; the page never changes address on a message and a click on the page's own list is the only way out; `navigate` carries a fragment only; the bridge and server limits hold under a flood; the reverse read is in the five-reader walk and the twin test (hidden model like missing; hidden records absent, no total); nothing about the answer reaches the viewer but the fixed text; no text from the viewer in the list |
 | S11 | Offline uploads (added, decision 7a) | The 24 hour removal runs and is tested; the held bound per account holds under a flood; the server's own hash decides and files are never shared between accounts, so a hash or id another account uses answers `upload_missing` like an unknown one; a repeat delivery writes once; access is checked at receipt, never as it was at capture; a create past its late window is refused whole as `too_late`, writes nothing and frees its uploads; the photo window setting is refused unless it is below the idempotency retention (default 14 days after W2 changes `idempotency.retention_days` in `schema/settings/platform.yaml`; photo window 168 hours) |
 One review covers the range `f083d275..<head>` (main after the P2-VP1 merge; wave 2 is increment P2-VP2 on main);
-S3 and S8 are also reviewed when WEB-V1 and A2 merge (see notes).
+S3 and S8 are also reviewed when WEB-V1 and A2 merge (see notes). S12 is reviewed in parts: the bridge half with
+S3 (WEB-V1), the key with S8 (A2), the reverse read with MOD-2.
 
 ## Gates (decision 13)
 Each gate has the owner as approver and one APPROVALS line before its merge.
 1. Acceptance of this ADR, and of ADR-0023 as amended by decision 9.
-2. The CSP, frame and bridge change and the settings of decision 10 (WEB-V1), the personal key
-   `ui.web.viewer_pane` and its page (A2), with `specs/web-client-i1` section 5.
+2. The CSP, frame and bridge change and the settings of decision 10 (WEB-V1), the personal keys
+   `ui.web.viewer_pane` and `ui.web.viewer_navigation` and their page (A2), with `specs/web-client-i1` section 5.
+   The two-way bridge table is inside this gate; the owner directed it on 2026-12-09.
 3. The Models schema: model, scope (both with `storage` and the external locator), viewpoint, `CreateFromFragment`.
 4. The `photo` slot on the four types (PHOTO-1a).
 5. The `tl.spatial` package and the `xref` property set (MOD-2).
 6. The web upload route and its body-limit row (W2a).
 7. The bearer route `/viewer-bytes/` and its signing key (MOD-2).
-8. New route and tool allows (locations, viewer open, the create pair, the MCP tools) and the `tl_core.locators`
+8. New route and tool allows (locations, the reverse read, viewer open, the create pair, the MCP tools) and the `tl_core.locators`
    contract freeze with its entry-point group (MOD-2, MOD-3); the fragment grammar freezes earlier, with FRAG-0.
 
 ## Consequences
 - Contracts changed: new `tl_core/locators/` (contract, fragment parser, registry, fake, `xref` locator) and the
-  entry-point group `throughline.locators`; `ClientInterface.locations`; module `models` (lite) with `models.Model`,
+  entry-point group `throughline.locators`; `ClientInterface.locations` and `.referrers`; module `models` (lite) with `models.Model`,
   `models.Scope`, `models.Viewpoint`, the command `CreateFromFragment` and two MCP tools; package `tl.spatial@1.0.0`;
-  the slot `photo` on four types; the settings of decisions 7a and 10, the personal key `ui.web.viewer_pane`
-  included; `CREATE_UI` and three `FormField` kinds; in `tl-web` the pane slot, the bridge script, the "My
+  the slot `photo` on four types; the settings of decisions 7a and 10, the personal keys `ui.web.viewer_pane` and
+  `ui.web.viewer_navigation` included; `CREATE_UI` and three `FormField` kinds; in `tl-web` the pane slot, the bridge script, the "My
   preferences" page, a vendored public suffix list (data), the routes of decision 11 and a CSP that is no longer a constant; one body-limit row and one
   public-path entry in `tl_api.auth`; subject rows in `tl_core/confidentiality.py` by the wave's one owner (MOD-1).
 - Existing events unchanged: no event, ledger column, hash or archive format changes; `xref` and files use the
@@ -464,22 +607,24 @@ Re-cut 2026-12-09 on acceptance. The sizes are the plan's (`build-spec/tranche-2
 | 1 (done) | | ADR-0033 | 1 | This file; gate 1 |
 | 1 (done) | | W1 (P2-VP1) | 3 | Decision 8: `CREATE_UI`, the route pair, three requisition forms, requisition and work order pages |
 | 1 (done) | | FIX-1 | 0.25 | None |
-| 2 | A | FRAG-0 | 1 | Decision 1: the fragment parser and its vectors (moved out of MOD-2); the owner's contract kit (`build-spec/viewer-contract-kit.md`) |
-| 2 | A | WEB-V1 | 1.75 | Decisions 2, 5, 10: pane slot, `/pane`, CSP, frame, bridge, settings, public suffix list, the fake viewer, conformance test. `viewer/open` moved to MOD-2 |
-| 2 | A | A2 | 0.5 | Decision 10: `ui.web.viewer_pane`, "My preferences", "Turn off for me", the off-state tests (a) to (g) |
+| 2 | A | FRAG-0 | 1.25 | Decision 1: the fragment parser and its vectors (moved out of MOD-2); the owner's contract kit (`build-spec/viewer-contract-kit.md`), now with twelve message types and "What a packet is" (+0.25) |
+| 2 | A | WEB-V1 | 2.25 | Decisions 2, 5, 5a, 10: pane slot, `/pane`, CSP, frame, bridge, settings, public suffix list, the fake viewer, conformance test. `viewer/open` moved to MOD-2. +0.5: `hello`, `need-packet`, `close`, the navigation types behind the switch, their limits and hostile cases, `viewer.navigation.enabled`, off-test (i) |
+| 2 | A | A2 | 0.75 | Decision 10: `ui.web.viewer_pane`, "My preferences", "Turn off for me", the off-state tests (a) to (g). +0.25: `ui.web.viewer_navigation`, its switch, off-tests (k) and (l) |
 | 2 | B | MOD-1 | 3 | Model, scope, viewpoint (decision 3 fields), commands, CLI, subject rows, the web Models list page. MCP read tools and the workflow moved to MOD-2 |
 | 2 | C | PHOTO-1a | 0.5 | Decision 7: slot definition; first in its stream |
 | 2 | C | W2a | 1.75 | Decisions 7, 7a: upload route, body-limit row, repeat upload by hash, held bound, the late window, key and `captured_at` on the create route, the `idempotency.retention_days` default 7 to 14 |
 | 2 | C | W2b | 1.5 | Decision 8: punch and RFI forms with a photo field on `CREATE_UI`; the inspection form is the tail, dropped first on a slip |
-| 3 | | MOD-2 | 3.25 | Decisions 1, 2, 4, 6, 9: resolver, `viewer/open`, byte route, `xref`, locator, locations route, the Models MCP read tools and workflow |
-| 3 | | PANEL | 1.5 | Decision 2: locations in the pane, TUI list and link |
+| 3 | | MOD-2 | 3.75 | Decisions 1, 2, 4, 6, 9: resolver, `viewer/open`, byte route, `xref`, locator, locations route, the Models MCP read tools and workflow. +0.5: the reverse read and its two routes, the packet's capability list and `ttl_seconds`, off-tests (h) and (j) |
+| 3 | | PANEL | 1.75 | Decision 2: locations in the pane, TUI list and link. +0.25: follow on a click (`show`), the "Records at this place" list |
 | 4 | | MOD-3 | 3.75 | Decisions 3, 7a: `CreateFromFragment`, prefill, agent proposal, `upload_missing`, the capture rule |
 | 4 | | Close | 2 | Sec rows, review, demos |
-| | | Total | 24.75 | Wave 2 (P2-VP2): A 3.25, B 3, C 3.75, in all 10. Reserve about 2.25 inside the 27 planned; SF-CREATE (about 2, Phase 3) is outside |
+| | | Total | 26.5 | Wave 2 (P2-VP2): A 4.25, B 3, C 3.75, in all 11. Reserve about 0.5 inside the 27 planned; SF-CREATE (about 2, Phase 3) is outside |
 
 Against the plan before the re-cut (about 23.5): plus 0.5 for the preference (A2), 0.5 for the contract kit (FRAG-0) and
 0.25 for the Models list page. The other moves cancel: the parser (0.5) leaves MOD-2 for FRAG-0, `viewer/open` (0.25)
 leaves WEB-V1 for MOD-2, the MCP read tools and workflow (0.5) leave MOD-1 for MOD-2. W2 stays 3.25, cut as W2a and W2b.
+Navigation and `need-packet` (owner 2026-12-09) add 1.75: FRAG-0 0.25, WEB-V1 0.5, A2 0.25, MOD-2 0.5, PANEL 0.25. The
+reserve falls from about 2.25 to about 0.5; the plan (`tranche-2026-12-08.md`) is the orchestrator's to update.
 Order: stream C lands its rows in `schema/settings/platform.yaml` first; WEB-V1 and A2 add theirs on top (both streams
 edit that file). In stream A, FRAG-0 goes first so the owner has the kit while WEB-V1 is built.
 
@@ -516,3 +661,9 @@ Not part of the decision.
     2026-12-09 and listed in `DEFERRED.md`: fullscreen, multi-threaded web-ifc, interactive sign-in for external
     files, one frame kept across pages, turning the pane back on from the rail.
 13. **Check before MOD-2 is cut:** a platform package binding `xref` to all four types without X5a (seen for one).
+14. **Navigation (2026-12-09).** Three things I held back, each in `DEFERRED.md`: going straight to a single
+    matching record (a frame must not move the page); loading the viewer by itself on the next page (it reverses
+    "on demand only", decided the same day; the owner's call); an element index (the scan over promoted columns is
+    enough until one model carries thousands of readable records). The reverse read is empty until MOD-3 writes
+    `xref` from the web, so its demo belongs to the close. Check when MOD-2 is cut: that promoted `document_id`
+    columns are indexed, or the 2 000 cap is the only bound.
