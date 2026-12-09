@@ -1,0 +1,14 @@
+{
+ "fragment": "tlf:1/m/01ARZ3NDEKTSV4RRFFQ69G5FAV@01ARZ3NDEKTSV4RRFFQ69G5FAW",
+ "label": "Tower A, structure",
+ "sources": [
+  {
+   "url": "https://viewer-bytes.example/viewer-bytes/EXAMPLE-EXPIRED-TOKEN-0001",
+   "mode": "signed"
+  },
+  {
+   "url": "https://viewer-bytes.example/viewer-bytes/EXAMPLE-EXPIRED-TOKEN-0002",
+   "mode": "signed"
+  }
+ ]
+}

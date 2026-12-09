@@ -1,0 +1,10 @@
+{
+ "fragment": "tlf:1/d/01ARZ3NDEKTSV4RRFFQ69G5FAV@01ARZ3NDEKTSV4RRFFQ69G5FAW?p=2&r=0.41,0.22,0.47,0.28",
+ "label": "Level 2 plan, region",
+ "sources": [
+  {
+   "url": "https://owner-storage.example/models/level-2-plan.pdf",
+   "mode": "external"
+  }
+ ]
+}
