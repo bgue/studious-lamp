@@ -199,7 +199,7 @@ try {
   await page.mouse.click(700, 450);
   await page.keyboard.press(']');
   await page.waitForFunction(() => document.body.classList.contains('dk-collapsed'));
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('xray.dock')));
+  const saved = await page.evaluate(() => ({ collapsed: JSON.parse(localStorage.getItem('xray.s.ui.dock.collapsed')), tab: JSON.parse(localStorage.getItem('xray.s.ui.dock.tab')) }));
   check('"]" folds the sidebar and the state (collapsed and tab) is stored in localStorage', saved.collapsed === true && saved.tab === 'parameters', JSON.stringify(saved));
   await page.reload();
   await page.waitForFunction('window.__xrayReady === true && window.__xrayRightSidebar', null, { timeout: 120000 });

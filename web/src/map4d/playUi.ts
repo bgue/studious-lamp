@@ -3,22 +3,15 @@
 // Style section turns this off (kept in this browser). The gizmo is a page control, never part of the recorded frames: a recording
 // is made from the 3D canvas and the HUD layer only.
 
-const KEY = 'xray.4d.minimiseGizmo';
+const PATH = 'fourd.minimizeGizmo';
+import { readStored, writeStored } from '../settings/stored';
 
 export function minimiseGizmoSetting(): boolean {
-  try {
-    return window.localStorage.getItem(KEY) !== 'off';
-  } catch {
-    return true;
-  }
+  return readStored(PATH) !== false;
 }
 
 export function setMinimiseGizmoSetting(on: boolean): void {
-  try {
-    window.localStorage.setItem(KEY, on ? 'on' : 'off');
-  } catch {
-    /* private window: kept for this page only */
-  }
+  writeStored(PATH, on); // a private window: kept for this page only
   memory = on;
   resyncGizmo();
 }

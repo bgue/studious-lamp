@@ -285,7 +285,7 @@ try {
   const cw1 = (await rect(page, '#c')).w;
   const dims2 = await page.evaluate(() => { const c = document.getElementById('c'); return { cw: c.clientWidth, bw: c.width, dpr: devicePixelRatio }; });
   check('dragging the divider resizes the 3D view and its renderer', cw1 < cw0 - 60 && Math.abs(dims2.bw - dims2.cw * dims2.dpr) < 3, `${cw0.toFixed(0)} -> ${cw1.toFixed(0)}`);
-  const stored = await page.evaluate(() => localStorage.getItem('xray.issueSplit.ratio'));
+  const stored = await page.evaluate(() => localStorage.getItem('xray.s.issues.split.ratio'));
   check('the ratio is remembered in the browser', !!stored && Math.abs(Number(stored) - window_ratio(cw1)) < 0.2, String(stored));
   function window_ratio(w) { return w / 900; }
   await page.keyboard.press('Escape');

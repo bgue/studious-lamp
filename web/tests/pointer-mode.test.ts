@@ -1,10 +1,11 @@
+import { storedKey } from '../src/settings/stored';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_POINTER_MODE,
   NONE,
-  POINTER_MODE_KEY,
+  POINTER_MODE_PATH,
   MOUSE_DOLLY,
   MOUSE_PAN,
   MOUSE_ROTATE,
@@ -34,9 +35,9 @@ describe('pointer mode state', () => {
     const store = new MemoryStorage();
     expect(loadPointerMode(store)).toBe('hand');
     savePointerMode(store, 'arrow');
-    expect(store.getItem(POINTER_MODE_KEY)).toBe('arrow');
+    expect(store.getItem(storedKey(POINTER_MODE_PATH))).toBe('"arrow"');
     expect(loadPointerMode(store)).toBe('arrow');
-    store.setItem(POINTER_MODE_KEY, 'junk');
+    store.setItem(storedKey(POINTER_MODE_PATH), '"junk"');
     expect(loadPointerMode(store)).toBe('hand');
     const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
     expect(loadPointerMode(broken)).toBe('hand');
@@ -55,7 +56,7 @@ describe('pointer mode state', () => {
       expect(text, file).not.toMatch(/from '\.\.\/ui\/params'/);
     }
     // The only place the key is written is localStorage.
-    expect(POINTER_MODE_KEY).toBe('xray.pointerMode');
+    expect(POINTER_MODE_PATH).toBe('ui.pointerMode');
     expect(PARAMS_SCHEMA).toBe('xray-params/1');
   });
 });

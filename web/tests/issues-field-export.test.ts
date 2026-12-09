@@ -1,7 +1,7 @@
 // "Export for the field": the choice, the operator calls it builds (the dialog and a script give the same ones), the remembered options, the
 // page counts and the issue choice of the operator (selection, near an issue, same level).
 import { describe, expect, it } from 'vitest';
-import { CHOICE_KEY, buildPlan, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, pdfPages, planSummary, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
+import { CHOICE_PATH, buildPlan, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, pdfPages, planSummary, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
 import type { FieldChoice, FieldIssue } from '../src/issues/fieldExport';
 import { choiceOfParams, chooseIssues } from '../src/issues/fieldExportOpImpl';
 import { FIELD_EXPORT_OPS } from '../src/issues/fieldExportOps';
@@ -119,7 +119,7 @@ describe('remembered choices', () => {
     expect(s).not.toContain('Ana');
     expect(s).not.toContain('12"');
     expect(s).not.toContain('<b>');
-    expect(CHOICE_KEY).toBe('xray.fieldExport');
+    expect(CHOICE_PATH).toBe('issues.fieldExport.choice');
   });
   it('restore over the defaults, and bad parts fall back', () => {
     const c = restoreChoice({ format: 'pdf', radius: 25, html: { panes: 'nonsense', nearbyRadius: 9999, gps: false }, pdf: { page: 'Letter' }, captions: { on: true, words: ['id'] } });

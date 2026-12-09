@@ -4,6 +4,7 @@
 // "⋯" button that shows on hover and always on touch screens): select or add all elements with the same value, select
 // all with the property, copy the value, save the equivalent criteria query as a set. Queries run through ../query.
 
+import { readStored, writeStored } from '../settings/stored';
 import { equalsQuery, quoteIdent } from '../query';
 import { copyText, el } from './dom';
 import { propLabel } from './hoverCard';
@@ -53,7 +54,6 @@ export function refreshPropsViews(): void {
 }
 
 const LIST_STYLE_ID = 'xray-props-list-style';
-const OPEN_KEY = 'xray.propsListOpen';
 
 function ensureListStyle(): void {
   if (document.getElementById(LIST_STYLE_ID)) return;
@@ -158,16 +158,8 @@ export class PropsView {
     this.listRows = el('dl', 'props-list-rows');
     this.listEl.append(this.listSummary, this.listRows);
     this.listEl.style.display = 'none';
-    try {
-      this.listEl.open = localStorage.getItem(OPEN_KEY) !== '0';
-    } catch {
-      this.listEl.open = true;
-    }
-    this.listEl.addEventListener('toggle', () => {
-      try {
-        localStorage.setItem(OPEN_KEY, this.listEl.open ? '1' : '0');
-      } catch { /* private mode */ }
-    });
+    this.listEl.open = readStored('ui.properties.listOpen') !== false;
+    this.listEl.addEventListener('toggle', () => { writeStored('ui.properties.listOpen', this.listEl.open); });
     this.root.addEventListener('contextmenu', (ev) => {
       const cell = (ev.target as HTMLElement).closest<HTMLElement>('.props-grid dt, .props-grid dd, .props-list-rows dt[data-row], .props-list-rows dd[data-row]');
       if (!cell || !this.last) return;

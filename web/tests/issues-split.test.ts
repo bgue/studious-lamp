@@ -1,5 +1,6 @@
 // The split screen of the overhead plan and the 3D view, the pin groups and the 3D pictures of the HTML export: layout state, camera glyph,
 // framing, look-from-here, centring, the shared clustering (and its twin in the page), the size budget, the page with pictures, the operator.
+import { storedKey } from '../src/settings/stored';
 import { describe, expect, it } from 'vitest';
 import { GPS_MATH_JS } from '../src/issues/overheadGps';
 import { buildOverhead, plainIssueSet } from '../src/issues/overheadModel';
@@ -11,7 +12,7 @@ import {
 } from '../src/issues/overheadShots';
 import { hasShots } from '../src/issues/overheadShotsPage';
 import {
-  DEFAULT_RATIO, MAX_RATIO, MIN_RATIO, RATIO_KEY, cameraGlyph, centreOn, clampRatio, elementFrameRadius, frameDistance, framingBox, hfovOf,
+  DEFAULT_RATIO, MAX_RATIO, MIN_RATIO, RATIO_PATH, cameraGlyph, centreOn, clampRatio, elementFrameRadius, frameDistance, framingBox, hfovOf,
   loadRatio, lookFromHere, orientationFor, planToViewer, ratioFromPointer, saveRatio, splitRects, viewerToPlan,
 } from '../src/issues/splitMath';
 import { issuesSplit } from '../src/issues/pinOpsImpl';
@@ -59,11 +60,11 @@ describe('split layout state', () => {
     const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
     expect(loadRatio(store)).toBe(DEFAULT_RATIO);
     expect(saveRatio(store, 0.42)).toBe(true);
-    expect(mem.get(RATIO_KEY)).toBe('0.42');
+    expect(mem.get(storedKey(RATIO_PATH))).toBe('0.42');
     expect(loadRatio(store)).toBe(0.42);
-    mem.set(RATIO_KEY, '9');
+    mem.set(storedKey(RATIO_PATH), '9');
     expect(loadRatio(store)).toBe(MAX_RATIO);
-    mem.set(RATIO_KEY, 'abc');
+    mem.set(storedKey(RATIO_PATH), 'abc');
     expect(loadRatio(store)).toBe(DEFAULT_RATIO);
     const bad = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
     expect(loadRatio(bad)).toBe(DEFAULT_RATIO);

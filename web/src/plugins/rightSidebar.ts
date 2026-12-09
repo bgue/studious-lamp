@@ -6,7 +6,7 @@
 // Other features add tabs with `addRightSidebarTab` (see src/ui/rightSidebar.ts for the contract) or `window.__xrayRightSidebar`.
 //
 //   window.__xrayRightSidebar = { addTab, open(id), close(), toggle(), tabs(), state() }
-//   action: panel.right (key ]). Persistence: localStorage `xray.dock`.
+//   action: panel.right (key ]). Persistence: the settings ui.dock.collapsed and ui.dock.tab (src/settings/stored.ts).
 //
 // Phone (max-width 700 px): the column is a bottom sheet with the same tabs, and the left sidebar and the sheet are never both
 // open: opening one closes the other. The sheet is registered with the overlay (`ov.reserve`) so labels, markers, the gizmo and

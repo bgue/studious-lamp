@@ -5,17 +5,12 @@ import { configRegistry } from '../config/registry';
 import { PARAMS_SCHEMA, applyParams, collectParams } from '../ui/params';
 import type { ParamsApp } from '../ui/params';
 import { getPath, setPath } from '../registry/field';
+import { browserStore, readStored, useStoredStorage, writeStored } from './stored';
 import type { SettingDef, SettingsApp } from './types';
 
 const clone = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 
-let storageOverride: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null | undefined;
-/** Tests give their own storage; null means none. */
-export function useSettingsStorage(s: typeof storageOverride): void { storageOverride = s; }
-function store(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
-  if (storageOverride !== undefined) return storageOverride;
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
-}
+export const useSettingsStorage = useStoredStorage;
 
 /** A snapshot of the params document, shared by the reads of one call (collecting it is the costly part). */
 export interface Reader { read(def: SettingDef): unknown }
@@ -40,15 +35,7 @@ function readOne(app: SettingsApp | null, def: SettingDef, params: () => unknown
       if (!sec?.collect) return undefined;
       try { return getPath(sec.collect(), b.path); } catch { return undefined; }
     }
-    case 'storage': {
-      let raw: string | null = null;
-      try { raw = store()?.getItem(b.key) ?? null; } catch { raw = null; }
-      if (b.codec && !b.field) return b.codec.dec(raw);
-      if (raw === null) return undefined;
-      if (b.field) { try { return (JSON.parse(raw) as Record<string, unknown>)?.[b.field]; } catch { return undefined; } }
-      if (def.kind === 'json') { try { return JSON.parse(raw); } catch { return undefined; } }
-      return raw;
-    }
+    case 'storage': return readStored(def.path);
     case 'live': try { return b.get(app); } catch { return undefined; }
   }
 }
@@ -83,17 +70,9 @@ export function writeSetting(app: SettingsApp | null, def: SettingDef, v: unknow
       return {};
     }
     case 'storage': {
-      const s = store();
       if (!o.persist) return { note: 'Not stored (persist is off).' };
-      if (!s) return { error: `${def.path}: this browser gives no storage.` };
-      try {
-        if (b.field) {
-          let cur: Record<string, unknown> = {};
-          try { const p = JSON.parse(s.getItem(b.key) ?? 'null') as unknown; if (p && typeof p === 'object' && !Array.isArray(p)) cur = p as Record<string, unknown>; } catch { /* start fresh */ }
-          cur[b.field] = v;
-          s.setItem(b.key, JSON.stringify(cur));
-        } else s.setItem(b.key, b.codec ? b.codec.enc(v) : def.kind === 'json' ? JSON.stringify(v) : String(v));
-      } catch { return { error: `${def.path}: could not write to storage.` }; }
+      if (!browserStore()) return { error: `${def.path}: this browser gives no storage.` };
+      if (!writeStored(def.path, v)) return { error: `${def.path}: could not write to storage.` };
       return b.reload ? { note: 'Stored. It takes effect when the page is loaded again.' } : {};
     }
     case 'live': {

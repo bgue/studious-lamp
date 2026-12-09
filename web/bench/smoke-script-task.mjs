@@ -48,7 +48,7 @@ try {
   await page.evaluate(() => window.__xrayRightSidebar.open('script'));
   await page.waitForSelector('[data-script-text]', { state: 'visible' });
 
-  const fps = () => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('xray.record.options') ?? '{}').fps ?? null; } catch { return null; } });
+  const fps = () => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('xray.s.film.record.fps') ?? 'null'); } catch { return null; } });
   const issue1 = () => page.evaluate(() => { const all = window.__xrayIssues.controller.bcf.currentTopics; const t = all.find((x) => x.pinNumber === 1); return { status: t ? t.topicStatus : null, n: all.length }; });
   const fps0 = await fps();
   const issues0 = await issue1();

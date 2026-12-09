@@ -169,7 +169,7 @@ try {
   check('the PDF is not empty and has 4 pages (a summary and 3 sheets)', /\.pdf$/.test(d2.suggestedFilename()) && pdf.length > 3000 && pages === 4, `${d2.suggestedFilename()} ${pdf.length} bytes, ${pages} pages`);
 
   // ---- the choices are remembered (options only)
-  const kept = await page.evaluate(() => localStorage.getItem('xray.fieldExport'));
+  const kept = await page.evaluate(() => localStorage.getItem('xray.s.issues.fieldExport.choice'));
   check('the last choices are kept in localStorage without names or issue references', !!kept && !/Check|fzk|guid/i.test(kept) && /"format":"pdf"/.test(kept), (kept ?? '').slice(0, 120));
 
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));

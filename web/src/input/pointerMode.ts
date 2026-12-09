@@ -1,5 +1,5 @@
 // Pointer mode: what a left-button drag does in the viewport. A per-viewer convenience, like the sidebar width: it is kept in
-// localStorage only. It is never written into the params document, a share link, a saved view, a preset or a packed page
+// localStorage only (the setting ui.pointerMode). It is never written into the params document, a share link, a saved view, a preset or a packed page
 // (tests/pointer-mode.test.ts checks that no params section carries it).
 //
 //   hand   (move, the default)  left drag orbits, right or Shift drag pans, wheel and pinch zoom; a click selects.
@@ -7,15 +7,15 @@
 //                               on touch one finger draws the box and two fingers orbit and zoom.
 // No DOM access at import time; the storage is injected, so the module runs in vitest.
 
+import { readStored, writeStored } from '../settings/stored';
+import type { Store } from '../settings/stored';
+
 export type PointerMode = 'hand' | 'arrow';
 
-export const POINTER_MODE_KEY = 'xray.pointerMode';
+export const POINTER_MODE_PATH = 'ui.pointerMode';
 export const DEFAULT_POINTER_MODE: PointerMode = 'hand';
 
-export interface StorageLike {
-  getItem(k: string): string | null;
-  setItem(k: string, v: string): void;
-}
+export type StorageLike = Store;
 
 export function parsePointerMode(v: unknown): PointerMode | null {
   return v === 'hand' || v === 'arrow' ? v : null;
@@ -23,7 +23,7 @@ export function parsePointerMode(v: unknown): PointerMode | null {
 
 export function loadPointerMode(storage: StorageLike | null): PointerMode {
   try {
-    return parsePointerMode(storage?.getItem(POINTER_MODE_KEY)) ?? DEFAULT_POINTER_MODE;
+    return parsePointerMode(storage ? readStored(POINTER_MODE_PATH, storage) : undefined) ?? DEFAULT_POINTER_MODE;
   } catch {
     return DEFAULT_POINTER_MODE;
   }
@@ -31,7 +31,7 @@ export function loadPointerMode(storage: StorageLike | null): PointerMode {
 
 export function savePointerMode(storage: StorageLike | null, mode: PointerMode): void {
   try {
-    storage?.setItem(POINTER_MODE_KEY, mode);
+    if (storage) writeStored(POINTER_MODE_PATH, mode, storage);
   } catch {
     /* private mode: the mode lasts for the session */
   }

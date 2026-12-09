@@ -137,6 +137,10 @@ An exported file does not hold API keys, tokens or reviewer names (appendix G). 
 A few settings are remembered in the browser by themselves: the keyboard speeds, the navigation style, shortcuts, panel sizes and folded state, which
 side panels are open, and the view list style. Appendix G lists them.
 
+Each of these has a path like any other setting (`ui.sidebar.tab`, `keys.navigation.style`), so `settings.get`, `settings.set` and a
+task script reach them the same way. In the browser a value is kept under the key `xray.s.` and its path. A value kept by an older
+version under an old key moves to the new key the first time you start the new one.
+
 ## Settings for a packed page
 
 `xray-pack --params` takes an exported file. A partial file is fine: name only the keys you want. For example:

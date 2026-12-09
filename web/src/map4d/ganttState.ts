@@ -2,10 +2,12 @@
 // expanded, and its height. A per-viewer convenience in localStorage (never in a share link or the 4D configuration); the film reads the
 // collapsed flag when a recording starts (`ganttStartCue`). Pure parts are tested (tests/gantt-state.test.ts).
 
+import { readStoredFields, writeStoredFields } from '../settings/stored';
 import type { Cue } from '../anim/score';
 import type { FourDPlan } from '../schedule/types';
 
-export const GANTT_KEY = 'xray.gantt';
+/** Kept as the settings fourd.gantt.shown, .collapsed and .height. */
+export const GANTT_FIELDS = { shown: 'fourd.gantt.shown', collapsed: 'fourd.gantt.collapsed', height: 'fourd.gantt.height' } as const;
 export const GANTT_MIN_H = 96;
 export const GANTT_DEFAULT_H = 250;
 export const GANTT_PHONE_H = 170;
@@ -47,17 +49,16 @@ export const maxPanelHeight = (stageH: number): number => Math.max(GANTT_MIN_H, 
 let memory: GanttViewState | null = null;
 const listeners = new Set<() => void>();
 
-function storage(): Storage | null { try { return window.localStorage; } catch { return null; } }
 
 /** The shared state of this page (read once from localStorage). */
 export function ganttState(): GanttViewState {
-  if (!memory) memory = parseState((() => { try { return storage()?.getItem(GANTT_KEY) ?? null; } catch { return null; } })());
+  if (!memory) memory = parseState(JSON.stringify(readStoredFields(GANTT_FIELDS)));
   return memory;
 }
 
 export function setGanttState(patch: Partial<GanttViewState>, persist = true): void {
   memory = { ...ganttState(), ...patch };
-  if (persist) { try { storage()?.setItem(GANTT_KEY, JSON.stringify(memory)); } catch { /* private window: kept for this page only */ } }
+  if (persist) writeStoredFields(GANTT_FIELDS, memory as unknown as Record<string, unknown>); // a private window: kept for this page only
   for (const l of [...listeners]) l();
 }
 

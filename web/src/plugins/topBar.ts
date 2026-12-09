@@ -10,6 +10,7 @@
 // key shows the right mode, and a changed setting clears it. The bar is hidden in a kiosk page (xray-pack --kiosk), in a
 // WebXR session and with `topBar.visible: false`. It registers its rect with the overlay, so labels and pins avoid it.
 
+import { readStored, writeStored } from '../settings/stored';
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
 import { isAddMode, onAddModeChange, setAddMode } from '../input/addMode';
@@ -48,7 +49,6 @@ interface PresetsLike {
   markActive?(id: string, note?: string): boolean;
 }
 
-const STORE_KEY = 'xray.topbar';
 const state = { visible: true };
 let view: TopBarView | null = null;
 let factoryHash = '';
@@ -57,21 +57,13 @@ let gui: { updateDisplay(): unknown } | null = null;
 
 const presets = (): PresetsLike | undefined => (window as unknown as { __xrayPresets?: PresetsLike }).__xrayPresets;
 
-function readStored(): boolean | null {
-  try {
-    const v = JSON.parse(window.localStorage.getItem(STORE_KEY) ?? 'null') as { visible?: unknown } | null;
-    return typeof v?.visible === 'boolean' ? v.visible : null;
-  } catch {
-    return null;
-  }
+function readStoredVisible(): boolean | null {
+  const v = readStored('ui.topBar.visible');
+  return typeof v === 'boolean' ? v : null;
 }
 
 function saveStored(): void {
-  try {
-    window.localStorage.setItem(STORE_KEY, JSON.stringify({ visible: state.visible }));
-  } catch {
-    /* ignore */
-  }
+  writeStored('ui.topBar.visible', state.visible);
 }
 
 function xrRunning(): boolean {
@@ -141,7 +133,7 @@ export const topBarPlugin: AppPlugin = {
 
   install(app: ViewerApp): void {
     const stage = app.canvas.parentElement ?? document.body;
-    state.visible = readStored() ?? true;
+    state.visible = readStoredVisible() ?? true;
     view = new TopBarView(stage, { click: applyMode, toggleAdd: () => setAddMode(!isAddMode()) });
     view.setAdd(isAddMode());
     onAddModeChange(() => view?.setAdd(isAddMode()));

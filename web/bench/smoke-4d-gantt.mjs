@@ -65,7 +65,7 @@ try {
 
   // ---------------------------------------------------------------- the panel appears with a plan
   const { ctx, page } = await newPage({ width: 1400, height: 900 }, 'desktop', '?model=fzk-haus-4d');
-  await page.evaluate(() => localStorage.removeItem('xray.gantt'));
+  await page.evaluate(() => { for (const k of ['shown', 'collapsed', 'height']) localStorage.removeItem('xray.s.fourd.gantt.' + k); });
   const none = await panelBox(page);
   const plan0 = await page.evaluate(() => { const p = window.__xray4dSchedule.plan(); return { n: p.tasks?.length ?? 0, err: p.error }; });
   check('the sample builds a plan', plan0.n > 10, JSON.stringify(plan0));
@@ -88,9 +88,9 @@ try {
   await sleep(page, 200);
   const c1 = await panelBox(page);
   const s2 = await gs(page);
-  const ls = await page.evaluate(() => localStorage.getItem('xray.gantt'));
+  const ls = await page.evaluate(() => localStorage.getItem('xray.s.fourd.gantt.collapsed'));
   check('a click on the header collapses it to the header bar', s2.collapsed && c1.h <= 36 && c1.h >= 24, JSON.stringify({ h: c1.h, s2 }));
-  check('the collapsed state is remembered in localStorage', JSON.parse(ls).collapsed === true, ls);
+  check('the collapsed state is remembered in localStorage', JSON.parse(ls) === true, ls);
   const cvBig = await page.evaluate(() => document.getElementById('c').getBoundingClientRect().bottom);
   check('collapsed, the 3D view takes the room back', cvBig > b1.canvasBottom + 100, `${cvBig} vs ${b1.canvasBottom}`);
   await page.locator('[data-xgt=header] .xgt-title').click();
@@ -158,7 +158,7 @@ try {
   await sleep(page, 200);
   const r1 = await panelBox(page);
   check('dragging the top edge resizes it', r1.h > c2.h + 50, `${c2.h} -> ${r1.h}`);
-  check('the height is remembered', JSON.parse(await page.evaluate(() => localStorage.getItem('xray.gantt'))).height === Math.round(r1.h), String(r1.h));
+  check('the height is remembered', JSON.parse(await page.evaluate(() => localStorage.getItem('xray.s.fourd.gantt.height'))) === Math.round(r1.h), String(r1.h));
 
   // ---------------------------------------------------------------- bar click selects, 3D selection lights rows
   const info = await page.evaluate(() => {
@@ -333,7 +333,7 @@ try {
     const orig = window.__xrayRecord.dialog;
     window.__xrayRecord.dialog = async (_s, score) => { t.push(score.cues.filter((c) => c.kind === 'gantt')); return null; };
     try { await window.__xray4dSchedule.record(); } finally { window.__xrayRecord.dialog = orig; }
-    return { cues: t[0] ?? null, state: JSON.parse(localStorage.getItem('xray.gantt')), g: window.__xrayGantt.state().collapsed, style: window.__xray4dSchedule.plan().style.gantt };
+    return { cues: t[0] ?? null, state: { collapsed: JSON.parse(localStorage.getItem('xray.s.fourd.gantt.collapsed')), height: JSON.parse(localStorage.getItem('xray.s.fourd.gantt.height')) }, g: window.__xrayGantt.state().collapsed, style: window.__xray4dSchedule.plan().style.gantt };
   });
   check('Record starts with the panel as the viewer\'s Gantt is: collapsed gives a `collapse` cue at 0', startCue.cues && startCue.cues.length === 1 && startCue.cues[0].mode === 'collapse' && startCue.cues[0].at === 0, JSON.stringify(startCue));
   await page.evaluate(() => { window.__xrayGantt.collapse(false); window.__xray4dSchedule.setConfig({ ...window.__xray4dSchedule.config(), style: { ...window.__xray4dSchedule.config().style, gantt: 'strip' } }); });

@@ -136,7 +136,7 @@ try {
   b = await pose();
   const dp = sub(b.p, a.p), dt = sub(b.t, a.t);
   check('Game style: w held moves position and target together', len(dp) > 0.005 && len(sub(dp, dt)) < 1e-6, `move=${len(dp).toFixed(3)} m`);
-  check('the style is kept in localStorage xray.keynav only', (await page.evaluate(() => JSON.parse(localStorage.getItem('xray.keynav')).style)) === 'game' && !(await page.evaluate(() => JSON.stringify(window.__xrayParams?.collect?.() ?? {}).includes('"game"'))));
+  check('the style is kept as the keys.navigation.style setting only', (await page.evaluate(() => JSON.parse(localStorage.getItem('xray.s.keys.navigation.style')))) === 'game' && !(await page.evaluate(() => JSON.stringify(window.__xrayParams?.collect?.() ?? {}).includes('"game"'))));
   await setStyle('bim');
 
   // Walk mode.

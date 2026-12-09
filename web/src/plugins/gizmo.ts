@@ -6,6 +6,7 @@
 //
 //   window.__xrayGizmo = { state, setVisible(v), setCollapsed(v), lookFrom(region), roll(sign), turn(sign), home(), handles }
 
+import { readStored, writeStored } from '../settings/stored';
 import { Box3, Vector3 } from 'three';
 import type { AppPlugin, ViewerApp } from '../app';
 import { getAction, registerAction, runAction } from '../input/actions';
@@ -52,7 +53,6 @@ declare global {
   }
 }
 
-const STORAGE_KEY = 'xray.gizmo';
 const state: GizmoState = { visible: true, collapsed: false };
 let appRef: ViewerApp | null = null;
 let root: HTMLDivElement | null = null;
@@ -80,21 +80,15 @@ export function gizmoFactoryState(phone: boolean): GizmoState {
 function load(): void {
   const phone = isPhone();
   state.collapsed = phone;
-  try {
-    const v = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<GizmoState> | null;
-    if (v && typeof v.visible === 'boolean') state.visible = v.visible;
-    if (v && typeof v.collapsed === 'boolean' && !phone) state.collapsed = v.collapsed;
-  } catch {
-    /* private mode or corrupt: defaults */
-  }
+  const v = readStored('view.gizmo.visible');
+  const c = readStored('view.gizmo.collapsed');
+  if (typeof v === 'boolean') state.visible = v;
+  if (typeof c === 'boolean' && !phone) state.collapsed = c;
 }
 
 function save(): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    /* ignore */
-  }
+  writeStored('view.gizmo.visible', state.visible);
+  writeStored('view.gizmo.collapsed', state.collapsed);
 }
 
 function section(): SectionApi | null {

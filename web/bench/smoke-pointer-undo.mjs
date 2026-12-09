@@ -147,7 +147,7 @@ try {
   // ---- keys
   await page.keyboard.press('r');
   check('R sets arrow mode: aria-pressed and the default cursor', (await pressed(page, 'xg-ptr-select')) === 'true' && (await pressed(page, 'xg-ptr-hand')) === 'false' && (await cursor(page)) === 'default', await cursor(page));
-  check('arrow mode is kept in localStorage only', (await page.evaluate(() => localStorage.getItem('xray.pointerMode'))) === 'arrow');
+  check('arrow mode is kept in localStorage only', (await page.evaluate(() => localStorage.getItem('xray.s.ui.pointerMode'))) === '"arrow"');
   const leak = await page.evaluate(() => {
     const json = JSON.stringify(window.__xrayParams.collect());
     const url = window.__xrayParams.shareUrl();

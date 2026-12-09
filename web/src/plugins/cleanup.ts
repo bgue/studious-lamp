@@ -4,6 +4,7 @@
 //
 //   window.__xrayCleanup = { analyse(rules?), preview(), hide(), restore(), lastReport }
 
+import { readStored, writeStored } from '../settings/stored';
 import { record } from '../ledger/recorder';
 import { digestLines } from '../ledger/digest';
 import type GUI from 'lil-gui';
@@ -87,8 +88,7 @@ interface Persisted {
 const HIGHLIGHT: [number, number, number] = [1, 0.1, 0.75];
 const FRAME_LIMIT = 50;
 const STATUS_IDLE = 'No analysis yet';
-/** The length unit of the cleanup thresholds is a display preference of the viewer, not of a model. */
-const UNIT_KEY = 'xray.cleanup.lengthUnit';
+/** The length unit of the cleanup thresholds is a display preference of the viewer, not of a model (the setting model.units.length). */
 
 function store(): Storage | null {
   try {
@@ -183,22 +183,14 @@ class CleanupController {
   readonly unitListeners: Array<() => void> = [];
 
   constructor(private readonly app: ViewerApp) {
-    try {
-      const u = store()?.getItem(UNIT_KEY);
-      if (isLengthUnit(u)) this.lengthUnit = u;
-    } catch {
-      /* ignore */
-    }
+    const u = readStored('model.units.length');
+    if (isLengthUnit(u)) this.lengthUnit = u;
   }
 
   setLengthUnit(unit: LengthUnit): void {
     if (!isLengthUnit(unit)) return;
     this.lengthUnit = unit;
-    try {
-      store()?.setItem(UNIT_KEY, unit);
-    } catch {
-      /* ignore */
-    }
+    writeStored('model.units.length', unit);
     this.refreshGui();
   }
 

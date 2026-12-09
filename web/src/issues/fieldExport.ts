@@ -192,7 +192,7 @@ function pickJob(p: Record<string, unknown>): Record<string, unknown> {
 
 // ---------------------------------------------------------------- remembered choices
 
-export const CHOICE_KEY = 'xray.fieldExport';
+export const CHOICE_PATH = 'issues.fieldExport.choice';
 
 /**
  * What is kept of a choice between visits: the options, never the issues, the name or a reference. (A person's name or a key cannot get in:

@@ -2,6 +2,7 @@
 // writing the results into the model as properties. No DOM (the drawer and window.__xrayClassify live in plugins/classify.ts),
 // so tests drive it with a stub fetch and the mock provider.
 
+import { readStored, removeStored, writeStored } from '../settings/stored';
 import { resetModelTable } from '../query/table';
 import type { SceneModel } from '../types';
 import { buildInput, buildInputs } from './build';
@@ -128,10 +129,11 @@ export interface FacetGeometryEnv {
   raycast?: RayHits;
 }
 
-export const FACET_SWITCH_KEY = 'xray.classify.facets.on.v1';
+/** The facet switches are the settings classify.facets.<id>, kept when they differ from the schema's switch. */
+export const facetSwitchPath = (id: string): string => `classify.facets.${id}`;
 export const FACET_MANUAL_PREFIX = 'xray.classify.facets.manual.v1.';
 export const CONCRETE_MANUAL_PREFIX = 'xray.classify.concrete.manual.v1.';
-export const CONCRETE_SWITCH_KEY = 'xray.classify.concrete.on.v1';
+export const CONCRETE_SWITCH_PATH = 'classify.concrete.enabled';
 
 /** The result of "Test model". */
 export interface ModelTest {
@@ -1269,11 +1271,8 @@ export class ClassifyService {
     const defs = this.facetDefs();
     for (const f of FACET_IDS) this.facetOn[f] = defs[f].enabled;
     try {
-      const t = this.env.storage?.getItem(FACET_SWITCH_KEY);
-      if (t) {
-        const o = JSON.parse(t) as Record<string, unknown>;
-        for (const f of FACET_IDS) if (typeof o[f] === 'boolean') this.facetOn[f] = o[f] as boolean;
-      }
+      const st = this.env.storage;
+      if (st) for (const f of FACET_IDS) { const v = readStored(facetSwitchPath(f), st); if (typeof v === 'boolean') this.facetOn[f] = v; }
     } catch {
       /* a broken entry keeps the schema's switches */
     }
@@ -1284,10 +1283,9 @@ export class ClassifyService {
     if (this.facetOn[f] === on) return;
     this.facetOn[f] = on;
     try {
-      const keep: Record<string, boolean> = {};
       const defs = this.facetDefs();
-      for (const x of FACET_IDS) if (this.facetOn[x] !== defs[x].enabled) keep[x] = this.facetOn[x];
-      this.env.storage?.setItem(FACET_SWITCH_KEY, JSON.stringify(keep));
+      const st = this.env.storage;
+      if (st) for (const x of FACET_IDS) { if (this.facetOn[x] !== defs[x].enabled) writeStored(facetSwitchPath(x), this.facetOn[x], st); else removeStored(facetSwitchPath(x), st); }
     } catch {
       /* ignore */
     }
@@ -1548,7 +1546,7 @@ export class ClassifyService {
   setConcreteEnabled(on: boolean): void {
     if (this.concreteOn === on) return;
     this.concreteOn = on;
-    try { this.env.storage?.setItem(CONCRETE_SWITCH_KEY, JSON.stringify(on)); } catch { /* private mode */ }
+    if (this.env.storage) writeStored(CONCRETE_SWITCH_PATH, on, this.env.storage);
     if (!on) { this.concreteStore = new Map(); this.clearWrittenConcrete(); }
     this.emit();
   }
@@ -1565,8 +1563,8 @@ export class ClassifyService {
     try {
       const t = this.env.storage?.getItem(`${CONCRETE_MANUAL_PREFIX}${this.modelName}`);
       if (t) for (const [id, set] of JSON.parse(t) as Array<[string, ConcreteSet]>) if (id && set && typeof set === 'object') this.concreteManual.set(id, set);
-      const on = this.env.storage?.getItem(CONCRETE_SWITCH_KEY);
-      if (on !== null && on !== undefined) this.concreteOn = JSON.parse(on) !== false;
+      const on = this.env.storage ? readStored(CONCRETE_SWITCH_PATH, this.env.storage) : undefined;
+      if (on !== undefined) this.concreteOn = on !== false;
     } catch { /* a broken entry is an empty store */ }
   }
 

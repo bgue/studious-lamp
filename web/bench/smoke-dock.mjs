@@ -129,7 +129,7 @@ try {
 
   await page.reload();
   await ready();
-  check('collapsed state persisted in localStorage', await page.evaluate(() => JSON.parse(localStorage.getItem('xray.dock')).collapsed === true && document.body.classList.contains('dk-collapsed')));
+  check('collapsed state persisted in localStorage', await page.evaluate(() => JSON.parse(localStorage.getItem('xray.s.ui.dock.collapsed')) === true && document.body.classList.contains('dk-collapsed')));
   g = await geo();
   check('reloaded page shows the 28 px rail', Math.round(g.dock) === 28);
   await page.click('.dk-toggle');

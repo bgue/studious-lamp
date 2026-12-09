@@ -149,7 +149,7 @@ describe('the remembered words', () => {
     expect(readPrefs(null).on).toBe(false);
   });
   it('reads from storage and survives a broken value', () => {
-    expect(readPrefs({ getItem: () => JSON.stringify({ on: true, words: ['id'] }) }).on).toBe(true);
-    expect(readPrefs({ getItem: () => '{not json' }).on).toBe(false);
+    expect(readPrefs({ getItem: (k) => (k === 'xray.s.issues.captions.on' ? 'true' : k === 'xray.s.issues.captions.words' ? '["id"]' : null), setItem: () => undefined }).on).toBe(true);
+    expect(readPrefs({ getItem: () => '{not json', setItem: () => undefined }).on).toBe(false);
   });
 });

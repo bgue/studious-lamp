@@ -15,8 +15,9 @@ import type { ViewerApp } from '../app';
 import type { HoldMods, XrayAction } from './actions';
 import { getActions, onActionsChanged } from './actions';
 import type { StorageLike } from '../selectionSets';
+import { readStored, writeStored } from '../settings/stored';
 
-export const KEYMAP_STORAGE_KEY = 'xray.keymap';
+export const KEYMAP_STORED_PATH = 'keys.bindings';
 export const KEYMAP_SCHEMA = 'xray-keymap/1';
 
 export interface Chord {
@@ -370,8 +371,8 @@ export class Keymap {
 
   load(): void {
     try {
-      const raw = this.deps.storage?.getItem(KEYMAP_STORAGE_KEY) ?? null;
-      this.overrides = raw ? parseBindings(raw).bindings : {};
+      const v = this.deps.storage ? readStored(KEYMAP_STORED_PATH, this.deps.storage) : undefined;
+      this.overrides = v !== undefined ? parseBindings(JSON.stringify(v)).bindings : {};
     } catch {
       this.overrides = {};
     }
@@ -380,7 +381,7 @@ export class Keymap {
 
   save(): void {
     try {
-      this.deps.storage?.setItem(KEYMAP_STORAGE_KEY, JSON.stringify(this.overrides));
+      if (this.deps.storage) writeStored(KEYMAP_STORED_PATH, this.overrides, this.deps.storage);
     } catch {
       /* storage refused: the overrides still work for this session */
     }

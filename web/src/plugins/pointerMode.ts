@@ -7,7 +7,7 @@
 //          Shift adds, Ctrl or Cmd toggles, Esc cancels. The right and middle buttons and the wheel still move the camera; on
 //          touch one finger draws the box and two fingers orbit and zoom. Cursor: the default arrow.
 //
-// The mode is a per-viewer convenience: localStorage `xray.pointerMode`, no params section, so no share link, saved view,
+// The mode is a per-viewer convenience: the setting ui.pointerMode (this browser), no params section, so no share link, saved view,
 // preset or packed page carries it.
 //
 //   window.__xrayPointer = { mode, setMode(m), boxSelect(rect, mode, how?), pick(rect, mode), drawing() }

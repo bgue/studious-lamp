@@ -1,9 +1,9 @@
+import { storedKey } from '../src/settings/stored';
 import { describe, expect, it, vi } from 'vitest';
 import type { ViewerApp } from '../src/app';
 import type { XrayAction } from '../src/input/actions';
 import {
   Keymap,
-  KEYMAP_STORAGE_KEY,
   chordKey,
   eventCandidates,
   eventToChord,
@@ -239,6 +239,7 @@ describe('conflicts', () => {
   });
 });
 
+const KEYMAP_KEY = storedKey('keys.bindings');
 describe('override persistence', () => {
   const defs = (): XrayAction[] => [action('a', ['h']), action('b', ['Ctrl+k', 'Meta+k']), action('c', [])];
   it('round-trips through storage and applies at dispatch', () => {
@@ -246,7 +247,7 @@ describe('override persistence', () => {
     const km = new Keymap({ actions: defs, storage });
     km.setBinding('a', ['j', 'Shift+J']);
     km.setBinding('b', []);
-    expect(JSON.parse(storage.getItem(KEYMAP_STORAGE_KEY)!)).toEqual({ a: ['j', 'Shift+j'], b: [] });
+    expect(JSON.parse(storage.getItem(KEYMAP_KEY)!)).toEqual({ a: ['j', 'Shift+j'], b: [] });
     const km2 = new Keymap({ actions: defs, storage });
     km2.load();
     expect(km2.bindingsOf('a')).toEqual(['j', 'Shift+j']);
@@ -265,11 +266,11 @@ describe('override persistence', () => {
     km.setBinding('a', ['j']);
     km.resetAll();
     expect(km.bindingsOf('a')).toEqual(['h']);
-    expect(storage.getItem(KEYMAP_STORAGE_KEY)).toBe('{}');
+    expect(storage.getItem(KEYMAP_KEY)).toBe('{}');
   });
   it('survives corrupt storage', () => {
     const storage = new MemoryStorage();
-    storage.setItem(KEYMAP_STORAGE_KEY, '{nope');
+    storage.setItem(KEYMAP_KEY, '{nope');
     const km = new Keymap({ actions: defs, storage });
     km.load();
     expect(km.overrides).toEqual({});

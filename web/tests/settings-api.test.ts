@@ -99,21 +99,24 @@ describe('config backend', () => {
 });
 
 describe('storage backend', () => {
-  it('writes a plain value and a field of a JSON value under the old key', () => {
+  it('writes each value under its own xray.s. key', () => {
     expect(setSetting(null, 'issues.split.ratio', 0.4)).toMatchObject({ ok: true });
-    expect(store.getItem('xray.issueSplit.ratio')).toBe('0.4');
+    expect(store.getItem('xray.s.issues.split.ratio')).toBe('0.4');
+    expect(store.getItem('xray.issueSplit.ratio')).toBeNull();
     expect(getSetting(null, 'xray.issueSplit.ratio')).toMatchObject({ value: 0.4 });
     setSetting(null, 'film.record.fps', 60);
     setSetting(null, 'film.record.hud', false);
-    expect(JSON.parse(store.getItem('xray.record.options')!)).toEqual({ fps: 60, hud: false });
+    expect(store.getItem('xray.s.film.record.fps')).toBe('60');
+    expect(store.getItem('xray.s.film.record.hud')).toBe('false');
+    expect(store.getItem('xray.record.options')).toBeNull();
     expect(getSetting(null, 'film.record.fps')).toMatchObject({ value: 60 });
     expect(getSetting(null, 'film.record.quality')).toMatchObject({ value: 'medium' });
   });
   it('says when a change needs a reload, and persist off stores nothing', () => {
     expect(setSetting(null, 'ui.help.enabled', false)).toMatchObject({ ok: true, note: expect.stringMatching(/loaded again/) });
-    expect(store.getItem('xray.help')).toBe('off');
+    expect(store.getItem('xray.s.ui.help.enabled')).toBe('false');
     expect(setSetting(null, 'ui.whatsNew.seen', 5, { persist: false })).toMatchObject({ ok: true, note: expect.stringMatching(/Not stored/) });
-    expect(store.getItem('xray.whatsnew')).toBeNull();
+    expect(store.getItem('xray.s.ui.whatsNew.seen')).toBeNull();
   });
 });
 

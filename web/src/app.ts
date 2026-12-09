@@ -18,6 +18,7 @@ import { XrayController, defaultSettings } from './controller';
 import type { ControllerSettings, ControllerStats, ElementInfo } from './controller';
 import type { Classification, ElementId } from './types';
 import { PLUGINS } from './plugins';
+import { migrateStored } from './settings/stored';
 import { registerAction } from './input/actions';
 import { getKeymap } from './input/keymap';
 import { clickAction, escapeStep, isAddMode, selectHowFor, setAddMode, toggleGroup } from './input/addMode';
@@ -608,6 +609,7 @@ async function main(): Promise<void> {
   const flow = boot === undefined && target.workflow && sampleAvailable(target.workflow.value, bundleContents()) ? target.workflow : null;
   const name = target.model;
   const canvas = document.getElementById('c') as HTMLCanvasElement;
+  migrateStored(); // the old storage keys of the settings move to xray.s.<path> before any plugin reads one
   const app = new ViewerApp(canvas);
   for (const p of PLUGINS) app.use(p);
   window.__xray = {
