@@ -1,4 +1,5 @@
-"""Helper for dev/demos/P2-VP2.sh: the viewer kit checks of clause 1 (T18a; T18b extends this file).
+"""Helper for dev/demos/P2-VP2.sh: the viewer kit checks of clause 1 (T18a) and the photo fixtures
+and timestamps of clauses 7 and 8 (T18b).
 
 ``uv run python dev/demos/p2_vp2_demo.py kit`` reads only the kit under
 docs/reference/viewer-contract/, the fake host under dev/viewer-kit/, and the fragment parser in
@@ -12,6 +13,14 @@ error) when a check is not met:
   (samples/bodies/*.json, its ``body_<type>`` shape) validates against bridge-messages.schema.json;
 * no kit file and no viewer-bridge or viewer-pane source file names xeokit or web-ifc code, and the
   kit holds no script, wasm or map file.
+
+``photos DIR`` writes the upload fixtures of clauses 7 and 8 into DIR (created if missing) and
+prints one ``name size`` line per file: distinct JPEG-headed files ``jpeg-NN.jpg``, a GIF
+(``picture.gif``), an SVG (``picture.svg``), HTML named as a JPEG (``disguised.jpg``) and one
+just over 16 MiB (``too-big.jpg``), so that the multipart body is over the limit.
+
+``stamp HOURS`` prints the instant HOURS ago as ISO-8601 with an offset (the ``captured_at`` of a
+create that was queued that long before it was delivered).
 """
 
 from __future__ import annotations
@@ -19,6 +28,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import jsonschema
@@ -49,6 +59,8 @@ LIBRARY = re.compile(
     r"|<script[^>]*src=[^>]*(xeokit|web-ifc)",
     re.I,
 )
+JPEG_HEAD = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01"
+MEBIBYTE = 1024 * 1024
 
 
 def fail(what: str) -> None:
@@ -142,13 +154,39 @@ def check_no_library() -> None:
     )
 
 
+def write_photos(target: Path) -> None:
+    target.mkdir(parents=True, exist_ok=True)
+
+    def jpeg(n: int) -> bytes:
+        return (JPEG_HEAD + b"%08d" % n).ljust(120, b"x")
+
+    files: dict[str, bytes] = {f"jpeg-{n:02d}.jpg": jpeg(n) for n in range(1, 18)}
+    files["picture.gif"] = b"GIF89a" + b"\x01\x00\x01\x00\x80\x00\x00" + b"\x00" * 16
+    files["picture.svg"] = b'<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>'
+    files["disguised.jpg"] = b"<html><body>not a picture</body></html>"
+    files["too-big.jpg"] = JPEG_HEAD + b"\x00" * (16 * MEBIBYTE + 1 - len(JPEG_HEAD))
+    for name, data in files.items():
+        (target / name).write_bytes(data)
+        print(f"{name} {len(data)}")
+
+
+def stamp(hours: float) -> str:
+    instant = datetime.now(UTC) - timedelta(hours=hours)
+    return instant.isoformat(timespec="seconds")
+
+
 def main(argv: list[str]) -> None:
-    if argv != ["kit"]:
-        fail(f"unknown mode {argv!r}; the mode is kit")
-    check_artefacts()
-    check_vectors()
-    check_samples()
-    check_no_library()
+    if argv == ["kit"]:
+        check_artefacts()
+        check_vectors()
+        check_samples()
+        check_no_library()
+    elif len(argv) == 2 and argv[0] == "photos":
+        write_photos(Path(argv[1]))
+    elif len(argv) == 2 and argv[0] == "stamp":
+        print(stamp(float(argv[1])))
+    else:
+        fail(f"unknown mode {argv!r}; the modes are kit, photos DIR and stamp HOURS")
 
 
 if __name__ == "__main__":
