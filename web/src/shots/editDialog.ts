@@ -21,13 +21,21 @@ export type ShotDialogMode = 'edit' | 'still';
 const EXTRA = new Set(['fourdDate', 'tags', 'notes']);
 const GROUPS: Record<ShotDialogMode, string[]> = { edit: ['Name', 'Camera', 'Caption', 'Content', 'Output'], still: ['Caption', 'Output'] };
 
+const ANGLE_ORDER = ['camera.azimuth', 'camera.elevation', 'camera.roll', 'camera.distance', 'camera.lens'];
+/** Sort key: the group first, the angles in the order a person turns them, the rest as the registry lists them. */
+function rank(path: string): number {
+  const d = shotRegistry.get(path)!;
+  const i = ANGLE_ORDER.indexOf(path);
+  return GROUPS.edit.indexOf(d.group) * 1000 + (i >= 0 ? i : 100);
+}
+
 /** The fields a form shows: the angles, not the raw pose; the caption, the output and the few content fields (not the selection and the hides). */
 export function formFields(mode: ShotDialogMode): string[] {
   return shotRegistry
     .list()
     .filter((d) => GROUPS[mode].includes(d.group) && (d.group !== 'Camera' || d.virtual) && (d.group !== 'Content' || EXTRA.has(d.path)))
-    .sort((a, b) => GROUPS[mode].indexOf(a.group) - GROUPS[mode].indexOf(b.group))
-    .map((d) => d.path);
+    .map((d) => d.path)
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 const text = (v: unknown): string => (Array.isArray(v) ? v.join(', ') : v === null || v === undefined ? '' : String(v));
