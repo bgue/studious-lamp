@@ -15,8 +15,12 @@ from __future__ import annotations
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
-from tl_core.services.errors import SettingLockedError
-from tl_core.viewer.pane import PreferenceLockedError, preference_view, set_preferences
+from tl_core.viewer.pane import (
+    PreferenceLockedError,
+    SettingLockedError,
+    preference_view,
+    set_preferences,
+)
 
 from tl_web import csrf
 from tl_web.app import render, request_person

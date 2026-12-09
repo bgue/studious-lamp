@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from sqlalchemy import Connection
 
 from tl_core.auth.env import current_env
+from tl_core.services.errors import SettingLockedError as SettingLockedError
 from tl_core.services.errors import SettingScopeError
 from tl_core.settings.layers import parse_layer
 from tl_core.settings.permission import require_layer_writer
