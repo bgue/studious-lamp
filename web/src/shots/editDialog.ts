@@ -1,0 +1,195 @@
+// The "Edit shot" and "Take still" dialogs of the Views panel. Both are built from the shot registry (src/shots/registry.ts): one row per field,
+// the control chosen by the field kind, the check and the text of the error those of `setShotField`. Camera angles (azimuth, elevation, roll,
+// distance, lens) preview live: every change moves the camera to the edited shot, and Cancel puts it back.
+
+import type { SavedView } from '../views/model';
+import { describeShot, setShotField, shotRegistry } from './registry';
+import type { ShotContext, ShotFieldInfo } from './registry';
+
+export interface ShotDialogHost {
+  /** Move the live camera to the camera of the shot (a jump). */
+  preview(shot: SavedView): void;
+  /** The edited shot: store it. */
+  save(shot: SavedView): void;
+  /** Make a still of the shot as edited (no store). Resolves with a one-line result text. */
+  still(shot: SavedView): Promise<string>;
+  ctx?: ShotContext;
+}
+
+export type ShotDialogMode = 'edit' | 'still';
+
+const EXTRA = new Set(['fourdDate', 'tags', 'notes']);
+const GROUPS: Record<ShotDialogMode, string[]> = { edit: ['Name', 'Camera', 'Caption', 'Content', 'Output'], still: ['Caption', 'Output'] };
+
+/** The fields a form shows: the angles, not the raw pose; the caption, the output and the few content fields (not the selection and the hides). */
+export function formFields(mode: ShotDialogMode): string[] {
+  return shotRegistry
+    .list()
+    .filter((d) => GROUPS[mode].includes(d.group) && (d.group !== 'Camera' || d.virtual) && (d.group !== 'Content' || EXTRA.has(d.path)))
+    .sort((a, b) => GROUPS[mode].indexOf(a.group) - GROUPS[mode].indexOf(b.group))
+    .map((d) => d.path);
+}
+
+const text = (v: unknown): string => (Array.isArray(v) ? v.join(', ') : v === null || v === undefined ? '' : String(v));
+
+export function openShotDialog(initial: SavedView, mode: ShotDialogMode, host: ShotDialogHost): { close(): void } {
+  let shot = initial;
+  const ctx = host.ctx ?? {};
+  const back = document.createElement('div');
+  back.className = 'shot-dialog-back';
+  back.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:grid;place-items:center';
+  const box = document.createElement('form');
+  box.className = 'shot-dialog';
+  box.dataset['mode'] = mode;
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', mode === 'edit' ? `Edit shot ${initial.name}` : `Take still of ${initial.name}`);
+  box.style.cssText = 'background:var(--panel,#1b1f24);color:var(--fg,#e8edf2);border:1px solid #555;border-radius:8px;padding:16px;width:min(440px,92vw);max-height:90vh;overflow:auto';
+  const title = document.createElement('div');
+  title.textContent = mode === 'edit' ? 'Edit shot' : 'Take still';
+  title.style.cssText = 'font-weight:600;margin-bottom:6px';
+  box.append(title);
+
+  const infoOf = (path: string): ShotFieldInfo => describeShot(shot, ctx).find((i) => i.path === path)!;
+  const inputs = new Map<string, { set(v: unknown): void; read(): unknown; err: HTMLElement }>();
+  let group = '';
+  const status = document.createElement('div');
+  status.setAttribute('role', 'status');
+  status.className = 'shot-dialog-status';
+  status.style.cssText = 'font-size:12px;min-height:1.4em;margin-top:8px;opacity:.85';
+
+  const apply = (path: string): void => {
+    const f = inputs.get(path)!;
+    const def = shotRegistry.get(path)!;
+    let value: unknown = f.read();
+    if (def.optional && (value === '' || (Array.isArray(value) && value.length === 0))) value = null;
+    const r = setShotField(shot, path, value, ctx);
+    f.err.textContent = r.error ?? '';
+    if (r.error) return;
+    shot = r.shot;
+    if (def.group === 'Camera') {
+      host.preview(shot);
+      // The other angles may have moved (setting the lens changes nothing else, a roll keeps the rest): show what the shot holds now.
+      for (const [p, other] of inputs) if (p !== path && shotRegistry.get(p)?.group === 'Camera') other.set(infoOf(p).value);
+    }
+  };
+
+  for (const path of formFields(mode)) {
+    const def = shotRegistry.get(path)!;
+    const info = infoOf(path);
+    if (def.group !== group) {
+      group = def.group;
+      const h = document.createElement('div');
+      h.textContent = group;
+      h.style.cssText = 'font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin:12px 0 2px';
+      box.append(h);
+    }
+    const row = document.createElement('label');
+    row.style.cssText = 'display:grid;grid-template-columns:10em 1fr;gap:8px;align-items:center;margin:4px 0;font-size:13px';
+    const cap = document.createElement('span');
+    cap.textContent = `${def.label}${def.unit ? ` (${def.unit})` : ''}`;
+    cap.title = info.help;
+    row.append(cap);
+    const right = document.createElement('span');
+    const err = document.createElement('span');
+    err.style.cssText = 'display:block;color:#ff8a80;font-size:11px;min-height:0';
+    let control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+    let read: () => unknown;
+    let set: (v: unknown) => void;
+    if (def.kind === 'boolean') {
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      control = cb;
+      read = () => cb.checked;
+      set = (v) => { cb.checked = v === true; };
+    } else if (def.kind === 'enum') {
+      const sel = document.createElement('select');
+      for (const v of def.values ?? []) {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = v;
+        sel.append(o);
+      }
+      control = sel;
+      read = () => sel.value;
+      set = (v) => { sel.value = text(v); };
+    } else if (path === 'notes') {
+      const ta = document.createElement('textarea');
+      ta.rows = 3;
+      control = ta;
+      read = () => ta.value;
+      set = (v) => { ta.value = text(v); };
+    } else {
+      const inp = document.createElement('input');
+      const numeric = def.kind === 'number' || def.kind === 'integer' || def.kind === 'angle';
+      inp.type = def.kind === 'colour' ? 'text' : numeric ? 'number' : 'text';
+      if (numeric) inp.step = def.kind === 'integer' ? '1' : 'any';
+      if (def.kind === 'colour') inp.placeholder = '#rrggbb';
+      if (path === 'fourdDate') inp.placeholder = 'YYYY-MM-DD';
+      if (path === 'tags') inp.placeholder = 'a, b, c';
+      control = inp;
+      read = () => inp.value;
+      set = (v) => { if (document.activeElement !== inp) inp.value = text(typeof v === 'number' ? Math.round(v * 1000) / 1000 : v); };
+    }
+    control.name = path;
+    control.dataset['path'] = path;
+    control.style.cssText = control.type === 'checkbox' ? '' : 'width:100%;box-sizing:border-box';
+    control.addEventListener(def.kind === 'boolean' || def.kind === 'enum' ? 'change' : 'input', () => apply(path));
+    set(info.value);
+    right.append(control, err);
+    row.append(right);
+    box.append(row);
+    inputs.set(path, { set, read, err });
+  }
+  box.append(status);
+
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel';
+  const still = document.createElement('button');
+  still.type = 'button';
+  still.textContent = 'Take still';
+  still.dataset['act'] = 'still';
+  const ok = document.createElement('button');
+  ok.type = 'submit';
+  ok.textContent = mode === 'edit' ? 'Save' : 'Close';
+  bar.append(cancel);
+  if (mode === 'edit') bar.append(still);
+  bar.append(mode === 'edit' ? ok : still);
+  box.append(bar);
+  back.append(box);
+  document.body.append(back);
+
+  let open = true;
+  const close = (revert: boolean): void => {
+    if (!open) return;
+    open = false;
+    if (revert && mode === 'edit') host.preview(initial);
+    back.remove();
+    document.removeEventListener('keydown', onKey, true);
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close(true);
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
+  cancel.addEventListener('click', () => close(true));
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) close(true); });
+  still.addEventListener('click', () => {
+    still.disabled = true;
+    status.textContent = 'Taking the still...';
+    host.still(shot).then((m) => { status.textContent = m; }, (e: unknown) => { status.textContent = e instanceof Error ? e.message : String(e); }).finally(() => { still.disabled = false; });
+  });
+  box.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (mode === 'edit') {
+      host.save(shot);
+      close(false);
+    } else close(false);
+  });
+  (box.querySelector('input,select,textarea') as HTMLElement | null)?.focus();
+  return { close: () => close(true) };
+}

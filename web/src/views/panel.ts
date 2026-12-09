@@ -27,6 +27,8 @@ export interface ViewsHost {
   update(index: number): void;
   rename(index: number, name: string): void;
   duplicate(index: number): void;
+  /** The Edit shot form of a stored view, or the Take still form. */
+  editShot(index: number, mode: 'edit' | 'still'): void;
   copyLink(index: number): void;
   /** Draw on the view: it gets a drawing layer if it has none, and the drawing toolbar comes up. */
   drawOn(index: number): void;
@@ -430,6 +432,8 @@ export class ViewsPanel {
         ? { label: 'Open issue', act: 'openIssue', help: 'Sidebar/Open issue of view', title: `This view is in the issue "${v.issue.title}"` }
         : { label: 'Make issue', act: 'issue', help: 'Sidebar/Make issue', disabled: !can || v.sheet, title: can ? 'Make an issue of this view, or add it to an issue' : 'The Issues tab is not in this build' },
       ...(v.setId ? [{ label: 'Details', act: 'details', help: 'Sidebar/View details', title: 'Note, PDF and JSON export, the list of drawings' }] : []),
+      { label: 'Edit shot…', act: 'edit', help: 'Sidebar/Edit shot', disabled: !v.viewId, title: v.viewId ? 'Change the name, the camera angles, the caption and the still of this view' : 'Only saved views can be edited' },
+      { label: 'Take still…', act: 'still', help: 'Sidebar/Take still', disabled: !v.viewId, title: v.viewId ? 'Save a picture of this view as a file' : 'Only saved views can be taken as a still' },
       { label: 'Rename', act: 'rename', help: 'Sidebar/Rename view' },
       { label: 'Duplicate', act: 'duplicate', help: 'Sidebar/Duplicate view', disabled: !v.viewId, title: v.viewId ? 'Copy this view without its drawings' : 'Only saved views can be copied' },
       { label: 'Copy link', act: 'link', help: 'Sidebar/Copy view link', title: 'Copy a link that opens this view' },
@@ -457,6 +461,10 @@ export class ViewsPanel {
             break;
           case 'details':
             this.host.details(i);
+            break;
+          case 'edit':
+          case 'still':
+            this.host.editShot(i, act);
             break;
           case 'rename':
             this.startRename(i);

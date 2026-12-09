@@ -1903,6 +1903,18 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Type the new name. Press Enter to accept or Escape to cancel.',
     'Report: Onboarding checklist',
   ),
+  'Sidebar/Edit shot': h(
+    'The command opens a form for the shot: name, camera angles, caption, tags and the still it makes.',
+    'Click and a form opens. The camera moves as you type an angle, and Cancel puts it back.',
+    'Change azimuth, elevation, roll, distance or lens. Click Save to keep the shot.',
+    'Report: Onboarding checklist',
+  ),
+  'Sidebar/Take still': h(
+    'The command saves a picture of the shot as a PNG or JPEG file.',
+    'Click and a form asks for the size, the format and the background. The picture downloads as a file.',
+    'Set the width and the height. Click Take still.',
+    'Report: Onboarding checklist',
+  ),
   'Sidebar/Duplicate view': h(
     'The command makes a copy of the view below it.',
     'Click and a second bookmark appears right under this one. Change the copy and keep the original.',

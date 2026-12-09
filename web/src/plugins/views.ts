@@ -23,6 +23,9 @@ import { bootConfig } from '../tools/registry';
 import { setNote } from '../model/modelSet';
 import { sourceFileNames } from '../model/modelSetApp';
 import { copyText } from '../ui/dom';
+import { downloadBlob } from '../tools/download';
+import { openShotDialog } from '../shots/editDialog';
+import { renderStill, stillFileName, stillSpec } from '../shots/still';
 import { registerParamSection } from '../ui/params';
 import type { ParamsApp } from '../ui/params';
 import { addSidebarTab } from './sidebar';
@@ -760,7 +763,7 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function buildPanel(c: ViewsController, api: ViewsApi): void {
+function buildPanel(c: ViewsController, api: ViewsApi, app: ViewerApp): void {
   const note = (e: unknown): void => c.note(e instanceof Error ? e.message : String(e), false);
   const at = (i: number): ViewEntry => {
     const e = c.entries()[i];
@@ -815,6 +818,50 @@ function buildPanel(c: ViewsController, api: ViewsApi): void {
       if (!e.viewId) return;
       api.duplicate(e.viewId);
       c.note(`Duplicated "${e.name}".`, false);
+    },
+    editShot: (i, mode) => {
+      const e = at(i);
+      const shot = e.viewId ? api.get(e.viewId) : null;
+      if (!shot) return;
+      const north = (): { rotation: number; trueNorth: boolean } | undefined => undefined;
+      void north;
+      const still = async (edited: SavedView): Promise<string> => {
+        const before = api.capture('before');
+        try {
+          if (mode === 'still') api.restore(shot.id, { animate: false });
+          const win = { width: app.canvas.width || 1280, height: app.canvas.height || 720 };
+          let side = 8192;
+          try {
+            side = app.renderer.maxOutputSide();
+          } catch {
+            /* keep the default */
+          }
+          const r = await renderStill(app, stillSpec(edited, { hud: edited.output?.hud ?? false }, win, side));
+          const file = stillFileName(edited.name, r.format);
+          downloadBlob(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: r.mime }), file);
+          return `Saved ${file} (${r.width} x ${r.height}).`;
+        } finally {
+          if (mode === 'still') {
+            try {
+              api.restoreView(before, { animate: false });
+            } catch {
+              /* the view is gone with the model */
+            }
+          }
+        }
+      };
+      openShotDialog(shot, mode, {
+        preview: (s) => api.moveCamera(s.camera, { over: 0 }),
+        save: (s) => {
+          try {
+            api.put(shot.id, s);
+            c.note(`Saved "${s.name}".`, false);
+          } catch (err) {
+            note(err);
+          }
+        },
+        still,
+      });
     },
     copyLink: (i) => {
       const e = at(i);
@@ -911,7 +958,7 @@ export const viewsPlugin: AppPlugin = {
     ctl = c;
     const api = buildApi(c);
     app.services.provide('views', api);
-    buildPanel(c, api);
+    buildPanel(c, api, app);
 
     bindOp({ op: 'views.save', keys: ['Ctrl+Shift+s'] });
     bindOp({ op: 'views.next', keys: ['Shift+PageDown'] });
