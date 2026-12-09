@@ -439,6 +439,13 @@ and `issues.selection` do the same.
   the **compass** rose, **heading-up**, **Nearby**, **photos**, **site progress marks**, the layout and whether the properties panel starts
   open); **PDF sheets** (a summary page, then one sheet per issue with the 3D view, the plan, a small plan of the pins around the issue,
   the photos and the fields); or **both** in one zip. GPS needs a model with a location; without one the dialog says so and the page has none.
+  **3D pictures:** the viewer draws them from the loaded model while it exports, with its own renderer, and puts your view back afterwards
+  (the camera, the selection and the display mode). For the page there are two choices, both on by default: **3D picture of the whole area**
+  (one overview of the region, pins over it) and **3D picture of each issue** (shown when its pin is clicked and in the properties panel;
+  the first 60 issues of a page get one, the others show the overview, and the dialog says so). With both off the page has no 3D pane and
+  starts with the plan. For the PDF, **3D picture of the model where an issue has no snapshot** draws one for each issue made in the field
+  (a photo, a quick create or a pin): the issue's saved view, else its element, else its pin; the sheet calls it "Model view". The dialog shows
+  "Drawing 3D pictures 12/40..." while it works. The size limits of the HTML export apply, so the pictures are lowered to fit.
 - **Captions:** a short text next to each pin on the plan, on the page and on the sheets: the number (#12), an identifier (external id,
   serial or the tag of the element it sits on), tags, one property such as `Field.Area`, and the title cut at 24 characters.
   Captions that would cover each other are left out, the lowest priority first (selected, open and urgent issues stay); hovering a pin shows its caption.
@@ -449,7 +456,8 @@ The last choices are remembered in this browser (the options only, never a title
 several files you get one zip.
 
 **In a script:** `select issues within 10 m of issue 12 on the same level`, then
-`export field "Level 2 walk" as html with gps, compass, nearby`. Scripts may run this export: it only reads and downloads. Another
+`export field "Level 2 walk" as html with gps, compass, nearby`. Scripts may run this export: it only reads and downloads. The 3D pictures are on
+unless the `with` list says `no 3d` (the operator takes `pictures`: `none`, `area`, `issues` or `both`, and `modelViews` for the PDF). Another
 form names the issues itself: `export field "Walk" for issues within 15 m of issue 12 on the same level as pdf`.
 
 **The Nearby row.** On the exported page and in the viewer's plan, Nearby is one row: **Near #12 - 25 m - 7**, **Prev**, **3 of 7 - 18 m NE**,

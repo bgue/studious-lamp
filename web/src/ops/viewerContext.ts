@@ -9,6 +9,7 @@ import { runQuery } from '../query';
 import { downloadData } from '../tools/download';
 import { showToast } from '../ui/keymapView';
 import { createServices } from './services';
+import type { RenderPort } from '../issues/overheadRender';
 import type { IoPort, IssuesPort, ModelPort, OpContext, OpVia, SelectionPort, ServiceRegistry } from './types';
 
 const never = new AbortController().signal;
@@ -86,12 +87,38 @@ function pickFile(): Promise<{ name: string; bytes: Uint8Array }> {
   });
 }
 
+/**
+ * The renderer of the viewer: its own canvas, through the field plugin's `renderPack` (the same renderShots as the plan view's HTML export). Null
+ * when the field issues are not installed. It draws the pictures inside an HTML page; a PNG screenshot of a page needs a browser to load it
+ * (command line), so `screenshot` says so. The camera, selection, hides and look are put back by renderShots and the look session.
+ */
+export function renderPortOf(app: ViewerApp): RenderPort | undefined {
+  const field = app.services?.get('field');
+  const pack = field?.overhead?.renderPack;
+  if (!field || typeof pack !== 'function') return undefined;
+  return {
+    pack: (job, progress) => field.overhead.renderPack(job, progress),
+    screenshot: () => Promise.reject(new Error('The viewer does not write PNG screenshots of pages (xray run issues.overhead --render does).')),
+    async thumbnail(png, width) {
+      const bmp = await createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
+      try {
+        const cv = document.createElement('canvas');
+        cv.width = width;
+        cv.height = Math.max(1, Math.round((bmp.height * width) / bmp.width));
+        cv.getContext('2d')!.drawImage(bmp, 0, 0, cv.width, cv.height);
+        return cv.toDataURL('image/jpeg', 0.8);
+      } finally { bmp.close?.(); }
+    },
+  };
+}
+
 const ioPort: IoPort = {
   read: () => pickFile(),
   async write(name, data, mime) { downloadData(name, data as BlobPart, mime ?? 'application/octet-stream'); },
 };
 
-export function viewerContext(app: ViewerApp, via: OpVia, signal: AbortSignal = never): OpContext {
+export function viewerContext(app: ViewerApp, via: OpVia, signal: AbortSignal = never, progress: OpContext['progress'] = () => undefined): OpContext {
+  const render = renderPortOf(app);
   return {
     host: 'viewer',
     via,
@@ -103,6 +130,7 @@ export function viewerContext(app: ViewerApp, via: OpVia, signal: AbortSignal = 
     io: ioPort,
     viewer: { app, say: (t) => showToast(t, 2500) },
     signal,
-    progress: () => undefined,
+    progress,
+    ...(render ? { render } : {}),
   };
 }

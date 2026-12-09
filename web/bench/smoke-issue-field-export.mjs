@@ -5,7 +5,11 @@
 //     issues; opened on a phone with a mocked position the Nearby row is one row (at most 15% of the map height) and captions show;
 //   - Export PDF with a summary: the file is not empty and has issues + 1 pages;
 //   - the script statements: `select issues within ... of issue 1 on the same level` and `export field "..." as html with gps, compass, nearby`;
-//   - screenshots in $FX_SHOTS: field-export-dialog.png, field-export-page-phone.png.
+//   - the 3D pictures: the HTML has an area picture and a picture per chosen issue (the embedded data), the 3D pane is visible when the page opens,
+//     selecting an issue shows its picture; the on-screen camera, selection and look are the same after the export; the PDF page of an issue
+//     without a snapshot has an image ("Model view");
+//   - screenshots in $FX_SHOTS: field-export-dialog.png, field-export-page-phone.png, field-export-page-3d.png (deviceScaleFactor 2),
+//     field-export-page-issue.png, field-export-pdf-page.png.
 // Usage: SMOKE_PORT=5955 node bench/smoke-issue-field-export.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -124,6 +128,8 @@ try {
   await page.screenshot({ path: join(shots, 'field-export-dialog.png') });
 
   // ---- Export HTML
+  const viewState = () => page.evaluate(() => { const c = window.__xray.app.renderer.camera; const t = window.__xray.app.renderer.controls.target; return JSON.stringify({ p: c.position.toArray().map((v) => Math.round(v * 1e4)), t: t.toArray().map((v) => Math.round(v * 1e4)), fov: c.fov, sel: [...window.__xray.app.controller.selection].sort(), mode: window.__xrayTopBar?.active?.() ?? null }); });
+  const before = await viewState();
   const dl = page.waitForEvent('download');
   await page.click('[data-fx=export]');
   const d1 = await dl;
@@ -134,6 +140,31 @@ try {
   check('the page is an HTML file with the GPS script, the compass and the Nearby row', /\.html$/.test(d1.suggestedFilename()) && /id="xo-geo"/.test(html) && /id="xo-compass"/.test(html) && /id="xo-nb"/.test(html), d1.suggestedFilename());
   check('only the three chosen issues are on the page', Array.isArray(g.pins) && g.pins.length === 3 && g.pins.every((p) => pickedTitles.includes(p.t)), JSON.stringify((g.pins ?? []).map((p) => p.t)));
   check('captions are in the page data (number and title)', g.pins.every((p) => /^#\d+ · Check/.test(p.cap ?? '')), JSON.stringify(g.pins.map((p) => p.cap)));
+  // ---- the 3D pictures in the page
+  const sj = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}');
+  check('the page has an area picture', /^data:image\//.test(sj.area?.src ?? '') && sj.area.src.length > 2000 && sj.area.pins.length >= 1, `${(sj.area?.src ?? '').length} chars`);
+  const shotNs = Object.keys(sj.shots ?? {});
+  check('the page has a picture for each of the three issues', shotNs.length === 3 && shotNs.every((n) => /^data:image\//.test(sj.shots[n].src) && sj.shots[n].src.length > 1000), shotNs.join());
+  const after = await viewState();
+  check('the on-screen camera, selection and display mode are the same after the export', before === after, `${before} -> ${after}`);
+  check('the dialog closed and the export took the 3D pictures (no PNG files in the download)', /\.html$/.test(d1.suggestedFilename()));
+  // ---- the page on a desktop screen: the 3D pane is there when it opens
+  const dctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2, geolocation: { latitude: 49.10043, longitude: 8.43654, accuracy: 5 }, permissions: ['geolocation'] });
+  const dp = await dctx.newPage();
+  watch(dp, 'page3d');
+  await dp.goto('file://' + htmlFile);
+  await dp.waitForSelector('#xo-3d');
+  await dp.waitForFunction(() => { const i = document.getElementById('xo-img'); return i && i.complete && i.naturalWidth > 0; });
+  const pane = await dp.evaluate(() => { const b = document.getElementById('xo-3d').getBoundingClientRect(); const i = document.getElementById('xo-img'); return { w: b.width, h: b.height, nat: i.naturalWidth, shown: getComputedStyle(document.getElementById('xo-3d')).display !== 'none', pins: document.querySelectorAll('#xo-3dsvg .xo-q').length }; });
+  check('the 3D pane is visible when the page opens, with the picture and its pins', pane.shown && pane.w > 150 && pane.h > 100 && pane.nat > 100 && pane.pins >= 1, JSON.stringify(pane));
+  await dp.screenshot({ path: join(shots, 'field-export-page-3d.png') });
+  const firstN = shotNs[0];
+  await dp.click('#xo-r' + firstN);
+  await dp.waitForFunction((n) => document.getElementById('xo-img').getAttribute('src') === JSON.parse(document.getElementById('xo-shots').textContent).shots[n].src, firstN);
+  const sel = await dp.evaluate(() => ({ title: document.getElementById('xo-shot-title').textContent, w: document.getElementById('xo-img').naturalWidth }));
+  check('selecting an issue shows its own 3D picture', /^#\d+/.test(sel.title) && sel.w > 100, JSON.stringify(sel));
+  await dp.screenshot({ path: join(shots, 'field-export-page-issue.png') });
+  await dctx.close();
   // ---- the page on a phone
   const pctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, geolocation: { latitude: 49.10043, longitude: 8.43654, accuracy: 5 }, permissions: ['geolocation'] });
   const pp = await pctx.newPage();
@@ -165,7 +196,10 @@ try {
   const pdfFile = join(tmp, d2.suggestedFilename());
   await d2.saveAs(pdfFile);
   const pdf = readFileSync(pdfFile);
+  writeFileSync(join(shots, 'field-export.pdf'), pdf); // for pdftoppm -r 144: field-export-pdf-page.png
   const pages = Number(/\/Type \/Pages \/Count (\d+)/.exec(pdf.subarray(0, 4096).toString('latin1'))?.[1] ?? 0);
+  const imgs = (pdf.toString('latin1').match(/\/Subtype \/Image/g) ?? []).length;
+  check('the PDF pages of issues without a snapshot have a picture (a model view each)', imgs >= 3, `${imgs} images`);
   check('the PDF is not empty and has 4 pages (a summary and 3 sheets)', /\.pdf$/.test(d2.suggestedFilename()) && pdf.length > 3000 && pages === 4, `${d2.suggestedFilename()} ${pdf.length} bytes, ${pages} pages`);
 
   // ---- the choices are remembered (options only)

@@ -215,6 +215,7 @@ export interface Job {
   cut?: number;
   /** Command line, with --render: draw the 3D pictures and the PNG files (see issues.overhead). */
   render?: boolean;
+  area?: boolean;
   png?: boolean;
   width?: number;
   height?: number;
@@ -237,7 +238,7 @@ export interface Job {
 const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings'> = {
   name: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
-  render: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
+  render: 'boolean', area: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
   panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', nearby: 'number', nearPin: 'number',
 };
 

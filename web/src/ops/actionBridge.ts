@@ -10,7 +10,7 @@ import { registerBuiltinOps } from './builtin';
 import { opRegistry } from './default';
 import { ownUndoCount, popOwnUndo, pushOwnUndo } from './ownUndo';
 import { askParams } from './paramDialog';
-import type { OpBinding, OpOutcome, OpParams, OpVia, RunOptions } from './types';
+import type { OpBinding, OpContext, OpOutcome, OpParams, OpVia, RunOptions } from './types';
 import { viewerContext } from './viewerContext';
 
 let hooked = false;
@@ -25,9 +25,10 @@ export function installOpHooks(): void {
 }
 
 /** Run an operator from the viewer. Shows the summary (or the refusal) the way the old actions toasted. */
-export async function runOp(app: ViewerApp, id: string, params: OpParams = {}, via: OpVia = 'key', o: RunOptions = {}): Promise<OpOutcome> {
+export async function runOp(app: ViewerApp, id: string, params: OpParams = {}, via: OpVia = 'key', o: RunOptions & { /** Progress lines of the run (the export dialog shows them). */ progress?: OpContext['progress'] } = {}): Promise<OpOutcome> {
   installOpHooks();
-  const r = await opRegistry.run(id, params, viewerContext(app, via), o);
+  const { progress, ...ro } = o;
+  const r = await opRegistry.run(id, params, viewerContext(app, via, undefined, progress), ro);
   if (r.ok) { if (r.summary) showToast(r.summary); }
   else if (r.error.code !== 'cancelled') showToast(r.error.message, 3000);
   return r;

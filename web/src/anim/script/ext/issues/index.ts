@@ -93,12 +93,13 @@ const FORMATS = ['html', 'pdf', 'both'] as const;
 const ITEM_WORDS: Array<[string[], string]> = [
   [['gps'], 'gps'], [['compass'], 'compass'], [['heading', 'up'], 'headingUp'], [['nearby'], 'nearby'], [['photos'], 'photos'], [['progress'], 'progress'],
   [['site', 'plan'], 'sitePlan'], [['summary'], 'summary'], [['per', 'level'], 'perLevel'], [['one', 'file', 'per', 'level'], 'perLevel'],
+  [['no', '3d'], 'no3d'], [['3d'], 'pics3d'],
 ];
 
 const exportStatement: StatementDef<ExportNode> = {
   word: 'export',
   kind: 'issues.exportField',
-  usage: 'export field "name" [as html|pdf|both] [for the selection | shown issues | open issues | all issues | issues within 10 m of issue 12] [with gps, compass, heading up, nearby, photos, progress, site plan, summary, per level, captions]',
+  usage: 'export field "name" [as html|pdf|both] [for the selection | shown issues | open issues | all issues | issues within 10 m of issue 12] [with gps, compass, heading up, nearby, photos, progress, site plan, summary, per level, 3d, no 3d, captions]',
   parse(p): ExportNode {
     const c = p.cursor;
     c.eatWord('field');
@@ -127,7 +128,7 @@ const exportStatement: StatementDef<ExportNode> = {
         for (;;) {
           if (c.eatWord('captions') || c.eatWord('caption')) { const n = c.peek(); captions = n && n.type === 'string' ? p.str('the caption words') : { ...name, parts: [{ k: 'text', v: 'number, title' }] } as Str; if (!c.eatPunct(',')) break; c.eatWord('and'); continue; }
           const hit = ITEM_WORDS.sort((a, b) => b[0].length - a[0].length).find(([ws]) => ws.every((w, i) => c.word(i) === w));
-          if (!hit) throw p.fail('issues.export-what', { expected: '`gps`, `compass`, `heading up`, `nearby`, `photos`, `progress`, `site plan`, `summary`, `per level` or `captions`', found: c.peek() ? `\`${c.peek()!.text}\`` : 'the end of the line' });
+          if (!hit) throw p.fail('issues.export-what', { expected: '`gps`, `compass`, `heading up`, `nearby`, `photos`, `progress`, `site plan`, `summary`, `per level`, `3d`, `no 3d` or `captions`', found: c.peek() ? `\`${c.peek()!.text}\`` : 'the end of the line' });
           for (let i = 0; i < hit[0].length; i++) c.next();
           items.push(hit[1]);
           if (!c.eatPunct(',')) break;
@@ -154,6 +155,8 @@ const exportStatement: StatementDef<ExportNode> = {
       for (const [k, key] of [['gps', 'gps'], ['compass', 'compass'], ['headingUp', 'headingUp'], ['nearby', 'nearbyMode'], ['photos', 'photos'], ['progress', 'progress']] as const) params[key] = on.has(k);
       if (n.format !== 'html') { params['summary'] = on.has('summary') || !on.size ? true : on.has('summary'); params['sitePlan'] = on.has('sitePlan'); params['pdfPhotos'] = on.has('photos'); }
       if (on.has('perLevel')) params['perLevel'] = true;
+      // the 3D pictures are on unless `no 3d` says otherwise (the page and the PDF are poorer without them): `3d` is only the explicit form
+      if (on.has('no3d')) { params['pictures'] = 'none'; params['modelViews'] = false; }
     }
     if (n.captions) params['captions'] = c.text(n.captions).split(/[,;]/).map((x) => x.trim()).filter(Boolean);
     c.emit({ kind: 'op', at: t, dur: 0, op: 'issues.exportField', params: params as never, export: true }, n.name);
@@ -171,7 +174,7 @@ export const ISSUES_EXTENSION: ScriptExtension = {
   diagnostics: ISSUES_DIAGNOSTICS,
   help: [
     { id: 'issues.select', group: 'Issue rounds', syntax: 'select (all issues | issues 3, 5 | issues within 10 m of issue 12 [on the same level] | issues where "query")', summary: 'Select issues in the Issues list (the multi-selection). The selection is what `export field` starts from. Runs the operator issues.select.', example: 'select issues within 10 m of issue 12 on the same level' },
-    { id: 'issues.exportField', group: 'Issue rounds', syntax: 'export field "name" [as html|pdf|both] [for the selection | shown issues | open issues | all issues | issues within 10 m of issue N] [with gps, compass, heading up, nearby, photos, progress, site plan, summary, per level, captions]', summary: 'Hand out an interactive page and/or PDF sheets for people on site: the selected issues unless `for` says otherwise. Runs the operator issues.exportField; the browser downloads the file (one zip when there are several). With `with`, what is not named is off.', example: 'export field "Level 2 walk" as html with gps, compass, nearby' },
+    { id: 'issues.exportField', group: 'Issue rounds', syntax: 'export field "name" [as html|pdf|both] [for the selection | shown issues | open issues | all issues | issues within 10 m of issue N] [with gps, compass, heading up, nearby, photos, progress, site plan, summary, per level, 3d, no 3d, captions]', summary: 'Hand out an interactive page and/or PDF sheets for people on site: the selected issues unless `for` says otherwise. Runs the operator issues.exportField; the browser downloads the file (one zip when there are several). With `with`, what is not named is off, except the 3D pictures: they are on unless `no 3d`.', example: 'export field "Level 2 walk" as html with gps, compass, nearby' },
   ],
   grammar: { ebnf: '', keywords: ['issue', 'issues', 'walk', 'examine', 'complete', 'speed', 'cut', 'field', 'within', 'level', 'same'] },
 };

@@ -31,6 +31,18 @@ describe('select issues', () => {
   });
 });
 
+describe('export field, the 3D pictures', () => {
+  it('are on unless the with list says no 3d; 3d is accepted as the explicit form', () => {
+    expect(ops('export field "A" as html with gps, 3d')[0]!.params['pictures']).toBeUndefined();
+    expect(ops('export field "A" as html with gps, 3d')[0]!.params).toMatchObject({ gps: true });
+    expect(ops('export field "A" as both with gps, no 3d')[0]!.params).toMatchObject({ pictures: 'none', modelViews: false });
+    expect(ops('export field "A" as html')[0]!.params['pictures']).toBeUndefined();
+  });
+  it('the words of the with list are named in the error', () => {
+    expect(errs('export field "A" with sparkle')[0]).toMatch(/no 3d/);
+  });
+});
+
 describe('export field', () => {
   it('the example: html with gps, compass, nearby (the rest off)', () => {
     const o = ops('export field "Level 2 walk" as html with gps, compass, nearby');

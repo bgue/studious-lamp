@@ -30,6 +30,8 @@ export interface ReportOptions {
   photos?: boolean;
   /** A small plan of the pins around each issue with a pin (the overhead view). */
   sitePlan?: boolean;
+  /** An issue with no stored snapshot gets a picture of the model drawn for it (its viewpoint, else its element, else its pin). Default true. */
+  modelViews?: boolean;
   /** The caption text of each issue by guid (issueCaption.ts), printed on its sheet. */
   captions?: ReadonlyMap<string, string>;
 }
@@ -40,7 +42,7 @@ export interface ReportResult {
   issues: number;
   pages: number;
   /** How many pictures of each kind went into the file. */
-  images: { snapshot: number; plan: number; section: number; photos?: number; site?: number };
+  images: { snapshot: number; plan: number; section: number; photos?: number; site?: number; model?: number };
   ms: number;
 }
 
@@ -146,6 +148,14 @@ async function liveJpeg(c: IssuesController, maxSide: number): Promise<ReportIma
   if (!g) return null;
   g.drawImage(src, 0, 0);
   return canvasJpeg(cv, cv.width, cv.height, maxSide);
+}
+
+/** The stored snapshot of an issue (a viewpoint with a picture of its own, not a derived Plan or Section). */
+export const hasStoredSnapshot = (t: Pick<BcfTopic, 'viewpoints'>): boolean => t.viewpoints.some((v) => !!v.snapshot && !v.derived);
+
+/** The issues that get a model view: no stored snapshot, and a pin to frame (the pin is where the camera looks when there is no viewpoint or element). */
+export function modelViewTopics<T extends Pick<BcfTopic, 'viewpoints' | 'pin'>>(topics: readonly T[]): T[] {
+  return topics.filter((t) => !hasStoredSnapshot(t) && !!t.pin);
 }
 
 async function snapshotOf(c: IssuesController, t: BcfTopic): Promise<ReportImage | null> {
@@ -259,6 +269,41 @@ export async function sitePlans(c: IssuesController, topics: readonly BcfTopic[]
   return out;
 }
 
+/**
+ * A 3D picture of the model for each of these issues, drawn on the live canvas by the field plugin's picture code (the one the HTML export
+ * uses): the issue's viewpoint camera when it has one, else framed on the element it is anchored to, else on the pin. The on-screen view,
+ * selection and look are put back. Nothing when the field issues are not installed or the browser cannot draw. By issue guid.
+ */
+export async function modelViews(c: IssuesController, topics: readonly BcfTopic[], onProgress?: (done: number, total: number) => void): Promise<Map<string, ReportImage>> {
+  const out = new Map<string, ReportImage>();
+  const field = c.app.services.get('field');
+  const src = field?.overhead?.source();
+  const list = modelViewTopics(topics);
+  if (!field?.overhead?.renderPack || !src || !list.length) return out;
+  const [{ buildOverhead }, { prepareFootprints }, { renderJobOf, renderSettings }] = await Promise.all([import('./overheadModel'), import('./overheadFootprints'), import('./overheadRender')]);
+  const keep = new Set(list.map((t) => t.guid));
+  const view = { ...src, issues: (f: boolean) => { const s = src.issues(f); return { ...s, topics: s.topics.filter((t) => keep.has(t.guid)) }; } };
+  const d = buildOverhead(view, { region: { kind: 'model' }, filter: false, grid: false, props: [], look: 'solid' }, prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]));
+  const pinElements = new Map(list.map((t) => [t.guid, t.pin?.elementGuid ?? ''] as const).filter(([, e]) => !!e));
+  const job = renderJobOf(d, { settings: renderSettings({ area: false, png: false, shots: true, shotLimit: Math.min(500, Math.max(1, d.pins.length)) }), html: false, base: 0, pinElements });
+  if (!job.pins.length) return out;
+  const r = await field.overhead.renderPack(job, (text) => { const m = /(\d+) of (\d+)/.exec(text); if (m) onProgress?.(Number(m[1]), Number(m[2])); });
+  const byN = new Map<number, string>();
+  for (const p of d.pins) if (p.n > 0 && !byN.has(p.n)) byN.set(p.n, p.guid);
+  for (const [n, shot] of Object.entries(r.shots.shots ?? {})) {
+    const guid = byN.get(Number(n));
+    const m = /^data:([^;,]+);base64,(.*)$/.exec(shot.src);
+    if (!guid || !m) continue;
+    const bin = atob(m[2]!);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const im = await toJpeg(bytes, m[1]!);
+    if (im) out.set(guid, im);
+  }
+  onProgress?.(list.length, list.length);
+  return out;
+}
+
 /** The PDF of the Issues tab's current list. */
 export async function makeIssueReport(c: IssuesController, o: ReportOptions): Promise<ReportResult> {
   const t0 = performance.now();
@@ -270,13 +315,26 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
   const model = reportModelOf(c, topics);
   if (o.guids) model.filter = `${topics.length} chosen issue${topics.length === 1 ? '' : 's'}`;
   const images = new Map<string, IssueImages>();
-  const count = { snapshot: 0, plan: 0, section: 0, photos: 0, site: 0 };
+  const count = { snapshot: 0, plan: 0, section: 0, photos: 0, site: 0, model: 0 };
   const say = o.onProgress ?? (() => undefined);
   for (let i = 0; i < topics.length; i++) {
     say(`Pictures ${i + 1} / ${topics.length}`, i, topics.length);
     const im = await snapshotOf(c, topics[i]!);
     if (im) { images.set(topics[i]!.guid, { snapshot: im }); count.snapshot++; }
     if (i % 5 === 4) await frame();
+  }
+  // an issue made in the field (a photo, a quick create, a pin) has no snapshot: draw the model for it
+  if (o.modelViews !== false && c.app.loaded) {
+    try {
+      const made = await modelViews(c, topics.filter((t) => !images.get(t.guid)?.snapshot), (d, n) => say(`Drawing 3D pictures ${d}/${n}...`, d, n));
+      for (const [guid, im] of made) {
+        const e = images.get(guid) ?? {};
+        e.snapshot = im;
+        e.snapshotKind = 'model';
+        count.model++;
+        images.set(guid, e);
+      }
+    } catch (e) { console.warn(`[report] model views left out: ${e instanceof Error ? e.message : String(e)}`); }
   }
   if (o.planSection && c.app.loaded) {
     const derived = await renderDerivedImages(c, topics, (d, n) => say(`Plan and Section ${d} / ${n}`, d, n));

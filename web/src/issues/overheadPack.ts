@@ -2,7 +2,7 @@
 // same renderShots as the viewer's HTML export. The command line sends the plan rectangle, the pins and the look (overheadRender.ts RenderJob);
 // the issues themselves are not loaded in the page, the element of each issue comes with its pin. Browser only (smoke: bench/smoke-cli-render.mjs).
 
-import type { ShotEnv, ShotSubject } from './overheadShotsUi';
+import type { ShotCam, ShotEnv, ShotSubject } from './overheadShotsUi';
 import { renderShots } from './overheadShotsUi';
 import type { RenderJob, RenderResult } from './overheadRender';
 
@@ -17,7 +17,7 @@ export interface PackModel {
  * focuses the elements of the job's issues, `issueView` frames the anchored element or the pin.
  */
 export async function renderPack(
-  base: Omit<ShotEnv, 'beginLook' | 'issueView'>,
+  base: Omit<ShotEnv, 'beginLook' | 'issueView'> & { /** The viewpoint camera of an issue, when the page knows its issues (the viewer): used before framing the element. */ cameraOf?(guid: string): ShotCam | null },
   look: (look: NonNullable<Parameters<NonNullable<ShotEnv['beginLook']>>[0]>, elementsOf: (guid: string) => number[]) => ReturnType<NonNullable<ShotEnv['beginLook']>>,
   model: PackModel,
   job: RenderJob,
@@ -25,13 +25,14 @@ export async function renderPack(
 ): Promise<RenderResult> {
   const element = new Map(job.pins.map((p) => [p.guid, p.element ?? ''] as const));
   const idOf = (guid: string): number | undefined => { const e = element.get(guid); return e ? model.elementIdOf(e.replace(/~\d+$/, '')) : undefined; };
+  const { cameraOf, ...shotBase } = base;
   const env: ShotEnv = {
-    ...base,
+    ...shotBase,
     beginLook: (l) => look(l, (g) => { const id = idOf(g); return id === undefined ? [] : [id]; }),
     issueView: (g) => {
       const id = idOf(g);
       const b = id !== undefined ? model.boundsOf(id) : undefined;
-      return { camera: null, element: b ? [b[0]!, b[1]!, b[2]!, b[3]!, b[4]!, b[5]!] : null, pin: null };
+      return { camera: cameraOf?.(g) ?? null, element: b ? [b[0]!, b[1]!, b[2]!, b[3]!, b[4]!, b[5]!] : null, pin: null };
     },
   };
   const subject: ShotSubject = { bounds: job.bounds, zRange: job.zRange, pinZ: job.pinZ, pins: job.pins };

@@ -1141,6 +1141,7 @@ export const fieldIssuesPlugin: AppPlugin = {
               shift: shiftOf,
               hideLayers: (on) => layer.setVisible(on ? false : layerOn),
               settle: () => { app.runSightlinesNow(); app.controller.settle(); const t = performance.now(); app.stepFrame(t); app.stepFrame(t + 16); },
+              cameraOf: (g) => { const c = bcf.viewpointCamera(g); return c ? { position: c.position, target: c.target, up: c.up, fov: c.fov } : null; },
             },
             (look, elementsOf) => beginViewerLook(app, look, elementsOf),
             { elementIdOf: (g) => model.byGlobalId.get(g), boundsOf: (id) => model.elements[id]?.bounds },

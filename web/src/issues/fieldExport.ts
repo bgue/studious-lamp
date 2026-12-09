@@ -16,6 +16,14 @@ export type Format = 'html' | 'pdf' | 'both';
 export type Panes = 'both' | 'plan' | '3d';
 export type PanelMode = 'open' | 'closed' | 'none';
 
+/** The most issues that get a 3D picture of their own in one page (the page grows with each picture). */
+export const SHOT_LIMIT = 60;
+
+/** The operator's `pictures` choice: which 3D pictures the page carries. */
+export type Pictures = 'none' | 'area' | 'issues' | 'both';
+export const PICTURES: readonly Pictures[] = ['none', 'area', 'issues', 'both'];
+export const picturesOf = (c: FieldChoice): Pictures => (c.html.area && c.html.perIssue ? 'both' : c.html.area ? 'area' : c.html.perIssue ? 'issues' : 'none');
+
 export const WHICH_LABELS: Record<Which, string> = { selection: 'The selected issues', filter: 'What the list shows (the filter)', open: 'All open issues', near: 'Near an issue' };
 
 export interface FieldChoice {
@@ -37,8 +45,13 @@ export interface FieldChoice {
     nearbyRadius: number;
     photos: boolean;
     progress: boolean;
+    /** 3D pictures drawn by the viewer: one overview of the region. */
+    area: boolean;
+    /** 3D pictures: one per issue, shown when its pin is clicked and in the properties panel (the first `SHOT_LIMIT`). */
+    perIssue: boolean;
   };
-  pdf: { summary: boolean; page: PageSize; photos: boolean; sitePlan: boolean };
+  /** `modelViews`: an issue without a stored snapshot gets a 3D picture drawn from the model (the viewpoint, else its element, else the pin). */
+  pdf: { summary: boolean; page: PageSize; photos: boolean; sitePlan: boolean; modelViews: boolean };
   captions: { on: boolean; words: string[] };
   /** One file per level (a zip with an index). */
   perLevel: boolean;
@@ -46,8 +59,8 @@ export interface FieldChoice {
 
 export const defaultChoice = (): FieldChoice => ({
   which: 'selection', nearIssue: null, radius: 10, sameLevel: true, format: 'html', name: 'Field issues',
-  html: { panes: 'both', panel: 'closed', gps: true, compass: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: false, progress: false },
-  pdf: { summary: true, page: 'A4', photos: true, sitePlan: true },
+  html: { panes: 'both', panel: 'closed', gps: true, compass: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: false, progress: false, area: true, perIssue: true },
+  pdf: { summary: true, page: 'A4', photos: true, sitePlan: true, modelViews: true },
   captions: { on: false, words: ['number', 'title'] },
   perLevel: false,
 });
@@ -89,7 +102,8 @@ export function exportParams(c: FieldChoice, issues: readonly FieldIssue[]): Rec
     format: c.format,
     panes: c.html.panes, panel: c.html.panel, gps: c.html.gps, compass: c.html.compass, headingUp: c.html.headingUp, nearbyMode: c.html.nearby, nearby: c.html.nearbyRadius,
     photos: c.html.photos, progress: c.html.progress,
-    summary: c.pdf.summary, page: c.pdf.page, pdfPhotos: c.pdf.photos, sitePlan: c.pdf.sitePlan,
+    pictures: picturesOf(c),
+    summary: c.pdf.summary, page: c.pdf.page, pdfPhotos: c.pdf.photos, sitePlan: c.pdf.sitePlan, modelViews: c.pdf.modelViews,
     perLevel: c.perLevel,
     ...cap,
   };
@@ -143,12 +157,16 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
   if (wantHtml && c.html.gps && !o.located) notes.push('The model has no location, so the page has no GPS (Settings > Map > Align manually sets one).');
   const name = c.name.trim() || 'Field issues';
   const cap = captionParam(c);
+  // the 3D pictures: the viewer draws them (render); with none the page has no 3D pane, so it starts with the plan
+  const pics = c.html.area || c.html.perIssue;
+  const render = pics ? { render: true, area: c.html.area, shots: c.html.perIssue, shotLimit: SHOT_LIMIT, png: false } : {};
+  const panes = pics ? c.html.panes : 'plan';
 
   let html: OpCall | null = null;
   if (wantHtml && pinned.length) {
     const page = {
       format: 'html', filter: false, title: name,
-      panes: c.html.panes, panel: c.html.panel,
+      panes, panel: c.html.panel, ...render,
       ...(c.html.photos ? { photos: true } : {}),
       ...(c.html.progress ? { progress: true } : {}),
       ...cap,
@@ -162,7 +180,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
           params: {
             filter: false,
             jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), title: `${name}: ${g.level || 'no level'}`, format: 'html', ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
-            panes: c.html.panes, panel: c.html.panel,
+            panes, panel: c.html.panel, ...render,
             ...(c.html.photos ? { photos: true } : {}), ...(c.html.progress ? { progress: true } : {}),
             ...(gps ? { nearby: c.html.nearbyRadius } : {}),
           },
@@ -170,6 +188,10 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
       }
     }
     if (!html) html = { op: 'issues.overhead', params: { ids: pinned.map(refOf), ...page, ...gpsParams } };
+    if (c.html.perIssue) {
+      const biggest = html.op === 'issues.overheadBatch' ? Math.max(...byLevel(pinned).map((g) => g.issues.length)) : pinned.length;
+      if (biggest > SHOT_LIMIT) notes.push(`Only the first ${SHOT_LIMIT} issues of a page get a 3D picture of their own; the others show the overview.`);
+    }
   }
 
   let pdf: OpCall | null = null;
@@ -177,7 +199,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
     pdf = {
       op: 'issues.report',
       params: {
-        ids: issues.map(refOf), summary: c.pdf.summary, page: c.pdf.page, photos: c.pdf.photos, sitePlan: c.pdf.sitePlan, title: name, ...cap,
+        ids: issues.map(refOf), summary: c.pdf.summary, page: c.pdf.page, photos: c.pdf.photos, sitePlan: c.pdf.sitePlan, title: name, ...(c.pdf.modelViews ? {} : { modelViews: false }), ...cap,
       },
     };
   }
@@ -230,8 +252,9 @@ export function restoreChoice(raw: unknown): FieldChoice {
       gps: bool(h['gps'], d.html.gps), compass: bool(h['compass'], d.html.compass), headingUp: bool(h['headingUp'], d.html.headingUp),
       nearby: bool(h['nearby'], d.html.nearby), nearbyRadius: numIn(h['nearbyRadius'], 5, 500, d.html.nearbyRadius),
       photos: bool(h['photos'], d.html.photos), progress: bool(h['progress'], d.html.progress),
+      area: bool(h['area'], d.html.area), perIssue: bool(h['perIssue'], d.html.perIssue),
     },
-    pdf: { summary: bool(p['summary'], d.pdf.summary), page: oneOf(p['page'], ['A4', 'Letter'] as const, d.pdf.page), photos: bool(p['photos'], d.pdf.photos), sitePlan: bool(p['sitePlan'], d.pdf.sitePlan) },
+    pdf: { summary: bool(p['summary'], d.pdf.summary), page: oneOf(p['page'], ['A4', 'Letter'] as const, d.pdf.page), photos: bool(p['photos'], d.pdf.photos), sitePlan: bool(p['sitePlan'], d.pdf.sitePlan), modelViews: bool(p['modelViews'], d.pdf.modelViews) },
     captions: { on: bool(k['on'], d.captions.on), words: words.length ? words : d.captions.words },
   };
 }

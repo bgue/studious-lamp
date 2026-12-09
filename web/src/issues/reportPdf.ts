@@ -19,6 +19,8 @@ export const REPORT_PAGES: Record<PageSize, { w: number; h: number }> = { A4: { 
 export interface IssueImages {
   /** The snapshot of its view with the drawings, or of the sheet region. */
   snapshot?: ReportImage;
+  /** `model`: the snapshot was drawn from the model for an issue that had none (it is named so on the sheet). */
+  snapshotKind?: 'model';
   plan?: ReportImage;
   section?: ReportImage;
   /** The plan of the pins around the issue (the overhead view, a few metres around it). */
@@ -286,7 +288,7 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
     }
     if (imgs.snapshot || imgs.plan || imgs.section || imgs.site) {
       const side = !!(imgs.plan || imgs.section || imgs.site);
-      heading(issue.sheet ? 'Region of the sheet' : side ? 'Views' : 'View');
+      heading(issue.sheet ? 'Region of the sheet' : side ? 'Views' : imgs.snapshotKind === 'model' ? 'Model view' : 'View');
       const rowH = ROW_H;
       const leftW = side ? Math.round(width * 0.58) : width;
       flow.need(rowH + 18);
@@ -294,6 +296,7 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
       if (imgs.snapshot) {
         const f = fitImage(imgs.snapshot.width, imgs.snapshot.height, { x: 0, y: 0, w: leftW, h: rowH });
         place(imgs.snapshot, { x: left, y: top - f.h, w: f.w, h: f.h });
+        if (imgs.snapshotKind === 'model') flow.page.text(left, top - f.h - 9, 'Model view, drawn from the model', { size: 8, color: DIM });
       }
       if (side) {
         // Plan above Section (and the site plan) in the column right of the snapshot, each with its name under it.

@@ -122,6 +122,12 @@ export function lexLine(text: string, line: number): Tok[] | ScriptError {
       toks.push({ type: 'string', text: s, line, col: start + 1, end: i + 1 });
       continue;
     }
+    // `3d` (the 3D pictures of `export field ... with 3d`) is a word, not a number with a stray letter
+    if (c === '3' && /^3[dD](?![A-Za-z0-9_])/.test(text.slice(i))) {
+      toks.push({ type: 'word', text: text.slice(i, i + 2), line, col: start + 1, end: i + 3 });
+      i += 2;
+      continue;
+    }
     if (isDigit(c) || (c === '.' && isDigit(text[i + 1] ?? ''))) {
       const m = /^(?:\d+\.?\d*|\.\d+)/.exec(text.slice(i))!;
       i += m[0].length;

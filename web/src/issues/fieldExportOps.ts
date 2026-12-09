@@ -48,6 +48,7 @@ export const FIELD_EXPORT_OPS: AnyOp[] = [
         page: { type: 'string', enum: ['A4', 'Letter'], default: 'A4', description: 'Page size.' },
         photos: { type: 'boolean', default: true, description: 'The photos of each issue.' },
         sitePlan: { type: 'boolean', default: false, description: 'A small plan of the pins around each issue.' },
+        modelViews: { type: 'boolean', default: true, description: 'An issue with no stored snapshot gets a 3D picture of the model, drawn by the viewer: its saved view, else its element, else its pin.' },
         planSection: { type: 'boolean', default: false, description: 'A plan and a section of the model at each issue (slower).' },
         title: { type: 'string', maxLength: 200, description: 'The title of the cover.' },
         captions: CAPTIONS,
@@ -60,7 +61,7 @@ export const FIELD_EXPORT_OPS: AnyOp[] = [
   {
     id: 'issues.exportField', label: 'Issues: export for the field', group: 'Issues', version: 1, effect: 'export', needs: ['model'], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
-    description: 'One step to what a person on site needs: an interactive HTML page (plan and 3D, GPS "You are here", compass, heading-up, Nearby, photos) and/or PDF sheets, for the selected issues, the ones the list shows, the open ones, or those near an issue. It runs issues.overhead, issues.overheadBatch and issues.report underneath. In a script: export field "Level 2 walk" as html with gps, compass, nearby.',
+    description: 'One step to what a person on site needs: an interactive HTML page (plan and 3D pictures drawn by the viewer, GPS "You are here", compass, heading-up, Nearby, photos) and/or PDF sheets, for the selected issues, the ones the list shows, the open ones, or those near an issue. It runs issues.overhead, issues.overheadBatch and issues.report underneath. In a script: export field "Level 2 walk" as html with gps, compass, nearby, 3d.',
     params: {
       type: 'object',
       properties: {
@@ -81,10 +82,12 @@ export const FIELD_EXPORT_OPS: AnyOp[] = [
         nearby: { type: 'number', minimum: 5, maximum: 500, default: 25, description: 'html: the radius Nearby starts with.' },
         photos: { type: 'boolean', default: false, description: 'html: embed the photos.' },
         progress: { type: 'boolean', default: false, description: 'html: site progress capture (needs a 4D plan).' },
+        pictures: { type: 'string', enum: ['none', 'area', 'issues', 'both'], default: 'both', description: 'html: the 3D pictures the viewer draws into the page. area: one 3D overview of the region. issues: a picture per issue, shown when its pin is clicked and in the properties panel (the first 60 of a page). both: the two. none: a page with the plan only.' },
         summary: { type: 'boolean', default: true, description: 'pdf: a summary page first.' },
         page: { type: 'string', enum: ['A4', 'Letter'], default: 'A4', description: 'pdf: page size.' },
         pdfPhotos: { type: 'boolean', default: true, description: 'pdf: the photos.' },
         sitePlan: { type: 'boolean', default: true, description: 'pdf: a small plan of the pins around each issue.' },
+        modelViews: { type: 'boolean', default: true, description: 'pdf: a 3D picture of the model for an issue that has no stored snapshot.' },
         captions: CAPTIONS,
         perLevel: { type: 'boolean', default: false, description: 'html: one page per level, in one zip with an index.' },
       },

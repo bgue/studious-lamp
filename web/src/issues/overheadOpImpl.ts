@@ -93,8 +93,8 @@ export function headlessSource(ctx: OpContext): OverheadSource | null {
 export type IssuesOverheadParams = {
   region?: string; filter?: boolean; format?: 'svg' | 'html'; props?: string[]; gps?: boolean; look?: string; cut?: number;
   where?: string; near?: string; radius?: number; sameLevel?: boolean; splitBy?: string; title?: string; fileName?: string;
-  /** Command line, with --render (tools/xray/render.mjs): the 3D pictures in the HTML and the PNG files next to each file. */
-  render?: boolean; png?: boolean; width?: number; height?: number; scale?: number; shots?: boolean; shotLimit?: number;
+  /** The 3D pictures in the HTML: the viewer draws them with its own renderer, the command line (--render, tools/xray/render.mjs) with a headless browser, which also writes the PNG files next to each file. */
+  render?: boolean; /** With render: the overview picture of the region in the HTML (default true). */ area?: boolean; png?: boolean; width?: number; height?: number; scale?: number; shots?: boolean; shotLimit?: number;
   /** HTML: the starting layout of the page: which panes show (both, plan, 3d) and the properties panel (open, closed, none). */
   panes?: string; panel?: string;
   /** HTML: embed the photos of the issues (flattened, 1024 px). Default false: nothing of a photo is read or written. */
@@ -114,7 +114,7 @@ export type IssuesOverheadParams = {
   /** HTML with gps: the compass (default true), start heading-up (false), the Nearby mode (true). */
   compass?: boolean; headingUp?: boolean; nearbyMode?: boolean;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -129,8 +129,9 @@ interface Run {
   files: OutFile[];
   date: Date;
   filter: boolean;
-  /** `render` of the run when a job does not say (batch). */
+  /** `render` of the run when a job does not say (batch), and the picture choices of the run. */
   render: boolean;
+  pictures?: { area?: boolean; shots?: boolean; shotLimit?: number };
   /** `panes` and `panel` of the run when a job does not say (batch). */
   panes?: string;
   panel?: string;
@@ -186,11 +187,13 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   if (pinIn !== undefined && nearPin === null) return fail('bad_params', `nearPin: a pin number, a whole number from 1 (got ${JSON.stringify(pinIn)}); the issue a GPS page starts in Nearby on`);
   // ---- the 3D pictures (command line, --render)
   const wantRender = p.render ?? run.render;
-  const renderKeys = (['png', 'width', 'height', 'scale', 'shots', 'shotLimit'] as const).filter((k) => p[k] !== undefined);
-  if (!wantRender && renderKeys.length) return fail('bad_params', `${renderKeys.join(', ')}: these are for the 3D pictures of the command line; add --render (or render = true)`);
-  if (wantRender && !ctx.render) return fail('bad_params', 'render: the 3D pictures are drawn on the command line with a headless browser (xray run issues.overhead --render); the viewer exports them from its export dialog');
+  const renderKeys = (['area', 'png', 'width', 'height', 'scale', 'shots', 'shotLimit'] as const).filter((k) => p[k] !== undefined);
+  if (!wantRender && renderKeys.length) return fail('bad_params', `${renderKeys.join(', ')}: these are for the 3D pictures; add render = true (on the command line --render)`);
+  if (wantRender && !ctx.render) return fail('bad_params', 'render: no renderer here. The viewer draws the 3D pictures with its own renderer once the field issues are installed and a model is open; the command line draws them with a headless browser (xray run issues.overhead --render).');
+  // the viewer writes no PNG files (it cannot screenshot a page): its pictures are the ones inside the HTML
+  if (wantRender && ctx.host === 'viewer' && p.png === true) return fail('bad_params', 'png: the PNG files are made on the command line (xray run issues.overhead --render); the viewer draws the pictures inside the HTML only.');
   let rs;
-  try { rs = renderSettings(p); } catch (e) { return asError(e); }
+  try { rs = renderSettings({ ...(run.pictures ?? {}), ...(ctx.host === 'viewer' ? { png: false } : {}), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) }); } catch (e) { return asError(e); }
   // the partitions are computed on first use when the region is a cell, a unit or a part is asked for; the outlines only show when they are there already
   if (ctx.partitions && (region.kind === 'cell' || /\b(unit|part|cell|zone|system|location)\b/i.test(`${p.where ?? ''} ${p.splitBy ?? ''}`))) await ctx.partitions.ensure();
 
@@ -275,13 +278,14 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}) }).length : 0, pinElements });
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
-        try { rr = await ctx.render.pack(job); } catch (e) { return fail('failed', `${name}: the 3D pictures could not be drawn: ${e instanceof Error ? e.message : String(e)}`); }
+        const say = (text: string): void => { const m = /(\d+) of (\d+)/.exec(text); ctx.progress(m ? Number(m[1]) : 0, m ? Number(m[2]) : 0, m ? `Drawing 3D pictures ${m[1]}/${m[2]}...` : 'Drawing the 3D overview...'); };
+        try { rr = await ctx.render.pack(job, say); } catch (e) { return fail('failed', `${name}: the 3D pictures could not be drawn: ${e instanceof Error ? e.message : String(e)}`); }
         if (rs.shots && job.pins.length > job.shotLimit) ctx.log?.(`[render] ${name}: ${job.pins.length} issues, pictures of the first ${job.shotLimit} (shotLimit)`);
       }
     }
     const tPack = Date.now() - t0;
     const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
-    if (format === 'html' && layout.panes === '3d' && !(rr && hasShots(rr.shots))) ctx.log?.(`[overhead] ${name}: panes=3d but this file has no 3D picture (add --render), so the page starts with the plan`);
+    if (format === 'html' && layout.panes === '3d' && !(rr && hasShots(rr.shots))) ctx.log?.(`[overhead] ${name}: panes=3d but this file has no 3D picture (render = true draws it), so the page starts with the plan`);
     const extras: Extra[] = [];
     let thumb: string | undefined;
     const images: Array<{ file: string; label: string }> = [];
@@ -311,11 +315,11 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number } = {}): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const src = overheadSourceOf(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}) };
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.area !== undefined || layout.shots !== undefined || layout.shotLimit !== undefined ? { pictures: { ...(layout.area !== undefined ? { area: layout.area } : {}), ...(layout.shots !== undefined ? { shots: layout.shots } : {}), ...(layout.shotLimit !== undefined ? { shotLimit: layout.shotLimit } : {}) } } : {}), ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}) };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */

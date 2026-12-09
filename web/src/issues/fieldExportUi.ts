@@ -6,7 +6,7 @@ import { readStored, writeStored } from '../settings/stored';
 import type { ViewerApp } from '../app';
 import { el } from '../ui/dom';
 import { runOp } from '../ops/actionBridge';
-import { CHOICE_PATH, buildPlan, exportParams, planSummary, restoreChoice, storable, WHICH_LABELS } from './fieldExport';
+import { CHOICE_PATH, SHOT_LIMIT, buildPlan, exportParams, planSummary, restoreChoice, storable, WHICH_LABELS } from './fieldExport';
 import type { FieldChoice, FieldIssue, Which } from './fieldExport';
 import { chooseIssues, fieldIssueOf } from './fieldExportOpImpl';
 import { subsetTopicsMessage } from './fieldExportMsg';
@@ -160,6 +160,8 @@ export function openFieldExport(o: FieldExportOpen): void {
   fmt.append(fmtRow('html', 'Interactive HTML page (works offline on a phone)'), fmtRow('pdf', 'PDF sheets (one per issue, with a summary)'), fmtRow('both', 'Both, in one zip'));
   const htmlBox = el('div', undefined, { 'data-fx': 'html-options' });
   htmlBox.append(
+    opt('3D picture of the whole area', check(choice.html.area, (v) => { choice.html.area = v; }, 'html-area'), 'fx-ind'),
+    opt(`3D picture of each issue (shown on its pin; the first ${SHOT_LIMIT} of a page)`, check(choice.html.perIssue, (v) => { choice.html.perIssue = v; }, 'html-perissue'), 'fx-ind'),
     opt('GPS: You are here and walking directions', check(choice.html.gps, (v) => { choice.html.gps = v; }, 'html-gps'), 'fx-ind'),
     opt('Compass rose', check(choice.html.compass, (v) => { choice.html.compass = v; }, 'html-compass'), 'fx-ind'),
     opt('Start heading-up (map turns the way you face)', check(choice.html.headingUp, (v) => { choice.html.headingUp = v; }, 'html-headingup'), 'fx-ind'),
@@ -171,6 +173,7 @@ export function openFieldExport(o: FieldExportOpen): void {
   htmlBox.append(lay);
   const pdfBox = el('div', undefined, { 'data-fx': 'pdf-options' });
   pdfBox.append(
+    opt('3D picture of the model where an issue has no snapshot', check(choice.pdf.modelViews, (v) => { choice.pdf.modelViews = v; }, 'pdf-modelviews'), 'fx-ind'),
     opt('Summary page first', check(choice.pdf.summary, (v) => { choice.pdf.summary = v; }, 'pdf-summary'), 'fx-ind'),
     opt('Photos', check(choice.pdf.photos, (v) => { choice.pdf.photos = v; }, 'pdf-photos'), 'fx-ind'),
     opt('Plan of the pins around each issue', check(choice.pdf.sitePlan, (v) => { choice.pdf.sitePlan = v; }, 'pdf-siteplan'), 'fx-ind'),
@@ -230,7 +233,7 @@ export function openFieldExport(o: FieldExportOpen): void {
     goBtn.disabled = true;
     msgEl.textContent = 'Making the files...';
     writeChoice(choice);
-    void runOp(o.app, 'issues.exportField', exportParams(choice, r.list) as never, 'ui').then((res) => {
+    void runOp(o.app, 'issues.exportField', exportParams(choice, r.list) as never, 'ui', { progress: (_done, _total, what) => { if (what) msgEl.textContent = what; } }).then((res) => {
       if (res.ok) { o.say(res.summary ?? 'Exported'); close(); }
       else { msgEl.textContent = res.error.message; goBtn.disabled = false; }
     });

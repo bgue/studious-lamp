@@ -79,11 +79,11 @@ describe('arguments', () => {
 
 describe('render settings', () => {
   it('defaults: png, 1600 x 1000, scale 1, no shots, 60 shots at most', () => {
-    expect(renderSettings({})).toEqual({ png: true, width: 1600, height: 1000, scale: 1, shots: false, shotLimit: 60 });
+    expect(renderSettings({})).toEqual({ area: true, png: true, width: 1600, height: 1000, scale: 1, shots: false, shotLimit: 60 });
     expect(RENDER_DEFAULTS.width).toBe(1600);
   });
   it('checks each value and says which', () => {
-    expect(renderSettings({ width: 800, height: 600, scale: 2, shots: true, shotLimit: 5, png: false })).toEqual({ png: false, width: 800, height: 600, scale: 2, shots: true, shotLimit: 5 });
+    expect(renderSettings({ width: 800, height: 600, scale: 2, shots: true, shotLimit: 5, png: false })).toEqual({ area: true, png: false, width: 800, height: 600, scale: 2, shots: true, shotLimit: 5 });
     expect(() => renderSettings({ width: 100 })).toThrow('width: a whole number from 320 to 4096');
     expect(() => renderSettings({ height: 1.5 })).toThrow('height');
     expect(() => renderSettings({ scale: 3 })).toThrow('scale: 1 or 2');
@@ -232,7 +232,7 @@ describe('--render on the command line', () => {
   it('refuses what is wrong with exit 1 and writes nothing: render parameters without --render, a bad width, a failing renderer is exit 3', async () => {
     const a = await cli(['run', 'issues.overhead', '--param', 'shots=true', '--issues', list, '--out', join(dir, 'x1.svg'), model]);
     expect(a.code).toBe(1);
-    expect(a.err).toContain('shots: these are for the 3D pictures of the command line; add --render');
+    expect(a.err).toContain('shots: these are for the 3D pictures; add render = true');
     const b = await cli(['run', 'issues.overhead', '--render', '--param', 'width=10', '--issues', list, '--out', join(dir, 'x2/'), model], { renderer: fakePort() });
     expect(b.code).toBe(1);
     expect(b.err).toContain('width');

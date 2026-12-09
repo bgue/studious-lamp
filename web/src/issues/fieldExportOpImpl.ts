@@ -7,7 +7,8 @@ import type { FieldTopic } from './fieldTypes';
 import { captionText, parseCaptionSpec } from './issueCaption';
 import { SubsetError, subsetTopics } from './issueSubset';
 import { buildPlan, defaultChoice, planSummary } from './fieldExport';
-import type { FieldChoice, FieldIssue, FieldPlan, Format, PanelMode, Panes } from './fieldExport';
+import { PICTURES } from './fieldExport';
+import type { FieldChoice, FieldIssue, FieldPlan, Format, PanelMode, Panes, Pictures } from './fieldExport';
 import { isOpenIssue } from './overheadGps';
 import { issuesOverhead, issuesOverheadBatch, overheadSourceOf } from './overheadOpImpl';
 import type { OverheadSource } from './overheadModel';
@@ -88,7 +89,7 @@ export const issuesSelection: OpImpl<Record<string, never>> = {
 
 // ---------------------------------------------------------------- issues.report
 
-export type ReportParams = { ids?: string[]; summary?: boolean; page?: PageSize; photos?: boolean; sitePlan?: boolean; planSection?: boolean; title?: string; captions?: string[] };
+export type ReportParams = { ids?: string[]; summary?: boolean; page?: PageSize; photos?: boolean; sitePlan?: boolean; modelViews?: boolean; planSection?: boolean; title?: string; captions?: string[] };
 
 export const issuesReport: OpImpl<ReportParams> = {
   async execute(ctx, p): Promise<OpOutcome> {
@@ -109,7 +110,7 @@ export const issuesReport: OpImpl<ReportParams> = {
     const r = await makeIssueReport(ctl, {
       page: p.page ?? 'A4', planSection: p.planSection ?? false,
       ...(guids ? { guids } : {}), ...(p.summary !== undefined ? { summary: p.summary } : {}), ...(p.title ? { title: p.title } : {}),
-      ...(p.photos !== undefined ? { photos: p.photos } : {}), ...(p.sitePlan ? { sitePlan: true } : {}), ...(captions ? { captions } : {}),
+      ...(p.photos !== undefined ? { photos: p.photos } : {}), ...(p.sitePlan ? { sitePlan: true } : {}), ...(p.modelViews !== undefined ? { modelViews: p.modelViews } : {}), ...(captions ? { captions } : {}),
       onProgress: (text, done, total) => ctx.progress(done, total, text),
     });
     await ctx.io.write(r.name, r.bytes, 'application/pdf');
@@ -131,7 +132,9 @@ export type ExportFieldParams = {
   format?: Format;
   panes?: Panes; panel?: PanelMode; gps?: boolean; compass?: boolean; headingUp?: boolean; nearbyMode?: boolean; nearby?: number;
   photos?: boolean; progress?: boolean;
-  summary?: boolean; page?: PageSize; pdfPhotos?: boolean; sitePlan?: boolean;
+  /** html: which 3D pictures the page carries (default both). */
+  pictures?: Pictures;
+  summary?: boolean; page?: PageSize; pdfPhotos?: boolean; sitePlan?: boolean; modelViews?: boolean;
   captions?: string[]; perLevel?: boolean;
 };
 
@@ -165,6 +168,8 @@ export function chooseIssues(src: OverheadSource, field: Field | undefined, p: {
 export function choiceOfParams(p: ExportFieldParams): FieldChoice {
   const d = defaultChoice();
   const gps = p.gps ?? d.html.gps;
+  const pics = p.pictures ?? 'both';
+  if (!PICTURES.includes(pics)) throw new Error('pictures: none, area, issues or both');
   let words: string[] = [];
   try { const sp = parseCaptionSpec(p.captions); words = sp ? ['number'].filter(() => sp.number).concat(sp.id ? ['id'] : [], sp.tags ? ['tags'] : [], sp.title ? ['title'] : [], sp.field ? [sp.field] : []) : []; } catch { words = []; }
   return {
@@ -175,8 +180,9 @@ export function choiceOfParams(p: ExportFieldParams): FieldChoice {
     html: {
       panes: p.panes ?? d.html.panes, panel: p.panel ?? d.html.panel, gps, compass: p.compass ?? d.html.compass, headingUp: p.headingUp ?? false,
       nearby: p.nearbyMode ?? true, nearbyRadius: p.nearby ?? d.html.nearbyRadius, photos: p.photos ?? false, progress: p.progress ?? false,
+      area: pics === 'area' || pics === 'both', perIssue: pics === 'issues' || pics === 'both',
     },
-    pdf: { summary: p.summary ?? true, page: p.page ?? 'A4', photos: p.pdfPhotos ?? true, sitePlan: p.sitePlan ?? true },
+    pdf: { summary: p.summary ?? true, page: p.page ?? 'A4', photos: p.pdfPhotos ?? true, sitePlan: p.sitePlan ?? true, modelViews: p.modelViews ?? true },
     captions: { on: words.length > 0, words: words.length ? words : d.captions.words },
   };
 }
@@ -224,7 +230,8 @@ export const issuesExportField: OpImpl<ExportFieldParams> = {
     let chosen;
     try { chosen = chooseIssues(src, fieldOf(ctx), p); } catch (e) { return asError(e); }
     if (!chosen.topics.length) return fail('bad_params', `No issue to export: ${chosen.text || 'the choice'} is empty. Select issues first, or say which with ids, near and radius, where or which.`);
-    const choice = choiceOfParams(p);
+    let choice;
+    try { choice = choiceOfParams(p); } catch (e) { return asError(e); }
     if ((choice.format === 'pdf' || choice.format === 'both') && !ctx.viewer) return fail('needs_viewer', 'The PDF sheets are drawn by the viewer; format = "html" works on the command line.');
     const plan = buildPlan(choice, chosen.topics.map((t) => fieldIssueOf(t, src)), { located: !!src.georef });
     ctx.log?.(`[exportField] ${planSummary(plan, choice)}`);

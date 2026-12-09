@@ -863,7 +863,7 @@ Needs: issues.
 
 Needs: model.
 
-**`issues.exportField`**: Issues: export for the field. One step to what a person on site needs: an interactive HTML page (plan and 3D, GPS "You are here", compass, heading-up, Nearby, photos) and/or PDF sheets, for the selected issues, the ones the list shows, the open ones, or those near an issue. It runs issues.overhead, issues.overheadBatch and issues.report underneath. In a script: export field "Level 2 walk" as html with gps, compass, nearby.
+**`issues.exportField`**: Issues: export for the field. One step to what a person on site needs: an interactive HTML page (plan and 3D pictures drawn by the viewer, GPS "You are here", compass, heading-up, Nearby, photos) and/or PDF sheets, for the selected issues, the ones the list shows, the open ones, or those near an issue. It runs issues.overhead, issues.overheadBatch and issues.report underneath. In a script: export field "Level 2 walk" as html with gps, compass, nearby, 3d.
 
 - `name` (string, optional): The title of the pages and the start of the file names.
 - `which` (string, `selection` / `filter` / `open` / `all`, optional): Which issues: the selection (default when there is one), what the list shows, the open ones, or all. ids, near and where replace it.
@@ -882,10 +882,12 @@ Needs: model.
 - `nearby` (number, 5..500, default `25`): html: the radius Nearby starts with.
 - `photos` (boolean, default `false`): html: embed the photos.
 - `progress` (boolean, default `false`): html: site progress capture (needs a 4D plan).
+- `pictures` (string, `none` / `area` / `issues` / `both`, default `"both"`): html: the 3D pictures the viewer draws into the page. area: one 3D overview of the region. issues: a picture per issue, shown when its pin is clicked and in the properties panel (the first 60 of a page). both: the two. none: a page with the plan only.
 - `summary` (boolean, default `true`): pdf: a summary page first.
 - `page` (string, `A4` / `Letter`, default `"A4"`): pdf: page size.
 - `pdfPhotos` (boolean, default `true`): pdf: the photos.
 - `sitePlan` (boolean, default `true`): pdf: a small plan of the pins around each issue.
+- `modelViews` (boolean, default `true`): pdf: a 3D picture of the model for an issue that has no stored snapshot.
 - `captions` (array, optional): Short text beside each pin: number, id (external id, serial or element tag), tags, title (cut at 24 characters) and at most one property such as Field.Area. Never a person unless a person property is named; private properties and e-mail addresses are never printed.
 - `perLevel` (boolean, default `false`): html: one page per level, in one zip with an index.
 
@@ -920,11 +922,12 @@ Needs: viewer.
 - `nearbyMode` (boolean, default `true`): html with gps: the Nearby mode (a single compact row: previous, "3 of 7 - 18 m NE", next, radius).
 - `look` (string, `current` / `solid` / `ghost` / `xray` / `glow` / `cutaway`, default `"current"`): How the plan is drawn, after the display modes of the viewer: solid (the plan as it is), ghost (pale translucent fills with thin outlines, the elements the issues are anchored to solid), xray (dark ground, outlines only that build up where elements overlap, anchored elements brighter), glow (dark ground, everything dim, anchored elements and pins glow), cutaway (only elements that start below a cut height, so roofs and upper decks do not hide the grade). current: the display mode of the viewer, solid without one.
 - `cut` (number, optional): look cutaway: the cut elevation in metres (IFC z). Default: the highest issue plus 1.5 m.
-- `render` (boolean, default `false`): Command line only (xray run issues.overhead --render needs Playwright with Chromium): draw the 3D pictures with a headless browser, with the same code as the viewer's HTML export. The HTML gets the 3D area picture (3/4 view framed on the region, in the look, with the pins over it) and, with shots, a picture per issue; next to each file come <name>-3d.png (the area picture, pins burned in) and <name>-split.png (plan and 3D side by side, title strip, legend once). The index of a splitBy gets a thumbnail of each split picture.
-- `png` (boolean, optional): With render: write the PNG files (<name>-3d.png, <name>-split.png and, with shots, <name>-shots/<pin number>.png). Default true. False: only the pictures inside the HTML.
-- `width` (integer, 320..4096, optional): With render: width of the PNG files in pixels (before scale). Default 1600.
-- `height` (integer, 320..4096, optional): With render: height of the PNG files in pixels (before scale). Default 1000.
-- `scale` (integer, 1..2, optional): With render: device pixels per pixel, 1 or 2 (2 draws the 3D at twice the size: slow on a machine without a GPU). Default 1.
+- `render` (boolean, default `false`): Draw the 3D pictures into the HTML, with the same code as the viewer's HTML export. The viewer draws them with its own renderer (the on-screen view is put back afterwards); the command line needs Playwright with Chromium (xray run issues.overhead --render) and also writes the PNG files <name>-3d.png (the area picture, pins burned in) and <name>-split.png (plan and 3D side by side). The HTML gets the 3D area picture (3/4 view framed on the region, in the look, with the pins over it) and, with shots, a picture per issue. The index of a splitBy gets a thumbnail of each split picture on the command line.
+- `area` (boolean, optional): With render: the 3D overview picture of the region in the HTML. False: no overview (with shots, only the pictures of the issues).
+- `png` (boolean, optional): With render, command line only: write the PNG files (<name>-3d.png, <name>-split.png and, with shots, <name>-shots/<pin number>.png). Default true there. The viewer writes none: its pictures are inside the HTML.
+- `width` (integer, 320..4096, optional): With render on the command line: width of the PNG files in pixels (before scale). Default 1600.
+- `height` (integer, 320..4096, optional): With render on the command line: height of the PNG files in pixels (before scale). Default 1000.
+- `scale` (integer, 1..2, optional): With render on the command line: device pixels per pixel, 1 or 2 (2 draws the 3D at twice the size: slow on a machine without a GPU). Default 1.
 - `shots` (boolean, optional): With render: also a 3D picture of each issue, in the HTML (a click on a pin shows it) and, with png, as <name>-shots/<pin number>.png (960 x 600). Default false.
 - `shotLimit` (integer, 1..500, optional): With render and shots: at most this many issues get a picture (the first pins of the file). Default 60.
 - `panes` (string, `both` / `plan` / `3d`, default `"both"`): html: which panes the page starts with, the 2D plan, the 3D picture (a file made with render has one) or both. The viewer of the page can show and hide them from the layout bar in its header and drag the dividers; the layout is kept in that browser.
@@ -935,12 +938,15 @@ Needs: viewer.
 
 Needs: model.
 
-**`issues.overheadBatch`**: Issues: export many overhead views (a job list). Many overhead views in one run: the model and the issues are read once and each job writes its files, then an index.html lists them with their counts (in the viewer one zip). A job is { name, where, region, near, radius, sameLevel, splitBy, look, format, gps, props, title, fileName, cut, render, png, width, height, scale, shots, shotLimit, panes, panel, nearby, nearPin } with the meaning of issues.overhead (render: true draws the 3D pictures and PNG files with a headless browser, command line only; --render turns it on for every job that does not say render: false); the list is jobs, or a JSON file (jobsFile) that is a list of jobs or { "defaults": {...}, "jobs": [...] }, where each job takes the defaults it does not set. On the command line: xray batch jobs.json --issues list.json --out dir/ model.ifc.
+**`issues.overheadBatch`**: Issues: export many overhead views (a job list). Many overhead views in one run: the model and the issues are read once and each job writes its files, then an index.html lists them with their counts (in the viewer one zip). A job is { name, where, region, near, radius, sameLevel, splitBy, look, format, gps, props, title, fileName, cut, render, area, png, width, height, scale, shots, shotLimit, panes, panel, nearby, nearPin } with the meaning of issues.overhead (render: true draws the 3D pictures, in the viewer with its own renderer and on the command line with a headless browser that also writes PNG files; --render turns it on for every job that does not say render: false); the list is jobs, or a JSON file (jobsFile) that is a list of jobs or { "defaults": {...}, "jobs": [...] }, where each job takes the defaults it does not set. On the command line: xray batch jobs.json --issues list.json --out dir/ model.ifc.
 
 - `jobs` (array, optional): The jobs, as data.
 - `jobsFile` (object, a file, optional): A JSON file with the jobs. In the viewer the file picker opens.
 - `filter` (boolean, default `true`): Apply the current filter and pin rules of the Issues panel (viewer). False: every issue.
-- `render` (boolean, default `false`): Command line only: the default of render for the jobs that do not set it (xray batch jobs.json --render). See issues.overhead.
+- `render` (boolean, default `false`): The default of render (the 3D pictures) for the jobs that do not set it (command line: xray batch jobs.json --render). See issues.overhead.
+- `area` (boolean, optional): The default of area (the 3D overview picture) for the jobs that do not set it (true). See issues.overhead.
+- `shots` (boolean, optional): The default of shots (a 3D picture per issue) for the jobs that do not set it (false). See issues.overhead.
+- `shotLimit` (integer, 1..500, optional): The default of shotLimit for the jobs that do not set it (60). See issues.overhead.
 - `panes` (string, `both` / `plan` / `3d`, optional): The default of panes for the jobs that do not set it (both). See issues.overhead.
 - `panel` (string, `open` / `closed` / `none`, optional): The default of panel for the jobs that do not set it (closed). See issues.overhead.
 - `photos` (boolean, optional): The default of photos for the jobs that do not set it (false). See issues.overhead.
@@ -1021,6 +1027,7 @@ Needs: model, issues.
 - `page` (string, `A4` / `Letter`, default `"A4"`): Page size.
 - `photos` (boolean, default `true`): The photos of each issue.
 - `sitePlan` (boolean, default `false`): A small plan of the pins around each issue.
+- `modelViews` (boolean, default `true`): An issue with no stored snapshot gets a 3D picture of the model, drawn by the viewer: its saved view, else its element, else its pin.
 - `planSection` (boolean, default `false`): A plan and a section of the model at each issue (slower).
 - `title` (string, optional): The title of the cover.
 - `captions` (array, optional): Short text beside each pin: number, id (external id, serial or element tag), tags, title (cut at 24 characters) and at most one property such as Field.Area. Never a person unless a person property is named; private properties and e-mail addresses are never printed.

@@ -50,25 +50,25 @@ export interface RenderResult {
   report: { areaBytes: number; shotBytes: number; shots: number; reduced: boolean };
 }
 
-/** The renderer the CLI hands the operator (`ctx.render`): a headless browser around the viewer. */
+/** The renderer of `ctx.render`: on the command line a headless browser around the viewer, in the viewer its own renderer (pack and thumbnail only). */
 export interface RenderPort {
   /** Draw the pictures of one output file. */
-  pack(job: RenderJob): Promise<RenderResult>;
-  /** Screenshot an HTML page of `width` x `height` CSS pixels at `scale` device pixels per CSS pixel; PNG bytes. */
+  pack(job: RenderJob, progress?: (text: string) => void): Promise<RenderResult>;
+  /** Screenshot an HTML page of `width` x `height` CSS pixels at `scale` device pixels per CSS pixel; PNG bytes. The viewer cannot: it throws. */
   screenshot(html: string, o: { width: number; height: number; scale: number }): Promise<Uint8Array>;
   /** A small JPEG data URL of a PNG, `width` pixels wide (the thumbnails of the index). */
   thumbnail(png: Uint8Array, width: number): Promise<string>;
 }
 
-export interface RenderSettings { png: boolean; width: number; height: number; scale: 1 | 2; shots: boolean; shotLimit: number }
+export interface RenderSettings { /** The HTML's own overview picture of the region (default true). */ area: boolean; png: boolean; width: number; height: number; scale: 1 | 2; shots: boolean; shotLimit: number }
 
-export const RENDER_DEFAULTS: RenderSettings = { png: true, width: 1600, height: 1000, scale: 1, shots: false, shotLimit: 60 };
+export const RENDER_DEFAULTS: RenderSettings = { area: true, png: true, width: 1600, height: 1000, scale: 1, shots: false, shotLimit: 60 };
 export const RENDER_LIMITS = { minSize: 320, maxSize: 4096, maxShotLimit: 500 } as const;
 
 /** The size of a per-issue PNG (CSS pixels, before the scale). */
 export const SHOT_PNG_SIZE = { w: 960, h: 600 } as const;
 
-/** Check and complete the render parameters of a job (the operator's `png`, `width`, `height`, `scale`, `shots`, `shotLimit`). Throws a message. */
+/** Check and complete the render parameters of a job (the operator's `area`, `png`, `width`, `height`, `scale`, `shots`, `shotLimit`). Throws a message. */
 export function renderSettings(p: Partial<Record<keyof RenderSettings, unknown>>): RenderSettings {
   const num = (k: 'width' | 'height' | 'shotLimit', lo: number, hi: number): number => {
     const v = p[k];
@@ -76,7 +76,7 @@ export function renderSettings(p: Partial<Record<keyof RenderSettings, unknown>>
     if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new Error(`${k}: a whole number from ${lo} to ${hi}`);
     return v;
   };
-  const bool = (k: 'png' | 'shots'): boolean => {
+  const bool = (k: 'area' | 'png' | 'shots'): boolean => {
     const v = p[k];
     if (v === undefined) return RENDER_DEFAULTS[k];
     if (typeof v !== 'boolean') throw new Error(`${k}: true or false`);
@@ -84,7 +84,7 @@ export function renderSettings(p: Partial<Record<keyof RenderSettings, unknown>>
   };
   const sc = p.scale === undefined ? 1 : p.scale;
   if (sc !== 1 && sc !== 2) throw new Error('scale: 1 or 2');
-  return { png: bool('png'), width: num('width', RENDER_LIMITS.minSize, RENDER_LIMITS.maxSize), height: num('height', RENDER_LIMITS.minSize, RENDER_LIMITS.maxSize), scale: sc, shots: bool('shots'), shotLimit: num('shotLimit', 1, RENDER_LIMITS.maxShotLimit) };
+  return { area: bool('area'), png: bool('png'), width: num('width', RENDER_LIMITS.minSize, RENDER_LIMITS.maxSize), height: num('height', RENDER_LIMITS.minSize, RENDER_LIMITS.maxSize), scale: sc, shots: bool('shots'), shotLimit: num('shotLimit', 1, RENDER_LIMITS.maxShotLimit) };
 }
 
 /** The names of the pictures that go with an output file: `<base>-3d.png`, `<base>-split.png`, `<base>-shots/<n>.png`. */
@@ -119,7 +119,7 @@ export function renderJobOf(d: OverheadData, o: { settings: RenderSettings; html
     pinZ: d.pinZ,
     pins: d.pins.map((p) => ({ n: p.n, guid: p.guid, x: p.x, y: p.y, colour: p.colour, ...(o.pinElements.get(p.guid) ? { element: o.pinElements.get(p.guid)! } : {}) })),
     base: o.base,
-    area: o.html,
+    area: o.html && s.area,
     shots: s.shots,
     shotLimit: s.shotLimit,
     ...(s.shots && s.png ? { shotPng: { w: SHOT_PNG_SIZE.w * s.scale, h: SHOT_PNG_SIZE.h * s.scale } } : {}),

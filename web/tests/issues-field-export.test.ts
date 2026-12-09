@@ -49,7 +49,7 @@ describe('buildPlan', () => {
   });
   it('PDF sheets: the report operator with all the issues (also those without a pin)', () => {
     const c = defaultChoice();
-    c.format = 'pdf'; c.pdf = { summary: false, page: 'Letter', photos: false, sitePlan: true };
+    c.format = 'pdf'; c.pdf = { summary: false, page: 'Letter', photos: false, sitePlan: true, modelViews: true };
     const p = buildPlan(c, list, { located: true });
     expect(p.html).toBeNull();
     expect(p.pdf).toEqual({ op: 'issues.report', params: { ids: ['1', '2', '3', '4'], summary: false, page: 'Letter', photos: false, sitePlan: true, title: 'Field issues' } });
