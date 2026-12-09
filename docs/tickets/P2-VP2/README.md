@@ -1,6 +1,6 @@
 # P2-VP2 — the viewer pane, the Models module and photo upload (tranche 2026-12-08, wave 2)
 
-Status: plan checked (r2); b1 merged (S1, S6, S4); b2 merged (S5, S8, T01a); b3 merged (S9, T01c, T20, T21; r5); r5 staged T10, T10b, T19, T14 and released S2 from waiting for T01b (Q13); nothing dispatched by the supervisor
+Status: plan checked (r2); b1 merged (S1, S6, S4); b2 merged (S5, S8, T01a); b3 merged (S9, T01c, T20, T21; r5); r5 staged T10, T10b, T19, T14 and released S2 from waiting for T01b (Q13); nothing dispatched by the supervisor; r7 (2026-12-09): S3 and T10b merged; T14c dropped (Q17); r7 split T07 into T07 T07b T07c, T06 into T06a T06b, T18 into T18a T18b by the section 6 check (STATE D50), and staged T11 T07 T07b T07c T08 T06a T06b T18a T18b
 Supervisor sessions: r1 2026-12-09 (plan), r2 2026-12-09 (rewrite after the plan check, batch 1 specs), r3 2026-12-09 (b1 merged; b2 staged), r4 2026-12-09 (b2 merged; ADR amendment 08736a61 absorbed; b3 staged), r5 2026-12-09 (b3 merged; b4 dispatch, tickets T10 T10b T19 T14 staged)
 Brief sections: §10 (`xref` fields), §10.6, §16, §20.1 (file slots), §23 (models), §25.5 (human gates); ADR-0033 (accepted in full 2026-12-09)
 Branch: `p2/vp2` (from main `482abb68`, main `611f9fbf` merged; P2-VP1 is merged). Plan of record: `docs/build-spec/tranche-2026-12-08.md` (wave 2 note, 2026-12-09). Contract kit stub: `docs/build-spec/viewer-contract-kit.md`.
