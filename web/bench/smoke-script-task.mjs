@@ -62,7 +62,7 @@ try {
     'put it into newStatus',
     'run settings.set(path = "film.record.fps", value = 24)',
     'run issues.loadSample',
-    'run issues.update(issues = "#1", status = newStatus)',
+    'run issue.update(number = 1, fields = "status: " & newStatus)',
     'run issues.summary',
     'log "issues: " & the result',
     'export still.take(width = 320, height = 200)',

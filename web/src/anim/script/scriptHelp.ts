@@ -7,7 +7,7 @@ import './ext';
 
 export interface StatementHelp {
   id: string;
-  group: 'Camera' | 'Look' | 'Visibility' | 'Selection and notes' | 'Timing and variables' | 'Decisions, loops and your own commands' | 'Reusable scripts' | 'Playback' | 'Issue rounds' | '4D schedule';
+  group: 'Camera' | 'Look' | 'Visibility' | 'Selection and notes' | 'Timing and variables' | 'Decisions, loops and your own commands' | 'Reusable scripts' | 'Playback' | 'Issue rounds' | '4D schedule' | 'Tasks';
   /** The statement as written; `[ ]` marks what may be left out. */
   syntax: string;
   /** One line: what it does and how long it lasts. */

@@ -6562,7 +6562,7 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
   'Script tab/Run': h(
     'The button compiles the script and plays it from the first line.',
     'The model starts to move as the lines say. The line that plays lights up.',
-    'Click the button after you fix all errors. Click it again to start over.',
+    'Click the button after you fix all errors. Click it again to start over. A script that starts with script task reads Run task and works through its lines now.',
     'Report: Onboarding checklist',
   ),
   'Script tab/Pause': h(
@@ -6574,7 +6574,7 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
   'Script tab/Stop': h(
     'The button ends playback and returns the view to its first state.',
     'Moves and fades end at once. The camera and the hidden parts return to their first state.',
-    'Click the button to end the play early.',
+    'Click the button to end the play early. A running task stops after its current line.',
     'Report: Onboarding checklist',
   ),
   'Script tab/Name': h(

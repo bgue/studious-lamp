@@ -522,7 +522,7 @@ script task
 -- Close the issues the person names, then say how many are left.
 ask "Which status do you want?" default "Closed"
 put it into newStatus
-run issues.update(where = "Priority = 'Low'", status = newStatus)
+run issue.bulkUpdate(where = "priority = 'Low'", fields = "status: " & newStatus)
 run issues.summary
 log "left open: " & value "Open" of (the byStatus of the result)
 ```

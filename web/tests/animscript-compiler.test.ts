@@ -300,6 +300,8 @@ describe('compiler: the examples', () => {
   for (const e of EXAMPLES) {
     it(`${e.id} compiles without errors or warnings`, () => {
       const r = compileScript(e.text, opts);
+      expect(r.errors.filter((d) => d.severity === 'error')).toEqual([]);
+      if (r.task) return; // a task has no timeline: it is checked here and run by the task runner
       expect(r.errors).toEqual([]);
       expect(r.score!.cues.length).toBeGreaterThan(3);
       expect(r.score!.duration).toBeGreaterThan(5);

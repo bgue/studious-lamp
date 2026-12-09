@@ -29,13 +29,27 @@ export function taskAllows(op: Pick<OpManifest, 'id' | 'effect' | 'surfaces'>, e
 }
 
 /**
- * The language has no list values: a parameter the operator wants as a list takes text, one item per line (a list result is lines),
- * or items separated by commas when there is no line break. Numbers stay numbers for a list of numbers.
+ * The language has no list or record values: a parameter the operator wants as a list takes text, one item per line (a list result is lines),
+ * or items separated by commas when there is no line break; one it wants as a record takes `key: value` lines (what key-value text is) or JSON.
+ * Numbers stay numbers for a list of numbers.
  */
 export function listParams(schema: { properties?: Record<string, { type?: string; items?: { type?: string } }> }, params: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...params };
   for (const [k, v] of Object.entries(params)) {
     const sc = schema.properties?.[k];
+    if (sc?.type === 'object' && typeof v === 'string') {
+      const t = v.trim();
+      if (t.startsWith('{')) { try { out[k] = JSON.parse(t); continue; } catch { /* not JSON: read it as lines */ } }
+      const rec: Record<string, unknown> = {};
+      for (const line of v.split('\n')) {
+        const i = line.indexOf(':');
+        if (i <= 0) continue;
+        const val = line.slice(i + 1).trim();
+        rec[line.slice(0, i).trim()] = val === 'true' ? true : val === 'false' ? false : val !== '' && !Number.isNaN(Number(val)) ? Number(val) : val;
+      }
+      out[k] = rec;
+      continue;
+    }
     if (sc?.type !== 'array' || typeof v !== 'string') continue;
     const parts = (v.includes('\n') ? v.split('\n') : v.split(',')).map((x) => x.trim()).filter((x) => x !== '');
     out[k] = sc.items?.type === 'number' || sc.items?.type === 'integer' ? parts.map(Number) : parts;

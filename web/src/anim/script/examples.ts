@@ -64,7 +64,7 @@ show everything fading over 2 seconds
 -- A task runs one statement after another on the open model and may change stored data.
 confirm "Close every issue of Low priority?"
 if it = yes then
-  run issues.update(where = "Priority = 'Low'", status = "Closed")
+  run issue.bulkUpdate(where = "priority = 'Low'", fields = "status: Closed")
   log the result
 else
   stop task "Nothing was changed."

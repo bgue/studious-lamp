@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-221 operators, 49 of them run without the viewer.
+220 operators, 48 of them run without the viewer.
 
 ### 4D
 
@@ -784,7 +784,6 @@ Needs: viewer.
 | `issues.select` | view | yes | palette, cli, mcp, script |
 | `issues.selection` | read | yes | palette, cli, mcp, script |
 | `issues.split` | view | no | palette, script, mcp |
-| `issues.update` | write | yes | palette, cli, mcp |
 
 **`issue.bulkUpdate`**: Issue: update many. Sets the same fields on every issue that matches a query, or on a list of ids. Up to 2000 issues in one run. Every value is checked before any issue changes.
 
@@ -1053,20 +1052,6 @@ Needs: model.
 - `ratio` (number, 0.2..0.8, optional): The share of the stage the 3D view takes, 0.2 to 0.8. Kept in the browser when absent.
 
 Needs: viewer.
-
-**`issues.update`**: Issues: change status, priority or other fields. Change the status, priority, type, assignee, due date, description or title of the issues you name (a pin number such as #12, a guid or an external id) or find with an issue query (where). Empty text clears priority, assignee, due date or description.
-
-- `issues` (array, optional): The issues: pin numbers such as "#12", guids or external ids.
-- `where` (string, optional): An issue query, such as Status = 'Open' AND Priority = 'High'. Added to the issues named.
-- `status` (string, optional): The new status, such as Open, In progress or Closed.
-- `priority` (string, optional): The new priority. Empty clears it.
-- `type` (string, optional): The new issue type.
-- `assignedTo` (string, optional): The person it is assigned to. Empty clears it.
-- `dueDate` (string, optional): The due date, YYYY-MM-DD. Empty clears it.
-- `description` (string, optional): The new description. Empty clears it.
-- `title` (string, optional): The new title.
-
-Needs: issues.
 
 ### Markup
 

@@ -1,4 +1,6 @@
 // The task runner (src/anim/script/task.ts): `script task` scripts run statement by statement against an io; here a fake one.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { compileScript } from '../src/anim/script/compiler';
 import type { CompileOptions, OpCatalog } from '../src/anim/script/compiler';
@@ -293,4 +295,32 @@ describe('task: the language additions', () => {
     expect(r.errors).toEqual([]);
     expect((r.score!.cues[0] as { text: string }).text).toBe('42');
   });
+});
+
+describe('list and record parameters from text', () => {
+  const schema = { properties: { ids: { type: 'array', items: { type: 'string' } }, nums: { type: 'array', items: { type: 'number' } }, fields: { type: 'object' } } };
+  it('splits lines or commas into a list and reads key: value lines or JSON into a record', async () => {
+    const { listParams } = await import('../src/ops/taskRule');
+    expect(listParams(schema, { ids: '#1\n#2', nums: '1, 2.5', fields: 'status: Closed\npriority: High\ncount: 3' })).toEqual({ ids: ['#1', '#2'], nums: [1, 2.5], fields: { status: 'Closed', priority: 'High', count: 3 } });
+    expect(listParams(schema, { ids: 'a,b', fields: '{"x":1}' })).toEqual({ ids: ['a', 'b'], fields: { x: 1 } });
+    expect(listParams(schema, { ids: '' })).toEqual({ ids: [] });
+  });
+});
+
+describe('docs: every xraytask block checks as a task against the real operators', () => {
+  for (const page of ['docs-features/animation-script-grammar.md', 'docs-features/script-tasks.md']) {
+    it(`${page}`, async () => {
+      const { opRegistry } = await import('../src/ops/default');
+      const { registerBuiltinOps } = await import('../src/ops/builtin');
+      registerBuiltinOps(opRegistry);
+      const text = readFileSync(resolve(__dirname, '..', page), 'utf8');
+      const blocks = [...text.matchAll(/^```xraytask\n([\s\S]*?)^```$/gm)].map((m) => m[1]!);
+      expect(blocks.length).toBeGreaterThan(0);
+      for (const b of blocks) {
+        const r = compileScript(b, { ops: opRegistry as never, resolve: () => ['g1'], setNames: () => [], issues: null });
+        expect(r.task, b).toBe(true);
+        expect(r.errors.filter((e) => e.severity === 'error').map((e) => `${e.line}: ${e.message}`), b).toEqual([]);
+      }
+    });
+  }
 });

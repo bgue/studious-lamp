@@ -75,28 +75,6 @@ export const ISSUE_OPS: AnyOp[] = [
     load: () => import('./createOnImpl').then((m) => m.issuesCreateOn),
   },
   {
-    id: 'issues.update', label: 'Issues: change status, priority or other fields', group: 'Issues', version: 1, effect: 'write', needs: ['issues'], undo: 'none',
-    surfaces: ['palette', 'cli', 'mcp'], ledger: 'run', replay: 'note',
-    description: 'Change the status, priority, type, assignee, due date, description or title of the issues you name (a pin number such as #12, a guid or an external id) or find with an issue query (where). Empty text clears priority, assignee, due date or description.',
-    params: {
-      type: 'object',
-      properties: {
-        issues: { type: 'array', items: { type: 'string', maxLength: 200 }, maxItems: 5000, description: 'The issues: pin numbers such as "#12", guids or external ids.' },
-        where: { type: 'string', maxLength: 2000, description: "An issue query, such as Status = 'Open' AND Priority = 'High'. Added to the issues named." },
-        status: { type: 'string', maxLength: 80, description: 'The new status, such as Open, In progress or Closed.' },
-        priority: { type: 'string', maxLength: 80, description: 'The new priority. Empty clears it.' },
-        type: { type: 'string', maxLength: 80, description: 'The new issue type.' },
-        assignedTo: { type: 'string', maxLength: 200, 'x-private': true, description: 'The person it is assigned to. Empty clears it.' },
-        dueDate: { type: 'string', maxLength: 40, description: 'The due date, YYYY-MM-DD. Empty clears it.' },
-        description: { type: 'string', maxLength: 5000, 'x-private': true, description: 'The new description. Empty clears it.' },
-        title: { type: 'string', maxLength: 500, 'x-private': true, description: 'The new title.' },
-      },
-      additionalProperties: false,
-    },
-    result: { type: 'object', properties: { matched: { type: 'integer' }, changed: { type: 'integer' }, missing: { type: 'integer' }, fields: { type: 'array' }, guids: { type: 'array' } } },
-    load: () => import('./updateImpl').then((m) => m.issuesUpdate),
-  },
-  {
     id: 'issues.related', label: 'Issues: find related to', group: 'Issues', version: 1, effect: 'read', needs: ['model', 'issues'], undo: 'none',
     surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
     description: 'The issues of a type that stand in a relation to a reference issue or element: on the same level, unit, part, cell, zone or system, with the same value of a property (Set.Prop), or within N metres (3D, or in plan). The reference is an external id (ABC-123), a pin number (#12), a BCF index, a guid, a title, or an element tag, name or GlobalId. On the command line the issues come from --issues FILE.bcfzip (alias --bcf) and a table with the distance goes to standard error.',

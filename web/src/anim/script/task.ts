@@ -355,11 +355,11 @@ class TaskRunner extends Compiler {
     }
   }
 
-  /** `set status of issue it to "Closed"`: in a task it really changes the issue (the operator issues.update). */
+  /** `set status of issue it to "Closed"`: in a task it really changes the issue (the operator issue.update). */
   private async issueStatusLive(s: Extract<Stmt, { kind: 'issueStatus' }>): Promise<void> {
     const ref = this.issueOf(s.issue);
     const status = s.complete ? 'Closed' : this.text(s.status!);
-    const synthetic: Extract<Stmt, { kind: 'run' }> = { kind: 'run', op: 'issues.update', opSpan: s, args: [{ name: 'issues', nameSpan: s, value: { k: 'str', v: ref.guid, ...s } }, { name: 'status', nameSpan: s, value: { k: 'str', v: status, ...s } }], line: s.line, col: s.col, end: s.end };
+    const synthetic: Extract<Stmt, { kind: 'run' }> = { kind: 'run', op: 'issue.update', opSpan: s, args: [{ name: 'id', nameSpan: s, value: { k: 'str', v: ref.guid, ...s } }, { name: 'fields', nameSpan: s, value: { k: 'str', v: `status: ${status}`, ...s } }], line: s.line, col: s.col, end: s.end };
     await this.runStatement(synthetic);
   }
 
