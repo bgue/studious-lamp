@@ -6,5 +6,6 @@
    "url": "https://owner-storage.example/models/level-2-plan.pdf",
    "mode": "external"
   }
- ]
+ ],
+ "capabilities": []
 }

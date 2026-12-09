@@ -6,5 +6,6 @@
    "url": "https://owner-storage.example/models/tower-a-services.ifc",
    "mode": "external"
   }
- ]
+ ],
+ "capabilities": []
 }
