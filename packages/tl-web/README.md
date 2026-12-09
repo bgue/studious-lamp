@@ -25,9 +25,13 @@ Spec: `docs/build-spec/specs/web-client-i1.md`.
 | `create.py` | the create forms: `POST /p/{project}/new/{command}/form` and `POST /p/{project}/new/{command}` |
 | `csrf.py`, `session.py` | the token and origin checks; the `tl_session` cookie |
 | `files.py` | file bytes and page-1 pictures (cookie mirrors of the JSON file routes) |
+| `pane.py` | the model viewer pane: the frame answer at `/pane`, and the off answer (empty) |
+| `preferences.py` | `/web/me/preferences` (the two personal switches) and the write route `POST /web/me/preferences` |
 | `pages/` | one module per page; `record_*.py` hold the record screen's tabs |
 | `templates/` | `base.html`, `log.html`, `panel.html`, `action_form.html`, `record/*.html`, `viewer.html` |
 | `static/` | `tl.css`, `viewer.css`, `tl.js` (keys and focus only), `pdfview.js` (viewer script, no logic) |
+| `static/viewerbridge.js` | the bridge between the page and the model viewer frame (version 1 messages only) |
+| `static/viewerprefs.js` | the rail's two browser keys, `tl.viewer.open` and `tl.viewer.width` |
 | `static/vendor/` | htmx, pdf.js and SurveyJS (`survey-core`, `survey-js-ui` 3.2.5, MIT, unedited) files, with `VENDORED.toml` (name, version, licence, url, sha256 per file) |
 
 ## Pages
@@ -47,6 +51,9 @@ Path `/web/p/{project}/<slug>`.
   - `locations`: the location tree (M4).
   - `requisitions`: the requisition log, `?kind=` and `?state=` (M9).
   - `work-orders`: the work order log, `?state=` (M9).
+  - `models`: the Models list, `/web/p/{project}/models`, `?status=` and `?storage=` narrow it.
+- `/web/p/{project}/pane`: the pane's frame answer; empty when the pane is off (`pane.py`).
+- `/web/me/preferences`: the signed-in person's two switches, the model pane and navigation (`preferences.py`).
 - Record screen `records/{record_id}?tab=`: Details, Properties, History, Links, Trace, Thread, Files.
 - File viewer `files/{file_id}/view`; bytes at `/web/files/{file_id}/content?scope=`, page 1 at
   `/web/files/{file_id}/page1.png?scope=`.
