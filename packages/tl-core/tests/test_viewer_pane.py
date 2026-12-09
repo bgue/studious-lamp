@@ -6,12 +6,13 @@ Run on both adapters (``just gate-pg``): the pane decision reads settings throug
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from tl_adapters.db import open_uow
 from tl_core.services.errors import InvalidSettingValueError
-from tl_core.settings import set_setting
+from tl_core.settings import reset_setting, resolver, service, set_setting
 from tl_core.settings.resolver import value_of
 from tl_core.viewer import pane
 from tl_core.viewer.pane import (
@@ -60,6 +61,14 @@ def _product(monkeypatch: pytest.MonkeyPatch) -> None:
         "value_of",
         lambda conn, key, **kw: PRODUCT if key == pane.KEY_PRODUCT else real(conn, key, **kw),
     )
+    resolve = resolver.resolve  # the write check reads the web address through the service
+    monkeypatch.setattr(
+        service,
+        "resolve",
+        lambda conn, key, **kw: (
+            SimpleNamespace(value=PRODUCT) if key == pane.KEY_PRODUCT else resolve(conn, key, **kw)
+        ),
+    )
 
 
 def test_by_default_there_is_no_pane(db: str | Path) -> None:
@@ -90,18 +99,67 @@ def test_the_pane_exists_only_with_origin_company_allowance_and_the_project_swit
 def test_each_condition_alone_is_not_enough(db: str | Path) -> None:
     put(db, "viewer.origin", VIEWER, "company")
     assert read(db, pane_visible, "P1") is False
-    put(db, "viewer.pane.enabled", True, "project:P1")
-    assert read(db, pane_visible, "P1") is False  # not allowed by the company
     put(db, "viewer.pane.allowed", True, "company")
+    assert read(db, pane_visible, "P1") is False  # allowed, but the project has not switched on
+    put(db, "viewer.pane.enabled", True, "project:P1")
     assert read(db, pane_visible, "P1") is True
+
+
+def test_the_switch_cannot_be_turned_on_while_the_company_has_not_allowed_it(
+    db: str | Path,
+) -> None:
+    with pytest.raises(InvalidSettingValueError, match="has not allowed the viewer pane"):
+        put(db, "viewer.pane.enabled", True, "project:P1")
+    put(db, "viewer.pane.enabled", False, "project:P1")  # off is always fine
+    put(db, "viewer.pane.allowed", True, "company")
+    put(db, "viewer.pane.enabled", True, "project:P1")
+    put(db, "viewer.pane.allowed", False, "company")  # turning `allowed` off is not refused
+    with open_uow(db) as uow:  # nor is a reset of the switch
+        reset_setting(
+            uow,
+            key="viewer.pane.enabled",
+            layer="project:P1",
+            actor="system:test",
+            source="test",
+            reason="test",
+            accept_risk=True,
+        )
+
+
+def test_a_bad_origin_is_refused_at_write_and_a_good_one_is_not(db: str | Path) -> None:
+    for bad in (
+        "http://viewer.example.org",
+        "https://viewer.example.com",
+        PRODUCT,
+        "https://viewer",
+    ):
+        with pytest.raises(InvalidSettingValueError):
+            put(db, "viewer.origin", bad, "company")
+    assert read(db, configured_origin) == ""
+    put(db, "viewer.origin", VIEWER, "company")
+    assert read(db, configured_origin) == VIEWER
+    with open_uow(db) as uow:  # a reset is never checked
+        reset_setting(
+            uow,
+            key="viewer.origin",
+            layer="company",
+            actor="system:test",
+            source="test",
+            reason="test",
+            accept_risk=True,
+        )
+    assert read(db, configured_origin) == ""
 
 
 @pytest.mark.parametrize(
     "value",
     ["http://viewer.example.org", "https://viewer.example.com", PRODUCT, "https://viewer"],
 )
-def test_an_origin_that_fails_the_rules_is_treated_as_unset(db: str | Path, value: str) -> None:
+def test_an_origin_that_fails_the_rules_is_treated_as_unset(
+    db: str | Path, value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     everything_on(db)
+    monkeypatch.setattr(service, "WRITE_CHECKS", {})  # a value written before the check existed
     put(db, "viewer.origin", value, "company")
     assert read(db, pane_visible, "P1") is False
     origin, refusal = read(db, origin_status)

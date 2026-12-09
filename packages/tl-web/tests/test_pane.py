@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from tl_core.settings import reset_setting, set_setting
+from tl_core.settings.checks import WRITE_CHECKS
 from tl_core.viewer.origin import REFUSE_SHAPE
 from tl_web import app as web_app
 
@@ -40,8 +42,12 @@ def configure(
     entry_path: str | None = None,
     other: bool | None = None,
 ) -> Any:
-    """Reset the viewer settings, write the given ones and mount a new app (None: left unset)."""
-    with world.backend(False) as uow:
+    """Reset the viewer settings, write the given ones and mount a new app (None: left unset).
+
+    The cross-key write checks are off here: the off-reasons below are states the write refuses
+    (``test_viewer_pane.py`` tests that), and the mount must still treat them as off.
+    """
+    with patch.dict(WRITE_CHECKS, clear=True), world.backend(False) as uow:
         for key, layer in KEYS:
             reset_setting(
                 uow,

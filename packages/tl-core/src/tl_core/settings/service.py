@@ -44,6 +44,7 @@ from tl_core.services.errors import (
     SettingNotLockableError,
     SettingRevertNotLatestError,
 )
+from tl_core.settings.checks import WRITE_CHECKS
 from tl_core.settings.instants import to_us, to_z
 from tl_core.settings.layers import (
     COMPANY,
@@ -59,6 +60,7 @@ from tl_core.settings.resolver import (
     Snapshot,
     in_force,
     load_snapshot,
+    resolve,
     resolve_from,
 )
 from tl_core.settings.types import (
@@ -214,6 +216,12 @@ def change_setting(
     """
     defn, ref = _writable(key, layer)
     clean = None if reset else normalise(defn, value)
+    check = WRITE_CHECKS.get(key)
+    if check is not None and not reset:  # a check that reads another key (P2-VP2-S2)
+        try:
+            check(clean, lambda other: resolve(uow.conn(), other).value)
+        except ValueError as exc:
+            raise InvalidSettingValueError(str(exc)) from exc
     note = clean_reason(reason)
     snapshot = load_snapshot(uow.conn(), [key])
     if not reset and ref.kind != "company":
