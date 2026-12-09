@@ -154,12 +154,6 @@ try {
   const kept = await page.evaluate(() => localStorage.getItem('xray.fieldExport'));
   check('the last choices are kept in localStorage without names or issue references', !!kept && !/Check|fzk|guid/i.test(kept) && /"format":"pdf"/.test(kept), (kept ?? '').slice(0, 120));
 
-  // ---- operators
-  const sel = await page.evaluate(async () => {
-    const run = window.__xrayOps?.run ?? null;
-    return run ? 'ops' : 'none';
-  });
-  void sel;
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   failed = true;

@@ -394,7 +394,9 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     plus.addEventListener('click', () => showMenu(plus, 'plus', f));
     const more = el('button', 'is-hbtn is-icon', { type: 'button', 'data-act': 'fi-menu-more', 'aria-haspopup': 'menu', 'aria-label': 'More', title: 'Templates, Partitions, exports, select issues, save the filter, clear all', 'data-keep': 'fi-more-btn' }, '⋯');
     more.addEventListener('click', () => showMenu(more, 'more', f));
-    hdr.append(q, fb, plus, more);
+    const cam = el('button', 'is-hbtn is-icon', { type: 'button', 'data-act': 'fi-camera', 'aria-label': 'Take a photo', title: 'Take or choose a photo, then add it to an issue or start a new one', 'data-keep': 'fi-camera-btn' }, '\u{1F4F7}');
+    cam.addEventListener('click', () => { (window as unknown as { __xrayPhotos?: { ui?: { chooser(): void } } }).__xrayPhotos?.ui?.chooser(); });
+    hdr.append(q, fb, plus, cam, more);
     return hdr;
   }
 

@@ -270,7 +270,7 @@ const CSS = `
 .xo-legend span{display:flex;gap:6px;align-items:center}
 .xo-legend i{width:11px;height:11px;border-radius:50%;border:1px solid #10151c;flex:none}
 .xo-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#667283;pointer-events:none;text-align:center;padding:20px}
-@media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
+@media (max-width:700px){.xo-nb button{min-height:44px;min-width:44px}.xo-nbn{min-height:44px}.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
 `;
 
 const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed', photos: false, progress: false, nearby: NEARBY_DEFAULT, nearPin: null };

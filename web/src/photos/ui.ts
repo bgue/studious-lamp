@@ -61,6 +61,10 @@ const CSS = `
 .ph-sheet h3 { margin: 0; font-size: 15px; }
 .ph-sheet .ph-opt { min-height: 48px; border-radius: 10px; border: 1px solid #2b3446; background: #1b2332; color: inherit; font: inherit; text-align: left; padding: 6px 12px; cursor: pointer; display: flex; flex-direction: column; justify-content: center; }
 .ph-sheet .ph-opt small { color: #9aa7b8; }
+.ph-sheet .ph-lab { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9aa7b8; }
+.ph-sheet .ph-dd, .ph-sheet .ph-title { min-height: 44px; border-radius: 10px; border: 1px solid #2b3446; background: #1b2332; color: #e8edf3; font: 14px system-ui, sans-serif; padding: 6px 10px; }
+.ph-instead { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 1800; background: #121722; border: 1px solid #2b3446; border-radius: 22px; padding: 4px; }
+.ph-instead button { min-height: 40px; border: 0; background: transparent; color: #8fc4ff; font: 600 14px system-ui, sans-serif; padding: 0 16px; cursor: pointer; }
 .ph-sheet .ph-opt.first { border-color: #3b9cff; }
 .ph-sheet .ph-seg { display: flex; gap: 6px; }
 .ph-sheet .ph-seg button { flex: 1 1 0; min-height: 44px; border-radius: 10px; border: 1px solid #2b3446; background: #1b2332; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
@@ -262,58 +266,81 @@ export class PhotoUi {
     return t.guid;
   }
 
-  /** The phone toolbar's camera: "add to which issue", the selected one first, then the nearest, "New issue" last. */
+  /**
+   * The camera button (toolbar, Issues list): on a phone it opens the camera (`capture`) with a "Choose a file instead" bar, elsewhere the file
+   * picker. The photo is marked up (existing editor), then `picker` asks where it goes.
+   */
   chooser(): void {
     if (document.querySelector('[data-photo-chooser]')) return;
     const phone = this.ctx.isPhone();
-    let source: Source = phone ? 'camera' : 'file';
+    const source: Source = phone ? 'camera' : 'file';
+    const go = (files: File[], src: Source): void => {
+      bar?.remove();
+      const origin: Collected['origin'] = src === 'camera' ? 'camera' : src === 'gallery' ? 'gallery' : 'file';
+      void this.collect(files.filter(isImage), origin).then((got) => { if (got.length) this.picker(got); });
+    };
+    let bar: HTMLElement | null = null;
+    if (phone) {
+      bar = el('div', 'ph-instead', { 'data-photo-instead': '' });
+      const b = el('button', undefined, { type: 'button', 'data-act': 'photo-instead' }, 'Choose a file instead');
+      b.addEventListener('click', () => { bar?.remove(); this.pick('gallery', (f) => go(f, 'gallery')); });
+      bar.appendChild(b);
+      document.body.appendChild(bar);
+      window.setTimeout(() => bar?.remove(), 20000);
+    }
+    this.pick(source, (f) => go(f, source));
+  }
+
+  /** After the capture: "Add to issue" with a dropdown (the selected issue first, then the nearest) or "Create new issue" with the photo attached. */
+  picker(got: Collected[]): void {
+    this.closeChooser();
     const bg = el('div', 'ph-sheet-bg', { 'data-photo-chooser': '' });
-    const sh = el('div', 'ph-sheet', { role: 'dialog', 'aria-label': 'Add a photo to which issue?' });
-    sh.appendChild(el('h3', undefined, undefined, 'Add a photo to which issue?'));
-    const seg = el('div', 'ph-seg', { role: 'group', 'aria-label': 'Where the photo comes from' });
-    const segBtn = (s: Source, label: string): void => {
-      const b = el('button', undefined, { type: 'button', 'data-source': s, 'aria-pressed': String(s === source) }, label);
-      b.addEventListener('click', () => { source = s; for (const x of Array.from(seg.querySelectorAll('button'))) x.setAttribute('aria-pressed', String(x.getAttribute('data-source') === source)); });
-      seg.appendChild(b);
-    };
-    if (phone) { segBtn('camera', 'Camera'); segBtn('gallery', 'From gallery'); } else segBtn('file', 'Choose files');
-    sh.appendChild(seg);
-    const close = (): void => bg.remove();
-    const choose = (target: string | 'new'): void => {
-      close();
-      this.pick(source, (files) => {
-        const origin = source === 'camera' ? 'camera' : source === 'gallery' ? 'gallery' : 'file';
-        if (target === 'new') void this.newIssueFrom(files, origin);
-        else void this.addFiles(target, files, origin);
-      });
-    };
+    const sh = el('div', 'ph-sheet', { role: 'dialog', 'aria-label': 'Add the photo to an issue' });
+    sh.appendChild(el('h3', undefined, undefined, got.length > 1 ? `Add ${got.length} photos to an issue` : 'Add the photo to an issue'));
     const sel = this.ctx.selected();
     const seen = new Set<string>();
     const order: Array<{ t: BcfTopic; note: string }> = [];
     const selT = sel ? this.ctx.topic(sel) : undefined;
-    if (selT) { seen.add(selT.guid); order.push({ t: selT, note: 'Selected' }); }
-    for (const t of this.ctx.nearest()) { if (!seen.has(t.guid) && order.length < 12) { seen.add(t.guid); order.push({ t, note: order.length === 0 ? 'Nearest' : '' }); } }
-    for (const [i, o] of order.entries()) {
-      const b = el('button', `ph-opt${i === 0 ? ' first' : ''}`, { type: 'button', 'data-photo-target': o.t.guid });
-      b.appendChild(el('span', undefined, undefined, `${o.t.pinNumber ? `#${o.t.pinNumber} ` : ''}${o.t.title}`));
-      const sub = [o.note, o.t.topicType, o.t.topicStatus].filter(Boolean).join(' · ');
-      if (sub) b.appendChild(el('small', undefined, undefined, sub));
-      b.addEventListener('click', () => choose(o.t.guid));
-      sh.appendChild(b);
+    if (selT) { seen.add(selT.guid); order.push({ t: selT, note: 'selected' }); }
+    for (const t of this.ctx.nearest()) { if (!seen.has(t.guid) && order.length < 30) { seen.add(t.guid); order.push({ t, note: order.length === 0 ? 'nearest' : 'near' }); } }
+    const lab = el('label', 'ph-lab', undefined, 'Add to issue');
+    const dd = el('select', 'ph-dd', { 'data-photo-issue': '', 'aria-label': 'Add to issue' }) as HTMLSelectElement;
+    for (const o of order) {
+      const opt = el('option', undefined, { value: o.t.guid }, `${o.t.pinNumber ? `#${o.t.pinNumber} ` : ''}${o.t.title}${o.note ? ` (${o.note})` : ''}`);
+      dd.appendChild(opt);
     }
-    const nb = el('button', 'ph-opt', { type: 'button', 'data-photo-target': 'new' });
-    nb.appendChild(el('span', undefined, undefined, 'New issue'));
-    nb.appendChild(el('small', undefined, undefined, 'Start an issue from the photo'));
-    nb.addEventListener('click', () => choose('new'));
-    sh.appendChild(nb);
+    dd.appendChild(el('option', undefined, { value: 'new' }, 'Create new issue'));
+    dd.value = order.length ? order[0]!.t.guid : 'new';
+    lab.appendChild(dd);
+    sh.appendChild(lab);
+    const title = el('input', 'ph-title', { type: 'text', 'data-photo-newtitle': '', placeholder: 'Title of the new issue (optional)', 'aria-label': 'Title of the new issue' }) as HTMLInputElement;
+    sh.appendChild(title);
+    const sync = (): void => { title.style.display = dd.value === 'new' ? '' : 'none'; };
+    dd.addEventListener('change', sync); sync();
+    const add = el('button', 'ph-go', { type: 'button', 'data-act': 'photo-picker-add' }, 'Add photo');
+    add.addEventListener('click', () => {
+      const target = dd.value;
+      bg.remove();
+      void (async () => {
+        let guid = target;
+        if (target === 'new') {
+          const t = this.ctx.newIssue(title.value.trim() || 'Photo');
+          if (!t) { this.ctx.say('Open a model first: an issue needs one.'); return; }
+          guid = t.guid;
+        }
+        const r = await this.attach(guid, got);
+        if (r.length) this.ctx.open(guid);
+      })();
+    });
+    const instead = el('button', 'ph-cancel', { type: 'button', 'data-act': 'photo-picker-other' }, 'Choose a file instead');
+    instead.addEventListener('click', () => { bg.remove(); this.pick('file', (f) => void this.collect(f.filter(isImage), 'file').then((g) => { if (g.length) this.picker(g); })); });
     const cancel = el('button', 'ph-cancel', { type: 'button', 'data-act': 'photo-chooser-cancel' }, 'Cancel');
-    cancel.addEventListener('click', close);
-    sh.appendChild(cancel);
+    cancel.addEventListener('click', () => bg.remove());
+    sh.append(add, instead, cancel);
     bg.appendChild(sh);
-    bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
-    bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') bg.remove(); });
     document.body.appendChild(bg);
-    (sh.querySelector('.ph-opt') as HTMLElement | null)?.focus();
+    dd.focus();
   }
 
   /** Is the chooser open? */
