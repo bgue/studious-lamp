@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-216 operators, 48 of them run without the viewer.
+220 operators, 48 of them run without the viewer.
 
 ### 4D
 
@@ -1608,6 +1608,7 @@ Needs: viewer.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `clash.raiseIssues` | write | no | palette, mcp |
 | `classify.all` | write | yes | palette, cli, mcp |
 | `classify.colour` | view | no | palette, mcp, script |
 | `classify.decisions.export` | export | no | palette, mcp, script |
@@ -1615,6 +1616,8 @@ Needs: viewer.
 | `classify.epdLink` | write | no | palette, mcp |
 | `classify.epdList` | read | no | palette, mcp, script |
 | `classify.export` | export | yes | palette, cli, mcp |
+| `classify.override.clear` | write | no | palette, mcp |
+| `classify.override.set` | write | no | palette, mcp |
 | `classify.review` | view | yes | palette, cli, mcp, script |
 | `classify.run` | write | yes | palette, cli, mcp |
 | `classify.selection` | write | yes | palette, cli, mcp |
@@ -1626,11 +1629,20 @@ Needs: viewer.
 | `measure.distance` | read | yes | palette, cli, mcp, script |
 | `penetrations.analyse` | view | no | palette, mcp, script |
 | `penetrations.export` | export | no | palette, mcp |
+| `penetrations.raiseIssues` | write | no | palette, mcp |
 | `penetrations.run` | view | no | palette, mcp |
 | `revision.compare` | write | yes | palette, cli, mcp |
 | `revision.diff` | read | yes | script, cli, mcp |
 | `revision.report` | export | yes | palette, cli, mcp, script |
 | `revision.walk` | write | no | palette, mcp |
+
+**`clash.raiseIssues`**: Clashes: raise issues. Makes an issue for each new result of a clash check (penetration or clearance) with a camera on the pair, a pin and a sketch; results already raised are skipped, and issues of results the latest run no longer reports are flagged. The check has to have run (penetrations.run).
+
+- `check` (string, `penetration` / `clearance`, default `"penetration"`): Which check to raise from.
+- `limit` (integer, 1..5000, optional): Raise only this many of the new results, the worst first. More than 200 new results need a limit (or confirmation by giving one).
+- `dryRun` (boolean, default `false`): Only count the new, already raised and resolved results.
+
+Needs: viewer, model, issues, geometry.
 
 **`classify.all`**: Classify: all elements. Classifies all elements by discipline. In the viewer it runs the classifier of the panel; on the command line it uses the rules only (no decision model, no network).
 
@@ -1677,6 +1689,21 @@ Needs: viewer, model.
 - `scope` (string, `all` / `selection`, default `"all"`): All elements, or the selection.
 
 Needs: model.
+
+**`classify.override.clear`**: Classify: remove the hand-made result. Removes the manual result of elements. The element has no result until it is classified again.
+
+- `elements` (array, optional): The elements (GlobalIds). The selection when absent.
+
+Needs: viewer, model.
+
+**`classify.override.set`**: Classify: set by hand. Sets the discipline, sub-discipline and division of elements by hand. The result has source manual, wins over every run and is kept with the model. The codes are checked against the schema.
+
+- `elements` (array, optional): The elements (GlobalIds). The selection when absent.
+- `discipline` (string, required): The discipline code of the schema.
+- `subDiscipline` (string, optional): The sub-discipline code. Cleared when empty; kept when absent and the discipline is the same.
+- `division` (string, optional): The division (MasterFormat) code. Cleared when empty; kept when absent.
+
+Needs: viewer, model.
 
 **`classify.review`**: Classify: select elements that need review. Selects every element whose classification needs review (a low confidence, a small margin or a failed check). In the viewer it uses the results the panel holds; on the command line it classifies by the rules first and the selection lives for the run.
 
@@ -1746,6 +1773,13 @@ Needs: viewer, model, geometry.
 - No parameters.
 
 Needs: viewer, model, geometry.
+
+**`penetrations.raiseIssues`**: Penetrations: raise issues. Makes an issue for each new penetration the latest run found (the Raise issues from results button). The same as clash.raiseIssues with check penetration.
+
+- `limit` (integer, 1..5000, optional): Raise only this many of the new results, the worst first. More than 200 new results need a limit (or confirmation by giving one).
+- `dryRun` (boolean, default `false`): Only count the new, already raised and resolved results.
+
+Needs: viewer, model, issues, geometry.
 
 **`penetrations.run`**: Penetrations: run the check. Finds where pipes, ducts and cables pass through walls, slabs and beams, and whether there is an opening. Needs the geometry of the model, so it does not run headless.
 

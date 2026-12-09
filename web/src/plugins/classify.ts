@@ -104,6 +104,10 @@ export interface ClassifyApi {
   setSchema(json: unknown): string[];
   results(): ClassifyResult[];
   override(id: string | number, partial: ManualPartial): ClassifyResult;
+  /** Remove the manual result of an element (the Remove override button). The element has no result until it is classified again. */
+  removeOverride(id: string): void;
+  /** Put results back without a run (undo of an override); a manual or committed result is never replaced. */
+  adoptResults(results: readonly ClassifyResult[]): number;
   /** The EPD library and its links (material, set, element); see docs/manual/18a-facets.md, "EPD". Nothing here touches the network. */
   epd: {
     entries(): EpdEntry[];
@@ -1781,6 +1785,8 @@ export const classifyPlugin: AppPlugin = {
       setSchema: (json) => service.setSchema(json, false),
       results: () => service.results(),
       override: (id, partial) => service.override(id, partial),
+      removeOverride: (id) => service.removeOverride(id),
+      adoptResults: (r) => service.adoptResults(r),
       facets: {
         defs: () => service.facetDefs(),
         enabled: () => ({ ...service.facetOn }),
