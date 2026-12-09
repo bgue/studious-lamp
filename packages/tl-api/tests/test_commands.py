@@ -40,6 +40,8 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
     # and the scaffold module's nine (P2-I4B S1: register, design, erect, inspect, tag green,
     # release, modify, dismantle, remove) and the forms (15), permits (16), qr (3) modules and
     # the quality module's inspection commands (11), all served from the module hooks
+    # and the models module's five (P2-VP2 S4: register, add revision, retire, add scope,
+    # retire scope)
     counts = (
         20,
         14,
@@ -71,6 +73,7 @@ def test_every_command_in_the_table_has_a_route(harness: Harness) -> None:
         16,
         3,
         11,
+        5,
     )
     assert len(COMMANDS) == sum(counts)
 
@@ -381,6 +384,9 @@ def test_the_controller_actions_are_exactly_the_commands_marked_controller() -> 
             "ClosePermit",
             "CancelPermit",
             "VerifyIsolation",
+            # the models module (P2-VP2 S4)
+            "RetireModel",
+            "RetireScope",
         )
     }
     assert {s.name for s in COMMANDS if effective_access(s) == "controller"} == {
