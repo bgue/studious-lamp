@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-220 operators, 48 of them run without the viewer.
+223 operators, 51 of them run without the viewer.
 
 ### 4D
 
@@ -1097,12 +1097,35 @@ Needs: viewer, model.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `model.add` | write | yes | palette, cli, mcp |
 | `model.info` | read | yes | palette, cli, mcp, script |
+| `model.open` | write | yes | palette, cli, mcp |
+| `model.remove` | write | yes | palette, cli, mcp |
 | `model.summary` | read | yes | palette, cli, mcp, script |
+
+**`model.add`**: Model: add a file. Adds an IFC file to the open model, so that the files are one model. Selection, hides, views and sets stay.
+
+- `path` (string, optional): The file: a path relative to the page in the viewer, a file path on the command line. Not over MCP: give a url.
+- `url` (string, optional): The address of the file, http or https. A file of another site is read only after the person confirms.
+
+Needs: model.
 
 **`model.info`**: Model information. Files, element and storey counts and the IFC classes of the open model.
 
 - No parameters.
+
+Needs: model.
+
+**`model.open`**: Model: open a file. Opens an IFC (.ifc, .ifczip) or glb file as the model, in place of the open one. Give a path or a url, not both.
+
+- `path` (string, optional): The file: a path relative to the page in the viewer, a file path on the command line. Not over MCP: give a url.
+- `url` (string, optional): The address of the file, http or https. A file of another site is read only after the person confirms.
+
+Needs nothing but itself.
+
+**`model.remove`**: Model: remove a file. Takes one file out of the open model. The last file cannot be removed: open another model instead.
+
+- `name` (string, required): The file name as the Models list shows it.
 
 Needs: model.
 

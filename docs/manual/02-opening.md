@@ -110,6 +110,10 @@ and the up direction is converted to the viewer's own.
   class when the file has none.
 - The properties it reads are the element's own property sets, at most 24 per element. Type properties are not read.
 
+### Open by operator
+
+The operators `model.open`, `model.add` and `model.remove` do what the Open button and the Models list do. In the viewer give a URL, or a path relative to the page. A file of another site is read only after you confirm. On the command line give a file path. Over MCP give a URL; a path on your computer is not read.
+
 ## 2.3 Sample Projects
 
 **Try it.**

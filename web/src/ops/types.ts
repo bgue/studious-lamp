@@ -154,6 +154,8 @@ export interface OpContext {
   log?(line: string): void;
   /** Only on the command line: read another IFC file as a model of its own (revision.compare reads the earlier model with it). */
   readModel?(file: { name: string; bytes: Uint8Array }): Promise<SceneModel>;
+  /** Only on the command line: change the files the model is made of (model.open, model.add, model.remove). `ctx.model` and the partitions are the new ones afterwards. */
+  setModelFiles?(change: (current: ReadonlyArray<{ name: string; bytes: Uint8Array }>) => Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   /** Only on the command line with --render: a headless browser that draws the 3D pictures (issues.overhead). */
   render?: RenderPort;
 }

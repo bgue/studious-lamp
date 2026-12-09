@@ -80,11 +80,11 @@ export async function loadHeadlessScene(files: readonly HeadlessFile[], wasmPath
 
 export async function createHeadlessContext(o: HeadlessOptions): Promise<HeadlessContext> {
   const hash = o.hash ?? sha256HexSync;
-  let model: ModelPort | null = null;
-  if (o.files.length) {
-    const scene = await loadHeadlessScene(o.files, o.wasmPath, o.progress);
-    const files = o.files.map((f) => ({ name: f.name, sha256: hash(f.bytes) }));
-    model = {
+  const portOf = async (fs: readonly HeadlessFile[]): Promise<ModelPort | null> => {
+    if (!fs.length) return null;
+    const scene = await loadHeadlessScene(fs, o.wasmPath, o.progress);
+    const files = fs.map((f) => ({ name: f.name, sha256: hash(f.bytes) }));
+    return {
       modelSetId: sha256HexSync(files.map((f) => f.sha256).sort().join('\n')),
       scene,
       files,
@@ -94,7 +94,9 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
         return r.ids.map((id) => scene.elements[id]!.globalId);
       },
     };
-  }
+  };
+  let current: readonly HeadlessFile[] = o.files;
+  let model: ModelPort | null = await portOf(current);
   let selected: string[] = [];
   const selection: SelectionPort & { count(): number } = {
     count: () => selected.length,
@@ -123,7 +125,8 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
     };
   }
   // partitions: computed on first use, in slices, kept for the run (nothing is stored)
-  const partitions = model ? createPartitionRuntime({ scene: model.scene, modelSetId: model.modelSetId, storage: null, yielder: () => Promise.resolve() }) : null;
+  const partitionsOf = (m: ModelPort | null): ReturnType<typeof createPartitionRuntime> | null => (m ? createPartitionRuntime({ scene: m.scene, modelSetId: m.modelSetId, storage: null, yielder: () => Promise.resolve() }) : null);
+  const partitions = partitionsOf(model);
   if (issues) rememberProjectFile(issues, carried0);
   if (partitions) for (const sp of carried0?.partitions ?? []) void partitions.applyStored(sp);
   const ctx: OpContext = {
@@ -139,6 +142,16 @@ export async function createHeadlessContext(o: HeadlessOptions): Promise<Headles
     signal: o.signal ?? new AbortController().signal,
     progress: (d, t, w) => o.progress?.(d, t, w),
     readModel: (f) => loadHeadlessScene([f], o.wasmPath, o.progress),
+    async setModelFiles(change) {
+      const next = change(current).map((f) => ({ name: f.name, bytes: f.bytes }));
+      const port = await portOf(next);
+      current = next;
+      ctx.model = port;
+      ctx.partitions = partitionsOf(port);
+      // what was selected stays only when the new model still has it
+      const by = port?.scene.byGlobalId;
+      selected = by ? selected.filter((g) => by.has(g)) : [];
+    },
     ...(o.log ? { log: o.log } : {}),
     ...(o.render ? { render: o.render } : {}),
   };
