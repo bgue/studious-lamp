@@ -54,6 +54,10 @@ export interface ScriptApi {
   save(name: string, text: string): boolean;
   load(name: string): string | null;
   remove(name: string): boolean;
+  /** The text of a saved script, read from the store without touching the editor. Null for an unknown name. */
+  peek(name: string): string | null;
+  /** Rename a saved script (the editor shows it under the new name). False for an unknown name or one that is taken. */
+  rename(from: string, to: string): boolean;
   examples(): Array<{ id: string; title: string }>;
   /** The text in the editor ('' before the tab is first shown). */
   text(): string;
@@ -338,6 +342,20 @@ export const animScriptPlugin: AppPlugin = {
         const doc = loadDoc(store, key);
         if (!findScript(doc, name)) return false;
         return saveDoc(store, key, removeScript(doc, name));
+      },
+      peek: (name) => findScript(loadDoc(store, modelKey()), name)?.text ?? null,
+      rename: (from, to) => {
+        const n = cleanName(to);
+        const doc = loadDoc(store, modelKey());
+        const src = findScript(doc, from);
+        if (!src || !n || (findScript(doc, n) && n.toLowerCase() !== src.name.toLowerCase())) return false;
+        if (panel) {
+          panel.setText(src.text, n);
+          panel.save(n);
+          if (n.toLowerCase() !== src.name.toLowerCase()) panel.remove(src.name);
+          return true;
+        }
+        return saveDoc(store, modelKey(), upsertScript(removeScript(doc, src.name), n, src.text));
       },
       examples: () => allExamples().map((e) => ({ id: e.id, title: e.title })),
       text: () => panel?.text ?? '',

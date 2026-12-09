@@ -22,6 +22,9 @@ declare module './types' {
       members(name: string): readonly string[] | null;
       saveIds(name: string, ids: readonly number[]): string | null;
       saveCriteria(name: string, query: string): { name: string; members: number } | { error: string };
+      /** The panel's update, rename, duplicate, delete and import (src/setsEdit.ts). `before` is the list to give `restore` to undo it. */
+      manage(edit: import('../setsEdit').SetEdit): import('../setsEdit').SetEditResult & { before?: import('../selectionSets').SelectionSet[] };
+      restore(sets: readonly import('../selectionSets').SelectionSet[]): void;
     };
     /** The measure tool's scripting object (plugins/measure.ts). */
     /** The field issues (plugins/fieldIssues.ts): the host, the state, the panel. */

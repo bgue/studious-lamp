@@ -44,6 +44,12 @@ export interface PresetsApi {
   /** Save the named sections of the current state as a user preset. Sections this build does not have are listed in `missing`. */
   save(name: string, sections?: string[], description?: string): { preset: Preset; missing: string[] };
   remove(id: string): boolean;
+  /** Rename and/or re-describe a user preset (a built-in one cannot change). False for an unknown or built-in id. */
+  update(id: string, patch: { name?: string; description?: string }): boolean;
+  /** A copy of any preset as a new user preset. */
+  duplicate(id: string): Preset | null;
+  /** Take the current settings of the named sections (the defaults when absent) into an existing user preset; its name and description stay. */
+  recapture(id: string, sections?: string[]): { ok: boolean; missing: string[] };
   /** Id of the last applied preset, or null when none was applied or a setting changed since. */
   active(): string | null;
   /**
@@ -233,6 +239,15 @@ export const presetsPlugin: AppPlugin = {
         return { preset: stored, missing };
       },
       remove: (id) => st.remove(id),
+      update: (id, patch) => st.update(id, patch),
+      duplicate: (id) => st.duplicate(id),
+      recapture(id, sections = DEFAULT_CAPTURE) {
+        const old = st.get(id);
+        if (!old || old.builtIn) return { ok: false, missing: [] };
+        snapshotFactory(app);
+        const { preset, missing } = capturePreset(paramsApp(app), sections, { name: old.name, description: old.description, takenIds: new Set(st.list().map((p) => p.id)) }, env());
+        return { ok: st.setContent(id, preset), missing };
+      },
       active: () => activeId,
       markActive(id, note) {
         const p = st.get(id);

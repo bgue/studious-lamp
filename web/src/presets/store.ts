@@ -85,6 +85,18 @@ export class PresetStore {
     return true;
   }
 
+  /** Replace what a user preset holds (the settings it applies, its actions and framing) with that of `from`; its id, name and description stay. */
+  setContent(id: string, from: Pick<Preset, 'base' | 'params' | 'actions' | 'frame'>): boolean {
+    const p = this.user.find((x) => x.id === id);
+    if (!p) return false;
+    p.base = from.base;
+    p.params = JSON.parse(JSON.stringify(from.params)) as Preset['params'];
+    if (from.actions?.length) p.actions = [...from.actions]; else delete p.actions;
+    if (from.frame) p.frame = from.frame; else delete p.frame;
+    this.changed(true);
+    return true;
+  }
+
   /** A copy of any preset as a new user preset. */
   duplicate(id: string): Preset | null {
     const p = this.get(id);

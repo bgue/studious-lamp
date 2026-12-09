@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-185 operators, 48 of them run without the viewer.
+206 operators, 48 of them run without the viewer.
 
 ### 4D
 
@@ -274,9 +274,21 @@ Needs: viewer, model.
 | `export.glb` | export | no | palette, mcp |
 | `ifc.save` | export | no | palette, mcp |
 | `ifc.saveCleaned` | export | no | palette, mcp |
+| `preset.delete` | write | no | palette, mcp |
+| `preset.duplicate` | write | no | palette, mcp |
+| `preset.export` | export | no | palette, mcp, script |
+| `preset.import` | write | no | palette, mcp |
+| `preset.rename` | write | no | palette, mcp |
+| `preset.save` | write | no | palette, mcp |
+| `preset.update` | write | no | palette, mcp |
 | `quantities.export` | export | yes | palette, cli, mcp |
 | `quantities.table` | read | yes | palette, cli, mcp, script |
+| `sets.delete` | write | no | palette, mcp |
+| `sets.duplicate` | write | no | palette, mcp |
 | `sets.export` | export | yes | palette, cli, mcp |
+| `sets.import` | write | no | palette, mcp |
+| `sets.rename` | write | no | palette, mcp |
+| `sets.update` | write | no | palette, mcp |
 
 **`export.glb`**: Export the model as glb. Builds a glb of the model as it is after cleanup and simplification, with the properties unless you strip them, and downloads it.
 
@@ -293,6 +305,56 @@ Needs: viewer, model.
 **`ifc.saveCleaned`**: IFC: save a cleaned copy. Writes a copy of the IFC file without the elements that cleanup hid. The source file is not changed. Needs the IFC file the model was opened from.
 
 - `withClassification` (boolean, default `true`): Write the classification of the elements that stay.
+
+Needs: viewer, model.
+
+**`preset.delete`**: Preset: delete. Deletes one user preset. Built-in presets cannot be deleted. The run can be undone with ops.undoLast.
+
+- `preset` (string, required): The preset: its id, name or key number (preset.list gives them).
+
+Needs: viewer, model.
+
+**`preset.duplicate`**: Preset: duplicate. Copies any preset, built-in ones too, as a new user preset named "<name> copy".
+
+- `preset` (string, required): The preset: its id, name or key number (preset.list gives them).
+
+Needs: viewer, model.
+
+**`preset.export`**: Presets: export a file. Writes the user presets (or all with all) as an xray-presets file that preset.import and the Presets panel read.
+
+- `all` (boolean, default `false`): Include the built-in presets.
+
+Needs: viewer.
+
+**`preset.import`**: Presets: import. Adds the presets of an xray-presets file or document as user presets. Ids and names are made unique.
+
+- `file` (object, a file, optional): The .json file from the Presets panel or preset.export. The file picker opens in the viewer when neither file nor document is given.
+- `document` (object, optional): The document itself, as the export gives it, instead of a file.
+
+Needs: viewer, model.
+
+**`preset.rename`**: Preset: rename. Renames a user preset. A name that is taken gets a number.
+
+- `preset` (string, required): The preset: its id, name or key number (preset.list gives them).
+- `name` (string, required): The new name.
+
+Needs: viewer, model.
+
+**`preset.save`**: Preset: save the current look. Saves the current settings as a user preset. sections lists which groups of settings to keep; the usual ones when absent.
+
+- `name` (string, required): The name of the preset.
+- `description` (string, optional): One sentence about it.
+- `sections` (array, optional): The sections of the parameters to keep, such as ["xray", "section"].
+
+Needs: viewer, model.
+
+**`preset.update`**: Preset: update. Changes a user preset: its name, its description, and with recapture the settings it holds (taken from the viewer now). Built-in presets cannot change.
+
+- `preset` (string, required): The preset: its id, name or key number (preset.list gives them).
+- `name` (string, optional): A new name.
+- `description` (string, optional): A new description.
+- `recapture` (boolean, default `false`): Take the current settings into the preset.
+- `sections` (array, optional): With recapture: the sections to keep. The usual ones when absent.
 
 Needs: viewer, model.
 
@@ -314,6 +376,18 @@ Needs: model.
 
 Needs: model.
 
+**`sets.delete`**: Set: delete. Deletes one set. The run can be undone with ops.undoLast.
+
+- `set` (string, required): The set: its name (sets.list gives them).
+
+Needs: viewer, model.
+
+**`sets.duplicate`**: Set: duplicate. Copies a set with its members or query to the place after it, named "<name> copy".
+
+- `set` (string, required): The set: its name (sets.list gives them).
+
+Needs: viewer, model.
+
 **`sets.export`**: Sets: export a criteria set. Writes a selection set made from a criteria text as an xray-sets file (sets.json), ready to import in the Sets panel.
 
 - `name` (string, required): Name of the set.
@@ -321,6 +395,27 @@ Needs: model.
 - `model` (string, optional): The model name the sets file is for (the sample name, such as fzk-haus); "model" when empty.
 
 Needs: model.
+
+**`sets.import`**: Sets: import. Adds the sets of an xray-sets file or document. A set with the same name is replaced; criteria sets are evaluated against this model.
+
+- `file` (object, a file, optional): The .json file from the Sets panel or sets.export. The file picker opens in the viewer when neither file nor document is given.
+- `document` (object, optional): The document itself, as the export gives it, instead of a file.
+
+Needs: viewer, model.
+
+**`sets.rename`**: Set: rename. Renames a set. A name that is taken gets a number.
+
+- `set` (string, required): The set: its name (sets.list gives them).
+- `to` (string, required): The new name.
+
+Needs: viewer, model.
+
+**`sets.update`**: Set: update. Updates a set: a plain set takes the current selection as its members; a criteria set is evaluated again. With query the set becomes a criteria set with that query.
+
+- `set` (string, required): The set: its name (sets.list gives them).
+- `query` (string, criteria, optional): A new query for the set, such as ifcClass = 'IfcWall'. Without it a plain set takes the selection.
+
+Needs: viewer, model.
 
 ### Export
 
@@ -1226,6 +1321,48 @@ Needs: viewer, model.
 
 Needs: viewer.
 
+### Script
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `scripts.delete` | write | no | palette, mcp |
+| `scripts.get` | read | no | palette, mcp, script |
+| `scripts.list` | read | no | palette, mcp, script |
+| `scripts.rename` | write | no | palette, mcp |
+| `scripts.save` | write | no | palette, mcp |
+
+**`scripts.delete`**: Script: delete. Deletes one saved script. The run can be undone with ops.undoLast.
+
+- `name` (string, required): The name of the saved script (scripts.list gives them).
+
+Needs: viewer.
+
+**`scripts.get`**: Script: read a saved one. The text of one saved script. The editor is left as it is.
+
+- `name` (string, required): The name of the saved script (scripts.list gives them).
+
+Needs: viewer.
+
+**`scripts.list`**: Scripts: list the saved ones. The saved animation scripts of this model: their names and sizes.
+
+- No parameters.
+
+Needs: viewer.
+
+**`scripts.rename`**: Script: rename. Renames a saved script. A name that is already taken is refused.
+
+- `name` (string, required): The name of the saved script (scripts.list gives them).
+- `to` (string, required): The new name.
+
+Needs: viewer.
+
+**`scripts.save`**: Script: save. Saves a script under a name, replacing a saved script of that name. The script is not run. Up to 100 scripts of 200000 characters.
+
+- `name` (string, required): The name of the saved script (scripts.list gives them).
+- `text` (string, required): The script text.
+
+Needs: viewer.
+
 ### Selection
 
 | Operator | Effect | Without the viewer | Offered in |
@@ -1572,13 +1709,17 @@ Needs: viewer, model.
 | `shot.delete` | destructive | no | palette, mcp |
 | `shot.describe` | read | yes | palette, mcp, script, cli |
 | `shot.duplicate` | write | no | palette, mcp |
+| `shot.export` | export | no | palette, mcp, script |
 | `shot.get` | read | no | palette, mcp, script |
 | `shot.go` | view | no | palette, mcp, script |
+| `shot.import` | write | no | palette, mcp |
+| `shot.link` | read | no | palette, mcp, script |
 | `shot.list` | read | no | palette, mcp, script |
 | `shot.move` | write | no | palette, mcp |
 | `shot.rename` | write | no | palette, mcp |
 | `shot.save` | write | no | palette, mcp |
 | `shot.set` | write | no | palette, mcp |
+| `shot.update` | write | no | palette, mcp |
 | `view.frame` | view | no | palette, mcp, script |
 | `view.frameAll` | view | no | palette, cli, mcp, script |
 | `view.frameSelection` | view | no | palette, cli, mcp, script |
@@ -1644,6 +1785,12 @@ Needs nothing but itself.
 
 Needs: viewer, model.
 
+**`shot.export`**: Shots: export a file. Writes every shot of the model as a views file that shot.import and the Views tab read.
+
+- `thumbnails` (boolean, default `true`): Keep the small pictures. Off makes a smaller file.
+
+Needs: viewer, model.
+
 **`shot.get`**: Shot: read fields. The fields of a shot by path (camera.position, camera.azimuth, caption.title, output.width ...) and its camera angles. Without paths: all fields.
 
 - `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
@@ -1660,6 +1807,19 @@ Needs: viewer, model.
 - `animate` (boolean, default `true`): Fly there (true) or jump (false).
 
 Needs: viewer.
+
+**`shot.import`**: Shots: import a file. Adds the shots of a views file to this model. A shot with the same id is replaced. The file picker opens in the viewer when no file is given.
+
+- `file` (object, a file, optional): The .json file from shot.export or the Views tab. The file picker opens in the viewer when neither file nor document is given.
+- `document` (object, optional): The document itself, as the export gives it, instead of a file.
+
+Needs: viewer, model.
+
+**`shot.link`**: Shot: share link. The link that opens this model on a shot, to copy into a message. The camera and the settings are in the link, not the model.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+
+Needs: viewer, model.
 
 **`shot.list`**: Shots: list. The shots of this model in order, with their tags, caption and 4D date. A shot is a saved view.
 
@@ -1696,6 +1856,12 @@ Needs: viewer, model.
 - `fields` (object, optional): Several fields at once: path to value.
 - `north` (string, `project` / `true`, default `"project"`): Which north the azimuth counts from: the model's own (project) or true north from the map alignment.
 - `trueNorth` (number, deg, -360..360, optional): With north true: the bearing of the model north from true north. The map alignment gives it when absent.
+
+Needs: viewer, model.
+
+**`shot.update`**: Shot: update from the view. Takes the current view into a shot again: the camera, cuts, modes, selection and hides. The name, caption and drawings stay.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
 
 Needs: viewer, model.
 
