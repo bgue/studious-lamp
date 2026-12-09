@@ -98,3 +98,12 @@ document.body.addEventListener("htmx:configRequest", (event) => {
   const meta = document.querySelector('meta[name="csrf-token"]');
   if (meta instanceof HTMLMetaElement) event.detail.headers["X-CSRF-Token"] = meta.content;
 });
+
+// A photo field loads its uploader on first use (htmx swaps do not run script tags).
+document.addEventListener("change", (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || !input.matches("input[data-photo]")) return;
+  if (input.dataset.photoBound === "1") return; // the module's own listener takes it from here
+  input.dataset.photoBound = "1";
+  import("/web/static/photoupload.js").then((module) => module.bind(input).run());
+});

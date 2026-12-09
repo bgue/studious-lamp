@@ -205,6 +205,20 @@ def test_a_file_that_is_no_longer_current_frees_a_place(db: DbTarget) -> None:
         env.attach(record, photo(11), "photo")
 
 
+def test_a_quarantined_file_counts_so_the_eleventh_is_refused_with_the_scan_off(
+    db: DbTarget,
+) -> None:
+    """P2-VP2 S9 (S6 review F3): the count sees ``quarantined`` files as well as ``available``."""
+    env = Env(db, scan_inline=False)
+    record = env.record("quality.PunchItem", "PUNCH-1")
+    for n in range(10):
+        assert env.attach(record, photo(n), "photo").status == "quarantined"
+    with pytest.raises(SlotFullError, match=r"^slot 'photo' holds at most 10 files$"):
+        env.attach(record, photo(10), "photo")
+    assert len(env.files(record, "photo")) == 10
+    assert env.reattach(record, photo(4), "photo").already_attached is True  # a retry is not
+
+
 def test_a_rejected_file_does_not_count(db: DbTarget) -> None:
     env = Env(db, scanner=Rejecting())
     record = env.record("quality.PunchItem", "PUNCH-1")

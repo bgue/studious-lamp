@@ -62,7 +62,11 @@ def test_the_form_shows_each_field_the_variant_and_the_hidden_csrf(
     assert response.status_code == 200
     doc = htmlkit.parse(response.text)
     names = {"subject", "general_type", "need_by", "priority", "for_record_id"}
-    assert set(doc.field_names()) == names | {"variant", "csrf"}
+    assert set(doc.field_names()) == names | {
+        "variant",
+        "csrf",
+        "idempotency_key",
+    }  # P2-VP2 S9: the hidden key
     assert {f.name for f in general.fields} == names
     for ident in ("f-subject", "f-general_type", "f-need_by", "f-priority", "f-for_record_id"):
         assert doc.by_id(ident) is not None, ident

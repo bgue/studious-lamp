@@ -328,6 +328,8 @@ def run_command(
     effective_at: str | None = None,
     path: str = "",
     guard: bool = True,
+    before: Callable[[UnitOfWork, Command], None] | None = None,
+    after: Callable[[UnitOfWork, CommandResult], None] | None = None,
 ) -> CommandResult:
     """Everything a command endpoint does once the model is built, once, for every caller.
 
@@ -341,6 +343,11 @@ def run_command(
     caller with no ``guard`` dependency (the web action route) is held to the same check as the JSON
     endpoint. The JSON endpoints pass ``guard=False``: their ``guard`` dependency already ran both,
     before the body was read.
+
+    ``before(uow, command)`` and ``after(uow, result)`` are the web create route's hooks (photos,
+    P2-VP2 S9), called inside the command's own unit of work: ``before`` after the idempotency check
+    (a replay returns first and never calls it) and before the handler; ``after`` after the handler
+    and before the idempotency result is recorded. A raise from either rolls back the whole unit.
     """
     actor = command.actor
     if guard:
@@ -361,6 +368,8 @@ def run_command(
         )  # the claim is in this transaction: it commits with the events or not at all
         if replay is not None:
             return idempotency.replay_result(uow.conn(), replay, viewer_for(principal))
+        if before is not None:
+            before(uow, command)
         command = check_intent(command, uow.conn(), viewer_for(principal))
         with intent_scope(command.intent):
             if spec.needs_holds:
@@ -373,6 +382,8 @@ def run_command(
                 result = cast(Any, spec.handler)(uow, command, roles=workflow_roles(principal))
             else:
                 result = spec.handler(uow, command)
+            if after is not None:
+                after(uow, result)
             idempotency.record(
                 uow.conn(), actor, command.idempotency_key, idempotency.result_ids_of(result)
             )

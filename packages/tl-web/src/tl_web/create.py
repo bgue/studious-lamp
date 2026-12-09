@@ -20,14 +20,26 @@ e. everything else is ``tl_api.commands.run_command``'s (the command's own acces
    version, guards), shown by ``WebRoute`` as the status line ``! <the API's text>``.
 
 The requester is the actor of the command, never a field: a posted ``requester`` or any other name
-that is not a field of the row is ignored. The route offers no ``Idempotency-Key``: a double submit
-makes two records (ADR-0027 is the API's path).
+that is not a field of the row is ignored.
+
+A retried submit writes once (P2-VP2 S9, ADR-0033 decision 7a(a)): every form carries a hidden
+``idempotency_key`` minted when it is rendered (one per render), and the ``Idempotency-Key`` header,
+when present, wins; the key goes on the built command and ``run_command`` does the check and the
+replay in the command's own unit of work.
+
+A row with a ``photo`` field also reads ``upload_ids`` (the ids the uploader was answered, at most
+10, each an id) and ``captured_at`` (optional, ISO-8601 with an offset, used only for the late
+window and not stored). The photos are attached in the same unit of work as the command
+(``tl_core.files.photo_attach``): ``upload_missing`` (422) and ``too_late`` (409) refuse the whole
+create, answer a fixed text and the header ``X-Refusal-Reason``, and write nothing. A replay
+answers the first result and does not look at the uploads (the first delivery released them).
 """
 
 from __future__ import annotations
 
 import re
-from datetime import date
+import secrets
+from datetime import date, datetime
 
 from fastapi import Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -36,6 +48,9 @@ from tl_api.commands import command_spec, run_command
 from tl_core.auth.errors import ForbiddenError
 from tl_core.auth.module_roles import holder_for_principal, normalise_word, require_word
 from tl_core.auth.types import Principal
+from tl_core.confidentiality import viewer_for
+from tl_core.files.photo_attach import PhotoHooks, UploadMissing, free_uploads, photo_hooks
+from tl_core.files.photo_window import TooLate
 
 from tl_web import csrf, present
 from tl_web.actions import field_views
@@ -50,6 +65,12 @@ DATE_SHAPE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 #: A record type of a ``record`` field -> the read that lists the records of it. A type with no
 #: read offers no options (a reader can pick nothing, so every value is refused).
 OPTION_READS = {"awp.IWP": "list_iwps", "awp.CWP": "list_cwps"}
+#: A photo field takes at most this many uploads (the slot of every record type holds ten).
+MAX_UPLOADS = 10
+UPLOAD_ID = re.compile(r"[0-9A-Za-z]{26}")
+#: The two whole refusals of the photos: reason -> status. The texts are the core's constants.
+REFUSAL_STATUS = {"upload_missing": 422, "too_late": 409}
+UNAVAILABLE = "file storage is not configured on this server"
 
 
 def _row(command: str, variant: str, project: str) -> present.CreateUi | None:
@@ -137,6 +158,8 @@ def _answers(
     """
     answers: dict[str, str] = {}
     for field in row.fields:
+        if field.kind == "photo":  # not an answer of the command: ``_photos`` reads it
+            continue
         value = values.get(field.name, "").strip()
         if field.kind == "choice":
             value = value or field.default
@@ -165,6 +188,73 @@ def _iso_date(value: str) -> bool:
     return True
 
 
+def _photos(
+    row: present.CreateUi, values: dict[str, str], uploads: list[str]
+) -> tuple[list[str], datetime | None, str | None]:
+    """``(upload ids, captured_at, first problem)`` of a row with a ``photo`` field; a row without
+    one reads neither (a posted ``upload_ids`` or ``captured_at`` is ignored there)."""
+    fields = [f for f in row.fields if f.kind == "photo"]
+    if not fields:
+        return [], None, None
+    if len(uploads) > MAX_UPLOADS:
+        return [], None, f"{fields[0].label}: at most {MAX_UPLOADS} photos"
+    if any(UPLOAD_ID.fullmatch(upload_id) is None for upload_id in uploads):
+        return [], None, f"{fields[0].label}: add the photos again"
+    if fields[0].required and not uploads:
+        return [], None, f"{fields[0].label} is required"
+    captured: datetime | None = None
+    text = values.get("captured_at", "").strip()
+    if text:
+        try:
+            captured = datetime.fromisoformat(text)
+        except ValueError:
+            captured = None
+        if captured is None or captured.tzinfo is None:
+            return [], None, "captured_at: write it as ISO-8601 with an offset"
+    return uploads, captured, None
+
+
+def _hooks(
+    request: Request,
+    command: str,
+    project: str,
+    principal: Principal,
+    upload_ids: list[str],
+    captured: datetime | None,
+) -> PhotoHooks | None:
+    """The hooks that attach the photos in the command's unit of work, or ``None`` for no photos."""
+    if not upload_ids:
+        return None
+    ctx = request.app.state.ctx
+    return photo_hooks(
+        ctx.files,
+        ctx.objects,
+        command_name=command,
+        actor=principal.actor,
+        source="tui",
+        project=project,
+        upload_ids=upload_ids,
+        captured_at=captured,
+        viewer=viewer_for(principal),
+    )
+
+
+def _refused(
+    request: Request, project: str, refusal: UploadMissing | TooLate, upload_ids: list[str]
+) -> Response:
+    """The whole-create refusal: ``too_late`` first frees the uploads it names, in a unit of its own
+    (the refusal rolled the create's back); ``upload_missing`` frees nothing."""
+    principal: Principal = request.scope[PRINCIPAL_KEY]
+    if isinstance(refusal, TooLate):
+        ctx = request.app.state.ctx
+        free_uploads(
+            ctx.backend, ctx.objects, actor=principal.actor, project=project, upload_ids=upload_ids
+        )
+    answer = status_fragment(request, str(refusal), REFUSAL_STATUS[refusal.reason])
+    answer.headers["X-Refusal-Reason"] = refusal.reason
+    return answer
+
+
 def _form(request: Request, project: str, command: str, values: dict[str, str]) -> Response:
     refusal, row = _gate(request, project, command, values)
     if refusal is not None or row is None:
@@ -181,10 +271,14 @@ def _form(request: Request, project: str, command: str, values: dict[str, str]) 
         fields=field_views(row.fields, picks),
         variant=row.variant,
         url=f"/web/p/{project}/new/{command}",
+        idempotency_key=secrets.token_urlsafe(18),  # one per render: a double submit is one write
+        upload_url=f"/web/uploads/p/{project}",
     )
 
 
-def _run(request: Request, project: str, command: str, values: dict[str, str]) -> Response:
+def _run(
+    request: Request, project: str, command: str, values: dict[str, str], uploads: list[str]
+) -> Response:
     refusal, row = _gate(request, project, command, values)
     if refusal is not None or row is None:
         return refusal or not_found_page(request)
@@ -193,33 +287,52 @@ def _run(request: Request, project: str, command: str, values: dict[str, str]) -
     answers, problem = _answers(row, values, _options(request, project, row))
     if problem is not None:
         return status_fragment(request, problem, 422)
+    upload_ids, captured, problem = _photos(row, values, uploads)
+    if problem is not None:
+        return status_fragment(request, problem, 422)
+    ctx = request.app.state.ctx
+    if upload_ids and (ctx.files is None or ctx.objects is None):
+        return status_fragment(request, UNAVAILABLE, 503)
     principal: Principal = request.scope[PRINCIPAL_KEY]
     built = row.build(answers)  # a model refusal (``ValidationError``) is shown by ``WebRoute``
     stamped = present.stamp(built, actor=principal.actor, scope=f"project:{project}")
-    run_command(
-        request.app.state.ctx,
-        spec,
-        stamped,
-        principal=principal,
-        path=request.url.path,
-    )
+    key = request.headers.get("idempotency-key") or values.get("idempotency_key", "")
+    if key:  # the header wins; a bad key is ``run_command``'s refusal (the text names no key)
+        stamped = stamped.model_copy(update={"idempotency_key": key})
+    hooks = _hooks(request, command, project, principal, upload_ids, captured)
+    try:
+        run_command(
+            ctx,
+            spec,
+            stamped,
+            principal=principal,
+            path=request.url.path,
+            before=None if hooks is None else hooks.before,
+            after=None if hooks is None else hooks.after,
+        )
+    except (UploadMissing, TooLate) as refusal:
+        return _refused(request, project, refusal, upload_ids)
     done = status_fragment(request, f"{row.label}: done", error=False)
     done.headers["HX-Refresh"] = "true"  # the rows and the bar follow what the command made
     return done
 
 
-async def _values(request: Request) -> dict[str, str]:
+async def _values(request: Request) -> tuple[dict[str, str], list[str]]:
+    """The posted text fields, and the repeated ``upload_ids`` (kept apart: ``items`` keeps one)."""
     form = await request.form()
-    return {k: v for k, v in form.items() if isinstance(v, str)}
+    values = {k: v for k, v in form.items() if isinstance(v, str)}
+    return values, [v for v in form.getlist("upload_ids") if isinstance(v, str)]
 
 
 @router.post(PATH + "/form", dependencies=[Depends(csrf.verify)])
 async def create_form(request: Request, project: str, command: str) -> Response:
     """The questions of a create form for the panel (the submit route asks them again)."""
-    return await run_in_threadpool(_form, request, project, command, await _values(request))
+    values, _ = await _values(request)
+    return await run_in_threadpool(_form, request, project, command, values)
 
 
 @router.post(PATH, dependencies=[Depends(csrf.verify)])
 async def create_record(request: Request, project: str, command: str) -> Response:
     """Validate, build, stamp and run the command of a create form."""
-    return await run_in_threadpool(_run, request, project, command, await _values(request))
+    values, uploads = await _values(request)
+    return await run_in_threadpool(_run, request, project, command, values, uploads)

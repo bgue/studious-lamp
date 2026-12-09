@@ -168,7 +168,7 @@ _CURRENT_IN_SLOT_SQL = text(
 )
 _COUNT_IN_SLOT_SQL = text(
     "SELECT COUNT(*) FROM cur_files WHERE record_id = :record_id AND slot = :slot "
-    "AND status = 'available' AND superseded_by IS NULL"
+    "AND status IN ('available', 'quarantined') AND superseded_by IS NULL"
 )
 _PENDING_SQL = (
     "SELECT file_id, scope FROM cur_files WHERE status = 'quarantined'{scope} "
