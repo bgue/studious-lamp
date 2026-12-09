@@ -237,8 +237,22 @@ export const issuesPlugin: AppPlugin = {
       if (!t || !bcf.inScope(t)) return null;
       return { guid: t.guid, number: bcf.pinNumber(t) };
     };
+    // Several issues picked as a group (Shift-drag on the plan, the checkbox column): the Properties tab sums them up until a single issue is picked.
+    let multiSig = '';
+    let multiAt = -1;
+    let multiSeq = 0;
+    c.multi = () => {
+      const p = window.__xrayField?.picked() ?? [];
+      const sig = p.length > 1 ? p.join(',') : '';
+      if (sig !== multiSig) { multiSig = sig; multiAt = bcf.pickSeq; if (sig) multiSeq++; }
+      return sig && multiAt === bcf.pickSeq ? p : [];
+    };
     setPropsIssueSource({
-      current: () => (c.detailInProps ? issueCurrent() : null),
+      current: () => {
+        if (!c.detailInProps) return null;
+        const m = c.multi();
+        return m.length ? { guid: m[0]!, number: null, count: m.length } : issueCurrent();
+      },
       mount: (host, active) => {
         detailPanel = buildIssuesPanel(host, c, 'detail', { active });
         detailPanel.root.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow:auto';
@@ -246,18 +260,19 @@ export const issuesPlugin: AppPlugin = {
         return { render: () => panel.render(), dispose: () => { panel.dispose(); if (detailPanel === panel) detailPanel = null; } };
       },
       onChange: (cb) => c.onChange(cb),
-      pickSeq: () => bcf.pickSeq,
+      pickSeq: () => { c.multi(); return bcf.pickSeq + multiSeq; },
     });
     syncDock();
 
-    let lastPick = bcf.pickSeq;
+    let lastPick = bcf.pickSeq + multiSeq;
     c.onChange(() => {
       place();
       updateStatus();
       syncOpen();
       // an issue picked on purpose (a pin, the plan, Nearby, a new issue) shows in Properties when the right sidebar is open
-      if (bcf.pickSeq !== lastPick) {
-        lastPick = bcf.pickSeq;
+      const seq = (c.multi(), bcf.pickSeq + multiSeq);
+      if (seq !== lastPick) {
+        lastPick = seq;
         if (c.detailInProps && !getRightSidebar()?.state.collapsed) getRightSidebar()?.showTab('properties');
       }
     });

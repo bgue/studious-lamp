@@ -38,7 +38,7 @@ lines.push(
     'The tooltip shows the lines in this order: Intent, Impact, Use, Ref.',
   '',
 );
-lines.push('Switch the tooltips off with `window.__xrayHelp.disable()` or `localStorage["xray.help"] = "off"`.', '');
+lines.push('Switch the tooltips off with `window.__xrayHelp.disable()` or `settings.set ui.help.enabled false`.', '');
 lines.push('## Contents', '');
 lines.push('- [Glossary](#glossary)');
 for (const g of order) lines.push(`- [${g}](#${g.toLowerCase().replace(/[^a-z0-9 -]/g, '').trim().replace(/ +/g, '-')})`);

@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-220 operators, 48 of them run without the viewer.
+223 operators, 51 of them run without the viewer.
 
 ### 4D
 
@@ -1097,12 +1097,35 @@ Needs: viewer, model.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `model.add` | write | yes | palette, cli, mcp |
 | `model.info` | read | yes | palette, cli, mcp, script |
+| `model.open` | write | yes | palette, cli, mcp |
+| `model.remove` | write | yes | palette, cli, mcp |
 | `model.summary` | read | yes | palette, cli, mcp, script |
+
+**`model.add`**: Model: add a file. Adds an IFC file to the open model, so that the files are one model. Selection, hides, views and sets stay.
+
+- `path` (string, optional): The file: a path relative to the page in the viewer, a file path on the command line. Not over MCP: give a url.
+- `url` (string, optional): The address of the file, http or https. A file of another site is read only after the person confirms.
+
+Needs: model.
 
 **`model.info`**: Model information. Files, element and storey counts and the IFC classes of the open model.
 
 - No parameters.
+
+Needs: model.
+
+**`model.open`**: Model: open a file. Opens an IFC (.ifc, .ifczip) or glb file as the model, in place of the open one. Give a path or a url, not both.
+
+- `path` (string, optional): The file: a path relative to the page in the viewer, a file path on the command line. Not over MCP: give a url.
+- `url` (string, optional): The address of the file, http or https. A file of another site is read only after the person confirms.
+
+Needs nothing but itself.
+
+**`model.remove`**: Model: remove a file. Takes one file out of the open model. The last file cannot be removed: open another model instead.
+
+- `name` (string, required): The file name as the Models list shows it.
 
 Needs: model.
 
@@ -1889,7 +1912,7 @@ Needs: viewer, model.
 **`shot.describe`**: Shots: describe the fields. Every field a shot has: its path, type, default, unit and help. With a shot, also its value. This is the registry the edit dialog and shot.set use.
 
 - `shot` (string, optional): A shot to read the values of; none gives the types only.
-- `group` (string, optional): Only one group: Name, Camera, Caption, Output or Content.
+- `group` (string, optional): Only one group: Name, Camera, Caption, Output, Content or View settings.
 
 Needs nothing but itself.
 
@@ -1908,7 +1931,7 @@ Needs: viewer, model.
 **`shot.get`**: Shot: read fields. The fields of a shot by path (camera.position, camera.azimuth, caption.title, output.width ...) and its camera angles. Without paths: all fields.
 
 - `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
-- `paths` (array, optional): The field paths to read; all when absent.
+- `paths` (array, optional): The field paths to read; the own fields of the shot and the view settings it sets when absent.
 - `north` (string, `project` / `true`, default `"project"`): Which north the azimuth counts from: the model's own (project) or true north from the map alignment.
 - `trueNorth` (number, deg, -360..360, optional): With north true: the bearing of the model north from true north. The map alignment gives it when absent.
 

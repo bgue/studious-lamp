@@ -3,7 +3,7 @@
 //
 // The text comes from the repository's CHANGELOG.md, imported at build time (?raw), so the single-file build carries it and
 // nothing is fetched. The release number is the build's (src/whatsnew/release.ts). The last release this browser saw is kept in
-// localStorage['xray.whatsnew'] only: never in settings, params, share links or packed pages.
+// the setting ui.whatsNew.seen (this browser) only: never in settings, params, share links or packed pages.
 // Rules (src/whatsnew/changelog.ts decideWhatsNew): no key -> first start ever, no card, the number is stored; older key -> card;
 // packed pages, kiosk pages, ?embed and framed pages never show it.
 // Card: focused when it appears, Escape or Dismiss closes it. Docs: docs-features/whats-new.md.
@@ -19,8 +19,8 @@ import changelogText from '../../../CHANGELOG.md?raw';
 import { decideWhatsNew, isQuietMode, parseChangelog } from '../whatsnew/changelog';
 import type { ChangelogSection } from '../whatsnew/changelog';
 import { RELEASE } from '../whatsnew/release';
+import { readStored, writeStored } from '../settings/stored';
 
-const KEY = 'xray.whatsnew';
 const STYLE_ID = 'xray-whatsnew-style';
 
 const CSS = `
@@ -68,20 +68,18 @@ function releasedSections(): ChangelogSection[] {
   return parseChangelog(changelogText).filter((s) => s.release !== null && s.lines.length > 0);
 }
 
-function readStored(): { stored: string | null; ok: boolean } {
+function readSeen(): { stored: string | null; ok: boolean } {
   try {
-    return { stored: window.localStorage.getItem(KEY), ok: true };
+    window.localStorage.getItem('xray.probe');
+    const v = readStored('ui.whatsNew.seen');
+    return { stored: typeof v === 'number' ? String(v) : null, ok: true };
   } catch {
     return { stored: null, ok: false };
   }
 }
 
-function writeStored(n: number): void {
-  try {
-    window.localStorage.setItem(KEY, String(n));
-  } catch {
-    /* private window or blocked storage: the card is not shown then either (see readStored) */
-  }
+function writeSeen(n: number): void {
+  writeStored('ui.whatsNew.seen', n); // private window or blocked storage: the card is not shown then either (see readSeen)
 }
 
 function quiet(): boolean {
@@ -222,10 +220,10 @@ export const whatsNewPlugin: AppPlugin = {
       run: () => dialog.open(),
     });
 
-    const st = readStored();
+    const st = readSeen();
     const newest = releasedSections()[0] ?? null;
     const d = decideWhatsNew({ current: RELEASE, stored: st.stored, storageOk: st.ok, quiet: quiet(), hasLines: newest !== null });
-    if (RELEASE !== null && d.store && !d.show) writeStored(RELEASE);
+    if (RELEASE !== null && d.store && !d.show) writeSeen(RELEASE);
     // the card waits for the first model, so it does not sit over the loading text; the number is stored when it shows
     if (d.show && newest && RELEASE !== null) pending = { newest, release: RELEASE, dialog };
   },
@@ -234,7 +232,7 @@ export const whatsNewPlugin: AppPlugin = {
     const p = pending;
     if (!p) return;
     pending = null;
-    writeStored(p.release);
+    writeSeen(p.release);
     showCard(p.newest, p.dialog, app.canvas);
   },
 };

@@ -1,5 +1,7 @@
 // Export options: the shape, the defaults, the check and the file name. Pure (the dialog is in ui.ts).
 
+import { readStoredFields, writeStoredFields } from '../../settings/stored';
+import type { Store } from '../../settings/stored';
 import type { Quality, VideoFormat } from './encoder';
 import { bitrateFor } from './encoder';
 import { FPS_CHOICES, frameCount } from './schedule';
@@ -19,7 +21,8 @@ export interface ExportOptions {
 
 export const DEFAULT_OPTIONS: ExportOptions = { size: '1920x1080', fps: 30, quality: 'medium', format: 'auto', hud: true, name: '' };
 
-export const OPTIONS_KEY = 'xray.record.options';
+/** The options are kept as the settings film.record.* (the name is never kept). */
+export const OPTION_FIELDS = { size: 'film.record.size', fps: 'film.record.fps', quality: 'film.record.quality', format: 'film.record.format', hud: 'film.record.hud' } as const;
 
 const FORMATS: VideoFormat[] = ['auto', 'mp4', 'webm', 'png'];
 const QUALITIES: Quality[] = ['low', 'medium', 'high'];
@@ -62,19 +65,15 @@ export function summarize(duration: number, o: ExportOptions, width: number, hei
   return { frames, megabytes: bytes / 1e6 };
 }
 
-export function loadOptions(storage: Pick<Storage, 'getItem'> | null): ExportOptions {
+export function loadOptions(storage: Store | null): ExportOptions {
   try {
-    const t = storage?.getItem(OPTIONS_KEY);
-    return t ? sanitizeOptions(JSON.parse(t)) : { ...DEFAULT_OPTIONS };
+    const o = storage ? readStoredFields(OPTION_FIELDS, storage) : null;
+    return o ? sanitizeOptions(o) : { ...DEFAULT_OPTIONS };
   } catch {
     return { ...DEFAULT_OPTIONS };
   }
 }
 
-export function saveOptions(storage: Pick<Storage, 'setItem'> | null, o: ExportOptions): void {
-  try {
-    storage?.setItem(OPTIONS_KEY, JSON.stringify({ ...o, name: '' }));
-  } catch {
-    /* private mode */
-  }
+export function saveOptions(storage: Store | null, o: ExportOptions): void {
+  if (storage) writeStoredFields(OPTION_FIELDS, o as unknown as Record<string, unknown>, storage);
 }

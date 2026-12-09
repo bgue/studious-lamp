@@ -1,10 +1,11 @@
 // DOM of the "Views" tab of the sidebar: save, play, export / import, a filter box, the chips All / With drawings / On sheets / In an
 // issue and the list of views (saved views and the views that only have a drawing layer, src/views/unified.ts).
 // One-line rows (grip · number · name · summary · ⋯) with the thumbnail shown next to the row on hover, or a compact
-// grid of thumbnails (the grid toggle; the choice and the dwell time persist in localStorage `xray.views.ui`).
+// grid of thumbnails (the grid toggle; the choice and the dwell time persist as the settings ui.views.grid and ui.views.dwellMs).
 // Rows are reordered by dragging the grip (pointer events, so touch works too) or with Alt+ArrowUp / Alt+ArrowDown.
 // State lives in the plugin (src/plugins/views.ts); the panel calls back through ViewsHost and re-renders on render().
 
+import { readStoredFields, writeStoredFields } from '../settings/stored';
 import { debounce, el, esc } from '../ui/dom';
 import { closeMenu, openMenu } from '../ui/popupMenu';
 import type { MenuItem } from '../ui/popupMenu';
@@ -48,7 +49,7 @@ export interface ViewsHost {
   setDwellMs(ms: number): void;
 }
 
-const UI_KEY = 'xray.views.ui';
+const UI_FIELDS = { grid: 'ui.views.grid', dwell: 'ui.views.dwellMs' } as const;
 export const DWELL_CHOICES = [2000, 4000, 6000, 10000];
 const STYLE_ID = 'xray-views-style';
 const CSS = `
@@ -131,8 +132,8 @@ interface UiPrefs {
 function readPrefs(): UiPrefs {
   const def: UiPrefs = { grid: false, dwell: 4000 };
   try {
-    const v = JSON.parse(window.localStorage.getItem(UI_KEY) ?? 'null') as Partial<UiPrefs> | null;
-    if (v) return { grid: v.grid === true, dwell: typeof v.dwell === 'number' && v.dwell >= 500 ? v.dwell : def.dwell };
+    const v = readStoredFields(UI_FIELDS) as Partial<UiPrefs>;
+    if (Object.keys(v).length) return { grid: v.grid === true, dwell: typeof v.dwell === 'number' && v.dwell >= 500 ? v.dwell : def.dwell };
   } catch {
     /* ignore */
   }
@@ -140,11 +141,7 @@ function readPrefs(): UiPrefs {
 }
 
 function writePrefs(p: UiPrefs): void {
-  try {
-    window.localStorage.setItem(UI_KEY, JSON.stringify(p));
-  } catch {
-    /* ignore */
-  }
+  writeStoredFields(UI_FIELDS, p as unknown as Record<string, unknown>);
 }
 
 const GRID_ICON = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>';

@@ -9,19 +9,24 @@
       (function () {
         var collapsed = window.matchMedia && window.matchMedia('(max-width: 700px)').matches;
         try {
+          // New key `xray.s.ui.sidebar.collapsed` (src/settings/stored.ts); the old object `xray.sidebar` until it is migrated.
+          var n = JSON.parse(localStorage.getItem('xray.s.ui.sidebar.collapsed') || 'null');
           var s = JSON.parse(localStorage.getItem('xray.sidebar') || 'null');
-          if (s && typeof s.collapsed === 'boolean') collapsed = s.collapsed;
+          if (typeof n === 'boolean') collapsed = n;
+          else if (s && typeof s.collapsed === 'boolean') collapsed = s.collapsed;
         } catch (e) {}
         document.addEventListener('DOMContentLoaded', function () {
           if (collapsed) document.body.classList.add('sb-collapsed');
         });
       })();
-      // Same for the right-hand parameter dock (localStorage 'xray.dock'). Mirrors src/plugins/panelDock.ts.
+      // Same for the right-hand parameter dock (localStorage 'xray.s.ui.dock.collapsed'). Mirrors src/plugins/panelDock.ts.
       (function () {
         var collapsed = window.matchMedia && window.matchMedia('(max-width: 700px)').matches;
         try {
+          var n = JSON.parse(localStorage.getItem('xray.s.ui.dock.collapsed') || 'null');
           var s = JSON.parse(localStorage.getItem('xray.dock') || 'null');
-          if (s && typeof s.collapsed === 'boolean') collapsed = s.collapsed;
+          if (typeof n === 'boolean') collapsed = n;
+          else if (s && typeof s.collapsed === 'boolean') collapsed = s.collapsed;
         } catch (e) {}
         document.addEventListener('DOMContentLoaded', function () {
           if (collapsed) document.body.classList.add('dk-collapsed');

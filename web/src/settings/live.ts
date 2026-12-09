@@ -8,11 +8,11 @@ import { runAction } from '../input/actions';
 import { ganttState, setGanttState } from '../map4d/ganttState';
 import { minimiseGizmoSetting, setMinimiseGizmoSetting } from '../map4d/playUi';
 import { isLengthUnit } from '../cleanup/units';
+import { browserStore, readStored } from './stored';
 import type { Backend } from './types';
 
 type W = Window & Record<string, any>;
 const win = (): W | null => (typeof window === 'undefined' ? null : (window as unknown as W));
-const local = (): Storage | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 
 const live = (get: Extract<Backend, { kind: 'live' }>['get'], set: Extract<Backend, { kind: 'live' }>['set']): Backend => ({ kind: 'live', get, set });
 const missing = (what: string): string => `${what} is not available.`;
@@ -23,7 +23,7 @@ export const navField = (k: keyof NavSettings): Backend => live(
   (_a, v) => {
     if (k === 'style') setNavStyle(v as NavSettings['style']);
     else (navSettings as unknown as Record<string, unknown>)[k] = v;
-    saveNavSettings(local());
+    saveNavSettings(browserStore());
   },
 );
 
@@ -54,13 +54,11 @@ export const DOCK_TAB: Backend = live(
 );
 
 export const TOOLBAR_HIDDEN: Backend = live(
-  () => { try { const v = JSON.parse(local()?.getItem('xray.toolbar') ?? 'null') as { hidden?: unknown } | null; return v?.hidden === true; } catch { return false; } },
+  () => readStored('ui.toolbar.hidden') === true,
   (_a, v) => {
     const t = win()?.__xrayToolbar;
     if (!t) return missing('The tool strip');
-    let hidden = false;
-    try { hidden = (JSON.parse(local()?.getItem('xray.toolbar') ?? 'null') as { hidden?: unknown } | null)?.hidden === true; } catch { /* default */ }
-    if (hidden !== v) t.toggle();
+    if ((readStored('ui.toolbar.hidden') === true) !== v) t.toggle();
   },
 );
 

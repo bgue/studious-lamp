@@ -13,6 +13,7 @@ import { SHOT_OPS } from '../shots/shotOps';
 import { FILM_OPS } from '../anim/filmOps';
 import { FOURD_OPS } from '../map4d/fourdOps';
 import { GAP_OPS } from './gapOps';
+import { MODEL_OPS } from './modelOps';
 import { FLYTHROUGH_OPS } from '../views/flythroughOps';
 import { CORE_OPS } from './coreOps';
 import { DATA_OPS } from './dataOps';
@@ -26,7 +27,7 @@ import { STORE_OPS } from './storeOps';
 import { TOOL_OPS } from './toolOps';
 import type { OpRegistry } from './types';
 
-export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS, ...ISSUE_OPS, ...PHOTO_OPS, ...PARTITION_OPS, ...DATA_OPS, ...DISPLAY_OPS, ...EXPORT_OPS, ...MODE_OPS, ...TOOL_OPS, ...REVIEW_OPS, ...NAV_OPS, ...APP_OPS, ...SHOT_OPS, ...EXT_OPS, ...SETTINGS_OPS, ...ISSUE_EDIT_OPS, ...FLYTHROUGH_OPS, ...FILM_OPS, ...STORE_OPS, ...FOURD_OPS, ...GAP_OPS];
+export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS, ...ISSUE_OPS, ...PHOTO_OPS, ...PARTITION_OPS, ...DATA_OPS, ...DISPLAY_OPS, ...EXPORT_OPS, ...MODE_OPS, ...TOOL_OPS, ...REVIEW_OPS, ...NAV_OPS, ...APP_OPS, ...SHOT_OPS, ...EXT_OPS, ...SETTINGS_OPS, ...ISSUE_EDIT_OPS, ...FLYTHROUGH_OPS, ...FILM_OPS, ...STORE_OPS, ...FOURD_OPS, ...GAP_OPS, ...MODEL_OPS];
 
 const done = new WeakSet<OpRegistry>();
 

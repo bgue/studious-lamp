@@ -1,10 +1,12 @@
 // The viewer's caption choice (which parts, one property, on or off): one small store that the 3D view, the plan, the Issues list menu and the
-// export dialog share. Kept per viewer in localStorage (a handful of words: never a person, a key or a value). No DOM.
+// export dialog share. Kept per viewer in this browser (the settings issues.captions.on and issues.captions.words) (a handful of words: never a person, a key or a value). No DOM.
 
+import { browserStore, readStoredFields, writeStoredFields } from '../settings/stored';
+import type { Store } from '../settings/stored';
 import { captionOff, captionOn, captionWords, parseCaptionSpec } from './issueCaption';
 import type { CaptionSpec } from './issueCaption';
 
-export const CAPTION_KEY = 'xray.issueCaptions';
+export const CAPTION_FIELDS = { on: 'issues.captions.on', words: 'issues.captions.words' } as const;
 
 export interface CaptionPrefs {
   /** Show captions in the 3D view and on the plan. */
@@ -24,22 +26,22 @@ export function normalizePrefs(v: unknown): CaptionPrefs {
   return { on: o.on === true && !!spec, spec: spec ?? d.spec };
 }
 
-export function readPrefs(storage: Pick<Storage, 'getItem'> | null): CaptionPrefs {
+export function readPrefs(storage: Store | null): CaptionPrefs {
   try {
-    const raw = storage?.getItem(CAPTION_KEY);
-    return normalizePrefs(raw ? JSON.parse(raw) : null);
+    const o = storage ? readStoredFields(CAPTION_FIELDS, storage) : {};
+    return normalizePrefs(Object.keys(o).length ? o : null);
   } catch { return defaultPrefs(); }
 }
 
-export function writePrefs(storage: Pick<Storage, 'setItem'> | null, p: CaptionPrefs): void {
-  try { storage?.setItem(CAPTION_KEY, JSON.stringify({ on: p.on, words: captionWords(captionOn(p.spec) ? p.spec : null) })); } catch { /* private mode */ }
+export function writePrefs(storage: Store | null, p: CaptionPrefs): void {
+  if (storage) writeStoredFields(CAPTION_FIELDS, { on: p.on, words: captionWords(captionOn(p.spec) ? p.spec : null) }, storage);
 }
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
 let current: CaptionPrefs | null = null;
 
-const store = (): Storage | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
+const store = (): Store | null => browserStore();
 
 export function captionPrefs(): CaptionPrefs {
   if (!current) current = readPrefs(store());

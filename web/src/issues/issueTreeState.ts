@@ -1,6 +1,7 @@
 // Pure state of the Issues tree: the Group by levels (breadcrumb, presets, level edits), the sort, the collapse state remembered per
 // grouping. No DOM; storage is passed in. The pattern is the one of the classification tree (ui/classTreeState.ts), with 3 levels.
 
+import { readStoredFields, writeStoredFields } from '../settings/stored';
 import type { StorageLike } from '../selectionSets';
 import { MAX_GROUP_LEVELS } from './issueTree';
 import type { SortKey } from './issueTree';
@@ -118,13 +119,13 @@ export function addLevel(levels: readonly string[], id: string): string[] {
 
 // ---------------------------------------------------------------- storage
 
-export const STATE_KEY = 'xray.issuetree.v1';
+export const STATE_FIELDS = { levels: 'issues.tree.levels', sort: 'issues.tree.sort', assignee: 'issues.tree.assignee' } as const;
 export const COLLAPSE_KEY = 'xray.issuetree.collapsed.v1';
 
 export function loadState(storage: StorageLike | null): IssueTreeState {
   try {
-    const raw = storage?.getItem(STATE_KEY);
-    if (raw) return normalizeState(JSON.parse(raw));
+    const o = storage ? readStoredFields(STATE_FIELDS, storage) : {};
+    if (Object.keys(o).length) return normalizeState(o);
   } catch {
     /* a broken value is no value */
   }
@@ -132,11 +133,7 @@ export function loadState(storage: StorageLike | null): IssueTreeState {
 }
 
 export function saveState(storage: StorageLike | null, s: IssueTreeState): void {
-  try {
-    storage?.setItem(STATE_KEY, JSON.stringify(s));
-  } catch {
-    /* not stored */
-  }
+  if (storage) writeStoredFields(STATE_FIELDS, { levels: s.levels, sort: s.sort, assignee: s.assignee }, storage);
 }
 
 /** The name the collapse state is kept under: one per grouping. */

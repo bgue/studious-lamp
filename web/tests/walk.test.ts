@@ -23,7 +23,7 @@ import {
   yawPitchOf,
 } from '../src/input/walk';
 import { MemoryStorage } from '../src/selectionSets';
-import { NAV_STORAGE_KEY, loadNavSettings, navSettings, saveNavSettings } from '../src/input/navigation';
+import { loadNavSettings, navSettings, saveNavSettings } from '../src/input/navigation';
 import { getActions } from '../src/input/actions';
 import { registerNavigationActions } from '../src/input/navigation';
 import { paramSectionNames } from '../src/ui/params';
@@ -181,16 +181,16 @@ describe('navigation style', () => {
     navSettings.style = was;
   });
 
-  it('is stored in localStorage xray.keynav only, never in a params section', () => {
+  it('is stored as the keys.navigation.* settings only, never in a params section', () => {
     const store = new MemoryStorage();
     const was = navSettings.style;
     navSettings.style = 'game';
     saveNavSettings(store);
-    expect(JSON.parse(store.getItem(NAV_STORAGE_KEY)!).style).toBe('game');
+    expect(JSON.parse(store.getItem('xray.s.keys.navigation.style')!)).toBe('game');
     navSettings.style = 'bim';
     loadNavSettings(store);
     expect(navSettings.style).toBe('game');
-    store.setItem(NAV_STORAGE_KEY, JSON.stringify({ style: 'junk' }));
+    store.setItem('xray.s.keys.navigation.style', JSON.stringify('junk'));
     loadNavSettings(store);
     expect(navSettings.style).toBe('game'); // junk is ignored
     const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };

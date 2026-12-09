@@ -42,6 +42,12 @@ The table is made from the shot registry (`src/shots/registry.ts`), the same lis
 | `visibility.mode` | Content | one of hide\|show | "hide" | stored | hide: the listed elements are hidden. show: only the listed elements stay visible (an isolate). |
 <!-- shot-fields:end -->
 
+## View settings
+
+Every `view.*` setting that a film may change (the ones with "yes" in the film column of `settings.md`: `view.xray.enabled`, `view.sightlines.alphaMax`, `view.modes.peel.slope` ...) is also a field of a shot, in the group **View settings**, with the same type, range and help. `shot.set(shot = "A", path = "view.modes.peel.slope", value = 0.4)`, `shot.get`, `shot.describe` (group `View settings`) and `diffShots` work with them like with any field; `null` takes the setting out of the shot.
+
+The values are kept in the shot's params snapshot under the OLD params paths (`viewModes.peel.slope`, `sightlines.alphaMax`, `xray`), so a viewer without this feature restores the same shot. A snapshot that does not mention a setting leaves it as it is when the shot is restored; such a field reads as the default. In the Edit shot form the group **View settings** is folded and lists only the settings the shot sets to a value other than the default; **Add setting...** picks another one. `shot.get` with no `paths` returns the settings the shot sets, not every one.
+
 ## Angle conventions
 
 The camera is described by the point it looks at (the target) and four numbers. They are computed from the stored camera and written back to it, so nothing is stored twice.

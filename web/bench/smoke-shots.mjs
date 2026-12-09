@@ -91,7 +91,8 @@ async function run(browser) {
   await ready(page);
   await page.evaluate(() => {
     for (const k of Object.keys(localStorage)) if (k.startsWith('xray.views.')) localStorage.removeItem(k);
-    localStorage.setItem('xray.sidebar', JSON.stringify({ collapsed: false, tab: 'views' }));
+    localStorage.setItem('xray.s.ui.sidebar.collapsed', 'false');
+    localStorage.setItem('xray.s.ui.sidebar.tab', '"views"');
   });
   await page.reload();
   await ready(page);
@@ -127,6 +128,35 @@ async function run(browser) {
   check('Save stores the caption and the tags', stored.caption?.title === 'Main entrance' && JSON.stringify(stored.tags) === JSON.stringify(['plan', 'report']), JSON.stringify([stored.caption, stored.tags]));
   const savedAz = (await op(page, 'shot.get', { shot: 'Entrance', paths: ['camera.azimuth', 'camera.elevation'] })).value;
   check('Save stores the angles', JSON.stringify(savedAz).includes('90') && JSON.stringify(savedAz).includes('25'), JSON.stringify(savedAz));
+
+  // View settings in the Edit shot dialog: a folded group that lists the values that differ from the defaults, and Add setting...
+  const vs1 = await op(page, 'shot.set', { shot: 'Entrance', path: 'view.modes.peel.slope', value: 0.4 });
+  check('shot.set takes a view setting by its settings path', vs1.ok, vs1.ok ? vs1.summary : JSON.stringify(vs1.error));
+  const vsStored = await page.evaluate((id) => window.__xrayViews.get(id).params, saved.id);
+  check('the value is in the params snapshot under the old path', vsStored?.viewModes?.peel?.slope === 0.4, JSON.stringify(vsStored).slice(0, 160));
+  await page.locator('.vw-row [data-act="menu"]').first().click();
+  await page.getByRole('menuitem', { name: /Edit shot/ }).click();
+  await dlg.waitFor();
+  const vsBox = dlg.locator('details.shot-view-settings');
+  check('the View settings group is folded', (await vsBox.count()) === 1 && (await vsBox.evaluate((d) => d.open)) === false);
+  check('it says how many settings differ', /View settings \(1\)/.test(await vsBox.locator('summary').textContent()), await vsBox.locator('summary').textContent());
+  await vsBox.locator('summary').click();
+  const vsPaths = await vsBox.locator('[data-path]').evaluateAll((els) => [...new Set(els.map((e) => e.dataset.path))]);
+  check('only the setting that differs from the default is listed', JSON.stringify(vsPaths) === JSON.stringify(['view.modes.peel.slope']), JSON.stringify(vsPaths));
+  await vsBox.locator('select[data-act="add-view-setting"]').selectOption('view.sightlines.alphaMax');
+  await page.waitForTimeout(150);
+  check('Add setting... adds a row', (await vsBox.locator('input[data-path="view.sightlines.alphaMax"]').count()) === 1);
+  await vsBox.locator('input[data-path="view.sightlines.alphaMax"]').fill('0.55');
+  await vsBox.locator('input[data-path="view.modes.peel.slope"]').fill('0.6');
+  if (process.env.GAPS_SHOT_DIR) await page.screenshot({ path: resolve(process.env.GAPS_SHOT_DIR, 'shot-dialog-view-settings.png'), timeout: 240000 });
+  await dlg.getByRole('button', { name: 'Save' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  const vsAfter = await page.evaluate((id) => window.__xrayViews.get(id).params, saved.id);
+  check('Save writes the edited view settings into the snapshot', vsAfter?.viewModes?.peel?.slope === 0.6 && vsAfter?.sightlines?.alphaMax === 0.55, JSON.stringify(vsAfter).slice(0, 200));
+  const vsGet = (await op(page, 'shot.get', { shot: 'Entrance', paths: ['view.modes.peel.slope', 'view.sightlines.alphaMax'] })).value;
+  check('shot.get reads them back', vsGet.fields['view.modes.peel.slope'] === 0.6 && vsGet.fields['view.sightlines.alphaMax'] === 0.55, JSON.stringify(vsGet.fields));
+  await op(page, 'shot.set', { shot: 'Entrance', path: 'view.modes.peel.slope', value: null });
+  await op(page, 'shot.set', { shot: 'Entrance', path: 'view.sightlines.alphaMax', value: null });
 
   // Cancel puts the camera back.
   await page.locator('.vw-row [data-act="menu"]').first().click();

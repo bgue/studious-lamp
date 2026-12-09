@@ -1,5 +1,6 @@
 // The split screen of the overhead plan and the 3D view, the pin groups and the 3D pictures of the HTML export: layout state, camera glyph,
 // framing, look-from-here, centring, the shared clustering (and its twin in the page), the size budget, the page with pictures, the operator.
+import { storedKey } from '../src/settings/stored';
 import { describe, expect, it } from 'vitest';
 import { GPS_MATH_JS } from '../src/issues/overheadGps';
 import { buildOverhead, plainIssueSet } from '../src/issues/overheadModel';
@@ -11,7 +12,7 @@ import {
 } from '../src/issues/overheadShots';
 import { hasShots } from '../src/issues/overheadShotsPage';
 import {
-  DEFAULT_RATIO, MAX_RATIO, MIN_RATIO, RATIO_KEY, cameraGlyph, centreOn, clampRatio, elementFrameRadius, frameDistance, framingBox, hfovOf,
+  DEFAULT_RATIO, MAX_RATIO, MIN_RATIO, RATIO_PATH, cameraGlyph, centreOn, clampRatio, elementFrameRadius, frameDistance, framingBox, hfovOf,
   loadRatio, lookFromHere, orientationFor, planToViewer, ratioFromPointer, saveRatio, splitRects, viewerToPlan,
 } from '../src/issues/splitMath';
 import { issuesSplit } from '../src/issues/pinOpsImpl';
@@ -59,11 +60,11 @@ describe('split layout state', () => {
     const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
     expect(loadRatio(store)).toBe(DEFAULT_RATIO);
     expect(saveRatio(store, 0.42)).toBe(true);
-    expect(mem.get(RATIO_KEY)).toBe('0.42');
+    expect(mem.get(storedKey(RATIO_PATH))).toBe('0.42');
     expect(loadRatio(store)).toBe(0.42);
-    mem.set(RATIO_KEY, '9');
+    mem.set(storedKey(RATIO_PATH), '9');
     expect(loadRatio(store)).toBe(MAX_RATIO);
-    mem.set(RATIO_KEY, 'abc');
+    mem.set(storedKey(RATIO_PATH), 'abc');
     expect(loadRatio(store)).toBe(DEFAULT_RATIO);
     const bad = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
     expect(loadRatio(bad)).toBe(DEFAULT_RATIO);
@@ -322,6 +323,19 @@ describe('the page with 3D pictures', () => {
     expect(html).toContain('id="xo-3dsvg"');
     expect(html).toContain('window.XO_GPS=1');
     expect(html.indexOf('xo-pane')).toBeLessThan(html.indexOf('id="xo-map"'));
+  });
+  it('puts the captions of the pins on the picture, as the plan has them, and none when the export has none', () => {
+    const cap = { ...data, pins: data.pins.map((p) => ({ ...p, caption: `#${p.n} ${p.title}`, capRank: p.n })) };
+    const html = buildOverheadHtml(cap, { shots });
+    expect(html).toContain('id="xo-3dcaps"');
+    const json = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)![1]!);
+    expect(json.cap['2']).toEqual(['#2 Issue 2', 2]);
+    expect(html).toContain('var XCAP=');
+    expect(html.indexOf('var XCAP=')).toBeLessThan(html.indexOf("getElementById('xo-shots')"));
+    for (const sc of [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!)) expect(() => new Function(sc)).not.toThrow();
+    const plain = buildOverheadHtml(data, { shots });
+    expect(plain).not.toContain('id="xo-3dcaps"');
+    expect(JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(plain)![1]!).cap).toEqual({});
   });
   it('the picture script is plain JavaScript that parses', () => {
     const html = buildOverheadHtml(data, { shots });

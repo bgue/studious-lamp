@@ -1,7 +1,9 @@
 // Help tooltips: key derivation for lil-gui controls and folders, help lookup, and the popover UI.
-// The key functions are pure (no DOM at import time) so tests can drive them with a fake lil-gui structure.
+// The key functions are pure (no DOM at import
+// time) so tests can drive them with a fake lil-gui structure.
 
 import { HELP, type HelpEntry } from './helpText';
+import { readStored } from '../settings/stored';
 
 // ---------------------------------------------------------------- keys
 
@@ -394,15 +396,9 @@ export const DOM_CANDIDATES =
 export const HELP_DELAY_MS = 350;
 const GAP = 10;
 const MARGIN = 8;
-const STORAGE_KEY = 'xray.help';
-
-/** False when the user turned help off (localStorage['xray.help'] === 'off'). */
+/** False when the user turned help off (the setting ui.help.enabled). */
 export function helpEnabled(): boolean {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) !== 'off';
-  } catch {
-    return true;
-  }
+  return readStored('ui.help.enabled') !== false;
 }
 
 const CSS = `

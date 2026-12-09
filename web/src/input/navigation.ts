@@ -10,6 +10,8 @@ import { Flight, computeFlyView } from '../cinematic/flyto';
 import type { FlyOptions, FlyView } from '../cinematic/flyto';
 import { easeInOutCubic } from '../cinematic/easing';
 import { registerAction } from './actions';
+import { readStoredFields, writeStoredFields } from '../settings/stored';
+import type { Store } from '../settings/stored';
 import type { HoldMods } from './actions';
 import { showToast } from '../ui/keymapView';
 import {
@@ -51,7 +53,8 @@ export interface NavSettings {
   walkCollision: boolean;
 }
 
-export const NAV_STORAGE_KEY = 'xray.keynav';
+/** The navigation settings are stored one by one under their canonical paths (src/settings/stored.ts). */
+export const NAV_STORED_FIELDS: Readonly<Record<string, string>> = Object.fromEntries(['enabled', 'style', 'orbitSpeed', 'panSpeed', 'moveSpeed', 'invertVertical', 'smoothMoves', 'eyeHeight', 'walkCollision'].map((n) => [n, `keys.navigation.${n}`]));
 export const navSettings: NavSettings = { enabled: true, orbitSpeed: 90, panSpeed: 1, moveSpeed: 1, invertVertical: false, smoothMoves: true, style: 'bim', eyeHeight: DEFAULT_EYE_HEIGHT, walkCollision: false };
 const styleListeners = new Set<() => void>();
 
@@ -67,9 +70,9 @@ export function onNavStyleChange(cb: () => void): () => void {
   return () => styleListeners.delete(cb);
 }
 
-export function loadNavSettings(storage: { getItem(k: string): string | null } | null): void {
+export function loadNavSettings(storage: Store | null): void {
   try {
-    const v = JSON.parse(storage?.getItem(NAV_STORAGE_KEY) ?? 'null') as Partial<NavSettings> | null;
+    const v = storage ? (readStoredFields(NAV_STORED_FIELDS, storage) as Partial<NavSettings>) : null;
     if (!v || typeof v !== 'object') return;
     if (typeof v.enabled === 'boolean') navSettings.enabled = v.enabled;
     if (typeof v.invertVertical === 'boolean') navSettings.invertVertical = v.invertVertical;
@@ -91,9 +94,9 @@ export function loadNavSettings(storage: { getItem(k: string): string | null } |
   }
 }
 
-export function saveNavSettings(storage: { setItem(k: string, v: string): void } | null): void {
+export function saveNavSettings(storage: Store | null): void {
   try {
-    storage?.setItem(NAV_STORAGE_KEY, JSON.stringify(navSettings));
+    if (storage) writeStoredFields(NAV_STORED_FIELDS, navSettings as unknown as Record<string, unknown>, storage);
   } catch {
     /* ignore */
   }

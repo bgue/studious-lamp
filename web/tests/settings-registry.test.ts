@@ -78,7 +78,18 @@ describe('storage keys', () => {
     for (const f of files) for (const m of readFileSync(f, 'utf8').matchAll(/(?:const|let)\s+[A-Z][A-Z0-9_]*(?:KEY|NAME|PREFIX|STORAGE)[A-Z0-9_]*\s*=\s*'(xray\.[A-Za-z0-9_.]+)'/g)) if (!m[1]!.endsWith('.')) keys.add(m[1]!);
     const aliasKeys = new Set(settingsRegistry.list().flatMap((d) => d.aliases ?? []).map((a) => a.split('#')[0]!));
     const missing = [...keys].filter((k) => !aliasKeys.has(k) && !isExcluded(STORAGE_EXCLUSIONS, k)).sort();
-    expect(keys.size).toBeGreaterThan(30);
+    expect(keys.size).toBeGreaterThan(10);
     expect(missing).toEqual([]);
+  });
+  it('no source file outside the settings names an old key of a setting: they go through src/settings/stored.ts', async () => {
+    const { readdirSync, statSync } = await import('node:fs');
+    const { LEGACY_KEYS } = await import('../src/settings/stored');
+    const files: string[] = [];
+    const walk = (d: string): void => { for (const n of readdirSync(d)) { const p = resolve(d, n); if (statSync(p).isDirectory()) { if (n !== 'settings') walk(p); } else if (p.endsWith('.ts')) files.push(p); } };
+    walk(resolve(__dirname, '../src'));
+    const old = [...new Set(Object.values(LEGACY_KEYS).map((l) => l.key))];
+    const hits: string[] = [];
+    for (const f of files) { const text = readFileSync(f, 'utf8'); for (const k of old) if (text.includes(`'${k}'`) || text.includes(`"${k}"`)) hits.push(`${f.split('/src/')[1]}: ${k}`); }
+    expect(hits).toEqual([]);
   });
 });

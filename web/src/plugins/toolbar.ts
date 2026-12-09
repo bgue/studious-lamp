@@ -5,6 +5,7 @@
 //   actions: toolbar.toggle (key t), tool.<id> (no key; command palette)
 //   window.__xrayBoot.tools / openTool (packaged viewers) decide which tools show and which one opens first.
 
+import { readStored, writeStored } from '../settings/stored';
 import type { AppPlugin, ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
 import { registerBuiltinTools } from '../tools/builtin';
@@ -30,23 +31,12 @@ declare global {
   }
 }
 
-const STORE_KEY = 'xray.toolbar';
-
 function readHidden(): boolean {
-  try {
-    const v = JSON.parse(window.localStorage.getItem(STORE_KEY) ?? 'null') as { hidden?: unknown } | null;
-    return v?.hidden === true;
-  } catch {
-    return false;
-  }
+  return readStored('ui.toolbar.hidden') === true;
 }
 
 function saveHidden(hidden: boolean): void {
-  try {
-    window.localStorage.setItem(STORE_KEY, JSON.stringify({ hidden }));
-  } catch {
-    /* ignore */
-  }
+  writeStored('ui.toolbar.hidden', hidden);
 }
 
 let view: ToolbarView | null = null;

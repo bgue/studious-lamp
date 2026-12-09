@@ -4,7 +4,7 @@
 // Sets can be static (explicit members) or criteria sets (a query, src/query).
 //
 // Layout lives in index.html (#app > #sidebar + #stage > canvas). This module fills #sidebar, owns its state
-// (collapsed flag and active tab, persisted in localStorage under `xray.sidebar`) and keeps the renderer sized.
+// (collapsed flag and active tab, persisted as the settings ui.sidebar.collapsed and ui.sidebar.tab) and keeps the renderer sized.
 //
 // Visibility (eye icon): there is no controller method that takes an id list, so the tree edits
 // controller.settings.overrides.userHides directly (the same set hideSelected() writes; ids being hidden are also
@@ -26,8 +26,9 @@ import type { ClassSource, ClassTreePanel } from '../ui/classTreePanel';
 import { boxFromTuple, requestFrame } from '../ui/fit';
 import { debounce, el } from '../ui/dom';
 import { registerAction } from '../input/actions';
+import { readStoredFields, writeStoredFields } from '../settings/stored';
 
-const STATE_KEY = 'xray.sidebar';
+const STATE_FIELDS = { collapsed: 'ui.sidebar.collapsed', tab: 'ui.sidebar.tab' } as const;
 const REFRESH_MS = 250;
 
 type Tab = string;
@@ -79,9 +80,9 @@ function readState(store: StorageLike): SidebarState {
   const narrow = window.matchMedia?.('(max-width: 700px)').matches ?? false;
   const def: SidebarState = { collapsed: narrow, tab: 'model' };
   try {
-    const v = JSON.parse(store.getItem(STATE_KEY) ?? 'null') as Partial<SidebarState> | null;
+    const v = readStoredFields(STATE_FIELDS, store) as Partial<SidebarState>;
     // Any tab id is kept: a plugin tab (views) registers after the state is read.
-    if (v) return { collapsed: typeof v.collapsed === 'boolean' ? v.collapsed : def.collapsed, tab: typeof v.tab === 'string' && v.tab ? v.tab : 'model' };
+    if (Object.keys(v).length) return { collapsed: typeof v.collapsed === 'boolean' ? v.collapsed : def.collapsed, tab: typeof v.tab === 'string' && v.tab ? v.tab : 'model' };
   } catch {
     /* ignore */
   }
@@ -89,11 +90,7 @@ function readState(store: StorageLike): SidebarState {
 }
 
 function saveState(u: Ui): void {
-  try {
-    u.store.setItem(STATE_KEY, JSON.stringify(u.state));
-  } catch {
-    /* ignore */
-  }
+  writeStoredFields(STATE_FIELDS, u.state as unknown as Record<string, unknown>, u.store);
 }
 
 function applyState(u: Ui): void {

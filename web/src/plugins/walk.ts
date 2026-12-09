@@ -4,7 +4,7 @@
 //   and the camera glue are in input/walk.ts and input/navigation.ts); here: the "Walk · Esc to exit" chip, the cursor, a left drag
 //   (or one finger) that looks around from the eye, the wheel that walks, Esc that leaves first, and the exit when a film plays.
 //   Walk mode is a per-viewer state: nothing here touches the params, the share link, saved views, presets or packed pages.
-//   Navigation style: `navigation style` in the Keyboard folder, BIM (default) or Game; kept in localStorage `xray.keynav`.
+//   Navigation style: `navigation style` in the Keyboard folder, BIM (default) or Game; kept as the settings keys.navigation.* (this browser).
 
 import type { AppPlugin, ViewerApp } from '../app';
 import { getKeymap, isTypingTarget } from '../input/keymap';

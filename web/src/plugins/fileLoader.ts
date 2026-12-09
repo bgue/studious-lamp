@@ -240,11 +240,18 @@ const LARGE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" 
 
 /** What the Models list calls. Set by the plugin's install(). */
 export interface FileLoaderApi {
+  /** Open files as the model (the drop and the Open file button do the same). */
+  open(files: File[]): Promise<LoadOutcome>;
   add(files: File[]): Promise<void>;
+  /** Add files to the open model and say how it went (the operator model.add). */
+  addChecked(files: File[]): Promise<LoadOutcome>;
+  removeChecked(name: string): Promise<LoadOutcome>;
   pickAdd(): void;
   remove(name: string): Promise<void>;
   busy(): boolean;
 }
+/** How the last load ended: `ok` false carries the sentence the status bar showed. */
+export interface LoadOutcome { ok: boolean; text: string }
 export let fileLoaderApi: FileLoaderApi | null = null;
 
 /** "Add to the open model?" card for IFC files dropped on an open IFC model: Add, Replace, or Cancel (Escape). */
@@ -313,7 +320,9 @@ export const fileLoaderPlugin: AppPlugin = (() => {
       }, ms);
     }
   };
+  let outcome: LoadOutcome | null = null;
   const fail = (text: string): void => {
+    outcome = { ok: false, text };
     setStatus(text);
     banner(text);
   };
@@ -370,6 +379,7 @@ export const fileLoaderPlugin: AppPlugin = (() => {
       if (files.length === 0) return;
     }
     if (loading) {
+      outcome = { ok: false, text: 'Still loading; press Cancel load first' };
       setStatus('Still loading; press Cancel load first');
       return;
     }
@@ -390,7 +400,7 @@ export const fileLoaderPlugin: AppPlugin = (() => {
   /** Re-federate the open sources without the one called `name` (the Models list). */
   async function removeSource(name: string): Promise<void> {
     if (!app || !app.loaded) return;
-    if (loading) { setStatus('Still loading; press Cancel load first'); return; }
+    if (loading) { outcome = { ok: false, text: 'Still loading; press Cancel load first' }; setStatus('Still loading; press Cancel load first'); return; }
     const cur = sourcesOf.get(app.loaded);
     const keep = (cur ?? []).filter((s) => s.fileName !== name);
     if (!cur || keep.length === cur.length) { fail(`${name} is not one of the open files`); return; }
@@ -550,9 +560,10 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         ? `${doneNote ?? `Added ${plural(plan.ifc.length, 'file')}`}: ${files} files, ${loaded.model.elements.length} elements in ${secs.toFixed(1)} s${lost > 0 ? `; ${plural(lost, 'selected, hidden or pinned element')} left with the removed file` : ''}`
         : `Loaded ${loaded.model.elements.length} elements in ${secs.toFixed(1)} s${ignored}`;
       setStatus(aligned ? `${head}. ${aligned}` : head);
+      outcome = { ok: true, text: aligned ? `${head}. ${aligned}` : head };
       banner(null);
     } catch (e) {
-      if (e instanceof ImportCancelled || signal.aborted) setStatus('Load cancelled');
+      if (e instanceof ImportCancelled || signal.aborted) { outcome = { ok: false, text: 'Load cancelled' }; setStatus('Load cancelled'); }
       else if (e instanceof IfcReaderUnavailable) fail(NO_IFC_READER_MESSAGE);
       else {
         const text = e instanceof Error ? e.message : String(e);
@@ -678,8 +689,16 @@ export const fileLoaderPlugin: AppPlugin = (() => {
         icon: LARGE_ICON, order: 95, drawerWidth: 340, panel: (box) => largePanel(box),
       });
 
+      const checked = async (run: () => Promise<void>): Promise<LoadOutcome> => {
+        outcome = null;
+        await run();
+        return outcome ?? { ok: true, text: 'Done' };
+      };
       fileLoaderApi = {
+        open: (files) => checked(() => openFiles(files)),
         add: (files) => openFiles(files, 'add'),
+        addChecked: (files) => checked(() => openFiles(files, 'add')),
+        removeChecked: (name) => checked(() => removeSource(name)),
         pickAdd: () => ui.add(),
         remove: (name) => removeSource(name),
         busy: () => loading,

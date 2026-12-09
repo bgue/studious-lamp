@@ -18,14 +18,17 @@
 //     both stay open there (opening one closes the other), so a tab never needs to know.
 //   * the column is #dock, an edge chrome of the overlay: `ov.reserve` rects and the gizmo, drawing toolbar and top bar keep
 //     clear of it through the overlay's insets, and on a phone sheet it is registered as `ov.reserved` too.
-// Persistence: `xray.dock` = { collapsed: boolean, tab: string }; `dk-collapsed` is mirrored on <body> (index.html applies it
+// Persistence: the settings `ui.dock.collapsed` and `ui.dock.tab`; `dk-collapsed` is mirrored on <body> (index.html applies it
 // before first paint, like `sb-collapsed` for the left sidebar). Key `]` toggles it (action `panel.right`).
 
 import { el } from './dom';
 import { registerAction } from '../input/actions';
 import { migrateTabId } from './propsPanel';
+import type { Store } from '../settings/stored';
+import { readStoredFields, writeStoredFields } from '../settings/stored';
 
-export const DOCK_KEY = 'xray.dock';
+/** The dock state is kept as two settings (src/settings/stored.ts). */
+export const DOCK_FIELDS = { collapsed: 'ui.dock.collapsed', tab: 'ui.dock.tab' } as const;
 export const DOCK_TRANSITION_MS = 220;
 export const DEFAULT_TAB = 'properties';
 export const DEFAULT_WIDTH = 300;
@@ -36,10 +39,7 @@ export interface DockState {
   tab: string;
 }
 
-export interface DockStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+export type DockStorage = Store;
 
 /** Parse the stored state; `narrow` (viewport <= 700 px) is the default for "collapsed" when nothing valid is stored. */
 export function parseDockState(raw: string | null, narrow: boolean): DockState {
@@ -130,7 +130,7 @@ export class RightSidebar {
     this.onResize = opts.onResize ?? (() => undefined);
     let raw: string | null = null;
     try {
-      raw = this.store?.getItem(DOCK_KEY) ?? null;
+      raw = this.store ? JSON.stringify(readStoredFields(DOCK_FIELDS, this.store)) : null;
     } catch {
       raw = null;
     }
@@ -263,11 +263,7 @@ export class RightSidebar {
   private commit(layout: boolean, persist = true): void {
     this.apply();
     if (persist) {
-      try {
-        this.store?.setItem(DOCK_KEY, JSON.stringify(this.state));
-      } catch {
-        /* ignore */
-      }
+      if (this.store) writeStoredFields(DOCK_FIELDS, this.state as unknown as Record<string, unknown>, this.store);
     }
     if (layout) {
       // The canvas resizes with the stage (ResizeObserver); this also covers the end of the width transition.

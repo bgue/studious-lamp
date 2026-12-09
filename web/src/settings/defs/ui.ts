@@ -1,6 +1,6 @@
 // keys.* and ui.*: the keyboard and the layout of the page.
 
-import { S, ONE_ZERO, ON_OFF, NUMBER_TEXT } from '../define';
+import { S } from '../define';
 import { DOCK_COLLAPSED, DOCK_TAB, LEFT_SIDEBAR_COLLAPSED, POINTER_MODE, TOOLBAR_HIDDEN, navField } from '../live';
 import { DEFAULT_EYE_HEIGHT } from '../../input/walk';
 import type { SettingDef } from '../types';
@@ -18,16 +18,16 @@ export const UI_DEFS: SettingDef[] = [
   S('keys.navigation.walkCollision', 'boolean', navField('walkCollision'), false, 'Walk collision', 'Stops short of walls in Walk mode.', { scope: 'user', aliases: ['xray.keynav#walkCollision'] }),
 
   S('ui.sidebar.collapsed', 'boolean', LEFT_SIDEBAR_COLLAPSED, false, 'Left sidebar folded', 'Folds the left sidebar.', { scope: 'user', aliases: ['xray.sidebar#collapsed'] }),
-  S('ui.sidebar.tab', 'text', 's:xray.sidebar#tab', 'model', 'Left sidebar tab', 'The tab the left sidebar opens on.', { aliases: [], maxLength: 40 }),
+  S('ui.sidebar.tab', 'text', 's', 'model', 'Left sidebar tab', 'The tab the left sidebar opens on.', { aliases: [], maxLength: 40 }),
   S('ui.dock.collapsed', 'boolean', DOCK_COLLAPSED, false, 'Right sidebar folded', 'Folds the right sidebar.', { scope: 'user', aliases: ['xray.dock#collapsed'] }),
   S('ui.dock.tab', 'text', DOCK_TAB, 'properties', 'Right sidebar tab', 'The tab the right sidebar opens on.', { scope: 'user', maxLength: 40, aliases: ['xray.dock#tab'] }),
   S('ui.topBar.visible', 'boolean', 'p:topBar.visible', true, 'Top bar', 'Shows the mode bar at the top.', { scope: 'user', aliases: ['xray.topbar#visible'] }),
   S('ui.toolbar.hidden', 'boolean', TOOLBAR_HIDDEN, false, 'Tool strip hidden', 'Hides the tool strip.', { scope: 'user', aliases: ['xray.toolbar#hidden'] }),
   S('ui.pointerMode', 'enum', POINTER_MODE, 'hand', 'Pointer mode', 'What a left drag does: hand orbits, arrow draws a selection box.', { values: ['hand', 'arrow'], scope: 'user', aliases: ['xray.pointerMode'] }),
-  S('ui.whatsNew.seen', 'integer', { kind: 'storage', key: 'xray.whatsnew', codec: NUMBER_TEXT, reload: true }, 0, 'Release seen', 'The newest release whose notes you have seen.', { min: 0, aliases: ['xray.whatsnew'] }),
-  S('scripts.task.maxSeconds', 'integer', { kind: 'storage', key: 'xray.scripts.task.maxSeconds', codec: NUMBER_TEXT }, 600, 'Task time limit', 'The seconds a task script may run before it stops.', { min: 1, max: 86400, unit: 's', aliases: ['xray.scripts.task.maxSeconds'] }),
-  S('ui.help.enabled', 'boolean', { kind: 'storage', key: 'xray.help', codec: ON_OFF('on', 'off'), reload: true }, true, 'Help tips', 'Shows help text when you point at a control.', { aliases: ['xray.help'] }),
-  S('ui.properties.listOpen', 'boolean', { kind: 'storage', key: 'xray.propsListOpen', codec: ONE_ZERO, reload: true }, true, 'Property list open', 'Keeps the property list of the properties panel open.', { aliases: ['xray.propsListOpen'] }),
-  S('ui.views.grid', 'boolean', 's:xray.views.ui#grid', false, 'Views as grid', 'Shows saved views as a grid of pictures.'),
-  S('ui.views.dwellMs', 'integer', 's:xray.views.ui#dwell', 4000, 'View dwell', 'How long a view stays when you play the views.', { min: 500, unit: 'ms' }),
+  S('ui.whatsNew.seen', 'integer', 's', 0, 'Release seen', 'The newest release whose notes you have seen.', { min: 0, aliases: ['xray.whatsnew'] }),
+  S('scripts.task.maxSeconds', 'integer', { kind: 'storage' }, 600, 'Task time limit', 'The seconds a task script may run before it stops.', { min: 1, max: 86400, unit: 's', aliases: ['xray.scripts.task.maxSeconds'] }),
+  S('ui.help.enabled', 'boolean', 's', true, 'Help tips', 'Shows help text when you point at a control.', { aliases: ['xray.help'] }),
+  S('ui.properties.listOpen', 'boolean', 's', true, 'Property list open', 'Keeps the property list of the properties panel open.', { aliases: ['xray.propsListOpen'] }),
+  S('ui.views.grid', 'boolean', 's', false, 'Views as grid', 'Shows saved views as a grid of pictures.'),
+  S('ui.views.dwellMs', 'integer', 's', 4000, 'View dwell', 'How long a view stays when you play the views.', { min: 500, unit: 'ms' }),
 ];

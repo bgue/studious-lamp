@@ -3,11 +3,12 @@
 
 import type { FieldKind } from '../registry/field';
 import { SKIP_KEYS } from './filmKeys';
-import type { Backend, SettingDef, StorageCodec } from './types';
+import { legacyAlias } from './stored';
+import type { Backend, SettingDef } from './types';
 
 type Opt = Partial<Pick<SettingDef, 'min' | 'max' | 'step' | 'unit' | 'values' | 'maxLength' | 'scope' | 'film' | 'blend' | 'aliases' | 'hidden' | 'since' | 'scriptPath'>>;
 
-/** `p:sightlines.alphaMin` (params path), `c:cleanup:rules.tiny.maxSize` (config section and path), `s:xray.sidebar#collapsed` (storage key and JSON field), `s:xray.keymap` (the whole value). */
+/** `p:sightlines.alphaMin` (params path), `c:cleanup:rules.tiny.maxSize` (config section and path), `s` (this browser: the key is derived from the path). */
 export type BackendRef = string | Backend;
 
 export function backendOf(ref: BackendRef): Backend {
@@ -17,19 +18,17 @@ export function backendOf(ref: BackendRef): Backend {
     const [section, ...rest] = ref.slice(2).split(':');
     return { kind: 'config', section: section!, path: rest.join(':') };
   }
-  if (ref.startsWith('s:')) {
-    const [key, field] = ref.slice(2).split('#');
-    return { kind: 'storage', key: key!, ...(field ? { field } : {}), reload: true };
-  }
+  if (ref === 's') return { kind: 'storage', reload: true };
   throw new Error(`unknown backend reference "${ref}"`);
 }
 
-export const aliasOf = (b: Backend): string[] => {
+export const aliasOf = (b: Backend, path: string): string[] => {
+  const old = legacyAlias(path);
   switch (b.kind) {
-    case 'params': return [b.path];
+    case 'params': return old ? [b.path, old] : [b.path];
     case 'config': return [`config:${b.section}.${b.path}`];
-    case 'storage': return [b.field ? `${b.key}#${b.field}` : b.key];
-    case 'live': return [];
+    case 'storage': return old ? [old] : [];
+    case 'live': return old ? [old] : [];
   }
 };
 
@@ -40,7 +39,7 @@ export function S(path: string, kind: FieldKind, ref: BackendRef, def: unknown, 
   const backend = backendOf(ref);
   const root = backend.kind === 'params' ? backend.path.split('.')[0]! : '';
   const film = o.film ?? (backend.kind === 'params' && !SKIP_KEYS.has(root) && def !== null);
-  const aliases = [...new Set([...aliasOf(backend), ...(o.aliases ?? [])])].filter((a) => a !== path);
+  const aliases = [...new Set([...aliasOf(backend, path), ...(o.aliases ?? [])])].filter((a) => a !== path);
   const { aliases: _a, film: _f, blend: _b, ...rest } = o;
   return {
     path, kind, default: def, label, help, backend,
@@ -52,11 +51,3 @@ export function S(path: string, kind: FieldKind, ref: BackendRef, def: unknown, 
   } as SettingDef;
 }
 
-/** A plain string stored under a key, as `on` / `off`. */
-export const ON_OFF = (on = 'on', off = 'off'): StorageCodec => ({ enc: (v) => (v ? on : off), dec: (raw) => (raw === null ? undefined : raw !== off) });
-/** A flag stored as `1` / `0`. */
-export const ONE_ZERO: StorageCodec = ON_OFF('1', '0');
-/** A number stored as plain text. */
-export const NUMBER_TEXT: StorageCodec = { enc: (v) => String(v), dec: (raw) => { if (raw === null) return undefined; const n = Number(raw); return Number.isFinite(n) ? n : undefined; } };
-/** A string stored as it is. */
-export const PLAIN_TEXT: StorageCodec = { enc: (v) => String(v), dec: (raw) => raw ?? undefined };

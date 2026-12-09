@@ -290,8 +290,12 @@ set (Type unless you changed it), with a legend. Drag to pan, wheel or pinch to 
 
 The bar keeps what you need all the time: the **Region**, **Split with 3D**, **Fit**, **Close** and a gear. The gear opens one panel with two groups, **View** (the filter, grid, units, cells, the look, select and clear area, Look from here, table columns) and **Export** (SVG, HTML and the HTML options). `Esc` or a click outside closes it.
 
-Pick the **Region**: the whole model, a level, a unit or cell of the partitions, or the section box. To take less, open the gear and press **Select
-area**, then drag a rectangle (Shift-drag does the same). **Apply current filter** is on: the pins are the ones the Issues list and the pin
+Pick the **Region**: the whole model, a level, a unit or cell of the partitions, or the section box. To export less, open the gear and press **Draw export
+area**, then drag a rectangle. A plain drag on the empty plan pans, as before. **Shift-drag** draws a selection box instead: the issues whose
+pins are inside it become the selection (hold `Ctrl` or `Cmd` as well to add to it). The selected pins get a blue ring. While more than one issue is
+selected the Issues list shows a checkbox on every row, and the Properties tab shows a summary: the count, and for status, priority, type and
+assignee the value they all share or **mixed** with how many have each, and a menu per field that sets one value on all of them (the operator
+`issue.bulkUpdate`). Picking one issue, or **Clear**, brings the single issue back. **Apply current filter** is on: the pins are the ones the Issues list and the pin
 rules show. Turn it off to see every issue in the region.
 
 **Export SVG** writes one picture with a title block (model, region, filter, date, counts per type) and the legend, ready for a

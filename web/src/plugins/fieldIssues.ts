@@ -99,6 +99,8 @@ declare global {
       picked(): string[];
       /** Change the picked set: replace it, add to it, remove from it or toggle. Returns how many are picked now. */
       pick(guids: readonly string[], mode?: 'replace' | 'add' | 'remove' | 'toggle'): number;
+      /** Set the same fields on these issues, through `issue.bulkUpdate` (one undo step). Resolves true when the operator succeeded. */
+      setFields(guids: readonly string[], fields: Record<string, string>): Promise<boolean>;
       /** The "Export for the field" dialog (issues/fieldExportUi.ts); the options start the dialog on those choices. */
       exportField(o?: { which?: 'selection' | 'filter' | 'open' | 'near'; near?: number }): Promise<void>;
       /** Guids of the pins drawn: those that pass the filter and the legend, less the ones the pin rules hide. */
@@ -998,6 +1000,7 @@ export const fieldIssuesPlugin: AppPlugin = {
       legend: () => st.compute().style.legend,
       dim: (on) => st.setDim(on),
       visible: () => [...st.compute().visible],
+      setFields: async (guids, fields) => (await runOp(app, 'issue.bulkUpdate', { ids: [...guids], fields }, 'ui')).ok,
       picked: () => { const set = st.picked; return st.compute().all.map((t) => t.guid).filter((g) => set.has(g)); },
       pick(guids, mode = 'replace') {
         if (mode === 'replace') st.setPicked(guids);
@@ -1090,6 +1093,8 @@ export const fieldIssuesPlugin: AppPlugin = {
               propColumns: () => st.compute().table.columns().filter((c) => c.source === 'pset' && !isPrivateColumn(c.name)).map((c) => c.name),
               onChange: (cb) => st.onChange(cb),
               say,
+              picked: () => api.picked(),
+              pick: (g, m) => { api.pick(g, m); },
               selectIssue: (g) => { issues.openIssue(g, { apply: false }); },
               runExport: async (params) => { await runOp(app, 'issues.overhead', params as never, 'ui'); },
               shots: {

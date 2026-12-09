@@ -4,6 +4,9 @@
 // Frames. The plan is the IFC frame seen from above (x east, y north); the viewer frame is Y up with IFC north on -Z, shifted by the model's
 // originShift: viewer (x, y, z) = (X - sx, Z - sz, -(Y - sy)).
 
+import { readStored, writeStored } from '../settings/stored';
+import type { Store } from '../settings/stored';
+
 export type Vec3 = [number, number, number];
 export type Box6 = [number, number, number, number, number, number];
 
@@ -13,7 +16,7 @@ export const MIN_RATIO = 0.2;
 export const MAX_RATIO = 0.8;
 export const DEFAULT_RATIO = 0.55;
 export const STACK_BELOW = 700;
-export const RATIO_KEY = 'xray.issueSplit.ratio';
+export const RATIO_PATH = 'issues.split.ratio';
 export const DIVIDER = 8;
 
 export const clampRatio = (r: number): number => (Number.isFinite(r) ? Math.min(MAX_RATIO, Math.max(MIN_RATIO, r)) : DEFAULT_RATIO);
@@ -39,12 +42,12 @@ export function splitRects(w: number, h: number, ratio: number, orientation: Spl
 /** The ratio a pointer at (px, py) inside a stage of w x h asks for. */
 export const ratioFromPointer = (px: number, py: number, w: number, h: number, o: SplitOrientation): number => clampRatio(o === 'side' ? px / Math.max(1, w) : py / Math.max(1, h));
 
-export interface RatioStore { getItem(k: string): string | null; setItem(k: string, v: string): void }
+export type RatioStore = Store;
 
 export function loadRatio(store: RatioStore | null | undefined): number {
   try {
-    const v = store?.getItem(RATIO_KEY);
-    if (v === null || v === undefined) return DEFAULT_RATIO;
+    const v = store ? readStored(RATIO_PATH, store) : undefined;
+    if (v === undefined) return DEFAULT_RATIO;
     const n = Number(v);
     return Number.isFinite(n) ? clampRatio(n) : DEFAULT_RATIO;
   } catch {
@@ -54,8 +57,7 @@ export function loadRatio(store: RatioStore | null | undefined): number {
 export function saveRatio(store: RatioStore | null | undefined, r: number): boolean {
   try {
     if (!store) return false;
-    store.setItem(RATIO_KEY, String(Math.round(clampRatio(r) * 1000) / 1000));
-    return true;
+    return writeStored(RATIO_PATH, Math.round(clampRatio(r) * 1000) / 1000, store);
   } catch {
     return false;
   }

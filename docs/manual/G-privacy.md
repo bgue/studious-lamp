@@ -33,24 +33,26 @@ renamed copy of the same model finds its fly-throughs and views again, and a dif
 | What | Key |
 | --- | --- |
 | Sets and class style changes | `xray.sets.<model>`, `xray.classStyles.<model>` |
-| Views | `xray.views.<model>`, `xray.views.ui` (list or grid) |
+| Views | `xray.views.<model>`; list or grid: `xray.s.ui.views.*` |
 | Packed views already offered | `xray.viewsPacked.<model>` |
 | Presets you saved | `xray.presets` |
-| Fly-throughs | `xray.flythroughs.<model identity>`, `xray.flythrough.ui` |
+| Fly-throughs | `xray.flythroughs.<model identity>`; panel open: `xray.s.film.flythrough.panelOpen` |
 | Animation scripts and the text you were editing | `xray.anim.<model>` |
-| Shortcuts you changed, keyboard speeds, navigation style, eye height, Walk collision | `xray.keymap`, `xray.keynav` |
+| Shortcuts you changed, keyboard speeds, navigation style, eye height, Walk collision | `xray.s.keys.bindings`, `xray.s.keys.navigation.*` |
 | The mode and grouping of the By classification tree (this viewer only) | `xray.classtree.v1` |
-| The last viewer version whose "What's new" card you saw (a number, kept in this browser only) | `xray.whatsnew` |
+| The last viewer version whose "What's new" card you saw (a number, kept in this browser only) | `xray.s.ui.whatsNew.seen` |
 | Recent searches and palette commands | `xray.search.recent`, `xray.palette.recent` |
-| Layout: sidebars, dock, tool strip, top bar, view cube, pointer mode, hover list | `xray.sidebar`, `xray.dock`, `xray.toolbar`, `xray.topbar`, `xray.gizmo`, `xray.pointerMode`, `xray.propsListOpen` |
-| Tooltips on or off | `xray.help` |
-| Cleanup rules, the length unit | `xray.cleanup.<model>`, `xray.cleanup.lengthUnit` |
-| Video export options | `xray.record.options` |
+| Layout: sidebars, dock, tool strip, top bar, view cube, pointer mode, hover list | `xray.s.ui.sidebar.*`, `xray.s.ui.dock.*`, `xray.s.ui.toolbar.hidden`, `xray.s.ui.topBar.visible`, `xray.s.view.gizmo.*`, `xray.s.ui.pointerMode`, `xray.s.ui.properties.listOpen` |
+| Tooltips on or off | `xray.s.ui.help.enabled` |
+| Cleanup rules, the length unit | `xray.cleanup.<model>`, `xray.s.model.units.length` |
+| Video export options | `xray.s.film.record.*` |
 | Author name for issues | `xray.bcf.author`, `xray.bcf.version` |
 | Field AR sites (point pairs, anchor) | `xray.xr.sites.<model>` (newest 20) |
 | Classification: answers cache, fitted temperatures, manual overrides, schema, review log fallback | `xray.classify.*` |
 | Classification: reviewer name | `xray.classify.reviewer.v1` |
 | Map: which providers you accepted the notice for | `xray.map.noticeAck` |
+
+Every setting kept in this browser has its own key, `xray.s.` and the path of the setting (`settings.list` shows the paths). Older versions used other names (`xray.sidebar`, `xray.dock`, `xray.keynav` and so on); the viewer moves a value to the new key the first time it starts and deletes the old key. Secrets and the collections above keep their own keys.
 
 The key `xray.probe` is only a test that local storage works. It holds nothing. `xray.toggle` is an action name, not a storage key.
 

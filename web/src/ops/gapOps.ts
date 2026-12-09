@@ -1,7 +1,6 @@
 // Manifests of three operator gaps: manual classification overrides (`classify.override.set`, `.clear`) and raising issues from the clash checks
 // (`clash.raiseIssues`, `penetrations.raiseIssues`). All four change stored project data (write) and have no script surface. Code in `gapOpsImpl.ts`.
-// Not added: `model.open/add/remove` (the loader takes a picked file or a URL in the viewer only; a headless run is given its model on the command line)
-// and standard views (`camera.named` covers them).
+// Not added: standard views (`camera.named` covers them). `model.open`, `.add` and `.remove` are in `modelOps.ts`.
 
 import type { AnyOp, OpSchema } from './types';
 import { params } from './opKit';

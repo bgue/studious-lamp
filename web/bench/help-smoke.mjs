@@ -215,7 +215,7 @@ try {
   await page.mouse.move(box.x + 24, box.y + box.height / 2);
   await page.waitForTimeout(550);
   check('disabled: no popover', !(await shownState()).show);
-  check('disable() writes localStorage', (await page.evaluate("localStorage.getItem('xray.help')")) === 'off');
+  check('disable() writes localStorage', (await page.evaluate("localStorage.getItem('xray.s.ui.help.enabled')")) === 'false');
   await page.evaluate("window.__xrayHelp.enable()");
   await page.mouse.move(1000, 400);
   await page.mouse.move(box.x + 28, box.y + box.height / 2);

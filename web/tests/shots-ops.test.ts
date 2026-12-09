@@ -186,6 +186,22 @@ describe('writing', () => {
     expect(await run('shot.set', { shot: 'A' }, c)).toMatchObject({ ok: false });
     expect(await run('shot.set', { shot: 'A', path: 'notes' }, c)).toMatchObject({ ok: false, error: { message: expect.stringContaining('value') } });
   });
+  it('shot.set, shot.get and shot.describe work with view settings; the snapshot keeps the old paths and the thumbnail goes', async () => {
+    const v = fakeViews([mk('a', 'A', { thumb: 'data:image/jpeg;base64,AA', params: { xray: true } })]);
+    const c = ctxOf(v.api);
+    expect(await run('shot.set', { shot: 'A', path: 'view.modes.peel.slope', value: 0.4 }, c)).toMatchObject({ ok: true, value: { changed: ['view.modes.peel.slope'] } });
+    expect(v.list[0]!.params).toEqual({ xray: true, viewModes: { peel: { slope: 0.4 } } });
+    expect(v.list[0]!.thumb).toBeUndefined();
+    const g = await run('shot.get', { shot: 'A' }, c);
+    expect((g as { value: { fields: Record<string, unknown> } }).value.fields).toMatchObject({ 'view.modes.peel.slope': 0.4, 'view.xray.enabled': true });
+    expect(Object.keys((g as { value: { fields: Record<string, unknown> } }).value.fields)).not.toContain('view.sightlines.alphaMax'); // the shot does not set it
+    expect(await run('shot.get', { shot: 'A', paths: ['view.sightlines.alphaMax'] }, c)).toMatchObject({ ok: true, value: { fields: { 'view.sightlines.alphaMax': expect.any(Number) } } });
+    const d = await run('shot.describe', { shot: 'A', group: 'View settings' }, c);
+    expect((d as { value: { fields: Array<{ path: string; changed: boolean }> } }).value.fields.find((f) => f.path === 'view.modes.peel.slope')).toMatchObject({ changed: true });
+    expect(await run('shot.set', { shot: 'A', path: 'view.modes.peel.slope', value: null }, c)).toMatchObject({ ok: true });
+    expect(v.list[0]!.params).toEqual({ xray: true });
+    expect(await run('shot.set', { shot: 'A', path: 'view.modes.peel.slope', value: 'steep' }, c)).toMatchObject({ ok: false, error: { message: expect.stringContaining('view.modes.peel.slope') } });
+  });
   it('rename, duplicate, move and delete', async () => {
     const v = fakeViews([mk('a', 'A'), mk('b', 'B'), mk('c', 'C')]);
     const c = ctxOf(v.api);

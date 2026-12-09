@@ -6,8 +6,9 @@
 // late folders. Sidebar and dock items are found by selectors. Any element with a data-help-key attribute works too.
 //
 //   window.__xrayHelp = { enable(), disable(), lookup(key), keys() }
-//   localStorage['xray.help'] === 'off' turns the tooltips off.
+//   the setting ui.help.enabled (false) turns the tooltips off.
 
+import { writeStored } from '../settings/stored';
 import type GUI from 'lil-gui';
 import type { AppPlugin, ViewerApp } from '../app';
 import {
@@ -37,7 +38,6 @@ declare global {
 
 type Anchored = HelpTarget & { anchor: HTMLElement };
 
-const STORAGE_KEY = 'xray.help';
 const LATE_MS = 1000;
 
 /** Row element -> target, for lil-gui controls and folder titles. */
@@ -105,11 +105,7 @@ export function resolveTarget(node: Node | null): Anchored | null {
 }
 
 function setStored(v: 'on' | 'off'): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, v);
-  } catch {
-    /* privacy mode: the in-memory flag still works */
-  }
+  writeStored('ui.help.enabled', v === 'on'); // privacy mode: the in-memory flag still works
 }
 
 function attachAll(app: ViewerApp): void {

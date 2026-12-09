@@ -117,9 +117,11 @@ There are 286 settings, 181 of them can be changed by a film.
 
 Secrets (API keys, tokens, the custom map address), collections (sets, views, presets, fly-throughs, scripts, partitions, issue sets, caches, ledgers), and state of one model (pins, hides, selection, camera) are not in the tree, and never in an exported settings document.
 
-## Planned: storage keys
+## Storage keys
 
-Settings kept in the browser still use their old keys (`xray.sidebar`, `xray.dock`, `xray.record.options`, `xray.keynav` ...). They are read from there and written back there. A later release renames them to the canonical paths and reads the old keys once; the old key of each setting is listed as an alias below.
+A setting kept in this browser lives under the key `xray.s.<canonical path>`, as its own JSON text: `xray.s.ui.sidebar.tab` holds `"model"`. One key per setting, not one document, because two tabs that change different settings never overwrite each other, a damaged value costs one setting, and a key in the developer tools reads the same as the path in `settings.get`. Plugins read and write these keys only through `src/settings/stored.ts`; none names a key itself. Secrets (API keys, tokens, the map key and custom address) and collections keep their own keys.
+
+The old keys (`xray.sidebar`, `xray.dock`, `xray.record.options`, `xray.keynav`, `xray.help` ...) are read once. When the new key is missing, the value is read from the old key, written to the new key and taken out of the old one (a key that held an object loses one field per setting and goes with the last). The move runs again without harm, and a value that is already under the new key is never overwritten. The old key of each setting is listed as an alias below, and an old name still works in `settings.get` and `set <path> to <value>`.
 
 ## classify
 
@@ -144,12 +146,12 @@ The classifier.
 
 | path | type | default | scope | film | aliases | help |
 | --- | --- | --- | --- | --- | --- | --- |
-| `classify.facets.classRepair` | yes/no | true | user |  |  | Switches the Class repair facet on or off. |
-| `classify.facets.material` | yes/no | true | user |  |  | Switches the Material facet on or off. |
-| `classify.facets.orientation` | yes/no | true | user |  |  | Switches the Orientation facet on or off. |
-| `classify.facets.phase` | yes/no | true | user |  |  | Switches the Phase facet on or off. |
-| `classify.facets.placement` | yes/no | true | user |  |  | Switches the Placement facet on or off. |
-| `classify.facets.trade` | yes/no | true | user |  |  | Switches the Trade facet on or off. |
+| `classify.facets.classRepair` | yes/no | true | user |  | `xray.classify.facets.on.v1#classRepair` | Switches the Class repair facet on or off. |
+| `classify.facets.material` | yes/no | true | user |  | `xray.classify.facets.on.v1#material` | Switches the Material facet on or off. |
+| `classify.facets.orientation` | yes/no | true | user |  | `xray.classify.facets.on.v1#orientation` | Switches the Orientation facet on or off. |
+| `classify.facets.phase` | yes/no | true | user |  | `xray.classify.facets.on.v1#phase` | Switches the Phase facet on or off. |
+| `classify.facets.placement` | yes/no | true | user |  | `xray.classify.facets.on.v1#placement` | Switches the Placement facet on or off. |
+| `classify.facets.trade` | yes/no | true | user |  | `xray.classify.facets.on.v1#trade` | Switches the Trade facet on or off. |
 
 ## classify.geometry
 

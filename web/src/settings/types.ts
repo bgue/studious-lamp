@@ -8,19 +8,13 @@ import type { ViewerApp } from '../app';
 /** The app as far as the backends need it (the real ViewerApp, or a fake in a test). */
 export type SettingsApp = ViewerApp;
 
-/** How a stored text maps to the value. `dec(null)` is "nothing stored": undefined means the default. */
-export interface StorageCodec {
-  enc(v: unknown): string;
-  dec(raw: string | null): unknown;
-}
-
 export type Backend =
   /** The params document `xray-params/1`: an old path (`sightlines.alphaMin`). Read with collectParams, written with applyParams. */
   | { kind: 'params'; path: string }
   /** A configuration file section (`cleanup`) and a path inside what the section collects (`rules.tiny.maxSize`). Read with collect, written with apply. */
   | { kind: 'config'; section: string; path: string }
-  /** A localStorage key. With `field` the value is one field of a JSON object kept under the key; with `codec` it is a plain string. */
-  | { kind: 'storage'; key: string; field?: string; codec?: StorageCodec; reload?: boolean }
+  /** This browser: the key `xray.s.<canonical path>` (src/settings/stored.ts). With `reload` a write says it takes effect when the page is loaded again. */
+  | { kind: 'storage'; reload?: boolean }
   /** State that has no store of its own: functions. `set` returns an error text or nothing. */
   | { kind: 'live'; get(app: SettingsApp | null): unknown; set(app: SettingsApp | null, v: unknown): string | void };
 

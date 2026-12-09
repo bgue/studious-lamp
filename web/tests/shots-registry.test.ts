@@ -2,6 +2,8 @@
 // describe and diff, and old `xray-views/1` views are shots.
 import { describe, expect, it } from 'vitest';
 import { fromAngles, toAngles } from '../src/shots/angles';
+import { settingsRegistry } from '../src/settings/registry';
+import { fieldTypeText } from '../src/registry/field';
 import { describeShot, diffShots, getShotField, setShotField, setShotFields, shotRegistry } from '../src/shots/registry';
 import { parseViewsDocument, sanitizeView, viewsDocument } from '../src/views/model';
 import type { SavedView } from '../src/views/model';
@@ -200,5 +202,75 @@ describe('view settings of a shot', () => {
     const { shotViewSettings } = await import('../src/shots/registry');
     expect(shotViewSettings(shot({ params: { xray: false } }))).toMatchObject({ 'view.xray.enabled': false });
     expect(shotViewSettings(shot({ params: {} }))).toEqual({});
+  });
+});
+
+describe('view settings as shot fields', () => {
+  const viewDefs = () => settingsRegistry.list('view').filter((d) => d.film && d.backend.kind === 'params');
+  it('every film view setting is a shot field with its own type, range and help', () => {
+    expect(viewDefs().length).toBeGreaterThan(50);
+    for (const d of viewDefs()) {
+      const f = shotRegistry.get(d.path);
+      expect(f, d.path).toBeDefined();
+      expect(f).toMatchObject({ group: 'View settings', kind: d.kind, default: d.default, optional: true });
+      expect(fieldTypeText(f!), d.path).toBe(fieldTypeText(d));
+      expect(f!.help, d.path).toBe(d.help);
+    }
+    expect(shotRegistry.get('view.modes.peel.slope')).toBeDefined();
+    expect(shotRegistry.get('view.sightlines.alphaMax')).toBeDefined();
+    // the settings that a film cannot change are not shot fields
+    expect(shotRegistry.get('view.tiers.groups')).toBeUndefined();
+  });
+  it('reads the default when the snapshot is silent and the stored value when it is not', () => {
+    const s = shot({ params: { viewModes: { peel: { slope: 0.3 } } } });
+    expect(getShotField(s, 'view.modes.peel.slope')).toBe(0.3);
+    expect(getShotField(s, 'view.modes.peel.radius')).toBe(settingsRegistry.get('view.modes.peel.radius')!.default);
+    expect(getShotField(s, 'view.xray.enabled')).toBe(true);
+  });
+  it('writes into the params snapshot under the OLD paths and keeps the rest of it', () => {
+    const s = shot({ params: { xray: true, sightlines: { alphaMin: 0.1 } } });
+    const r = setShotField(s, 'view.sightlines.alphaMax', 0.6, ctx);
+    expect(r.error).toBeNull();
+    expect(r.shot.params).toEqual({ xray: true, sightlines: { alphaMin: 0.1, alphaMax: 0.6 } });
+    expect(s.params).toEqual({ xray: true, sightlines: { alphaMin: 0.1 } }); // the original is untouched
+    const p = setShotField(r.shot, 'view.modes.peel.slope', '0.4', ctx);
+    expect(p.shot.params).toMatchObject({ viewModes: { peel: { slope: 0.4 } } });
+    const b = setShotField(p.shot, 'view.xray.enabled', false, ctx);
+    expect(b.shot.params).toMatchObject({ xray: false });
+    expect(b.shot.updated).toBe(NOW.toISOString());
+  });
+  it('checks the value like the setting does, and names the field', () => {
+    const r = setShotField(shot(), 'view.sightlines.alphaMax', 7, ctx);
+    expect(r.error).toContain('view.sightlines.alphaMax');
+    expect(r.changed).toBe(false);
+    expect(setShotField(shot(), 'view.modes.peel.outside', 'sideways', ctx).error).toMatch(/not one of/);
+    expect(setShotField(shot(), 'view.modes.peel.slop', 1, ctx).error).toContain('view.modes.peel.slope');
+  });
+  it('null takes the setting out and prunes the empty groups', () => {
+    const s = setShotField(shot({ params: { xray: true } }), 'view.modes.peel.slope', 0.4, ctx).shot;
+    const c = setShotField(s, 'view.modes.peel.slope', null, ctx);
+    expect(c.error).toBeNull();
+    expect(c.shot.params).toEqual({ xray: true });
+    expect(setShotField(c.shot, 'view.modes.peel.slope', null, ctx).changed).toBe(false);
+  });
+  it('shows in describeShot and diffShots', () => {
+    const a = shot();
+    const b = setShotField(a, 'view.sightlines.alphaMax', 0.5, ctx).shot;
+    const row = describeShot(b).find((i) => i.path === 'view.sightlines.alphaMax')!;
+    expect(row).toMatchObject({ group: 'View settings', value: 0.5, changed: true });
+    expect(describeShot(a).find((i) => i.path === 'view.sightlines.alphaMax')!.changed).toBe(false);
+    expect(diffShots(a, b)).toEqual([{ path: 'view.sightlines.alphaMax', from: getShotField(a, 'view.sightlines.alphaMax'), to: 0.5 }]);
+    expect(setShotFields(a, { 'view.xray.enabled': false, notes: 'n' }, ctx).shot).toMatchObject({ notes: 'n', params: { xray: false } });
+  });
+  it('the edit form lists only the settings that differ from the defaults', async () => {
+    const { changedViewFields, formFields } = await import('../src/shots/editDialog');
+    expect(changedViewFields(shot())).toEqual([]); // params { xray: true } is the default
+    const s = setShotFields(shot(), { 'view.modes.peel.slope': 0.4, 'view.sightlines.alphaMax': settingsRegistry.get('view.sightlines.alphaMax')!.default }, ctx).shot;
+    expect(changedViewFields(s)).toEqual(['view.modes.peel.slope']);
+    expect(formFields('edit').some((p) => p.startsWith('view.'))).toBe(false); // they are in their own group, not in the main form
+  });
+  it('an older viewer reads the same snapshot: only old params keys, nothing else added', () => {
+    const s = setShotFields(shot({ params: {} }), { 'view.modes.peel.enabled': true, 'view.xray.enabled': false }, ctx).shot;
+    expect(Object.keys(s.params).sort()).toEqual(['viewModes', 'xray']);
   });
 });

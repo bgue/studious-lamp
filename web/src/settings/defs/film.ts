@@ -7,7 +7,7 @@ import type { SettingDef } from '../types';
 
 const c = (path: string, kind: 'boolean' | 'number' | 'integer' | 'enum' | 'colour', old: string, def: unknown, label: string, help: string, o: Parameters<typeof S>[6] = {}): SettingDef =>
   S(`film.cinematic.${path}`, kind, `p:cinematic.${old}`, def, label, help, o);
-const rec = (field: string): string => `s:xray.record.options#${field}`;
+const rec = (_field: string): string => 's';
 
 export const FILM_DEFS: SettingDef[] = [
   c('flyTo', 'boolean', 'flyTo', true, 'Fly to selection', 'Flies the camera to what you select.'),
@@ -61,13 +61,13 @@ export const FILM_DEFS: SettingDef[] = [
   S('film.record.quality', 'enum', rec('quality'), 'medium', 'Quality', 'The video quality: low, medium or high.', { values: ['low', 'medium', 'high'] }),
   S('film.record.format', 'enum', rec('format'), 'auto', 'Format', 'The file format: auto, mp4, webm or png frames.', { values: ['auto', 'mp4', 'webm', 'png'] }),
   S('film.record.hud', 'boolean', rec('hud'), true, 'Include HUD', 'Draws captions, labels and the progress bar into the frames.'),
-  S('film.flythrough.panelOpen', 'boolean', { kind: 'storage', key: 'xray.flythrough.ui', codec: { enc: (v) => (v ? 'open' : 'closed'), dec: (r) => (r === null ? undefined : r !== 'closed') }, reload: true }, true, 'Fly-through panel open', 'Keeps the fly-through panel open in the Views tab.', { aliases: ['xray.flythrough.ui'] }),
+  S('film.flythrough.panelOpen', 'boolean', 's', true, 'Fly-through panel open', 'Keeps the fly-through panel open in the Views tab.', { aliases: ['xray.flythrough.ui'] }),
 
-  S('film.still.width', 'integer', 's:xray.still.options#width', 1920, 'Still width', 'The width of a still in pixels.', { min: 16, max: 16384, unit: 'px' }),
-  S('film.still.height', 'integer', 's:xray.still.options#height', 1080, 'Still height', 'The height of a still in pixels.', { min: 16, max: 16384, unit: 'px' }),
-  S('film.still.scale', 'number', 's:xray.still.options#scale', 1, 'Still scale', 'A multiple of the size, for a sharper still.', { min: 0.25, max: 4, step: 0.25 }),
-  S('film.still.format', 'enum', 's:xray.still.options#format', 'png', 'Still format', 'The file format of a still: png or jpg.', { values: ['png', 'jpg'] }),
-  S('film.still.background', 'text', 's:xray.still.options#background', 'scene', 'Still background', 'A color such as #ffffff, or scene to keep the viewer background.', { maxLength: 9 }),
-  S('film.still.transparent', 'boolean', 's:xray.still.options#transparent', false, 'Still transparent', 'Leaves the background out of a png still.'),
-  S('film.still.hud', 'boolean', 's:xray.still.options#hud', false, 'Still HUD', 'Draws captions and labels into a still.'),
+  S('film.still.width', 'integer', 's', 1920, 'Still width', 'The width of a still in pixels.', { min: 16, max: 16384, unit: 'px' }),
+  S('film.still.height', 'integer', 's', 1080, 'Still height', 'The height of a still in pixels.', { min: 16, max: 16384, unit: 'px' }),
+  S('film.still.scale', 'number', 's', 1, 'Still scale', 'A multiple of the size, for a sharper still.', { min: 0.25, max: 4, step: 0.25 }),
+  S('film.still.format', 'enum', 's', 'png', 'Still format', 'The file format of a still: png or jpg.', { values: ['png', 'jpg'] }),
+  S('film.still.background', 'text', 's', 'scene', 'Still background', 'A color such as #ffffff, or scene to keep the viewer background.', { maxLength: 9 }),
+  S('film.still.transparent', 'boolean', 's', false, 'Still transparent', 'Leaves the background out of a png still.'),
+  S('film.still.hud', 'boolean', 's', false, 'Still HUD', 'Draws captions and labels into a still.'),
 ];

@@ -6,7 +6,7 @@
 // Other features add tabs with `addRightSidebarTab` (see src/ui/rightSidebar.ts for the contract) or `window.__xrayRightSidebar`.
 //
 //   window.__xrayRightSidebar = { addTab, open(id), close(), toggle(), tabs(), state() }
-//   action: panel.right (key ]). Persistence: localStorage `xray.dock`.
+//   action: panel.right (key ]). Persistence: the settings ui.dock.collapsed and ui.dock.tab (src/settings/stored.ts).
 //
 // Phone (max-width 700 px): the column is a bottom sheet with the same tabs, and the left sidebar and the sheet are never both
 // open: opening one closes the other. The sheet is registered with the overlay (`ov.reserve`) so labels, markers, the gizmo and
@@ -203,7 +203,7 @@ export const rightSidebarPlugin: AppPlugin = {
           const sel = selNow(app);
           const d = shown === 'element' && sel.length ? propsData(app) : null;
           const h = propsHeader({
-            shown, hasIssue: !!cur, hasElements: sel.length > 0, issueNumber: cur?.number ?? null,
+            shown, hasIssue: !!cur, hasElements: sel.length > 0, issueNumber: cur?.number ?? null, ...(cur?.count ? { issueCount: cur.count } : {}),
             elementName: d ? (d.name ? `${d.name} (${d.ifcClass})` : d.ifcClass) : '', more: Math.max(0, sel.length - 1),
           });
           head.hidden = !h;

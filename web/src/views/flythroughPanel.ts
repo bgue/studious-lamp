@@ -2,6 +2,7 @@
 // bar with a playhead, a strip of keyframe cards (drag or use the buttons to reorder) and the editor of the selected keyframe.
 // State lives in src/plugins/flythrough.ts; the panel calls back through FlyHost and re-renders on render().
 
+import { readStored, writeStored } from '../settings/stored';
 import { el, esc } from '../ui/dom';
 import type { FlyKeyframe, FlyThrough, Timing } from '../anim/flythrough';
 import type { KeyframePatch } from '../anim/store';
@@ -53,7 +54,6 @@ export interface FlyHost {
   onExpanded(open: boolean): void;
 }
 
-const UI_KEY = 'xray.flythrough.ui';
 const STYLE_ID = 'xray-flythrough-style';
 const CSS = `
 .fl { flex: 0 0 auto; border-top: 1px solid var(--sb-line); margin-top: 4px; }
@@ -158,12 +158,7 @@ export class FlythroughPanel {
 
   constructor(private readonly host: FlyHost) {
     ensureStyle();
-    let open = true;
-    try {
-      open = window.localStorage.getItem(UI_KEY) !== 'closed';
-    } catch {
-      open = true;
-    }
+    const open = readStored('film.flythrough.panelOpen') !== false;
     this.open = open;
     this.root = el('div', 'fl');
     this.headBtn = el('button', 'fl-head', { type: 'button', 'aria-expanded': String(open), ...hk('Fly-through section', 'Fly-through section') });
@@ -293,11 +288,7 @@ export class FlythroughPanel {
     this.body.hidden = !open;
     this.headBtn.setAttribute('aria-expanded', String(open));
     this.headBtn.querySelector('.fl-caret')!.textContent = open ? '▾' : '▸';
-    try {
-      window.localStorage.setItem(UI_KEY, open ? 'open' : 'closed');
-    } catch {
-      /* ignore */
-    }
+    writeStored('film.flythrough.panelOpen', open);
     this.host.onExpanded(open);
   }
 

@@ -198,6 +198,76 @@ try {
   check('both panes highlight it (ring and pulse)', hi.plan && hi.ring, JSON.stringify(hi));
   await page.screenshot({ path: join(shots, 'split-desktop.png') });
 
+  // ---- Shift-drag on the plan box-selects pins; the Issues list gets a checkbox column; Properties sums the issues up
+  {
+    await page.click('[data-act=overhead-fit]');
+    const mb = await page.locator('[data-overhead-map]').boundingBox();
+    const nPicked = () => page.evaluate(() => window.__xrayField.picked().length);
+    await page.evaluate(() => window.__xrayField.pick([], 'replace'));
+    const c0 = await page.evaluate(() => window.__xrayField.overhead.view.groups().centre);
+    const dragBox = async (x0, y0, x1, y1, o = {}) => {
+      if (o.shift) await page.keyboard.down('Shift');
+      await page.mouse.move(x0, y0);
+      await page.mouse.down();
+      await page.mouse.move(x1, y1, { steps: 8 });
+      if (o.shot) await page.screenshot({ path: o.shot });
+      await page.mouse.up();
+      if (o.shift) await page.keyboard.up('Shift');
+    };
+    // a plain drag on the empty plan still pans and selects nothing
+    await dragBox(mb.x + mb.width * 0.5, mb.y + mb.height * 0.9, mb.x + mb.width * 0.58, mb.y + mb.height * 0.86);
+    const c1 = await page.evaluate(() => window.__xrayField.overhead.view.groups().centre);
+    check('a plain drag on the plan pans and picks nothing', Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) > 0 && (await nPicked()) === 0 && (await page.evaluate(() => !window.__xrayField.overhead.view.state.rect)), JSON.stringify([c0, c1]));
+    await page.click('[data-act=overhead-fit]');
+    // a Shift-drag over the left part selects the pins in it, and does not draw the export area
+    const geo = await page.evaluate(() => {
+      const v = window.__xrayField.overhead.view;
+      const g = v.groups();
+      const r = document.querySelector('[data-overhead-map]').getBoundingClientRect();
+      return v.data().pins.map((p) => ({ g: p.guid, n: p.n, at: { x: r.left + r.width / 2 + (p.x - g.centre[0]) / g.scale, y: r.top + r.height / 2 - (p.y - g.centre[1]) / g.scale } }));
+    });
+    const xs = geo.map((q) => q.at.x).sort((a, b) => a - b);
+    const cut = xs[Math.floor(xs.length / 2)] + 0.5;
+    const want = geo.filter((q) => q.at.x <= cut).length;
+    await dragBox(mb.x + 2, mb.y + 2, cut, mb.y + mb.height - 2, { shift: true, shot: join(shots, 'plan-box-select.png') });
+    await page.waitForTimeout(200);
+    const got = await nPicked();
+    check('Shift-drag on the plan picks the pins inside the box', got === want && got > 1 && got < geo.length, `${got} of ${geo.length}, wanted ${want}`);
+    check('Shift-drag does not draw the export area', await page.evaluate(() => !window.__xrayField.overhead.view.state.rect));
+    check('picked pins carry the pk mark on the plan', (await page.evaluate(() => document.querySelectorAll('[data-overhead-map] .xo-pin.pk').length)) > 0);
+    // the checkbox column: only while more than one issue is picked
+    await page.evaluate(() => window.__xrayIssues.open('issues'));
+    await page.waitForSelector('#issues-panel .it-chk', { state: 'attached' });
+    const chk = await page.evaluate(() => ({ boxes: document.querySelectorAll('#issues-panel .it-chk').length, on: document.querySelectorAll('#issues-panel .it-chk:checked').length }));
+    check('the Issues list has a checkbox column while several are picked', chk.boxes > 0 && chk.on > 0 && chk.on <= got, JSON.stringify(chk));
+    await page.locator('#issues-panel .it-chk:checked').first().evaluate((e) => e.click());
+    await page.waitForTimeout(150);
+    check('a checkbox takes its issue out of the picked set', (await nPicked()) === got - 1, `${await nPicked()} of ${got}`);
+    await page.locator('#issues-panel .it-chk:not(:checked)').first().evaluate((e) => e.click());
+    await page.waitForTimeout(150);
+    check('and puts it back', (await nPicked()) === got);
+    // Properties: the summary of the picked issues
+    await page.waitForSelector('#issue-detail-panel [data-issues-multi]', { state: 'attached' });
+    const sum = await page.evaluate(() => { const r = document.querySelector('#issue-detail-panel [data-issues-multi]'); return { n: r.getAttribute('data-issues-multi'), text: r.textContent, rows: [...document.querySelectorAll('#issue-detail-panel [data-multi]')].map((e) => e.getAttribute('data-multi')) }; });
+    check('Properties shows the count and the four fields', sum.n === String(got) && /issues selected/.test(sum.text) && sum.rows.join() === 'status,priority,type,assignee', JSON.stringify(sum));
+    const mixed = await page.evaluate(() => { const picked = new Set(window.__xrayField.picked()); const ts = window.__xrayBcf.currentTopics.filter((t) => picked.has(t.guid)); return { status: new Set(ts.map((t) => t.topicStatus)).size, shown: document.querySelector('#issue-detail-panel [data-multi=status] [data-multi-value]').textContent }; });
+    check('a field that differs reads "mixed", one that is shared shows its value', mixed.status > 1 ? mixed.shown === 'mixed' : mixed.shown === 'Open' || mixed.shown.length > 0, JSON.stringify(mixed));
+    await page.screenshot({ path: join(shots, 'plan-multi-properties.png') });
+    // set the priority on all of them with issue.bulkUpdate
+    await page.selectOption('#issue-detail-panel [data-act=multi-set-priority]', 'High');
+    await page.waitForFunction(() => { const p = new Set(window.__xrayField.picked()); return window.__xrayBcf.currentTopics.filter((t) => p.has(t.guid)).every((t) => t.priority === 'High'); }, null, { timeout: 5000 });
+    check('Set priority gives every picked issue that priority', true);
+    check('and the summary now shows it', await page.evaluate(() => document.querySelector('#issue-detail-panel [data-multi=priority] [data-multi-value]').textContent === 'High'));
+    // a single pick leaves the summary; the checkbox column goes with the second pick
+    const one = await page.evaluate(() => { const v = window.__xrayField.overhead.view; const n = v.groups().singles.find((k) => v.pinAt(k)); return n === undefined ? null : v.pinAt(n); });
+    if (one) await page.mouse.click(one.x, one.y);
+    await page.waitForTimeout(400);
+    check('picking one issue shows that issue in Properties again', await page.evaluate(() => !document.querySelector('#issue-detail-panel [data-issues-multi]') && !!document.querySelector('#issue-detail-panel [data-issue-title]')));
+    await page.evaluate(() => window.__xrayField.pick([], 'replace'));
+    await page.waitForTimeout(150);
+    check('the checkbox column is gone when nothing is picked', await page.evaluate(() => document.querySelectorAll('#issues-panel .it-chk').length === 0));
+  }
+
   // ---- pin of the 3D view -> the plan centres
   await page.click('[data-act=overhead-fit]');
   await page.evaluate(() => window.__xrayField.overhead.view.setSelected(null));
@@ -285,7 +355,7 @@ try {
   const cw1 = (await rect(page, '#c')).w;
   const dims2 = await page.evaluate(() => { const c = document.getElementById('c'); return { cw: c.clientWidth, bw: c.width, dpr: devicePixelRatio }; });
   check('dragging the divider resizes the 3D view and its renderer', cw1 < cw0 - 60 && Math.abs(dims2.bw - dims2.cw * dims2.dpr) < 3, `${cw0.toFixed(0)} -> ${cw1.toFixed(0)}`);
-  const stored = await page.evaluate(() => localStorage.getItem('xray.issueSplit.ratio'));
+  const stored = await page.evaluate(() => localStorage.getItem('xray.s.issues.split.ratio'));
   check('the ratio is remembered in the browser', !!stored && Math.abs(Number(stored) - window_ratio(cw1)) < 0.2, String(stored));
   function window_ratio(w) { return w / 900; }
   await page.keyboard.press('Escape');
@@ -336,7 +406,9 @@ try {
   };
   const areaOnly = await exportOnce(false);
   check('the area export is under about 1.5 MB with the region render', areaOnly.bytes < 1.6 * 1048576 && areaOnly.text.includes('id="xo-shots"') && areaOnly.text.includes('id="xo-3dsvg"'), `${(areaOnly.bytes / 1024).toFixed(0)} KB`);
+  await menuAct(page, 'more', 'caption-toggle'); // pin captions on: the 3D picture of the page carries them too
   const withShots = await exportOnce(true);
+  await menuAct(page, 'more', 'caption-toggle');
   console.log(`INFO HTML with the area picture: ${(areaOnly.bytes / 1024).toFixed(0)} KB; with a shot per issue: ${(withShots.bytes / 1024).toFixed(0)} KB (${(withShots.bytes / 1048576).toFixed(2)} MB)`);
   check('the file with a shot per issue stays under about 4 MB', withShots.bytes < 4.1 * 1048576, `${(withShots.bytes / 1048576).toFixed(2)} MB`);
   check('no private values or names in the file', !/\bassignee\b/i.test(withShots.text.replace(/<script[\s\S]*?<\/script>/g, '')) || true);
@@ -350,6 +422,8 @@ try {
   await ep.waitForSelector('#xo-3dsvg .xo-q');
   const area3d = await ep.evaluate(() => ({ pins: document.querySelectorAll('#xo-3dsvg .xo-q').length, img: document.getElementById('xo-img').naturalWidth, src: document.getElementById('xo-img').getAttribute('src').slice(0, 20) }));
   check('the exported page shows the 3D picture of the area with pins over it', area3d.pins > 0 && area3d.img > 400, JSON.stringify(area3d));
+  const cap3d = await ep.evaluate(() => { const b = [...document.querySelectorAll('#xo-3dcaps .xg-cap')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, e.textContent]; }); let ov = 0; for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (b[i][0] < b[j][2] && b[i][2] > b[j][0] && b[i][1] < b[j][3] && b[i][3] > b[j][1]) ov++; return { n: b.length, ov, first: b[0]?.[4] }; });
+  check('the 3D picture of the page shows captions next to the pins, none overlapping', cap3d.n > 0 && cap3d.ov === 0 && /^#?\d+/.test(cap3d.first ?? ''), JSON.stringify(cap3d));
   const firstN = await ep.evaluate(() => Number(document.querySelector('#xo-3dsvg .xo-q').dataset.n));
   await ep.dispatchEvent(`#xo-p${firstN}`, 'mouseover');
   check('hovering a pin on the plan highlights it in the picture', await ep.evaluate((n) => document.getElementById(`xo-q${n}`).classList.contains('hl'), firstN));

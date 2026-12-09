@@ -3,6 +3,7 @@
 // detail. State is in fieldState.ts, actions (create, import, edit) come from the plugin: this file only draws and calls.
 // The Issues panel redraws on every change, so every control keeps its draft in the closure.
 
+import { readStored, writeStored } from '../settings/stored';
 import type { BcfTopic } from '../bcf/model';
 import { DEFAULT_TYPES } from '../bcf/controller';
 import { el } from '../ui/dom';
@@ -171,23 +172,13 @@ const ROW_H = 34;
 /** Metres for a list: 0.4 m, 12.3 m, 140 m. */
 export const formatDistance = (m: number): string => `${m < 10 ? Math.round(m * 10) / 10 : Math.round(m)} m`;
 const VIRTUAL_OVER = 300;
-const LAST_TEMPLATE_KEY = 'xray.field.lastTemplate';
 
 function lastTemplates(): Record<string, string> {
-  try {
-    const raw = window.localStorage.getItem(LAST_TEMPLATE_KEY);
-    const j: unknown = raw ? JSON.parse(raw) : null;
-    return j && typeof j === 'object' ? (j as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
+  const j = readStored('issues.field.lastTemplate');
+  return j && typeof j === 'object' ? (j as Record<string, string>) : {};
 }
 function rememberTemplate(type: string, name: string): void {
-  try {
-    window.localStorage.setItem(LAST_TEMPLATE_KEY, JSON.stringify({ ...lastTemplates(), [type]: name }));
-  } catch {
-    /* not stored */
-  }
+  writeStored('issues.field.lastTemplate', { ...lastTemplates(), [type]: name });
 }
 
 interface Draft {

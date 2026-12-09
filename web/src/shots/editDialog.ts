@@ -3,7 +3,7 @@
 // distance, lens) preview live: every change moves the camera to the edited shot, and Cancel puts it back.
 
 import type { SavedView } from '../views/model';
-import { describeShot, setShotField, shotRegistry } from './registry';
+import { VIEW_GROUP, describeShot, setShotField, shotRegistry } from './registry';
 import type { ShotContext, ShotFieldInfo } from './registry';
 
 export interface ShotDialogHost {
@@ -37,6 +37,12 @@ export function formFields(mode: ShotDialogMode): string[] {
     .map((d) => d.path)
     .sort((a, b) => rank(a) - rank(b));
 }
+
+/** The paths of the view settings a shot can carry, in the order of the registry. */
+/** The view settings the form lists when it opens: those the shot sets to a value other than the default. */
+export const changedViewFields = (shot: SavedView, ctx: ShotContext = {}): string[] => describeShot(shot, ctx).filter((i) => i.group === VIEW_GROUP && i.changed).map((i) => i.path);
+
+export const viewFieldPaths = (_shot?: SavedView): string[] => shotRegistry.list().filter((d) => d.group === VIEW_GROUP).map((d) => d.path);
 
 const text = (v: unknown): string => (Array.isArray(v) ? v.join(', ') : v === null || v === undefined ? '' : String(v));
 
@@ -81,18 +87,13 @@ export function openShotDialog(initial: SavedView, mode: ShotDialogMode, host: S
     }
   };
 
-  for (const path of formFields(mode)) {
+  /** One row of the form: label, the control chosen by the field kind, the error line. `host` takes the row; `removable` adds a button that takes the setting out of the shot. */
+  const addRow = (path: string, host: HTMLElement, removable = false): void => {
     const def = shotRegistry.get(path)!;
     const info = infoOf(path);
-    if (def.group !== group) {
-      group = def.group;
-      const h = document.createElement('div');
-      h.textContent = group;
-      h.style.cssText = 'font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin:12px 0 2px';
-      box.append(h);
-    }
     const row = document.createElement('label');
     row.style.cssText = 'display:grid;grid-template-columns:10em 1fr;gap:8px;align-items:center;margin:4px 0;font-size:13px';
+    row.dataset['row'] = path;
     const cap = document.createElement('span');
     cap.textContent = `${def.label}${def.unit ? ` (${def.unit})` : ''}`;
     cap.title = info.help;
@@ -144,9 +145,83 @@ export function openShotDialog(initial: SavedView, mode: ShotDialogMode, host: S
     control.addEventListener(def.kind === 'boolean' || def.kind === 'enum' ? 'change' : 'input', () => apply(path));
     set(info.value);
     right.append(control, err);
+    if (removable) {
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = 'Remove';
+      rm.title = 'Take this setting out of the shot';
+      rm.dataset['act'] = 'remove-view-setting';
+      rm.addEventListener('click', () => {
+        const r = setShotField(shot, path, null, ctx);
+        if (r.error) { err.textContent = r.error; return; }
+        shot = r.shot;
+        inputs.delete(path);
+        row.remove();
+        refreshAdd();
+      });
+      right.append(rm);
+    }
     row.append(right);
-    box.append(row);
+    host.append(row);
     inputs.set(path, { set, read, err });
+  };
+
+  for (const path of formFields(mode)) {
+    const def = shotRegistry.get(path)!;
+    if (def.group !== group) {
+      group = def.group;
+      const h = document.createElement('div');
+      h.textContent = group;
+      h.style.cssText = 'font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.6;margin:12px 0 2px';
+      box.append(h);
+    }
+    addRow(path, box);
+  }
+
+  // The view settings of the shot (its params snapshot): folded, only the values that differ from the defaults, and "Add setting...".
+  let refreshAdd: () => void = () => undefined;
+  if (mode === 'edit') {
+    const details = document.createElement('details');
+    details.className = 'shot-view-settings';
+    details.style.cssText = 'margin:12px 0 2px';
+    const sum = document.createElement('summary');
+    sum.style.cssText = 'font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.8;cursor:pointer';
+    const body = document.createElement('div');
+    details.append(sum, body);
+    const shown = (): string[] => viewFieldPaths(shot).filter((p) => inputs.has(p));
+    const label = (): void => { const n = shown().length; sum.textContent = `${VIEW_GROUP} (${n === 0 ? 'none differ from the defaults' : n})`; };
+    for (const p of changedViewFields(shot, ctx)) addRow(p, body, true);
+    const add = document.createElement('select');
+    add.dataset['act'] = 'add-view-setting';
+    add.setAttribute('aria-label', 'Add setting');
+    add.style.cssText = 'width:100%;box-sizing:border-box;margin-top:6px';
+    refreshAdd = (): void => {
+      add.textContent = '';
+      const first = document.createElement('option');
+      first.value = '';
+      first.textContent = 'Add setting...';
+      add.append(first);
+      for (const p of viewFieldPaths(shot)) {
+        if (inputs.has(p)) continue;
+        const o = document.createElement('option');
+        o.value = p;
+        o.textContent = `${p} - ${shotRegistry.get(p)!.label}`;
+        add.append(o);
+      }
+      label();
+    };
+    add.addEventListener('change', () => {
+      const p = add.value;
+      if (!p) return;
+      // The setting joins the shot with its current value (the default), so it is saved and can be changed.
+      const r = setShotField(shot, p, infoOf(p).value, ctx);
+      if (!r.error) shot = r.shot;
+      addRow(p, body, true);
+      refreshAdd();
+    });
+    refreshAdd();
+    body.after(add);
+    box.append(details);
   }
   box.append(status);
 

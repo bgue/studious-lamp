@@ -2,10 +2,11 @@
 // names, keys or issue references). The export itself runs the operator issues.exportField (the same call a script makes), so the ledger sees
 // one event and the files are the ones the operators write. Pure choice logic is in fieldExport.ts; this file is the DOM.
 
+import { readStored, writeStored } from '../settings/stored';
 import type { ViewerApp } from '../app';
 import { el } from '../ui/dom';
 import { runOp } from '../ops/actionBridge';
-import { CHOICE_KEY, buildPlan, exportParams, planSummary, restoreChoice, storable, WHICH_LABELS } from './fieldExport';
+import { CHOICE_PATH, buildPlan, exportParams, planSummary, restoreChoice, storable, WHICH_LABELS } from './fieldExport';
 import type { FieldChoice, FieldIssue, Which } from './fieldExport';
 import { chooseIssues, fieldIssueOf } from './fieldExportOpImpl';
 import { subsetTopicsMessage } from './fieldExportMsg';
@@ -48,10 +49,10 @@ const CSS = `
 `;
 
 export function readChoice(): FieldChoice {
-  try { const raw = localStorage.getItem(CHOICE_KEY); return restoreChoice(raw ? JSON.parse(raw) : null); } catch { return restoreChoice(null); }
+  return restoreChoice(readStored(CHOICE_PATH) ?? null);
 }
 export function writeChoice(c: FieldChoice): void {
-  try { localStorage.setItem(CHOICE_KEY, JSON.stringify(storable(c))); } catch { /* private window: the choice is not kept */ }
+  writeStored(CHOICE_PATH, storable(c)); // a private window: the choice is not kept
 }
 
 let open: HTMLElement | null = null;

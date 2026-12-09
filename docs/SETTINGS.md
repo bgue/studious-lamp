@@ -5,7 +5,7 @@ The same texts appear as hover tooltips in the viewer: hover over a setting for 
 
 Each setting has four texts. **Impact** is the plain-language effect: what you see or feel change in the viewer when you move or use the control, in everyday words and without the jargon of the report. The other columns are the technical wording. **Intent** says what the setting does, **Use** says how and when to change it, and **Ref** names the section of the report. The tooltip shows the lines in this order: Intent, Impact, Use, Ref.
 
-Switch the tooltips off with `window.__xrayHelp.disable()` or `localStorage["xray.help"] = "off"`.
+Switch the tooltips off with `window.__xrayHelp.disable()` or `settings.set ui.help.enabled false`.
 
 ## Contents
 

@@ -77,6 +77,8 @@ export interface PropsHeaderInput {
   hasElements: boolean;
   /** The pin number of the issue. */
   issueNumber: number | null;
+  /** Several issues are selected: how many. */
+  issueCount?: number;
   /** First selected element: name or class. */
   elementName: string;
   /** Selected elements beyond the first. */
@@ -93,6 +95,7 @@ export interface PropsHeader {
 /** The header line over the Properties tab, or null when there is nothing to tell apart (no issue is selected). */
 export function propsHeader(i: PropsHeaderInput): PropsHeader | null {
   if (!i.hasIssue) return null;
+  if (i.shown === 'issue' && (i.issueCount ?? 0) > 1) return { label: `${i.issueCount} issues`, toggle: i.hasElements ? 'Show element' : null };
   if (i.shown === 'issue') return { label: i.issueNumber !== null ? `Issue #${i.issueNumber}` : 'Issue', toggle: i.hasElements ? 'Show element' : null };
   const el = i.hasElements ? `Element ${i.elementName}${i.more > 0 ? ` +${i.more}` : ''}`.trim() : 'No element selected';
   return { label: el, toggle: 'Show issue' };
@@ -109,7 +112,7 @@ export function migrateTabId(id: string): string {
 /** What the plugin that owns the issues gives the Properties tab (src/plugins/issues.ts sets it; the Properties tab asks). */
 export interface PropsIssueSource {
   /** The selected issue (guid, pin number), or null. */
-  current(): { guid: string; number: number | null } | null;
+  current(): { guid: string; number: number | null; count?: number } | null;
   /** Build the issue details into `host`. `active()` says whether they are on screen (the panel draws only then). */
   mount(host: HTMLElement, active: () => boolean): { render(): void; dispose(): void };
   /** Runs `cb` when the issue selection or an issue changes. Returns an unsubscribe function. */
