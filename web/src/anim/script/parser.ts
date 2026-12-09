@@ -1635,6 +1635,7 @@ class Parser {
         return { kind: 'visibility', op: first, target, ...(o.fading ? { fading: o.fading } : {}), ...lineSpan() };
       }
       case 'select': {
+        if (c.word() === 'issues' || c.word() === 'issue' || (c.word() === 'all' && c.word(1) === 'issues')) return this.parseIssuesExt(c, t0, first, lineSpan());
         if (c.word() === 'nothing' || c.word() === 'none') {
           c.i++;
           endOfStatement(c, [], '`select nothing` takes nothing after it.');
@@ -1798,6 +1799,7 @@ class Parser {
       }
       case 'run':
       case 'export': {
+        if (first === 'export' && c.word() === 'field') return this.parseIssuesExt(c, t0, first, lineSpan());
         const exporting = first === 'export';
         const id = c.peek();
         if (!id || id.type !== 'word') throw c.fail(`Expected the id of an operator after \`${first}\`, found ${describe(id)}.`, exporting ? 'For example: export issues.overhead(format = "html", where = "Priority = \'High\'").' : 'For example: run model.info, or run select.where(criteria = "class = IfcWall").');
@@ -1950,6 +1952,17 @@ class Parser {
         throw near.length ? e : new ScriptError(e.message, e.line, e.col, e.end, `Statements start with ${STATEMENT_WORDS.filter((w) => w !== 'end').join(', ')}${this.defNames.size ? `, or the name of a handler (${[...this.defNames].join(', ')})` : ''}.`, e.extras);
       }
     }
+  }
+
+  /** `select issues ...` and `export field ...`: the statements of the issues extension, which share their first word with core statements. */
+  private parseIssuesExt(c: Cursor, t0: Tok, first: string, span: Span): Stmt {
+    const found = findStatement(first, this.state.used);
+    const hit = found && !isAmbiguous(found) ? found : null;
+    const mine = hit && hit.ext.ns === 'issues' ? hit : null;
+    if (!mine) throw new ScriptError(`\`${first}\` does not take this here.`, t0.line, t0.col, tspan(t0).end);
+    touch(c, mine.ext, tspan(t0));
+    const node = mine.def.parse(makeCtx(c, this));
+    return { kind: 'ext', ext: 'issues', stmt: mine.def.kind, node, ...span };
   }
 
   /** The header of a `repeat` line (after the word `repeat`): returns how to build the statement once its body is read. */
