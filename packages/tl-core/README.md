@@ -37,6 +37,7 @@ The dialect-neutral platform core: ledger types and hashing, the projector engin
 | `tl_core.files.queries`: `get_file`, `list_files`, `FileInfo` | functions, model | Read side of `cur_files` (the current file per slot is `available` and not superseded) |
 | `tl_core.files.lifecycle`: `next_file_status` | function | The quarantine state machine (`quarantined` to `available` or `rejected`) |
 | `tl_core.files.slots`: `FileSlot`, `FileSlotRegistry`, `default_file_slots()` | models, function | `tl:file_slots` declarations from LinkML YAML (`schema/fixtures/files/`) |
+| `tl_core.locators.fragment`: `parse_fragment`, `print_fragment`, `FragmentError`, `REASONS`, `ModelFragment`, `DrawingFragment` | module, functions | The `tlf:1` fragment of ADR-0033 decision 1 (P2-VP2 S1): a pure parse and canonical print, one refusal text, strict numbers, frozen at merge. Vectors: `docs/reference/viewer-contract/fragment-vectors.json` |
 | `tl_core.files.required`: `missing_required_files` | function | Required slots still empty for a record (a workflow guard) |
 | `tl_core.files.reconcile`: `reconcile_objects` | function | Ledger hashes versus the store: missing, corrupt, orphans, staging (read-only) |
 | `tl_core.files.scan`: `Scanner`, `PassScanner` | Protocol, class | Malware-scan seam; Phase 0 passes everything |
