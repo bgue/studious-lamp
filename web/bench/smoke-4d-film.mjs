@@ -223,6 +223,8 @@ try {
   const ov0 = await overlayState(page);
   check('before the film: the issue pin and the drawing are on screen', ov0.pins && ov0.drawings && !/xray-hide/.test(ov0.cls), JSON.stringify(ov0));
   await page.evaluate(() => window.__xray4dSchedule.step('film'));
+  // a new issue opens in Properties (the Issue tab is gone): come back to the 4D tab
+  await page.evaluate(() => window.__xray4dSchedule.open('play'));
   await page.locator('#dk-pane-4d [data-x4=film-bar] button', { hasText: /^Play$/ }).click();
   await page.waitForFunction(() => window.__xray4dSchedule.playing === true && window.__xrayFlythrough.state().time > 0.5, null, { timeout: 240000 });
   const ov1 = await overlayState(page);
