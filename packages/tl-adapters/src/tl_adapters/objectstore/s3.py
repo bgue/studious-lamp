@@ -122,6 +122,14 @@ class S3ObjectStore:
             raise
         return True
 
+    def delete(self, key: str) -> None:
+        """Remove the object at ``key``. Idempotent (S3 answers success for a missing key).
+
+        Not part of the ``ObjectStore`` Protocol; the held store of web uploads finds it at run
+        time (``tl_core.files.uploads``). ``InvalidObjectKey`` for a bad key.
+        """
+        self._client.delete_object(Bucket=self._bucket, Key=self._full(key))
+
     def presign_put(self, key: str, *, expires_s: int) -> str:
         """A one-upload URL. Content keys (``sha256/...``) are refused: they are written only by
         ``put``, which verifies the bytes, so an unverified URL upload can never create one."""
