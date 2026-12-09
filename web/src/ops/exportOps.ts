@@ -31,13 +31,19 @@ export const EXPORT_OPS: AnyOp[] = [
   {
     id: 'film.picture', label: 'Save a still of the film (picture)', group: 'Export', version: 1, effect: 'export', needs: ['viewer'], undo: 'none',
     surfaces: ['script'], ledger: 'never', replay: 'note',
-    description: 'The still of a script: `export picture(name = "pump-room")`. In a recording (the Record button, `xray film`) it is the composed frame at that moment of the film, without the HUD (timer, progress bar, captions) unless hud is true, saved next to the video as <name>.png. '
+    description: 'The still of a script: `export picture(name = "pump-room")`. In a recording (the Record button, `xray film`) it is the composed frame at that moment of the film, without the HUD (timer, progress bar, captions) unless hud is true, saved next to the video as <name>.png (or .jpg), at the size of the film or at width and height. '
       + 'In live play the browser downloads a PNG of the view. The name is a file name: letters, digits, spaces, - and _.',
     params: {
       type: 'object',
       properties: {
         name: { type: 'string', maxLength: 80, default: 'picture', description: 'File name without the extension: letters, digits, spaces, - and _.' },
         hud: { type: 'boolean', default: false, description: 'Draw the HUD (timer, progress bar, captions, labels, legend) over the picture in a recording; off by default.' },
+        width: { type: 'integer', minimum: 1, maximum: 16384, 'x-unit': 'px', description: 'Width in pixels; the size of the film (the window in live play) when absent.' },
+        height: { type: 'integer', minimum: 1, maximum: 16384, 'x-unit': 'px', description: 'Height in pixels; the size of the film (the window in live play) when absent.' },
+        scale: { type: 'number', minimum: 0.1, maximum: 8, description: 'Times the size of the film or the window, for a side that is not given.' },
+        format: { type: 'string', enum: ['png', 'jpg'], description: 'The file format; png when absent. The same options as still.take.' },
+        background: { type: 'string', format: 'colour', description: 'In live play: a colour that replaces the background of the view.' },
+        transparent: { type: 'boolean', description: 'In live play: a png with no background behind the model.' },
       },
       additionalProperties: false,
     },

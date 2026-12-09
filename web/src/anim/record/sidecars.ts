@@ -20,6 +20,8 @@ export interface PictureItem {
   name: string;
   /** Draw the HUD (timer, progress bar, captions) into the still. Off unless the script says `hud = true`. */
   hud: boolean;
+  /** Optional output of `export picture(width = ..., format = "jpg")` (the same options as the operator `still.take`); absent: the size of the film and png. */
+  out?: { width?: number; height?: number; scale?: number; format?: 'png' | 'jpg'; background?: string; transparent?: boolean };
   /** Index of the cue in the score: cues of the same time before it belong to the picture, cues after it do not. */
   order: number;
 }
@@ -50,7 +52,18 @@ export function pictureNameFix(name: string): string {
 }
 
 /** `<name>.png` for a picture of the script. A name that is not good is repaired, so a recording never fails on it. */
-export const pictureFileName = (name: string): string => `${isPictureName(name) ? name : pictureNameFix(name)}.png`;
+export const pictureFileName = (name: string, format: 'png' | 'jpg' = 'png'): string => `${isPictureName(name) ? name : pictureNameFix(name)}.${format}`;
+
+/** The size and format options of a `film.picture` cue, from its parameters (only what is given and fits). */
+export function pictureOutput(params: Readonly<Record<string, unknown>>): PictureItem['out'] | undefined {
+  const o: NonNullable<PictureItem['out']> = {};
+  for (const k of ['width', 'height'] as const) if (typeof params[k] === 'number' && params[k] > 0) o[k] = Math.round(params[k] as number);
+  if (typeof params['scale'] === 'number' && params['scale'] > 0) o.scale = params['scale'];
+  if (params['format'] === 'png' || params['format'] === 'jpg') o.format = params['format'];
+  if (typeof params['background'] === 'string') o.background = params['background'];
+  if (params['transparent'] === true) o.transparent = true;
+  return Object.keys(o).length ? o : undefined;
+}
 
 // ---------------------------------------------------------------- collecting
 
@@ -64,7 +77,8 @@ export function collectSidecars(cues: readonly Cue[]): Sidecars {
     else if (c.kind === 'chapter') chapters.push({ at: c.at, title: c.title });
     else if (c.kind === 'op' && c.export === true && PICTURE_OPS.includes(c.op)) {
       const raw = typeof c.params['name'] === 'string' ? (c.params['name'] as string).trim() : '';
-      pictures.push({ at: c.at, name: raw === '' ? 'picture' : isPictureName(raw) ? raw : pictureNameFix(raw), hud: c.params['hud'] === true, order });
+      const out = pictureOutput(c.params);
+      pictures.push({ at: c.at, name: raw === '' ? 'picture' : isPictureName(raw) ? raw : pictureNameFix(raw), hud: c.params['hud'] === true, ...(out ? { out } : {}), order });
     }
   }
   const byTime = <T>(a: T[], at: (x: T) => number): T[] => a.map((x, i) => ({ x, i })).sort((p, q) => at(p.x) - at(q.x) || p.i - q.i).map((p) => p.x);

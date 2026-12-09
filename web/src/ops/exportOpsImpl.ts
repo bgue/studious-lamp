@@ -38,7 +38,7 @@ export const viewExportBlender: OpImpl<P> = {
   },
 };
 
-type Picture = { name: string; hud: boolean };
+type Picture = { name: string; hud: boolean; width?: number; height?: number; scale?: number; format?: 'png' | 'jpg'; background?: string; transparent?: boolean };
 
 /** `film.picture` (and its short name `picture`): in a recording the recorder saves the still itself; in live play the browser downloads a PNG of the view. */
 export const filmPicture: OpImpl<Picture> = {
@@ -48,6 +48,16 @@ export const filmPicture: OpImpl<Picture> = {
     if (bad) return { ok: false, error: { code: 'bad_params', message: `${bad} Use letters, digits, spaces, \`-\` and \`_\`: export picture(name = "${pictureNameFix(name)}").` } };
     if (recordingActive()) return { ok: true, value: { file: `${name}.png`, recorded: true }, summary: `Picture "${name}" is saved with the recording.` };
     if (!ctx.viewer) return { ok: false, error: { code: 'needs_viewer', message: 'A picture is the view of the viewer.' } };
+    if (p.width || p.height || p.scale || p.format || p.background || p.transparent) {
+      // a size, a format or a background: the same still as `still.take`
+      const { renderStill, stillFileName, stillSpec } = await import('../shots/still');
+      const app = ctx.viewer.app;
+      const spec = stillSpec(null, { ...(p.width ? { width: p.width } : {}), ...(p.height ? { height: p.height } : {}), ...(p.scale ? { scale: p.scale } : {}), ...(p.format ? { format: p.format } : {}), ...(p.background ? { background: p.background } : {}), ...(p.transparent ? { transparent: true } : {}) }, { width: app.canvas.width || 1280, height: app.canvas.height || 720 }, app.renderer.maxOutputSide());
+      const still = await renderStill(app, spec);
+      const file = stillFileName(name, still.format);
+      await ctx.io.write(file, still.bytes, still.mime);
+      return { ok: true, value: { file, recorded: false }, summary: `Saved ${file} (${still.width} x ${still.height}).` };
+    }
     const { livePicture } = await import('../anim/record/session');
     const r = await livePicture(ctx.viewer.app, name);
     return { ok: true, value: { file: r.file, recorded: false }, summary: `Downloaded ${r.file} (${r.width} x ${r.height}).` };

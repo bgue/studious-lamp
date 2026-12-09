@@ -57,3 +57,14 @@ describe('matte', () => {
     expect(m[8]).toBeGreaterThan(240);
   });
 });
+
+describe('export picture with a size and a format', () => {
+  it('the sidecars keep the output options and name the file by its format', async () => {
+    const { collectSidecars, pictureFileName } = await import('../src/anim/record/sidecars');
+    const cues = [{ kind: 'op', at: 1, dur: 0, op: 'film.picture', export: true, params: { name: 'plan', width: 3000, height: 2000, format: 'jpg', hud: true } }] as never;
+    const p = collectSidecars(cues).pictures[0]!;
+    expect(p).toMatchObject({ name: 'plan', hud: true, out: { width: 3000, height: 2000, format: 'jpg' } });
+    expect(pictureFileName('plan', 'jpg')).toBe('plan.jpg');
+    expect(collectSidecars([{ kind: 'op', at: 0, dur: 0, op: 'picture', export: true, params: { name: 'x' } }] as never).pictures[0]!.out).toBeUndefined();
+  });
+});

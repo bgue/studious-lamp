@@ -26,6 +26,7 @@ import { PngZipSink, VideoFileSink, canvasToPng } from './sinks';
 import { beginRecording, chaptersVtt, collectSidecars, pictureFileName, subtitlesVtt } from './sidecars';
 import type { ChapterItem, PictureItem, SubtitleItem } from './sidecars';
 import { hudPixelRatio, resolveOutputSize, withOutputSize } from './size';
+import { stillSize } from '../../shots/still';
 import type { OutputSize } from './size';
 import { openBusyOverlay } from './ui';
 import type { BusyOverlay } from './ui';
@@ -73,6 +74,12 @@ export function describeCapabilities(c: Capabilities): string {
   if (c.webcodecs) return 'This browser encodes video frame by frame, so a slow machine still gives a smooth video.';
   if (c.mediaRecorder) return 'This browser cannot encode frame by frame. Automatic format records in real time at the window size instead.';
   return 'This browser cannot record video. Automatic format writes PNG frames in a zip file instead.';
+}
+
+async function canvasToJpegBytes(c: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob: Blob | null = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+  if (!blob) throw new Error('A picture could not be written as JPEG');
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 const yieldTurn = (): Promise<void> =>
@@ -215,7 +222,7 @@ export class Recorder {
   private downloadSidecars(name: string, s: RecordSidecars): void {
     if (s.subtitlesVtt) downloadBlob(new Blob([s.subtitlesVtt], { type: 'text/vtt' }), `${name}.vtt`);
     if (s.chaptersVtt) downloadBlob(new Blob([s.chaptersVtt], { type: 'text/vtt' }), `${name}.chapters.vtt`);
-    for (const st of s.stills) downloadBlob(new Blob([base64ToBytes(st.png) as BlobPart], { type: 'image/png' }), st.file);
+    for (const st of s.stills) downloadBlob(new Blob([base64ToBytes(st.png) as BlobPart], { type: st.file.endsWith('.jpg') ? 'image/jpeg' : 'image/png' }), st.file);
   }
 
   /**
@@ -229,9 +236,6 @@ export class Recorder {
     const link = this.link;
     const size = resolveOutputSize(opts.size, this.windowSize(), this.maxSide());
     const duration = Math.max(score.duration, scoreEnd(score.cues));
-    const hudScale = hudPixelRatio(size, app.canvas.clientHeight || size.height);
-    const cssW = size.width / hudScale;
-    const cssH = size.height / hudScale;
     const v = new Vector3();
     const restoreLoop = app.pauseLoop();
     link.setExporting(true);
@@ -240,18 +244,29 @@ export class Recorder {
       const vbase = performance.now();
       await withOutputSize(app.renderer, size, async () => {
         try {
-          const c = document.createElement('canvas');
-          c.width = size.width;
-          c.height = size.height;
-          const g = c.getContext('2d');
-          const hc = document.createElement('canvas');
-          hc.width = size.width;
-          hc.height = size.height;
-          const hg = hc.getContext('2d');
-          if (!g || !hg) throw new Error('No 2D canvas for the pictures');
+          let cur = size;
           for (let i = 0; i < pictures.length; i++) {
             if (this.cancelled) return;
             const pic = pictures[i]!;
+            // a picture may ask for its own size and format (`export picture(width = 3000, format = "jpg")`, the options of `still.take`)
+            const psize = pic.out ? stillSize(pic.out, size, this.maxSide()) : size;
+            if (psize.width !== cur.width || psize.height !== cur.height) {
+              app.renderer.setOutputSize(psize.width, psize.height);
+              cur = psize;
+            }
+            const format = pic.out?.format ?? 'png';
+            const c = document.createElement('canvas');
+            c.width = psize.width;
+            c.height = psize.height;
+            const g = c.getContext('2d');
+            const hc = document.createElement('canvas');
+            hc.width = psize.width;
+            hc.height = psize.height;
+            const hg = hc.getContext('2d');
+            if (!g || !hg) throw new Error('No 2D canvas for the pictures');
+            const hudScale = hudPixelRatio(psize, app.canvas.clientHeight || psize.height);
+            const cssW = psize.width / hudScale;
+            const cssH = psize.height / hudScale;
             // the state at the cue of the picture: the cues before it, and those of the same instant that come before it in the script
             const before = score.cues.filter((q, k) => q.at < pic.at - 1e-9 || (Math.abs(q.at - pic.at) <= 1e-9 && k < pic.order));
             if (link.player.playing) link.player.stop();
@@ -263,12 +278,12 @@ export class Recorder {
             // two frames: the second lets a camera that eases or a fade that started with the seek settle
             app.stepFrame(vbase + i * 40);
             app.stepFrame(vbase + i * 40 + 20);
-            g.clearRect(0, 0, size.width, size.height);
-            g.drawImage(app.canvas, 0, 0, size.width, size.height);
+            g.clearRect(0, 0, psize.width, psize.height);
+            g.drawImage(app.canvas, 0, 0, psize.width, psize.height);
             const hud = pic.hud ? getHudLayer() : null;
             const t = link.player.time;
             if (hud && hud.active(t)) {
-              hg.clearRect(0, 0, size.width, size.height);
+              hg.clearRect(0, 0, psize.width, psize.height);
               hud.draw(hg, {
                 t,
                 duration,
@@ -284,10 +299,16 @@ export class Recorder {
                   return x < 0 || y < 0 || x > cssW || y > cssH ? null : { x, y };
                 }) as HudFrame['project'],
               });
-              g.drawImage(hc, 0, 0, size.width, size.height);
+              g.drawImage(hc, 0, 0, psize.width, psize.height);
             }
-            const png = await canvasToPng(c as unknown as CanvasLike);
-            out.push({ name: pic.name, file: pictureFileName(pic.name), at: pic.at, width: size.width, height: size.height, bytes: png.length, png: bytesToBase64(png) });
+            if (format === 'jpg') {
+              g.globalCompositeOperation = 'destination-over';
+              g.fillStyle = '#ffffff';
+              g.fillRect(0, 0, psize.width, psize.height);
+              g.globalCompositeOperation = 'source-over';
+            }
+            const png = format === 'jpg' ? await canvasToJpegBytes(c) : await canvasToPng(c as unknown as CanvasLike);
+            out.push({ name: pic.name, file: pictureFileName(pic.name, format), at: pic.at, width: psize.width, height: psize.height, bytes: png.length, png: bytesToBase64(png) });
             overlay?.note(`Picture ${i + 1} of ${pictures.length}`);
             await yieldTurn();
           }
