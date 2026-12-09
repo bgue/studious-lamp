@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Models - Throughline{% endblock %}
+{% block content %}
+<h1>Models</h1>
+{% if rows %}
+<table>
+<thead>
+<tr><th>Title</th><th>Storage</th><th>State</th><th>Revisions</th><th>Scopes</th><th>Registered</th></tr>
+</thead>
+<tbody>
+{% for row in rows %}
+<tr><td>{{ row.title }}</td><td>{{ row.storage }}{% if row.notice %}<br><span class="tl-note">{{ row.notice }}</span>{% endif %}</td><td>{{ row.state }}</td><td>{{ row.revisions }}</td><td>{{ row.scopes }}</td><td>{{ row.registered }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% if capped %}<p class="tl-note">Showing the first 200 models.</p>{% endif %}
+{% else %}
+<p class="tl-note">No models.</p>
+{% endif %}
+{% endblock %}
