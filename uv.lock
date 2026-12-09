@@ -24,6 +24,7 @@ members = [
     "tl-mod-forms",
     "tl-mod-legacy",
     "tl-mod-materials",
+    "tl-mod-models",
     "tl-mod-permits",
     "tl-mod-qr",
     "tl-mod-quality",
@@ -2734,6 +2735,7 @@ dev = [
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "tl-mod-models" },
     { name = "tl-testkit" },
 ]
 
@@ -2749,6 +2751,7 @@ dev = [
     { name = "pytest-timeout", specifier = ">=2.4.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff" },
+    { name = "tl-mod-models", editable = "packages/tl-modules/models" },
     { name = "tl-testkit", editable = "packages/tl-testkit" },
 ]
 
@@ -3234,6 +3237,29 @@ requires-dist = [
     { name = "tl-mod-documents", editable = "packages/tl-modules/documents" },
     { name = "tl-mod-legacy", editable = "packages/tl-modules/legacy" },
     { name = "tl-schema", editable = "packages/tl-schema" },
+]
+
+[[package]]
+name = "tl-mod-models"
+version = "0.1.0"
+source = { editable = "packages/tl-modules/models" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "sqlalchemy" },
+    { name = "tl-adapters" },
+    { name = "tl-core" },
+    { name = "tl-schema" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2" },
+    { name = "sqlalchemy", specifier = ">=2" },
+    { name = "tl-adapters", editable = "packages/tl-adapters" },
+    { name = "tl-core", editable = "packages/tl-core" },
+    { name = "tl-schema", editable = "packages/tl-schema" },
+    { name = "typer" },
 ]
 
 [[package]]

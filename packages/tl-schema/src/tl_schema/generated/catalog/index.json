@@ -1465,6 +1465,33 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Model.Registered.v1",
+      "event_type": "Model.Registered",
+      "payload_class": "ModelRegisteredPayload",
+      "sample": "samples/Model.Registered.v1.json",
+      "schema": "schemas/Model.Registered.v1.json",
+      "title": "A model was registered.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Model.Retired.v1",
+      "event_type": "Model.Retired",
+      "payload_class": "ModelRetiredPayload",
+      "sample": "samples/Model.Retired.v1.json",
+      "schema": "schemas/Model.Retired.v1.json",
+      "title": "A model was taken out of use.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.ModelRevision.Added.v1",
+      "event_type": "ModelRevision.Added",
+      "payload_class": "ModelRevisionAddedPayload",
+      "sample": "samples/ModelRevision.Added.v1.json",
+      "schema": "schemas/ModelRevision.Added.v1.json",
+      "title": "An external model got an address.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Numbering.Allocated.v1",
       "event_type": "Numbering.Allocated",
       "payload_class": "NumberingAllocatedPayload",
@@ -2446,6 +2473,24 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Scope.Added.v1",
+      "event_type": "Scope.Added",
+      "payload_class": "ScopeAddedPayload",
+      "sample": "samples/Scope.Added.v1.json",
+      "schema": "schemas/Scope.Added.v1.json",
+      "title": "A scope was added to a model.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Scope.Retired.v1",
+      "event_type": "Scope.Retired",
+      "payload_class": "ScopeRetiredPayload",
+      "sample": "samples/Scope.Retired.v1.json",
+      "schema": "schemas/Scope.Retired.v1.json",
+      "title": "A scope was taken out of use.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.ScopeItem.Created.v1",
       "event_type": "ScopeItem.Created",
       "payload_class": "ScopeItemCreatedPayload",
@@ -2806,6 +2851,15 @@
       "sample": "samples/TypeRegistration.Registered.v1.json",
       "schema": "schemas/TypeRegistration.Registered.v1.json",
       "title": "A type package validated and was registered.",
+      "version": 1
+    },
+    {
+      "ce_type": "tl.core.Viewpoint.Recorded.v1",
+      "event_type": "Viewpoint.Recorded",
+      "payload_class": "ViewpointRecordedPayload",
+      "sample": "samples/Viewpoint.Recorded.v1.json",
+      "schema": "schemas/Viewpoint.Recorded.v1.json",
+      "title": "A viewpoint was saved.",
       "version": 1
     },
     {

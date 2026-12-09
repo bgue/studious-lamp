@@ -197,6 +197,14 @@ SUBJECT_LINKS: Final = (
     ("permits.Permit", "cur_permits_permit", "id", "for_record_id"),
     ("permits.Isolation", "cur_permits_isolation", "id", "point_record_id"),
     ("permits.GasTest", "cur_permits_gas_test", "id", "permit_id"),
+    # models (P2-VP2 S4, ADR-0033). A stored model is hidden with its document (an external one has
+    # none and is its own subject, with the class of its source). An external revision and a scope
+    # are hidden with their model; a viewpoint takes the class of its model, by join, and so of
+    # the model's document on the second hop. No class is copied.
+    ("models.Model", "cur_models_model", "id", "document_id"),
+    ("models.ModelRevision", "cur_models_model_revision", "id", "model_id"),
+    ("models.Scope", "cur_models_scope", "id", "model_id"),
+    ("models.Viewpoint", "cur_models_viewpoint", "id", "model_id"),
 )
 _HOPS: Final = 2
 #: Record types whose own source row is also checked when a subject governs: a submission's

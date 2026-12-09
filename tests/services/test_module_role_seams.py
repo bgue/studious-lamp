@@ -49,6 +49,7 @@ from tl_mod_documents.derivation.publish import PublishDerivedDocuments
 from tl_mod_engineering.commands import API_COMMANDS as ENGINEERING
 from tl_mod_forms.module import FORMS_COMMANDS as FORMS
 from tl_mod_materials.commands import MATERIALS_COMMANDS as MATERIALS
+from tl_mod_models.module import COMMANDS as MODELS
 from tl_mod_permits.module import COMMANDS as PERMITS
 from tl_mod_qr.module import COMMANDS as QR
 from tl_mod_quality.module import QUALITY_COMMANDS as QUALITY
@@ -68,6 +69,7 @@ API_COMMANDS_OF = {
     "engineering": ENGINEERING,
     "forms": FORMS,
     "materials": MATERIALS,
+    "models": MODELS,
     "permits": PERMITS,
     "qr": QR,
     "quality": QUALITY,

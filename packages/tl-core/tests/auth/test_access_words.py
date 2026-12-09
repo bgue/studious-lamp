@@ -72,6 +72,13 @@ QR = {
     "qr.revoke": "controller",
 }
 
+#: The three words of the Models module (P2-VP2 S4; no agent holds one).
+MODELS = {
+    "models.view": "read",
+    "models.register": "user",
+    "models.retire": "controller",
+}
+
 #: The seven words of the punch list (P2-PUNCH S1; an assignment is an edit, no assign word) and the
 #: six of checklists and inspections (P2-INSP S1).
 QUALITY = {
@@ -147,7 +154,7 @@ SCAFFOLD = {
 }
 
 
-def test_the_shipped_table_loads_96_words() -> None:
+def test_the_shipped_table_loads_99_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -161,8 +168,9 @@ def test_the_shipped_table_loads_96_words() -> None:
         + len(PERMITS)
         + len(FORMS)
         + len(SCAFFOLD)
+        + len(MODELS)
     )
-    assert len(words) == 96 == expected
+    assert len(words) == 99 == expected
     assert "awp.constraint.edit" not in words
 
 
@@ -180,6 +188,7 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **PERMITS,
         **FORMS,
         **SCAFFOLD,
+        **MODELS,
     }.items():
         assert words.get(word) == table, word
 

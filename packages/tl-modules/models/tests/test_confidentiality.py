@@ -1,0 +1,233 @@
+"""Hidden equals missing for every record type, as five readers (ADR-0016).
+
+The restricted document hides a stored model and, by join, its scope and viewpoint. An external
+model has no document: its own class column hides it (S5 sets that class by a rule; here the
+column is forced, the stand-in of that rule). A reader that may not read a record sees exactly
+what a ledger without it shows: the same answers, texts and counts.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+from models_world import ELSEWHERE, LOCATOR, SCOPE, World, write_viewpoint
+from sqlalchemy import text
+from tl_adapters.db import DbTarget, create_schema, open_uow
+from tl_core import confidentiality as cf
+from tl_core.services.errors import RecordNotFoundError
+from tl_mod_models import views
+
+USER = cf.Viewer(actor="user:uma", level=0, account="user:uma")
+CONTROLLER = cf.Viewer(actor="user:dora", level=1, account="user:dora")
+AGENT = cf.Viewer(actor="agent:bot", level=0, account="")
+ADMIN = cf.Viewer(actor="user:ada", level=1, account="user:ada")
+READERS = {"user": USER, "controller": CONTROLLER, "agent": AGENT, "admin": ADMIN, "system": None}
+MAY_READ_RESTRICTED = {"controller", "admin", "system"}
+
+
+@dataclass
+class Ids:
+    open_model: str
+    open_ext: str
+    hidden_model: str  # stored, on the restricted document
+    hidden_ext: str  # external, class forced to restricted
+    revisions: dict[str, str]  # model id -> its first revision
+    scopes: dict[str, str]
+    viewpoints: dict[str, str]
+
+    @property
+    def hidden(self) -> dict[str, list[str]]:
+        h = (self.hidden_model, self.hidden_ext)
+        return {
+            "Model": list(h),
+            "ModelRevision": [self.revisions[self.hidden_ext]],
+            "Scope": [self.scopes[m] for m in h],
+            "Viewpoint": [self.viewpoints[m] for m in h],
+        }
+
+    @property
+    def visible(self) -> dict[str, list[str]]:
+        v = (self.open_model, self.open_ext)
+        return {
+            "Model": list(v),
+            "ModelRevision": [self.revisions[self.open_ext]],
+            "Scope": [self.scopes[m] for m in v],
+            "Viewpoint": [self.viewpoints[m] for m in v],
+        }
+
+
+def build(world: World, with_hidden: bool = True) -> Ids:
+    """Two open models and (when asked) two hidden ones, each with a scope and a viewpoint."""
+    ids = Ids("", "", "", "", {}, {}, {})
+    kinds = [("open_model", "stored"), ("open_ext", "external")]
+    if with_hidden:
+        kinds += [("hidden_model", "stored"), ("hidden_ext", "external")]
+    for name, storage in kinds:
+        if storage == "stored":
+            doc = world.secret_doc if name.startswith("hidden") else world.open_doc
+            model = world.stored(doc=doc, title=name)
+        else:
+            model = world.register(title=name)
+            ids.revisions[model] = world.revision_of(model)
+        setattr(ids, name, model)
+        place = (
+            {"storage": "stored", "document_id": world.open_doc}
+            if storage == "stored"
+            else {"storage": "external", "locator": LOCATOR}
+        )
+        ids.scopes[model] = str(
+            world.call("dora", "AddScope", model_id=model, title=f"{name} scope", **place).stream_id
+        )
+        ids.viewpoints[model] = str(write_viewpoint(world, "dora", model).stream_id)
+    if with_hidden:  # the stand-in of the class rule of the next piece
+        with open_uow(world.db) as uow:
+            uow.conn().execute(
+                text("UPDATE cur_models_model SET confidentiality = 'restricted' WHERE id = :i"),
+                {"i": ids.hidden_ext},
+            )
+    return ids
+
+
+def viewer_of(name: str) -> cf.Viewer:
+    found = READERS[name]
+    if found is not None:
+        return found
+    with cf.system_view():
+        return cf.current_viewer()
+
+
+def hidden_ids(world: World, name: str, ids: list[str]) -> set[str]:
+    with open_uow(world.db, readonly=True) as uow:
+        return cf.hidden_among(uow.conn(), ids, viewer_of(name))
+
+
+@pytest.mark.parametrize("reader", list(READERS))
+def test_every_record_type_is_hidden_from_a_reader_without_clearance(
+    world: World, reader: str
+) -> None:
+    ids = build(world)
+    for kind, hidden in ids.hidden.items():
+        expected = set() if reader in MAY_READ_RESTRICTED else set(hidden)
+        assert hidden_ids(world, reader, hidden) == expected, (kind, reader)
+    for kind, visible in ids.visible.items():
+        assert hidden_ids(world, reader, visible) == set(), (kind, reader)
+
+
+@pytest.mark.parametrize("reader", list(READERS))
+def test_the_read_function_answers_each_reader_what_the_filter_says(
+    world: World, reader: str
+) -> None:
+    ids = build(world)
+    viewer = viewer_of(reader)
+    sees_all = reader in MAY_READ_RESTRICTED
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        models = {m.id for m in views.list_models(conn, SCOPE, viewer=viewer)}
+        scopes = {s.id for s in views.list_scopes(conn, SCOPE, viewer=viewer)}
+        revisions = {
+            r.id for m in ids.revisions for r in views.revisions_of(conn, SCOPE, m, viewer=viewer)
+        }
+    assert {*ids.visible["Model"]} <= models
+    assert (set(ids.hidden["Model"]) <= models) is sees_all
+    assert (set(ids.hidden["Scope"]) <= scopes) is sees_all
+    assert (set(ids.hidden["ModelRevision"]) <= revisions) is sees_all
+    assert {*ids.visible["Scope"]} <= scopes and {*ids.visible["ModelRevision"]} <= revisions
+
+
+def test_the_default_viewer_is_the_lowest_clearance(world: World) -> None:
+    ids = build(world)
+    with open_uow(world.db, readonly=True) as uow:
+        shown = {m.id for m in views.list_models(uow.conn(), SCOPE)}
+    assert shown == set(ids.visible["Model"])
+
+
+@pytest.mark.parametrize("reader", ["user", "agent"])
+def test_a_ledger_with_the_hidden_records_reads_as_one_without_them(
+    world: World, reader: str, new_db: Callable[[], DbTarget]
+) -> None:
+    """The twin: same titles, storage, counts of revisions and scopes, same totals."""
+    build(world)
+    target = new_db()
+    create_schema(target)
+    twin = World(target)
+    build(twin, with_hidden=False)
+
+    def shown(w: World) -> tuple[list[tuple[object, ...]], list[tuple[object, ...]]]:
+        with open_uow(w.db, readonly=True) as uow:
+            conn = uow.conn()
+            models = views.list_models(conn, SCOPE, viewer=READERS[reader])  # type: ignore[arg-type]
+            scopes = views.list_scopes(conn, SCOPE, viewer=READERS[reader])  # type: ignore[arg-type]
+        return (
+            [(m.title, m.storage, m.lifecycle, m.revisions, m.scopes) for m in models],
+            [(s.title, s.storage, s.lifecycle, s.locator is None) for s in scopes],
+        )
+
+    assert shown(world) == shown(twin)
+    assert len(shown(world)[0]) == 2 == len(shown(world)[1])
+
+
+@pytest.mark.parametrize("reader", ["user", "agent"])
+def test_a_hidden_id_answers_as_an_id_that_never_existed(world: World, reader: str) -> None:
+    ids = build(world)
+    never = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
+    viewer = READERS[reader]
+    with open_uow(world.db, readonly=True) as uow:
+        conn = uow.conn()
+        for hidden in ids.hidden["Model"]:
+            assert views.get_model(conn, SCOPE, hidden, viewer=viewer) is None
+            assert views.get_model(conn, SCOPE, never, viewer=viewer) is None
+            assert views.revisions_of(conn, SCOPE, hidden, viewer=viewer) == []
+        for hidden in ids.hidden["Scope"]:
+            assert views.get_scope(conn, SCOPE, hidden, viewer=viewer) is None
+        assert views.get_scope(conn, SCOPE, never, viewer=viewer) is None
+
+
+def refusal(world: World, who: str, name: str, **fields: Any) -> tuple[type, str]:
+    with pytest.raises(RecordNotFoundError) as caught:
+        world.call(who, name, **fields)
+    return type(caught.value), str(caught.value)
+
+
+def test_a_command_on_a_hidden_id_is_refused_as_on_one_that_never_existed(world: World) -> None:
+    """``rob`` holds the controller word and has no clearance: only the class stops him."""
+    ids = build(world)
+    never = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
+    place = {"title": "S", "storage": "external", "locator": LOCATOR}
+    for hidden in ids.hidden["Model"]:
+        for name, more in (
+            ("RetireModel", {"reason": "r"}),
+            ("AddModelRevision", {"locator": ELSEWHERE}),
+            ("AddScope", place),
+        ):
+            assert refusal(world, "rob", name, model_id=hidden, **more) == refusal(
+                world, "rob", name, model_id=never, **more
+            )
+    for hidden in ids.hidden["Scope"]:
+        assert refusal(world, "rob", "RetireScope", scope_id=hidden, reason="r") == refusal(
+            world, "rob", "RetireScope", scope_id=never, reason="r"
+        )
+    with open_uow(world.db, readonly=True) as uow:  # nothing changed
+        rows = uow.conn().execute(text("SELECT lifecycle FROM cur_models_model")).scalars().all()
+    assert set(rows) == {"active"}
+
+
+def test_the_controller_acts_on_what_the_controller_reads(world: World) -> None:
+    ids = build(world)
+    world.call("dora", "AddModelRevision", model_id=ids.hidden_ext, locator=ELSEWHERE)
+    assert (
+        world.scalar(
+            "SELECT COUNT(*) FROM cur_models_model_revision WHERE model_id = :m", m=ids.hidden_ext
+        )
+        == 2
+    )
+
+
+def test_a_hidden_model_hides_its_counts_from_the_list_totals(world: World) -> None:
+    ids = build(world)
+    with open_uow(world.db, readonly=True) as uow:
+        user = views.list_models(uow.conn(), SCOPE, viewer=USER)
+    assert [m.id for m in user] == [ids.open_model, ids.open_ext]
+    assert all(m.revisions <= 1 and m.scopes == 1 for m in user)

@@ -168,6 +168,9 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`MTO.Defined`](#mtodefined) | `tl.core.MTO.Defined.v1` | A material take-off was published from a derived document. |
 | [`MTOLine.Assigned`](#mtolineassigned) | `tl.core.MTOLine.Assigned.v1` | A take-off line was assigned to a work package. |
 | [`MTOLine.Defined`](#mtolinedefined) | `tl.core.MTOLine.Defined.v1` | One line of a take-off was published. |
+| [`Model.Registered`](#modelregistered) | `tl.core.Model.Registered.v1` | A model was registered. |
+| [`Model.Retired`](#modelretired) | `tl.core.Model.Retired.v1` | A model was taken out of use. |
+| [`ModelRevision.Added`](#modelrevisionadded) | `tl.core.ModelRevision.Added.v1` | An external model got an address. |
 | [`Numbering.Allocated`](#numberingallocated) | `tl.core.Numbering.Allocated.v1` | A number was allocated from a counter. |
 | [`POLineRef.Defined`](#polinerefdefined) | `tl.core.POLineRef.Defined.v1` | A purchase order line was mirrored into the project. |
 | [`POLineRef.Updated`](#polinerefupdated) | `tl.core.POLineRef.Updated.v1` | The mirror of a purchase order line changed; only the fields that changed are present. |
@@ -277,6 +280,8 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`SchemaPackage.Retired`](#schemapackageretired) | `tl.core.SchemaPackage.Retired.v1` | A deprecated version was retired: it is out of every effective schema. |
 | [`SchemaPackage.Revised`](#schemapackagerevised) | `tl.core.SchemaPackage.Revised.v1` | The author changed the content of a draft. |
 | [`SchemaPackage.Submitted`](#schemapackagesubmitted) | `tl.core.SchemaPackage.Submitted.v1` | The author sent the package to review. |
+| [`Scope.Added`](#scopeadded) | `tl.core.Scope.Added.v1` | A scope was added to a model. |
+| [`Scope.Retired`](#scoperetired) | `tl.core.Scope.Retired.v1` | A scope was taken out of use. |
 | [`ScopeItem.Created`](#scopeitemcreated) | `tl.core.ScopeItem.Created.v1` | A scope item was created. |
 | [`ScopeItem.Revised`](#scopeitemrevised) | `tl.core.ScopeItem.Revised.v1` | Fields of a scope item changed. |
 | [`Setting.Changed`](#settingchanged) | `tl.core.Setting.Changed.v1` | One key was set, or reset to what the layer above gives, at one layer. |
@@ -316,6 +321,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`TypeRegistration.Deprecated`](#typeregistrationdeprecated) | `tl.core.TypeRegistration.Deprecated.v1` | The owner retired a version. |
 | [`TypeRegistration.Quarantined`](#typeregistrationquarantined) | `tl.core.TypeRegistration.Quarantined.v1` | A type package failed validation, or its files changed under a version that is already registered. |
 | [`TypeRegistration.Registered`](#typeregistrationregistered) | `tl.core.TypeRegistration.Registered.v1` | A type package validated and was registered. |
+| [`Viewpoint.Recorded`](#viewpointrecorded) | `tl.core.Viewpoint.Recorded.v1` | A viewpoint was saved. |
 | [`WBSNode.BudgetRolledUp`](#wbsnodebudgetrolledup) | `tl.core.WBSNode.BudgetRolledUp.v1` | The rollup job found a new budget figure for a node. |
 | [`WBSNode.CostCodesMapped`](#wbsnodecostcodesmapped) | `tl.core.WBSNode.CostCodesMapped.v1` | The cost code allocation of a leaf node was replaced. |
 | [`WBSNode.Defined`](#wbsnodedefined) | `tl.core.WBSNode.Defined.v1` | A WBS node was defined. |
@@ -9516,6 +9522,170 @@ One line of a take-off was published. Stream type `materials.MTOLine`.
 }
 ```
 
+## Model.Registered
+
+A model was registered. Stream type `models.Model`.
+
+- CloudEvents type: `tl.core.Model.Registered.v1`
+- Ledger payload class: `ModelRegisteredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `document_id` | string or null | no | The document when stored; null when external. |
+| `feed_policy` | string | yes | Always `none`: a model record makes no feed card. |
+| `record_id` | string | yes | The model. |
+| `storage` | string | yes | stored or external. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "document_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P3",
+      "feed_policy": "none",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "storage": "stored"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Model.Registered/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Model.Registered.v1"
+}
+```
+
+## Model.Retired
+
+A model was taken out of use. Stream type `models.Model`.
+
+- CloudEvents type: `tl.core.Model.Retired.v1`
+- Ledger payload class: `ModelRetiredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: a model record makes no feed card. |
+| `reason` | string | yes | Why it was retired. |
+| `record_id` | string | yes | The model. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Superseded by the issued-for-construction model",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Model.Retired/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Model.Retired.v1"
+}
+```
+
+## ModelRevision.Added
+
+An external model got an address. Stream type `models.ModelRevision`.
+
+- CloudEvents type: `tl.core.ModelRevision.Added.v1`
+- Ledger payload class: `ModelRevisionAddedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: a model record makes no feed card. |
+| `locator` | string | yes | The https address. |
+| `model_id` | string | yes | The model. |
+| `note` | string or null | no | What changed, or null. |
+| `record_id` | string | yes | The revision. |
+| `seq` | integer | yes | Sequence number in the model, from 1. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "locator": "https://files.example.com/plant/unit-1.ifc",
+      "model_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "note": null,
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P4",
+      "seq": 1
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/ModelRevision.Added/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.ModelRevision.Added.v1"
+}
+```
+
 ## Numbering.Allocated
 
 A number was allocated from a counter.
@@ -15669,6 +15839,118 @@ The author sent the package to review.
 }
 ```
 
+## Scope.Added
+
+A scope was added to a model. Stream type `models.Scope`.
+
+- CloudEvents type: `tl.core.Scope.Added.v1`
+- Ledger payload class: `ScopeAddedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `document_id` | string or null | no | The document when stored; null when external. |
+| `feed_policy` | string | yes | Always `none`: a model record makes no feed card. |
+| `link_id` | string or null | no | The record the scope stands for, or null. |
+| `locator` | string or null | no | The https address when external; null when stored. |
+| `model_id` | string | yes | The model. |
+| `record_id` | string | yes | The scope. |
+| `storage` | string | yes | stored or external. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "document_id": null,
+      "feed_policy": "none",
+      "link_id": null,
+      "locator": "https://files.example.com/plant/unit-1.ifc",
+      "model_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "storage": "external"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Scope.Added/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Scope.Added.v1"
+}
+```
+
+## Scope.Retired
+
+A scope was taken out of use. Stream type `models.Scope`.
+
+- CloudEvents type: `tl.core.Scope.Retired.v1`
+- Ledger payload class: `ScopeRetiredPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: a model record makes no feed card. |
+| `reason` | string | yes | Why it was retired. |
+| `record_id` | string | yes | The scope. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "reason": "Work pack closed",
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P5"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Scope.Retired/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Scope.Retired.v1"
+}
+```
+
 ## ScopeItem.Created
 
 A scope item was created.
@@ -18011,6 +18293,68 @@ A type package validated and was registered. The package files stay where they a
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.TypeRegistration.Registered.v1"
+}
+```
+
+## Viewpoint.Recorded
+
+A viewpoint was saved. Stream type `models.Viewpoint`.
+
+- CloudEvents type: `tl.core.Viewpoint.Recorded.v1`
+- Ledger payload class: `ViewpointRecordedPayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `feed_policy` | string | yes | Always `none`: a model record makes no feed card. |
+| `fragment` | string or null | no | The canonical fragment string, or null. |
+| `guid` | string or null | no | The viewer's identifier, or null. |
+| `model_id` | string | yes | The model. |
+| `model_scope_id` | string or null | no | The scope, or null. |
+| `record_id` | string | yes | The viewpoint. |
+| `revision_id` | string or null | no | The pinned revision, or null. |
+| `viewpoint` | string | yes | The viewpoint JSON text. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "feed_policy": "none",
+      "fragment": null,
+      "guid": null,
+      "model_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "model_scope_id": null,
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P6",
+      "revision_id": null,
+      "viewpoint": "{}"
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Viewpoint.Recorded/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Viewpoint.Recorded.v1"
 }
 ```
 

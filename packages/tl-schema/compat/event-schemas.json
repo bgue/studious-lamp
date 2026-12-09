@@ -5114,6 +5114,99 @@
    "type": "object"
   }
  },
+ "Model.Registered": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "document_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "storage": {
+     "enum": [
+      "stored",
+      "external"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "storage",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Model.Retired": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "reason",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "ModelRevision.Added": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "locator": {
+     "type": "string"
+    },
+    "model_id": {
+     "type": "string"
+    },
+    "note": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "seq": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "record_id",
+    "model_id",
+    "seq",
+    "locator",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
  "Numbering.Allocated": {
   "1": {
    "additionalProperties": true,
@@ -8610,6 +8703,78 @@
    "type": "object"
   }
  },
+ "Scope.Added": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "document_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "link_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "locator": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "model_id": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "storage": {
+     "enum": [
+      "stored",
+      "external"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "model_id",
+    "storage",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
+ "Scope.Retired": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "reason",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
  "ScopeItem.Created": {
   "1": {
    "additionalProperties": true,
@@ -10104,6 +10269,57 @@
     "status",
     "storage_mode",
     "schema_hash"
+   ],
+   "type": "object"
+  }
+ },
+ "Viewpoint.Recorded": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "fragment": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "guid": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "model_id": {
+     "type": "string"
+    },
+    "model_scope_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "revision_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "viewpoint": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "record_id",
+    "model_id",
+    "viewpoint",
+    "feed_policy"
    ],
    "type": "object"
   }
