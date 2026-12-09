@@ -86,6 +86,14 @@ A view does *not* store your measurements, class styles, sets, keyboard bindings
 own data. It names elements by GlobalId, so it survives a reload or a re-conversion of the model. If the loaded model lacks some
 of the elements, the status bar says so (for example `View "Roof": 3 elements not in this model`), and the rest still applies.
 
+## 13.2a Shots: angles, caption and stills
+
+A view can also be a **shot**: the same saved view with a few more fields. Open the `...` menu of a row and choose **Edit shot...**. The form has the name, the camera as **azimuth**, **elevation**, **roll**, **distance** and **lens**, a caption (title and subtitle), a 4D date, tags, notes and the settings of the still. The camera moves as you type, **Cancel** puts it back, **Save** keeps the shot.
+
+Azimuth is the compass bearing the camera looks towards: 0 north, 90 east, 180 south, -90 west. Elevation is the height above the level of the target: 90 looks straight down. Roll turns the picture clockwise. The text diagram and the full field table are in `web/docs-features/shots.md`.
+
+**Take still...** saves a picture of the view as a PNG or JPEG: set the width and height (or a scale), a background colour or a transparent background, and whether the caption is drawn. The screen keeps its size while the picture is made. The operators `still.take` and `still.batch` do the same for one shot or for many, and a script can turn the camera with `camera azimuth 45 elevation 30` or `fly to shot "Name"` (chapter 23).
+
 ## 13.3 Plan and Section of a view
 
 **The problem.** You drew a cloud on a duct in a perspective view. Your colleague asks: "Where is that, in plan?" Without a

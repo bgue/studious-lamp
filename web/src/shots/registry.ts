@@ -452,3 +452,13 @@ export function cameraOfShot(shot: SavedView): Pose {
 export function shotWithAngles(shot: SavedView, angles: { azimuth: number; elevation: number; roll: number; distance: number }, ctx: ShotContext = {}): SavedView {
   return withPose(shot, fromAngles(shot.camera.target, angles, shot.camera.fov, ctx.north));
 }
+
+/** The fields of a shot as a Markdown table, for docs-features/shots.md (tests/shots-docs.test.ts keeps the page up to date). */
+export function shotFieldsMarkdown(): string {
+  const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const rows = shotRegistry
+    .list()
+    .filter((d) => !d.hidden)
+    .map((d) => `| \`${d.path}\` | ${d.group} | ${cell(fieldTypeText(d))}${d.unit && !fieldTypeText(d).includes(d.unit) ? ` ${cell(d.unit)}` : ''} | ${cell(JSON.stringify(d.default))} | ${d.virtual ? 'angle, computed from the camera' : d.optional ? 'optional' : 'stored'} | ${cell(d.help ?? d.label)} |`);
+  return ['| Path | Group | Type | Default | Kind | What it is |', '| --- | --- | --- | --- | --- | --- |', ...rows].join('\n');
+}
