@@ -43,3 +43,6 @@ Stop and write *Blocked* if: a clause needs a route or page that is not merged (
 
 ## Decision
 r7 supervisor: T14b (RFI) stays todo behind Q16 and T14c is dropped (Q17), so clause 7 names the punch form only; if T14b merges before this runs, the dispatching round adds the RFI line to this ticket.
+
+## Decision on the first attempt's block (orchestrator r7)
+Option (a). Clause 6 checks only what is merged: `tl model` registers a stored and an external model and a scope; the list page `/web/p/<project>/models` shows both, the external one with its notice and the stored one without; a malformed or unknown project draws the same page as a project with no models (T11). Drop "a restricted model is absent", "class above internal refused" and "single-model address 404": no command writes a model class and there is no single-model page until MOD-2. The PASS line says: `restricted-model and class checks are proved by tests (T10, T11, S5), not scripted until MOD-2`. Clauses 7 and 8 go ahead as written. Do not name a model in any file.
