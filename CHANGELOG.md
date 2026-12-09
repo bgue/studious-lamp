@@ -3,7 +3,7 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
-## Unreleased
+## v49 - 2026-12-09
 
 - **Task scripts.** A script that starts with `script task` runs one statement after another on the open model instead of playing: `run issue.bulkUpdate(...)`, `settings.set`, `still.take` and any other operator, with `the result`, `ask`, `answer`, `confirm`, `stop task`, `global`, key-value text and new text, maths and date functions. A destructive operator asks first; the whole run is one Undo step; the Script tab shows **Run task** with progress and Stop, the palette has **Run task...**, `xray run-task` runs it from the command line and `script_run` accepts it for agents. Ten worked examples are in `web/docs-features/script-tasks.md`.
 - **Operators for what the screens do.** Scripts, the command line and agents can now edit as well as read: `issue.update`, `.bulkUpdate`, `.comment`, `.delete`, `.setPin`, `.setViewpoint`, `.get`, `.list` (person fields stay hidden unless asked); `flythrough.*` (create, rename, duplicate, delete, keyframe add, update, move and delete, set, export, import); `film.record` with the Record dialog's options, and `film.play`, `.pause`, `.stop`, `.seek`, `.state`; manage `sets.*`, `preset.*`, `scripts.*` and shots; `fourd.load`, `.baseline`, `.link`, `.assign`, `.activities`, `.config.save`, `.config.load`, `.play`, `.pause`, `.stop`; `classify.override.set` and `.clear`; `clash.raiseIssues` and `penetrations.raiseIssues`. Edits can be undone and are written to the ledger. See the operators chapter of the manual.
