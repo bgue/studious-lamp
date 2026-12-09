@@ -7,6 +7,10 @@ import { startTour, ui, webRoot } from './lib.mjs';
 import { drawThreeThings } from './views-helpers.mjs';
 
 const tour = await startTour('tour-17-bcf');
+/** "New issue" is in the "+" menu of the Issues list header. */
+const newIssue = async (page) => { await page.locator('[data-act=fi-menu-plus]').click(); await page.getByRole('menuitem', { name: 'New issue' }).click(); };
+/** "Open BCF…" is in the ⋯ menu of the Issues list header. */
+const openBcf = async (page) => { await page.locator('[data-act=fi-menu-more]').click(); await page.getByRole('menuitem', { name: /^Open BCF/ }).click(); };
 const issues = (page) => page.evaluate(() => (window.__xrayBcf.currentTopics ?? window.__xrayBcf.topics).map((t) => ({ guid: t.guid, title: t.title, status: t.topicStatus, priority: t.priority, assignedTo: t.assignedTo, due: t.dueDate, comments: t.comments.length })));
 const userHides = (page) => page.evaluate(() => window.__xray.app.controller.settings.overrides.userHides.size);
 const isUnzip = async () => {
@@ -67,7 +71,7 @@ await tour.step('17.2 Try it: make an issue with a drawing, export BCF 2.1, dele
   const mine = await userHides(page);
   // step 4: Open BCF
   await ui.tab(page, 'Issues');
-  const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), page.getByRole('button', { name: 'Open BCF' }).click()]);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), openBcf(page)]);
   await fc.setFiles(file);
   await page.waitForFunction(() => (window.__xrayBcf.currentTopics ?? window.__xrayBcf.topics).length >= 1, null, { timeout: 90000 }).catch(() => {});
   await page.waitForTimeout(1500);
@@ -86,7 +90,10 @@ await tour.step('17.2 Try it: make an issue with a drawing, export BCF 2.1, dele
   await ui.settle(page, 800);
   await tour.picture('bcf-opened', { page });
   // step 6: Clear
-  await page.getByRole('button', { name: 'Clear', exact: true }).first().click();
+  // selecting an issue only opens it: Apply brings its view back, then Clear is on
+  await page.locator('#dk-pane-properties').getByRole('button', { name: 'Apply', exact: true }).first().click({ timeout: 15000 });
+  await page.waitForTimeout(1500);
+  await page.locator('#dk-pane-properties').getByRole('button', { name: 'Clear', exact: true }).first().click({ timeout: 15000 });
   await page.waitForTimeout(800);
   tour.check('step 6: "Click Clear on the view row. ... elements you hid yourself stay hidden."', (await userHides(page)) === mine, `${mine} before, ${await userHides(page)} after`);
   // 3.0 export
@@ -105,7 +112,7 @@ await tour.step('17.2 Opening replaces, unless you have your own; a file for ano
   const page = await tour.open('model=fzk-haus');
   await ui.clickElement(page, { cls: 'IfcDoor' });
   await ui.tab(page, 'Issues');
-  await page.getByRole('button', { name: 'New issue' }).first().click();
+  await newIssue(page);
   await page.locator('#bcf-f-create').waitFor();
   await page.locator('#bcf-f-title').fill('Own issue');
   await page.locator('#bcf-f-create').click();
@@ -119,12 +126,12 @@ await tour.step('17.2 Opening replaces, unless you have your own; a file for ano
   await dl.saveAs(file);
   // a second own issue, then open the file: it is merged in, not replaced
   await ui.clickElement(page, { cls: 'IfcWindow' });
-  await page.getByRole('button', { name: 'New issue' }).first().click();
+  await newIssue(page);
   await page.locator('#bcf-f-create').waitFor();
   await page.locator('#bcf-f-title').fill('Second own issue');
   await page.locator('#bcf-f-create').click();
   await page.waitForTimeout(2500);
-  const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), (async () => { const b = page.getByRole('button', { name: '‹ Issues' }); if (await b.count()) await b.click(); await page.getByRole('button', { name: 'Open BCF' }).click(); })()]);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 15000 }), (async () => { const b = page.getByRole('button', { name: '‹ Issues' }); if (await b.count()) await b.click(); await openBcf(page); })()]);
   await fc.setFiles(file);
   await page.waitForFunction(() => (window.__xrayBcf.currentTopics ?? window.__xrayBcf.topics).length >= 3, null, { timeout: 90000 }).catch(() => {});
   await page.waitForTimeout(1500);
