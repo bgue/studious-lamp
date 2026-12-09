@@ -53,6 +53,7 @@ PAGE_MODULES = (
     "tl_web.pages.requisitions",
     "tl_web.pages.work_orders",
     "tl_web.pane",
+    "tl_web.preferences",
 )
 
 

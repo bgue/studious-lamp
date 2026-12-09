@@ -121,6 +121,8 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "viewer.pane.allowed",
         "viewer.pane.enabled",
         "viewer.navigation.enabled",
+        "ui.web.viewer_pane",  # P2-VP2 S3
+        "ui.web.viewer_navigation",
     }
 
 

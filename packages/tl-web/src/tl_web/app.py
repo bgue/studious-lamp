@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
-from tl_api.auth import TOKEN_KEY, WEB_SIGN_IN, guard
+from tl_api.auth import PRINCIPAL_KEY, TOKEN_KEY, WEB_SIGN_IN, guard
 from tl_api.context import ApiContext, get_ctx
 from tl_api.errors import body_for
 from tl_api.routes import auth as auth_routes
@@ -183,19 +183,30 @@ class ViewerMount:
 _PROJECT_PAGE = re.compile(r"/web/p/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/")
 
 
-def pane_for(app: FastAPI, project: str) -> bool:
-    """Whether the pane exists for ``project``: an origin mounted and ``pane_visible`` (the one
-    core decision). With no origin mounted nothing is read."""
+def request_person(request: Request) -> str | None:
+    """The signed-in person's actor (``user:<name>``) the middleware kept, else ``None``: no
+    principal, or an agent, has no pane."""
+    principal = request.scope.get(PRINCIPAL_KEY)
+    if principal is None or principal.kind != "person":
+        return None
+    actor = principal.actor
+    return actor if isinstance(actor, str) else None
+
+
+def pane_for(app: FastAPI, project: str, person: str | None) -> bool:
+    """Whether the pane exists for ``person`` in ``project``: an origin mounted and ``pane_visible``
+    (the one core decision). With no origin mounted nothing is read."""
     if not viewer_of(app).origin:
         return False
     with app.state.ctx.backend(readonly=True) as uow:
-        return pane_visible(uow.conn(), project)
+        return pane_visible(uow.conn(), project, person)
 
 
 def pane_project(request: Request) -> str | None:
-    """The project of a page under ``/web/p/{project}/`` whose pane is on, else ``None``."""
+    """The project of a page under ``/web/p/{project}/`` whose pane is on for the caller, else
+    ``None``."""
     found = _PROJECT_PAGE.match(request.url.path)
-    if found is None or not pane_for(request.app, found.group(1)):
+    if found is None or not pane_for(request.app, found.group(1), request_person(request)):
         return None
     return found.group(1)
 
