@@ -13,6 +13,8 @@ declare module './types' {
     section: NonNullable<Window['__xraySection']>;
     flythrough: NonNullable<Window['__xrayFlythrough']>;
     script: NonNullable<Window['__xrayScript']>;
+    /** The video recorder behind the Record dialog (plugins/record.ts). */
+    record: NonNullable<Window['__xrayRecord']>;
     config: NonNullable<Window['__xrayConfig']>;
     /** The selection sets of the left sidebar (plugins/sidebar.ts). Members are GlobalIds. */
     sets: {
@@ -41,6 +43,7 @@ export const SERVICE_ALIASES: Readonly<Record<string, string>> = {
   section: '__xraySection',
   flythrough: '__xrayFlythrough',
   script: '__xrayScript',
+  record: '__xrayRecord',
   config: '__xrayConfig',
   measure: '__xrayMeasure',
   field: '__xrayField',

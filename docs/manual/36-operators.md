@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-179 operators, 48 of them run without the viewer.
+185 operators, 48 of them run without the viewer.
 
 ### 4D
 
@@ -390,6 +390,69 @@ Needs: viewer, model.
 - `maxIds` (integer, 0..20000, default `500`): The longest GlobalId list written; longer lists are cut and the script says so.
 
 Needs: model.
+
+### Film
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `film.pause` | view | no | palette, mcp, script |
+| `film.play` | view | no | palette, mcp, script |
+| `film.record` | export | no | palette, mcp, script |
+| `film.seek` | view | no | palette, mcp, script |
+| `film.state` | read | no | palette, mcp, script |
+| `film.stop` | view | no | palette, mcp, script |
+
+**`film.pause`**: Film: pause. Pauses the playing film where it is.
+
+- No parameters.
+
+Needs: viewer.
+
+**`film.play`**: Film: play. Carries on a paused film, or starts a fly-through or a script from the beginning (or from a time).
+
+- `source` (string, `flythrough` / `script`, default `"flythrough"`): What to use: a fly-through (by name, the active one when absent) or a script (a saved one by name, else the text in the Script tab).
+- `flythrough` (string, optional): With source flythrough: the name, id or 1-based position. The active fly-through when absent.
+- `script` (string, optional): With source script: the name of a saved script. The text in the Script tab when absent.
+- `scriptParams` (object, optional): Values for the param lines of the script, by name.
+- `from` (number, s, 0..86400, optional): Start at this time into the film. A paused film carries on from where it is.
+- `loop` (boolean, default `false`): Play again and again (a fly-through).
+
+Needs: viewer, model.
+
+**`film.record`**: Film: record. Records a fly-through or a script frame by frame at a fixed step and hands out the video (mp4 or webm) or a zip of png frames. The options are those of the Record dialog; with dryRun nothing is recorded and the frame count and size are returned.
+
+- `source` (string, `flythrough` / `script`, default `"flythrough"`): What to use: a fly-through (by name, the active one when absent) or a script (a saved one by name, else the text in the Script tab).
+- `flythrough` (string, optional): With source flythrough: the name, id or 1-based position. The active fly-through when absent.
+- `script` (string, optional): With source script: the name of a saved script. The text in the Script tab when absent.
+- `scriptParams` (object, optional): Values for the param lines of the script, by name.
+- `size` (string, default `"1920x1080"`): window, or WxH in pixels such as 1920x1080 (16 to 16384 a side). The picture is made even and fitted to what the graphics card allows.
+- `fps` (integer, 1..120, default `30`): Frames per second.
+- `quality` (string, `low` / `medium` / `high`, default `"medium"`): The bitrate of a video.
+- `format` (string, `auto` / `mp4` / `webm` / `png`, default `"auto"`): auto picks mp4 where the browser can make it, else webm. png makes a numbered frame sequence in a zip.
+- `hud` (boolean, default `true`): Draw the captions, labels and progress bar into the frames.
+- `name` (string, optional): The file name without the extension. The name of the fly-through or script when empty.
+- `dryRun` (boolean, default `false`): Only count: return the duration, the frames, the picture size and a rough file size.
+
+Needs: viewer, model.
+
+**`film.seek`**: Film: go to a time. Jumps the playing film to a time, given in seconds or as a fraction of its length.
+
+- `time` (number, s, 0..86400, optional): Seconds into the film.
+- `fraction` (number, 0..1, optional): A fraction of the length, 0 to 1. Instead of time.
+
+Needs: viewer.
+
+**`film.state`**: Film: read the state. Whether a film is playing or paused, the time into it and its length, and whether a recording is running.
+
+- No parameters.
+
+Needs: viewer.
+
+**`film.stop`**: Film: stop. Stops the film and puts the view back as it was before it started.
+
+- No parameters.
+
+Needs: viewer.
 
 ### Fly-through
 

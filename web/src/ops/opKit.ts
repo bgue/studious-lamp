@@ -4,7 +4,7 @@
 import type { OpOutcome, OpParamsSchema, OpSchema } from './types';
 
 export type Facts = Record<string, number | boolean | string>;
-type FailCode = 'failed' | 'bad_params' | 'poll_refused' | 'no_model' | 'cancelled' | 'limit' | 'not_allowed';
+type FailCode = 'busy' | 'failed' | 'bad_params' | 'poll_refused' | 'no_model' | 'cancelled' | 'limit' | 'not_allowed';
 
 /** A successful outcome: `facts` go to the ledger and the replay digest, `value` is the result the caller reads (the facts when absent). */
 export const ok = (summary: string | undefined, facts: Facts, value: unknown = facts): OpOutcome => ({ ok: true, value, ...(summary ? { summary } : {}), facts });
