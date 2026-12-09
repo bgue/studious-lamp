@@ -14,6 +14,7 @@ The command is run exactly as ``present.stamp`` leaves it (actor, project scope 
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fastapi import Depends, Request, Response
@@ -57,6 +58,28 @@ def _gate(
     if command not in offers:
         return status_fragment(request, NOT_OFFERED, 409), ""
     return None, offers[command]
+
+
+def field_views(
+    fields: Sequence[present.FormField],
+    options: Mapping[str, Sequence[tuple[str, str]]] | None = None,
+) -> list[dict[str, Any]]:
+    """The questions of a form for ``action_form.html``, the one field renderer of the action
+    form and the create form. ``options`` holds, by field name, the ``(value, label)`` choices of
+    a ``record`` field (what this reader may pick)."""
+    picks = options or {}
+    return [
+        {
+            "name": f.name,
+            "label": f.label,
+            "kind": f.kind,
+            "choices": f.choices,
+            "required": f.required,
+            "default": f.default,
+            "options": list(picks.get(f.name, ())),
+        }
+        for f in fields
+    ]
 
 
 def _answers(entry: present.ActionUi, values: dict[str, str]) -> tuple[dict[str, str], str | None]:
@@ -115,22 +138,11 @@ def action_form(request: Request, project: str, record_id: str, command: str) ->
     if refusal is not None:
         return refusal
     entry = present.ACTION_UI[command]
-    fields: list[dict[str, Any]] = [
-        {
-            "name": f.name,
-            "label": f.label,
-            "kind": f.kind,
-            "choices": f.choices,
-            "required": f.required,
-            "default": f.default,
-        }
-        for f in entry.fields
-    ]
     return render(
         request,
         "action_form.html",
         label=label,
         confirm=entry.confirm,
-        fields=fields,
+        fields=field_views(entry.fields),
         url=f"/web/p/{project}/records/{record_id}/do/{command}",
     )

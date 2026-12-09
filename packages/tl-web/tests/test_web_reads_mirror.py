@@ -34,6 +34,8 @@ ABSENT = frozenset(
         "get_form_submission",
         "list_iwp_scope",
         "get_constraint",
+        "get_requisition",
+        "get_work_order",
         "get_wbs_node",
         "get_path",
         "get_materials_lot",
@@ -68,7 +70,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 55, (
+    assert len(MIRRORS) == 59, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -196,6 +198,14 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
             {"key": "ui.people_source", "project": P},
         ),
         "project_people": ((P,), {}, {"project": P}),
+        "list_requisitions": ((P,), {}, {"project": P}),
+        "get_requisition": (
+            (P, "P123-REQ-LAB-9999"),
+            {},
+            {"project": P, "key": "P123-REQ-LAB-9999"},
+        ),
+        "list_work_orders": ((P,), {}, {"project": P}),
+        "get_work_order": ((P, "P123-WO-9999"), {}, {"project": P, "key": "P123-WO-9999"}),
     }
 
 
@@ -354,3 +364,98 @@ def test_the_renderers_run_over_the_seeded_records_with_no_unsupported_read(worl
             assert len(rows) > 0, key
             assert not any(r.label == details.NOTE_LABEL for r in rows), f"{key}: renderer failed"
     assert not raised, f"UnsupportedRead raised for {raised}"
+
+
+# --- the requisition and work order reads (P2-VP1-S1), over a world that holds some ---------------
+
+
+@pytest.mark.parametrize("reader", ["boss", "ctl", "bob"])
+def test_the_four_requisition_mirrors_equal_the_json_routes_for_the_same_viewer(
+    req_world_ro: Any, reader: str
+) -> None:
+    rw = req_world_ro
+    client = rw.world.reads(reader)
+    api = rw.world.api(reader)
+
+    def route(path: str, **params: Any) -> Any:
+        sent = api.get(path, params=params or None)
+        assert sent.status_code == 200, (reader, path, sent.text[:200])
+        return dropping_none(sent.json())
+
+    assert as_json(client.list_requisitions(P)) == route(f"/projects/{P}/requisitions")
+    kinds = client.list_requisitions(P, kind="labor", state="Approved", limit=5)
+    assert as_json(kinds) == route(
+        f"/projects/{P}/requisitions", kind="labor", state="Approved", limit=5
+    )
+    by_for = client.list_requisitions(P, for_key=rw.iwp_key["open"])
+    assert as_json(by_for) == route(f"/projects/{P}/requisitions", **{"for": rw.iwp_key["open"]})
+    assert [r.key for r in by_for.rows] == [rw.req["open"]]
+    by_who = client.list_requisitions(P, requester="user:rob")
+    assert as_json(by_who) == route(f"/projects/{P}/requisitions", requester="user:rob")
+    assert as_json(client.list_work_orders(P)) == route(f"/projects/{P}/work-orders")
+    assert as_json(client.list_work_orders(P, state="Open")) == route(
+        f"/projects/{P}/work-orders", state="Open"
+    )
+    for name in ("open", "approved"):
+        got = as_json(client.get_requisition(P, rw.req[name]))
+        assert got == route(f"/projects/{P}/requisitions/{rw.req[name]}")
+    assert as_json(client.get_work_order(P, rw.wo["approved"])) == route(
+        f"/projects/{P}/work-orders/{rw.wo['approved']}"
+    )
+
+
+@pytest.mark.parametrize("reader", ["boss", "ctl", "bob"])
+def test_a_hidden_requisition_and_work_order_raise_what_the_json_route_says_or_are_read(
+    req_world_ro: Any, reader: str
+) -> None:
+    rw = req_world_ro
+    client = rw.world.reads(reader)
+    api = rw.world.api(reader)
+    cleared = reader != "bob"
+    for read, path, key, never in (
+        (client.get_requisition, "requisitions", rw.req["hidden"], "P123-REQ-LAB-9999"),
+        (client.get_work_order, "work-orders", rw.wo["hidden"], "P123-WO-9999"),
+    ):
+        sent = api.get(f"/projects/{P}/{path}/{key}")
+        if cleared:
+            assert sent.status_code == 200 and as_json(read(P, key)) == dropping_none(sent.json())
+            continue
+        assert sent.status_code == 404
+        with pytest.raises(Exception) as hidden:
+            read(P, key)
+        with pytest.raises(Exception) as missing:
+            read(P, never)
+        mapped = body_for(hidden.value)
+        assert mapped is not None and mapped[0] == 404
+        assert str(hidden.value).replace(key, "K") == str(missing.value).replace(never, "K")
+
+
+def test_a_person_without_the_view_word_and_an_agent_are_refused_as_the_json_route_refuses(
+    req_world_ro: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The mirror runs the route's own word check (``requisitions.view`` on the project), not just
+    its function: the route's ``Reader`` is a dependency a direct call would skip."""
+    from tl_core.auth import module_roles
+
+    rw = req_world_ro
+    real = module_roles.holds_word
+
+    def without_word(conn: Any, holder: Any, **kwargs: Any) -> bool:
+        return False if holder.actor == "user:vic" else real(conn, holder, **kwargs)
+
+    monkeypatch.setattr(module_roles, "holds_word", without_word)
+    for who in ("vic", "bot"):
+        req, wo = rw.req["open"], rw.wo["approved"]
+        for method, args, path in (
+            ("list_requisitions", (P,), f"/projects/{P}/requisitions"),
+            ("get_requisition", (P, req), f"/projects/{P}/requisitions/{req}"),
+            ("list_work_orders", (P,), f"/projects/{P}/work-orders"),
+            ("get_work_order", (P, wo), f"/projects/{P}/work-orders/{wo}"),
+        ):
+            sent = rw.world.api(who).get(path)
+            assert sent.status_code == 403, (who, method)
+            with pytest.raises(Exception) as caught:
+                getattr(rw.world.reads(who), method)(*args)
+            mapped = body_for(caught.value)
+            assert mapped is not None and mapped[0] == 403, (who, method)
+            assert mapped[1].message == sent.json()["message"], (who, method)

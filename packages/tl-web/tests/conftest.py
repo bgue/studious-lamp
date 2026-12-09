@@ -57,6 +57,7 @@ from tl_core.confidentiality import use_viewer, viewer_for
 from tl_core.files.service import CompleteUpload, FileService, RegisterUpload
 from tl_mod_correspondence.confseed import Hidden, seed_hidden_world
 from tl_mod_correspondence.testing import CorrWorld
+from tl_web import present
 from tl_web.reads import WebReadClient
 
 HERE = Path(__file__).resolve().parent
@@ -477,7 +478,7 @@ def copies(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return made
 
 
-# --- forms (V3-F3): templates, an inspection with a pinned checklist, drafts -------------------
+# --- forms (V3-F3): templates, an inspection with a pinned checklist, drafts ------------------
 
 PLANT = "</script><script>alert(1)</script><!-- \"q\" 's' & <img src=x onerror=alert(2)>"
 INSP_QUESTIONS: list[dict[str, Any]] = [
@@ -587,3 +588,125 @@ def forms_world(fresh_world: World) -> FormsWorld:
 def forms_world_ro(world: World) -> FormsWorld:
     """The module's read-only world with the same forms (tests that only read)."""
     return _forms_world(world)
+
+
+# --- requisitions (P2-VP1): IWPs, requisitions and work orders, one of them hidden ------------
+
+
+REQ_MARKS = {"open": "OPENREQ-4417", "approved": "APPRREQ-5528", "hidden": "RESTREQ-7731"}
+
+
+@dataclass
+class ReqWorld:
+    """A ``World`` with requisitions: an open IWP, another, a restricted one, and a requisition
+    for each (the restricted one is read by a cleared reader only: ``ctl`` and ``boss``).
+
+    ``reqs`` runs commands as a person (``tl_testkit.requisitions.req_world.World``). Every account
+    role derives the ``user`` role in every module, so no live person lacks ``requisitions.view``
+    by roles: ``vic`` is a user whom a test refuses the word (``without_word``); ``vera`` holds
+    ``viewer`` on requisitions by a grant (reads, may not raise)."""
+
+    world: World
+    reqs: Any
+    iwp: dict[str, str] = field(default_factory=dict)  # open, other, hidden -> record id
+    iwp_key: dict[str, str] = field(default_factory=dict)  # -> the IWP's number
+    req: dict[str, str] = field(default_factory=dict)  # open, approved, hidden -> key
+    req_id: dict[str, str] = field(default_factory=dict)  # -> record id
+    wo: dict[str, str] = field(default_factory=dict)  # approved, hidden -> work order key
+    wo_id: dict[str, str] = field(default_factory=dict)
+    marks: dict[str, str] = field(default_factory=lambda: dict(REQ_MARKS))  # the subjects' words
+
+
+REQ_CLASS_TABLE = "p2vp1_class"
+REQ_MISSING = "P123-REQ-LAB-9999"
+
+
+def _req_world(world: World, patch: pytest.MonkeyPatch) -> ReqWorld:
+    from tl_core import modules as tl_modules
+    from tl_core.modules import ConfidentialSource
+
+    req_mod = importlib.import_module("tl_testkit.requisitions.req_world")
+    awp_mod = importlib.import_module("tl_testkit.awp.awp_world")
+    reqs = req_mod.World(world.target)
+    awp = awp_mod.World(world.target)
+    for name, roles in (("ada", ("admin",)), ("uma", ("user",)), ("rob", ("user",))):
+        reqs.person(name, roles)
+    reqs.person("sue", ("user",), grant="superuser")
+    reqs.person("vic", ("user",))  # holds the word by role: a test takes it away (``without_word``)
+    reqs.person("vera", ("user",), grant="viewer")
+    awp.editions()
+    rw = ReqWorld(world, reqs)
+    for name in ("open", "other", "hidden"):
+        rw.iwp[name] = awp.iwp(f"IWP {name}")
+        rw.iwp_key[name] = str(
+            reqs.rows("SELECT key FROM cur_core_record WHERE id = :i", i=rw.iwp[name])[0]["key"]
+        )
+
+    def raised(name: str, who: str, iwp: str) -> None:
+        body = {"subject": f"Pipefitters {REQ_MARKS[name]}"}
+        rid = reqs.raise_labor(who, body=body, for_record_id=rw.iwp[iwp])
+        rw.req_id[name] = rid
+        rw.req[name] = str(
+            reqs.rows("SELECT key FROM cur_core_record WHERE id = :i", i=rid)[0]["key"]
+        )
+
+    raised("open", "uma", "open")
+    raised("approved", "rob", "other")
+    raised("hidden", "ada", "hidden")
+    for name in ("approved", "hidden"):  # the approver reads them before the class table is in
+        reqs.call(
+            "sue", "ApproveRequisition",
+            requisition=rw.req_id[name], expected_version=reqs.version(rw.req_id[name]),
+        )  # fmt: skip
+        wid = reqs.work_order_of(rw.req_id[name])
+        rw.wo_id[name] = wid
+        rw.wo[name] = str(
+            reqs.rows("SELECT key FROM cur_core_record WHERE id = :i", i=wid)[0]["key"]
+        )
+    # the class source goes in after the seed (a restricted IWP is read by a cleared reader only;
+    # a requisition and its work order inherit the class of the IWP they serve)
+    with world.backend(False) as uow:
+        conn = uow.conn()
+        conn.execute(text(f"CREATE TABLE {REQ_CLASS_TABLE} (id TEXT PRIMARY KEY, cls TEXT)"))
+        for name, record in rw.iwp.items():
+            cls = "restricted" if name == "hidden" else "internal"
+            conn.execute(
+                text(f"INSERT INTO {REQ_CLASS_TABLE} (id, cls) VALUES (:i, :c)"),
+                {"i": record, "c": cls},
+            )
+    source = ConfidentialSource(
+        record_types=frozenset({"awp.IWP"}),
+        table=REQ_CLASS_TABLE, id_column="id", class_column="cls",
+    )  # fmt: skip
+    original = tl_modules.confidential_sources
+    patch.setattr(cf, "confidential_sources", lambda: [*original(), source])
+    return rw
+
+
+@pytest.fixture
+def req_world(fresh_world: World, monkeypatch: pytest.MonkeyPatch) -> ReqWorld:
+    """A world of its own with requisitions (tests that write)."""
+    return _req_world(fresh_world, monkeypatch)
+
+
+@pytest.fixture(scope="module")
+def req_world_ro(world: World, monkeypatch_module: pytest.MonkeyPatch) -> ReqWorld:
+    """The module's read-only world with the same requisitions (tests that only read)."""
+    return _req_world(world, monkeypatch_module)
+
+
+# --- the labour form of RaiseRequisition: the real row of CREATE_UI (T01a) -----------------------
+
+
+@pytest.fixture
+def labour_row() -> Any:
+    """``labour_row``: the labour form of ``RaiseRequisition``, the real row of ``CREATE_UI``."""
+    return present.CREATE_UI[("RaiseRequisition", "labor")]
+
+
+@pytest.fixture
+def labour(monkeypatch: pytest.MonkeyPatch, labour_row: Any) -> Any:
+    """The table the routes and the log buttons read is this one row and nothing else, whatever
+    rows the real table holds (so a form ticket adding a row cannot break a test of this file)."""
+    monkeypatch.setattr(present, "CREATE_UI", {("RaiseRequisition", "labor"): labour_row})
+    return labour_row

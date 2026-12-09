@@ -67,7 +67,7 @@ Details: `docs/build-spec/03-repo-and-toolchain.md`.
 | API, MCP, TUI, CLI | `packages/tl-api/`, `packages/tl-mcp/`, `packages/tl-tui/`, `packages/tl-cli/` |
 | Cross-package tests (parity, e2e, property) | `tests/` |
 | Dev environment (compose, seed, demos) | `dev/` |
-| Web client (server-rendered pages under `/web`, `TL_WEB`; package README `packages/tl-web/README.md`; demo `dev/demos/P2-WEB1.sh`) | `packages/tl-web/`; runbook `docs/runbooks/web-client.md` |
+| Web client (server-rendered pages under `/web`, `TL_WEB`; package README `packages/tl-web/README.md`; demo `dev/demos/P2-WEB1.sh`; create forms are rows of `CREATE_UI`, route pair `/web/p/{project}/new/{command}`, P2-VP1, demo `dev/demos/P2-VP1.sh`) | `packages/tl-web/` (`create.py`, `pages/requisitions.py`, `pages/work_orders.py`); rows `packages/tl-tui/src/tl_tui/create_ui.py`; runbook `docs/runbooks/web-client.md` |
 | Tickets, reports, ADRs, templates | `docs/tickets/`, `docs/reports/`, `docs/adr/`, `docs/templates/` |
 | Project memory | `docs/memory/LEARNINGS.md` (active), `docs/memory/archive/` |
 | Runbooks | `docs/runbooks/` |

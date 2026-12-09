@@ -23,6 +23,7 @@ dependencies = [
   "tl-mod-forms",
   "tl-mod-permits",
   "tl-mod-scaffold",
+  "tl-mod-requisitions",
   "httpx2",
   "pypdfium2",
   "rich-pixels==3.0.1",
