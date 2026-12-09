@@ -355,6 +355,10 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
             ("POST", "/web/p/{project}/new/{command}"),
         )
     },
+    ("GET", "/web/p/{project}/models"): (
+        "the Models list: model titles are not a kind of record this walk builds; the reader's "
+        "view of the models is walked in test_web_models_page.py"
+    ),
     ("GET", "/web/q/{code}"): (
         "the scan card: a code, not a record key, selects it; the five readers, the one miss and "
         "the sign-in bounce are walked in test_scan_page.py"
