@@ -29,19 +29,29 @@ export type Num = Span &
     | { k: 'prop'; field: string; fieldNode?: Num; fieldSpan?: Span; of: Num }
     /** `the names of <elements>` (also globalids, classes, storeys, types): comma-separated text. */
     | { k: 'elist'; field: 'name' | 'globalid' | 'class' | 'storey' | 'type'; target: Elements }
-    /** `item 2 of x`, `char 1 to 3 of x`: a chunk of text (`to`: a range). */
+    /** `item 2 of x`, `char 1 to 3 of x`: a chunk of text (`to`: a range); `item 2 of L`, `item -1 of L`, `items 2 to 4 of L`: the items of a list. */
     | { k: 'chunk'; unit: ChunkUnit; index: Num; to?: Num; of: Num }
     /** `the number of items in x` (also words, lines, chars). */
     | { k: 'number'; unit: ChunkUnit; of: Num }
-    /** `sort items of x [descending] [numeric]`: the sorted text. */
-    | { k: 'sort'; unit: 'item' | 'word' | 'line'; of: Num; descending: boolean; numeric: boolean }
+    /** `sort items of x [descending] [numeric]`: the sorted text; `sort L [descending] [numerically] [by field]`: the sorted list (`by`: the field of a list of records). */
+    | { k: 'sort'; unit: 'item' | 'word' | 'line'; of: Num; descending: boolean; numeric: boolean; by?: Num }
     | { k: 'cmp'; op: '=' | '<>' | '<' | '>' | '<=' | '>='; a: Num; b: Num }
     | { k: 'and' | 'or'; a: Num; b: Num }
     | { k: 'not'; a: Num }
     /** `name(arg, arg)`: a call of a `function`. */
     | { k: 'call'; name: string; args: Num[] }
-    /** `value "k" of x`: the value of the line `k: v` of x (or the key of a JSON object text). `keys`: `the keys of x`, one per line. Films and tasks. */
-    | { k: 'kv'; op: 'get' | 'keys'; key?: Num; of: Num }
+    /** `value "k" of x`: the value of the line `k: v` of x (or the key of a JSON object text, or a field of a record). `keys`: `the keys of x`, `values`: `the values of x` (a record: a list; text: one per line). Films and tasks. */
+    | { k: 'kv'; op: 'get' | 'keys' | 'values'; key?: Num; of: Num }
+    /** `[a, b, c]`: a list. */
+    | { k: 'list'; items: Num[] }
+    /** `{name: "Wall", height: 3}`: a record; each key is a word or quoted text. */
+    | { k: 'record'; fields: Array<{ key: string; keySpan: Span; value: Num }> }
+    /** `field "name" of R` (`key` is a name that holds the field name when written as a word). */
+    | { k: 'field'; key: Num; of: Num }
+    /** `the first of L`, `the last of L`. */
+    | { k: 'edge'; which: 'first' | 'last'; of: Num }
+    /** `R has field "k"`. */
+    | { k: 'hasField'; of: Num; key: Num }
     /** `the count of <elements>`: how many elements match, in the model as it is when the script compiles. */
     | { k: 'count'; target: Elements }
     /** `the count of clashes` (also changes, activities, systems, issues, sets, storeys): how many rows the collection has. `collection` is `<ns>.<plural>`. */
@@ -51,6 +61,10 @@ export type Num = Span &
   );
 export type Expr = Num;
 export type ChunkUnit = 'item' | 'word' | 'line' | 'char';
+
+/** What a change statement acts on: a name, then steps into it, from the name outward (`item 2 of the ids of R` is the steps `ids`, `item 2`). */
+export type Place = Span & { name: string; nameSpan: Span; steps: PlaceStep[] };
+export type PlaceStep = Span & ({ k: 'item'; index: Num } | { k: 'field'; key: Num });
 
 export type StrPart = { k: 'text'; v: string } | { k: 'name'; name: string; span: Span } | { k: 'num'; n: Num };
 
@@ -128,6 +142,10 @@ export type Stmt =
   | (Base & { kind: 'put'; value: Num; name: string; nameSpan: Span })
   /** `put <value> into value "k" of <name>`: sets (or adds) the line `k: v` of the text in the name. */
   | (Base & { kind: 'putKey'; value: Num; key: Num; name: string; nameSpan: Span })
+  /** Changes of a list or record in a name: `put v into item 3 of L`, `put v into the status of R`, `append v to L`, `prepend v to L`, `insert v into L at 2`, `delete item 2 of L`, `delete field "k" of R`. */
+  | (Base & { kind: 'change'; op: 'put' | 'append' | 'prepend' | 'insert' | 'delete'; value?: Num; at?: Num; target: Place })
+  /** `repeat for each v in L` / `repeat for each k, v in R`: the items of a list (or the fields of a record) one at a time; `index` counts from 1. */
+  | (Base & { kind: 'forEachVal'; key?: { name: string; span: Span }; name: string; nameSpan: Span; list: Num; body: Stmt[] })
   /** `global a, b` inside a handler or function: these names are the script-level variables. */
   | (Base & { kind: 'global'; names: Array<{ name: string; span: Span }> })
   // ---- tasks (script task): run against the live viewer, statement by statement

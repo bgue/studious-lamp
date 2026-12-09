@@ -46,7 +46,7 @@ Hex           ::= [0-9a-fA-F]
 
 (* Punctuation. Two-character operators are read before one-character ones. *)
 Punct         ::= "==" | "!=" | "<>" | "<=" | ">=" | "=" | "<" | ">"                /* "≠", "≤" and "≥" are Words that the parser accepts as comparisons, see the notes */
-                | "(" | ")" | "," | "+" | "-" | "*" | "/" | "&" | "&&" | "^"
+                | "(" | ")" | "[" | "]" | "{" | "}" | ":" | "," | "+" | "-" | "*" | "/" | "&" | "&&" | "^"
 
 (* A comment runs from its first mark to the end of the line. Outside strings only. *)
 Comment       ::= ( "--" | "#" ) [^#xA#xD]*
@@ -54,7 +54,7 @@ Comment       ::= ( "--" | "#" ) [^#xA#xD]*
 
 Lexical notes:
 
-- A character that is not in any rule is an error (for example `!` alone, `'`, `?`, `{`). A single quote is reported as "use double quotes".
+- A character that is not in any rule is an error (for example `!` alone, `'`, `?`, `;`). A single quote is reported as "use double quotes".
 - A line with a lexical error is dropped as a whole. The other lines still parse.
 - The lexer has a limit on the whole source and on the number of lines (section 10).
 - Keywords are ordinary words to the lexer. The parser decides what they mean at their place in a statement.
@@ -76,7 +76,7 @@ Lexical notes:
 ## 2. Statements and lines
 
 ```ebnf
-Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachIn | ForEachChunk | While | RepeatWith | If | Def      /* Def only at the top level, section 2.1 */
+Statement     ::= Simple | Together | Repeat | ForEach | ForEachIssue | ForEachIn | ForEachValue | ForEachChunk | While | RepeatWith | If | Def      /* Def only at the top level, section 2.1 */
                 | Param | Use | UseExt                                                                         /* only at the top level, section 2.2 */
 
 (* Block statements. The header is one line; the body is the statements up to the closing line. *)
@@ -109,7 +109,7 @@ Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
                 | WalkTo | FlyIssue | Examine | IssueStatus | Complete | Speed | CutLevels /* issue rounds, section 3.3 */
                 | AddStmt | SubtractStmt | Log                                           /* numbers and the console, section 3.3 */
                 | Ghost | Desaturate | Highlight | ClearLook | Legend                     /* look, section 3.4 */
-                | Global | PutKey                                                       /* names and key-value text, section 3.5 */
+                | Global | PutKey | Append | Prepend | Insert | Delete                                                     /* names and key-value text, section 3.5 */
                 | Ask | Answer | Confirm | StopTask | OnError                          /* task statements, only in a script that starts with `script task`, section 3.5 */
                 | ExtStmt                                                               /* a statement an extension declares, section 13 */
 ExtStmt       ::= Word Token*                                      /* read by the extension that owns the first word; the page of the extension gives its rules */
@@ -206,6 +206,7 @@ ExitRepeat    ::= "exit" "repeat"                                  /* leave the 
 NextRepeat    ::= "next" "repeat"                                  /* skip to the next pass of the innermost loop */
 ExitHandler   ::= "exit" Word                                      /* Word is the name of the handler it stands in; an error elsewhere */
 ForEachChunk  ::= "repeat" "for" "each" ChunkUnitAny Word "in" Full EOL Script "end" "repeat"
+ForEachValue  ::= "repeat" "for" "each" ( Word "," )? Word "in" Full EOL Script "end" "repeat"   /* over a list: the items; over a record: key, value (one name: the value); at most 10 000 passes in a task, 500 in a film */
 Seed          ::= "set" "the" "random" "seed" "to" Expr
 Param         ::= "param" Word "default" ( String | "-"? Number | BoolWord )
 Use           ::= "use" String                                     /* the name of a saved script */
@@ -287,7 +288,13 @@ Hover         ::= "hover" Elements ForOpt?
 
 Wait          ::= "wait" Quantity
 
-Put           ::= "put" Full "into" Word                           /* a number, text or yes/no (section 4); the name must not be a reserved word (section 6) */
+Put           ::= "put" Full "into" ( Word | Place )               /* a value (section 4); a name must not be a reserved word (section 6); a Place changes one part of a list or record */
+Append        ::= "append" Full "to" Place                         /* the end of a list; a new list is stored, the old one is not changed */
+Prepend       ::= "prepend" Full "to" Place
+Insert        ::= "insert" Full "into" Place "at" Expr             /* in front of that place (1 to the length + 1) */
+Delete        ::= "delete" Place                                   /* delete item 2 of L, delete field "k" of R */
+Place         ::= PlaceStep* Word                                  /* the name of a list or record, with the parts to reach in front, outermost last: item 2 of the rows of R */
+PlaceStep     ::= "item" Expr "of" | "field" ( String | Word ) "of" | "the" Word "of"
 ```
 
 Notes on the simple statements:
@@ -503,7 +510,7 @@ Before it runs, the whole task is checked like a film (names, operators, paramet
 
 ```ebnf
 TaskScript    ::= "script" "task" EOL Script                       /* the first non-comment line; "script" anywhere else is an error */
-ResultValue   ::= "the" "result" | "the" "error" | "the" FieldWord "of" "the" "result"   /* the result of the last run, or the message of its refusal; a record's fields by name */
+ResultValue   ::= "the" "result" | "the" "error" | "the" FieldWord "of" "the" "result"   /* the result of the last run (a real list or record, section 4), or the message of its refusal; a record's fields by name */
 OnError       ::= "on" "error" "continue"                          /* a refused operator no longer stops the task: the result is empty, the error holds the message */
                 | "stop" "on" "error"                              /* back to the default: a refusal stops the task */
 StopTask      ::= "stop" "task" Str?                               /* ends the run here; not a failure */
@@ -512,10 +519,14 @@ Answer        ::= "answer" Str ( "with" Str ( "," Str )* )?        /* buttons; i
 Confirm       ::= "confirm" Str                                    /* it holds yes or no */
 Global        ::= "global" Word ( "," Word )*                      /* inside a handler or function: these names are the script's own, not new local ones */
 PutKey        ::= "put" Full "into" "value" Full "of" Word         /* set one key of a key-value text */
-KeyValue      ::= "value" Full "of" Operand | "the" "keys" "of" Operand   /* read one key; the keys, one per line (usable in repeat for each line) */
+KeyValue      ::= "value" Full "of" Operand | "the" ( "keys" | "values" ) "of" Operand   /* read one key; the keys, one per line (usable in repeat for each line) */
 ```
 
-`global` lives in `Global` and `PutKey`, `KeyValue` also work in films, since they only compute text. The rest of this section is for tasks.
+`global` lives in `Global` and `PutKey`, `KeyValue` also work in films, since they only compute text. `the result` of an operator is the real value
+the operator returned (a record, a list, text, a number): `the status of the result`, `item 1 of the result` and `repeat for each row in the result` read
+it directly. Used as text (`log the result`, `& the result`) it is written exactly as the older text form was, one `key: value` line per field.
+An operator parameter takes a list or a record as it is: `run issue.bulkUpdate(ids = [12, 14], fields = {status: "Closed"})`; the older text forms
+still work. A film's `run` and `export` take them too. The rest of this section is for tasks.
 
 ```xraytask
 script task
@@ -591,17 +602,23 @@ Expr          ::= Term ( ( "+" | "-" ) Term )*
 Term          ::= Unary ( ( "*" | "/" | "mod" | "div" ) Unary )*     /* mod and div round down: -7 div 2 is -4, -7 mod 3 is 2 */
 Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
-Primary       ::= Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
-Value         ::= Fact | Property | EList | Chunk | NumberOf | Sort | KeyValue | ResultValue    /* the text, list and element values; also usable where a number goes */
+Primary       ::= Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary | ListLit | RecordLit   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
+Value         ::= Fact | Property | EList | Chunk | NumberOf | Sort | KeyValue | ResultValue | FieldOf | Edge    /* the text, list and element values; also usable where a number goes */
 Fact          ::= "the" FieldWord "of" Operand                      /* name, class, storey, type, globalid, material of an element; title, status, number, priority, level of `it` in repeat for each issue */
-FieldWord     ::= QName - ( "count" | "number" | "names" | "globalids" | "classes" | "storeys" | "types" | "elapsed" | "walked" | "selection" )   /* any field name; the compiler checks it against what the operand is (name, class, storey, type, globalid, material, title, status, priority, level, or a field of a collection row) */
+FieldWord     ::= QName - ( "count" | "number" | "names" | "globalids" | "classes" | "storeys" | "types" | "elapsed" | "walked" | "selection" | "first" | "last" | "keys" | "values" )   /* any field name; the compiler checks it against what the operand is (name, class, storey, type, globalid, material, title, status, priority, level, or a field of a collection row) */
 Property      ::= "property" ( String | Word ) "of" Operand        /* a property key such as "Pset_WallCommon.FireRating"; empty text when missing. A Word is a variable that holds the key: put "Pset_WallCommon.FireRating" into key, then property key of it */
 EList         ::= "the" ( "names" | "globalids" | "classes" | "storeys" | "types" ) "of" ElementsArg   /* comma-separated text, at most 500 values */
-Chunk         ::= ChunkUnit Expr ( "to" Expr )? "of" Operand        /* item 2 of x, char 1 to 3 of x: the singular only */
+Chunk         ::= ChunkUnit Expr ( "to" Expr )? "of" Operand        /* item 2 of x, item -1 of x, items 2 to 4 of x, char 1 to 3 of x; on a list the items are its values, on text the pieces */
 ChunkUnit     ::= "item" | "word" | "line" | "char" | "character"
 ChunkUnitAny  ::= ChunkUnit | "items" | "words" | "lines" | "chars" | "characters"   /* where a plural is allowed too: the number of ... in, repeat for each */
 NumberOf      ::= "the" "number" "of" ChunkUnitAny "in" Operand
-Sort          ::= "sort" ( "items" | "words" | "lines" ) "of" Operand ( "descending" | "ascending" | "numeric" | "numerically" )*   /* the plural only; a later direction word wins */
+Sort          ::= "sort" ( ( "items" | "words" | "lines" ) "of" )? Operand ( "descending" | "ascending" | "numeric" | "numerically" | "by" ListKey )*   /* a later direction word wins; "by" only on a list of records */
+ListLit       ::= "[" ( Full ( "," Full )* )? "]"                  /* a list: [1, "two", it], []; stays on one line, at most 10 000 items */
+RecordLit     ::= "{" ( RecField ( "," RecField )* )? "}"           /* a record: {status: "Closed"}, {}; at most 1 000 keys */
+RecField      ::= ListKey ":" Full                               /* each key once */
+ListKey       ::= Word | String                                    /* a word, or quoted text for a key with spaces */
+FieldOf       ::= "field" ( String | Word ) "of" Operand           /* one field of a record; a missing one is empty text (a warning where it can be seen) */
+Edge          ::= "the" ( "first" | "last" ) "of" Operand          /* the first or last item of a list; empty text with a warning when it is empty */
 Operand       ::= Primary                                          /* an element is `it` or a GlobalId as text; a text is any primary: a name, a string, a call */
 CallExpr      ::= Word "(" ( Full ( "," Full )* )? ")"               /* a function; the "(" touches the name */
 Count         ::= "the" "count" "of" ( ElementsArg | CollectionPlural )   /* the elements that match, in the model at compile time; or the number of rows of a collection */
@@ -613,7 +630,7 @@ StrPart       ::= String | Word | Expr
 ```
 
 A `Word` in an expression is looked up as a name when the script is compiled. Names are case-insensitive. An unknown name is
-an error, and so is `it` outside `repeat for each`. A name holds a number, text or a yes/no.
+an error, and so is `it` outside `repeat for each`. A name holds a number, text, a yes/no, a list or a record.
 
 ### 4.1 Full expressions and conditions
 
@@ -626,7 +643,8 @@ Full          ::= Cond
 Cond          ::= CAnd ( "or" CAnd )*                              /* lowest precedence */
 CAnd          ::= CNot ( "and" CNot )*
 CNot          ::= "not" CNot | Cmp
-Cmp           ::= Cat ( CmpOp Cat | TextOp Cat )?                  /* at most one comparison: join two with and */
+Cmp           ::= Cat ( CmpOp Cat | TextOp Cat | HasField )?               /* at most one comparison: join two with and */
+HasField      ::= "has" "field" ListKey                           /* a yes/no: does the record have that key */
 TextOp        ::= "contains" | "begins" "with" | "ends" "with" | "is" "in" | "is" "not" "in"   /* without regard to case; "a is in b": b contains a */
 CmpOp         ::= "=" | "==" | "<>" | "!=" | "<" | ">" | "<=" | ">=" | "≠" | "≤" | "≥"
 Cat           ::= Expr ( ( "&" | "&&" ) Expr )*                    /* text: each side as text, joined; && puts one space between */
@@ -645,10 +663,32 @@ ElementsArg   ::= Elements | "(" Elements ")"                      /* the short 
 - Element facts and properties (`the name of it`, `property "..." of it`) read the model through the compiler's `elementField` option
   (in the viewer: the query engine's columns); with no model loaded they are errors, a missing value is empty text. `contains`
   and the other text tests compare as text, so a number is read as its digits. `&&` joins like `&` with one space between.
-- Lists are text. Items are separated by commas (fixed; the surrounding spaces are dropped), words by spaces, lines by line breaks,
-  and chars are single characters. Counting starts at 1; a piece past the end is empty text. Pieces joined again use "," for items,
-  a space for words and a line break for lines. `sort items of x` sorts without regard to case in natural order; `numeric` (or `numerically`) sorts as
-  numbers (an item that is not a number is an error); `descending` reverses. Names with commas in them split in `repeat for each item`.
+- **Values.** A name holds a number, text, a yes/no, a **list** or a **record**. A list is an ordered row of values (`[1, "two", it]`); a
+  record is a set of named values (`{status: "Closed", priority: "High"}`). Both nest, up to 16 levels. They are values, not references:
+  `put L into M`, then a change of `L`, leaves `M` as it was (every change builds a new value). Limits: 10 000 items in a list, 16
+  levels of nesting, 1 000 keys in a record; going over gives an error that names the line (`list.too-long`, `list.too-deep`,
+  `list.too-many-keys`).
+- **Reading.** `item 2 of L` counts from 1, `item -1 of L` from the end, `items 2 to 4 of L` is a list, `the first of L` and
+  `the last of L` are the ends, `the number of items in L` the length. `the status of R` and `field "status" of R` read a field (use
+  the quoted form for a key with a space or a word that is also a language word); `the keys of R` and `the values of R` are lists. A
+  missing item or field is empty text, with a warning where the compiler can see it (`list.item-missing`, `list.field-missing`);
+  an index that is not a whole number is an error (`list.index-type`), and so is an index of 0 or past either end of a `put`
+  (`list.index-range`).
+- **Changing.** `put v into item 3 of L`, `put v into the status of R` (or `into field "k" of R`), `append v to L`, `prepend v to L`,
+  `insert v into L at 2`, `delete item 2 of L`, `delete field "k" of R`. A place can reach deeper: `put 5 into item 2 of the ids of R`.
+  A change of the wrong kind (an item of a record, a field of a list) is `list.change-type`; `put` into a field that does not
+  exist makes it, `delete` of one that does not exist is a warning.
+- **Tests.** `L contains v` and `v is in L` compare each item without regard to case (as text does); `R has field "k"`.
+- **Functions.** `list(a, b, ...)`, `reverse(L)`, `unique(L)`, `join(L, sep)`, `split(text, sep)`, `sum(L)`, `count(L)`, `min(L)`,
+  `max(L)` (over one list), `keys(R)`, `values(R)`, `json(v)` and `fromJson(text)`. `sort L` (or `sort items of L`) sorts without
+  regard to case in natural order; `numeric` sorts as numbers; `descending` reverses; `by status` sorts a list of records by one field
+  (`list.field-unknown` when a record lacks it, `list.sort-number` when `numeric` meets a value that is not a number).
+- **As text.** Where text is wanted (`&`, `log`, a caption) a list is written `[a, b]` and a record `{k: v}`, texts without quotes. Where a number
+  is wanted (`1 + L`, `wait L`) a list or record is an error (`list.as-number`). The comma text of earlier scripts still works:
+  `item 2 of "a,b,c"`, `sort items of "b,a"`, `repeat for each item v in "a,b"` and the other text pieces read text. A list or record of
+  an operator keeps the older text form too, so `the keys of the result` and `value "k" of the result` read as before.
+- **Loops.** `repeat for each v in L` runs once per item (`index` counts from 1); `repeat for each k, v in R` once per field, in the
+  order the record was written. In a film the loop stops at 500 passes (an error), in a task at 100 000 statements overall.
 - Maths functions (a function of the script with the same name wins): `round(x)`, `round(x, digits)` (0 to 10 digits, halves away
   from zero), `trunc`, `floor`, `ceil`, `abs`, `min(a, b, ...)`, `max(a, b, ...)`, `sqrt` (a negative is an error), `number(text)`.
   `mod`, `div` with 0 on the right and `^` that is not a real number are errors, like a division by 0.
@@ -727,6 +767,7 @@ ReservedName  ::= "fly" | "orbit" | "set" | "mode" | "apply" | "show" | "hide" |
                 | "active" | "completed" | "critical" | "date" | "milestone" | "box" | "storey" | "storeys"
                 | "radial" | "by" | "from" | "around" | "walk" | "examine" | "complete" | "add" | "subtract" | "log" | "speed" | "cut"
                 | "global" | "ask" | "answer" | "confirm" | "stop"
+                | "append" | "prepend" | "insert" | "delete"
 ```
 
 `fade` starts a statement (`fade new elements ...`) but is not reserved as a name, so `put 1.5 into fade` still works. A
@@ -859,7 +900,7 @@ The keywords the language knows. Each one appears in the grammar above as a quot
 
 | Group | Words |
 | --- | --- |
-| Statements | `fly`, `orbit`, `set`, `mode`, `apply`, `show`, `hide`, `isolate`, `select`, `caption`, `label`, `hover`, `wait`, `together`, `repeat`, `put`, `schedule`, `at`, `tint`, `explode`, `collapse`, `focus`, `section`, `if`, `else`, `on`, `function`, `return`, `fade`, `param`, `use`, `exit`, `next`, `end` |
+| Statements | `fly`, `orbit`, `set`, `mode`, `apply`, `show`, `hide`, `isolate`, `select`, `caption`, `label`, `hover`, `wait`, `together`, `repeat`, `put`, `append`, `prepend`, `insert`, `delete`, `schedule`, `at`, `tint`, `explode`, `collapse`, `focus`, `section`, `if`, `else`, `on`, `function`, `return`, `fade`, `param`, `use`, `exit`, `next`, `end` |
 | 4D words | `date`, `milestone`, `around`, `box`, `storey`, `storeys`, `radial`, `by`, `from`, `planned`, `actual`, `variance`, `active`, `completed`, `critical` |
 | Modes | `ghost`, `solid`, `radiograph`, `glow`, `cutaway` |
 | Options and connectors | `to`, `view`, `preset`, `over`, `ease`, `margin`, `fading`, `for`, `with`, `about`, `into`, `times`, `time`, `in`, `each` |
@@ -869,7 +910,7 @@ The keywords the language knows. Each one appears in the grammar above as a quot
 | Units | `s`, `sec`, `secs`, `second`, `seconds`, `degree`, `degrees`, `deg` |
 | Elements | `where`, `class`, `classes`, `set`, `sets`, `the`, `selection`, `everything`, `it`, `elements`, `element`, `nothing`, `none` |
 | Loop names | `index`, `it` |
-| Text, list and maths | `property`, `names`, `globalids`, `classes`, `storeys`, `types`, `number`, `sort`, `item`, `items`, `word`, `words`, `line`, `lines`, `char`, `chars`, `character`, `characters`, `descending`, `ascending`, `numeric`, `numerically`, `contains`, `begins`, `ends`, `mod`, `div`, `default`, `random`, `seed` |
+| Text, list and maths | `property`, `names`, `globalids`, `classes`, `storeys`, `types`, `number`, `sort`, `item`, `items`, `word`, `words`, `line`, `lines`, `char`, `chars`, `character`, `characters`, `descending`, `ascending`, `numeric`, `numerically`, `first`, `last`, `keys`, `values`, `field`, `has`, `contains`, `begins`, `ends`, `mod`, `div`, `default`, `random`, `seed` |
 | Constants | `pi`, `empty`, `space`, `tab`, `comma`, `quote`, `newline` |
 | Booleans | `true`, `false`, `on`, `off`, `yes`, `no` |
 | Criteria | `and`, `or`, `not`, `like`, `in`, `between`, `is`, `null`, `contains` |
@@ -913,6 +954,9 @@ Values from the code. A limit that is exceeded gives an error (or, for a loop co
 | Orbit angle | up to 36 000 degrees in either direction | `compiler.ts` `orbit` | Error (100 turns). |
 | Division | the divisor must not be 0; results must be finite | `compiler.ts` `num()` | Error. |
 | Passes of `repeat while`, `until`, `with` | 500 each | `LIMITS.maxIterations` | Error that names the loop's line: a `while` that is still going after 500 passes is stopped; a `with` range of more than 500 is refused before it runs. |
+| List | 10 000 items | `values.ts` `LIST_LIMITS` | Error `list.too-long`. |
+| List nesting | 16 levels | `values.ts` `LIST_LIMITS` | Error `list.too-deep`. |
+| Record keys | 1 000 | `values.ts` `LIST_LIMITS` | Error `list.too-many-keys`. |
 | Text list | at most 500 values in `the names of ...`; at most 500 pieces in `repeat for each item` | `compiler.ts` `maxIterations` | The list is cut with a warning; the loop is an error. |
 | Random | `random(n)`: n a whole number from 1 | `compiler.ts` | Error otherwise. |
 | Call depth | 16 calls inside one another | `LIMITS.maxCallDepth` | Error at the 17th (a recursion without end). |

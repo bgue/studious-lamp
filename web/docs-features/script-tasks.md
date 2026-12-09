@@ -29,14 +29,14 @@ run issue.list(where = filter, fields = "number") into rows
 put the number of lines in rows into n
 confirm "Set " & n & " issues to " & newStatus & "?"
 if it = yes then
-  run issue.bulkUpdate(where = filter, fields = "status: " & newStatus)
+  run issue.bulkUpdate(where = filter, fields = {status: newStatus})
   log the result
 else
   stop task "Nothing was changed."
 end if
 ```
 
-`fields` is a record; in a task you write it as `key: value` lines, the same text that `value "status" of x` reads. Several fields: put a line break between them, or build the text with `put`.
+`fields` is a record: `{status: newStatus}`. Several fields go between the same braces, `{status: "Closed", priority: "High"}`. The older text form, `"status: Closed"`, still works.
 
 ## 2. Close one issue and say why
 
@@ -45,7 +45,7 @@ script task
 param number default 1
 ask "Why is issue " & number & " closed?" default "Fixed on site"
 put it into why
-run issue.update(number = number, fields = "status: Closed")
+run issue.update(number = number, fields = {status: "Closed"})
 run issue.comment(number = number, text = why)
 log the result
 ```
@@ -130,13 +130,13 @@ end if
 
 ## 8. Walk the issues of a list
 
-A list result is lines, so `repeat for each line` walks it.
+A list result is a real list, so `repeat for each` walks it (the older `repeat for each line` still works on the same result).
 
 ```xraytask
 script task
 run issue.list(where = "status = 'Open'", fields = "number, title") into rows
 put 0 into done
-repeat for each line row in rows
+repeat for each row in rows
   add 1 to done
   log done & ": " & row
   if done >= 5 then exit repeat
@@ -150,7 +150,7 @@ By default the first refused operator stops the task and names its line. `on err
 ```xraytask
 script task
 on error continue
-run issue.update(number = 9999, fields = "status: Closed")
+run issue.update(number = 9999, fields = {status: "Closed"})
 if the error <> "" then
   log "Skipped: " & the error
 end if
@@ -175,5 +175,25 @@ note "today", today()
 note "next week", addDays(today(), 7)
 repeat for each line k in the keys of report
   log k & " = " & value k of report
+end repeat
+```
+
+## 11. Lists and records
+
+A list is written `[1, "two", it]`, a record `{status: "Closed", priority: "High"}`. Both can nest, both are copied when you change them, and `log` shows them as `[a, b]` and `{k: v}`.
+
+```xraytask
+script task
+put [12, 14, 15] into ids
+append 16 to ids
+put {status: "Closed"} into fields
+put "High" into the priority of fields
+log "Updating " & the number of items in ids & " issues: " & fields
+run issue.bulkUpdate(ids = ids, fields = fields)
+put sort [3, 1, 2] descending into order
+log item 1 of order & " to " & the last of order
+if ids contains 14 then log "14 is in the list"
+repeat for each k, v in fields
+  log k & " = " & v
 end repeat
 ```

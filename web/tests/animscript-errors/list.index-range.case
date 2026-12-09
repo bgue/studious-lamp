@@ -1,0 +1,7 @@
+--- script
+put ["a", "b"] into L
+put "c" into item 5 of L
+--- host
+none
+--- expect
+error | list.index-range | 2:19-20 | The list has 2 items, so there is no item 5. | Counting starts at 1 and -1 is the last item; `append` adds one at the end. | 

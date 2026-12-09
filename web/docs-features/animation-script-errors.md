@@ -98,6 +98,21 @@ If the parser or the compiler throws something that is not a script error, that 
 | `internal.error` | error | Something went wrong inside the script compiler at line {line}. | This is a bug in the script compiler, not in your script. Copy the details and report them. |  |
 | `issues.export-what` | error | Expected {expected} in the export statement, found {found}. | For example: export field "Level 2 walk" as html with gps, compass, nearby. |  |
 | `issues.select-what` | error | Say which issues to select: found {found}. | Write `select all issues`, `select issues 3, 5, 9`, `select issues within 10 m of issue 12 on the same level` or `select issues where "Status = 'Open'"`. |  |
+| `list.as-number` | error | {what} is {got}, not a number. | Take one item out with `item 1 of`, count them with `the number of items in`, or add them up with `sum(...)`. |  |
+| `list.change-type` | error | `{name}` is {got}, not {want}. | Start it with `put [] into {name}` (a list) or `put {} into {name}` (a record). |  |
+| `list.empty` | warning | The list is empty, so there is no {which} item and this is empty text. | Check it first: if count(list) > 0 then ... |  |
+| `list.field-missing` | warning | The record has no field `{name}`, so this is empty text. | {dym} The fields are {list}. |  |
+| `list.field-unknown` | error | No record has a field `{name}`. | {dym} The fields are {list}. |  |
+| `list.index-range` | error | The list has {count} {items}, so there is no item {index}. | Counting starts at 1 and -1 is the last item; `append` adds one at the end. |  |
+| `list.index-type` | error | The place of an item must be a whole number, and this is {got}. | Write item 2 of list, or item -1 for the last one. |  |
+| `list.item-missing` | warning | The list has {count} {items}, so item {index} is empty text. | Counting starts at 1 and -1 is the last item. |  |
+| `list.json` | error | "{text}" is not JSON text. | JSON writes text in double quotes: [1, 2] or {"name": "Wall"}. Inside a script text write a double quote twice, or build the text with json(x). |  |
+| `list.not-a-list` | error | {what} needs a list, and this is {got}. | Make one with [1, 2, 3], list(1, 2, 3) or split("a,b", ","). |  |
+| `list.not-a-record` | error | {what} needs a record, and this is {got}. | Make one with {name: "Wall", height: 3}. |  |
+| `list.sort-number` | error | {value} is not a number, so the list cannot be sorted numerically. | Leave out `numerically` to sort as text. |  |
+| `list.too-deep` | error | Lists and records can be nested at most {max} deep. | Flatten the value: keep the inner list in its own name. |  |
+| `list.too-long` | error | A list can hold at most {max} items (this one has {n}). | Work on part of it with `items 1 to 100 of`, or keep only what you need. |  |
+| `list.too-many-keys` | error | A record can hold at most {max} fields (this one has {n}). | Use a list of records instead of one record with a field for each row. |  |
 | `look.colour-unknown` | error | I do not know the colour "{name}". | {dym} Write #rrggbb (like #e53935) or one of {names}. |  |
 | `look.colours-few` | warning | You gave {given} colours and `{field}` has {count} different values; the rest are grey. | Give a colour for each value, or leave out `colours` to use the palette. |  |
 | `look.from-to-text` | error | `from {from} to {to}` needs numbers, and `{field}` is text (for example "{sample}"). | Leave out `from` and `to`, or tint by a numeric field. |  |

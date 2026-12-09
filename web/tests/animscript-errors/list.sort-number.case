@@ -1,0 +1,7 @@
+--- script
+put ["x", "y"] into L
+log sort L numerically
+--- host
+none
+--- expect
+error | list.sort-number | 2:5-23 | "x" is not a number, so the list cannot be sorted numerically. | Leave out `numerically` to sort as text. | 

@@ -1,0 +1,7 @@
+--- script
+put 5 into n
+log the keys of {a: 1} & keys(n)
+--- host
+none
+--- expect
+error | list.not-a-record | 2:26-33 | `keys` needs a record, and this is a number. | Make one with {name: "Wall", height: 3}. | 

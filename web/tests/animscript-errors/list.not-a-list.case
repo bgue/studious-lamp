@@ -1,0 +1,7 @@
+--- script
+put 5 into n
+log join(n, ", ")
+--- host
+none
+--- expect
+error | list.not-a-list | 2:5-18 | `join` needs a list, and this is a number. | Make one with [1, 2, 3], list(1, 2, 3) or split("a,b", ","). | 
