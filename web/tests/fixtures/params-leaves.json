@@ -1,0 +1,794 @@
+{
+ "note": "Leaves of collectParams() of the building sample with every plugin installed (flattenPaths). Regenerate with a smoke dump when a section changes.",
+ "leaves": [
+  {
+   "path": "xray",
+   "value": true
+  },
+  {
+   "path": "sightlines.samplesPerObject",
+   "value": 64
+  },
+  {
+   "path": "sightlines.maxSamples",
+   "value": 500
+  },
+  {
+   "path": "sightlines.alphaMin",
+   "value": 0.15
+  },
+  {
+   "path": "sightlines.alphaMax",
+   "value": 0.85
+  },
+  {
+   "path": "sightlines.gamma",
+   "value": 0.5
+  },
+  {
+   "path": "sightlines.smoothingRate",
+   "value": 0.2
+  },
+  {
+   "path": "sightlines.occluderScope",
+   "value": "all"
+  },
+  {
+   "path": "sightlines.farWeight",
+   "value": 0.7
+  },
+  {
+   "path": "sightlines.layerWeighting",
+   "value": "front"
+  },
+  {
+   "path": "sightlines.layerFalloff",
+   "value": 0.5
+  },
+  {
+   "path": "sightlines.layerBudget",
+   "value": 2
+  },
+  {
+   "path": "farMode",
+   "value": "opaque"
+  },
+  {
+   "path": "tiersMode",
+   "value": false
+  },
+  {
+   "path": "display.edgeAlpha",
+   "value": 0.8
+  },
+  {
+   "path": "display.ghostDesaturate",
+   "value": 0.8
+  },
+  {
+   "path": "display.inFront",
+   "value": true
+  },
+  {
+   "path": "cinematic.flyTo",
+   "value": true
+  },
+  {
+   "path": "cinematic.flyMs",
+   "value": 900
+  },
+  {
+   "path": "cinematic.reveal",
+   "value": true
+  },
+  {
+   "path": "cinematic.dressing",
+   "value": true
+  },
+  {
+   "path": "cinematic.fogStrength",
+   "value": 0.4
+  },
+  {
+   "path": "cinematic.groundShadow",
+   "value": false
+  },
+  {
+   "path": "cinematic.shadowStrength",
+   "value": 0.5
+  },
+  {
+   "path": "cinematic.bloom",
+   "value": false
+  },
+  {
+   "path": "cinematic.bloomStrength",
+   "value": 0.175
+  },
+  {
+   "path": "cinematic.bloomRadius",
+   "value": 0.45
+  },
+  {
+   "path": "cinematic.bloomPulse",
+   "value": false
+  },
+  {
+   "path": "cinematic.autoOrbit",
+   "value": false
+  },
+  {
+   "path": "cinematic.orbitSpeed",
+   "value": 8
+  },
+  {
+   "path": "cinematic.dollySpeed",
+   "value": 1.5
+  },
+  {
+   "path": "cinematic.dollyHeight",
+   "value": 0.8
+  },
+  {
+   "path": "cinematic.tourHold",
+   "value": 3
+  },
+  {
+   "path": "cinematic.tourLoop",
+   "value": false
+  },
+  {
+   "path": "cinematic.edgeGlow",
+   "value": false
+  },
+  {
+   "path": "cinematic.glowStrength",
+   "value": 0.45
+  },
+  {
+   "path": "cinematic.glowPulse",
+   "value": false
+  },
+  {
+   "path": "cinematic.glowColor",
+   "value": "#ff7a1a"
+  },
+  {
+   "path": "cinematic.glowScope",
+   "value": "focus"
+  },
+  {
+   "path": "cinematic.glowAdditive",
+   "value": true
+  },
+  {
+   "path": "cinematic.occEdges",
+   "value": "off"
+  },
+  {
+   "path": "cinematic.hiddenOutline",
+   "value": "off"
+  },
+  {
+   "path": "cinematic.sweep.enabled",
+   "value": true
+  },
+  {
+   "path": "cinematic.sweep.mode",
+   "value": "both"
+  },
+  {
+   "path": "cinematic.sweep.durationMs",
+   "value": 1000
+  },
+  {
+   "path": "cinematic.sweep.bandWidth",
+   "value": 0.15
+  },
+  {
+   "path": "cinematic.grade.enabled",
+   "value": true
+  },
+  {
+   "path": "cinematic.grade.strength",
+   "value": 0.5
+  },
+  {
+   "path": "cinematic.sightlines.autoOnSelect",
+   "value": false
+  },
+  {
+   "path": "cinematic.sightlines.style",
+   "value": "lines"
+  },
+  {
+   "path": "cinematic.sightlines.which",
+   "value": "all"
+  },
+  {
+   "path": "cinematic.sightlines.colorByHit",
+   "value": true
+  },
+  {
+   "path": "cinematic.sightlines.max",
+   "value": 200
+  },
+  {
+   "path": "cinematic.sightlines.durationS",
+   "value": 1.5
+  },
+  {
+   "path": "cinematic.explode.source",
+   "value": "auto"
+  },
+  {
+   "path": "cinematic.explode.mode",
+   "value": "radial"
+  },
+  {
+   "path": "cinematic.explode.factor",
+   "value": 1
+  },
+  {
+   "path": "cinematic.explode.storeyGap",
+   "value": 3
+  },
+  {
+   "path": "cinematic.explode.minPush",
+   "value": 0.5
+  },
+  {
+   "path": "cinematic.explode.durationMs",
+   "value": 800
+  },
+  {
+   "path": "cinematic.fly.segmentS",
+   "value": 2.5
+  },
+  {
+   "path": "rendering.orderIndependent",
+   "value": true
+  },
+  {
+   "path": "rendering.depthWeight",
+   "value": 1
+  },
+  {
+   "path": "topBar.visible",
+   "value": true
+  },
+  {
+   "path": "viewModes.behind.enabled",
+   "value": false
+  },
+  {
+   "path": "viewModes.behind.frontTreatment",
+   "value": "cut"
+  },
+  {
+   "path": "viewModes.behind.offset",
+   "value": 0.2
+  },
+  {
+   "path": "viewModes.behind.frontAlpha",
+   "value": 0.12
+  },
+  {
+   "path": "viewModes.behind.orientation",
+   "value": "camera"
+  },
+  {
+   "path": "viewModes.behind.applyTo",
+   "value": "all context"
+  },
+  {
+   "path": "viewModes.behind.keepXrayBehind",
+   "value": false
+  },
+  {
+   "path": "viewModes.behind.capColour",
+   "value": [
+    0.93,
+    0.78,
+    0.5
+   ]
+  },
+  {
+   "path": "viewModes.peel.enabled",
+   "value": false
+  },
+  {
+   "path": "viewModes.peel.radius",
+   "value": 0.4
+  },
+  {
+   "path": "viewModes.peel.slope",
+   "value": 0.6
+  },
+  {
+   "path": "viewModes.peel.feather",
+   "value": 0.08
+  },
+  {
+   "path": "viewModes.peel.rimBand",
+   "value": true
+  },
+  {
+   "path": "viewModes.peel.rimColour",
+   "value": [
+    1,
+    0.55,
+    0.12
+   ]
+  },
+  {
+   "path": "viewModes.peel.capColour",
+   "value": [
+    0.93,
+    0.78,
+    0.5
+   ]
+  },
+  {
+   "path": "viewModes.peel.outside",
+   "value": "x-ray"
+  },
+  {
+   "path": "viewModes.peel.applyTo",
+   "value": "all context"
+  },
+  {
+   "path": "viewModes.peel.animate",
+   "value": true
+  },
+  {
+   "path": "viewModes.peel.depthEps",
+   "value": 0.2
+  },
+  {
+   "path": "imaging.style",
+   "value": "standard"
+  },
+  {
+   "path": "imaging.palette",
+   "value": "classic"
+  },
+  {
+   "path": "imaging.exposure",
+   "value": 1
+  },
+  {
+   "path": "imaging.autoExposure",
+   "value": true
+  },
+  {
+   "path": "imaging.contrast",
+   "value": 1
+  },
+  {
+   "path": "imaging.boneGlow",
+   "value": 1
+  },
+  {
+   "path": "imaging.tissueEdges",
+   "value": true
+  },
+  {
+   "path": "imaging.mri.axis",
+   "value": "camera"
+  },
+  {
+   "path": "imaging.mri.thickness",
+   "value": 0.3
+  },
+  {
+   "path": "imaging.mri.position",
+   "value": 0.5
+  },
+  {
+   "path": "imaging.mri.scan",
+   "value": false
+  },
+  {
+   "path": "imaging.mri.scanSpeed",
+   "value": 0.25
+  },
+  {
+   "path": "section.box.enabled",
+   "value": false
+  },
+  {
+   "path": "section.box.fit",
+   "value": "selection"
+  },
+  {
+   "path": "section.box.margin",
+   "value": 0.5
+  },
+  {
+   "path": "section.plane.enabled",
+   "value": false
+  },
+  {
+   "path": "section.plane.axis",
+   "value": "y"
+  },
+  {
+   "path": "section.plane.offset",
+   "value": 0
+  },
+  {
+   "path": "section.plane.flip",
+   "value": false
+  },
+  {
+   "path": "section.caps",
+   "value": true
+  },
+  {
+   "path": "section.capColor",
+   "value": [
+    0.93,
+    0.78,
+    0.5
+   ]
+  },
+  {
+   "path": "section.showHandles",
+   "value": true
+  },
+  {
+   "path": "gizmo.visible",
+   "value": true
+  },
+  {
+   "path": "gizmo.collapsed",
+   "value": false
+  },
+  {
+   "path": "cleanup.rules.floating.enabled",
+   "value": true
+  },
+  {
+   "path": "cleanup.rules.floating.metric",
+   "value": "largest dimension (m)"
+  },
+  {
+   "path": "cleanup.rules.floating.threshold",
+   "value": 0.5
+  },
+  {
+   "path": "cleanup.rules.floating.mode",
+   "value": "single elements"
+  },
+  {
+   "path": "cleanup.rules.floating.contactTolerance",
+   "value": 0.01
+  },
+  {
+   "path": "cleanup.rules.floating.precise",
+   "value": false
+  },
+  {
+   "path": "cleanup.rules.tiny.enabled",
+   "value": true
+  },
+  {
+   "path": "cleanup.rules.tiny.maxSize",
+   "value": 0.05
+  },
+  {
+   "path": "cleanup.rules.strays.enabled",
+   "value": true
+  },
+  {
+   "path": "cleanup.rules.strays.factor",
+   "value": 6
+  },
+  {
+   "path": "cleanup.rules.strays.minGap",
+   "value": 0
+  },
+  {
+   "path": "cleanup.rules.strays.maxSize",
+   "value": 0
+  },
+  {
+   "path": "cleanup.rules.duplicates.enabled",
+   "value": true
+  },
+  {
+   "path": "cleanup.rules.degenerate.enabled",
+   "value": true
+  },
+  {
+   "path": "cleanup.rules.classes.proxies",
+   "value": false
+  },
+  {
+   "path": "cleanup.rules.classes.furniture",
+   "value": false
+  },
+  {
+   "path": "cleanup.rules.classes.accessories",
+   "value": false
+  },
+  {
+   "path": "cleanup.applyOnLoad",
+   "value": false
+  },
+  {
+   "path": "classify.schemaUrl",
+   "value": ""
+  },
+  {
+   "path": "classify.writePset",
+   "value": true
+  },
+  {
+   "path": "classify.rulesMode",
+   "value": "final"
+  },
+  {
+   "path": "classify.calibration",
+   "value": "auto"
+  },
+  {
+   "path": "classify.images",
+   "value": "off"
+  },
+  {
+   "path": "classify.imageStyle",
+   "value": "render"
+  },
+  {
+   "path": "classify.imagePlan",
+   "value": false
+  },
+  {
+   "path": "classify.imageSize",
+   "value": 384
+  },
+  {
+   "path": "classify.imageMargin",
+   "value": 25
+  },
+  {
+   "path": "classify.geometryText",
+   "value": "off"
+  },
+  {
+   "path": "classify.geometryContext",
+   "value": true
+  },
+  {
+   "path": "classify.geometryVector",
+   "value": false
+  },
+  {
+   "path": "classify.reviewZoom",
+   "value": "surroundings"
+  },
+  {
+   "path": "classify.provider",
+   "value": "off"
+  },
+  {
+   "path": "identity.resolution",
+   "value": 10
+  },
+  {
+   "path": "hoverInfo.showOnHover",
+   "value": true
+  },
+  {
+   "path": "hoverInfo.delayMs",
+   "value": 350
+  },
+  {
+   "path": "hoverInfo.maxRows",
+   "value": 6
+  },
+  {
+   "path": "hoverInfo.showXrayState",
+   "value": true
+  },
+  {
+   "path": "hoverInfo.highlight",
+   "value": true
+  },
+  {
+   "path": "hoverInfo.propertyFilter",
+   "value": "Attr.ObjectType, *.IsExternal, *.LoadBearing, *.FireRating, *.Reference, Qto*.Length, Qto*.Width, Qto*.Height, Qto*.NetVolume, *Quantities.Length, *Quantities.Width, *Quantities.Height, *Quantities.NetVolume"
+  },
+  {
+   "path": "hoverInfo.allPropsInSidebar",
+   "value": false
+  },
+  {
+   "path": "penetrations.scope",
+   "value": "focus classes"
+  },
+  {
+   "path": "penetrations.markers",
+   "value": true
+  },
+  {
+   "path": "clearance.tight",
+   "value": 0.05
+  },
+  {
+   "path": "clearance.max",
+   "value": 0.5
+  },
+  {
+   "path": "measure.units",
+   "value": "m"
+  },
+  {
+   "path": "measure.snap",
+   "value": true
+  },
+  {
+   "path": "measure.mode",
+   "value": "point to point"
+  },
+  {
+   "path": "bcf.author",
+   "value": ""
+  },
+  {
+   "path": "bcf.exportVersion",
+   "value": "2.1"
+  },
+  {
+   "path": "markup.page",
+   "value": "A4"
+  },
+  {
+   "path": "markup.pdfResolution",
+   "value": 200
+  },
+  {
+   "path": "markup.weight",
+   "value": 2
+  },
+  {
+   "path": "markup.fill",
+   "value": false
+  },
+  {
+   "path": "markup.viewLocked3d",
+   "value": "near view + pin"
+  },
+  {
+   "path": "pointcloud.visible",
+   "value": true
+  },
+  {
+   "path": "pointcloud.pointSize",
+   "value": 2
+  },
+  {
+   "path": "pointcloud.sizeAttenuation",
+   "value": false
+  },
+  {
+   "path": "pointcloud.colourBy",
+   "value": "rgb"
+  },
+  {
+   "path": "pointcloud.budget",
+   "value": 3000000
+  },
+  {
+   "path": "pointcloud.coordinates",
+   "value": "project"
+  },
+  {
+   "path": "pointcloud.offset",
+   "value": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "path": "pointcloud.rotationDeg",
+   "value": 0
+  },
+  {
+   "path": "pointcloud.matrix",
+   "value": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "path": "pointcloud.keepVertical",
+   "value": true
+  },
+  {
+   "path": "pointcloud.allowScale",
+   "value": false
+  },
+  {
+   "path": "pointcloud.tolerance",
+   "value": 0.02
+  },
+  {
+   "path": "pointcloud.scope",
+   "value": "all elements"
+  },
+  {
+   "path": "xr.scale",
+   "value": "1:1"
+  },
+  {
+   "path": "xr.pointerRays",
+   "value": true
+  },
+  {
+   "path": "xr.fieldView",
+   "value": "ghosted"
+  },
+  {
+   "path": "xr.cutRadius",
+   "value": 6
+  },
+  {
+   "path": "xr.storeyCut",
+   "value": true
+  }
+ ],
+ "topKeys": [
+  "schema",
+  "exportedAt",
+  "model",
+  "viewer",
+  "xray",
+  "classification",
+  "sightlines",
+  "overrides",
+  "farMode",
+  "tiersMode",
+  "tiers",
+  "display",
+  "classStyles",
+  "materialAliases",
+  "cinematic",
+  "rendering",
+  "selectionSets",
+  "camera",
+  "topBar",
+  "viewModes",
+  "imaging",
+  "section",
+  "gizmo",
+  "cleanup",
+  "classify",
+  "identity",
+  "hoverInfo",
+  "penetrations",
+  "clearance",
+  "measure",
+  "bcf",
+  "markup",
+  "pointcloud",
+  "xr"
+ ]
+}
