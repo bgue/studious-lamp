@@ -1,0 +1,31 @@
+# File slots of an inspection (P2-VP2 S6, ADR-0033 decision 7): one optional `photo` slot; JPEG, PNG and WebP, 15 MiB each, 10 per record.
+# The slot lists media types only; the signature check is the upload route's.
+id: https://example.org/throughline/fixtures/files/quality-inspection
+name: tl_fixture_quality_inspection_files
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+default_range: string
+annotations:
+  tl:module: quality
+
+classes:
+  Inspection:
+    annotations:
+      tl:file_slots:
+        - name: photo
+          label: Photo
+          cardinality: many
+          accepted_types:
+            - image/jpeg
+            - image/png
+            - image/webp
+          max_size: 15728640
+          max_count: 10
+          capture_hint: camera
+          processing:
+            - thumbnail
+          retention_class: project

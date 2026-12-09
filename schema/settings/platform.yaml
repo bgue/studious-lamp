@@ -461,11 +461,12 @@ settings:
 
   - key: idempotency.retention_days
     type: int
-    default: 7
+    default: 14
     description: How many days an idempotency key is remembered. Proposed default.
     docs: >-
       A retry that carries the same Idempotency-Key within this time gets the first answer and writes nothing.
-      After it, a retry files the request anew. The purge job that removes older rows is not shipped yet, so
+      After it, a retry files the request anew. The default is 14 days, which keeps it above the window of
+      `forms.late_accept_hours_with_photo` (168 hours). The purge job that removes older rows is not shipped yet, so
       rows are kept until it is.
     scopes: [platform, company]
     lockable: true
@@ -715,4 +716,63 @@ settings:
     validation:
       minimum: 1
       maximum: 365
+    since: "0.1.0"
+
+  - key: web.upload.rate_per_10min
+    type: int
+    default: 120
+    description: How many uploads one person may start in 10 minutes.
+    docs: >-
+      Uploads one person may start in 10 minutes. Over it, an upload answers 429 with a Retry-After header. Set by a
+      platform admin.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 1000
+    since: "0.1.0"
+
+  - key: web.upload.held_max_count
+    type: int
+    default: 100
+    description: How many uploads one account may hold that no record has claimed yet.
+    docs: >-
+      Uploads one account may hold unattached. Over it, an upload answers 429. An upload leaves the count when it is
+      attached to a record or swept after 24 hours. Set by a platform admin.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 1
+      maximum: 10000
+    since: "0.1.0"
+
+  - key: web.upload.held_max_bytes
+    type: int
+    default: 524288000
+    description: How many bytes one account may hold in uploads that no record has claimed yet.
+    docs: >-
+      Bytes one account may hold unattached (default 500 MiB). Over it, an upload answers 429. An upload leaves the
+      total when it is attached to a record or swept after 24 hours. Set by a platform admin.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 1048576
+      maximum: 10737418240
+    since: "0.1.0"
+
+  - key: forms.late_accept_hours_with_photo
+    type: int
+    default: 168
+    description: How old a queued create that carries an upload may be, in hours, and still be accepted.
+    docs: >-
+      How old (from Submit to receipt) a queued create that carries an upload may be. The window is at least 72 hours
+      (the constant until P2-FORMS-SF adds `forms.late_accept_hours`) and below `idempotency.retention_days` x 24.
+      The relation is not checked when the value is saved: the reader of the window checks it, and when it fails the
+      reader uses 72 hours. The widest value this row allows, 335 hours, is below the default retention of 14 days
+      (336 hours). Set by a platform admin.
+    scopes: [platform, company]
+    lockable: true
+    validation:
+      minimum: 72
+      maximum: 335
     since: "0.1.0"

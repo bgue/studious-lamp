@@ -29,6 +29,7 @@ class FileSlot(BaseModel):
     cardinality: Literal["one", "many"] = "many"
     accepted_types: list[str] = []  # media types, ``image/*`` wildcards allowed; empty means any
     max_size: int | None = Field(default=None, ge=1)  # bytes; None means no slot limit
+    max_count: int | None = Field(default=None, ge=1)  # current files per record; None: no bound
     required_in_states: list[str] = []  # workflow states by which the slot needs an available file
     capture_hint: Literal["camera", "scan", "file"] = "file"
     metadata_pset: str | None = None

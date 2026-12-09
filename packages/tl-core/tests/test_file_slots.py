@@ -33,6 +33,7 @@ classes:
           cardinality: one
           accepted_types: [application/pdf]
           max_size: 1000
+          max_count: 3
           required_in_states: [Approved]
           capture_hint: scan
           metadata_pset: ndt
@@ -56,7 +57,7 @@ def write(directory: Path, name: str, text: str) -> None:
 def test_defaults_and_display() -> None:
     slot = FileSlot(name="mtr")
     assert slot.cardinality == "many" and slot.capture_hint == "file"
-    assert slot.accepted_types == [] and slot.max_size is None
+    assert slot.accepted_types == [] and slot.max_size is None and slot.max_count is None
     assert slot.display == "mtr"
     assert FileSlot(name="mtr", label="Mill Test Report").display == "Mill Test Report"
 
@@ -105,6 +106,7 @@ def test_parse_reads_every_key_of_every_slot() -> None:
         cardinality="one",
         accepted_types=["application/pdf"],
         max_size=1000,
+        max_count=3,
         required_in_states=["Approved"],
         capture_hint="scan",
         metadata_pset="ndt",

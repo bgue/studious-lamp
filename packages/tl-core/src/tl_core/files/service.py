@@ -63,6 +63,7 @@ from tl_core.services.errors import (
     ObjectMissingError,
     RecordNotFoundError,
     RecordVoidedError,
+    SlotFullError,
     UnknownSlotError,
     UploadIncompleteError,
     UploadTokenError,
@@ -164,6 +165,10 @@ _CURRENT_IN_SLOT_SQL = text(
     "SELECT file_id FROM cur_files WHERE record_id = :record_id AND slot = :slot "
     "AND status = 'available' AND superseded_by IS NULL AND file_id <> :file_id "
     "ORDER BY revision, file_id"
+)
+_COUNT_IN_SLOT_SQL = text(
+    "SELECT COUNT(*) FROM cur_files WHERE record_id = :record_id AND slot = :slot "
+    "AND status = 'available' AND superseded_by IS NULL"
 )
 _PENDING_SQL = (
     "SELECT file_id, scope FROM cur_files WHERE status = 'quarantined'{scope} "
@@ -404,6 +409,15 @@ class FileService:
                     f"{cmd.size} bytes is above the {slot.max_size} byte limit of slot "
                     f"{slot.name!r}"
                 )
+            if slot.max_count is not None:
+                held = int(
+                    uow.conn()
+                    .execute(_COUNT_IN_SLOT_SQL, {"record_id": cmd.record_id, "slot": slot.name})
+                    .scalar_one()
+                )
+                # a retry of bytes the slot already lists adds nothing, so it is not refused
+                if held >= slot.max_count and self._same_attachment(uow, cmd) is None:
+                    raise SlotFullError(f"slot {slot.name!r} holds at most {slot.max_count} files")
         if uow.conn().execute(_REJECTED_SQL, {"sha256": cmd.sha256}).first() is not None:
             raise ContentRejectedError("these bytes were rejected by a scan and cannot be attached")
 

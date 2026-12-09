@@ -1,4 +1,4 @@
-# File slots of a Technical item (RFI, technical query or deviation request) (brief 9 M10, 20.1): the four slots of a correspondence item.
+# File slots of a Technical item (RFI, technical query or deviation request) (brief 9 M10, 20.1): the four slots of a correspondence item, then an optional `photo` slot (P2-VP2 S6).
 # `rendition` and `message` are written by the module only (the state guard refuses a person's upload).
 id: https://example.org/throughline/fixtures/files/correspondence-technical-item
 name: tl_fixture_correspondence_technical_item_files
@@ -39,4 +39,17 @@ classes:
           accepted_types:
             - message/rfc822
           max_size: 26214400
+          retention_class: project
+        - name: photo
+          label: Photo
+          cardinality: many
+          accepted_types:
+            - image/jpeg
+            - image/png
+            - image/webp
+          max_size: 15728640
+          max_count: 10
+          capture_hint: camera
+          processing:
+            - thumbnail
           retention_class: project

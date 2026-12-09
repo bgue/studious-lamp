@@ -95,7 +95,8 @@ linkml_meta = LinkMLMeta({'default_prefix': 'throughline',
                  'integration_ops',
                  'constraint',
                  'telemetry',
-                 'idempotency'],
+                 'idempotency',
+                 'uploads'],
      'name': 'tl_core',
      'prefixes': {'linkml': {'prefix_prefix': 'linkml',
                              'prefix_reference': 'https://w3id.org/linkml/'},
@@ -691,6 +692,20 @@ class ConstraintCategory(str, Enum):
     other = "other"
 
 
+class UploadKind(str, Enum):
+    """
+    What an unattached upload is for (ADR-0033 decision 7a(f)).
+    """
+    photo = "photo"
+    """
+    A photo for a record's `photo` slot.
+    """
+    snapshot = "snapshot"
+    """
+    A snapshot of a form draft.
+    """
+
+
 
 class RecordEnvelope(ConfiguredBaseModel):
     """
@@ -702,7 +717,8 @@ class RecordEnvelope(ConfiguredBaseModel):
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
-                       'Constraint']} })
+                       'Constraint',
+                       'PendingUpload']} })
     key: Optional[str] = Field(default=None, description="""Human-readable number, unique within a scope. Null until numbering assigns one.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'RecordCreatedPayload',
                        'NumberingAllocatedPayload',
@@ -914,7 +930,8 @@ class Record(RecordEnvelope):
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
-                       'Constraint']} })
+                       'Constraint',
+                       'PendingUpload']} })
     key: Optional[str] = Field(default=None, description="""Human-readable number, unique within a scope. Null until numbering assigns one.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'RecordCreatedPayload',
                        'NumberingAllocatedPayload',
@@ -2926,9 +2943,10 @@ class SchemaPackagePublishedPayload(EventPayload):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue']} })
+                       'JobQueue',
+                       'PendingUpload']} })
     worst_class: Optional[str] = Field(default=None, description="""The worst class of the change the version makes (additive, constraining, ...).""", json_schema_extra = { "linkml_meta": {'domain_of': ['SchemaPackagePublishedPayload']} })
-    content_sha256: Optional[str] = Field(default=None, description="""SHA-256 of the package content.""", json_schema_extra = { "linkml_meta": {'domain_of': ['SchemaPackagePublishedPayload']} })
+    content_sha256: Optional[str] = Field(default=None, description="""SHA-256 of the package content.""", json_schema_extra = { "linkml_meta": {'domain_of': ['SchemaPackagePublishedPayload', 'PendingUpload']} })
     auto_adopted: Optional[list[str]] = Field(default=None, description="""Projects whose pin moved to this version by publication.""", json_schema_extra = { "linkml_meta": {'domain_of': ['SchemaPackagePublishedPayload']} })
 
 
@@ -5465,7 +5483,8 @@ class FeedTag(ConfiguredBaseModel):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue']} })
+                       'JobQueue',
+                       'PendingUpload']} })
     start: int = Field(default=..., description="""Character offset of the sigil in the body.""", json_schema_extra = { "linkml_meta": {'domain_of': ['FeedTag']} })
     end: int = Field(default=..., description="""Character offset just past the last character of the tag.""", json_schema_extra = { "linkml_meta": {'domain_of': ['FeedTag']} })
     namespace: Optional[str] = Field(default=None, description="""For code and mention tags written `ns:value`, the part before the colon.""", json_schema_extra = { "linkml_meta": {'domain_of': ['FeedTag',
@@ -5973,7 +5992,8 @@ class Hashtag(ConfiguredBaseModel):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue']} })
+                       'JobQueue',
+                       'PendingUpload']} })
     tag_text: str = Field(default=..., description="""The tag as written, without its sigil. For a card's subject row, the record id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Hashtag']} })
     tag_key: str = Field(default=..., description="""Normalised text used to find the tag's feed (lower case). For a card's subject row, the record id.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:indexed': {'tag': 'tl:indexed', 'value': True}},
          'domain_of': ['Hashtag']} })
@@ -6083,7 +6103,8 @@ class ThreadMessage(ConfiguredBaseModel):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue'],
+                       'JobQueue',
+                       'PendingUpload'],
          'ifabsent': 'string(message)'} })
 
 
@@ -6216,7 +6237,8 @@ class ThreadMessagePostedPayload(EventPayload):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue'],
+                       'JobQueue',
+                       'PendingUpload'],
          'ifabsent': 'string(message)'} })
     record_creator: Optional[str] = Field(default=None, description="""First message of the thread only; the actor that created the record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ThreadMessagePostedPayload']} })
 
@@ -6671,7 +6693,8 @@ class ThreadMessageRow(ConfiguredBaseModel):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue'],
+                       'JobQueue',
+                       'PendingUpload'],
          'ifabsent': 'string(message)'} })
     body: str = Field(default=..., description="""Text of the message; empty once retracted.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ActivityPost',
                        'FeedPostedPayload',
@@ -7148,7 +7171,8 @@ class AgentStop(ConfiguredBaseModel):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     stopped: int = Field(default=0, description="""1 while stopped.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:indexed': {'tag': 'tl:indexed', 'value': True}},
          'domain_of': ['AgentStop'],
          'ifabsent': 'int(0)'} })
@@ -8399,7 +8423,8 @@ class EventOrigin(ConfiguredBaseModel):
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
-                       'Constraint']} })
+                       'Constraint',
+                       'PendingUpload']} })
     key: Optional[str] = Field(default=None, description="""Human-readable key.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'RecordCreatedPayload',
                        'NumberingAllocatedPayload',
@@ -8465,7 +8490,8 @@ class EventLinkRef(ConfiguredBaseModel):
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
-                       'Constraint']} })
+                       'Constraint',
+                       'PendingUpload']} })
     type: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'SettingDefinition',
                        'EventOrigin',
@@ -8520,7 +8546,8 @@ class CloudEvent(ConfiguredBaseModel):
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
-                       'Constraint']} })
+                       'Constraint',
+                       'PendingUpload']} })
     source: str = Field(default=..., description="""URI of the company and project the event came from.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Event',
                        'Link',
                        'LinkAddedPayload',
@@ -10678,7 +10705,8 @@ class ExtensionRecord(RecordEnvelope):
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
-                       'Constraint']} })
+                       'Constraint',
+                       'PendingUpload']} })
     key: Optional[str] = Field(default=None, description="""Human-readable number, unique within a scope. Null until numbering assigns one.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'RecordCreatedPayload',
                        'NumberingAllocatedPayload',
@@ -11578,7 +11606,8 @@ class Account(ConfiguredBaseModel):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     username: str = Field(default=..., description="""Normalised (NFKC, lower case) and matching `[a-z0-9][a-z0-9_.@-]{0,63}`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Account', 'AccountCreatedPayload']} })
     display_name: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Account', 'AccountCreatedPayload']} })
     kind: AccountKind = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['SchemaPackagePublishedPayload',
@@ -11589,7 +11618,8 @@ class Account(ConfiguredBaseModel):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue']} })
+                       'JobQueue',
+                       'PendingUpload']} })
     roles: Any = Field(default=..., description="""JSON list of roles from `admin`, `user` and `document_controller`, for example `[\"user\", \"document_controller\"]`.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:json': {'tag': 'tl:json', 'value': True}},
          'domain_of': ['Account', 'AccountCreatedPayload', 'AccountRolesSetPayload']} })
     is_admin: int = Field(default=0, description="""1 when `roles` holds `admin`. Lets the last-admin check count in plain SQL.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:indexed': {'tag': 'tl:indexed', 'value': True}},
@@ -11739,7 +11769,8 @@ class AgentToken(ConfiguredBaseModel):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     label: str = Field(default=..., description="""What the token is for; shown in lists.""", json_schema_extra = { "linkml_meta": {'domain_of': ['IntegrationAppRegisteredPayload',
                        'ActionDefinitionDefinedPayload',
                        'IntegrationApp',
@@ -11818,7 +11849,8 @@ class AccountModuleRole(ConfiguredBaseModel):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     project: str = Field(default=..., description="""`project:<id>` or `company`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AccountModuleRole',
                        'AccountModuleRoleGrantedPayload',
                        'AccountModuleRoleRevokedPayload']} })
@@ -11869,7 +11901,8 @@ class AuthCredential(ConfiguredBaseModel):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     password_hash: str = Field(default=..., description="""`scrypt$<log2 N>$<r>$<p>$<salt>$<hash>` (ADR-0009 section 2).""", json_schema_extra = { "linkml_meta": {'domain_of': ['AuthCredential']} })
     updated_at: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'PsetValue',
@@ -11913,7 +11946,8 @@ class AuthSession(ConfiguredBaseModel):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     created_at: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'Link',
                        'ThreadRow',
@@ -12018,7 +12052,8 @@ class AuthAudit(ConfiguredBaseModel):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     actor: Optional[str] = Field(default=None, description="""The actor that did it, when there is one.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Event',
                        'EventCard',
                        'FeedItemRow',
@@ -12070,7 +12105,8 @@ class AccountCreatedPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     username: str = Field(default=..., description="""Normalised username.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Account', 'AccountCreatedPayload']} })
     display_name: str = Field(default=..., description="""Name shown in lists.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Account', 'AccountCreatedPayload']} })
     kind: AccountKind = Field(default=..., description="""person, agent or sim.""", json_schema_extra = { "linkml_meta": {'domain_of': ['SchemaPackagePublishedPayload',
@@ -12081,7 +12117,8 @@ class AccountCreatedPayload(AccountEventPayload):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue']} })
+                       'JobQueue',
+                       'PendingUpload']} })
     roles: Any = Field(default=..., description="""List of roles.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:json': {'tag': 'tl:json', 'value': True}},
          'domain_of': ['Account', 'AccountCreatedPayload', 'AccountRolesSetPayload']} })
 
@@ -12113,7 +12150,8 @@ class AccountRolesSetPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     roles: Any = Field(default=..., description="""The new list of roles.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:json': {'tag': 'tl:json', 'value': True}},
          'domain_of': ['Account', 'AccountCreatedPayload', 'AccountRolesSetPayload']} })
     reason: Optional[str] = Field(default=None, description="""Why the roles changed.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Link',
@@ -12191,7 +12229,8 @@ class AccountDisabledPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     reason: Optional[str] = Field(default=None, description="""Why it was disabled.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Link',
                        'RecordVoidedPayload',
                        'RecordCorrectedPayload',
@@ -12267,7 +12306,8 @@ class AccountEnabledPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     reason: Optional[str] = Field(default=None, description="""Why it was enabled.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Link',
                        'RecordVoidedPayload',
                        'RecordCorrectedPayload',
@@ -12343,7 +12383,8 @@ class AccountPasswordChangedPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     by: str = Field(default=..., description="""Actor that changed it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['InboundRetriedPayload',
                        'EnrichmentAcceptedPayload',
                        'EnrichmentRejectedPayload',
@@ -12386,7 +12427,8 @@ class AgentTokenIssuedPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     label: str = Field(default=..., description="""What the token is for.""", json_schema_extra = { "linkml_meta": {'domain_of': ['IntegrationAppRegisteredPayload',
                        'ActionDefinitionDefinedPayload',
                        'IntegrationApp',
@@ -12433,7 +12475,8 @@ class AgentTokenRevokedPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     reason: Optional[str] = Field(default=None, description="""Why it was revoked.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Link',
                        'RecordVoidedPayload',
                        'RecordCorrectedPayload',
@@ -12511,7 +12554,8 @@ class AccountModuleRoleGrantedPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     project: str = Field(default=..., description="""`project:<id>`, or `company` for a module that declares company roles.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AccountModuleRole',
                        'AccountModuleRoleGrantedPayload',
                        'AccountModuleRoleRevokedPayload']} })
@@ -12598,7 +12642,8 @@ class AccountModuleRoleRevokedPayload(AccountEventPayload):
                        'AgentTokenIssuedPayload',
                        'AgentTokenRevokedPayload',
                        'AccountModuleRoleGrantedPayload',
-                       'AccountModuleRoleRevokedPayload']} })
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
     project: str = Field(default=..., description="""`project:<id>`, or `company` for a module that declares company roles.""", json_schema_extra = { "linkml_meta": {'domain_of': ['AccountModuleRole',
                        'AccountModuleRoleGrantedPayload',
                        'AccountModuleRoleRevokedPayload']} })
@@ -12678,7 +12723,8 @@ class JobQueue(ConfiguredBaseModel):
                        'ThreadMessageRow',
                        'Account',
                        'AccountCreatedPayload',
-                       'JobQueue']} })
+                       'JobQueue',
+                       'PendingUpload']} })
     scope: str = Field(default=..., description="""The scope of the job record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'Event',
                        'PsetValue',
@@ -12884,11 +12930,11 @@ class InboundDelivery(ConfiguredBaseModel):
                        'IntegrationSecret',
                        'InboundDelivery'],
          'ifabsent': 'string(queued)'} })
-    object_key: str = Field(default=..., description="""`inbound/<endpoint id>/<delivery id>`; the raw body.""", json_schema_extra = { "linkml_meta": {'domain_of': ['InboundDelivery']} })
+    object_key: str = Field(default=..., description="""`inbound/<endpoint id>/<delivery id>`; the raw body.""", json_schema_extra = { "linkml_meta": {'domain_of': ['InboundDelivery', 'PendingUpload']} })
     payload_sha256: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['InboundReceivedPayload', 'InboundDelivery']} })
     payload_size: int = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['InboundReceivedPayload', 'InboundDelivery']} })
     corrected_object_key: Optional[str] = Field(default=None, description="""The corrected payload an admin supplied on a retry, as a new object.""", json_schema_extra = { "linkml_meta": {'domain_of': ['InboundDelivery']} })
-    received_at: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['InboundDelivery']} })
+    received_at: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['InboundDelivery', 'PendingUpload']} })
     finished_at: Optional[str] = Field(default=None, description="""ISO-8601 UTC of the last attempt.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ActionInvocation', 'JobQueue', 'InboundDelivery']} })
     attempts: int = Field(default=0, json_schema_extra = { "linkml_meta": {'domain_of': ['WebhookDelivery', 'InboundDelivery'], 'ifabsent': 'int(0)'} })
     error_code: Optional[str] = Field(default=None, description="""A fixed code (`mapping_error`, `key_not_found`, `command_refused`, ...).""", json_schema_extra = { "linkml_meta": {'domain_of': ['InboundDelivery']} })
@@ -13088,7 +13134,8 @@ class Constraint(ConfiguredBaseModel):
                        'EventOrigin',
                        'EventLinkRef',
                        'CloudEvent',
-                       'Constraint']} })
+                       'Constraint',
+                       'PendingUpload']} })
     scope: str = Field(default=..., description="""The project scope, `project:<id>`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
                        'Event',
                        'PsetValue',
@@ -13727,6 +13774,78 @@ class IdempotencyKey(ConfiguredBaseModel):
                        'IdempotencyKey']} })
 
 
+class PendingUpload(ConfiguredBaseModel):
+    """
+    One upload that has been received and not yet attached. The unique key answers a repeat of the same bytes by the same account in the same project with the first upload (decision 7a(a)); the index on `account_id` serves the held-uploads bound of an account; the index on `received_at` serves the sweep.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'annotations': {'tl:current_state': {'tag': 'tl:current_state', 'value': True},
+                         'tl:table': {'tag': 'tl:table', 'value': 'pending_upload'}},
+         'from_schema': 'https://example.org/throughline/core/uploads',
+         'unique_keys': {'account_project_sha': {'description': 'One row per (account, '
+                                                                'project, bytes); a '
+                                                                'repeat finds the '
+                                                                'first row.',
+                                                 'unique_key_name': 'account_project_sha',
+                                                 'unique_key_slots': ['account_id',
+                                                                      'project_id',
+                                                                      'content_sha256']}}})
+
+    id: str = Field(default=..., description="""The upload id, a record-style id issued by the server.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RecordEnvelope',
+                       'EventOrigin',
+                       'EventLinkRef',
+                       'CloudEvent',
+                       'Constraint',
+                       'PendingUpload']} })
+    project_id: str = Field(default=..., description="""The project the upload was sent in.""", json_schema_extra = { "linkml_meta": {'domain_of': ['PendingUpload']} })
+    account_id: str = Field(default=..., description="""The account that sent the upload.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:indexed': {'tag': 'tl:indexed', 'value': True}},
+         'domain_of': ['AgentStop',
+                       'Account',
+                       'AgentToken',
+                       'AccountModuleRole',
+                       'AuthCredential',
+                       'AuthSession',
+                       'AuthAudit',
+                       'AccountCreatedPayload',
+                       'AccountRolesSetPayload',
+                       'AccountDisabledPayload',
+                       'AccountEnabledPayload',
+                       'AccountPasswordChangedPayload',
+                       'AgentTokenIssuedPayload',
+                       'AgentTokenRevokedPayload',
+                       'AccountModuleRoleGrantedPayload',
+                       'AccountModuleRoleRevokedPayload',
+                       'PendingUpload']} })
+    content_sha256: str = Field(default=..., description="""SHA-256 of the bytes, 64 lower-case hex characters.""", json_schema_extra = { "linkml_meta": {'domain_of': ['SchemaPackagePublishedPayload', 'PendingUpload']} })
+    size_bytes: int = Field(default=..., description="""The size of the bytes.""", json_schema_extra = { "linkml_meta": {'domain_of': ['PendingUpload']} })
+    media_type: str = Field(default=..., description="""The media type the server accepted the bytes as.""", json_schema_extra = { "linkml_meta": {'domain_of': ['PendingUpload']} })
+    object_key: str = Field(default=..., description="""The object-store key of the bytes. Never a URL and never a path.""", json_schema_extra = { "linkml_meta": {'domain_of': ['InboundDelivery', 'PendingUpload']} })
+    kind: UploadKind = Field(default=..., description="""`photo` or `snapshot`.""", json_schema_extra = { "linkml_meta": {'domain_of': ['SchemaPackagePublishedPayload',
+                       'FeedTag',
+                       'Hashtag',
+                       'ThreadMessage',
+                       'ThreadMessagePostedPayload',
+                       'ThreadMessageRow',
+                       'Account',
+                       'AccountCreatedPayload',
+                       'JobQueue',
+                       'PendingUpload']} })
+    received_at: str = Field(default=..., description="""ISO-8601 UTC with microseconds and a `Z` suffix; the sweep key.""", json_schema_extra = { "linkml_meta": {'annotations': {'tl:indexed': {'tag': 'tl:indexed', 'value': True}},
+         'domain_of': ['InboundDelivery', 'PendingUpload']} })
+
+    @field_validator('content_sha256')
+    def pattern_content_sha256(cls, v):
+        pattern=re.compile(r"^[0-9a-f]{64}$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid content_sha256 format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid content_sha256 format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
 # Model rebuild
 # see https://pydantic-docs.helpmanual.io/usage/models/#rebuilding-a-model
 RecordEnvelope.model_rebuild()
@@ -13902,3 +14021,4 @@ ConstraintClearedPayload.model_rebuild()
 ConstraintWithdrawnPayload.model_rebuild()
 TelemetryNeed.model_rebuild()
 IdempotencyKey.model_rebuild()
+PendingUpload.model_rebuild()
