@@ -39,5 +39,5 @@ export const FOURD_DEFS: SettingDef[] = [
   S('fourd.gantt.shown', 'boolean', ganttField('shown'), true, 'Gantt shown', 'Shows the Gantt panel.', { scope: 'user', aliases: ['xray.gantt#shown'] }),
   S('fourd.gantt.collapsed', 'boolean', ganttField('collapsed'), false, 'Gantt collapsed', 'Folds the Gantt panel to its header.', { scope: 'user', aliases: ['xray.gantt#collapsed'] }),
   S('fourd.gantt.height', 'integer', ganttField('height'), 250, 'Gantt height', 'The height of the open panel in pixels.', { min: 96, unit: 'px', scope: 'user', aliases: ['xray.gantt#height'] }),
-  S('fourd.minimiseGizmo', 'boolean', MINIMISE_GIZMO, true, 'Fold view cube in film', 'Folds the view cube while a film plays.', { scope: 'user', aliases: ['xray.4d.minimiseGizmo'] }),
+  S('fourd.minimizeGizmo', 'boolean', MINIMISE_GIZMO, true, 'Fold view cube in film', 'Folds the view cube while a film plays.', { scope: 'user', aliases: ['xray.4d.minimiseGizmo', 'fourd.minimiseGizmo'] }),
 ];

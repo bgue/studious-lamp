@@ -30,7 +30,7 @@ There are 285 settings, 181 of them can be changed by a film.
   - `still` (7)
 - `fourd` (30)
   - `gantt` (3)
-  - `minimiseGizmo`
+  - `minimizeGizmo`
   - `split`
   - `style` (25)
 - `issues` (10)
@@ -265,7 +265,7 @@ The clearance tool.
 
 | path | type | default | scope | film | aliases | help |
 | --- | --- | --- | --- | --- | --- | --- |
-| `fourd.minimiseGizmo` | yes/no | true | user |  | `xray.4d.minimiseGizmo` | Folds the view cube while a film plays. |
+| `fourd.minimizeGizmo` | yes/no | true | user |  | `xray.4d.minimiseGizmo` `fourd.minimiseGizmo` | Folds the view cube while a film plays. |
 | `fourd.split` | json | {} | project |  | `config:fourd.config.split` | How an element that spans several activities is split, as a map. |
 
 ## fourd.gantt
