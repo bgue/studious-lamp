@@ -17,7 +17,7 @@ export interface StatementHelp {
 
 export const STATEMENT_HELP: readonly StatementHelp[] = [
   { id: 'fly', group: 'Camera', syntax: 'fly to <elements> [over N seconds] [ease in|out|in out|linear] [margin N]', summary: 'Move the camera to frame the elements. Lasts 2 seconds unless told. Margin 1 to 6 is the room around them.', example: 'fly to class IfcPump over 3 seconds ease in out margin 2.5' },
-  { id: 'flyView', group: 'Camera', syntax: 'fly to view "<name>" [over N seconds] [ease ...]', summary: 'Move the camera to a saved view of the Views tab.', example: 'fly to view "Plant room" over 4 seconds' },
+  { id: 'flyView', group: 'Camera', syntax: 'fly to view|shot "<name>" [over N seconds] [ease ...]', summary: 'Move the camera to a saved view (a shot) of the Views tab. `shot` and `view` mean the same.', example: 'fly to shot "Plant room" over 4 seconds' },
   { id: 'orbit', group: 'Camera', syntax: 'orbit N degrees [about <elements>] [over N seconds] [ease ...]', summary: 'Turn the camera around the elements, or around the model. Lasts 3 seconds unless told.', example: 'orbit 90 degrees about where class = IfcPump over 6 seconds' },
   { id: 'set', group: 'Look', syntax: 'set <path> to <value> [over N seconds] [ease ...]', summary: 'Change one setting by its parameter path. Numbers blend over the time; on, off and text switch at its end.', example: 'set cinematic.glowStrength to 1.2 over 2 seconds' },
   { id: 'mode', group: 'Look', syntax: 'mode ghost|solid|radiograph|glow|cutaway', summary: 'Switch to a mode of the top bar. Instant.', example: 'mode radiograph' },

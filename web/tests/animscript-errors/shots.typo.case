@@ -1,0 +1,6 @@
+--- script
+camera azimuth 45 elevaton 30
+--- host
+fzk
+--- expect
+error | shots.expected | 1:19-27 | Expected an angle word or a named view, found `elevaton`. | Did you mean `elevation`? The words are azimuth, elevation, distance, roll, lens, fov, over, fit, and the views top, bottom, front, back, left, right and iso. | 

@@ -64,6 +64,17 @@ function statement(c: Cue): string | null {
         if (about === null) return null;
         return `orbit ${fmtN(to.orbitDeg)} degrees${about ? ` about ${about}` : ''} over ${secs(c.dur)}${easeText(c.ease)}`;
       }
+      if ('angles' in to) {
+        const a = to.angles;
+        const bits: string[] = [];
+        if (a.named) bits.push(a.named, ...(a.fit ? [`fit ${a.fit}`] : []));
+        if (a.azimuth !== undefined) bits.push(`azimuth ${fmtN(a.azimuth)}`);
+        if (a.elevation !== undefined) bits.push(`elevation ${fmtN(a.elevation)}`);
+        if (a.distance !== undefined) bits.push(`distance ${fmtN(a.distance)} m`);
+        if (a.roll !== undefined) bits.push(`roll ${fmtN(a.roll)}`);
+        if (a.fov !== undefined) bits.push(`fov ${fmtN(a.fov)}`);
+        return bits.length ? `camera ${bits.join(' ')} over ${secs(c.dur)}${easeText(c.ease)}` : null;
+      }
       if ('view' in to) return `fly to view ${q(to.view)} over ${secs(c.dur)}${easeText(c.ease)}`;
       return null;
     }

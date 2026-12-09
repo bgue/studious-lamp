@@ -958,7 +958,8 @@ class Compiler {
         const views = this.opts.views;
         if (views && !views.includes(s.name)) {
           const near = nearest(s.name, views);
-          this.warn(`There is no saved view named "${s.name}".`, s, near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : views.length ? `The views are ${views.slice(0, 6).map((n) => `"${n}"`).join(', ')}.` : 'Save a view in the Views tab first.');
+          const noun = s.shot ? 'shot' : 'view';
+          this.warn(`There is no saved ${noun} named "${s.name}".`, s, near.length ? `Did you mean ${near.map((n) => `"${n}"`).join(' or ')}?` : views.length ? `The ${noun}s are ${views.slice(0, 6).map((n) => `"${n}"`).join(', ')}.` : 'Save a view in the Views tab first.');
         }
         this.emit({ kind: 'camera', at: t, dur, ease: this.ease(s.ease, 'inOut'), to: { view: s.name } }, s);
         return t + dur;

@@ -133,6 +133,15 @@ If the parser or the compiler throws something that is not a script error, that 
 | `scan.not-computed` | error | `scan deviation` is not built yet: the point cloud does not say which element each point belongs to. | The deviation colours of the point cloud tool are available; per element numbers are not. |  |
 | `select.field-unknown` | warning | No element matches, and no column is called `{name}`. | {dym} The columns include {list}. | Change `{name}` to `{best}`. |
 | `select.nothing-matched` | warning | No element matches these elements, so nothing is {done}. | Check the elements after `{stmt}`. |  |
+| `shots.conflict` | error | A named view sets the direction, so `{word}` cannot be given with it. | Write camera {name} to turn to the view, or camera azimuth ... elevation ... for your own angles. `roll`, `distance`, `lens` and `fov` can go with a view. |  |
+| `shots.empty` | error | A camera statement needs an angle or a named view. | For example: camera azimuth 45 elevation 30, or camera top fit selection. |  |
+| `shots.expected` | error | Expected an angle word or a named view, found {found}. | {dym} The words are azimuth, elevation, distance, roll, lens, fov, over, fit, and the views top, bottom, front, back, left, right and iso. |  |
+| `shots.fit-needs-view` | error | `fit` needs a named view. | For example: camera top fit selection. With angles, use `fly to <elements>` to frame things. |  |
+| `shots.fit-what` | error | Expected `selection` or `model` after `fit`, found {found}. | For example: camera iso ne fit model. |  |
+| `shots.lens-and-fov` | error | `lens` and `fov` both set the field of view. | Give one of them. |  |
+| `shots.range` | error | The {what} {value} is outside {min} to {max} {unit}. | {rule} |  |
+| `shots.twice` | error | `{word}` is given twice in this camera statement. | Give each angle once. |  |
+| `shots.unknown-view` | error | "{name}" is not a named view. | {dym} The views are top, bottom, front, back, left, right and iso (iso ne, iso nw, iso se, iso sw). |  |
 | `syntax.expected-word` | error | Expected `{word}` after {after}. | For example: within 2 m of class IfcStair, or near class IfcStair within 2 m. |  |
 | `syntax.more-errors` | info | and {n} more. | Fix the first ones; the rest may go with them. |  |
 | `syntax.unexpected` | error | I did not expect {word} here. | {dym} {usage} | Change to `{best}`. |

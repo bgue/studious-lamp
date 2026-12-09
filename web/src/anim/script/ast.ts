@@ -109,7 +109,7 @@ type Base = Span;
 
 export type Stmt =
   | (Base & { kind: 'flyTo'; target: Elements; over?: Num; ease?: Ease; margin?: Num })
-  | (Base & { kind: 'flyView'; name: string; over?: Num; ease?: Ease })
+  | (Base & { kind: 'flyView'; name: string; /** Written `fly to shot`: the same move. */ shot?: true; over?: Num; ease?: Ease })
   | (Base & { kind: 'orbit'; degrees: Num; about?: Elements; over?: Num; ease?: Ease })
   | (Base & { kind: 'set'; path: string; pathSpan: Span; value: Value; over?: Num; ease?: Ease })
   | (Base & { kind: 'mode'; mode: string; modeSpan: Span })

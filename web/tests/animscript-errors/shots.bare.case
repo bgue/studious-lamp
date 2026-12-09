@@ -1,0 +1,6 @@
+--- script
+camera
+--- host
+fzk
+--- expect
+error | shots.empty | 1:1-7 | A camera statement needs an angle or a named view. | For example: camera azimuth 45 elevation 30, or camera top fit selection. | 

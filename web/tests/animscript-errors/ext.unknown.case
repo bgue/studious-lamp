@@ -3,4 +3,4 @@ use clsh
 --- host
 none
 --- expect
-error | ext.unknown | 1:5-9 | There is no extension called `clsh`. | Did you mean `clash`? The extensions are clash, film, fourd, issues, plant, revision and 2 more. | 
+error | ext.unknown | 1:5-9 | There is no extension called `clsh`. | Did you mean `clash`? The extensions are clash, film, fourd, issues, plant, revision and 3 more. | 

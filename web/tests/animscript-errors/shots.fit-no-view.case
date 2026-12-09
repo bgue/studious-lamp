@@ -1,0 +1,6 @@
+--- script
+camera azimuth 45 fit selection
+--- host
+fzk
+--- expect
+error | shots.fit-needs-view | 1:8-32 | `fit` needs a named view. | For example: camera top fit selection. With angles, use `fly to <elements>` to frame things. | 

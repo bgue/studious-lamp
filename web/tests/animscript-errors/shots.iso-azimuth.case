@@ -1,0 +1,6 @@
+--- script
+camera iso nw azimuth 3
+--- host
+fzk
+--- expect
+error | shots.conflict | 1:23-24 | A named view sets the direction, so `azimuth` cannot be given with it. | Write camera iso nw to turn to the view, or camera azimuth ... elevation ... for your own angles. `roll`, `distance`, `lens` and `fov` can go with a view. | 

@@ -245,7 +245,7 @@ Unit          ::= "s" | "sec" | "secs" | "second" | "seconds"      /* a separate
 Ease          ::= "linear" | "inout" | "inoutsine" | "in" "out"? | "out"
 
 Fly           ::= "fly" "to" Elements ( OverOpt | EaseOpt | MarginOpt )*
-FlyView       ::= "fly" "to" "view" String ( OverOpt | EaseOpt )*
+FlyView       ::= "fly" "to" ( "view" | "shot" ) String ( OverOpt | EaseOpt )*
 Orbit         ::= "orbit" Expr ( "degree" | "degrees" | "deg" )? ( "about" Elements )? ( OverOpt | EaseOpt )*
 
 SetStmt       ::= "set" Word "to" SetValue ( OverOpt | EaseOpt )*
@@ -797,6 +797,7 @@ The words each extension declares (`ext.grammar.keywords`, written by `tests/ani
 | Extension plant | `plant`, `flow`, `tolerance`, `connected`, `upstream`, `downstream`, `system`, `systems` |
 | Extension revision | `revision`, `new`, `changed`, `deleted`, `changes`, `change` |
 | Extension scan | `scan`, `deviation`, `tolerance` |
+| Extension shots | `camera`, `azimuth`, `elevation`, `distance`, `roll`, `lens`, `fov`, `fit`, `top`, `bottom`, `front`, `back`, `left`, `right`, `iso`, `ne`, `nw`, `se`, `sw`, `mm` |
 | Extension zones | `zone`, `route`, `remove`, `zones`, `radius`, `swing`, `inner`, `height`, `width`, `through`, `point`, `inside` |
 <!-- extension-keywords:end -->
 
@@ -922,6 +923,7 @@ Extensions add statements, sets, relations and collections. Each has its own pag
 | plant | `animation-script-ext-plant.md` | `connected to`, `upstream of`, `downstream of`, `repeat for each system` |
 | zones | `animation-script-ext-zones.md` | `zone`, `route`, `remove zone`, `inside zone` |
 | film | `animation-script-ext-film.md` | `subtitle`, `chapter` |
+| shots | `animation-script-ext-shots.md` | `camera azimuth ... elevation ...`, `camera top\|iso ne ...` |
 
 The statements of the fourd extension that change the look of a playing film, in the same notation as the rules above (the full rules are on the fourd page):
 

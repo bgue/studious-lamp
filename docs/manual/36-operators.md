@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-136 operators, 41 of them run without the viewer.
+151 operators, 42 of them run without the viewer.
 
 ### 4D
 
@@ -327,14 +327,54 @@ Needs: model.
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `film.picture` | export | no | script |
+| `still.batch` | export | no | palette, mcp, script |
+| `still.take` | export | no | palette, mcp, script |
 | `view.exportBlender` | export | yes | palette, cli, mcp, script |
 
-**`film.picture`**: Save a still of the film (picture). The still of a script: `export picture(name = "pump-room")`. In a recording (the Record button, `xray film`) it is the composed frame at that moment of the film, without the HUD (timer, progress bar, captions) unless hud is true, saved next to the video as <name>.png. In live play the browser downloads a PNG of the view. The name is a file name: letters, digits, spaces, - and _.
+**`film.picture`**: Save a still of the film (picture). The still of a script: `export picture(name = "pump-room")`. In a recording (the Record button, `xray film`) it is the composed frame at that moment of the film, without the HUD (timer, progress bar, captions) unless hud is true, saved next to the video as <name>.png (or .jpg), at the size of the film or at width and height. In live play the browser downloads a PNG of the view. The name is a file name: letters, digits, spaces, - and _.
 
 - `name` (string, default `"picture"`): File name without the extension: letters, digits, spaces, - and _.
 - `hud` (boolean, default `false`): Draw the HUD (timer, progress bar, captions, labels, legend) over the picture in a recording; off by default.
+- `width` (integer, px, 1..16384, optional): Width in pixels; the size of the film (the window in live play) when absent.
+- `height` (integer, px, 1..16384, optional): Height in pixels; the size of the film (the window in live play) when absent.
+- `scale` (number, 0.1..8, optional): Times the size of the film or the window, for a side that is not given.
+- `format` (string, `png` / `jpg`, optional): The file format; png when absent. The same options as still.take.
+- `background` (string, colour, optional): In live play: a colour that replaces the background of the view.
+- `transparent` (boolean, optional): In live play: a png with no background behind the model.
 
 Needs: viewer.
+
+**`still.batch`**: Take stills of many shots. Takes a still of each shot you name, or of the shots with a tag, or of all, and saves them in one zip. Each shot keeps its own output unless you give one. The view goes back as it was afterwards.
+
+- `shots` (array, optional): Shot names, ids or positions.
+- `tags` (array, optional): Every shot that has one of these tags.
+- `all` (boolean, default `false`): Every shot.
+- `name` (string, default `"stills"`): The zip file name without the extension.
+- `width` (integer, px, 0..16384, optional): Width in pixels. The output of the shot, else the window width times scale.
+- `height` (integer, px, 0..16384, optional): Height in pixels. The output of the shot, else the window height times scale.
+- `scale` (number, 0.1..8, optional): Times the window size, for a side that is not given.
+- `format` (string, `png` / `jpg`, optional): The file format; png when absent.
+- `background` (string, colour, optional): A colour like #ffffff that replaces the background of the view.
+- `transparent` (boolean, optional): A png with no background behind the model.
+- `hud` (boolean, optional): Draw the caption (the title and subtitle of the shot) over the picture.
+
+Needs: viewer, model.
+
+**`still.take`**: Take a still. Saves a picture of a shot, or of the view as it is now, at a size: png or jpg, with a background colour or transparent, with the caption if asked. The file is named after the shot. The screen keeps its size.
+
+- `shot` (string, optional): The shot to take; the current view when absent. The view goes back as it was afterwards.
+- `name` (string, optional): The file name without the extension; the shot name, or "still", when absent.
+- `width` (integer, px, 0..16384, optional): Width in pixels. The output of the shot, else the window width times scale.
+- `height` (integer, px, 0..16384, optional): Height in pixels. The output of the shot, else the window height times scale.
+- `scale` (number, 0.1..8, optional): Times the window size, for a side that is not given.
+- `format` (string, `png` / `jpg`, optional): The file format; png when absent.
+- `background` (string, colour, optional): A colour like #ffffff that replaces the background of the view.
+- `transparent` (boolean, optional): A png with no background behind the model.
+- `hud` (boolean, optional): Draw the caption (the title and subtitle of the shot) over the picture.
+- `title` (string, optional): A caption title for this still; the title of the shot when absent.
+- `subtitle` (string, optional): A caption subtitle for this still.
+
+Needs: viewer, model.
 
 **`view.exportBlender`**: Export a style to Blender (Python script). Writes a self-contained Python script that sets up a Blender scene in a style of the viewer: the own colour and opacity of every element, materials, world, camera, render settings, section, edges, glow and the focus in front. Run it in Blender (blender file.blend --python style.py) or paste it in the Text Editor. In the viewer it opens a dialog; on the command line the camera is a 3/4 view of the model.
 
@@ -1224,7 +1264,20 @@ Needs: viewer, model.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `camera.angles` | view | no | palette, mcp, script |
+| `camera.get` | read | no | palette, mcp, script |
+| `camera.named` | view | no | palette, mcp, script |
 | `flythrough.add` | write | no | palette, mcp |
+| `shot.delete` | destructive | no | palette, mcp |
+| `shot.describe` | read | yes | palette, mcp, script, cli |
+| `shot.duplicate` | write | no | palette, mcp |
+| `shot.get` | read | no | palette, mcp, script |
+| `shot.go` | view | no | palette, mcp, script |
+| `shot.list` | read | no | palette, mcp, script |
+| `shot.move` | write | no | palette, mcp |
+| `shot.rename` | write | no | palette, mcp |
+| `shot.save` | write | no | palette, mcp |
+| `shot.set` | write | no | palette, mcp |
 | `view.frame` | view | no | palette, mcp, script |
 | `view.frameAll` | view | no | palette, cli, mcp, script |
 | `view.frameSelection` | view | no | palette, cli, mcp, script |
@@ -1236,9 +1289,112 @@ Needs: viewer, model.
 | `views.prev` | view | no | palette, mcp, script |
 | `views.save` | write | no | palette, mcp |
 
+**`camera.angles`**: Camera: set angles. Sets any of azimuth, elevation, distance, roll, field of view or lens of the live camera; the rest stays. The camera turns about its target. Azimuth 0 looks north, 90 east; elevation is the height above the target level.
+
+- `azimuth` (number, deg, optional): Compass bearing the camera looks towards: 0 north, 90 east, 180 south, -90 west. Wraps.
+- `elevation` (number, deg, -90..90, optional): Angle above the level of the target: 0 level, 90 straight above.
+- `distance` (number, m, 0.01..1000000, optional): Metres from the camera to its target.
+- `roll` (number, deg, optional): Turns the picture about the line of sight, clockwise when positive.
+- `fov` (number, deg, 1..170, optional): Vertical field of view in degrees.
+- `lens` (number, mm, 4..2000, optional): Focal length in millimetres, 35 mm equivalent. Instead of fov.
+- `over` (number, s, 0..600, optional): Seconds the camera takes to get there; 0 jumps. The navigation move time when absent.
+- `north` (string, `project` / `true`, default `"project"`): Which north the azimuth counts from: the model's own (project) or true north from the map alignment.
+- `trueNorth` (number, deg, -360..360, optional): With north true: the bearing of the model north from true north. The map alignment gives it when absent.
+
+Needs: viewer.
+
+**`camera.get`**: Camera: read angles. The live camera: position, target, field of view, lens, and the angles azimuth, elevation, roll and distance. Azimuth 0 looks north, 90 east; elevation 90 looks straight down.
+
+- `north` (string, `project` / `true`, default `"project"`): Which north the azimuth counts from: the model's own (project) or true north from the map alignment.
+- `trueNorth` (number, deg, -360..360, optional): With north true: the bearing of the model north from true north. The map alignment gives it when absent.
+
+Needs: viewer.
+
+**`camera.named`**: Camera: named view. Turns the camera to top, bottom, front, back, left, right or iso (iso ne, iso nw, iso se, iso sw), as the view cube does. With fit the box of the selection or of the model fills the picture.
+
+- `name` (string, `top` / `bottom` / `front` / `back` / `left` / `right` / `iso` / `iso ne` / `iso nw` / `iso se` / `iso sw`, required): The view.
+- `fit` (string, `none` / `selection` / `model`, default `"none"`): none keeps the target and distance; selection or model fits that box.
+- `over` (number, s, 0..600, optional): Seconds the camera takes to get there; 0 jumps. The navigation move time when absent.
+
+Needs: viewer.
+
 **`flythrough.add`**: Add fly-through keyframe. Add the current view as a keyframe at the end of the active fly-through.
 
 - `name` (string, optional): Name of the keyframe; the next free "Keyframe n" when empty.
+
+Needs: viewer, model.
+
+**`shot.delete`**: Shot: delete. Deletes a shot. Its drawings stay with the Drawings list.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+
+Needs: viewer, model.
+
+**`shot.describe`**: Shots: describe the fields. Every field a shot has: its path, type, default, unit and help. With a shot, also its value. This is the registry the edit dialog and shot.set use.
+
+- `shot` (string, optional): A shot to read the values of; none gives the types only.
+- `group` (string, optional): Only one group: Name, Camera, Caption, Output or Content.
+
+Needs nothing but itself.
+
+**`shot.duplicate`**: Shot: duplicate. Copies a shot, without its drawings, to the place after it.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+
+Needs: viewer, model.
+
+**`shot.get`**: Shot: read fields. The fields of a shot by path (camera.position, camera.azimuth, caption.title, output.width ...) and its camera angles. Without paths: all fields.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+- `paths` (array, optional): The field paths to read; all when absent.
+- `north` (string, `project` / `true`, default `"project"`): Which north the azimuth counts from: the model's own (project) or true north from the map alignment.
+- `trueNorth` (number, deg, -360..360, optional): With north true: the bearing of the model north from true north. The map alignment gives it when absent.
+
+Needs: viewer, model.
+
+**`shot.go`**: Go to a shot. Restores a shot: the camera, cuts, modes, selection and hides. The camera flies there over the time given.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+- `over` (number, s, 0..600, optional): Seconds the camera takes to get there; 0 jumps. The navigation move time when absent.
+- `animate` (boolean, default `true`): Fly there (true) or jump (false).
+
+Needs: viewer.
+
+**`shot.list`**: Shots: list. The shots of this model in order, with their tags, caption and 4D date. A shot is a saved view.
+
+- `tag` (string, optional): Only the shots with this tag.
+
+Needs: viewer, model.
+
+**`shot.move`**: Shot: move in the list. Moves a shot to a position of the list (1 is the first).
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+- `to` (integer, 1..10000, required): The new position, 1-based.
+
+Needs: viewer, model.
+
+**`shot.rename`**: Shot: rename. Renames a shot. A name that is taken gets a number.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+- `name` (string, required): The new name.
+
+Needs: viewer, model.
+
+**`shot.save`**: Shot: save. Saves the current view as a shot with a name, and sets any fields you give (caption.title, tags, output.width ...).
+
+- `name` (string, optional): The name; the next free "View N" when empty.
+- `fields` (object, optional): Field path to value, for example {"caption.title": "Plant room", "tags": "plan, report"}.
+
+Needs: viewer, model.
+
+**`shot.set`**: Shot: set fields. Sets one field of a shot by path (path and value) or several (fields). The value is checked against the field; null clears an optional one. The angle fields move the camera about its target.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+- `path` (string, optional): The field path, for example camera.azimuth. shot.describe lists them.
+- `value` (any, optional): The value: a number, text, yes or no, or a list. Text such as "35 mm" is read.
+- `fields` (object, optional): Several fields at once: path to value.
+- `north` (string, `project` / `true`, default `"project"`): Which north the azimuth counts from: the model's own (project) or true north from the map alignment.
+- `trueNorth` (number, deg, -360..360, optional): With north true: the bearing of the model north from true north. The map alignment gives it when absent.
 
 Needs: viewer, model.
 

@@ -3,7 +3,7 @@
 // Grammar (case-insensitive keywords; one statement per line; `--` and `#` start a comment):
 //
 //   fly to <elements> [over N [seconds]] [ease E] [margin N]       options in any order
-//   fly to view "name" [over N [seconds]] [ease E]
+//   fly to view "name" [over N [seconds]] [ease E]          `fly to shot "name"` is the same
 //   orbit N [degrees] [about <elements>] [over N [seconds]] [ease E]
 //   set <path> to <value> [over N [seconds]] [ease E]               value: number, numbers with commas, on/off, "text" or a word
 //   mode ghost|solid|radiograph|glow|cutaway
@@ -1499,11 +1499,12 @@ class Parser {
     switch (first) {
       case 'fly': {
         if (!c.eatWord('to')) throw c.fail(`Expected \`to\` after \`fly\`, found ${describe(c.peek())}.`, 'For example: fly to class IfcPump over 3 seconds.');
-        if (c.word() === 'view' && c.peek(1)?.type === 'string') {
+        if ((c.word() === 'view' || c.word() === 'shot') && c.peek(1)?.type === 'string') {
+          const shot = c.word() === 'shot';
           c.i++;
           const name = c.next();
           const o = parseOptions(c, ['over', 'ease']);
-          return { kind: 'flyView', name: name.text, ...o, ...lineSpan() } as Stmt;
+          return { kind: 'flyView', name: name.text, ...(shot ? { shot: true } : {}), ...o, ...lineSpan() } as Stmt;
         }
         if (c.word() === 'issue') {
           const usage = 'For example: fly to issue it over 3 seconds.';

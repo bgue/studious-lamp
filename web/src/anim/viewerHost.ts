@@ -23,9 +23,12 @@ import type { ViewsApp } from '../views/capture';
 import { changedSections } from '../views/model';
 import type { ViewCamera } from '../views/model';
 import { CameraPathSampler } from './path';
+import { frameBox, fromAngles, namedAngles, toAngles, withAngles } from '../shots/angles';
+import type { Pose as ShotPose } from '../shots/angles';
+import { wrapDegrees } from '../registry/field';
 import { blendNumbers, diffParams, easeValue, getAt, nest, pathKeys, switchPoint } from './blend';
 import type { Keys } from './blend';
-import type { CameraPose, Cue, ElementRef, PlayOptions, Score, V3, ViewState } from './score';
+import type { CameraAngles, CameraPose, Cue, ElementRef, PlayOptions, Score, V3, ViewState } from './score';
 import type { CueRunner, PlayerHost } from './player';
 import { getHudLayer } from './hud';
 import { OverlayGate, applyOverlaysToDom, overlayDefault } from './overlays';
@@ -87,6 +90,8 @@ interface ViewsLike {
 const win = (): { __xrayPresets?: PresetsLike; __xrayTopBar?: TopBarLike; __xrayViews?: ViewsLike } => window as never;
 
 const toV3 = (v: Vector3): V3 => [v.x, v.y, v.z];
+
+type AnglesSweep = (p: number) => CameraPose;
 
 export class ViewerScoreHost implements PlayerHost {
   private snap: Snapshot | null = null;
@@ -473,6 +478,7 @@ export class ViewerScoreHost implements PlayerHost {
     const { camera, controls } = this.app.renderer;
     let target: CameraPose | null = null;
     let orbit: { centre: V3; off: Vector3; rad: number; hasAbout: boolean } | null = null;
+    let sweep: AnglesSweep | null = null;
     if ('pose' in to) target = to.pose;
     else if ('frame' in to) {
       const box = this.boxOf(this.resolveRef(to.frame, `${index}:frame`));
@@ -482,6 +488,9 @@ export class ViewerScoreHost implements PlayerHost {
       if (to.minDistance !== undefined) opts.minDistance = to.minDistance;
       const v = computeFlyView(box, { position: camera.position, target: controls.target, fovDeg: camera.fov, aspect: camera.aspect, minDistance: controls.minDistance, maxDistance: controls.maxDistance }, opts);
       target = { position: toV3(v.position), target: toV3(v.target), up: from.up };
+    } else if ('angles' in to) {
+      sweep = this.anglesSweep(from, to.angles);
+      if (!sweep) return null;
     } else if ('view' in to) {
       const v = win().__xrayViews?.get(to.view);
       if (!v) {
@@ -507,6 +516,7 @@ export class ViewerScoreHost implements PlayerHost {
       update: (raw) => {
         const p = easeValue(cue.ease, raw);
         if (target) this.writePose(this.poseBlend(from, target, p));
+        else if (sweep) this.writePose(sweep(p));
         else if (orbit) {
           const o = orbit.off.clone().applyAxisAngle(up, orbit.rad * p);
           const tgt: V3 = orbit.hasAbout ? [from.target[0] + (orbit.centre[0] - from.target[0]) * Math.min(1, p * 3), from.target[1] + (orbit.centre[1] - from.target[1]) * Math.min(1, p * 3), from.target[2] + (orbit.centre[2] - from.target[2]) * Math.min(1, p * 3)] : from.target;
@@ -514,6 +524,40 @@ export class ViewerScoreHost implements PlayerHost {
           this.writePose({ position: [base[0] + o.x, base[1] + o.y, base[2] + o.z], target: tgt, up: from.up, ...(from.fovDeg !== undefined ? { fovDeg: from.fovDeg } : {}) });
         }
       },
+    };
+  }
+
+  /**
+   * The move of a `camera azimuth ... elevation ...` cue: from the angles the camera has now to the ones asked, azimuth and roll the short way round,
+   * so the camera swings about its target instead of cutting through the model. Null when a fit has nothing to fit.
+   */
+  private anglesSweep(from: CameraPose, a: CameraAngles): AnglesSweep | null {
+    const { camera } = this.app.renderer;
+    const fov0 = from.fovDeg ?? camera.fov;
+    const start: ShotPose = { position: from.position, target: from.target, up: from.up ?? [0, 1, 0], fov: fov0, ortho: false };
+    const a0 = toAngles(start);
+    let end: ShotPose;
+    if (a.named) {
+      const dir = namedAngles(a.named);
+      if (!dir) return null;
+      if (a.fit) {
+        const box = this.boxOf(a.fit === 'selection' ? [...this.app.controller.selection] : this.model.elements.map((_, i) => i));
+        if (!box || box.isEmpty()) {
+          this.warnOnce(`fit ${a.fit}`, `Score: nothing to fit (${a.fit === 'selection' ? 'nothing is selected' : 'the model is empty'}).`);
+          return null;
+        }
+        end = frameBox({ min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] }, a.fov ?? fov0, camera.aspect || 16 / 9, { azimuth: dir.azimuth, elevation: dir.elevation, roll: a.roll ?? 0 });
+      } else end = fromAngles(start.target, { azimuth: dir.azimuth, elevation: dir.elevation, roll: a.roll ?? 0, distance: a.distance ?? a0.distance }, a.fov ?? fov0);
+    } else end = withAngles({ ...start, fov: a.fov ?? fov0 }, { ...(a.azimuth !== undefined ? { azimuth: a.azimuth } : {}), ...(a.elevation !== undefined ? { elevation: a.elevation } : {}), ...(a.roll !== undefined ? { roll: a.roll } : {}), ...(a.distance !== undefined ? { distance: a.distance } : {}) });
+    const a1 = toAngles(end);
+    this.ensureReach(Math.max(a0.distance, a1.distance));
+    const wrap = (x: number): number => wrapDegrees(x);
+    return (p) => {
+      if (p >= 1) return { position: end.position, target: end.target, up: end.up, fovDeg: end.fov };
+      const mix = (x: number, y: number): number => x + (y - x) * p;
+      const tg: V3 = [mix(start.target[0], end.target[0]), mix(start.target[1], end.target[1]), mix(start.target[2], end.target[2])];
+      const cam = fromAngles(tg, { azimuth: a0.azimuth + wrap(a1.azimuth - a0.azimuth) * p, elevation: mix(a0.elevation, a1.elevation), roll: a0.roll + wrap(a1.roll - a0.roll) * p, distance: mix(a0.distance, a1.distance) }, mix(fov0, end.fov));
+      return { position: cam.position, target: cam.target, up: cam.up, fovDeg: cam.fov };
     };
   }
 

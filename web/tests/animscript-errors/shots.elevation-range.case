@@ -1,0 +1,6 @@
+--- script
+camera elevation 120
+--- host
+fzk
+--- expect
+error | shots.range | 1:18-21 | The elevation 120 is outside -90 to 90 degrees. | Elevation is the height of the camera above the level of the target: 0 level, 90 straight above, -90 straight below. | 

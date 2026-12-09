@@ -46,7 +46,7 @@ select nothing
 ### Camera
 
 - `fly to <elements> [over N seconds] [ease in|out|in out|linear] [margin N]`: Move the camera to frame the elements. Lasts 2 seconds unless told. Margin 1 to 6 is the room around them.
-- `fly to view "<name>" [over N seconds] [ease ...]`: Move the camera to a saved view of the Views tab.
+- `fly to view|shot "<name>" [over N seconds] [ease ...]`: Move the camera to a saved view (a shot) of the Views tab. `shot` and `view` mean the same.
 - `orbit N degrees [about <elements>] [over N seconds] [ease ...]`: Turn the camera around the elements, or around the model. Lasts 3 seconds unless told.
 
 ### Look

@@ -12,10 +12,11 @@ import { SCAN_EXTENSION } from './scan';
 import { PLANT_EXTENSION } from './plant';
 import { ZONES_EXTENSION } from './zones';
 import { FILM_EXTENSION } from './film';
+import { SHOTS_EXTENSION } from './shots';
 import type { ScriptExtension } from './types';
 
 /** The built-in extensions in registration order. */
-export const BUILTIN_EXTENSIONS: readonly ScriptExtension[] = [CORE_EXTENSION, LOOK_EXTENSION, FOURD_EXTENSION, ISSUES_EXTENSION, CLASH_EXTENSION, REVISION_EXTENSION, SCAN_EXTENSION, PLANT_EXTENSION, ZONES_EXTENSION, FILM_EXTENSION];
+export const BUILTIN_EXTENSIONS: readonly ScriptExtension[] = [CORE_EXTENSION, LOOK_EXTENSION, FOURD_EXTENSION, ISSUES_EXTENSION, CLASH_EXTENSION, REVISION_EXTENSION, SCAN_EXTENSION, PLANT_EXTENSION, ZONES_EXTENSION, FILM_EXTENSION, SHOTS_EXTENSION];
 
 let done = false;
 /** Idempotent. */

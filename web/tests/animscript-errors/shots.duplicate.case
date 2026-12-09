@@ -1,0 +1,6 @@
+--- script
+camera azimuth 45 azimuth 50
+--- host
+fzk
+--- expect
+error | shots.twice | 1:19-26 | `azimuth` is given twice in this camera statement. | Give each angle once. | 

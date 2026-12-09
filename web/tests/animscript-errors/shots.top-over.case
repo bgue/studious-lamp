@@ -1,0 +1,6 @@
+--- script
+camera top over 3
+--- host
+fzk
+--- expect
+warning | value.time-unit-missing | 1:17-18 | A time needs a unit: 3 what? | Write 3 seconds or 3 minutes; a plain number still counts as seconds, but the unit makes the script clear. | Add `seconds`.

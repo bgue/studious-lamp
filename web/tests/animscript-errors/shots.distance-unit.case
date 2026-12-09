@@ -1,0 +1,6 @@
+--- script
+camera azimuth 45 elevation 30 distance 20 over 2 s
+--- host
+fzk
+--- expect
+error | value.length-unit-missing | 1:41-43 | A distance needs a unit: 20 what? | Write 20 mm, 2 cm or 0.02 m. | 

@@ -52,9 +52,25 @@ export interface CameraPose {
   ortho?: boolean;
 }
 
+/** The angles of a `camera azimuth 45 elevation 30 ...` cue, in degrees and metres (project north). Absent ones stay as they are. */
+export interface CameraAngles {
+  azimuth?: number;
+  elevation?: number;
+  roll?: number;
+  distance?: number;
+  /** The vertical field of view in degrees (a `lens` is converted by the compiler). */
+  fov?: number;
+  /** A named view: top, bottom, front, back, left, right, iso, iso ne, iso nw, iso se, iso sw. It sets azimuth and elevation. */
+  named?: string;
+  /** With a named view: fit the box of the selection or of the model. */
+  fit?: 'selection' | 'model';
+}
+
 /** What a camera cue moves to. `frame` uses the fly-to framing (margin and closest distance) unless given. */
 export type CameraTo =
   | { pose: CameraPose }
+  /** Angles of the shot registry (src/shots/angles.ts): any of them, or a named view of the cube with an optional fit; the camera turns about its target. */
+  | { angles: CameraAngles }
   | { frame: ElementRef; margin?: number; minDistance?: number }
   | { view: string }
   | { orbitDeg: number; about?: ElementRef };
