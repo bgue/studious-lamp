@@ -24,7 +24,7 @@
 
 import { scoreEnd, SCORE_SCHEMA } from '../score';
 import { checkParams } from '../../ops/schema';
-import { taskAllows } from '../../ops/taskRule';
+import { listParams, taskAllows } from '../../ops/taskRule';
 import { checkField, fieldTypeText } from '../../registry/field';
 import type { FieldRegistry } from '../../registry/field';
 import type { SettingDef } from '../../settings/types';
@@ -1507,7 +1507,7 @@ export class Compiler {
     if (Object.keys(literal).length) {
       const { required: _r, ...loose } = op.params as OpSchema & { required?: string[] };
       void _r;
-      this.checkRunParams({ ...s, args: s.args.filter((a) => a.name in literal) }, loose as OpSchema, literal);
+      this.checkRunParams({ ...s, args: s.args.filter((a) => a.name in literal) }, loose as OpSchema, listParams(loose as OpSchema, literal) as OpParams);
     }
     return t;
   }

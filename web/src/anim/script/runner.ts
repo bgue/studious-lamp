@@ -30,7 +30,8 @@ export const NO_PLAYER_MESSAGE = 'The score player is not available in this buil
 
 /** Compile `text` and hand the score to `player`. Never throws. */
 export function runScript(text: string, opts: CompileOptions, player: ScorePlayerApi | null, hooks: RunHooks = {}): RunResult {
-  const { score, errors } = compileScript(text, opts);
+  const { score, errors, task } = compileScript(text, opts);
+  if (task && !errors.some((e) => e.severity === 'error')) return { ok: false, message: 'This script is a task (its first line is `script task`). Run it with Run task, not as a film.', errors, score: null };
   if (!score) {
     const first = errors.find((e) => e.severity === 'error');
     return { ok: false, message: first ? formatDiagnostic(first) : 'The script has errors.', errors, score: null };

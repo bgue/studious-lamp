@@ -158,7 +158,7 @@ describe('the operators', () => {
   it('is an export operator that a script may run only with the export statement', () => {
     expect(reg.get('issues.overhead')).toMatchObject({ effect: 'export' });
     expect(reg.get('issues.overhead')!.surfaces).toContain('script');
-    expect(reg.get('issues.overheadBatch')!.surfaces).not.toContain('script');
+    expect(reg.get('issues.overheadBatch')!.surfaces).toContain('script'); // an export operator: a script runs it only behind `export`
     expect(gate('export', 'script')).toMatchObject({ code: 'not_allowed' });
     expect(gate('export', 'script', { scriptExport: true })).toBeNull();
     expect(gate('write', 'script', { scriptExport: true })).toMatchObject({ code: 'not_allowed' });

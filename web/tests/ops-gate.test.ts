@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GATE, gate } from '../src/ops/gate';
 import type { OpEffect, OpVia } from '../src/ops/types';
 
-const VIAS: OpVia[] = ['key', 'palette', 'ui', 'script', 'agent', 'cli', 'replay'];
+const VIAS: OpVia[] = ['key', 'palette', 'ui', 'script', 'task', 'agent', 'cli', 'replay'];
 
 describe('ops gate', () => {
   it('read runs from everywhere', () => { for (const v of VIAS) expect(gate('read', v), v).toBeNull(); });
@@ -36,6 +36,14 @@ describe('ops gate', () => {
     expect(gate('destructive', 'cli', { confirmed: true })).toBeNull();
     expect(gate('destructive', 'script')?.code).toBe('not_allowed');
     expect(gate('destructive', 'replay', { confirmed: true })?.code).toBe('not_allowed');
+  });
+
+  it('task: read, view and write run; export only behind `export`; destructive asks first', () => {
+    for (const e of ['read', 'view', 'write'] as OpEffect[]) expect(gate(e, 'task'), e).toBeNull();
+    expect(gate('export', 'task')?.code).toBe('not_allowed');
+    expect(gate('export', 'task', { scriptExport: true })).toBeNull();
+    expect(gate('destructive', 'task')?.code).toBe('confirm_required');
+    expect(gate('destructive', 'task', { confirmed: true })).toBeNull();
   });
 
   it('the table has every cell', () => {

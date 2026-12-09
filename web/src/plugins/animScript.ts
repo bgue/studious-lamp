@@ -39,6 +39,11 @@ import { collectParams } from '../ui/params';
 import { SKIP_KEYS } from '../settings/filmKeys';
 import { settingsRegistry } from '../settings/registry';
 import { addRightSidebarTab } from './rightSidebar';
+import { registerAction } from '../input/actions';
+import { openTaskDialog } from '../anim/taskDialog';
+import { parseScript } from '../anim/script/parser';
+import { runTaskOnViewer } from './taskHost';
+import type { TaskHostOptions, TaskHostResult } from './taskHost';
 
 export interface ScriptApi {
   /** Compile a script text against the loaded model. `params` gives values for its `param` lines (a name it does not declare is a warning). */
@@ -61,6 +66,8 @@ export interface ScriptApi {
   /** Open the Script tab with a text made by the viewer (the 4D film) under a name, unsaved, and say `status`. False without the tab. */
   openGenerated(text: string, name: string, status: string): boolean;
   state(): ScriptPanelState | null;
+  /** Run a task script (`script task`) now, as one undo step. `answers` answer `ask`, `answer` and `confirm` in order; `yes` confirms destructive operators. */
+  runTask(text: string, opts?: ScriptRunOptions & Pick<TaskHostOptions, 'answers' | 'yes' | 'noDialogs' | 'signal' | 'maxSeconds'>): Promise<TaskHostResult>;
   /** The settings paths the compiler checks `set` statements against. */
   paramPaths(): string[];
   open(): void;
@@ -269,6 +276,7 @@ export const animScriptPlugin: AppPlugin = {
         storage: store,
         setBadge: (t) => ctx.setBadge(t),
         toast: (t, ms) => showToast(t, ms),
+        runTask: (text, r) => runTaskOnViewer(app, text, { ...withRun({ params: r.params }), name: cleanName(panel?.nameText() ?? '') || undefined }, { signal: r.signal, onProgress: r.onProgress, onLog: r.onLog }),
         record: (text, name, params) => {
           const rec = window.__xrayRecord;
           const r = compileScript(text, { ...compileOptions(), name, ...(params && Object.keys(params).length ? { params } : {}) });
@@ -349,10 +357,33 @@ export const animScriptPlugin: AppPlugin = {
         return true;
       },
       state: () => panel?.state() ?? null,
+      runTask: (text, o) => {
+        const { params, libraries, ...host } = o ?? {};
+        return runTaskOnViewer(app, text, withRun({ ...(params ? { params } : {}), ...(libraries ? { libraries } : {}) }), host);
+      },
       paramPaths: () => paramPaths(),
       open: () => tab?.show(),
     };
     app.services.provide('script', api);
+    registerAction({
+      id: 'script.runTask',
+      label: 'Run task…',
+      group: 'Script',
+      keys: [],
+      description: 'Pick a saved task script and run it now.',
+      enabled: (a) => !!a.loaded,
+      run: () => {
+        const tasks = loadDoc(store, modelKey()).scripts.filter((x) => parseScript(x.text).program.task);
+        if (tasks.length === 0) { showToast('No saved task scripts. A task starts with the line: script task', 3500); return; }
+        void openTaskDialog({ kind: 'answer', title: 'Run task', text: 'Which saved task?', buttons: tasks.slice(0, 12).map((x) => x.name) }).then((r) => {
+          const t = r && tasks.find((x) => x.name === r.button);
+          if (!t) return;
+          tab?.show();
+          if (panel) { panel.setText(t.text, t.name); panel.run(); return; }
+          void api.runTask(t.text).then((res) => showToast(res.message, 4000));
+        });
+      },
+    });
     onModelHook = () => {
       pathCache = null;
       panel?.refreshModel();

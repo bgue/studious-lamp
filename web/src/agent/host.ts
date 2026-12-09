@@ -10,7 +10,8 @@ import type { ScriptDiagnostic } from '../anim/script/diagnostics';
 import type { CompileOptions } from '../anim/script/compiler';
 import { runScript } from '../anim/script/runner';
 import { lexLine } from '../anim/script/lexer';
-import { buildQuery } from '../anim/script/parser';
+import { runTaskOnViewer } from '../plugins/taskHost';
+import { buildQuery, parseScript } from '../anim/script/parser';
 import { fieldText } from '../anim/hud/fields';
 import { statsOf } from '../model/modelSetApp';
 import { modelSetIdOf } from '../ledger/recorder';
@@ -170,6 +171,12 @@ export function createDeps(app: ViewerApp, ui: HostUi): AgentDeps {
     },
 
     playerBusy: () => getScorePlayer()?.playing === true,
+
+    isTask: (text) => parseScript(text).program.task === true,
+    runTask: async (text, params, o) => {
+      const r = await runTaskOnViewer(app, text, compileOptions(params), { answers: o.answers, yes: o.confirmDestructive, noDialogs: true, exportsNeedYes: true, signal: o.signal, onProgress: (p) => o.onLine(p.line) });
+      return { ok: r.ok, message: r.message, log: r.log, ops: r.ops, notUndone: r.notUndone, ...(r.line ? { line: r.line } : {}) };
+    },
 
     startRun(text, params, leave, hooks): StartRunResult {
       const player = getScorePlayer();

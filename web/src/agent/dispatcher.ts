@@ -46,6 +46,9 @@ export interface AgentDeps {
   opRun?(id: string, params: OpParams, confirmed: boolean): Promise<OpOutcome>;
   /** The chip toggle "Allow destructive operators" (off by default, not persisted). */
   destructiveAllowed?(): boolean;
+  /** A task script (`script task`): it runs on the viewer one statement after another, not as a score. */
+  isTask?(text: string): boolean;
+  runTask?(text: string, params: Params | undefined, o: { answers: string[]; confirmDestructive: boolean; signal: AbortSignal; onLine(line: number): void }): Promise<{ ok: boolean; message: string; log: string[]; ops: Array<{ op: string; ok: boolean; line: number; message?: string }>; notUndone: string[]; line?: number }>;
   /** Something the chip shows changed (a run started or ended, a say line). */
   onChange?(): void;
 }
@@ -59,6 +62,8 @@ interface Run {
   leave: boolean;
   modelKey: string | null;
   error?: BridgeError;
+  task?: NonNullable<ScriptStatusResult['task']>;
+  abort?: AbortController;
 }
 
 class Fail extends Error {
@@ -119,7 +124,7 @@ export class AgentDispatcher {
   runSnapshot(r: Run | null = this.lastRun()): ScriptStatusResult | null {
     if (!r) return null;
     const live = r.state === 'running';
-    return { runId: r.id, state: r.state, line: r.line, t: live ? this.deps.runTime() : r.t, duration: r.duration, ...(r.error ? { error: r.error } : {}) };
+    return { runId: r.id, state: r.state, line: r.line, t: live ? this.deps.runTime() : r.t, duration: r.duration, ...(r.error ? { error: r.error } : {}), ...(r.task ? { task: r.task } : {}) };
   }
 
   pendingCount(): number {
@@ -310,6 +315,7 @@ export class AgentDispatcher {
     const leave = a['leave'] === true;
     const key = this.requireModel();
     if (this.deps.playerBusy()) fail('busy', 'A script is already playing. Wait for it to end or stop it with script_stop.');
+    if (this.deps.isTask?.(text)) return this.taskRun(text, say, params, a['answers'], key);
     const chk = this.deps.check(text, params);
     if (!chk.ok) {
       const first = chk.errors.find((e) => e.severity === 'error');
@@ -350,6 +356,49 @@ export class AgentDispatcher {
     return { runId: run.id, duration: r.duration };
   }
 
+  /** A task: one statement after another on the viewer. Destructive operators and exports need "Allow destructive operators" on the agent chip. */
+  private async taskRun(text: string, say: string, params: Params | undefined, answersArg: unknown, key: string): Promise<ScriptRunResult> {
+    if (!this.deps.runTask) return fail('internal', 'Tasks are not available in this viewer.');
+    if (answersArg !== undefined && (!Array.isArray(answersArg) || answersArg.some((x) => typeof x !== 'string'))) fail('bad_args', 'answers must be a list of texts.');
+    const answers = (answersArg as string[] | undefined) ?? [];
+    const chk = this.deps.check(text, params);
+    if (!chk.ok) {
+      const first = chk.errors.find((e) => e.severity === 'error');
+      return fail('compile_error', first ? `Line ${first.line}: ${first.message}` : 'The script has errors.', chk.errors);
+    }
+    const done = await this.narrate(say, key);
+    const abort = new AbortController();
+    const run: Run = { id: `r${++this.runCounter}`, state: 'running', line: null, t: 0, duration: 0, leave: true, modelKey: key, abort };
+    this.runs.set(run.id, run);
+    while (this.runs.size > MAX_RUNS) this.runs.delete(this.runs.keys().next().value as string);
+    this.activeId = run.id;
+    this.deps.onChange?.();
+    void this.deps.runTask(text, params, { answers, confirmDestructive: this.deps.destructiveAllowed?.() === true, signal: abort.signal, onLine: (line) => { if (run.state === 'running') run.line = line; } }).then((r) => {
+      if (run.state === 'running') {
+        run.task = { message: r.message, log: r.log.slice(0, 200), ops: r.ops.slice(0, 200), notUndone: r.notUndone };
+        if (r.line) run.line = r.line;
+        if (this.deps.modelKey() !== run.modelKey) {
+          run.state = 'failed';
+          run.error = { code: 'model_changed', message: 'The model changed while the task ran.' };
+        } else if (r.ok) run.state = 'done';
+        else {
+          run.state = 'failed';
+          run.error = { code: 'internal', message: r.message };
+        }
+      }
+    }, (e: unknown) => {
+      if (run.state === 'running') {
+        run.state = 'failed';
+        run.error = { code: 'internal', message: e instanceof Error ? e.message : 'The task failed.' };
+      }
+    }).finally(() => {
+      if (this.activeId === run.id) this.activeId = null;
+      this.deps.onChange?.();
+    });
+    done();
+    return { runId: run.id, duration: 0, task: true };
+  }
+
   private scriptStatus(a: Record<string, unknown>): ScriptStatusResult {
     const id = a['runId'];
     if (typeof id !== 'string' || id === '') return fail('bad_args', 'runId must be a string.');
@@ -371,7 +420,8 @@ export class AgentDispatcher {
     }
     run.state = 'stopped';
     run.t = this.deps.runTime();
-    this.deps.stopPlayer(true);
+    if (run.abort) run.abort.abort();
+    else this.deps.stopPlayer(true);
     this.deps.onChange?.();
     done();
     return { stopped: true };

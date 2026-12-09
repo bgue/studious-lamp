@@ -28,7 +28,7 @@ export const DATA_OPS: AnyOp[] = [
     result: { type: 'object', properties: { by: { type: 'string' }, rows: { type: 'array' }, total: { type: 'object' } } },
   },
   {
-    ...base, id: 'quantities.export', label: 'Quantities: export as CSV', group: 'Data', effect: 'export', needs: ['model'], load: data('quantitiesExport'), surfaces: ['palette', 'cli', 'mcp'],
+    ...base, id: 'quantities.export', label: 'Quantities: export as CSV', group: 'Data', effect: 'export', needs: ['model'], load: data('quantitiesExport'), surfaces: ['palette', 'cli', 'mcp', 'script'],
     description: 'The same table as quantities.table, written as quantities.csv (a download in the viewer, a file under --out on the command line).',
     params: QUANTITY_PARAMS,
   },
@@ -47,13 +47,13 @@ export const DATA_OPS: AnyOp[] = [
     result: { type: 'object', properties: { gap: { type: 'number' }, centres: { type: 'number' }, dx: { type: 'number' }, dy: { type: 'number' }, dz: { type: 'number' } } },
   },
   {
-    ...base, id: 'model.summary', label: 'Model summary by partition', group: 'Model', effect: 'read', needs: ['model', 'partitions'], load: data('modelSummary'), surfaces: ['palette', 'cli', 'mcp'],
+    ...base, id: 'model.summary', label: 'Model summary by partition', group: 'Model', effect: 'read', needs: ['model', 'partitions'], load: data('modelSummary'), surfaces: ['palette', 'cli', 'mcp', 'script'],
     description: 'The location schemes of the model (storeys, units, bays, chainage) with their cells and the number of elements in each. Computes the partitions on first use.',
     params: { type: 'object', properties: { scheme: { type: 'string', maxLength: 80, description: 'Only this scheme, with the three most common classes of each cell.' } }, additionalProperties: false },
     result: { type: 'object', properties: { profile: { type: 'string' }, schemes: { type: 'array' } } },
   },
   {
-    ...base, id: 'sets.export', label: 'Sets: export a criteria set', group: 'Data', effect: 'export', needs: ['model'], load: data('setsExport'), surfaces: ['palette', 'cli', 'mcp'],
+    ...base, id: 'sets.export', label: 'Sets: export a criteria set', group: 'Data', effect: 'export', needs: ['model'], load: data('setsExport'), surfaces: ['palette', 'cli', 'mcp', 'script'],
     description: 'Writes a selection set made from a criteria text as an xray-sets file (sets.json), ready to import in the Sets panel.',
     params: {
       type: 'object',
@@ -83,7 +83,7 @@ export const DATA_OPS: AnyOp[] = [
     result: { type: 'object', properties: { elements: { type: 'integer' }, byDiscipline: { type: 'object' }, needsReview: { type: 'integer' } } },
   },
   {
-    ...base, id: 'classify.export', label: 'Classify: export results', group: 'Tools', effect: 'export', needs: ['model'], load: classify('classifyExport'), surfaces: ['palette', 'cli', 'mcp'],
+    ...base, id: 'classify.export', label: 'Classify: export results', group: 'Tools', effect: 'export', needs: ['model'], load: classify('classifyExport'), surfaces: ['palette', 'cli', 'mcp', 'script'],
     description: 'Classifies by rules and writes the results as classification.csv or classification.json (the viewer exports the results it holds).',
     params: {
       type: 'object',

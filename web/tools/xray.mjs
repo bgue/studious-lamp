@@ -3,6 +3,7 @@
 //   node tools/xray.mjs ops list [--json] [--surface S] [--group G] [--text T]
 //   node tools/xray.mjs ops show <id>
 //   node tools/xray.mjs run <op> [--param k=v ...] [--params FILE.json] [--select CRITERIA] [--issues FILE.bcfzip|list.json|list.csv] [--out PATH] [--yes] [--json] [model.ifc ...]
+//   node tools/xray.mjs run-task task.xrayanim [--param k=v ...] [--answer TEXT ...] [--yes] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
 //   node tools/xray.mjs batch jobs.json [--issues FILE] --out DIR [--render] [model.ifc ...]       many overhead files from one load (issues.overheadBatch)
 //   node tools/xray.mjs film script.xrayanim model.ifc --out DIR [--stills-only] [--check] ...     a script as a film with subtitles, chapters, stills (tools/xray/film.mjs)
 //   --render (issues.overhead, batch): 3D pictures and PNG files from a headless Chromium (tools/xray/render.mjs; Playwright is optional)
@@ -91,11 +92,14 @@ Usage:
   xray ops show <operator> [--json]
   xray run <operator> [--param name=value ...] [--params FILE.json] [--select CRITERIA]
            [--issues FILE.bcfzip|list.json|list.csv] [--issues-param name=value ...] [--out PATH] [--yes] [--json] [model.ifc ...]
+  xray run-task <task.xrayanim> [--param name=value ...] [--answer TEXT ...] [--yes] [--select CRITERIA] [--issues FILE] [--out DIR] [--json] [model.ifc ...]
   xray batch <jobs.json> [--issues FILE] --out DIR [--json] [--render] [model.ifc ...]
   xray film <script.xrayanim> <model.ifc> --out DIR [--size 1920x1080] [--fps 30] [--format mp4|webm|png] [--stills-only] [--check] [--json] [--verbose]
             [--param name=value ...] [--use-dir DIR] [--earlier old.ifc] [--plan build.4d.json] [--issues FILE] [--cloud FILE]
 
 Commands:
+  run-task     run a task script (its first line is "script task") one statement after another; --answer gives the answers of ask, answer and
+               confirm in order (else their defaults), --yes confirms a destructive operator; an operator that needs the viewer stops the task with a reason
   ops list     the operators, with effect and whether they run without the viewer (--json: the list as data)
   ops show     one operator with its parameters
   run          run one operator on the model files given
@@ -148,6 +152,7 @@ export async function run(argv, io = { out: (s) => process.stdout.write(s + '\n'
     if (cmd.cmd === 'help') { io.out(HELP); return EXIT_OK; }
     if (cmd.cmd === 'list') return opsList(lib, cmd, io);
     if (cmd.cmd === 'show') return opsShow(lib, cmd, io);
+    if (cmd.cmd === 'task') return await runTaskCmd(lib, cmd, io);
     return await runOp(lib, cmd, io);
   } catch (e) {
     if (e instanceof CliError) {
@@ -251,6 +256,61 @@ async function runOp(lib, cmd, io) {
   } finally {
     await renderer?.close?.();
   }
+}
+
+async function runTaskCmd(lib, cmd, io) {
+  const say = (m) => { if (!cmd.json) io.err(`xray: ${m}`); };
+  const f = readFileArg(cmd.file, 'task script');
+  const text = Buffer.from(f.bytes).toString('utf8');
+  const files = cmd.files.map((p) => readFileArg(p, 'model'));
+  let issues;
+  if (cmd.issues) issues = readFileArg(cmd.issues, 'issues file').bytes;
+  const outPath = cmd.out ? resolve(cmd.out) : null;
+  const writes = new Map();
+  const ioPort = {
+    async read(ref) { return readFileArg(ref.$file, 'file'); },
+    async write(name, data) { writes.set(outName(name), typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data)); },
+  };
+  let hc;
+  try {
+    hc = await lib.createHeadlessContext({
+      files, wasmPath: join(webRoot, 'node_modules', 'web-ifc', 'web-ifc-node.wasm'), io: ioPort, hash: sha256, via: 'task',
+      ...(cmd.select !== undefined ? { select: cmd.select } : {}), ...(issues ? { issues } : {}),
+      progress: (d, t, what) => say(`${what ?? 'working'} ${d}/${t}`),
+      ...(cmd.json ? {} : { log: (line) => io.err(line) }),
+    });
+  } catch (e) {
+    if (e?.name === 'QueryError') throw bad(`--select: ${e.message}`);
+    throw new CliError(`could not read the model: ${e?.message ?? e}`, EXIT_FAILED);
+  }
+  // libraries: other scripts next to the task, by file name ("use \"Name\"" reads Name.xrayanim)
+  const libraries = {};
+  const dir = dirname(resolve(cmd.file));
+  for (const name of fs.readdirSync(dir)) if (/\.(xrayanim|txt)$/i.test(name) && name !== basename(cmd.file)) {
+    try { libraries[name.replace(/\.[^.]+$/, '')] = readFileSync(join(dir, name), 'utf8'); } catch { /* unreadable: not a library */ }
+  }
+  const params = {};
+  for (const [k, v] of cmd.params) { try { params[k] = JSON.parse(v); } catch { params[k] = v; } }
+  const log = [];
+  const res = await lib.runTaskHeadless(text, {
+    ctx: hc.ctx, ops: lib.opRegistry, params, answers: cmd.answers, yes: cmd.yes, libraries,
+    log: (l) => { log.push(l); say(`log: ${l}`); },
+  });
+  for (const d of res.diagnostics) say(`line ${d.line}: ${d.message}`);
+  say(res.message);
+  const result = { schema: 'xray-task/1', ok: res.ok, stopped: res.stopped, message: res.message, steps: res.steps, ops: res.ops, log: res.log, ...(res.line ? { line: res.line } : {}), selection: hc.selection().length };
+  const out = `${JSON.stringify(result, null, 1)}\n`;
+  if (outPath) {
+    const dirMode = /[\\/]$/.test(cmd.out) || (existsSync(outPath) && statSync(outPath).isDirectory());
+    if (!dirMode && writes.size) throw bad('a task may write several files; give --out as a directory (ending in /)');
+    fs.mkdirSync(outPath, { recursive: true });
+    for (const [n, d] of writes) { fs.mkdirSync(dirname(join(outPath, n)), { recursive: true }); fs.writeFileSync(join(outPath, n), d); say(`wrote ${join(outPath, n)}`); }
+    fs.writeFileSync(join(outPath, 'result.json'), out);
+  } else if (writes.size) throw bad(`the task writes ${[...writes.keys()].join(', ')}; give --out DIR`);
+  io.out(out.trimEnd());
+  if (res.ok) return EXIT_OK;
+  if (res.stopped === 'error' && res.ops.some((o) => !o.ok && /viewer|needs/i.test(o.message ?? ''))) return EXIT_REFUSED;
+  return res.ops.some((o) => !o.ok) || res.stopped === 'error' ? EXIT_FAILED : EXIT_REFUSED;
 }
 
 async function runWith(lib, cmd, io, op, params, renderer, rendererStart, say) {

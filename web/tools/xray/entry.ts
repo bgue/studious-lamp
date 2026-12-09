@@ -7,3 +7,4 @@ export { createHeadlessContext } from '../../src/ops/headlessContext';
 export { parseCli, coerceParams, exitFor, EXIT, CliArgError } from '../../src/ops/cliArgs';
 export { privacyProblems } from '../../src/ledger/privacy';
 export { parseJobs } from '../../src/issues/issueSubset';
+export { runTaskHeadless } from '../../src/anim/script/taskHeadless';

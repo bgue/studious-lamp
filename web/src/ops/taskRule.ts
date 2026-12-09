@@ -27,3 +27,18 @@ export function taskAllows(op: Pick<OpManifest, 'id' | 'effect' | 'surfaces'>, e
   if (op.effect !== 'export' && exporting) return { ok: false, why: `${op.id} does not hand out a file: write run ${op.id}(...).` };
   return { ok: true };
 }
+
+/**
+ * The language has no list values: a parameter the operator wants as a list takes text, one item per line (a list result is lines),
+ * or items separated by commas when there is no line break. Numbers stay numbers for a list of numbers.
+ */
+export function listParams(schema: { properties?: Record<string, { type?: string; items?: { type?: string } }> }, params: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...params };
+  for (const [k, v] of Object.entries(params)) {
+    const sc = schema.properties?.[k];
+    if (sc?.type !== 'array' || typeof v !== 'string') continue;
+    const parts = (v.includes('\n') ? v.split('\n') : v.split(',')).map((x) => x.trim()).filter((x) => x !== '');
+    out[k] = sc.items?.type === 'number' || sc.items?.type === 'integer' ? parts.map(Number) : parts;
+  }
+  return out;
+}

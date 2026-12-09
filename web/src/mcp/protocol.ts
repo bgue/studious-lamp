@@ -134,10 +134,14 @@ export interface ScriptRunArgs {
   /** false (default): demonstrate, the view is restored after the run. true: the end state stays (for a following issue_propose). */
   leave?: boolean;
   params?: Record<string, string | number | boolean>;
+  /** A task (`script task`): the answers, in order, for its `ask`, `answer` and `confirm` statements (nobody is there to type them). */
+  answers?: string[];
 }
 export interface ScriptRunResult {
   runId: string;
   duration: number;
+  /** The script was a task: it runs one statement after another; poll script_status for its end and its log. */
+  task?: true;
 }
 
 export interface ScriptStatusArgs {
@@ -152,6 +156,8 @@ export interface ScriptStatusResult {
   t: number;
   duration: number;
   error?: BridgeError;
+  /** A task run: how it ended, its log and what could not be undone. */
+  task?: { message: string; log: string[]; ops: Array<{ op: string; ok: boolean; line: number; message?: string }>; notUndone: string[] };
 }
 
 export interface ScriptStopArgs {

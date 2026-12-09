@@ -104,14 +104,14 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-158 operators, 42 of them run without the viewer.
+159 operators, 43 of them run without the viewer.
 
 ### 4D
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `fourd.ganttShow` | view | no | palette, mcp, script |
-| `fourd.progressList` | read | no | palette, mcp |
+| `fourd.progressList` | read | no | palette, mcp, script |
 | `fourd.progressMark` | write | no | palette, mcp |
 | `fourd.seekDate` | view | no | palette, mcp, script |
 | `fourd.stateAt` | read | yes | palette, cli, mcp, script |
@@ -161,10 +161,10 @@ Needs: model.
 | --- | --- | --- | --- |
 | `bcf.clear` | view | no | palette, cli, mcp, script |
 | `bcf.create` | write | no | palette, mcp |
-| `bcf.export` | export | yes | palette, cli, mcp |
+| `bcf.export` | export | yes | palette, cli, mcp, script |
 | `bcf.open` | write | yes | palette, cli, mcp |
 | `issues.import` | write | yes | palette, cli |
-| `issues.importSchema` | read | yes | palette, cli, mcp |
+| `issues.importSchema` | read | yes | palette, cli, mcp, script |
 | `issues.loadSample` | write | no | palette, mcp |
 | `issues.summary` | read | yes | palette, cli, mcp, script |
 
@@ -271,12 +271,12 @@ Needs: viewer, model.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
-| `export.glb` | export | no | palette, mcp |
+| `export.glb` | export | no | palette, mcp, script |
 | `ifc.save` | export | no | palette, mcp |
 | `ifc.saveCleaned` | export | no | palette, mcp |
-| `quantities.export` | export | yes | palette, cli, mcp |
+| `quantities.export` | export | yes | palette, cli, mcp, script |
 | `quantities.table` | read | yes | palette, cli, mcp, script |
-| `sets.export` | export | yes | palette, cli, mcp |
+| `sets.export` | export | yes | palette, cli, mcp, script |
 
 **`export.glb`**: Export the model as glb. Builds a glb of the model as it is after cleanup and simplification, with the properties unless you strip them, and downloads it.
 
@@ -419,7 +419,7 @@ Needs: viewer.
 | `issues.exportField` | export | yes | palette, cli, mcp, script |
 | `issues.filter` | view | no | palette, script, mcp |
 | `issues.overhead` | export | yes | palette, cli, mcp, script |
-| `issues.overheadBatch` | export | yes | palette, cli, mcp |
+| `issues.overheadBatch` | export | yes | palette, cli, mcp, script |
 | `issues.photoAdd` | write | yes | palette, cli, mcp |
 | `issues.photoList` | read | yes | palette, cli, mcp, script |
 | `issues.photoRemove` | write | yes | palette, cli, mcp |
@@ -433,6 +433,7 @@ Needs: viewer.
 | `issues.select` | view | yes | palette, cli, mcp, script |
 | `issues.selection` | read | yes | palette, cli, mcp, script |
 | `issues.split` | view | no | palette, script, mcp |
+| `issues.update` | write | yes | palette, cli, mcp |
 
 **`issues.createOn`**: Issues: create on elements. Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.
 
@@ -632,6 +633,20 @@ Needs: model.
 
 Needs: viewer.
 
+**`issues.update`**: Issues: change status, priority or other fields. Change the status, priority, type, assignee, due date, description or title of the issues you name (a pin number such as #12, a guid or an external id) or find with an issue query (where). Empty text clears priority, assignee, due date or description.
+
+- `issues` (array, optional): The issues: pin numbers such as "#12", guids or external ids.
+- `where` (string, optional): An issue query, such as Status = 'Open' AND Priority = 'High'. Added to the issues named.
+- `status` (string, optional): The new status, such as Open, In progress or Closed.
+- `priority` (string, optional): The new priority. Empty clears it.
+- `type` (string, optional): The new issue type.
+- `assignedTo` (string, optional): The person it is assigned to. Empty clears it.
+- `dueDate` (string, optional): The due date, YYYY-MM-DD. Empty clears it.
+- `description` (string, optional): The new description. Empty clears it.
+- `title` (string, optional): The new title.
+
+Needs: issues.
+
 ### Markup
 
 | Operator | Effect | Without the viewer | Offered in |
@@ -677,7 +692,7 @@ Needs: viewer, model.
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `model.info` | read | yes | palette, cli, mcp, script |
-| `model.summary` | read | yes | palette, cli, mcp |
+| `model.summary` | read | yes | palette, cli, mcp, script |
 
 **`model.info`**: Model information. Files, element and storey counts and the IFC classes of the open model.
 
@@ -795,8 +810,8 @@ Needs: viewer.
 | `nav.historyForward` | view | no | palette, mcp, script |
 | `nav.nextSelected` | view | no | palette, mcp, script |
 | `nav.prevSelected` | view | no | palette, mcp, script |
-| `nav.storeyDown` | view | no | palette, mcp |
-| `nav.storeyUp` | view | no | palette, mcp |
+| `nav.storeyDown` | view | no | palette, mcp, script |
+| `nav.storeyUp` | view | no | palette, mcp, script |
 | `nav.zoomIn` | view | no | palette, mcp, script |
 | `nav.zoomOut` | view | no | palette, mcp, script |
 
@@ -1151,7 +1166,7 @@ Needs: viewer.
 | `classify.epdImport` | write | no | palette, mcp |
 | `classify.epdLink` | write | no | palette, mcp |
 | `classify.epdList` | read | no | palette, mcp, script |
-| `classify.export` | export | yes | palette, cli, mcp |
+| `classify.export` | export | yes | palette, cli, mcp, script |
 | `classify.review` | view | yes | palette, cli, mcp, script |
 | `classify.run` | write | yes | palette, cli, mcp |
 | `classify.selection` | write | yes | palette, cli, mcp |
@@ -1162,8 +1177,8 @@ Needs: viewer.
 | `measure.clear` | view | no | palette, cli, mcp, script |
 | `measure.distance` | read | yes | palette, cli, mcp, script |
 | `penetrations.analyse` | view | no | palette, mcp, script |
-| `penetrations.export` | export | no | palette, mcp |
-| `penetrations.run` | view | no | palette, mcp |
+| `penetrations.export` | export | no | palette, mcp, script |
+| `penetrations.run` | view | no | palette, mcp, script |
 | `revision.compare` | write | yes | palette, cli, mcp |
 | `revision.diff` | read | yes | script, cli, mcp |
 | `revision.report` | export | yes | palette, cli, mcp, script |

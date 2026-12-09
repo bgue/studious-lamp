@@ -65,11 +65,11 @@ export const MODE_OPS: AnyOp[] = [
     result: { type: 'object', properties: { style: { type: 'string' } } },
   },
   {
-    ...base, id: 'nav.storeyUp', label: 'Storey up', group: 'Navigation', needs: ['viewer'], load: impl('navStoreyUp'), surfaces: ['palette', 'mcp'],
+    ...base, id: 'nav.storeyUp', label: 'Storey up', group: 'Navigation', needs: ['viewer'], load: impl('navStoreyUp'), surfaces: ['palette', 'mcp', 'script'],
     description: 'Move the camera target to the next storey above. In Walk mode: move the eye to the next storey, same spot and eye height.',
   },
   {
-    ...base, id: 'nav.storeyDown', label: 'Storey down', group: 'Navigation', needs: ['viewer'], load: impl('navStoreyDown'), surfaces: ['palette', 'mcp'],
+    ...base, id: 'nav.storeyDown', label: 'Storey down', group: 'Navigation', needs: ['viewer'], load: impl('navStoreyDown'), surfaces: ['palette', 'mcp', 'script'],
     description: 'Move the camera target to the next storey below. In Walk mode: move the eye to the next storey down.',
   },
 ] as AnyOp[];

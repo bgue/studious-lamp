@@ -25,6 +25,7 @@ export const UI_DEFS: SettingDef[] = [
   S('ui.toolbar.hidden', 'boolean', TOOLBAR_HIDDEN, false, 'Tool strip hidden', 'Hides the tool strip.', { scope: 'user', aliases: ['xray.toolbar#hidden'] }),
   S('ui.pointerMode', 'enum', POINTER_MODE, 'hand', 'Pointer mode', 'What a left drag does: hand orbits, arrow draws a selection box.', { values: ['hand', 'arrow'], scope: 'user', aliases: ['xray.pointerMode'] }),
   S('ui.whatsNew.seen', 'integer', { kind: 'storage', key: 'xray.whatsnew', codec: NUMBER_TEXT, reload: true }, 0, 'Release seen', 'The newest release whose notes you have seen.', { min: 0, aliases: ['xray.whatsnew'] }),
+  S('scripts.task.maxSeconds', 'integer', { kind: 'storage', key: 'xray.scripts.task.maxSeconds', codec: NUMBER_TEXT }, 600, 'Task time limit', 'The seconds a task script may run before it stops.', { min: 1, max: 86400, unit: 's', aliases: ['xray.scripts.task.maxSeconds'] }),
   S('ui.help.enabled', 'boolean', { kind: 'storage', key: 'xray.help', codec: ON_OFF('on', 'off'), reload: true }, true, 'Help tips', 'Shows help text when you point at a control.', { aliases: ['xray.help'] }),
   S('ui.properties.listOpen', 'boolean', { kind: 'storage', key: 'xray.propsListOpen', codec: ONE_ZERO, reload: true }, true, 'Property list open', 'Keeps the property list of the properties panel open.', { aliases: ['xray.propsListOpen'] }),
   S('ui.views.grid', 'boolean', 's:xray.views.ui#grid', false, 'Views as grid', 'Shows saved views as a grid of pictures.'),

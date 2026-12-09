@@ -75,7 +75,7 @@ describe('help for the Script tab', () => {
 
 describe('leak rule: scripts are user text', () => {
   const files = walk(resolve(WEB, 'src'));
-  const own = (p: string): boolean => /\/src\/anim\/(script\/|scriptPanel|scriptStore)/.test(p) || /\/src\/plugins\/animScript\.ts$/.test(p) || /\/src\/plugins\/scriptExt\//.test(p) || /\/src\/agent\/host\.ts$/.test(p); // the agent bridge host compiles and runs the agent's own scripts (never stored)
+  const own = (p: string): boolean => /\/src\/anim\/(script\/|scriptPanel|scriptStore)/.test(p) || /\/src\/plugins\/animScript\.ts$/.test(p) || /\/src\/plugins\/scriptExt\//.test(p) || /\/src\/agent\/host\.ts$/.test(p) || /\/src\/plugins\/taskHost\.ts$/.test(p) || /\/src\/anim\/taskDialog\.ts$/.test(p); // the agent bridge host compiles and runs the agent's own scripts (never stored)
 
   it('no other module names the script storage or imports the script modules', () => {
     for (const f of files.filter((p) => !own(p))) {

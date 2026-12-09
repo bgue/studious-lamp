@@ -106,7 +106,7 @@ export const DISPLAY_OPS: AnyOp[] = [
     result: { type: 'object', properties: { shown: { type: 'boolean' }, collapsed: { type: 'boolean' }, rows: { type: 'integer' }, activities: { type: 'integer' } } },
   },
   {
-    ...base, id: 'fourd.progressList', label: '4D: site progress records', group: '4D', effect: 'read', needs: ['viewer', 'model'], load: impl('fourdProgressList'), surfaces: ['palette', 'mcp'],
+    ...base, id: 'fourd.progressList', label: '4D: site progress records', group: '4D', effect: 'read', needs: ['viewer', 'model'], load: impl('fourdProgressList'), surfaces: ['palette', 'mcp', 'script'],
     description: 'The site progress records of this model and schedule (what people marked Started, Installed or N % on site), what they change in the plan and the conflicts with the schedule.',
     params: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 2000, default: 200, description: 'The most records listed.' } }, additionalProperties: false },
     poll: () => (typeof window !== 'undefined' && !getSchedule4d() ? 'The 4D schedule is not available.' : null),
@@ -130,7 +130,7 @@ export const DISPLAY_OPS: AnyOp[] = [
     poll: () => (typeof window !== 'undefined' && !getSchedule4d() ? 'The 4D schedule is not available.' : null),
   },
   {
-    ...base, id: 'penetrations.run', label: 'Penetrations: run the check', group: 'Tools', effect: 'view', needs: ['viewer', 'model', 'geometry'], load: impl('penetrationsRun'),
+    ...base, id: 'penetrations.run', label: 'Penetrations: run the check', group: 'Tools', effect: 'view', surfaces: [...base.surfaces, 'script'], needs: ['viewer', 'model', 'geometry'], load: impl('penetrationsRun'),
     description: 'Finds where pipes, ducts and cables pass through walls, slabs and beams, and whether there is an opening. Needs the geometry of the model, so it does not run headless.',
     params: {
       type: 'object',
@@ -141,7 +141,7 @@ export const DISPLAY_OPS: AnyOp[] = [
     poll: () => (typeof window !== 'undefined' && !getPenetrations() ? 'The penetrations tool is not available.' : null),
   },
   {
-    ...base, id: 'penetrations.export', label: 'Penetrations: export the report as CSV', group: 'Tools', effect: 'export', needs: ['viewer', 'model', 'geometry'], load: impl('penetrationsExport'),
+    ...base, id: 'penetrations.export', label: 'Penetrations: export the report as CSV', group: 'Tools', effect: 'export', surfaces: [...base.surfaces, 'script'], needs: ['viewer', 'model', 'geometry'], load: impl('penetrationsExport'),
     description: 'Runs the check when it has not run and downloads the rows as CSV.',
     poll: () => (typeof window !== 'undefined' && !getPenetrations() ? 'The penetrations tool is not available.' : null),
   },
@@ -158,7 +158,7 @@ export const DISPLAY_OPS: AnyOp[] = [
     poll: () => (typeof window !== 'undefined' && (getIfcSave()?.sources().length ?? 0) === 0 ? 'The model was not opened from an IFC file.' : null),
   },
   {
-    ...base, id: 'export.glb', label: 'Export the model as glb', group: 'Data', effect: 'export', needs: ['viewer', 'model', 'geometry'], load: impl('exportGlb'),
+    ...base, id: 'export.glb', label: 'Export the model as glb', group: 'Data', effect: 'export', surfaces: [...base.surfaces, 'script'], needs: ['viewer', 'model', 'geometry'], load: impl('exportGlb'),
     description: 'Builds a glb of the model as it is after cleanup and simplification, with the properties unless you strip them, and downloads it.',
     params: { type: 'object', properties: { stripProperties: { type: 'boolean', default: false, description: 'Leave the properties out (a smaller file).' } }, additionalProperties: false },
     poll: () => (typeof window !== 'undefined' && !getCleanup() ? 'The cleanup tool is not available.' : null),

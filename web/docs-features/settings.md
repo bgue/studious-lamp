@@ -4,7 +4,7 @@ Generated from the settings registry (`src/settings`). Do not edit by hand: `tes
 
 Every user-facing setting has one canonical path in lower camelCase, whichever store it lives in: the parameters document (`xray-params/1`), the configuration file, this browser, or a plugin. Read and change them with the operators `settings.get`, `settings.list`, `settings.describe`, `settings.set` and `settings.reset`, share them with `settings.export` and `settings.import` (a file `xray-settings/1`), or in a film with `set <path> to <value>`. The old names (aliases) still work everywhere; a film that uses one gets a warning with the new path.
 
-There are 285 settings, 181 of them can be changed by a film.
+There are 286 settings, 181 of them can be changed by a film.
 
 ## Tree
 
@@ -82,6 +82,8 @@ There are 285 settings, 181 of them can be changed by a film.
   - `sizeAttenuation`
   - `tolerance`
   - `visible`
+- `scripts` (1)
+  - `task` (1)
 - `ui` (12)
   - `dock` (2)
   - `help` (1)
@@ -474,6 +476,12 @@ Point clouds.
 | `pointcloud.sizeAttenuation` | yes/no | false | session | yes |  | Makes far points smaller. |
 | `pointcloud.tolerance` | number 0.0005..5 m | 0.02 | session | yes, blends |  | The deviation that still counts as a fit. |
 | `pointcloud.visible` | yes/no | true | session | yes |  | Shows the point cloud. |
+
+## scripts.task
+
+| path | type | default | scope | film | aliases | help |
+| --- | --- | --- | --- | --- | --- | --- |
+| `scripts.task.maxSeconds` | integer 1..86400 s | 600 | user |  | `xray.scripts.task.maxSeconds` | The seconds a task script may run before it stops. |
 
 ## ui
 

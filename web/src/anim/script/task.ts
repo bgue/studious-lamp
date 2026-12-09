@@ -11,7 +11,7 @@
 // Pure apart from the `TaskIo` it is given: no DOM, no registry, no clock of its own (the host passes `now` and `sleep`).
 
 import type { OpOutcome, OpParams } from '../../ops/types';
-import { taskAllows } from '../../ops/taskRule';
+import { listParams, taskAllows } from '../../ops/taskRule';
 import type { Cue } from '../score';
 import { scoreEnd } from '../score';
 import { ScriptError, didYouMean, formatDiagnostic } from './diagnostics';
@@ -49,6 +49,8 @@ export interface TaskIo {
   /** Wait. Rejects (or resolves early) when the signal aborts. */
   sleep(ms: number, signal: AbortSignal): Promise<void>;
   now(): number;
+  /** Nobody can answer (an agent over MCP): a null from ask, answer or confirm then means "no answer was given", not "cancelled". */
+  nobody?: boolean;
   signal: AbortSignal;
 }
 
@@ -322,7 +324,7 @@ class TaskRunner extends Compiler {
     }
     const rule = taskAllows({ id: opId, effect: op.effect as never, surfaces: op.surfaces as never }, !!s.export);
     if (!rule.ok) throw this.err(rule.why!, s.opSpan);
-    const checked = this.checkRunParams(s, op.params, params);
+    const checked = this.checkRunParams(s, op.params, listParams(op.params, params) as OpParams);
     let confirmed = false;
     let outcome: OpOutcome;
     if (op.effect === 'destructive') {
@@ -370,6 +372,7 @@ class TaskRunner extends Compiler {
     if (this.io.ask) v = await this.io.ask(q, def);
     else if (def !== undefined) v = def;
     else throw this.err(`This run cannot ask "${q}": nobody is there to answer and the question has no \`default\`.`, s, 'Add a default: ask "Level?" default "Level 1". On the command line, --answer gives the answers.');
+    if (v === null && this.io.nobody) throw this.err(`This run cannot ask "${q}": nobody is there to answer, no answer was given and the question has no \`default\`.`, s, 'Give the answer in the call, or add a default: ask "Level?" default "Level 1".');
     if (v === null) throw new TaskStop('user', 'You cancelled the question, so the task stopped.', s.line);
     this.ctx = { kind: 'value', v };
     this.say(`${q} -> ${v}`);
@@ -382,6 +385,7 @@ class TaskRunner extends Compiler {
     if (this.io.answer) v = await this.io.answer(text, buttons);
     else if (s.buttons.length) v = buttons[0]!;
     else v = buttons[0]!;
+    if (v === null && this.io.nobody) throw this.err(`This run cannot ask "${text}": nobody is there to answer and no answer was given.`, s, 'Give the answers in the call.');
     if (v === null) throw new TaskStop('user', 'You closed the question, so the task stopped.', s.line);
     this.ctx = { kind: 'value', v };
     this.say(`${text} -> ${v}`);
@@ -390,6 +394,7 @@ class TaskRunner extends Compiler {
   private async confirmStatement(s: Extract<Stmt, { kind: 'confirm' }>): Promise<void> {
     const text = this.text(s.text);
     const v = this.io.confirm ? await this.io.confirm(text) : false;
+    if (v === null && this.io.nobody) throw this.err(`This run cannot ask "${text}": nobody is there to answer and no answer was given.`, s, 'Give the answers in the call.');
     if (v === null) throw new TaskStop('user', 'You closed the question, so the task stopped.', s.line);
     this.ctx = { kind: 'value', v };
     this.say(`${text} -> ${v ? 'yes' : 'no'}`);

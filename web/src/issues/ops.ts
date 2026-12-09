@@ -43,7 +43,7 @@ export const ISSUE_OPS: AnyOp[] = [
   },
   {
     id: 'issues.importSchema', label: 'Issues: import format and schema', group: 'BCF', version: 1, effect: 'read', needs: [], undo: 'none',
-    surfaces: ['palette', 'cli', 'mcp'], ledger: 'never', replay: 'note',
+    surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
     description: 'The published format of the issue import, xray-issue-import/1: the JSON Schema (json-schema), a CSV template with the canonical columns (csv-template) or the field reference (markdown). The text is in the result and, with write on, also written: on the command line to --out, in the viewer as a download.',
     params: {
       type: 'object',
@@ -162,7 +162,7 @@ export const ISSUE_OPS: AnyOp[] = [
   },
   {
     id: 'issues.overheadBatch', label: 'Issues: export many overhead views (a job list)', group: 'Issues', version: 1, effect: 'export', needs: ['model'], undo: 'none',
-    surfaces: ['palette', 'cli', 'mcp'], ledger: 'never', replay: 'note',
+    surfaces: ['palette', 'cli', 'mcp', 'script'], ledger: 'never', replay: 'note',
     description: 'Many overhead views in one run: the model and the issues are read once and each job writes its files, then an index.html lists them with their counts (in the viewer one zip). A job is { name, where, region, near, radius, sameLevel, splitBy, look, format, gps, props, title, fileName, cut, render, png, width, height, scale, shots, shotLimit, panes, panel, nearby, nearPin } with the meaning of issues.overhead (render: true draws the 3D pictures and PNG files with a headless browser, command line only; --render turns it on for every job that does not say render: false); the list is jobs, or a JSON file (jobsFile) that is a list of jobs or { "defaults": {...}, "jobs": [...] }, where each job takes the defaults it does not set. On the command line: xray batch jobs.json --issues list.json --out dir/ model.ifc.',
     params: {
       type: 'object',

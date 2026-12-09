@@ -61,6 +61,7 @@ const DEFS: Record<ToolName, { description: string; inputSchema: ToolDef['inputS
         say: SAY,
         leave: { type: 'boolean', description: 'false (default): the view is restored after the run. true: the end state stays, for a following issue_propose.' },
         params: PARAMS,
+        answers: { type: 'array', items: { type: 'string' }, description: 'For a task (first line: script task): the answers to its ask, answer and confirm statements, in order. Without one, ask uses its default or the task stops.' },
       },
       ['text', 'say'],
     ),

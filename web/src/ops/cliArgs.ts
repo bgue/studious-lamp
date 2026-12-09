@@ -15,9 +15,10 @@ export type CliCommand =
   | { cmd: 'help' }
   | { cmd: 'list'; json: boolean; surface?: string; group?: string; text?: string }
   | { cmd: 'show'; id: string; json: boolean }
+  | { cmd: 'task'; file: string; params: Array<[string, string]>; answers: string[]; select?: string; issues?: string; out?: string; yes: boolean; json: boolean; files: string[] }
   | { cmd: 'run'; op: string; params: Array<[string, string]>; paramsFile?: string; select?: string; issues?: string; issuesParams: Array<[string, string]>; out?: string; yes: boolean; json: boolean; render: boolean; viewer?: string; files: string[] };
 
-const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan']);
+const VALUE_OPTS = new Set(['--param', '--params', '--select', '--issues', '--bcf', '--out', '--issues-param', '--surface', '--group', '--text', '--viewer', '--panes', '--panel', '--nearby', '--near-pin', '--progress-plan', '--answer']);
 const BOOL_OPTS = new Set(['--yes', '--json', '--help', '--render', '--photos', '--progress']);
 
 function issuesParams(opt: Map<string, string[]>): Array<[string, string]> {
@@ -80,6 +81,18 @@ export function parseCli(argv: readonly string[]): CliCommand {
     if (!jobs) throw new CliArgError('batch needs a job file: xray batch jobs.json [--issues FILE] --out DIR model.ifc');
     const c: CliCommand = { cmd: 'run', op: 'issues.overheadBatch', params: [...(flag.has('--render') ? [['render', 'true'] as [string, string]] : []), ...(flag.has('--photos') ? [['photos', 'true'] as [string, string]] : []), ...(flag.has('--progress') ? [['progress', 'true'] as [string, string]] : []), ...layoutParams(opt), ['jobsFile', jobs]], issuesParams: issuesParams(opt), yes: flag.has('--yes'), json: flag.has('--json'), render: flag.has('--render'), files: pos.slice(1) };
     for (const [k, key] of [['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out'], ['--viewer', 'viewer']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
+    return c;
+  }
+  if (head === 'run-task') {
+    const file = pos[0];
+    if (!file) throw new CliArgError('run-task needs a task script: xray run-task task.xrayanim [--param k=v] [--answer text] [--yes] [model.ifc ...]');
+    const params = (opt.get('--param') ?? []).map((kv): [string, string] => {
+      const eq = kv.indexOf('=');
+      if (eq <= 0) throw new CliArgError(`--param needs name=value; got "${kv}"`);
+      return [kv.slice(0, eq), kv.slice(eq + 1)];
+    });
+    const c: CliCommand = { cmd: 'task', file, params, answers: opt.get('--answer') ?? [], yes: flag.has('--yes'), json: flag.has('--json'), files: pos.slice(1) };
+    for (const [k, key] of [['--select', 'select'], ['--issues', 'issues'], ['--bcf', 'issues'], ['--out', 'out']] as const) { const v = one(k); if (v !== undefined) (c as Record<string, unknown>)[key] = v; }
     return c;
   }
   if (head === 'run') {

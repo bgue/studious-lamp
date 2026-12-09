@@ -38,7 +38,7 @@ export const BCF_OPS: AnyOp[] = [
     ...base, id: 'bcf.export', label: 'BCF: export', group: 'BCF', effect: 'export', needs: ['issues'], load: load('bcfExport'),
     description: 'Writes the issues as a BCF file (a download in the viewer, a file under --out on the command line).',
     params: { type: 'object', properties: { version: FORMAT }, additionalProperties: false },
-    surfaces: ['palette', 'cli', 'mcp'],
+    surfaces: ['palette', 'cli', 'mcp', 'script'],
   },
   {
     ...base, id: 'bcf.clear', label: 'BCF: clear viewpoint', group: 'BCF', effect: 'view', needs: ['viewer', 'issues'], load: load('bcfClear'),

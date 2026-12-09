@@ -75,7 +75,7 @@ describe('tools/list', () => {
     expect(keys('model_info')).toEqual([]);
     expect(keys('query')).toEqual(['criteria', 'limit']);
     expect(keys('script_check')).toEqual(['params', 'text']);
-    expect(keys('script_run')).toEqual(['leave', 'params', 'say', 'text']);
+    expect(keys('script_run')).toEqual(['answers', 'leave', 'params', 'say', 'text']);
     expect(keys('script_status')).toEqual(['runId']);
     expect(keys('script_stop')).toEqual(['runId', 'say']);
     expect(keys('issue_propose')).toEqual(['description', 'globalIds', 'priority', 'say', 'title', 'type']);

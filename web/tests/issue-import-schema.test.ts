@@ -273,6 +273,6 @@ describe('operator issues.importSchema', () => {
     const list = await cli(['ops', 'show', 'issues.importSchema', '--json']);
     const e = JSON.parse(list.out);
     expect(e).toMatchObject({ id: 'issues.importSchema', effect: 'read' });
-    expect(e.surfaces).toEqual(['palette', 'cli', 'mcp']);
+    expect(e.surfaces).toEqual(['palette', 'cli', 'mcp', 'script']);
   });
 });

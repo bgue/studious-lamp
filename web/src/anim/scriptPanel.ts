@@ -41,6 +41,28 @@ export interface ScriptPanelDeps {
   download?(fileName: string, text: string): void;
   /** Open the video export (options dialog) for the compiled script. */
   record?(text: string, name: string, params?: Record<string, ParamValue>): void;
+  /** Run a task script (`script task`) on the viewer. Absent: a task cannot run here. */
+  runTask?(text: string, o: TaskRunRequest): Promise<TaskRunOutcome>;
+}
+
+export interface TaskRunRequest {
+  params: Record<string, ParamValue>;
+  signal: AbortSignal;
+  onProgress(p: { line: number; what: string; step: number; ops: number }): void;
+  onLog(line: string): void;
+}
+
+export interface TaskRunOutcome {
+  ok: boolean;
+  stopped: string;
+  message: string;
+  steps: number;
+  diagnostics: ScriptDiagnostic[];
+  log: string[];
+  ops: Array<{ op: string; ok: boolean; line: number; message?: string }>;
+  line?: number;
+  undoable: boolean;
+  notUndone: string[];
 }
 
 export interface ScriptPanelState {
@@ -56,6 +78,11 @@ export interface ScriptPanelState {
   paused: boolean;
   /** The parameters the script declares, with the value in the Parameters form. */
   params: Array<{ name: string; kind: 'text' | 'number' | 'yesno'; value: ParamValue }>;
+  /** The script is a task (`script task`). */
+  task: boolean;
+  /** The log lines of the last task run, and how it ended. */
+  taskLog: string[];
+  taskResult: TaskRunOutcome | null;
 }
 
 const STYLE_ID = 'xray-script-style';
@@ -111,6 +138,8 @@ const CSS = `
 .as-err.warning { border-left-color: #e0b252; }
 .as-err:hover { background: #1d2636; } .as-err:focus-visible { outline: 2px solid var(--sb-accent, #3b9cff); outline-offset: 1px; }
 .as-err b { color: #fff; font-weight: 600; } .as-err .as-hint { display: block; color: var(--sb-dim, #8d99a8); margin-top: 1px; }
+.as-tasklog { margin: 0; padding: 4px 8px 4px 26px; max-height: 160px; overflow-y: auto; background: #0b1017; border: 1px solid #1e2634; border-radius: 3px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #bcd6f2; }
+.as-tasklog[hidden] { display: none; }
 .as-tools { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .as-tools[hidden] { display: none; }
 .as-details { margin: 2px 0 0 3px; min-width: 0; }
@@ -184,6 +213,10 @@ export class ScriptPanel {
   private paramBox!: HTMLElement;
   private paramSig = '';
   private paramValues: Record<string, ParamValue> = {};
+  private taskCtl: AbortController | null = null;
+  private taskLog: string[] = [];
+  private taskResult: TaskRunOutcome | null = null;
+  private logBox!: HTMLElement;
 
   constructor(private readonly deps: ScriptPanelDeps) {}
 
@@ -246,9 +279,10 @@ export class ScriptPanel {
     this.paramBox = el('div', 'as-params', { 'data-script-params': '1', ...HELP('Parameters'), hidden: '' });
 
     this.copyBtn = el('button', 'as-btn', { type: 'button', ...HELP('Problems'), 'data-act': 'copy-details', title: 'Copy every problem with its technical details: for a bug report, or to give to an agent' }, 'Copy details') as HTMLButtonElement;
+    this.logBox = el('ol', 'as-tasklog', { 'aria-label': 'What the task did', 'data-task-log': '1', hidden: '' });
     this.toolsRow = el('div', 'as-tools', { hidden: '' });
     this.toolsRow.append(this.copyBtn);
-    root.append(this.paramBox, runRow, fileRow, fileRow2, ed, this.errList, this.toolsRow, this.buildReference());
+    root.append(this.paramBox, runRow, fileRow, fileRow2, ed, this.errList, this.logBox, this.toolsRow, this.buildReference());
     pane.append(root);
 
     // events
@@ -524,14 +558,18 @@ export class ScriptPanel {
   private updateButtons(): void {
     const p = this.deps.player();
     const playing = this.running && (p?.playing ?? false);
-    this.pauseBtn.disabled = !playing;
+    const task = !!this.last?.task;
+    const tasking = this.taskCtl !== null;
+    this.pauseBtn.disabled = !playing || tasking;
     this.pauseBtn.textContent = playing && p?.paused ? 'Resume' : 'Pause';
-    this.stopBtn.disabled = !playing && this.playingLine === null;
+    this.stopBtn.disabled = !tasking && !playing && this.playingLine === null;
+    this.recBtn.disabled = task;
+    this.runBtn.textContent = task ? 'Run task' : 'Run';
     const name = cleanName(this.nameIn.value);
     this.delBtn.disabled = !name || !findScript(this.doc, name);
     this.delBtn.textContent = 'Delete';
     this.delBtn.classList.remove('armed');
-    this.runBtn.disabled = false;
+    this.runBtn.disabled = tasking;
   }
 
   private setStatus(text: string, kind: '' | 'bad' | 'good' = ''): void {
@@ -563,6 +601,7 @@ export class ScriptPanel {
     if (!this.running) {
       if (errs > 0) this.setStatus(`${errs} error${errs === 1 ? '' : 's'}${warns ? `, ${warns} warning${warns === 1 ? '' : 's'}` : ''}. Click one to jump to it.`, 'bad');
       else if (text.trim().length === 0) this.setStatus('');
+      else if (r.task) this.setStatus(`No errors: a task of ${text.split('\n').length} lines. Run task does each statement now.${warns ? ` ${warns} warning${warns === 1 ? '' : 's'}.` : ''}`, 'good');
       else this.setStatus(`No errors: ${r.score!.cues.length} step${r.score!.cues.length === 1 ? '' : 's'}, ${Math.round(r.score!.duration * 10) / 10} seconds${warns ? `, ${warns} warning${warns === 1 ? '' : 's'}` : ''}.`, 'good');
     }
     this.checkBtn.hidden = !(r.pending && r.pending.length > 0);
@@ -578,6 +617,11 @@ export class ScriptPanel {
       if (v !== undefined) params[d.name] = v;
     }
     return { ...this.deps.compileOptions(), prepared: this.prepared, name: cleanName(this.nameIn?.value ?? '') || undefined, ...(Object.keys(params).length ? { params } : {}) };
+  }
+
+  /** The name typed in the name box. */
+  nameText(): string {
+    return this.mounted ? this.nameIn.value : '';
   }
 
   /** The values the form gives now, for each declared parameter. */
@@ -691,13 +735,14 @@ export class ScriptPanel {
 
   /** Run always prepares first, then compiles and plays. */
   async runPrepared(): Promise<RunResult> {
-    await this.prepare();
+    if (!parseScript(this.text).program.task) await this.prepare();
     return this.run();
   }
 
   run(): RunResult {
     this.recompile();
     const text = this.text;
+    if (this.last?.task) return this.runTask(text);
     const res = runScript(text, this.optionsFor(paramDecls(parseScript(text).program)), this.deps.player(), {
       onLine: (line) => this.setPlaying(line),
       onEnd: () => {
@@ -718,6 +763,65 @@ export class ScriptPanel {
     this.updateButtons();
     this.managePoll();
     return res;
+  }
+
+  /** Run the text as a task: statement by statement on the live viewer. Resolves at once; the end shows in the status line and the log. */
+  private runTask(text: string): RunResult {
+    const first = this.diags.find((e) => e.severity === 'error');
+    if (first) {
+      this.jumpTo(first);
+      this.setStatus(formatDiagnostic(first), 'bad');
+      return { ok: false, message: formatDiagnostic(first), errors: this.diags, score: null };
+    }
+    const run = this.deps.runTask;
+    if (!run) {
+      const m = 'A task cannot run here: this build has no task host.';
+      this.setStatus(m, 'bad');
+      return { ok: false, message: m, errors: this.diags, score: null };
+    }
+    if (this.taskCtl) return { ok: false, message: 'A task is already running.', errors: this.diags, score: null };
+    const ctl = new AbortController();
+    this.taskCtl = ctl;
+    this.running = true;
+    this.taskLog = [];
+    this.taskResult = null;
+    this.logBox.textContent = '';
+    this.logBox.hidden = true;
+    const compileDiags = this.diags;
+    this.setStatus('The task is starting...', '');
+    this.updateButtons();
+    const addLog = (line: string): void => {
+      this.taskLog.push(line);
+      this.logBox.hidden = false;
+      this.logBox.append(el('li', '', {}, line));
+      this.logBox.scrollTop = this.logBox.scrollHeight;
+    };
+    void run(text, {
+      params: this.params(),
+      signal: ctl.signal,
+      onProgress: (p) => {
+        this.setPlaying(p.line);
+        this.setStatus(`Line ${p.line}: ${p.what} (step ${p.step}, ${p.ops} operator${p.ops === 1 ? '' : 's'} so far)`, '');
+      },
+      onLog: addLog,
+    }).then((res) => {
+      this.taskResult = res;
+      this.diags = [...compileDiags.filter((d) => d.severity !== 'error'), ...res.diagnostics];
+      this.renderProblems();
+      const tail = res.undoable ? ' Undo takes it all back in one step.' : '';
+      const notUndone = res.notUndone.length ? ` Not undoable: ${res.notUndone.join(', ')}.` : '';
+      this.setStatus(`${res.message}${tail}${notUndone}`, res.ok ? 'good' : 'bad');
+      if (!res.ok && res.line) this.revealLine(res.line);
+    }, (e: unknown) => {
+      this.setStatus(`The task failed: ${e instanceof Error ? e.message : 'unknown error'}.`, 'bad');
+    }).finally(() => {
+      this.taskCtl = null;
+      this.running = false;
+      this.setPlaying(null);
+      this.render();
+      this.updateButtons();
+    });
+    return { ok: true, message: 'The task is running.', errors: compileDiags, score: null };
   }
 
   /** Compile the text and open the video export for it. */
@@ -743,6 +847,11 @@ export class ScriptPanel {
   }
 
   stop(): void {
+    if (this.taskCtl) {
+      this.taskCtl.abort();
+      this.setStatus('Stopping the task after this statement...', '');
+      return;
+    }
     const p = this.deps.player();
     try {
       p?.stop();
@@ -965,6 +1074,9 @@ export class ScriptPanel {
       running: this.running,
       paused: p?.paused ?? false,
       params: (this.last?.params ?? []).map((d) => ({ name: d.name, kind: d.kind, value: d.value })),
+      task: !!this.last?.task,
+      taskLog: [...this.taskLog],
+      taskResult: this.taskResult,
     };
   }
 }
