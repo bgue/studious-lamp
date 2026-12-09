@@ -1,6 +1,6 @@
 # P2-VP2 S3 (A2) — the two personal switches: `ui.web.viewer_pane`, `ui.web.viewer_navigation`, the one gate, the write route
 
-Status: staged (r4), complete. **Not dispatchable until S2 is merged** (and with it T01c and T01b). It makes navigation real: S2 shipped it built and off.
+Status: staged (r4), complete. **Not dispatchable until S2 is merged** (and with it T01c; T01b is not a prerequisite, Q13). It makes navigation real: S2 shipped it built and off.
 kind: piece
 tier: builder
 review: full

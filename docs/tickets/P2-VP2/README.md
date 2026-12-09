@@ -1,7 +1,7 @@
 # P2-VP2 — the viewer pane, the Models module and photo upload (tranche 2026-12-08, wave 2)
 
-Status: plan checked (r2); b1 merged (S1, S6, S4); b2 merged (S5, S8, T01a; r4); r4 staged the bridge-v1 update (12 types, navigation: T01c, T01b, T01d, S2, S3 specs), S9 final, T20; nothing dispatched by the supervisor
-Supervisor sessions: r1 2026-12-09 (plan), r2 2026-12-09 (rewrite after the plan check, batch 1 specs), r3 2026-12-09 (b1 merged; b2 staged), r4 2026-12-09 (b2 merged; ADR amendment 08736a61 absorbed; b3 staged)
+Status: plan checked (r2); b1 merged (S1, S6, S4); b2 merged (S5, S8, T01a); b3 merged (S9, T01c, T20, T21; r5); r5 staged T10, T10b, T19, T14 and released S2 from waiting for T01b (Q13); nothing dispatched by the supervisor
+Supervisor sessions: r1 2026-12-09 (plan), r2 2026-12-09 (rewrite after the plan check, batch 1 specs), r3 2026-12-09 (b1 merged; b2 staged), r4 2026-12-09 (b2 merged; ADR amendment 08736a61 absorbed; b3 staged), r5 2026-12-09 (b3 merged; b4 dispatch, tickets T10 T10b T19 T14 staged)
 Brief sections: §10 (`xref` fields), §10.6, §16, §20.1 (file slots), §23 (models), §25.5 (human gates); ADR-0033 (accepted in full 2026-12-09)
 Branch: `p2/vp2` (from main `482abb68`, main `611f9fbf` merged; P2-VP1 is merged). Plan of record: `docs/build-spec/tranche-2026-12-08.md` (wave 2 note, 2026-12-09). Contract kit stub: `docs/build-spec/viewer-contract-kit.md`.
 
@@ -37,20 +37,21 @@ The 12 tickets the plan check counted became 9 (T04 and T05 into S2, T13 into S9
 |---|---|---|---|---|---|---|---|
 | S1 | FRAG-0: fragment parser `tl_core/locators/fragment.py`, vector file; STRICT numbers (one spelling only); grammar freezes at merge | p | f | A | 0.5 | none | none (ADR) |
 | T01a, T01c, T01b, T01d | Kit in four tickets (the section 6 check, files and lines). T01a (merged): first six-type schema and samples. T01c: the schema and samples brought to the twelve-type table (provided reference files, review l). T01b: three pages (grammar, `bridge.md` with the 12-row table, "What a packet is", the two sequences, 24 hostile cases; constraints sheet), review f. T01d: the fake host page `dev/viewer-kit/fake-host.html` (hello, need-packet answer, "Navigation on" tick box), review f | t | l, f, f | A | 0.15 + 0.1 + 0.25 + 0.2 | S1; T01c after T01a; T01b and T01d after T01c | none |
-| S2 | WEB-V1: the five `viewer.*` rows (incl. `viewer.navigation.enabled`), origin rules and the pinned public suffix list (in `tl_core/viewer/`, D28), CSP as a function of the origin, `GET /pane`, rail and slot in `base.html`, `viewerbridge.js` with all twelve message types (navigation built, OFF: `navigation_visible` is a stub), the fake viewer and the conformance test (24 hostile cases, off-test (i)) run by `node --test` through `just test-js`; no `viewer.bytes_*` rows (MOD-2). Spec `S2-pane-bridge.md` | p | f | A | 2.4 | S1, T01c AND T01b (the orchestrator's rule: the kit pages first); S6 yaml order by rebase | owner gate 2: lines on main (611f9fbf and the 2026-12-09 bridge v1 and navigation line) |
+| S2 | WEB-V1: the five `viewer.*` rows (incl. `viewer.navigation.enabled`), origin rules and the pinned public suffix list (in `tl_core/viewer/`, D28), CSP as a function of the origin, `GET /pane`, rail and slot in `base.html`, `viewerbridge.js` with all twelve message types (navigation built, OFF: `navigation_visible` is a stub), the fake viewer and the conformance test (24 hostile cases, off-test (i)) run by `node --test` through `just test-js`; no `viewer.bytes_*` rows (MOD-2). Spec `S2-pane-bridge.md` | p | f | A | 2.4 | S1, T01c (T01b waived by the orchestrator, Q13, r5: the ADR and T01c's schema are the inputs); S6 yaml order by rebase | owner gate 2: lines on main (611f9fbf and the 2026-12-09 bridge v1 and navigation line) |
 | S3 | A2: keys `ui.web.viewer_pane` and `ui.web.viewer_navigation` (default off), layer and lock rules, the one gate pair `pane_visible` and `navigation_visible`, the write route `POST /web/me/preferences`, off-tests (h) (k) (l). Spec `S3-pane-preferences.md` | p | f | A | 0.6 | S2 | owner gate 2 (A2) and the navigation line: present |
 | T07 | "My preferences" page (two switches; the second drawn only where the pane is on), "Turn off for me" in the rail menu, the two browser storage keys | t | f | A | 0.25 | S3 | none |
 | T08 | Off-state tests (a) (b) (e) (f) (g) for personal off and locked off, the pinned gates, and that navigation adds no page bytes outside the frame attribute; (c) and (d) stay open, owner MOD-2 | t | f | A | 0.2 | S3, T07 | none |
 | S4 | MOD-1 part 1: Models schema (model, revision, scope, viewpoint; stored and external), module spec, events, commands, `tl model` CLI (was T09), subject rows in `confidentiality.py`; sole owner of `pyproject.toml` and `uv.lock` | p | f | B | 1.35 | none; build now | owner gate 3: `95` before S4 MERGES |
 | S5 | MOD-1 part 2 (same Models brief; reads the S4 diff only): class rules for external records and viewpoints, the external notice, read views, walk and twin tests | p | f | B | 0.75 | S4 | none |
-| T10 | Models read routes and the web read mirrors over the S5 views (hidden is missing) | t | f | B | 0.35 | S4, S5 | none |
-| T11 | Web Models list page (the one `PAGE_MODULES` line is a supervisor registry line at merge) | t | f | B | 0.3 | T10, S2 | none |
+| T10, T10b | Models read routes (`tl_mod_models/routes.py`, two GETs, `read_routers` hook) over the S5 views, hidden is missing (T10); then the `WebReadClient` mirrors and the `tl-web` dependency line (T10b; split by the section 6 check in r5) | t, t | f, f | B | 0.2 + 0.15 | S4, S5; T10b after T10 | none |
+| T11 | Web Models list page (its own `PAGE_MODULES` line, in its Allowed paths) | t | f | B | 0.3 | T10b, S2 | none |
 | S6 | PHOTO-1a and W2a-1 (was S6 + S7): `photo` slot on six types, slot attribute `max_count`, refusal `slot_full`, the five settings rows, `idempotency.retention_days` 14, the pending-upload row with `kind` | p | f | C | 0.7 | none | none (lines present) |
 | S8 + S9 | W2a-2 and W2a-3 as one shared spec pack, two pieces on two branches. S8: `POST /web/uploads/p/{project}`, image signature check (JPEG, PNG, WebP), body-limit row in `tl_api/auth.py`, hash repeat, held bound, 12 and 24 hour clocks, rate limit. S9: photo field kind on `CREATE_UI`, uploads attached in the create unit of work, `Idempotency-Key` and `captured_at` on the create route, late window, `too_late`, `upload_missing`, and the photo uploader script and form partial with its `node --test` test (was T13) | p, p | f, f | C | 0.7 + 1.05 | S8: S6; S9: S8 | none (W2a line present) |
-| T14 | Forms with photos, serial in one ticket (was T14 to T16): punch, then RFI, then inspection (the tail; drop it first on a slip); all three edit `create_ui.py` | t | f | C | 0.9 | S9 | none |
+| T14, T14b, T14c | Forms with photos, serial (all edit `create_ui.py`): punch (T14), RFI (T14b, waits on Q16: no fine read word for correspondence), inspection (T14c, the tail; drop it first on a slip; waits on T14b and a choice of command) | t, t, t | f | C | 0.4 + 0.3 + 0.2 | S9; T14b after T14 and Q16; T14c after T14b | none |
 | T19 | Audit: no outbound path (transmittal, webhook, export, guest link) sends a `photo` file; pinned tests (ADR row S9; from reserve) | t | f | C | 0.15 | S6 | none |
 | T06 | Docs, one ticket at C3 (was T06, T12, T17): web-client runbook and `tl-web` README rows, settings reference rows (both personal keys), Models README and runbook, upload runbook and API reference, the bridge and navigation paragraph | t | l | all | 0.75 | S2, S4, S5, S8, S9 | none |
 | T18 | Demo script and the late-delivery driver | t | f | C | 0.25 | all merged | none |
+| T21 | Pin the five Models commands in the `tl-api` command-table tests (the two failures S9 found on base; merged r5) | t | l | C | 0 (reserve) | S4 | none |
 | T20 | Mount the upload route: the one `PAGE_MODULES` line for `tl_web.uploads`, the twin list and the two test patches removed (the supervisor may not edit `routers.py`; reserve 0.05) | t | l | C | 0.05 | S8 | none |
 
 Totals: A 5.0 (S1 0.5, T01a 0.15, T01c 0.1, T01b 0.25, T01d 0.2, S2 2.4, S3 0.6, T07 0.25, T08 0.2, T06 share 0.35), B 3.0 (S4 1.35, S5 0.75, T10 0.35, T11 0.3, T06 share 0.25), C 3.75 (S6 0.7, S8 0.7, S9 1.05, T14 0.9, T06 share 0.15, T18 0.25). Pieces: 7 counting S4 and S5 as one Models piece in two specs (S2 and S3 are specs of r4, S9 final); S8 and S9 are two branches of one spec pack. Ticket checklist (`01-tiers.md` §6) runs for each ticket when it is staged, after its interface is in the tree.
@@ -62,9 +63,9 @@ Totals: A 5.0 (S1 0.5, T01a 0.15, T01c 0.1, T01b 0.25, T01d 0.2, S2 2.4, S3 0.6,
 | b1 (staged, r2) | S1, S6, S4 builders (three heavy slots) | nothing; S4 may build, it merges only after its `95` |
 | b2 (merged r4) | T01a; S5; S8 | S1 (T01a); S6 (S8); S4 (S5) |
 | b3 (staged r4) | S9 builder; workflow T01c + T20 (a third slot is free: T10, ticket in r5) | S8 (S9, T20); T01a (T01c): all merged |
-| b4 | workflow T01b + T01d (T10 may ride) | T01c merged |
-| b5 | S2 builder; workflow T14 | T01c AND T01b (S2; the orchestrator's rule, see Q13); S9 (T14) |
-| b6 | S3 builder; workflow T11 | S2 (S3, T11); T10 (T11) |
+| b4 (r5) | workflow T01b + T01d; S2 builder (a third slot is free: T10 or T19) | T01c merged (S2 no longer waits for T01b) |
+| b5 | workflow T10 + T19 + T14 (or two of them); then T10b | S4, S5, S6, S9 (all merged) |
+| b6 | S3 builder; workflow T11 | S2 (S3, T11); T10b (T11) |
 | b7 | workflow T07 + T08; T06 docs; then T18 | S3 (T07, T08); S2 S4 S5 S8 S9 (T06); all (T18) |
 | DONE | whole gate, parity on touched directories, the wave security review, report, learnings, README and `AGENTS.md` rows | C4 |
 Stream A is a dependency chain S1, T01a, T01c, T01b, S2, S3, T07 and T08 (after T01a: T01c, T01b, S2, S3, T07 + T08: five dispatches; T01d, T20, S9 and stream B and C items ride free slots). The orchestrator regenerates `docs/reference/openapi.json` at each merge that moves it; the baseline moves once, at DONE.
@@ -115,6 +116,7 @@ Three reviews, at most 450 k tokens in all: Sec3 at the S2 merge, Sec8 at the S3
 - `captured_at` is used for the late window and is not stored (D27): there is no delivery event field; the record line "Raised on site ..., received ..." belongs to SF-CREATE.
 - Snapshot kind and re-encode (ADR 7a(f,g)): the pending-upload row carries `kind` now (S6); the re-encode in the bounded worker is MOD-3's. Tranche note and the S8 spec say so.
 - Photo window: `72 <= forms.late_accept_hours_with_photo < idempotency.retention_days x 24`; the 72 is the constant until P2-FORMS-SF adds `forms.late_accept_hours`. There is no cross-key settings check (`settings/checks.py` checks list items only), so S6 sets static bounds 72 to 335 and S9 enforces the relation where the window is read, falling back to 72.
+- The record line "Raised on site ..." is a DEFERRED row now (added r5, Q15 accepted).
 - Model seed fixtures: MOD-2. T14's inspection form is the droppable tail.
 - A change that needs a ledger column, a hash or an event format change stops the item and goes to the orchestrator.
 
