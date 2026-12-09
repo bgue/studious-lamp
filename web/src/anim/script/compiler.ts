@@ -24,6 +24,10 @@
 
 import { scoreEnd, SCORE_SCHEMA } from '../score';
 import { checkParams } from '../../ops/schema';
+import { checkField, fieldTypeText } from '../../registry/field';
+import type { FieldRegistry } from '../../registry/field';
+import type { SettingDef } from '../../settings/types';
+import { suggestPaths } from '../../settings/suggest';
 import type { OpParams, OpSchema } from '../../ops/types';
 import type { Cue, Ease, ElementRef, Score } from '../score';
 import type { ChunkUnit, Elements, Length, Num, Program, QueryCol, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
@@ -119,6 +123,8 @@ export interface CompileOptions {
   setNames?(): string[] | null;
   /** The known settings paths (params paths). Absent: not checked, with a warning. */
   paramPaths?: readonly string[] | null;
+  /** The settings registry (src/settings). With it, `set` takes the canonical paths of the settings a film may change, still takes the old params paths (with a warning that names the new path), checks the value and says "did you mean" for an unknown path. Absent: `paramPaths` alone, as before. */
+  settings?: FieldRegistry<SettingDef> | null;
   /** The presets by id and name. Absent: not checked. */
   presets?: ReadonlyArray<{ id: string; name: string }> | null;
   /** The saved view names. Absent: not checked. */
@@ -973,8 +979,13 @@ class Compiler {
       }
       case 'set': {
         const dur = this.secs(s.over, 0, 'The time');
-        const path = this.checkPath(s.path, s.pathSpan);
+        const found = this.opts.settings ? this.settingPath(this.opts.settings, s.path, s.pathSpan) : null;
+        const path = found ? found.path : this.checkPath(s.path, s.pathSpan);
         const to = this.value(s.value);
+        if (found?.def) {
+          const c = checkField(found.def, to);
+          if (!c.ok) throw this.err(c.error.replace(/^[^:]+: /, ''), s.pathSpan, `The setting \`${found.def.path}\` is ${fieldTypeText(found.def)}.`);
+        }
         const numeric = typeof to === 'number' || Array.isArray(to);
         const ease = this.ease(s.ease, dur > 0 && numeric ? 'inOut' : undefined);
         this.emit({ kind: 'param', at: t, dur, ...(ease ? { ease } : {}), path, to }, s);
@@ -2184,6 +2195,28 @@ class Compiler {
         return nums.length === 1 ? nums[0]! : nums;
       }
     }
+  }
+
+  /** `set <path>` against the settings registry: the path the player gets (the params path of the setting), and the definition to check the value with. */
+  private settingPath(reg: FieldRegistry<SettingDef>, path: string, at: Span): { path: string; def?: SettingDef } {
+    const lower = path.toLowerCase();
+    const def = reg.get(path) ?? reg.list().find((d) => d.path.toLowerCase() === lower || (d.aliases ?? []).some((a) => a.toLowerCase() === lower));
+    if (def) {
+      if (!def.film) throw this.err(`\`${def.path}\` is a setting, but a film cannot change it.`, at, 'A film changes what you see while it plays and puts it back afterwards. Settings that are stored, or that belong to the page, are changed with settings.set or in the viewer.');
+      const play = def.scriptPath ?? (def.backend.kind === 'params' ? def.backend.path : undefined);
+      if (!play) throw this.err(`\`${def.path}\` cannot be set by a film.`, at);
+      const given = path.toLowerCase();
+      if (given !== def.path.toLowerCase()) {
+        this.report(new ScriptError(`\`${path}\` is the old name of \`${def.path}\`.`, at.line, at.col, at.end, `Use \`${def.path}\`; the old name still works.`, { code: 'set.old-path', suggestions: [def.path], fix: { title: `Use ${def.path}`, edits: [{ line: at.line, col: at.col, end: at.end, text: def.path }] } }), 'warning');
+      }
+      return { path: play, def };
+    }
+    const known = this.opts.paramPaths;
+    if (known?.some((k) => k.toLowerCase() === lower)) return { path: known.find((k) => k.toLowerCase() === lower)! };
+    const kids = reg.list(path).filter((d) => d.film);
+    if (kids.length > 0) throw this.err(`\`${path}\` is a group of settings, not one setting.`, at, `Settings in it: ${kids.slice(0, 5).map((c) => `\`${c.path}\``).join(', ')}${kids.length > 5 ? ', ...' : ''}.`);
+    const near = suggestPaths(reg, path, 3);
+    throw this.err(`I do not know the setting \`${path}\`.`, at, near.length ? `Did you mean ${near.map((n) => `\`${n}\``).join(' or ')}?` : 'Settings are named like view.sightlines.alphaMax. The page settings.md lists them.');
   }
 
   private checkPath(path: string, at: Span): string {
