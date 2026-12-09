@@ -127,7 +127,7 @@ try {
     app.renderer.controls.update();
     app.controller.settle();
   });
-  await page.click('#issues-panel [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
   await page.click('.xm-menu [data-act=new]');
   await page.fill('#bcf-f-title', 'Window reveal too small');
   await page.fill('#bcf-f-author', 'smoke@example.org');
@@ -150,7 +150,7 @@ try {
   check('the pin is drawn on the overlay', pinDrawn === 1, `${pinDrawn}`);
 
   // Escape cancels a placement without closing the panel
-  await page.click('#issues-panel [data-act=place-pin]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=place-pin]');
   await page.keyboard.press('Escape');
   const esc = await page.evaluate(() => ({ status: window.__xrayBcf.status, drawer: !!document.getElementById('issues-panel') }));
   check('Escape cancels the placement', /cancelled/.test(esc.status) && esc.drawer, esc.status);
@@ -165,7 +165,7 @@ try {
   check('a measurement exists', meas.length === 1, JSON.stringify(meas));
 
   // The drawing of the viewpoint is its view: Edit drawing makes it (linked to the issue) and shows the toolbar.
-  await page.click('#issues-panel [data-viewpoint] [data-act=edit-drawing]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-viewpoint] [data-act=edit-drawing]');
   await page.waitForSelector('#markup-float', { state: 'visible' });
   await page.click('#markup-float [data-tool-id=callout]');
   await page.fill('#markup-float [aria-label="Text for the next drawing"]', 'Reveal 3 cm too small');
@@ -206,7 +206,7 @@ try {
   check('annotated element joins the viewpoint selection', anns.sel.length >= 2, `${anns.sel.length} selected`);
 
   // drag a callout text box (the topmost box at the centre of the element callout's box)
-  await page.click('#issues-panel [data-viewpoint] [data-act=edit-drawing]'); // the select tool of the toolbar moves boxes
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-viewpoint] [data-act=edit-drawing]'); // the select tool of the toolbar moves boxes
   const callout = await page.evaluate(() => Object.values(window.__xrayBcf.annotations(window.__xrayBcf.topics[0].guid)).flat().find((a) => a.type === 'callout' && a.anchor.kind === 'element').guid);
   const grab = await page.evaluate((g) => {
     const r = document.querySelector(`svg.xray-svg-overlay [data-mk="${g}"] rect[data-role=box]`).getBoundingClientRect();
@@ -233,7 +233,7 @@ try {
   const files = {};
   await page.evaluate(() => window.__xrayIssues.openIssue(window.__xrayBcf.topics[0].guid, { apply: false }));
   for (const v of ['2.1', '3.0']) {
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.click(`#issues-panel [data-act="export-${v}"]`)]);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click(`:is(#issues-panel, #issue-detail-panel) [data-act="export-${v}"]`)]);
     files[v] = join(tmp, `markup-${v}.bcfzip`);
     await dl.saveAs(files[v]);
     const dir = unzip(files[v], v);
@@ -273,7 +273,7 @@ try {
   if (pinEl) await page.mouse.click(pinEl.x, pinEl.y);
   await page.waitForTimeout(2500);
   await settle();
-  const act = await page.evaluate(() => ({ status: window.__xrayBcf.status, drawn: document.querySelectorAll('svg.xray-svg-overlay [data-mk]').length, sel: document.querySelector('#issues-panel .tr[data-issue].sel') !== null }));
+  const act = await page.evaluate(() => ({ status: window.__xrayBcf.status, drawn: document.querySelectorAll('svg.xray-svg-overlay [data-mk]').length, sel: document.querySelector(':is(#issues-panel, #issue-detail-panel) .tr[data-issue].sel') !== null }));
   // Assertion changed: the imported viewpoint became a view; once the viewpoint is applied the markup view draws it.
   check('clicking the pin applies the viewpoint and shows the annotations', /Viewpoint applied/.test(act.status) && act.drawn === 3 && act.sel, `${act.status}; drawn ${act.drawn}`);
   await page.waitForTimeout(400);

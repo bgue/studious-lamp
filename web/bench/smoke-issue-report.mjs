@@ -128,10 +128,10 @@ try {
   });
   check('the first issue has a view tied to the model (it has the Plan/Section switch)', made.tied);
   await page.evaluate(() => { const c = window.__xrayIssues.controller; c.detail = null; c.segment = 'issues'; window.__xrayIssues.open('issues'); c.emit(); });
-  await page.waitForSelector('#issues-panel [data-report]');
-  check('Issues tab has the "Export report" block, collapsed', await page.evaluate(() => { const d = document.querySelector('#issues-panel [data-report]'); return !!d && d.tagName === 'DETAILS' && !d.open; }));
-  await page.evaluate(() => { document.querySelector('#issues-panel [data-report]').open = true; });
-  const opts = await page.evaluate(() => ({ page: document.querySelector('#issues-panel [data-field=report-page]').value, ps: document.querySelector('#issues-panel [data-field=report-plan-section]').checked, pdf: document.querySelector('#issues-panel [data-act=report-pdf]').textContent, csv: document.querySelector('#issues-panel [data-act=report-csv]').textContent }));
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-report]');
+  check('Issues tab has the "Export report" block, collapsed', await page.evaluate(() => { const d = document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-report]'); return !!d && d.tagName === 'DETAILS' && !d.open; }));
+  await page.evaluate(() => { document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-report]').open = true; });
+  const opts = await page.evaluate(() => ({ page: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-field=report-page]').value, ps: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-field=report-plan-section]').checked, pdf: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-act=report-pdf]').textContent, csv: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-act=report-csv]').textContent }));
   check('page size A4 and Plan/Section images are on by default', opts.page === 'A4' && opts.ps === true, JSON.stringify(opts));
   check('the buttons count the issues of the list', opts.pdf === 'PDF report (3)' && opts.csv === 'CSV (3)', JSON.stringify(opts));
   await page.screenshot({ path: resolve(here, 'issue-report-panel.png') });
@@ -171,24 +171,24 @@ try {
 
   // ---------------------------------------------------------------- the buttons, Letter and no Plan/Section
   const dl1 = page.waitForEvent('download');
-  await page.click('#issues-panel [data-act=report-pdf]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=report-pdf]');
   const d1 = await dl1;
   check('the PDF button downloads a file named after the model', /^xray-issues-fzk-haus-\d{8}-\d{4}\.pdf$/.test(d1.suggestedFilename()), d1.suggestedFilename());
   const p1 = await pdfInfo(readFileSync(await d1.path()));
   check('the downloaded PDF has Plan and Section (default options)', p1.images === 5 && p1.pages === 4, `${p1.images} images, ${p1.pages} pages`);
   await page.waitForFunction(() => !document.querySelector('[data-report-freeze]') && !window.__xrayIssueReport.options.busy);
-  await page.evaluate(() => { document.querySelector('#issues-panel [data-report]').open = true; });
-  await page.selectOption('#issues-panel [data-field=report-page]', 'Letter');
-  await page.uncheck('#issues-panel [data-field=report-plan-section]');
-  check('the options are remembered across redraws', await page.evaluate(() => { window.__xrayIssues.controller.emit(); const o = window.__xrayIssueReport.options; return o.page === 'Letter' && o.planSection === false && document.querySelector('#issues-panel [data-field=report-page]').value === 'Letter' && document.querySelector('#issues-panel [data-field=report-plan-section]').checked === false; }));
+  await page.evaluate(() => { document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-report]').open = true; });
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-field=report-page]', 'Letter');
+  await page.uncheck(':is(#issues-panel, #issue-detail-panel) [data-field=report-plan-section]');
+  check('the options are remembered across redraws', await page.evaluate(() => { window.__xrayIssues.controller.emit(); const o = window.__xrayIssueReport.options; return o.page === 'Letter' && o.planSection === false && document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-field=report-page]').value === 'Letter' && document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-field=report-plan-section]').checked === false; }));
   const dl2 = page.waitForEvent('download');
-  await page.click('#issues-panel [data-act=report-pdf]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=report-pdf]');
   const p2 = await pdfInfo(readFileSync(await (await dl2).path()));
   check('Letter with Plan/Section off: Letter pages and 3 pictures', Math.abs(p2.size.width - 612) < 0.5 && p2.images === 3, `${JSON.stringify(p2.size)} ${p2.images}`);
 
   // ---------------------------------------------------------------- the CSV follows the list
   const dl3 = page.waitForEvent('download');
-  await page.click('#issues-panel [data-act=report-csv]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=report-csv]');
   const d3 = await dl3;
   const csv = readFileSync(await d3.path(), 'utf8').replace(/^﻿/, '');
   const rows = parseCsv(csv);

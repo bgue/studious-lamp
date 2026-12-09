@@ -23,7 +23,7 @@ From top to bottom and left to right:
 - **Canvas.** The model.
 - **View cube** (the *gizmo*), bottom right. A cube you click to look from a side, with the pointer-mode toggle, the undo
   and redo buttons and the section strip under it. `V` shows or hides it.
-- **Right sidebar.** Tabs: **Properties**, **Classification**, **Parameters**, **Issue** (the details of the selected issue, when docked), **Script** and **4D**. A **Revision** tab
+- **Right sidebar.** Tabs: **Properties**, **Classification**, **Parameters**, **Script** and **4D**. **Properties** also shows the details of the selected issue (a line over it, **Issue #12** or **Element ...**, says which, with **Show element** / **Show issue** to swap). A **Revision** tab
   appears only while you compare model versions (chapter 20). `]` folds it. The **Parameters** tab holds every setting
   of the viewer in folders, with a tooltip on each (hover for 350 ms).
 - **Status bar.** One line along the bottom. It shows the model name and element count, whether x-ray is on, the number of

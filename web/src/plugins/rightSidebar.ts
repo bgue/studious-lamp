@@ -1,5 +1,6 @@
 // Right sidebar plugin: the tabbed column #dock that mirrors the left sidebar. Built-in tabs:
-//   Properties      the selection's properties (moved here from the foot of the left sidebar; src/ui/propsView.ts)
+//   Properties      the selection's properties (moved here from the foot of the left sidebar; src/ui/propsView.ts), or the details
+//                   of the selected issue (src/ui/propsPanel.ts says which; the issues plugin supplies the issue)
 //   Classification  the classify panel, the selected element's result and the review walk (src/plugins/classify.ts adds it)
 //   Parameters      the lil-gui "X-ray parameters" panel (app.panel)
 // Other features add tabs with `addRightSidebarTab` (see src/ui/rightSidebar.ts for the contract) or `window.__xrayRightSidebar`.
@@ -17,6 +18,8 @@ import { MemoryStorage } from '../selectionSets';
 import type { StorageLike } from '../selectionSets';
 import { PropsView } from '../ui/propsView';
 import type { PropsData } from '../ui/propsView';
+import { PropsPanelSwitch, getPropsIssueSource, onPropsIssueSource, propsHeader, migrateTabId } from '../ui/propsPanel';
+import { el } from '../ui/dom';
 import { RightSidebar, PHONE_QUERY, addRightSidebarTab, getRightSidebar, setRightSidebar } from '../ui/rightSidebar';
 import type { RightTabHandle, RightTabSpec } from '../ui/rightSidebar';
 import { getOverlay } from '../ui/overlay';
@@ -65,6 +68,7 @@ function resizeRenderer(app: ViewerApp): void {
 }
 
 function propsData(app: ViewerApp): PropsData | null {
+  if (!app.loaded) return null;
   const sel = app.selection;
   const id = sel[0];
   if (id === undefined) return null;
@@ -94,9 +98,30 @@ let props: PropsView | null = null;
 let lastRefresh = 0;
 let appRef: ViewerApp | null = null;
 
+const propsSwitch = new PropsPanelSwitch();
+let syncPanels: () => void = () => undefined;
+let lastSig = '';
+let seenPick = 0;
+
+/** The selected elements; none before a model is loaded. */
+function selNow(app: ViewerApp): number[] {
+  return app.loaded ? app.selection : [];
+}
+
+/** The selected elements as one string that changes when the selection does. */
+function selectionSig(app: ViewerApp): string {
+  const sel = app.selection;
+  return sel.length ? `${sel.length}:${sel.slice(0, 64).join(',')}` : '';
+}
+
 function refreshProps(): void {
   const app = appRef;
   if (!props || !app || !app.loaded) return;
+  // the choice between the element and the issue follows the element selection, also while the tab is not on screen
+  const sig = selectionSig(app);
+  const moved = sig !== lastSig;
+  lastSig = sig;
+  if (propsSwitch.elements(sig, performance.now()) || moved) syncPanels();
   if (!sidebar?.tabsVisible('properties')) return;
   props.update(propsData(app));
 }
@@ -144,12 +169,91 @@ export const rightSidebarPlugin: AppPlugin = {
         });
         props = v;
         v.root.classList.add('props-in-dock');
-        pane.append(v.root);
-        ctx.onVisible((on) => {
-          if (on) refreshProps();
+        // The header line says what the tab shows (an issue is selected); the issue details are built by the issues plugin.
+        if (!document.getElementById('xray-props-switch-style')) {
+          const st = document.createElement('style');
+          st.id = 'xray-props-switch-style';
+          st.textContent = `.props-switch{display:flex;align-items:center;gap:8px;padding:4px 6px 6px;margin-bottom:6px;border-bottom:1px solid var(--sb-line,#262d3a)}
+.props-switch[hidden]{display:none}
+.props-switch-label{flex:1 1 auto;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.props-switch-toggle{flex:0 0 auto;background:transparent;border:1px solid var(--sb-line,#262d3a);color:inherit;border-radius:5px;padding:2px 8px;font:inherit;cursor:pointer;min-height:24px}
+.props-switch-toggle:hover{background:var(--sb-hover,#1c2230)}
+.props-switch-toggle[hidden]{display:none}`;
+          document.head.appendChild(st);
+        }
+        const head = el('div', 'props-switch');
+        head.hidden = true;
+        const headLabel = el('span', 'props-switch-label');
+        const headBtn = el('button', 'props-switch-toggle', { type: 'button', 'data-act': 'props-toggle' });
+        head.append(headLabel, headBtn);
+        const issueHost = el('div', 'props-issue');
+        issueHost.style.cssText = 'display:none;flex-direction:column;min-height:0;flex:1 1 auto';
+        pane.append(head, v.root, issueHost);
+        let issueUi: { render(): void; dispose(): void } | null = null;
+        let prevShown: 'issue' | 'element' | '' = '';
+        let forceDraw = false;
+        const shownNow = (): 'issue' | 'element' => propsSwitch.shown(!!getPropsIssueSource()?.current());
+        const sync = (): void => {
+          const src = getPropsIssueSource();
+          const cur = src?.current() ?? null;
+          if (src && !issueUi) issueUi = src.mount(issueHost, () => sb.tabsVisible('properties') && shownNow() === 'issue');
+          const shown = shownNow();
+          v.root.style.display = shown === 'element' ? '' : 'none';
+          issueHost.style.display = shown === 'issue' ? 'flex' : 'none';
+          const sel = selNow(app);
+          const d = shown === 'element' && sel.length ? propsData(app) : null;
+          const h = propsHeader({
+            shown, hasIssue: !!cur, hasElements: sel.length > 0, issueNumber: cur?.number ?? null,
+            elementName: d ? (d.name ? `${d.name} (${d.ifcClass})` : d.ifcClass) : '', more: Math.max(0, sel.length - 1),
+          });
+          head.hidden = !h;
+          if (h) {
+            headLabel.textContent = h.label;
+            headBtn.textContent = h.toggle ?? '';
+            headBtn.hidden = !h.toggle;
+            head.setAttribute('data-shown', shown);
+          }
+          // the issue panel redraws itself while it is on screen; a switch to it (or the tab coming back) draws it now
+          if (shown === 'issue' && (prevShown !== 'issue' || forceDraw) && sb.tabsVisible('properties')) issueUi?.render();
+          else if (shown === 'element' && sb.tabsVisible('properties')) props?.update(propsData(app));
+          prevShown = shown;
+          forceDraw = false;
+        };
+        headBtn.addEventListener('click', () => {
+          propsSwitch.toggle({ hasIssue: !!getPropsIssueSource()?.current(), hasElements: selNow(app).length > 0 });
+          sync();
+        });
+        syncPanels = sync;
+        const follow = (): void => {
+          const src = getPropsIssueSource();
+          if (!src) return;
+          const seq = src.pickSeq();
+          if (seq !== seenPick) {
+            seenPick = seq;
+            propsSwitch.issuePicked(performance.now());
+          }
+          if (!src.current()) propsSwitch.issueGone();
+          sync();
+        };
+        let unSrc: (() => void) | null = null;
+        const bind = (): void => {
+          unSrc?.();
+          const src = getPropsIssueSource();
+          if (src) unSrc = src.onChange(follow);
+          follow();
+        };
+        const unSet = onPropsIssueSource(bind);
+        bind();
+        const unVis = ctx.onVisible((on) => {
+          if (on) { forceDraw = true; sync(); refreshProps(); }
         });
         refreshProps();
         return () => {
+          unVis();
+          unSet();
+          unSrc?.();
+          issueUi?.dispose();
+          syncPanels = () => undefined;
           props = null;
         };
       },
@@ -206,7 +310,11 @@ export const rightSidebarPlugin: AppPlugin = {
 
     const api: RightSidebarApi = {
       addTab: (spec) => addRightSidebarTab(spec),
-      open: (id) => sb.showTab(id),
+      open: (id) => {
+        // the old Issue tab is Properties now, showing the selected issue
+        if (id !== migrateTabId(id) && getPropsIssueSource()?.current()) propsSwitch.issuePicked(performance.now());
+        return sb.showTab(id);
+      },
       close: () => sb.setCollapsed(true),
       toggle: () => {
         sb.setCollapsed(!sb.state.collapsed);

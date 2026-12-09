@@ -37,6 +37,7 @@ const EXPECT = {
   'smoke-tree-keys': 60, // est
   'smoke-pointer-undo': 82,
   'smoke-issue-clash': 110,
+  'smoke-issue-props': 90, // est
   'smoke-4d-play': 142,
   'smoke-4d-gantt': 120, // est
   'smoke-animation-script': 100,

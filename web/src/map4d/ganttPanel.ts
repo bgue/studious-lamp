@@ -6,12 +6,13 @@
 //
 // Canvas (crisp on HiDPI: sized in device pixels) inside a native scroll container: the scroll box has a spacer as tall as all the rows and
 // the canvas is sticky, drawing only the rows in view (`visibleWindow`), so thousands of activities cost the same as ten. The maths is pure
-// (src/schedule/gantt.ts, tested); the collapsed / height state is per viewer (src/map4d/ganttState.ts). Key Shift+G collapses or expands it.
+// (src/schedule/gantt.ts, tested); the collapsed / height state is per viewer (src/map4d/ganttState.ts). Key Shift+G collapses or expands it. It shows only while the 4D tab is the selected tab of the right sidebar (or a film plays or records); its state is kept for when 4D comes back.
 
 import type { ViewerApp } from '../app';
 import { registerAction } from '../input/actions';
 import { el } from '../ui/dom';
-import { getRightSidebar } from '../ui/rightSidebar';
+import { getRightSidebar, onRightSidebarChange } from '../ui/rightSidebar';
+import { onPlayChange } from '../anim/player';
 import { CRITICAL_RGB, toHex, tradeColour } from '../anim/fourd/look';
 import {
   DAY_MS, axisTicks, buildRows, fitScale, followDate, hitTest, panBy, presetScale, rowAt, rowsForCodes, rowsRange, scrollToRow, timeAt, visibleWindow, xOf, zoomAt,
@@ -19,7 +20,7 @@ import {
 import type { GanttActivity, GanttRow, TimeScale, ZoomPreset } from '../schedule/gantt';
 import { formatDate, parseLocal } from '../schedule/planTime';
 import type { FourDPlan } from '../schedule/types';
-import { GANTT_HEAD_H, PHONE_QUERY, ganttState, maxPanelHeight, onGanttState, panelHeight, setGanttState } from './ganttState';
+import { GANTT_HEAD_H, PHONE_QUERY, ganttState, ganttVisible, maxPanelHeight, onGanttState, panelHeight, setGanttState } from './ganttState';
 import type { ScheduleController } from './scheduleController';
 
 export const GANTT_ID = 'xray-gantt';
@@ -30,7 +31,7 @@ const AMBER = '#ffc447';
 
 export interface GanttApi {
   /** What the panel is now. */
-  state(): { shown: boolean; present: boolean; collapsed: boolean; height: number; rows: number; activities: number; scale: { t0: number; pxPerDay: number }; film: number | null; selected: string[]; active: string | null; filter: string };
+  state(): { shown: boolean; remembered: boolean; present: boolean; collapsed: boolean; height: number; rows: number; activities: number; scale: { t0: number; pxPerDay: number }; film: number | null; selected: string[]; active: string | null; filter: string };
   /** Show the panel (expanded unless `collapsed`). */
   open(o?: { collapsed?: boolean }): boolean;
   /** Fold to the header, or open up again. Shows the panel when it was closed. */
@@ -198,7 +199,13 @@ export function installGantt(app: ViewerApp, sc: ScheduleController): GanttApi {
   const barGeo = (): { rowH: number; barH: number; barTop: number } => { const g = geo(); return { rowH: g.rowH, barH: 11, barTop: Math.round((g.rowH - 11) / 2) - 2 }; };
 
   const present = (): boolean => !!sc.plan && acts.length > 0;
-  const visibleNow = (): boolean => present() && ganttState().shown;
+  /** The 4D tab is the selected tab (a wide screen: and the sidebar is open). On a phone the sheet folds away to show the chart, so the tab being selected is what counts. */
+  const tab4d = (): boolean => {
+    const rs = getRightSidebar();
+    if (!rs) return true; // a page without the right sidebar has no other tab to hide it for
+    return isPhone() ? rs.activeTab === '4d' : rs.tabsVisible('4d');
+  };
+  const visibleNow = (): boolean => ganttVisible({ present: present(), shown: ganttState().shown, tab4d: tab4d(), film: sc.filming });
 
   function readColours(): void {
     const cs = getComputedStyle(root);
@@ -763,9 +770,16 @@ export function installGantt(app: ViewerApp, sc: ScheduleController): GanttApi {
   // ---- keep up
   const offSc = sc.onChange(() => { if (sc.plan !== planRef || sc.ganttActivities() !== acts) refresh(); });
   const offState = onGanttState(() => layout());
+  // the chart follows the tab: another tab or a collapsed sidebar hides it, 4D brings it back in the state it was left; a film keeps it
+  onRightSidebarChange(() => layout());
+  let wasFilming = sc.filming;
+  const filmChanged = (): void => { if (sc.filming !== wasFilming) { wasFilming = sc.filming; layout(); } };
+  onPlayChange(() => filmChanged());
+  sc.onChange(filmChanged);
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { layout(); }).observe(stage);
   phoneMq?.addEventListener?.('change', () => { rebuildRows(); layout(); });
   const tick = setInterval(() => {
+    filmChanged();
     if (!visibleNow() || ganttState().collapsed) return;
     const ms = sc.playing ? sc.currentPlanMs() : null;
     const was = filmMs;
@@ -790,16 +804,20 @@ export function installGantt(app: ViewerApp, sc: ScheduleController): GanttApi {
 
   const api: GanttApi = {
     state: () => ({
-      shown: visibleNow(), present: present(), collapsed: ganttState().collapsed, height: totalHeight(), rows: rows.length, activities: acts.length,
+      shown: visibleNow(), remembered: ganttState().shown, present: present(), collapsed: ganttState().collapsed, height: totalHeight(), rows: rows.length, activities: acts.length,
       scale: { t0: scale.t0, pxPerDay: scale.ppms * DAY_MS }, film: filmMs, selected: [...selected], active, filter: query,
     }),
-    open(o = {}) { setGanttState({ shown: true, collapsed: !!o.collapsed }); refresh(); if (!o.collapsed && isPhone()) getRightSidebar()?.setCollapsed(true, false); return visibleNow(); },
+    open(o = {}) { setGanttState({ shown: true, collapsed: !!o.collapsed }); getRightSidebar()?.showTab('4d'); refresh(); if (!o.collapsed && isPhone()) getRightSidebar()?.setCollapsed(true, false); return visibleNow(); },
     collapse(on = true) { setGanttState({ shown: true, collapsed: on }); layout(); return visibleNow(); },
     close() { setGanttState({ shown: false }); layout(); },
     toggle() {
       if (sc.plan && !present()) refresh();
       const s = ganttState();
-      if (!s.shown) setGanttState({ shown: true, collapsed: false }); else setGanttState({ collapsed: !s.collapsed });
+      if (!tab4d() && !sc.filming) {
+        // another tab is open: the chart is hidden, so Shift+G brings the 4D tab up and opens the chart
+        getRightSidebar()?.showTab('4d');
+        setGanttState({ shown: true, collapsed: false });
+      } else if (!s.shown) setGanttState({ shown: true, collapsed: false }); else setGanttState({ collapsed: !s.collapsed });
       layout();
       if (isPhone() && visibleNow() && !ganttState().collapsed) getRightSidebar()?.setCollapsed(true, false);
       return visibleNow();

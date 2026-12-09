@@ -40,8 +40,9 @@ Use the **FZK-Haus** sample. First make an issue with a drawing, as in 15.1.
 your own, the file is merged in instead, and for an issue with the same id the file wins. Issues that belong to other models are
 never touched.
 
-**Exporting writes everything.** **Export BCF 2.1** and **Export BCF 3.0** write every issue of the session, including the ones
-hidden under **Other models**. Each carries its model's identity, so opening the file on the right model sorts them again.
+**Exporting writes this model's issues.** **Export BCF 2.1** and **Export BCF 3.0** write the issues of the model that is open.
+Issues of another model are not listed and are not written; they stay in storage and come back when that model is open. Each
+issue carries its model's identity, so opening the file on the right model sorts them.
 
 ## 17.3 What a viewpoint does when you apply it
 
@@ -107,8 +108,8 @@ checksum of the PDF.
 
 - Orthogonal cameras are approximated. Camera roll is ignored. Lines, bitmaps and the alpha of colours are ignored.
 - Only GlobalIds match elements. There is no match by project or file.
-- An issue made on another model is hidden under **Other models**. Opened on purpose, it applies its camera but selects nothing,
-  and it says how many ids were unknown. An issue from another program has no model identity, so it shows on any model.
+- An issue made on another model is not listed or drawn on this one and its view is refused. An issue from another program has no
+  model identity, so it shows on any model.
 - Selection and visibility lists over 1,000 elements work, but the BCF guide asks you to keep them short.
 - Other programs that rewrite the zip drop the side file (see 17.4).
 - Notes in free space and point-to-point measurements do not follow exploded storeys. The burned snapshot draws anchors at the

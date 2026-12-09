@@ -71,12 +71,12 @@ try {
   const bytesOf = (g, id, part) => page.evaluate(async ([x, i, pt]) => Array.from(await window.__xrayPhotos.service.bytes(i, pt)), [g, id, 'base'].slice(0, 2).concat([part]));
   const waitIdle = () => page.waitForFunction(() => !document.querySelector('[data-photo-busy], [data-photo-editor], [data-photo-offers]'));
 
-  // ---- an issue to add to, open in the Issue tab
+  // ---- an issue to add to, open in Properties (a phone: the Issues sheet)
   const guid = await page.evaluate(() => window.__xrayBcf.createTopic({ title: 'Cracked sill', snapshot: false }).guid);
   await page.evaluate((g) => window.__xrayIssues.openIssue(g, { apply: false }), guid);
   await page.evaluate(() => window.__xrayIssues.open('issues'));
   await page.waitForSelector(`[data-photo-strip="${guid}"]`);
-  check('the Issue tab shows a photo strip with a Photo button', !!(await page.$(`[data-photo-strip="${guid}"] [data-act=photo-add]`)));
+  check('the issue details show a photo strip with a Photo button', !!(await page.$(`[data-photo-strip="${guid}"] [data-act=photo-add]`)));
   // the Photo button is near the top of the detail: within the first 400 px of its scroll area, buttons and thumbnails finger sized
   const top = await page.evaluate((g) => {
     const b = document.querySelector(`[data-photo-strip="${g}"] [data-act=photo-add]`);

@@ -58,7 +58,7 @@ function issuesPort(app: ViewerApp): IssuesPort | null {
   const bcf = app.services?.get('issues')?.controller?.bcf;
   if (!bcf) return null;
   return {
-    topics: () => bcf.topics,
+    topics: () => bcf.currentTopics, // the open model's issues only: ops, exports and the HTML pages never take those of other models
     adopt(topics: readonly BcfTopic[]) {
       const have = new Set(bcf.topics.map((t) => t.guid));
       bcf.adoptField(topics.filter((t) => !have.has(t.guid)), topics.filter((t) => have.has(t.guid)));

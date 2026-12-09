@@ -72,10 +72,10 @@ async function run(browser, m) {
   if (err) throw new Error(`startup failed: ${err}`);
   await page.waitForFunction('!!window.__xrayScript && !!window.__xrayField', null, { timeout: 60000, polling: 500 });
   await page.evaluate(() => window.__xrayIssues.open('issues'));
-  await page.waitForSelector('#issues-panel [data-field-bar]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-field-bar]');
 
   // ---- load the sample issues from the menu
-  await page.click('#issues-panel [data-act=fi-menu-more]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-more]');
   const offered = await page.$('.xm-menu [data-act=fi-load-sample]:not([disabled])');
   check(`${m.name}: "Load sample issues" is in the Issues menu`, !!offered);
   await page.click('.xm-menu [data-act=fi-load-sample]');

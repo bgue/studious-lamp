@@ -24,8 +24,8 @@ import type { Attachment, LockState } from './attach';
 import { dirIfcToViewer } from './model';
 import { fractionInput, inferAttachment, screenInput } from '../markup/attachScene';
 import type { BcfMarkupView } from './pins';
-import { loadedIdentity, scopeOf, splitByScope } from '../markup/scope';
-import type { ModelIdentity, OtherGroup, ScopeInfo } from '../markup/scope';
+import { loadedIdentity, scopeOf } from '../markup/scope';
+import type { ModelIdentity, ScopeInfo } from '../markup/scope';
 import { SurfaceResolver } from '../markup/reprojectScene';
 import type { ResolveOptions } from '../markup/reprojectScene';
 import type { SurfaceData } from './attach';
@@ -165,6 +165,8 @@ function cancelFly(): void {
 export class BcfController {
   project: BcfProject = emptyProject('2.1');
   selectedTopic: string | null = null;
+  /** Counts the times an issue was picked on purpose (a pin, a list row, a new issue); the automatic first selection after a load is not one. The Properties tab shows the issue on a new pick. */
+  pickSeq = 0;
   status = 'No BCF loaded';
   author = '';
   exportVersion: BcfVersion = '2.1';
@@ -227,8 +229,6 @@ export class BcfController {
   markup: BcfMarkupView | null = null;
   /** Re-projection of surface outlines onto reshaped elements, cached per model load. */
   readonly resolver: SurfaceResolver;
-  /** Topics of another model that the user opened on purpose: shown until the model changes. */
-  private readonly peeked = new Set<string>();
   /** What the last file import found about the model of its topics (the drawer warns with it). */
   lastImport: { different: number; revised: number; unknown: number; message: string } | null = null;
 
@@ -279,7 +279,7 @@ export class BcfController {
   get topics(): BcfTopic[] {
     return this.project.topics;
   }
-  /** The topics of the loaded model (same, revised or unknown), and those opened on purpose from another model. */
+  /** The topics of the loaded model (same, revised or unknown). Issues made on another model stay in the session and in storage but are never listed, drawn or exported. */
   get currentTopics(): BcfTopic[] {
     return this.project.topics.filter((t) => this.inScope(t));
   }
@@ -293,44 +293,15 @@ export class BcfController {
   scopeOf(t: BcfTopic): ScopeInfo {
     return scopeOf(t.model, this.modelIdentity());
   }
-  /** True when the topic is listed and drawn now: its model matches, is a revision, is unknown, or it was opened on purpose. */
+  /** True when the topic is listed and drawn now: its model matches, is a revision, or is unknown. */
   inScope(t: BcfTopic): boolean {
-    return this.scopeOf(t).visible || this.peeked.has(t.guid);
-  }
-  /** The topics of other models, grouped per model (hidden: no pin, no annotation, no viewpoint is drawn). */
-  otherModels(): Array<OtherGroup<BcfTopic>> {
-    return splitByScope(this.project.topics, (t) => t.model, this.modelIdentity(), (t) => this.peeked.has(t.guid)).other;
-  }
-  /** Open a topic of another model on purpose: it is listed with the current ones and can apply its viewpoint (until the model changes). */
-  openOther(guid: string): boolean {
-    const t = this.topic(guid);
-    if (!t) return false;
-    this.peeked.add(guid);
-    this.selectedTopic = guid;
-    this.markupRev++;
-    this.setStatus(`"${t.title}" was made on ${t.model ? `"${t.model.name}"` : 'another model'}; its viewpoint and drawings may not fit this model`);
-    return true;
-  }
-  /** Re-bind a topic to the loaded model. Its annotations whose targets are missing show detached (view-locked). */
-  moveToModel(guid: string): boolean {
-    const t = this.topic(guid);
-    const id = this.modelIdentity();
-    if (!t || !id) return false;
-    t.model = { ...id };
-    this.peeked.delete(guid);
-    this.resolver.reset();
-    this.markupChanged(t);
-    let detached = 0;
-    for (const r of t.viewpoints) for (const a of r.annotations ?? []) if (this.annotationDetached(a, r, t)) detached++;
-    this.setStatus(`"${t.title}" now belongs to this model${detached ? `; ${detached} annotation${detached === 1 ? '' : 's'} could not attach and show view-locked` : ''}`);
-    return true;
+    return this.scopeOf(t).visible;
   }
   /** Delete a topic (any model's). */
   deleteTopic(guid: string): boolean {
     const i = this.project.topics.findIndex((t) => t.guid === guid);
     if (i < 0) return false;
     const [gone] = this.project.topics.splice(i, 1);
-    this.peeked.delete(guid);
     if (this.applied?.topic === guid) this.clearViewpoint(true);
     if (this.selectedTopic === guid) this.selectedTopic = null;
     this.dirty = true;
@@ -419,6 +390,7 @@ export class BcfController {
   }
   select(guid: string | null): void {
     this.selectedTopic = guid;
+    if (guid) this.pickSeq++;
     this.emit();
   }
 
@@ -458,8 +430,7 @@ export class BcfController {
     this.applied = null;
     this.boundsFor = null;
     // Topics belong to the model they were made on: the ones of another model stay in the session but are hidden (no pin, no
-    // annotation, not listed with the current topics). Nothing opened on purpose carries over.
-    this.peeked.clear();
+    // annotation, not listed with the current topics).
     this.resolver.reset();
     const sel = this.selectedTopic ? this.topic(this.selectedTopic) : undefined;
     if (!sel || !this.inScope(sel)) this.selectedTopic = null;
@@ -501,7 +472,7 @@ export class BcfController {
     } else {
       this.clearViewpoint(true);
       for (const k of ['topicTypes', 'topicStatuses', 'priorities', 'topicLabels'] as const) p.extensions[k] = [...new Set([...this.project.extensions[k], ...p.extensions[k]])];
-      // Topics of other models are not "the loaded topics": opening a file leaves them in the session (hidden).
+      // Topics of other models are not "the loaded topics": opening a file leaves them in the session (hidden, never listed).
       const incoming = new Set(p.topics.map((t) => t.guid));
       const hidden = this.project.topics.filter((t) => !this.inScope(t) && !incoming.has(t.guid));
       this.project = p;
@@ -524,7 +495,7 @@ export class BcfController {
 
   /**
    * What a file's topics say about their model, against the loaded one: a warning when some were made on another model (they
-   * are listed under "Other models" and not drawn), a revision, or name none (shown, tagged "model unknown").
+   * are kept for that model and not listed or drawn), a revision, or name none (shown, tagged "model unknown").
    */
   private importScope(topics: readonly BcfTopic[]): NonNullable<BcfController['lastImport']> {
     const r = { different: 0, revised: 0, unknown: 0, message: '' };
@@ -538,7 +509,7 @@ export class BcfController {
     }
     const words: string[] = [];
     const nt = (n: number): string => `${n} topic${n === 1 ? '' : 's'}`;
-    if (r.different) words.push(`${nt(r.different)} ${r.different === 1 ? 'was' : 'were'} made on another model (${[...names].join(', ')}); ${r.different === 1 ? 'it is' : 'they are'} listed under Other models and not drawn here. Open ${r.different === 1 ? 'it' : 'them'} there, or Move to this model.`);
+    if (r.different) words.push(`${nt(r.different)} ${r.different === 1 ? 'was' : 'were'} made on another model (${[...names].join(', ')}); ${r.different === 1 ? 'it is' : 'they are'} not listed or drawn here. ${r.different === 1 ? 'It appears' : 'They appear'} when that model is open.`);
     if (r.revised) words.push(`${nt(r.revised)} ${r.revised === 1 ? 'was' : 'were'} made on an earlier revision of this model; targets that no longer fit are detached.`);
     if (r.unknown) words.push(`${nt(r.unknown)} name${r.unknown === 1 ? 's' : ''} no model and ${r.unknown === 1 ? 'is' : 'are'} shown here, tagged model unknown.`);
     r.message = words.join(' ');
@@ -605,7 +576,7 @@ export class BcfController {
   applyViewpoint(topicGuid: string, viewpointGuid?: string): ApplyReport {
     const topic = this.topic(topicGuid) ?? this.stagedTopic?.(topicGuid);
     if (!topic) return this.fail(`No issue ${topicGuid}`);
-    if (!this.inScope(topic)) return this.fail(`"${topic.title}" was made on another model. Open it from Other models, or Move to this model.`);
+    if (!this.inScope(topic)) return this.fail(`"${topic.title}" was made on another model. Open that model to use it.`);
     const ref = viewpointGuid ? topic.viewpoints.find((v) => v.guid === viewpointGuid) : topic.viewpoints.find((v) => v.data);
     if (!ref) return this.fail(viewpointGuid ? `No viewpoint ${viewpointGuid} in this topic` : 'This topic has no viewpoint');
     if (!ref.data) return this.fail(ref.problem ?? 'The viewpoint file could not be read');
@@ -880,6 +851,7 @@ export class BcfController {
     this.project.topics.push(topic);
     this.dirty = true;
     this.selectedTopic = topic.guid;
+    this.pickSeq++;
     this.setStatus(`Issue created: ${topic.title}`);
     this.recordIssue('issue.create', topic);
     return topic;
@@ -934,6 +906,7 @@ export class BcfController {
     this.project.topics.push(topic);
     this.dirty = true;
     this.selectedTopic = topic.guid;
+    this.pickSeq++;
     this.setStatus(`Issue created: ${topic.title}`);
     return topic;
   }
@@ -1732,7 +1705,9 @@ export class BcfController {
   async exportZip(version: BcfVersion = this.exportVersion): Promise<Uint8Array> {
     this.beforeExport?.();
     await this.beforeExportAsync?.();
-    const project = this.deriveForExport ? this.deriveForExport(this.project) : this.project;
+    // Only the issues of the open model leave the viewer; those of other models stay in the session and in storage.
+    const own: BcfProject = { ...this.project, topics: this.currentTopics };
+    const project = this.deriveForExport ? this.deriveForExport(own) : own;
     const ph = this.projectHook?.collect();
     await this.photoHooks?.hydrate(project.topics);
     let bytes: Uint8Array;
@@ -1742,7 +1717,7 @@ export class BcfController {
       this.photoHooks?.release(project.topics);
     }
     this.dirty = false;
-    const n = this.project.topics.length;
+    const n = project.topics.length;
     this.setStatus(`Exported BCF ${version}: ${n} issue${n === 1 ? '' : 's'}, ${(bytes.length / 1024).toFixed(0)} KB`);
     return bytes;
   }

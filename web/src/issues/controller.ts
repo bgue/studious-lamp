@@ -100,13 +100,10 @@ export class IssuesController {
   /** The filter of the Views tab (the views plugin keeps it in step: `window.__xrayViews.setFilter`). */
   viewFilter: ViewFilter = 'all';
   detail: Detail = null;
-  /** The details of an issue show in the Issue tab of the right sidebar and the Issues list stays a list (a wide screen; plugins/issues.ts keeps it). */
-  dockDetail = false;
-  /** src/plugins/issues.ts sets these: whether the docking is possible here (not on a phone) and the change of the choice. */
-  dockAvailable: () => boolean = () => false;
-  setDockDetail: (on: boolean) => void = () => undefined;
-  /** src/plugins/issues.ts sets this: bring the Issue tab of the right sidebar to the front (an issue was opened on purpose). */
-  dockShow: () => void = () => undefined;
+  /** The details of an issue show in the Properties tab of the right sidebar and the Issues list stays a list (a wide screen); a phone keeps them in the Issues sheet. src/plugins/issues.ts keeps it. */
+  detailInProps = false;
+  /** src/plugins/issues.ts sets this: bring the Properties tab of the right sidebar to the front, showing the issue (an issue was opened on purpose). */
+  showInProps: () => void = () => undefined;
   statusFilter: StatusFilter = 'all';
   /** src/plugins/photos.ts sets this: the photo strip of an issue (thumbnails, Photo button, storage line). Absent: no photos block in the detail. */
   photos: { strip(t: BcfTopic): HTMLElement } | null = null;
@@ -514,21 +511,6 @@ export class IssuesController {
     this.emit();
   }
 
-  // ---------------------------------------------------------------- issues of other models
-
-  openOtherIssue(guid: string): boolean {
-    const t = this.bcf.topic(guid);
-    if (!t) return false;
-    this.bcf.openOther(guid);
-    for (const s of this.sketchesOf(t)) this.markup.openOther(s.id);
-    return true;
-  }
-  moveIssueToModel(guid: string): boolean {
-    const t = this.bcf.topic(guid);
-    if (!t) return false;
-    for (const s of this.sketchesOf(t)) this.markup.moveToModel(s.id);
-    return this.bcf.moveToModel(guid);
-  }
   deleteIssue(guid: string): boolean {
     const ok = this.bcf.deleteTopic(guid);
     if (this.detail?.kind === 'issue' && this.detail.id === guid) this.detail = null;
@@ -557,7 +539,7 @@ export class IssuesController {
     this.showTab?.('issues');
     this.detail = { kind: 'issue', id: guid };
     this.bcf.select(guid);
-    this.dockShow();
+    this.showInProps();
     if (o.apply !== false) {
       const vp = t.viewpoints.find((v) => v.data);
       if (vp) this.applyViewpoint(t, vp);
@@ -676,7 +658,7 @@ export class IssuesController {
 
   // ---------------------------------------------------------------- lists, counts, search
 
-  /** The issues of the loaded model (and those opened from other models), filtered by the chips and the search field. */
+  /** The issues of the loaded model, filtered by the chips and the search field. */
   visibleIssues(o: { hidden?: boolean } = {}): BcfTopic[] {
     const q = this.query.trim().toLowerCase();
     const terms = q.split(/\s+/).filter(Boolean);

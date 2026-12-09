@@ -108,7 +108,7 @@ try {
   });
   check('two windows selected', setup.winIds.length === 2, `ids ${setup.winIds}`);
 
-  await page.click('#issues-panel [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
   await page.click('.xm-menu [data-act=new]');
   await page.fill('#bcf-f-title', 'Window reveal too small');
   await page.fill('#bcf-f-description', 'Check both windows & the reveal.');
@@ -129,13 +129,13 @@ try {
   check('author remembered', created.author === 'smoke@example.org' && created.stored === 'smoke@example.org');
 
   // screenshot with the drawer open and the topic selected (thumbnail needs a moment to decode)
-  await page.waitForFunction(() => { const i = document.querySelector('#issues-panel .is-snap'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 10000 });
+  await page.waitForFunction(() => { const i = document.querySelector(':is(#issues-panel, #issue-detail-panel) .is-snap'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 10000 });
   await page.evaluate(() => window.__xray.app.controller.settle());
   await page.waitForTimeout(500);
   await page.screenshot({ path: resolve(here, 'bcf-drawer.png') });
   console.log('screenshot bench/bcf-drawer.png');
 
-  const [dl21] = await Promise.all([page.waitForEvent('download'), page.click('#issues-panel [data-act="export-2.1"]')]);
+  const [dl21] = await Promise.all([page.waitForEvent('download'), page.click(':is(#issues-panel, #issue-detail-panel) [data-act="export-2.1"]')]);
   const file21 = join(tmp, 'export-2.1.bcfzip');
   await dl21.saveAs(file21);
   check('Export 2.1 downloaded a .bcfzip', /\.bcfzip$/.test(dl21.suggestedFilename()), dl21.suggestedFilename());
@@ -146,7 +146,7 @@ try {
   check('reloaded page starts clean', fresh.sel === 0 && fresh.hides === 0 && fresh.n === 0);
   await page.setInputFiles('input[data-bcf=open]', file21);
   await page.waitForFunction(() => window.__xrayBcf.topics.length === 1, null, { timeout: 15000 });
-  const listed = await page.evaluate(() => ({ items: document.querySelectorAll('#issues-panel [data-issue]').length, title: document.querySelector('#issues-panel [data-issue] .lbl')?.textContent, chips: [...document.querySelectorAll('#issues-panel [data-issue] .it-st, #issues-panel [data-issue] .it-pr')].map((c) => c.title) }));
+  const listed = await page.evaluate(() => ({ items: document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-issue]').length, title: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-issue] .lbl')?.textContent, chips: [...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-issue] .it-st, :is(#issues-panel, #issue-detail-panel) [data-issue] .it-pr')].map((c) => c.title) }));
   check('imported topic is listed with chips', listed.items === 1 && listed.title === 'Window reveal too small' && listed.chips.includes('Open') && listed.chips.includes('High'), JSON.stringify(listed.chips));
 
   // user hides another element first: it must survive Clear viewpoint
@@ -157,7 +157,7 @@ try {
     app.controller.refreshOverrides();
     return other;
   }, setup.hideId);
-  await page.dblclick('#issues-panel [data-issue]'); // double click opens the issue (a click selects it) and applies its view (the viewpoint of its first sketch)
+  await page.dblclick(':is(#issues-panel, #issue-detail-panel) [data-issue]'); // double click opens the issue (a click selects it) and applies its view (the viewpoint of its first sketch)
   await page.waitForTimeout(2500); // a selection fly-to (cinematic plugin) must not move the applied camera
   const applied = await page.evaluate(() => {
     const app = window.__xray.app;
@@ -169,7 +169,7 @@ try {
   check('selection restored', JSON.stringify(applied.sel) === JSON.stringify([...setup.winIds].sort((a, b) => a - b)), `${applied.sel}`);
   check('viewpoint hides the exception element (DefaultVisibility true)', applied.hides.includes(setup.hideId) && applied.hides.includes(userHid) && applied.hides.length === 2, `hides ${applied.hides}`);
   console.log(`    status: ${applied.status}`);
-  await page.click('#issues-panel [data-viewpoint] [data-act=clear]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-viewpoint] [data-act=clear]');
   const cleared = await page.evaluate(() => [...window.__xray.app.settings.overrides.userHides]);
   check('Clear viewpoint restores only what BCF hid', JSON.stringify(cleared) === JSON.stringify([userHid]), `hides ${cleared}`);
 

@@ -105,14 +105,14 @@ try {
   await page.keyboard.press('k');
   await page.waitForSelector('#views-panel [data-view-filter=drawings][aria-pressed=true]');
   check('key K opens the Views tab on With drawings', await page.evaluate(() => window.__xrayViews.filter === 'drawings' && document.querySelector('#views-panel').offsetParent !== null));
-  check('the Issues tab has no Views or Sheets segment', await page.evaluate(() => { window.__xrayIssues.open('issues'); return !document.querySelector('#issues-panel [data-seg]'); }));
+  check('the Issues tab has no Views or Sheets segment', await page.evaluate(() => { window.__xrayIssues.open('issues'); return !document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-seg]'); }));
   await page.waitForSelector('#issues-panel');
   check('the Issues tab says how to start', (await page.textContent('#issues-panel')).includes('No issues for this model'));
   check('status bar says 0 open issues', (await page.textContent('#xray-overlay .xs-issues')) === '0 open issues');
 
   // ------------------------------------------------------------------ part 2: a view with the floating toolbar
-  await page.fill('#issues-panel [data-keep=author]', 'smoke-author');
-  await page.dispatchEvent('#issues-panel [data-keep=author]', 'change');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-keep=author]', 'smoke-author');
+  await page.dispatchEvent(':is(#issues-panel, #issue-detail-panel) [data-keep=author]', 'change');
   await page.evaluate(() => window.__xrayViews.open('all'));
   await page.waitForSelector('#views-panel [data-act=draw-current]');
   check('before drawing there is no view', await page.evaluate(() => window.__xrayViews.list().length === 0));
@@ -178,12 +178,12 @@ try {
   check('the issue viewpoint holds the view drawing (2 annotations)', link.topic.vp[0].ann === 2, String(link.topic.vp[0].ann));
   check('the view detail says In issue, and the view row in the list is tagged Issue', !!(await page.$(`#views-drawings [data-issue-link="${link.topic.guid}"]`)) && (await page.textContent('#views-drawings [data-issue-link]')).includes('In issue:') && !!(await page.$('#views-panel [data-tag=issue]')));
   await page.click('#views-drawings [data-act=open-issue]');
-  await page.waitForSelector('#issues-panel [data-viewpoint] [data-act=edit-drawing]');
-  check('Open issue goes to the issue, whose view row names the view', (await page.textContent('#issues-panel [data-viewpoint]')).includes('Duct clash level 1'));
+  await page.waitForSelector('#issue-detail-panel [data-viewpoint] [data-act=edit-drawing]');
+  check('Open issue goes to the issue, whose view row names the view', (await page.textContent('#issue-detail-panel [data-viewpoint]')).includes('Duct clash level 1'));
   check('status bar counts 1 open issue', (await page.textContent('#xray-overlay .xs-issues')) === '1 open issue');
   const snap0 = await page.evaluate(async () => { const t = window.__xrayBcf.topics[0]; const b = await window.__xrayBcf.composeSnapshot(t.guid); return b ? b.length : 0; });
   // edit the drawings: one more drawing through the issue Edit drawings button
-  await page.click('#issues-panel [data-viewpoint] [data-act=edit-drawing]');
+  await page.click('#issue-detail-panel [data-viewpoint] [data-act=edit-drawing]');
   await page.waitForSelector('#markup-float', { state: 'visible' });
   check('Edit drawings on an issue view shows the toolbar', await page.evaluate(() => window.__xrayMarkup.editing));
   const fa2 = await freeArea();
@@ -320,6 +320,7 @@ try {
   check('"Clear all drawings and issues for this model" asks for a second click', (await page.evaluate(() => window.__xrayWork.counts().issues)) === kept.issues && /Click again to delete/.test(await page.textContent('#views-drawings [data-act=clear-all]')));
   await page.click('#views-drawings [data-act=clear-all]');
   await page.waitForFunction(() => window.__xrayWork.counts().issues === 0 && window.__xrayWork.counts().sketches === 0);
+  await page.evaluate(() => window.__xrayWork.save()); // the clear is written before the page reloads
   await boot();
   await page.evaluate(() => window.__xrayWork.restored());
   check('after clearing and a reload nothing comes back', await page.evaluate(() => window.__xrayMarkup.list().length === 0 && window.__xrayBcf.topics.length === 0));
@@ -327,18 +328,18 @@ try {
   // ------------------------------------------------------------------ part 5c: New issue and Add current view put views into the list
   await setCamera();
   await page.evaluate(() => window.__xrayIssues.open('issues'));
-  await page.waitForSelector('#issues-panel [data-act=fi-menu-plus]');
-  await page.click('#issues-panel [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-plus]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-plus]'); // New issue is in the "+" menu of the compact header
   await page.click('.xm-menu [data-act=new]');
   await page.fill('#bcf-f-title', 'Door swing');
   await page.click('#bcf-f-create');
   await page.waitForFunction(() => window.__xrayBcf.topics.length === 1 && window.__xrayViews.entries('issue').length === 1);
   check('New issue captured the current view: it is listed under In an issue, without drawings', await page.evaluate(() => { const e = window.__xrayViews.entries('issue')[0]; const t = window.__xrayBcf.topics[0]; return e.issue.title === 'Door swing' && !e.hasDrawings && t.viewpoints[0].sketchId === e.setId; }));
-  await page.waitForSelector('#issues-panel [data-viewpoint] [data-act=open-sketch]');
-  await page.click('#issues-panel [data-act=add-sketch]');
+  await page.waitForSelector('#issue-detail-panel [data-viewpoint] [data-act=open-sketch]');
+  await page.click('#issue-detail-panel [data-act=add-sketch]');
   await page.waitForFunction(() => window.__xrayBcf.topics[0].viewpoints.length === 2 && window.__xrayViews.entries('issue').length === 2);
   check('Add current view puts a second view into the issue and the list', await page.evaluate(() => window.__xrayViews.entries('issue').every((e) => e.issue.title === 'Door swing') && window.__xrayViews.list().filter((v) => v.set).length === 2));
-  await page.click('#issues-panel [data-viewpoint] [data-act=open-sketch]');
+  await page.click('#issue-detail-panel [data-viewpoint] [data-act=open-sketch]');
   await page.waitForSelector('#views-drawings [data-issue-link]');
   check('Open in Views shows the view in the Views tab, in its issue', await page.evaluate(() => document.querySelector('#views-panel').offsetParent !== null && window.__xrayIssues.detail?.kind === 'view') && (await page.textContent('#views-drawings [data-issue-link]')).includes('Door swing'));
   await page.evaluate(() => window.__xrayViews.open('all'));

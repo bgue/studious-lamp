@@ -23,6 +23,7 @@
 
 import { el } from './dom';
 import { registerAction } from '../input/actions';
+import { migrateTabId } from './propsPanel';
 
 export const DOCK_KEY = 'xray.dock';
 export const DOCK_TRANSITION_MS = 220;
@@ -47,7 +48,7 @@ export function parseDockState(raw: string | null, narrow: boolean): DockState {
   try {
     const v = JSON.parse(raw ?? 'null') as Partial<DockState> | null;
     if (v && typeof v.collapsed === 'boolean') collapsed = v.collapsed;
-    if (v && typeof v.tab === 'string' && v.tab) tab = v.tab;
+    if (v && typeof v.tab === 'string' && v.tab) tab = migrateTabId(v.tab); // an old stored `issue` tab is the Properties tab now
   } catch {
     /* corrupt: fall through to the defaults */
   }
@@ -239,7 +240,8 @@ export class RightSidebar {
   }
 
   /** Open the sidebar when collapsed and switch to a tab. False for an unknown id. */
-  showTab(id: string): boolean {
+  showTab(rawId: string): boolean {
+    const id = migrateTabId(rawId);
     if (!this.recs.has(id)) return false;
     this.state.tab = id;
     this.state.collapsed = false;
@@ -331,9 +333,18 @@ export function getRightSidebar(): RightSidebar | null {
   return current;
 }
 
+const changeSubs = new Set<() => void>();
+
+/** Runs `cb` whenever the sidebar opens, collapses or changes its tab. Works before the column is built. Returns an unsubscribe function. */
+export function onRightSidebarChange(cb: () => void): () => void {
+  changeSubs.add(cb);
+  return () => changeSubs.delete(cb);
+}
+
 export function setRightSidebar(s: RightSidebar | null): void {
   current = s;
   if (s) {
+    s.onChange(() => { for (const cb of [...changeSubs]) cb(); });
     for (const spec of queued.splice(0)) {
       s.addTab(spec);
     }

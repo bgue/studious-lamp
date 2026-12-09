@@ -1,6 +1,6 @@
 // The photo interface: capture (camera, gallery, file pick, drop, paste), the one-tap markup, the thumbnail strip of an issue, the "add to which
 // issue" chooser of the phone toolbar, the offers made from what the camera knew (a pin where the photo was taken, the photo time) and the
-// full-screen viewer. DOM only; the logic is in service.ts. The Issue tab detail, the dock and the quick-create form all use `PhotoUi.strip`
+// full-screen viewer. DOM only; the logic is in service.ts. The issue details (Properties tab), the dock and the quick-create form all use `PhotoUi.strip`
 // and `PhotoUi.collect`. Docs: docs-features/issues.md, "Photos".
 
 import { el } from '../ui/dom';
@@ -26,7 +26,7 @@ export interface PhotoUiCtx {
   /** Move the pin of an issue to a latitude and longitude; false when the model has no map location. */
   placePin(topicGuid: string, lat: number, lon: number): boolean;
   hasGeoref(): boolean;
-  /** Show an issue in the Issue tab. */
+  /** Show an issue in the Properties tab (a phone: the Issues sheet). */
   open(topicGuid: string): void;
   say(text: string): void;
   pushUndo(label: string, undo: () => void | Promise<void>): void;

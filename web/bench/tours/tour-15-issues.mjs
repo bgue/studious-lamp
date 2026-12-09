@@ -8,7 +8,9 @@ import { drawThreeThings } from './views-helpers.mjs';
 
 const tour = await startTour('tour-15-issues');
 const issues = (page) => page.evaluate(() => (window.__xrayBcf.currentTopics ?? window.__xrayBcf.topics).map((t) => ({ guid: t.guid, title: t.title, status: t.topicStatus, priority: t.priority, assignedTo: t.assignedTo, due: t.dueDate, comments: t.comments.length })));
-const items = (page) => page.locator('#sidebar .is-item');
+const items = (page) => page.locator('#sidebar .tr.k-issue');
+// on a wide screen the detail of the selected issue is in the Properties tab of the right sidebar
+const detailPane = (page) => page.locator('#dk-pane-properties .props-issue');
 const status = (page) => ui.statusText(page).then((t) => t.replace(/\s+/g, ' '));
 
 await tour.step('15.1 Try it: Make issue from the view with drawings, the Issues tab, New issue', async () => {
@@ -38,19 +40,18 @@ await tour.step('15.1 Try it: Make issue from the view with drawings, the Issues
   await page.waitForTimeout(400);
   tour.check('step 4: "Your issue is in the list"', (await items(page).count()) === 1, await page.locator('#sidebar').innerText().then((t) => t.replace(/\s+/g, ' ').slice(0, 200)));
   const tags = await items(page).first().innerText();
-  tour.check('step 4: "with status, priority, the number of views, comments and assignee"', /1 view/.test(tags), tags.replace(/\n/g, ' | '));
+  tour.check('step 4: "with status, priority, the number of views, comments and assignee"', /1 view/i.test(tags), tags.replace(/\n/g, ' | '));
   const sb = await status(page);
   tour.check('step 4: "The status bar shows 1 open issues"', /1 open issues?/.test(sb), sb.slice(0, 200));
   // step 5
   const c0 = await ui.cam(page);
   await items(page).first().click();
   await page.waitForTimeout(1500);
-  tour.check('step 5: "Click the issue. Its detail opens in the same column"', await page.getByRole('button', { name: '‹ Issues' }).isVisible());
-  const d5 = await page.locator('#sidebar').innerText();
+  tour.check('step 5: "Click the issue. Its detail opens in the Properties tab on the right"', await detailPane(page).isVisible() && /Issue #\d+/.test(await page.locator('#dk-pane-properties .props-switch').innerText()));
+  const d5 = await detailPane(page).innerText();
   tour.check('step 5: the views block has Apply, Clear, Edit drawings and Open in Views', ['Apply', 'Clear', 'Edit drawings', 'Open in Views'].every((b) => d5.includes(b)), d5.replace(/\s+/g, ' ').slice(0, 300));
   void c0;
   await page.getByRole('button', { name: 'Clear', exact: true }).first().click().catch(() => {});
-  await page.getByRole('button', { name: '‹ Issues' }).click();
   // step 6
   await ui.tab(page, 'Views');
   await page.locator('#sidebar .vw-chip', { hasText: /^In an issue/ }).click();
@@ -78,7 +79,7 @@ await tour.step('15.1 Try it: Make issue from the view with drawings, the Issues
   const back = page.getByRole('button', { name: '‹ Issues' });
   if (await back.count()) await back.click();
   await page.waitForTimeout(500);
-  await page.locator('#sidebar .is-item', { hasText: 'View 1' }).first().click();
+  await page.locator('#sidebar .tr.k-issue', { hasText: 'View 1' }).first().click();
   await page.waitForTimeout(2500);
   await page.mouse.move(700, 120);
   await ui.settle(page, 800);
@@ -95,7 +96,7 @@ await tour.step('15.2 Status, priority, assignee, due date, comments, history, l
   await page.locator('#bcf-f-title').fill('Window sill too low');
   await page.locator('#bcf-f-create').click();
   await page.waitForTimeout(2500);
-  const det = page.locator('#sidebar');
+  const det = detailPane(page);
   const stSel = det.getByLabel('Status').first(), prSel = det.getByLabel('Priority').first();
   const stOpts = await stSel.locator('option').allInnerTexts();
   const prOpts = await prSel.locator('option').allInnerTexts();
@@ -123,7 +124,7 @@ await tour.step('15.2 Status, priority, assignee, due date, comments, history, l
   const nViews = await page.evaluate(() => window.__xrayViews.list().length);
   tour.check('"Add current view: saves what you see now as a view and adds it to this issue"', nViews >= 2, String(nViews));
   // list, chips, search
-  await det.getByRole('button', { name: '‹ Issues' }).click();
+  await ui.tab(page, 'Issues');
   await page.waitForTimeout(400);
   const chips = await page.locator('#sidebar .is-fchip').allInnerTexts();
   tour.check('"The list has a search box and the chips All, Open and Closed, each with a count"', chips.length === 3 && /^All 1/.test(chips[0]) && /^Open 1/.test(chips[1]) && /^Closed 0/.test(chips[2]), chips.join(' | '));
@@ -150,9 +151,8 @@ await tour.step('15.2 Status, priority, assignee, due date, comments, history, l
   // closing moves it to Closed
   await items(page).first().click();
   await page.waitForTimeout(800);
-  await page.locator('#sidebar').getByLabel('Status').first().selectOption({ label: 'Closed' });
+  await detailPane(page).getByLabel('Status').first().selectOption({ label: 'Closed' });
   await page.waitForTimeout(500);
-  await page.getByRole('button', { name: '‹ Issues' }).click();
   const sb = await status(page);
   tour.check('"N open issues counts the issues ... that are not resolved, closed ...": 0 open issues after closing', /0 open issues/.test(sb) || !/\d+ open issues?/.test(sb) || /^0/.test(sb), sb.slice(0, 200));
   // reports

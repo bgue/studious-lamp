@@ -1,6 +1,6 @@
 // Photos on issues (docs-features/issues.md, "Photos"): the plugin joins the BCF controller, the Issues panel and the toolbar.
 //   - the service (photos/service.ts) with the browser codec and the IndexedDB store (photos/store.ts);
-//   - the photo strip in the issue detail (the Issues tab, the right-hand Issue tab), the "Start from a photo" part of quick create,
+//   - the photo strip in the issue detail (the Issues sheet, the issue details in the Properties tab), the "Start from a photo" part of quick create,
 //     the camera button of the toolbar ("add to which issue"), paste and drop;
 //   - hooks of the BCF controller: the pictures come out of the store for an export and go into it after an import;
 //   - the pin hover card: the first photo's thumbnail.

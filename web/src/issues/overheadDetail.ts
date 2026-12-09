@@ -2,7 +2,7 @@
 // page (`panes`, `panel`). The markup, style and script are in overheadPanel.ts. Tested in tests/issues-overhead-panel.test.ts.
 //
 // Privacy. A detail carries only what the panel shows: number, title, type, status, priority, level, area, position, description, stage,
-// the dates, and the property sets of the issue as key : value tables (the grouping of the Issue tab, propsModel.setViews). Never labels,
+// the dates, and the property sets of the issue as key : value tables (the grouping of the issue details, propsModel.setViews). Never labels,
 // links, comments, viewpoints or the guid. A person (the assignee, who created or changed the issue) only with `people`, the export's opt-in;
 // without it also no property whose key names a person (personField.ts), no e-mail address in a value and, whatever the opt-in, no property
 // that a template marks private and none whose key names a token, key or password.

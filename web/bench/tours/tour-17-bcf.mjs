@@ -29,7 +29,7 @@ await tour.step('17.2 Try it: make an issue with a drawing, export BCF 2.1, dele
   await ui.tab(page, 'Issues');
   const back = page.getByRole('button', { name: '‹ Issues' });
   if (await back.count()) await back.click();
-  await page.locator('#sidebar .is-item').first().click();
+  await page.locator('#sidebar .tr.k-issue').first().click();
   await page.waitForTimeout(1200);
   tour.check('step 1: "Open the Issues tab and click your issue. Its detail opens."', await page.getByRole('button', { name: 'Export BCF 2.1' }).isVisible());
   // step 2
@@ -75,10 +75,10 @@ await tour.step('17.2 Try it: make an issue with a drawing, export BCF 2.1, dele
   tour.check('step 5: "The issue is back, with its status, priority, comments and snapshot"', reopened.length === 1, JSON.stringify(reopened).slice(0, 200) + ' | ' + (await ui.statusText(page)).replace(/\s+/g, ' ').slice(0, 100) + ' | ' + (await page.locator('#sidebar').innerText()).replace(/\s+/g, ' ').slice(0, 200));
   const back2 = page.getByRole('button', { name: '‹ Issues' });
   if (await back2.count()) await back2.click();
-  await page.locator('#sidebar .is-item').first().click();
+  await page.locator('#sidebar .tr.k-issue').first().click();
   await page.waitForTimeout(2500);
   const st = (await ui.statusText(page)).replace(/\s+/g, ' ');
-  const dtxt = await page.locator('#sidebar').innerText();
+  const dtxt = await page.locator('#dk-pane-properties').innerText();
   tour.check('step 5: "Click it: the camera, selection, hides and cut come back, and the status line says what was applied"', /applied|Viewpoint|viewpoint|Applied|view/i.test(st) || /Apply/.test(dtxt), st.slice(0, 200));
   tour.check('step 5: "The Views tab has a view linked to the issue, with your drawings"', await page.evaluate(() => window.__xrayViews.list().some((v) => v.hasDrawings || v.drawings > 0 || /✎/.test(JSON.stringify(v)))), JSON.stringify(await page.evaluate(() => window.__xrayViews.list())).slice(0, 200));
   // picture: Issues tab after opening a BCF file
@@ -112,12 +112,11 @@ await tour.step('17.2 Opening replaces, unless you have your own; a file for ano
   await page.waitForTimeout(2500);
   const back = page.getByRole('button', { name: '‹ Issues' });
   if (await back.count()) await back.click();
-  await page.locator('#sidebar .is-item').first().click();
+  await page.locator('#sidebar .tr.k-issue').first().click();
   await page.waitForTimeout(800);
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Export BCF 2.1' }).click()]);
   const file = `/tmp/x/${Date.now()}-${dl.suggestedFilename()}`;
   await dl.saveAs(file);
-  await page.getByRole('button', { name: '‹ Issues' }).click();
   // a second own issue, then open the file: it is merged in, not replaced
   await ui.clickElement(page, { cls: 'IfcWindow' });
   await page.getByRole('button', { name: 'New issue' }).first().click();

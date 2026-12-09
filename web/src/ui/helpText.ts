@@ -390,10 +390,10 @@ export const FOLDER_HELP: Record<string, HelpEntry> = {
     'Click a row to see its view. Click Accept to keep it as a Draft, or Discard to drop it.',
     'Report: Appendix J, Coordination tools',
   ),
-  'Right sidebar/Issue tab': h(
-    'The tab holds the details of the chosen issue. The list on the left stays open for you to move between issues.',
+  'Right sidebar/Issue details': h(
+    'The Properties tab holds the details of the chosen issue. The list on the left stays open for you to move between issues.',
     'You read and edit one problem report beside the list, which stays in view on the other side.',
-    'Click the pin button in an issue to dock it here. Click an issue in the list, on the plan or in the 3D view to show it.',
+    'Click an issue in the list, on the plan or in the 3D view to show it here. Click Show element in the line above to see the selected part instead.',
     'Report: Appendix J, Coordination tools',
   ),
   'Tool strip/Plan & split': h(
@@ -1547,9 +1547,9 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Report: Onboarding checklist',
   ),
   'Right sidebar/Properties tab': h(
-    'The tab shows the properties of the selected part: its class, name, storey, material and property sets.',
-    'Click a part and the facts about it appear here. Use the menu of a value to select all parts with the same value.',
-    'Click the tab. Select a part in the view or in the tree.',
+    'The tab shows the properties of the selected part: its class, name, storey, material and property sets. With an issue selected it shows the issue instead; a line above swaps them.',
+    'Click a part and the facts about it appear here. Click an issue and its fields, comments and views appear. Use the menu of a value to select all parts with the same value.',
+    'Click the tab. Select a part in the view or tree. Or pick an issue in the list or on a pin.',
     'Report: Onboarding checklist',
   ),
   'Right sidebar/Classification tab': h(
