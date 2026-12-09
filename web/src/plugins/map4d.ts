@@ -78,6 +78,11 @@ export interface Schedule4dApi {
   report(): LinkReport | null;
   reportHtml(): string | null;
   decide(linkId: string, status: ReviewStatus): boolean;
+  /** Link elements (GlobalIds) to one activity by hand: an accepted manual link that a later `link()` keeps. `previous` is the list to give `restoreLinks` to undo. */
+  assign(code: string, globalIds: readonly string[], o?: { role?: 'build' | 'remove'; replace?: boolean }): ReturnType<import('../map4d/scheduleController').ScheduleController['assignElements']>;
+  restoreLinks(links: import('../schedule/types').ActivityLink[]): void;
+  /** The activities of the plan with dates, percent and element counts (empty without a plan). */
+  activities(): import('../schedule/gantt').GanttActivity[];
   exportLinks(): string | null;
   importLinks(text: string): { links: number; assignments: number; problems: string[]; otherSchedule: boolean };
   /** Build the plan (registered as plan name `4d:<model>`). */
@@ -183,6 +188,9 @@ export const map4dPlugin: AppPlugin = (() => {
         report: () => sc.report,
         reportHtml: () => sc.reportHtml(),
         decide: (id, status) => sc.decide(id, status),
+        assign: (code, ids, o) => sc.assignElements(code, ids, o),
+        restoreLinks: (l) => sc.restoreLinks(l),
+        activities: () => { if (!sc.plan) sc.buildPlan(); return sc.ganttActivities(); },
         exportLinks: () => sc.exportLinksText(),
         importLinks: (t) => sc.importLinksText(t),
         plan: () => sc.buildPlan(),

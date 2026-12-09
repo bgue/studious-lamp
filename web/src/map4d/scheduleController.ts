@@ -48,6 +48,7 @@ import { direct } from './directorHook';
 import { filmName, filmScript } from './filmScript';
 import type { FilmDirected } from './filmScript';
 import { ACTIVITY_IDS_PROPERTY, activityIdsMap } from './ifcio';
+import { newId as newLinkId } from './assignments';
 import { countLinks, decideLink, decisionLinks, parseLinks, serializeLinks } from './linkReview';
 import { emptyConfig, guessConfig, parseConfig, serializeConfig, setNotModelled, setStyle } from './scheduleConfig';
 import type { ParsedConfig } from './scheduleConfig';
@@ -446,6 +447,44 @@ export class ScheduleController {
     this.refreshReport();
     this.changed();
     return true;
+  }
+
+  /**
+   * Link elements to one activity by hand: an accepted `manual` link that a later `link()` keeps. Needs a linked dataset (run `link()` first).
+   * Elements the model does not have are left out and returned. `replace` drops the earlier manual links of the activity first.
+   */
+  assignElements(code: string, globalIds: readonly string[], o: { role?: 'build' | 'remove'; replace?: boolean } = {}): { ok: true; link: string; linked: number; unknown: string[]; previous: ActivityLink[] } | { ok: false; error: string } {
+    const schedule = this.schedule;
+    const model = this.fourDModel();
+    if (!schedule) return { ok: false, error: 'Open a schedule (.xer, .xml or .csv) first.' };
+    if (!model) return { ok: false, error: 'Open a model first.' };
+    if (!this.links) return { ok: false, error: 'Link the schedule first (fourd.link).' };
+    if (!schedule.tasks.some((t) => t.code === code)) return { ok: false, error: `No activity "${code}" in the schedule.` };
+    const known = new Set(model.elements.map((e) => e.globalId));
+    const ids = [...new Set(globalIds)];
+    const good = ids.filter((g) => known.has(g));
+    const unknown = ids.filter((g) => !known.has(g));
+    if (!good.length) return { ok: false, error: 'None of the elements is in the model.' };
+    const role = o.role ?? 'build';
+    const all = this.links.links ?? [];
+    const previous = all.map((l) => ({ ...l }));
+    const kept = o.replace ? all.filter((l) => !(l.activity === code && l.source === 'manual' && l.role === role)) : all;
+    const now = new Date().toISOString();
+    const link: ActivityLink = { id: newLinkId(), activity: code, role, elements: good, source: 'manual', confidence: 1, reasons: ['Assigned by hand'], status: 'accepted', reviewed_at: now, created_at: now };
+    this.links = { ...this.links, links: [...kept, link] };
+    this.plan = null;
+    this.refreshReport();
+    this.changed();
+    return { ok: true, link: link.id, linked: good.length, unknown, previous };
+  }
+
+  /** Put the links back as `assignElements` returned them (its undo). */
+  restoreLinks(links: ActivityLink[]): void {
+    if (!this.links) return;
+    this.links = { ...this.links, links };
+    this.plan = null;
+    this.refreshReport();
+    this.changed();
   }
 
   decideAll(ids: readonly string[], status: ReviewStatus): number {

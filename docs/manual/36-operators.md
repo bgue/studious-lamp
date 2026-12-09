@@ -104,22 +104,96 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-206 operators, 48 of them run without the viewer.
+216 operators, 48 of them run without the viewer.
 
 ### 4D
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `fourd.activities` | read | no | palette, mcp, script |
+| `fourd.assign` | write | no | palette, mcp |
+| `fourd.baseline` | write | no | palette, mcp |
+| `fourd.config.load` | write | no | palette, mcp |
+| `fourd.config.save` | export | no | palette, mcp, script |
 | `fourd.ganttShow` | view | no | palette, mcp, script |
+| `fourd.link` | write | no | palette, mcp |
+| `fourd.load` | write | no | palette, mcp |
+| `fourd.pause` | view | no | palette, mcp, script |
+| `fourd.play` | view | no | palette, mcp, script |
 | `fourd.progressList` | read | no | palette, mcp |
 | `fourd.progressMark` | write | no | palette, mcp |
 | `fourd.seekDate` | view | no | palette, mcp, script |
 | `fourd.stateAt` | read | yes | palette, cli, mcp, script |
+| `fourd.stop` | view | no | palette, mcp, script |
+
+**`fourd.activities`**: 4D: list the activities. The activities of the 4D plan with start and finish dates (ISO), percent complete, whether they are critical, and how many elements they build. The plan is built first when it is not yet.
+
+- `filter` (string, optional): Only activities whose id or name contains this text (not case-sensitive).
+- `onlyCritical` (boolean, default `false`): Only critical activities.
+- `onlyLinked` (boolean, default `false`): Only activities that have elements.
+- `limit` (integer, 1..5000, default `500`): How many to return.
+
+Needs: viewer, model.
+
+**`fourd.assign`**: 4D: assign elements to an activity. Ties elements (GlobalIds) to one activity by hand as an accepted link that later link runs keep. The schedule must be linked first (fourd.link).
+
+- `activity` (string, required): The activity id (task code) in the schedule.
+- `elements` (array, optional): The elements to link. The selection when absent.
+- `role` (string, `build` / `remove`, default `"build"`): build: the activity puts the elements up. remove: it takes them out.
+- `replace` (boolean, default `false`): Drop the earlier hand-made links of this activity and role first.
+
+Needs: viewer, model.
+
+**`fourd.baseline`**: 4D: set or clear the baseline. Reads a second schedule as the baseline (matched by activity id) that the variance view and the Gantt compare against, or clears it.
+
+- `file` (object, a file, optional): The baseline schedule file. In the viewer the file picker opens when it is absent.
+- `clear` (boolean, default `false`): Remove the baseline. No file is read.
+- `project` (string, optional): The project (short name) to take when the file holds several.
+
+Needs: viewer, model.
+
+**`fourd.config.load`**: 4D: load a configuration. Reads a .4d.json file and replaces the 4D configuration with it. Problems in the file are listed and the fields concerned are left out.
+
+- `file` (object, a file, optional): The .4d.json file. In the viewer the file picker opens when it is absent.
+
+Needs: viewer, model.
+
+**`fourd.config.save`**: 4D: save the configuration. Hands out the 4D configuration (rules, styles, split rules, activities marked not in the model) as a .4d.json file.
+
+- `name` (string, default `"config"`): The file name without the extension.
+
+Needs: viewer, model.
 
 **`fourd.ganttShow`**: 4D: Gantt chart. Opens, folds or closes the Gantt chart along the bottom of the 3D view (it needs a 4D plan, see the 4D tab), and can zoom its time scale. State: open (expanded), collapse (header only), toggle (fold or expand) or close.
 
 - `state` (string, `open` / `collapse` / `toggle` / `close`, default `"open"`): open the chart expanded, fold it to its header, toggle, or close it.
 - `zoom` (string, `fit` / `weeks` / `months`, optional): Also zoom the time scale: fit the whole job, weeks or months.
+
+Needs: viewer, model.
+
+**`fourd.link`**: 4D: link the schedule to the model. Runs the linker: native tasks, an id property, the configuration and the location, trade and zone assignments tie activities to elements, and activities left over get proposals that stay proposed until they are decided. Hand-made assignments are kept.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`fourd.load`**: 4D: open a schedule. Reads a schedule file (Primavera P6 .xer, Microsoft Project XML, a CSV table or an IFC with a work schedule; the format is found from the content) as the schedule of the 4D tab, or takes the work schedule inside the model. Link it next with fourd.link.
+
+- `file` (object, a file, optional): The schedule file. In the viewer the file picker opens when it is absent.
+- `fromModel` (boolean, default `false`): Use the work schedule inside the model IFC instead of a file.
+- `project` (string, optional): The project (short name) to take when the file holds several.
+
+Needs: viewer, model.
+
+**`fourd.pause`**: 4D: pause the film. Pauses the playing 4D film where it is. fourd.play carries on.
+
+- No parameters.
+
+Needs: viewer.
+
+**`fourd.play`**: 4D: play the film. Plays the 4D film from the start or from a date, or carries on a paused one. The schedule has to be linked first.
+
+- `from` (string, optional): Start at this schedule date (2026-03-15). The start of the plan when absent.
 
 Needs: viewer, model.
 
@@ -154,6 +228,12 @@ Needs: viewer, model.
 - `limit` (integer, 1..5000, default `500`): The most elements listed.
 
 Needs: model.
+
+**`fourd.stop`**: 4D: stop the film. Stops the 4D film and puts the view back as it was.
+
+- No parameters.
+
+Needs: viewer.
 
 ### BCF
 
