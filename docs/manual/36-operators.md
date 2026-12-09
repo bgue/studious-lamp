@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-166 operators, 48 of them run without the viewer.
+179 operators, 48 of them run without the viewer.
 
 ### 4D
 
@@ -395,13 +395,118 @@ Needs: model.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `flythrough.create` | write | no | palette, mcp |
+| `flythrough.delete` | write | no | palette, mcp |
+| `flythrough.duplicate` | write | no | palette, mcp |
+| `flythrough.export` | export | no | palette, mcp, script |
+| `flythrough.get` | read | no | palette, mcp, script |
+| `flythrough.import` | write | no | palette, mcp |
+| `flythrough.keyframe.add` | write | no | palette, mcp |
+| `flythrough.keyframe.delete` | write | no | palette, mcp |
+| `flythrough.keyframe.move` | write | no | palette, mcp |
+| `flythrough.keyframe.update` | write | no | palette, mcp |
+| `flythrough.list` | read | no | palette, mcp, script |
 | `flythrough.play` | view | no | palette, mcp, script |
+| `flythrough.rename` | write | no | palette, mcp |
+| `flythrough.set` | write | no | palette, mcp |
 | `flythrough.stop` | view | no | palette, mcp, script |
+
+**`flythrough.create`**: Fly-through: new. Makes an empty fly-through and makes it the active one.
+
+- `name` (string, optional): The name; the next free "Fly-through N" when absent.
+
+Needs: viewer, model.
+
+**`flythrough.delete`**: Fly-through: delete. Deletes one fly-through. The run can be undone with ops.undoLast.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+
+Needs: viewer, model.
+
+**`flythrough.duplicate`**: Fly-through: duplicate. Copies a fly-through with its keyframes and makes the copy the active one.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+
+Needs: viewer, model.
+
+**`flythrough.export`**: Fly-through: export a file. Writes a fly-through, or all of them, as a JSON file that flythrough.import and the Views tab read.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `all` (boolean, default `false`): Write every fly-through of the model.
+- `thumbnails` (boolean, default `true`): Keep the small pictures of the keyframes. Off makes a smaller file.
+
+Needs: viewer.
+
+**`flythrough.get`**: Fly-through: read one. One fly-through: its options, its duration and every keyframe with its timing, caption and camera.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+
+Needs: viewer.
+
+**`flythrough.import`**: Fly-through: import a file. Adds the fly-throughs of an exported file to this model. A name that is taken gets a number. The file picker opens in the viewer when no file is given.
+
+- `file` (object, a file, optional): The .json file from flythrough.export or the Views tab.
+
+Needs: viewer, model.
+
+**`flythrough.keyframe.add`**: Fly-through: add a keyframe. Adds a keyframe from the current view or from a saved shot, at the end or at a position. The fields are the ones of flythrough.keyframe.update.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `from` (string, `current` / `shot`, default `"current"`): current takes the view on screen; shot takes a saved shot.
+- `shot` (string, optional): With from shot: the name, id or position of the shot.
+- `at` (integer, 1..200, optional): The position to insert at, counted from 1. At the end when absent.
+- `fields` (object, optional): Name, hold, travel, ease, fade, fade length, switch point, caption and hover card of the new keyframe.
+
+Needs: viewer, model.
+
+**`flythrough.keyframe.delete`**: Fly-through: delete a keyframe. Deletes one keyframe of a fly-through.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `index` (integer, 1..200, required): The keyframe, counted from 1 as the timeline shows them.
+
+Needs: viewer, model.
+
+**`flythrough.keyframe.move`**: Fly-through: move a keyframe. Moves a keyframe to another position in the timeline.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `from` (integer, 1..200, required): The keyframe, counted from 1 as the timeline shows them.
+- `to` (integer, 1..200, required): The new position, counted from 1.
+
+Needs: viewer, model.
+
+**`flythrough.keyframe.update`**: Fly-through: update a keyframe. Changes a keyframe: its name, hold, travel time, ease, fade, switch point, caption or hover card, and with fromCurrent also the view it holds.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `index` (integer, 1..200, required): The keyframe, counted from 1 as the timeline shows them.
+- `fields` (object, optional): The fields to change.
+- `fromCurrent` (boolean, default `false`): Replace the camera and state of the keyframe with the current view.
+
+Needs: viewer, model.
+
+**`flythrough.list`**: Fly-throughs: list. The fly-throughs of this model with the number of keyframes, the duration and which one is active.
+
+- No parameters.
+
+Needs: viewer.
 
 **`flythrough.play`**: Fly-through: play. Plays the active fly-through, or the one with this name.
 
 - `name` (string, optional): Name of the fly-through; the active one when empty.
 - `loop` (boolean, default `false`): Play again and again.
+
+Needs: viewer, model.
+
+**`flythrough.rename`**: Fly-through: rename. Renames a fly-through. A name that is taken gets a number.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `name` (string, required): The new name.
+
+Needs: viewer, model.
+
+**`flythrough.set`**: Fly-through: set options. Sets the options of a fly-through: timing by speed or by seconds per segment, the speed, look at the selection, loop and keep pins and drawings on screen.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `options` (object, required): The options to change; the others stay.
 
 Needs: viewer, model.
 
