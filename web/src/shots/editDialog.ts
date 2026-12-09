@@ -154,7 +154,7 @@ export function openShotDialog(initial: SavedView, mode: ShotDialogMode, host: S
   bar.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap';
   const cancel = document.createElement('button');
   cancel.type = 'button';
-  cancel.textContent = 'Cancel';
+  cancel.textContent = mode === 'edit' ? 'Cancel' : 'Close';
   const still = document.createElement('button');
   still.type = 'button';
   still.textContent = 'Take still';
