@@ -15,7 +15,6 @@ import pytest
 from tl_core.auth.module_grants import GrantModuleRole, grant_module_role
 from tl_core.auth.queries import find_account
 from tl_core.files.uploads import PendingUploads
-from tl_web import routers
 
 HIDDEN = "HIDDEN1"  # every reader but the admin holds only `viewer` here (explicit grant)
 OPEN = "P123"
@@ -28,8 +27,7 @@ def jpeg(n: int) -> bytes:
 
 
 @pytest.fixture
-def walk_world(light_world: Any, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
-    monkeypatch.setattr(routers, "PAGE_MODULES", (*routers.PAGE_MODULES, "tl_web.uploads"))
+def walk_world(light_world: Any) -> SimpleNamespace:
     world = light_world
     world.app = world.make_app()
     with world.backend(False) as uow:

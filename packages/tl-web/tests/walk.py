@@ -359,4 +359,9 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "the scan card: a code, not a record key, selects it; the five readers, the one miss and "
         "the sign-in bounce are walked in test_scan_page.py"
     ),
+    ("POST", "/web/uploads/p/{project}"): (
+        "the upload route answers an upload id, a hash, a size and a media type, never record "
+        "text; the file name is not echoed; the five readers, the one 404 and the closed agent "
+        "answer are walked in test_web_uploads_walk.py"
+    ),
 }

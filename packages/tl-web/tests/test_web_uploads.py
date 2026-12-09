@@ -15,7 +15,7 @@ import pytest
 from tl_api.auth import BODY_LIMITS
 from tl_core.services.settings import ChangeSetting
 from tl_core.services.settings import handle_change_setting as _handle_change_setting
-from tl_web import routers, uploads
+from tl_web import uploads
 
 handle_change_setting = partial(_handle_change_setting, check_writer=False)
 
@@ -40,9 +40,8 @@ def sha(data: bytes) -> str:
 
 
 @pytest.fixture
-def up(light_world: Any, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+def up(light_world: Any) -> SimpleNamespace:
     """The world's app with the upload route mounted, and helpers that act as a signed-in person."""
-    monkeypatch.setattr(routers, "PAGE_MODULES", (*routers.PAGE_MODULES, "tl_web.uploads"))
     world = light_world
     world.app = world.make_app()
 
