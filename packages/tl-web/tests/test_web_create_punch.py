@@ -141,9 +141,10 @@ def test_a_person_without_the_view_word_and_a_bad_project_id_get_the_one_404_pag
     vic = w.web("vic")  # one session: the page carries its csrf token
     missing = env.send(vic, env.form(), path=f"{P}/new/NoSuchCommand")
     refused = env.send(vic, env.form(), path=f"{NEW}/form")
-    unknown = env.send(w.web("uma"), env.form(), path="/web/p/-bad/new/RaisePunchItem/form")
+    unknown = env.send(vic, env.form(), path="/web/p/-bad/new/RaisePunchItem/form")
     assert missing.status_code == refused.status_code == unknown.status_code == 404
     assert refused.content == missing.content
+    assert unknown.content == missing.content
     env.untouched()
 
 
@@ -162,10 +163,10 @@ def test_a_post_with_no_photo_raises_one_punch_item(env: Env, htmlkit: Any) -> N
 def test_two_uploaded_photos_attach_to_the_new_item_and_show_on_its_record(env: Env) -> None:
     ids = [env.hold(jpeg(1)), env.hold(jpeg(2))]
     assert env.send(env.w.web("uma"), env.form(ids)).status_code == 200
-    assert len(env.raised()) == 1
+    (made,) = env.raised()
     files = env.files()
     assert len(files) == 2
-    assert {f["record_id"] for f in files} == {files[0]["record_id"]}
+    assert {f["record_id"] for f in files} == {made["stream_id"]}  # the PunchItem's own record
     for f in files:
         assert f["slot"] == "photo" and f["status"] == "available"
         assert f["uploaded_by"] == "user:uma"
