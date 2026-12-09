@@ -1,0 +1,27 @@
+id: https://example.org/throughline/modules/models
+name: tl_mod_models
+title: "The Models module (registered 3D models and scopes)"
+description: >-
+  Registered models for the viewer (ADR-0033 decisions 3, 4, 9). A `Model` is one registered 3D model; a `Scope` is a
+  named part of a model (an IWP slice, a CWA); a `Viewpoint` is a saved view of a model. A model or scope has one of two
+  storage modes: `stored` (the file is a file of a document revision in our store; the record holds no address) or
+  `external` (the file stays in the owner's storage; the record holds one https address and no bytes, and the server
+  never fetches, proxies, caches, signs or checks it). This module names no converter and no viewer library (ADR-0006).
+
+  Storage rule (ADR-0010): every record of this module is a row of `cur_core_record` and a row of the module's own
+  current-state table, joined on `id`.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - model
+  - scope
+  - viewpoint
+  - events
+default_range: string
+annotations:
+  tl:module: models

@@ -60,6 +60,10 @@ Classes:
 | `materials.ProjectItem` | Project item | `none` | Online only. |
 | `materials.Receipt` | Receipt | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `materials.StockLot` | Stock lot | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
+| `models.Model` | Model | `none` | Online only. |
+| `models.ModelRevision` | Model revision | `none` | Online only. |
+| `models.Scope` | Model scope | `none` | Online only. |
+| `models.Viewpoint` | Viewpoint | `draft_only` | Drafts offline; issue, number and sign happen on the authority. |
 | `permits.GasTest` | Gas test | `none` | Online only. |
 | `permits.Isolation` | Isolation | `none` | Online only. |
 | `permits.Permit` | Permit | `none` | Online only. |

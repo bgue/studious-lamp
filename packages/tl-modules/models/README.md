@@ -1,0 +1,27 @@
+# tl-mod-models (`tl_mod_models`)
+
+Registered 3D models for the viewer (ADR-0033 decisions 3, 4, 9): a model, a scope (a named part of a model) and
+a saved view. Part 1 of MOD-1: schema, records, commands, `tl model`, the confidentiality rows. No converter,
+no viewer library (ADR-0006); nothing is opened, resolved or served from here.
+
+Storage: `stored` (a file of a document revision; no address on the record) or `external` (one https address of at
+most 2 000 characters, no user part, never fetched, proxied, cached or signed). `storage` is fixed at registration.
+
+## Access words
+| Word | Table word | Used by |
+|---|---|---|
+| `models.view` | `read` | the read views (next piece) |
+| `models.register` | `user` | `RegisterModel`, `AddModelRevision`, `AddScope` |
+| `models.retire` | `controller` | `RetireModel`, `RetireScope` |
+
+No agent holds a word of this module (authorization is closed for agents).
+
+## Surfaces
+| Surface | What |
+|---|---|
+| Commands (`module.py` `COMMANDS`) | five; `Viewpoint` has none (`service.record_viewpoint` is for `CreateFromFragment`) |
+| CLI (`cli.py`) | `tl model register, add-revision, retire, list, show`; `tl model scope add, retire, list, show` |
+| Read (`views.py`) | `list_models`, `get_model`, `revisions_of`, `list_scopes`, `get_scope`, each with a viewer |
+
+Locator rule: `locator.check_locator`, the one function every command that takes an address uses.
+Module page: [`docs/modules/models/README.md`](../../../docs/modules/models/README.md). Rules: `AGENTS.md`.

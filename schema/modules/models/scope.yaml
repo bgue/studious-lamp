@@ -1,0 +1,78 @@
+id: https://example.org/throughline/modules/models/scope
+name: tl_mod_models_scope
+title: Model scopes (ADR-0033)
+description: >-
+  A scope is a mini-model: a named part of a model, such as an IWP slice or a CWA. It has its own storage mode, like a
+  model: `stored` (a document) or `external` (one https address). Its title is the envelope title (at most 120
+  characters). `link_id` may name the record (an IWP, a CWA) the scope stands for.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+  - model
+default_range: string
+annotations:
+  tl:module: models
+
+classes:
+  Scope:
+    title: Model scope
+    description: >-
+      One scope of a model. Record type `models.Scope`. Offline class `none`. A scope is hidden when its model is
+      (`model_id`, class by join). When its model is retired it answers as retired (read, not an event).
+    annotations:
+      tl:current_state: true
+      tl:record_types: "models.Scope"
+      tl:offline: none
+      tl:table: cur_models_scope
+      tl:ix_model: "model_id"
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      model_id:
+        range: Ulid
+        required: true
+        description: "The model it is a part of. The confidentiality subject."
+      storage:
+        range: ModelStorage
+        required: true
+        description: "`stored` or `external` (`ModelStorage`); fixed at registration."
+      document_id:
+        range: Ulid
+        description: "The document whose file is the scope; set when stored, null when external."
+      locator:
+        pattern: "^https://\\S{1,1992}$"
+        description: "The https address when external, at most 2000 characters, no user or password part; null when stored."
+      link_id:
+        range: Ulid
+        description: "The record (an IWP, a CWA) the scope stands for; null when none."
+      lifecycle:
+        range: ModelLifecycle
+        required: true
+        ifabsent: string(active)
+        description: "active or retired (`ModelLifecycle`); default active."
+      added_by:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "Actor text of who added it, at most 64 characters."
+      retired_by:
+        pattern: "^.{1,64}$"
+        description: "Actor who retired it; null unless retired."
+      retire_reason:
+        pattern: "^[\\s\\S]{1,300}$"
+        description: "Why it was retired, at most 300 characters; null unless retired."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event applied to this row."

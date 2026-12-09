@@ -64,6 +64,10 @@ words:
   qr.view: read
   qr.issue: user
   qr.revoke: controller
+  # models: registered 3D models, their scopes and saved views (P2-VP2, ADR-0033; no agent word)
+  models.view: read
+  models.register: user
+  models.retire: controller
   quality.checklist.edit: user
   quality.checklist.publish: controller
   quality.inspection.plan: user

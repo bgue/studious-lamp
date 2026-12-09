@@ -251,6 +251,10 @@ TABLES = {
     "documents.DerivedDocument": "cur_documents_derived_document",
     "documents.ProcessingJob": "cur_documents_processing_job",
     "core.Constraint": "cur_core_constraint",
+    "models.Model": "cur_models_model",
+    "models.ModelRevision": "cur_models_model_revision",
+    "models.Scope": "cur_models_scope",
+    "models.Viewpoint": "cur_models_viewpoint",
 }
 Row = tuple[str, str, Mapping[str, Any]]  # (record id, type, columns of its type table)
 
@@ -332,6 +336,20 @@ def world_rows() -> list[Row]:
     add("si_res", "scaffold.ScaffoldInspection", scaffold_id="sf_res")
     add("si_int", "scaffold.ScaffoldInspection", scaffold_id="sf_int")
     add("si_req", "scaffold.ScaffoldInspection", scaffold_id="sf_req")
+    # models (P2-VP2 S4): a stored model by its document, an external one by its own class, and
+    # a revision, a scope (no document of its own: the second subject of ``ALSO_SUBJECT_LINKS``
+    # is the old statement's blind spot, tested in the models module) and a viewpoint by model
+    add("mo_res", "models.Model", document_id="d_res")
+    add("mo_int", "models.Model", document_id="d_int")
+    add("mo_ext_res", "models.Model", confidentiality="restricted")
+    add("mo_ext_int", "models.Model")
+    add("mr_res", "models.ModelRevision", model_id="mo_ext_res")
+    add("mr_int", "models.ModelRevision", model_id="mo_ext_int")
+    add("ms_res", "models.Scope", model_id="mo_res")
+    add("ms_int", "models.Scope", model_id="mo_int")
+    add("ms_ext", "models.Scope", model_id="mo_ext_res")
+    add("mv_res", "models.Viewpoint", model_id="mo_res")
+    add("mv_int", "models.Viewpoint", model_id="mo_int")
     # forms: classes, drafts, authors, subjects, intake
     done = "2026-11-01"
     add("f_int", SUB, answer_class="internal", author="user:ann", submitted_on=done)
@@ -461,6 +479,7 @@ def test_the_world_has_every_source_and_both_hops() -> None:
         "cur_documents_document",
         "cur_forms_submission",
         "cur_legacy_load_run",
+        "cur_models_model",
     }
     assert _HOPS == 2
     assert {row[0] for row in SUBJECT_LINKS if is_module_record_type(row[0])} == {
@@ -481,6 +500,57 @@ def test_the_whole_set_is_the_old_set(world: tuple[DbTarget, list[str]], who: st
         assert old <= set(ids)
         # the world is rich enough that the answer is neither empty nor everything
         assert 0 < len(old) < len(ids) or who == "ctl_ann"
+
+
+@pytest.mark.parametrize("who", sorted(VIEWERS))
+def test_only_scopes_and_viewpoints_with_a_hidden_own_document_differ_from_the_old_set(
+    new_db: Callable[[], DbTarget], who: str
+) -> None:
+    """The one place the new statement answers more than the old (P2-VP2 S4, the second subject):
+    a scope, or a viewpoint pinned to one, whose own document the viewer may not read is hidden
+    under a model the viewer may read. Everything else, the models rows included, is the old
+    answer: new == old plus exactly those records, for a viewer without clearance of the document,
+    and new == old for one with it."""
+    own = {
+        "ms_doc_res": ("models.Scope", {"model_id": "mo_int", "document_id": "d_res"}, "d_res"),
+        "ms_doc_priv": ("models.Scope", {"model_id": "mo_int", "document_id": "d_priv"}, "d_priv"),
+        "ms_doc_int": ("models.Scope", {"model_id": "mo_int", "document_id": "d_int"}, "d_int"),
+        "ms_doc_none": ("models.Scope", {"model_id": "mo_int"}, None),
+        "mv_doc_res": (
+            "models.Viewpoint",
+            {"model_id": "mo_int", "scope_document_id": "d_res"},
+            "d_res",
+        ),
+        "mv_doc_priv": (
+            "models.Viewpoint",
+            {"model_id": "mo_int", "scope_document_id": "d_priv"},
+            "d_priv",
+        ),
+        "mv_doc_int": (
+            "models.Viewpoint",
+            {"model_id": "mo_int", "scope_document_id": "d_int"},
+            "d_int",
+        ),
+        "mv_doc_none": ("models.Viewpoint", {"model_id": "mo_int"}, None),
+    }
+    target = new_db()
+    create_schema(target)
+    extra: list[Row] = [(rid, typ, cols) for rid, (typ, cols, _) in own.items()]
+    with open_uow(target) as uow:
+        ids = build_world(uow.conn(), [*world_rows(), *extra])
+    viewer = VIEWERS[who]
+    with open_uow(target, readonly=True) as uow:
+        conn = uow.conn()
+        old = ids_of(conn, old_hidden_sql(viewer), viewer)
+        new = ids_of(conn, cf.hidden_sql(viewer), viewer)
+        plus = {rid for rid, (_, _, doc) in own.items() if doc is not None and doc in old}
+        assert new == old | plus
+        assert not plus & old  # the old statement misses exactly these
+        assert cf.hidden_among(conn, ids, viewer) == new
+    if who == "lowest":  # the case is not vacuous: a reader without clearance gets all four
+        assert plus == {"ms_doc_res", "ms_doc_priv", "mv_doc_res", "mv_doc_priv"}
+    if who == "ctl":  # clearance of restricted, not of a privileged document
+        assert plus == {"ms_doc_priv", "mv_doc_priv"}
 
 
 @pytest.mark.parametrize("who", ["lowest", "ann", "ctl"])

@@ -25,6 +25,7 @@ from tl_core import intent
 from tl_core import modules as tl_modules
 from tl_core.modules import ModuleSpec, use_modules
 from tl_core.services.commands import Command
+from tl_mod_models.module import COMMANDS as MODELS_COMMANDS
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
 from tl_testkit.api.harness import Harness
@@ -45,6 +46,7 @@ REQUISITION_NAMES = [
 
 # The scaffold module (P2-I4B) was added after the capture and is served from its hooks too.
 SCAFFOLD_NAMES = sorted(c.model.__name__ for c in SCAFFOLD_COMMANDS)
+MODELS_NAMES = sorted(c.model.__name__ for c in MODELS_COMMANDS)  # P2-VP2 S4
 # P2-TOOLS-SW1: the settings form asks which layers the signed-in person may write.
 SETTINGS_ROUTES = {"GET /settings/writable"}
 # P2-UX2-PA1: the grant capability and the exact-name person find.
@@ -406,7 +408,8 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert [r for r in OLD_COMMANDS if r not in new] == []
     requisitions = [r for r in added if r[2] == "requisitions"]
     scaffold = [r for r in added if r[2] == "scaffold"]
-    assert len(requisitions) + len(scaffold) == len(added)
+    models = [r for r in added if r[2] == "models"]
+    assert len(requisitions) + len(scaffold) + len(models) == len(added)
     assert sorted(r[0] for r in requisitions) == sorted(REQUISITION_NAMES)
     assert {(r[0], r[1]) for r in requisitions} == {
         (c.model.__name__, c.access) for c in REQUISITIONS_COMMANDS
@@ -414,7 +417,8 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     assert {(r[0], r[1]) for r in scaffold} == {
         (c.model.__name__, c.access) for c in SCAFFOLD_COMMANDS
     }
-    assert len(new) == len(OLD_COMMANDS) + 10 + len(SCAFFOLD_COMMANDS)
+    assert {(r[0], r[1]) for r in models} == {(c.model.__name__, c.access) for c in MODELS_COMMANDS}
+    assert len(new) == len(OLD_COMMANDS) + 10 + len(SCAFFOLD_COMMANDS) + len(MODELS_COMMANDS)
 
 
 #: P2-UX1-U1b: the names of the people on a project (closed to agents).
@@ -430,6 +434,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     assert new - old == (
         {f"POST /commands/{n}" for n in REQUISITION_NAMES}
         | {f"POST /commands/{n}" for n in SCAFFOLD_NAMES}
+        | {f"POST /commands/{n}" for n in MODELS_NAMES}
         | SCAFFOLD_ROUTES
         | FORMS_ROUTES
         | PEOPLE_ROUTES
@@ -437,8 +442,10 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         | PROJECT_ADMIN_ROUTES
     )
     assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
-        SCAFFOLD_ROUTES
-    ) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(SETTINGS_ROUTES) + len(PROJECT_ADMIN_ROUTES)
+        MODELS_NAMES
+    ) + len(SCAFFOLD_ROUTES) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(SETTINGS_ROUTES) + len(
+        PROJECT_ADMIN_ROUTES
+    )
 
 
 # --- 3: the requisitions commands are served ---

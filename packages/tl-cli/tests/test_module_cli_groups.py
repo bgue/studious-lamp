@@ -71,6 +71,7 @@ OLD_GROUPS = [
     "checklist",  # P2-INSP-T05 (tl checklist, the quality module's group by hook)
     "form",  # V3-F1a (tl form, the forms module's group by hook)
     "intake",  # V3-F4 (tl intake, the forms module's second group by hook)
+    "model",  # P2-VP2 S4 (tl model, the models module's group by hook)
 ]
 
 OLD_SUBGROUPS = {

@@ -1,0 +1,141 @@
+id: https://example.org/throughline/modules/models/model
+name: tl_mod_models_model
+title: Models and their external revisions (ADR-0033)
+description: >-
+  A model is one registered 3D model. Its title is the envelope title (at most 120 characters). `storage` is fixed at
+  registration. A `stored` model names a document (`document_id`); its revisions are the document's own revisions. An
+  `external` model has no document; each address it has been known by is a `ModelRevision`, and a new address is a new
+  revision. Neither record holds a file.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: models
+
+enums:
+  ModelStorage:
+    description: Where the bytes of a model or scope are.
+    permissible_values:
+      stored:
+        description: A file of a document revision in our store. The record holds no address.
+      external:
+        description: A file in the owner's storage. The record holds one https address and no bytes.
+  ModelLifecycle:
+    description: Whether a model or scope is in use.
+    permissible_values:
+      active:
+        description: In use.
+      retired:
+        description: Taken out of use; never deleted.
+
+classes:
+  Model:
+    title: Model
+    description: >-
+      One registered model. Record type `models.Model`. Offline class `none`: a model is registered and retired on the
+      authority. A stored model is hidden with its document (`document_id`, class by join); an external model is its own
+      subject and has the class in `confidentiality` (null is `internal`).
+    annotations:
+      tl:current_state: true
+      tl:record_types: "models.Model"
+      tl:offline: none
+      tl:table: cur_models_model
+      tl:ix_document: "document_id"
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      storage:
+        range: ModelStorage
+        required: true
+        description: "`stored` or `external` (`ModelStorage`); fixed at registration."
+      document_id:
+        range: Ulid
+        description: "The document whose revision files are the model; set when stored, null when external. The confidentiality subject."
+      lifecycle:
+        range: ModelLifecycle
+        required: true
+        ifabsent: string(active)
+        description: "active or retired (`ModelLifecycle`); default active."
+      confidentiality:
+        pattern: "^(internal|restricted|privileged)$"
+        description: "Class of an external model; null is `internal`. Only the class rules of a later piece set it."
+      registered_by:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "Actor text of who registered it, at most 64 characters."
+      retired_by:
+        pattern: "^.{1,64}$"
+        description: "Actor who retired it; null unless retired."
+      retire_reason:
+        pattern: "^[\\s\\S]{1,300}$"
+        description: "Why it was retired, at most 300 characters; null unless retired."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event applied to this row."
+
+  ModelRevision:
+    title: Model revision
+    description: >-
+      One address an external model has had. Record type `models.ModelRevision`. Immutable once recorded: a new address
+      is a new revision, and the earlier ones stay readable. A stored model has none (its revisions are its
+      document's). Hidden when its model is.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "models.ModelRevision"
+      tl:offline: none
+      tl:table: cur_models_model_revision
+      tl:ix_model: "model_id, seq"
+    unique_keys:
+      model_seq:
+        description: "A sequence number is used once for a model."
+        unique_key_slots:
+          - model_id
+          - seq
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: "Record id; equals the ledger stream id and the `cur_core_record` id."
+      scope:
+        range: ScopeId
+        required: true
+        description: "The project scope, `project:<id>`."
+      model_id:
+        range: Ulid
+        required: true
+        description: "The model. The confidentiality subject."
+      seq:
+        range: integer
+        required: true
+        minimum_value: 1
+        description: "Sequence number in the model, from 1."
+      locator:
+        pattern: "^https://\\S{1,1992}$"
+        required: true
+        description: "The https address, at most 2000 characters, no user or password part. Never fetched by the server."
+      note:
+        pattern: "^[\\s\\S]{1,300}$"
+        description: "What changed, at most 300 characters; null when none."
+      recorded_by:
+        pattern: "^.{1,64}$"
+        required: true
+        description: "Actor text of who recorded it, at most 64 characters."
+      last_seq:
+        range: integer
+        required: true
+        description: "Ledger `seq` of the last event applied to this row."

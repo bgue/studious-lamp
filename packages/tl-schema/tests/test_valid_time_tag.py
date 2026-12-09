@@ -221,6 +221,13 @@ FROZEN: frozenset[str] = frozenset(
         "tl_mod_forms_events.TemplateEditedPayload",
         "tl_mod_forms_events.TemplatePublishedPayload",
         "tl_mod_forms_events.TemplateRetiredPayload",
+        # P2-VP2 S4: a system act, transaction time is the fact (a model, scope, viewpoint)
+        "tl_mod_models_events.ModelRegisteredPayload",
+        "tl_mod_models_events.ModelRetiredPayload",
+        "tl_mod_models_events.ModelRevisionAddedPayload",
+        "tl_mod_models_events.ScopeAddedPayload",
+        "tl_mod_models_events.ScopeRetiredPayload",
+        "tl_mod_models_events.ViewpointRecordedPayload",
     }
 )
 

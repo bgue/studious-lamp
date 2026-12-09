@@ -63,13 +63,16 @@ def secret_set(world: World) -> tuple[str, str, str, str]:
     return hid, world.gas_test(hid), open_, world.gas_test(open_)
 
 
-def test_the_three_rows_are_the_last_three_subject_links() -> None:
-    assert cf.SUBJECT_LINKS[-3:] == (
+def test_the_three_permits_rows_are_adjacent_subject_links() -> None:
+    # found by type, so a row another module adds after them (models, P2-VP2 S4) does not move them
+    types = [row[0] for row in cf.SUBJECT_LINKS]
+    first = types.index(PERMIT)
+    assert cf.SUBJECT_LINKS[first : first + 3] == (
         ("permits.Permit", "cur_permits_permit", "id", "for_record_id"),
         ("permits.Isolation", "cur_permits_isolation", "id", "point_record_id"),
         ("permits.GasTest", "cur_permits_gas_test", "id", "permit_id"),
     )
-    assert {r[0] for r in cf.SUBJECT_LINKS[-3:]} == {PERMIT, ISOLATION, GAS_TEST}
+    assert {r[0] for r in cf.SUBJECT_LINKS[first : first + 3]} == {PERMIT, ISOLATION, GAS_TEST}
 
 
 def test_a_permit_and_its_gas_test_on_a_restricted_record_are_absent_for_five_readers(

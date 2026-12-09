@@ -197,8 +197,36 @@ SUBJECT_LINKS: Final = (
     ("permits.Permit", "cur_permits_permit", "id", "for_record_id"),
     ("permits.Isolation", "cur_permits_isolation", "id", "point_record_id"),
     ("permits.GasTest", "cur_permits_gas_test", "id", "permit_id"),
+    # models (P2-VP2 S4, ADR-0033). A stored model is hidden with its document (an external one has
+    # none and is its own subject, with the class of its source). An external revision and a scope
+    # are hidden with their model; a viewpoint takes the class of its model, by join, and so of
+    # the model's document on the second hop. No class is copied.
+    # A scope with a document of its own is also hidden with that document, and a viewpoint with
+    # its pinned scope's own document (``ALSO_SUBJECT_LINKS``; the viewpoint holds the id).
+    ("models.Model", "cur_models_model", "id", "document_id"),
+    ("models.ModelRevision", "cur_models_model_revision", "id", "model_id"),
+    ("models.Scope", "cur_models_scope", "id", "model_id"),
+    ("models.Viewpoint", "cur_models_viewpoint", "id", "model_id"),
 )
 _HOPS: Final = 2
+#: A second subject (P2-VP2 S4 review F1). A record of one of these types has one governing subject
+#: in ``SUBJECT_LINKS`` and a second record that must be readable too: a scope is hidden with its
+#: model and also with its own document (a scope may be a stored mini-model with a document of its
+#: own); a viewpoint is hidden with the own document of its pinned scope, copied onto it when it is
+#: recorded (second review F2). ``(type, table, id column, column naming the second record, the
+#: types that record can have)``; only the sources of those types get a part (the statement stays
+#: small); the stricter class of the two wins and a NULL column adds nothing. The second record is
+#: the root of a source (a document); no class is copied and the hops of ``_HOPS`` are not used.
+ALSO_SUBJECT_LINKS: Final = (
+    ("models.Scope", "cur_models_scope", "id", "document_id", frozenset({"documents.Document"})),
+    (
+        "models.Viewpoint",
+        "cur_models_viewpoint",
+        "id",
+        "scope_document_id",
+        frozenset({"documents.Document"}),
+    ),
+)
 #: Record types whose own source row is also checked when a subject governs: a submission's
 #: ``answer_class`` may be higher than its subject's class, and then it hides the submission from
 #: a viewer who may not read that class even when the subject is readable. A record of such a
@@ -407,6 +435,33 @@ def _own_hidden(source: ConfidentialSource, viewer: Viewer, chain: _Chain) -> _P
     )
 
 
+def _also_parts(viewer: Viewer, chain: _Chain) -> list[_Part]:
+    """For each ``ALSO_SUBJECT_LINKS`` row of an installed module and each source: the record is
+    hidden when its second subject is a root record of the source that the viewer may not read
+    (flat anti-join on the source, one subquery, no nesting)."""
+    parts: list[_Part] = []
+    for record_type, table, id_column, column, targets in ALSO_SUBJECT_LINKS:
+        if not is_module_record_type(record_type):
+            continue
+        for source in confidential_sources():
+            if not source.record_types & targets:
+                continue  # that source owns no record the column can name
+            denied = (
+                f"SELECT x.{id_column} FROM {table} x JOIN cur_core_record xr "
+                f"ON xr.id = x.{column} LEFT JOIN {source.table} s "
+                f"ON s.{source.id_column} = xr.id AND ({_allowed(source, viewer)}) "
+                f"WHERE xr.type IN ({_types(source.record_types & targets)}) "
+                f"AND s.{source.id_column} IS NULL"
+            )
+            test = (
+                f"hr.id IN ({denied})"
+                if chain.shared
+                else f"EXISTS ({denied} AND x.{id_column} = hr.id)"
+            )
+            parts.append(f"hr.type = '{record_type}' AND {test}")
+    return parts
+
+
 def _draft_parts(viewer: Viewer, chain: _Chain) -> list[_Part]:
     """The drafts the viewer is not the author of: the draft itself, and a record whose governing
     subject is such a draft. Nothing when the forms module is not installed."""
@@ -464,6 +519,7 @@ def hidden_sql(viewer: Viewer | None = None, *, only: str | None = None) -> str 
     parts: list[_Part] = []
     for source in confidential_sources():
         parts.extend(_source_parts(source, who, chain))
+    parts.extend(_also_parts(who, chain))
     parts.extend(_draft_parts(who, chain))
     if not parts:
         return None
