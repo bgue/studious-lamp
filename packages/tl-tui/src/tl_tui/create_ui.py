@@ -22,6 +22,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from tl_core.services.commands import Command
+from tl_mod_quality.commands import RaisePunchItem
 from tl_mod_requisitions.commands import RaiseRequisition
 
 from tl_tui.action_ui import ENVELOPE, FormField
@@ -102,6 +103,21 @@ def build_general(answers: dict[str, str]) -> RaiseRequisition:
     )
 
 
+# --- build functions: T14 punch (marker)
+def build_punch(answers: dict[str, str]) -> RaisePunchItem:
+    return RaisePunchItem.model_validate(
+        {
+            **ENVELOPE,
+            "subject": answers["subject"],
+            "description": answers["description"] or None,
+            "area": answers["area"] or None,
+            "system": answers["system"] or None,
+            "due_on": answers["due_on"] or None,
+            "category": answers["category"],
+        }
+    )
+
+
 #: ``(command, variant)`` -> the form. Literal entries, one per form ticket.
 CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
     # --- rows: T01a labour (marker)
@@ -160,5 +176,22 @@ CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
             FOR_FIELD,
         ),
         build=build_general,
+    ),
+    # --- rows: T14 punch (marker)
+    ("RaisePunchItem", ""): CreateUi(
+        command="RaisePunchItem",
+        label="Raise a punch item",
+        page="punch",
+        view_word="quality.view",
+        fields=(
+            FormField("subject", "Subject"),
+            FormField("description", "Description", kind="text", required=False),
+            FormField("area", "Area", required=False),
+            FormField("system", "System", required=False),
+            FormField("due_on", "Due on", kind="date", required=False),
+            FormField("category", "Category", kind="choice", choices=("A", "B", "C"), default="B"),
+            FormField("photo", "Photos", kind="photo", required=False),
+        ),
+        build=build_punch,
     ),
 }
