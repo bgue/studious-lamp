@@ -107,3 +107,17 @@ document.addEventListener("change", (event) => {
   input.dataset.photoBound = "1";
   import("/web/static/photoupload.js").then((module) => module.bind(input).run());
 });
+
+// Sign-out removes the two browser storage keys of the viewer pane (T07c). The names are written
+// here, not imported: the pane's storage module is loaded only on pages with the pane.
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || !(form.getAttribute("action") || "").endsWith("/web/sign-out")) return;
+  for (const key of ["tl.viewer.open", "tl.viewer.width"]) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // blocked storage: nothing to clear
+    }
+  }
+});
