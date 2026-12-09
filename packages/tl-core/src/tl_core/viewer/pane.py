@@ -17,12 +17,14 @@ flag.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 from sqlalchemy import Connection
 
 from tl_core.auth.env import current_env
 from tl_core.services.errors import SettingScopeError
 from tl_core.settings.layers import parse_layer
+from tl_core.settings.permission import require_layer_writer
 from tl_core.settings.resolver import resolve, value_of
 from tl_core.settings.service import set_setting
 from tl_core.uow import UnitOfWork
@@ -120,6 +122,42 @@ class PreferenceLockedError(Exception):
     """The company fixed a personal switch: nothing was written."""
 
 
+@dataclass(frozen=True)
+class PreferenceView:
+    """What the "My preferences" page shows for a person (ADR-0033 decision 10).
+
+    ``pane`` and ``navigation`` are the person's resolved values, ``*_locked`` whether the company
+    fixed them; ``offer_navigation`` is whether the second switch is drawn at all (a valid origin,
+    the company allows the pane and the person's own pane switch is on).
+    """
+
+    pane: bool
+    pane_locked: bool
+    navigation: bool
+    navigation_locked: bool
+    offer_navigation: bool
+
+
+def preference_view(conn: Connection, person: str | None) -> PreferenceView | None:
+    """The page's view of ``person``'s switches, or ``None`` when there is no person (an agent
+    and anything that is not a person have none)."""
+    user = user_of(person)
+    if user is None:
+        return None
+    pane_eff = resolve(conn, KEY_PERSON_PANE, user=user)
+    nav_eff = resolve(conn, KEY_PERSON_NAVIGATION, user=user)
+    pane_on = pane_eff.value is True
+    return PreferenceView(
+        pane=pane_on,
+        pane_locked=bool(pane_eff.locked),
+        navigation=nav_eff.value is True,
+        navigation_locked=bool(nav_eff.locked),
+        offer_navigation=configured_origin(conn) != ""
+        and value_of(conn, KEY_ALLOWED) is True
+        and pane_on,
+    )
+
+
 def set_preferences(
     uow: UnitOfWork,
     person: str,
@@ -129,12 +167,15 @@ def set_preferences(
 ) -> None:
     """Write the person's OWN layer of the switches given (``None``: leave it).
 
-    Raises ``PreferenceLockedError`` before any write when a key given is locked by the company, and
-    ``SettingScopeError`` when ``person`` is not a person's actor. No argument names another layer.
+    Raises ``SettingScopeError`` when ``person`` is not a person's actor, ``ForbiddenError`` when
+    the actor may not write its own user layer (checked here, before any write, by
+    ``require_layer_writer``), and ``PreferenceLockedError`` before any write when a key given is
+    locked by the company. No argument names another layer.
     """
     user = user_of(person)
     if user is None:
         raise SettingScopeError("only a person has personal preferences")
+    require_layer_writer(uow.conn(), person, f"user:{user}")
     wanted = [
         (key, value)
         for key, value in ((KEY_PERSON_PANE, pane), (KEY_PERSON_NAVIGATION, navigation))
