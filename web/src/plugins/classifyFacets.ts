@@ -7,6 +7,8 @@ import type { FacetId } from '../classify/facets/defs';
 import type { ClassifyService } from '../classify/service';
 import { button, check, row } from '../tools/ui';
 import { el } from '../ui/dom';
+import { buildEpdPanel } from './classifyEpd';
+import { buildClassTable } from './classifyTable';
 
 const HINT: Record<FacetId, string> = {
   Trade: 'Who builds it',
@@ -19,8 +21,10 @@ const HINT: Record<FacetId, string> = {
 
 export interface FacetsFolder {
   root: HTMLElement;
-  /** The facet rows of the one selected element: mounted in the Selected element block. */
+  /** The table of the selected elements (model classes and facets): mounted in the Selected element block. */
   selected: HTMLElement;
+  /** The EPD section (links and library): mounted under the table in the Selected element block. */
+  epd: HTMLElement;
   update(): void;
 }
 
@@ -34,8 +38,9 @@ export function buildFacetsFolder(app: ViewerApp, svc: ClassifyService): FacetsF
     switches.appendChild(w.root);
     return w;
   });
-  const sel = el('div', 'xc-facet-sel', { 'data-role': 'facet-selected' });
   const msg = el('div', 'xt-note');
+  const epd = buildEpdPanel(app, svc);
+  const table = buildClassTable(app, svc, (t) => { msg.textContent = t; });
   const runRow = row(
     button('Re-run facets: selection', () => run('selection'), { title: 'Work out the facets of the selected elements' }),
     button('Re-run facets: all', () => run('all'), { title: 'Work out the facets of every element' }),
@@ -51,40 +56,11 @@ export function buildFacetsFolder(app: ViewerApp, svc: ClassifyService): FacetsF
     );
   };
 
-  const paintSelected = (): void => {
-    sel.replaceChildren();
-    const ids = app.controller ? app.selection : []; // the tab is built before a model is open
-    if (ids.length !== 1) return; // the card above shows the hint
-    const id = ids[0]!;
-    const set = svc.facetsOf(id);
-    const defs = svc.facetDefs();
-    for (const f of FACET_IDS) {
-      if (!svc.facetOn[f]) continue;
-      const r = set[f];
-      const line = el('div', 'xc-facet-row', { 'data-facet': f });
-      line.appendChild(el('span', 'xc-facet-name', undefined, f));
-      line.appendChild(el('span', `xc-facet-val${r?.needsReview ? ' xc-review' : ''}`, { 'data-role': 'value' }, r ? `${r.code} ${r.label}` : '(none)'));
-      if (r) line.appendChild(el('span', 'xt-note', { 'data-role': 'meta' }, `${Math.round(r.confidence * 100)}% ${r.source}${r.model ? ` ${r.model}` : ''}${r.needsReview ? ', review' : ''}`));
-      if (f !== 'Orientation') {
-        const s = el('select', undefined, { 'aria-label': `Set ${f} by hand`, 'data-role': 'override' }) as HTMLSelectElement;
-        s.appendChild(el('option', undefined, { value: '' }, 'Set by hand...'));
-        for (const c of defs[f].codes) s.appendChild(el('option', undefined, { value: c.code }, `${c.code} ${c.label}`));
-        s.addEventListener('change', () => {
-          if (!s.value) return;
-          try { svc.overrideFacet(id, f, { code: s.value }); msg.textContent = ''; } catch (e) { msg.textContent = e instanceof Error ? e.message : String(e); }
-        });
-        line.appendChild(s);
-        if (r?.source === 'manual') line.appendChild(button('Reset', () => { void svc.removeFacetOverride(id, f); }, { title: 'Remove the manual choice and work the facet out again' }));
-      }
-      sel.appendChild(line);
-    }
-  };
-
   const update = (): void => {
     for (const w of widgets) w.update();
-    paintSelected();
+    table.update();
+    epd.update();
   };
-  document.addEventListener('xray-selection', paintSelected);
   update();
-  return { root, selected: sel, update };
+  return { root, selected: table.root, epd: epd.root, update };
 }

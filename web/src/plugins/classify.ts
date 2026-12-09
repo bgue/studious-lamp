@@ -61,8 +61,12 @@ import { FACET_IDS } from '../classify/facets/defs';
 import { openCriteriaSetEditor } from './sidebar';
 import { ReviewWalk } from './classifyReview';
 import { buildFacetsFolder } from './classifyFacets';
+import { isExpired } from '../classify/epd/model';
+import type { EpdEntry, EpdResolved } from '../classify/epd/model';
 import { NO_MODEL_NOTE } from '../classify/pipeline';
 import { SELECTION_CSS, buildSelectionCard } from './classifySelection';
+import { TABLE_CSS } from './classifyTable';
+import { EPD_CSS } from './classifyEpd';
 import { openMenu } from '../ui/popupMenu';
 import { addRightSidebarTab } from '../ui/rightSidebar';
 import type { RightTabHandle } from '../ui/rightSidebar';
@@ -100,6 +104,21 @@ export interface ClassifyApi {
   setSchema(json: unknown): string[];
   results(): ClassifyResult[];
   override(id: string | number, partial: ManualPartial): ClassifyResult;
+  /** The EPD library and its links (material, set, element); see docs/manual/18a-facets.md, "EPD". Nothing here touches the network. */
+  epd: {
+    entries(): EpdEntry[];
+    state(): { schema: string; epds: EpdEntry[]; links: Record<string, unknown> };
+    upsert(entry: Partial<Record<keyof EpdEntry, unknown>>, replaceId?: string): EpdEntry;
+    remove(id: string): boolean;
+    linkMaterial(code: string, epdId: string | null): void;
+    linkSet(name: string, epdId: string | null, members?: readonly string[]): void;
+    linkElements(gids: readonly string[], epdId: string | null): void;
+    of(id: string | number): EpdResolved | null;
+    propertyMap(): Record<string, Record<string, string | number | boolean>>;
+    exportJson(): string;
+    exportCsv(): string;
+    import(text: string): { count: number; problems: string[] };
+  };
   /** The facets engine (Trade, Placement, Material, Phase, Orientation, ClassRepair); see docs-features/classify.md, "Facets". */
   facets: {
     defs(): unknown;
@@ -149,7 +168,7 @@ export interface ClassifyApi {
   selectNeedsReview(): number;
   colourByDiscipline(on?: boolean): boolean;
   /** Colour the elements by Discipline or a facet (Trade, Placement, Material, Phase, Orientation); 'Off' restores. Returns the mode. */
-  colourBy(mode?: 'Off' | 'Discipline' | 'Source file' | 'Trade' | 'Placement' | 'Material' | 'Phase' | 'Orientation' | 'ClassRepair'): string;
+  colourBy(mode?: 'Off' | 'Discipline' | 'Source file' | 'EPD' | 'Trade' | 'Placement' | 'Material' | 'Phase' | 'Orientation' | 'ClassRepair'): string;
   /** Draw the elements that need review washed out. Returns the state. */
   confidenceShading(on?: boolean): boolean;
   /** The temperatures in use, the mode and the numbers of the last fit. */
@@ -280,7 +299,9 @@ const CSS = `
 .xc-danger{color:#ff8f8f;border-color:#5a2a2a}
 .xc-selsec .xcs{margin:0}
 @media (max-width:700px){.xc-head .xt-btn{height:32px}.xc-edit{padding:4px 8px}}
-${SELECTION_CSS}`;
+${SELECTION_CSS}
+${TABLE_CSS}
+${EPD_CSS}`;
 
 function ensureStyle(): void {
   if (document.getElementById(STYLE_ID)) return;
@@ -305,13 +326,22 @@ const fmt2 = (n: number): string => (Math.round(n * 100) / 100).toFixed(2);
 // ---------------------------------------------------------------- colour by discipline
 
 /** What "Colour by" can show: Off, the discipline, or a facet. */
-export type ColourBy = 'Off' | 'Discipline' | 'Source file' | (typeof FACET_IDS)[number];
+export type ColourBy = 'Off' | 'Discipline' | 'Source file' | 'EPD' | (typeof FACET_IDS)[number];
+
+/** Colours of Colour by EPD: linked, linked but past its valid-until date, missing. */
+export const EPD_COLOURS: Record<'linked' | 'expired' | 'missing', [number, number, number]> = { linked: [0.30, 0.78, 0.42], expired: [0.93, 0.70, 0.20], missing: [0.88, 0.30, 0.30] };
 
 /** Pull a colour towards grey and light: an element that needs review looks washed out. */
 export function washOut(c: readonly [number, number, number]): [number, number, number] {
   const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
   const f = (v: number): number => (0.35 * v + 0.65 * l) * 0.85 + 0.15 * 0.75;
   return [f(c[0]), f(c[1]), f(c[2])];
+}
+
+/** Is the element's EPD linked, linked but expired, or missing? */
+function epdState(svc: ClassifyService, gid: string): 'linked' | 'expired' | 'missing' {
+  const r = svc.epdOf(gid);
+  return !r ? 'missing' : isExpired(r.entry) ? 'expired' : 'linked';
 }
 
 class Tint {
@@ -348,6 +378,7 @@ class Tint {
       let code: string | undefined;
       let rgb: [number, number, number] | undefined;
       if (files) { const si = files.get(e.file ?? ''); if (si !== undefined) rgb = sourceColour(si); }
+      else if (this.mode === 'EPD') rgb = EPD_COLOURS[epdState(this.svc, e.globalId)];
       else if (this.mode === 'Discipline') code = d?.discipline.code;
       else if (this.mode !== 'Off' && this.mode !== 'Source file') code = fs?.[this.mode]?.code;
       const review = this.shade && (d?.needsReview === true || (fs !== undefined && Object.values(fs).some((r) => r?.needsReview)));
@@ -1031,7 +1062,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
   const selSec = el('div', 'xc-block xc-selsec', { 'data-role': 'selected-element' });
   const overrideBtn = button('Override…', () => { const r = selectedResult(); if (r) openEditor(r); }, { title: 'Set the discipline, sub-discipline and division of the selected element by hand' });
   const overrideRow = row(overrideBtn);
-  selSec.append(cardRoot, facetsFolder.selected, overrideRow, editor);
+  selSec.append(cardRoot, facetsFolder.selected, overrideRow, facetsFolder.epd, editor);
   const selectedGid = (): string | undefined => {
     if (!svc.model) return undefined;
     const sel = app.selection;
@@ -1273,7 +1304,7 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
 
   // ---- output
   const legend = el('div', 'xc-legend', { 'data-role': 'colour-legend' });
-  const colourOptions = ['Off', 'Discipline', 'Source file', ...FACET_IDS.filter((f) => f !== 'ClassRepair')] as ColourBy[];
+  const colourOptions = ['Off', 'Discipline', 'Source file', 'EPD', ...FACET_IDS.filter((f) => f !== 'ClassRepair')] as ColourBy[];
   const colour = add(select<ColourBy>('Colour by', colourOptions, () => tint.mode, (v) => { tint.setMode(v); isolated = null; renderLegend(); }));
   const shading = add(check('Confidence shading', () => tint.shade, (v) => { tint.setShade(v); }));
   let isolated: string | null = null;
@@ -1298,6 +1329,18 @@ function panel(box: HTMLElement, app: ViewerApp, svc: ClassifyService, tint: Tin
         line.append(dot, el('span', 'xc-lg-name', undefined, f), el('span', 'xc-lg-cnt', undefined, String(counts.get(f) ?? 0)));
         legend.appendChild(line);
       });
+      return;
+    }
+    if (tint.mode === 'EPD') {
+      const counts = { linked: 0, expired: 0, missing: 0 };
+      for (const e of m.elements) counts[epdState(svc, e.globalId)]++;
+      for (const k of ['linked', 'expired', 'missing'] as const) {
+        const line = el('div', 'xc-lg', { 'data-role': 'legend-row', 'data-code': k });
+        const dot = el('span', 'xt-dot');
+        dot.style.background = cssRgb(EPD_COLOURS[k]);
+        line.append(dot, el('span', 'xc-lg-name', undefined, k === 'linked' ? 'EPD linked' : k === 'expired' ? 'EPD expired' : 'EPD missing'), el('span', 'xc-lg-cnt', undefined, String(counts[k])));
+        legend.appendChild(line);
+      }
       return;
     }
     const level = tint.mode;
@@ -1749,6 +1792,20 @@ export const classifyPlugin: AppPlugin = {
         of: (id) => service.facetsOf(id),
         override: (id, facet, partial) => service.overrideFacet(id, facet, partial),
         removeOverride: (id, facet) => service.removeFacetOverride(id, facet),
+      },
+      epd: {
+        entries: () => [...service.epd.entries()],
+        state: () => JSON.parse(service.epd.exportJson()) as { schema: string; epds: EpdEntry[]; links: Record<string, unknown> },
+        upsert: (e, replaceId) => service.epd.upsert(e, replaceId),
+        remove: (id) => service.epd.remove(id),
+        linkMaterial: (code, id) => service.epd.linkMaterial(code, id),
+        linkSet: (name, id, members) => service.epd.linkSet(name, id, members),
+        linkElements: (gids, id) => service.epd.linkElements(gids, id),
+        of: (id) => { const gid = typeof id === 'number' ? service.model?.elements[id]?.globalId : id; return gid ? service.epdOf(gid) : null; },
+        propertyMap: () => Object.fromEntries(service.epdPropertyMap()),
+        exportJson: () => service.epd.exportJson(),
+        exportCsv: () => service.epd.exportCsv(),
+        import: (text) => { const r = service.epd.import(text); return { count: r.count, problems: r.problems }; },
       },
       concrete: {
         enabled: () => service.concreteOn,

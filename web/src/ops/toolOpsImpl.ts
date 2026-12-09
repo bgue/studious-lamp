@@ -145,6 +145,59 @@ export const classifyColour: OpImpl<{ state?: 'on' | 'off' | 'toggle' }> = {
   },
 };
 
+export const classifyEpdList: OpImpl = {
+  execute() {
+    const api = getClassifyApi();
+    if (!api) return missing('The classifier');
+    const st = api.epd.state();
+    const links = st.links as { materials?: Record<string, string>; sets?: Array<{ name: string; epdId: string; members: string[] }>; elements?: Record<string, string> };
+    const sets = (links.sets ?? []).map((x) => ({ name: x.name, epd: x.epdId, elements: x.members.length }));
+    const elementLinks = Object.keys(links.elements ?? {}).length;
+    return done(`${st.epds.length} EPD${st.epds.length === 1 ? '' : 's'}, ${Object.keys(links.materials ?? {}).length} material link${Object.keys(links.materials ?? {}).length === 1 ? '' : 's'}`, { epds: st.epds.length, elementLinks }, { epds: st.epds, materials: links.materials ?? {}, sets, elementLinks });
+  },
+};
+
+export const classifyEpdLink: OpImpl<{ level: 'material' | 'set' | 'element'; epd?: string; material?: string; name?: string }> = {
+  execute(ctx, p) {
+    const api = getClassifyApi();
+    if (!api) return missing('The classifier');
+    const id = p.epd && p.epd.trim() ? p.epd.trim() : null;
+    try {
+      const sel = ctx.selection.get() ?? [];
+      const gids = (): string[] => {
+        if (sel.length === 0) throw new Error('Select elements in the model first.');
+        return sel.map((i) => api.buildInput(i)?.id ?? '').filter((g) => g !== '');
+      };
+      if (p.level === 'material') {
+        const code = (p.material ?? '').trim() || (sel[0] !== undefined ? api.facets.of(sel[0]).Material?.code ?? '' : '');
+        if (!code) throw new Error('Give a material code, or select an element that has a Material facet value.');
+        api.epd.linkMaterial(code, id);
+        return done(id ? `Linked ${code} to ${id}` : `Removed the EPD link of ${code}`, { elements: 0 }, { level: 'material', elements: 0 });
+      }
+      const g = gids();
+      if (p.level === 'set') {
+        const name = (p.name ?? '').trim();
+        if (!name) throw new Error('A set needs a name.');
+        api.epd.linkSet(name, id, g);
+      } else api.epd.linkElements(g, id);
+      return done(id ? `Linked ${g.length} element${g.length === 1 ? '' : 's'} to ${id}` : `Removed the EPD link of ${g.length} element${g.length === 1 ? '' : 's'}`, { elements: g.length }, { level: p.level, elements: g.length });
+    } catch (e) { return failed(msg(e), 'bad_params'); }
+  },
+};
+
+export const classifyEpdImport: OpImpl<{ file: FileParam }> = {
+  async execute(ctx, p) {
+    const api = getClassifyApi();
+    if (!api) return missing('The classifier');
+    try {
+      const f = await ctx.io.read(ref(p.file));
+      const r = api.epd.import(new TextDecoder().decode(f.bytes));
+      if (r.count === 0 && r.problems.length) return failed(r.problems.slice(0, 3).join(' '), 'bad_params');
+      return done(`Imported ${r.count} EPD${r.count === 1 ? '' : 's'}${r.problems.length ? `, ${r.problems.length} problem${r.problems.length === 1 ? '' : 's'}` : ''}`, { imported: r.count, problems: r.problems.length }, { imported: r.count, problems: r.problems });
+    } catch (e) { return failed(msg(e)); }
+  },
+};
+
 export const classifyDecisionsExport: OpImpl = {
   async execute(ctx) {
     const api = getClassifyApi();

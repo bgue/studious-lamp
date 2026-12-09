@@ -64,6 +64,8 @@ import type { OrientationMeasure, OrientationMesh } from './facets/orientation';
 import { createPlacementProbe } from './facets/placementGeometry';
 import type { Box6, PlacementGeo, PlacementProbe, RayHits } from './facets/placementGeometry';
 import { facetSetProperties, isFacetKey, makeManualFacet } from './facets/write';
+import { EpdBook } from './epd/book';
+import { EPD_PSET, epdProperties, readEpdBack } from './epd/model';
 import { classifyConcrete } from './concrete/engine';
 import type { ConcreteItem, ConcreteRun, ConcreteStats } from './concrete/engine';
 import { isConcreteKey, METHOD_CODES, REINFORCEMENT_CODES, ROLE_CODES } from './concrete/defs';
@@ -211,6 +213,8 @@ export class ClassifyService {
   /** Facets: switches (per viewer), results by GlobalId, manual choices, the cache and the geometry measured so far. */
   facetOn: Record<FacetId, boolean> = Object.fromEntries(FACET_IDS.map((f) => [f, true])) as Record<FacetId, boolean>;
   facetStore = new Map<string, FacetSet>();
+  /** The EPD library and links of the model on screen (see classify/epd). */
+  readonly epd: EpdBook;
   facetManual = new Map<string, FacetSet>();
   facetCache: FacetCache = new MemoryFacetCache();
   lastFacetStats: FacetStats | null = null;
@@ -263,6 +267,8 @@ export class ClassifyService {
     this.hfToken = new ApiKeyStore(env.keyStorages, HF_TOKEN_STORAGE_NAME);
     this.d3Key = new ApiKeyStore(env.keyStorages, D3_KEY_STORAGE_NAME);
     this.fits = new FitStore(env.storage);
+    this.epd = new EpdBook(env.storage);
+    this.epd.onChange(() => { this.syncEpdProps(); this.emit(); });
     this.loadStoredSchema();
     this.loadFacetSwitches();
   }
@@ -612,6 +618,7 @@ export class ClassifyService {
     this.store = new ResultStore(this.env.storage, manualKey(this.modelName, this.schemaHashValue));
     this.loadFacetManual();
     this.loadConcreteManual();
+    this.loadEpd();
     this.review.reload(); // the committed results of this model and schema come back when the stored log is read
   }
 
@@ -1133,7 +1140,7 @@ export class ClassifyService {
     if (kind === 'throughline') return exportThroughlineJson(all, this.schema, this.modelName);
     const fs = this.facetStore.size ? this.facetStore : undefined;
     const cs = this.concreteStore.size ? this.concreteStore : undefined;
-    return kind === 'csv' ? exportCsv(all, fs, this.facetIds(), cs) : exportJson(all, this.schema, this.stats(), this.modelName, fs, cs);
+    return kind === 'csv' ? exportCsv(all, fs, this.facetIds(), cs) : exportJson(all, this.schema, this.stats(), this.modelName, fs, cs, this.epd.hasData() ? JSON.parse(this.epd.exportJson()) : undefined);
   }
 
   /**
@@ -1678,6 +1685,61 @@ export class ClassifyService {
     resetModelTable(m);
   }
 
+  // ------------------------------------------------------------ EPD
+
+  /** Load the book of this model; when it holds nothing, rebuild it from the XR_EPD sets the file carries (a model saved by this viewer). */
+  private loadEpd(): void {
+    this.epd.load(this.modelName);
+    const m = this.model;
+    if (m && !this.epd.hasData()) {
+      const back = readEpdBack(m.elements as ReadonlyArray<{ globalId: string; props?: Record<string, string | number | boolean> }>);
+      if (back.entries.length) this.epd.set(back, true);
+    }
+    this.syncEpdProps();
+  }
+
+  /** The Material facet code of an element (the key of the material-level link). */
+  materialCodeOf(gid: string): string | undefined {
+    return this.facetStore.get(gid)?.Material?.code;
+  }
+
+  /** The EPD of an element and the level it comes from. */
+  epdOf(gid: string): import('./epd/model').EpdResolved | null {
+    return this.epd.resolve(gid, this.materialCodeOf(gid));
+  }
+
+  /** The XR_EPD properties of every element that has an EPD, by GlobalId (what Save IFC writes). */
+  epdPropertyMap(): Map<string, Record<string, string | number | boolean>> {
+    const out = new Map<string, Record<string, string | number | boolean>>();
+    if (!this.model || !this.epd.hasData()) return out;
+    for (const e of this.model.elements) {
+      const r = this.epdOf(e.globalId);
+      if (r) out.set(e.globalId, epdProperties(r));
+    }
+    return out;
+  }
+
+  /** Write the resolved EPD of every element as `XR_EPD.<Field>` properties (the query engine sees them); elements without one lose them. */
+  syncEpdProps(): void {
+    const m = this.model;
+    if (!m) return;
+    let touched = false;
+    for (const e of m.elements) {
+      const props = e.props;
+      if (props) for (const k of Object.keys(props)) if (k.startsWith(`${EPD_PSET}.`)) { delete props[k]; touched = true; }
+    }
+    if (this.epd.hasData()) {
+      for (const e of m.elements) {
+        const r = this.epdOf(e.globalId);
+        if (!r) continue;
+        const props = (e.props ??= {});
+        Object.assign(props, epdProperties(r));
+        touched = true;
+      }
+    }
+    if (touched) resetModelTable(m);
+  }
+
   /** Write the facet results of some elements as `XR_<Facet>.<Field>` properties. */
   writeFacetsToModel(gids: readonly string[]): void {
     const m = this.model;
@@ -1696,6 +1758,7 @@ export class ClassifyService {
       }
     }
     resetModelTable(m);
+    if (this.epd.hasData()) this.syncEpdProps(); // a Material change can move an element to another EPD
   }
 
   /** Remove the written facet properties (all, or of the given GlobalIds). */
@@ -1710,6 +1773,7 @@ export class ClassifyService {
       this.writtenFacets.delete(id);
     }
     resetModelTable(m);
+    if (this.epd.hasData()) this.syncEpdProps();
   }
 
   // ------------------------------------------------------------ properties in the model

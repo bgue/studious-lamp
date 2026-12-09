@@ -210,7 +210,7 @@ export function exportCsv(results: readonly ClassifyResult[], facets?: ReadonlyM
 
 export const EXPORT_SCHEMA = 'xray-classification/1';
 
-export function exportJson(results: readonly ClassifyResult[], schema: ClassificationSchema, stats: ClassifyStats | null, modelName: string, facets?: ReadonlyMap<string, FacetSet>, concrete?: ReadonlyMap<string, ConcreteSet>): string {
+export function exportJson(results: readonly ClassifyResult[], schema: ClassificationSchema, stats: ClassifyStats | null, modelName: string, facets?: ReadonlyMap<string, FacetSet>, concrete?: ReadonlyMap<string, ConcreteSet>, epd?: unknown): string {
   return JSON.stringify(
     {
       schema: EXPORT_SCHEMA,
@@ -221,6 +221,7 @@ export function exportJson(results: readonly ClassifyResult[], schema: Classific
       results,
       ...(facets && facets.size ? { facetScheme: FACETS_VERSION, facets: Object.fromEntries(facets) } : {}),
       ...(concrete && concrete.size ? { concreteScheme: CONCRETE_SCHEME, concrete: Object.fromEntries(concrete) } : {}),
+      ...(epd ? { epd } : {}),
     },
     null,
     2,

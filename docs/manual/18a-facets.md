@@ -72,9 +72,27 @@ The facets are decided cheapest first, like the discipline (18.1).
 A facet that is switched off writes nothing, and an empty value is left out. In a query the bare facet name is an alias for its
 code: `Trade` is `XR_Trade.Code`. `material` stays the IFC material, so write `XR_Material.Code` for the facet.
 
+### One table
+
+Under the **Selected element** card the Classification tab shows one table for the selected elements. The columns are **Name**, **Code**,
+**Label**, **Source** and **Action**, and they line up in every row. A long value is cut off with an ellipsis and shows in full when you
+hold the pointer over it. On a phone the Label column is dropped.
+
+The table has two groups:
+
+- **From the model**: what the file itself says. The IFC class, the predefined type, the object type, the material name and each
+  classification reference from the file (Uniclass, OmniClass, MasterFormat and so on, with the classification system as the name).
+  These are read only, and the source is `file`.
+- **Facets (XR_)**: the six facets. Each row has its code, label, the confidence and where the value came from (`rule`, `AI`,
+  `geometry`, `file`, `by hand`, `reviewed`) and, in the Action column, a **Set…** picker. A value set by hand also shows **×**, which
+  removes it again.
+
+Select several elements and each row shows the common value, or **mixed** in amber when they differ. **Set…** then sets the value on
+all of them.
+
 ### Choices and settings
 
-- The **Facets** folder: a switch per facet, and a manual picker for the selected element.
+- The **Facets** folder: a switch per facet. The manual picker is in the Action column of the table.
 - Each facet has its own minimum confidence in the schema (`facets.<Facet>.minConfidence`). A schema file without a `facets`
   section loads with the defaults.
 - The CSV and JSON exports gain a column for every `XR_<Facet>.<Field>`.
@@ -200,6 +218,80 @@ requested from any service: only the file and the run's own results are read.
 - The vote runs after the classification: a facet that was computed from an answer that consensus then changed (trade from material) is not computed again.
 - Write-back into the author's own property sets is not offered: those sets can be shared by many elements and by their types.
 
+## 18A.5 EPD: link elements to an Environmental Product Declaration
+
+### The idea
+
+An **EPD** is an Environmental Product Declaration: a published document that states, for one product, the environmental effect of
+making it, such as the global warming potential. It belongs to a product, not to a single element, so the viewer links **elements to EPDs**
+the way a bill of materials links parts to a supplier. The viewer keeps a short library of EPDs for the model and works out which EPD
+each element has. It does not look anything up: you type or import the entries, and a link opens only when you click it.
+
+### Try it
+
+Use **FZK-Haus** (Sample Projects) and click **Classify all** first, so the Material facet has values.
+
+1. Click a wall that is concrete. Under the table, the **EPD** section says that no EPD is in the library yet.
+2. Open **EPD library** and click **Add EPD…**. Fill in **EPD id** `S-P-01234`, a programme operator such as `EPD International (environdec)`, a name,
+   the declared unit `m3` and, if you like, the URL, **GWP A1-A3** (kg CO2e per declared unit), **Valid until** and a note. Click **Add EPD**.
+3. In the **By material** row, open **Link…** and choose the EPD. Every element whose **Material** facet is `CONCRETE` now has it.
+4. Look at the **Linked EPD** row: the Code is the EPD id and the Source column says **material**. Click another concrete element: same EPD, same level.
+5. Add a second EPD, then use **Link…** in the **Linked EPD** row to give this one element its own. The Source now says **element**.
+6. Set **Colour by** (Settings, Data) to **EPD**. Green is linked, amber is linked to an expired EPD, red is missing.
+
+### How it works
+
+An element gets its EPD from the first of three levels that has one:
+
+1. **Element**: a link on the element itself (a per-element override).
+2. **Set**: a named set of elements that share an EPD. Select elements, type a set name, choose the EPD and click **Link selection as a set**.
+3. **Material**: the EPD linked to the element's Material facet code. This is the main way: all `CONCRETE` elements share one EPD.
+
+The **Source** column of the **Linked EPD** row says which level the EPD of the selected element comes from. Several elements with
+different EPDs show **mixed**.
+
+The fields of an EPD:
+
+| Field | Holds |
+| --- | --- |
+| `Id` | the EPD id or registration number (the key; required) |
+| `Programme` | the programme operator, free text with suggestions: EPD International (environdec), IBU, EC3, OEKOBAUDAT, INIES and others |
+| `Name` | the product or EPD name |
+| `Url` | a web link to the declaration, `https://` or `http://` only |
+| `DeclaredUnit` | `m3`, `m2`, `m`, `kg`, `t` or `pcs` |
+| `GwpA1A3` | optional: kg CO2e per declared unit, modules A1 to A3 |
+| `ValidUntil` | optional: a date as YYYY-MM-DD |
+| `Note` | free text |
+
+Two small checks run on the EPD of the selected element, and the first also on the library:
+
+- **Past its date.** An EPD whose **Valid until** date is before today is flagged as expired (the last day is still valid).
+- **Unit.** A missing declared unit is flagged; so is a unit that the element has no quantity for (for example `m3` on an element with no volume
+  in its `Qto_` quantities). `pcs` always fits.
+
+**Import and export.** **Export JSON** writes the library and its links; **Export CSV** writes the library only. **Import…** reads a JSON or CSV
+file; an entry with an id that is already there is replaced, and rows with problems are reported while the good rows still come in.
+The file formats are in appendix C.
+
+**Saving.** With **Include classification facets** ticked, **Save IFC** writes the EPD of each element as the property set `XR_EPD`, and a
+saved file is read back on opening: the library and the links return when the viewer holds nothing for that model yet. The classification
+JSON export gets an `epd` block.
+
+### Choices and settings
+
+- The library and links are kept in this browser, per model name.
+- The operators `classify.epdList` (read), `classify.epdLink` (write) and `classify.epdImport` (write) do the same from the command palette,
+  a script or an agent (chapter 36).
+
+### Limits and gotchas
+
+- Nothing is looked up. The viewer never contacts an EPD registry, never checks that a URL works or that an id exists, and does not fill
+  in an EPD from its id. The link opens in a new tab when you click it, and only then.
+- The unit check looks only for a quantity of the right kind. It does not compute an amount or a total.
+- A set holds the elements by GlobalId. If the model changes so that those ids are gone, the set no longer reaches them.
+- The `Via` property says which Material code or set the link came from. If you save, change the links and save again, the file holds
+  what the second save wrote, not the first.
+
 ## See also
 
-Chapter 18 (the discipline, review and code lists), 18B (concrete), chapter 8 (queries and sets), 19.3 (saving facets into the IFC).
+Chapter 18 (the discipline, review and code lists), 18B (concrete), chapter 8 (queries and sets), 19.3 (saving facets into the IFC), appendix C (the EPD file formats), appendix G (privacy).

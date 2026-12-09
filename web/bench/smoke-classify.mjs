@@ -406,6 +406,7 @@ async function runFacets(browser) {
     await page.waitForTimeout(400);
     const rows = await page.locator('#dk-pane-classification').locator('[data-role="facet-selected"] [data-facet]').count();
     check(`${tag} the selected element shows its facet values`, rows >= 4, String(rows));
+    await checkTable(page, tag);
     // switch a facet off: its properties go away
     await folder.locator('label[data-facet="Trade"] input').uncheck();
     await page.waitForTimeout(200);
@@ -463,17 +464,139 @@ async function runFacets(browser) {
   }
 }
 
+// ---------------------------------------------------------------- the table of the selected element and the EPD section
+
+/** The left x of each column (name, value, label, meta, action) over every row of a grid must agree within 1 px. */
+async function columnLefts(page, gridSelector) {
+  return page.evaluate((sel) => {
+    const grid = document.querySelector(sel);
+    const out = {};
+    for (const role of ['name', 'value', 'label', 'meta', 'action']) {
+      const xs = [...grid.querySelectorAll(`.xct-row [data-role="${role}"]`)].filter((c) => c.offsetParent !== null).map((c) => Math.round(c.getBoundingClientRect().left * 10) / 10);
+      out[role] = { n: xs.length, spread: xs.length ? Math.max(...xs) - Math.min(...xs) : 0 };
+    }
+    const g = grid.getBoundingClientRect();
+    return { cols: out, overflow: grid.scrollWidth - grid.clientWidth, width: g.width };
+  }, gridSelector);
+}
+
+async function checkTable(page, tag) {
+  const t = '#dk-pane-classification [data-testid="classify-table"]';
+  check(`${tag} the selected element has one table`, (await page.locator(t).count()) === 1);
+  const groups = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .xct-grp`)].map((g) => g.textContent), t);
+  check(`${tag} the model group and the facet group are in the same table`, groups.includes('From the model') && groups.includes('Facets (XR_)'), JSON.stringify(groups));
+  const kinds = await page.evaluate((sel) => ({ model: document.querySelectorAll(`${sel} .xct-row[data-group="model"]`).length, facets: document.querySelectorAll(`${sel} .xct-row[data-group="facets"]`).length }), t);
+  check(`${tag} the table has IFC class and facet rows`, kinds.model >= 1 && kinds.facets >= 4, JSON.stringify(kinds));
+  const cls = await page.evaluate((sel) => document.querySelector(`${sel} .xct-row[data-key="ifc-class"] [data-role="value"]`)?.textContent ?? '', t);
+  check(`${tag} the IFC class is a row of the "From the model" group`, /^Ifc/.test(cls), cls);
+  const heads = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [role="columnheader"]`)].map((h) => h.textContent), t);
+  check(`${tag} the columns are Name, Code, Label, Source, Action`, heads.join(',') === 'Name,Code,Label,Source,Action', heads.join(','));
+  const lefts = await columnLefts(page, t);
+  console.log(tag, 'column lefts', JSON.stringify(lefts.cols));
+  check(`${tag} the left x of each column is equal across rows (within 1 px)`, Object.values(lefts.cols).every((c) => c.n >= 2 && c.spread <= 1), JSON.stringify(lefts.cols));
+  // a narrow container (a phone) must not scroll sideways
+  const narrow = await page.evaluate((sel) => { const g = document.querySelector(sel); const old = g.style.width; g.style.width = '330px'; const r = { overflow: g.scrollWidth - g.clientWidth, labels: [...g.querySelectorAll('[data-role="label"]')].every((c) => getComputedStyle(c).display === 'none') }; g.style.width = old; return r; }, t);
+  check(`${tag} at phone width the table has no sideways scroll and drops the label column`, narrow.overflow <= 1 && narrow.labels, JSON.stringify(narrow));
+}
+
+async function runEpd(browser) {
+  const tag = '[epd]';
+  const { ctx, page, errors } = await open(browser, { model: 'fzk-haus' });
+  const ifc = resolve(root, '../models/AC20-FZK-Haus.ifc');
+  const foreign = [];
+  page.on('request', (r) => { if (!/^(http:\/\/127\.0\.0\.1|blob:|data:)/.test(r.url())) foreign.push(r.url()); });
+  try {
+    await page.setInputFiles('#xray-open-file-input', [ifc]);
+    await page.waitForFunction(() => /^Loaded \d+ elements/.test(window.__xray.app.panel.controllersRecursive().find((c) => c.property === 'status').getValue()), null, { timeout: 180000 });
+    await page.waitForFunction('window.__xraySearch && window.__xraySearch.indexReady()', null, { timeout: 60000 });
+    await page.locator('.xt-btn-tool[data-tool="classify"]').click();
+    await page.waitForSelector('#dk-pane-classification [data-role="classify-head"]');
+    await page.evaluate(() => window.__xrayClassify.classify('all'));
+    const pick = await page.evaluate(() => {
+      const api = window.__xrayClassify; const res = api.facets.results();
+      const conc = Object.keys(res).filter((g) => res[g].Material?.code === 'CONCRETE');
+      const other = Object.keys(res).find((g) => res[g].Material && res[g].Material.code !== 'CONCRETE');
+      return { conc, other };
+    });
+    check(`${tag} the model has concrete elements`, pick.conc.length >= 2, String(pick.conc.length));
+    const select = (gid) => page.evaluate((g) => { const app = window.__xray.app; app.selectIds([app.controller.model.byGlobalId.get(g)]); }, gid);
+    await select(pick.conc[0]);
+    await page.waitForTimeout(400);
+    const epd = '#dk-pane-classification [data-testid="classify-epd"]';
+    check(`${tag} the EPD section is there and says the library is empty`, /No EPD in the library/.test(await page.locator(`${epd} [data-role="epd-hint"]`).textContent()));
+    // add to the library through the form
+    await page.locator(`${epd} [data-testid="epd-library"] summary`).click();
+    await page.locator(`${epd} [data-role="epd-add"]`).click();
+    const fill = async (f, v) => page.locator(`${epd} [data-field="${f}"]`).fill(v);
+    await page.locator(`${epd} [data-role="epd-save"]`).click(); // empty id: refused with a sentence
+    check(`${tag} an EPD without an id is refused`, /needs an id/.test(await page.locator(`${epd} [data-role="epd-message"]`).textContent()));
+    await fill('id', 'S-P-01234'); await fill('programme', 'EPD International (environdec)'); await fill('name', 'Ready-mix concrete C30/37');
+    await fill('url', 'javascript:alert(1)'); await page.locator(`${epd} [data-role="epd-save"]`).click();
+    check(`${tag} a javascript: URL is refused`, /https/.test(await page.locator(`${epd} [data-role="epd-message"]`).textContent()));
+    await fill('url', 'https://environdec.com/library/epd1234'); await fill('declaredUnit', 'm3'); await fill('gwpA1A3', '285'); await fill('validUntil', '2020-01-01'); await fill('note', 'smoke');
+    await page.locator(`${epd} [data-role="epd-save"]`).click();
+    check(`${tag} the EPD is in the library`, (await page.evaluate(() => window.__xrayClassify.epd.entries().map((e) => e.id))).join() === 'S-P-01234' && (await page.locator(`${epd} [data-role="epd-library-table"] .xct-row[data-epd="S-P-01234"]`).count()) === 1);
+    check(`${tag} an expired EPD is warned about in the library`, /expired on 2020-01-01/.test(await page.locator(`${epd} [data-role="epd-library-warning"]`).first().textContent()));
+    // link by material
+    await page.locator(`${epd} [data-role="epd-material-row"] select`).selectOption('S-P-01234');
+    await page.waitForTimeout(300);
+    const row = page.locator(`${epd} [data-role="epd-row"]`);
+    check(`${tag} the element shows its EPD and that it comes from the material`, (await row.locator('[data-role="value"]').textContent()) === 'S-P-01234' && (await row.locator('[data-role="meta"]').textContent()) === 'material' && (await row.getAttribute('data-level')) === 'material');
+    check(`${tag} the other concrete element has it too`, (await page.evaluate((g) => window.__xrayClassify.epd.of(g)?.level, pick.conc[1])) === 'material');
+    check(`${tag} the EPD is warned about as expired on the element`, /expired/.test(await page.locator(`${epd} [data-role="epd-warning"]`).first().textContent()));
+    check(`${tag} the URL is a link that opens in a new tab with noopener`, (await page.locator(`${epd} [data-role="epd-url"]`).getAttribute('target')) === '_blank' && /noopener/.test(await page.locator(`${epd} [data-role="epd-url"]`).getAttribute('rel')));
+    const lefts = await columnLefts(page, `${epd} [data-role="epd-grid"]`);
+    check(`${tag} the EPD grid columns line up`, Object.values(lefts.cols).every((c) => c.n >= 2 && c.spread <= 1), JSON.stringify(lefts.cols));
+    // the element override wins over the material
+    await page.evaluate(() => window.__xrayClassify.epd.upsert({ id: 'EC3-77', name: 'Rebar', declaredUnit: 'kg' }));
+    await page.waitForTimeout(200);
+    await page.locator(`${epd} [data-role="epd-row"] select`).selectOption('EC3-77');
+    await page.waitForTimeout(300);
+    check(`${tag} a per-element link wins over the material and says so`, (await row.locator('[data-role="meta"]').textContent()) === 'element' && (await row.locator('[data-role="value"]').textContent()) === 'EC3-77');
+    // the colour mode shows linked and missing
+    await page.evaluate(() => window.__xrayClassify.colourBy('EPD'));
+    await page.waitForTimeout(400);
+    const legend = await page.locator('#dk-pane-classification [data-role="colour-legend"] [data-role="legend-row"]').allTextContents();
+    check(`${tag} Colour by EPD has a legend with linked, expired and missing`, legend.length === 3 && /linked/.test(legend[0]) && /missing/.test(legend[2]), JSON.stringify(legend));
+    await page.evaluate(() => window.__xrayClassify.colourBy('Off'));
+    await shot(page, 'classify-epd.png');
+    // save to IFC and read it back in a fresh load
+    const saved = await page.evaluate(async () => {
+      const r = await window.__xrayIfcSave.save({ target: 'none', includeFacets: true });
+      const o = window.__xrayIfcSave.lastOutputs()[0];
+      const buf = new Uint8Array(await o.blob.arrayBuffer());
+      let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return { name: o.name, b64: btoa(bin), files: r.files.length };
+    });
+    const bytes = Buffer.from(saved.b64, 'base64');
+    check(`${tag} the saved IFC holds the XR_EPD set`, bytes.toString('latin1').includes("'XR_EPD'") && bytes.toString('latin1').includes('S-P-01234'));
+    await page.setInputFiles('#xray-open-file-input', [{ name: 'AC20-FZK-Haus.ifc', mimeType: 'application/octet-stream', buffer: bytes }]);
+    await page.waitForTimeout(500);
+    await page.waitForFunction(() => /^Loaded \d+ elements/.test(window.__xray.app.panel.controllersRecursive().find((c) => c.property === 'status').getValue()), null, { timeout: 180000 });
+    await page.waitForFunction('window.__xrayClassify', null, { timeout: 60000 });
+    const back = await page.evaluate((g) => ({ ids: window.__xrayClassify.epd.entries().map((e) => e.id).sort(), st: window.__xrayClassify.epd.state().links, lvl: window.__xrayClassify.epd.of(g[0]) }), pick.conc);
+    console.log(tag, 'read back', JSON.stringify({ ids: back.ids, materials: back.st.materials }));
+    check(`${tag} saved and read back: the library, the material link and the element link come back`, back.ids.join() === 'EC3-77,S-P-01234' && back.st.materials.CONCRETE === 'S-P-01234' && back.st.elements[pick.conc[0]] === 'EC3-77' && back.lvl?.level === 'element');
+    check(`${tag} no request went to a registry or any other host`, foreign.length === 0, foreign.slice(0, 3).join(' '));
+  } finally {
+    const real = errors.filter((e) => !/favicon/i.test(e));
+    check(`${tag} zero console errors`, real.length === 0, real.slice(0, 3).join(' | '));
+    await ctx.close();
+  }
+}
+
 let browser;
 let exitCode = 0;
 try {
   await waitForServer();
   browser = await chromium.launch({ args: GL });
-  // SMOKE_ONLY=facets runs just the FZK-Haus part (facets and concrete)
+  // SMOKE_ONLY=facets runs just the FZK-Haus part (facets, concrete and EPD)
   if (process.env.SMOKE_ONLY !== 'facets') {
     await runDesktop(browser);
     await runPhone(browser);
   }
   await runFacets(browser);
+  await runEpd(browser);
   if (checks.some((c) => !c.ok)) exitCode = 1;
   console.log(`\n${checks.filter((c) => c.ok).length}/${checks.length} checks passed`);
 } catch (e) {

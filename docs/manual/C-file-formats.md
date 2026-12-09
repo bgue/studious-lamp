@@ -185,6 +185,51 @@ confirmation, a correction or a manual choice. Counts of actions cover decisions
 left out. Skips and undone items are not in the log, so `skippedThisSession` and `undoneThisSession` count the session that made the
 export. The manifest never holds an API key, a token or an endpoint, and no names unless you tick the box.
 
+## EPD library and `XR_EPD`
+
+The EPD links of 18A.5 have two files and one property set. None of them holds a name of a person.
+
+**JSON, `xray-epd/1`**, from **Export JSON** (a bare list of entries is read too):
+
+```json
+{
+  "schema": "xray-epd/1",
+  "epds": [
+    { "id": "S-P-01234", "programme": "EPD International (environdec)", "name": "Ready-mix concrete C30/37",
+      "url": "https://example.org/epd", "declaredUnit": "m3", "gwpA1A3": 285, "validUntil": "2030-05-01", "note": "" }
+  ],
+  "links": {
+    "materials": { "CONCRETE": "S-P-01234" },
+    "sets": [ { "name": "Core walls", "epdId": "S-P-01234", "members": ["2O2Fr$t4X7Zf8NOew3FLOH"] } ],
+    "elements": { "0YvctVUKr0kugbFTf53O9L": "S-P-01234" }
+  }
+}
+```
+
+`id` is required. `url` must start with `https://` or `http://`; `gwpA1A3` is a number; `validUntil` is `YYYY-MM-DD`. The other fields are text. A link
+to an id that is not in `epds` is dropped on import. The classification JSON export (chapter 18) carries the same object as `epd` when the
+library is not empty.
+
+**CSV**, from **Export CSV** (library only): the header row `Id,Programme,Name,Url,DeclaredUnit,GwpA1A3,ValidUntil,Note`. On import the
+header is matched ignoring case and punctuation, `,` or `;` separates, and a cell that starts with `=`, `+`, `-` or `@` is written with a
+leading `'` so a spreadsheet shows it as text. An entry with the same `Id` replaces the one in the library.
+
+**`XR_EPD`** is written by **Save IFC** with **Include classification facets**, on every element that has an EPD, whichever level it comes from.
+It follows the rules of the other `XR_` sets: the name starts with `XR_`, values are typed (`IfcLabel` or `IfcText` for text, `IfcReal` for the GWP), and an empty
+value is left out.
+
+| Property | Holds |
+| --- | --- |
+| `Id`, `Programme`, `Name`, `Url`, `DeclaredUnit` | the fields of the EPD |
+| `GwpA1A3` | kg CO2e per declared unit (`IfcReal`) |
+| `ValidUntil`, `Note` | the date and the note |
+| `Level` | `element`, `set` or `material`: where the link comes from |
+| `Via` | for `material` the Material facet code, for `set` the name of the set; absent for `element` |
+
+On opening, a model whose browser store holds no EPD data for it is read back from `XR_EPD` (loaded in every property mode except none): one library
+entry per `Id`, a material link for `Level` `material`, a set for `set` and a per-element link for `element`. If the browser already holds
+EPD data for the model, that stays and the file is not read.
+
 ## Element ids and the rebar manifest
 
 `XR_Identity` is a property set written by Save IFC (**Include element ids**) and by **Export for rebar mapping…**. It is an identity set, not a

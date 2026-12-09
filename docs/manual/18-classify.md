@@ -53,7 +53,7 @@ Use **FZK-Haus** (Sample Projects).
    *82 classified · 42 need review · rules only*.
 3. Click **Needs review** above the results to list the doubtful ones. **Review walk** steps through them and flies to each.
 4. Click a wall in the model. The **Selected element** block shows its code and all its facets, each with confidence and source.
-   Choose another value in **Set by hand…** to correct one.
+   Choose another value in **Set…** to correct one.
 5. In the **Model** tab, click **By classification**. Click **Group by** and choose **Construction**: the tree reads Phase, then
    Trade, then IFC class, with counts and, in amber, the share that needs review.
 6. Back in the Classification tab, set **Colour by** to **Trade**. The model is painted by who builds what.

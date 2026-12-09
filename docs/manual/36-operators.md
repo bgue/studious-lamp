@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-129 operators, 38 of them run without the viewer.
+132 operators, 38 of them run without the viewer.
 
 ### 4D
 
@@ -984,6 +984,9 @@ Needs nothing but itself.
 | `classify.all` | write | yes | palette, cli, mcp |
 | `classify.colour` | view | no | palette, mcp, script |
 | `classify.decisions.export` | export | no | palette, mcp, script |
+| `classify.epdImport` | write | no | palette, mcp |
+| `classify.epdLink` | write | no | palette, mcp |
+| `classify.epdList` | read | no | palette, mcp, script |
 | `classify.export` | export | yes | palette, cli, mcp |
 | `classify.review` | view | yes | palette, cli, mcp, script |
 | `classify.run` | write | yes | palette, cli, mcp |
@@ -1019,6 +1022,27 @@ Needs: viewer, model.
 - No parameters.
 
 Needs: viewer.
+
+**`classify.epdImport`**: Classify: import EPD library…. Reads EPDs from a JSON file (an export of the library, or a list) or a CSV file (columns Id, Programme, Name, Url, DeclaredUnit, GwpA1A3, ValidUntil, Note) into the library of the model. An EPD with the same id is replaced. The file is read from disk; nothing is fetched from a registry.
+
+- `file` (object, a file, required): The .json or .csv file.
+
+Needs: viewer, model.
+
+**`classify.epdLink`**: Classify: link an EPD. Links an EPD of the library: to a Material facet code (all elements of that material share it), to the selected elements as a named set, or to the selected elements one by one (per-element override). An empty "epd" removes the link. The order of precedence is element, then set, then material.
+
+- `level` (string, `material` / `set` / `element`, required): Where to link.
+- `epd` (string, optional): The id of the EPD in the library. Empty removes the link.
+- `material` (string, optional): With level material: the Material facet code, for example CONCRETE. Defaults to the material of the first selected element.
+- `name` (string, optional): With level set: the name of the set.
+
+Needs: viewer, model.
+
+**`classify.epdList`**: Classify: list EPDs and links. Lists the EPD library of the model (id, programme, name, URL, declared unit, GWP A1-A3, valid until, note) and the links: by Material facet code, by set and per element (counts). Reads only; nothing is looked up on the network.
+
+- No parameters.
+
+Needs: viewer, model.
 
 **`classify.export`**: Classify: export results. Classifies by rules and writes the results as classification.csv or classification.json (the viewer exports the results it holds).
 

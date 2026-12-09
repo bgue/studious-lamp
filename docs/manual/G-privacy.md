@@ -6,6 +6,7 @@ A few optional features talk to other servers, and only when you switch them on.
 ## What the viewer never does
 
 - It never uploads your model, your views, your issues, your drawings or your settings to a server of the viewer.
+- It never looks up an EPD. The EPD library is what you typed or imported. The viewer does not contact an EPD registry (EPD International, IBU, EC3, OEKOBAUDAT, INIES or any other), does not check a URL or an id, and opens an EPD link only when you click it, in a new tab with `noopener`.
 - With the map off and no classifier provider that talks to a server chosen, it makes no request to any other server. The single-file build is checked for this, and opens from `file://` without any request.
 
 Everything below is either stored on your own computer, or sent somewhere because you chose a feature that needs it.
@@ -165,6 +166,10 @@ it) reviewer names and comments. The box **Include reviewer names and comments**
 not remembered. Off: no name and no review comment is written. API keys, tokens and pictures are never written.
 
 `reviewed_by` of 4D data goes in only through an explicit option.
+
+**EPD links** (18A.5) are written as the property set `XR_EPD`: the EPD id, programme, name, URL, unit, GWP, validity date and note that
+you typed or imported, and where the link comes from. They are text that you put in yourself; the viewer never fills them in. A note is
+free text, so keep names of people out of it.
 
 **Save cleaned copy** writes your IFC without the elements that cleanup hid. It is a derived file and says so in its comment.
 

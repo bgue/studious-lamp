@@ -154,6 +154,7 @@ interface ClassifyLike {
   results(): ClassifyResult[];
   facets?: { results(): Record<string, import('../classify/facets/defs').FacetSet> };
   concrete?: { results(): Record<string, Record<string, unknown>> };
+  epd?: { propertyMap(): Record<string, Record<string, string | number | boolean>> };
   schema(): unknown;
   review?: { history(): Array<import('../classify/reviewLog').ReviewCommit> };
 }
@@ -263,6 +264,8 @@ export const ifcSavePlugin: AppPlugin = (() => {
       const flat = concreteSetProperties(set as unknown as ConcreteSet) as Record<string, string | number | boolean>;
       if (Object.keys(flat).length) out.set(gid, { ...(out.get(gid) ?? {}), ...flat });
     }
+    // the EPD of each element (XR_EPD: id, programme, name, url, unit, GWP, validity, and the level it was linked at)
+    for (const [gid, flat] of Object.entries(classify()?.epd?.propertyMap() ?? {})) if (Object.keys(flat).length) out.set(gid, { ...(out.get(gid) ?? {}), ...flat });
     return out;
   };
   const facetCount = (): number => facetMap().size;
