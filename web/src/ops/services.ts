@@ -13,6 +13,8 @@ declare module './types' {
     section: NonNullable<Window['__xraySection']>;
     flythrough: NonNullable<Window['__xrayFlythrough']>;
     script: NonNullable<Window['__xrayScript']>;
+    /** The video recorder behind the Record dialog (plugins/record.ts). */
+    record: NonNullable<Window['__xrayRecord']>;
     config: NonNullable<Window['__xrayConfig']>;
     /** The selection sets of the left sidebar (plugins/sidebar.ts). Members are GlobalIds. */
     sets: {
@@ -20,6 +22,9 @@ declare module './types' {
       members(name: string): readonly string[] | null;
       saveIds(name: string, ids: readonly number[]): string | null;
       saveCriteria(name: string, query: string): { name: string; members: number } | { error: string };
+      /** The panel's update, rename, duplicate, delete and import (src/setsEdit.ts). `before` is the list to give `restore` to undo it. */
+      manage(edit: import('../setsEdit').SetEdit): import('../setsEdit').SetEditResult & { before?: import('../selectionSets').SelectionSet[] };
+      restore(sets: readonly import('../selectionSets').SelectionSet[]): void;
     };
     /** The measure tool's scripting object (plugins/measure.ts). */
     /** The field issues (plugins/fieldIssues.ts): the host, the state, the panel. */
@@ -41,6 +46,7 @@ export const SERVICE_ALIASES: Readonly<Record<string, string>> = {
   section: '__xraySection',
   flythrough: '__xrayFlythrough',
   script: '__xrayScript',
+  record: '__xrayRecord',
   config: '__xrayConfig',
   measure: '__xrayMeasure',
   field: '__xrayField',

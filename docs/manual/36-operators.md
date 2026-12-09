@@ -104,22 +104,96 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-159 operators, 43 of them run without the viewer.
+221 operators, 49 of them run without the viewer.
 
 ### 4D
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `fourd.activities` | read | no | palette, mcp, script |
+| `fourd.assign` | write | no | palette, mcp |
+| `fourd.baseline` | write | no | palette, mcp |
+| `fourd.config.load` | write | no | palette, mcp |
+| `fourd.config.save` | export | no | palette, mcp, script |
 | `fourd.ganttShow` | view | no | palette, mcp, script |
+| `fourd.link` | write | no | palette, mcp |
+| `fourd.load` | write | no | palette, mcp |
+| `fourd.pause` | view | no | palette, mcp, script |
+| `fourd.play` | view | no | palette, mcp, script |
 | `fourd.progressList` | read | no | palette, mcp, script |
 | `fourd.progressMark` | write | no | palette, mcp |
 | `fourd.seekDate` | view | no | palette, mcp, script |
 | `fourd.stateAt` | read | yes | palette, cli, mcp, script |
+| `fourd.stop` | view | no | palette, mcp, script |
+
+**`fourd.activities`**: 4D: list the activities. The activities of the 4D plan with start and finish dates (ISO), percent complete, whether they are critical, and how many elements they build. The plan is built first when it is not yet.
+
+- `filter` (string, optional): Only activities whose id or name contains this text (not case-sensitive).
+- `onlyCritical` (boolean, default `false`): Only critical activities.
+- `onlyLinked` (boolean, default `false`): Only activities that have elements.
+- `limit` (integer, 1..5000, default `500`): How many to return.
+
+Needs: viewer, model.
+
+**`fourd.assign`**: 4D: assign elements to an activity. Ties elements (GlobalIds) to one activity by hand as an accepted link that later link runs keep. The schedule must be linked first (fourd.link).
+
+- `activity` (string, required): The activity id (task code) in the schedule.
+- `elements` (array, optional): The elements to link. The selection when absent.
+- `role` (string, `build` / `remove`, default `"build"`): build: the activity puts the elements up. remove: it takes them out.
+- `replace` (boolean, default `false`): Drop the earlier hand-made links of this activity and role first.
+
+Needs: viewer, model.
+
+**`fourd.baseline`**: 4D: set or clear the baseline. Reads a second schedule as the baseline (matched by activity id) that the variance view and the Gantt compare against, or clears it.
+
+- `file` (object, a file, optional): The baseline schedule file. In the viewer the file picker opens when it is absent.
+- `clear` (boolean, default `false`): Remove the baseline. No file is read.
+- `project` (string, optional): The project (short name) to take when the file holds several.
+
+Needs: viewer, model.
+
+**`fourd.config.load`**: 4D: load a configuration. Reads a .4d.json file and replaces the 4D configuration with it. Problems in the file are listed and the fields concerned are left out.
+
+- `file` (object, a file, optional): The .4d.json file. In the viewer the file picker opens when it is absent.
+
+Needs: viewer, model.
+
+**`fourd.config.save`**: 4D: save the configuration. Hands out the 4D configuration (rules, styles, split rules, activities marked not in the model) as a .4d.json file.
+
+- `name` (string, default `"config"`): The file name without the extension.
+
+Needs: viewer, model.
 
 **`fourd.ganttShow`**: 4D: Gantt chart. Opens, folds or closes the Gantt chart along the bottom of the 3D view (it needs a 4D plan, see the 4D tab), and can zoom its time scale. State: open (expanded), collapse (header only), toggle (fold or expand) or close.
 
 - `state` (string, `open` / `collapse` / `toggle` / `close`, default `"open"`): open the chart expanded, fold it to its header, toggle, or close it.
 - `zoom` (string, `fit` / `weeks` / `months`, optional): Also zoom the time scale: fit the whole job, weeks or months.
+
+Needs: viewer, model.
+
+**`fourd.link`**: 4D: link the schedule to the model. Runs the linker: native tasks, an id property, the configuration and the location, trade and zone assignments tie activities to elements, and activities left over get proposals that stay proposed until they are decided. Hand-made assignments are kept.
+
+- No parameters.
+
+Needs: viewer, model.
+
+**`fourd.load`**: 4D: open a schedule. Reads a schedule file (Primavera P6 .xer, Microsoft Project XML, a CSV table or an IFC with a work schedule; the format is found from the content) as the schedule of the 4D tab, or takes the work schedule inside the model. Link it next with fourd.link.
+
+- `file` (object, a file, optional): The schedule file. In the viewer the file picker opens when it is absent.
+- `fromModel` (boolean, default `false`): Use the work schedule inside the model IFC instead of a file.
+- `project` (string, optional): The project (short name) to take when the file holds several.
+
+Needs: viewer, model.
+
+**`fourd.pause`**: 4D: pause the film. Pauses the playing 4D film where it is. fourd.play carries on.
+
+- No parameters.
+
+Needs: viewer.
+
+**`fourd.play`**: 4D: play the film. Plays the 4D film from the start or from a date, or carries on a paused one. The schedule has to be linked first.
+
+- `from` (string, optional): Start at this schedule date (2026-03-15). The start of the plan when absent.
 
 Needs: viewer, model.
 
@@ -154,6 +228,12 @@ Needs: viewer, model.
 - `limit` (integer, 1..5000, default `500`): The most elements listed.
 
 Needs: model.
+
+**`fourd.stop`**: 4D: stop the film. Stops the 4D film and puts the view back as it was.
+
+- No parameters.
+
+Needs: viewer.
 
 ### BCF
 
@@ -274,9 +354,21 @@ Needs: viewer, model.
 | `export.glb` | export | no | palette, mcp, script |
 | `ifc.save` | export | no | palette, mcp |
 | `ifc.saveCleaned` | export | no | palette, mcp |
+| `preset.delete` | write | no | palette, mcp |
+| `preset.duplicate` | write | no | palette, mcp |
+| `preset.export` | export | no | palette, mcp, script |
+| `preset.import` | write | no | palette, mcp |
+| `preset.rename` | write | no | palette, mcp |
+| `preset.save` | write | no | palette, mcp |
+| `preset.update` | write | no | palette, mcp |
 | `quantities.export` | export | yes | palette, cli, mcp, script |
 | `quantities.table` | read | yes | palette, cli, mcp, script |
+| `sets.delete` | write | no | palette, mcp |
+| `sets.duplicate` | write | no | palette, mcp |
 | `sets.export` | export | yes | palette, cli, mcp, script |
+| `sets.import` | write | no | palette, mcp |
+| `sets.rename` | write | no | palette, mcp |
+| `sets.update` | write | no | palette, mcp |
 
 **`export.glb`**: Export the model as glb. Builds a glb of the model as it is after cleanup and simplification, with the properties unless you strip them, and downloads it.
 
@@ -293,6 +385,56 @@ Needs: viewer, model.
 **`ifc.saveCleaned`**: IFC: save a cleaned copy. Writes a copy of the IFC file without the elements that cleanup hid. The source file is not changed. Needs the IFC file the model was opened from.
 
 - `withClassification` (boolean, default `true`): Write the classification of the elements that stay.
+
+Needs: viewer, model.
+
+**`preset.delete`**: Preset: delete. Deletes one user preset. Built-in presets cannot be deleted. The run can be undone with ops.undoLast.
+
+- `preset` (string, required): The preset: its id, name or key number (preset.list gives them).
+
+Needs: viewer, model.
+
+**`preset.duplicate`**: Preset: duplicate. Copies any preset, built-in ones too, as a new user preset named "<name> copy".
+
+- `preset` (string, required): The preset: its id, name or key number (preset.list gives them).
+
+Needs: viewer, model.
+
+**`preset.export`**: Presets: export a file. Writes the user presets (or all with all) as an xray-presets file that preset.import and the Presets panel read.
+
+- `all` (boolean, default `false`): Include the built-in presets.
+
+Needs: viewer.
+
+**`preset.import`**: Presets: import. Adds the presets of an xray-presets file or document as user presets. Ids and names are made unique.
+
+- `file` (object, a file, optional): The .json file from the Presets panel or preset.export. The file picker opens in the viewer when neither file nor document is given.
+- `document` (object, optional): The document itself, as the export gives it, instead of a file.
+
+Needs: viewer, model.
+
+**`preset.rename`**: Preset: rename. Renames a user preset. A name that is taken gets a number.
+
+- `preset` (string, required): The preset: its id, name or key number (preset.list gives them).
+- `name` (string, required): The new name.
+
+Needs: viewer, model.
+
+**`preset.save`**: Preset: save the current look. Saves the current settings as a user preset. sections lists which groups of settings to keep; the usual ones when absent.
+
+- `name` (string, required): The name of the preset.
+- `description` (string, optional): One sentence about it.
+- `sections` (array, optional): The sections of the parameters to keep, such as ["xray", "section"].
+
+Needs: viewer, model.
+
+**`preset.update`**: Preset: update. Changes a user preset: its name, its description, and with recapture the settings it holds (taken from the viewer now). Built-in presets cannot change.
+
+- `preset` (string, required): The preset: its id, name or key number (preset.list gives them).
+- `name` (string, optional): A new name.
+- `description` (string, optional): A new description.
+- `recapture` (boolean, default `false`): Take the current settings into the preset.
+- `sections` (array, optional): With recapture: the sections to keep. The usual ones when absent.
 
 Needs: viewer, model.
 
@@ -314,6 +456,18 @@ Needs: model.
 
 Needs: model.
 
+**`sets.delete`**: Set: delete. Deletes one set. The run can be undone with ops.undoLast.
+
+- `set` (string, required): The set: its name (sets.list gives them).
+
+Needs: viewer, model.
+
+**`sets.duplicate`**: Set: duplicate. Copies a set with its members or query to the place after it, named "<name> copy".
+
+- `set` (string, required): The set: its name (sets.list gives them).
+
+Needs: viewer, model.
+
 **`sets.export`**: Sets: export a criteria set. Writes a selection set made from a criteria text as an xray-sets file (sets.json), ready to import in the Sets panel.
 
 - `name` (string, required): Name of the set.
@@ -321,6 +475,27 @@ Needs: model.
 - `model` (string, optional): The model name the sets file is for (the sample name, such as fzk-haus); "model" when empty.
 
 Needs: model.
+
+**`sets.import`**: Sets: import. Adds the sets of an xray-sets file or document. A set with the same name is replaced; criteria sets are evaluated against this model.
+
+- `file` (object, a file, optional): The .json file from the Sets panel or sets.export. The file picker opens in the viewer when neither file nor document is given.
+- `document` (object, optional): The document itself, as the export gives it, instead of a file.
+
+Needs: viewer, model.
+
+**`sets.rename`**: Set: rename. Renames a set. A name that is taken gets a number.
+
+- `set` (string, required): The set: its name (sets.list gives them).
+- `to` (string, required): The new name.
+
+Needs: viewer, model.
+
+**`sets.update`**: Set: update. Updates a set: a plain set takes the current selection as its members; a criteria set is evaluated again. With query the set becomes a criteria set with that query.
+
+- `set` (string, required): The set: its name (sets.list gives them).
+- `query` (string, criteria, optional): A new query for the set, such as ifcClass = 'IfcWall'. Without it a plain set takes the selection.
+
+Needs: viewer, model.
 
 ### Export
 
@@ -391,17 +566,185 @@ Needs: viewer, model.
 
 Needs: model.
 
+### Film
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `film.pause` | view | no | palette, mcp, script |
+| `film.play` | view | no | palette, mcp, script |
+| `film.record` | export | no | palette, mcp, script |
+| `film.seek` | view | no | palette, mcp, script |
+| `film.state` | read | no | palette, mcp, script |
+| `film.stop` | view | no | palette, mcp, script |
+
+**`film.pause`**: Film: pause. Pauses the playing film where it is.
+
+- No parameters.
+
+Needs: viewer.
+
+**`film.play`**: Film: play. Carries on a paused film, or starts a fly-through or a script from the beginning (or from a time).
+
+- `source` (string, `flythrough` / `script`, default `"flythrough"`): What to use: a fly-through (by name, the active one when absent) or a script (a saved one by name, else the text in the Script tab).
+- `flythrough` (string, optional): With source flythrough: the name, id or 1-based position. The active fly-through when absent.
+- `script` (string, optional): With source script: the name of a saved script. The text in the Script tab when absent.
+- `scriptParams` (object, optional): Values for the param lines of the script, by name.
+- `from` (number, s, 0..86400, optional): Start at this time into the film. A paused film carries on from where it is.
+- `loop` (boolean, default `false`): Play again and again (a fly-through).
+
+Needs: viewer, model.
+
+**`film.record`**: Film: record. Records a fly-through or a script frame by frame at a fixed step and hands out the video (mp4 or webm) or a zip of png frames. The options are those of the Record dialog; with dryRun nothing is recorded and the frame count and size are returned.
+
+- `source` (string, `flythrough` / `script`, default `"flythrough"`): What to use: a fly-through (by name, the active one when absent) or a script (a saved one by name, else the text in the Script tab).
+- `flythrough` (string, optional): With source flythrough: the name, id or 1-based position. The active fly-through when absent.
+- `script` (string, optional): With source script: the name of a saved script. The text in the Script tab when absent.
+- `scriptParams` (object, optional): Values for the param lines of the script, by name.
+- `size` (string, default `"1920x1080"`): window, or WxH in pixels such as 1920x1080 (16 to 16384 a side). The picture is made even and fitted to what the graphics card allows.
+- `fps` (integer, 1..120, default `30`): Frames per second.
+- `quality` (string, `low` / `medium` / `high`, default `"medium"`): The bitrate of a video.
+- `format` (string, `auto` / `mp4` / `webm` / `png`, default `"auto"`): auto picks mp4 where the browser can make it, else webm. png makes a numbered frame sequence in a zip.
+- `hud` (boolean, default `true`): Draw the captions, labels and progress bar into the frames.
+- `name` (string, optional): The file name without the extension. The name of the fly-through or script when empty.
+- `dryRun` (boolean, default `false`): Only count: return the duration, the frames, the picture size and a rough file size.
+
+Needs: viewer, model.
+
+**`film.seek`**: Film: go to a time. Jumps the playing film to a time, given in seconds or as a fraction of its length.
+
+- `time` (number, s, 0..86400, optional): Seconds into the film.
+- `fraction` (number, 0..1, optional): A fraction of the length, 0 to 1. Instead of time.
+
+Needs: viewer.
+
+**`film.state`**: Film: read the state. Whether a film is playing or paused, the time into it and its length, and whether a recording is running.
+
+- No parameters.
+
+Needs: viewer.
+
+**`film.stop`**: Film: stop. Stops the film and puts the view back as it was before it started.
+
+- No parameters.
+
+Needs: viewer.
+
 ### Fly-through
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `flythrough.create` | write | no | palette, mcp |
+| `flythrough.delete` | write | no | palette, mcp |
+| `flythrough.duplicate` | write | no | palette, mcp |
+| `flythrough.export` | export | no | palette, mcp, script |
+| `flythrough.get` | read | no | palette, mcp, script |
+| `flythrough.import` | write | no | palette, mcp |
+| `flythrough.keyframe.add` | write | no | palette, mcp |
+| `flythrough.keyframe.delete` | write | no | palette, mcp |
+| `flythrough.keyframe.move` | write | no | palette, mcp |
+| `flythrough.keyframe.update` | write | no | palette, mcp |
+| `flythrough.list` | read | no | palette, mcp, script |
 | `flythrough.play` | view | no | palette, mcp, script |
+| `flythrough.rename` | write | no | palette, mcp |
+| `flythrough.set` | write | no | palette, mcp |
 | `flythrough.stop` | view | no | palette, mcp, script |
+
+**`flythrough.create`**: Fly-through: new. Makes an empty fly-through and makes it the active one.
+
+- `name` (string, optional): The name; the next free "Fly-through N" when absent.
+
+Needs: viewer, model.
+
+**`flythrough.delete`**: Fly-through: delete. Deletes one fly-through. The run can be undone with ops.undoLast.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+
+Needs: viewer, model.
+
+**`flythrough.duplicate`**: Fly-through: duplicate. Copies a fly-through with its keyframes and makes the copy the active one.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+
+Needs: viewer, model.
+
+**`flythrough.export`**: Fly-through: export a file. Writes a fly-through, or all of them, as a JSON file that flythrough.import and the Views tab read.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `all` (boolean, default `false`): Write every fly-through of the model.
+- `thumbnails` (boolean, default `true`): Keep the small pictures of the keyframes. Off makes a smaller file.
+
+Needs: viewer.
+
+**`flythrough.get`**: Fly-through: read one. One fly-through: its options, its duration and every keyframe with its timing, caption and camera.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+
+Needs: viewer.
+
+**`flythrough.import`**: Fly-through: import a file. Adds the fly-throughs of an exported file to this model. A name that is taken gets a number. The file picker opens in the viewer when no file is given.
+
+- `file` (object, a file, optional): The .json file from flythrough.export or the Views tab.
+
+Needs: viewer, model.
+
+**`flythrough.keyframe.add`**: Fly-through: add a keyframe. Adds a keyframe from the current view or from a saved shot, at the end or at a position. The fields are the ones of flythrough.keyframe.update.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `from` (string, `current` / `shot`, default `"current"`): current takes the view on screen; shot takes a saved shot.
+- `shot` (string, optional): With from shot: the name, id or position of the shot.
+- `at` (integer, 1..200, optional): The position to insert at, counted from 1. At the end when absent.
+- `fields` (object, optional): Name, hold, travel, ease, fade, fade length, switch point, caption and hover card of the new keyframe.
+
+Needs: viewer, model.
+
+**`flythrough.keyframe.delete`**: Fly-through: delete a keyframe. Deletes one keyframe of a fly-through.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `index` (integer, 1..200, required): The keyframe, counted from 1 as the timeline shows them.
+
+Needs: viewer, model.
+
+**`flythrough.keyframe.move`**: Fly-through: move a keyframe. Moves a keyframe to another position in the timeline.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `from` (integer, 1..200, required): The keyframe, counted from 1 as the timeline shows them.
+- `to` (integer, 1..200, required): The new position, counted from 1.
+
+Needs: viewer, model.
+
+**`flythrough.keyframe.update`**: Fly-through: update a keyframe. Changes a keyframe: its name, hold, travel time, ease, fade, switch point, caption or hover card, and with fromCurrent also the view it holds.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `index` (integer, 1..200, required): The keyframe, counted from 1 as the timeline shows them.
+- `fields` (object, optional): The fields to change.
+- `fromCurrent` (boolean, default `false`): Replace the camera and state of the keyframe with the current view.
+
+Needs: viewer, model.
+
+**`flythrough.list`**: Fly-throughs: list. The fly-throughs of this model with the number of keyframes, the duration and which one is active.
+
+- No parameters.
+
+Needs: viewer.
 
 **`flythrough.play`**: Fly-through: play. Plays the active fly-through, or the one with this name.
 
 - `name` (string, optional): Name of the fly-through; the active one when empty.
 - `loop` (boolean, default `false`): Play again and again.
+
+Needs: viewer, model.
+
+**`flythrough.rename`**: Fly-through: rename. Renames a fly-through. A name that is taken gets a number.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `name` (string, required): The new name.
+
+Needs: viewer, model.
+
+**`flythrough.set`**: Fly-through: set options. Sets the options of a fly-through: timing by speed or by seconds per segment, the speed, look at the selection, loop and keep pins and drawings on screen.
+
+- `flythrough` (string, optional): The fly-through: its name, its id or its 1-based position in the list. The active one when absent.
+- `options` (object, required): The options to change; the others stay.
 
 Needs: viewer, model.
 
@@ -415,6 +758,14 @@ Needs: viewer.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `issue.bulkUpdate` | write | yes | palette, cli, mcp |
+| `issue.comment` | write | yes | palette, cli, mcp |
+| `issue.delete` | destructive | yes | palette, cli, mcp |
+| `issue.get` | read | yes | palette, cli, mcp, script |
+| `issue.list` | read | yes | palette, cli, mcp, script |
+| `issue.setPin` | write | no | palette, mcp |
+| `issue.setViewpoint` | write | no | palette, mcp |
+| `issue.update` | write | yes | palette, cli, mcp |
 | `issues.createOn` | write | yes | palette, cli, mcp |
 | `issues.exportField` | export | yes | palette, cli, mcp, script |
 | `issues.filter` | view | no | palette, script, mcp |
@@ -434,6 +785,76 @@ Needs: viewer.
 | `issues.selection` | read | yes | palette, cli, mcp, script |
 | `issues.split` | view | no | palette, script, mcp |
 | `issues.update` | write | yes | palette, cli, mcp |
+
+**`issue.bulkUpdate`**: Issue: update many. Sets the same fields on every issue that matches a query, or on a list of ids. Up to 2000 issues in one run. Every value is checked before any issue changes.
+
+- `where` (string, criteria, optional): An issue query such as status = 'Open' and priority = 'High'. issues.filter lists the columns.
+- `ids` (array, optional): Issue ids or #numbers. Instead of where.
+- `fields` (object, required): The fields to set, by name: title (The title, 1 to 500 characters); status (The status, such as Open, In progress or Closed. The project lists its own); priority (The priority, such as High. An empty value clears it); type (The topic type, such as Issue, RFI or Punch); assignee (Who it is assigned to. A person: it is left out of results unless people is true); dueDate (The due date, 2026-03-15 or a full ISO time. An empty value clears it); description (The description text. An empty value clears it); labels (The labels, a list or a comma separated text. An empty list clears them); stage (The stage of the work, as the project names it. An empty value clears it); level (The level (storey) name of the issue. An empty value clears it). Custom properties go as Set.Prop, such as Field.Specialty, and are checked against the templates. null or an empty value clears a field that may be empty.
+
+Needs: issues.
+
+**`issue.comment`**: Issue: add a comment. Adds a comment to an issue. In the viewer it carries the name set in the BCF settings, and with viewpoint it also keeps the current view.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `text` (string, required): The comment text.
+- `viewpoint` (boolean, default `false`): Keep the current view with the comment (viewer only).
+
+Needs: issues.
+
+**`issue.delete`**: Issue: delete. Deletes an issue with its comments, viewpoints, pin and photo records. This cannot be undone.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+
+Needs: issues.
+
+**`issue.get`**: Issue: read one. Every field of one issue: title, status, type, priority, dates, labels, level, custom properties, the comments, viewpoints and photos (their data, not the pictures), and the pin. People are left out unless people is true.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `people` (boolean, default `false`): Include the names of people: assignee, authors and person properties. Left out when false.
+
+Needs: issues.
+
+**`issue.list`**: Issue: list. The issues that match a query, with the fields you name (number, id, title, status, type, priority, dueDate, stage, labels, level, comments and Set.Prop properties). People are left out unless people is true.
+
+- `where` (string, criteria, optional): An issue query such as status = 'Open' and priority = 'High'. issues.filter lists the columns.
+- `fields` (array, optional): The columns to return, such as ["number", "title", "status"]. number, id, title, status, type and priority when absent.
+- `people` (boolean, default `false`): Include the names of people: assignee, authors and person properties. Left out when false.
+- `limit` (integer, 1..2000, default `200`): The most rows to return.
+- `offset` (integer, 0.., default `0`): Rows to skip, for the next page.
+
+Needs: issues.
+
+**`issue.setPin`**: Issue: set the pin. Places the pin of an issue at a point in the viewer frame (Y up, metres) or on an element, or removes it.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `position` (array, optional): The point as [x, y, z] in the viewer frame, metres, Y up.
+- `element` (string, globalId, optional): Pin the centre of this element (its GlobalId).
+- `clear` (boolean, default `false`): Remove the pin.
+
+Needs: issues, viewer, model.
+
+**`issue.setViewpoint`**: Issue: set the viewpoint. Takes the current view, or a saved shot, as a viewpoint of the issue: it replaces the first viewpoint, or adds one when there is none or when mode is add. A shot moves the camera to it first.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `from` (string, `current` / `shot`, default `"current"`): current takes the view on screen; shot takes a saved shot.
+- `shot` (string, optional): With from shot: the name, id or position of the shot.
+- `mode` (string, `replace` / `add`, optional): replace changes the first viewpoint; add keeps it and adds one. replace when the issue has a viewpoint, else add.
+
+Needs: issues, viewer, model.
+
+**`issue.update`**: Issue: update fields. Changes fields of one issue: title, status, priority, type, assignee, due date, description, labels, stage, level and custom properties. Every value is checked first; one bad value changes nothing.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `fields` (object, required): The fields to set, by name: title (The title, 1 to 500 characters); status (The status, such as Open, In progress or Closed. The project lists its own); priority (The priority, such as High. An empty value clears it); type (The topic type, such as Issue, RFI or Punch); assignee (Who it is assigned to. A person: it is left out of results unless people is true); dueDate (The due date, 2026-03-15 or a full ISO time. An empty value clears it); description (The description text. An empty value clears it); labels (The labels, a list or a comma separated text. An empty list clears them); stage (The stage of the work, as the project names it. An empty value clears it); level (The level (storey) name of the issue. An empty value clears it). Custom properties go as Set.Prop, such as Field.Specialty, and are checked against the templates. null or an empty value clears a field that may be empty.
+
+Needs: issues.
 
 **`issues.createOn`**: Issues: create on elements. Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.
 
@@ -995,6 +1416,48 @@ Needs: viewer, model.
 
 Needs: viewer.
 
+### Script
+
+| Operator | Effect | Without the viewer | Offered in |
+| --- | --- | --- | --- |
+| `scripts.delete` | write | no | palette, mcp |
+| `scripts.get` | read | no | palette, mcp, script |
+| `scripts.list` | read | no | palette, mcp, script |
+| `scripts.rename` | write | no | palette, mcp |
+| `scripts.save` | write | no | palette, mcp |
+
+**`scripts.delete`**: Script: delete. Deletes one saved script. The run can be undone with ops.undoLast.
+
+- `name` (string, required): The name of the saved script (scripts.list gives them).
+
+Needs: viewer.
+
+**`scripts.get`**: Script: read a saved one. The text of one saved script. The editor is left as it is.
+
+- `name` (string, required): The name of the saved script (scripts.list gives them).
+
+Needs: viewer.
+
+**`scripts.list`**: Scripts: list the saved ones. The saved animation scripts of this model: their names and sizes.
+
+- No parameters.
+
+Needs: viewer.
+
+**`scripts.rename`**: Script: rename. Renames a saved script. A name that is already taken is refused.
+
+- `name` (string, required): The name of the saved script (scripts.list gives them).
+- `to` (string, required): The new name.
+
+Needs: viewer.
+
+**`scripts.save`**: Script: save. Saves a script under a name, replacing a saved script of that name. The script is not run. Up to 100 scripts of 200000 characters.
+
+- `name` (string, required): The name of the saved script (scripts.list gives them).
+- `text` (string, required): The script text.
+
+Needs: viewer.
+
 ### Selection
 
 | Operator | Effect | Without the viewer | Offered in |
@@ -1160,6 +1623,7 @@ Needs: viewer.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `clash.raiseIssues` | write | no | palette, mcp |
 | `classify.all` | write | yes | palette, cli, mcp |
 | `classify.colour` | view | no | palette, mcp, script |
 | `classify.decisions.export` | export | no | palette, mcp, script |
@@ -1167,6 +1631,8 @@ Needs: viewer.
 | `classify.epdLink` | write | no | palette, mcp |
 | `classify.epdList` | read | no | palette, mcp, script |
 | `classify.export` | export | yes | palette, cli, mcp, script |
+| `classify.override.clear` | write | no | palette, mcp |
+| `classify.override.set` | write | no | palette, mcp |
 | `classify.review` | view | yes | palette, cli, mcp, script |
 | `classify.run` | write | yes | palette, cli, mcp |
 | `classify.selection` | write | yes | palette, cli, mcp |
@@ -1178,11 +1644,20 @@ Needs: viewer.
 | `measure.distance` | read | yes | palette, cli, mcp, script |
 | `penetrations.analyse` | view | no | palette, mcp, script |
 | `penetrations.export` | export | no | palette, mcp, script |
+| `penetrations.raiseIssues` | write | no | palette, mcp |
 | `penetrations.run` | view | no | palette, mcp, script |
 | `revision.compare` | write | yes | palette, cli, mcp |
 | `revision.diff` | read | yes | script, cli, mcp |
 | `revision.report` | export | yes | palette, cli, mcp, script |
 | `revision.walk` | write | no | palette, mcp |
+
+**`clash.raiseIssues`**: Clashes: raise issues. Makes an issue for each new result of a clash check (penetration or clearance) with a camera on the pair, a pin and a sketch; results already raised are skipped, and issues of results the latest run no longer reports are flagged. The check has to have run (penetrations.run).
+
+- `check` (string, `penetration` / `clearance`, default `"penetration"`): Which check to raise from.
+- `limit` (integer, 1..5000, optional): Raise only this many of the new results, the worst first. More than 200 new results need a limit (or confirmation by giving one).
+- `dryRun` (boolean, default `false`): Only count the new, already raised and resolved results.
+
+Needs: viewer, model, issues, geometry.
 
 **`classify.all`**: Classify: all elements. Classifies all elements by discipline. In the viewer it runs the classifier of the panel; on the command line it uses the rules only (no decision model, no network).
 
@@ -1229,6 +1704,21 @@ Needs: viewer, model.
 - `scope` (string, `all` / `selection`, default `"all"`): All elements, or the selection.
 
 Needs: model.
+
+**`classify.override.clear`**: Classify: remove the hand-made result. Removes the manual result of elements. The element has no result until it is classified again.
+
+- `elements` (array, optional): The elements (GlobalIds). The selection when absent.
+
+Needs: viewer, model.
+
+**`classify.override.set`**: Classify: set by hand. Sets the discipline, sub-discipline and division of elements by hand. The result has source manual, wins over every run and is kept with the model. The codes are checked against the schema.
+
+- `elements` (array, optional): The elements (GlobalIds). The selection when absent.
+- `discipline` (string, required): The discipline code of the schema.
+- `subDiscipline` (string, optional): The sub-discipline code. Cleared when empty; kept when absent and the discipline is the same.
+- `division` (string, optional): The division (MasterFormat) code. Cleared when empty; kept when absent.
+
+Needs: viewer, model.
 
 **`classify.review`**: Classify: select elements that need review. Selects every element whose classification needs review (a low confidence, a small margin or a failed check). In the viewer it uses the results the panel holds; on the command line it classifies by the rules first and the selection lives for the run.
 
@@ -1299,6 +1789,13 @@ Needs: viewer, model, geometry.
 
 Needs: viewer, model, geometry.
 
+**`penetrations.raiseIssues`**: Penetrations: raise issues. Makes an issue for each new penetration the latest run found (the Raise issues from results button). The same as clash.raiseIssues with check penetration.
+
+- `limit` (integer, 1..5000, optional): Raise only this many of the new results, the worst first. More than 200 new results need a limit (or confirmation by giving one).
+- `dryRun` (boolean, default `false`): Only count the new, already raised and resolved results.
+
+Needs: viewer, model, issues, geometry.
+
 **`penetrations.run`**: Penetrations: run the check. Finds where pipes, ducts and cables pass through walls, slabs and beams, and whether there is an opening. Needs the geometry of the model, so it does not run headless.
 
 - `scope` (string, `focus classes` / `focus only`, default `"focus classes"`): Which elements to test as passing through.
@@ -1341,13 +1838,17 @@ Needs: viewer, model.
 | `shot.delete` | destructive | no | palette, mcp |
 | `shot.describe` | read | yes | palette, mcp, script, cli |
 | `shot.duplicate` | write | no | palette, mcp |
+| `shot.export` | export | no | palette, mcp, script |
 | `shot.get` | read | no | palette, mcp, script |
 | `shot.go` | view | no | palette, mcp, script |
+| `shot.import` | write | no | palette, mcp |
+| `shot.link` | read | no | palette, mcp, script |
 | `shot.list` | read | no | palette, mcp, script |
 | `shot.move` | write | no | palette, mcp |
 | `shot.rename` | write | no | palette, mcp |
 | `shot.save` | write | no | palette, mcp |
 | `shot.set` | write | no | palette, mcp |
+| `shot.update` | write | no | palette, mcp |
 | `view.frame` | view | no | palette, mcp, script |
 | `view.frameAll` | view | no | palette, cli, mcp, script |
 | `view.frameSelection` | view | no | palette, cli, mcp, script |
@@ -1413,6 +1914,12 @@ Needs nothing but itself.
 
 Needs: viewer, model.
 
+**`shot.export`**: Shots: export a file. Writes every shot of the model as a views file that shot.import and the Views tab read.
+
+- `thumbnails` (boolean, default `true`): Keep the small pictures. Off makes a smaller file.
+
+Needs: viewer, model.
+
 **`shot.get`**: Shot: read fields. The fields of a shot by path (camera.position, camera.azimuth, caption.title, output.width ...) and its camera angles. Without paths: all fields.
 
 - `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
@@ -1429,6 +1936,19 @@ Needs: viewer, model.
 - `animate` (boolean, default `true`): Fly there (true) or jump (false).
 
 Needs: viewer.
+
+**`shot.import`**: Shots: import a file. Adds the shots of a views file to this model. A shot with the same id is replaced. The file picker opens in the viewer when no file is given.
+
+- `file` (object, a file, optional): The .json file from shot.export or the Views tab. The file picker opens in the viewer when neither file nor document is given.
+- `document` (object, optional): The document itself, as the export gives it, instead of a file.
+
+Needs: viewer, model.
+
+**`shot.link`**: Shot: share link. The link that opens this model on a shot, to copy into a message. The camera and the settings are in the link, not the model.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
+
+Needs: viewer, model.
 
 **`shot.list`**: Shots: list. The shots of this model in order, with their tags, caption and 4D date. A shot is a saved view.
 
@@ -1465,6 +1985,12 @@ Needs: viewer, model.
 - `fields` (object, optional): Several fields at once: path to value.
 - `north` (string, `project` / `true`, default `"project"`): Which north the azimuth counts from: the model's own (project) or true north from the map alignment.
 - `trueNorth` (number, deg, -360..360, optional): With north true: the bearing of the model north from true north. The map alignment gives it when absent.
+
+Needs: viewer, model.
+
+**`shot.update`**: Shot: update from the view. Takes the current view into a shot again: the camera, cuts, modes, selection and hides. The name, caption and drawings stay.
+
+- `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
 
 Needs: viewer, model.
 

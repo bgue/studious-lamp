@@ -26,6 +26,8 @@ import {
 } from '../selectionSets';
 import type { SelectionSet, StorageLike } from '../selectionSets';
 import { modelTable, runQuery } from '../query';
+import { editSets } from '../setsEdit';
+import type { SetEdit, SetEditResult } from '../setsEdit';
 import { CriteriaEditor } from './criteriaEditor';
 import { debounce, el, esc } from './dom';
 import { closeMenu, openMenu } from './popupMenu';
@@ -301,6 +303,22 @@ export class SetsView {
 
   getSets(): readonly SelectionSet[] {
     return this.sets;
+  }
+
+  /** The panel's edits (update, rename, duplicate, delete, import) without the DOM, for the sets operators. Returns what changed, or the problem. */
+  manage(edit: SetEdit): SetEditResult & { before?: SelectionSet[] } {
+    if (!this.model) return { ok: false, message: 'No model loaded.' };
+    const before = this.sets.map((s) => ({ ...s, globalIds: [...s.globalIds] }));
+    const r = editSets(this.sets, this.model, edit, this.host.selection());
+    if (!r.ok) return r;
+    this.commit(r.sets);
+    this.say(`${r.message}.`);
+    return { ...r, before };
+  }
+
+  /** Put an earlier list of sets back (the undo of `manage`). */
+  restore(sets: readonly SelectionSet[]): void {
+    this.commit(sets.map((s) => ({ ...s, globalIds: [...s.globalIds] })));
   }
 
   /** Save elements as a plain selection set (a classification node that has no query). Returns the message shown. */

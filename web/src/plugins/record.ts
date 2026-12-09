@@ -113,6 +113,7 @@ export const recordPlugin: AppPlugin = {
       lastBlob: () => r.lastBlob,
     };
     window.__xrayRecord = api;
+    app.services.provide('record', api);
     ctl.recordDialog = () => {
       const f = ctl.store.active;
       if (!f || f.keyframes.length === 0) {
