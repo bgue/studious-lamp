@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-136 operators, 41 of them run without the viewer.
+143 operators, 41 of them run without the viewer.
 
 ### 4D
 
@@ -1017,6 +1017,13 @@ Needs: viewer, model.
 | `config.reset` | destructive | no | palette |
 | `config.restore` | destructive | no | palette, mcp |
 | `config.save` | export | yes | palette, cli, mcp, script |
+| `settings.describe` | read | no | palette, cli, mcp, script |
+| `settings.export` | export | no | palette, cli, mcp |
+| `settings.get` | read | no | palette, cli, mcp, script |
+| `settings.import` | write | no | palette, cli, mcp |
+| `settings.list` | read | no | palette, cli, mcp, script |
+| `settings.reset` | write | no | palette, cli, mcp |
+| `settings.set` | write | no | palette, cli, mcp |
 
 **`config.load`**: Configuration: load.... Load a configuration file, several files or a folder, and apply it. Without a file the picker opens (several files at once). Replaces the settings the file holds; the undo stack does not bring them back.
 
@@ -1045,6 +1052,54 @@ Needs: viewer.
 - `description` (string, optional): Description written in the meta block of the file.
 
 Needs nothing but itself.
+
+**`settings.describe`**: Settings: describe one. What a setting is: its type and range, default, help, scope, old names and current value.
+
+- `path` (string, required): The setting path, such as view.sightlines.alphaMax. An old name of it works too.
+
+Needs: viewer.
+
+**`settings.export`**: Settings: export a file. Writes xray-settings.json: the settings that differ from their defaults, by canonical path. It holds no key, token or secret.
+
+- `prefix` (string, optional): Only the settings under this group. All when absent.
+
+Needs: viewer.
+
+**`settings.get`**: Settings: read one. The current value of one setting, by its canonical path (or an old name of it).
+
+- `path` (string, required): The setting path, such as view.sightlines.alphaMax. An old name of it works too.
+
+Needs: viewer.
+
+**`settings.import`**: Settings: import a file. Applies an xray-settings/1 document: a file, or the document itself. Each setting that cannot be applied is listed; the rest apply.
+
+- `file` (object, a file, optional): An xray-settings.json file.
+- `document` (object, optional): The document itself: { schema: "xray-settings/1", settings: { path: value } }.
+- `persist` (boolean, default `true`): Keep the value in this browser where the setting is stored there. Off: only for this session where that is possible.
+
+Needs: viewer.
+
+**`settings.list`**: Settings: list. The settings under a path prefix (all when absent) with their current value, default and type.
+
+- `prefix` (string, optional): A group such as view.sightlines. All settings when absent.
+- `changed` (boolean, default `false`): Only the settings that differ from their default.
+
+Needs: viewer.
+
+**`settings.reset`**: Settings: reset to default. Puts one setting, or every setting under a prefix, back to its default.
+
+- `path` (string, required): A setting path, or a group such as view.sightlines.
+- `persist` (boolean, default `true`): Keep the value in this browser where the setting is stored there. Off: only for this session where that is possible.
+
+Needs: viewer.
+
+**`settings.set`**: Settings: set one. Changes one setting. The viewer updates as if you had used the control. A wrong path says which paths are close.
+
+- `path` (string, required): The setting path, such as view.sightlines.alphaMax. An old name of it works too.
+- `value` (any, required): The new value: a number, yes or no, text, a list or a map, as the setting asks.
+- `persist` (boolean, default `true`): Keep the value in this browser where the setting is stored there. Off: only for this session where that is possible.
+
+Needs: viewer.
 
 ### Tools
 
