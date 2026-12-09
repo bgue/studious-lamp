@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from models_world import ELSEWHERE, LOCATOR, SCOPE, World, write_viewpoint
+from pydantic import ValidationError
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
@@ -329,3 +330,109 @@ def test_a_scope_document_hidden_vs_never_existed_reads_the_same(
         assert refusal(world, "rob", "RetireScope", scope_id=scopes[name], reason="r") == refusal(
             world, "rob", "RetireScope", scope_id=never, reason="r"
         )
+
+
+# --- a viewpoint pinned to a scope with a hidden document (second review F2) ---------------------
+
+
+def build_viewpoints(world: World, with_hidden: bool = True) -> tuple[dict[str, str], set[str]]:
+    """Viewpoints on an open model, pinned to nothing or to a scope; a cleared writer pins one to a
+    scope whose own document is hidden. Returns viewpoint ids by title and the hidden titles."""
+    open_model = world.stored(doc=world.open_doc, title="open stored")
+    own = {"storage": "stored", "document_id": world.open_doc}
+    plain = {"storage": "external", "locator": LOCATOR}
+    secret = {"storage": "stored", "document_id": world.secret_doc}
+    plan: list[tuple[str, dict[str, Any] | None, bool]] = [
+        ("whole", None, False),
+        ("scope_open_doc", own, False),
+        ("scope_no_doc", plain, False),
+        ("scope_hidden_doc", secret, True),
+    ]
+    made: dict[str, str] = {}
+    hidden: set[str] = set()
+    for title, place, is_hidden in plan:
+        if is_hidden and not with_hidden:
+            continue
+        more: dict[str, Any] = {"title": title}
+        if place is not None:
+            more["model_scope_id"] = str(
+                world.call(
+                    "dora", "AddScope", model_id=open_model, title=f"{title} scope", **place
+                ).stream_id
+            )
+        made[title] = str(write_viewpoint(world, "dora", open_model, **more).stream_id)
+        if is_hidden:
+            hidden.add(title)
+    return made, hidden
+
+
+def list_viewpoints(world: World, reader: str) -> list[str]:
+    """What a plain read of the viewpoint table shows the reader: the filter every read applies."""
+    viewer = viewer_of(reader)
+    with open_uow(world.db, readonly=True) as uow:
+        clause, params = cf.not_hidden("v.id", viewer)
+        rows = uow.conn().execute(
+            text(
+                "SELECT r.title FROM cur_models_viewpoint v JOIN cur_core_record r ON r.id = v.id "
+                f"WHERE {clause}"
+            ),
+            params,
+        )
+        return sorted(rows.scalars().all())
+
+
+def test_the_scope_document_is_copied_from_the_scope_and_never_given(world: World) -> None:
+    made, hidden = build_viewpoints(world)
+    for title, viewpoint_id in made.items():
+        row = world.rows("SELECT * FROM cur_models_viewpoint WHERE id = :i", i=viewpoint_id)[0]
+        expected = {
+            "scope_hidden_doc": world.secret_doc,
+            "scope_open_doc": world.open_doc,
+        }.get(title)
+        assert row["scope_document_id"] == expected, title
+    event = world.rows("SELECT payload FROM events WHERE event_type = 'Viewpoint.Recorded'")
+    assert len(event) == len(made) and all("scope_document_id" in str(e["payload"]) for e in event)
+    model = world.stored(doc=world.open_doc, title="m")
+    with pytest.raises(ValidationError):  # the writer's input has no such field
+        write_viewpoint(world, "dora", model, scope_document_id=world.secret_doc)
+
+
+@pytest.mark.parametrize("reader", list(READERS))
+def test_a_viewpoint_on_a_hidden_scope_document_is_hidden_under_an_open_model(
+    world: World, reader: str
+) -> None:
+    made, hidden = build_viewpoints(world)
+    sees_all = reader in MAY_READ_RESTRICTED
+    answer = hidden_ids(world, reader, list(made.values()))
+    for title, viewpoint_id in made.items():
+        assert (viewpoint_id in answer) is (title in hidden and not sees_all), (title, reader)
+    assert list_viewpoints(world, reader) == sorted(made if sees_all else set(made) - hidden)
+
+
+@pytest.mark.parametrize("reader", list(READERS))
+def test_a_viewpoint_hidden_vs_never_existed_reads_the_same(
+    world: World, reader: str, new_db: Callable[[], DbTarget]
+) -> None:
+    """The twin: list, get and the refusal of a command that names the viewpoint's scope."""
+    made, hidden = build_viewpoints(world)
+    target = new_db()
+    create_schema(target)
+    twin = World(target)
+    build_viewpoints(twin, with_hidden=False)
+    if reader in MAY_READ_RESTRICTED:
+        assert list_viewpoints(world, reader) == sorted(made)
+        return
+    assert list_viewpoints(world, reader) == list_viewpoints(twin, reader)  # list
+    never = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
+    gone = [made[title] for title in hidden]
+    assert hidden_ids(world, reader, [*gone, never]) == set(gone)  # get: hidden, as unknown
+    scope_id = world.scalar(  # the scope the hidden viewpoint names: it reads as never existed
+        "SELECT model_scope_id FROM cur_models_viewpoint WHERE id = :i", i=gone[0]
+    )
+    model = world.scalar("SELECT model_id FROM cur_models_viewpoint WHERE id = :i", i=gone[0])
+    for who in ("rob",):  # a writer with no clearance, pinning the scope the viewpoint names
+        with pytest.raises(RecordNotFoundError) as seen:
+            write_viewpoint(world, who, model, model_scope_id=scope_id)
+        with pytest.raises(RecordNotFoundError) as missing:
+            write_viewpoint(world, who, model, model_scope_id=never)
+        assert (type(seen.value), str(seen.value)) == (type(missing.value), str(missing.value))

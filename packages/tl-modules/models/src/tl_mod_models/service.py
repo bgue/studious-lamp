@@ -68,7 +68,7 @@ _MODEL_ROW = text(f"SELECT storage, document_id, lifecycle FROM {MODEL_TABLE} WH
 _SCOPE_ROW = text(f"SELECT model_id, lifecycle FROM {SCOPE_TABLE} WHERE id = :id")
 _NEXT_SEQ = text(f"SELECT COALESCE(MAX(seq), 0) + 1 FROM {REVISION_TABLE} WHERE model_id = :m")
 _REVISION_OF = text(f"SELECT 1 FROM {REVISION_TABLE} WHERE id = :id AND model_id = :m")
-_SCOPE_OF = text(f"SELECT 1 FROM {SCOPE_TABLE} WHERE id = :id AND model_id = :m")
+_SCOPE_OF = text(f"SELECT document_id FROM {SCOPE_TABLE} WHERE id = :id AND model_id = :m")
 _DOC_REVISION_OF = text("SELECT 1 FROM cur_documents_revision WHERE id = :id AND document_id = :d")
 
 MAX_VIEWPOINT_BYTES = 16 * 1024
@@ -385,9 +385,10 @@ def viewpoint_json(body: ViewpointBody) -> str:
 def record_viewpoint(uow: UnitOfWork, ctx: Command, draft: ViewpointDraft) -> CommandResult:
     """Write a viewpoint of a model the viewer reads, inside the caller's unit of work.
 
-    The viewpoint takes the class of its model by the subject row ``models.Viewpoint``; nothing is
-    copied. A scope must be one of the model, a pinned revision one of the model (external) or
-    of the model's document (stored). Any other id answers as an unknown record.
+    The viewpoint takes the class of its model by the subject row ``models.Viewpoint`` and of its
+    pinned scope's own document by ``ALSO_SUBJECT_LINKS``; the document id is copied from the scope
+    (an id, not a class). A scope must be one of the model, a pinned revision one of the model
+    (external) or of the model's document (stored). Any other id answers as an unknown record.
     """
     try:
         body = ViewpointDraft.model_validate(draft.model_dump())
@@ -402,10 +403,13 @@ def record_viewpoint(uow: UnitOfWork, ctx: Command, draft: ViewpointDraft) -> Co
     model = conn.execute(_MODEL_ROW, {"id": body.model_id}).first()
     if model is None:
         raise RecordNotFoundError(MSG_UNKNOWN_MODEL)
+    scope_document_id: str | None = None
     if body.model_scope_id is not None:
         _load(uow, ctx.scope, body.model_scope_id, SCOPE, MSG_UNKNOWN_SCOPE)
-        if conn.execute(_SCOPE_OF, {"id": body.model_scope_id, "m": body.model_id}).first() is None:
+        pinned = conn.execute(_SCOPE_OF, {"id": body.model_scope_id, "m": body.model_id}).first()
+        if pinned is None:
             raise RecordNotFoundError(MSG_UNKNOWN_SCOPE)
+        scope_document_id = pinned.document_id  # the scope's own, never the caller's
     if body.revision_id is not None:
         kind = REVISION if model.storage == EXTERNAL else DOCUMENT_REVISION
         _load(uow, ctx.scope, body.revision_id, kind, MSG_UNKNOWN_RECORD)
@@ -434,6 +438,7 @@ def record_viewpoint(uow: UnitOfWork, ctx: Command, draft: ViewpointDraft) -> Co
                     "model_id": body.model_id,
                     "revision_id": body.revision_id,
                     "model_scope_id": body.model_scope_id,
+                    "scope_document_id": scope_document_id,
                     "guid": body.guid,
                     "fragment": body.fragment,
                     "viewpoint": json_text,

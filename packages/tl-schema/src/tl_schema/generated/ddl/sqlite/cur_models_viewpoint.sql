@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS cur_models_viewpoint (
   model_id TEXT NOT NULL,
   revision_id TEXT,
   model_scope_id TEXT,
+  scope_document_id TEXT,
   guid TEXT,
   fragment TEXT,
   viewpoint TEXT NOT NULL,

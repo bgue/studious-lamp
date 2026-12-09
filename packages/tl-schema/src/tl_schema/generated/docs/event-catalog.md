@@ -18315,6 +18315,7 @@ A viewpoint was saved. Stream type `models.Viewpoint`.
 | `model_scope_id` | string or null | no | The scope, or null. |
 | `record_id` | string | yes | The viewpoint. |
 | `revision_id` | string or null | no | The pinned revision, or null. |
+| `scope_document_id` | string or null | no | The pinned scope's own document, copied from the scope by the writer; null when none. |
 | `viewpoint` | string | yes | The viewpoint JSON text. |
 
 ### Sample delivered event
@@ -18331,6 +18332,7 @@ A viewpoint was saved. Stream type `models.Viewpoint`.
       "model_scope_id": null,
       "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P6",
       "revision_id": null,
+      "scope_document_id": null,
       "viewpoint": "{}"
     },
     "links": [],

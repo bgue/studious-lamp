@@ -56,6 +56,13 @@
                 "null"
               ]
             },
+            "scope_document_id": {
+              "description": "The pinned scope's own document, copied from the scope by the writer; null when none.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "viewpoint": {
               "description": "The viewpoint JSON text.",
               "type": "string"

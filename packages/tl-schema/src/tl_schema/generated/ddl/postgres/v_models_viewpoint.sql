@@ -16,6 +16,7 @@ SELECT
   t.model_id AS model_id,
   t.revision_id AS revision_id,
   t.model_scope_id AS model_scope_id,
+  t.scope_document_id AS scope_document_id,
   t.guid AS guid,
   t.fragment AS fragment,
   t.viewpoint AS viewpoint,

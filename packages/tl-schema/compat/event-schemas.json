@@ -10311,6 +10311,12 @@
       "null"
      ]
     },
+    "scope_document_id": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
     "viewpoint": {
      "type": "string"
     }

@@ -502,6 +502,57 @@ def test_the_whole_set_is_the_old_set(world: tuple[DbTarget, list[str]], who: st
         assert 0 < len(old) < len(ids) or who == "ctl_ann"
 
 
+@pytest.mark.parametrize("who", sorted(VIEWERS))
+def test_only_scopes_and_viewpoints_with_a_hidden_own_document_differ_from_the_old_set(
+    new_db: Callable[[], DbTarget], who: str
+) -> None:
+    """The one place the new statement answers more than the old (P2-VP2 S4, the second subject):
+    a scope, or a viewpoint pinned to one, whose own document the viewer may not read is hidden
+    under a model the viewer may read. Everything else, the models rows included, is the old
+    answer: new == old plus exactly those records, for a viewer without clearance of the document,
+    and new == old for one with it."""
+    own = {
+        "ms_doc_res": ("models.Scope", {"model_id": "mo_int", "document_id": "d_res"}, "d_res"),
+        "ms_doc_priv": ("models.Scope", {"model_id": "mo_int", "document_id": "d_priv"}, "d_priv"),
+        "ms_doc_int": ("models.Scope", {"model_id": "mo_int", "document_id": "d_int"}, "d_int"),
+        "ms_doc_none": ("models.Scope", {"model_id": "mo_int"}, None),
+        "mv_doc_res": (
+            "models.Viewpoint",
+            {"model_id": "mo_int", "scope_document_id": "d_res"},
+            "d_res",
+        ),
+        "mv_doc_priv": (
+            "models.Viewpoint",
+            {"model_id": "mo_int", "scope_document_id": "d_priv"},
+            "d_priv",
+        ),
+        "mv_doc_int": (
+            "models.Viewpoint",
+            {"model_id": "mo_int", "scope_document_id": "d_int"},
+            "d_int",
+        ),
+        "mv_doc_none": ("models.Viewpoint", {"model_id": "mo_int"}, None),
+    }
+    target = new_db()
+    create_schema(target)
+    extra: list[Row] = [(rid, typ, cols) for rid, (typ, cols, _) in own.items()]
+    with open_uow(target) as uow:
+        ids = build_world(uow.conn(), [*world_rows(), *extra])
+    viewer = VIEWERS[who]
+    with open_uow(target, readonly=True) as uow:
+        conn = uow.conn()
+        old = ids_of(conn, old_hidden_sql(viewer), viewer)
+        new = ids_of(conn, cf.hidden_sql(viewer), viewer)
+        plus = {rid for rid, (_, _, doc) in own.items() if doc is not None and doc in old}
+        assert new == old | plus
+        assert not plus & old  # the old statement misses exactly these
+        assert cf.hidden_among(conn, ids, viewer) == new
+    if who == "lowest":  # the case is not vacuous: a reader without clearance gets all four
+        assert plus == {"ms_doc_res", "ms_doc_priv", "mv_doc_res", "mv_doc_priv"}
+    if who == "ctl":  # clearance of restricted, not of a privileged document
+        assert plus == {"ms_doc_priv", "mv_doc_priv"}
+
+
 @pytest.mark.parametrize("who", ["lowest", "ann", "ctl"])
 def test_a_null_id_row_in_a_source_or_child_table_hides_nothing_more_or_less(
     world: tuple[DbTarget, list[str]], who: str

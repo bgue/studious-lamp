@@ -25,7 +25,8 @@ classes:
     description: >-
       One saved view. Record type `models.Viewpoint`. Offline class `draft_only`: a viewpoint is drafted offline by
       `CreateFromFragment` (a later piece adds that command; no command in this module writes a viewpoint). It takes the
-      class of its model (`model_id`, class by join), so the snapshot is hidden with the model.
+      class of its model (`model_id`, class by join), so the snapshot is hidden with the model, and also the class of the
+      document of its pinned scope (`scope_document_id`).
     annotations:
       tl:current_state: true
       tl:record_types: "models.Viewpoint"
@@ -52,6 +53,9 @@ classes:
       model_scope_id:
         range: Ulid
         description: "The `models.Scope` viewed; null when the whole model."
+      scope_document_id:
+        range: Ulid
+        description: "The pinned scope's own document, copied from the scope when the viewpoint is recorded and never given by the caller; null when the whole model or the scope has none. A second confidentiality subject: the viewpoint is hidden with that document."
       guid:
         pattern: "^.{1,64}$"
         description: "The viewer's own identifier of the viewpoint, at most 64 characters; null when none."

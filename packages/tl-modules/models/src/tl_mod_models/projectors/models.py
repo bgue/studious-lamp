@@ -173,6 +173,7 @@ class ViewpointProjector(_Base):
                 "model_id": payload["model_id"],
                 "revision_id": payload.get("revision_id"),
                 "model_scope_id": payload.get("model_scope_id"),
+                "scope_document_id": payload.get("scope_document_id"),
                 "guid": payload.get("guid"),
                 "fragment": payload.get("fragment"),
                 "viewpoint": payload["viewpoint"],

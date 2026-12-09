@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS cur_models_viewpoint (
   model_id TEXT COLLATE "C" NOT NULL,
   revision_id TEXT COLLATE "C",
   model_scope_id TEXT COLLATE "C",
+  scope_document_id TEXT COLLATE "C",
   guid TEXT COLLATE "C",
   fragment TEXT COLLATE "C",
   viewpoint TEXT COLLATE "C" NOT NULL,
