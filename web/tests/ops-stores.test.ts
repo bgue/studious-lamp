@@ -160,7 +160,7 @@ describe('preset.*', () => {
     const e = val(await run('preset.export', {}, h.ctx, 'script'));
     expect(e['presets']).toBe(1);
     expect(h.written[0]!.name).toMatch(/^xray-presets-\d{4}-\d{2}-\d{2}\.json$/);
-    const doc = JSON.parse(h.written[0]!.data) as Record<string, unknown>;
+    const doc = JSON.parse(h.written[0]!.data) as OpParams;
     const imp = await run('preset.import', { document: doc }, h.ctx);
     expect(val(imp)['added']).toHaveLength(1);
     expect(h.store.userPresets().length).toBe(2);
