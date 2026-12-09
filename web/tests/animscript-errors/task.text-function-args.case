@@ -1,0 +1,9 @@
+--- script
+script task
+put pad(7) into n
+--- host
+fzk-ops
+--- expect
+error | call.values | 2:5-11 | `pad` is written pad(n, width), but this call gives 1 value. |  | 
+--- trace
+2:5 | compile |  |  | put |  | 

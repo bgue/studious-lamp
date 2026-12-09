@@ -20,7 +20,7 @@ function section(n: number): string {
 
 /** Rules that are not used by another rule on purpose: the start rule, and rules that describe words of the language for the
  *  reader or for a test that compares them with the code (the reserved names, the loop names). */
-const START_OR_PROSE_ONLY = ['Script', 'Token', 'Query', 'Summary', 'ReservedName', 'LoopVar', 'RelationStop', 'FilmOp',
+const START_OR_PROSE_ONLY = ['Script', 'TaskScript', 'Token', 'Query', 'Summary', 'ReservedName', 'LoopVar', 'RelationStop', 'FilmOp',
   // roots of the zones and film pages: the Simple rule that lists them is written by the kernel on the main page
   'Zone', 'Route', 'RemoveZone', 'InsideZone', 'Subtitle', 'Chapter'];
 
@@ -141,6 +141,13 @@ const STMT_RULE: Record<string, string | string[]> = {
   ext: 'ExtStmt',
   look: ['Ghost', 'Desaturate', 'Highlight', 'ClearLook'],
   legend: 'Legend',
+  putKey: 'PutKey',
+  global: 'Global',
+  ask: 'Ask',
+  answer: 'Answer',
+  confirm: 'Confirm',
+  stopTask: 'StopTask',
+  onError: 'OnError',
   error: 'Statement', // a line that did not parse: kept in the tree only to poison the names it would define
 };
 
@@ -167,6 +174,7 @@ const EXPR_RULE: Record<string, string | string[]> = {
   count: 'Count',
   countRows: 'Count',
   there: 'There',
+  kv: 'KeyValue',
 };
 
 /** Kinds of `Elements` -> the rule that reads them. */

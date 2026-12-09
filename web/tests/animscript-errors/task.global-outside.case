@@ -1,0 +1,9 @@
+--- script
+script task
+global total
+--- host
+fzk-ops
+--- expect
+error | block.misplaced | 2:1-7 | `global` is outside a handler or a function. | Write it inside `on name ... end name` or `function name ... end name`, to use the names of the script there. | 
+--- trace
+2:1 | parse | Script > Statement | word global |  |  | 

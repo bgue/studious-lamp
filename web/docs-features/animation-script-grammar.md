@@ -109,6 +109,8 @@ Simple        ::= Fly | FlyView | Orbit | SetStmt | ModeStmt | ApplyStmt
                 | WalkTo | FlyIssue | Examine | IssueStatus | Complete | Speed | CutLevels /* issue rounds, section 3.3 */
                 | AddStmt | SubtractStmt | Log                                           /* numbers and the console, section 3.3 */
                 | Ghost | Desaturate | Highlight | ClearLook | Legend                     /* look, section 3.4 */
+                | Global | PutKey                                                       /* names and key-value text, section 3.5 */
+                | Ask | Answer | Confirm | StopTask | OnError                          /* task statements, only in a script that starts with `script task`, section 3.5 */
                 | ExtStmt                                                               /* a statement an extension declares, section 13 */
 ExtStmt       ::= Word Token*                                      /* read by the extension that owns the first word; the page of the extension gives its rules */
 
@@ -339,7 +341,7 @@ line. A parameter given twice is an error. The statement lasts nothing, counts a
 back does not run it again). A refusal while playing (no model, nothing selected) shows as a message and the score goes on.
 
 ```ebnf
-Run           ::= "run" Word ( "(" ( RunArg ( "," RunArg )* )? ")" )?
+Run           ::= "run" Word ( "(" ( RunArg ( "," RunArg )* )? ")" )? ( "into" Word )?   /* `into` only in a task, section 3.5 */
 Export        ::= "export" ( Word "(" ( RunArg ( "," RunArg )* )? ")" | FieldExport )
 (* The issues extension: an interactive page and/or PDF sheets for people on site, from the selection unless `for` says otherwise. Runs the
    operator issues.exportField (an export operator; the browser downloads the file, one zip when there are several). With a `with` clause, what it
@@ -491,6 +493,96 @@ LegendEntry   ::= TintColour Str
 
 In `tint` and `highlight` a trailing tint colour ends the criteria; in `ghost` and `desaturate` a trailing `off`, `none` or `clear` does; the value-due test is the same as for `tint`.
 
+## 3.5 Tasks
+
+A script whose first non-comment line is `script task` is a **task**. It has the same lexer, parser and syntax tree as a film, but it is not
+compiled to a timeline: it **runs one statement after another on the open viewer** (or, from the command line, on the model files), and it may
+change stored data. Branches, loops, handlers, functions, `exit`, `next`, `put`, `add`, `subtract`, parameters and `use` libraries all work at run
+time, so a condition can depend on what an operator returned. A film stays compile-time and scrubbable; a task cannot be scrubbed or recorded.
+Before it runs, the whole task is checked like a film (names, operators, parameter names), so a typo is found before the first operator runs.
+
+```ebnf
+TaskScript    ::= "script" "task" EOL Script                       /* the first non-comment line; "script" anywhere else is an error */
+ResultValue   ::= "the" "result" | "the" "error" | "the" FieldWord "of" "the" "result"   /* the result of the last run, or the message of its refusal; a record's fields by name */
+OnError       ::= "on" "error" "continue"                          /* a refused operator no longer stops the task: the result is empty, the error holds the message */
+                | "stop" "on" "error"                              /* back to the default: a refusal stops the task */
+StopTask      ::= "stop" "task" Str?                               /* ends the run here; not a failure */
+Ask           ::= "ask" Str ( "default" Str )?                     /* it holds the text typed */
+Answer        ::= "answer" Str ( "with" Str ( "," Str )* )?        /* buttons; it holds the one chosen (OK when none are named) */
+Confirm       ::= "confirm" Str                                    /* it holds yes or no */
+Global        ::= "global" Word ( "," Word )*                      /* inside a handler or function: these names are the script's own, not new local ones */
+PutKey        ::= "put" Full "into" "value" Full "of" Word         /* set one key of a key-value text */
+KeyValue      ::= "value" Full "of" Operand | "the" "keys" "of" Operand   /* read one key; the keys, one per line (usable in repeat for each line) */
+```
+
+`global` lives in `Global` and `PutKey`, `KeyValue` also work in films, since they only compute text. The rest of this section is for tasks.
+
+```xraytask
+script task
+-- Close the issues the person names, then say how many are left.
+ask "Which status do you want?" default "Closed"
+put it into newStatus
+run issues.update(where = "Priority = 'Low'", status = newStatus)
+run issues.summary
+log "left open: " & value "Open" of (the byStatus of the result)
+```
+
+**The result.** After `run`, `the result` holds what the operator returned as text: a number or a yes/no stays itself, a list is lines, a
+record is `key: value` lines (a nested value is compact JSON), and `the <field> of the result` reads one field. `run ... into name` keeps it
+under a name for later. When the operator refuses (no model, a bad parameter, nothing selected), `the result` is empty and `the error` holds the
+message, and `the code of the error` its code. A parameter the operator wants as a list takes text: one item per line, or items separated by commas.
+
+**Key-value text.** `value "k" of x` reads the line `k: ...` of a text (a JSON object text works too), `put "v" into value "k" of x` sets or adds it,
+and `the keys of x` is the keys, one per line.
+
+**What a task may run.** Any operator that has a script, palette or MCP surface, except those that replace a whole store (`config.reset`,
+`config.load`, `config.restore`). The effect decides:
+
+| Effect of the operator | `run` in a task | In a film (`script`) |
+| --- | --- | --- |
+| read, view | runs | runs |
+| write (changes stored data: issues, sets, views, settings) | runs; the call is written to the activity ledger as `task` | refused |
+| export (hands out a file) | only with `export <operator>(...)`; `run` refuses it | only with `export`, and only the operators with a script surface |
+| destructive | asks first: a dialog in the viewer, `--yes` on the command line, the agent chip over MCP | refused |
+
+**Film statements in a task.** `fly to`, `camera`, `orbit`, `wait`, `show`, `hide`, `isolate`, `select`, `mode`, `caption`, `set`, `tint`, `explode`,
+`collapse`, `section` and `log` run live, each as a one-statement film that ends before the next statement starts. `together`, `at date`, `at milestone`,
+`schedule`, `speed` and `cut levels` belong to a film's timeline and are refused in a task with a message that points to films.
+
+**People.** `ask`, `answer` and `confirm` open a dialog in the viewer. Without a person (the command line, an agent) the answers come from `--answer`
+(or the `answers` of `script_run`) in order, then from the `default` of an `ask`; an `answer` or `confirm` with no answer, and an `ask` with neither, stop the task with that message.
+
+**Undo and the ledger.** The whole run is one undo step. It puts back the camera, the selection, the settings, the issues and the saved views, and every
+operator that returns its own inverse. A write operator of a store that none of these cover is listed when the run ends as not undoable.
+
+**Limits of a task.**
+
+| Limit | Value | Result when exceeded |
+| --- | --- | --- |
+| Statements in all | 100 000 (loops count every pass) | The task stops with the line. |
+| Passes of one loop | 100 000 | The task stops with the line. |
+| Call depth | 64 | The task stops with the line. |
+| Time | `scripts.task.maxSeconds`, 600 seconds unless changed | The task stops between two statements. |
+| Stop button | the Stop button of the Script tab | The task stops between two statements; what it did stays, and Undo takes it back. |
+
+Entry points: the **Run task** button of the Script tab (progress shows the line and the operator; the log and the problems sit under the editor), the command
+palette entry **Run task…** (a saved script), `xray run-task task.xrayanim [--param k=v] [--answer text] [--yes] [model.ifc]` (an operator that needs the viewer stops the task with
+that reason), and the MCP tool `script_run`, which accepts a task and answers with a run id (poll `script_status` for the end and the log). Worked examples are in
+[script-tasks.md](script-tasks.md).
+
+### 3.5.1 Functions for text, maths and dates
+
+Available in films and tasks; a function of the script with the same name wins. Dates are text `YYYY-MM-DD`.
+
+| Function | Gives |
+| --- | --- |
+| `length(t)`, `upper(t)`, `lower(t)`, `trim(t)` | the number of characters; the text in capitals; in lower case; without spaces at both ends |
+| `replace(t, find, with)`, `offset(find, t)` | the text with every `find` replaced; the place of `find` in `t` (0 when absent) |
+| `pad(n, width)`, `format(n, decimals)` | the number with leading zeros to a width; with that many decimals |
+| `sin(x)`, `cos(x)`, `tan(x)`, `atan2(y, x)`, `deg(x)`, `rad(x)` | trigonometry in radians; `deg` and `rad` convert |
+| `addDays(d, n)`, `daysBetween(a, b)`, `weekday(d)` | a date n days later; the days from a to b; the day name |
+| `today()` | today's date (a task only; an error in a film, which must give the same film every time) |
+
 ## 4. Expressions and text
 
 ```ebnf
@@ -500,7 +592,7 @@ Term          ::= Unary ( ( "*" | "/" | "mod" | "div" ) Unary )*     /* mod and 
 Unary         ::= "-" Unary | "+" Unary | Power
 Power         ::= Primary ( "^" Unary )?                           /* right to left, tighter than a minus in front: -2 ^ 2 is -4 */
 Primary       ::= Number | Word | CallExpr | Count | Value | SimValue | "(" Expr ")" | FPrimary   /* a Word is a name set by put, index inside a loop, or pi, empty, space, tab, comma, quote, newline */
-Value         ::= Fact | Property | EList | Chunk | NumberOf | Sort    /* the text, list and element values; also usable where a number goes */
+Value         ::= Fact | Property | EList | Chunk | NumberOf | Sort | KeyValue | ResultValue    /* the text, list and element values; also usable where a number goes */
 Fact          ::= "the" FieldWord "of" Operand                      /* name, class, storey, type, globalid, material of an element; title, status, number, priority, level of `it` in repeat for each issue */
 FieldWord     ::= QName - ( "count" | "number" | "names" | "globalids" | "classes" | "storeys" | "types" | "elapsed" | "walked" | "selection" )   /* any field name; the compiler checks it against what the operand is (name, class, storey, type, globalid, material, title, status, priority, level, or a field of a collection row) */
 Property      ::= "property" ( String | Word ) "of" Operand        /* a property key such as "Pset_WallCommon.FireRating"; empty text when missing. A Word is a variable that holds the key: put "Pset_WallCommon.FireRating" into key, then property key of it */
@@ -634,6 +726,7 @@ ReservedName  ::= "fly" | "orbit" | "set" | "mode" | "apply" | "show" | "hide" |
                 | "true" | "false" | "off" | "yes" | "no"
                 | "active" | "completed" | "critical" | "date" | "milestone" | "box" | "storey" | "storeys"
                 | "radial" | "by" | "from" | "around" | "walk" | "examine" | "complete" | "add" | "subtract" | "log" | "speed" | "cut"
+                | "global" | "ask" | "answer" | "confirm" | "stop"
 ```
 
 `fade` starts a statement (`fade new elements ...`) but is not reserved as a name, so `put 1.5 into fade` still works. A
@@ -823,6 +916,7 @@ Values from the code. A limit that is exceeded gives an error (or, for a loop co
 | Text list | at most 500 values in `the names of ...`; at most 500 pieces in `repeat for each item` | `compiler.ts` `maxIterations` | The list is cut with a warning; the loop is an error. |
 | Random | `random(n)`: n a whole number from 1 | `compiler.ts` | Error otherwise. |
 | Call depth | 16 calls inside one another | `LIMITS.maxCallDepth` | Error at the 17th (a recursion without end). |
+| A task | 100 000 statements, 64 calls deep, `scripts.task.maxSeconds` | `task.ts` `TASK_LIMITS` | See section 3.5. |
 | Loop index | `index` counts from 1 | `compiler.ts` `repeat` | Not a limit. Restored after the loop. |
 
 ## 11. Timing

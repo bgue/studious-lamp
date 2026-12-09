@@ -1,0 +1,11 @@
+--- script
+script task
+together
+  wait 1
+end together
+--- host
+fzk-ops
+--- expect
+error | script.error | 2:1-9 | `together` is part of a film's timeline, and a task runs one statement after another. | Write the statements one under the other, or make the script a film (leave out `script task`). | 
+--- trace
+2:1 | compile |  |  | together |  | 

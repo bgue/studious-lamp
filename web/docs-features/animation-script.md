@@ -102,6 +102,18 @@ select nothing
 
 - `param <name> default <"text"|number|yes|no>`: Declare a value the person can change without editing the script: the Parameters form of the Script tab, xray-4d render --param, xray-pack --script-param. Top level only. The name works like a name you `put`.
 - `use "<saved script>"`: Pull in the handlers and functions (only those) of another saved script of the Script tab, by name. A script that uses itself in a circle, or a missing script, is an error. A handler of this script wins over one of the library, with a warning. Top level only.
+- `global <name>[, <name>]`: Inside a handler or function: use the script's own name of that spelling instead of a new local one, so a change made inside stays after it ends.
+
+### Tasks
+
+- `script task   (the first line)`: Makes the script a task: it runs one statement after another on the open viewer, can change stored data and ask questions. A task has no timeline, so it cannot be recorded.
+- `run <operator>(...) [into <name>]   then: the result, the error, the <field> of the result`: In a task, run now and wait. The result is text (a list is lines, a record is key: value lines). A refusal stops the task unless `on error continue`.
+- `on error continue | stop on error`: In a task: carry on after a refused operator (the error holds the message), or stop at it again (the default).
+- `ask "<question>" [default "<text>"]`: In a task: ask for a line of text; it holds the answer. Without a person the default is used, or the task stops.
+- `answer "<text>" [with "<button>", "<button>"]`: In a task: show buttons; it holds the one chosen.
+- `confirm "<text>"`: In a task: ask yes or no; it holds yes or no.
+- `stop task ["<message>"]`: In a task: end the run here, with an optional message. Not a failure.
+- `value "<key>" of <x> | put <v> into value "<key>" of <x> | the keys of <x>`: Key-value text: lines of key: value. Read one, set one, or list the keys (one per line, so a loop can walk them).
 
 ### Playback
 

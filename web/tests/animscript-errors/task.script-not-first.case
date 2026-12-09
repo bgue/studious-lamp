@@ -1,0 +1,9 @@
+--- script
+run model.info
+script task
+--- host
+fzk-ops
+--- expect
+error | script.error | 2:1-7 | `script task` is only the first line of a script. | Put `script task` on the first line (comments may come before it) to make the script a task. | 
+--- trace
+2:1 | parse | Script > Statement | word script |  |  | 

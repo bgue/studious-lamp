@@ -1,0 +1,9 @@
+--- script
+script task
+run select.wher(criteria = "class = IfcWall")
+--- host
+fzk-ops
+--- expect
+error | op.unknown | 2:5-16 | There is no operator "select.wher". | Did you mean `select.where`? | 
+--- trace
+2:5 | compile |  |  | run |  | 

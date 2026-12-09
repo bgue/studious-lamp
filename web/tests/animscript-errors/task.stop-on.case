@@ -1,0 +1,10 @@
+--- script
+script task
+stop on
+stop task
+--- host
+fzk-ops
+--- expect
+error | syntax.expected | 2:6-8 | Expected `task` or `on error` after `stop`, found `on`. | Write `stop task` to end a task, or `stop on error` to stop at the first refused operator. | 
+--- trace
+2:6 | parse | Script > Statement | word on |  |  | task, on error

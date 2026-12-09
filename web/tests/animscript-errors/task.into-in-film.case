@@ -1,0 +1,8 @@
+--- script
+run select.where(criteria = "class = IfcWall") into walls
+--- host
+fzk-ops
+--- expect
+error | script.error | 1:53-58 | `into` keeps the result of an operator, and a film is worked out before any operator runs. | Make the script a task (`script task` as its first line) to use the result of an operator. | 
+--- trace
+1:53 | compile |  |  | run |  | 

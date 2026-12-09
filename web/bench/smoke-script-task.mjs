@@ -49,7 +49,7 @@ try {
   await page.waitForSelector('[data-script-text]', { state: 'visible' });
 
   const fps = () => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('xray.record.options') ?? '{}').fps ?? null; } catch { return null; } });
-  const issue1 = () => page.evaluate(() => { const t = window.__xrayIssues.controller.bcf.currentTopics.find((x) => x.pinNumber === 1); return t ? { status: t.topicStatus, n: window.__xrayIssues.controller.bcf.currentTopics.length } : null; });
+  const issue1 = () => page.evaluate(() => { const all = window.__xrayIssues.controller.bcf.currentTopics; const t = all.find((x) => x.pinNumber === 1); return { status: t ? t.topicStatus : null, n: all.length }; });
   const fps0 = await fps();
   const issues0 = await issue1();
   console.log(`before: fps ${fps0}, issue 1 ${JSON.stringify(issues0)}`);
@@ -98,8 +98,8 @@ try {
   await page.waitForTimeout(800);
   const fps1 = await fps();
   const issues1 = await issue1();
-  check('one Undo puts the setting back', fps1 === fps0, `${fps0} -> ${fps1}`);
-  check('one Undo takes the loaded issues away again', (issues1?.n ?? 0) === (issues0?.n ?? 0), `${issues0?.n} -> ${issues1?.n}`);
+  check('one Undo puts the setting back (30 is the default of an unset one)', (fps1 ?? 30) === (fps0 ?? 30), `${fps0} -> ${fps1}`);
+  check('one Undo takes the loaded issues away again', issues1.n === issues0.n && issues1.status === issues0.status, `${issues0.n} -> ${issues1.n}`);
   check('nothing left to undo from the task', await page.evaluate(() => !window.__xrayUndo.list().undo.some((e) => e.kind === 'task')));
 } catch (e) {
   failed = true;

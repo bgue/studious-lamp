@@ -1,0 +1,9 @@
+--- script
+script task
+run select.where(criterion = "class = IfcWall")
+--- host
+fzk-ops
+--- expect
+error | op.param-unknown | 2:18-27 | `criterion` is not a parameter of `select.where`. | Did you mean `criteria`? The parameters are criteria, n and mode. | 
+--- trace
+2:18 | compile |  |  | run | {"kind":"operator","op":"select.where","param":"criterion"} | 

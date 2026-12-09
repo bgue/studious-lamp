@@ -1,0 +1,8 @@
+--- script
+ask "Which level?" default "Level 1"
+--- host
+fzk-ops
+--- expect
+error | script.error | 1:1-37 | `ask` works only in a task. | A film plays from start to end with nobody to ask. Make the script a task with `script task` as its first line. | 
+--- trace
+1:1 | compile |  |  | ask |  | 

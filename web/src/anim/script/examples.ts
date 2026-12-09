@@ -57,36 +57,34 @@ show everything fading over 2 seconds
 `,
   },
   {
-    id: 'sets',
-    title: 'Highlight each set with a caption',
-    about: 'Go through the stored selection sets: select, fly, name.',
-    text: `-- Visit every stored selection set
-mode ghost
-repeat for each set in sets
-  together
-    select it
-    fly to it over 2 seconds
-    caption it "Selection set" for 3 seconds
-  end together
-end repeat
-select nothing
-fly to everything over 2 seconds
+    id: 'task-close-low',
+    title: 'Task: close the low-priority issues',
+    about: 'A task: ask first, then change the issues now. One Undo takes it back.',
+    text: `script task
+-- A task runs one statement after another on the open model and may change stored data.
+confirm "Close every issue of Low priority?"
+if it = yes then
+  run issues.update(where = "Priority = 'Low'", status = "Closed")
+  log the result
+else
+  stop task "Nothing was changed."
+end if
 `,
   },
   {
-    id: 'look',
-    title: 'Change the look over time',
-    about: 'Blend settings, switch modes and orbit.',
-    text: `-- Settings blend over time; modes switch at once
-mode radiograph
-caption "Radiograph" "Dense things show up bright" for 3 seconds
-mode glow
-set cinematic.glowStrength to 0.3
-together
-  set cinematic.glowStrength to 1.4 over 4 seconds ease in out
-  orbit 180 degrees over 4 seconds
-end together
-mode solid
+    id: 'task-storey-stills',
+    title: 'Task: a still of every storey',
+    about: 'A task: isolate each storey and hand out a picture of it.',
+    text: `script task
+-- One picture per storey, named after it. Pictures are downloaded: an export needs its own statement.
+ask "File name prefix?" default "Storey"
+put it into prefix
+repeat for each storey in storeys
+  isolate where storey = it
+  fly to everything over 1 seconds
+  export still.take(width = 1280, name = prefix & " " & it)
+end repeat
+show everything
 `,
   },
   {
