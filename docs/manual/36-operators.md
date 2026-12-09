@@ -1889,7 +1889,7 @@ Needs: viewer, model.
 **`shot.describe`**: Shots: describe the fields. Every field a shot has: its path, type, default, unit and help. With a shot, also its value. This is the registry the edit dialog and shot.set use.
 
 - `shot` (string, optional): A shot to read the values of; none gives the types only.
-- `group` (string, optional): Only one group: Name, Camera, Caption, Output or Content.
+- `group` (string, optional): Only one group: Name, Camera, Caption, Output, Content or View settings.
 
 Needs nothing but itself.
 
@@ -1908,7 +1908,7 @@ Needs: viewer, model.
 **`shot.get`**: Shot: read fields. The fields of a shot by path (camera.position, camera.azimuth, caption.title, output.width ...) and its camera angles. Without paths: all fields.
 
 - `shot` (string, required): The shot: its name, its id or its 1-based position in the list.
-- `paths` (array, optional): The field paths to read; all when absent.
+- `paths` (array, optional): The field paths to read; the own fields of the shot and the view settings it sets when absent.
 - `north` (string, `project` / `true`, default `"project"`): Which north the azimuth counts from: the model's own (project) or true north from the map alignment.
 - `trueNorth` (number, deg, -360..360, optional): With north true: the bearing of the model north from true north. The map alignment gives it when absent.
 

@@ -7,7 +7,7 @@ import type { SavedView, Vec3 } from '../views/model';
 import { unionBounds } from '../selectionSets';
 import { frameBox, fromAngles, fovToLens, lensToFov, named, namedAngles, toAngles, withAngles } from './angles';
 import type { NorthOption, Pose } from './angles';
-import { describeShot, getShotField, setShotField, setShotFields, shotRegistry } from './registry';
+import { VIEW_GROUP, describeShot, getShotField, setShotField, setShotFields, shotRegistry, shotSetsViewField } from './registry';
 import type { ShotContext } from './registry';
 import { renderStill, stillDefaults, stillFileName, stillSpec, uniqueStillNames } from './still';
 import type { StillRequest } from './still';
@@ -77,7 +77,8 @@ export const shotGet: OpImpl<{ shot: string; paths?: string[] } & NorthParams> =
     if (typeof north === 'string') return fail(north, 'bad_params');
     const sc: ShotContext = { north };
     const fields: Record<string, unknown> = {};
-    for (const path of p.paths?.length ? p.paths : shotRegistry.list().map((d) => d.path)) {
+    // With no paths: the shot's own fields, and the view settings its snapshot sets (not all 77 defaults; name them in `paths` to read one).
+    for (const path of p.paths?.length ? p.paths : shotRegistry.list().filter((d) => d.group !== VIEW_GROUP || shotSetsViewField(s, d.path)).map((d) => d.path)) {
       if (!shotRegistry.get(path)) return fail(`paths: no shot field "${path}". Did you mean "${shotRegistry.suggest(path)[0] ?? 'camera.azimuth'}"?`, 'bad_params');
       fields[path] = getShotField(s, path, sc);
     }
@@ -234,8 +235,9 @@ export const shotSet: OpImpl<{ shot: string; path?: string; value?: OpValue; fie
     if (r.error) return fail(r.error, 'bad_params');
     if (!r.changed) return ok('Nothing changed.', { changed: 0 }, { name: s.name, changed: [] });
     const cameraMoved = JSON.stringify(r.shot.camera) !== JSON.stringify(s.camera);
+    const lookChanged = JSON.stringify(r.shot.params) !== JSON.stringify(s.params);
     const next = { ...r.shot };
-    if (cameraMoved) delete next.thumb; // the picture would show the old camera
+    if (cameraMoved || lookChanged) delete next.thumb; // the picture would show the old camera or the old look
     try {
       const stored = v.put(s.id, next);
       return ok(`Set ${Object.keys(values).join(', ')} of "${stored.name}".`, { changed: Object.keys(values).length }, { name: stored.name, changed: Object.keys(values) });

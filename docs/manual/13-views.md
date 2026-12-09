@@ -92,6 +92,8 @@ A view can also be a **shot**: the same saved view with a few more fields. Open 
 
 Azimuth is the compass bearing the camera looks towards: 0 north, 90 east, 180 south, -90 west. Elevation is the height above the level of the target: 90 looks straight down. Roll turns the picture clockwise. The text diagram and the full field table are in `web/docs-features/shots.md`.
 
+A shot also keeps the view settings it was saved with (x-ray, sight-lines, modes and so on). The folded group **View settings** at the end of the form lists those that differ from the defaults; **Add setting...** puts in another one, **Remove** takes one out of the shot. The operator `shot.set` reaches them by their settings path, for example `shot.set(shot = "A", path = "view.modes.peel.slope", value = 0.4)`. Older viewers read the same shot.
+
 **Take still...** saves a picture of the view as a PNG or JPEG: set the width and height (or a scale), a background colour or a transparent background, and whether the caption is drawn. The screen keeps its size while the picture is made. The operators `still.take` and `still.batch` do the same for one shot or for many, and a script can turn the camera with `camera azimuth 45 elevation 30` or `fly to shot "Name"` (chapter 23).
 
 ## 13.3 Plan and Section of a view

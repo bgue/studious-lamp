@@ -8,13 +8,16 @@
 // `camera.roll`, `camera.distance` and `camera.lens`. Reading one computes it; writing one moves the camera about its target (the target stays;
 // `camera.lens` changes the field of view). The angle conventions are in the header of angles.ts.
 //
-// The params snapshot (`shot.params`, the `xray-params/1` subset the view stores) is NOT described here: its keys stay as they are.
-// The params snapshot (`shot.params`) keeps its old keys; `shotViewSettings` below reads it as `view.*` settings (src/settings). A `view.*` field that edits
-// the snapshot through `shot.set` is a later step: the settings are listed read-only for now.
+// View settings. Every `view.*` setting that a film may change (`film: true` in src/settings/defs/view.ts) is also a field of a shot, with the
+// canonical path (`view.xray.enabled`, `view.sightlines.alphaMax`, `view.modes.peel.slope`), its type, range and help taken from the settings
+// registry, in the group "View settings". The values live in the params snapshot (`shot.params`, the `xray-params/1` subset the view stores)
+// under the OLD params paths (`sightlines.alphaMax`, `viewModes.peel.slope`), so an older viewer still restores a shot edited here. A snapshot
+// that does not mention a setting leaves it alone when the shot is restored; the field then reads as the default and can be set or cleared.
 
 import { settingsRegistry } from '../settings/registry';
-import { checkField, createFieldRegistry, fieldTypeText, parseField, wrapDegrees } from '../registry/field';
+import { checkField, createFieldRegistry, fieldTypeText, getPath, parseField, setPath, wrapDegrees } from '../registry/field';
 import type { FieldDef } from '../registry/field';
+import type { SettingDef } from '../settings/types';
 import type { SavedView, ShotOutput, Vec3 } from '../views/model';
 import { roundVec } from '../views/model';
 import { fovToLens, fromAngles, lensToFov, toAngles, withAngles } from './angles';
@@ -303,6 +306,54 @@ shotRegistry.define(
   },
 );
 
+// ---------------------------------------------------------------- view settings (the params snapshot)
+
+/** The group of the fields that come from the settings registry. */
+export const VIEW_GROUP = 'View settings';
+
+const clone = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
+
+/** The `view.*` settings a shot can carry: a film may change them, and the params document is where they live. */
+export const shotViewDefs = (): SettingDef[] => settingsRegistry.list('view').filter((d) => d.film && d.backend.kind === 'params');
+
+/** A copy of the params snapshot with one old path set (`null`: removed, and the groups left empty with it). */
+function withParam(shot: SavedView, oldPath: string, v: unknown): SavedView {
+  const params = clone(shot.params ?? {}) as Record<string, unknown>;
+  if (v === null) {
+    const keys = oldPath.split('.');
+    const chain: Array<Record<string, unknown>> = [params];
+    for (const k of keys.slice(0, -1)) {
+      const next = chain[chain.length - 1]![k];
+      if (!next || typeof next !== 'object') return shot;
+      chain.push(next as Record<string, unknown>);
+    }
+    delete chain[chain.length - 1]![keys[keys.length - 1]!];
+    for (let i = chain.length - 1; i > 0; i--) if (Object.keys(chain[i]!).length === 0) delete chain[i - 1]![keys[i - 1]!];
+  } else setPath(params, oldPath, clone(v));
+  return { ...shot, params };
+}
+
+function viewField(d: SettingDef): ShotFieldDef {
+  const old = (d.backend as Extract<SettingDef['backend'], { kind: 'params' }>).path;
+  return {
+    path: d.path, kind: d.kind, default: d.default, label: d.label, group: VIEW_GROUP, optional: true,
+    ...(d.help ? { help: d.help } : {}),
+    ...(d.min !== undefined ? { min: d.min } : {}), ...(d.max !== undefined ? { max: d.max } : {}), ...(d.step !== undefined ? { step: d.step } : {}),
+    ...(d.unit ? { unit: d.unit } : {}), ...(d.values ? { values: d.values } : {}), ...(d.maxLength !== undefined ? { maxLength: d.maxLength } : {}),
+    get: (s) => { const v = getPath(s.params, old); return v === undefined ? clone(d.default) : clone(v); },
+    set: (s, v) => withParam(s, old, v),
+    clear: (s) => withParam(s, old, null),
+  };
+}
+
+shotRegistry.define(...shotViewDefs().map(viewField));
+
+/** True when the shot's params snapshot holds a value for this view setting (the shot sets it; it is not just the default). */
+export function shotSetsViewField(shot: SavedView, path: string): boolean {
+  const d = settingsRegistry.get(path);
+  return !!d && d.backend.kind === 'params' && getPath(shot.params, d.backend.path) !== undefined;
+}
+
 /**
  * The settings a shot carries, as canonical `view.<path>` -> value: every `view.*` setting whose store is the params document and whose old
  * path has a value in the shot's snapshot. Settings the snapshot does not mention are left out (the shot does not change them).
@@ -470,7 +521,7 @@ export function shotFieldsMarkdown(): string {
   const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
   const rows = shotRegistry
     .list()
-    .filter((d) => !d.hidden)
+    .filter((d) => !d.hidden && d.group !== VIEW_GROUP) // the view settings are in docs-features/settings.md, with the same paths
     .map((d) => `| \`${d.path}\` | ${d.group} | ${cell(fieldTypeText(d))}${d.unit && !fieldTypeText(d).includes(d.unit) ? ` ${cell(d.unit)}` : ''} | ${cell(JSON.stringify(d.default))} | ${d.virtual ? 'angle, computed from the camera' : d.optional ? 'optional' : 'stored'} | ${cell(d.help ?? d.label)} |`);
   return ['| Path | Group | Type | Default | Kind | What it is |', '| --- | --- | --- | --- | --- | --- |', ...rows].join('\n');
 }

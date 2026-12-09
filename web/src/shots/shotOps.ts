@@ -36,13 +36,13 @@ export const SHOT_OPS: AnyOp[] = [
   {
     ...base, id: 'shot.get', label: 'Shot: read fields', group: 'Views', effect: 'read', surfaces: [...READ], load: load('shotGet'),
     description: 'The fields of a shot by path (camera.position, camera.azimuth, caption.title, output.width ...) and its camera angles. Without paths: all fields.',
-    params: params({ shot: SHOT, paths: { type: 'array', items: { type: 'string' }, description: 'The field paths to read; all when absent.' }, north: NORTH, trueNorth: TRUE_NORTH }, ['shot']),
+    params: params({ shot: SHOT, paths: { type: 'array', items: { type: 'string' }, description: 'The field paths to read; the own fields of the shot and the view settings it sets when absent.' }, north: NORTH, trueNorth: TRUE_NORTH }, ['shot']),
     result: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, fields: { type: 'object' }, angles: { type: 'object' } } },
   },
   {
     ...base, id: 'shot.describe', label: 'Shots: describe the fields', group: 'Views', effect: 'read', needs: [], surfaces: [...READ, 'cli'], load: load('shotDescribe'),
     description: 'Every field a shot has: its path, type, default, unit and help. With a shot, also its value. This is the registry the edit dialog and shot.set use.',
-    params: params({ shot: { ...SHOT, description: 'A shot to read the values of; none gives the types only.' }, group: { type: 'string', maxLength: 40, description: 'Only one group: Name, Camera, Caption, Output or Content.' } }),
+    params: params({ shot: { ...SHOT, description: 'A shot to read the values of; none gives the types only.' }, group: { type: 'string', maxLength: 40, description: 'Only one group: Name, Camera, Caption, Output, Content or View settings.' } }),
     result: { type: 'object', properties: { fields: { type: 'array' }, count: { type: 'integer' } } },
   },
   {
