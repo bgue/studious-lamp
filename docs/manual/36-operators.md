@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-158 operators, 42 of them run without the viewer.
+166 operators, 48 of them run without the viewer.
 
 ### 4D
 
@@ -415,6 +415,14 @@ Needs: viewer.
 
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
+| `issue.bulkUpdate` | write | yes | palette, cli, mcp |
+| `issue.comment` | write | yes | palette, cli, mcp |
+| `issue.delete` | destructive | yes | palette, cli, mcp |
+| `issue.get` | read | yes | palette, cli, mcp, script |
+| `issue.list` | read | yes | palette, cli, mcp, script |
+| `issue.setPin` | write | no | palette, mcp |
+| `issue.setViewpoint` | write | no | palette, mcp |
+| `issue.update` | write | yes | palette, cli, mcp |
 | `issues.createOn` | write | yes | palette, cli, mcp |
 | `issues.exportField` | export | yes | palette, cli, mcp, script |
 | `issues.filter` | view | no | palette, script, mcp |
@@ -433,6 +441,76 @@ Needs: viewer.
 | `issues.select` | view | yes | palette, cli, mcp, script |
 | `issues.selection` | read | yes | palette, cli, mcp, script |
 | `issues.split` | view | no | palette, script, mcp |
+
+**`issue.bulkUpdate`**: Issue: update many. Sets the same fields on every issue that matches a query, or on a list of ids. Up to 2000 issues in one run. Every value is checked before any issue changes.
+
+- `where` (string, criteria, optional): An issue query such as status = 'Open' and priority = 'High'. issues.filter lists the columns.
+- `ids` (array, optional): Issue ids or #numbers. Instead of where.
+- `fields` (object, required): The fields to set, by name: title (The title, 1 to 500 characters); status (The status, such as Open, In progress or Closed. The project lists its own); priority (The priority, such as High. An empty value clears it); type (The topic type, such as Issue, RFI or Punch); assignee (Who it is assigned to. A person: it is left out of results unless people is true); dueDate (The due date, 2026-03-15 or a full ISO time. An empty value clears it); description (The description text. An empty value clears it); labels (The labels, a list or a comma separated text. An empty list clears them); stage (The stage of the work, as the project names it. An empty value clears it); level (The level (storey) name of the issue. An empty value clears it). Custom properties go as Set.Prop, such as Field.Specialty, and are checked against the templates. null or an empty value clears a field that may be empty.
+
+Needs: issues.
+
+**`issue.comment`**: Issue: add a comment. Adds a comment to an issue. In the viewer it carries the name set in the BCF settings, and with viewpoint it also keeps the current view.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `text` (string, required): The comment text.
+- `viewpoint` (boolean, default `false`): Keep the current view with the comment (viewer only).
+
+Needs: issues.
+
+**`issue.delete`**: Issue: delete. Deletes an issue with its comments, viewpoints, pin and photo records. This cannot be undone.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+
+Needs: issues.
+
+**`issue.get`**: Issue: read one. Every field of one issue: title, status, type, priority, dates, labels, level, custom properties, the comments, viewpoints and photos (their data, not the pictures), and the pin. People are left out unless people is true.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `people` (boolean, default `false`): Include the names of people: assignee, authors and person properties. Left out when false.
+
+Needs: issues.
+
+**`issue.list`**: Issue: list. The issues that match a query, with the fields you name (number, id, title, status, type, priority, dueDate, stage, labels, level, comments and Set.Prop properties). People are left out unless people is true.
+
+- `where` (string, criteria, optional): An issue query such as status = 'Open' and priority = 'High'. issues.filter lists the columns.
+- `fields` (array, optional): The columns to return, such as ["number", "title", "status"]. number, id, title, status, type and priority when absent.
+- `people` (boolean, default `false`): Include the names of people: assignee, authors and person properties. Left out when false.
+- `limit` (integer, 1..2000, default `200`): The most rows to return.
+- `offset` (integer, 0.., default `0`): Rows to skip, for the next page.
+
+Needs: issues.
+
+**`issue.setPin`**: Issue: set the pin. Places the pin of an issue at a point in the viewer frame (Y up, metres) or on an element, or removes it.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `position` (array, optional): The point as [x, y, z] in the viewer frame, metres, Y up.
+- `element` (string, globalId, optional): Pin the centre of this element (its GlobalId).
+- `clear` (boolean, default `false`): Remove the pin.
+
+Needs: issues, viewer, model.
+
+**`issue.setViewpoint`**: Issue: set the viewpoint. Takes the current view, or a saved shot, as a viewpoint of the issue: it replaces the first viewpoint, or adds one when there is none or when mode is add. A shot moves the camera to it first.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `from` (string, `current` / `shot`, default `"current"`): current takes the view on screen; shot takes a saved shot.
+- `shot` (string, optional): With from shot: the name, id or position of the shot.
+- `mode` (string, `replace` / `add`, optional): replace changes the first viewpoint; add keeps it and adds one. replace when the issue has a viewpoint, else add.
+
+Needs: issues, viewer, model.
+
+**`issue.update`**: Issue: update fields. Changes fields of one issue: title, status, priority, type, assignee, due date, description, labels, stage, level and custom properties. Every value is checked first; one bad value changes nothing.
+
+- `id` (string, optional): The issue: its id (guid, or the first characters when they are unique) or its pin number such as #7.
+- `number` (integer, 1.., optional): The pin number of the issue (#7 in the list). Instead of id.
+- `fields` (object, required): The fields to set, by name: title (The title, 1 to 500 characters); status (The status, such as Open, In progress or Closed. The project lists its own); priority (The priority, such as High. An empty value clears it); type (The topic type, such as Issue, RFI or Punch); assignee (Who it is assigned to. A person: it is left out of results unless people is true); dueDate (The due date, 2026-03-15 or a full ISO time. An empty value clears it); description (The description text. An empty value clears it); labels (The labels, a list or a comma separated text. An empty list clears them); stage (The stage of the work, as the project names it. An empty value clears it); level (The level (storey) name of the issue. An empty value clears it). Custom properties go as Set.Prop, such as Field.Specialty, and are checked against the templates. null or an empty value clears a field that may be empty.
+
+Needs: issues.
 
 **`issues.createOn`**: Issues: create on elements. Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.
 

@@ -4,6 +4,7 @@
 import { NAV_OPS } from '../input/navOps';
 import { INPUT_OPS } from '../input/ops';
 import { ISSUE_OPS } from '../issues/ops';
+import { ISSUE_EDIT_OPS } from '../issues/issueOps';
 import { PHOTO_OPS } from '../photos/photoOps';
 import { PARTITION_OPS } from '../partition/ops';
 import { DISPLAY_OPS } from '../plugins/displayOps';
@@ -20,7 +21,7 @@ import { SETTINGS_OPS } from './settingsOps';
 import { TOOL_OPS } from './toolOps';
 import type { OpRegistry } from './types';
 
-export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS, ...ISSUE_OPS, ...PHOTO_OPS, ...PARTITION_OPS, ...DATA_OPS, ...DISPLAY_OPS, ...EXPORT_OPS, ...MODE_OPS, ...TOOL_OPS, ...REVIEW_OPS, ...NAV_OPS, ...APP_OPS, ...SHOT_OPS, ...EXT_OPS, ...SETTINGS_OPS];
+export const BUILTIN_OPS = [...CORE_OPS, ...INPUT_OPS, ...PLUGIN_OPS, ...ISSUE_OPS, ...PHOTO_OPS, ...PARTITION_OPS, ...DATA_OPS, ...DISPLAY_OPS, ...EXPORT_OPS, ...MODE_OPS, ...TOOL_OPS, ...REVIEW_OPS, ...NAV_OPS, ...APP_OPS, ...SHOT_OPS, ...EXT_OPS, ...SETTINGS_OPS, ...ISSUE_EDIT_OPS];
 
 const done = new WeakSet<OpRegistry>();
 
