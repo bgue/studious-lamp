@@ -30,8 +30,9 @@ Two quick ways to start:
    The view's row now has the tag `Issue`, and its detail says `In issue: <title>` with **Open issue**.
 4. Open the **Issues** tab. Your issue is in the list with status, priority, the number of views, comments and assignee. The
    status bar shows `1 open issues`.
-5. Click the issue. Its detail opens in the same column, and the first view comes back (camera, selection, hides, colours, cut
-   planes). **Clear** undoes what applying the view changed. `‹ Issues` goes back to the list.
+5. Click the issue. Its detail opens in the **Properties** tab on the right (on a phone, in the same sheet, with `‹ Issues` to go back),
+   and the first view comes back (camera, selection, hides, colours, cut planes). **Clear** undoes what applying the view changed.
+   The list stays open for moving to the next issue.
 6. Back in the Views tab, click **In an issue** to list the views that issues point at.
 
 Now try the other direction: select a different element, then in the Issues tab click **New issue**. The dialog is headed
@@ -40,7 +41,7 @@ Now try the other direction: select a different element, then in the Issues tab 
 **Attach a snapshot of the current view**, on by default, and **Click the model to place the pin (else: middle of the
 selection)**. Click **Create issue**. You get a second issue with its own view.
 
-> Picture (issues-tab): the Issues tab with two issues. The first is open with its snapshot, the drawing burned in, and the views block under it.
+> Picture (issues-tab): the Issues tab with two issues, and on the right the Properties tab with the first one open: its snapshot, the drawing burned in, and the views block under it.
 
 ## 15.2 Status, priority, assignee, due date, comments, history
 
@@ -75,8 +76,9 @@ rejected, cancelled, fixed or verified. Click it to open the Issues tab on the *
 
 **On a phone.** The Issues tab is a bottom sheet. It steps aside while you draw and returns on **Done**. The cross closes it.
 
-**Other models.** Every issue belongs to the model it was made on. Issues of another model are hidden under **Other models
-(n)** below the list, with **Open**, **Move to this model** (the issue and its views) and **Delete issue**. If the model is a
+**Only this model's issues.** Every issue belongs to the model it was made on. The Issues tab, its counts, the report, Nearby, the
+BCF export and the exported pages hold only the issues of the model that is open. Issues of another model are not listed or
+drawn; they stay in the browser's storage (and in the session) and come back when that model is open again. If the model is a
 newer revision of the same file name, the issue is listed with the tag `revised model`, and drawings that can no longer sit on
 their elements are flagged as detached (14.2).
 
@@ -255,8 +257,8 @@ Each issue is placed by the first of these that works: its `globalId`; its `tag`
 
 At the bottom of the Issues list, the collapsed block **Export report** has **Page size** (A4 or Letter, portrait) and
 **Plan/Section images** (on by default), and two buttons: **PDF report (n)** and **CSV (n)**. The number is how many issues the
-report holds. The report follows the list as it is filtered now: the status chip, the search, and the loaded model. Issues of
-other models are left out. The cover says which filter it was made with.
+report holds. The report follows the list as it is filtered now: the status chip, the search, and the loaded model (issues of
+other models are never in the list). The cover says which filter it was made with.
 
 **PDF.**
 
@@ -305,7 +307,7 @@ viewpoint, or frames the element it is pinned to, and the plan puts it in the mi
 other pane. A small camera with a cone on the plan shows where the 3D view is and where it looks, live. **Alt-click** the plan (or choose **Look
 from here** in the gear and click) to stand there at eye height looking at the selected issue. **Escape** or **Close** brings the normal layout back.
 
-**Details on the right.** In the issue details, press the pin button to dock the details in the **Issue** tab of the right sidebar. The Issues tree then stays open for moving between issues, and selecting an issue in the tree, on the plan or in the 3D view shows it in the tab. Press the pin again to bring the details back into the list. The choice is remembered in the browser; on a phone the details stay in the bottom sheet.
+**Details on the right.** On a computer the details of the selected issue show in the **Properties** tab of the right sidebar (there is no separate Issue tab). The Issues tree stays open for moving between issues, and selecting an issue in the tree, in the plan, on a pin in the 3D view, in Nearby or in the BCF list shows it in Properties: title, status and the other fields (editable), photos, views, comments, the linked elements (a collapsed **Linked elements** group with their properties and a **Select** button), **What's nearby** and the actions. A line over the tab says which one is shown, **Issue #12** or **Element ...**. When an element is selected as well, **Show element** and **Show issue** swap them. Selecting an element afterwards brings the element properties back; picking an issue brings the issue back. With no issue selected the tab is the element properties, as before. On a phone the details stay in the Issues bottom sheet.
 
 **Script a round.** The Script tab can walk an inspector marker across the plan and the 3D view, from issue to issue, and examine and close them
 in a simulation (`walk to issue it`, `examine issue it`, `complete issue it`); the plan and the 3D view move together in the split screen, and
@@ -390,8 +392,8 @@ written into any attribute. Choose the starting radius in the gear's Export grou
 
 You can also choose the anchor pin yourself, without selecting it first: long-press a pin (a right-click on a computer) and choose **Work near #12
 title**, or type its number in the **Near #** field. That issue is locked as the anchor while you flip: its pin has a double ring that is
-different from the ring of the selected pin, and the label names it ("Near #12 Pump P-101A"). In the viewer the Issue tab's **What's nearby**
-button (below Find related...) opens the plan in Nearby on that issue, and the issue tab and the dock follow each flip while the label stays.
+different from the ring of the selected pin, and the label names it ("Near #12 Pump P-101A"). In the viewer the **What's nearby**
+button in the issue details (below Find related...) opens the plan in Nearby on that issue, and the Properties tab and the dock follow each flip while the label stays.
 `nearPin` (the pin number, as in the table) starts an exported page on that anchor: **Nearby starts near issue #** in the gear's Export group,
 `nearPin` in `issues.overhead`, `issues.overheadBatch`, a job and `export issues.overhead(...)`, and `xray run ... --near-pin 12`.
 
@@ -400,7 +402,7 @@ page form gets a **Site progress** block under the plan: select a pin, pick one 
 sends nothing (chapter 27B).
 
 Nearby needs no GPS. In the office, select a pin (on the plan, in the 3D view, or in the Issues list) and press **What's nearby** (the
-Nearby button of the plan, or the button in the Issue tab's detail): that pin is the anchor, the distances are plan distances, and Same
+Nearby button of the plan, or the button in the issue details in Properties): that pin is the anchor, the distances are plan distances, and Same
 level is on when the levels are known. Every exported page with a properties panel (the table page, with or without the 3D picture) has the
 same button under the issue; the panel then shows a **Nearby** group with the five nearest (number, title, type, "12 m NE"), **Show all N
 within R m**, the radius chips and Same level. A row, or Prev and Next, flips to that issue and the anchor stays. Tapping another pin on

@@ -42,9 +42,9 @@ async function waitForServer() {
 }
 
 // The compact header: Filter opens a section, "+" and "⋯" open menus (their items keep the old data-act names), the legend is one click away.
-const menuAct = async (page, which, act) => { await page.click(`#issues-panel [data-act=fi-menu-${which}]`); await page.waitForSelector(`.xm-menu [data-act=${act}]:not([disabled])`); await page.click(`.xm-menu [data-act=${act}]`); };
-const openFilter = async (page) => { if ((await page.getAttribute('#issues-panel [data-act=fi-filter]', 'aria-expanded')) !== 'true') await page.click('#issues-panel [data-act=fi-filter]'); };
-const openLegend = async (page) => { if ((await page.getAttribute('#issues-panel [data-act=fi-legend-toggle]', 'aria-expanded')) !== 'true') await page.click('#issues-panel [data-act=fi-legend-toggle]'); };
+const menuAct = async (page, which, act) => { await page.click(`:is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-${which}]`); await page.waitForSelector(`.xm-menu [data-act=${act}]:not([disabled])`); await page.click(`.xm-menu [data-act=${act}]`); };
+const openFilter = async (page) => { if ((await page.getAttribute(':is(#issues-panel, #issue-detail-panel) [data-act=fi-filter]', 'aria-expanded')) !== 'true') await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-filter]'); };
+const openLegend = async (page) => { if ((await page.getAttribute(':is(#issues-panel, #issue-detail-panel) [data-act=fi-legend-toggle]', 'aria-expanded')) !== 'true') await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-legend-toggle]'); };
 let failed = false;
 function check(name, ok, detail = '') {
   if (!ok) failed = true;
@@ -74,26 +74,26 @@ try {
     app.controller.settle();
   });
   await page.evaluate(() => window.__xrayIssues.open('issues'));
-  await page.waitForSelector('#issues-panel [data-field-bar]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-field-bar]');
   check('the field bar is in the Issues panel', true);
-  await page.click('#issues-panel [data-act=fi-menu-plus]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-plus]');
   await page.waitForSelector('.xm-menu [data-act=fi-import]');
   check('the "+" menu has New issue, Quick create, Bulk create and Import issues', await page.evaluate(() => ['new', 'fi-quick', 'fi-bulk', 'fi-import'].every((a) => !!document.querySelector(`.xm-menu [data-act=${a}]`))));
   await page.keyboard.press('Escape');
-  check('the header is one row: search, Filter, +, ⋯', await page.evaluate(() => { const h = document.querySelector('#issues-panel [data-issues-header]'); const k = [...h.children]; return k.length === 4 && h.getBoundingClientRect().height < 34 && new Set(k.map((e) => Math.round(e.getBoundingClientRect().top))).size <= 2; }));
+  check('the header is one row: search, Filter, +, ⋯', await page.evaluate(() => { const h = document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-issues-header]'); const k = [...h.children]; return k.length === 4 && h.getBoundingClientRect().height < 34 && new Set(k.map((e) => Math.round(e.getBoundingClientRect().top))).size <= 2; }));
 
   // ------------------------------------------------------------------ bulk create on 20 selected elements (the form)
   const guids = await page.evaluate(() => window.__xray.app.loaded.model.elements.map((e) => e.globalId));
   await page.evaluate(() => { window.__xrayBcf.createTopic; });
   await page.evaluate((g) => { const m = window.__xray.app.loaded.model; window.__xray.app.selectIds(g.slice(0, 20).map((x) => m.byGlobalId.get(x))); }, guids);
   await menuAct(page, 'plus', 'fi-bulk');
-  await page.waitForSelector('#issues-panel [data-form=bulk]');
-  await page.selectOption('#issues-panel [data-form=bulk] [data-field=fi-type]', 'Punch');
-  await page.selectOption('#issues-panel [data-form=bulk] [data-field=fi-template]', 'Field');
-  await page.fill('#issues-panel [data-form=bulk] [data-field=fi-prop-Field\\.Specialty]', 'Electrical');
-  await page.fill('#issues-panel [data-form=bulk] [data-field=fi-prop-Field\\.Area]', 'North');
-  check('the bulk form counts the selection', (await page.getAttribute('#issues-panel [data-bulk-count]', 'data-bulk-count')) === '20');
-  await page.click('#issues-panel [data-act=bulk-go]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-form=bulk]');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-form=bulk] [data-field=fi-type]', 'Punch');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-form=bulk] [data-field=fi-template]', 'Field');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-form=bulk] [data-field=fi-prop-Field\\.Specialty]', 'Electrical');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-form=bulk] [data-field=fi-prop-Field\\.Area]', 'North');
+  check('the bulk form counts the selection', (await page.getAttribute(':is(#issues-panel, #issue-detail-panel) [data-bulk-count]', 'data-bulk-count')) === '20');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=bulk-go]');
   await page.waitForFunction(() => window.__xrayBcf.currentTopics.length === 20);
   const first = await page.evaluate(() => { const t = window.__xrayBcf.currentTopics[0]; return { pin: t.pin, field: t.field, vps: t.viewpoints.length, author: t.creationAuthor, type: t.topicType }; });
   check('bulk: 20 issues, anchored on their element, level from the element, no viewpoint', first.vps === 0 && first.pin?.elementGuid && first.field?.level?.source === 'element' && first.field?.psets?.Field?.Area === 'North', JSON.stringify(first.field));
@@ -119,18 +119,18 @@ try {
 
   // ------------------------------------------------------------------ filter: Specialty and Area
   await openFilter(page);
-  check('the Filter button shows no badge before a filter is set', await page.evaluate(() => !document.querySelector('#issues-panel [data-fi-filter-count]')));
-  await page.waitForSelector('#issues-panel [data-chip="Field.Specialty"]');
-  const chipOrder = await page.evaluate(() => [...document.querySelectorAll('#issues-panel [data-fi-chips] [data-chip]')].map((b) => b.dataset.chip));
+  check('the Filter button shows no badge before a filter is set', await page.evaluate(() => !document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-filter-count]')));
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-chip="Field.Specialty"]');
+  const chipOrder = await page.evaluate(() => [...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-fi-chips] [data-chip]')].map((b) => b.dataset.chip));
   check('chips: type, status, level, then Specialty and Area first', JSON.stringify(chipOrder.slice(0, 5)) === JSON.stringify(['type', 'status', 'level', 'Field.Specialty', 'Field.Area']), chipOrder.join(','));
-  await page.click('#issues-panel [data-chip="Field.Specialty"]');
-  await page.click('#issues-panel [data-chip-values="Field.Specialty"] [data-value="Electrical"]');
-  await page.click('#issues-panel [data-chip="Field.Area"]');
-  await page.click('#issues-panel [data-chip-values="Field.Area"] [data-value="North"]');
-  await page.click('#issues-panel [data-chip-values="Field.Area"] [data-value="Pit"]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-chip="Field.Specialty"]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-chip-values="Field.Specialty"] [data-value="Electrical"]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-chip="Field.Area"]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-chip-values="Field.Area"] [data-value="North"]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-chip-values="Field.Area"] [data-value="Pit"]');
   const truth = await page.evaluate(() => window.__xrayBcf.currentTopics.filter((t) => t.field?.psets?.Field?.Specialty === 'Electrical' && ['North', 'Pit'].includes(t.field?.psets?.Field?.Area)).length);
-  check('the Filter button shows the number of active filters (2 columns)', (await page.getAttribute('#issues-panel [data-fi-filter-count]', 'data-fi-filter-count')) === '2');
-  const f1 = await page.evaluate(() => ({ text: window.__xrayField.filterText, vis: window.__xrayField.visible().length, rows: document.querySelectorAll('#issues-panel [data-issue]').length, count: document.querySelector('#issues-panel [data-fi-count]')?.textContent }));
+  check('the Filter button shows the number of active filters (2 columns)', (await page.getAttribute(':is(#issues-panel, #issue-detail-panel) [data-fi-filter-count]', 'data-fi-filter-count')) === '2');
+  const f1 = await page.evaluate(() => ({ text: window.__xrayField.filterText, vis: window.__xrayField.visible().length, rows: document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-issue]').length, count: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-count]')?.textContent }));
   check('the chips compile to query text and the list follows', /Specialty.*Electrical.*AND.*Area.*IN/.test(f1.text) && f1.vis === truth && f1.rows === truth && truth === 40, JSON.stringify(f1));
   const pf = await page.evaluate(() => { const f = window.__xrayField; const all = window.__xrayBcf.currentTopics; const shown = new Set(f.visible()); const hidden = all.find((t) => !shown.has(t.guid)); const vis = all.find((t) => shown.has(t.guid)); return { hidden: f.pins.alphaOf(hidden.guid), vis: f.pins.alphaOf(vis.guid), drawn: f.pins.drawn }; });
   check('filtered-out pins are hidden, the others drawn', pf.hidden === 0 && pf.vis === 1 && pf.drawn === 40, JSON.stringify(pf));
@@ -141,12 +141,12 @@ try {
   // ------------------------------------------------------------------ query box, then save as an issue set
   await page.evaluate(() => window.__xrayField.clearFilter());
   await openFilter(page);
-  await page.fill('#issues-panel [data-field=fi-query]', "Specialty = 'Electrical' AND Area IN ('North', 'Pit')");
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=fi-query]', "Specialty = 'Electrical' AND Area IN ('North', 'Pit')");
   await page.waitForFunction((n) => window.__xrayField.visible().length === n, truth);
   check('a hand-written query with bare property names gives the same issues', true);
   await menuAct(page, 'more', 'fi-save-set-open');
-  await page.fill('#issues-panel [data-field=fi-set-name]', 'Electrical north and pit');
-  await page.click('#issues-panel [data-act=fi-save-set]');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=fi-set-name]', 'Electrical north and pit');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-save-set]');
   const sets = await page.evaluate(() => window.__xrayField.sets.map((s) => ({ n: s.name, g: s.guids.length })));
   check('save as set stores an issue set with its guids', sets.length === 1 && sets[0].g === truth, JSON.stringify(sets));
   check('stored apart from the element sets', await page.evaluate(() => { const k = Object.keys(localStorage); return k.some((x) => x.startsWith('xray.issueSets.')) && !JSON.parse(localStorage.getItem(k.find((x) => x.startsWith('xray.sets.')) ?? 'xray.sets.none') ?? '[]').some?.((s) => s.name === 'Electrical north and pit'); }));
@@ -175,16 +175,16 @@ try {
 
   // ------------------------------------------------------------------ grouping and colouring
   await page.evaluate(() => window.__xrayIssues.open('issues'));
-  check('the default grouping is Level > Type', await page.evaluate(() => window.__xrayField.state.tree.levels.join() === 'level,type' && document.querySelector('#issues-panel [data-role=groupby] .ct-crumb-t').textContent === 'Level › Type'));
+  check('the default grouping is Level > Type', await page.evaluate(() => window.__xrayField.state.tree.levels.join() === 'level,type' && document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-role=groupby] .ct-crumb-t').textContent === 'Level › Type'));
   await page.evaluate(() => window.__xrayField.group('level'));
-  await page.waitForSelector('#issues-panel [data-group]');
-  const grp = await page.evaluate(() => [...document.querySelectorAll('#issues-panel [data-group]')].map((g) => g.textContent));
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-group]');
+  const grp = await page.evaluate(() => [...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-group]')].map((g) => g.textContent));
   check('group by level: headers with counts, by elevation', grp.length >= 2 && /Erdgeschoss/.test(grp[0]) && /Dachgeschoss/.test(grp[1]), grp.join(' | '));
-  await page.click('#issues-panel .tr[data-group]');
-  check('a group header collapses its rows', await page.evaluate(() => document.querySelectorAll('#issues-panel [data-issue]').length < 224));
-  await page.click('#issues-panel .tr[data-group]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) .tr[data-group]');
+  check('a group header collapses its rows', await page.evaluate(() => document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-issue]').length < 224));
+  await page.click(':is(#issues-panel, #issue-detail-panel) .tr[data-group]');
   await page.evaluate(() => window.__xrayField.group('none'));
-  await page.selectOption('#issues-panel [data-field=fi-colour]', 'col:Field.Area');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-field=fi-colour]', 'col:Field.Area');
   const leg = await page.evaluate(() => window.__xrayField.legend().map((l) => `${l.label}:${l.count}`).sort());
   check('colour pins by Area: the legend lists the values with counts', leg.join(',') === 'East:82,North:40,Pit:20,West:82'.split(',').sort().join(',') || leg.length === 4, leg.join(','));
   await page.waitForSelector('#fi-legend.on');
@@ -192,7 +192,7 @@ try {
   const hid = await page.evaluate(() => { const f = window.__xrayField; const e = window.__xrayBcf.currentTopics.find((t) => t.field.psets.Field.Area === 'East'); return { a: f.pins.alphaOf(e.guid), rows: f.visible().length, drawn: f.pins.drawn }; });
   check('a legend click hides its pins and rows', hid.a === 0 && hid.rows === 224 - 82 && hid.drawn === 224 - 82, JSON.stringify(hid));
   await openLegend(page);
-  await page.click('#issues-panel [data-legend="East"]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-legend="East"]');
   check('and again shows them (panel legend)', await page.evaluate(() => window.__xrayField.visible().length === 224));
 
   // ------------------------------------------------------------------ a pin is found by its screen position and opens its issue
@@ -214,36 +214,36 @@ try {
 
   // ------------------------------------------------------------------ the detail: level and properties are editable
   await page.evaluate(() => window.__xrayIssues.openIssue(window.__xrayBcf.currentTopics[0].guid, { apply: false }));
-  await page.waitForSelector('#issues-panel [data-field-detail]');
-  await page.selectOption('#issues-panel [data-field=fi-detail-level]', { label: 'Dachgeschoss' });
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-field-detail]');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-field=fi-detail-level]', { label: 'Dachgeschoss' });
   const lv = await page.evaluate(() => window.__xrayBcf.currentTopics[0].field.level);
   check('the level of an issue can be set in the detail and is then manual', lv.name === 'Dachgeschoss' && lv.source === 'manual', JSON.stringify(lv));
-  await page.fill('#issues-panel [data-field=fi-prop-Field\\.Crew]', 'Crew 7');
-  await page.dispatchEvent('#issues-panel [data-field=fi-prop-Field\\.Crew]', 'change');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=fi-prop-Field\\.Crew]', 'Crew 7');
+  await page.dispatchEvent(':is(#issues-panel, #issue-detail-panel) [data-field=fi-prop-Field\\.Crew]', 'change');
   check('a property edited in the detail is stored', await page.evaluate(() => window.__xrayBcf.currentTopics[0].field.psets.Field.Crew === 'Crew 7'));
   // description, type, property sets and properties, all editable in the detail
-  await page.fill('#issues-panel [data-field=description]', 'Cable tray clashes with the duct.\nCheck on site.');
-  await page.dispatchEvent('#issues-panel [data-field=description]', 'change');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=description]', 'Cable tray clashes with the duct.\nCheck on site.');
+  await page.dispatchEvent(':is(#issues-panel, #issue-detail-panel) [data-field=description]', 'change');
   check('the description of an issue can be edited in the detail', await page.evaluate(() => window.__xrayBcf.currentTopics[0].description === 'Cable tray clashes with the duct.\nCheck on site.'));
-  await page.selectOption('#issues-panel [data-field=type]', 'Inspection');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-field=type]', 'Inspection');
   check('the type of an issue can be changed in the detail', await page.evaluate(() => window.__xrayBcf.currentTopics[0].topicType === 'Inspection'));
-  await page.click('#issues-panel [data-act=set-add]');
-  await page.fill('#issues-panel [data-form=add-set] [data-field=fi-set-name-new]', 'Safety');
-  await page.click('#issues-panel [data-act=set-add-go]');
-  await page.waitForSelector('#issues-panel [data-pset=Safety] [data-form=add-prop]');
-  await page.fill('#issues-panel [data-field=fi-add-key]', 'Risk');
-  await page.selectOption('#issues-panel [data-field=fi-add-type]', 'number');
-  await page.fill('#issues-panel [data-field=fi-add-value]', '3');
-  await page.click('#issues-panel [data-act=prop-add-go]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=set-add]');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-form=add-set] [data-field=fi-set-name-new]', 'Safety');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=set-add-go]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-pset=Safety] [data-form=add-prop]');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=fi-add-key]', 'Risk');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-field=fi-add-type]', 'number');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=fi-add-value]', '3');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=prop-add-go]');
   await page.waitForFunction(() => window.__xrayBcf.currentTopics[0].field?.psets?.Safety?.Risk === 3);
   check('a property set and a typed property can be added in the detail', true);
-  await page.click('#issues-panel [data-pset=Safety] [data-act=prop-add]');
-  await page.fill('#issues-panel [data-field=fi-add-key]', 'Check');
-  await page.selectOption('#issues-panel [data-field=fi-add-type]', 'date');
-  await page.fill('#issues-panel [data-field=fi-add-value]', '2026-12-24');
-  await page.click('#issues-panel [data-act=prop-add-go]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-pset=Safety] [data-act=prop-add]');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=fi-add-key]', 'Check');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-field=fi-add-type]', 'date');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=fi-add-value]', '2026-12-24');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=prop-add-go]');
   await page.waitForFunction(() => window.__xrayBcf.currentTopics[0].field?.psets?.Safety?.Check === '2026-12-24');
-  await page.check('#issues-panel [data-field="fi-private-Safety.Risk"]');
+  await page.check(':is(#issues-panel, #issue-detail-panel) [data-field="fi-private-Safety.Risk"]');
   check('a property can be made private', await page.evaluate(() => window.__xrayField.templates().some((t) => t.name === 'Safety' && t.props.some((p) => p.name === 'Risk' && p.private))));
   await page.waitForTimeout(300);
   await page.setViewportSize({ width: 1500, height: 1250 });
@@ -251,10 +251,10 @@ try {
   await page.waitForTimeout(400);
   await page.screenshot({ path: resolve(shots, 'iui-detail-desktop.png') });
   await page.setViewportSize({ width: 1500, height: 820 });
-  await page.uncheck('#issues-panel [data-field="fi-private-Safety.Risk"]'); // the export below keeps private values out
+  await page.uncheck(':is(#issues-panel, #issue-detail-panel) [data-field="fi-private-Safety.Risk"]'); // the export below keeps private values out
   await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); });
   // the Pins row is always visible; a script hides pins by a query
-  check('the Pins row and its colour select are visible without opening the details', await page.evaluate(() => { const p = document.querySelector('#issues-panel [data-fi-pins]'); return !!p && p.offsetParent !== null && !!p.querySelector('[data-field=fi-colour]') && !p.closest('details'); }));
+  check('the Pins row and its colour select are visible without opening the details', await page.evaluate(() => { const p = document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-pins]'); return !!p && p.offsetParent !== null && !!p.querySelector('[data-field=fi-colour]') && !p.closest('details'); }));
   const pinsBefore = await page.evaluate(() => window.__xrayField.pinsShown().length);
   const shownAfter = await page.evaluate(async () => { await window.__xrayScript.run("run issues.pinsHide(where = \"Type = 'RFI'\")"); // the script may still be compiling or loading the operator: wait up to 5 s for the pin count to change
     const n0 = window.__xrayField.pinsShown().length;
@@ -266,21 +266,21 @@ try {
   await page.waitForTimeout(500);
   check('run issues.pinsReset shows them again', (await page.evaluate(() => window.__xrayField.pinsShown().length)) === pinsBefore);
   await page.evaluate(() => window.__xrayIssues.openIssue(window.__xrayBcf.currentTopics[0].guid, { apply: false }));
-  await page.waitForSelector('#issues-panel [data-field-detail]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-field-detail]');
   await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); });
   await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); });
 
   // ------------------------------------------------------------------ quick create (the form), level follows a moved pin
   await page.evaluate(() => window.__xray.app.selectIds([]));
   await menuAct(page, 'plus', 'fi-quick');
-  await page.waitForSelector('#issues-panel [data-form=quick]');
-  await page.selectOption('#issues-panel [data-form=quick] [data-field=fi-type]', 'Inspection');
-  await page.selectOption('#issues-panel [data-form=quick] [data-field=fi-place]', 'none');
-  await page.fill('#issues-panel [data-form=quick] [data-field=fi-title]', 'Check the fire door');
-  await page.selectOption('#issues-panel [data-form=quick] [data-field=fi-template]', 'Field');
-  await page.fill('#issues-panel [data-form=quick] [data-field=fi-prop-Field\\.Area]', 'Stair');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-form=quick]');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-form=quick] [data-field=fi-type]', 'Inspection');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-form=quick] [data-field=fi-place]', 'none');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-form=quick] [data-field=fi-title]', 'Check the fire door');
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-form=quick] [data-field=fi-template]', 'Field');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-form=quick] [data-field=fi-prop-Field\\.Area]', 'Stair');
   await page.screenshot({ path: resolve(shots, 'field-quick-create.png') });
-  await page.click('#issues-panel [data-act=quick-go]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=quick-go]');
   await page.waitForFunction(() => window.__xrayBcf.currentTopics.length === 225);
   const q = await page.evaluate(() => { const t = window.__xrayBcf.currentTopics.find((x) => x.title === 'Check the fire door'); return { type: t.topicType, vps: t.viewpoints.length, snap: !!t.viewpoints[0]?.snapshot, field: t.field }; });
   check('quick create: type, properties, a viewpoint with a snapshot', q.type === 'Inspection' && q.vps === 1 && q.snap && q.field.psets.Field.Area === 'Stair', JSON.stringify(q.field));
@@ -352,33 +352,33 @@ try {
   });
   check('related: the reference issue has a level to compare', !!rel0.level, JSON.stringify(rel0));
   await page.evaluate((g) => window.__xrayIssues.openIssue(g, { apply: false }), rel0.guid);
-  await page.waitForSelector('#issues-panel [data-fi-related]');
-  await page.evaluate(() => { document.querySelector('#issues-panel [data-fi-related] summary').click(); });
-  await page.waitForSelector('#issues-panel [data-fi-related] [data-rel-type="Inspection"]');
-  check('related: the form is prefilled with the id of this issue', await page.evaluate(() => document.querySelector('#issues-panel [data-field=fi-related-ref]').value === 'ABC-123'));
-  await page.click('#issues-panel [data-fi-related] [data-rel-type="Inspection"]');
-  await page.waitForSelector('#issues-panel [data-fi-related] [data-rel-type="Inspection"][aria-pressed=true]');
-  await page.click('#issues-panel [data-act=fi-related-go]');
-  await page.waitForSelector('#issues-panel [data-issue-tree] [data-issue]');
-  const rLv = await page.evaluate(() => ({ q: window.__xrayField.filterText, n: window.__xrayField.visible().length, ref: !!document.querySelector('#issues-panel [data-fi-reference]'), types: [...new Set(window.__xrayField.visible().map((g) => window.__xrayIssues.controller.bcf.topic(g).topicType))], rel: window.__xrayField.relation.active }));
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-fi-related]');
+  await page.evaluate(() => { document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-related] summary').click(); });
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-fi-related] [data-rel-type="Inspection"]');
+  check('related: the form is prefilled with the id of this issue', await page.evaluate(() => document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-field=fi-related-ref]').value === 'ABC-123'));
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-fi-related] [data-rel-type="Inspection"]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-fi-related] [data-rel-type="Inspection"][aria-pressed=true]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-related-go]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-issue-tree] [data-issue]');
+  const rLv = await page.evaluate(() => ({ q: window.__xrayField.filterText, n: window.__xrayField.visible().length, ref: !!document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-reference]'), types: [...new Set(window.__xrayField.visible().map((g) => window.__xrayIssues.controller.bcf.topic(g).topicType))], rel: window.__xrayField.relation.active }));
   check('related: Find related (same level + Inspection) writes the query into the filter', rLv.q === "type = 'Inspection' AND sameLevel('ABC-123')", rLv.q);
   check('related: the list holds the inspections of that level only, the reference is highlighted', rLv.n === rel0.sameLevel && rLv.types.length === 1 && rLv.types[0] === 'Inspection' && rLv.ref && rLv.rel === 'sameLevel', JSON.stringify({ ...rLv, want: rel0.sameLevel }));
   await page.evaluate(() => window.__xrayField.saveSet('Inspections on the level'));
   check('related: the filter can be saved as an issue set', await page.evaluate(() => window.__xrayField.sets.some((x) => x.name === 'Inspections on the level' && x.query.includes('sameLevel'))));
   // within 5 m: ring and Distance column
   await page.evaluate((g) => window.__xrayIssues.openIssue(g, { apply: false }), rel0.guid);
-  await page.waitForSelector('#issues-panel [data-fi-related]');
-  await page.evaluate(() => { const d = document.querySelector('#issues-panel [data-fi-related]'); if (!d.open) d.querySelector('summary').click(); });
-  await page.selectOption('#issues-panel [data-field=fi-related-relation]', 'distance');
-  await page.waitForSelector('#issues-panel [data-field=fi-related-within]');
-  await page.fill('#issues-panel [data-field=fi-related-within]', '5');
-  await page.click('#issues-panel [data-act=fi-related-go]');
-  await page.waitForSelector('#issues-panel [data-fi-distance]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-fi-related]');
+  await page.evaluate(() => { const d = document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-related]'); if (!d.open) d.querySelector('summary').click(); });
+  await page.selectOption(':is(#issues-panel, #issue-detail-panel) [data-field=fi-related-relation]', 'distance');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-field=fi-related-within]');
+  await page.fill(':is(#issues-panel, #issue-detail-panel) [data-field=fi-related-within]', '5');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-act=fi-related-go]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-fi-distance]');
   await page.waitForTimeout(500);
   const dist = await page.evaluate(() => {
-    const ds = [...document.querySelectorAll('#issues-panel .tr [data-fi-distance]')].map((e) => parseFloat(e.getAttribute('data-fi-distance')));
+    const ds = [...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) .tr [data-fi-distance]')].map((e) => parseFloat(e.getAttribute('data-fi-distance')));
     const r = window.__xrayField.relation;
-    return { q: window.__xrayField.filterText, ds, sorted: ds.every((d, i) => i === 0 || ds[i - 1] <= d), ring: r.ringOn, radius: r.ringRadius, within: ds.every((d) => d <= 5.05), first: ds[0], label: document.querySelector('#issues-panel [data-fi-relation]')?.textContent };
+    return { q: window.__xrayField.filterText, ds, sorted: ds.every((d, i) => i === 0 || ds[i - 1] <= d), ring: r.ringOn, radius: r.ringRadius, within: ds.every((d) => d <= 5.05), first: ds[0], label: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-relation]')?.textContent };
   });
   check('related: within 5 m shows a Distance column, nearest first, all within 5 m', dist.ds.length >= 1 && dist.sorted && dist.within && dist.first === 0, JSON.stringify(dist));
   check('related: the ring of 5 m is drawn around the reference pin', dist.ring && dist.radius === 5, JSON.stringify(dist));
@@ -386,7 +386,7 @@ try {
   await page.screenshot({ path: resolve(shots, 'rel-within.png') });
   await page.evaluate(() => window.__xrayField.clearFilter());
   await page.waitForTimeout(200);
-  check('related: clearing the filter removes the ring and the column', await page.evaluate(() => !window.__xrayField.relation.ringOn && !document.querySelector('#issues-panel [data-fi-distance]')));
+  check('related: clearing the filter removes the ring and the column', await page.evaluate(() => !window.__xrayField.relation.ringOn && !document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-distance]')));
   // the top-bar phrase
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await page.keyboard.press('/');
@@ -414,11 +414,11 @@ try {
 
   // ------------------------------------------------------------------ the issue tree: keyboard, group eye, context menu, multi-select
   await page.evaluate(() => { window.__xrayField.group('level'); window.__xrayIssues.open('issues'); });
-  await page.waitForSelector('#issues-panel .tr[data-group]');
-  const tcount = () => page.evaluate(() => document.querySelectorAll('#issues-panel .tr[data-issue]').length);
-  const gcount = () => page.evaluate(() => document.querySelectorAll('#issues-panel .tr[data-group]').length);
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) .tr[data-group]');
+  const tcount = () => page.evaluate(() => document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) .tr[data-issue]').length);
+  const gcount = () => page.evaluate(() => document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) .tr[data-group]').length);
   const t0 = await tcount();
-  await page.locator('#issues-panel [data-itree-scroll]').focus();
+  await page.locator(':is(#issues-panel, #issue-detail-panel) [data-itree-scroll]').focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowLeft'); // Left on an open group closes it
   const t1 = await tcount();
@@ -427,40 +427,40 @@ try {
   check('tree keys: Space toggles the group open again', (await tcount()) === t0);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
-  check('tree keys: Right then Down moves onto an issue row', await page.evaluate(() => !!document.querySelector('#issues-panel .tr.act[data-issue]')));
+  check('tree keys: Right then Down moves onto an issue row', await page.evaluate(() => !!document.querySelector(':is(#issues-panel, #issue-detail-panel) .tr.act[data-issue]')));
   await page.keyboard.press('End');
-  check('tree keys: End moves to the last row', await page.evaluate(() => { const r = [...document.querySelectorAll('#issues-panel .tr')]; return r[r.length - 1]?.classList.contains('act'); }));
+  check('tree keys: End moves to the last row', await page.evaluate(() => { const r = [...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) .tr')]; return r[r.length - 1]?.classList.contains('act'); }));
   // the eye of a group row hides the pins of its issues
   const eye0 = await page.evaluate(() => window.__xrayField.pinsShown().length);
-  await page.locator('#issues-panel .tr[data-group] .eye').first().click();
+  await page.locator(':is(#issues-panel, #issue-detail-panel) .tr[data-group] .eye').first().click();
   const eye1 = await page.evaluate(() => window.__xrayField.pinsShown().length);
   check('group eye: hides the pins of that group', eye1 < eye0, `${eye0} -> ${eye1}`);
-  await page.locator('#issues-panel .tr[data-group] .eye').first().click();
+  await page.locator(':is(#issues-panel, #issue-detail-panel) .tr[data-group] .eye').first().click();
   check('group eye: shows them again', (await page.evaluate(() => window.__xrayField.pinsShown().length)) === eye0);
   // context menu on a group, then on an issue
-  await page.locator('#issues-panel [data-itree-scroll]').evaluate((e) => { e.scrollTop = 0; });
+  await page.locator(':is(#issues-panel, #issue-detail-panel) [data-itree-scroll]').evaluate((e) => { e.scrollTop = 0; });
   await page.waitForTimeout(150); // a scroll event closes a menu: let the one of the scroll above pass
-  await page.locator('#issues-panel .tr[data-group]').first().click({ button: 'right' });
+  await page.locator(':is(#issues-panel, #issue-detail-panel) .tr[data-group]').first().click({ button: 'right' });
   await page.waitForSelector('.xm-menu', { timeout: 3000 }).catch(() => {});
   const gm = await page.evaluate(() => [...document.querySelectorAll('.xm-menu [data-act]')].map((e) => e.getAttribute('data-act')));
   check('group menu: hide/show, select issues, set property on group', ['eye', 'select', 'props'].every((a) => gm.includes(a)), JSON.stringify(gm));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
-  await page.locator('#issues-panel .tr[data-issue]').first().scrollIntoViewIfNeeded();
+  await page.locator(':is(#issues-panel, #issue-detail-panel) .tr[data-issue]').first().scrollIntoViewIfNeeded();
   await page.waitForTimeout(150);
-  await page.locator('#issues-panel .tr[data-issue]').first().click({ button: 'right' });
+  await page.locator(':is(#issues-panel, #issue-detail-panel) .tr[data-issue]').first().click({ button: 'right' });
   await page.waitForSelector('.xm-menu', { timeout: 3000 }).catch(() => {});
   const im = await page.evaluate(() => [...document.querySelectorAll('.xm-menu')].map((m) => m.textContent).join(' | '));
   check('issue menu: open, frame pin, anchored element, type, status, related, delete', ['Open', 'Frame pin', 'Select anchored element', 'Set type', 'Set status', 'Find related', 'Delete'].every((w) => im.includes(w)), JSON.stringify(im.slice(0, 300)));
   await page.keyboard.press('Escape');
   // ctrl click picks several issues: the form says how many
-  const rowsI = page.locator('#issues-panel .tr[data-issue]');
+  const rowsI = page.locator(':is(#issues-panel, #issue-detail-panel) .tr[data-issue]');
   await rowsI.nth(0).click({ modifiers: ['Control'] });
   await rowsI.nth(1).click({ modifiers: ['Control'] });
   await rowsI.nth(2).click({ modifiers: ['Control'] });
-  const pk3 = await page.evaluate(() => ({ n: document.querySelector('#issues-panel [data-fi-picked]')?.getAttribute('data-fi-picked'), rows: document.querySelectorAll('#issues-panel .tr[data-issue]').length, sel: document.querySelectorAll('#issues-panel .tr.sel').length }));
+  const pk3 = await page.evaluate(() => ({ n: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-fi-picked]')?.getAttribute('data-fi-picked'), rows: document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) .tr[data-issue]').length, sel: document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) .tr.sel').length }));
   check('multi-select: ctrl click picks 3 issues for "Set property on N issues"', pk3.n === '3', JSON.stringify(pk3));
-  await page.evaluate(() => document.querySelector('#issues-panel [data-act=fi-pick-clear]')?.click());
+  await page.evaluate(() => document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-act=fi-pick-clear]')?.click());
   await page.evaluate(() => window.__xrayField.group('none'));
   await page.waitForTimeout(200);
   check('flat list: "No grouping" has issue rows and no group rows', (await gcount()) === 0 && (await tcount()) > 0);
@@ -486,21 +486,21 @@ try {
   }, guids);
   await pp.waitForSelector('#issues-sheet.on [data-field-bar]');
   await pp.waitForTimeout(500);
-  const phone = await pp.evaluate(() => { const s = document.querySelector('#issues-sheet').getBoundingClientRect(); const bar = document.querySelector('#issues-panel [data-field-bar]'); const wide = [...document.querySelectorAll('#issues-panel *')].filter((e) => e.getBoundingClientRect().right > s.right + 1 && e.offsetParent !== null && !e.closest('.fi-scroll')).length; return { sheetW: s.width, barW: bar.getBoundingClientRect().width, overflow: wide, scrollW: document.querySelector('#issues-panel').scrollWidth, clientW: document.querySelector('#issues-panel').clientWidth }; });
+  const phone = await pp.evaluate(() => { const s = document.querySelector('#issues-sheet').getBoundingClientRect(); const bar = document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-field-bar]'); const wide = [...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) *')].filter((e) => e.getBoundingClientRect().right > s.right + 1 && e.offsetParent !== null && !e.closest('.fi-scroll')).length; return { sheetW: s.width, barW: bar.getBoundingClientRect().width, overflow: wide, scrollW: document.querySelector('#issues-panel').scrollWidth, clientW: document.querySelector('#issues-panel').clientWidth }; });
   check('phone: the field bar fits the sheet without sideways scrolling', phone.scrollW <= phone.clientW + 1 && phone.overflow === 0, JSON.stringify(phone));
-  const small = await pp.evaluate(() => [...document.querySelectorAll('#issues-panel .fi-btn, #issues-panel .fi-chip')].filter((b) => b.getBoundingClientRect().height < 30).length);
+  const small = await pp.evaluate(() => [...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) .fi-btn, :is(#issues-panel, #issue-detail-panel) .fi-chip')].filter((b) => b.getBoundingClientRect().height < 30).length);
   check('phone: buttons and chips are at least 30 px high', small === 0, String(small));
-  const rh = await pp.evaluate(() => Math.min(...[...document.querySelectorAll('#issues-panel .tr')].map((r) => r.getBoundingClientRect().height)));
+  const rh = await pp.evaluate(() => Math.min(...[...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) .tr')].map((r) => r.getBoundingClientRect().height)));
   check('phone: tree rows are 40 px high', rh >= 39.5, String(rh));
   await pp.screenshot({ path: resolve(shots, 'field-phone.png') });
   await pp.evaluate(() => { const t = window.__xrayBcf.currentTopics[0]; t.description = 'Cable tray clashes with the duct.'; t.topicType = 'Inspection'; t.field = { psets: { Field: { Specialty: 'Electrical', Crew: 'Crew 7' }, Safety: { Risk: 3, Open: true } } }; window.__xrayIssues.openIssue(t.guid, { apply: false }); });
-  await pp.waitForSelector('#issues-panel [data-props]');
+  await pp.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-props]');
   await pp.waitForTimeout(400);
   const pd = await pp.evaluate(() => { const r = document.querySelector('#issues-panel'); return { sw: r.scrollWidth, cw: r.clientWidth }; });
   check('phone: the issue detail with its property sets fits without sideways scrolling', pd.sw <= pd.cw + 1, JSON.stringify(pd));
   await pp.evaluate(() => { document.querySelector('#issues-panel').scrollTop = 0; });
   await pp.screenshot({ path: resolve(shots, 'iui-detail-phone.png') });
-  await pp.evaluate(() => { document.querySelector('#issues-panel [data-props]').scrollIntoView(); });
+  await pp.evaluate(() => { document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-props]').scrollIntoView(); });
   await pp.screenshot({ path: resolve(shots, 'iui-detail-phone-props.png') });
   await ph.close();
 

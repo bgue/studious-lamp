@@ -300,9 +300,9 @@ export async function htmlNearbyChecks({ browser, file, check, errors, has3d, sh
 }
 
 /**
- * The Nearby of the viewer's plan with no GPS: select a pin, press Nearby (the selected pin is the anchor), flip, and the Issue tab follows
+ * The Nearby of the viewer's plan with no GPS: select a pin, press Nearby (the selected pin is the anchor), flip, and Properties follows
  * while the anchor stays; a pin outside the list selected by a plain tap leaves the anchor alone and "Re-centre here" moves it; the Issue
- * tab's "What's nearby" anchors on the issue it shows. Works with the plan alone or docked in the split screen.
+ * details' "What's nearby" anchors on the issue it shows. Works with the plan alone or docked in the split screen.
  * Usage: await viewerNearbyChecks({ page, check, label })
  */
 export async function viewerNearbyChecks({ page, check, label = 'viewer' }) {
@@ -335,7 +335,7 @@ export async function viewerNearbyChecks({ page, check, label = 'viewer' }) {
   check(L('nearby (no GPS): flipping selects the nearest first, then the next, and the anchor stays'), f1.sel === list[0].n && f2.sel === list[1].n && f2.label === s0.label, JSON.stringify([f1.sel, f2.sel, list.slice(0, 2).map((x) => x.n)]));
   const shownTitle = d.pins.find((q) => q.n === f2.sel).title;
   const tab = await page.evaluate(() => document.querySelector('[data-issue-title]')?.textContent ?? '');
-  check(L('nearby (no GPS): the Issue tab shows the flipped issue'), tab.includes(shownTitle), `${tab} vs ${shownTitle}`);
+  check(L('nearby (no GPS): Properties shows the flipped issue'), tab.includes(shownTitle), `${tab} vs ${shownTitle}`);
   // a plain tap on a pin that is not part of the flip: selected, the anchor stays, Re-centre here is offered
   await page.evaluate((g) => window.__xrayField.overhead.view.setSelected(g, false), far.guid);
   const t1 = await st();
@@ -343,16 +343,16 @@ export async function viewerNearbyChecks({ page, check, label = 'viewer' }) {
   await page.click('[data-act=overhead-nb-this]');
   const t2 = await st();
   check(L('nearby (no GPS): Re-centre here moves the anchor to that pin'), new RegExp(`^Near #${far.n} `).test(t2.label), t2.label);
-  // the Issue tab's What's nearby anchors on the issue it shows
+  // the issue details' What's nearby anchors on the issue it shows
   await page.click('[data-act=overhead-nb-next]');
   const shown = await st();
   const hasBtn = await page.evaluate(() => !!document.querySelector('[data-act=fi-near-this]') && document.querySelector('[data-act=fi-near-this]').textContent === "What's nearby");
-  check(L(`nearby (no GPS): the Issue tab's detail offers "What's nearby"`), hasBtn);
+  check(L(`nearby (no GPS): the issue details in Properties offer "What's nearby"`), hasBtn);
   if (hasBtn) {
     await page.click('[data-act=fi-near-this]');
     await page.waitForTimeout(250);
     const t3 = await st();
-    check(L('nearby (no GPS): What\'s nearby in the Issue tab anchors on the issue shown there'), new RegExp(`^Near #${shown.sel} `).test(t3.label), `${t3.label} vs #${shown.sel}`);
+    check(L('nearby (no GPS): What\'s nearby in the issue details anchors on the issue shown there'), new RegExp(`^Near #${shown.sel} `).test(t3.label), `${t3.label} vs #${shown.sel}`);
   }
   await page.click('[data-act=overhead-nearby]');
   check(L('nearby (no GPS): Nearby turns off'), !(await st()).on);

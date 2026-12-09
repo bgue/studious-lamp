@@ -37,6 +37,11 @@ export type PropRowsProvider = (globalId: string) => { rows: PropRow[]; total: n
 let rowsProvider: PropRowsProvider | null = null;
 const liveViews = new Set<PropsView>();
 
+/** The rows of the property list of an element (the same list the Properties tab shows), or null. */
+export function propRowsOf(globalId: string): { rows: PropRow[]; total: number } | null {
+  return rowsProvider ? rowsProvider(globalId) : null;
+}
+
 export function setPropRowsProvider(p: PropRowsProvider | null): void {
   rowsProvider = p;
   refreshPropsViews();

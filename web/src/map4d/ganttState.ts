@@ -68,3 +68,23 @@ export function ganttStartCue(plan: FourDPlan): Cue | null {
   if (plan.style.gantt !== 'panel') return null;
   return { kind: 'gantt', at: 0, dur: 0, mode: ganttState().collapsed ? 'collapse' : 'expand' };
 }
+
+/** What decides whether the Gantt panel is on screen. */
+export interface GanttVisibleInput {
+  /** There is a plan with activities. */
+  present: boolean;
+  /** The viewer has not closed the panel (the remembered state). */
+  shown: boolean;
+  /** The 4D tab is the active tab of the right sidebar (a wide screen: and the sidebar is open). */
+  tab4d: boolean;
+  /** A 4D film is playing or being recorded. */
+  film: boolean;
+}
+
+/**
+ * The Gantt shows only with the 4D tab, in the state the viewer left it (expanded, collapsed, closed). A film that plays or is
+ * recorded keeps it up whatever tab is open, so the chart can be watched while the film runs.
+ */
+export function ganttVisible(i: GanttVisibleInput): boolean {
+  return i.present && i.shown && (i.tab4d || i.film);
+}

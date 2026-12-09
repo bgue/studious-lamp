@@ -280,12 +280,12 @@ try {
   await page.evaluate(() => window.__xrayIssues.stopEditing());
   const issueGuid = await page.evaluate((id) => window.__xrayIssues.raise(id), A.set);
   await page.evaluate((g) => window.__xrayIssues.openIssue(g, { apply: false }), issueGuid);
-  await page.waitForSelector('#issues-panel [data-view-switch-row]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-view-switch-row]');
   check('the issue detail shows the switch on the view row', true);
-  await page.click('#issues-panel [data-view-switch-row] [data-view-mode=section]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-view-switch-row] [data-view-mode=section]');
   await frames(3);
   check('the issue detail switch drives the live view', (await live()).clips.length === 2);
-  await page.click('#issues-panel [data-view-switch-row] [data-view-mode="3d"]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-view-switch-row] [data-view-mode="3d"]');
   await frames(3);
   const nSketches = await page.evaluate(() => window.__xrayMarkup.list().length);
   const out = {};
@@ -320,12 +320,12 @@ try {
   check('exporting again does not double the derived viewpoints', again.vps === 3 && again.derived === 2, JSON.stringify(again));
   // a derived viewpoint applies like any viewpoint: the orthographic camera and its cut
   await page.evaluate(() => window.__xrayIssues.openIssue(window.__xrayBcf.topics[0].guid, { apply: false }));
-  await page.waitForSelector('#issues-panel [data-derived=plan]');
-  await page.click('#issues-panel [data-derived=plan] [data-act=apply]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-derived=plan]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-derived=plan] [data-act=apply]');
   await frames(4);
   const applied = await live();
   check('a derived Plan viewpoint applies with its clip plane (as a foreign viewer would use it)', applied.clips.length === 1 && near(applied.clips[0].normal[1], -1, 1e-6), JSON.stringify(applied.clips));
-  await page.click('#issues-panel [data-derived=plan] [data-act=clear]');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-derived=plan] [data-act=clear]');
 
   // ------------------------------------------------------------------ part 4: phone width
   const phone = await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });

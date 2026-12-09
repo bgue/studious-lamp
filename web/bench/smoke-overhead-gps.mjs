@@ -254,7 +254,7 @@ try {
       const sn = /Check (\d+)/.exec(shown)?.[1];
       await vp.click('[data-act=fi-near-this]');
       await vp.waitForSelector('[data-overhead-nearby]:not([hidden])');
-      check('viewer: "Work near this" in the Issue tab opens the plan in Nearby anchored on that issue', !!sn && new RegExp(`^Near #${sn} `).test(await lab()), `${shown} ${await lab()}`);
+      check('viewer: "Work near this" in the issue details opens the plan in Nearby anchored on that issue', !!sn && new RegExp(`^Near #${sn} `).test(await lab()), `${shown} ${await lab()}`);
       await vp.click('[data-act=overhead-nb-next]');
       check('viewer: and it stays the anchor while flipping', !!sn && new RegExp(`^Near #${sn} `).test(await lab()));
     }

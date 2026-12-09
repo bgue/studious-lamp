@@ -104,6 +104,48 @@ try {
   await page.keyboard.press('Shift+G');
   await sleep(page, 200);
   check('Shift+G expands it again', !(await gs(page)).collapsed);
+  // ---------------------------------------------------------------- only with the 4D tab
+  await page.evaluate(() => window.__xrayRightSidebar.open('properties'));
+  await sleep(page, 300);
+  const gh = await page.evaluate(() => ({ s: window.__xrayGantt.state(), rect: window.__xrayGantt.rect(), hidden: document.getElementById('xray-gantt').hidden }));
+  check('another tab hides the Gantt, whose state is kept (remembered open)', !gh.s.shown && gh.s.remembered && gh.hidden && gh.rect === null, JSON.stringify({ shown: gh.s.shown, remembered: gh.s.remembered, hidden: gh.hidden }));
+  await page.evaluate(() => window.__xrayRightSidebar.open('4d'));
+  await sleep(page, 300);
+  check('the 4D tab brings it back as it was', (await gs(page)).shown && !(await gs(page)).collapsed);
+  await page.evaluate(() => window.__xrayGantt.collapse(true));
+  await page.evaluate(() => window.__xrayRightSidebar.open('classification'));
+  await sleep(page, 200);
+  await page.evaluate(() => window.__xrayRightSidebar.open('4d'));
+  await sleep(page, 300);
+  const gcol = await gs(page);
+  check('a collapsed Gantt comes back collapsed', gcol.shown && gcol.collapsed, JSON.stringify({ shown: gcol.shown, collapsed: gcol.collapsed }));
+  await page.evaluate(() => window.__xrayGantt.collapse(false));
+  await page.evaluate(() => window.__xrayRightSidebar.close());
+  await sleep(page, 300);
+  check('a folded sidebar hides the Gantt', !(await gs(page)).shown);
+  await page.evaluate(() => window.__xrayRightSidebar.open('4d'));
+  await sleep(page, 200);
+  await page.evaluate(() => window.__xrayRightSidebar.open('parameters'));
+  await sleep(page, 200);
+  await page.mouse.click(700, 300);
+  await page.keyboard.press('Shift+G');
+  await sleep(page, 400);
+  const sg = await page.evaluate(() => ({ tab: window.__xrayRightSidebar.state().tab, s: window.__xrayGantt.state() }));
+  check('Shift+G on another tab switches to the 4D tab and opens the Gantt', sg.tab === '4d' && sg.s.shown && !sg.s.collapsed, JSON.stringify({ tab: sg.tab, shown: sg.s.shown, collapsed: sg.s.collapsed }));
+  // a film that plays keeps it up on any tab
+  await page.evaluate(() => window.__xrayRightSidebar.open('properties'));
+  await sleep(page, 200);
+  const playing = await page.evaluate(async () => {
+    window.__xray4dSchedule.play?.();
+    await new Promise((r) => setTimeout(r, 600));
+    const during = { playing: window.__xray4dSchedule.playing, shown: window.__xrayGantt.state().shown };
+    window.__xray4dSchedule.stop?.();
+    await new Promise((r) => setTimeout(r, 500));
+    return { during, after: window.__xrayGantt.state().shown };
+  });
+  check('a playing film keeps the Gantt up on another tab, and it goes when the film stops', playing.during.playing ? playing.during.shown && !playing.after : true, JSON.stringify(playing));
+  await page.evaluate(() => window.__xrayRightSidebar.open('4d'));
+  await sleep(page, 300);
   const keyRow = await page.evaluate(() => { const c = [...(window.__xrayCheatSheet?.rows?.() ?? [])]; return c.length; }).catch(() => 0);
   void keyRow;
 

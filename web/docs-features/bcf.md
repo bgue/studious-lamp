@@ -8,7 +8,7 @@ Where: the `Issues` tab of the left sidebar, (issues only; a bottom sheet on a p
 
 ## Workflow
 
-1. `Open BCF` (the Issues tab, the panel or the palette), or drop a `.bcf` / `.bcfzip` anywhere on the page. Opening replaces the loaded topics (not the hidden topics of other models); if you have unsaved topics of your own the file is merged in instead (same topic Guid: the file wins). Topics made on another model are listed under `Other models` (see "Which model an item belongs to").
+1. `Open BCF` (the Issues tab, the panel or the palette), or drop a `.bcf` / `.bcfzip` anywhere on the page. Opening replaces the loaded topics (not the unlisted topics of other models); if you have unsaved topics of your own the file is merged in instead (same topic Guid: the file wins). Topics made on another model are kept in the session but never listed (see "Which model an item belongs to").
 2. The Issues list shows the topics of the loaded model with status and priority chips and the number of views. Filter with the `All / Open / Closed` chips, search title, description, assignee, labels and comments. Click a topic: its detail opens in the same column, shows the snapshot with the drawing burned in, status, priority, assignee, due date, description, the views (viewpoints), comments and history, and its view is applied.
 3. `Apply` on a viewpoint moves the camera, selects its elements, hides and colours elements and sets clip planes. The status line says what was applied and what was skipped (unknown GlobalIds are counted, not silently dropped).
 4. `Clear viewpoint` undoes what BCF changed: the elements it hid (and only those: elements you hid yourself stay hidden), its colours and its clip planes (unless the section tool took the planes over since; a section box or plane that was on before the viewpoint comes back). Camera and selection stay where they are.
@@ -30,11 +30,11 @@ Every topic belongs to the model it was made on: `topic.model` is a model identi
 | `unknown` (no identity: a file from another tool) | Listed and drawn, tagged `model unknown` (a topic made for another model still applies its camera and says how many GlobalIds were unknown, as before). |
 | `different` | Hidden: no pin, no annotation, not listed with the current topics, its viewpoint is not applied (the status line says to use `Open` or `Move to this model`), the applied viewpoint and the selection of another model's topic are cleared. |
 
-- **Panel.** The list shows the topics of the loaded model; a collapsed `Other models (n)` group (`details[data-other-models]`) under it lists the others per model. Per topic: `Open` (lists it with the current topics until the model changes), `Move to this model` (re-binds it; annotations whose targets are missing show detached) and `Delete topic` (two clicks).
-- **Import.** Opening a file compares every topic's model with the loaded one: topics of another model go to `Other models` (not drawn, not selected), and the drawer shows a message and the status line a warning, as the Markup tool does for a markup file; a revised model and topics without identity are said too (`window.__xrayBcf.lastImport`). Opening a file replaces the loaded topics but keeps the topics of other models in the session (they were not part of what you were looking at); `Export` writes every topic of the session, other models' included, each with its identity in the side file, so reopening on the right model sorts them again.
+- **Panel.** The list shows the topics of the loaded model; there is no `Other models` group: topics of other models stay in the session and in storage and are neither listed, drawn, counted nor exported until that model is open. Per topic: `Delete topic` (two clicks).
+- **Import.** Opening a file compares every topic's model with the loaded one: topics of another model are kept for that model (not listed, not drawn, not selected), and the drawer shows a message and the status line a warning, as the Markup tool does for a markup file; a revised model and topics without identity are said too (`window.__xrayBcf.lastImport`). Opening a file replaces the loaded topics but keeps the topics of other models in the session (they were not part of what you were looking at); `Export` writes the topics of the loaded model only, each with its identity in the side file.
 - **Persistence.** Topics are session data (only the author name and the default export version are stored in the browser), so nothing is restored into another model.
 - **Federated loads.** Several IFC files opened together are one model of the viewer (one identity for the whole federation); a topic belongs to the federation, not to one of its files.
-- **Scripting.** `topics` stays the live array of every topic of the session; `currentTopics` are the topics of the loaded model (and those opened on purpose), what the drawer lists; `otherModels()` groups the hidden ones per model; `scopeOf(guid)` is `same`, `revised`, `unknown` or `different`; `openOther(guid)`, `moveToModel(guid)`, `deleteTopic(guid)`; `lastImport` is what the last file said about its topics' models.
+- **Scripting.** `topics` stays the live array of every topic of the session; `currentTopics` are the topics of the loaded model, what the panel lists and what is exported; `scopeOf(guid)` is `same`, `revised`, `unknown` or `different`; `deleteTopic(guid)`; `pickSeq` counts the issues picked on purpose; `lastImport` is what the last file said about its topics' models.
 
 ## Pins and annotations
 
@@ -119,8 +119,8 @@ Applying a viewpoint first clears the previous one. Viewpoint roll is ignored (t
 const bcf = window.__xrayBcf;
 await bcf.load(fileOrArrayBuffer);               // { merge: true } to add to the current topics
 bcf.topics;                                      // BcfTopic[] (live, every topic); bcf.currentTopics: those of the loaded model
-bcf.otherModels(); bcf.scopeOf(topicGuid);       // topics of other models (hidden) per model; 'same' | 'revised' | 'unknown' | 'different'
-bcf.openOther(topicGuid); bcf.moveToModel(topicGuid); bcf.deleteTopic(topicGuid); bcf.lastImport;
+bcf.scopeOf(topicGuid);       // 'same' | 'revised' | 'unknown' | 'different'
+bcf.deleteTopic(topicGuid); bcf.lastImport;
 bcf.applyViewpoint(topicGuid, viewpointGuid?);   // { ok, applied[], skipped[], unknownGuids, status }
 bcf.clearViewpoint();                            // number of hidden elements restored
 bcf.createTopic({ title, description, type, status, priority, labels, assignedTo, author, snapshot, globalIds, camera, pin });
@@ -153,7 +153,7 @@ const bytes = await bcf.exportZip('3.0');        // Uint8Array; bcf.download('3.
 ## Limitations
 
 - Orthographic cameras are approximated; viewpoint roll, lines, bitmaps and colour alpha are ignored.
-- Elements are matched by GlobalId only (no IfcProject / file matching). A topic made on another model is hidden under `Other models`; opened on purpose it applies its camera but selects nothing, and says how many ids were unknown. The model of a topic is the identity written by this viewer; topics from other tools are `unknown` and shown on any model.
+- Elements are matched by GlobalId only (no IfcProject / file matching). A topic made on another model is not listed or drawn and its viewpoint is refused. The model of a topic is the identity written by this viewer; topics from other tools are `unknown` and shown on any model.
 - No editing of existing topic fields besides status and added comments; no zip64; BimSnippet files, documents and header files are carried through unchanged but not shown.
 - Selection and exception lists over 1000 components work but the BCF guide recommends keeping them short.
 - Markup: other tools see the burned snapshot and the selection only; they drop the side file when they rewrite the archive. Notes (free points) and point-to-point measurements do not follow exploded elements; the burned snapshot draws anchors at the unexploded elements even when the snapshot was taken in the exploded view. For imported viewpoints the burn-in occlusion fade knows the hidden elements of the Visibility but not which elements were ghosted. Shapes drawn from a camera far from the viewpoint camera are mapped onto the shape plane, so they look skewed when seen from the side.

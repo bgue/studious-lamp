@@ -3,9 +3,9 @@
 //   - on sample A (fzk-haus) a markup set (a cloud, a rectangle, a callout) and a BCF topic (pin, rectangle) are drawn;
 //   - the surface outlines carry the normal and the bounds of their target (what the re-projection of a revision needs);
 //   - on sample B (building) the overlay has no old pin, shape or annotation; the lists are empty and the panels say
-//     "Other models (n)" (the Views and Issues tabs; the drawers are gone), naming the model;
+//     "Other models (n)" (the Views tab; the Issues tab lists no issue of another model and has no such group), naming the model;
 //     (the topic's rectangle is a viewpoint drawing, so it is a view linked to the issue: the Views tab counts 2, the Issues tab 1)
-//   - back on A they are drawn again; on B once more, Move to this model re-binds the set and the topic (detached targets show view-locked);
+//   - back on A they are drawn again; on B once more, Move to this model re-binds the set (detached targets show view-locked); the issue stays on A, unlisted;
 //   - a different IFC opened through the file loader does the same (the sets of the sample are hidden);
 //   - an exported markup file made on A, opened on B, says so and lists its set under Other models;
 //   - zero console errors.
@@ -157,9 +157,8 @@ try {
   check('B: no view row of A in the Views list', (await page.$$('#views-panel .vw-row')).length === 0);
   await page.evaluate(() => window.__xrayIssues.open('issues'));
   await page.waitForSelector('#issues-panel');
-  const bcfSummary = await page.textContent('#issues-panel details[data-other-models] > summary');
-  check('B: the BCF panel shows "Other models (1)"', bcfSummary?.trim() === 'Other models (1)', String(bcfSummary));
-  check('B: the issue list has no issue row', (await page.$$('#issues-panel [data-issue]')).length === 0);
+  check('B: the Issues tab has no Other models group, and the issue of A stays in the session unlisted', (await page.$$(':is(#issues-panel, #issue-detail-panel) [data-other-models]')).length === 0 && (await page.evaluate(() => window.__xrayBcf.topics.length - window.__xrayBcf.currentTopics.length)) === 1);
+  check('B: the issue list has no issue row', (await page.$$(':is(#issues-panel, #issue-detail-panel) [data-issue]')).length === 0);
   check('B: the Issues panel open draws no pin of A', drawn(await overlay()) === 0);
 
   // ---------------------------------------------------------------- back to A
@@ -168,7 +167,7 @@ try {
   await page.evaluate((g) => window.__xrayBcf.applyViewpoint(g), topic);
   await page.waitForTimeout(600);
   const o3 = await overlay();
-  const list3 = await page.evaluate(() => ({ mk: window.__xrayMarkup.list().length, bcf: window.__xrayBcf.currentTopics.length, other: window.__xrayMarkup.otherModels().length, otherB: window.__xrayBcf.otherModels().length }));
+  const list3 = await page.evaluate(() => ({ mk: window.__xrayMarkup.list().length, bcf: window.__xrayBcf.currentTopics.length, other: window.__xrayMarkup.otherModels().length, otherB: (window.__xrayBcf.topics.length - window.__xrayBcf.currentTopics.length) }));
   check('A again: the views and the issue are current and drawn', list3.mk === 2 && list3.bcf === 1 && list3.other === 0 && list3.otherB === 0 && o3.mk >= 4 && o3.pin >= 1 && o3.ann === 0, JSON.stringify({ list3, o3 }));
 
   // ---------------------------------------------------------------- Move to this model
@@ -195,14 +194,17 @@ try {
   const o4 = await overlay();
   check('the moved set is drawn on B (view-locked)', o4.mk >= 1, JSON.stringify(o4));
 
+  // the view of the issue moves with the Views group; the issue itself stays on A, unlisted here
+  await page.evaluate(() => window.__xrayIssues.open('sketches'));
+  await page.evaluate(() => { window.__xrayIssues.controller.detail = null; window.__xrayIssues.controller.emit(); }); // back from the view detail to the list part
+  await page.waitForSelector('#views-drawings details[data-other-models]');
+  await page.evaluate(() => { const d = document.querySelector('#views-drawings details[data-other-models]'); if (!d.open) d.open = true; });
+  await page.click('#views-drawings [data-act=other-move]');
+  await page.waitForFunction(() => window.__xrayMarkup.list().length === 2);
   await page.evaluate(() => window.__xrayIssues.open('issues'));
-  await page.waitForSelector('#issues-panel details[data-other-models]');
-  // Assertion changed: the panel keeps the group open once opened (it is one panel now, not a drawer rebuilt on every open).
-  await page.evaluate(() => { const d = document.querySelector('#issues-panel details[data-other-models]'); if (!d.open) d.open = true; });
-  await page.click('#issues-panel [data-act=other-move]');
-  await page.waitForFunction(() => window.__xrayBcf.currentTopics.length === 1);
-  const mv = await page.evaluate(() => ({ scope: window.__xrayBcf.scopeOf(window.__xrayBcf.currentTopics[0].guid), other: window.__xrayBcf.otherModels().length, row: document.querySelectorAll('#issues-panel [data-issue]').length, sketches: window.__xrayMarkup.list().length, sketchOther: window.__xrayMarkup.otherModels().length }));
-  check('Move to this model (issue): the issue and its view belong to building', mv.scope === 'same' && mv.other === 0 && mv.row === 1 && mv.sketches === 2 && mv.sketchOther === 0, JSON.stringify(mv));
+  await page.waitForSelector('#issues-panel');
+  const mv = await page.evaluate(() => ({ listed: window.__xrayBcf.currentTopics.length, kept: window.__xrayBcf.topics.length, row: document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-issue]').length, sketches: window.__xrayMarkup.list().length, sketchOther: window.__xrayMarkup.otherModels().length }));
+  check('the issue of A is not listed on building (and not exported), its view moved', mv.listed === 0 && mv.kept === 1 && mv.row === 0 && mv.sketches === 2 && mv.sketchOther === 0, JSON.stringify(mv));
 
   // ---------------------------------------------------------------- Open, on purpose; a file opened on another model
   const exported = await page.evaluate(async () => {
@@ -228,7 +230,7 @@ try {
   await settle();
   await page.waitForTimeout(600);
   const o6 = await overlay();
-  const l6 = await page.evaluate(() => ({ cur: window.__xrayMarkup.list().length, all: window.__xrayMarkup.list({ all: true }).length, other: window.__xrayMarkup.otherModels().length, bcf: window.__xrayBcf.currentTopics.length, allBcf: window.__xrayBcf.topics.length, bcfOther: window.__xrayBcf.otherModels().length, name: window.__xray.app.modelName }));
+  const l6 = await page.evaluate(() => ({ cur: window.__xrayMarkup.list().length, all: window.__xrayMarkup.list({ all: true }).length, other: window.__xrayMarkup.otherModels().length, bcf: window.__xrayBcf.currentTopics.length, allBcf: window.__xrayBcf.topics.length, bcfOther: (window.__xrayBcf.topics.length - window.__xrayBcf.currentTopics.length), name: window.__xray.app.modelName }));
   check('a different IFC from the file loader: nothing of the previous models is drawn', drawn(o6) === 0, JSON.stringify(o6));
   check('and the sets and topics are all under Other models', l6.cur === 0 && l6.all >= 2 && l6.bcf === 0 && l6.allBcf === 1 && l6.bcfOther >= 1, JSON.stringify(l6));
 

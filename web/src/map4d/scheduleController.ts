@@ -694,6 +694,8 @@ export class ScheduleController {
 
   pause(): void { const p = getScorePlayer(); if (p?.playing) { if (p.paused) p.resume(); else p.pause(); this.emit(); } }
   stopPlay(): void { const p = getScorePlayer(); if (p?.playing && this.lastScore) p.stop(); this.emit(); }
+  /** A film is playing or being recorded (the Gantt panel stays up for it whatever tab is open). */
+  get filming(): boolean { return this.playing || this.recording; }
   get playing(): boolean { return getScorePlayer()?.playing === true && this.lastScore !== null; }
   get paused(): boolean { return getScorePlayer()?.paused === true; }
   /** Seconds into the film. */

@@ -51,7 +51,7 @@ function check(name, ok, detail = '') {
   if (!ok) failed = true;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
 }
-const menuAct = async (page, which, act) => { await page.click(`#issues-panel [data-act=fi-menu-${which}]`); await page.waitForSelector(`.xm-menu [data-act=${act}]:not([disabled])`); await page.click(`.xm-menu [data-act=${act}]`); };
+const menuAct = async (page, which, act) => { await page.click(`:is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-${which}]`); await page.waitForSelector(`.xm-menu [data-act=${act}]:not([disabled])`); await page.click(`.xm-menu [data-act=${act}]`); };
 const errors = [];
 
 /** Open the model, import the punch list, return the page. */
@@ -66,7 +66,7 @@ async function openPlant(browser, viewport, touch = false) {
   const err = await page.evaluate('window.__xrayError');
   if (err) throw new Error(`startup failed: ${err}`);
   await page.evaluate(() => window.__xrayIssues.open('issues'));
-  await page.waitForSelector('#issues-panel [data-field-bar]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-field-bar]');
   const text = readFileSync(resolve(root, 'public/samples/process-plant-punch.json'), 'utf8');
   const imp = page.evaluate((t) => window.__xrayField.importFile({ name: 'process-plant-punch.json', text: t }), text);
   await page.waitForSelector('[data-field-import] [data-import=mapping]');

@@ -27,8 +27,8 @@ import { linkViews } from './views';
 import type { ViewFilter } from '../views/unified';
 import { markupController } from './markup';
 import { addSidebarTab, collapseSidebar } from './sidebar';
-import { addRightSidebarTab, getRightSidebar } from '../ui/rightSidebar';
-import type { RightTabHandle } from '../ui/rightSidebar';
+import { getRightSidebar } from '../ui/rightSidebar';
+import { setPropsIssueSource } from '../ui/propsPanel';
 import type { SidebarTabHandle } from './sidebar';
 
 declare global {
@@ -53,9 +53,8 @@ declare global {
       readonly editing: boolean;
       stopEditing(): void;
       openIssue(guid: string, opts?: { apply?: boolean }): boolean;
-      /** The details show in the Issue tab of the right sidebar (a wide screen) instead of in the Issues list. */
-      readonly dockDetail: boolean;
-      setDockDetail(on: boolean): void;
+      /** The details show in the Properties tab of the right sidebar (a wide screen) instead of in the Issues list. */
+      readonly detailInProps: boolean;
       openSketch(id: string): boolean;
       /** Make an issue of a view that has a drawing layer: a new one, or one more viewpoint of `topic`. Returns the issue guid. */
       raise(setId: string, opts?: { topic?: string }): Promise<string>;
@@ -99,14 +98,6 @@ declare global {
 }
 
 const PHONE_QUERY = '(max-width: 700px)';
-const DOCK_PREF_KEY = 'xray.issueDock';
-
-function readDockPref(): boolean {
-  try { return window.localStorage.getItem(DOCK_PREF_KEY) === '1'; } catch { return false; }
-}
-function saveDockPref(on: boolean): void {
-  try { window.localStorage.setItem(DOCK_PREF_KEY, on ? '1' : '0'); } catch { /* private mode */ }
-}
 
 /** On a phone the Issues sheet takes the bottom: close the left sidebar and the right sidebar sheet (not stored: the wide-screen choice stays). */
 function collapseSides(): void {
@@ -226,51 +217,48 @@ export const issuesPlugin: AppPlugin = {
     });
     mq?.addEventListener?.('change', () => { place(); syncOpen(); syncDock(); });
 
-    // ---- the Issue tab of the right sidebar: the details of the selected issue, docked, so the Issues tree stays open for navigation.
-    // The choice is kept per browser; a phone keeps the details in the Issues sheet.
-    let dockPref = readDockPref();
+    // ---- the details of the selected issue: in the Properties tab of the right sidebar on a wide screen, so the Issues tree stays open
+    // for navigation (src/ui/propsPanel.ts decides whether Properties shows the issue or the selected element). A phone keeps the
+    // details in the Issues sheet.
     let detailPanel: IssuesPanel | null = null;
-    let detailTab: RightTabHandle | null = null;
-    let lastSel: string | null = null;
-    c.dockAvailable = () => !phone();
-    c.dockShow = () => { if (c.dockDetail) detailTab?.show(); };
-    c.setDockDetail = (on) => {
-      dockPref = on;
-      saveDockPref(on);
-      syncDock();
-      if (on && c.dockDetail) detailTab?.show();
+    c.showInProps = () => {
+      if (!c.detailInProps) return;
+      getRightSidebar()?.showTab('properties');
     };
     function syncDock(): void {
-      const want = dockPref && !phone();
-      if (want === c.dockDetail) return;
-      c.dockDetail = want;
+      const want = !phone();
+      if (want === c.detailInProps) return;
+      c.detailInProps = want;
       c.emit();
     }
-    detailTab = addRightSidebarTab({
-      id: 'issue',
-      label: 'Issue',
-      order: 35,
-      width: 360,
-      title: 'The details of the selected issue: fields, properties, comments, views, status',
-      helpKey: 'Right sidebar/Issue tab',
-      mount: (paneEl, ctx) => {
-        detailPanel = buildIssuesPanel(paneEl, c, 'detail');
+    const issueCurrent = (): { guid: string; number: number | null } | null => {
+      const g = bcf.selectedTopic;
+      const t = g ? bcf.topic(g) : undefined;
+      if (!t || !bcf.inScope(t)) return null;
+      return { guid: t.guid, number: bcf.pinNumber(t) };
+    };
+    setPropsIssueSource({
+      current: () => (c.detailInProps ? issueCurrent() : null),
+      mount: (host, active) => {
+        detailPanel = buildIssuesPanel(host, c, 'detail', { active });
         detailPanel.root.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow:auto';
-        const un = ctx.onVisible((v) => { if (v) detailPanel?.render(); });
-        return () => { un(); detailPanel?.dispose(); detailPanel = null; };
+        const panel = detailPanel;
+        return { render: () => panel.render(), dispose: () => { panel.dispose(); if (detailPanel === panel) detailPanel = null; } };
       },
+      onChange: (cb) => c.onChange(cb),
+      pickSeq: () => bcf.pickSeq,
     });
     syncDock();
 
+    let lastPick = bcf.pickSeq;
     c.onChange(() => {
       place();
       updateStatus();
       syncOpen();
-      // a new selection (tree, plan, 3D pin) shows in the Issue tab when the right sidebar is open
-      const sel = bcf.selectedTopic ?? null;
-      if (sel !== lastSel) {
-        lastSel = sel;
-        if (sel && c.dockDetail && !getRightSidebar()?.state.collapsed) detailTab?.show();
+      // an issue picked on purpose (a pin, the plan, Nearby, a new issue) shows in Properties when the right sidebar is open
+      if (bcf.pickSeq !== lastPick) {
+        lastPick = bcf.pickSeq;
+        if (c.detailInProps && !getRightSidebar()?.state.collapsed) getRightSidebar()?.showTab('properties');
       }
     });
 
@@ -356,8 +344,7 @@ export const issuesPlugin: AppPlugin = {
       },
       stopEditing: () => mk.setEditing(false),
       openIssue: (g, o) => c.openIssue(g, o),
-      get dockDetail() { return c.dockDetail; },
-      setDockDetail: (on) => c.setDockDetail(on),
+      get detailInProps() { return c.detailInProps; },
       openSketch: (id) => c.openSketch(id),
       raise: (id, o) => c.raise(id, o),
       issueOf: (id) => {

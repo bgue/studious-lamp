@@ -53,7 +53,7 @@ function check(name, ok, detail = '') {
   if (!ok) failed = true;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
 }
-const menuAct = async (page, which, act) => { await page.click(`#issues-panel [data-act=fi-menu-${which}]`); await page.waitForSelector(`.xm-menu [data-act=${act}]:not([disabled])`); await page.click(`.xm-menu [data-act=${act}]`); };
+const menuAct = async (page, which, act) => { await page.click(`:is(#issues-panel, #issue-detail-panel) [data-act=fi-menu-${which}]`); await page.waitForSelector(`.xm-menu [data-act=${act}]:not([disabled])`); await page.click(`.xm-menu [data-act=${act}]`); };
 
 const errors = [];
 let browser;
@@ -73,7 +73,7 @@ try {
 
   // ---- the sample punch list
   await page.evaluate(() => window.__xrayIssues.open('issues'));
-  await page.waitForSelector('#issues-panel [data-field-bar]');
+  await page.waitForSelector(':is(#issues-panel, #issue-detail-panel) [data-field-bar]');
   const csv = await page.evaluate(async () => (await fetch('/samples/process-plant-punch.csv')).text());
   const imp = page.evaluate((text) => window.__xrayField.importFile({ name: 'process-plant-punch.csv', text }), csv);
   await page.waitForSelector('[data-field-import] [data-import=mapping]');

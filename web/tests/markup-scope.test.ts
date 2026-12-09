@@ -259,7 +259,7 @@ describe('BcfController on a model change', () => {
     headerFiles: [], documentReferences: [], relatedTopics: [], comments: [], viewpoints: [], ...(pin ? { pin: { position: [1, 2, 3] as [number, number, number] } } : {}), ...(model ? { model } : {}),
   });
 
-  it('lists and pins only the topics of the loaded model; the others are under Other models; loading it again shows them', () => {
+  it('lists and pins only the topics of the loaded model; the others are never listed; loading it again shows them', () => {
     const app = stubApp('FZK-Haus', ids(100));
     const c = new BcfController(app as never);
     c.project.topics.push(topic('t1', 'On A', c.modelIdentity()!), topic('t2', 'No model', undefined), topic('t3', 'Revised', modelIdentity('FZK-Haus', 90, ids(90))));
@@ -276,17 +276,15 @@ describe('BcfController on a model change', () => {
     expect(c.currentTopics.map((t) => t.guid)).toEqual(['t2']); // the unknown one stays visible
     expect(c.pinnedTopics().map((t) => t.guid)).toEqual(['t2']);
     expect(c.selectedTopic).toBeNull();
-    // The revision is another identity of the same name: its own group.
-    expect(c.otherModels().map((g) => [g.model.name, g.items.map((t) => t.guid)])).toEqual([['FZK-Haus', ['t1']], ['FZK-Haus', ['t3']]]);
+    // The issues of the other model stay in the session (and in storage), unlisted.
     expect(c.topics).toHaveLength(3);
-    // A viewpoint of an other-model topic is refused, with the way out in the message.
+    // A viewpoint of an other-model topic is refused.
     expect(c.applyViewpoint('t1').ok).toBe(false);
-    expect(c.status).toContain('Other models');
+    expect(c.status).toContain('another model');
 
     load(app, 'FZK-Haus', ids(100));
     c.onModel();
     expect(c.currentTopics.map((t) => t.guid)).toEqual(['t1', 't2', 't3']);
-    expect(c.otherModels()).toEqual([]);
   });
 
   it('keeps annotations of an other-model topic out of the overlay', () => {
@@ -304,26 +302,33 @@ describe('BcfController on a model change', () => {
     expect(c.applied).toBeNull();
   });
 
-  it('Open shows an other-model topic until the model changes; Move re-binds it; Delete removes it', () => {
+  it('BCF export and the operator context carry only the issues of the loaded model; the others stay in the session', async () => {
     const app = stubApp('FZK-Haus', ids(100));
     const c = new BcfController(app as never);
     c.project.topics.push(topic('t1', 'On A', c.modelIdentity()!), topic('t2', 'Also A', c.modelIdentity()!));
     load(app, 'Building', ids(50, 'b'));
     c.onModel();
-    expect(c.currentTopics).toEqual([]);
-    c.openOther('t1');
-    expect(c.currentTopics.map((t) => t.guid)).toEqual(['t1']);
-    expect(c.otherModels()[0]!.items.map((t) => t.guid)).toEqual(['t2']);
-    c.moveToModel('t2');
-    expect(c.currentTopics.map((t) => t.guid)).toEqual(['t1', 't2']);
-    expect(c.topic('t2')!.model).toEqual(c.modelIdentity());
-    expect(c.otherModels()).toEqual([]);
-    c.deleteTopic('t1');
-    expect(c.topics.map((t) => t.guid)).toEqual(['t2']);
-    load(app, 'Process plant', ids(30, 'c'));
+    c.project.topics.push(topic('t3', 'On B', c.modelIdentity()!));
+    expect(c.currentTopics.map((t) => t.guid)).toEqual(['t3']);
+    const { parseBcf } = await import('../src/bcf/parse');
+    const out = await parseBcf(await c.exportZip('2.1'));
+    expect(out.topics.map((t) => t.guid)).toEqual(['t3']);
+    expect(c.topics.map((t) => t.guid)).toEqual(['t1', 't2', 't3']);
+    load(app, 'FZK-Haus', ids(100));
     c.onModel();
-    expect(c.currentTopics).toEqual([]); // t2 was moved to Building, so on the plant it is another model's
-    expect(c.otherModels()).toHaveLength(1);
+    const back = await parseBcf(await c.exportZip('2.1'));
+    expect(back.topics.map((t) => t.guid).sort()).toEqual(['t1', 't2']);
+  });
+
+  it('picking an issue on purpose counts; the automatic selection does not', () => {
+    const app = stubApp('FZK-Haus', ids(100));
+    const c = new BcfController(app as never);
+    c.project.topics.push(topic('t1', 'On A', c.modelIdentity()!));
+    expect(c.pickSeq).toBe(0);
+    c.select('t1');
+    expect(c.pickSeq).toBe(1);
+    c.select(null);
+    expect(c.pickSeq).toBe(1);
   });
 
   it('new topics belong to the loaded model', () => {

@@ -67,7 +67,7 @@ try {
   const ids = await page.evaluate(() => window.__xray.app.controller.model.elements.filter((e) => e.ifcClass.startsWith('IfcWall') || e.ifcClass.startsWith('IfcSlab') || e.ifcClass.startsWith('IfcWindow')).slice(0, 6).map((e) => e.globalId));
   check('model has elements to propose about', ids.length >= 6, `${ids.length}`);
 
-  check('no segment while nothing is pending', await page.evaluate(() => !document.querySelector('#issues-panel [data-proposed-filter]')));
+  check('no segment while nothing is pending', await page.evaluate(() => !document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-proposed-filter]')));
   const noAuthor = await page.evaluate(() => localStorage.getItem('xray.bcf.author'));
 
   // ---- propose 3 through the hook
@@ -84,10 +84,10 @@ try {
   check('identical proposal is deduped to the first id', results[3].deduped === true && results[3].proposalId === results[0].proposalId && results[3].pending === 3);
   check('project has no topics yet', await page.evaluate(() => window.__xrayBcf.topics.length === 0));
 
-  const seg = await page.evaluate(() => document.querySelector('#issues-panel [data-proposed-filter]')?.textContent);
+  const seg = await page.evaluate(() => document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-proposed-filter]')?.textContent);
   check('segment "Proposed by agent (3)" shown', seg === 'Proposed by agent (3)', String(seg));
-  await page.click('#issues-panel [data-proposed-filter]');
-  const rows = await page.evaluate(() => [...document.querySelectorAll('#issues-panel [data-proposal]')].map((r) => ({ title: r.querySelector('.is-t').textContent, accept: !!r.querySelector('[data-act=proposal-accept]'), discard: !!r.querySelector('[data-act=proposal-discard]'), img: !!r.querySelector('img') })));
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-proposed-filter]');
+  const rows = await page.evaluate(() => [...document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-proposal]')].map((r) => ({ title: r.querySelector('.is-t').textContent, accept: !!r.querySelector('[data-act=proposal-accept]'), discard: !!r.querySelector('[data-act=proposal-discard]'), img: !!r.querySelector('img') })));
   check('three rows with Accept and Discard', rows.length === 3 && rows.every((r) => r.accept && r.discard), rows.map((r) => r.title).join(' | '));
   check('Accept all and Discard all offered', await page.evaluate(() => !!document.querySelector('[data-act=proposal-accept-all]') && !!document.querySelector('[data-act=proposal-discard-all]')));
 
@@ -98,7 +98,7 @@ try {
 
   // ---- a row click applies the viewpoint
   await page.evaluate(() => window.__xray.app.selectIds([]));
-  await page.click('#issues-panel [data-proposal]:has-text("Wall clash")');
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-proposal]:has-text("Wall clash")');
   await page.waitForTimeout(1500);
   const applied = await page.evaluate((g) => {
     const app = window.__xray.app;
@@ -113,15 +113,15 @@ try {
   const t = await page.evaluate(() => window.__xrayBcf.topics.map((t) => ({ guid: t.guid, title: t.title, status: t.topicStatus, labels: t.labels, snap: t.viewpoints[0]?.snapshot?.length ?? 0, sel: t.viewpoints[0]?.data?.selection.length, author: t.creationAuthor, pin: t.pinNumber })));
   check('accepted proposal is a topic labelled agent, status Draft, viewpoint and snapshot kept', t.length === 1 && t[0].guid === guid && t[0].labels.join() === 'agent' && t[0].status === 'Draft' && t[0].snap > 1000 && t[0].sel === 2, JSON.stringify(t[0]));
   check('accepted topic keeps the user author ("unknown")', t[0].author === 'unknown');
-  await page.click('#issues-panel [data-proposal]:has-text("Slab edge") [data-act=proposal-discard]');
-  const after = await page.evaluate(() => ({ pending: window.__xrayIssues.controller.pendingProposals().map((p) => p.topic.title), seg: document.querySelector('#issues-panel [data-proposed-filter]')?.textContent, rows: document.querySelectorAll('#issues-panel [data-proposal]').length }));
+  await page.click(':is(#issues-panel, #issue-detail-panel) [data-proposal]:has-text("Slab edge") [data-act=proposal-discard]');
+  const after = await page.evaluate(() => ({ pending: window.__xrayIssues.controller.pendingProposals().map((p) => p.topic.title), seg: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-proposed-filter]')?.textContent, rows: document.querySelectorAll(':is(#issues-panel, #issue-detail-panel) [data-proposal]').length }));
   check('discarded proposal is gone; tab count follows', JSON.stringify(after.pending) === JSON.stringify(['Window size']) && after.seg === 'Proposed by agent (1)' && after.rows === 1, JSON.stringify(after));
 
   // ---- reload: 1 pending survives
   await page.evaluate(() => window.__xrayWork.save());
   await page.reload();
   await ready();
-  const rl = await page.evaluate(() => ({ pending: window.__xrayIssues.controller.pendingProposals().map((p) => [p.topic.title, p.topic.viewpoints[0].snapshot?.length > 1000]), topics: window.__xrayBcf.topics.map((t) => t.title), seg: document.querySelector('#issues-panel [data-proposed-filter]')?.textContent }));
+  const rl = await page.evaluate(() => ({ pending: window.__xrayIssues.controller.pendingProposals().map((p) => [p.topic.title, p.topic.viewpoints[0].snapshot?.length > 1000]), topics: window.__xrayBcf.topics.map((t) => t.title), seg: document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-proposed-filter]')?.textContent }));
   check('after reload 1 proposal is pending (with snapshot) and the accepted topic is back', rl.pending.length === 1 && rl.pending[0][0] === 'Window size' && rl.pending[0][1] && rl.topics.join() === 'Wall clash' && rl.seg === 'Proposed by agent (1)', JSON.stringify(rl));
   const dd = await page.evaluate(async (g) => (await window.__xrayIssues.proposals.propose({ title: 'window size', globalIds: [g[4], g[3]], say: 'x' })).deduped, ids);
   check('dedupe still works against a restored proposal', dd === true);
@@ -162,7 +162,7 @@ try {
   await page.evaluate(() => { window.__xrayIssues.controller.showProposed = true; window.__xrayIssues.controller.emit(); });
   const nPending = await page.evaluate(() => window.__xrayIssues.controller.pendingProposals().length);
   await page.click('[data-act=proposal-discard-all]');
-  const gone = await page.evaluate(() => ({ n: window.__xrayIssues.controller.pendingProposals().length, seg: !!document.querySelector('#issues-panel [data-proposed-filter]'), topics: window.__xrayBcf.topics.length }));
+  const gone = await page.evaluate(() => ({ n: window.__xrayIssues.controller.pendingProposals().length, seg: !!document.querySelector(':is(#issues-panel, #issue-detail-panel) [data-proposed-filter]'), topics: window.__xrayBcf.topics.length }));
   check('Discard all clears the pending list and hides the segment; topics untouched', gone.n === 0 && !gone.seg && gone.topics === 4 && nPending === 8, `${nPending} were pending`);
 
   check('xray.bcf.author never written', (await page.evaluate(() => localStorage.getItem('xray.bcf.author'))) === noAuthor);

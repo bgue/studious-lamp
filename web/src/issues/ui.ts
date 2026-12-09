@@ -1,4 +1,4 @@
-// The Issues panel (mode `issues`): the list of issues (filter, search, status chips, "Other models (n)") and the detail of the
+// The Issues panel (mode `issues`): the list of issues (filter, search, status chips) and the detail of the
 // chosen issue in the same column. It lives in the sidebar tab "Issues" (and in a bottom sheet on a phone, src/plugins/issues.ts).
 // The same builder makes the drawings part of the Views tab (mode `views`): the detail of a view that has a drawing layer, the sheets
 // pane, "Open file" and "Other models (n)". DOM only; the logic is in controller.ts.
@@ -21,6 +21,8 @@ import { openMenu } from '../ui/popupMenu';
 import type { MenuItem } from '../ui/popupMenu';
 import { isOpenStatus } from './controller';
 import { buildReportBlock } from './reportUi';
+import { topicTargets } from './reportModel';
+import { propRowsOf } from '../ui/propsView';
 
 const STYLE_ID = 'issues-styles';
 const CSS = `
@@ -91,6 +93,12 @@ textarea.is-in { resize: vertical; }
 .is-other { border: 1px solid var(--is-line); border-radius: 5px; } .is-other > summary { cursor: pointer; padding: 6px 8px; font-weight: 600; color: var(--is-dim); }
 .is-other[open] > summary { border-bottom: 1px solid var(--is-line); }
 .is-other-model { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--is-line); } .is-other-model:last-child { border-bottom: 0; }
+.is-linked { border: 1px solid var(--is-line); border-radius: 5px; } .is-linked > summary { cursor: pointer; padding: 6px 8px; font-weight: 600; color: var(--is-dim); }
+.is-linked[open] > summary { border-bottom: 1px solid var(--is-line); }
+.is-linked-el { padding: 4px 8px; border-bottom: 1px solid var(--is-line); } .is-linked-el:last-child { border-bottom: 0; }
+.is-linked-el > summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-linked-rows { display: grid; grid-template-columns: minmax(60px, 40%) 1fr; gap: 1px 8px; margin: 3px 0; max-height: 150px; overflow-y: auto; }
+.is-linked-rows dt { color: var(--is-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .is-linked-rows dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-status { color: var(--is-dim); font-size: 11px; min-height: 14px; }
 .is-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .is-two.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -131,16 +139,18 @@ export interface IssuesPanel {
 }
 
 /** Build the panel into `host`. */
-export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: 'issues' | 'views' | 'detail' = 'issues'): IssuesPanel {
+export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: 'issues' | 'views' | 'detail' = 'issues', opts: { active?: () => boolean } = {}): IssuesPanel {
   ensureStyles();
   const root = el('div', 'is-root');
   root.id = mode === 'issues' ? 'issues-panel' : mode === 'detail' ? 'issue-detail-panel' : 'views-drawings';
-  root.setAttribute('data-help-key', mode === 'issues' ? 'Issues panel' : mode === 'detail' ? 'Right sidebar/Issue tab' : 'Views panel/Drawings');
+  root.setAttribute('data-help-key', mode === 'issues' ? 'Issues panel' : mode === 'detail' ? 'Right sidebar/Issue details' : 'Views panel/Drawings');
   if (mode === 'views') root.classList.add('is-embedded');
   host.appendChild(root);
   const urls = new Map<string, { sig: string; url: string }>();
   const drafts = new Map<string, string>();
   let otherOpen = false;
+  let linkedOpen = false; // the Linked elements group of an issue
+  let stale = false; // detail mode: a change came while the panel was not on screen
   let raiseTarget = ''; // '' = a new issue
   let bannerDismissed = false;
   let filterOpen = false; // the Filter section under the header
@@ -417,26 +427,9 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     return out;
   }
 
-  /** The report block and "Other models (n)" under the list. */
+  /** The report block under the list. Issues of other models are not listed: they come back when that model is open. */
   function listFoot(): HTMLElement[] {
-    const out: HTMLElement[] = [buildReportBlock(c)];
-    const other = otherGroup(
-      bcf.otherModels().map((g) => ({ label: `${g.model.name} (${g.model.elementCount} elements)`, key: g.key, items: g.items })),
-      (t) => {
-        const line = el('div', 'is-other-set', { 'data-other-issue': t.guid });
-        line.appendChild(el('div', 'is-t', undefined, t.title));
-        line.appendChild(row(
-          act(button('Open', () => c.openOtherIssue(t.guid), { title: 'Show this issue on this model. It may not fit: its targets are not here.' }), 'other-open'),
-          act(button('Move to this model', () => c.moveIssueToModel(t.guid), { title: 'Make this issue and its views belong to the loaded model' }), 'other-move'),
-        ));
-        const del = act(button('Delete issue', () => undefined, { title: 'Remove this issue from the session' }), 'other-delete');
-        arm(del, 'Delete issue', () => c.deleteIssue(t.guid));
-        line.appendChild(row(del));
-        return line;
-      },
-    );
-    if (other) out.push(other);
-    return out;
+    return [buildReportBlock(c)];
   }
 
   /** The list without the field issues plugin: two buttons, search, status chips and one line per issue. */
@@ -482,13 +475,6 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     const head = el('div', 'is-head');
     if (back) head.appendChild(back);
     head.appendChild(el('div', 'is-title', { 'data-issue-title': '' }, t.title));
-    // The anchor: on a wide screen the detail can stay in the Issue tab of the right sidebar, so the tree stays open for navigation.
-    if (c.dockAvailable()) {
-      const pinB = act(button(docked ? '\u{1F4CC}' : '\u{1F4CC} Dock', () => c.setDockDetail(!docked), { title: docked ? 'Unpin: show the details in this list again' : 'Pin the details to the Issue tab of the right sidebar and keep this list for navigation' }), docked ? 'undock-detail' : 'dock-detail');
-      pinB.setAttribute('aria-pressed', String(docked));
-      pinB.setAttribute('aria-label', docked ? 'Unpin the details from the right sidebar' : 'Pin the details to the right sidebar');
-      head.appendChild(pinB);
-    }
     out.push(head);
     const first = t.viewpoints.find((v) => v.snapshot);
     if (first?.snapshot) {
@@ -544,6 +530,8 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     for (const l of t.labels) tags.appendChild(tag(l, 'lbl'));
     out.push(tags);
     if (c.field) out.push(...c.field.detail(t));
+    const linked = linkedElements(t);
+    if (linked) out.push(linked);
 
     // views = viewpoints
     out.push(el('div', 'is-h', undefined, `Views (${t.viewpoints.filter((v) => !v.derived).length})`));
@@ -638,6 +626,41 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     lbl.append(incl, document.createTextNode(' Include private properties'));
     out.push(lbl, el('div', 'is-meta', undefined, 'Off by default. When on, private values leave the viewer in the exported zip.'));
     return out;
+  }
+
+  /** "Linked elements (n)": the elements the issue points at, each with its properties and a Select button. Null when none is in the model. */
+  function linkedElements(t: BcfTopic): HTMLElement | null {
+    const model = c.app.loaded ? c.app.controller.model : null;
+    if (!model) return null;
+    const found: Array<{ id: number; guid: string }> = [];
+    for (const g of topicTargets(t)) {
+      const id = model.byGlobalId.get(g) ?? model.byGlobalId.get(g.replace(/~\d+$/, ''));
+      if (id !== undefined && model.elements[id]) found.push({ id, guid: g });
+    }
+    if (!found.length) return null;
+    const det = el('details', 'is-linked', { 'data-linked-elements': String(found.length) });
+    det.open = linkedOpen;
+    det.addEventListener('toggle', () => { linkedOpen = det.open; });
+    det.appendChild(el('summary', undefined, undefined, `Linked elements (${found.length})`));
+    for (const f of found.slice(0, 12)) {
+      const e = model.elements[f.id]!;
+      const one = el('details', 'is-linked-el', { 'data-linked-element': f.guid });
+      one.appendChild(el('summary', undefined, undefined, `${e.name?.trim() || e.ifcClass} (${e.ifcClass})`));
+      one.addEventListener('toggle', () => {
+        if (!one.open || one.querySelector('.is-linked-rows')) return;
+        const dl = el('dl', 'is-linked-rows');
+        const rows = propRowsOf(e.globalId)?.rows ?? [['GlobalId', e.globalId], ['Class', e.ifcClass]];
+        for (const [k, v] of rows.slice(0, 30)) {
+          dl.appendChild(el('dt', undefined, { title: k }, k));
+          dl.appendChild(el('dd', undefined, { title: String(v) }, String(v)));
+        }
+        one.appendChild(dl);
+        one.appendChild(row(act(button('Select', () => { c.app.selectIds([f.id]); }, { title: 'Select this element: the Properties tab shows its properties' }), 'select-linked')));
+      });
+      det.appendChild(one);
+    }
+    if (found.length > 12) det.appendChild(el('div', 'is-meta', undefined, `${found.length - 12} more not shown`));
+    return det;
   }
 
   /** `View: 3D · Plan · Section` for a view whose drawings are tied to a 3D construct. */
@@ -844,6 +867,8 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
 
   const statusText = (): string => (mode !== 'views' ? bcf.status : c.viewFilter === 'sheets' && c.sheetsPane ? c.sheetsPane.status() : mk.status);
   const render = (): void => {
+    if (mode === 'detail' && opts.active && !opts.active()) { stale = true; return; }
+    stale = false;
     const focus = document.activeElement as HTMLElement | null;
     const keep = focus && root.contains(focus) ? focus.getAttribute('data-keep') : null;
     const pos = focus && root.contains(focus) && 'selectionStart' in focus ? (focus as HTMLInputElement).selectionStart : null;
@@ -853,16 +878,13 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     const kids: HTMLElement[] = [];
     const d = c.detail;
     if (mode === 'detail') {
-      // The Issue tab of the right sidebar: the selected issue (a click in the tree, the plan or a pin), else the open detail.
+      // The Properties tab of the right sidebar: the selected issue (a click in the tree, the plan or a pin), else the open detail.
       const sel = bcf.selectedTopic ? bcf.topic(bcf.selectedTopic) : undefined;
       const topic = sel ?? (d?.kind === 'issue' ? bcf.topic(d.id) : undefined);
-      if (topic && c.dockDetail) kids.push(...issueDetail(topic));
-      else if (!c.dockDetail && c.dockAvailable()) {
-        const b = act(button('Dock the details here', () => c.setDockDetail(true), { primary: true, title: 'Show the details of the selected issue in this tab and keep the Issues list for navigation' }), 'dock-detail-tab');
-        kids.push(el('div', 'is-meta', { 'data-issue-hint': '' }, 'The details of an issue show in the Issues list. Dock them here to keep the list open for navigation.'), row(b));
-      } else kids.push(el('div', 'is-meta', { 'data-issue-hint': '' }, 'Select an issue in the Issues list, on the plan or in the 3D view: its details show here.'));
+      if (topic) kids.push(...issueDetail(topic));
+      else kids.push(el('div', 'is-meta', { 'data-issue-hint': '' }, 'Select an issue in the Issues list, on the plan or in the 3D view: its details show here.'));
     } else if (mode === 'issues') {
-      const topic = d?.kind === 'issue' && !c.dockDetail ? bcf.topic(d.id) : undefined;
+      const topic = d?.kind === 'issue' && !c.detailInProps ? bcf.topic(d.id) : undefined;
       kids.push(...(topic ? issueDetail(topic) : issuesList()));
     } else {
       const b = banner();
