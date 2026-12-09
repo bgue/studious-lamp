@@ -22,6 +22,9 @@ MSG_LOCATOR = (
 MSG_STORAGE = (
     "a stored record names a document and no address; an external one names an address only"
 )
+MSG_EXTERNAL_CLASS = "An external model is always internal."
+MSG_CLASS = "A class is internal, restricted or privileged."
+MSG_STORAGE_WORD = "Storage is stored or external."
 
 
 class ModelsRuleError(UnsupportedFieldError):
