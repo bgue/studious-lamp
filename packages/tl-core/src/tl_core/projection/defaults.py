@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from tl_core.auth.projector import AccountProjector, AuthStateTables
 from tl_core.constraints.projector import ConstraintProjector
-from tl_core.integration.projectors import IntegrationStateTables, integration_projectors
 from tl_core.files.pending import PendingUploadTables
+from tl_core.integration.projectors import IntegrationStateTables, integration_projectors
 from tl_core.jobs.state import JobQueueTables
 from tl_core.modules import module_projectors
 from tl_core.projection.agent_stop import AgentStopProjector

@@ -14,9 +14,9 @@ ROOT = next(
 )
 ROWS = {
     r["key"]: r
-    for r in yaml.safe_load(
-        (ROOT / "schema/settings/platform.yaml").read_text(encoding="utf-8")
-    )["settings"]
+    for r in yaml.safe_load((ROOT / "schema/settings/platform.yaml").read_text(encoding="utf-8"))[
+        "settings"
+    ]
 }
 MIB = 1024 * 1024
 
