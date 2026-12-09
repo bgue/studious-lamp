@@ -5,7 +5,7 @@ kind: piece
 tier: builder
 review: full
 Labels: core, contract
-Depends on: nothing (base 482abb68 on `p2/vp2`)
+Depends on: nothing (base 482abb68 on `p2/vp2`; r2 spec revised for plan check F14: strict numbers)
 Branch: `p2/vp2-s1-fragment` (the harness gives its own worktree path)
 Approver: owner, ADR-0033 accepted in full 2026-12-09 (APPROVALS line "Tranche 2026-12-08 ADR-0033"). No schema, no new gate.
 
@@ -28,6 +28,8 @@ model params, in this order, each at most once:
   c=p,<pos x,y,z>,<target x,y,z>,<up x,y,z>,<fov 1..179>  or  c=o,<pos>,<target>,<up>,<scale > 0>
 drawing params: p=<page 1..9999> then r=x0,y0,x1,y1 (fractions 0..1, x0<x1, y0<y1)
 number = ["-"] 1*7DIGIT ["." 1*4DIGIT]    no exponent, no "+", no leading zeros, no "-0"
+         STRICT (decided 2026-12-09, STATE D4): the form is the only form. A fraction never ends in "0", so 1.50, 2.0, 0.0,
+         -0.0 are refused as bad_number, not normalised. Valid: 0, 0.5, -0.5, 10.25, 100.
 ```
 Worked examples 1 to 8 (D, R, S = 26-character ids, G1 to G3 = GlobalIds): `tlf:1/m/D@~`; `tlf:1/m/D@R`;
 `tlf:1/m/D@~?s=S`; `tlf:1/m/D@R?e=G1`; `tlf:1/m/D@R?s=S&e=G1.G2.G3`;
@@ -58,8 +60,10 @@ string `"~"`. Reason classes (minimum; a new class needs a vector): `empty`, `to
 structure left to right (so the reason of a double fault is stable). The length check runs before any pattern match.
 
 ## Decisions taken in this spec (STATE D4 to D6; record in the report)
-- Canonical number: a fraction's trailing zeros are dropped on print (`1.50` prints `1.5`, `2.0` prints `2`); `-0`, `-0.0` and
-  any other negative zero are refused as `bad_number`; `0`, `0.5` are fine. The vector file shows both.
+- Canonical number, STRICT (D4 as amended by the orchestrator, plan check F14): the parser accepts exactly one spelling of each
+  number and refuses every other as `bad_number`. No normalising and no second accepted form: a frozen contract the owner
+  mirrors has one form. Refused: `1.50`, `2.0`, `0.0`, `-0`, `-0.0`, `-0.00`, `01`, `00.5`, `+1`, `1e3`, `.5`, `1.`, an empty number.
+  Accepted: `0`, `0.5`, `-0.5`, `10.25`. So for every accepted vector `input == canonical`, and `print_fragment` never changes a number. The spelling of a number is checked before any range or order rule on it (so `b=1.50,...` is `bad_number`, not `bad_box`).
 - No rule beyond the ADR (no "position differs from target", no unit-length up vector). A new rule is an owner decision.
 - `p` alone is valid on a drawing (a whole page); `r` needs `p`.
 
@@ -68,14 +72,15 @@ structure left to right (so the reason of a double fault is stable). The length 
 `{"version": "tlf:1", "accept": [{"id", "input", "canonical", "note"}], "refuse": [{"id", "input", "reason", "note"}]}`.
 At least: ids `ex1` to `ex8` (the eight worked examples with fixed, throwaway 26-character ids and three GlobalIds, the
 real id alphabet); every limit at its edge on both sides (200 and 201 ids; 6 000 and 6 001 characters; page 1, 9999, 0,
-10000; fov 1, 179, 0, 180; number with 7 digits and 8, 4 fraction digits and 5); one refused vector per reason class; the
-non-canonical-but-accepted numbers above. At least 60 vectors. No real record id, project or person; no model name.
+10000; fov 1, 179, 0, 180; number with 7 digits and 8, 4 fraction digits and 5); one refused vector per reason class; one
+`bad_number` refusal for each non-canonical spelling listed under Decisions (in a box coordinate, a camera value and a region
+fraction at least once each). Every accepted vector has `input == canonical`. At least 60 vectors. No real record id, project or person; no model name.
 
 ## Context (read these, nothing else)
 - `docs/adr/0033-viewer-host-and-fragment-contract.md` (decision 1 only; pasted above)
 - `docs/build-spec/viewer-contract-kit.md` (rules for the kit; the vector file is artefact 2)
 - `packages/tl-core/src/tl_core/util.py` (`new_ulid`: a record id is a ULID, 26 characters of Crockford base32, upper case; the id shape is `[0-9A-HJKMNP-TV-Z]{26}`)
-- `docs/tickets/P2-VP2/provided/test_fragment_vectors.py`
+- `docs/tickets/P2-VP2/provided/test_fragment_vectors.py` (r2: now also pins the strict number rule; copy the r2 text)
 may explore: `packages/tl-core/src/tl_core/files/` for the style of a small frozen-types module
 
 ## Allowed paths
@@ -93,11 +98,13 @@ Not allowed: `schema/**`, generated code, `pyproject.toml`, `uv.lock`, `contract
   re-print stably; (3) a 6 001-character input and a 100 000-character input are refused as `too_long` fast (assert on reason, no
   timing); (4) the parser has no import of `re` patterns that backtrack on a 6 000-character input (run one adversarial case:
   `"tlf:1/m/" + "a" * 5000`); (5) `FragmentError` text is the one text for every reason; (6) every example id uses the id shape the ledger issues
-  (generate one with the real id function and accept it); (7) the vector file has no string `xeokit` or `web-ifc`.
+  (generate one with the real id function and accept it); (7) the vector file has no string `xeokit` or `web-ifc`; (8) strictness:
+  for generated valid fragments, a number respelled with a trailing zero, a leading zero or an exponent is refused `bad_number`, and
+  `print_fragment(parse_fragment(x)) == x` for every accepted `x` (no number is ever rewritten).
 
 ## Mutation cap
 Sentinel (flip the accepted prefix `tlf:1/` to `tlf:2/`: the vectors must fail) plus at most 5 targeted mutants, 3 lines in the report:
-(1) drop the 200-id cap; (2) allow `%`; (3) accept keys out of order; (4) drop `min < max` on the box; (5) allow a leading zero in a number. Name any survivor.
+(1) drop the 200-id cap; (2) allow `%`; (3) accept keys out of order; (4) drop `min < max` on the box; (5) allow a trailing zero in a fraction (the strict rule). Name any survivor.
 
 ## Gate
 `just check`, then once: `just gate packages/tl-core/tests/locators`. Nothing else (no suite, no demo).
