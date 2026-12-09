@@ -48,3 +48,10 @@ Stop and write *Blocked* if a report and the code disagree; a command shape cann
 
 ## Decision
 r7 supervisor: five content files plus report is at the edge of the section 6 count; accepted for docs (lite review, no code, a provided source for each line).
+
+## Answers to the first attempt's questions (orchestrator r7, from the code)
+1. Per-file upload limit: 15 MiB (`MAX_FILE_BYTES` in `packages/tl-core/src/tl_core/files/uploads.py`); the 16 MiB figure is the request body cap. Over the file limit: `413 file_too_large`.
+2. Late window: 168 hours for `RaisePunchItem`, `RaiseTechnical`, `RaiseRequisition` (settings row `forms.late_accept_hours_with_photo`, default 168, allowed 72 to 335); every other create keeps 72. The runbook states this; ignore the "72 until P2-FORMS-SF" wording.
+3. Routes confirmed: `GET /models` (`models_list`) and `GET /models/{model_id}` (`models_get`).
+4. The upload form's file part field is named `file`; the other fields are `sha256` and `kind` (`FORM_FIELDS` in `tl_web/uploads.py`). Name them in the runbook.
+Do not name a model in any file you write; the report says only "The commit carries the attribution trailer the harness requires."
