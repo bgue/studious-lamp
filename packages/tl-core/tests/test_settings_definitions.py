@@ -116,6 +116,11 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "web.upload.held_max_count",
         "web.upload.held_max_bytes",
         "forms.late_accept_hours_with_photo",
+        "viewer.origin",  # P2-VP2 S2
+        "viewer.entry_path",
+        "viewer.pane.allowed",
+        "viewer.pane.enabled",
+        "viewer.navigation.enabled",
     }
 
 

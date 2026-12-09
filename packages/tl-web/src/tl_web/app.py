@@ -10,9 +10,12 @@ covered too, with the one header set below (P2-Q10).
 
 from __future__ import annotations
 
+import logging
 import mimetypes
 import os
 import re
+import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -29,19 +32,35 @@ from tl_api.routes import auth as auth_routes
 from tl_core.auth import sessions
 from tl_core.auth.env import current_env
 from tl_core.auth.errors import AuthBusyError
+from tl_core.viewer.pane import configured_entry_path, origin_status, pane_visible
 
 from tl_web import csrf, session
 from tl_web.routers import page_routers
 
+log = logging.getLogger(__name__)
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
 
-#: Exactly the policy of the spec (section 5): no inline script, no inline style, no framing.
-CSP = (
+#: The policy of the spec (section 5): no inline script, no inline style, no framing of us. Its one
+#: variable part is ``frame-src`` (ADR-0033 decision 5): the viewer's origin, or nothing.
+CSP_BASE = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
     "form-action 'self'"
 )
+
+
+def build_csp(origin: str | None) -> str:
+    """The policy for a viewer ``origin`` (``frame-src <origin>``), or without one (``'none'``).
+
+    Nothing else in the policy depends on it: no record, model, locator or request adds an origin,
+    and a page gains no ``connect-src`` or ``img-src`` host.
+    """
+    return f"{CSP_BASE}; frame-src {origin}" if origin else f"{CSP_BASE}; frame-src 'none'"
+
+
+#: The policy of an app with no viewer origin (the default).
+CSP = build_csp(None)
 SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"content-security-policy", CSP.encode("ascii")),
     (b"x-content-type-options", b"nosniff"),
@@ -87,11 +106,13 @@ def referrer_policy(path: str, query: bytes = b"", method: str = "GET") -> tuple
 
 
 def headers_for(
-    path: str, query: bytes = b"", method: str = "GET"
+    path: str, query: bytes = b"", method: str = "GET", csp: str = CSP
 ) -> tuple[tuple[bytes, bytes], ...]:
-    """The security headers of ``path``: the app's, with the policy of ``referrer_policy``."""
+    """The security headers of ``path``: the app's, with the policy of ``referrer_policy`` and the
+    content security policy ``csp`` (the app's, built once at mount)."""
     policy = referrer_policy(path, query, method)
-    return tuple(policy if name == NO_REFERRER[0] else (name, v) for name, v in SECURITY_HEADERS)
+    base = ((SECURITY_HEADERS[0][0], csp.encode("ascii")), *SECURITY_HEADERS[1:])
+    return tuple(policy if name == NO_REFERRER[0] else (name, v) for name, v in base)
 
 
 def safe_next(value: str) -> str:
@@ -113,8 +134,9 @@ def bounce_location(path: str) -> bytes:
 class WebHeadersMiddleware:
     """Adds the security headers to every HTTP answer under ``/web``."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, csp: str = CSP) -> None:
         self.app = app
+        self.csp = csp
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not is_web_path(scope["path"]):
@@ -127,7 +149,7 @@ class WebHeadersMiddleware:
 
         async def with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
-                ours = headers_for(path, query, method)
+                ours = headers_for(path, query, method, self.csp)
                 names = {name for name, _ in ours}
                 headers = [(n, v) for n, v in message["headers"] if n.lower() not in names]
                 headers.extend(ours)
@@ -149,8 +171,41 @@ class WebHeadersMiddleware:
         await self.app(scope, receive, with_headers)
 
 
+@dataclass(frozen=True)
+class ViewerMount:
+    """What the app reads once about the viewer (setting effect ``restart``): the valid
+    origin and the entry path, both ``""`` when the viewer is not configured or not valid."""
+
+    origin: str = ""
+    entry_path: str = ""
+
+
+_PROJECT_PAGE = re.compile(r"/web/p/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/")
+
+
+def pane_for(app: FastAPI, project: str) -> bool:
+    """Whether the pane exists for ``project``: an origin mounted and ``pane_visible`` (the one
+    core decision). With no origin mounted nothing is read."""
+    if not viewer_of(app).origin:
+        return False
+    with app.state.ctx.backend(readonly=True) as uow:
+        return pane_visible(uow.conn(), project)
+
+
+def pane_project(request: Request) -> str | None:
+    """The project of a page under ``/web/p/{project}/`` whose pane is on, else ``None``."""
+    found = _PROJECT_PAGE.match(request.url.path)
+    if found is None or not pane_for(request.app, found.group(1)):
+        return None
+    return found.group(1)
+
+
 def render(request: Request, name: str, status: int = 200, **values: Any) -> HTMLResponse:
-    """An HTML page; the CSRF token is offered only to a request that holds a session."""
+    """An HTML page; the CSRF token is offered only to a request that holds a session.
+
+    The one context seam of ``base.html``: ``tl_pane_project`` is the project when the viewer pane
+    is on for a page under ``/web/p/{project}/``, else ``None`` (the page then holds no rail,
+    slot or bridge script)."""
     token = request.scope.get(TOKEN_KEY)
     token_value = (
         csrf.csrf_token(token, request.app.state.web_secret)
@@ -159,7 +214,9 @@ def render(request: Request, name: str, status: int = 200, **values: Any) -> HTM
         != NO_REFERRER
         else None  # a no-referrer page hosts no form (its POST would carry ``Origin: null``)
     )
-    html = _templates.get_template(name).render(csrf=token_value, **values)
+    html = _templates.get_template(name).render(
+        csrf=token_value, tl_pane_project=pane_project(request), **values
+    )
     return HTMLResponse(html, status_code=status)
 
 
@@ -241,7 +298,7 @@ def not_found(request: Request, rest: str = "") -> Response:
     return render(request, "not_found.html", 404)
 
 
-def _wrap_stack(app: FastAPI) -> None:
+def _wrap_stack(app: FastAPI, csp: str | None = None) -> None:
     """Put ``WebHeadersMiddleware`` outside Starlette's ``ServerErrorMiddleware``.
 
     ``add_middleware`` would sit inside it, and a 500 is answered from there, so it would lack the
@@ -250,9 +307,42 @@ def _wrap_stack(app: FastAPI) -> None:
     build = app.build_middleware_stack
 
     def build_wrapped() -> ASGIApp:
-        return WebHeadersMiddleware(build())
+        return WebHeadersMiddleware(
+            build(), build_csp(viewer_of(app).origin) if csp is None else csp
+        )
 
     setattr(app, "build_middleware_stack", build_wrapped)  # noqa: B010
+
+
+def read_viewer(app: FastAPI) -> ViewerMount:
+    """The viewer origin and entry path, read (a core read). A value that fails the origin rules
+    is treated as unset and logged, with the fixed refusal text; fail closed."""
+    ctx = getattr(app.state, "ctx", None)
+    if ctx is None:
+        return ViewerMount()
+    with ctx.backend(readonly=True) as uow:
+        origin, refusal = origin_status(uow.conn())
+        path = configured_entry_path(uow.conn()) if origin else ""
+    if refusal is not None:
+        log.warning("viewer.origin is refused and treated as unset: %s", refusal)
+    return ViewerMount(origin, path) if origin and path else ViewerMount()
+
+
+_viewer_lock = threading.Lock()
+
+
+def viewer_of(app: FastAPI) -> ViewerMount:
+    """What the app reads about the viewer, once: at the first request, which is when the policy
+    header is built too (the OpenAPI generator builds the app and never serves one, so it never
+    opens a backend). The setting's effect is ``restart``: a later change applies to a new app."""
+    found: ViewerMount | None = getattr(app.state, "viewer", None)
+    if found is None:
+        with _viewer_lock:
+            found = getattr(app.state, "viewer", None)
+            if found is None:
+                found = read_viewer(app)
+                app.state.viewer = found
+    return found
 
 
 def mount(app: FastAPI) -> None:
@@ -262,7 +352,7 @@ def mount(app: FastAPI) -> None:
     test and ci.
     """
     app.state.web_secret = csrf.load_secret(os.environ)
-    _wrap_stack(app)
+    _wrap_stack(app)  # the policy is built at the first request, from the viewer origin read once
     app.mount("/web/static", StaticFiles(directory=STATIC), name="web-static")
     for page in page_routers():
         app.include_router(page)

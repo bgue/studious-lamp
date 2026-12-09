@@ -105,12 +105,17 @@ P2_FORMS = {
 
 #: P2-UX1 U1b: where the names of people come from.
 P2_UX1 = {"ui.people_source"}
-#: P2-VP2 S6: the upload bounds and the late-accept window with a photo.
+#: P2-VP2 S6: the upload bounds and the late-accept window with a photo; S2: the viewer pane.
 P2_VP2 = {
     "web.upload.rate_per_10min",
     "web.upload.held_max_count",
     "web.upload.held_max_bytes",
     "forms.late_accept_hours_with_photo",
+    "viewer.origin",
+    "viewer.entry_path",
+    "viewer.pane.allowed",
+    "viewer.pane.enabled",
+    "viewer.navigation.enabled",
 }
 
 

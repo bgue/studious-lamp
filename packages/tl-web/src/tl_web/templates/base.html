@@ -21,5 +21,11 @@
 <main>
 {% block content %}{% endblock %}
 </main>
-</body>
+{% if tl_pane_project %}<aside id="tl-viewer" class="tl-viewer" aria-label="Model viewer">
+<button type="button" id="tl-viewer-rail" class="tl-viewer-rail" aria-expanded="false" aria-controls="tl-viewer-slot" hx-get="/web/p/{{ tl_pane_project }}/pane" hx-target="#tl-viewer-slot" hx-swap="innerHTML">Show the model</button>
+<div id="tl-viewer-records" class="tl-viewer-records" aria-live="polite"></div>
+<div id="tl-viewer-slot" class="tl-viewer-slot"></div>
+</aside>
+<script type="module" src="/web/static/viewerbridge.js"></script>
+{% endif %}</body>
 </html>

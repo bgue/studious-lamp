@@ -10,6 +10,11 @@ host name, ``host:port``, an IP address or a CIDR range. A range must be at leas
 /16 (IPv6); link-local and cloud-metadata addresses are never allowed, nor are the names of
 metadata services. IPv6 tunnel ranges (6to4, Teredo, NAT64) are refused too.
 Loopback stays allowed: the dev receiver, the tests and the demo use it.
+
+``WRITE_CHECKS`` holds the checks that need another setting (P2-VP2-S2): ``viewer.pane.enabled``
+cannot be turned on while ``viewer.pane.allowed`` is off, and ``viewer.origin`` must pass
+``check_viewer_origin`` against ``api.public_base_url``. They take ``read(key)``, the effective
+company value of another key, and raise ``ValueError`` with a fixed text.
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ from collections.abc import Callable
 from typing import Any
 
 from tl_core.settings.display import shown
+from tl_core.viewer.origin import check_viewer_origin
 from tl_core.webhooks.egress import REFUSED_NAMES, always_refused
 
 MIN_PREFIX_V4 = 8
@@ -80,4 +86,33 @@ def check_egress_entry(entry: Any) -> None:
 
 ITEM_CHECKS: dict[str, Callable[[Any], None]] = {
     "webhooks.egress.allowlist": check_egress_entry,
+}
+
+
+PANE_NOT_ALLOWED = "The company has not allowed the viewer pane (viewer.pane.allowed is off)."
+
+
+def check_pane_enabled(value: Any, read: Callable[[str], Any]) -> None:
+    """``viewer.pane.enabled`` may be turned on only while ``viewer.pane.allowed`` is on."""
+    if value is True and read("viewer.pane.allowed") is not True:
+        raise ValueError(PANE_NOT_ALLOWED)
+
+
+def check_origin_setting(value: Any, read: Callable[[str], Any]) -> None:
+    """``viewer.origin`` must be a valid viewer origin next to the product's own address."""
+    from tl_core.viewer.pane import in_dev  # a late import: the pane module reads settings
+
+    product = read("api.public_base_url")
+    refusal = check_viewer_origin(
+        value if isinstance(value, str) else "",
+        product_origin=product if isinstance(product, str) else "",
+        dev=in_dev(),
+    )
+    if refusal is not None:
+        raise ValueError(refusal)
+
+
+WRITE_CHECKS: dict[str, Callable[[Any, Callable[[str], Any]], None]] = {
+    "viewer.pane.enabled": check_pane_enabled,
+    "viewer.origin": check_origin_setting,
 }
