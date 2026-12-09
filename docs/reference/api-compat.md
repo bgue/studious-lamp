@@ -67,3 +67,17 @@ Command writes (`POST /commands/{Name}`) accept an idempotency key so that a ret
 - Same key and a different body: `409 idempotency_mismatch`.
 - Same key while the first send is still running: `409 idempotency_in_progress`.
 - MCP proposing tools take an optional `idempotency_key` argument with the same rules.
+
+## Retries and photos
+
+The web create route `POST /web/p/{project}/new/{command}` takes the same `Idempotency-Key` header (or a hidden
+`idempotency_key` field from the form). A retry with the same key gets the first answer and writes nothing.
+
+- `upload_ids`: on a row with a photo field, at most 10 upload ids from `POST /web/uploads/p/{project}`. A row without
+  the field ignores it.
+- `captured_at`: the time the person pressed Submit, ISO-8601 with an offset. It sets the late window for a create
+  that carries a photo. A malformed value is `422`.
+- `409 too_late`: a create with photos older than its window. Nothing is written; the photos it named are freed.
+- `422 upload_missing`: a named photo is no longer held. Nothing is written.
+
+Both refusals carry the header `X-Refusal-Reason` with the same word. Runbook: [web uploads](../runbooks/web-uploads.md).

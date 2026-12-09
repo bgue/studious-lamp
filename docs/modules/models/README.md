@@ -23,5 +23,11 @@ Registers 3D models for the viewer, in two storage modes: `stored` (a file of a 
 | `Scope.Added`, `Scope.Retired` | model, storage, document or address, link; reason | `ScopeProjector` |
 | `Viewpoint.Recorded` | model, revision, scope, guid, fragment, viewpoint JSON | `ViewpointProjector` |
 
+## Web list
+`GET /web/p/{project}/models` shows the models the signed-in viewer may read: title, storage, state, revision and
+scope counts. A model the viewer may not read is not shown and not counted. An external model's row carries the
+notice `external, access not enforced by the platform`. The page takes `status` and `storage` filters and is capped
+at 200 rows. How to register and retire models: [the runbook](../../runbooks/models.md).
+
 ## Open questions
 - The drafting command `CreateFromFragment` and the file slot `snapshot` of a viewpoint belong to the next pieces.

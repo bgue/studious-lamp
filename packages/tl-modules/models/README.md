@@ -22,6 +22,9 @@ No agent holds a word of this module (authorization is closed for agents).
 | Commands (`module.py` `COMMANDS`) | five; `Viewpoint` has none (`service.record_viewpoint` is for `CreateFromFragment`) |
 | CLI (`cli.py`) | `tl model register, add-revision, retire, list, show`; `tl model scope add, retire, list, show` |
 | Read (`views.py`) | `list_models`, `get_model`, `revisions_of`, `list_scopes`, `get_scope`, each with a viewer |
+| HTTP read routes | `GET /models` (operation id `models_list`), `GET /models/{model_id}` (`models_get`) |
+| Web page | `GET /web/p/{project}/models`, the list of the models the viewer may read (`tl_web.pages.models`) |
+| Runbook | [`docs/runbooks/models.md`](../../../docs/runbooks/models.md): register, revise, scope, retire, list |
 
 Locator rule: `locator.check_locator`, the one function every command that takes an address uses.
 Module page: [`docs/modules/models/README.md`](../../../docs/modules/models/README.md). Rules: `AGENTS.md`.
