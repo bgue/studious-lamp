@@ -17,6 +17,8 @@ from tl_core.viewer.origin import (
     REFUSE_SAME_DOMAIN,
     REFUSE_SAME_ORIGIN,
     REFUSE_SHAPE,
+    REFUSE_SHARED_HOST,
+    SHARED_PATH_HOSTS,
     check_viewer_origin,
     registrable_domain,
 )
@@ -82,6 +84,23 @@ TABLE: list[tuple[str, str, bool, str | None]] = [
     ("ftp://viewer.example.org", PRODUCT, False, REFUSE_SHAPE),
     ("viewer.example.org", PRODUCT, False, REFUSE_SHAPE),
     ("//viewer.example.org", PRODUCT, False, REFUSE_SHAPE),
+    # a shared path-style host (many tenants on one origin): the host and any subdomain
+    ("https://storage.googleapis.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://tenant.storage.googleapis.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://raw.githubusercontent.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://tenant.raw.githubusercontent.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://githubusercontent.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://tenant.githubusercontent.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://cdn.jsdelivr.net", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://tenant.cdn.jsdelivr.net", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://unpkg.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://tenant.unpkg.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://cdnjs.cloudflare.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://tenant.cdnjs.cloudflare.com", PRODUCT, False, REFUSE_SHARED_HOST),
+    ("https://viewer.example.com", "https://app.other.org", False, None),  # an owner's own host
+    ("https://notunpkg.com", PRODUCT, False, None),  # a suffix match is on a label, not a string
+    ("https://s3.amazonaws.com", PRODUCT, False, REFUSE_NO_DOMAIN),  # already a public suffix
+    ("https://web.app", PRODUCT, False, REFUSE_NO_DOMAIN),
     # fail closed: no web address set means nothing to be different from
     ("https://viewer.example.org", "", False, REFUSE_NO_PRODUCT),
     ("https://viewer.example.org", "", True, None),
@@ -104,12 +123,20 @@ def test_the_table_has_at_least_twenty_cases_and_every_refusal_is_used() -> None
         REFUSE_SAME_ORIGIN,
         REFUSE_SAME_DOMAIN,
         REFUSE_NO_DOMAIN,
+        REFUSE_SHARED_HOST,
     } <= used
+
+
+def test_every_shared_host_and_a_subdomain_is_refused() -> None:
+    for host in SHARED_PATH_HOSTS:
+        for value in (f"https://{host}", f"https://a.b.{host}", f"https://{host}:8443"):
+            answer = check_viewer_origin(value, product_origin=PRODUCT, dev=False)
+            assert answer == REFUSE_SHARED_HOST
 
 
 def test_a_refusal_is_one_fixed_text_that_never_echoes_the_value() -> None:
     texts = {row[3] for row in TABLE if row[3]}
-    assert len(texts) == 6
+    assert len(texts) == 7
     for value, _, _, expected in TABLE:
         if expected and value.strip():
             assert value not in expected

@@ -7,10 +7,11 @@ refusal text or ``None``; the text never echoes the value.
 The viewer is untrusted content in a frame that keeps its real origin (``allow-same-origin``), which
 is safe only because that origin is never ours. So the origin must be exactly ``https://host`` or
 ``https://host:port`` (lower case, no default port, no path, query, fragment, user name or trailing
-slash), must not be the product's own origin, and must not share its registrable domain. The
-registrable domain comes from the pinned public suffix list in ``data/`` (see ``PSL.md``), read once
-at first use. Two development exceptions, ``dev`` only: ``http://localhost`` and ``http://127.0.0.1``
-(with or without a port) and an IP address.
+slash), must not be the product's own origin, must not share its registrable domain, and must not
+be a shared path-style host (``SHARED_PATH_HOSTS``). The registrable domain comes from the pinned
+public suffix list in ``data/`` (see ``PSL.md``), read once at first use. Two development
+exceptions, ``dev`` only: ``http://localhost`` and ``http://127.0.0.1`` (with or without a port)
+and an IP address.
 
 An empty value means "no viewer" and is always valid (it is how the setting is cleared).
 """
@@ -32,6 +33,27 @@ REFUSE_NO_PRODUCT = "Set the web address first (api.public_base_url), then the v
 REFUSE_SAME_ORIGIN = "The viewer address must not be this product's own address."
 REFUSE_SAME_DOMAIN = "The viewer must be on a different domain from this product, not a sibling."
 REFUSE_NO_DOMAIN = "The viewer address needs a host name on a registrable domain."
+REFUSE_SHARED_HOST = (
+    "The viewer needs a host only its owner serves, not a shared storage or CDN host that "
+    "serves many tenants by path."
+)
+
+# Hosts where many tenants share one origin by path; the public suffix list does not cover them
+# (it names a tenant-per-subdomain suffix, never a path-style host). Each is refused with every
+# subdomain. ``s3.amazonaws.com``, ``blob.core.windows.net``, ``r2.dev``, ``web.app`` and
+# ``firebaseapp.com`` are already public suffixes (a tenant gets its own subdomain), so they are
+# not repeated here; ``githubusercontent.com`` is, but its subdomains (``raw.``, ``avatars.``)
+# are shared hosts, so it is.
+SHARED_PATH_HOSTS = frozenset(
+    {
+        "storage.googleapis.com",
+        "raw.githubusercontent.com",
+        "githubusercontent.com",
+        "cdn.jsdelivr.net",
+        "unpkg.com",
+        "cdnjs.cloudflare.com",
+    }
+)
 
 DEV_HOSTS = frozenset({"localhost", "127.0.0.1"})
 
@@ -161,6 +183,8 @@ def check_viewer_origin(value: str, *, product_origin: str, dev: bool) -> str | 
         return REFUSE_SHAPE
     if parts.ip and not dev:
         return REFUSE_IP
+    if any(parts.host == h or parts.host.endswith("." + h) for h in SHARED_PATH_HOSTS):
+        return REFUSE_SHARED_HOST
     product = parse_origin(product_origin) if product_origin else None
     if product is None and not dev:
         return REFUSE_NO_PRODUCT
