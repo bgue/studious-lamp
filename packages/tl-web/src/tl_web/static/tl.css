@@ -181,3 +181,16 @@ main:has(.tl-sign-in) button[type="submit"] { width: 100%; justify-content: cent
 .tl-scan-lines { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 12px 0; }
 .tl-scan-lines dt { color: var(--muted); }
 .tl-scan-lines dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The viewer pane (P2-VP2 S2; drawn only where the pane is on): a 40 px rail on the right, fixed so the page
+   gains no column; open, the slot holds the owner's viewer frame. */
+.tl-viewer { position: fixed; top: 56px; right: 0; bottom: 0; z-index: 5; display: flex; flex-direction: column; width: 40px; box-sizing: border-box; background: var(--surface); border-left: 1px solid var(--border); }
+.tl-viewer:has(.tl-viewer-rail[aria-expanded="true"]) { width: min(40rem, 60vw); }
+.tl-viewer-rail { flex: none; height: 40px; padding: 0; font: inherit; font-size: 12px; color: var(--text); background: var(--surface-2); border: 0; border-bottom: 1px solid var(--border); cursor: pointer; overflow: hidden; white-space: nowrap; }
+.tl-viewer:not(:has(.tl-viewer-rail[aria-expanded="true"])) .tl-viewer-rail { writing-mode: vertical-rl; height: 100%; border-bottom: 0; }
+.tl-viewer-records { flex: none; max-height: 30%; overflow: auto; padding: 0 12px; font-size: 14px; }
+.tl-viewer-records:empty { display: none; }
+.tl-viewer-slot { flex: 1; min-height: 0; }
+.tl-viewer-slot iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.tl-viewer:not(:has(.tl-viewer-rail[aria-expanded="true"])) .tl-viewer-slot,
+.tl-viewer:not(:has(.tl-viewer-rail[aria-expanded="true"])) .tl-viewer-records { display: none; }

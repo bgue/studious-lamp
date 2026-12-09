@@ -18,7 +18,8 @@ from starlette.applications import Starlette
 from starlette.responses import Response
 from starlette.routing import Route
 from starlette.testclient import TestClient
-from tl_web.app import WebHeadersMiddleware
+from tl_core.settings import reset_setting, set_setting
+from tl_web.app import CSP, WebHeadersMiddleware, build_csp
 from tl_web.reads import WebReadClient
 
 WRONG = "wrong-password-SENTINEL-4711"
@@ -242,3 +243,96 @@ def test_static_serves_scripts_as_javascript_and_refuses_a_traversal(light_world
 @pytest.mark.parametrize("path", ["/web/static/tl.css", "/web/static/tl.js"])
 def test_static_files_are_same_origin_assets(light_world: Any, path: str) -> None:
     assert light_world.client().get(path).status_code == 200
+
+
+# --- the policy as a function of the viewer origin (P2-VP2-S2) ---------------------------------
+
+
+def test_the_policy_in_both_forms_differs_in_frame_src_only(k: Any) -> None:
+    origin = "https://viewer.example.org"
+    assert build_csp(None) == build_csp("") == CSP == k.CSP
+    assert k.CSP.endswith("; frame-src 'none'")
+    on = build_csp(origin)
+    assert on == k.CSP.replace("frame-src 'none'", f"frame-src {origin}")
+    assert on.count("frame-src") == 1 and "'none'" in on  # the other directives keep their 'none'
+    for directive in (
+        "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:",
+        "worker-src 'self'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
+        "form-action 'self'",
+    ):  # fmt: skip
+        assert directive in on and directive in k.CSP
+    assert "connect-src" not in on and "connect-src" not in k.CSP  # no host is added
+    assert "*" not in on
+
+
+def test_the_middleware_sends_the_policy_it_was_built_with(k: Any) -> None:
+    origin = "https://viewer.example.org"
+
+    def plain(_: Any) -> Response:
+        return Response("x")
+
+    for given, expected in ((None, k.CSP), (build_csp(origin), build_csp(origin))):
+        mini = Starlette(routes=[Route("/web/x", plain)])
+        if given is None:
+            mini.add_middleware(WebHeadersMiddleware)
+        else:
+            mini.add_middleware(WebHeadersMiddleware, csp=given)
+        assert TestClient(mini).get("/web/x").headers["content-security-policy"] == expected
+
+
+def test_a_mounted_app_with_a_viewer_origin_sends_it_on_every_answer_and_none_without(
+    world: Any, k: Any
+) -> None:
+    origin = "https://viewer.example.org"
+    with world.backend(False) as uow:
+        for key, value in (("viewer.origin", origin), ("viewer.pane.allowed", True)):
+            set_setting(
+                uow,
+                key=key,
+                layer="company",
+                value=value,
+                actor="system:test",
+                source="test",
+                reason="t",
+                accept_risk=True,
+            )
+        set_setting(
+            uow,
+            key="viewer.pane.enabled",
+            layer="project:P123",
+            value=True,
+            actor="system:test",
+            source="test",
+            reason="t",
+        )
+    mounted = world.make_app()
+    me = world.client(world.sign_in("bob")[1], app=mounted)
+    for path in (
+        "/web/sign-in",
+        "/web/nowhere",
+        "/web/p/P123/rfis",
+        "/web/p/P123/pane",
+        "/web/static/tl.css",
+    ):
+        got = me.get(path).headers["content-security-policy"]
+        assert got == k.CSP.replace("frame-src 'none'", f"frame-src {origin}"), path
+    # the policy is the same with the pane on for a project and off for another (the honest limit)
+    assert me.get("/web/p/OTHER/pane").headers["content-security-policy"] == got
+    assert (
+        world.client(app=world.app).get("/web/sign-in").headers["content-security-policy"] == k.CSP
+    )
+    with world.backend(False) as uow:
+        for key, layer in (
+            ("viewer.origin", "company"),
+            ("viewer.pane.allowed", "company"),
+            ("viewer.pane.enabled", "project:P123"),
+        ):
+            reset_setting(
+                uow,
+                key=key,
+                layer=layer,
+                actor="system:test",
+                source="test",
+                reason="t",
+                accept_risk=True,
+            )

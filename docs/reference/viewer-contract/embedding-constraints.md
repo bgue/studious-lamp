@@ -22,6 +22,8 @@ Our page embeds the viewer in one frame with these attributes, and no others tha
 - `allow-same-origin` is needed so the frame keeps its real origin. Without it `event.origin` is `null` and no exact
   target origin can be used. It is safe only because the viewer origin is never ours, which the setting check
   enforces.
+- The viewer origin must be a host only the owner serves; shared storage or CDN hosts that serve many tenants by path
+  are refused.
 - The frame has no `allowfullscreen`, and `allow=""` stays empty.
 - The page's Content Security Policy gets `frame-src <viewer.origin>` when the setting is set, and `frame-src 'none'`
   when it is not. The setting is read once at mount (effect `restart`). Nothing else in the policy changes:

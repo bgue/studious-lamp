@@ -776,3 +776,74 @@ settings:
       minimum: 72
       maximum: 335
     since: "0.1.0"
+
+  # P2-VP2 S2: the viewer pane (ADR-0033 decisions 5 and 10)
+  - key: viewer.origin
+    type: string
+    default: ""
+    description: The address (origin) of the model viewer the pane loads in a frame.
+    docs: >-
+      `https://host` or `https://host:port` in lower case, with no path, query, fragment, user name or trailing
+      slash. It must not be this product's own address (`api.public_base_url`, which must be set first) and must not
+      share its registrable domain; an IP address and `http` are refused (`http://localhost` and `http://127.0.0.1`
+      only in a development or test run). The viewer runs in a sandboxed frame that keeps this origin, which is safe
+      only because the origin is never ours. Empty means no viewer. Read once at start-up, because the page policy
+      (`frame-src`) is built from it: a change applies after a restart. Set by a platform admin.
+    scopes: [platform, company]
+    lockable: false
+    validation:
+      pattern: "^$|^https?://[a-z0-9.-]{1,253}(:[0-9]{1,5})?$"
+    effect: restart
+    risk: dangerous
+    since: "0.1.0"
+
+  - key: viewer.entry_path
+    type: string
+    default: "/"
+    description: The path of the viewer's page on its origin, loaded in the frame.
+    docs: >-
+      A path only: it starts with `/` and holds no query, fragment, address or `..`. The frame always loads
+      `viewer.origin` plus this path; a model, a place or a token is never put in it. Read once at start-up with the
+      origin. Set by a platform admin.
+    scopes: [platform, company]
+    lockable: false
+    validation:
+      pattern: "^/[A-Za-z0-9._~/%-]{0,200}$"
+    effect: restart
+    risk: dangerous
+    since: "0.1.0"
+
+  - key: viewer.pane.allowed
+    type: bool
+    default: false
+    description: Whether the company allows the model viewer pane at all.
+    docs: >-
+      Off by default. While it is off no page has a pane, a rail or a bridge script, and a project cannot turn its own
+      switch on. Turning it off turns every project off at once. Set by a platform admin.
+    scopes: [platform, company]
+    lockable: false
+    since: "0.1.0"
+
+  - key: viewer.pane.enabled
+    type: bool
+    default: false
+    description: Whether this project shows the model viewer pane.
+    docs: >-
+      Off by default. The pane exists for a page only when the viewer origin is set, the company allows it and this
+      switch is on. Turning it on while the company has not allowed the pane is refused. Set by a project admin or a
+      platform admin.
+    scopes: [platform, project]
+    lockable: false
+    since: "0.1.0"
+
+  - key: viewer.navigation.enabled
+    type: bool
+    default: true
+    description: Whether this project lets the viewer and the page navigate each other (needs the person's own switch).
+    docs: >-
+      On by default; it is the project's way to force navigation off. Navigation also needs the pane and the person's
+      own switch, which arrives with the preferences page, so in this release navigation stays off for everyone. Set
+      by a project admin or a platform admin.
+    scopes: [platform, project]
+    lockable: false
+    since: "0.1.0"

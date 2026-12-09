@@ -364,4 +364,9 @@ NO_RECORD_TEXT: dict[tuple[str, str], str] = {
         "text; the file name is not echoed; the five readers, the one 404 and the closed agent "
         "answer are walked in test_web_uploads_walk.py"
     ),
+    ("GET", "/web/p/{project}/pane"): (
+        "the viewer pane answers one frame element or an empty body, from settings only (never "
+        "from a record); the five readers, the same answer for every reason and the closed agent "
+        "answer are walked in test_pane_walk.py"
+    ),
 }

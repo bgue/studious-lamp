@@ -53,6 +53,10 @@ test-parity *args:
 test-tui *args:
     uv run pytest packages/tl-tui -q {{args}}
 
+# JS tests (the viewer bridge and its conformance test) under node 22; node expands the glob (a bare directory fails on 22)
+test-js:
+    node --test 'packages/tl-web/tests/js/*.test.mjs'
+
 # Deterministic test gate: the whole suite in sequential parts, or only the given paths (dev/gate.sh)
 gate *args:
     bash dev/gate.sh {{args}}

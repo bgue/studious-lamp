@@ -71,7 +71,7 @@ NEVER = "01J000000000000000000000"  # an id nothing has
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; "
-    "form-action 'self'"
+    "form-action 'self'; frame-src 'none'"
 )
 PLANTED = 'Plant <i>bold</i> & "quoted"'
 
