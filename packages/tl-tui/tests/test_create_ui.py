@@ -27,6 +27,7 @@ EXPECTED_ROWS: frozenset[tuple[str, str]] = frozenset(
         ("RaiseRequisition", "material"),
         # --- T01c general (marker)
         ("RaiseRequisition", "general"),
+        ("RaisePunchItem", ""),  # --- T14 punch (marker)
     ]
 )
 #: Valid answers of each row (what a form posts, a ``record`` answer being the record's id).
@@ -57,6 +58,14 @@ VALID_ANSWERS: dict[tuple[str, str], dict[str, str]] = {
         "need_by": "",
         "priority": "normal",
         "for_record_id": "",
+    },
+    ("RaisePunchItem", ""): {  # --- T14 punch (marker)
+        "subject": "Touch up paint, grid C4",
+        "description": "",
+        "area": "Level 2",
+        "system": "",
+        "due_on": "2026-12-20",
+        "category": "B",
     },
 }
 

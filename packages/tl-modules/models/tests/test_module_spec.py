@@ -85,8 +85,9 @@ def test_the_hooks_name_the_modules_own_package_and_resolve() -> None:
     built = spec()
     assert str(built.commands).startswith("tl_mod_models")
     assert all(ref.startswith("tl_mod_models") for ref in built.cli_groups)
-    assert not built.read_routers and not built.tools
+    assert built.read_routers == ("tl_mod_models.routes:router",) and not built.tools
     assert resolve_hook(built, "commands") and len(resolve_hook(built, "cli_groups")) == 1
+    assert len(resolve_hook(built, "read_routers")) == 1
     assert MODULE not in hook_failures()
 
 
