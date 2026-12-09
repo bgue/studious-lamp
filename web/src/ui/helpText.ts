@@ -4684,6 +4684,18 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Click it, fill in the form, then link the EPD by material or set.',
     'Report: Limitations and extensions, classification',
   ),
+  'Classify drawer/Import…': h(
+    'Reads EPD entries from a JSON or CSV file into the library of this model.',
+    'Entries with the same id replace the ones already there.',
+    'Click it and choose a file.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Link selection as a set': h(
+    'Links the chosen EPD to the parts you picked, under the name you typed.',
+    'Those parts then use this declaration before the one of their material.',
+    'Select parts, type a name, choose an EPD, then click it.',
+    'Report: Limitations and extensions, classification',
+  ),
   'Classify drawer/Review (heading)': h(
     'The section holds the review walk and the review log.',
     'You confirm or correct labels here, and the choices become part of a record.',
