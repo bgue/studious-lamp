@@ -1,5 +1,5 @@
-# P2-VP2 STATE  r=5 base=570ad3aa C=2 ck=0 gate=n/a wt=/home/user/wt/p2-vp2
-## BOARD   (branch p2/vp2 55811749 + r5 staging; main 570ad3aa merged in; merge each item on pass by dependencies)
+# P2-VP2 STATE  r=6 base=570ad3aa head=10fcb7ea C=2 ck=0 gate=n/a wt=/home/user/wt/p2-vp2
+## BOARD   (branch p2/vp2 10fcb7ea; main 570ad3aa merged in; merge each item on pass by dependencies)
 S1 p mrg f b3964cd5 FRAG-0 parser; grammar frozen at tlf:1
 S6 p mrg f 3399da86 slot, max_count, 5 settings rows, pending row
 S4 p mrg f 2ec3ccae Models module; gate 3 line on main
@@ -10,19 +10,19 @@ T01a t mrg l 3f7ffaa5 first six-type schema and samples
 T01c t mrg l 80951b0b schema and samples at 12 types
 T20 t mrg l 55811749 upload route mounted in PAGE_MODULES
 T21 t mrg l 78d5d0c8 command-table pins for the Models commands
-T01b t disp f - kit pages (grammar, bridge.md 12 rows, constraints); r5 relay
-T01d t disp f - fake host page; r5 relay, same workflow as T01b
-S2 p disp f - WEB-V1; T01b waived (Q13); r5 relay
-S3 p stg f - A2 two keys, gates, write route; after S2
-T10 t stg f - Models read routes (two GETs, read_routers hook); ready
-T19 t stg f - outbound pin over open_file callers, S6 F1 tests; ready
-T14 t stg f - punch create form with photos; ready
-T10b t todo f - WebReadClient mirrors, tl-web dependency line; after T10
-T11 t todo f - web Models list; after T10b and S2; own routers.py line
-T14b t todo f - RFI form with photos; after T14 and Q16
-T14c t todo f - inspection form (tail, drop first); after T14b; command to choose
-T07 t todo f - My preferences page, rail menu, storage keys; after S3
-T08 t todo f - off-tests a b e f g, gate pins; after S3 T07
+T01b t mrg f 73d74f09 kit pages (grammar, bridge.md 12 rows, constraints)
+T01d t mrg f 85a69eaa fake host page; tick box editable after hello (owner check)
+S2 p mrg f 10fcb7ea WEB-V1; full review + Sec3; F1 MD fixed@43516e6f
+S3 p disp f - A2 two keys, gates, write route; spec revised r6; Sec8 at merge
+T10 t mrg f 406b5b13 two GETs; RetireModel/Scope in AGENT_MAY_NOT
+T19 t mrg f 25ff114e outbound pin, S6 F1 tests
+T14 t mrg f 112ddcdb punch create form with photos; F1 F2 LO carry
+T10b t disp f - WebReadClient mirrors, tl-web dependency line; staged r6
+T11 t todo f - web Models list; T10b merged first; stage r7; own routers.py line
+T14b t todo f - RFI form with photos; Q16 with owner
+T14c t todo f - inspection form (tail); Q17 command choice; after T14b
+T07 t todo f - My preferences page, rail menu, storage keys; stage on S3 merge
+T08 t todo f - off-tests a b e f g, gate pins; after S3, T07
 T06 t todo l - docs one ticket at C3
 T18 t todo f - demo script, late-delivery driver; after all
 ## DEC
@@ -68,7 +68,15 @@ D39 2026-12-09 r5 T10 split by section 6 check: T10 routes (tl_mod_models/routes
 D40 2026-12-09 r5 D11 changed twice: a ticket that adds a route regenerates docs/reference/openapi.json itself (test_openapi fails otherwise; baseline still at DONE); T10b edits tl-web pyproject and uv.lock (S4 is merged, the declared-dependency test forces it)
 D41 2026-12-09 r5 T19 is a pinned set not a hunt: test over every caller of FileService.open_file and presign_download (person or job) plus four outbound modules that must not import files; no transmittal, guest link or photo thumbnail code exists (grep r5)
 D42 2026-12-09 r5 T14 split: T14 punch (no punch web log exists: reached by URL), T14b RFI (Q16), T14c inspection tail; points 0.4, 0.3, 0.2 (was 0.9)
+D43 2026-12-09 r6 (orch) S2 merged at 10fcb7ea with full review and Sec3: F1 MD fixed (shared path-style hosts refused by SHARED_PATH_HOSTS in tl_core/viewer/origin.py); F2 LO and F3 LO carried to the DONE list; change_setting now runs WRITE_CHECKS (settings/service.py, approved); one kit line added by orch approval
+D44 2026-12-09 r6 (orch) T10: RetireModel and RetireScope added to AGENT_MAY_NOT (agents may not retire); no-role reader dropped (every role holds models.view)
+D45 2026-12-09 r6 (orch) T01d fake host: the tick box stays editable after hello; owner checks it in a browser
+D46 2026-12-09 r6 (orch) JS suite runs by just test-js and by a pytest wrapper (test_js_suite.py); S3 runs just test-js once to prove the bridge unchanged
+D47 2026-12-09 r6 S3 spec revised on S2 as shipped: pane_visible and navigation_visible are (conn, project) today, S3 adds person; callers are app.pane_for, app.pane_project, render, tl_web.pane.pane; consequential pins listed in its Allowed paths
+D48 2026-12-09 r6 batch: S3 + T10b only (two heavy slots; third free). T11 needs T10b merged to stage (check runs on the interface); T07, T08 on S3; T14b on Q16; T14c on Q17 and T14b. Max 3 heavy kept
 ## SEC
+S2 Sec3 F1 MD fixed@43516e6f (D43); F2 LO 64 KiB json cap counts UTF-16 units not bytes: DONE list; F3 LO dev mode gap when api.public_base_url is empty: DONE list
+T14 F1 F2 LO test-strength notes (text with the orchestrator): carry to DONE list. T14 O1 LO: tl_web.create answers 200 to a well-formed project id that does not exist (create.py outside T14 paths): DONE list, or a Haiku ticket if a slot is free
 S9 L1 LO open: PendingUploads.release deletes object rows at once, not at commit; a failure after the attach hook leaves rows with no staged bytes; wave reviewer checks, fix only if it matters
 S6 F1 LO open: test that `photo` is refused on a correspondence and a commercial item through the generic attach (UnknownSlotError); owner T19 (r5), tests under packages/tl-modules/correspondence/tests
 S6 F3 LO open: quarantined files do not count toward max_count with scan_inline off; S8 pinned it (test_pending_uploads), S9 part 5 fixes the count rule and flips the pin; wave reviewer checks
@@ -77,21 +85,22 @@ S4 F1 LO CLOSED: S5 `test_views.py` asserts hidden equals never-existing (repr t
 S4 F4 LO open: `snapshot` file slot fixture is MOD-3's (schema/fixtures/files/); noted for the tranche
 S4 review fixes F1 to F4 fixed@31b728e9 and 0d7b1213 (D18); full and delta re-review passed
 S5 review full: no findings. S8 review full: F1 F2 F3 LO (F1 gate-pg now verified by the orchestrator: 56 passed); none block; F2 F3 text with the orchestrator
-Sec carry: S2 merge reviewer checks the bridge navigation side (navigate rates and in-flight, need-packet limits, nothing inserted from a message, `data-navigation` read once); S3 merge reviewer checks the two keys, lock rules, "locked on does not beat the project flag"
+Sec carry: S2 side closed at r6 (Sec3 done). S3 merge reviewer (Sec8) checks the two keys, lock rules, "locked on does not beat the project flag"
 ## OPEN
 Q9 Sec8 (c) viewer/open refusal and (d) View in model absent: MOD-2 adds the route test; tranche note at DONE needs orch raised r2
 Q11 no class writer for Models records: S5 gives check_model_class and xref_allowed; MOD-2 or any class command must call them; tranche note needs orch raised r3
-Q16 T14b: the RFI create row needs a view_word (the 404-hides rule in create.py calls normalise_word on it); correspondence has no fine read word in access-words.yaml (its reads use guard("correspondence.read")), so any value would raise AccessWordError. Options: (a) add `correspondence.view: read` to schema/settings/access-words.yaml (data, table word read, no agent holds it; I recommend this), (b) let create.py skip the hide rule for an empty view_word (command's own access check still applies; web code change) needs orch (owner if (a) counts as a permissions line) raised r5
+Q16 (with owner r6, orch asked) T14b: the RFI create row needs a view_word (the 404-hides rule in create.py calls normalise_word on it); correspondence has no fine read word in access-words.yaml (its reads use guard("correspondence.read")), so any value would raise AccessWordError. Options: (a) add `correspondence.view: read` to schema/settings/access-words.yaml (data, table word read, no agent holds it; I recommend this), (b) let create.py skip the hide rule for an empty view_word (command's own access check still applies; web code change) needs orch (owner if (a) counts as a permissions line) raised r5
+Q17 T14c: photos belong with RecordInspectionResult (acts on an existing inspection; the create route cannot host it); the create commands are plan ones. Options: (a) drop T14c, tail, 0.2 points back to reserve (I recommend), (b) photo on the planning form (odd: no photo exists before the inspection) needs orch raised r6
 ## NEXT
-1. orch dispatches now: workflow T01b + T01d (full each); S2 builder (its spec says what it needs: T01c only). A third heavy slot is free: workflow T10 + T19 (+T14), all three ready and disjoint (T10 routes in tl_mod_models and tl-api tests; T19 tests only; T14 create_ui.py)
-2. on T10 merged: T10b ticket is staged; dispatch it, then T11 once S2 is also merged
-3. on S2 merged: S3 builder; Sec3 review at the S2 merge; the S2 merge freezes the v1 shapes
-4. on T14 merged and Q16 answered: write and dispatch T14b (then T14c if capacity: choose plan or record-result command first)
-5. on S3 merged: write T07 and T08 (S3 report names the two gate functions); T06 at C3; T18 last
-6. each merge: update the board; the orchestrator regenerates openapi.json only if a merge conflict needs it (D40)
-7. DONE round: whole gate, gate-pg on touched dirs, wave security review (Sec4 7 9 10 11 over f083d275..head), report, learnings, AGENTS.md and README rows, tranche note for Sec8 (c)(d), Q11, the ADR decision 5 amendment (D36)
+1. orch dispatches r6: S3 builder (p2/vp2-s3-pane-preferences, Sec8 review at merge); workflow T10b (p2/vp2-t10b-models-web-reads, full)
+2. on T10b merged: r7 stages T11 (web Models list; own PAGE_MODULES line and twin-list line) and dispatches it; S2 is merged already
+3. on S3 merged: r7 writes T07 and T08 from the S3 report (it names the two gate signatures); workflow T07 then T08 (T08 needs T07 merged); Sec8 reviewer runs at the S3 merge
+4. Q16 answered: write and dispatch T14b. Q17 answered (a): close T14c, return its points
+5. T06 docs at C3 (needs S2 S3 S4 S5 S8 S9 merged), T18 last
+6. each merge: update the board; openapi.json regenerated by the ticket that adds a route (D40); S3 adds none
+7. DONE round: whole gate, gate-pg on touched dirs, wave security review (Sec4 7 9 10 11 over f083d275..head), report, learnings, AGENTS.md and README rows, tranche note for Sec8 (c)(d), Q11, the ADR decision 5 amendment (D36), the DONE list of LO carries (SEC)
 ## REFS
-Plan docs/tickets/P2-VP2/README.md. Specs: S1 S4 S5 S6 S8 (merged); S9-photo-create.md (final); S2-pane-bridge.md, S3-pane-preferences.md (staged, complete). Tickets T01a T01c T20 T21 (merged); T01b T01d (dispatched); T10 T19 T14 (ready); T10b (written, waits on T10).
+Plan docs/tickets/P2-VP2/README.md. Specs: S1 S2 S4 S5 S6 S8 S9 (merged); S3-pane-preferences.md (revised r6, dispatched). Tickets merged: T01a T01b T01c T01d T10 T14 T19 T20 T21; T10b dispatched. Reports under docs/reports/P2-VP2/ (S2.md names the interfaces S3 builds on).
 Provided (held; copied byte for byte; all under docs/tickets/P2-VP2/provided/): bridge-messages.schema.json, samples/*.json, samples/bodies/*.json, test_viewer_kit_schema.py -> T01c; test_viewer_kit_docs.py -> T01b; test_viewer_kit_host.py -> T01d (packages/tl-core/tests/locators/). Merged earlier: test_fragment_vectors.py, test_photo_slots.py, test_upload_settings.py, test_imagesig.py, test_models_rules.py.
 Contract: docs/adr/0033-viewer-host-and-fragment-contract.md (decisions 2, 5, 5a, 10 amended); kit plan docs/build-spec/viewer-contract-kit.md (the text "What a packet is" that bridge.md carries); vectors docs/reference/viewer-contract/fragment-vectors.json; tranche docs/build-spec/tranche-2026-12-08.md.
 Seams: CREATE_UI packages/tl-tui/src/tl_tui/create_ui.py (FormField in action_ui.py), create routes packages/tl-web/src/tl_web/create.py, shell packages/tl-web/src/tl_web/{app.py,routers.py,templates/base.html}, run_command packages/tl-api/src/tl_api/commands.py, slots and uploads packages/tl-core/src/tl_core/files/, viewer core (new) packages/tl-core/src/tl_core/viewer/.
@@ -102,3 +111,4 @@ Provided tests are ruff-formatted; a copy must stay byte-identical. Held tests s
 The permission system refuses: edits to routers.py by the supervisor; overwriting merged files from provided/ in the tree. Slot fixtures resolve from TL_SCHEMA_DIR else schema/fixtures. platform.yaml order S6, S2, S3 by rebase.
 ObjectStore Protocol has no delete (S8 added it to fs and s3). csrf.verify reads the multipart form when X-CSRF-Token is missing. The web test world is sqlite only. tl_web may import only a short list of core modules (test_web_imports.py pin): wrap a core read in a core function. htmx does not run script tags: a script loads by dynamic import from tl.js. jsonschema is importable in tl-core tests; node 22 is on PATH.
 Tests of S8 no longer patch PAGE_MODULES (T20 removed it). S9 saw 2 test_commands failures that were base pins from S4 (T21 fixed them). A ticket that adds a route sees test_openapi, route_order.txt and test_auth_review fail until it updates them (T10 names all three).
+Node glob: node --test needs a glob on node 22 (just test-js). A pane test that writes a bad origin now fails at write (WRITE_CHECKS); S2 tests empty WRITE_CHECKS for the read-side defence case. Worktrees for finished branches may linger under /home/user/wt: orchestrator removes.

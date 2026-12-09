@@ -1,10 +1,10 @@
 # P2-VP2-T10b — Models reads for the web (`WebReadClient`)
 
-Status: todo (r5). Dispatch after T10 is merged (it reads T10's two route functions).
+Status: ready (r6; T10 merged at 406b5b13, routes checked against the report: names and parameters match).
 Tier: haiku
 review: full
 Labels: web, tests
-Depends on: T10 merged
+Depends on: T10 merged (done)
 Branch: `p2/vp2-t10b-models-web-reads`
 Approver: none
 
@@ -20,7 +20,7 @@ The web reads Models the way it reads requisitions: two methods of `WebReadClien
 1. `packages/tl-web/pyproject.toml`: add `"tl-mod-models",` to `dependencies`, after `"tl-mod-requisitions",`. `uv.lock`: run `uv lock --offline` (or bare `uv sync`, as S4 did) and commit only the `tl-web` entry change; any other change to `uv.lock` is *Blocked*.
 2. `tl_web/reads.py`: import `from tl_mod_models import routes as models_routes`; `_call_models` (a copy of `_call_requisitions` over `models_routes.VIEW_WORD` and `models_routes._view_reader`, with the same pyright ignore); `list_models(project, *, status=None, storage=None, limit=50, after=None)` and `get_model(project, model_id)`, each with a one-line docstring and the return type of the route body; the two `MIRRORS` rows; a section comment `# --- models (P2-VP2) ---`. Add the bodies' names to the `TYPE_CHECKING` block only if pyright asks.
 3. `packages/tl-web/tests/test_web_reads_mirror.py`: the count pin 59 becomes 61; the `endpoint.__module__.startswith((...))` tuple gains `"tl_mod_models.routes"`; `cases()` gets `list_models` (`((P,), {}, {"project": P})`) and `get_model` with an unknown id, and `get_model` goes into `ABSENT` (this world holds no model: route and mirror both refuse with the same 404).
-4. `packages/tl-web/tests/test_web_reads_models.py` (create, about 100 lines): load the Models world by path as `packages/tl-api/tests/test_api_models.py` (T10) does, then check against a web app: `list_models` equals the JSON route's rows for each of the five readers (low reader, controller, admin, no role, agent token refused); a hidden model is absent from the list and `get_model` raises the same `RecordNotFoundError` as an unknown id (compare the text); the external model carries the notice; `UnsupportedRead` is still raised for a name that is not a mirror.
+4. `packages/tl-web/tests/test_web_reads_models.py` (create, about 100 lines): load the Models world by path as `packages/tl-api/tests/test_api_models.py` (T10) does, then check against a web app: `list_models` equals the JSON route's rows for each reader (`uma` low, `dora` controller, `ada` admin; the agent token `bot` refused; r5 decision: no no-role reader); a hidden model is absent from the list and `get_model` raises the same `RecordNotFoundError` as an unknown id (compare the text); the external model carries the notice; `UnsupportedRead` is still raised for a name that is not a mirror.
 
 ## Context (read these, nothing else)
 - `packages/tl-web/src/tl_web/reads.py` (lines 1 to 135 and 621 to 661); `packages/tl-web/tests/test_web_reads_mirror.py`; `packages/tl-web/tests/test_declared_dependencies.py`; `packages/tl-modules/models/src/tl_mod_models/routes.py` (T10); `packages/tl-api/tests/test_api_models.py` (T10: the world loader and seeds); `docs/reports/P2-VP2/T10.md`
@@ -51,3 +51,5 @@ Stop and report *Blocked* if: T10's routes differ from the above in a way the re
 
 ## Decision
 r5 supervisor: split out of T10 by the section 6 check (routes, a dependency edit, two test files and a client in one ticket pass 400 lines and 5 files). D11 changes for this one edit: `pyproject.toml` and `uv.lock` were S4's alone; S4 is merged, and the declared-dependency test forces the `tl-web` line.
+
+r6 supervisor: T10 as built: `models_list(ctx, actor, project, status, storage, limit, after)` limit 1 to 200 default 50; `models_get(ctx, actor, model_id, project)`; `VIEW_WORD = "models.view"`; unknown, hidden, other-project and malformed id all answer 404 `record_not_found` "no such model". Count pin is 59 now (checked). The world for the test is `packages/tl-api/tests/test_api_models.py` (`load_world`, `seed`); retire needs `rob`.
