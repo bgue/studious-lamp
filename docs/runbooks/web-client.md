@@ -49,6 +49,60 @@ the code (`tl_api.main.install_access_log_filter`, installed when the server sta
 writes its own access log and the filter cannot reach it: configure the proxy to strip or mask the path after
 `/web/q/` and `/qr/resolve/` (and the `next` query value of `/web/sign-in`) in what it logs.
 
+## The model pane
+
+The model pane is a frame on the right of a project page. It loads a model viewer that the company hosts on another
+site. The pane is off until the company and the project both turn it on. The contract is
+[ADR-0033](../adr/0033-viewer-host-and-fragment-contract.md); the kit is [docs/reference/viewer-contract/](../reference/viewer-contract/).
+
+### Turn it on
+Do these steps in order. Each step needs the one before it.
+1. Set the viewer's address at the company (a platform admin). It is `https://host` or `https://host:port`, with no
+   path. Its registrable domain must differ from the product's own, and `api.public_base_url` must be set first.
+   ```
+   uv run tl config set viewer.origin https://viewer.example.net --company --reason "model viewer host" --accept-risk
+   ```
+2. Allow the pane at the company (a platform admin).
+   ```
+   uv run tl config set viewer.pane.allowed true --company --reason "model viewer allowed"
+   ```
+3. Switch the pane on for each project.
+   ```
+   uv run tl config set viewer.pane.enabled true --project P123
+   ```
+4. Restart the server (`tl serve`). The origin is read once, at start-up. Check with
+   `uv run tl config get viewer.origin --long`: no `pending restart` line means it is in force.
+
+The full list of rows is in `docs/runbooks/settings.md`, "Viewer pane settings".
+
+### What a person sees
+- A 40 px rail on the right edge of the page.
+- Nothing loads in the rail until the person presses it. The rail offers "Show the model". The frame loads only after that.
+
+### The two personal switches
+- `/web/me/preferences` has two switches for the signed-in person: the model pane (`ui.web.viewer_pane`, on by default)
+  and navigation (`ui.web.viewer_navigation`, off by default).
+- The rail's menu has "Turn off for me". It turns the pane off for that person only.
+- A company lock fixes a switch on or off for everyone. The switch then shows as fixed and cannot be changed.
+
+### What off means
+With the pane off, the page has no rail, no frame and no pane. `/pane` answers empty. The page's
+Content-Security-Policy still names the viewer origin, because the policy is built at start-up.
+
+### Navigation
+Navigation between the viewer and the page is off by default. It works only where all of these hold:
+- the pane is on for the page;
+- the project flag `viewer.navigation.enabled` is on (it is on by default; a project sets it off to force navigation
+  off for everyone);
+- the person's own switch `ui.web.viewer_navigation` is on.
+
+### Browser keys
+The browser keeps two keys for the rail: `tl.viewer.open` (open or closed) and `tl.viewer.width`. Sign-out clears both.
+
+### Development
+- `dev/viewer-kit/fake-host.html` is a fake host page for the viewer's builder. It stands in for the product page.
+- `just test-js` runs the bridge's node tests (`packages/tl-web/tests/js/`).
+
 ## Settings
 - `TL_WEB`: `on` or `off`. Unset means on where `TL_ENV` is dev, test or ci, and off elsewhere. Anything else is refused.
 - `TL_WEB_SECRET`: at least 32 bytes; required outside dev, test and ci, refused at start-up when short. Dev makes one
@@ -82,6 +136,15 @@ The page tests save PNGs with their `shoot` helper to `/home/user/wt/p2-web1/.ac
 - **`TL_WEB` refused at start-up.** The value is not `on` or `off`.
 - **Empty table, no error.** No rows are visible to the person. Compare with the terminal's list (`uv run tl rfi ls`
   is the RFI log; see `docs/runbooks/correspondence.md`).
+- **Pane missing.** The pane shows only when four conditions hold, checked in this order: the viewer origin is set
+  (`viewer.origin`); the company allows the pane (`viewer.pane.allowed`); the project has it on (`viewer.pane.enabled`);
+  the person's own switch is on (`ui.web.viewer_pane`, and no "Turn off for me", not locked off). Check each with
+  `uv run tl config get <key> --project P123 --long`.
+- **Frame blank.** The frame loads `viewer.origin` plus `viewer.entry_path`, and nothing else. Check both values with
+  `uv run tl config get <key> --long`. A change to either needs a restart. Open the same address in a browser tab to
+  see what the viewer serves there.
+- **A viewer message is ignored.** The bridge drops any message that is not one of the twelve version 1 message
+  types (ADR-0033, decision 5). The page does not act on it. The message shapes are in `docs/reference/viewer-contract/`.
 
 ## Roll back
 Stop `just serve`. The web client keeps no store of its own; its sessions are the API's. To start over, delete

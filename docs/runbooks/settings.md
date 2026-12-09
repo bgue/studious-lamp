@@ -75,6 +75,22 @@ A setting has a platform default and may be set at the company, then the project
 - `ai.agents.daily_proposals` (int, default 500; scopes platform, company) is the agents' daily budget. `0` stops every agent from proposing; the cap cannot do that. Accepted, rejected and failed proposals count too.
 - Grants that let an agent file at all: [accounts runbook, Agents: grant checklist and stop switch](accounts-and-access.md#agents-grant-checklist-and-stop-switch).
 
+## Viewer pane settings
+The model pane and its personal switches (`docs/runbooks/web-client.md`, "The model pane"). Rows are in `schema/settings/platform.yaml`.
+
+| Key | Scopes | Default | Lockable | Effect and risk | Who may set |
+|---|---|---|---|---|---|
+| `viewer.origin` | platform, company | empty (no viewer) | no | `restart`; `dangerous` (needs `--reason` and `--accept-risk`) | a platform admin, at the company layer |
+| `viewer.entry_path` | platform, company | `/` | no | `restart`; `dangerous` | a platform admin, at the company layer |
+| `viewer.pane.allowed` | platform, company | false | no | none set in the row | a platform admin, at the company layer |
+| `viewer.pane.enabled` | platform, project | false | no | none set in the row | a project admin or a platform admin |
+| `viewer.navigation.enabled` | platform, project | true | no | none set in the row | a project admin or a platform admin |
+| `ui.web.viewer_pane` | platform, company, project, user | true | yes | `live` | the person, at the user layer; the company may lock it |
+| `ui.web.viewer_navigation` | platform, company, project, user | false | yes | `live` | the person, at the user layer; the company may lock it |
+
+`viewer.origin` and `viewer.entry_path` are read once at start-up, so a change applies after a restart (step 8).
+A person's switch is the starting value of the company or project only until the person sets their own.
+
 ## Verify
 - `uv run tl config get <key> --project P123 --long` shows the new value, its origin, and no `pending` line once the effect is carried out.
 - `uv run tl config history <key>` shows your change with your actor and reason; the change is a `Setting.Changed` event (`uv run tl events tail --project P123` shows a project change).
