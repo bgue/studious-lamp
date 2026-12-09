@@ -55,6 +55,8 @@ import { FieldState, issuesCsv } from '../issues/fieldState';
 import { deriveLevel } from '../issues/fieldLevel';
 import { applyLocations } from '../issues/fieldLocation';
 import type { IssueLocator } from '../issues/fieldLocation';
+import { activeCaptions, onCaptionPrefs } from '../issues/captionPrefs';
+import { captionPriority, captionText } from '../issues/issueCaption';
 import { cloneField, isEmptyField, isPrivateProp, setProp } from '../issues/fieldModel';
 import { loadTemplates, saveTemplates } from '../issues/fieldStore';
 import type { IssuesController } from '../issues/controller';
@@ -1268,6 +1270,16 @@ export const fieldIssuesPlugin: AppPlugin = {
       },
     });
     registerAction({ id: 'issues.plan', label: 'Issues: plan of the pins (toggle)', group: 'Panels', keys: ['o'], description: 'Open the plan of the issue pins over the 3D view, or close the plan or the split screen when it is up', run: () => { if (planOpen()) void planClose(); else void api.overhead.open().catch((e: unknown) => say(`Overhead view: ${e instanceof Error ? e.message : String(e)}`)); } });
+    // Captions next to the 3D pins (Issues list menu, "Pin captions"): number, identifier, tags, title; never a person.
+    bcf.pinCaption = (t) => {
+      const spec = activeCaptions();
+      if (!spec) return null;
+      const text = captionText(t as FieldTopic, bcf.pinNumber(t), spec, { isPrivate: (s, p) => isPrivateProp(templates, s, p) });
+      return text ? { text, rank: captionPriority({ open: !/closed|resolved/i.test(t.topicStatus ?? ''), ...(t.priority ? { priority: t.priority } : {}), n: bcf.pinNumber(t) }) } : null;
+    };
+    onCaptionPrefs(() => { bcf.markup?.invalidate(); app.renderer.markDirty(); });
+    // Ctrl/Cmd/Shift-click on a pin of the 3D view or the plan toggles the issue in the picked set
+    document.addEventListener('xray:pin-pick', (e) => { const d = (e as CustomEvent<{ guid: string; mode: 'toggle' }>).detail; if (d?.guid) api.pick([d.guid], d.mode); });
     registerAction({ id: 'issues.exportDialog', label: 'Issues: Export for the field…', group: 'Panels', keys: [], description: 'Open the dialog that makes an interactive HTML page or PDF sheets of the selected issues (or those the list shows, or those near an issue) for people on site', run: () => { void api.exportField(); } });
     registerAction({ id: 'field.bulk', label: 'Issues: bulk create on the selection', group: 'Panels', keys: [], description: 'Open the Issues tab with the bulk create form', run: () => { window.__xrayIssues?.open('issues'); panel.openForm('bulk'); } });
     // The bar shows the size of the selection (Bulk create): redraw the panel when it changes while the panel is up.

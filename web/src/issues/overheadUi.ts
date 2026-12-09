@@ -15,6 +15,8 @@ import { buildShapes } from './overheadShapes';
 import { cutExtent, cutPass, fitView, inInner } from './walkCut';
 import { buildOverheadHtml, buildOverheadSvg, mapContent, niceScale, northArrow, xml } from './overheadSvg';
 import { bubbleRadius, groupPins, pieSvg } from './pinCluster';
+import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
+import { activeCaptions, onCaptionPrefs } from './captionPrefs';
 import { centreOn } from './splitMath';
 import { trailAlpha } from './walkMath';
 import type { TrailPoint } from './walkMath';
@@ -178,6 +180,9 @@ const CSS = `
 .xo-nbm{position:absolute;z-index:6;background:#18202b;border:1px solid #3a4558;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.5);padding:4px}
 .xo-nbm[hidden]{display:none}
 .xo-nbm button{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:5px 12px;min-height:44px;max-width:80vw;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xo-vcaps{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.xo-vcap{position:absolute;font:11px/16px system-ui,sans-serif;white-space:nowrap;color:#e8edf3;background:rgba(18,23,34,.72);border-radius:3px;padding:0 3px}
+.xo-map.dk .xo-vcap,.xo-map .xo-vcap{color:#e8edf3}
 .xo-nb{position:relative;display:flex;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid #2d3748;background:#18202b;touch-action:pan-y}
 .xo-nb[hidden]{display:none}
 .xo-nb button{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:3px 10px;min-height:36px;min-width:36px;cursor:pointer;touch-action:manipulation}
@@ -334,7 +339,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     try { mode = (window as unknown as { __xrayTopBar?: { active(): string | null } }).__xrayTopBar?.active() ?? null; } catch { /* no top bar */ }
     return resolveLook(st.look, lookOfMode(mode));
   };
-  const optionsOf = (rect: Rect | null): OverheadOptions => ({ region: parseRegion(st.region), rect, filter: st.filter, grid: st.grid, units: st.units, cells: st.cells, props: st.props, look: lookNow() });
+  const optionsOf = (rect: Rect | null): OverheadOptions => ({ region: parseRegion(st.region), rect, filter: st.filter, grid: st.grid, units: st.units, cells: st.cells, props: st.props, look: lookNow(), ...(activeCaptions() ? { captions: activeCaptions() } : {}) });
 
   function px(): { w: number; h: number } {
     const r = ui!.map.getBoundingClientRect();
@@ -349,7 +354,29 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     drawCam();
     drawWalk();
     regroup(false);
+    drawCaps();
     ui.sb.innerHTML = `<svg width="${Math.ceil(sb.px) + 56}" height="22" style="display:block"><path d="M1 8v7h${sb.px.toFixed(1)}v-7M${(sb.px / 2).toFixed(1)} 11v4" fill="none" stroke="#27303b" stroke-width="1.4"/><text x="1" y="7" font-size="10" fill="#27303b">0</text><text x="${(sb.px + 4).toFixed(1)}" y="14" font-size="10" fill="#27303b">${xml(sb.text)}</text></svg>`;
+  }
+  /** The captions next to the pins (Issues list menu / View settings): laid out in pixels on every pan and zoom, no overlaps, the lowest ranks hidden. */
+  function drawCaps(): void {
+    if (!ui || !data) return;
+    let box = ui.map.querySelector<HTMLElement>('.xo-vcaps');
+    if (!box) { box = el('div', 'xo-vcaps', { 'data-overhead-caps': '' }); ui.map.insertBefore(box, ui.map.children[1] ?? null); }
+    const withCap = data.pins.filter((p) => p.caption && !cutM?.dim.has(p.guid));
+    if (!withCap.length) { box.textContent = ''; return; }
+    const { w, h } = px();
+    const at = (p: { x: number; y: number }): { x: number; y: number } => ({ x: w / 2 + (p.x - vp.cx) / vp.s, y: h / 2 + (-p.y - vp.cy) / vp.s });
+    const hiddenPin = new Set(Array.from(ui.world.querySelectorAll<SVGGElement>('.xo-pin.cl')).map((e) => Number(e.dataset['n'])));
+    const items = withCap.filter((p) => !hiddenPin.has(p.n)).map((p) => { const c = at(p); return { id: p.n, x: c.x, y: c.y, w: captionWidth(p.caption!.length), h: captionHeight(), priority: (p.capRank ?? 0) + (p.n === selN ? 1e6 : 0) }; });
+    const vis = items.filter((i) => i.x > -20 && i.y > -20 && i.x < w + 20 && i.y < h + 20);
+    const r = layoutCaptions(vis, { pinR: 10, width: w, height: h, obstacles: data.pins.map(at) });
+    const byN = new Map(withCap.map((p) => [p.n, p]));
+    box.textContent = '';
+    for (const pl of r.placed) {
+      const d = el('span', 'xo-vcap', { 'data-cap': String(pl.id) }, byN.get(pl.id)!.caption!);
+      d.style.left = `${Math.round(pl.x)}px`; d.style.top = `${Math.round(pl.y)}px`;
+      box.appendChild(d);
+    }
   }
   const pinEl = (n: number): SVGGElement | null => ui?.world.querySelector<SVGGElement>(`#xo-p${n}`) ?? null;
   const pinOfGuid = (guid: string | null): number | null => (guid ? data?.pins.find((p) => p.guid === guid)?.n ?? null : null);
@@ -850,6 +877,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
         const cl = t?.closest?.('.xo-cluster') as SVGGElement | null | undefined;
         if (cl) {
           zoomToGroup((cl.dataset['ns'] ?? '').split(',').map(Number), cl.dataset['same'] === '1');
+        } else if (pin && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+          // Ctrl/Cmd or Shift: toggle the pin in the picked set (the multi-selection)
+          const g = data?.pins.find((q) => q.n === Number(pin.dataset['n']))?.guid;
+          if (g) document.dispatchEvent(new CustomEvent('xray:pin-pick', { detail: { guid: g, mode: 'toggle' } }));
         } else if (pin) {
           ui!.clist.hidden = true;
           selectPin(Number(pin.dataset['n']), true);
@@ -1244,6 +1275,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     ui = { region, lookSel, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, walk, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
     refreshGps();
     wire(map);
+    onCaptionPrefs(() => { if (ui && root && !root.hidden && data) render(false); });
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();

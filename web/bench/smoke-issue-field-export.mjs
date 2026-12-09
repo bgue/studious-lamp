@@ -81,6 +81,24 @@ try {
   await rows.nth(4).click({ modifiers: ['Control'] });
   const picked = await page.evaluate(() => window.__xrayField.picked().length);
   check('Ctrl-click picks three issues', picked === 3, String(picked));
+  const pinTog = await page.evaluate(() => { const g = window.__xrayBcf.currentTopics.map((t) => t.guid).find((x) => !window.__xrayField.picked().includes(x)); const n0 = window.__xrayField.picked().length; document.dispatchEvent(new CustomEvent('xray:pin-pick', { detail: { guid: g, mode: 'toggle' } })); const n1 = window.__xrayField.picked().length; document.dispatchEvent(new CustomEvent('xray:pin-pick', { detail: { guid: g, mode: 'toggle' } })); return [n0, n1, window.__xrayField.picked().length]; });
+  check('a Ctrl/Shift-click on a pin (xray:pin-pick) toggles it in the picked set', pinTog.join() === '3,4,3', pinTog.join());
+  // ---- captions next to the 3D pins, from the Issues list menu
+  await page.locator('[data-act=fi-menu-more]').click();
+  await page.getByRole('menuitem', { name: /Pin captions: off/ }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-bcf-cap]').length > 0, null, { timeout: 8000 }).catch(() => {});
+  const caps3d = await page.evaluate(() => [...document.querySelectorAll('[data-bcf-cap] text')].map((t) => t.textContent));
+  check('Pin captions on: the 3D view shows a caption next to the pins', caps3d.length > 0 && caps3d.every((t) => /^#\d+/.test(t)), JSON.stringify(caps3d.slice(0, 3)));
+  await page.evaluate(() => window.__xrayField.split.set(true));
+  await page.waitForFunction(() => document.querySelectorAll('[data-overhead-caps] .xo-vcap').length > 0, null, { timeout: 8000 }).catch(() => {});
+  const capsPlan = await page.evaluate(() => { const r = [...document.querySelectorAll('[data-overhead-caps] .xo-vcap')].map((e) => e.getBoundingClientRect()); let ov = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right && r[i].right > r[j].left && r[i].top < r[j].bottom && r[i].bottom > r[j].top) ov++; return { n: r.length, ov }; });
+  check('the viewer plan shows captions too, none overlapping', capsPlan.n > 0 && capsPlan.ov === 0, JSON.stringify(capsPlan));
+  await page.evaluate(() => window.__xrayField.split.set(false));
+  await page.waitForTimeout(300);
+  await page.locator('[data-act=fi-menu-more]').click();
+  await page.getByRole('menuitem', { name: /Pin captions: on/ }).click();
+  await page.waitForTimeout(300);
+  check('Pin captions off: no captions in 3D', (await page.evaluate(() => document.querySelectorAll('[data-bcf-cap]').length)) === 0);
   const btnText = await page.textContent('[data-act=fi-export-field-btn]');
   check('the header button says how many are selected', /Export 3 selected for the field/.test(btnText ?? ''), btnText ?? '');
   check('the selection bar offers Export, Clear, Select all and Set status', await page.evaluate(() => !!document.querySelector('[data-act=fi-export-field-picked]') && !!document.querySelector('[data-act=fi-pick-clear]') && !!document.querySelector('[data-act=fi-pick-all]') && !!document.querySelector('[data-act=fi-pick-status]')));

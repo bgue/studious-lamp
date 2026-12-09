@@ -452,6 +452,22 @@ form names the issues itself: `export field "Walk" for issues within 15 m of iss
 **Next**. The first button opens the options (Near me, Near this, the radius chips, Same level) as a popover over the plan, so the strip never
 takes more than a few percent of the plan's height and the plan and the 3D picture keep their share; the divider between them still drags.
 
+**Picking several issues.** In the Issues list, **Ctrl/Cmd-click** toggles a row, **Shift-click** picks the range, and the selection bar offers
+**Export**, **Select all**, **Set status** (for all picked at once) and **Clear**. **Ctrl/Cmd-click** or **Shift-click** on a pin in the 3D view or
+on the plan toggles that issue in the same set. Each way of picking feeds **Export for the field**, whose first choice is "the selected issues".
+
+**Pin captions on screen.** The **...** menu of the Issues list has **Pin captions: off/on** and, when on, the parts (**Number, Identifier, Tags, Title**).
+The captions appear next to the pins in the 3D view and on the plan, never overlapping (the selected and urgent issues keep theirs when it is crowded),
+and are the default of the export dialog.
+
+### Photos: the camera button
+
+There is no Photos tab: a photo belongs to an issue. The **camera button** (the toolbar, and the header of the Issues list) opens the camera on a
+phone, with **Choose a file instead** beside it; on a computer it opens the file picker. After the shot you can **mark it up** (arrows, text; Skip keeps it
+plain), then **Add to issue** asks where it goes: a list with the selected issue first, then the issues nearest to you, and **Create new issue**
+(type a title or leave it; the issue is made with the photo attached). The photos stay in the issue's detail (**Properties**, or the Issues sheet on a phone),
+and travel into the BCF, the exported page and the PDF sheets as before.
+
 ## 15.5 Older files
 
 Drawing sets from before the two-noun change could carry comments, a resolved flag, an assignee and a due date. A view has none

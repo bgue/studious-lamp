@@ -21,6 +21,8 @@ import { openMenu } from '../ui/popupMenu';
 import type { MenuItem } from '../ui/popupMenu';
 import { isOpenStatus } from './controller';
 import { buildReportBlock } from './reportUi';
+import { captionPrefs, setCaptionPrefs } from './captionPrefs';
+import { captionOn } from './issueCaption';
 import { topicTargets } from './reportModel';
 import { propRowsOf } from '../ui/propsView';
 
@@ -350,6 +352,10 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     ];
     const exp = (v: '2.1' | '3.0'): MenuEntry => ({ menu: 'more', order: 28, item: { label: `BCF ${v}`, act: `export-list-${v}`, title: `Download every issue as BCF ${v}` }, run: () => { bcf.includePrivate = false; void bcf.download(v); } });
     out.push(exp('2.1'), exp('3.0'));
+    const cp = captionPrefs();
+    const part = (label: string, key: 'number' | 'id' | 'tags' | 'title'): MenuEntry => ({ menu: 'more', order: 31, item: { label: `Caption: ${label} ${cp.spec[key] ? '✓' : '–'}`, act: `caption-${key}`, title: `Include the ${label.toLowerCase()} in the pin captions` }, run: () => { const spec = { ...cp.spec, [key]: !cp.spec[key] }; setCaptionPrefs({ on: cp.on || captionOn(spec), spec }); c.emit(); } });
+    out.push({ menu: 'more', order: 30, item: { label: cp.on ? 'Pin captions: on' : 'Pin captions: off', act: 'caption-toggle', sepBefore: true, title: 'Short text next to the pins in the 3D view and on the plan (number, identifier, tags, title). Never a person.' }, run: () => { setCaptionPrefs({ on: !cp.on && captionOn(cp.spec), spec: cp.spec }); c.emit(); } });
+    if (cp.on) out.push(part('Number', 'number'), part('Identifier', 'id'), part('Tags', 'tags'), part('Title', 'title'));
     const n = c.work?.counts();
     const some = !!n && (n.sketches > 0 || n.issues > 0);
     out.push({

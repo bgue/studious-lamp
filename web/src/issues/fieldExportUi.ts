@@ -28,6 +28,7 @@ const CSS = `
 .fx .fx-sub{padding:0 16px 8px;opacity:.75;font-size:12px}
 .fx fieldset{border:0;border-top:1px solid var(--border,#3b424b);margin:0;padding:10px 16px}
 .fx legend{font-weight:600;padding:0 6px 0 0;float:left;width:100%;margin-bottom:6px}
+.fx legend + *{clear:both}
 .fx label{display:flex;gap:8px;align-items:center;padding:3px 0;min-height:28px}
 .fx label.fx-ind{padding-left:22px}
 .fx input[type=radio],.fx input[type=checkbox]{flex:none;width:16px;height:16px;margin:0;padding:0}
