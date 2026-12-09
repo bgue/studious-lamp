@@ -231,3 +231,101 @@ def test_a_hidden_model_hides_its_counts_from_the_list_totals(world: World) -> N
         user = views.list_models(uow.conn(), SCOPE, viewer=USER)
     assert [m.id for m in user] == [ids.open_model, ids.open_ext]
     assert all(m.revisions <= 1 and m.scopes == 1 for m in user)
+
+
+# --- a scope with a document of its own (review F1): the stricter of model and document wins ------
+
+
+def build_scope_documents(
+    world: World, with_hidden: bool = True
+) -> tuple[dict[str, str], set[str]]:
+    """Open models (stored and external) with scopes that have, or lack, a document of their own.
+
+    Returns the scope ids by name and the names a reader without clearance must not see. A hidden
+    scope document sits under an open model; a hidden model keeps its scope hidden whatever the
+    scope's own document is."""
+    open_model = world.stored(doc=world.open_doc, title="open stored")
+    open_ext = world.register(title="open external")
+    hidden_model = (
+        world.stored(doc=world.secret_doc, title="hidden stored") if with_hidden else open_model
+    )
+    ext_place = {"storage": "external", "locator": LOCATOR}
+    own = {"storage": "stored", "document_id": world.open_doc}
+    secret = {"storage": "stored", "document_id": world.secret_doc}
+    plan: list[tuple[str, str, dict[str, Any], bool]] = [
+        ("open_own_open", open_model, own, False),
+        ("open_no_doc", open_model, ext_place, False),
+        ("ext_own_open", open_ext, own, False),
+        ("ext_no_doc", open_ext, ext_place, False),
+        ("open_own_hidden", open_model, secret, True),
+        ("ext_own_hidden", open_ext, secret, True),
+        ("hidden_model_open_doc", hidden_model, own, True),
+        ("hidden_model_hidden_doc", hidden_model, secret, True),
+    ]
+    scopes: dict[str, str] = {}
+    hidden: set[str] = set()
+    for name, model, place, is_hidden in plan:
+        if is_hidden and not with_hidden:
+            continue
+        scopes[name] = str(
+            world.call("dora", "AddScope", model_id=model, title=name, **place).stream_id
+        )
+        if is_hidden:
+            hidden.add(name)
+    return scopes, hidden
+
+
+@pytest.mark.parametrize("reader", list(READERS))
+def test_a_scope_with_a_hidden_document_is_hidden_under_an_open_model(
+    world: World, reader: str
+) -> None:
+    scopes, hidden = build_scope_documents(world)
+    sees_all = reader in MAY_READ_RESTRICTED
+    answer = hidden_ids(world, reader, list(scopes.values()))
+    for name, scope_id in scopes.items():
+        assert (scope_id in answer) is (name in hidden and not sees_all), (name, reader)
+    viewer = viewer_of(reader)
+    with open_uow(world.db, readonly=True) as uow:
+        listed = {s.title for s in views.list_scopes(uow.conn(), SCOPE, viewer=viewer)}
+        for name, scope_id in scopes.items():
+            got = views.get_scope(uow.conn(), SCOPE, scope_id, viewer=viewer)
+            assert (got is not None) is (sees_all or name not in hidden), (name, reader)
+    assert listed == (set(scopes) if sees_all else set(scopes) - hidden)
+
+
+@pytest.mark.parametrize("reader", list(READERS))
+def test_a_scope_document_hidden_vs_never_existed_reads_the_same(
+    world: World, reader: str, new_db: Callable[[], DbTarget]
+) -> None:
+    """The twin of the scope document: same models (counts of scopes included), same scopes."""
+    scopes, hidden = build_scope_documents(world)
+    target = new_db()
+    create_schema(target)
+    twin = World(target)
+    twin_scopes, _ = build_scope_documents(twin, with_hidden=False)
+    viewer = viewer_of(reader)
+
+    def shown(w: World) -> tuple[list[tuple[object, ...]], list[tuple[object, ...]]]:
+        with open_uow(w.db, readonly=True) as uow:
+            conn = uow.conn()
+            models = views.list_models(conn, SCOPE, viewer=viewer)
+            found = views.list_scopes(conn, SCOPE, viewer=viewer)
+        return (
+            sorted((m.title, m.storage, m.lifecycle, m.revisions, m.scopes) for m in models),
+            sorted((s.title, s.storage, s.lifecycle, s.locator is None) for s in found),
+        )
+
+    if reader in MAY_READ_RESTRICTED:
+        assert len(shown(world)[1]) == len(scopes)
+        return
+    assert shown(world) == shown(twin)
+    assert len(shown(world)[1]) == len(twin_scopes)
+    never = "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9"
+    with open_uow(world.db, readonly=True) as uow:
+        for name in hidden:
+            assert views.get_scope(uow.conn(), SCOPE, scopes[name], viewer=viewer) is None
+        assert views.get_scope(uow.conn(), SCOPE, never, viewer=viewer) is None
+    for name in sorted(hidden)[:1]:  # a command on it is refused as on an id that never existed
+        assert refusal(world, "rob", "RetireScope", scope_id=scopes[name], reason="r") == refusal(
+            world, "rob", "RetireScope", scope_id=never, reason="r"
+        )

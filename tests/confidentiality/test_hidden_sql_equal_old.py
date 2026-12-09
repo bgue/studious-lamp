@@ -251,6 +251,10 @@ TABLES = {
     "documents.DerivedDocument": "cur_documents_derived_document",
     "documents.ProcessingJob": "cur_documents_processing_job",
     "core.Constraint": "cur_core_constraint",
+    "models.Model": "cur_models_model",
+    "models.ModelRevision": "cur_models_model_revision",
+    "models.Scope": "cur_models_scope",
+    "models.Viewpoint": "cur_models_viewpoint",
 }
 Row = tuple[str, str, Mapping[str, Any]]  # (record id, type, columns of its type table)
 
@@ -332,6 +336,20 @@ def world_rows() -> list[Row]:
     add("si_res", "scaffold.ScaffoldInspection", scaffold_id="sf_res")
     add("si_int", "scaffold.ScaffoldInspection", scaffold_id="sf_int")
     add("si_req", "scaffold.ScaffoldInspection", scaffold_id="sf_req")
+    # models (P2-VP2 S4): a stored model by its document, an external one by its own class, and
+    # a revision, a scope (no document of its own: the second subject of ``ALSO_SUBJECT_LINKS``
+    # is the old statement's blind spot, tested in the models module) and a viewpoint by model
+    add("mo_res", "models.Model", document_id="d_res")
+    add("mo_int", "models.Model", document_id="d_int")
+    add("mo_ext_res", "models.Model", confidentiality="restricted")
+    add("mo_ext_int", "models.Model")
+    add("mr_res", "models.ModelRevision", model_id="mo_ext_res")
+    add("mr_int", "models.ModelRevision", model_id="mo_ext_int")
+    add("ms_res", "models.Scope", model_id="mo_res")
+    add("ms_int", "models.Scope", model_id="mo_int")
+    add("ms_ext", "models.Scope", model_id="mo_ext_res")
+    add("mv_res", "models.Viewpoint", model_id="mo_res")
+    add("mv_int", "models.Viewpoint", model_id="mo_int")
     # forms: classes, drafts, authors, subjects, intake
     done = "2026-11-01"
     add("f_int", SUB, answer_class="internal", author="user:ann", submitted_on=done)
@@ -461,6 +479,7 @@ def test_the_world_has_every_source_and_both_hops() -> None:
         "cur_documents_document",
         "cur_forms_submission",
         "cur_legacy_load_run",
+        "cur_models_model",
     }
     assert _HOPS == 2
     assert {row[0] for row in SUBJECT_LINKS if is_module_record_type(row[0])} == {

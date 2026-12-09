@@ -64,12 +64,14 @@ def _s(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
-def _model_sql(where: str) -> str:
+def _model_sql(where: str, scope_ok: str) -> str:
+    """``scope_ok`` keeps the count of scopes to the ones the viewer may read (a scope may be
+    hidden with a document of its own under a model that is not)."""
     return (
         "SELECT m.id, r.title, m.storage, m.document_id, m.lifecycle, m.registered_by, "
         "r.created_at, m.retired_by, m.retire_reason, "
         f"(SELECT COUNT(*) FROM {REVISION_TABLE} x WHERE x.model_id = m.id) AS revisions, "
-        f"(SELECT COUNT(*) FROM {SCOPE_TABLE} y WHERE y.model_id = m.id) AS scopes "
+        f"(SELECT COUNT(*) FROM {SCOPE_TABLE} y WHERE y.model_id = m.id AND {scope_ok}) AS scopes "
         f"FROM {MODEL_TABLE} m JOIN cur_core_record r ON r.id = m.id "
         f"WHERE r.scope = :scope AND r.voided = :no AND {where} "
         f"ORDER BY r.created_at, m.id LIMIT {LIMIT}"
@@ -95,8 +97,9 @@ def _model_row(raw: Any) -> ModelRow:
 def list_models(conn: Connection, scope: str, *, viewer: Viewer = LOWEST) -> list[ModelRow]:
     """The models of a project the viewer may read, oldest first, at most 200."""
     visible, extra = confidentiality.not_hidden("m.id", viewer)
+    scope_ok, more = confidentiality.not_hidden_each("y.id", viewer)
     rows = conn.execute(
-        text(_model_sql(visible)), {"scope": scope, "no": False, **extra}
+        text(_model_sql(visible, scope_ok)), {"scope": scope, "no": False, **extra, **more}
     ).mappings()
     return [_model_row(raw) for raw in rows]
 
@@ -106,9 +109,10 @@ def get_model(
 ) -> ModelRow | None:
     """One model, or ``None`` when it is absent, hidden or of another project."""
     visible, extra = confidentiality.not_hidden("m.id", viewer)
-    statement = text(_model_sql(f"m.id = :id AND {visible}"))
+    scope_ok, more = confidentiality.not_hidden_each("y.id", viewer)
+    statement = text(_model_sql(f"m.id = :id AND {visible}", scope_ok))
     raw = (
-        conn.execute(statement, {"scope": scope, "no": False, "id": model_id, **extra})
+        conn.execute(statement, {"scope": scope, "no": False, "id": model_id, **extra, **more})
         .mappings()
         .first()
     )
