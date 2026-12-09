@@ -80,6 +80,14 @@ class FsObjectStore:
     def exists(self, key: str) -> bool:
         return self.path_for(key).is_file()
 
+    def delete(self, key: str) -> None:
+        """Remove the object at ``key``. Idempotent: a key that holds nothing is not an error.
+
+        Not part of the ``ObjectStore`` Protocol; the held store of web uploads finds it at run
+        time (``tl_core.files.uploads``). ``InvalidObjectKey`` for a bad key.
+        """
+        self.path_for(key).unlink(missing_ok=True)
+
     def presign_put(self, key: str, *, expires_s: int) -> str:
         """A one-upload URL. Content keys (``sha256/...``) are refused: they are written only by
         ``put``, which verifies the bytes, so an unverified URL upload can never create one."""

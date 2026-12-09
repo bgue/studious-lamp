@@ -18,6 +18,9 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 #: The scan form (P2-QR-S3) holds no token either: a signed-in lookup that changes nothing, held to
 #: the same origin check (``check_scan_origin``).
 EXEMPT = {("POST", "/web/sign-in"), ("POST", "/web/q")}
+#: Routes whose token is the ``X-CSRF-Token`` header only, never a form field: the upload route
+#: refuses before any body is read (``csrf.verify`` would parse the multipart form first).
+HEADER_ONLY = {("POST", "/web/uploads/p/{project}")}
 #: What a path parameter is filled with when the walk calls a route; an unlisted name gets "x".
 FILL = {"project": "P123", "command": "CloseTechnical", "rest": "nowhere", "log": "rfis"}
 PARAM = re.compile(r"\{(\w+)(?::\w+)?\}")
@@ -122,6 +125,8 @@ def test_every_unsafe_web_route_is_csrf_checked(fresh_world: Any, k: Any) -> Non
         assert len(bodies) == 1, f"{method} {template}: the refusal says which check failed"
         # the right token and the own origin pass the CSRF stage: the route's own answer follows
         for how in ("form", "header"):
+            if how == "form" and (method, template) in HEADER_ONLY:
+                continue
             session = world.web("bob")  # a new session: sign-out ends the one it is called with
             kwargs = (
                 dict(headers=own, data=body_of(session.csrf))

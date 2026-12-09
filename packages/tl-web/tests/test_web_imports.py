@@ -128,8 +128,14 @@ def test_tl_web_has_no_sqlalchemy_no_cur_names_and_no_core_query_import() -> Non
             assert not name.startswith("sqlalchemy"), f"{rel}:{line} imports {name}"
             if name.startswith("tl_core") and line not in annotations:
                 # the auth service, the viewer context (not a query: the scan page reads it) and the
-                # forms page's one pure projection (no I/O) of questions into the renderer's model
-                allowed = ("tl_core.auth", "tl_core.confidentiality", "tl_core.forms.surveyjs")
+                # forms page's one pure projection (no I/O) of questions into the renderer's model,
+                # and the held store of web uploads (P2-VP2-S8: a store, not a query)
+                allowed = (
+                    "tl_core.auth",
+                    "tl_core.confidentiality",
+                    "tl_core.forms.surveyjs",
+                    "tl_core.files.uploads",
+                )
                 assert name.startswith(allowed), f"{rel}:{line} imports {name}"
             if name.startswith("tl_tui"):
                 assert rel.name == "present.py", f"{rel}:{line} imports {name}"
