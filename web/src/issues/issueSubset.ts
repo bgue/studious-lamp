@@ -15,6 +15,8 @@ import { levelBands } from './overheadRegion';
 import { RefError, distanceBetween, resolveRef } from './relations';
 
 export interface SubsetSpec {
+  /** The chosen issues: pin numbers (`12`, `#12`), external ids or guids. The other fields then narrow this list (the multi-selection of the Issues list). */
+  ids?: readonly string[];
   where?: string;
   near?: string;
   radius?: number;
@@ -62,12 +64,25 @@ export function subsetTopics(topics: readonly FieldTopic[], scene: SceneModel | 
   const parts: string[] = [];
   let out = [...topics];
   let centre: Vec3 | null = null;
+  const ids = (spec.ids ?? []).map((x) => String(x).trim()).filter(Boolean);
+  if (spec.ids !== undefined) {
+    if (!ids.length) throw new SubsetError('ids: give at least one issue number, such as ["12", "#15"]');
+    const nums = new Set<number>();
+    const keys = new Set<string>();
+    for (const id of ids) {
+      const m = /^#?(\d+)$/.exec(id);
+      if (m) nums.add(Number(m[1])); else keys.add(id.toLowerCase());
+    }
+    out = out.filter((t) => (t.pinNumber !== undefined && nums.has(t.pinNumber)) || keys.has(t.guid.toLowerCase()) || (!!t.field?.externalId && keys.has(t.field.externalId.toLowerCase())));
+    parts.push(`${out.length} chosen issue${out.length === 1 ? '' : 's'}`);
+  }
   const where = (spec.where ?? '').trim();
   if (where) {
     const hit = applyFilter(issueTable(topics, scene), where);
     if (hit.error) throw new SubsetError(`where: ${hit.error.bare}`);
     const keep = new Set(hit.rows);
-    out = topics.filter((_, i) => keep.has(i));
+    const chosen = new Set(out.map((t) => t.guid));
+    out = topics.filter((t, i) => keep.has(i) && chosen.has(t.guid));
     parts.push(where);
   }
   const near = (spec.near ?? '').trim();
@@ -183,6 +198,8 @@ export function uniqueName(name: string, taken: Set<string>): string {
 
 export interface Job {
   name?: string;
+  /** The chosen issues (pin numbers, external ids or guids), see SubsetSpec. */
+  ids?: string[];
   where?: string;
   region?: string;
   near?: string;
@@ -218,7 +235,7 @@ export interface Job {
 }
 
 const JOB_KEYS: Record<string, 'string' | 'number' | 'boolean' | 'strings'> = {
-  name: 'string', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
+  name: 'string', ids: 'strings', captions: 'strings', compass: 'boolean', headingUp: 'boolean', nearbyMode: 'boolean', where: 'string', region: 'string', near: 'string', radius: 'number', sameLevel: 'boolean', splitBy: 'string', look: 'string',
   format: 'string', gps: 'boolean', props: 'strings', title: 'string', fileName: 'string', cut: 'number',
   render: 'boolean', png: 'boolean', width: 'number', height: 'number', scale: 'number', shots: 'boolean', shotLimit: 'number',
   panes: 'string', panel: 'string', photos: 'boolean', progress: 'boolean', nearby: 'number', nearPin: 'number',

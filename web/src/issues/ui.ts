@@ -46,6 +46,7 @@ textarea.is-in { resize: vertical; }
 .is-hbtn { position: relative; font: inherit; font-size: 12px; height: 26px; min-width: 26px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--is-line); background: transparent; color: var(--is-fg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 auto; }
 .is-hbtn:hover { background: var(--is-hover); }
 .is-hbtn[aria-expanded=true] { border-color: var(--is-accent); }
+.is-hbtn.is-fx { width: 100%; margin: 2px 0 4px; border-color: var(--is-accent); font-weight: 600; }
 .is-hbtn.is-icon { font-weight: 700; font-size: 15px; line-height: 1; }
 .is-badge { background: var(--is-accent); color: #fff; border-radius: 8px; min-width: 16px; height: 16px; line-height: 16px; font-size: 10.5px; text-align: center; padding: 0 4px; font-weight: 700; }
 .is-filter { flex: 0 0 auto; }
@@ -397,10 +398,18 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     return hdr;
   }
 
+  /** The way to the field export, in the list header area: always one tap away, and says how many issues are selected. */
+  function exportRow(): HTMLElement {
+    const n = window.__xrayField?.picked().length ?? 0;
+    const b = el('button', 'is-hbtn is-fx', { type: 'button', 'data-act': 'fi-export-field-btn', 'data-keep': 'fi-export-btn', title: 'An interactive page (plan, 3D, GPS, compass) or PDF sheets of the selected or shown issues, for people on site' }, n ? `Export ${n} selected for the field…` : 'Export for the field…');
+    b.addEventListener('click', () => { void window.__xrayField?.exportField(); });
+    return b;
+  }
+
   function issuesList(): HTMLElement[] {
     const f = c.field;
     if (!f) return plainList();
-    const out: HTMLElement[] = [header(f)];
+    const out: HTMLElement[] = [header(f), exportRow()];
     const np = c.pendingProposals().length;
     if (np > 0) {
       const b = el('button', 'is-fchip', { type: 'button', 'data-proposed-filter': '', 'aria-pressed': String(c.showProposed), 'data-help-key': 'Issues panel/Agent proposals' }, `Proposed by agent (${np})`);

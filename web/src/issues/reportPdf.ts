@@ -21,6 +21,8 @@ export interface IssueImages {
   snapshot?: ReportImage;
   plan?: ReportImage;
   section?: ReportImage;
+  /** The plan of the pins around the issue (the overhead view, a few metres around it). */
+  site?: ReportImage;
   /** The photos of the issue, flattened (marks burned in), with their captions. */
   photos?: Array<{ image: ReportImage; caption: string; takenAt?: string; lat?: number; lon?: number }>;
 }
@@ -29,6 +31,12 @@ export interface ReportPdfOptions {
   page: PageSize;
   /** Who made the report (the remembered author), for the Author field of the file. */
   author?: string;
+  /** Leave the cover (the summary: counts and the table of issues) out: one sheet per issue. Default true. */
+  summary?: boolean;
+  /** The title of the cover and of the file (default "Issue report"). */
+  title?: string;
+  /** The pin caption of each issue by guid (issueCaption.ts), printed under the title of its sheet. */
+  captions?: ReadonlyMap<string, string>;
 }
 
 const INK: Rgb = [0.1, 0.1, 0.12];
@@ -94,7 +102,7 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
   const { w: W, h: H } = REPORT_PAGES[o.page];
   const when = formatDate(model.date);
   doc.info = {
-    title: `Issue report - ${model.modelName}`,
+    title: `${o.title?.trim() || 'Issue report'} - ${model.modelName}`,
     subject: model.filter,
     creator: 'X-ray mode for BIM reference viewer',
     created: model.date,
@@ -112,7 +120,8 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
   // ---------------------------------------------------------------- the cover
   const cap = coverCapacity(H);
   const coverRows: ReportIssue[][] = [];
-  for (let i = 0; i < Math.max(1, model.issues.length); ) {
+  const withCover = o.summary !== false;
+  for (let i = 0; withCover && i < Math.max(1, model.issues.length); ) {
     const n = coverRows.length === 0 ? cap.first : cap.rest;
     coverRows.push(model.issues.slice(i, i + n));
     i += n;
@@ -138,7 +147,7 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
     coverPages.push(p);
     let y = H - MARGIN;
     if (ci === 0) {
-      p.text(MARGIN, y - 20, 'Issue report', { size: 22, bold: true, color: INK });
+      p.text(MARGIN, y - 20, ellipsize(o.title?.trim() || 'Issue report', tableW, 22, true), { size: 22, bold: true, color: INK });
       y -= 44;
       const m1 = ellipsize(model.modelName || 'Model', tableW, 13, true);
       p.text(MARGIN, y - 4, m1, { size: 13, bold: true, color: INK });
@@ -200,8 +209,10 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
         p.rect(MARGIN - 8, y - bh, W - 2 * MARGIN + 16, bh, { fill: BAND });
         p.text(MARGIN, y - 15, `Issue ${issue.number}`, { size: 8.5, bold: true, color: DIM });
         const back = 'Back to the list';
-        p.text(W - MARGIN - textWidth(back, 8.5), y - 15, back, { size: 8.5, color: LINK });
-        p.linkToPage(W - MARGIN - textWidth(back, 8.5), y - 18, textWidth(back, 8.5), 12, coverPages[0]!);
+        if (coverPages[0]) {
+          p.text(W - MARGIN - textWidth(back, 8.5), y - 15, back, { size: 8.5, color: LINK });
+          p.linkToPage(W - MARGIN - textWidth(back, 8.5), y - 18, textWidth(back, 8.5), 12, coverPages[0]);
+        }
         lines.forEach((l, k) => p.text(MARGIN, y - 33 - k * 19, l, { size: 15, bold: true, color: INK }));
         y -= bh + 12;
       } else {
@@ -227,7 +238,9 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
     };
 
     // fields, three columns
+    const caption = o.captions?.get(issue.guid) ?? '';
     const fields: Array<[string, string, Rgb?]> = [
+      ...(caption ? [['Caption', caption] as [string, string]] : []),
       ['Status', issue.status || '-', statusColour(issue)],
       ['Priority', issue.priority || '-', /high|critical|urgent|major/i.test(issue.priority) ? HIGH : INK],
       ['Type', issue.type || '-'],
@@ -271,8 +284,8 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
       paragraph(`${issue.sheet.name} (${issue.sheet.docName}), page ${issue.sheet.page}`);
       flow.y -= 2;
     }
-    if (imgs.snapshot || imgs.plan || imgs.section) {
-      const side = !!(imgs.plan || imgs.section);
+    if (imgs.snapshot || imgs.plan || imgs.section || imgs.site) {
+      const side = !!(imgs.plan || imgs.section || imgs.site);
       heading(issue.sheet ? 'Region of the sheet' : side ? 'Views' : 'View');
       const rowH = ROW_H;
       const leftW = side ? Math.round(width * 0.58) : width;
@@ -283,11 +296,11 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
         place(imgs.snapshot, { x: left, y: top - f.h, w: f.w, h: f.h });
       }
       if (side) {
-        // Plan above Section in the column right of the snapshot, each with its name under it.
+        // Plan above Section (and the site plan) in the column right of the snapshot, each with its name under it.
         const x0 = left + leftW + 14;
         const bw = width - leftW - 14;
-        const bh = (rowH - 2 * 11 - 8) / 2;
-        const items: Array<[string, ReportImage | undefined]> = [['Plan', imgs.plan], ['Section', imgs.section]];
+        const items = ([['Site plan', imgs.site], ['Plan', imgs.plan], ['Section', imgs.section]] as Array<[string, ReportImage | undefined]>).filter((x) => !!x[1]);
+        const bh = (rowH - items.length * 11 - (items.length - 1) * 8) / items.length;
         items.forEach(([label, im], k) => {
           const oy = top - k * (bh + 11 + 8);
           if (!im) return;
@@ -365,7 +378,7 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
     const lbl = String(n);
     r.page.text(MARGIN + cols[6]!.x + 3, r.y + 5, lbl, { size: 9, color: DIM });
   }
-  doc.outline.push({ title: 'Cover', page: coverPages[0]! });
+  if (coverPages[0]) doc.outline.push({ title: 'Cover', page: coverPages[0] });
   for (const i of model.issues) {
     const p = firstPage.get(i.guid);
     if (p) doc.outline.push({ title: `${i.number}. ${i.title}`.slice(0, 120), page: p });
@@ -373,7 +386,7 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
   const total = doc.pages.length;
   doc.pages.forEach((p, k) => {
     p.line(MARGIN, FOOT, W - MARGIN, FOOT, { color: LINE, width: 0.4 });
-    p.text(MARGIN, FOOT - 12, ellipsize(`Issue report, ${model.modelName}`, W - 2 * MARGIN - 80, 8), { size: 8, color: DIM });
+    p.text(MARGIN, FOOT - 12, ellipsize(`${o.title?.trim() || 'Issue report'}, ${model.modelName}`, W - 2 * MARGIN - 80, 8), { size: 8, color: DIM });
     const t = `Page ${k + 1} of ${total}`;
     p.text(W - MARGIN - textWidth(t, 8), FOOT - 12, t, { size: 8, color: DIM });
   });

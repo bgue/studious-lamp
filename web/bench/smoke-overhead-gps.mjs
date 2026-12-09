@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { gear } from './overheadGear.mjs';
+import { gear, nbOption } from './overheadGear.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -163,7 +163,7 @@ try {
     const within = (r) => order.filter((x) => x.d <= r).length;
     check('viewer: Nearby opens anchored on the shown issue, radius chips 10, 25, 50, 100 with 25 on', !n0.hidden && n0.mode === 'this' && /^Near #\d+ /.test(n0.anchor) && n0.chips === '10,25,50,100' && n0.r === '25', JSON.stringify(n0));
     check('viewer: the count reads "N within 25 m" and matches the plan distances', n0.count === `${within(25)} within 25 m`, `${n0.count} vs ${within(25)}`);
-    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+    await nbOption(vp, '[data-overhead-nearby] .xo-chips button[data-r="100"]');
     const n100 = await nbv();
     check('viewer: the radius chips change the count', n100.count === `${within(100)} within 100 m` && n100.r === '100', `${n100.count} vs ${within(100)}`);
     const seen = [];
@@ -186,16 +186,16 @@ try {
     await vp.evaluate(() => { const b = document.querySelector('[data-overhead-nearby]'); const r = b.getBoundingClientRect(); const ev = (t, x) => new PointerEvent(t, { pointerType: 'touch', pointerId: 7, clientX: x, clientY: r.top + 20, bubbles: true }); b.dispatchEvent(ev('pointerdown', r.left + 200)); b.dispatchEvent(ev('pointerup', r.left + 100)); });
     check('viewer: a swipe left is Next', (await nbv()).sel === order[0].n);
     // Near this: the shown issue becomes the anchor
-    await vp.click('[data-act=overhead-nb-this]');
+    await nbOption(vp, '[data-act=overhead-nb-this]');
     const a2 = await nbv();
     const anchor2 = vd.pins.find((p) => p.n === a2.sel);
     const order2 = vd.pins.filter((p) => p.n !== anchor2.n).map((p) => ({ n: p.n, d: dist(anchor2, p) })).sort((a, b) => a.d - b.d || a.n - b.n);
     await vp.click('[data-act=overhead-nb-next]');
     check('viewer: Near this re-anchors on the shown issue and the list is sorted from it', new RegExp(`^Near #${anchor2.n} `).test(a2.anchor) && (await nbv()).sel === order2[0].n, `${a2.anchor}`);
-    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="10"]');
+    await nbOption(vp, '[data-overhead-nearby] .xo-chips button[data-r="10"]');
     const n10 = await nbv();
     check('viewer: the radius changes the list (10 m)', n10.count === `${order2.filter((x) => x.d <= 10).length} within 10 m`, n10.count);
-    await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+    await nbOption(vp, '[data-overhead-nearby] .xo-chips button[data-r="100"]');
     await vp.click('[data-act=overhead-nb-next]');
     await vp.screenshot({ path: join(shots, 'viewer-nearby.png') });
     await vp.setViewportSize({ width: 360, height: 740 });
@@ -225,7 +225,7 @@ try {
       await vp.click('[data-act=overhead-nb-menu-go]');
       check('viewer: Work near this anchors on the pressed pin without selecting it first; the anchor has its own ring and the label names it', new RegExp(`^Near #${pA.n} \\S`).test(await lab()) && (await ringOf()), await lab());
       const ordA = vd.pins.filter((p) => p.n !== pA.n).map((p) => ({ n: p.n, d: dist(vd.pins.find((q) => q.n === pA.n), p) })).sort((a, b) => a.d - b.d || a.n - b.n);
-      await vp.click('[data-overhead-nearby] .xo-chips button[data-r="100"]');
+      await nbOption(vp, '[data-overhead-nearby] .xo-chips button[data-r="100"]');
       await vp.click('[data-act=overhead-nb-next]');
       await vp.click('[data-act=overhead-nb-next]');
       check('viewer: flipping from the chosen anchor keeps it ("Near #' + pA.n + '") and walks its list', new RegExp(`^Near #${pA.n} `).test(await lab()) && (await nbv()).sel === ordA[1]?.n, `${await lab()} ${(await nbv()).sel} vs ${ordA[1]?.n}`);

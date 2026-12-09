@@ -6,6 +6,7 @@
 //   file: the absolute path of the exported page. desktopShot / phoneShot: file names for the screenshots (in shotsDir), or omitted.
 
 import { join } from 'node:path';
+import { nbOption } from './overheadGear.mjs';
 
 export async function htmlPanelChecks({ browser, file, check, errors, has3d, shotsDir, desktopShot, phoneShot, label = 'page' }) {
   const L = (s) => `${label}: ${s}`;
@@ -325,7 +326,7 @@ export async function viewerNearbyChecks({ page, check, label = 'viewer' }) {
   await page.click('[data-act=overhead-nearby]');
   const s0 = await st();
   check(L('nearby (no GPS): a selected pin, then Nearby: it is the anchor ("Near #n title")'), s0.on && new RegExp(`^Near #${anchor.n} \\S`).test(s0.label), JSON.stringify(s0));
-  await page.click(`[data-overhead-nearby] .xo-chips button[data-r="${R}"]`);
+  await nbOption(page, `[data-overhead-nearby] .xo-chips button[data-r="${R}"]`);
   const s1 = await st();
   check(L('nearby (no GPS): the count is "N within R m" from the plan distances'), s1.count === `${list.length} within ${R} m`, `${s1.count} vs ${list.length}`);
   await page.click('[data-act=overhead-nb-next]');
@@ -340,7 +341,7 @@ export async function viewerNearbyChecks({ page, check, label = 'viewer' }) {
   await page.evaluate((g) => window.__xrayField.overhead.view.setSelected(g, false), far.guid);
   const t1 = await st();
   check(L('nearby (no GPS): a pin outside the list is selected without moving the anchor, and the button says "Re-centre here"'), t1.sel === far.n && t1.label === s0.label && t1.this === 'Re-centre here', JSON.stringify(t1));
-  await page.click('[data-act=overhead-nb-this]');
+  await nbOption(page, '[data-act=overhead-nb-this]');
   const t2 = await st();
   check(L('nearby (no GPS): Re-centre here moves the anchor to that pin'), new RegExp(`^Near #${far.n} `).test(t2.label), t2.label);
   // the issue details' What's nearby anchors on the issue it shows
