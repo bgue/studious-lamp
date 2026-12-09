@@ -11,7 +11,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from tl_core.settings import reset_setting, set_setting
+from tl_core.settings import lock_setting, reset_setting, set_setting
 from tl_core.settings.checks import WRITE_CHECKS
 from tl_core.viewer.origin import REFUSE_SHAPE
 from tl_web import app as web_app
@@ -26,11 +26,27 @@ KEYS = (
     ("viewer.pane.enabled", "project:OTHER"),
     ("viewer.navigation.enabled", f"project:{PROJECT}"),
 )
+PAGE = f"/web/p/{PROJECT}/rfis"
+RAIL = 'id="tl-viewer-rail"'
 FRAME = (
     '<iframe id="tl-viewer-frame" src="https://viewer.example.org/" sandbox="allow-scripts '
     'allow-same-origin allow-downloads" allow="" referrerpolicy="no-referrer" title="Model viewer" '
     'data-origin="https://viewer.example.org" data-navigation="off"></iframe>'
 )
+
+
+PERSONAL = ("ui.web.viewer_pane", "ui.web.viewer_navigation")
+NAMES = ("bob", "ctl", "boss", "amy")
+
+
+def clear_personal(uow: Any) -> None:
+    """No lock and no value of the two personal switches at any layer the tests use."""
+    for key in PERSONAL:
+        lock_setting(
+            uow, key=key, locked=False, bounds=None, actor="system:test", source="test", reason="t"
+        )
+        for layer in ("company", f"project:{PROJECT}", *(f"user:{n}" for n in NAMES)):
+            reset_setting(uow, key=key, layer=layer, actor="system:test", source="test", reason="t")
 
 
 def configure(
@@ -48,6 +64,7 @@ def configure(
     (``test_viewer_pane.py`` tests that), and the mount must still treat them as off.
     """
     with patch.dict(WRITE_CHECKS, clear=True), world.backend(False) as uow:
+        clear_personal(uow)
         for key, layer in KEYS:
             reset_setting(
                 uow,
@@ -112,19 +129,71 @@ def test_the_entry_path_is_the_only_thing_after_the_origin(world: Any) -> None:
     assert 'data-origin="https://viewer.example.org"' in response.text
 
 
-def test_navigation_is_off_in_the_frame_attribute(world: Any) -> None:
-    app = configure(world)
+def put(world: Any, key: str, layer: str, value: Any) -> None:
     with world.backend(False) as uow:
         set_setting(
-            uow,
-            key="viewer.navigation.enabled",
-            layer=f"project:{PROJECT}",
-            value=True,
-            actor="system:test",
-            source="test",
-            reason="t",
+            uow, key=key, layer=layer, value=value, actor="system:test", source="test", reason="t"
         )
-    assert 'data-navigation="off"' in pane(signed_in(world, app)).text  # S3 owns the real answer
+
+
+def lock(world: Any, key: str) -> None:
+    with world.backend(False) as uow:
+        lock_setting(
+            uow, key=key, locked=True, bounds=None, actor="system:test", source="test", reason="t"
+        )
+
+
+NAV = "ui.web.viewer_navigation"
+ON = FRAME.replace('data-navigation="off"', 'data-navigation="on"')
+
+
+def test_navigation_is_off_by_default_and_on_only_for_the_person_who_turned_it_on(
+    world: Any,
+) -> None:
+    app = configure(world)
+    put(world, "viewer.navigation.enabled", f"project:{PROJECT}", True)
+    bob, ctl = signed_in(world, app, "bob"), signed_in(world, app, "ctl")
+    assert pane(bob).text == FRAME  # a new person: navigation is off
+    put(world, NAV, "user:bob", True)
+    assert pane(bob).text == ON and pane(ctl).text == FRAME  # the next request, nobody else
+    assert ON.replace('"on"', '"off"') == FRAME  # nothing else differs
+
+
+def test_off_test_h_navigation_attribute_is_off_for_personal_off_locked_off_and_the_project_flag(
+    world: Any,
+) -> None:
+    flag = "viewer.navigation.enabled"
+
+    def frame_after(setup: Any) -> str:
+        app = configure(world)
+        put(world, flag, f"project:{PROJECT}", True)
+        setup()
+        return str(pane(signed_in(world, app, "bob")).text)
+
+    assert frame_after(lambda: put(world, NAV, "user:bob", True)) == ON  # the control: on
+    assert frame_after(lambda: None) == FRAME  # the default
+    assert frame_after(lambda: put(world, NAV, "user:bob", False)) == FRAME  # personal off
+
+    def locked_off() -> None:
+        put(world, NAV, "user:bob", True)
+        put(world, NAV, "company", False)
+        lock(world, NAV)
+
+    assert frame_after(locked_off) == FRAME
+
+    def project_flag_off() -> None:
+        put(world, NAV, "user:bob", True)
+        put(world, flag, f"project:{PROJECT}", False)
+
+    assert frame_after(project_flag_off) == FRAME
+
+
+def test_the_personal_pane_switch_removes_the_pane_for_that_person_only(world: Any) -> None:
+    app = configure(world)
+    put(world, "ui.web.viewer_pane", "user:bob", False)
+    bob, ctl = signed_in(world, app, "bob"), signed_in(world, app, "ctl")
+    assert pane(bob).content == b"" and pane(ctl).text == FRAME
+    assert RAIL not in bob.get(PAGE).text and RAIL in ctl.get(PAGE).text
 
 
 OFF_REASONS: dict[str, dict[str, Any]] = {
@@ -183,8 +252,6 @@ def test_signed_out_is_the_bounce_and_the_agent_has_no_web_session(world: Any) -
 
 # --- base.html -----------------------------------------------------------------------------------
 
-PAGE = f"/web/p/{PROJECT}/rfis"
-RAIL = 'id="tl-viewer-rail"'
 SLOT = 'id="tl-viewer-slot"'
 SCRIPT = '<script type="module" src="/web/static/viewerbridge.js"></script>'
 

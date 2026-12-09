@@ -847,3 +847,31 @@ settings:
     scopes: [platform, project]
     lockable: false
     since: "0.1.0"
+
+  # P2-VP2 S3: the two personal switches (ADR-0033 decision 10)
+  - key: ui.web.viewer_pane
+    type: bool
+    default: true
+    description: Show the model viewer pane on pages where your project has it.
+    docs: >-
+      A personal preference. Where a project has the model viewer pane it is on for everyone; turn this off to
+      remove the pane from your own pages (turn it back on from My preferences). It cannot switch the pane on for a
+      project that has not enabled it, and your company may fix it on or off for everyone. A company or project value
+      is only the starting choice for a person who has not set their own.
+    scopes: [platform, company, project, user]
+    lockable: true
+    effect: live
+    since: "0.1.0"
+
+  - key: ui.web.viewer_navigation
+    type: bool
+    default: false
+    description: Follow records in the model and find records from the model.
+    docs: >-
+      A personal preference, off until you turn it on. It works only where the pane is on and the project allows
+      navigation (`viewer.navigation.enabled`). Your company may fix it on or off for everyone. A company or project
+      value is only the starting choice for a person who has not set their own.
+    scopes: [platform, company, project, user]
+    lockable: true
+    effect: live
+    since: "0.1.0"

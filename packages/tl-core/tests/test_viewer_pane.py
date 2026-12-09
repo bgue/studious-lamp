@@ -11,18 +11,27 @@ from typing import Any
 
 import pytest
 from tl_adapters.db import open_uow
-from tl_core.services.errors import InvalidSettingValueError
-from tl_core.settings import reset_setting, resolver, service, set_setting
+from tl_core.services.errors import (
+    InvalidSettingValueError,
+    SettingLockedError,
+    SettingScopeError,
+)
+from tl_core.settings import lock_setting, reset_setting, resolver, service, set_setting
+from tl_core.settings.registry import get_definition
 from tl_core.settings.resolver import value_of
 from tl_core.viewer import pane
 from tl_core.viewer.pane import (
+    PreferenceLockedError,
     configured_entry_path,
     configured_origin,
     navigation_visible,
     origin_status,
     pane_visible,
+    set_preferences,
 )
 
+ALICE = "user:alice"
+BOB = "user:bob"
 VIEWER = "https://viewer.example.org"
 PRODUCT = "https://app.example.com"
 
@@ -72,7 +81,7 @@ def _product(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_by_default_there_is_no_pane(db: str | Path) -> None:
-    assert read(db, pane_visible, "P1") is False
+    assert read(db, pane_visible, "P1", ALICE) is False
     assert read(db, configured_origin) == ""
     assert read(db, origin_status) == ("", None)
 
@@ -82,27 +91,31 @@ def test_the_pane_exists_only_with_origin_company_allowance_and_the_project_swit
 ) -> None:
     put(db, "viewer.pane.allowed", True, "company")
     put(db, "viewer.pane.enabled", True, "project:P1")
-    assert read(db, pane_visible, "P1") is False  # no origin
+    assert read(db, pane_visible, "P1", ALICE) is False  # no origin
     put(db, "viewer.origin", VIEWER, "company")
-    assert read(db, pane_visible, "P1") is True
-    assert read(db, pane_visible, "P2") is False  # another project's switch is its own
+    assert read(db, pane_visible, "P1", ALICE) is True
+    assert read(db, pane_visible, "P2", ALICE) is False  # another project's switch is its own
     put(db, "viewer.pane.allowed", False, "company")
-    assert read(db, pane_visible, "P1") is False  # turning `allowed` off turns every project off
+    assert (
+        read(db, pane_visible, "P1", ALICE) is False
+    )  # turning `allowed` off turns every project off
     put(db, "viewer.pane.allowed", True, "company")
     put(db, "viewer.pane.enabled", False, "project:P1")
-    assert read(db, pane_visible, "P1") is False
+    assert read(db, pane_visible, "P1", ALICE) is False
     put(db, "viewer.pane.enabled", True, "project:P1")
     put(db, "viewer.origin", "", "company")
-    assert read(db, pane_visible, "P1") is False
+    assert read(db, pane_visible, "P1", ALICE) is False
 
 
 def test_each_condition_alone_is_not_enough(db: str | Path) -> None:
     put(db, "viewer.origin", VIEWER, "company")
-    assert read(db, pane_visible, "P1") is False
+    assert read(db, pane_visible, "P1", ALICE) is False
     put(db, "viewer.pane.allowed", True, "company")
-    assert read(db, pane_visible, "P1") is False  # allowed, but the project has not switched on
+    assert (
+        read(db, pane_visible, "P1", ALICE) is False
+    )  # allowed, but the project has not switched on
     put(db, "viewer.pane.enabled", True, "project:P1")
-    assert read(db, pane_visible, "P1") is True
+    assert read(db, pane_visible, "P1", ALICE) is True
 
 
 def test_the_switch_cannot_be_turned_on_while_the_company_has_not_allowed_it(
@@ -161,7 +174,7 @@ def test_an_origin_that_fails_the_rules_is_treated_as_unset(
     everything_on(db)
     monkeypatch.setattr(service, "WRITE_CHECKS", {})  # a value written before the check existed
     put(db, "viewer.origin", value, "company")
-    assert read(db, pane_visible, "P1") is False
+    assert read(db, pane_visible, "P1", ALICE) is False
     origin, refusal = read(db, origin_status)
     assert origin == "" and refusal  # and the mount logs the refusal text once
 
@@ -175,7 +188,7 @@ def test_outside_dev_a_missing_web_address_fails_closed(
     db: str | Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     everything_on(db)
-    assert read(db, pane_visible, "P1") is True
+    assert read(db, pane_visible, "P1", ALICE) is True
     monkeypatch.setenv("TL_ENV", "production")
     real = value_of
     monkeypatch.setattr(
@@ -183,9 +196,9 @@ def test_outside_dev_a_missing_web_address_fails_closed(
         "value_of",
         lambda conn, key, **kw: "" if key == pane.KEY_PRODUCT else real(conn, key, **kw),
     )
-    assert read(db, pane_visible, "P1") is False  # "set the web address first"
+    assert read(db, pane_visible, "P1", ALICE) is False  # "set the web address first"
     monkeypatch.delenv("TL_ENV")
-    assert read(db, pane_visible, "P1") is False  # an unset TL_ENV is not dev either
+    assert read(db, pane_visible, "P1", ALICE) is False  # an unset TL_ENV is not dev either
 
 
 def test_in_dev_is_dev_and_test_only(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -200,19 +213,10 @@ def test_in_dev_is_dev_and_test_only(monkeypatch: pytest.MonkeyPatch) -> None:
         assert pane.in_dev() is expected, name
 
 
-def test_navigation_is_always_off_in_this_release(db: str | Path) -> None:
-    assert read(db, navigation_visible, "P1") is False
-    everything_on(db)
-    put(db, "viewer.navigation.enabled", True, "project:P1")
-    assert read(db, pane_visible, "P1") is True
-    assert read(db, navigation_visible, "P1") is False  # S3 replaces this function
-    assert read(db, navigation_visible, "P2") is False
-
-
 def test_the_project_name_must_be_a_project_name(db: str | Path) -> None:
     everything_on(db)
     for bad in ("", "a/b", "a b", "x" * 65, "P1;drop"):
-        assert read(db, pane_visible, bad) is False, bad
+        assert read(db, pane_visible, bad, ALICE) is False, bad
 
 
 def test_the_entry_path_is_a_plain_path_or_the_pane_stays_off(db: str | Path) -> None:
@@ -221,3 +225,212 @@ def test_the_entry_path_is_a_plain_path_or_the_pane_stays_off(db: str | Path) ->
     assert read(db, configured_entry_path) == "/model/index.html"
     put(db, "viewer.entry_path", "/a/../b", "company")
     assert read(db, configured_entry_path) == ""  # a dot segment is refused by the reader
+
+
+# --- S3: the two personal switches (ADR-0033 decision 10) ----------------------------------------
+
+PANE = pane.KEY_PERSON_PANE
+NAV = pane.KEY_PERSON_NAVIGATION
+FLAG = "viewer.navigation.enabled"
+
+
+def lock(db: str | Path, key: str, locked: bool = True) -> None:
+    with open_uow(db) as uow:
+        lock_setting(
+            uow, key=key, locked=locked, bounds=None, actor="system:test", source="test", reason="t"
+        )
+
+
+def nav(db: str | Path, person: str | None = ALICE, project: str = "P1") -> Any:
+    return read(db, navigation_visible, project, person)
+
+
+def see(db: str | Path, person: str | None = ALICE, project: str = "P1") -> Any:
+    return read(db, pane_visible, project, person)
+
+
+def test_the_two_rows_and_their_defaults() -> None:
+    first, second = get_definition(PANE), get_definition(NAV)
+    assert (first.type, first.default, first.lockable, first.effect) == ("bool", True, True, "live")
+    assert (second.type, second.default, second.lockable, second.effect) == (
+        "bool",
+        False,
+        True,
+        "live",
+    )
+    for row in (first, second):
+        assert set(row.scopes) == {"platform", "company", "project", "user"}
+        assert row.description and row.docs
+    assert second.description == "Follow records in the model and find records from the model."
+
+
+BOOLS = (False, True)
+
+
+def test_the_decision_over_every_combination_of_the_conditions(
+    db: str | Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pin T08 and MOD-2 rely on: pane = origin, allowed, project switch, person's switch;
+    navigation = pane, project's navigation flag, person's navigation switch."""
+    monkeypatch.setattr(service, "WRITE_CHECKS", {})  # states a write refuses are still read
+    rows = 0
+    for origin in BOOLS:
+        for allowed in BOOLS:
+            for enabled in BOOLS:
+                for mine in BOOLS:
+                    for flag in BOOLS:
+                        for want_nav in BOOLS:
+                            put(db, "viewer.origin", VIEWER if origin else "", "company")
+                            put(db, "viewer.pane.allowed", allowed, "company")
+                            put(db, "viewer.pane.enabled", enabled, "project:P1")
+                            put(db, PANE, mine, f"user:{ALICE[5:]}")
+                            put(db, FLAG, flag, "project:P1")
+                            put(db, NAV, want_nav, f"user:{ALICE[5:]}")
+                            shows = origin and allowed and enabled and mine
+                            here = (origin, allowed, enabled, mine, flag, want_nav)
+                            assert see(db) is shows, here
+                            assert nav(db) is (shows and flag and want_nav), here
+                            assert see(db, None) is False and nav(db, None) is False, here
+                            rows += 1
+    assert rows == 64
+
+
+def test_a_new_person_has_the_pane_and_no_navigation(db: str | Path) -> None:
+    everything_on(db)
+    assert see(db) is True and nav(db) is False
+    assert see(db, "user:nobody") is True and nav(db, "user:nobody") is False
+
+
+def test_no_person_or_a_person_that_is_not_one_is_off(db: str | Path) -> None:
+    everything_on(db)
+    for who in (None, "", "agent:bot", "system:test", "bob", "user:", "user:a b"):
+        assert see(db, who) is False and nav(db, who) is False, who
+
+
+def test_a_person_turns_off_only_their_own_pane(db: str | Path) -> None:
+    everything_on(db)
+    put(db, PANE, False, "user:alice")
+    assert see(db) is False and see(db, BOB) is True
+
+
+@pytest.mark.parametrize("key", [PANE, NAV])
+def test_a_lock_beats_the_personal_value_both_ways(db: str | Path, key: str) -> None:
+    everything_on(db)
+    put(db, PANE, True, "user:alice")
+    put(db, NAV, True, "user:alice")
+    shown = lambda: see(db) if key == PANE else nav(db)  # noqa: E731
+    put(db, key, False, "company")
+    assert shown() is True  # a company value is a default: the personal on stands
+    lock(db, key)
+    assert shown() is False  # locked off beats personal on
+    with pytest.raises(SettingLockedError):
+        put(db, key, True, "user:alice")  # a person cannot write below a lock
+    lock(db, key, False)
+    put(db, key, False, "user:alice")
+    put(db, key, True, "company")
+    assert shown() is False  # unlocked: the personal off stands
+    lock(db, key)
+    assert shown() is True  # locked on beats personal off
+
+
+def test_a_project_value_is_a_default_and_never_a_force(db: str | Path) -> None:
+    everything_on(db)
+    put(db, PANE, False, "project:P1")
+    assert see(db) is False  # the default for a member who has chosen nothing
+    put(db, PANE, True, "user:alice")
+    assert see(db) is True  # their own choice beats it
+    put(db, PANE, True, "project:P1")
+    put(db, NAV, True, "project:P1")
+    assert nav(db, BOB) is True  # as a default, for a member who has chosen nothing
+    put(db, NAV, False, "user:bob")
+    assert nav(db, BOB) is False
+    assert see(db, BOB) is True  # the navigation key never touches the pane
+
+
+def test_the_project_flags_are_the_only_force_off(db: str | Path) -> None:
+    everything_on(db)
+    put(db, PANE, True, "user:alice")
+    put(db, NAV, True, "user:alice")
+    assert nav(db) is True
+    put(db, FLAG, False, "project:P1")
+    assert nav(db) is False and see(db) is True
+    put(db, FLAG, True, "project:P1")
+    put(db, "viewer.pane.enabled", False, "project:P1")
+    assert see(db) is False and nav(db) is False  # pane off means navigation off
+
+
+def test_locked_on_does_not_beat_the_project_flag(db: str | Path) -> None:
+    everything_on(db)
+    put(db, NAV, True, "company")
+    lock(db, NAV)
+    assert nav(db) is True
+    put(db, FLAG, False, "project:P1")
+    assert nav(db) is False
+    put(db, FLAG, True, "project:P1")
+    put(db, PANE, True, "company")
+    lock(db, PANE)
+    put(db, "viewer.pane.enabled", False, "project:P1")
+    assert see(db) is False and nav(db) is False
+
+
+def test_enabled_without_allowed_is_still_refused(db: str | Path) -> None:
+    put(db, PANE, True, "company")
+    with pytest.raises(InvalidSettingValueError, match="has not allowed the viewer pane"):
+        put(db, "viewer.pane.enabled", True, "project:P1")
+    assert see(db) is False
+
+
+def test_a_change_applies_on_the_next_read_with_no_restart(db: str | Path) -> None:
+    everything_on(db)
+    assert see(db) is True
+    put(db, PANE, False, "user:alice")
+    assert see(db) is False
+    with open_uow(db) as uow:
+        reset_setting(uow, key=PANE, layer="user:alice", actor=ALICE, source="test", reason=None)
+    assert see(db) is True
+
+
+def test_set_preferences_writes_the_callers_own_layer_only(db: str | Path) -> None:
+    everything_on(db)
+    put(db, PANE, True, "user:bob")
+    with open_uow(db) as uow:
+        set_preferences(uow, ALICE, pane=False, navigation=True)
+    assert see(db) is False and see(db, BOB) is True
+    put(db, PANE, True, "user:alice")
+    assert nav(db) is True and nav(db, BOB) is False
+    with open_uow(db, readonly=True) as uow:
+        company = value_of(uow.conn(), NAV)
+        assert company is False  # the company layer was not written
+        assert value_of(uow.conn(), PANE, user="bob") is True  # another person's value stands
+
+
+def test_set_preferences_with_nothing_given_writes_nothing(db: str | Path) -> None:
+    with open_uow(db) as uow:
+        set_preferences(uow, ALICE)
+    with open_uow(db, readonly=True) as uow:
+        assert resolver.history(uow.conn(), PANE) == []
+
+
+def test_a_locked_key_is_refused_and_nothing_is_written(db: str | Path) -> None:
+    lock(db, NAV)
+    with pytest.raises(PreferenceLockedError):
+        with open_uow(db) as uow:
+            set_preferences(uow, ALICE, pane=False, navigation=True)  # the pane is free
+    with open_uow(db, readonly=True) as uow:
+        assert resolver.history(uow.conn(), PANE) == []
+        assert resolver.history(uow.conn(), NAV) == []
+
+
+@pytest.mark.parametrize("who", ["agent:bot", "system:test", "bob", ""])
+def test_only_a_person_has_preferences(db: str | Path, who: str) -> None:
+    with pytest.raises(SettingScopeError):
+        with open_uow(db) as uow:
+            set_preferences(uow, who, pane=False)
+
+
+def test_a_persons_own_layer_cannot_hold_a_value_for_a_key_that_is_not_theirs(
+    db: str | Path,
+) -> None:
+    for key in (FLAG, "viewer.pane.enabled", "viewer.pane.allowed", "viewer.origin"):
+        with pytest.raises(SettingScopeError):
+            put(db, key, True, "user:alice")
