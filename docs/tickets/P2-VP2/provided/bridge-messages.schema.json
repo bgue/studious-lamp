@@ -4,11 +4,17 @@
  "title": "Bridge messages, version 1",
  "x-directions": {
   "ready": "viewer-to-page",
+  "hello": "page-to-viewer",
   "open": "page-to-viewer",
+  "show": "page-to-viewer",
+  "clear": "page-to-viewer",
+  "close": "page-to-viewer",
+  "result": "page-to-viewer",
   "selection-changed": "viewer-to-page",
   "create-from-selection": "viewer-to-page",
   "attach-view": "viewer-to-page",
-  "result": "page-to-viewer"
+  "navigate": "viewer-to-page",
+  "need-packet": "viewer-to-page"
  },
  "$defs": {
   "fragment": {
@@ -194,6 +200,21 @@
     }
    }
   },
+  "capabilities": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "navigate"
+    ]
+   },
+   "maxItems": 1,
+   "uniqueItems": true
+  },
+  "navigate_fragment": {
+   "type": "string",
+   "maxLength": 6000,
+   "pattern": "^(?![\\x20-\\x7E]*[?&]e=([^&.]*\\.){20})tlf:1/m/[0-9A-Z]{26}@(~|[0-9A-Z]{26})\\?(s|e)=[\\x20-\\x7E]*$"
+  },
   "envelope": {
    "type": "object",
    "additionalProperties": false,
@@ -210,11 +231,17 @@
     "type": {
      "enum": [
       "ready",
+      "hello",
       "open",
+      "show",
+      "clear",
+      "close",
+      "result",
       "selection-changed",
       "create-from-selection",
       "attach-view",
-      "result"
+      "navigate",
+      "need-packet"
      ]
     },
     "id": {
@@ -295,13 +322,34 @@
      "items": {
       "enum": [
        "open",
+       "show",
        "selection-changed",
        "create-from-selection",
-       "attach-view"
+       "attach-view",
+       "navigate",
+       "need-packet"
       ]
      },
-     "maxItems": 4,
+     "maxItems": 7,
      "uniqueItems": true
+    }
+   }
+  },
+  "body_hello": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "version",
+    "capabilities"
+   ],
+   "properties": {
+    "version": {
+     "enum": [
+      1
+     ]
+    },
+    "capabilities": {
+     "$ref": "#/$defs/capabilities"
     }
    }
   },
@@ -311,7 +359,8 @@
    "required": [
     "fragment",
     "label",
-    "sources"
+    "sources",
+    "capabilities"
    ],
    "properties": {
     "fragment": {
@@ -347,6 +396,96 @@
        }
       }
      }
+    },
+    "capabilities": {
+     "$ref": "#/$defs/capabilities"
+    },
+    "ttl_seconds": {
+     "type": "integer",
+     "minimum": 60,
+     "maximum": 900
+    }
+   },
+   "if": {
+    "required": [
+     "sources"
+    ],
+    "properties": {
+     "sources": {
+      "contains": {
+       "required": [
+        "mode"
+       ],
+       "properties": {
+        "mode": {
+         "const": "signed"
+        }
+       }
+      }
+     }
+    }
+   },
+   "then": {
+    "required": [
+     "ttl_seconds"
+    ]
+   }
+  },
+  "body_show": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "fragment",
+    "label",
+    "mode"
+   ],
+   "properties": {
+    "fragment": {
+     "$ref": "#/$defs/fragment"
+    },
+    "label": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "mode": {
+     "enum": [
+      "select",
+      "highlight",
+      "isolate"
+     ]
+    }
+   }
+  },
+  "body_clear": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {}
+  },
+  "body_close": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {}
+  },
+  "body_result": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "ok",
+    "text"
+   ],
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    },
+    "text": {
+     "enum": [
+      "Created.",
+      "Attached.",
+      "That location is not available.",
+      "That did not work.",
+      "Shown on the page."
+     ]
     }
    }
   },
@@ -368,26 +507,22 @@
   "body_attach_view": {
    "$ref": "#/$defs/hand_over"
   },
-  "body_result": {
+  "body_navigate": {
    "type": "object",
    "additionalProperties": false,
    "required": [
-    "ok",
-    "text"
+    "fragment"
    ],
    "properties": {
-    "ok": {
-     "type": "boolean"
-    },
-    "text": {
-     "enum": [
-      "Created.",
-      "Attached.",
-      "That location is not available.",
-      "That did not work."
-     ]
+    "fragment": {
+     "$ref": "#/$defs/navigate_fragment"
     }
    }
+  },
+  "body_need_packet": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {}
   }
  }
 }

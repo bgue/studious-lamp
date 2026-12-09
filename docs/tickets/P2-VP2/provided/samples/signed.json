@@ -10,5 +10,7 @@
    "url": "https://viewer-bytes.example/viewer-bytes/EXAMPLE-EXPIRED-TOKEN-0002",
    "mode": "signed"
   }
- ]
+ ],
+ "capabilities": [],
+ "ttl_seconds": 300
 }
