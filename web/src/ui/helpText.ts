@@ -4672,6 +4672,18 @@ export const CONTROL_HELP: Record<string, HelpEntry> = {
     'Filter the table. Click a row to select the part.',
     'Report: Limitations and extensions, classification',
   ),
+  'Classify drawer/EPD (heading)': h(
+    'The heading starts the section for Environmental Product Declarations.',
+    'It shows the product declaration of the selected part and where the link comes from.',
+    'Link an EPD by material, by a named set, or to 1 part.',
+    'Report: Limitations and extensions, classification',
+  ),
+  'Classify drawer/Add EPD…': h(
+    'Adds an EPD to the library of this model.',
+    'The form takes the declaration id, the programme, the unit and the web link.',
+    'Click it, fill in the form, then link the EPD by material or set.',
+    'Report: Limitations and extensions, classification',
+  ),
   'Classify drawer/Review (heading)': h(
     'The section holds the review walk and the review log.',
     'You confirm or correct labels here, and the choices become part of a record.',
