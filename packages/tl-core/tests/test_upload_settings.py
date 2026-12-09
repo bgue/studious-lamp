@@ -14,7 +14,9 @@ ROOT = next(
 )
 ROWS = {
     r["key"]: r
-    for r in yaml.safe_load((ROOT / "schema/settings/platform.yaml").read_text(encoding="utf-8"))["settings"]
+    for r in yaml.safe_load(
+        (ROOT / "schema/settings/platform.yaml").read_text(encoding="utf-8")
+    )["settings"]
 }
 MIB = 1024 * 1024
 
@@ -32,14 +34,16 @@ MIB = 1024 * 1024
 def test_the_row_exists_with_the_owner_confirmed_default(key: str, default: int) -> None:
     row = ROWS[key]
     assert row["type"] == "int" and row["default"] == default
-    assert set(row["scopes"]) >= {"platform", "company"} and "project" not in row["scopes"] and row["lockable"] is True
+    assert set(row["scopes"]) >= {"platform", "company"}
+    assert "project" not in row["scopes"] and row["lockable"] is True
     assert row["validation"]["minimum"] <= default <= row["validation"]["maximum"]
 
 
 def test_the_photo_window_is_at_least_72_hours_and_below_the_retention_default() -> None:
     row = ROWS["forms.late_accept_hours_with_photo"]
     assert row["validation"]["minimum"] == 72
-    # 72 <= window < retention_days * 24, for the defaults and for the widest the bounds allow at the default retention
+    # 72 <= window < retention_days * 24, for the defaults and for the widest the bounds allow
+    # at the default retention
     retention_hours = ROWS["idempotency.retention_days"]["default"] * 24
     assert row["default"] < retention_hours and row["validation"]["maximum"] < retention_hours
 

@@ -125,4 +125,8 @@ Stop and write *Blocked* if: counting a slot's files needs a new column, project
 (builder writes here)
 
 ## Decision
-(supervisor or orchestrator writes here)
+Orchestrator, on the three Blocked points of the first run:
+1. Bootstrap: approved. A registered `PendingUploadTables` class and one `registry.register(...)` line in `tl_core/projection/defaults.py` make the table by the normal bootstrap; the bootstrap test stays as written.
+2. Technical item guard: approved. `photo` joins `PERSON_SLOTS` in `tl_mod_correspondence/guards.py`; one test through the generic attach (not `by_module`) shows a person attaches a photo to a technical item and is still refused a slot outside the tuple.
+3. Line length: the provided `test_upload_settings.py` is ours to reformat: the three E501 lines are wrapped in both copies (the ticket's and the one under `packages/tl-core/tests`), which stay byte-identical; behaviour unchanged.
+Also: `docs/runbooks/api-retries.md` "default 7" becomes 14. Rule 12: every path outside Allowed paths is listed in the report.
