@@ -412,6 +412,62 @@ the plan and on the 3D picture.
 Large models stay light: tiny parts are left out, equal outlines are drawn once, shapes of one colour and height share one path, and
 above 6,000 shapes the smallest parts go first. The file's last line says how many elements became how many shapes.
 
+## 15.4b Export for the field: a page or sheets for people on site
+
+The way a person on site gets the issues is one command: **Export for the field...**. It is a full-width button at the top of the
+Issues list (it reads **Export 3 selected for the field...** when issues are selected), a button in the selection bar, an entry in
+the **...** menu and in the command palette (**Issues: Export for the field...**). It was always possible with the plan's gear
+(Export group) and the PDF block at the bottom of the list; this dialog puts both in one place and runs the same operators
+(`issues.overhead`, `issues.overheadBatch` and the new `issues.report`) underneath.
+
+**Select the issues first (or not).** In the list, Ctrl-click (Cmd-click) toggles an issue, Shift-click picks the range from the last
+click, **Select all shown** picks everything the filter shows and **Clear** empties the selection. The selection bar shows the count,
+**Export for the field...**, **Set status...** (one status for all of them), and the property form for all of them. A Ctrl or Shift click on a pin in
+the 3D view or on the plan adds it to the selection too. The script statements `select issues ...` and the operators `issues.select`
+and `issues.selection` do the same.
+
+**The dialog** has four parts:
+
+- **Which issues:** the selected issues (the start when there are some), what the list shows now, all open issues, or **within N m of
+  issue #** with **same level**. A line under it says how many issues that is and what will be written, and previews the first six.
+  The number changes as you type. An issue without a level cannot be "same level": then every level counts.
+- **Format:** an interactive **HTML page** (one file that works offline on a phone: the plan and the 3D picture, **GPS** "You are here",
+  the **compass** rose, **heading-up**, **Nearby**, **photos**, **site progress marks**, the layout and whether the properties panel starts
+  open); **PDF sheets** (a summary page, then one sheet per issue with the 3D view, the plan, a small plan of the pins around the issue,
+  the photos and the fields); or **both** in one zip. GPS needs a model with a location; without one the dialog says so and the page has none.
+- **Captions:** a short text next to each pin on the plan, on the page and on the sheets: the number (#12), an identifier (external id,
+  serial or the tag of the element it sits on), tags, one property such as `Field.Area`, and the title cut at 24 characters.
+  Captions that would cover each other are left out, the lowest priority first (selected, open and urgent issues stay); hovering a pin shows its caption.
+  People are never named unless you pick a person property on purpose; secrets, e-mail addresses and private properties are never printed.
+- **Output:** the title (also the start of the file names) and **One page per level** (a zip with an index page).
+
+The last choices are remembered in this browser (the options only, never a title, a name or an issue). **Export** downloads the file; with
+several files you get one zip.
+
+**In a script:** `select issues within 10 m of issue 12 on the same level`, then
+`export field "Level 2 walk" as html with gps, compass, nearby`. Scripts may run this export: it only reads and downloads. Another
+form names the issues itself: `export field "Walk" for issues within 15 m of issue 12 on the same level as pdf`.
+
+**The Nearby row.** On the exported page and in the viewer's plan, Nearby is one row: **Near #12 - 25 m - 7**, **Prev**, **3 of 7 - 18 m NE**,
+**Next**. The first button opens the options (Near me, Near this, the radius chips, Same level) as a popover over the plan, so the strip never
+takes more than a few percent of the plan's height and the plan and the 3D picture keep their share; the divider between them still drags.
+
+**Picking several issues.** In the Issues list, **Ctrl/Cmd-click** toggles a row, **Shift-click** picks the range, and the selection bar offers
+**Export**, **Select all**, **Set status** (for all picked at once) and **Clear**. **Ctrl/Cmd-click** or **Shift-click** on a pin in the 3D view or
+on the plan toggles that issue in the same set. Each way of picking feeds **Export for the field**, whose first choice is "the selected issues".
+
+**Pin captions on screen.** The **...** menu of the Issues list has **Pin captions: off/on** and, when on, the parts (**Number, Identifier, Tags, Title**).
+The captions appear next to the pins in the 3D view and on the plan, never overlapping (the selected and urgent issues keep theirs when it is crowded),
+and are the default of the export dialog.
+
+### Photos: the camera button
+
+There is no Photos tab: a photo belongs to an issue. The **camera button** (the toolbar, and the header of the Issues list) opens the camera on a
+phone, with **Choose a file instead** beside it; on a computer it opens the file picker. After the shot you can **mark it up** (arrows, text; Skip keeps it
+plain), then **Add to issue** asks where it goes: a list with the selected issue first, then the issues nearest to you, and **Create new issue**
+(type a title or leave it; the issue is made with the photo attached). The photos stay in the issue's detail (**Properties**, or the Issues sheet on a phone),
+and travel into the BCF, the exported page and the PDF sheets as before.
+
 ## 15.5 Older files
 
 Drawing sets from before the two-noun change could carry comments, a resolved flag, an assignee and a due date. A view has none

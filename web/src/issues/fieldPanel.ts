@@ -52,6 +52,8 @@ export interface PanelActions {
   openOverhead(): void;
   /** Open the overhead plan beside the live 3D view (the split screen). */
   openSplit(): void;
+  /** The "Export for the field" dialog (interactive HTML and PDF sheets of the selected or shown issues). */
+  exportField(): void;
   /** Change the level or one property of an issue. */
   edit(t: BcfTopic, change: { level?: IssueLevel | null; set?: string; prop?: string; value?: FieldValue | null }): void;
   /** Replace the field block of issues (properties, sets): `fn` gets the block and gives the new one. Returns how many changed. */
@@ -691,8 +693,14 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
     const topics = [...state.picked].map((g) => byGuid.get(g)).filter((t): t is FieldTopic => !!t);
     const box = el('div', 'fi-form', { 'data-fi-picked': String(topics.length) });
     const head = el('div', 'fi-row');
-    head.append(el('strong', undefined, undefined, `${topics.length} issue${topics.length === 1 ? '' : 's'} selected`), btn('Clear', () => state.setPicked([]), { act: 'fi-pick-clear' }));
-    box.append(head, props.many(topics));
+    head.append(el('strong', undefined, undefined, `${topics.length} issue${topics.length === 1 ? '' : 's'} selected`), btn('Export for the field…', () => actions.exportField(), { act: 'fi-export-field-picked', primary: true, title: 'An interactive page or PDF sheets of the selected issues' }), btn('Clear', () => state.setPicked([]), { act: 'fi-pick-clear' }));
+    const st = el('select', 'fi-in fi-grow', { 'aria-label': 'Set the status of the selected issues', 'data-act': 'fi-pick-status' });
+    st.append(el('option', undefined, { value: '' }, 'Set status…'));
+    for (const n of actions.statusNames()) st.append(el('option', undefined, { value: n }, n));
+    st.addEventListener('change', () => { if (st.value) { actions.setStatus(topics.map((t) => t.guid), st.value); actions.say(`${topics.length} issue${topics.length === 1 ? '' : 's'} set to ${st.value}.`); } });
+    const row2 = el('div', 'fi-row');
+    row2.append(btn('Select all shown', () => { const c2 = state.compute(); state.setPicked(c2.filtered.filter((t) => c2.visible.has(t.guid)).map((t) => t.guid)); }, { act: 'fi-pick-all', title: 'Pick every issue the list shows' }), st);
+    box.append(head, row2, props.many(topics));
     return box;
   }
 
@@ -738,6 +746,7 @@ export function buildFieldPanel(state: FieldState, host: FieldHost, ctx: CreateC
       })(),
       { menu: 'more', order: 20, label: 'Templates', act: 'fi-templates', title: 'Property sets an issue can have', run: () => toggle('templates') },
       { menu: 'more', order: 21, label: 'Partitions…', act: 'fi-partitions', title: 'How the model is divided: units, levels, bays, chainage. Tag prefix, cluster gap, rename', run: () => actions.openPartitions() },
+      { menu: 'more', order: 28, label: 'Export for the field…', act: 'fi-export-field', title: 'An interactive page (plan, 3D, GPS, compass) or PDF sheets for people on site', run: () => actions.exportField() },
       { menu: 'more', order: 30, label: 'Export list (CSV)', act: 'fi-csv', title: 'Download the visible issues as CSV (private properties left out)', run: () => actions.csv() },
       {
         menu: 'more', order: 40, label: 'Select anchored elements', act: 'fi-select-anchored', title: 'Select and frame the elements the visible issues are pinned to',

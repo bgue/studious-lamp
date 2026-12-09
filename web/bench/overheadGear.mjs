@@ -17,3 +17,10 @@ export async function planTool(page, how = 'plan-only') {
   await page.click('.xt-btn-tool[data-tool=plan]');
   await page.click(`[data-act=${how}]`);
 }
+
+/** Click a control of the Nearby options (radius chips, Near this, Same level): they sit in a popover under the one-row Nearby strip. */
+export async function nbOption(page, selector) {
+  if (!(await page.locator('[data-overhead-nearby].open').count())) await page.click('[data-act=overhead-nb-opts]');
+  await page.click(selector);
+  if (await page.locator('[data-overhead-nearby].open').count()) await page.click('[data-act=overhead-nb-opts]');
+}

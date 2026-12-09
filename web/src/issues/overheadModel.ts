@@ -11,6 +11,7 @@
 import type { LegendEntry, FieldTopic } from './fieldTypes';
 import type { PartitionSet } from '../partition/types';
 import type { SceneModel } from '../types';
+import { captionPriority, captionText } from './issueCaption';
 import { prepareFootprints } from './overheadFootprints';
 import type { FootStats, PreparedPlan, Rect } from './overheadFootprints';
 import { buildShapes, shapeNote } from './overheadShapes';
@@ -87,6 +88,8 @@ export interface OverheadOptions {
   subsetText?: string;
   /** Also what the properties panel of an HTML page shows of each pin (`OverheadData.details`). Off: the data holds no description, dates or property sets. */
   detail?: boolean;
+  /** What the caption next to each pin says (issueCaption.ts); absent or null: no captions. */
+  captions?: import('./issueCaption').CaptionSpec | null;
 }
 
 export interface OverheadPin {
@@ -107,6 +110,10 @@ export interface OverheadPin {
   /** The name of the issue's level (empty without one): what "same level" in Nearby compares. */
   level?: string;
   title: string;
+  /** The short text next to the pin (number, identifier, tags, a chosen field, the title), when the export asks for captions. */
+  caption?: string;
+  /** Higher is placed first when captions crowd (selected and open issues, urgent ones). */
+  capRank?: number;
   place: string;
   assignee: string;
   /** One cell per entry of `propNames`. */
@@ -239,6 +246,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     priority: t.priority ?? '',
     level: t.field?.level?.name?.trim() ?? '',
     title: t.title,
+    ...(o.captions ? (() => { const n = src.numberOf(t); const c = captionText(t, n, o.captions, { isPrivate: src.isPrivate }); return c ? { caption: c, capRank: captionPriority({ open: !/closed|resolved|done/i.test(t.topicStatus), priority: t.priority ?? '', n }) } : {}; })() : {}),
     place: placeText(t),
     assignee: src.people ? (t.assignedTo ?? '') : '',
     props: propNames.map((k) => {

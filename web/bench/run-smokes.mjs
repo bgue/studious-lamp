@@ -2,7 +2,7 @@
 //
 //   node bench/run-smokes.mjs [--tier fast|full|tours] [--port 5790] [--cache DIR] [--summary FILE] [--logs DIR]
 //                             [--only a,b] [--keep-png] [--list]
-//   npm run smoke:fast       about 12 minutes: 8 smokes that cover start-up, keys, the tree, undo, issues, 4D, scripts and help
+//   npm run smoke:fast       about 12 minutes: 9 smokes that cover start-up, keys, the tree, undo, issues, 4D, scripts and help
 //   npm run smoke:full       every bench/smoke-*.mjs plus help-smoke.mjs plus the tours (about 2 to 3 hours on a software renderer)
 //   npm run tours            the tours only: bench/tours/tour-*.mjs, one per manual chapter (see bench/tours/README.md)
 //
@@ -38,6 +38,7 @@ const EXPECT = {
   'smoke-pointer-undo': 82,
   'smoke-issue-clash': 110,
   'smoke-issue-props': 90, // est
+  'smoke-issue-field-export': 120, // est
   'smoke-4d-play': 142,
   'smoke-4d-gantt': 120, // est
   'smoke-animation-script': 100,
@@ -57,7 +58,7 @@ const EXPECT = {
 };
 
 /** The fast tier, in this order. */
-const FAST = ['smoke-right-sidebar', 'smoke-keys', 'smoke-tree-keys', 'smoke-pointer-undo', 'smoke-issue-clash', 'smoke-4d-play', 'smoke-4d-gantt', 'smoke-animation-script', 'help-smoke'];
+const FAST = ['smoke-right-sidebar', 'smoke-keys', 'smoke-tree-keys', 'smoke-pointer-undo', 'smoke-issue-clash', 'smoke-issue-field-export', 'smoke-4d-play', 'smoke-4d-gantt', 'smoke-animation-script', 'help-smoke'];
 
 /** Time limit in seconds: four times the expected duration, at least 5 minutes, 15 minutes for a smoke with no measurement. */
 function limitOf(name) {

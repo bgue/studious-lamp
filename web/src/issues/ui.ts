@@ -21,6 +21,8 @@ import { openMenu } from '../ui/popupMenu';
 import type { MenuItem } from '../ui/popupMenu';
 import { isOpenStatus } from './controller';
 import { buildReportBlock } from './reportUi';
+import { captionPrefs, setCaptionPrefs } from './captionPrefs';
+import { captionOn } from './issueCaption';
 import { topicTargets } from './reportModel';
 import { propRowsOf } from '../ui/propsView';
 
@@ -46,6 +48,7 @@ textarea.is-in { resize: vertical; }
 .is-hbtn { position: relative; font: inherit; font-size: 12px; height: 26px; min-width: 26px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--is-line); background: transparent; color: var(--is-fg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 0 0 auto; }
 .is-hbtn:hover { background: var(--is-hover); }
 .is-hbtn[aria-expanded=true] { border-color: var(--is-accent); }
+.is-hbtn.is-fx { width: 100%; margin: 2px 0 4px; border-color: var(--is-accent); font-weight: 600; }
 .is-hbtn.is-icon { font-weight: 700; font-size: 15px; line-height: 1; }
 .is-badge { background: var(--is-accent); color: #fff; border-radius: 8px; min-width: 16px; height: 16px; line-height: 16px; font-size: 10.5px; text-align: center; padding: 0 4px; font-weight: 700; }
 .is-filter { flex: 0 0 auto; }
@@ -349,6 +352,10 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     ];
     const exp = (v: '2.1' | '3.0'): MenuEntry => ({ menu: 'more', order: 28, item: { label: `BCF ${v}`, act: `export-list-${v}`, title: `Download every issue as BCF ${v}` }, run: () => { bcf.includePrivate = false; void bcf.download(v); } });
     out.push(exp('2.1'), exp('3.0'));
+    const cp = captionPrefs();
+    const part = (label: string, key: 'number' | 'id' | 'tags' | 'title'): MenuEntry => ({ menu: 'more', order: 31, item: { label: `Caption: ${label} ${cp.spec[key] ? '✓' : '–'}`, act: `caption-${key}`, title: `Include the ${label.toLowerCase()} in the pin captions` }, run: () => { const spec = { ...cp.spec, [key]: !cp.spec[key] }; setCaptionPrefs({ on: cp.on || captionOn(spec), spec }); c.emit(); } });
+    out.push({ menu: 'more', order: 30, item: { label: cp.on ? 'Pin captions: on' : 'Pin captions: off', act: 'caption-toggle', sepBefore: true, title: 'Short text next to the pins in the 3D view and on the plan (number, identifier, tags, title). Never a person.' }, run: () => { setCaptionPrefs({ on: !cp.on && captionOn(cp.spec), spec: cp.spec }); c.emit(); } });
+    if (cp.on) out.push(part('Number', 'number'), part('Identifier', 'id'), part('Tags', 'tags'), part('Title', 'title'));
     const n = c.work?.counts();
     const some = !!n && (n.sketches > 0 || n.issues > 0);
     out.push({
@@ -393,14 +400,24 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
     plus.addEventListener('click', () => showMenu(plus, 'plus', f));
     const more = el('button', 'is-hbtn is-icon', { type: 'button', 'data-act': 'fi-menu-more', 'aria-haspopup': 'menu', 'aria-label': 'More', title: 'Templates, Partitions, exports, select issues, save the filter, clear all', 'data-keep': 'fi-more-btn' }, '⋯');
     more.addEventListener('click', () => showMenu(more, 'more', f));
-    hdr.append(q, fb, plus, more);
+    const cam = el('button', 'is-hbtn is-icon', { type: 'button', 'data-act': 'fi-camera', 'aria-label': 'Take a photo', title: 'Take or choose a photo, then add it to an issue or start a new one', 'data-keep': 'fi-camera-btn' }, '\u{1F4F7}');
+    cam.addEventListener('click', () => { (window as unknown as { __xrayPhotos?: { ui?: { chooser(): void } } }).__xrayPhotos?.ui?.chooser(); });
+    hdr.append(q, fb, plus, cam, more);
     return hdr;
+  }
+
+  /** The way to the field export, in the list header area: always one tap away, and says how many issues are selected. */
+  function exportRow(): HTMLElement {
+    const n = window.__xrayField?.picked().length ?? 0;
+    const b = el('button', 'is-hbtn is-fx', { type: 'button', 'data-act': 'fi-export-field-btn', 'data-keep': 'fi-export-btn', title: 'An interactive page (plan, 3D, GPS, compass) or PDF sheets of the selected or shown issues, for people on site' }, n ? `Export ${n} selected for the field…` : 'Export for the field…');
+    b.addEventListener('click', () => { void window.__xrayField?.exportField(); });
+    return b;
   }
 
   function issuesList(): HTMLElement[] {
     const f = c.field;
     if (!f) return plainList();
-    const out: HTMLElement[] = [header(f)];
+    const out: HTMLElement[] = [header(f), exportRow()];
     const np = c.pendingProposals().length;
     if (np > 0) {
       const b = el('button', 'is-fchip', { type: 'button', 'data-proposed-filter': '', 'aria-pressed': String(c.showProposed), 'data-help-key': 'Issues panel/Agent proposals' }, `Proposed by agent (${np})`);

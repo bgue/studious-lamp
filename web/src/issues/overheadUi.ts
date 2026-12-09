@@ -15,6 +15,8 @@ import { buildShapes } from './overheadShapes';
 import { cutExtent, cutPass, fitView, inInner } from './walkCut';
 import { buildOverheadHtml, buildOverheadSvg, mapContent, niceScale, northArrow, xml } from './overheadSvg';
 import { bubbleRadius, groupPins, pieSvg } from './pinCluster';
+import { captionHeight, captionWidth, layoutCaptions } from './issueCaption';
+import { activeCaptions, onCaptionPrefs } from './captionPrefs';
 import { centreOn } from './splitMath';
 import { trailAlpha } from './walkMath';
 import type { TrailPoint } from './walkMath';
@@ -174,25 +176,36 @@ const CSS = `
 .xo-bar button[aria-pressed=true]{background:#1f4f8f;border-color:#3a7bd5}
 .xo-bar button.xo-pri{background:#245fa8;border-color:#3a7bd5}
 .xo-bar .xo-sp{flex:1}
-.xo-nbn{width:5.5em;min-height:44px;font:inherit;background:#232c3b;color:inherit;border:1px solid #3a4558;border-radius:5px;padding:0 6px}
+.xo-nbn{width:5.5em;min-height:30px;font:inherit;background:#232c3b;color:inherit;border:1px solid #3a4558;border-radius:5px;padding:0 6px}
 .xo-nbm{position:absolute;z-index:6;background:#18202b;border:1px solid #3a4558;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.5);padding:4px}
 .xo-nbm[hidden]{display:none}
 .xo-nbm button{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:5px 12px;min-height:44px;max-width:80vw;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.xo-nb{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 10px;border-bottom:1px solid #2d3748;background:#18202b;touch-action:pan-y}
+.xo-vcaps{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.xo-vcap{position:absolute;font:11px/16px system-ui,sans-serif;white-space:nowrap;color:#e8edf3;background:rgba(18,23,34,.72);border-radius:3px;padding:0 3px}
+.xo-map.dk .xo-vcap,.xo-map .xo-vcap{color:#e8edf3}
+.xo-nb{position:relative;display:flex;gap:6px;align-items:center;padding:4px 8px;border-bottom:1px solid #2d3748;background:#18202b;touch-action:pan-y}
 .xo-nb[hidden]{display:none}
-.xo-nb button{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:5px 10px;min-height:44px;min-width:44px;cursor:pointer;touch-action:manipulation}
+.xo-nb button{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:3px 10px;min-height:36px;min-width:36px;cursor:pointer;touch-action:manipulation}
 .xo-nb button:hover:not(:disabled){background:#2c384c}
 .xo-nb button[aria-pressed=true]{background:#1f4f8f;border-color:#3a7bd5}
 .xo-nb button:disabled{opacity:.5;cursor:default}
-.xo-nb .xo-nba{flex:1 1 180px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.xo-nb .xo-chips{display:flex;gap:6px;flex:1 1 220px}
-.xo-nb .xo-chips button{flex:1 1 0;padding:5px 4px}
-.xo-nb .xo-nbc{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.xo-nb .xo-flip{display:flex;gap:8px;flex:1 1 100%;align-items:stretch}
-.xo-nb .xo-flip button{flex:0 0 27%;min-height:52px;font-weight:700;font-size:15px}
-.xo-nb .xo-nbi{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;text-align:center;line-height:1.3}
-.xo-nb .xo-nbi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.xo-nb .xo-nbi b{font-size:16px;font-variant-numeric:tabular-nums}
+.xo-nb .xo-flip{display:flex;gap:6px;flex:1 1 0;min-width:0;align-items:center}
+.xo-nb .xo-flip button{flex:0 0 auto;font-weight:700}
+.xo-nb .xo-nbi{flex:1 1 0;min-width:0;display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:center;line-height:1.3;white-space:nowrap;overflow:hidden}
+.xo-nb .xo-nbi span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.xo-nb .xo-nbi b{font-size:13px;font-variant-numeric:tabular-nums;flex:none}
+.xo-nb .xo-nbi span:last-child{flex:none}
+.xo-nb .xo-nbchip{flex:0 1 auto;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.xo-view.compact .xo-nb .xo-nbi span:first-child{display:none}
+.xo-nbo{display:none;position:absolute;z-index:7;left:6px;right:6px;top:calc(100% + 2px);flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px;background:#18202b;border:1px solid #3a4558;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.xo-nb.open .xo-nbo{display:flex}
+.xo-nbo .xo-nba{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xo-nbo .xo-chips{display:flex;gap:6px;flex:1 1 220px}
+.xo-nbo .xo-chips button{flex:1 1 0;padding:3px 4px}
+.xo-nbo .xo-nbc{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.xo-nbo button{font:inherit;color:inherit;background:#232c3b;border:1px solid #3a4558;border-radius:5px;padding:3px 10px;min-height:36px;cursor:pointer}
+.xo-nbo button[aria-pressed=true]{background:#1f4f8f;border-color:#3a7bd5}
+.xo-nbo button:disabled{opacity:.5;cursor:default}
 .xo-bar details{position:relative}
 .xo-bar details summary{cursor:pointer;list-style:none;padding:5px 9px;border:1px solid #3a4558;border-radius:5px;background:#232c3b;min-height:30px;box-sizing:border-box;display:inline-flex;align-items:center}
 .xo-bar details[open] .xo-cols,.xo-bar details[open] .xo-gpsbox{display:flex}
@@ -262,7 +275,7 @@ const CSS = `
 .xo-legend span{display:flex;gap:6px;align-items:center}
 .xo-legend i{width:11px;height:11px;border-radius:50%;border:1px solid #10151c;flex:none}
 .xo-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#667283;pointer-events:none;text-align:center;padding:20px}
-@media (max-width:700px){.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
+@media (max-width:700px){.xo-nb button{min-height:44px;min-width:44px}.xo-nbn{min-height:44px}.xo-view{font-size:12px}.xo-bar{padding:6px;gap:5px}.xo-bar h2{display:none}.xo-bar select,.xo-bar button,.xo-bar details summary{min-height:36px}.xo-legend{font-size:11px;max-width:46%}.xo-bar .xo-sp{display:none}.xo-pop{position:fixed;left:12px;right:12px;top:auto;width:auto}}
 `;
 
 const DEFAULT_STATE: OverheadViewState = { region: 'model', filter: true, grid: true, units: false, cells: false, props: [], rect: null, gps: false, area: true, areaCam: 'frame', shots: false, look: 'current', panes: 'both', panel: 'closed', photos: false, progress: false, nearby: NEARBY_DEFAULT, nearPin: null };
@@ -301,7 +314,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let nbG: SVGGElement | null = null;
   let nbPending: string | null = null;
   let nbLpFired = false;
-  let nbUi: { box: HTMLElement; btn: HTMLButtonElement; this_: HTMLButtonElement; anchor: HTMLElement; same: HTMLButtonElement; count: HTMLElement; sel: HTMLElement; pos: HTMLElement; dir: HTMLElement; prev: HTMLButtonElement; next: HTMLButtonElement; chips: HTMLButtonElement[] } | null = null;
+  let nbUi: { chip: HTMLButtonElement; box: HTMLElement; btn: HTMLButtonElement; this_: HTMLButtonElement; anchor: HTMLElement; same: HTMLButtonElement; count: HTMLElement; sel: HTMLElement; pos: HTMLElement; dir: HTMLElement; prev: HTMLButtonElement; next: HTMLButtonElement; chips: HTMLButtonElement[] } | null = null;
   let subsetWhere: () => string = () => '';
   let subsetSplit: () => string = () => '';
   let popClose: () => void = () => undefined;
@@ -326,7 +339,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     try { mode = (window as unknown as { __xrayTopBar?: { active(): string | null } }).__xrayTopBar?.active() ?? null; } catch { /* no top bar */ }
     return resolveLook(st.look, lookOfMode(mode));
   };
-  const optionsOf = (rect: Rect | null): OverheadOptions => ({ region: parseRegion(st.region), rect, filter: st.filter, grid: st.grid, units: st.units, cells: st.cells, props: st.props, look: lookNow() });
+  const optionsOf = (rect: Rect | null): OverheadOptions => ({ region: parseRegion(st.region), rect, filter: st.filter, grid: st.grid, units: st.units, cells: st.cells, props: st.props, look: lookNow(), ...(activeCaptions() ? { captions: activeCaptions() } : {}) });
 
   function px(): { w: number; h: number } {
     const r = ui!.map.getBoundingClientRect();
@@ -341,7 +354,29 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     drawCam();
     drawWalk();
     regroup(false);
+    drawCaps();
     ui.sb.innerHTML = `<svg width="${Math.ceil(sb.px) + 56}" height="22" style="display:block"><path d="M1 8v7h${sb.px.toFixed(1)}v-7M${(sb.px / 2).toFixed(1)} 11v4" fill="none" stroke="#27303b" stroke-width="1.4"/><text x="1" y="7" font-size="10" fill="#27303b">0</text><text x="${(sb.px + 4).toFixed(1)}" y="14" font-size="10" fill="#27303b">${xml(sb.text)}</text></svg>`;
+  }
+  /** The captions next to the pins (Issues list menu / View settings): laid out in pixels on every pan and zoom, no overlaps, the lowest ranks hidden. */
+  function drawCaps(): void {
+    if (!ui || !data) return;
+    let box = ui.map.querySelector<HTMLElement>('.xo-vcaps');
+    if (!box) { box = el('div', 'xo-vcaps', { 'data-overhead-caps': '' }); ui.map.insertBefore(box, ui.map.children[1] ?? null); }
+    const withCap = data.pins.filter((p) => p.caption && !cutM?.dim.has(p.guid));
+    if (!withCap.length) { box.textContent = ''; return; }
+    const { w, h } = px();
+    const at = (p: { x: number; y: number }): { x: number; y: number } => ({ x: w / 2 + (p.x - vp.cx) / vp.s, y: h / 2 + (-p.y - vp.cy) / vp.s });
+    const hiddenPin = new Set(Array.from(ui.world.querySelectorAll<SVGGElement>('.xo-pin.cl')).map((e) => Number(e.dataset['n'])));
+    const items = withCap.filter((p) => !hiddenPin.has(p.n)).map((p) => { const c = at(p); return { id: p.n, x: c.x, y: c.y, w: captionWidth(p.caption!.length), h: captionHeight(), priority: (p.capRank ?? 0) + (p.n === selN ? 1e6 : 0) }; });
+    const vis = items.filter((i) => i.x > -20 && i.y > -20 && i.x < w + 20 && i.y < h + 20);
+    const r = layoutCaptions(vis, { pinR: 10, width: w, height: h, obstacles: data.pins.map(at) });
+    const byN = new Map(withCap.map((p) => [p.n, p]));
+    box.textContent = '';
+    for (const pl of r.placed) {
+      const d = el('span', 'xo-vcap', { 'data-cap': String(pl.id) }, byN.get(pl.id)!.caption!);
+      d.style.left = `${Math.round(pl.x)}px`; d.style.top = `${Math.round(pl.y)}px`;
+      box.appendChild(d);
+    }
   }
   const pinEl = (n: number): SVGGElement | null => ui?.world.querySelector<SVGGElement>(`#xo-p${n}`) ?? null;
   const pinOfGuid = (guid: string | null): number | null => (guid ? data?.pins.find((p) => p.guid === guid)?.n ?? null : null);
@@ -556,6 +591,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     u.same.setAttribute('aria-pressed', String(!!lv && nb.same));
     u.same.title = a && !lv ? 'This issue has no level, so there is nothing to compare' : 'Only the issues on the level of the anchor issue';
     u.count.textContent = a ? nearbyCount(nb.list.length, nb.r) : '';
+    u.chip.textContent = `${a ? `Near #${a.n}` : 'Nearby'} · ${nb.r} m${a ? ` · ${nb.list.length}` : ''} ▾`;
     const at = nb.list.indexOf(selN ?? -1);
     const f = a && selN !== null ? nb.listD.get(selN) : undefined;
     u.sel.textContent = selN !== null ? `#${selN} ${pinOfN(selN)?.title ?? ''}` : 'No issue shown';
@@ -841,6 +877,10 @@ export function createOverheadView(host: OverheadHost): OverheadView {
         const cl = t?.closest?.('.xo-cluster') as SVGGElement | null | undefined;
         if (cl) {
           zoomToGroup((cl.dataset['ns'] ?? '').split(',').map(Number), cl.dataset['same'] === '1');
+        } else if (pin && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+          // Ctrl/Cmd or Shift: toggle the pin in the picked set (the multi-selection)
+          const g = data?.pins.find((q) => q.n === Number(pin.dataset['n']))?.guid;
+          if (g) document.dispatchEvent(new CustomEvent('xray:pin-pick', { detail: { guid: g, mode: 'toggle' } }));
         } else if (pin) {
           ui!.clist.hidden = true;
           selectPin(Number(pin.dataset['n']), true);
@@ -1214,7 +1254,12 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     nbInfo.append(nbSel, nbPos, nbDirEl);
     const nbFlip = el('div', 'xo-flip');
     nbFlip.append(nbPrev, nbInfo, nbNext);
-    nbBox.append(nbThis, nbAn, nbChipBox, nbSame, nbCount, nbFlip);
+    const nbChip = el('button', 'xo-nbchip', { type: 'button', 'data-act': 'overhead-nb-opts', 'aria-expanded': 'false', title: 'Near what, how far, same level: the options of Nearby' }) as HTMLButtonElement;
+    nbChip.addEventListener('click', () => { const o = !nbBox.classList.contains('open'); nbBox.classList.toggle('open', o); nbChip.setAttribute('aria-expanded', String(o)); });
+    const nbOpts = el('div', 'xo-nbo', { 'data-overhead-nb-opts': '' });
+    nbOpts.append(nbThis, nbAn, nbChipBox, nbSame, nbCount);
+    nbFlip.insertBefore(nbChip, nbPrev);
+    nbBox.append(nbFlip, nbOpts);
     let sw: { x: number; y: number; t: number } | null = null;
     nbBox.addEventListener('pointerdown', (e) => { sw = e.pointerType && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; });
     nbBox.addEventListener('pointerup', (e) => {
@@ -1224,12 +1269,13 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       if (Math.abs(dx) >= 50 && Math.abs(dx) > 1.6 * Math.abs(dy) && Date.now() - g.t < 900) nbGo(dx < 0 ? 1 : -1);
     });
     nbBox.addEventListener('pointercancel', () => { sw = null; });
-    nbUi = { box: nbBox, btn: nbBtn, this_: nbThis, anchor: nbAn, same: nbSame, count: nbCount, sel: nbSel, pos: nbPos, dir: nbDirEl, prev: nbPrev, next: nbNext, chips: nbChips };
+    nbUi = { chip: nbChip, box: nbBox, btn: nbBtn, this_: nbThis, anchor: nbAn, same: nbSame, count: nbCount, sel: nbSel, pos: nbPos, dir: nbDirEl, prev: nbPrev, next: nbNext, chips: nbChips };
     root.append(bar, status, nbBox, map);
     host.stage.appendChild(root);
     ui = { region, lookSel, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, walk, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
     refreshGps();
     wire(map);
+    onCaptionPrefs(() => { if (ui && root && !root.hidden && data) render(false); });
     root.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();

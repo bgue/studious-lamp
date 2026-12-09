@@ -183,19 +183,21 @@ try {
   await page.waitForSelector(`[data-photo-strip="${guid}"] [data-photo]`);
   check('undo brings it back', (await list(guid)).length === 1);
 
-  // ---- a new issue from a photo, through the toolbar chooser
+  // ---- the camera button: capture, markup, then "Add to issue" (dropdown) or "Create new issue"
   const before = await page.evaluate(() => window.__xrayBcf.topics.length);
-  await page.evaluate(() => window.__xrayPhotos.ui.chooser());
-  await page.waitForSelector('[data-photo-chooser]');
-  const first = await page.$eval('[data-photo-chooser] [data-photo-target]', (b) => b.getAttribute('data-photo-target'));
-  check('the chooser lists the selected issue first', first === guid, first);
-  const last = await page.$$eval('[data-photo-chooser] [data-photo-target]', (b) => b[b.length - 1].getAttribute('data-photo-target'));
-  check('and New issue last', last === 'new', last);
+  
   const chooser2 = page.waitForEvent('filechooser');
-  await page.click('[data-photo-chooser] [data-photo-target=new]');
+  await page.evaluate(() => window.__xrayPhotos.ui.chooser());
   await (await chooser2).setFiles(fixture);
   await page.waitForSelector('[data-photo-editor]');
   await page.click('[data-photo-editor] [data-act=photo-skip]');
+  await page.waitForSelector('[data-photo-chooser] [data-photo-issue]');
+  const opts = await page.$$eval('[data-photo-issue] option', (o) => o.map((x) => x.value));
+  check('the picker lists the selected issue first', opts[0] === guid, opts[0]);
+  check('and Create new issue last', opts[opts.length - 1] === 'new', opts[opts.length - 1]);
+  await page.screenshot({ path: process.env.PHOTO_PICKER_SHOT || '/tmp/photo-picker.png' });
+  await page.selectOption('[data-photo-issue]', 'new');
+  await page.click('[data-act=photo-picker-add]');
   await page.waitForFunction((n) => window.__xrayBcf.topics.length === n + 1 || document.querySelector('[data-photo-offers]'), before);
   if (await page.$('[data-photo-offers]')) await page.click('[data-act=photo-offers-go]');
   await page.waitForFunction((n) => window.__xrayBcf.topics.length === n + 1, before);

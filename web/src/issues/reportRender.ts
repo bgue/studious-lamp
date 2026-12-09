@@ -20,6 +20,18 @@ export interface ReportOptions {
   /** Render a Plan and a Section for the issues whose sketch is tied to the model. */
   planSection: boolean;
   onProgress?: (text: string, done: number, total: number) => void;
+  /** Report these issues (guids, in this order) instead of the list as it is shown. */
+  guids?: readonly string[];
+  /** The cover with the counts and the table of issues (default true); false: one sheet per issue. */
+  summary?: boolean;
+  /** The title of the cover. */
+  title?: string;
+  /** Embed the photos of the issues (default true). */
+  photos?: boolean;
+  /** A small plan of the pins around each issue with a pin (the overhead view). */
+  sitePlan?: boolean;
+  /** The caption text of each issue by guid (issueCaption.ts), printed on its sheet. */
+  captions?: ReadonlyMap<string, string>;
 }
 
 export interface ReportResult {
@@ -28,7 +40,7 @@ export interface ReportResult {
   issues: number;
   pages: number;
   /** How many pictures of each kind went into the file. */
-  images: { snapshot: number; plan: number; section: number; photos?: number };
+  images: { snapshot: number; plan: number; section: number; photos?: number; site?: number };
   ms: number;
 }
 
@@ -208,13 +220,57 @@ export async function renderDerivedImages(c: IssuesController, topics: readonly 
   return out;
 }
 
+/** The metres around an issue that its site plan shows (each side of the pin). */
+export const SITE_PLAN_RADIUS = 14;
+
+/**
+ * A small plan of the pins around each issue that has a pin: the overhead view (issues/overheadModel.ts) of a square of `SITE_PLAN_RADIUS`
+ * metres, drawn as the page draws it and rasterised in the browser. Returns the pictures by issue guid; nothing when the overhead view is
+ * not installed or the browser cannot rasterise an SVG.
+ */
+export async function sitePlans(c: IssuesController, topics: readonly BcfTopic[], onProgress?: (done: number, total: number) => void): Promise<Map<string, ReportImage>> {
+  const out = new Map<string, ReportImage>();
+  const field = c.app.services.get('field');
+  const src = field?.overhead?.source();
+  if (!src) return out;
+  const [{ buildOverhead }, { prepareFootprints }, { buildPlanPaneSvg }] = await Promise.all([import('./overheadModel'), import('./overheadFootprints'), import('./overheadSvg')]);
+  const plan = prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]);
+  const list = topics.filter((t) => !!t.pin);
+  for (const [i, t] of list.entries()) {
+    onProgress?.(i, list.length);
+    const [x, y] = t.pin!.position;
+    const r = SITE_PLAN_RADIUS;
+    try {
+      const d = buildOverhead(src, { region: { kind: 'bbox', rect: [x - r, y - r, x + r, y + r] }, filter: false, grid: true, props: [] }, plan);
+      const svg = buildPlanPaneSvg(d, 640, 480);
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      try {
+        const img = new Image();
+        img.decoding = 'async';
+        await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('svg')); img.src = url; });
+        const im = await canvasJpeg(img, 640, 480, 640);
+        if (im) out.set(t.guid, im);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch { /* this issue gets no site plan */ }
+  }
+  onProgress?.(list.length, list.length);
+  return out;
+}
+
 /** The PDF of the Issues tab's current list. */
 export async function makeIssueReport(c: IssuesController, o: ReportOptions): Promise<ReportResult> {
   const t0 = performance.now();
-  const topics = c.visibleIssues();
+  let topics: BcfTopic[] = c.visibleIssues();
+  if (o.guids) {
+    const by = new Map(c.bcf.currentTopics.map((t) => [t.guid, t]));
+    topics = o.guids.map((g) => by.get(g)).filter((t): t is BcfTopic => !!t);
+  }
   const model = reportModelOf(c, topics);
+  if (o.guids) model.filter = `${topics.length} chosen issue${topics.length === 1 ? '' : 's'}`;
   const images = new Map<string, IssueImages>();
-  const count = { snapshot: 0, plan: 0, section: 0, photos: 0 };
+  const count = { snapshot: 0, plan: 0, section: 0, photos: 0, site: 0 };
   const say = o.onProgress ?? (() => undefined);
   for (let i = 0; i < topics.length; i++) {
     say(`Pictures ${i + 1} / ${topics.length}`, i, topics.length);
@@ -232,7 +288,16 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
     }
   }
   // the photos of the issues, flattened with their captions (read through the photos service when the plugin is there)
-  const photos = c.app.services.get('photos');
+  if (o.sitePlan) {
+    const made = await sitePlans(c, topics, (d, n) => say(`Site plans ${d} / ${n}`, d, n));
+    for (const [guid, im] of made) {
+      const e = images.get(guid) ?? {};
+      e.site = im;
+      count.site++;
+      images.set(guid, e);
+    }
+  }
+  const photos = o.photos === false ? undefined : c.app.services.get('photos');
   if (photos) {
     for (const t of topics) {
       if (!photos.list(t.guid).length) continue;
@@ -245,7 +310,7 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
     }
   }
   say('Writing the PDF', topics.length, topics.length);
-  const bytes = buildIssueReport(model, images, { page: o.page, author: c.markup.author.trim() });
+  const bytes = buildIssueReport(model, images, { page: o.page, author: c.markup.author.trim(), ...(o.summary === false ? { summary: false } : {}), ...(o.title ? { title: o.title } : {}), ...(o.captions ? { captions: o.captions } : {}) });
   return { name: reportFileName(model.modelName, model.date, 'pdf'), bytes, issues: topics.length, pages: pageCountOf(bytes), images: count, ms: Math.round(performance.now() - t0) };
 }
 

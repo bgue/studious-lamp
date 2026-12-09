@@ -11,6 +11,7 @@ import { buildOverhead, plainIssueSet } from './overheadModel';
 import type { OverheadData, OverheadSource } from './overheadModel';
 import { prepareFootprints } from './overheadFootprints';
 import type { PreparedPlan, Rect } from './overheadFootprints';
+import { parseCaptionSpec } from './issueCaption';
 import { SubsetError, fileNameOf, groupTopics, parseJobs, subsetTopics, uniqueName } from './issueSubset';
 import type { Job } from './issueSubset';
 import { buildIndexHtml } from './overheadIndex';
@@ -31,6 +32,12 @@ import { resolveGeoref } from '../map/geo';
 import type { MapConversion, SiteGeo } from '../types';
 
 const fail = (code: 'bad_params' | 'failed' | 'no_model', message: string): OpOutcome => ({ ok: false, error: { code, message } });
+
+/** The source of the issues for an operator: the live one in the viewer (filter, colours, section box), the file's own on the command line. */
+export function overheadSourceOf(ctx: OpContext): OverheadSource | null {
+  const field = ctx.viewer ? ctx.services.get('field') : undefined;
+  return field?.overhead ? field.overhead.source() : headlessSource(ctx);
+}
 
 /** The source on the command line: the files' element bounds, the issues of `--issues`, the partitions when they are computed. */
 export function headlessSource(ctx: OpContext): OverheadSource | null {
@@ -100,6 +107,12 @@ export type IssuesOverheadParams = {
   nearby?: number;
   /** HTML with gps: the pin number the page starts in Nearby on. */
   nearPin?: number;
+  /** Only these issues (pin numbers, #12, external ids or guids). */
+  ids?: string[];
+  /** Captions next to the pins: number, id, tags, title or a property (issueCaption.ts). */
+  captions?: string[];
+  /** HTML with gps: the compass (default true), start heading-up (false), the Nearby mode (true). */
+  compass?: boolean; headingUp?: boolean; nearbyMode?: boolean;
 };
 export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number };
 
@@ -158,6 +171,8 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   }
   const look = resolveLook(choice, nowLook);
   const gps = p.gps === true;
+  let capSpec: import('./issueCaption').CaptionSpec | null;
+  try { capSpec = parseCaptionSpec(p.captions); } catch (e) { return asError(e); }
   if (gps && format !== 'html') return fail('bad_params', 'gps is for format html');
   // the starting layout of the page (html): panes and panel, from the job or else the defaults of the run
   let layout: LayoutOptions;
@@ -182,7 +197,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
   // ---- the subset: where, near, then the groups
   const base = src.issues(run.filter);
   let subset;
-  try { subset = subsetTopics(base.topics, src.scene, { ...(p.where !== undefined ? { where: p.where } : {}), ...(p.near !== undefined ? { near: p.near } : {}), ...(p.radius !== undefined ? { radius: p.radius } : {}), ...(p.sameLevel !== undefined ? { sameLevel: p.sameLevel } : {}) }); } catch (e) { return asError(e); }
+  try { subset = subsetTopics(base.topics, src.scene, { ...(p.ids !== undefined ? { ids: p.ids } : {}), ...(p.where !== undefined ? { where: p.where } : {}), ...(p.near !== undefined ? { near: p.near } : {}), ...(p.radius !== undefined ? { radius: p.radius } : {}), ...(p.sameLevel !== undefined ? { sameLevel: p.sameLevel } : {}) }); } catch (e) { return asError(e); }
   const priv = privateWords(src, base.topics);
   const words = (t: string): boolean => priv.some((w) => t.toLowerCase().includes(w));
   const subsetText = words(subset.text) ? 'a filter on private properties' : subset.text;
@@ -206,7 +221,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (g && g.key !== 'none' && /^level$|^storey$/i.test(splitBy) && region.kind === 'model') rg = { kind: 'level', name: g.key };
     const text = [subsetText, g?.label].filter(Boolean).join('; ');
     const title = p.title ? p.title.replace(/\{group\}/g, g?.label ?? '').replace(/\{model\}/g, src.modelName).replace(/\{job\}/g, p.name ?? '').trim() : undefined;
-    const opt = { region: rg, ...(rect ? { rect } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true } : {}), grid: true, units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
+    const opt = { region: rg, ...(rect ? { rect } : {}), filter: run.filter, ...(format === 'html' && layout.panel !== 'none' ? { detail: true } : {}), grid: true, ...(capSpec ? { captions: capSpec } : {}), units: !!src.partition, cells: !!src.partition, props: p.props ?? [], date: run.date, look, ...(p.cut !== undefined ? { cut: p.cut } : {}), ...(title ? { title } : {}), ...(text ? { subsetText: text } : {}) };
     let data: OverheadData;
     try { data = buildOverhead(view, opt, run.plan); } catch (e) {
       // a storey that has no plan of its own (a level of the issues the model does not have): the issues alone, in the whole model
@@ -257,7 +272,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     if (wantRender && ctx.render) {
       const pinElements = new Map<string, string>();
       for (const t of view.issues(run.filter).topics) { const e = t.pin?.elementGuid; if (e) pinElements.set(t.guid, e); }
-      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}) }).length : 0, pinElements });
+      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}) }).length : 0, pinElements });
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
         try { rr = await ctx.render.pack(job); } catch (e) { return fail('failed', `${name}: the 3D pictures could not be drawn: ${e instanceof Error ? e.message : String(e)}`); }
@@ -265,7 +280,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       }
     }
     const tPack = Date.now() - t0;
-    const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
+    const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
     if (format === 'html' && layout.panes === '3d' && !(rr && hasShots(rr.shots))) ctx.log?.(`[overhead] ${name}: panes=3d but this file has no 3D picture (add --render), so the page starts with the plan`);
     const extras: Extra[] = [];
     let thumb: string | undefined;
@@ -298,8 +313,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
 async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
-  const field = ctx.viewer ? ctx.services.get('field') : undefined;
-  const src = field?.overhead ? field.overhead.source() : headlessSource(ctx);
+  const src = overheadSourceOf(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
   return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}) };
 }

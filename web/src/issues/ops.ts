@@ -2,6 +2,7 @@
 
 import type { AnyOp } from '../ops/types';
 import { PIN_OPS } from './pinOps';
+import { FIELD_EXPORT_OPS } from './fieldExportOps';
 
 export const ISSUE_OPS: AnyOp[] = [
   {
@@ -112,6 +113,11 @@ export const ISSUE_OPS: AnyOp[] = [
         gps: { type: 'boolean', default: false, description: 'html only, needs a model with a location (IfcMapConversion in a UTM system, IfcSite latitude and longitude, or in the viewer a map location set by hand): the page embeds the transform and each issue\'s latitude and longitude and gets You are here (the device position drawn on the plan with its accuracy, the direction you are walking and a short trail), a compass rose and Heading up, distance, bearing and a turn hint to a selected issue, Next nearest open issue, count bubbles for overlapping pins, a Directions link per issue, and a calibration (I\'m at this pin). The page makes no network request; the position, course and trail stay in the page.' },
         nearby: { type: 'number', minimum: 5, maximum: 500, default: 25, description: 'With gps: the radius in metres (5 to 500) that the Nearby mode of the page starts with. Nearby flips through the issues within the radius of the device position (Near me) or of an issue (Near this), nearest first, with Prev and Next, swipe, the arrow keys or [ and ]; the page also offers 10, 25, 50 and 100 m. Default 25. Without gps it does nothing.' },
         nearPin: { type: 'integer', minimum: 1, description: 'With gps: the number of an issue (its pin number, as in the table, such as 12): the page opens in Nearby anchored on that issue ("Near #12"), the radius circle around its pin, ready to flip through the work near it. The anchor stays locked while you flip. Ignored with a warning when the page has no pin with that number. Without gps it does nothing.' },
+        ids: { type: 'array', items: { type: 'string', maxLength: 120 }, maxItems: 2000, description: 'Only these issues: pin numbers (12 or #12), external ids or guids. Combines with where, near and the region.' },
+        captions: { type: 'array', items: { type: 'string', maxLength: 80 }, maxItems: 6, description: 'A short text beside each pin on the plan and in the pages: number, id (external id, serial or the tag of its element), tags, title (cut at 24 characters) and at most one property such as Field.Area. Never a person unless a person property is named; private properties and e-mail addresses are never printed. Pins that would be covered are left unlabelled (hover shows them).' },
+        compass: { type: 'boolean', default: true, description: 'html with gps: the compass rose and button (default true).' },
+        headingUp: { type: 'boolean', default: false, description: 'html with gps: start with the map turned the way the device faces.' },
+        nearbyMode: { type: 'boolean', default: true, description: 'html with gps: the Nearby mode (a single compact row: previous, "3 of 7 - 18 m NE", next, radius).' },
         look: { type: 'string', enum: ['current', 'solid', 'ghost', 'xray', 'glow', 'cutaway'], default: 'current', description: 'How the plan is drawn, after the display modes of the viewer: solid (the plan as it is), ghost (pale translucent fills with thin outlines, the elements the issues are anchored to solid), xray (dark ground, outlines only that build up where elements overlap, anchored elements brighter), glow (dark ground, everything dim, anchored elements and pins glow), cutaway (only elements that start below a cut height, so roofs and upper decks do not hide the grade). current: the display mode of the viewer, solid without one.' },
         cut: { type: 'number', description: 'look cutaway: the cut elevation in metres (IFC z). Default: the highest issue plus 1.5 m.' },
         render: { type: 'boolean', default: false, description: 'Command line only (xray run issues.overhead --render needs Playwright with Chromium): draw the 3D pictures with a headless browser, with the same code as the viewer\'s HTML export. The HTML gets the 3D area picture (3/4 view framed on the region, in the look, with the pins over it) and, with shots, a picture per issue; next to each file come <name>-3d.png (the area picture, pins burned in) and <name>-split.png (plan and 3D side by side, title strip, legend once). The index of a splitBy gets a thumbnail of each split picture.' },
@@ -157,4 +163,5 @@ export const ISSUE_OPS: AnyOp[] = [
     load: () => import('./overheadOpImpl').then((m) => m.issuesOverheadBatch),
   },
   ...PIN_OPS,
+  ...FIELD_EXPORT_OPS,
 ] as AnyOp[];

@@ -11,6 +11,7 @@
 import type { OverheadData } from './overheadModel';
 import type { LayoutOptions } from './overheadDetail';
 import type { ShotsData } from './overheadShotsPage';
+import { CAPTION_JS } from './issueCaption';
 import { mapContent, northArrow, styleFor, xml } from './overheadSvg';
 import { lookNote, themeOf } from './overheadLook';
 import { GPS_MATH_JS } from './overheadGps';
@@ -40,6 +41,8 @@ export const LAYOUT_CSS = `.xo-hd{display:flex;flex-wrap:wrap;gap:6px;align-item
 .xo-strip div span{margin:0}
 .xo-strip div u{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #10151c;margin-right:5px;vertical-align:-1px}
 .xo-pmap{position:relative;flex:1 1 0;min-height:0}
+#xo-pcaps{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.xg-cap{position:absolute;z-index:1;font:600 11px system-ui,sans-serif;line-height:1.3;color:#1c2430;white-space:nowrap;padding:0 3px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
 .xo-psvg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .xo-psvg .xo-u{transform:scale(var(--u,1))}
 .xo-psb{position:absolute;left:10px;bottom:10px;min-width:30px;width:var(--sw,60px);padding:2px 0 0;border:1.5px solid #27303b;border-top:0;font:11px system-ui,sans-serif;color:#27303b;background:rgba(255,255,255,.85);box-sizing:content-box;white-space:nowrap}
@@ -215,8 +218,15 @@ if(g==='INPUT'||g==='TEXTAREA'||g==='SELECT'||(t&&t.isContentEditable)||!S.pp)re
 if(e.key==='Escape'){e.preventDefault();close()}else if(e.key==='ArrowLeft'||e.key==='['){e.preventDefault();step(-1)}else if(e.key==='ArrowRight'||e.key===']'){e.preventDefault();step(1)}});
 if(hasP&&!window.XO_GPS)Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){p.addEventListener('click',function(){var n=Number(p.getAttribute('data-n')),r=$('xo-r'+n);if(r&&sel()!==n)r.click()})});
 var pm=$('xo-pmap'),ps=pm&&pm.querySelector('svg'),sb=$('xo-psb');
+function caps(w,h,u){var box=$('xo-pcaps');if(!box||typeof XCAP==='undefined')return;var cx=Number(pm.getAttribute('data-cx')),cy=Number(pm.getAttribute('data-cy')),els=ps.querySelectorAll('.xo-pin[data-cap]'),items=[],all=[],pos={},i,e,x,y,n,r,sp;
+for(i=0;i<els.length;i++){e=els[i];n=Number(e.getAttribute('data-n'));x=w/2+(Number(e.getAttribute('data-x'))-cx)/u;y=h/2+(-Number(e.getAttribute('data-y'))-cy)/u;pos[n]=[x,y];all.push({x:x,y:y});
+items.push({id:n,x:x,y:y,w:XCAP.width(e.getAttribute('data-cap').length),h:XCAP.height(),priority:(e.classList.contains('sel')?1e6:0)+Number(e.getAttribute('data-cr'))})}
+r=XCAP.layout(items,{pinR:11,width:w,height:h,obstacles:all});box.textContent='';
+function mk(n,px,py,hv){var q=ps.querySelector('.xo-pin[data-n="'+n+'"]');sp=document.createElement('span');sp.className='xg-cap'+(hv?' hov':'');sp.textContent=q.getAttribute('data-cap');sp.style.left=Math.round(px)+'px';sp.style.top=Math.round(py)+'px';box.appendChild(sp)}
+for(i=0;i<r.placed.length;i++)mk(r.placed[i].id,r.placed[i].x,r.placed[i].y,false);
+box.setAttribute('data-shown',String(r.placed.length));box.setAttribute('data-hidden',String(r.hidden.length))}
 function fit(){if(!pm)return;var w=pm.clientWidth,h=pm.clientHeight;if(!w||!h)return;var u=Math.max(Number(pm.getAttribute('data-bw'))/w,Number(pm.getAttribute('data-bh'))/h),t=u*120,p=Math.pow(10,Math.floor(Math.log(t)/Math.LN10)),b=p,k=[1,2,5,10],i;
-for(i=0;i<4;i++)if(Math.abs(k[i]*p-t)<Math.abs(b-t))b=k[i]*p;ps.style.setProperty('--u',u);sb.textContent=b>=1000?b/1000+' km':b>=1?b+' m':Math.round(b*100)+' cm';sb.style.setProperty('--sw',Math.round(b/u)+'px')}
+for(i=0;i<4;i++)if(Math.abs(k[i]*p-t)<Math.abs(b-t))b=k[i]*p;ps.style.setProperty('--u',u);caps(w,h,u);sb.textContent=b>=1000?b/1000+' km':b>=1?b+' m':Math.round(b*100)+' cm';sb.style.setProperty('--sw',Math.round(b/u)+'px')}
 if(pm){fit();if(window.ResizeObserver)new ResizeObserver(fit).observe(pm);else window.addEventListener('resize',fit)}
 var mo=new MutationObserver(sync);Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){mo.observe(p,{attributes:true,attributeFilter:['class']})});
 apply();sync();if(hasP&&cur===null)render();
@@ -269,7 +279,7 @@ export function planPaneHtml(d: OverheadData): string {
     + `<div aria-label="Pins by ${xml(d.legendBy)}">${d.legend.map((e) => `<span><u style="background:${e.colour}"></u>${xml(`${e.label} ${e.count}`)}</span>`).join('')}</div>${d.droppedProps.length ? `<div><span>Properties left out (private or not on any issue): ${xml(d.droppedProps.join(', '))}</span></div>` : ''}</div>`;
   const vb = `${f2(d.bounds[0])} ${f2(-d.bounds[3])} ${f2(bw)} ${f2(bh)}`;
   const svg = `<svg class="xo-psvg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${xml(`Overhead view of ${d.pins.length} issues, ${d.regionLabel}`)}" style="--u:${Number(upx.toPrecision(4))}"><title>${xml(d.title ?? `${d.modelName}: issues, ${d.regionLabel}`)}</title><style>${styleFor(look)}</style>${mapContent(d, upx, true)}</svg>`;
-  return `<div class="plan xo-planp">${strip}<div class="xo-pmap" id="xo-pmap" data-bw="${f2(bw)}" data-bh="${f2(bh)}">${svg}<div class="xo-psb" id="xo-psb" aria-hidden="true"></div><svg class="xo-pn" width="46" height="46" viewBox="-23 -23 46 46" aria-hidden="true"><circle r="23" fill="${th.northBg}" opacity=".85"/>${northArrow(d.northDeg, th.north)}</svg></div></div>`;
+  return `<div class="plan xo-planp">${strip}<div class="xo-pmap" id="xo-pmap" data-bw="${f2(bw)}" data-bh="${f2(bh)}" data-cx="${f2((d.bounds[0] + d.bounds[2]) / 2)}" data-cy="${f2(-(d.bounds[1] + d.bounds[3]) / 2)}">${svg}${d.pins.some((p) => p.caption) ? '<div id="xo-pcaps" aria-hidden="true"></div>' : ''}<div class="xo-psb" id="xo-psb" aria-hidden="true"></div><svg class="xo-pn" width="46" height="46" viewBox="-23 -23 46 46" aria-hidden="true"><circle r="23" fill="${th.northBg}" opacity=".85"/>${northArrow(d.northDeg, th.north)}</svg></div></div>`;
 }
 
 /** Does a page with this data, layout and picture get the layout (and so the pane form of the plan)? */
@@ -305,7 +315,7 @@ export function pageLayout(d: OverheadData, layout: LayoutOptions, planHtml: str
       + '</div>',
     data: hasPanel ? `<script type="application/json" id="xo-pp-data">${panelJson(d)}</script>` : '',
     // the table pages run the Nearby maths of the live page (GPS_MATH_JS); the live page has it already
-    script: `${math && hasPanel ? `<script>${GPS_MATH_JS}</script>` : ''}<script>${PANEL_SCRIPT}</script>`,
+    script: `${math && hasPanel ? `<script>${GPS_MATH_JS}</script>` : ''}${d.pins.some((p) => p.caption) ? `<script>${CAPTION_JS}</script>` : ''}<script>${PANEL_SCRIPT}</script>`,
   };
 }
 

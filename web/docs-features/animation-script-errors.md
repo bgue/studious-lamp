@@ -96,6 +96,8 @@ If the parser or the compiler throws something that is not a script error, that 
 | `fourd.plan-unknown` | error | There is no 4D plan called "{name}". | {list} |  |
 | `fourd.which-plan` | error | `{what}` needs one plan, and {count} are loaded ({list}). | Say which at the top: use fourd plan {first}. |  |
 | `internal.error` | error | Something went wrong inside the script compiler at line {line}. | This is a bug in the script compiler, not in your script. Copy the details and report them. |  |
+| `issues.export-what` | error | Expected {expected} in the export statement, found {found}. | For example: export field "Level 2 walk" as html with gps, compass, nearby. |  |
+| `issues.select-what` | error | Say which issues to select: found {found}. | Write `select all issues`, `select issues 3, 5, 9`, `select issues within 10 m of issue 12 on the same level` or `select issues where "Status = 'Open'"`. |  |
 | `look.colour-unknown` | error | I do not know the colour "{name}". | {dym} Write #rrggbb (like #e53935) or one of {names}. |  |
 | `look.colours-few` | warning | You gave {given} colours and `{field}` has {count} different values; the rest are grey. | Give a colour for each value, or leave out `colours` to use the palette. |  |
 | `look.from-to-text` | error | `from {from} to {to}` needs numbers, and `{field}` is text (for example "{sample}"). | Leave out `from` and `to`, or tint by a numeric field. |  |

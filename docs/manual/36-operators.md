@@ -104,7 +104,7 @@ This part is generated from the registry (`npm run docs:operators` in `web`); do
 
 <!-- operators:begin -->
 
-132 operators, 38 of them run without the viewer.
+136 operators, 41 of them run without the viewer.
 
 ### 4D
 
@@ -376,6 +376,7 @@ Needs: viewer.
 | Operator | Effect | Without the viewer | Offered in |
 | --- | --- | --- | --- |
 | `issues.createOn` | write | yes | palette, cli, mcp |
+| `issues.exportField` | export | yes | palette, cli, mcp, script |
 | `issues.filter` | view | no | palette, script, mcp |
 | `issues.overhead` | export | yes | palette, cli, mcp, script |
 | `issues.overheadBatch` | export | yes | palette, cli, mcp |
@@ -388,6 +389,9 @@ Needs: viewer.
 | `issues.pinsReset` | view | no | palette, script, mcp |
 | `issues.pinsShow` | view | no | palette, script, mcp |
 | `issues.related` | read | yes | palette, cli, mcp, script |
+| `issues.report` | export | no | palette, mcp, script |
+| `issues.select` | view | yes | palette, cli, mcp, script |
+| `issues.selection` | read | yes | palette, cli, mcp, script |
 | `issues.split` | view | no | palette, script, mcp |
 
 **`issues.createOn`**: Issues: create on elements. Create one issue on each element given by GlobalId, anchored at the element (pin at its centre, level and location from the element). The title is a template: {type}: {tag} when absent. On the command line it adds the issues to --issues (or starts a new list) and writes the BCF under --out. In the viewer the selection is taken when the palette asks.
@@ -395,6 +399,34 @@ Needs: viewer.
 - `globalIds` (array, required): The elements, by GlobalId (up to 2000). On the command line a comma separated list.
 - `type` (string, required): The issue type: RFI, Punch, Inspection, Work order or a type of the project.
 - `title` (string, optional): Title, or a template with {type}, {tag}, {name}, {class}, {level}. Default {type}: {tag}.
+
+Needs: model.
+
+**`issues.exportField`**: Issues: export for the field. One step to what a person on site needs: an interactive HTML page (plan and 3D, GPS "You are here", compass, heading-up, Nearby, photos) and/or PDF sheets, for the selected issues, the ones the list shows, the open ones, or those near an issue. It runs issues.overhead, issues.overheadBatch and issues.report underneath. In a script: export field "Level 2 walk" as html with gps, compass, nearby.
+
+- `name` (string, optional): The title of the pages and the start of the file names.
+- `which` (string, `selection` / `filter` / `open` / `all`, optional): Which issues: the selection (default when there is one), what the list shows, the open ones, or all. ids, near and where replace it.
+- `ids` (array, optional): Issues by pin number (12 or #12), external id or guid.
+- `near` (string, optional): Issues within radius metres of this (an issue such as #12, or a point).
+- `radius` (number, 0.., optional): Metres, with near (default 10).
+- `sameLevel` (boolean, default `false`): With near: only the level of the reference.
+- `where` (string, optional): A query on the issues.
+- `format` (string, `html` / `pdf` / `both`, default `"html"`): html: one offline page. pdf: sheets. both: one zip with the two.
+- `panes` (string, `both` / `plan` / `3d`, default `"both"`): html: the panes the page starts with.
+- `panel` (string, `open` / `closed` / `none`, default `"closed"`): html: the properties panel.
+- `gps` (boolean, default `true`): html: the live map (needs a model with a location; the page has none without).
+- `compass` (boolean, default `true`): html: the compass rose and button.
+- `headingUp` (boolean, default `false`): html: start with the map turned the way the device faces.
+- `nearbyMode` (boolean, default `true`): html: the Nearby row.
+- `nearby` (number, 5..500, default `25`): html: the radius Nearby starts with.
+- `photos` (boolean, default `false`): html: embed the photos.
+- `progress` (boolean, default `false`): html: site progress capture (needs a 4D plan).
+- `summary` (boolean, default `true`): pdf: a summary page first.
+- `page` (string, `A4` / `Letter`, default `"A4"`): pdf: page size.
+- `pdfPhotos` (boolean, default `true`): pdf: the photos.
+- `sitePlan` (boolean, default `true`): pdf: a small plan of the pins around each issue.
+- `captions` (array, optional): Short text beside each pin: number, id (external id, serial or element tag), tags, title (cut at 24 characters) and at most one property such as Field.Area. Never a person unless a person property is named; private properties and e-mail addresses are never printed.
+- `perLevel` (boolean, default `false`): html: one page per level, in one zip with an index.
 
 Needs: model.
 
@@ -420,6 +452,11 @@ Needs: viewer.
 - `gps` (boolean, default `false`): html only, needs a model with a location (IfcMapConversion in a UTM system, IfcSite latitude and longitude, or in the viewer a map location set by hand): the page embeds the transform and each issue's latitude and longitude and gets You are here (the device position drawn on the plan with its accuracy, the direction you are walking and a short trail), a compass rose and Heading up, distance, bearing and a turn hint to a selected issue, Next nearest open issue, count bubbles for overlapping pins, a Directions link per issue, and a calibration (I'm at this pin). The page makes no network request; the position, course and trail stay in the page.
 - `nearby` (number, 5..500, default `25`): With gps: the radius in metres (5 to 500) that the Nearby mode of the page starts with. Nearby flips through the issues within the radius of the device position (Near me) or of an issue (Near this), nearest first, with Prev and Next, swipe, the arrow keys or [ and ]; the page also offers 10, 25, 50 and 100 m. Default 25. Without gps it does nothing.
 - `nearPin` (integer, 1.., optional): With gps: the number of an issue (its pin number, as in the table, such as 12): the page opens in Nearby anchored on that issue ("Near #12"), the radius circle around its pin, ready to flip through the work near it. The anchor stays locked while you flip. Ignored with a warning when the page has no pin with that number. Without gps it does nothing.
+- `ids` (array, optional): Only these issues: pin numbers (12 or #12), external ids or guids. Combines with where, near and the region.
+- `captions` (array, optional): A short text beside each pin on the plan and in the pages: number, id (external id, serial or the tag of its element), tags, title (cut at 24 characters) and at most one property such as Field.Area. Never a person unless a person property is named; private properties and e-mail addresses are never printed. Pins that would be covered are left unlabelled (hover shows them).
+- `compass` (boolean, default `true`): html with gps: the compass rose and button (default true).
+- `headingUp` (boolean, default `false`): html with gps: start with the map turned the way the device faces.
+- `nearbyMode` (boolean, default `true`): html with gps: the Nearby mode (a single compact row: previous, "3 of 7 - 18 m NE", next, radius).
 - `look` (string, `current` / `solid` / `ghost` / `xray` / `glow` / `cutaway`, default `"current"`): How the plan is drawn, after the display modes of the viewer: solid (the plan as it is), ghost (pale translucent fills with thin outlines, the elements the issues are anchored to solid), xray (dark ground, outlines only that build up where elements overlap, anchored elements brighter), glow (dark ground, everything dim, anchored elements and pins glow), cutaway (only elements that start below a cut height, so roofs and upper decks do not hide the grade). current: the display mode of the viewer, solid without one.
 - `cut` (number, optional): look cutaway: the cut elevation in metres (IFC z). Default: the highest issue plus 1.5 m.
 - `render` (boolean, default `false`): Command line only (xray run issues.overhead --render needs Playwright with Chromium): draw the 3D pictures with a headless browser, with the same code as the viewer's HTML export. The HTML gets the 3D area picture (3/4 view framed on the region, in the look, with the pins over it) and, with shots, a picture per issue; next to each file come <name>-3d.png (the area picture, pins burned in) and <name>-split.png (plan and 3D side by side, title strip, legend once). The index of a splitBy gets a thumbnail of each split picture.
@@ -515,6 +552,38 @@ Needs: viewer.
 - `types` (array, optional): Topic types to keep, such as Inspection. All types when absent.
 
 Needs: model, issues.
+
+**`issues.report`**: Issues: PDF sheets. The PDF report of issues: a summary page (counts and the table) and one sheet per issue with the 3D view, the plan, the photos, a small plan of the pins around it and its fields. ids chooses the issues (the list as shown when absent); summary false leaves out the cover.
+
+- `ids` (array, optional): Issues by pin number (12 or #12), external id or guid.
+- `summary` (boolean, default `true`): A summary page first.
+- `page` (string, `A4` / `Letter`, default `"A4"`): Page size.
+- `photos` (boolean, default `true`): The photos of each issue.
+- `sitePlan` (boolean, default `false`): A small plan of the pins around each issue.
+- `planSection` (boolean, default `false`): A plan and a section of the model at each issue (slower).
+- `title` (string, optional): The title of the cover.
+- `captions` (array, optional): Short text beside each pin: number, id (external id, serial or element tag), tags, title (cut at 24 characters) and at most one property such as Field.Area. Never a person unless a person property is named; private properties and e-mail addresses are never printed.
+
+Needs: model, viewer.
+
+**`issues.select`**: Issues: select issues. Select issues in the Issues list (the multi-selection): by number, within a radius of an issue on the same level, by a query, or all shown. The selection is what "Export for the field" starts from. mode: replace (default), add, remove or toggle. On the command line there is no list, so the matches are only reported.
+
+- `ids` (array, optional): Issues by pin number (12 or #12), external id or guid.
+- `near` (string, optional): An issue (#12, an id, a guid), an element tag or a point "x,y,z": select the issues within radius metres in plan.
+- `radius` (number, 0.., optional): Metres, with near.
+- `sameLevel` (boolean, default `false`): With near: only the issues on the level of the reference.
+- `where` (string, optional): Select the issues that pass this query, such as Status = 'Open' AND Priority = 'High'.
+- `all` (boolean, default `false`): Select every issue the list shows.
+- `clear` (boolean, default `false`): Clear the selection.
+- `mode` (string, `replace` / `add` / `remove` / `toggle`, default `"replace"`): How the matches change the selection.
+
+Needs: model.
+
+**`issues.selection`**: Issues: read the selection. The issues selected in the Issues list: number, title, status and level of each.
+
+- No parameters.
+
+Needs: model.
 
 **`issues.split`**: Issues: overhead and 3D split screen. Put the overhead plan of the issues beside the live 3D view (left and right on a desktop, top and bottom on a phone or a narrow window), with a draggable divider. The pins show in both panes with the same numbers and colours; selecting one in either pane or in the Issues list highlights it in both, frames it in 3D and centres it on the plan; the 3D camera shows on the plan as a glyph with its view cone. on = false restores the normal layout. The ratio (the share of the 3D view, 0.2 to 0.8) is kept in the browser.
 

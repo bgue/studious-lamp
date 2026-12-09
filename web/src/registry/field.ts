@@ -3,7 +3,7 @@
 // form), the JSON Schema of an operator (OpSchema), the docs page and the "did you mean" of an unknown path.
 // Pure: no DOM, no three.js, no storage.
 
-import { nearest } from '../anim/script/diagnostics';
+import { nearest } from './nearest';
 import type { OpSchema, OpValue } from '../ops/types';
 
 export type FieldKind = 'number' | 'integer' | 'boolean' | 'text' | 'enum' | 'colour' | 'angle' | 'vec3' | 'list' | 'json';

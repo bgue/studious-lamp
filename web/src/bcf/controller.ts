@@ -185,6 +185,8 @@ export class BcfController {
   /** Show topic pins on the model. */
   pinsVisible = true;
   /** How the SVG pin of a topic is painted (the field issues set it): null result, not drawn (the open topic always is); no hook: all, plain. */
+  /** The short text next to a pin in the 3D view (Issues captions); null: no caption. Set by the field issues plugin. */
+  pinCaption: ((t: BcfTopic) => { text: string; rank: number } | null) | null = null;
   pinPaint: ((t: BcfTopic) => { fill: string; faint: boolean } | null) | null = null;
   /** Pins that merge into a count bubble (issues/pinOverlay3d.ts): not drawn as markers, unless selected. */
   pinHide: ReadonlySet<string> | null = null;
