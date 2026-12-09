@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Throughline fake host page (P2-VP2 T01d)</title>
+<style>
+  body { font-family: sans-serif; margin: 1em; max-width: 60em; }
+  #viewer { width: 100%; height: 360px; border: 1px solid #888; }
+  #log { font-family: monospace; font-size: 12px; white-space: pre-wrap; height: 220px; overflow: auto; border: 1px solid #aaa; padding: 4px; }
+  button:disabled { opacity: 0.5; }
+  .row { margin: 0.5em 0; }
+</style>
+</head>
+<body>
+<h1>Fake host page</h1>
+<p>Stands in for the Throughline page so the viewer can be tried without the server. Type the viewer address
+(https, or http://localhost), press Load. Nothing is sent until the viewer answers <code>ready</code>.</p>
+<div class="row">
+  <label>Viewer address <input id="addr" type="text" size="60" placeholder="https://viewer.example/"></label>
+  <button id="load" type="button">Load</button>
+</div>
+<div class="row">
+  <label><input id="nav" type="checkbox"> Navigation on</label>
+</div>
+<iframe id="viewer" sandbox="allow-scripts allow-same-origin allow-downloads" allow="" referrerpolicy="no-referrer" title="Viewer"></iframe>
+<div class="row">
+  <button type="button" data-sample="signed" disabled>Send signed</button>
+  <button type="button" data-sample="external" disabled>Send external</button>
+  <button type="button" data-sample="mixed" disabled>Send mixed</button>
+  <button type="button" data-sample="drawing" disabled>Send drawing</button>
+</div>
+<div class="row">
+  <button id="show" type="button" disabled>Send show</button>
+  <button id="clear" type="button" disabled>Send clear</button>
+  <button id="close" type="button" disabled>Send close</button>
+</div>
+<h2>Log</h2>
+<div id="log" role="log"></div>
+<script>
+"use strict";
+// SAMPLES-BEGIN
+const SAMPLES = {
+  "drawing": {
+    "fragment": "tlf:1/d/01ARZ3NDEKTSV4RRFFQ69G5FAV@01ARZ3NDEKTSV4RRFFQ69G5FAW?p=2&r=0.41,0.22,0.47,0.28",
+    "label": "Level 2 plan, region",
+    "sources": [
+      {
+        "url": "https://owner-storage.example/models/level-2-plan.pdf",
+        "mode": "external"
+      }
+    ],
+    "capabilities": []
+  },
+  "external": {
+    "fragment": "tlf:1/m/01ARZ3NDEKTSV4RRFFQ69G5FAV@~",
+    "label": "Tower A, services (external)",
+    "sources": [
+      {
+        "url": "https://owner-storage.example/models/tower-a-services.ifc",
+        "mode": "external"
+      }
+    ],
+    "capabilities": []
+  },
+  "mixed": {
+    "fragment": "tlf:1/m/01ARZ3NDEKTSV4RRFFQ69G5FAV@01ARZ3NDEKTSV4RRFFQ69G5FAW?e=2O2Fr$t4X7Zf8NOew3FLOH",
+    "label": "Tower A, combined",
+    "sources": [
+      {
+        "url": "https://viewer-bytes.example/viewer-bytes/EXAMPLE-EXPIRED-TOKEN-0003",
+        "mode": "signed"
+      },
+      {
+        "url": "https://owner-storage.example/models/tower-a-services.ifc",
+        "mode": "external"
+      }
+    ],
+    "capabilities": [
+      "navigate"
+    ],
+    "ttl_seconds": 300
+  },
+  "signed": {
+    "fragment": "tlf:1/m/01ARZ3NDEKTSV4RRFFQ69G5FAV@01ARZ3NDEKTSV4RRFFQ69G5FAW",
+    "label": "Tower A, structure",
+    "sources": [
+      {
+        "url": "https://viewer-bytes.example/viewer-bytes/EXAMPLE-EXPIRED-TOKEN-0001",
+        "mode": "signed"
+      },
+      {
+        "url": "https://viewer-bytes.example/viewer-bytes/EXAMPLE-EXPIRED-TOKEN-0002",
+        "mode": "signed"
+      }
+    ],
+    "capabilities": [],
+    "ttl_seconds": 300
+  }
+};
+// SAMPLES-END
+
+// Viewer to page types, with their closed key lists.
+const IN = new Map([
+  ["ready", ["viewer_version", "versions", "verbs"]],
+  ["selection-changed", ["fragment"]],
+  ["navigate", ["fragment"]],
+  ["create-from-selection", ["fragment", "viewpoint"]],
+  ["attach-view", ["fragment", "viewpoint"]],
+  ["need-packet", []],
+]);
+const OUT = new Set(["hello", "open", "show", "clear", "close", "result"]);
+const BLOB_TYPES = new Set(["create-from-selection", "attach-view"]);
+
+const FRAME = document.getElementById("viewer");
+const ADDR = document.getElementById("addr");
+const NAV = document.getElementById("nav");
+const LOG = document.getElementById("log");
+const SHOW = document.getElementById("show");
+const CLEAR = document.getElementById("clear");
+const CLOSE = document.getElementById("close");
+const SENDS = [...document.querySelectorAll("button[data-sample]")];
+
+let origin = null; // origin of the typed, loaded address
+let ready = false; // true once ready is accepted
+let lastOpen = null; // name of the last sample sent as open
+let seq = 0;
+
+function log(text) {
+  const line = document.createElement("div");
+  line.textContent = text;
+  LOG.appendChild(line);
+  LOG.scrollTop = LOG.scrollHeight;
+}
+
+function nextId() {
+  seq += 1;
+  return "p-" + seq;
+}
+
+function caps() {
+  return NAV.checked ? ["navigate"] : [];
+}
+
+function setButtons() {
+  for (const b of SENDS) b.disabled = !ready;
+  CLOSE.disabled = !ready;
+  SHOW.disabled = !ready || !NAV.checked;
+  CLEAR.disabled = !ready || !NAV.checked;
+}
+
+function post(type, id, body) {
+  FRAME.contentWindow.postMessage({ tl: 1, type: type, id: id, json: JSON.stringify(body) }, origin);
+}
+
+function sendOpen(name, id) {
+  lastOpen = name;
+  post("open", id, { ...SAMPLES[name], capabilities: caps() });
+}
+
+// Returns the reason a message is dropped, or null when it is accepted.
+function refusal(event, data) {
+  if (event.origin === "null") return "origin is null";
+  if (origin === null || event.origin !== origin) return "origin is not the viewer's";
+  if (!FRAME.contentWindow || event.source !== FRAME.contentWindow) return "not the frame's window";
+  if (data === null || typeof data !== "object") return "not a message object";
+  if (!ready && data.type !== "ready") return "no ready yet";
+  if (!IN.has(data.type)) return OUT.has(data.type) ? "wrong direction for this page" : "unknown type";
+  if (data.tl !== 1) return "tl is not 1";
+  if (typeof data.json !== "string") return "json is not a string";
+  if (data.json.length > 65536) return "json is over 64 KiB";
+  let body;
+  try {
+    body = JSON.parse(data.json);
+  } catch (e) {
+    return "json is not JSON";
+  }
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return "json is not an object";
+  const extra = Object.keys(body).filter((k) => !IN.get(data.type).includes(k));
+  if (extra.length > 0) return "key outside the shape: " + extra[0];
+  if (data.blob !== undefined && !BLOB_TYPES.has(data.type)) return "blob on a type that takes none";
+  if (data.type === "ready" && ready) return "ready already answered";
+  if (data.type === "navigate" && !NAV.checked) return "navigation is off";
+  if (data.type === "need-packet" && lastOpen === null) return "no open sent yet";
+  return null;
+}
+
+function onMessage(event) {
+  const data = event.data;
+  const type = data !== null && typeof data === "object" && typeof data.type === "string" ? data.type : "?";
+  const why = refusal(event, data);
+  if (why !== null) {
+    log("DROPPED " + type + " from " + event.origin + ": " + why);
+    return;
+  }
+  log("ACCEPTED " + type + " id=" + String(data.id) + ": " + data.json.slice(0, 300));
+  const body = JSON.parse(data.json);
+  switch (type) {
+    case "ready":
+      ready = true;
+      setButtons();
+      post("hello", nextId(), { version: 1, capabilities: caps() });
+      log("sent hello (version 1, capabilities " + JSON.stringify(caps()) + "), viewer " + String(body.viewer_version));
+      break;
+    case "need-packet":
+      sendOpen(lastOpen, data.id);
+      log("sent open for " + lastOpen + " with the same id");
+      break;
+    case "navigate":
+      log("would ask the server");
+      post("result", data.id, { ok: true, text: "Shown on the page." });
+      break;
+    case "create-from-selection":
+      post("result", data.id, { ok: true, text: "Created." });
+      break;
+    case "attach-view":
+      post("result", data.id, { ok: true, text: "Attached." });
+      break;
+    default:
+      break; // selection-changed: print only
+  }
+}
+
+function load() {
+  let url;
+  try {
+    url = new URL(ADDR.value.trim());
+  } catch (e) {
+    log("address refused: not a URL");
+    return;
+  }
+  const local = url.protocol === "http:" && url.hostname === "localhost";
+  if (url.protocol !== "https:" && !local) {
+    log("address refused: needs https, or http://localhost");
+    return;
+  }
+  origin = url.origin;
+  ready = false;
+  lastOpen = null;
+  setButtons();
+  log("loading the viewer at " + origin);
+  FRAME.src = url.href;
+}
+
+document.getElementById("load").addEventListener("click", load);
+NAV.addEventListener("change", setButtons);
+for (const b of SENDS) {
+  b.addEventListener("click", () => sendOpen(b.dataset.sample, nextId()));
+}
+SHOW.addEventListener("click", () => {
+  post("show", nextId(), { fragment: SAMPLES.mixed.fragment, label: SAMPLES.mixed.label, mode: "select" });
+});
+CLEAR.addEventListener("click", () => post("clear", nextId(), {}));
+CLOSE.addEventListener("click", () => post("close", nextId(), {}));
+window.addEventListener("message", onMessage);
+setButtons();
+</script>
+</body>
+</html>
