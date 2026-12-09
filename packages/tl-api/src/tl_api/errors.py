@@ -113,6 +113,7 @@ def _rows() -> tuple[ErrorSpec, ...]:
         s(svc.UnknownSlotError, "unknown_slot", 422),
         s(svc.FileTypeNotAcceptedError, "file_type_not_accepted", 415),
         s(svc.FileTooLargeError, "file_too_large", 413),
+        s(svc.SlotFullError, "slot_full", 409),
         s(svc.UploadTokenError, "upload_token", 400),
         s(svc.UploadIncompleteError, "upload_incomplete", 400),
         s(svc.UploadVerificationError, "upload_verification", 400),

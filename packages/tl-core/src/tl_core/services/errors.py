@@ -152,6 +152,9 @@ class FileTypeNotAcceptedError(FileError): ...  # content type not in the slot's
 class FileTooLargeError(FileError): ...  # size above the slot's (or the generic) limit
 
 
+class SlotFullError(FileError): ...  # the record's slot already holds its ``max_count`` files
+
+
 class UploadTokenError(FileError): ...  # upload id is malformed, forged, expired, or someone else's
 
 

@@ -105,6 +105,13 @@ P2_FORMS = {
 
 #: P2-UX1 U1b: where the names of people come from.
 P2_UX1 = {"ui.people_source"}
+#: P2-VP2 S6: the upload bounds and the late-accept window with a photo.
+P2_VP2 = {
+    "web.upload.rate_per_10min",
+    "web.upload.held_max_count",
+    "web.upload.held_max_bytes",
+    "forms.late_accept_hours_with_photo",
+}
 
 
 def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_ptw_and_p2_forms(
@@ -117,12 +124,20 @@ def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_
     assert len(definitions) == pin("settings_keys")
     assert pin("settings_keys") == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5) + len(P2_QR) + len(
         P2_PTW
-    ) + len(P2_FORMS) + len(P2_UX1)
+    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2)
     assert set(PHASE2) <= set(definitions) and P2_I5 <= set(definitions)
     assert P2_QR <= set(definitions) and P2_PTW <= set(definitions)
     assert P2_FORMS <= set(definitions) and P2_UX1 <= set(definitions)
+    assert P2_VP2 <= set(definitions)
     assert len(set(definitions) - set(PHASE2)) == (
-        OLD_KEYS + 3 + len(P2_I5) + len(P2_QR) + len(P2_PTW) + len(P2_FORMS) + len(P2_UX1)
+        OLD_KEYS
+        + 3
+        + len(P2_I5)
+        + len(P2_QR)
+        + len(P2_PTW)
+        + len(P2_FORMS)
+        + len(P2_UX1)
+        + len(P2_VP2)
     )
 
 

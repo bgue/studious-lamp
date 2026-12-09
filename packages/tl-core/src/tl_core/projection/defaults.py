@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from tl_core.auth.projector import AccountProjector, AuthStateTables
 from tl_core.constraints.projector import ConstraintProjector
+from tl_core.files.pending import PendingUploadTables
 from tl_core.integration.projectors import IntegrationStateTables, integration_projectors
 from tl_core.jobs.state import JobQueueTables
 from tl_core.modules import module_projectors
@@ -59,6 +60,7 @@ def default_registry() -> InMemoryRegistry:
     registry.register(ThreadProjector())  # P1-I7 WS-B: threads are their own streams
     registry.register(JobQueueTables())  # operational table; never reset by a rebuild
     registry.register(IdempotencyTables())  # operational table (P2-X1); never reset by a rebuild
+    registry.register(PendingUploadTables())  # operational table (P2-VP2-S6); never reset
     # P1-I7 WS-A: the integration records are streams of their own, independent of the rows above.
     for projector in integration_projectors():
         registry.register(projector)

@@ -112,6 +112,10 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "forms.intake.pending_per_code_max",
         "forms.intake.retention_days",
         "forms.intake.code_max_days",
+        "web.upload.rate_per_10min",  # P2-VP2 S6
+        "web.upload.held_max_count",
+        "web.upload.held_max_bytes",
+        "forms.late_accept_hours_with_photo",
     }
 
 

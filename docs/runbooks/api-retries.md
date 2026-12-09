@@ -48,7 +48,7 @@ replays the first answer even if the record has changed since. To re-apply after
 the record again and send the change with a new key.
 
 ## Retention
-- Setting `idempotency.retention_days`: default 7, range 1 to 90 (`schema/settings/platform.yaml`).
+- Setting `idempotency.retention_days`: default 14, range 1 to 90 (`schema/settings/platform.yaml`).
 - The window is not enforced yet. The purge job is deferred (P2-X1 D1; `docs/build-spec/DEFERRED.md`), so rows are kept,
   and a same-key retry replays the first answer at any age. The lookup has no age filter.
 - Do not rely on expiry. Use a new key for a new request.
