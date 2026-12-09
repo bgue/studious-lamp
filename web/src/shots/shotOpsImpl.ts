@@ -9,7 +9,7 @@ import { frameBox, fromAngles, fovToLens, lensToFov, named, namedAngles, toAngle
 import type { NorthOption, Pose } from './angles';
 import { describeShot, getShotField, setShotField, setShotFields, shotRegistry } from './registry';
 import type { ShotContext } from './registry';
-import { renderStill, stillFileName, stillSpec, uniqueStillNames } from './still';
+import { renderStill, stillDefaults, stillFileName, stillSpec, uniqueStillNames } from './still';
 import type { StillRequest } from './still';
 import type { ViewerApp } from '../app';
 
@@ -330,7 +330,7 @@ export const stillTake: OpImpl<{ shot?: string; name?: string; title?: string; s
     }
     const req: StillRequest = outputOf(p);
     if (p.title || p.subtitle) req.caption = { ...(p.title ? { title: p.title } : {}), ...(p.subtitle ? { subtitle: p.subtitle } : {}) };
-    const spec = stillSpec(shot, req, windowSize(app), maxSide(app));
+    const spec = stillSpec(shot, req, windowSize(app), maxSide(app), stillDefaults(app));
     try {
       const r = await withShot(ctx, v, shot, () => renderStill(app, spec));
       const file = stillFileName(p.name ?? shot?.name ?? 'still', r.format);
@@ -361,7 +361,7 @@ export const stillBatch: OpImpl<{ shots?: string[]; tags?: string[]; all?: boole
     const files: string[] = [];
     const before = v.capture('before');
     try {
-      const specs = list.map((s) => stillSpec(s, req, windowSize(app), maxSide(app)));
+      const specs = list.map((s) => stillSpec(s, req, windowSize(app), maxSide(app), stillDefaults(app)));
       const names = uniqueStillNames(list.map((s) => s.name), 'png');
       for (let i = 0; i < list.length; i++) {
         ctx.progress(i, list.length, list[i]!.name);

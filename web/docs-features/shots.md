@@ -77,6 +77,8 @@ All have a palette entry and an MCP tool. The read and view ones can also be run
 | `still.take` | Save a picture of a shot, or of the current view, as png or jpg at a width and height, with a background or transparent, with the caption if asked. The screen keeps its size. |
 | `still.batch` | One still per shot, picked by name, by tag or all, in one zip. |
 
+Options a shot and a call leave out come from the settings `film.still.width`, `film.still.height`, `film.still.format`, `film.still.background`, `film.still.transparent` and `film.still.hud` (1920 x 1080, png). A width or height given alone keeps the aspect of the window.
+
 `export picture(name = "p1", width = 1920, height = 1080, format = "jpg")` in a script uses the same renderer.
 
 ## Script

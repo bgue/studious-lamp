@@ -25,7 +25,7 @@ import { sourceFileNames } from '../model/modelSetApp';
 import { copyText } from '../ui/dom';
 import { downloadBlob } from '../tools/download';
 import { openShotDialog } from '../shots/editDialog';
-import { renderStill, stillFileName, stillSpec } from '../shots/still';
+import { renderStill, stillDefaults, stillFileName, stillSpec } from '../shots/still';
 import { registerParamSection } from '../ui/params';
 import type { ParamsApp } from '../ui/params';
 import { addSidebarTab } from './sidebar';
@@ -836,7 +836,7 @@ function buildPanel(c: ViewsController, api: ViewsApi, app: ViewerApp): void {
           } catch {
             /* keep the default */
           }
-          const r = await renderStill(app, stillSpec(edited, { hud: edited.output?.hud ?? false }, win, side));
+          const r = await renderStill(app, stillSpec(edited, { hud: edited.output?.hud ?? false }, win, side, stillDefaults(app)));
           const file = stillFileName(edited.name, r.format);
           downloadBlob(new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: r.mime }), file);
           return `Saved ${file} (${r.width} x ${r.height}).`;

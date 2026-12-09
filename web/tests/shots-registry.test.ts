@@ -194,3 +194,11 @@ describe('old views are shots', () => {
     expect((sanitizeView({ ...shot(), fourdDate: 'soon', caption: {}, tags: [], output: {} }) as SavedView).fourdDate).toBeUndefined();
   });
 });
+
+describe('view settings of a shot', () => {
+  it('reads the params snapshot as canonical view.* paths', async () => {
+    const { shotViewSettings } = await import('../src/shots/registry');
+    expect(shotViewSettings(shot({ params: { xray: false } }))).toMatchObject({ 'view.xray.enabled': false });
+    expect(shotViewSettings(shot({ params: {} }))).toEqual({});
+  });
+});

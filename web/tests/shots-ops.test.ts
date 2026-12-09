@@ -209,9 +209,10 @@ describe('stills', () => {
     expect(c.written[0]!.name).toBe('Plant room.jpg');
     expect(v.restored).toEqual(['Plant room:', 'back:before']);
   });
-  it('still.take of the current view uses the window size times the scale, png by default', async () => {
+  it('still.take of the current view uses film.still.* (1920 x 1080) unless a size is given, png by default', async () => {
     const c = ctxOf(fakeViews([]).api);
     expect(await run('still.take', { scale: 2, name: 'now' }, c)).toMatchObject({ ok: true, value: { file: 'now.png', width: 1600, height: 1200 } });
+    expect(await run('still.take', {}, c)).toMatchObject({ ok: true, value: { width: 1920, height: 1080 } });
     expect(await run('still.take', { width: 400 }, c, 'script')).toMatchObject({ ok: true, value: { width: 400, height: 300 } });
   });
   it('still.batch puts the stills of the shots named, tagged or all in one zip', async () => {

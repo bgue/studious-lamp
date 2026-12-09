@@ -178,8 +178,6 @@ export const SHOTS_EXTENSION: ScriptExtension = {
       example: 'camera iso ne fit model over 2 seconds',
     },
   ],
-  examples: [
-    { name: 'Turn around the plant room', text: ['camera iso ne fit model over 2 seconds', 'camera azimuth 90 over 3 seconds', 'camera azimuth 180 elevation 15 distance 12 m over 3 seconds', 'camera top over 2 seconds'].join('\n') },
-  ],
+  examples: [],
   grammar: { ebnf: '', keywords: ['camera', 'azimuth', 'elevation', 'distance', 'roll', 'lens', 'fov', 'fit', 'top', 'bottom', 'front', 'back', 'left', 'right', 'iso', 'ne', 'nw', 'se', 'sw', 'mm'] },
 };

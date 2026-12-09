@@ -9,10 +9,10 @@
 // `camera.lens` changes the field of view). The angle conventions are in the header of angles.ts.
 //
 // The params snapshot (`shot.params`, the `xray-params/1` subset the view stores) is NOT described here: its keys stay as they are.
-// TODO(settings registry): the settings registry (src/settings, built in another branch) gives every setting a canonical path under `view.*`.
-// When it lands, `shotViewSettings` below returns the settings of a shot as `view.<path>: value` and the registry gets one `view.*` field per
-// setting a shot may carry, so `shot.set path = "view.xray.alphaMax" value = 0.3` edits the snapshot. Until then it returns nothing.
+// The params snapshot (`shot.params`) keeps its old keys; `shotViewSettings` below reads it as `view.*` settings (src/settings). A `view.*` field that edits
+// the snapshot through `shot.set` is a later step: the settings are listed read-only for now.
 
+import { settingsRegistry } from '../settings/registry';
 import { checkField, createFieldRegistry, fieldTypeText, parseField, wrapDegrees } from '../registry/field';
 import type { FieldDef } from '../registry/field';
 import type { SavedView, ShotOutput, Vec3 } from '../views/model';
@@ -303,9 +303,21 @@ shotRegistry.define(
   },
 );
 
-/** The one hook for the settings registry: the settings a shot carries, as `view.<path>` -> value. Nothing yet (see the TODO in the header). */
-export function shotViewSettings(_shot: SavedView): Record<string, unknown> {
-  return {};
+/**
+ * The settings a shot carries, as canonical `view.<path>` -> value: every `view.*` setting whose store is the params document and whose old
+ * path has a value in the shot's snapshot. Settings the snapshot does not mention are left out (the shot does not change them).
+ */
+export function shotViewSettings(shot: SavedView): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const params = shot.params as Record<string, unknown> | undefined;
+  if (!params) return out;
+  for (const d of settingsRegistry.list('view')) {
+    if (d.backend.kind !== 'params') continue;
+    let v: unknown = params;
+    for (const k of d.backend.path.split('.')) v = v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined;
+    if (v !== undefined) out[settingsRegistry.canonical(d.path) ?? d.path] = v;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- reading and writing by path

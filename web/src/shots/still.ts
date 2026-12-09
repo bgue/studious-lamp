@@ -4,6 +4,7 @@
 // a transparent background) are tested in tests/shots-still.test.ts.
 
 import { Color } from 'three';
+import { getSetting } from '../settings';
 import type { ViewerApp } from '../app';
 import { withOutputSize } from '../anim/record/size';
 import { canvasToPng } from '../anim/record/sinks';
@@ -48,15 +49,31 @@ export function stillSize(o: Pick<ShotOutput, 'width' | 'height' | 'scale'>, win
   return { width: Math.max(1, Math.round(w * f)), height: Math.max(1, Math.round(h * f)) };
 }
 
-/** The spec of a still: the request over the output of the shot over the defaults. Only the caption of a request with `hud` is drawn. */
-export function stillSpec(shot: { output?: ShotOutput; caption?: ShotCaption } | null, req: StillRequest, window: { width: number; height: number }, maxSide = MAX_STILL_SIDE): StillSpec {
-  const o: ShotOutput = { ...(shot?.output ?? {}), ...Object.fromEntries(Object.entries(req).filter(([k, v]) => v !== undefined && k !== 'caption')) };
+/** The spec of a still: the request over the output of the shot over `defaults` (the film.still.* settings; none: the window size). Only the caption of a request with `hud` is drawn. */
+export function stillSpec(shot: { output?: ShotOutput; caption?: ShotCaption } | null, req: StillRequest, window: { width: number; height: number }, maxSide = MAX_STILL_SIDE, defaults: ShotOutput = {}): StillSpec {
+  // A size given by the request or the shot replaces the default size whole: width 400 alone is 400 wide at the window's aspect, not 400 x 1080.
+  const given = { ...(shot?.output ?? {}), ...Object.fromEntries(Object.entries(req).filter(([k, v]) => v !== undefined)) } as ShotOutput;
+  const sized = !!(given.width || given.height || given.scale);
+  const base: ShotOutput = sized ? { ...defaults, width: undefined, height: undefined, scale: undefined } : defaults;
+  const o: ShotOutput = { ...Object.fromEntries(Object.entries(base).filter(([, v]) => v !== undefined)), ...(shot?.output ?? {}), ...Object.fromEntries(Object.entries(req).filter(([k, v]) => v !== undefined && k !== 'caption')) };
   const hud = o.hud === true;
   const cap = req.caption ?? shot?.caption ?? null;
   const size = stillSize(o, window, maxSide);
   return { ...size, format: o.format ?? 'png', background: o.transparent ? null : o.background ?? null, transparent: o.transparent === true && (o.format ?? 'png') === 'png', caption: hud && cap && (cap.title || cap.subtitle) ? cap : null };
 }
 
+/** The output options a still starts from: the film.still.* settings (the user's own, else their defaults); `background: scene` keeps the view's. */
+export function stillDefaults(app: ViewerApp): ShotOutput {
+  const get = (k: string): unknown => { try { const r = getSetting(app, `film.still.${k}`); return r.ok ? r.value : undefined; } catch { return undefined; } };
+  const o: ShotOutput = {};
+  const num = (k: 'width' | 'height' | 'scale'): void => { const v = get(k); if (typeof v === 'number' && v > 0) o[k] = v; };
+  num('width'); num('height'); num('scale');
+  const f = get('format'); if (f === 'png' || f === 'jpg') o.format = f;
+  const b = get('background'); if (typeof b === 'string' && /^#[0-9a-f]{3,8}$/i.test(b)) o.background = b.toLowerCase();
+  const t = get('transparent'); if (typeof t === 'boolean') o.transparent = t;
+  const h = get('hud'); if (typeof h === 'boolean') o.hud = h;
+  return o;
+}
 /** `Plant room` -> `Plant room.png`. A name that cannot be a file name is repaired. */
 export function stillFileName(name: string, format: 'png' | 'jpg'): string {
   return `${pictureNameFix(name.trim() === '' ? 'still' : name)}.${format === 'jpg' ? 'jpg' : 'png'}`;
