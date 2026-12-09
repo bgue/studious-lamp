@@ -33,4 +33,5 @@ imports:
   - constraint
   - telemetry
   - idempotency
+  - uploads
 default_range: string

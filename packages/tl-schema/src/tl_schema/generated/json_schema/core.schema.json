@@ -5525,6 +5525,63 @@
             "title": "PayloadMode",
             "type": "string"
         },
+        "PendingUpload": {
+            "additionalProperties": false,
+            "description": "One upload that has been received and not yet attached. The unique key answers a repeat of the same bytes by the same account in the same project with the first upload (decision 7a(a)); the index on `account_id` serves the held-uploads bound of an account; the index on `received_at` serves the sweep.",
+            "properties": {
+                "account_id": {
+                    "description": "The account that sent the upload.",
+                    "type": "string"
+                },
+                "content_sha256": {
+                    "description": "SHA-256 of the bytes, 64 lower-case hex characters.",
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "The upload id, a record-style id issued by the server.",
+                    "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/$defs/UploadKind",
+                    "description": "`photo` or `snapshot`."
+                },
+                "media_type": {
+                    "description": "The media type the server accepted the bytes as.",
+                    "type": "string"
+                },
+                "object_key": {
+                    "description": "The object-store key of the bytes. Never a URL and never a path.",
+                    "type": "string"
+                },
+                "project_id": {
+                    "description": "The project the upload was sent in.",
+                    "type": "string"
+                },
+                "received_at": {
+                    "description": "ISO-8601 UTC with microseconds and a `Z` suffix; the sweep key.",
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "description": "The size of the bytes.",
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id",
+                "project_id",
+                "account_id",
+                "content_sha256",
+                "size_bytes",
+                "media_type",
+                "object_key",
+                "kind",
+                "received_at"
+            ],
+            "title": "PendingUpload",
+            "type": "object"
+        },
         "ProposalAcceptedPayload": {
             "additionalProperties": false,
             "description": "A person accepted a proposal and its command ran in the same transaction.",
@@ -8301,6 +8358,15 @@
                 "deprecated"
             ],
             "title": "TypeStatus",
+            "type": "string"
+        },
+        "UploadKind": {
+            "description": "What an unattached upload is for (ADR-0033 decision 7a(f)).",
+            "enum": [
+                "photo",
+                "snapshot"
+            ],
+            "title": "UploadKind",
             "type": "string"
         },
         "WebhookAttempt": {

@@ -36,7 +36,8 @@ from tl_mod_correspondence.names import (
 )
 
 #: The slots a person may fill, and the states in which the item takes a file.
-PERSON_SLOTS = (SLOT_ORIGINAL, SLOT_ATTACHMENT)
+SLOT_PHOTO = "photo"  # P2-VP2-S6: a person's photo of the site (JPEG, PNG, WebP; at most 10)
+PERSON_SLOTS = (SLOT_ORIGINAL, SLOT_ATTACHMENT, SLOT_PHOTO)
 UPLOAD_STATES = (
     ST_DRAFT,
     ST_RECEIVED,

@@ -1,0 +1,86 @@
+id: https://example.org/throughline/core/uploads
+name: tl_core_uploads
+title: Throughline pending uploads (P2-VP2)
+description: >-
+  A file a person's browser has sent and no record has yet claimed (ADR-0033 decision 7a). One row per upload: the
+  hash of its bytes, its size and media type, the object-store key, whether it is a `photo` or a `snapshot`, and
+  when it was received. The row is deleted when the upload is attached to a record or swept after 24 hours, so it
+  carries no status. Like `idempotency_key` it is operational: no event produces it, a rebuild never clears it, and
+  the archive, the lake and webhooks never read it. It uses `tl:current_state` and `tl:table` only to get one DDL
+  for both dialects. The upload route writes it and the attach step and the sweep read it; the table is declared
+  here before either exists, so no later piece changes its shape. It holds ids, a hash, a size, a media type and an
+  object key: no URL, no path, no file name and no content.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - annotations
+  - record
+default_range: string
+annotations:
+  tl:module: core
+
+enums:
+  UploadKind:
+    description: What an unattached upload is for (ADR-0033 decision 7a(f)).
+    permissible_values:
+      photo:
+        description: A photo for a record's `photo` slot.
+      snapshot:
+        description: A snapshot of a form draft.
+
+classes:
+  PendingUpload:
+    description: >-
+      One upload that has been received and not yet attached. The unique key answers a repeat of the same bytes by
+      the same account in the same project with the first upload (decision 7a(a)); the index on `account_id`
+      serves the held-uploads bound of an account; the index on `received_at` serves the sweep.
+    annotations:
+      tl:current_state: true
+      tl:table: pending_upload
+    unique_keys:
+      account_project_sha:
+        description: One row per (account, project, bytes); a repeat finds the first row.
+        unique_key_slots:
+          - account_id
+          - project_id
+          - content_sha256
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: The upload id, a record-style id issued by the server.
+      project_id:
+        required: true
+        description: The project the upload was sent in.
+      account_id:
+        required: true
+        description: The account that sent the upload.
+        annotations:
+          tl:indexed: true
+      content_sha256:
+        required: true
+        pattern: "^[0-9a-f]{64}$"
+        description: SHA-256 of the bytes, 64 lower-case hex characters.
+      size_bytes:
+        range: integer
+        required: true
+        description: The size of the bytes.
+      media_type:
+        required: true
+        description: The media type the server accepted the bytes as.
+      object_key:
+        required: true
+        description: The object-store key of the bytes. Never a URL and never a path.
+      kind:
+        range: UploadKind
+        required: true
+        description: "`photo` or `snapshot`."
+      received_at:
+        required: true
+        description: ISO-8601 UTC with microseconds and a `Z` suffix; the sweep key.
+        annotations:
+          tl:indexed: true
