@@ -1,0 +1,15 @@
+{
+ "viewer_version": "0.1.0",
+ "versions": [
+  1
+ ],
+ "verbs": [
+  "open",
+  "show",
+  "selection-changed",
+  "create-from-selection",
+  "attach-view",
+  "navigate",
+  "need-packet"
+ ]
+}
