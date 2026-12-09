@@ -4,8 +4,9 @@
 //   - the operator camera.angles sets azimuth and elevation of the live camera, camera.get reads them back;
 //   - the operator still.take makes a PNG of the requested size (640 x 360) while the canvas keeps its size;
 //   - the Take still dialog downloads a file of the size typed into it.
-// Screenshots (deviceScaleFactor 2) go to SHOTS_DIR (default bench/shots-out, which is not committed).
+// Screenshots (deviceScaleFactor 2) go to SHOTS_DIR (default the system temp folder, xray-shots-out).
 // Usage: SMOKE_PORT=5793 node bench/smoke-shots.mjs        (SMOKE_REUSE=1 uses a server already on that port)
+import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const port = Number(process.env.SMOKE_PORT ?? 5793);
 const base = `http://127.0.0.1:${port}`;
-const outDir = process.env.SHOTS_DIR ?? resolve(here, 'shots-out');
+const outDir = process.env.SHOTS_DIR ?? resolve(tmpdir(), 'xray-shots-out');
 mkdirSync(outDir, { recursive: true });
 
 function loadPlaywright() {
