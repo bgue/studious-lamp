@@ -36,6 +36,8 @@ import { defaultSetsFor, isCriteria, loadSets, MemoryStorage } from '../selectio
 import type { SelectionSet } from '../selectionSets';
 import { showToast } from '../ui/keymapView';
 import { collectParams } from '../ui/params';
+import { SKIP_KEYS } from '../settings/filmKeys';
+import { settingsRegistry } from '../settings/registry';
 import { addRightSidebarTab } from './rightSidebar';
 
 export interface ScriptApi {
@@ -76,8 +78,6 @@ declare global {
   }
 }
 
-/** Params keys that are lists of the user's data or whole tables, not settings to animate. */
-const SKIP_KEYS = new Set(['schema', 'exportedAt', 'model', 'viewer', 'classStyles', 'materialAliases', 'selectionSets', 'overrides', 'camera', 'keymap', 'views', 'tiers', 'classification']);
 const MAX_PATHS = 4000;
 
 /** The leaf paths of a params document (numbers, booleans, strings and number lists). */
@@ -232,6 +232,7 @@ export const animScriptPlugin: AppPlugin = {
         libraryNames: () => loadDoc(store, modelKey()).scripts.map((x) => x.name),
         setNames: () => (loaded ? sets().map((s) => s.name) : null),
         paramPaths: loaded ? paramPaths() : null,
+        settings: settingsRegistry,
         issues: loaded ? issueSource() : null,
         presets,
         views,
