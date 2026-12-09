@@ -16,17 +16,19 @@ from tl_core.services.errors import (
     SettingLockedError,
     SettingScopeError,
 )
-from tl_core.settings import lock_setting, reset_setting, resolver, service, set_setting
+from tl_core.settings import lock_setting, permission, reset_setting, resolver, service, set_setting
 from tl_core.settings.registry import get_definition
 from tl_core.settings.resolver import value_of
 from tl_core.viewer import pane
 from tl_core.viewer.pane import (
     PreferenceLockedError,
+    PreferenceView,
     configured_entry_path,
     configured_origin,
     navigation_visible,
     origin_status,
     pane_visible,
+    preference_view,
     set_preferences,
 )
 
@@ -434,3 +436,108 @@ def test_a_persons_own_layer_cannot_hold_a_value_for_a_key_that_is_not_theirs(
     for key in (FLAG, "viewer.pane.enabled", "viewer.pane.allowed", "viewer.origin"):
         with pytest.raises(SettingScopeError):
             put(db, key, True, "user:alice")
+
+
+# --- T07: the page's view, and the layer check of the write (F1) ---------------------------------
+
+
+def view(db: str | Path, person: str | None = ALICE) -> Any:
+    return read(db, preference_view, person)
+
+
+def test_a_new_person_sees_the_pane_on_and_navigation_off_with_no_lock(db: str | Path) -> None:
+    everything_on(db)
+    assert view(db) == PreferenceView(
+        pane=True,
+        pane_locked=False,
+        navigation=False,
+        navigation_locked=False,
+        offer_navigation=True,
+    )
+
+
+def test_a_personal_off_shows_off(db: str | Path) -> None:
+    everything_on(db)
+    put(db, PANE, False, "user:alice")
+    put(db, NAV, True, "user:alice")
+    got = view(db)
+    assert got.pane is False and got.navigation is True and got.pane_locked is False
+    assert got.offer_navigation is False  # the pane is off: navigation is not offered
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_a_locked_switch_shows_the_company_value_and_its_lock(db: str | Path, value: bool) -> None:
+    everything_on(db)
+    put(db, PANE, not value, "user:alice")
+    put(db, PANE, value, "company")
+    lock(db, PANE)
+    got = view(db)
+    assert got.pane is value and got.pane_locked is True
+    assert got.navigation_locked is False
+
+
+def test_offer_navigation_needs_origin_allowance_and_the_pane(db: str | Path) -> None:
+    assert view(db).offer_navigation is False  # origin unset, allowed unset
+    put(db, "viewer.pane.allowed", True, "company")
+    assert view(db).offer_navigation is False  # no origin
+    put(db, "viewer.origin", VIEWER, "company")
+    assert view(db).offer_navigation is True
+    put(db, "viewer.pane.allowed", False, "company")
+    assert view(db).offer_navigation is False  # allowed false
+    put(db, "viewer.pane.allowed", True, "company")
+    put(db, PANE, False, "user:alice")
+    assert view(db).offer_navigation is False  # the pane is off for this person
+
+
+def test_preference_view_is_none_for_no_person_and_for_an_agent(db: str | Path) -> None:
+    everything_on(db)
+    for who in (None, "agent:bot", "system:test", "bob", "user:"):
+        assert view(db, who) is None, who
+
+
+def test_f1_the_layer_check_runs_before_any_write(
+    db: str | Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[str, str, int]] = []
+    real = permission.require_layer_writer
+
+    def spy(conn: Any, actor: str, layer: str, **kw: Any) -> Any:
+        written = len(resolver.history(conn, PANE)) + len(resolver.history(conn, NAV))
+        seen.append((actor, layer, written))
+        return real(conn, actor, layer, **kw)
+
+    monkeypatch.setattr(pane, "require_layer_writer", spy)
+    with open_uow(db) as uow:
+        set_preferences(uow, ALICE, pane=False, navigation=True)
+    assert seen == [
+        (ALICE, "user:alice", 0)
+    ]  # checked for the person's own layer, with nothing yet
+    assert read(db, lambda c: value_of(c, PANE, user="alice")) is False
+    assert read(db, lambda c: value_of(c, NAV, user="alice")) is True
+
+
+def test_f1_a_refused_layer_check_writes_nothing(
+    db: str | Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tl_core.auth.errors import ForbiddenError
+
+    def refuse(conn: Any, actor: str, layer: str, **kw: Any) -> Any:
+        raise ForbiddenError("refused")
+
+    monkeypatch.setattr(pane, "require_layer_writer", refuse)
+    with pytest.raises(ForbiddenError):
+        with open_uow(db) as uow:
+            set_preferences(uow, ALICE, pane=False)
+    with open_uow(db, readonly=True) as uow:
+        assert resolver.history(uow.conn(), PANE) == []
+
+
+def test_a_person_with_a_locked_key_still_gets_the_locked_refusal_with_nothing_written(
+    db: str | Path,
+) -> None:
+    lock(db, PANE)
+    with pytest.raises(PreferenceLockedError):
+        with open_uow(db) as uow:
+            set_preferences(uow, ALICE, pane=False)
+    with open_uow(db, readonly=True) as uow:
+        assert resolver.history(uow.conn(), PANE) == []

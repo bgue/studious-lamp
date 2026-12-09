@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}My preferences - Throughline{% endblock %}
+{% block content %}
+<h1>My preferences</h1>
+<form method="post" action="/web/me/preferences" class="tl-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset>
+<legend>Show the model pane</legend>
+{% if view.pane_locked %}<p>Show the model pane: {{ "On" if view.pane else "Off" }}</p>
+<p>That setting is fixed by your company.</p>
+{% else %}<label><input type="radio" name="viewer_pane" value="on"{% if view.pane %} checked{% endif %}> On</label>
+<label><input type="radio" name="viewer_pane" value="off"{% if not view.pane %} checked{% endif %}> Off</label>
+{% endif %}</fieldset>
+{% if view.offer_navigation %}<fieldset>
+<legend>Follow records in the model and find records from the model</legend>
+{% if view.navigation_locked %}<p>Follow records in the model and find records from the model: {{ "On" if view.navigation else "Off" }}</p>
+<p>That setting is fixed by your company.</p>
+{% else %}<label><input type="radio" name="viewer_navigation" value="on"{% if view.navigation %} checked{% endif %}> On</label>
+<label><input type="radio" name="viewer_navigation" value="off"{% if not view.navigation %} checked{% endif %}> Off</label>
+{% endif %}</fieldset>
+{% endif %}<p><button type="submit">Save</button></p>
+</form>
+{% endblock %}

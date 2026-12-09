@@ -208,10 +208,10 @@ def test_the_locked_refusal_names_no_project_record_or_model(world: Any, k: Any)
     assert "viewer_pane" not in out.text and PANE_KEY not in out.text
 
 
-def test_the_route_is_post_only_and_out_of_the_openapi_schema(world: Any, k: Any) -> None:
+def test_the_route_is_get_and_post_and_out_of_the_openapi_schema(world: Any, k: Any) -> None:
     app = configure(world)
     verbs = {m for m, p in k.web_routes(app) if p == URL}
-    assert verbs == {"POST"}
+    assert verbs == {"GET", "POST"}
     assert not [p for p in world.app.openapi()["paths"] if "preferences" in p]
 
 
