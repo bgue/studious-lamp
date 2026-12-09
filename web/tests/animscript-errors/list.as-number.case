@@ -1,0 +1,9 @@
+--- script
+put [1, 2] into L
+wait L seconds
+--- host
+none
+--- expect
+error | list.as-number | 2:6-7 | `L` is a list, not a number. | Take one item out with `item 1 of`, count them with `the number of items in`, or add them up with `sum(...)`. | 
+--- trace
+2:6 | compile |  |  | wait |  | 

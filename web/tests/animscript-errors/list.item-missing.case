@@ -1,0 +1,7 @@
+--- script
+put ["a", "b"] into L
+log item 9 of L
+--- host
+none
+--- expect
+warning | list.item-missing | 2:5-16 | The list has 2 items, so item 9 is empty text. | Counting starts at 1 and -1 is the last item. | 

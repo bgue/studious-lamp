@@ -1,0 +1,9 @@
+--- script
+put [] into L
+repeat 17 times
+  put [L] into L
+end repeat
+--- host
+none
+--- expect
+error | list.too-deep | 3:7-10 | Lists and records can be nested at most 16 deep. | Flatten the value: keep the inner list in its own name. | 

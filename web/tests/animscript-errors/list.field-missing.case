@@ -1,0 +1,7 @@
+--- script
+put {state: "Open"} into R
+log the status of R
+--- host
+none
+--- expect
+warning | list.field-missing | 2:5-20 | The record has no field `status`, so this is empty text. | Did you mean `state`? The fields are state. | 

@@ -1,0 +1,7 @@
+--- script
+put [] into L
+log the first of L
+--- host
+none
+--- expect
+warning | list.empty | 2:5-19 | The list is empty, so there is no first item and this is empty text. | Check it first: if count(list) > 0 then ... | 

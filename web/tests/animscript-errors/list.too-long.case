@@ -1,0 +1,14 @@
+--- script
+put [] into L
+repeat 20 times
+  repeat 500 times
+    append 1 to L
+  end repeat
+end repeat
+append 2 to L
+--- host
+none
+--- expect
+error | list.too-long | 7:1-14 | A list can hold at most 10000 items (this one has 10001). | Work on part of it with `items 1 to 100 of`, or keep only what you need. | 
+--- trace
+7:1 | compile |  |  | change |  | 

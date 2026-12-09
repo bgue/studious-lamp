@@ -1,0 +1,6 @@
+--- script
+log fromJson("not json")
+--- host
+none
+--- expect
+error | list.json | 1:5-25 | "not json" is not JSON text. | JSON writes text in double quotes: [1, 2] or {"name": "Wall"}. Inside a script text write a double quote twice, or build the text with json(x). | 

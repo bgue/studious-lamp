@@ -48,7 +48,7 @@ import { attachTrace, internalDiagnostic, splitSource } from './trace';
 import type { ErrorExtras, ScriptDiagnostic } from './diagnostics';
 import { lexScript, lowerWord } from './lexer';
 import type { SourceLine, Tok } from './lexer';
-import type { ChunkUnit, Ease, Elements, ExtUse, Length, Num, Program, QueryCol, QuerySub, Span, Stmt, Str, StrPart, Text, TintBy, Value } from './ast';
+import type { ChunkUnit, Ease, Elements, ExtUse, Length, Num, Place, PlaceStep, Program, QueryCol, QuerySub, Span, Stmt, Str, StrPart, Text, TintBy, Value } from './ast';
 import './ext';
 import { extension, findCollection, findRelations, findSet, findStatement, isAmbiguous, makeError, relationWords, setStartWords, statementWords, userExtensions, collections as allCollections, listText } from './ext/registry';
 import type { Ambiguous } from './ext/registry';
@@ -57,7 +57,7 @@ import type { OptionKey as ExtOptionKey, ParseCtx, ParsedOptions, ScriptExtensio
 export * from './ast';
 
 /** The statement words, in the order of the reference. */
-export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'end'] as const;
+export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'append', 'prepend', 'insert', 'delete', 'end'] as const;
 /** The colour words of `tint` and their colours (#rrggbb). */
 export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   red: '#e53935', orange: '#fb8c00', yellow: '#fdd835', green: '#43a047', teal: '#00897b', cyan: '#00acc1', blue: '#1e88e5', indigo: '#3949ab',
@@ -70,7 +70,7 @@ export const MAX_NESTING = 8;
 /** Words that end a `where` clause (the start of an option) and cannot be a bare column or value there. */
 export const STOP_WORDS: ReadonlySet<string> = new Set(['over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'by', 'then', 'into']);
 /** Statements that may stand in a function: it computes, it does not act on the timeline. */
-const FUNCTION_KINDS = new Set(['put', 'putKey', 'global', 'add', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return']);
+const FUNCTION_KINDS = new Set(['put', 'putKey', 'change', 'forEachVal', 'global', 'add', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return']);
 /** Words that cannot follow `then` on the same line: they open or close a block, or are top-level only (`param`, `use`). */
 const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end', 'param', 'use']);
 const CMP_OPS = new Map<string, '=' | '<>' | '<' | '>' | '<=' | '>='>([['=', '='], ['==', '='], ['<>', '<>'], ['!=', '<>'], ['≠', '<>'], ['<', '<'], ['>', '>'], ['<=', '<='], ['≤', '<='], ['>=', '>='], ['≥', '>=']]);
@@ -82,7 +82,7 @@ const DEGREE_UNITS = new Set(['degree', 'degrees', 'deg']);
 const FIELD_WORDS = ['name', 'class', 'storey', 'type', 'globalid', 'material', 'title', 'status', 'number', 'priority', 'level'];
 const LIST_WORDS = new Map<string, 'name' | 'globalid' | 'class' | 'storey' | 'type'>([['names', 'name'], ['globalids', 'globalid'], ['classes', 'class'], ['storeys', 'storey'], ['types', 'type']]);
 /** `the <word> of`: words that are not a fact (they have their own forms). Any other word is a field of the thing `of` names (C.5). */
-const NOT_FIELDS = new Set(['count', 'number', 'names', 'globalids', 'classes', 'storeys', 'types', 'elapsed', 'walked', 'selection']);
+const NOT_FIELDS = new Set(['count', 'number', 'names', 'globalids', 'classes', 'storeys', 'types', 'elapsed', 'walked', 'selection', 'first', 'last', 'keys', 'values']);
 const isFieldWord = (w: string): boolean => /^[a-z_][a-z0-9_.]*$/i.test(w) && !NOT_FIELDS.has(w.toLowerCase());
 /** The chunk words: `item 2 of x` (singular) and `the number of items in x` / `repeat for each item` (either). */
 const CHUNK_ONE = new Map<string, ChunkUnit>([['item', 'item'], ['word', 'word'], ['line', 'line'], ['char', 'char'], ['character', 'char']]);
@@ -180,7 +180,7 @@ function markRule(e: unknown): void {
 const bugRules = new WeakMap<object, string[]>();
 
 /** Every rule name the parser can put in a trace: they are all nonterminals of the grammar page (a test checks that). */
-export const TRACE_RULES: Set<string> = new Set(['Script', 'Statement', 'Simple', 'Together', 'If', 'Param', 'Use', 'UseExt', 'Def', 'Handler', 'Function', 'Repeat', 'While', 'RepeatWith', 'ForEach', 'ForEachIssue', 'ForEachIn', 'ExtStmt', 'Relation', 'Elements']);
+export const TRACE_RULES: Set<string> = new Set(['Script', 'Statement', 'Simple', 'Together', 'If', 'Param', 'Use', 'UseExt', 'Def', 'Handler', 'Function', 'Repeat', 'While', 'RepeatWith', 'ForEach', 'ForEachIssue', 'ForEachIn', 'ForEachValue', 'ExtStmt', 'Relation', 'Elements']);
 
 /** Run `f` inside the rules `names` (pushed in order). */
 function inRules<T>(names: readonly string[], f: () => T): T {
@@ -207,10 +207,10 @@ const SIMPLE_RULES: Readonly<Record<string, string>> = {
   select: 'SelectStmt', caption: 'Caption', label: 'Label', hover: 'Hover', wait: 'Wait', put: 'Put', schedule: 'Schedule', at: 'At', tint: 'Tint',
   explode: 'Explode', collapse: 'Collapse', focus: 'Focus', section: 'Section', run: 'Run', export: 'Export', return: 'Return', fade: 'FadeNew',
   exit: 'ExitRepeat', next: 'NextRepeat', walk: 'WalkTo', examine: 'Examine', complete: 'Complete', add: 'AddStmt', subtract: 'SubtractStmt', log: 'Log',
-  speed: 'Speed', cut: 'CutLevels', ghost: 'Ghost', desaturate: 'Desaturate', highlight: 'Highlight', clear: 'ClearLook', legend: 'Legend',
+  append: 'Append', prepend: 'Prepend', insert: 'Insert', delete: 'Delete', speed: 'Speed', cut: 'CutLevels', ghost: 'Ghost', desaturate: 'Desaturate', highlight: 'Highlight', clear: 'ClearLook', legend: 'Legend',
 };
 
-for (const r of ['Fly', 'Orbit', 'SetStmt', 'ModeStmt', 'ApplyStmt', 'Visibility', 'SelectStmt', 'Caption', 'Label', 'Hover', 'Wait', 'Put', 'Schedule', 'At', 'Tint', 'Explode', 'Collapse', 'Focus', 'Section', 'Run', 'Export', 'Return', 'FadeNew', 'ExitRepeat', 'NextRepeat', 'WalkTo', 'Examine', 'Complete', 'AddStmt', 'SubtractStmt', 'Log', 'CutLevels', 'Ghost', 'Desaturate', 'Highlight', 'ClearLook', 'Legend']) TRACE_RULES.add(r);
+for (const r of ['Fly', 'Orbit', 'SetStmt', 'ModeStmt', 'ApplyStmt', 'Visibility', 'SelectStmt', 'Caption', 'Label', 'Hover', 'Wait', 'Put', 'Schedule', 'At', 'Tint', 'Explode', 'Collapse', 'Focus', 'Section', 'Run', 'Export', 'Return', 'FadeNew', 'ExitRepeat', 'NextRepeat', 'WalkTo', 'Examine', 'Complete', 'AddStmt', 'SubtractStmt', 'Log', 'Append', 'Prepend', 'Insert', 'Delete', 'CutLevels', 'Ghost', 'Desaturate', 'Highlight', 'ClearLook', 'Legend']) TRACE_RULES.add(r);
 
 /** The rules below `Statement` for a line, by its first words: `Simple Fly`, `Together`, `Def Handler`. Empty when the line starts with no statement word. */
 function statementRules(toks: readonly Tok[]): string[] {
@@ -222,7 +222,10 @@ function statementRules(toks: readonly Tok[]): string[] {
   if (first === 'repeat') {
     if (w(1) === 'while' || w(1) === 'until') return ['While'];
     if (w(1) === 'with') return ['RepeatWith'];
-    if (w(1) === 'for' && w(2) === 'each') return [w(3) === 'issue' || w(3) === 'issues' ? 'ForEachIssue' : w(3) === 'element' || w(3) === 'elements' || w(3) === 'set' || w(3) === 'sets' ? 'ForEach' : 'ForEachIn'];
+    if (w(1) === 'for' && w(2) === 'each') {
+      const valueLoop = (w(4) === 'in' || (toks[4]?.text === ',' && w(6) === 'in')) && !CHUNK_ANY.has(w(3)) && !['element', 'elements', 'set', 'sets', 'issue', 'issues'].includes(w(3)) && !findCollection(w(3));
+      return [valueLoop ? 'ForEachValue' : w(3) === 'issue' || w(3) === 'issues' ? 'ForEachIssue' : w(3) === 'element' || w(3) === 'elements' || w(3) === 'set' || w(3) === 'sets' ? 'ForEach' : 'ForEachIn'];
+    }
     return ['Repeat'];
   }
   const simple = SIMPLE_RULES[first];
@@ -314,16 +317,20 @@ function parseOperandImpl(c: Cursor): Num {
 }
 const parseOperand = traced('Operand', parseOperandImpl);
 
-/** Does `item`, `word`, `line` or `char` at the cursor start a chunk (`item 2 of x`), rather than being a name? It does when an `of` follows the number. */
+/** Does `item`, `word`, `line` or `char` at the cursor start a chunk (`item 2 of x`), rather than being a name? It does when an `of` follows the number. `items 2 to 4 of L` too (a number follows the plural). */
 function looksLikeChunk(c: Cursor): boolean {
-  if (!CHUNK_ONE.has(c.word())) return false;
+  const first = c.word();
+  if (!CHUNK_ONE.has(first)) {
+    const n = c.peek(1);
+    if (!(first === 'items' && n && (n.type === 'number' || (n.type === 'punct' && (n.text === '-' || n.text === '('))))) return false;
+  }
   let depth = 0;
   for (let j = c.i + 1; j < c.toks.length; j++) {
     const x = c.toks[j]!;
     if (x.type === 'punct') {
-      if (x.text === '(') depth++;
-      else if (x.text === ')' && --depth < 0) return false;
-      else if (depth === 0 && [',', '=', '<', '>', '<>', '<=', '>=', '&', '&&', '==', '!='].includes(x.text)) return false;
+      if (x.text === '(' || x.text === '[' || x.text === '{') depth++;
+      else if ((x.text === ')' || x.text === ']' || x.text === '}') && --depth < 0) return false;
+      else if (depth === 0 && [',', '=', '<', '>', '<>', '<=', '>=', '&', '&&', '==', '!=', ':'].includes(x.text)) return false;
     } else if (x.type === 'word') {
       const w = x.text.toLowerCase();
       if (depth === 0 && w === 'of') return j > c.i + 1;
@@ -346,14 +353,14 @@ function startsValue(c: Cursor): boolean {
   const w = lowerWord(t);
   const w1 = c.word(1);
   if (w === 'the' && (w1 === 'result' || w1 === 'error') && c.word(2) !== 'of') return true;
-  if (w === 'the' && w1 === 'keys' && c.word(2) === 'of') return true;
-  if (w === 'value' && kvKeyAhead(c)) return true;
-  if (w === 'the') return w1 === 'count' || (w1 === 'elapsed' && c.word(2) === 'time') || (w1 === 'walked' && c.word(2) === 'distance') || (w1 === 'number' && c.word(2) === 'of') || ((FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1) || (c.peek(1)?.type === 'word' && isFieldWord(w1))) && c.word(2) === 'of');
+  if (w === 'the' && (w1 === 'keys' || w1 === 'values') && c.word(2) === 'of') return true;
+  if ((w === 'value' || w === 'field') && kvKeyAhead(c)) return true;
+  if (w === 'the') return w1 === 'count' || ((w1 === 'first' || w1 === 'last' || w1 === 'keys' || w1 === 'values') && c.word(2) === 'of') || (w1 === 'elapsed' && c.word(2) === 'time') || (w1 === 'walked' && c.word(2) === 'distance') || (w1 === 'number' && c.word(2) === 'of') || ((FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1) || (c.peek(1)?.type === 'word' && isFieldWord(w1))) && c.word(2) === 'of');
   if (w === 'property') {
     const n = c.peek(1);
     return n?.type === 'string' || (n?.type === 'word' && c.word(2) === 'of');
   }
-  if (w === 'sort') return ['items', 'words', 'lines'].includes(w1);
+  if (w === 'sort') return bareSortAhead(c) || (['items', 'words', 'lines'].includes(w1) && c.word(2) === 'of');
   return looksLikeChunk(c);
 }
 
@@ -370,6 +377,8 @@ function parsePrimaryImpl(c: Cursor): Num {
     c.i++;
     return { k: 'str', v: t.text, ...tspan(t) };
   }
+  if (t.type === 'punct' && t.text === '[') return parseListLit(c);
+  if (t.type === 'punct' && t.text === '{') return parseRecordLit(c);
   if (t.type === 'word') {
     const w = t.text.toLowerCase();
     const n = c.peek(1);
@@ -402,13 +411,24 @@ function parsePrimaryImpl(c: Cursor): Num {
       const of = parseOperand(c);
       return { k: 'kv', op: 'keys', of, ...span(tspan(t), of) };
     }
-    if (w === 'value' && kvKeyAhead(c)) {
+    if (w === 'the' && c.word(1) === 'values' && c.word(2) === 'of') {
+      c.i += 3;
+      const of = parseOperand(c);
+      return { k: 'kv', op: 'values', of, ...span(tspan(t), of) };
+    }
+    if (w === 'the' && (c.word(1) === 'first' || c.word(1) === 'last') && c.word(2) === 'of') {
+      const which = c.word(1) as 'first' | 'last';
+      c.i += 3;
+      const of = parseOperand(c);
+      return { k: 'edge', which, of, ...span(tspan(t), of) };
+    }
+    if ((w === 'value' || w === 'field') && kvKeyAhead(c)) {
       c.i++;
       const kt = c.next();
       const key: Num = kt.type === 'string' ? { k: 'str', v: kt.text, ...tspan(kt) } : { k: 'var', name: kt.text, ...tspan(kt) };
       c.i++; // of
       const of = parseOperand(c);
-      return { k: 'kv', op: 'get', key, of, ...span(tspan(t), of) };
+      return w === 'field' ? { k: 'field', key, of, ...span(tspan(t), of) } : { k: 'kv', op: 'get', key, of, ...span(tspan(t), of) };
     }
     if (w === 'the') {
       const w1 = c.word(1);
@@ -446,7 +466,7 @@ function parsePrimaryImpl(c: Cursor): Num {
       const fieldNode: Num | undefined = f.type === 'word' ? { k: 'var', name: f.text, ...tspan(f) } : undefined;
       return { k: 'prop', field: f.type === 'string' ? f.text : '', ...(fieldNode ? { fieldNode } : {}), fieldSpan: tspan(f), of, ...span(tspan(t), of) };
     }
-    if (w === 'sort' && ['items', 'words', 'lines'].includes(c.word(1))) {
+    if (w === 'sort' && ['items', 'words', 'lines'].includes(c.word(1)) && c.word(2) === 'of') {
       const unit = CHUNK_ANY.get(c.word(1)) as 'item' | 'word' | 'line';
       c.i += 2;
       if (!c.eatWord('of')) throw c.fail(`Expected \`of\` and the text after \`sort ${unit}s\`, found ${describe(c.peek())}.`, `For example: sort ${unit}s of list descending.`);
@@ -462,8 +482,28 @@ function parsePrimaryImpl(c: Cursor): Num {
       }
       return { k: 'sort', unit, of, descending, numeric, ...span(tspan(t), tspan(c.last())) };
     }
-    if (CHUNK_ONE.has(w) && looksLikeChunk(c)) {
-      const unit = CHUNK_ONE.get(w)!;
+    if (w === 'sort' && bareSortAhead(c)) {
+      c.i++;
+      const of = parseOperand(c);
+      let descending = false;
+      let numeric = false;
+      let by: Num | undefined;
+      for (;;) {
+        const o = c.word();
+        if (o === 'descending' || o === 'ascending') descending = o === 'descending';
+        else if (o === 'numeric' || o === 'numerically') numeric = true;
+        else if (o === 'by') {
+          const f = c.peek(1);
+          if (!f || (f.type !== 'word' && f.type !== 'string')) throw c.fail(`Expected the name of a field after \`by\`, found ${describe(f)}.`, 'For example: sort rows by status descending.');
+          c.i++;
+          by = { k: 'str', v: f.text, ...tspan(f) };
+        } else break;
+        c.i++;
+      }
+      return { k: 'sort', unit: 'item', of, descending, numeric, ...(by ? { by } : {}), ...span(tspan(t), tspan(c.last())) };
+    }
+    if ((CHUNK_ONE.has(w) || w === 'items') && looksLikeChunk(c)) {
+      const unit = CHUNK_ONE.get(w) ?? 'item';
       c.i++;
       const index = parseExpr(c);
       let to: Num | undefined;
@@ -517,6 +557,94 @@ function parseCallImpl(c: Cursor): Num {
   return { k: 'call', name: t.text, args, ...span(tspan(t), tspan(c.last())) };
 }
 const parseCall = traced('CallExpr', parseCallImpl);
+
+/** `sort <list> ...` with no `items of`: a word, text, `(` `[` or `{` follows, and it is not a word that ends an expression. */
+function bareSortAhead(c: Cursor): boolean {
+  if (c.word() !== 'sort') return false;
+  const n = c.peek(1);
+  if (!n) return false;
+  if (n.type === 'punct') return n.text === '[' || n.text === '{' || n.text === '(';
+  if (n.type === 'word') return !['is', 'and', 'or', 'then', 'into', 'to', 'contains', 'begins', 'ends', 'in', 'descending', 'ascending', 'numeric', 'numerically', 'by', 'of', 'mod', 'div', 'has'].includes(n.text.toLowerCase());
+  return n.type === 'string';
+}
+
+/** `[a, b, c]` or `[]`. */
+function parseListLitImpl(c: Cursor): Num {
+  const open = c.next();
+  const items: Num[] = [];
+  if (!c.eatPunct(']')) {
+    for (;;) {
+      items.push(parseFull(c));
+      if (c.eatPunct(',')) continue;
+      break;
+    }
+    const close = c.eatPunct(']');
+    if (!close) throw c.fail(`Expected \`,\` or \`]\` in the list that starts at column ${open.col}, found ${describe(c.peek())}.`, 'Write a list like [1, "two", it]; a list stays on one line.');
+    return { k: 'list', items, ...span(tspan(open), tspan(close)) };
+  }
+  return { k: 'list', items, ...span(tspan(open), tspan(c.last())) };
+}
+const parseListLit = traced('ListLit', parseListLitImpl);
+
+/** `{name: "Wall", height: 3}` or `{}`. A key is a word or quoted text. */
+function parseRecordLitImpl(c: Cursor): Num {
+  const open = c.next();
+  const fields: Array<{ key: string; keySpan: Span; value: Num }> = [];
+  if (!c.eatPunct('}')) {
+    for (;;) {
+      const k = c.peek();
+      if (!k || (k.type !== 'word' && k.type !== 'string')) throw c.fail(`Expected a field name (a word or "quoted text") in the record, found ${describe(k)}.`, k?.type === 'number' ? `Write the name in double quotes: {"${k.text}": ...}.` : 'Write a record like {status: "Closed", priority: "High"}.');
+      c.i++;
+      if (!c.eatPunct(':')) throw c.fail(`Expected \`:\` after the field name \`${k.text}\`, found ${describe(c.peek())}.`, `For example: {${k.text}: "value"}.`);
+      if (fields.some((f) => f.key === k.text)) throw c.fail(`The field \`${k.text}\` is given twice in this record.`, 'Give each field once.', k);
+      const value = parseFull(c);
+      fields.push({ key: k.text, keySpan: tspan(k), value });
+      if (c.eatPunct(',')) continue;
+      break;
+    }
+    const close = c.eatPunct('}');
+    if (!close) throw c.fail(`Expected \`,\` or \`}\` in the record that starts at column ${open.col}, found ${describe(c.peek())}.`, 'Write a record like {status: "Closed", priority: "High"}; a record stays on one line.');
+    return { k: 'record', fields, ...span(tspan(open), tspan(close)) };
+  }
+  return { k: 'record', fields, ...span(tspan(open), tspan(c.last())) };
+}
+const parseRecordLit = traced('RecordLit', parseRecordLitImpl);
+
+/** What a change acts on: a name, or `item 2 of`, `the status of`, `field "k" of` in front of it (several, innermost last): `item 2 of the ids of R`. */
+function parsePlaceImpl(c: Cursor): Place {
+  const first = c.peek();
+  const written: PlaceStep[] = [];
+  for (;;) {
+    const t = c.peek();
+    const w = lowerWord(t);
+    if (t && t.type === 'word' && w === 'item' && looksLikeChunk(c)) {
+      c.i++;
+      const index = parseExpr(c);
+      if (!c.eatWord('of')) throw c.fail(`Expected \`of\` and the list after the item number, found ${describe(c.peek())}.`, 'For example: put 5 into item 2 of list.');
+      written.push({ k: 'item', index, ...span(tspan(t), index) });
+      continue;
+    }
+    if (t && t.type === 'word' && w === 'field' && kvKeyAhead(c)) {
+      c.i++;
+      const kt = c.next();
+      c.i++; // of
+      written.push({ k: 'field', key: kt.type === 'string' ? { k: 'str', v: kt.text, ...tspan(kt) } : { k: 'var', name: kt.text, ...tspan(kt) }, ...span(tspan(t), tspan(kt)) });
+      continue;
+    }
+    if (t && t.type === 'word' && w === 'the' && c.peek(1)?.type === 'word' && c.word(2) === 'of') {
+      const f = c.peek(1)!;
+      c.i += 3;
+      written.push({ k: 'field', key: { k: 'str', v: f.text, ...tspan(f) }, ...span(tspan(t), tspan(f)) });
+      continue;
+    }
+    break;
+  }
+  const n = c.peek();
+  if (!n || n.type !== 'word') throw c.fail(`Expected the name of a list or record, found ${describe(n)}.`, 'For example: item 2 of list, the status of row, or just list.');
+  c.i++;
+  return { name: n.text, nameSpan: tspan(n), steps: written.reverse(), ...span(first!, tspan(n)) };
+}
+const parsePlace = traced('Place', parsePlaceImpl);
 
 /** Elements after `the count of` / `there are`: as everywhere, or in parentheses (needed when more follows a `where`). */
 function parseElementsArgImpl(c: Cursor): Elements {
@@ -600,6 +728,14 @@ function parseCmpImpl(c: Cursor): Num {
   const left = parseCat(c);
   const w = c.word();
   const w1 = c.word(1);
+  if (w === 'has' && w1 === 'field') {
+    c.i += 2;
+    const k = c.peek();
+    if (!k || (k.type !== 'string' && k.type !== 'word')) throw c.fail(`Expected the name of a field after \`has field\`, found ${describe(k)}.`, 'For example: row has field "status".');
+    c.i++;
+    const key: Num = k.type === 'string' ? { k: 'str', v: k.text, ...tspan(k) } : { k: 'var', name: k.text, ...tspan(k) };
+    return { k: 'hasField', of: left, key, ...span(left, tspan(k)) };
+  }
   const textOp: { op: 'contains' | 'in' | 'notin' | 'begins' | 'ends'; skip: number } | null =
     w === 'contains' ? { op: 'contains', skip: 1 } : (w === 'begins' || w === 'ends') && w1 === 'with' ? { op: w, skip: 2 } : w === 'is' && w1 === 'in' ? { op: 'in', skip: 2 } : w === 'is' && w1 === 'not' && c.word(2) === 'in' ? { op: 'notin', skip: 3 } : null;
   if (textOp) {
@@ -709,7 +845,7 @@ function parseStrImpl(c: Cursor, what: string): Str {
     } else if (t.type === 'word') {
       c.i++;
       parts.push({ k: 'name', name: t.text, span: tspan(t) });
-    } else if (t.type === 'number' || (t.type === 'punct' && (t.text === '(' || t.text === '-'))) {
+    } else if (t.type === 'number' || (t.type === 'punct' && (t.text === '(' || t.text === '-' || t.text === '[' || t.text === '{'))) {
       parts.push({ k: 'num', n: parseExpr(c) });
     } else {
       throw c.fail(`Expected ${what}, found ${describe(t)}.`, 'Write it in double quotes, like "Level 2".');
@@ -1313,11 +1449,13 @@ function definesOf(toks: readonly Tok[]): { defines?: string[] } {
   const names: string[] = [];
   if (w === 'put') {
     const i = toks.findIndex((t, j) => j > 0 && t.type === 'word' && t.text.toLowerCase() === 'into');
-    if (i > 0 && toks[i + 1]?.type === 'word') names.push(toks[i + 1]!.text.toLowerCase());
+    const last = toks[toks.length - 1]!;
+    if (i > 0 && last.type === 'word' && toks.length > i + 1) names.push(last.text.toLowerCase());
   } else if (w === 'repeat' && lowerWord(toks[1]) === 'with' && toks[2]?.type === 'word') names.push(toks[2]!.text.toLowerCase());
   else if (w === 'repeat' && lowerWord(toks[1]) === 'for') {
     const i = toks.findIndex((t, j) => j > 2 && t.type === 'word' && t.text.toLowerCase() === 'in');
     if (i === 4 && toks[3]?.type === 'word') names.push(toks[3].text.toLowerCase());
+    else if (i === 6 && toks[3]?.type === 'word' && toks[5]?.type === 'word') names.push(toks[3].text.toLowerCase(), toks[5].text.toLowerCase());
   } else if ((w === 'on' || w === 'function') && toks[1]?.type === 'word') names.push(toks[1].text.toLowerCase());
   return names.length ? { defines: names } : {};
 }
@@ -1780,9 +1918,33 @@ class Parser {
         }
         const n = c.peek();
         if (!n || n.type !== 'word') throw c.fail(`Expected a name to put the number into, found ${describe(n)}.`);
-        c.i++;
-        endOfStatement(c, [], 'A put statement is `put <value> into <name>`.');
-        return { kind: 'put', value, name: n.text, nameSpan: tspan(n), ...lineSpan() };
+        const place = parsePlace(c);
+        endOfStatement(c, [], 'A put statement is `put <value> into <name>`, `put <value> into item 2 of <list>` or `put <value> into the <field> of <record>`.');
+        if (place.steps.length === 0) return { kind: 'put', value, name: place.name, nameSpan: place.nameSpan, ...lineSpan() };
+        return { kind: 'change', op: 'put', value, target: place, ...lineSpan() };
+      }
+      case 'append':
+      case 'prepend': {
+        const value = parseFull(c);
+        if (!c.eatWord('to')) throw c.fail(`Expected \`to\` and the list after the value, found ${describe(c.peek())}.`, `For example: ${first} 5 to ids.`);
+        const target = parsePlace(c);
+        endOfStatement(c, [], `A ${first} statement is \`${first} <value> to <list>\`.`);
+        return { kind: 'change', op: first, value, target, ...lineSpan() };
+      }
+      case 'insert': {
+        const value = parseFull(c);
+        if (!c.eatWord('into')) throw c.fail(`Expected \`into\` and the list after the value, found ${describe(c.peek())}.`, 'For example: insert "x" into names at 2.');
+        const target = parsePlace(c);
+        if (!c.eatWord('at')) throw c.fail(`Expected \`at\` and the place after the list, found ${describe(c.peek())}.`, 'For example: insert "x" into names at 2.');
+        const at = parseExpr(c);
+        endOfStatement(c, [], 'An insert statement is `insert <value> into <list> at <place>`.');
+        return { kind: 'change', op: 'insert', value, at, target, ...lineSpan() };
+      }
+      case 'delete': {
+        const target = parsePlace(c);
+        endOfStatement(c, [], 'A delete statement is `delete item 2 of <list>` or `delete field "k" of <record>`.');
+        if (target.steps.length === 0) throw new ScriptError('`delete` needs the item or field to remove.', target.line, target.col, target.end, 'Write delete item 2 of list, or delete field "status" of row.');
+        return { kind: 'change', op: 'delete', target, ...lineSpan() };
       }
       case 'schedule': {
         const n = c.peek();
@@ -2208,8 +2370,27 @@ class Parser {
         const sh = findCollection(c.peek(2)!.text);
         if (sh?.plural) throw collectionMismatch(kind, sh.hit.def);
       }
+      // `repeat for each v in L` / `repeat for each k, v in R`: the items of a list, the fields of a record
+      if (kind && kind.type === 'word') {
+        const pair = c.peek(1)?.type === 'punct' && c.peek(1)!.text === ',' && c.peek(2)?.type === 'word' && c.word(3) === 'in';
+        const afterIn = pair ? c.word(4) : c.word(2);
+        const elementWord = ['everything', 'where', 'class', 'classes', 'selection', 'set', 'elements', 'active', 'completed', 'critical'].includes(afterIn) || (afterIn === 'the' && c.word(pair ? 5 : 3) === 'selection');
+        if ((pair || c.word(1) === 'in') && !elementWord) {
+          let keyTok: Tok | null = null;
+          if (pair) {
+            keyTok = kind;
+            c.i += 2;
+          }
+          const nameTok = c.next();
+          c.i++; // in
+          if (c.atEnd) throw c.failEnd('Expected the list or record after `in`.', 'For example: repeat for each v in list.');
+          const list = parseFull(c);
+          endOfStatement(c, [], 'Nothing follows the list on a `repeat for each` line.');
+          return ok((body) => ({ kind: 'forEachVal', ...(keyTok ? { key: { name: keyTok.text, span: tspan(keyTok) } } : {}), name: nameTok.text, nameSpan: tspan(nameTok), list, body, ...at }), true);
+        }
+      }
       const items = ['element', 'set', 'item', 'word', 'line', 'char', ...allCollections().map((x) => x.def.item)];
-      throw c.fail(`Expected \`element\` or \`set\` after \`repeat for each\`, found ${describe(kind)}.`, `${kind?.type === 'word' ? didYouMean(kind.text, items) : ''} For the pieces of a text write \`repeat for each item v in list\` (also word, line, char).`.trim());
+      throw c.fail(`Expected \`element\` or \`set\` after \`repeat for each\`, found ${describe(kind)}.`, `${kind?.type === 'word' ? didYouMean(kind.text, items) : ''} For the pieces of a text write \`repeat for each item v in list\` (also word, line, char); for the items of a list write \`repeat for each v in list\`.`.trim());
     }
     if (c.eatWord('with')) {
       const n = c.peek();

@@ -81,7 +81,12 @@ select nothing
 - `repeat for each item|word|line|char <name> in <text> ... end repeat`: Run the statements once for each piece of a text: items are between commas, words between spaces, lines between line breaks. The name holds the piece. At most 500 times.
 - `set the random seed to N`: Start the random numbers of random() and random(n) from seed N. Without it the seed comes from the script text, so the same script always gives the same film.
 - `add <number> to <name> | subtract <number> from <name>`: Change a number you `put`: add 1 to count. The name must hold a number already. Instant.
-- `put <value> into <name>`: Keep a number, text ("a" & b joins text) or a yes/no under a name. Use the name wherever a number goes. Signs: + - * / and ( ).
+- `put <value> into <name>`: Keep a number, text ("a" & b joins text), a yes/no, a list [1, 2] or a record {name: "Wall"} under a name. Use the name wherever a number goes. Signs: + - * / and ( ).
+- `put <value> into item <n> of <list> | put <value> into the <field> of <record> | put <value> into field "<name>" of <record>`: Change one item of a list or one field of a record (a new field is added). The list or record in the name is replaced by a changed copy, so nothing else that holds it changes. Item -1 is the last. Places nest: item 2 of the rows of data.
+- `append <value> to <list> | prepend <value> to <list>`: Add an item at the end or the front of a list. A list holds at most 10 000 items.
+- `insert <value> into <list> at <n>`: Put an item into a list so that it becomes item n (1 is the front, the length plus 1 the end).
+- `delete item <n> of <list> | delete field "<name>" of <record>`: Take one item out of a list, or one field out of a record.
+- `repeat for each <name> in <list> | repeat for each <key>, <name> in <record>`: Run the statements once for each item of a list (the name holds it, `index` counts from 1) or each field of a record (the key and the value). At most 500 times in a film.
 
 ### Decisions, loops and your own commands
 
@@ -113,7 +118,7 @@ select nothing
 - `answer "<text>" [with "<button>", "<button>"]`: In a task: show buttons; it holds the one chosen.
 - `confirm "<text>"`: In a task: ask yes or no; it holds yes or no.
 - `stop task ["<message>"]`: In a task: end the run here, with an optional message. Not a failure.
-- `value "<key>" of <x> | put <v> into value "<key>" of <x> | the keys of <x>`: Key-value text: lines of key: value. Read one, set one, or list the keys (one per line, so a loop can walk them).
+- `value "<key>" of <x> | put <v> into value "<key>" of <x> | the keys of <x>`: Key-value text: lines of key: value (a record works too). Read one, set one, or list the keys (one per line, so a loop can walk them; a record gives a list).
 
 ### Playback
 
@@ -159,6 +164,12 @@ Expressions (`put`, `if`, captions, arguments) can read the model and work on te
 - `item|word|line|char <n> [to <m>] of <text>`: A piece of a text. Items are between commas (spaces around them dropped), words between spaces, lines between line breaks. Counting starts at 1; past the end gives empty text. Ranges join the pieces again.
 - `the number of items|words|lines|chars in <text>`: How many pieces a text has.
 - `sort items|words|lines of <text> [descending] [numeric]`: The pieces in order, as text. Alphabetical without regard to case ("Level 2" before "Level 10"); `numeric` sorts as numbers.
+- `[a, b, c] | {key: v, "other key": w} | [ ] | { }`: A list (ordered, any values, nested) and a record (text keys to values, in the order written). Both are values: put them in a name, pass them to a call, give them to an operator parameter. They are never changed in place: a change makes a copy. At most 10 000 items, 1 000 fields, 16 levels.
+- `item <n> of <list> | item -1 of <list> | items <n> to <m> of <list> | the first|last of <list> | the number of items in <list>`: The items of a list: counting from 1, from the end with a minus sign, a range as a list. A place past the end gives empty text (and a warning in a film). On a text the same words keep their old meaning.
+- `the <field> of <record> | field "<name>" of <record> | the keys|values of <record> | <record> has field "<name>"`: The fields of a record. A field it does not have gives empty text (and a warning in a film). `field k of r` takes the name from a name that holds it.
+- `<list> contains <v> | <v> is [not] in <list> | <list> = <list>`: Look for an item, or compare two lists or records part by part (text without regard to case). On a text, `contains` still looks for a piece of text.
+- `sort <list> [descending] [numerically] [by <field>]`: The list in order: numbers as numbers, text alphabetically without regard to case ("Level 2" before "Level 10"); a list of records by a field with `by`. A new list; `sort items of <text>` still gives text.
+- `list(...) reverse(l) unique(l) join(l, sep) split(text, sep) sum(l) min(l) max(l) count(l) keys(r) values(r) json(x) fromJson(text)`: Functions of lists and records. `join` writes the items as text; `split` is its opposite; `json` and `fromJson` turn a value into JSON text and back.
 - `the title|type|status|number|priority|level of it | property "<Set.Prop>" of it`: A fact of an issue, inside `repeat for each issue`; `the number of it` is the number on the pin, and `the status of it` follows `set status` and `complete` earlier in the script. A property of the Issues table (Field.Specialty) reads as text.
 - `the elapsed time | the walked distance`: The simulated clock of an issue round, in seconds, and the metres walked, up to this line: walks count their real time at pace (1.4 metres per second unless `at` or `over`), examining and `wait` their seconds. Worked out when the script compiles.
 - `round(x[, digits]) trunc(x) floor(x) ceil(x) abs(x) min(a, b, ...) max(a, b, ...) sqrt(x) number(text)`: Maths on numbers. round goes away from zero at .5. sqrt of a negative is an error.

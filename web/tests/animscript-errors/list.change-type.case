@@ -1,0 +1,7 @@
+--- script
+put [1, 2] into L
+put 5 into the status of L
+--- host
+none
+--- expect
+error | list.change-type | 2:12-22 | `L` is a list, not a record. | Start it with `put [] into L` (a list) or `put {} into L` (a record). | 

@@ -1,19 +1,280 @@
 // Pure helpers of the script language shared by films and tasks: key-value text (`value "k" of x`), the text of an operator result,
 // and the text, maths and date functions. No DOM, no storage, no clock: `today()` is given its date by the caller.
 
-export type Val = number | string | boolean;
+/** A value of the language: a number, text, a yes/no, a list (ordered, any values) or a record (text keys to values, in the order they were added). Lists and records are never changed in place: a change makes a copy. */
+export type Val = number | string | boolean | VList | VRec;
+export type VList = readonly Val[];
+export type VRec = ReadonlyMap<string, Val>;
 
-/** A built-in refused its arguments: the compiler turns it into a diagnostic at the call. */
+/** A built-in refused its arguments: the compiler turns it into a diagnostic at the call (`code`: one of the `list.*` codes of the catalogue). */
 export class FnError extends Error {
   constructor(
     message: string,
     readonly hint?: string,
+    readonly code?: string,
+    readonly args?: Record<string, string | number>,
   ) {
     super(message);
   }
 }
 
 const num = (n: number): string => (Number.isInteger(n) ? String(n) : String(Math.round(n * 1e6) / 1e6));
+
+// ---------------------------------------------------------------- lists and records
+
+/** The limits of a list or record value. */
+export const LIST_LIMITS = { items: 10_000, depth: 16, keys: 1000 } as const;
+
+export const isList = (v: unknown): v is VList => Array.isArray(v);
+export const isRec = (v: unknown): v is VRec => v instanceof Map;
+export const isContainer = (v: unknown): v is VList | VRec => Array.isArray(v) || v instanceof Map;
+
+/** The operator result a list or record was made from: such a value shows itself as `renderJson` always did (lines), so a script that treated `the result` as text keeps working. */
+const origins = new WeakMap<object, unknown>();
+export const isFromOp = (v: Val): boolean => typeof v === 'object' && origins.has(v);
+
+/** A short name of a kind of value, for messages: `a number`, `text`, `a yes/no value`, `a list`, `a record`. */
+export const typeName = (v: Val): string => (typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : typeof v === 'boolean' ? 'a yes/no value' : isList(v) ? 'a list' : 'a record');
+
+export const tooLong = (n: number): FnError => new FnError(`A list can hold at most ${LIST_LIMITS.items} items (this one has ${n}).`, 'Work on part of it with `items 1 to 100 of`, or keep only what you need.', 'list.too-long', { max: LIST_LIMITS.items, n });
+const tooDeep = (): FnError => new FnError(`Lists and records can be nested at most ${LIST_LIMITS.depth} deep.`, 'Flatten the value: keep the inner list in its own name.', 'list.too-deep', { max: LIST_LIMITS.depth });
+const tooManyKeys = (n: number): FnError => new FnError(`A record can hold at most ${LIST_LIMITS.keys} fields (this one has ${n}).`, 'Use a list of records instead of one record with a field for each row.', 'list.too-many-keys', { max: LIST_LIMITS.keys, n });
+
+/** Check the limits of a value built by the script (length, fields, nesting; `depth` is how deep the value already sits). Throws a FnError. */
+export function checkLimits(v: Val, depth = 1): void {
+  if (!isContainer(v)) return;
+  if (depth > LIST_LIMITS.depth) throw tooDeep();
+  if (isList(v)) {
+    if (v.length > LIST_LIMITS.items) throw tooLong(v.length);
+    for (const x of v) checkLimits(x, depth + 1);
+  } else {
+    if (v.size > LIST_LIMITS.keys) throw tooManyKeys(v.size);
+    for (const x of v.values()) checkLimits(x, depth + 1);
+  }
+}
+
+/** The depth of nesting of a value: 0 for a scalar, 1 for a list of scalars. */
+export function depthOf(v: Val): number {
+  if (!isContainer(v)) return 0;
+  let m = 0;
+  for (const x of isList(v) ? v : v.values()) m = Math.max(m, depthOf(x));
+  return m + 1;
+}
+
+/** A JSON value as a value of the language (null is empty text). Throws a FnError when it is over a limit. */
+export function valOf(json: unknown, depth = 1): Val {
+  if (json === null || json === undefined) return '';
+  if (typeof json === 'string' || typeof json === 'boolean') return json;
+  if (typeof json === 'number') return Number.isFinite(json) ? json : String(json);
+  if (Array.isArray(json)) {
+    if (depth > LIST_LIMITS.depth) throw tooDeep();
+    if (json.length > LIST_LIMITS.items) throw tooLong(json.length);
+    return json.map((x) => valOf(x, depth + 1));
+  }
+  if (typeof json === 'object') {
+    if (depth > LIST_LIMITS.depth) throw tooDeep();
+    const entries = Object.entries(json as Record<string, unknown>);
+    if (entries.length > LIST_LIMITS.keys) throw tooManyKeys(entries.length);
+    return new Map(entries.map(([k, x]) => [k, valOf(x, depth + 1)]));
+  }
+  return String(json);
+}
+
+/** The value of an operator result (`the result`): a number, text or yes/no as itself; a list or record as the real value, which still reads as text exactly as `renderJson` does. A result over a limit stays that text. */
+export function resultVal(json: unknown): Val {
+  if (json === null || typeof json !== 'object') return valOf(json);
+  try {
+    const v = valOf(json);
+    origins.set(v as object, json);
+    return v;
+  } catch (e) {
+    if (e instanceof FnError) return renderJson(json);
+    throw e;
+  }
+}
+
+/** A value as JSON (a record is an object, a list an array); what an operator is given. A value made from an operator result gives that result back. */
+export function jsonOfVal(v: Val): unknown {
+  if (typeof v !== 'object') return v;
+  if (origins.has(v)) return origins.get(v);
+  if (isList(v)) return v.map(jsonOfVal);
+  return Object.fromEntries([...v.entries()].map(([k, x]) => [k, jsonOfVal(x)]));
+}
+
+/** A value as text: a list as `[a, b]`, a record as `{k: v}` (text without quotes); a list or record of an operator result as lines, as `renderJson` writes it. */
+export function showVal(v: Val): string {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (typeof v === 'number') return num(v);
+  if (origins.has(v)) return renderJson(origins.get(v));
+  if (isList(v)) return `[${v.map(showVal).join(', ')}]`;
+  return `{${[...v.entries()].map(([k, x]) => `${k}: ${showVal(x)}`).join(', ')}}`;
+}
+const fmtVal = showVal;
+
+/** A value as it would be written in a script: text in quotes. For messages. */
+export const writeVal = (v: Val): string => (typeof v === 'string' ? `"${v}"` : isList(v) ? `[${v.map(writeVal).join(', ')}]` : isRec(v) ? `{${[...v.entries()].map(([k, x]) => `${k}: ${writeVal(x)}`).join(', ')}}` : showVal(v));
+
+/** Whether two values are the same: text without regard to case, numbers by value, a number and the text of it alike, lists and records by their parts. */
+export function sameVal(a: Val, b: Val): boolean {
+  if (typeof a === 'object' && origins.has(a) && typeof b === 'string') return showVal(a).toLowerCase() === b.toLowerCase();
+  if (typeof b === 'object' && origins.has(b) && typeof a === 'string') return showVal(b).toLowerCase() === a.toLowerCase();
+  if (isList(a) && isList(b)) return a.length === b.length && a.every((x, i) => sameVal(x, b[i]!));
+  if (isRec(a) && isRec(b)) return a.size === b.size && [...a.entries()].every(([k, x]) => b.has(k) && sameVal(x, b.get(k)!));
+  if (isContainer(a) || isContainer(b)) return false;
+  if (typeof a === 'boolean' || typeof b === 'boolean') return a === b;
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 1e-9;
+  if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
+  const n = typeof a === 'number' ? a : Number(a);
+  const m = typeof b === 'number' ? b : Number(b);
+  return (typeof a === 'string' ? a.trim() !== '' : true) && (typeof b === 'string' ? b.trim() !== '' : true) && Math.abs(n - m) < 1e-9;
+}
+
+/** Counting from 1, or from the end with a negative number (-1 is the last): the 0-based place, or null when outside a list of `length` items. */
+export function placeOf(index: number, length: number): number | null {
+  const i = index < 0 ? length + index : index - 1;
+  return i >= 0 && i < length ? i : null;
+}
+
+const notAList = (v: Val, what: string): FnError => new FnError(`${what} needs a list, and this is ${typeName(v)}.`, 'Make one with [1, 2, 3], list(1, 2, 3) or split("a,b", ",").', 'list.not-a-list', { what, got: typeName(v) });
+export const listOf = (v: Val, what: string): VList => {
+  if (!isList(v)) throw notAList(v, what);
+  return v;
+};
+export const recOf = (v: Val, what: string): VRec => {
+  if (!isRec(v)) throw new FnError(`${what} needs a record, and this is ${typeName(v)}.`, 'Make one with {name: "Wall", height: 3}.', 'list.not-a-record', { what, got: typeName(v) });
+  return v;
+};
+
+/** The field of a record by name: exactly, else without regard to case. undefined when it has none. */
+export function recGet(r: VRec, key: string): Val | undefined {
+  const hit = r.get(key);
+  if (hit !== undefined) return hit;
+  const lower = key.toLowerCase();
+  for (const [k, x] of r) if (k.toLowerCase() === lower) return x;
+  return undefined;
+}
+/** The key a record already has for a name (without regard to case), or the name itself. */
+export function recKey(r: VRec, key: string): string {
+  if (r.has(key)) return key;
+  const lower = key.toLowerCase();
+  for (const k of r.keys()) if (k.toLowerCase() === lower) return k;
+  return key;
+}
+
+export interface SortOptions {
+  descending: boolean;
+  numeric: boolean;
+  /** Records: sort by this field. */
+  by?: string;
+}
+
+/** The items sorted: numbers as numbers, text in natural order without regard to case; with `by`, the records by a field. The sort is stable. */
+export function sortList(l: VList, o: SortOptions): VList {
+  const key = (x: Val, i: number): Val => {
+    if (o.by === undefined) return x;
+    if (!isRec(x)) throw new FnError(`Item ${i + 1} is ${typeName(x)}, so the list cannot be sorted by \`${o.by}\`.`, 'Sorting by a field needs a list of records, like sort rows by status.', 'list.not-a-record', { what: `Sorting by ${o.by}`, got: typeName(x) });
+    return recGet(x, o.by) ?? '';
+  };
+  const keyed = l.map((x, i) => ({ x, k: key(x, i) }));
+  if (o.by !== undefined && l.length > 0 && !l.some((x) => isRec(x) && recGet(x, o.by!) !== undefined)) {
+    const fields = [...new Set(l.flatMap((x) => (isRec(x) ? [...x.keys()] : [])))];
+    throw new FnError(`No record of the list has a field \`${o.by}\`.`, `${nearestOf(o.by, fields)}The fields are ${fields.slice(0, 8).join(', ') || '(none)'}.`.trim(), 'list.field-unknown', { name: o.by, list: fields.slice(0, 8).join(', ') });
+  }
+  const numOf = (v: Val): number => {
+    const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+    if (Number.isNaN(n)) throw new FnError(`${writeVal(v)} is not a number, so the list cannot be sorted numerically.`, 'Leave out `numerically` to sort as text.', 'list.sort-number', { value: writeVal(v) });
+    return n;
+  };
+  let sorted: typeof keyed;
+  if (o.numeric) sorted = keyed.map((e) => ({ ...e, n: numOf(e.k) })).sort((a, b) => a.n - b.n);
+  else {
+    const allNum = keyed.every((e) => typeof e.k === 'number');
+    sorted = [...keyed].sort((a, b) => {
+      if (allNum) return (a.k as number) - (b.k as number);
+      const x = showVal(a.k);
+      const y = showVal(b.k);
+      return x.localeCompare(y, 'en', { numeric: true, sensitivity: 'base' }) || (x < y ? -1 : x > y ? 1 : 0);
+    });
+  }
+  if (o.descending) sorted.reverse();
+  return sorted.map((e) => e.x);
+}
+
+function nearestOf(word: string, names: string[]): string {
+  const w = word.toLowerCase();
+  const near = names.filter((n) => n.toLowerCase().startsWith(w.slice(0, 3)) || w.startsWith(n.toLowerCase().slice(0, 3)));
+  return near.length ? `Did you mean \`${near[0]}\`? ` : '';
+}
+
+/** The functions of lists and records: name -> [fewest, most arguments, usage]. */
+export const LIST_FUNCTIONS: Readonly<Record<string, readonly [number, number, string]>> = {
+  list: [0, 255, 'list(a, b, ...)'],
+  reverse: [1, 1, 'reverse(list)'],
+  unique: [1, 1, 'unique(list)'],
+  join: [1, 2, 'join(list) or join(list, separator)'],
+  split: [1, 2, 'split(text) or split(text, separator)'],
+  sum: [1, 1, 'sum(list)'],
+  count: [1, 1, 'count(list)'],
+  keys: [1, 1, 'keys(record)'],
+  values: [1, 1, 'values(record)'],
+  json: [1, 1, 'json(x)'],
+  fromJson: [1, 1, 'fromJson(text)'],
+};
+
+/** Run one of the functions of lists on worked-out arguments. */
+export function callList(name: string, a: Val[]): Val {
+  switch (name) {
+    case 'list':
+      checkLimits(a);
+      return a;
+    case 'reverse':
+      return [...listOf(a[0]!, '`reverse`')].reverse();
+    case 'unique': {
+      const out: Val[] = [];
+      for (const x of listOf(a[0]!, '`unique`')) if (!out.some((y) => sameVal(x, y) && typeof x === typeof y)) out.push(x);
+      return out;
+    }
+    case 'join':
+      return listOf(a[0]!, '`join`').map(showVal).join(a.length > 1 ? showVal(a[1]!) : ', ');
+    case 'split': {
+      const text = showVal(a[0]!);
+      const sep = a.length > 1 ? showVal(a[1]!) : ',';
+      if (sep === '') throw new FnError('The separator of `split` is empty.', 'Give the text to split at, like split(names, ",").');
+      const parts = text === '' ? [] : text.split(sep);
+      if (parts.length > LIST_LIMITS.items) throw tooLong(parts.length);
+      return parts;
+    }
+    case 'sum': {
+      let total = 0;
+      for (const x of listOf(a[0]!, '`sum`')) {
+        const n = typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' ? Number(x) : NaN;
+        if (Number.isNaN(n)) throw new FnError(`${writeVal(x)} is not a number, so the list cannot be added up.`, 'Add up a list of numbers: sum([1, 2, 3]).', 'list.as-number', { what: writeVal(x) });
+        total += n;
+      }
+      return total;
+    }
+    case 'count':
+      return isRec(a[0]!) ? (a[0] as VRec).size : listOf(a[0]!, '`count`').length;
+    case 'keys':
+      return [...recOf(a[0]!, '`keys`').keys()];
+    case 'values':
+      return [...recOf(a[0]!, '`values`').values()];
+    case 'json':
+      return JSON.stringify(jsonOfVal(a[0]!));
+    case 'fromJson': {
+      const text = showVal(a[0]!);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new FnError(`"${text.length > 30 ? `${text.slice(0, 30)}...` : text}" is not JSON text.`, 'JSON writes text in double quotes: [1, 2] or {"name": "Wall"}. Inside a script text write a double quote twice, or build the text with json(x).', 'list.json', { text: text.slice(0, 30) });
+      }
+      return valOf(parsed);
+    }
+  }
+  throw new FnError(`No function ${name}.`);
+}
 
 /** A JSON value as script text: a scalar as itself, a list as lines, an object as `key: value` lines (nested values as compact JSON). */
 export function renderJson(v: unknown): string {
@@ -127,9 +388,8 @@ function date(v: Val, what: string): number {
   return d;
 }
 
-const fmtVal = (v: Val): string => (typeof v === 'string' ? v : typeof v === 'boolean' ? (v ? 'true' : 'false') : num(v));
 const number = (v: Val, what: string): number => {
-  if (typeof v !== 'number') throw new FnError(`${what} needs a number, and this is ${typeof v === 'string' ? 'text' : 'a yes/no value'}.`);
+  if (typeof v !== 'number') throw new FnError(`${what} needs a number, and this is ${typeName(v)}.`, isContainer(v) ? 'Take one item out first: item 1 of it, or add them up with sum(it).' : undefined, isContainer(v) ? 'list.as-number' : undefined, isContainer(v) ? { what: typeName(v) } : undefined);
   return v;
 };
 

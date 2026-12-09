@@ -1,0 +1,13 @@
+--- script
+put {} into R
+repeat with a from 1 to 3
+  put a into o
+  repeat 500 times
+    put o & "-" & index into k
+    put 1 into field k of R
+  end repeat
+end repeat
+--- host
+none
+--- expect
+error | list.too-many-keys | 6:16-23 | A record can hold at most 1000 fields (this one has 1001). | Use a list of records instead of one record with a field for each row. | 

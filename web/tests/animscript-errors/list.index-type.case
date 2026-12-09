@@ -1,0 +1,9 @@
+--- script
+put ["a", "b"] into L
+log item 1.5 of L
+--- host
+none
+--- expect
+error | list.index-type | 2:10-13 | The place of an item must be a whole number, and this is the number 1.5. | Write item 2 of list, or item -1 for the last one. | 
+--- trace
+2:10 | compile |  |  | log |  | 

@@ -1,0 +1,9 @@
+--- script
+put [{name: "a"}, {name: "b"}] into rows
+log sort rows by nme
+--- host
+none
+--- expect
+error | list.field-unknown | 2:5-21 | No record of the list has a field `nme`. | The fields are name. | 
+--- trace
+2:5 | compile |  |  | log |  | 

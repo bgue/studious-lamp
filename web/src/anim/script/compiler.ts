@@ -31,7 +31,7 @@ import type { SettingDef } from '../../settings/types';
 import { suggestPaths } from '../../settings/suggest';
 import type { OpParams, OpSchema } from '../../ops/types';
 import type { Cue, Ease, ElementRef, Score } from '../score';
-import type { ChunkUnit, Elements, Length, Num, Program, QueryCol, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
+import type { ChunkUnit, Elements, Length, Num, PlaceStep, Program, QueryCol, QuerySub, Span, Stmt, Str, Text, Value } from './ast';
 import { ScriptError, didYouMean, editDistance, fixCandidate, nearest, typoFix } from './diagnostics';
 import type { TraceResolving } from './diagnostics';
 import { attachTrace, internalDiagnostic, splitSource } from './trace';
@@ -41,7 +41,8 @@ import { collections as allCollections, extension, extensions, findCollection, f
 import type { CollectionDef, CompileCtx, SetDef, ExtData, ScriptExtension, Unavailable } from './ext/types';
 import { PENDING, isPending, isUnavailable } from './ext/types';
 import { SOFT_WORDS } from './parser';
-import { EXTRA_FUNCTIONS, FnError, callExtra, jsonPath, kvGet, kvKeys, kvSet, renderJson, todayText } from './values';
+import { EXTRA_FUNCTIONS, FnError, LIST_FUNCTIONS, LIST_LIMITS, callExtra, callList, checkLimits, depthOf, isContainer, isFromOp, isList, isRec, jsonOfVal, jsonPath, kvGet, kvKeys, kvSet, placeOf, recGet, recKey, resultVal, sameVal, showVal, sortList, todayText, tooLong, typeName as valTypeName, valOf, writeVal } from './values';
+import type { VList, VRec, Val } from './values';
 import { compile as compileQuery } from '../../query/compile';
 import type { QueryTable } from '../../query/compile';
 import { columnsOf, parseQuery } from '../../query/parser';
@@ -245,16 +246,16 @@ export function chunksOf(text: string, unit: ChunkUnit): string[] {
 /** Names the script may read without defining them. A name of the script's own wins. */
 export const CONSTANTS = new Map<string, Val>([['pi', Math.PI], ['empty', ''], ['space', ' '], ['tab', '\t'], ['comma', ','], ['quote', '"'], ['newline', '\n']]);
 /** The built-in functions (a function of the script with the same name wins). */
-export const BUILTIN_FUNCTIONS = ['round', 'trunc', 'floor', 'ceil', 'abs', 'min', 'max', 'sqrt', 'random', 'number', ...(Object.keys(EXTRA_FUNCTIONS) as Array<keyof typeof EXTRA_FUNCTIONS & string>)] as const;
+export const BUILTIN_FUNCTIONS = ['round', 'trunc', 'floor', 'ceil', 'abs', 'min', 'max', 'sqrt', 'random', 'number', ...(Object.keys(EXTRA_FUNCTIONS) as Array<keyof typeof EXTRA_FUNCTIONS & string>), ...(Object.keys(LIST_FUNCTIONS) as Array<keyof typeof LIST_FUNCTIONS & string>)] as const;
 const BUILTIN_LOOKUP: ReadonlyMap<string, string> = new Map(BUILTIN_FUNCTIONS.map((n) => [n.toLowerCase(), n]));
 
-/** A value of the language: a number, text or a yes/no. */
-export type Val = number | string | boolean;
+/** A value of the language: a number, text, a yes/no, a list or a record (see values.ts). */
+export type { Val };
 export type DefStmt = Extract<Stmt, { kind: 'def' }>;
 
-export const typeName = (v: Val): string => (typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : 'a yes/no value');
-export const fmtVal = (v: Val): string => (typeof v === 'string' ? v : typeof v === 'boolean' ? (v ? 'true' : 'false') : fmt(v));
-const queryLiteral = (v: Val): string => (typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
+export const typeName = valTypeName;
+export const fmtVal = showVal;
+const queryLiteral = (v: Val): string => (typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(showVal(v)));
 
 export class Compiler {
   readonly cues: Cue[] = [];
@@ -460,9 +461,35 @@ export class Compiler {
       }
       case 'cat':
         return fmtVal(this.evaluate(n.a)) + (n.space ? ' ' : '') + fmtVal(this.evaluate(n.b));
+      case 'list': {
+        const items = n.items.map((x) => this.evaluate(x));
+        this.within(items, n);
+        return items;
+      }
+      case 'record': {
+        const rec = new Map<string, Val>();
+        for (const f of n.fields) rec.set(f.key, this.evaluate(f.value));
+        this.within(rec, n);
+        return rec;
+      }
+      case 'field':
+        return this.fieldOf(this.evaluate(n.of), fmtVal(this.evaluate(n.key)), n, true);
+      case 'edge':
+        return this.edgeOf(n);
+      case 'hasField': {
+        const base = this.evaluate(n.of);
+        const key = fmtVal(this.evaluate(n.key));
+        if (isRec(base)) return recGet(base, key) !== undefined;
+        if (typeof base === 'string') return kvKeys(base).some((k) => k.toLowerCase() === key.trim().toLowerCase());
+        throw this.fnFail(new FnError(`\`has field\` needs a record, and this is ${typeName(base)}.`, 'Make one with {name: "Wall", height: 3}.', 'list.not-a-record', { what: '`has field`', got: typeName(base) }), n.of);
+      }
       case 'textTest': {
-        const a = fmtVal(this.evaluate(n.a)).toLowerCase();
-        const b = fmtVal(this.evaluate(n.b)).toLowerCase();
+        const av = this.evaluate(n.a);
+        const bv = this.evaluate(n.b);
+        const member = this.memberTest(n, av, bv);
+        if (member !== undefined) return member;
+        const a = fmtVal(av).toLowerCase();
+        const b = fmtVal(bv).toLowerCase();
         switch (n.op) {
           case 'contains':
             return a.includes(b);
@@ -486,7 +513,10 @@ export class Compiler {
           return this.issueFact(this.issueByGuid(this.ctx.guid, n), f);
         }
         if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'row') return this.rowField(this.ctx, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n);
-        const gid = this.elementOf(n.of);
+        const isIt = n.of.k === 'var' && n.of.name.toLowerCase() === 'it';
+        const ofv = isIt ? undefined : this.evaluate(n.of);
+        if (ofv !== undefined && isRec(ofv)) return this.fieldOf(ofv, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n, true);
+        const gid = isIt ? this.elementOf(n.of) : this.elementText(ofv!, n.of);
         const field = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
         if (field.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Pset_WallCommon.FireRating" of it.');
         return this.fact(gid, field, n.fieldSpan ?? n, !!n.fieldSpan && !n.fieldNode);
@@ -494,7 +524,9 @@ export class Compiler {
       case 'elist':
         return this.elementList(n);
       case 'chunk': {
-        const text = fmtVal(this.evaluate(n.of));
+        const base = this.evaluate(n.of);
+        if (n.unit === 'item' && isList(base)) return this.listChunk(n, base);
+        const text = fmtVal(base);
         const from = this.whole(n.index, `The ${n.unit} number`);
         const pieces = chunksOf(text, n.unit);
         if (n.to) {
@@ -503,13 +535,23 @@ export class Compiler {
         }
         return pieces[from - 1] ?? '';
       }
-      case 'number':
-        return chunksOf(fmtVal(this.evaluate(n.of)), n.unit).length;
+      case 'number': {
+        const base = this.evaluate(n.of);
+        if (n.unit === 'item' && isContainer(base)) return isList(base) ? base.length : base.size;
+        return chunksOf(fmtVal(base), n.unit).length;
+      }
       case 'kv': {
-        const text = fmtVal(this.evaluate(n.of));
-        if (n.op === 'keys') return kvKeys(text).join('\n');
+        const base = this.evaluate(n.of);
+        // the keys and values of an operator result stay lines of text, as they were; keys(r) and values(r) give lists
+        if (n.op === 'keys') return isRec(base) && !isFromOp(base) ? [...base.keys()] : kvKeys(fmtVal(base)).join('\n');
+        if (n.op === 'values') {
+          if (isRec(base) && !isFromOp(base)) return [...base.values()];
+          const text = fmtVal(base);
+          return kvKeys(text).map((k) => kvGet(text, k)).join('\n');
+        }
         const key = fmtVal(this.evaluate(n.key!));
-        return kvGet(text, key);
+        if (isRec(base)) return this.fieldOf(base, key, n, false);
+        return kvGet(fmtVal(base), key);
       }
       case 'sort':
         return this.sortChunks(n);
@@ -532,10 +574,119 @@ export class Compiler {
     }
   }
 
+  // ---- lists and records
+
+  /** A built-in of lists refused its arguments: the error, with the stable code the built-in gave. */
+  protected fnFail(e: FnError, at: Span): ScriptError {
+    const err = this.err(e.message, at, e.hint);
+    return e.code ? err.with({ code: e.code }) : err;
+  }
+
+  /** A value the script built: over a limit (length, fields, nesting) is an error that names the line. */
+  protected within(v: Val, at: Span): void {
+    try {
+      checkLimits(v);
+    } catch (e) {
+      if (e instanceof FnError) throw this.fnFail(e, at);
+      throw e;
+    }
+  }
+
+  /** A place in a list: a whole number (a number that reads as one is fine); anything else is an error. */
+  protected listIndex(n: Num): number {
+    const v = this.evaluate(n);
+    const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+    if (!Number.isInteger(x)) {
+      const got = typeof v === 'number' ? `the number ${fmt(v)}` : typeof v === 'string' ? `the text "${v}"` : typeName(v);
+      throw this.codeErr('list.index-type', n, { got });
+    }
+    return x;
+  }
+
+  /** The `s` for a plural. */
+  private items(n: number): string {
+    return n === 1 ? 'item' : 'items';
+  }
+
+  /** `item 2 of L`, `item -1 of L`, `items 2 to 4 of L`. A place past the end is empty text (and a warning in a film). */
+  protected listChunk(n: Extract<Num, { k: 'chunk' }>, l: VList): Val {
+    const from = this.listIndex(n.index);
+    if (n.to) {
+      const to = this.listIndex(n.to);
+      const a = from < 0 ? l.length + from : from - 1;
+      const b = to < 0 ? l.length + to : to - 1;
+      return b < a ? [] : l.slice(Math.max(a, 0), Math.max(b + 1, 0));
+    }
+    if (from === 0) throw this.codeErr('list.index-range', n.index, { index: 0, count: l.length, items: this.items(l.length) });
+    const at = placeOf(from, l.length);
+    if (at === null) {
+      if (this.mode === 'film') this.codeWarn('list.item-missing', n, { index: from, count: l.length, items: this.items(l.length) });
+      return '';
+    }
+    return l[at]!;
+  }
+
+  /** `the first of L`, `the last of L` (of a text: its first or last item). */
+  protected edgeOf(n: Extract<Num, { k: 'edge' }>): Val {
+    const base = this.evaluate(n.of);
+    if (isList(base)) {
+      if (base.length === 0) {
+        if (this.mode === 'film') this.codeWarn('list.empty', n, { which: n.which });
+        return '';
+      }
+      return n.which === 'first' ? base[0]! : base[base.length - 1]!;
+    }
+    const pieces = chunksOf(fmtVal(base), 'item');
+    return (n.which === 'first' ? pieces[0] : pieces[pieces.length - 1]) ?? '';
+  }
+
+  /** A field of a record: its own, else (a dotted name) one inside it. A field it has not is empty text, with a warning in a film. `warn`: this is `the f of R` or `field "f" of R`, not the lenient `value "f" of R`. */
+  protected fieldOf(base: Val, key: string, at: Span, warn: boolean): Val {
+    if (!isRec(base)) {
+      if (typeof base === 'object' && isFromOp(base)) return kvGet(fmtVal(base), key);
+      if (isList(base)) throw this.fnFail(new FnError(`\`${key}\` is a field, and this is ${typeName(base)}.`, 'A list has items: item 1 of it. A record has fields: the status of it.', 'list.not-a-record', { what: `The field \`${key}\``, got: typeName(base) }), at);
+      return kvGet(fmtVal(base), key);
+    }
+    // a field of an operator result reads as it always did (its value as lines of text), and is still a real list or record
+    if (isFromOp(base)) return resultVal(jsonPath(jsonOfVal(base), key));
+    let hit = recGet(base, key);
+    if (hit === undefined && key.includes('.')) {
+      let cur: Val | undefined = base;
+      for (const part of key.split('.')) {
+        cur = isRec(cur) ? recGet(cur, part) : isList(cur) ? cur[Number(part) - 1] : undefined;
+        if (cur === undefined) break;
+      }
+      hit = cur;
+    }
+    if (hit !== undefined) return hit;
+    if (warn && this.mode === 'film') {
+      const fields = [...base.keys()];
+      const near = nearest(key, fields);
+      this.codeWarn('list.field-missing', at, { name: key, list: fields.slice(0, 8).join(', ') || '(none)' }, { suggestions: near });
+    }
+    return '';
+  }
+
+  /** `list contains v`, `v is in list`, `v is not in list`: item by item when the list is a list of your own; undefined for the text tests. */
+  protected memberTest(n: Extract<Num, { k: 'textTest' }>, a: Val, b: Val): boolean | undefined {
+    const own = (v: Val): v is VList | VRec => isContainer(v) && !isFromOp(v);
+    const listSide = n.op === 'contains' ? a : n.op === 'in' || n.op === 'notin' ? b : undefined;
+    if (listSide === undefined || !own(listSide)) return undefined;
+    if (!isList(listSide)) throw this.fnFail(new FnError(`\`${n.op === 'contains' ? 'contains' : 'is in'}\` looks through a list, and this is ${typeName(listSide)}.`, 'A record has fields: ask record has field "name".', 'list.not-a-list', { what: n.op === 'contains' ? '`contains`' : '`is in`', got: typeName(listSide) }), n.op === 'contains' ? n.a : n.b);
+    const needle = n.op === 'contains' ? b : a;
+    const found = listSide.some((x) => sameVal(x, needle));
+    return n.op === 'notin' ? !found : found;
+  }
+
   protected num(n: Num): number {
     if (n.k === 'var' && n.name.toLowerCase() === 'it') throw this.err('`it` is not a number.', n, this.ctx ? 'Use `it` as the elements of a statement, or in text.' : 'Use `it` only inside `repeat for each`.');
-    const v = this.evaluate(n);
+    return this.numberOf(this.evaluate(n), n);
+  }
+
+  /** The number a value is, or the error that says what it is instead. */
+  protected numberOf(v: Val, n: Num): number {
     if (typeof v !== 'number') {
+      if (isContainer(v)) throw this.codeErr('list.as-number', n, { what: n.k === 'var' ? `\`${n.name}\`` : 'This', got: typeName(v) });
       throw this.err(n.k === 'var' ? `\`${n.name}\` is ${typeName(v)}, not a number.` : `This is ${typeName(v)}, not a number.`, n, typeof v === 'string' ? 'Join text with &, like "Level " & 2. Arithmetic is for numbers.' : undefined);
     }
     return v;
@@ -549,11 +700,17 @@ export class Compiler {
   }
 
   protected compare(n: Extract<Num, { k: 'cmp' }>): boolean {
-    const a = this.evaluate(n.a);
-    const b = this.evaluate(n.b);
+    let a = this.evaluate(n.a);
+    let b = this.evaluate(n.b);
     const eq = n.op === '=' || n.op === '<>';
     let r: number; // the sign of a - b
-    if (typeof a === 'boolean' || typeof b === 'boolean') {
+    // an operator result compares as the text it always was; a list or record of your own, with = and <> only
+    if (typeof a === 'object' && isFromOp(a)) a = showVal(a);
+    if (typeof b === 'object' && isFromOp(b)) b = showVal(b);
+    if (isContainer(a) || isContainer(b)) {
+      if (!eq) throw this.err(`${typeName(isContainer(a) ? a : b)[0]!.toUpperCase()}${typeName(isContainer(a) ? a : b).slice(1)} can only be compared with = and <>.`, n, 'Compare one item of it: item 1 of list > 3.');
+      r = sameVal(a, b) ? 0 : 1;
+    } else if (typeof a === 'boolean' || typeof b === 'boolean') {
       if (typeof a !== typeof b) throw this.err(`A yes/no value cannot be compared with ${typeName(typeof a === 'boolean' ? b : a)}.`, n);
       if (!eq) throw this.err('A yes/no value can only be compared with = and <>.', n);
       r = a === b ? 0 : 1;
@@ -707,9 +864,12 @@ export class Compiler {
       if (this.ctx.kind === 'value') return fmtVal(this.ctx.v);
       return this.ctx.gid;
     }
-    const v = this.evaluate(n);
-    if (typeof v !== 'string') throw this.err(`This is ${typeName(v)}, not an element.`, n, 'Give `it` or the GlobalId of an element as text.');
-    return v;
+    return this.elementText(this.evaluate(n), n);
+  }
+  protected elementText(v: Val, n: Num): string {
+    const t = typeof v === 'object' && isFromOp(v) ? showVal(v) : v;
+    if (typeof t !== 'string') throw this.err(`This is ${typeName(v)}, not an element.`, n, 'Give `it` or the GlobalId of an element as text.');
+    return t;
   }
 
   /** One fact of an element as a value; empty text when the element or the fact is missing. */
@@ -746,8 +906,19 @@ export class Compiler {
     return v;
   }
 
-  protected sortChunks(n: Extract<Num, { k: 'sort' }>): string {
-    const pieces = chunksOf(fmtVal(this.evaluate(n.of)), n.unit);
+  protected sortChunks(n: Extract<Num, { k: 'sort' }>): Val {
+    const base = this.evaluate(n.of);
+    if (isList(base)) {
+      const by = n.by ? fmtVal(this.evaluate(n.by)) : undefined;
+      try {
+        return sortList(base, { descending: n.descending, numeric: n.numeric, ...(by !== undefined ? { by } : {}) });
+      } catch (e) {
+        if (e instanceof FnError) throw this.fnFail(e, n);
+        throw e;
+      }
+    }
+    if (n.by) throw this.err('`by` sorts a list of records, and this is not a list.', n.by, 'Make the list with [ ... ] or list(...), then: sort rows by status.');
+    const pieces = chunksOf(fmtVal(base), n.unit);
     let sorted: string[];
     if (n.numeric) {
       const keyed = pieces.map((p) => ({ p, v: Number(p.trim()) }));
@@ -985,6 +1156,7 @@ export class Compiler {
         this.report(e);
         // a `put` or `add` that failed leaves its name unknown: errors that only follow from that are dropped (R3)
         if (s.kind === 'put' || s.kind === 'add') this.poisoned.add(s.name.toLowerCase());
+        else if (s.kind === 'change') this.poisoned.add(s.target.name.toLowerCase());
         return t;
       }
       // a bug (anything else that is an Error, but not our own control flow): say so, drop the statement, go on
@@ -1006,6 +1178,11 @@ export class Compiler {
     if (s.kind === 'put' || s.kind === 'add' || s.kind === 'putKey') this.taintedNames.add(s.name.toLowerCase());
     else if (s.kind === 'run' && s.into) this.taintedNames.add(s.into.name.toLowerCase());
     else if (s.kind === 'forEachChunk') this.taintedNames.add(s.name.toLowerCase());
+    else if (s.kind === 'change') this.taintedNames.add(s.target.name.toLowerCase());
+    else if (s.kind === 'forEachVal') {
+      this.taintedNames.add(s.name.toLowerCase());
+      if (s.key) this.taintedNames.add(s.key.name.toLowerCase());
+    }
   }
   /** `if`, `repeat while` and the loops over text in the check: when what they look at is unknown, the bodies are checked once, whatever is in them. */
   protected checkFlow(s: Stmt, t: number): number | undefined {
@@ -1058,6 +1235,29 @@ export class Compiler {
           return this.iterate(s.body, t).t;
         } finally {
           this.restore(key, saved);
+          this.touchedUnknown = false;
+        }
+      }
+      return undefined;
+    }
+    if (s.kind === 'forEachVal') {
+      this.touchedUnknown = false;
+      try {
+        this.evaluate(s.list);
+      } catch (e) {
+        if (!(e instanceof ScriptError) || !this.touchedUnknown) throw e;
+      }
+      if (this.touchedUnknown) {
+        const names = [s.name, ...(s.key ? [s.key.name] : [])].map((x) => x.toLowerCase());
+        const saved = names.map((k) => this.own(k));
+        for (const k of names) {
+          this.assign(k, '');
+          this.taintedNames.add(k);
+        }
+        try {
+          return this.iterate(s.body, t).t;
+        } finally {
+          names.forEach((k, i) => this.restore(k, saved[i]));
           this.touchedUnknown = false;
         }
       }
@@ -1272,7 +1472,7 @@ export class Compiler {
         for (const a of s.args) {
           if (seen.has(a.name)) throw this.err(`The parameter \`${a.name}\` is given twice.`, a.nameSpan, 'Give each parameter once.');
           seen.add(a.name);
-          params[a.name] = this.evaluate(a.value);
+          params[a.name] = jsonOfVal(this.evaluate(a.value)) as OpParams[string];
         }
         const cat = this.opts.ops;
         // A short name an extension gives (`picture` -> `film.picture`) when the registry has no operator of that name.
@@ -1302,10 +1502,27 @@ export class Compiler {
         const key = s.name.toLowerCase();
         if (RESERVED.has(key)) throw this.err(`\`${s.name}\` is a word of the language and cannot be a name.`, s.nameSpan, 'Choose another name, like row or settings.');
         const cur = this.lookup(key);
+        if (cur !== undefined && isRec(cur)) {
+          const k = fmtVal(this.evaluate(s.key));
+          const rec = new Map(cur);
+          rec.set(recKey(cur, k), this.evaluate(s.value));
+          this.within(rec, s);
+          this.assign(key, rec);
+          return t;
+        }
+        if (cur !== undefined && typeof cur === 'object' && isFromOp(cur)) {
+          this.assign(key, kvSet(fmtVal(cur), fmtVal(this.evaluate(s.key)), fmtVal(this.evaluate(s.value))));
+          return t;
+        }
         if (cur !== undefined && typeof cur !== 'string') throw this.err(`\`${s.name}\` is ${typeName(cur)}, not text with \`key: value\` lines.`, s.nameSpan, `Start it with put "" into ${s.name}.`);
         this.assign(key, kvSet(cur ?? '', fmtVal(this.evaluate(s.key)), fmtVal(this.evaluate(s.value))));
         return t;
       }
+      case 'change':
+        this.change(s);
+        return t;
+      case 'forEachVal':
+        return this.runLoop(this.prepareValLoop(s), s.body, t);
       case 'global': {
         const frame = this.frames[this.frames.length - 1]!;
         if (this.frames.length === 1) throw this.err('`global` is outside a handler or a function.', s, 'The names of the script itself need no `global` at the top level.');
@@ -1541,7 +1758,10 @@ export class Compiler {
     this.fac = {
       num: (n) => self.num(n),
       text: (s) => self.text(s),
-      value: (n) => self.evaluate(n),
+      value: (n) => {
+        const v = self.evaluate(n);
+        return typeof v === 'object' ? showVal(v) : v;
+      },
       secs: (n, fallback, what) => self.secs(n, fallback, what),
       metres: (l: Length) => {
         const v = self.num(l.v) * (l.unit === 'm' ? 1 : l.unit === 'cm' ? 0.01 : 0.001);
@@ -1852,6 +2072,100 @@ export class Compiler {
     };
   }
 
+  /** `repeat for each v in L` / `repeat for each k, v in R`. */
+  protected prepareValLoop(s: Extract<Stmt, { kind: 'forEachVal' }>): LoopPlan {
+    for (const nm of [{ name: s.name, span: s.nameSpan }, ...(s.key ? [s.key] : [])]) {
+      if (RESERVED.has(nm.name.toLowerCase())) throw this.err(`\`${nm.name}\` is a word of the language and cannot be a name.`, nm.span, 'Choose another name, like v or row.');
+    }
+    const v = this.evaluate(s.list);
+    let entries: Array<[Val, Val]>;
+    if (isList(v)) entries = v.map((x, i) => [i + 1, x]);
+    else if (isRec(v)) entries = [...v.entries()];
+    else throw this.fnFail(new FnError(`\`repeat for each\` needs a list or a record, and this is ${typeName(v)}.`, typeof v === 'string' ? `For the pieces of a text write repeat for each item ${s.name} in ...; to make a list of them: split(text, ",").` : 'Make a list with [1, 2, 3] or list(...).', 'list.not-a-list', { what: '`repeat for each`', got: typeName(v) }), s.list);
+    if (entries.length > this.lim.maxIterations) throw this.err(`The list has ${entries.length} ${this.items(entries.length)}; a loop can run at most ${this.lim.maxIterations} times.`, s.list, 'Use `items 1 to 100 of` to take a part of it.');
+    if (entries.length === 0 && this.mode !== 'check') this.warn('The list has no items, so the loop does not run.', s.list);
+    const key = s.name.toLowerCase();
+    const kkey = s.key?.name.toLowerCase();
+    const savedName = this.own(key);
+    const savedKey = kkey ? this.own(kkey) : undefined;
+    const savedIndex = this.own('index');
+    return {
+      count: entries.length,
+      bind: (i) => {
+        this.assign(key, entries[i]![1]);
+        if (kkey) this.assign(kkey, entries[i]![0]);
+        this.assign('index', i + 1);
+      },
+      finish: () => {
+        this.restore(key, savedName);
+        if (kkey) this.restore(kkey, savedKey);
+        this.restore('index', savedIndex);
+      },
+    };
+  }
+
+  /** `put v into item 3 of L`, `put v into the status of R`, `append`, `prepend`, `insert`, `delete`: a list or record in a name is replaced by a changed copy. */
+  protected change(s: Extract<Stmt, { kind: 'change' }>): void {
+    const name = s.target.name;
+    const key = name.toLowerCase();
+    if (RESERVED.has(key)) throw this.err(`\`${name}\` is a word of the language and cannot be a name.`, s.target.nameSpan, 'Choose another name, like ids or row.');
+    if (this.lookup(key) === undefined && !CONSTANTS.has(key) && this.simValue(key) === undefined) {
+      if (this.poisoned.has(key)) throw new PoisonError();
+      const dym = didYouMean(name, this.names());
+      throw this.err(`I do not know the name \`${name}\`.`, s.target.nameSpan, dym || `Start it with put [] into ${name} (a list) or put {} into ${name} (a record).`);
+    }
+    const root = this.evaluate({ k: 'var', name, ...s.target.nameSpan });
+    const value = s.value ? this.evaluate(s.value) : undefined;
+    const at = s.at ? this.listIndex(s.at) : undefined;
+    if (value !== undefined && s.target.steps.length + 1 + depthOf(value) > LIST_LIMITS.depth) throw this.fnFail(new FnError(`Lists and records can be nested at most ${LIST_LIMITS.depth} deep.`, 'Flatten the value: keep the inner list in its own name.', 'list.too-deep', { max: LIST_LIMITS.depth }), s.value!);
+    this.assign(key, this.edit(root, s.target.steps, 0, s, value, at, name));
+  }
+
+  /** The value `cur` with the change of `s` made `steps[i..]` deep inside it. */
+  private edit(cur: Val, steps: readonly PlaceStep[], i: number, s: Extract<Stmt, { kind: 'change' }>, value: Val | undefined, at: number | undefined, name: string): Val {
+    const need = (want: 'a list' | 'a record', span: Span): never => {
+      throw this.codeErr('list.change-type', span, { name, got: typeName(cur), want });
+    };
+    if (i === steps.length) {
+      // append, prepend and insert act on the list itself
+      if (!isList(cur)) return need('a list', s.target.nameSpan);
+      if (cur.length + 1 > LIST_LIMITS.items) throw this.fnFail(tooLong(cur.length + 1), s);
+      if (s.op === 'append') return [...cur, value!];
+      if (s.op === 'prepend') return [value!, ...cur];
+      // insert: at 1 is the front, at the length + 1 the end, -1 puts it before the last item
+      const n = at!;
+      if (n === 0 || n > cur.length + 1 || n < -cur.length) throw this.codeErr('list.index-range', s.at!, { index: n, count: cur.length, items: this.items(cur.length) });
+      const p = n < 0 ? cur.length + n : n - 1;
+      return [...cur.slice(0, p), value!, ...cur.slice(p)];
+    }
+    const step = steps[i]!;
+    const last = i === steps.length - 1 && (s.op === 'put' || s.op === 'delete');
+    if (step.k === 'item') {
+      if (!isList(cur)) return need('a list', step);
+      const idx = this.listIndex(step.index);
+      const p = idx === 0 ? null : placeOf(idx, cur.length);
+      if (p === null) throw this.codeErr('list.index-range', step.index, { index: idx, count: cur.length, items: this.items(cur.length) });
+      if (last && s.op === 'delete') return cur.filter((_, k) => k !== p);
+      return cur.map((x, k) => (k !== p ? x : last ? value! : this.edit(x, steps, i + 1, s, value, at, name)));
+    }
+    if (!isRec(cur)) return need('a record', step);
+    const fname = fmtVal(this.evaluate(step.key));
+    const k = recKey(cur, fname);
+    const out = new Map(cur);
+    if (last && s.op === 'delete') {
+      if (!cur.has(k) && this.mode === 'film') this.codeWarn('list.field-missing', step, { name: fname, list: [...cur.keys()].slice(0, 8).join(', ') || '(none)' });
+      out.delete(k);
+      return out;
+    }
+    if (last) out.set(k, value!);
+    else {
+      if (!cur.has(k)) throw this.fnFail(new FnError(`The record has no field \`${fname}\`.`, `Make it first: put [] into the ${fname} of ${name}.`, 'list.field-unknown', { name: fname, list: [...cur.keys()].slice(0, 8).join(', ') || '(none)' }), step);
+      out.set(k, this.edit(cur.get(k)!, steps, i + 1, s, value, at, name));
+    }
+    if (out.size > LIST_LIMITS.keys) throw this.fnFail(new FnError(`A record can hold at most ${LIST_LIMITS.keys} fields (this one has ${out.size}).`, 'Use a list of records instead of one record with a field for each row.', 'list.too-many-keys', { max: LIST_LIMITS.keys, n: out.size }), step);
+    return out;
+  }
+
   protected repeatWith(s: Extract<Stmt, { kind: 'repeatWith' }>, t: number): number {
     return this.runLoop(this.prepareRepeatWith(s), s.body, t);
   }
@@ -1933,7 +2247,7 @@ export class Compiler {
     }
     this.declared.add(key);
     const kind = s.default.k === 'str' ? 'text' : s.default.k === 'num' ? 'number' : 'yesno';
-    let value: Val = s.default.v;
+    let value: ParamValue = s.default.v;
     const g = this.given().get(key);
     if (g !== undefined) {
       try {
@@ -1947,7 +2261,7 @@ export class Compiler {
     this.paramInfos.push({ name: s.name, kind, default: s.default.v, value, line: s.line, col: s.col, end: s.end });
   }
 
-  protected coerceParam(s: Extract<Stmt, { kind: 'param' }>, kind: 'text' | 'number' | 'yesno', g: ParamValue): Val {
+  protected coerceParam(s: Extract<Stmt, { kind: 'param' }>, kind: 'text' | 'number' | 'yesno', g: ParamValue): ParamValue {
     const shown = typeof g === 'string' ? `"${g}"` : String(g);
     if (kind === 'text') return typeof g === 'string' ? g : fmtVal(g);
     if (kind === 'number') {
@@ -2121,6 +2435,17 @@ export class Compiler {
         throw e;
       }
     }
+    const listFn = (LIST_FUNCTIONS as Record<string, readonly [number, number, string]>)[name];
+    if (listFn) {
+      argc(listFn[0], listFn[1], listFn[2]);
+      const args = n.args.map((a) => this.evaluate(a));
+      try {
+        return callList(name, args);
+      } catch (e) {
+        if (e instanceof FnError) throw this.fnFail(e, n);
+        throw e;
+      }
+    }
     switch (name) {
       case 'round': {
         argc(1, 2, 'round(x) or round(x, digits)');
@@ -2151,6 +2476,18 @@ export class Compiler {
       case 'min':
       case 'max': {
         argc(1, 64, `${name}(a, b, ...)`);
+        if (n.args.length === 1) {
+          // the smallest or largest of the items of a list
+          const v = this.evaluate(n.args[0]!);
+          if (isList(v)) {
+            if (v.length === 0) throw this.err(`The list is empty, so it has no ${name === 'min' ? 'smallest' : 'largest'} item.`, n.args[0]!, 'Check it first: if count(list) > 0 then ...');
+            const xs = v.map((x) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() !== '' ? Number(x) : NaN));
+            const bad = xs.findIndex((x) => Number.isNaN(x));
+            if (bad >= 0) throw this.codeErr('list.as-number', n.args[0]!, { what: writeVal(v[bad]!), got: typeName(v[bad]!) });
+            return name === 'min' ? Math.min(...xs) : Math.max(...xs);
+          }
+          return this.numberOf(v, n.args[0]!);
+        }
         const vs = n.args.map((_, i) => arg(i));
         return name === 'min' ? Math.min(...vs) : Math.max(...vs);
       }
@@ -2200,12 +2537,12 @@ export class Compiler {
   protected valueField(v: Val, field: string, at: Span): Val {
     void at;
     if (this.mode === 'check') this.touchedUnknown = true;
+    if (isRec(v)) return this.fieldOf(v, field, at, false);
     return kvGet(fmtVal(v), field);
   }
   /** The result of an operator as the name `the result` reads it (set by the task runner). */
   protected jsonField(root: unknown, field: string): Val {
-    const v = jsonPath(root, field);
-    return typeof v === 'number' || typeof v === 'boolean' ? v : renderJson(v);
+    return resultVal(jsonPath(root, field));
   }
 
   /** The next number of the seeded generator (mulberry32), 0 up to 1. The same script text gives the same numbers every time. */
@@ -2487,6 +2824,10 @@ export class Compiler {
         return v.v;
       case 'word': {
         const n = this.lookup(v.text.toLowerCase());
+        if (n !== undefined && isContainer(n)) {
+          if (isList(n) && n.length > 0 && n.every((x) => typeof x === 'number')) return [...n] as number[];
+          throw this.err(`\`${v.text}\` is ${typeName(n)}, and a setting takes a number, text, a yes/no or a list of numbers.`, v);
+        }
         return n !== undefined ? n : v.text;
       }
       case 'list': {

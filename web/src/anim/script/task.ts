@@ -22,7 +22,7 @@ import { opAlias } from './ext/registry';
 import { parseScript } from './parser';
 import type { Num, Stmt } from './parser';
 import { internalDiagnostic, splitSource } from './trace';
-import { jsonPath, renderJson } from './values';
+import { jsonOfVal, jsonPath, resultVal } from './values';
 
 /** The limits of a task run. The wall time is a setting (`scripts.task.maxSeconds`), passed in by the host. */
 export const TASK_LIMITS = { maxSteps: 100_000, maxIterations: 100_000, maxCallDepth: 64, maxSeconds: 600 } as const;
@@ -91,6 +91,8 @@ class TaskRunner extends Compiler {
   private stopOnError = true;
   /** The result of the last `run`: the JSON value, or undefined; and the message of a refusal. */
   private lastJson: unknown = undefined;
+  /** `the result` as a value of the language: made once, when the operator answers. */
+  private lastVal: Val = '';
   private lastError: { code: string; message: string } | null = null;
   private taskSteps = 0;
   private readonly log: string[] = [];
@@ -112,7 +114,7 @@ class TaskRunner extends Compiler {
   protected override taskName(key: string, at: ScriptSpan): Val {
     if (key === 'the error') return this.lastError?.message ?? '';
     void at;
-    return scalar(this.lastJson);
+    return this.lastVal;
   }
   protected override resultField(n: Extract<Num, { k: 'prop' }>): Val {
     const field = n.fieldNode ? String(this.evaluate(n.fieldNode)) : n.field;
@@ -207,6 +209,8 @@ class TaskRunner extends Compiler {
         return this.loop(this.prepareRepeatWith(s), s.body);
       case 'forEachChunk':
         return this.loop(this.prepareChunk(s), s.body);
+      case 'forEachVal':
+        return this.loop(this.prepareValLoop(s), s.body);
       case 'forEach':
         return this.loop(this.prepareForEach(s), s.body);
       case 'forEachIssue':
@@ -236,6 +240,7 @@ class TaskRunner extends Compiler {
       // names, definitions and parameters: the compiler's own code, nothing to wait for
       case 'put':
       case 'putKey':
+      case 'change':
       case 'add':
       case 'global':
       case 'seed':
@@ -312,7 +317,7 @@ class TaskRunner extends Compiler {
     for (const a of s.args) {
       if (seen.has(a.name)) throw this.err(`The parameter \`${a.name}\` is given twice.`, a.nameSpan, 'Give each parameter once.');
       seen.add(a.name);
-      params[a.name] = this.evaluate(a.value);
+      params[a.name] = jsonOfVal(this.evaluate(a.value)) as OpParams[string];
     }
     const cat = this.opts.ops;
     if (!cat) throw this.err('The operators are not available here, so `run` cannot work.', s.opSpan);
@@ -333,17 +338,19 @@ class TaskRunner extends Compiler {
     } else outcome = await this.io.runOp(opId, checked.params, { exported: !!s.export, confirmed, line: s.line });
     if (outcome.ok) {
       this.lastJson = outcome.value;
+      this.lastVal = resultVal(outcome.value);
       this.lastError = null;
       this.opLog.push({ op: opId, ok: true, line: s.line, ...(outcome.summary ? { message: outcome.summary } : {}) });
       if (outcome.summary) this.say(`${opId}: ${outcome.summary}`);
       if (s.into) {
         const key = s.into.name.toLowerCase();
         if (key === 'it') throw this.err('`it` cannot be a name.', s.into.span);
-        this.assign(key, scalar(outcome.value));
+        this.assign(key, this.lastVal);
       }
       return;
     }
     this.lastJson = undefined;
+    this.lastVal = '';
     this.lastError = { code: outcome.error.code, message: outcome.error.message };
     this.opLog.push({ op: opId, ok: false, line: s.line, message: outcome.error.message });
     this.say(`${opId} refused: ${outcome.error.message}`);
@@ -420,13 +427,6 @@ class TaskRunner extends Compiler {
 }
 
 type ScriptSpan = { line: number; col: number; end: number };
-
-/** A JSON value as a value of the language: numbers and yes/no stay, everything else is text (lines for a list, `key: value` for a record). */
-function scalar(v: unknown): Val {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'boolean') return v;
-  return renderJson(v);
-}
 
 export { jsonPath };
 

@@ -104,6 +104,8 @@ const STMT_RULE: Record<string, string | string[]> = {
   repeat: 'Repeat',
   forEach: 'ForEach',
   put: 'Put',
+  change: ['Put', 'Append', 'Prepend', 'Insert', 'Delete'],
+  forEachVal: 'ForEachValue',
   if: 'If',
   while: 'While',
   repeatWith: 'RepeatWith',
@@ -175,6 +177,11 @@ const EXPR_RULE: Record<string, string | string[]> = {
   countRows: 'Count',
   there: 'There',
   kv: 'KeyValue',
+  list: 'ListLit',
+  record: 'RecordLit',
+  field: 'FieldOf',
+  edge: 'Edge',
+  hasField: 'HasField',
 };
 
 /** Kinds of `Elements` -> the rule that reads them. */
