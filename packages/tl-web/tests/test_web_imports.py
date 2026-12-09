@@ -28,6 +28,7 @@ PAGE_MODULES = (
     "tl_web.log",
     "tl_web.actions",
     "tl_web.create",
+    "tl_web.uploads",
     "tl_web.pages.rfis",
     "tl_web.pages.correspondence",
     "tl_web.pages.documents",
