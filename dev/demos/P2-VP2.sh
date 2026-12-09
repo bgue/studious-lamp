@@ -12,8 +12,8 @@
 #   3  on, collapsed, on demand: origin, company allowance and project flag set; the record page shows
 #      the rail and an empty slot, no frame; /pane returns the frame with the exact sandbox and an
 #      empty allow; the CSP frame-src is the origin and byte-equal with the pane on and off;
-#   4  the bridge: `just test-js` (node 22) passes; its pass and fail counts and the hostile-case line
-#      are printed;
+#   4  the bridge: `just test-js` (node 22) passes; its pass and fail counts, and the hostile-case and
+#      accepted-flow lines with their counts, are printed;
 #   5  personal off: amy's pages lose the rail, /pane is empty and equal to the flag-off answer, uma is
 #      unchanged; a company lock fixes the switch; an agent token cannot set it; a new person has
 #      data-navigation="off", and turning the second switch on changes only that attribute.
@@ -238,14 +238,20 @@ run_backend() {
 
   step "[$backend] clause 4: the bridge, just test-js under node 22"
   just test-js >"$workdir/test-js.out" 2>&1 || { cat "$workdir/test-js.out" >&2; fail "just test-js"; }
-  local passed failed dropped
+  local passed failed hostile_line accepted_line dropped accepted
   passed="$(sed -n 's/^.*pass \([0-9][0-9]*\)$/\1/p' "$workdir/test-js.out" | tail -1)"
   failed="$(sed -n 's/^.*fail \([0-9][0-9]*\)$/\1/p' "$workdir/test-js.out" | tail -1)"
   [ -n "$passed" ] && [ "$passed" -gt 0 ] || fail "just test-js reports no passing tests"
   [ "$failed" = 0 ] || fail "just test-js reports $failed failing"
-  dropped="$(grep -o '[0-9]* hostile cases dropped\|[0-9]* dropped' "$workdir/test-js.out" | head -1)"
-  grep -E 'shapes:|dropped|accepted|hostile' "$workdir/test-js.out" | sed 's/^/  /' | head -5
-  clause 4 "just test-js: $passed pass, $failed fail; ${dropped:-the hostile-case count line is in the output above}"
+  # node --test prefixes its console lines with "# ", so the anchors allow that prefix
+  hostile_line="$(grep -E '^(# )?hostile cases: [0-9]+ dropped' "$workdir/test-js.out" | tail -1 || true)"
+  accepted_line="$(grep -E '^(# )?accepted flows: [0-9]+;' "$workdir/test-js.out" | tail -1 || true)"
+  [ -n "$hostile_line" ] || fail "just test-js printed no hostile cases line"
+  [ -n "$accepted_line" ] || fail "just test-js printed no accepted flows line"
+  dropped="$(sed -E 's/^(# )?hostile cases: ([0-9]+) dropped.*$/\2/' <<<"$hostile_line")"
+  accepted="$(sed -E 's/^(# )?accepted flows: ([0-9]+);.*$/\2/' <<<"$accepted_line")"
+  printf '%s\n' "$hostile_line" "$accepted_line" | sed 's/^/  /'
+  clause 4 "just test-js: $passed pass, $failed fail; $dropped dropped, $accepted accepted flows"
 
   step "[$backend] clause 5: personal off, a company lock, an agent token, a new person's second switch"
   flag_off="$workdir/pane-flag-off" # clause 3: the same person with the project flag off
