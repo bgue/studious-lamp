@@ -69,6 +69,71 @@ export interface SavedView {
    * loading it on another set shows a short note. Absent for a model that is not made of IFC files, and in older views.
    */
   sources?: string[];
+  // ---- a shot is a saved view with these extras (docs-features/shots.md); all optional: `xray-views/1` documents without them load unchanged.
+  // The section tool (box and plane) and the look are already in `params` (`section`, `viewModes`, `imaging`, ...), so a shot keeps no second copy.
+  /** Title and subtitle drawn over a still of this shot. */
+  caption?: ShotCaption;
+  /** The 4D date (YYYY-MM-DD) the shot is about. */
+  fourdDate?: string;
+  /** Tags (lower case words) to pick shots by: `still.batch tags = "plan,report"`. */
+  tags?: string[];
+  /** A note kept with the shot. */
+  notes?: string;
+  /** How a still of this shot is made. */
+  output?: ShotOutput;
+}
+
+/**
+ * Output of a still (`still.take`, the Take still action): size, format and background. Every field may be absent in a stored shot;
+ * a missing one takes the default of the shot registry (src/shots/registry.ts): the window size, PNG, the background of the view.
+ */
+export interface ShotOutput {
+  /** Pixels; 0 or absent: the window width times `scale`. */
+  width?: number;
+  /** Pixels; 0 or absent: the window height times `scale`. */
+  height?: number;
+  /** Times the window size, for a side that is 0. */
+  scale?: number;
+  format?: 'png' | 'jpg';
+  /** A colour like #ffffff that replaces the background of the view; absent: the view's own. */
+  background?: string;
+  /** A PNG with a transparent background (then `background` is not used). */
+  transparent?: boolean;
+  /** Draw the caption over the picture. */
+  hud?: boolean;
+}
+
+/** A title and a subtitle drawn over a still of the shot. */
+export interface ShotCaption {
+  title?: string;
+  subtitle?: string;
+}
+
+/**
+ * Output of a still (`still.take`, the Take still action): the size, the format and the background. Every field is optional in a
+ * stored shot; a missing one takes the default of the shot registry (src/shots/registry.ts): the size of the window, PNG, the
+ * background of the view.
+ */
+export interface ShotOutput {
+  /** Pixels; 0 or absent: the window width times `scale`. */
+  width?: number;
+  /** Pixels; 0 or absent: the window height times `scale`. */
+  height?: number;
+  /** Times the window size, used for the sides that are 0. */
+  scale?: number;
+  format?: 'png' | 'jpg';
+  /** A colour like #ffffff that replaces the background of the view; absent: the view's own. */
+  background?: string;
+  /** A PNG with a transparent background (the background colour is then not used). */
+  transparent?: boolean;
+  /** Draw the caption over the picture. */
+  hud?: boolean;
+}
+
+/** A title and a subtitle drawn over a still of the shot. */
+export interface ShotCaption {
+  title?: string;
+  subtitle?: string;
 }
 
 export interface ViewsDocument {
@@ -239,6 +304,23 @@ function strList(v: unknown): string[] | null {
   return Array.isArray(v) && v.every((x) => typeof x === 'string') ? [...(v as string[])] : null;
 }
 
+function sanitizeOutput(raw: unknown): ShotOutput | undefined {
+  if (!isObj(raw)) return undefined;
+  const o: ShotOutput = {};
+  const side = (k: 'width' | 'height'): void => {
+    const n = raw[k];
+    if (isNum(n) && n >= 0 && n <= 16384) o[k] = Math.round(n);
+  };
+  side('width');
+  side('height');
+  if (isNum(raw['scale']) && raw['scale'] > 0 && raw['scale'] <= 8) o.scale = raw['scale'];
+  if (raw['format'] === 'png' || raw['format'] === 'jpg') o.format = raw['format'];
+  if (typeof raw['background'] === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw['background'])) o.background = raw['background'].toLowerCase();
+  if (typeof raw['transparent'] === 'boolean') o.transparent = raw['transparent'];
+  if (typeof raw['hud'] === 'boolean') o.hud = raw['hud'];
+  return Object.keys(o).length ? o : undefined;
+}
+
 /**
  * A clean copy of one view, or a reason why it cannot be used. Unknown fields are dropped; a missing id, time or up
  * vector is filled in. Older or foreign shapes accepted: `camera` with only position and target, `selection` absent.
@@ -289,6 +371,20 @@ export function sanitizeView(raw: unknown, now = new Date()): SavedView | string
   if (drawings && drawings.length <= 64) v.drawings = drawings;
   const sources = strList(raw['sources']);
   if (sources && sources.length) v.sources = sourceNames(sources);
+  const cap = raw['caption'];
+  if (isObj(cap)) {
+    const title = str(cap['title']);
+    const subtitle = str(cap['subtitle']);
+    if (title || subtitle) v.caption = { ...(title ? { title } : {}), ...(subtitle ? { subtitle } : {}) };
+  }
+  const date = str(raw['fourdDate']);
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) v.fourdDate = date;
+  const tags = strList(raw['tags']);
+  if (tags && tags.length) v.tags = tags;
+  const notes = str(raw['notes']);
+  if (notes) v.notes = notes;
+  const out = sanitizeOutput(raw['output']);
+  if (out) v.output = out;
   return v;
 }
 
