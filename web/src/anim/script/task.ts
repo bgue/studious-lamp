@@ -1,0 +1,458 @@
+// The task runner: a script whose first line is `script task` runs against the live viewer, one statement after another, instead of
+// compiling to a film. It is the same language: the lexer, the parser, the expressions, text and chunks, handlers, functions, `param`
+// and `use` are the compiler's own (`TaskRunner` extends `Compiler`); what differs is when they happen. A film decides everything
+// before it plays; a task decides as it goes, so `if`, `repeat` and handlers see what the operators before them did.
+//
+//   run <op>(...) [into name]   runs the operator now and waits; `the result` / `the error` hold what it gave back
+//   ask / answer / confirm      a question to the person (a dialog), the answer is `it`
+//   fly to, wait, select, ...   the film statements that make sense live run now (each is compiled to a cue and played alone)
+//   together, schedule, at ...  timeline statements: refused with a pointer to films
+//
+// Pure apart from the `TaskIo` it is given: no DOM, no registry, no clock of its own (the host passes `now` and `sleep`).
+
+import type { OpOutcome, OpParams } from '../../ops/types';
+import { taskAllows } from '../../ops/taskRule';
+import type { Cue } from '../score';
+import { scoreEnd } from '../score';
+import { ScriptError, didYouMean, formatDiagnostic } from './diagnostics';
+import type { ScriptDiagnostic } from './diagnostics';
+import { Abort, Compiler, LoopSignal, PoisonError, ReturnSignal, compileProgram } from './compiler';
+import type { CompileOptions, LoopPlan, Val } from './compiler';
+import { opAlias } from './ext/registry';
+import { parseScript } from './parser';
+import type { Num, Stmt } from './parser';
+import { internalDiagnostic, splitSource } from './trace';
+import { jsonPath, renderJson } from './values';
+
+/** The limits of a task run. The wall time is a setting (`scripts.task.maxSeconds`), passed in by the host. */
+export const TASK_LIMITS = { maxSteps: 100_000, maxIterations: 100_000, maxCallDepth: 64, maxSeconds: 600 } as const;
+
+/** What the host gives a task: operators, the person, the viewer's player, the clock. Every member but `runOp` and `signal` may be absent (headless). */
+export interface TaskIo {
+  /** Run an operator through the registry as `via: 'task'` (the gate, the ledger and the undo collection are the host's). */
+  runOp(id: string, params: OpParams, o: { exported: boolean; confirmed: boolean; line: number }): Promise<OpOutcome>;
+  /** The operators the task may name (the registry): their effect, surfaces and parameters. */
+  /** `ask`: the text typed, or null when the person cancelled. Absent: `ask` uses its default (an error without one). */
+  ask?(question: string, def: string | undefined): Promise<string | null>;
+  /** `answer`: the button chosen, or null. Absent: the first button. */
+  answer?(text: string, buttons: string[]): Promise<string | null>;
+  /** `confirm`: yes, no, or null (cancelled). Absent: no. */
+  confirm?(text: string): Promise<boolean | null>;
+  /** A destructive operator is about to run: true to go ahead. Absent: it is refused. */
+  confirmOp?(op: string, label: string): Promise<boolean>;
+  /** Play the cues of one film statement and resolve when they end. Absent: film statements are refused. */
+  playLive?(cues: Cue[], duration: number, line: number): Promise<void>;
+  /** One line of the task's log (`log "text"`, and one for each operator). */
+  say(line: string, line_?: number): void;
+  /** Called before each statement. */
+  progress?(p: { line: number; what: string; step: number; ops: number }): void;
+  /** Wait. Rejects (or resolves early) when the signal aborts. */
+  sleep(ms: number, signal: AbortSignal): Promise<void>;
+  now(): number;
+  signal: AbortSignal;
+}
+
+export type TaskStopReason = 'finished' | 'user' | 'task' | 'error' | 'steps' | 'time';
+
+export interface TaskResult {
+  ok: boolean;
+  stopped: TaskStopReason;
+  /** One plain sentence. */
+  message: string;
+  steps: number;
+  diagnostics: ScriptDiagnostic[];
+  log: string[];
+  /** Every operator the task ran, in order. */
+  ops: Array<{ op: string; ok: boolean; line: number; message?: string }>;
+  /** The line the task stopped on, when it stopped on one. */
+  line?: number;
+}
+
+export interface TaskOptions {
+  /** Wall time limit in seconds (default 600). */
+  maxSeconds?: number;
+  maxSteps?: number;
+}
+
+/** A task ends early. Not an error of the script. */
+class TaskStop {
+  constructor(
+    readonly why: Exclude<TaskStopReason, 'finished'>,
+    readonly message?: string,
+    readonly line?: number,
+  ) {}
+}
+
+const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+class TaskRunner extends Compiler {
+  private stopOnError = true;
+  /** The result of the last `run`: the JSON value, or undefined; and the message of a refusal. */
+  private lastJson: unknown = undefined;
+  private lastError: { code: string; message: string } | null = null;
+  private taskSteps = 0;
+  private readonly log: string[] = [];
+  private readonly opLog: TaskResult['ops'] = [];
+  private t0 = 0;
+  private lastLine = 1;
+  private readonly maxSteps: number;
+  private readonly maxMs: number;
+
+  constructor(opts: CompileOptions, text: string, private readonly io: TaskIo, o: TaskOptions) {
+    super({ ...opts, limits: { ...opts.limits, maxIterations: TASK_LIMITS.maxIterations, maxSteps: 1e9, maxCues: 1e9, maxCallDepth: TASK_LIMITS.maxCallDepth, maxDuration: 3600 } }, text);
+    this.setMode('live');
+    this.maxSteps = o.maxSteps ?? TASK_LIMITS.maxSteps;
+    this.maxMs = (o.maxSeconds ?? TASK_LIMITS.maxSeconds) * 1000;
+  }
+
+  // ---- the names a task adds
+
+  protected override taskName(key: string, at: ScriptSpan): Val {
+    if (key === 'the error') return this.lastError?.message ?? '';
+    void at;
+    return scalar(this.lastJson);
+  }
+  protected override resultField(n: Extract<Num, { k: 'prop' }>): Val {
+    const field = n.fieldNode ? String(this.evaluate(n.fieldNode)) : n.field;
+    if ((n.of as Extract<Num, { k: 'var' }>).name === 'the error') {
+      if (field.toLowerCase() === 'code') return this.lastError?.code ?? '';
+      if (field.toLowerCase() === 'message') return this.lastError?.message ?? '';
+      throw this.err(`\`the error\` has a \`message\` and a \`code\`, not \`${field}\`.`, n);
+    }
+    if (this.lastJson === undefined) return '';
+    return this.jsonField(this.lastJson, field);
+  }
+
+  // ---- running
+
+  async main(program: { body: Stmt[] }): Promise<TaskStop | null> {
+    this.t0 = this.io.now();
+    try {
+      await this.execSeq(program.body);
+      return null;
+    } catch (e) {
+      if (e instanceof TaskStop) return e;
+      if (e instanceof LoopSignal || e instanceof ReturnSignal) return null; // `exit repeat` outside a loop is a parse error; a stray signal ends the run quietly
+      if (e instanceof Abort) return new TaskStop('error', 'The task stopped.');
+      throw e;
+    }
+  }
+
+  summary(): { steps: number; log: string[]; ops: TaskResult['ops']; diags: ScriptDiagnostic[]; line: number } {
+    return { steps: this.taskSteps, log: this.log, ops: this.opLog, diags: this.diags, line: this.lastLine };
+  }
+
+  /** A runtime error of a statement: the diagnostic names the line; the task stops. */
+  private fatal(e: ScriptError): TaskStop {
+    e.phase = 'run';
+    this.report(e);
+    return new TaskStop('error', e.message, e.line);
+  }
+
+  private async execSeq(stmts: readonly Stmt[]): Promise<void> {
+    for (const s of stmts) await this.exec(s);
+  }
+
+  private async exec(s: Stmt): Promise<void> {
+    if (this.io.signal.aborted) throw new TaskStop('user', 'You stopped the task.', s.line);
+    if (++this.taskSteps > this.maxSteps) throw new TaskStop('steps', `The task ran more than ${this.maxSteps} statements and was stopped (loops count each pass).`, s.line);
+    if (this.io.now() - this.t0 > this.maxMs) throw new TaskStop('time', `The task ran longer than ${Math.round(this.maxMs / 1000)} seconds and was stopped (setting scripts.task.maxSeconds).`, s.line);
+    this.site = s;
+    this.siteKind = s.kind;
+    this.lastLine = s.line;
+    this.io.progress?.({ line: s.line, what: s.kind === 'run' ? s.op : s.kind, step: this.taskSteps, ops: this.opLog.length });
+    try {
+      await this.exec1(s);
+    } catch (e) {
+      if (e instanceof TaskStop || e instanceof LoopSignal || e instanceof ReturnSignal) throw e;
+      if (e instanceof PoisonError) throw new TaskStop('error', 'An earlier error stopped the task.', s.line);
+      if (e instanceof ScriptError) throw this.fatal(e);
+      if (e instanceof Abort) throw e;
+      const d = internalDiagnostic(e, s, 'run', splitSource(this.sourceText));
+      this.diags.push(d);
+      throw new TaskStop('error', d.message, s.line);
+    }
+  }
+
+  private async exec1(s: Stmt): Promise<void> {
+    switch (s.kind) {
+      case 'if': {
+        for (const br of s.branches) {
+          if (this.bool(br.cond)) {
+            await this.execSeq(br.body);
+            return;
+          }
+        }
+        if (s.otherwise) await this.execSeq(s.otherwise);
+        return;
+      }
+      case 'while': {
+        const word = s.until ? 'until' : 'while';
+        for (let n = 0; ; ) {
+          if (this.bool(s.cond) === s.until) break;
+          if (++n > this.lim.maxIterations) throw this.err(`This \`repeat ${word}\` loop ran ${this.lim.maxIterations} times and was stopped: it does not seem to end.`, s.cond, 'Something inside the loop must change what the condition looks at.');
+          if ((await this.iterate1(s.body)) === 'exit') break;
+        }
+        return;
+      }
+      case 'repeat': {
+        const n = this.num(s.times);
+        if (!Number.isInteger(n) || n < 0) throw this.err(`The repeat count must be a whole number of 0 or more (it is ${n}).`, s.times);
+        if (n > this.lim.maxIterations) throw this.err(`A loop can run at most ${this.lim.maxIterations} times (this one asks for ${n}).`, s.times, 'Use fewer repeats.');
+        return this.loop(this.prepareRepeat(n), s.body);
+      }
+      case 'repeatWith':
+        return this.loop(this.prepareRepeatWith(s), s.body);
+      case 'forEachChunk':
+        return this.loop(this.prepareChunk(s), s.body);
+      case 'forEach':
+        return this.loop(this.prepareForEach(s), s.body);
+      case 'forEachIssue':
+        return this.loop(this.prepareForEachIssue(s, 0), s.body);
+      case 'forEachIn':
+        return this.loop(this.prepareForEachIn(s, 0), s.body);
+      case 'call': {
+        this.beginCall(s.name, s.args, s, 'on');
+        try {
+          const def = this.defs.get(s.name.toLowerCase())!;
+          await this.execSeq(def.body);
+        } catch (e) {
+          if (!(e instanceof ReturnSignal)) throw e;
+        } finally {
+          this.endCall();
+        }
+        return;
+      }
+      case 'return':
+        throw new ReturnSignal(s.value ? this.evaluate(s.value) : undefined);
+      case 'exitRepeat':
+        throw new LoopSignal('exit', 0);
+      case 'nextRepeat':
+        throw new LoopSignal('next', 0);
+      case 'exitHandler':
+        throw new ReturnSignal(undefined, 0);
+      // names, definitions and parameters: the compiler's own code, nothing to wait for
+      case 'put':
+      case 'putKey':
+      case 'add':
+      case 'global':
+      case 'seed':
+      case 'def':
+      case 'param':
+      case 'use':
+      case 'useExt':
+      case 'error':
+        this.stmt1(s, 0);
+        return;
+      case 'log': {
+        const text = this.text(s.text);
+        this.say(text);
+        return;
+      }
+      case 'wait': {
+        const w = this.secs(s.seconds, 0, 'The wait');
+        await this.io.sleep(w * 1000, this.io.signal);
+        return;
+      }
+      case 'run':
+        return this.runStatement(s);
+      case 'ask':
+        return this.askStatement(s);
+      case 'answer':
+        return this.answerStatement(s);
+      case 'confirm':
+        return this.confirmStatement(s);
+      case 'stopTask':
+        throw new TaskStop('task', s.message ? this.text(s.message) : 'The task stopped itself.', s.line);
+      case 'onError':
+        this.stopOnError = s.stop;
+        return;
+      case 'issueStatus':
+        return this.issueStatusLive(s);
+      default:
+        return this.film(s);
+    }
+  }
+
+  private say(text: string): void {
+    this.log.push(text);
+    this.io.say(text, this.lastLine);
+  }
+
+  // ---- loops
+
+  private async iterate1(body: readonly Stmt[]): Promise<'next' | 'exit'> {
+    try {
+      await this.execSeq(body);
+      return 'next';
+    } catch (e) {
+      if (e instanceof LoopSignal) return e.kind === 'exit' ? 'exit' : 'next';
+      throw e;
+    }
+  }
+
+  private async loop(plan: LoopPlan, body: readonly Stmt[]): Promise<void> {
+    try {
+      for (let i = 0; i < plan.count; i++) {
+        plan.bind(i);
+        if ((await this.iterate1(body)) === 'exit') break;
+      }
+    } finally {
+      plan.finish();
+    }
+  }
+
+  // ---- operators
+
+  private async runStatement(s: Extract<Stmt, { kind: 'run' }>): Promise<void> {
+    const params: OpParams = {};
+    const seen = new Set<string>();
+    for (const a of s.args) {
+      if (seen.has(a.name)) throw this.err(`The parameter \`${a.name}\` is given twice.`, a.nameSpan, 'Give each parameter once.');
+      seen.add(a.name);
+      params[a.name] = this.evaluate(a.value);
+    }
+    const cat = this.opts.ops;
+    if (!cat) throw this.err('The operators are not available here, so `run` cannot work.', s.opSpan);
+    const opId = !cat.get(s.op) ? (opAlias(s.op) ?? s.op) : s.op;
+    const op = cat.get(opId);
+    if (!op) {
+      const near = didYouMean(s.op, cat.list().map((o) => o.id));
+      throw this.err(`There is no operator "${s.op}".`, s.opSpan, near || 'Operators are listed in the command palette and by the op_list tool.');
+    }
+    const rule = taskAllows({ id: opId, effect: op.effect as never, surfaces: op.surfaces as never }, !!s.export);
+    if (!rule.ok) throw this.err(rule.why!, s.opSpan);
+    const checked = this.checkRunParams(s, op.params, params);
+    let confirmed = false;
+    let outcome: OpOutcome;
+    if (op.effect === 'destructive') {
+      confirmed = this.io.confirmOp ? await this.io.confirmOp(opId, opId) : false;
+      outcome = confirmed ? await this.io.runOp(opId, checked.params, { exported: !!s.export, confirmed, line: s.line }) : { ok: false, error: { code: 'confirm_required', message: this.io.confirmOp ? `You did not confirm ${opId}.` : `${opId} is destructive; this run cannot ask you, so it is refused (the command line takes --yes).` } };
+    } else outcome = await this.io.runOp(opId, checked.params, { exported: !!s.export, confirmed, line: s.line });
+    if (outcome.ok) {
+      this.lastJson = outcome.value;
+      this.lastError = null;
+      this.opLog.push({ op: opId, ok: true, line: s.line, ...(outcome.summary ? { message: outcome.summary } : {}) });
+      if (outcome.summary) this.say(`${opId}: ${outcome.summary}`);
+      if (s.into) {
+        const key = s.into.name.toLowerCase();
+        if (key === 'it') throw this.err('`it` cannot be a name.', s.into.span);
+        this.assign(key, scalar(outcome.value));
+      }
+      return;
+    }
+    this.lastJson = undefined;
+    this.lastError = { code: outcome.error.code, message: outcome.error.message };
+    this.opLog.push({ op: opId, ok: false, line: s.line, message: outcome.error.message });
+    this.say(`${opId} refused: ${outcome.error.message}`);
+    if (s.into) this.assign(s.into.name.toLowerCase(), '');
+    if (this.io.signal.aborted) throw new TaskStop('user', 'You stopped the task.', s.line);
+    if (this.stopOnError) {
+      const e = this.err(`${opId} did not run: ${outcome.error.message}`, s, 'Write `on error continue` before it to go on after a refusal, and read `the error`.');
+      throw this.fatal(e);
+    }
+  }
+
+  /** `set status of issue it to "Closed"`: in a task it really changes the issue (the operator issues.update). */
+  private async issueStatusLive(s: Extract<Stmt, { kind: 'issueStatus' }>): Promise<void> {
+    const ref = this.issueOf(s.issue);
+    const status = s.complete ? 'Closed' : this.text(s.status!);
+    const synthetic: Extract<Stmt, { kind: 'run' }> = { kind: 'run', op: 'issues.update', opSpan: s, args: [{ name: 'issues', nameSpan: s, value: { k: 'str', v: ref.guid, ...s } }, { name: 'status', nameSpan: s, value: { k: 'str', v: status, ...s } }], line: s.line, col: s.col, end: s.end };
+    await this.runStatement(synthetic);
+  }
+
+  // ---- the person
+
+  private async askStatement(s: Extract<Stmt, { kind: 'ask' }>): Promise<void> {
+    const q = this.text(s.question);
+    const def = s.default ? this.text(s.default) : undefined;
+    let v: string | null;
+    if (this.io.ask) v = await this.io.ask(q, def);
+    else if (def !== undefined) v = def;
+    else throw this.err(`This run cannot ask "${q}": nobody is there to answer and the question has no \`default\`.`, s, 'Add a default: ask "Level?" default "Level 1". On the command line, --answer gives the answers.');
+    if (v === null) throw new TaskStop('user', 'You cancelled the question, so the task stopped.', s.line);
+    this.ctx = { kind: 'value', v };
+    this.say(`${q} -> ${v}`);
+  }
+
+  private async answerStatement(s: Extract<Stmt, { kind: 'answer' }>): Promise<void> {
+    const text = this.text(s.text);
+    const buttons = s.buttons.length ? s.buttons.map((b) => this.text(b)) : ['OK'];
+    let v: string | null;
+    if (this.io.answer) v = await this.io.answer(text, buttons);
+    else if (s.buttons.length) v = buttons[0]!;
+    else v = buttons[0]!;
+    if (v === null) throw new TaskStop('user', 'You closed the question, so the task stopped.', s.line);
+    this.ctx = { kind: 'value', v };
+    this.say(`${text} -> ${v}`);
+  }
+
+  private async confirmStatement(s: Extract<Stmt, { kind: 'confirm' }>): Promise<void> {
+    const text = this.text(s.text);
+    const v = this.io.confirm ? await this.io.confirm(text) : false;
+    if (v === null) throw new TaskStop('user', 'You closed the question, so the task stopped.', s.line);
+    this.ctx = { kind: 'value', v };
+    this.say(`${text} -> ${v ? 'yes' : 'no'}`);
+  }
+
+  // ---- film statements, played now
+
+  /** Compile the one statement into cues (the compiler's own code) and play them alone. */
+  private async film(s: Stmt): Promise<void> {
+    const play = this.io.playLive;
+    if (!play) throw this.err(`\`${s.kind === 'flyTo' ? 'fly to' : s.kind}\` needs the viewer, and this run has none.`, s, 'Run the task in the viewer.');
+    const before = this.cues.length;
+    const errors = this.diags.filter((d) => d.severity === 'error').length;
+    this.stmt(s, 0);
+    const fresh = this.diags.filter((d) => d.severity === 'error').length > errors;
+    const cues = this.cues.splice(before).filter((c) => c.kind !== 'log');
+    if (fresh) throw new TaskStop('error', this.diags.filter((d) => d.severity === 'error').pop()!.message, s.line);
+    if (cues.length === 0) return;
+    cues.sort((a, b) => a.at - b.at);
+    await play.call(this.io, cues, scoreEnd(cues), s.line);
+    if (this.io.signal.aborted) throw new TaskStop('user', 'You stopped the task.', s.line);
+  }
+}
+
+type ScriptSpan = { line: number; col: number; end: number };
+
+/** A JSON value as a value of the language: numbers and yes/no stay, everything else is text (lines for a list, `key: value` for a record). */
+function scalar(v: unknown): Val {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'boolean') return v;
+  return renderJson(v);
+}
+
+export { jsonPath };
+
+/**
+ * Run a task. Parses, checks (the editor's check: names, operators, parameter names), then runs. Never throws.
+ * `opts` is what the film compiler takes (model facts, the operator catalogue, libraries, parameters).
+ */
+export async function runTask(text: string, opts: CompileOptions, io: TaskIo, o: TaskOptions = {}): Promise<TaskResult> {
+  const parsed = parseScript(text);
+  if (!parsed.program.task) return { ok: false, stopped: 'error', message: 'This script is not a task: its first line is not `script task`.', steps: 0, diagnostics: parsed.errors, log: [], ops: [] };
+  const check = compileProgram(parsed.program, parsed.errors, text, opts);
+  const first = check.errors.find((e) => e.severity === 'error');
+  if (first) return { ok: false, stopped: 'error', message: formatDiagnostic(first), steps: 0, diagnostics: check.errors, log: [], ops: [], line: first.line };
+  const runner = new TaskRunner(opts, text, io, o);
+  let stop: TaskStop | null = null;
+  try {
+    runner.hoist(parsed.program);
+    stop = await runner.main(parsed.program);
+  } catch (e) {
+    const d = internalDiagnostic(e, { line: 1 }, 'run', splitSource(text));
+    runner.diags.push(d);
+    stop = new TaskStop('error', d.message);
+  }
+  const sum = runner.summary();
+  const diagnostics = [...check.errors.filter((d) => d.severity !== 'error'), ...sum.diags];
+  const nOps = sum.ops.length;
+  const failed = sum.ops.filter((x) => !x.ok).length;
+  const tail = `${plural(sum.steps, 'step')}, ${plural(nOps, 'operator')}${failed ? `, ${failed} refused` : ''}`;
+  if (!stop) return { ok: true, stopped: 'finished', message: `The task finished: ${tail}.`, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops };
+  const where = stop.line ?? sum.line;
+  const ok = stop.why === 'task';
+  const message = stop.why === 'task' ? `The task stopped itself on line ${where}${stop.message ? `: ${stop.message}` : ''} (${tail}).` : `The task stopped on line ${where}: ${stop.message ?? 'stopped'} (${tail}).`;
+  return { ok, stopped: stop.why, message, steps: sum.steps, diagnostics, log: sum.log, ops: sum.ops, line: where };
+}

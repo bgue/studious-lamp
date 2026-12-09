@@ -24,6 +24,7 @@
 
 import { scoreEnd, SCORE_SCHEMA } from '../score';
 import { checkParams } from '../../ops/schema';
+import { taskAllows } from '../../ops/taskRule';
 import { checkField, fieldTypeText } from '../../registry/field';
 import type { FieldRegistry } from '../../registry/field';
 import type { SettingDef } from '../../settings/types';
@@ -40,6 +41,7 @@ import { collections as allCollections, extension, extensions, findCollection, f
 import type { CollectionDef, CompileCtx, SetDef, ExtData, ScriptExtension, Unavailable } from './ext/types';
 import { PENDING, isPending, isUnavailable } from './ext/types';
 import { SOFT_WORDS } from './parser';
+import { EXTRA_FUNCTIONS, FnError, callExtra, jsonPath, kvGet, kvKeys, kvSet, renderJson, todayText } from './values';
 import { compile as compileQuery } from '../../query/compile';
 import type { QueryTable } from '../../query/compile';
 import { columnsOf, parseQuery } from '../../query/parser';
@@ -143,6 +145,8 @@ export interface CompileOptions {
 }
 
 export interface CompileResult {
+  /** The script is a task (`script task`): there is no score; `errors` is the editor's check, and the task runner (task.ts) runs it. */
+  task?: true;
   /** Extensions whose data was not prepared: the loops over them did not run and the score is only a check (do not play it). */
   pending?: string[];
   /** The parameters the script declares and the value used for each. */
@@ -153,13 +157,22 @@ export interface CompileResult {
   program: Program;
 }
 
-type Ctx =
+export type Ctx =
   | { kind: 'element'; gid: string }
   | { kind: 'set'; name: string }
   | { kind: 'issue'; guid: string }
   /** A row of a collection of an extension (or `storeys`): `it` as text is its label, as elements its members. */
   | { kind: 'row'; def: CollectionDef; row: unknown; ids: string[] | null }
+  /** A task: the answer of `ask`, `answer` or `confirm`. */
+  | { kind: 'value'; v: Val }
   | null;
+
+/** See `Compiler.runLoop`. */
+export interface LoopPlan {
+  count: number;
+  bind(i: number): void;
+  finish(): void;
+}
 
 /** The running schedule: where its cue starts and how long it is, and the plan, for `at`. */
 interface Running {
@@ -179,15 +192,15 @@ export function parsePlanDate(text: string): number | null {
   return ms;
 }
 
-class Abort extends Error {}
+export class Abort extends Error {}
 /** An error that follows from an earlier one (a name whose `put` failed, an extension that is not available): dropped, never shown (R3, R4). */
-class PoisonError extends ScriptError {
+export class PoisonError extends ScriptError {
   constructor() {
     super('poison', 0, 0, 1);
   }
 }
 /** `return` in a function or a handler: unwinds to the call. */
-class ReturnSignal {
+export class ReturnSignal {
   constructor(
     readonly value: Val | undefined,
     /** `exit <handler>`: the time reached (a plain `return` keeps the time of the call). */
@@ -195,7 +208,7 @@ class ReturnSignal {
   ) {}
 }
 /** `exit repeat` / `next repeat`: unwinds to the loop, carrying the time reached. */
-class LoopSignal {
+export class LoopSignal {
   constructor(
     readonly kind: 'exit' | 'next',
     readonly t: number,
@@ -212,8 +225,8 @@ export function fnv1a(text: string): number {
   return h >>> 0;
 }
 
-const CHUNK_JOIN: Record<ChunkUnit, string> = { item: ',', word: ' ', line: '\n', char: '' };
-const CHUNK_NAME: Record<ChunkUnit, string> = { item: 'item', word: 'word', line: 'line', char: 'char' };
+export const CHUNK_JOIN: Record<ChunkUnit, string> = { item: ',', word: ' ', line: '\n', char: '' };
+export const CHUNK_NAME: Record<ChunkUnit, string> = { item: 'item', word: 'word', line: 'line', char: 'char' };
 
 /** The pieces of a text: items (between commas, trimmed), words (between spaces), lines (between line breaks), chars. */
 export function chunksOf(text: string, unit: ChunkUnit): string[] {
@@ -230,60 +243,61 @@ export function chunksOf(text: string, unit: ChunkUnit): string[] {
 }
 
 /** Names the script may read without defining them. A name of the script's own wins. */
-const CONSTANTS = new Map<string, Val>([['pi', Math.PI], ['empty', ''], ['space', ' '], ['tab', '\t'], ['comma', ','], ['quote', '"'], ['newline', '\n']]);
+export const CONSTANTS = new Map<string, Val>([['pi', Math.PI], ['empty', ''], ['space', ' '], ['tab', '\t'], ['comma', ','], ['quote', '"'], ['newline', '\n']]);
 /** The built-in functions (a function of the script with the same name wins). */
-export const BUILTIN_FUNCTIONS = ['round', 'trunc', 'floor', 'ceil', 'abs', 'min', 'max', 'sqrt', 'random', 'number'] as const;
+export const BUILTIN_FUNCTIONS = ['round', 'trunc', 'floor', 'ceil', 'abs', 'min', 'max', 'sqrt', 'random', 'number', ...(Object.keys(EXTRA_FUNCTIONS) as Array<keyof typeof EXTRA_FUNCTIONS & string>)] as const;
+const BUILTIN_LOOKUP: ReadonlyMap<string, string> = new Map(BUILTIN_FUNCTIONS.map((n) => [n.toLowerCase(), n]));
 
 /** A value of the language: a number, text or a yes/no. */
-type Val = number | string | boolean;
-type DefStmt = Extract<Stmt, { kind: 'def' }>;
+export type Val = number | string | boolean;
+export type DefStmt = Extract<Stmt, { kind: 'def' }>;
 
-const typeName = (v: Val): string => (typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : 'a yes/no value');
-const fmtVal = (v: Val): string => (typeof v === 'string' ? v : typeof v === 'boolean' ? (v ? 'true' : 'false') : fmt(v));
+export const typeName = (v: Val): string => (typeof v === 'number' ? 'a number' : typeof v === 'string' ? 'text' : 'a yes/no value');
+export const fmtVal = (v: Val): string => (typeof v === 'string' ? v : typeof v === 'boolean' ? (v ? 'true' : 'false') : fmt(v));
 const queryLiteral = (v: Val): string => (typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
 
-class Compiler {
+export class Compiler {
   readonly cues: Cue[] = [];
   readonly diags: ScriptDiagnostic[] = [];
-  private readonly seen = new Set<string>();
+  protected readonly seen = new Set<string>();
   /** Name frames: [0] is the script's own; each call of a handler or function pushes one (parameters and names it `put`s). */
-  private readonly frames: Array<Map<string, Val>> = [new Map()];
-  private readonly defs = new Map<string, DefStmt>();
-  private readonly called = new Set<string>();
-  private readonly callStack: Array<{ name: string; line: number }> = [];
-  private ctx: Ctx = null;
-  private running: Running | null = null;
-  private steps = 0;
-  private warnedParams = false;
-  private readonly lim: Limits;
+  protected readonly frames: Array<Map<string, Val>> = [new Map()];
+  protected readonly defs = new Map<string, DefStmt>();
+  protected readonly called = new Set<string>();
+  protected readonly callStack: Array<{ name: string; line: number }> = [];
+  protected ctx: Ctx = null;
+  protected running: Running | null = null;
+  protected steps = 0;
+  protected warnedParams = false;
+  protected readonly lim: Limits;
   /** State of the seeded random generator (mulberry32): the hash of the script text until `set the random seed`. */
-  private rngState: number;
+  protected rngState: number;
   /** Library handlers: which library each came from. */
-  private readonly defLib = new Map<DefStmt, { name: string; site: Span }>();
+  protected readonly defLib = new Map<DefStmt, { name: string; site: Span }>();
   /** The library (and the call in the script that entered it) of each call in progress; null for the script's own code. */
-  private readonly libStack: Array<{ name: string; at: Span } | null> = [];
-  private readonly libsDone = new Set<string>();
+  protected readonly libStack: Array<{ name: string; at: Span } | null> = [];
+  protected readonly libsDone = new Set<string>();
   readonly paramInfos: ParamInfo[] = [];
   /** Names whose definition failed (`put` with an error, a line that did not parse): errors that depend on them are dropped (R3). */
-  private readonly poisoned = new Set<string>();
+  protected readonly poisoned = new Set<string>();
   /** Handlers whose body has a line that did not parse: not compiled, not reported. */
-  private readonly brokenDefs = new Set<string>();
+  protected readonly brokenDefs = new Set<string>();
   /** Causes already reported (R4): an unavailable extension, pending data. */
-  private readonly causes = new Set<string>();
+  protected readonly causes = new Set<string>();
   readonly pendingNs = new Set<string>();
-  private pendingHit = false;
+  protected pendingHit = false;
   /** What the statement being compiled is, for `ext.unavailable` ("repeat for each clash"). */
-  private what = '';
-  private site: Span = { line: 1, col: 1, end: 2 };
+  protected what = '';
+  protected site: Span = { line: 1, col: 1, end: 2 };
   /** The kind of the statement being compiled (`site` is its span), for the trace of a diagnostic. */
-  private siteKind = '';
-  private curT = 0;
-  private allIdsCache: string[] | null | undefined;
-  private readonly boundsCache = new Map<string, [number, number, number, number, number, number] | null>();
+  protected siteKind = '';
+  protected curT = 0;
+  protected allIdsCache: string[] | null | undefined;
+  protected readonly boundsCache = new Map<string, [number, number, number, number, number, number] | null>();
 
   constructor(
-    private readonly opts: CompileOptions,
-    private readonly sourceText: string,
+    protected readonly opts: CompileOptions,
+    protected readonly sourceText: string,
   ) {
     this.lim = { ...LIMITS, ...opts.limits };
     this.rngState = fnv1a(sourceText);
@@ -291,7 +305,7 @@ class Compiler {
 
   // ---- diagnostics
 
-  private report(e: ScriptError, severity: Severity = 'error'): void {
+  protected report(e: ScriptError, severity: Severity = 'error'): void {
     if (e instanceof PoisonError) return;
     const d = e.toDiagnostic(severity);
     const lib = this.libStack[this.libStack.length - 1];
@@ -319,8 +333,8 @@ class Compiler {
     });
     this.diags.push(d);
   }
-  private srcLinesCache: string[] | null = null;
-  private srcLines(): string[] {
+  protected srcLinesCache: string[] | null = null;
+  protected srcLines(): string[] {
     return (this.srcLinesCache ??= splitSource(this.sourceText));
   }
   /** Something that is not a `ScriptError` was thrown while compiling a statement: a bug. It becomes an `internal.error` diagnostic and the statement is dropped. */
@@ -332,23 +346,23 @@ class Compiler {
     this.diags.push(d);
   }
   /** An error from a catalogue code (core or extension), at a span. */
-  private codeErr(code: string, at: Span, args: Record<string, string | number> = {}, o: Parameters<typeof makeError>[3] = {}): ScriptError {
+  protected codeErr(code: string, at: Span, args: Record<string, string | number> = {}, o: Parameters<typeof makeError>[3] = {}): ScriptError {
     return makeError(code, args, at, o);
   }
   /** A warning or an info from a catalogue code, at the severity of its template. */
-  private codeWarn(code: string, at: Span, args: Record<string, string | number> = {}, o: Parameters<typeof makeError>[3] = {}): void {
+  protected codeWarn(code: string, at: Span, args: Record<string, string | number> = {}, o: Parameters<typeof makeError>[3] = {}): void {
     this.report(makeError(code, args, at, o), template(code)?.severity ?? 'warning');
   }
   /** Report a cause once (R4); later uses of it are dropped silently. Returns the error to throw: the real one the first time, a poison after. */
-  private once(cause: string, make: () => ScriptError): ScriptError {
+  protected once(cause: string, make: () => ScriptError): ScriptError {
     if (this.causes.has(cause)) return new PoisonError();
     this.causes.add(cause);
     return make();
   }
-  private warn(message: string, at: Span, hint?: string): void {
+  protected warn(message: string, at: Span, hint?: string): void {
     this.report(new ScriptError(message, at.line, at.col, at.end, hint), 'warning');
   }
-  private err(message: string, at: Span, hint?: string): ScriptError {
+  protected err(message: string, at: Span, hint?: string): ScriptError {
     return new ScriptError(message, at.line, at.col, at.end, hint);
   }
 
@@ -356,32 +370,46 @@ class Compiler {
 
   // ---- names
 
-  private lookup(key: string): Val | undefined {
-    const top = this.frames[this.frames.length - 1]!;
+  /** Names each frame declared `global`: they read and write the frame of the script. */
+  protected readonly globalSets: Array<Set<string>> = [new Set()];
+  protected pushFrame(frame: Map<string, Val>): void {
+    this.frames.push(frame);
+    this.globalSets.push(new Set());
+  }
+  protected popFrame(): void {
+    this.frames.pop();
+    this.globalSets.pop();
+  }
+  /** The frame a name lives in: the script's, when the running handler said `global` for it. */
+  protected frameOf(key: string): Map<string, Val> {
+    return this.globalSets[this.globalSets.length - 1]!.has(key) ? this.frames[0]! : this.frames[this.frames.length - 1]!;
+  }
+  protected lookup(key: string): Val | undefined {
+    const top = this.frameOf(key);
     const v = top.get(key);
     if (v !== undefined || top === this.frames[0]) return v;
     return this.frames[0]!.get(key);
   }
-  private assign(key: string, v: Val): void {
-    this.frames[this.frames.length - 1]!.set(key, v);
+  protected assign(key: string, v: Val): void {
+    this.frameOf(key).set(key, v);
   }
   /** Put a name back after a loop: the value it had in this frame, or gone. */
-  private restore(key: string, saved: Val | undefined): void {
-    const top = this.frames[this.frames.length - 1]!;
+  protected restore(key: string, saved: Val | undefined): void {
+    const top = this.frameOf(key);
     if (saved === undefined) top.delete(key);
     else top.set(key, saved);
   }
-  private own(key: string): Val | undefined {
-    return this.frames[this.frames.length - 1]!.get(key);
+  protected own(key: string): Val | undefined {
+    return this.frameOf(key).get(key);
   }
-  private names(): string[] {
+  protected names(): string[] {
     return [...new Set([...this.frames[0]!.keys(), ...this.frames[this.frames.length - 1]!.keys()])];
   }
 
   // ---- numbers, text and conditions
 
   /** The value of an expression, worked out now. */
-  private evaluate(n: Num): Val {
+  protected evaluate(n: Num): Val {
     switch (n.k) {
       case 'num':
       case 'str':
@@ -390,9 +418,18 @@ class Compiler {
       case 'var': {
         const key = n.name.toLowerCase();
         if (key === 'it') {
-          if (!this.ctx) throw this.err('`it` has no meaning here.', n, 'Use `it` only inside `repeat for each`.');
+          if (!this.ctx) throw this.err('`it` has no meaning here.', n, 'Use `it` only inside `repeat for each`, or after `ask`, `answer` or `confirm` in a task.');
+          if (this.ctx.kind === 'value') {
+            if (this.mode === 'check') this.touchedUnknown = true;
+            return this.ctx.v;
+          }
           return itText(this.ctx);
         }
+        if (key.startsWith('the ')) {
+          this.touchedUnknown = true;
+          return this.taskName(key, n);
+        }
+        if (this.taintedNames.has(key)) this.touchedUnknown = true;
         const v = this.lookup(key) ?? CONSTANTS.get(key) ?? this.simValue(key);
         if (v === undefined) {
           if (this.poisoned.has(key)) throw new PoisonError();
@@ -441,6 +478,8 @@ class Compiler {
         return false;
       }
       case 'prop': {
+        if (n.of.k === 'var' && (n.of.name === 'the result' || n.of.name === 'the error')) return this.resultField(n);
+        if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'value') return this.valueField(this.ctx.v, n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field, n);
         if (n.of.k === 'var' && n.of.name.toLowerCase() === 'it' && this.ctx?.kind === 'issue') {
           const f = n.fieldNode ? fmtVal(this.evaluate(n.fieldNode)) : n.field;
           if (f.trim() === '') throw this.err('The property name is empty.', n, 'Write it like property "Field.Specialty" of it.');
@@ -466,6 +505,12 @@ class Compiler {
       }
       case 'number':
         return chunksOf(fmtVal(this.evaluate(n.of)), n.unit).length;
+      case 'kv': {
+        const text = fmtVal(this.evaluate(n.of));
+        if (n.op === 'keys') return kvKeys(text).join('\n');
+        const key = fmtVal(this.evaluate(n.key!));
+        return kvGet(text, key);
+      }
       case 'sort':
         return this.sortChunks(n);
       case 'cmp':
@@ -487,7 +532,7 @@ class Compiler {
     }
   }
 
-  private num(n: Num): number {
+  protected num(n: Num): number {
     if (n.k === 'var' && n.name.toLowerCase() === 'it') throw this.err('`it` is not a number.', n, this.ctx ? 'Use `it` as the elements of a statement, or in text.' : 'Use `it` only inside `repeat for each`.');
     const v = this.evaluate(n);
     if (typeof v !== 'number') {
@@ -497,13 +542,13 @@ class Compiler {
   }
 
   /** A condition: a yes/no value. */
-  private bool(n: Num): boolean {
+  protected bool(n: Num): boolean {
     const v = this.evaluate(n);
     if (typeof v !== 'boolean') throw this.err(`This is ${typeName(v)}, not a yes/no condition.`, n, 'Compare it: n > 0, or name = "Level 1".');
     return v;
   }
 
-  private compare(n: Extract<Num, { k: 'cmp' }>): boolean {
+  protected compare(n: Extract<Num, { k: 'cmp' }>): boolean {
     const a = this.evaluate(n.a);
     const b = this.evaluate(n.b);
     const eq = n.op === '=' || n.op === '<>';
@@ -541,7 +586,7 @@ class Compiler {
   }
 
   /** `the count of clashes`: the rows of a collection (the loop would visit this many before `where` and the cap). */
-  private countRows(n: Extract<Num, { k: 'countRows' }>): number {
+  protected countRows(n: Extract<Num, { k: 'countRows' }>): number {
     const found = findCollection(n.collection);
     if (!found) throw this.err(`I do not know the collection \`${n.collection}\`.`, n);
     const def = found.hit.def;
@@ -559,12 +604,12 @@ class Compiler {
   }
 
   /** How many elements match: needs the model, as `repeat for each element` does. */
-  private count(target: Elements): number {
+  protected count(target: Elements): number {
     return this.idsOf(target, 'counted').length;
   }
 
   /** The GlobalIds of elements, in the model as it is now. */
-  private idsOf(target: Elements, what: 'counted' | 'listed'): string[] {
+  protected idsOf(target: Elements, what: 'counted' | 'listed'): string[] {
     if (target.k === 'schedule') throw this.err(`The elements of a running schedule are known only while it plays, so they cannot be ${what} here.`, target, 'Use elements of the model: where ..., class ..., set "...".');
     if (target.k === 'except') {
       const all = this.allIdsOrThrow(target, what);
@@ -578,19 +623,19 @@ class Compiler {
     return ids;
   }
 
-  private allIdsOrThrow(at: Span, what: 'counted' | 'listed'): string[] {
+  protected allIdsOrThrow(at: Span, what: 'counted' | 'listed'): string[] {
     const all = this.allIds();
     if (!all) throw this.err(`${what === 'counted' ? 'Counting' : 'Listing'} elements needs the model, and none is loaded.`, at, 'Open a model, then run the script again.');
     return all;
   }
 
-  private allIds(): string[] | null {
+  protected allIds(): string[] | null {
     if (this.allIdsCache === undefined) this.allIdsCache = this.opts.resolve?.({ all: true }) ?? null;
     return this.allIdsCache;
   }
 
   /** The elements of a set word of an extension, at compile time. */
-  private extIds(e: Extract<Elements, { k: 'ext' }>, what: 'counted' | 'listed'): string[] {
+  protected extIds(e: Extract<Elements, { k: 'ext' }>, what: 'counted' | 'listed'): string[] {
     const hit = this.extSet(e);
     const how = hit.def.how;
     if ('live' in how) throw this.err(`\`${e.set}\` is known only while the schedule plays, so it cannot be ${what} here.`, e, 'Name a date to count it, or use elements of the model.');
@@ -602,7 +647,7 @@ class Compiler {
     return this.guardPending(hit.ext.ns, e.set, () => how.resolve(e.node, this.facade()));
   }
 
-  private extSet(e: Extract<Elements, { k: 'ext' }>): { ext: ScriptExtension; def: SetDef } {
+  protected extSet(e: Extract<Elements, { k: 'ext' }>): { ext: ScriptExtension; def: SetDef } {
     const ext = extension(e.ext);
     const def = ext?.sets?.find((s) => s.words.join(' ') === e.set);
     if (!ext || !def) throw this.err(`I do not know \`${e.set}\`.`, e);
@@ -610,7 +655,7 @@ class Compiler {
   }
 
   /** Run something that reads prepared data: when it is pending, say so once, and drop the statement without an error. */
-  private guardPending<T>(ns: string, what: string, f: () => T): T {
+  protected guardPending<T>(ns: string, what: string, f: () => T): T {
     this.pendingHit = false;
     let r: T;
     try {
@@ -631,7 +676,7 @@ class Compiler {
     return r;
   }
 
-  private pendingInfo(ns: string, what: string): void {
+  protected pendingInfo(ns: string, what: string): void {
     this.pendingNs.add(ns);
     if (this.causes.has(`pending:${ns}`)) return;
     this.causes.add(`pending:${ns}`);
@@ -640,7 +685,7 @@ class Compiler {
   }
 
   /** `narrow`: the base (everything when there is none) cut by each relation in turn. */
-  private narrowIds(e: Extract<Elements, { k: 'narrow' }>, what: 'counted' | 'listed'): string[] {
+  protected narrowIds(e: Extract<Elements, { k: 'narrow' }>, what: 'counted' | 'listed'): string[] {
     let ids = e.base ? this.idsOf(e.base, what) : this.allIdsOrThrow(e, what);
     for (const r of e.relations) {
       const ext = extension(r.ext);
@@ -653,12 +698,13 @@ class Compiler {
   }
 
   /** The GlobalId of the element an expression names: `it`, or text holding a GlobalId. */
-  private elementOf(n: Num): string {
+  protected elementOf(n: Num): string {
     if (n.k === 'var' && n.name.toLowerCase() === 'it') {
       if (!this.ctx) throw this.err('`it` has no meaning here.', n, 'Use `it` inside `repeat for each element`, or give a GlobalId in text.');
       if (this.ctx.kind === 'set') throw this.err('`it` is a selection set here, not an element.', n, 'Loop over elements (`repeat for each element in set "Name"`) to read their names and properties.');
       if (this.ctx.kind === 'issue') throw this.err('`it` is an issue here, not an element.', n, 'Read its facts with `the title of it`, `the type of it`, `the status of it`; act on it with `walk to issue it`.');
       if (this.ctx.kind === 'row') throw this.err(`\`it\` is ${article(this.ctx.def.item)} ${this.ctx.def.item} here, not an element.`, n, `Read its fields with \`the <field> of it\`.`);
+      if (this.ctx.kind === 'value') return fmtVal(this.ctx.v);
       return this.ctx.gid;
     }
     const v = this.evaluate(n);
@@ -667,7 +713,7 @@ class Compiler {
   }
 
   /** One fact of an element as a value; empty text when the element or the fact is missing. */
-  private fact(gid: string, field: string, at: Span, exact = false): Val {
+  protected fact(gid: string, field: string, at: Span, exact = false): Val {
     const f = field.trim();
     const lower = f.toLowerCase();
     const builtin = ['name', 'class', 'storey', 'type', 'globalid', 'material'].includes(lower);
@@ -679,7 +725,7 @@ class Compiler {
   }
 
   /** `the names of <elements>`: the values, comma-separated, at most as many as a loop may run. */
-  private elementList(n: Extract<Num, { k: 'elist' }>): string {
+  protected elementList(n: Extract<Num, { k: 'elist' }>): string {
     const ids = this.idsOf(n.target, 'listed');
     const out: string[] = [];
     for (const gid of ids) {
@@ -694,13 +740,13 @@ class Compiler {
   }
 
   /** A whole number of 1 or more, for a chunk number. */
-  private whole(n: Num, what: string): number {
+  protected whole(n: Num, what: string): number {
     const v = this.num(n);
     if (!Number.isInteger(v) || v < 1) throw this.err(`${what} must be a whole number of 1 or more (it is ${fmt(v)}).`, n, 'Counting starts at 1: item 1 of list is the first.');
     return v;
   }
 
-  private sortChunks(n: Extract<Num, { k: 'sort' }>): string {
+  protected sortChunks(n: Extract<Num, { k: 'sort' }>): string {
     const pieces = chunksOf(fmtVal(this.evaluate(n.of)), n.unit);
     let sorted: string[];
     if (n.numeric) {
@@ -716,7 +762,7 @@ class Compiler {
   }
 
   /** A length of time in seconds: not negative, not longer than the limit. */
-  private secs(n: Num | undefined, fallback: number, what: string): number {
+  protected secs(n: Num | undefined, fallback: number, what: string): number {
     if (!n) return fallback;
     if (n.k === 'num' && n.bare) this.codeWarn('value.time-unit-missing', n, { n: fmt(n.v), sec: n.v === 1 ? 'second' : 'seconds', min: n.v === 1 ? 'minute' : 'minutes' }, { fix: [{ line: n.line, col: n.end, end: n.end, text: n.v === 1 ? ' second' : ' seconds' }] });
     const v = this.num(n);
@@ -725,7 +771,7 @@ class Compiler {
     return v;
   }
 
-  private text(s: Str): string {
+  protected text(s: Str): string {
     let out = '';
     for (const p of s.parts) {
       if (p.k === 'text') out += p.v;
@@ -734,8 +780,10 @@ class Compiler {
         const key = p.name.toLowerCase();
         if (key === 'it') {
           if (!this.ctx) throw this.err('`it` has no meaning here.', p.span, 'Use `it` inside `repeat for each`.');
+          if (this.ctx.kind === 'value' && this.mode === 'check') this.touchedUnknown = true;
           out += itText(this.ctx);
         } else {
+          if (this.taintedNames.has(key)) this.touchedUnknown = true;
           const v = this.lookup(key) ?? CONSTANTS.get(key);
           if (v === undefined) {
             if (this.poisoned.has(key)) throw new PoisonError();
@@ -751,7 +799,7 @@ class Compiler {
 
   // ---- elements
 
-  private ref(e: Elements): ElementRef {
+  protected ref(e: Elements): ElementRef {
     switch (e.k) {
       case 'query':
         this.checkNamespaceTypos(e);
@@ -778,6 +826,7 @@ class Compiler {
           const ids = this.ctx.ids ?? (this.ctx.ids = this.ctx.def.elements(this.ctx.row, this.facade()));
           return { globalIds: ids };
         }
+        if (this.ctx.kind === 'value') return { globalIds: [fmtVal(this.ctx.v)] };
         return this.ctx.kind === 'set' ? { set: this.ctx.name } : { globalIds: [this.ctx.gid] };
       case 'schedule':
         return { schedule: e.set };
@@ -796,7 +845,7 @@ class Compiler {
   }
 
   /** The query of a `where`, with the bare words that name a variable replaced by its value. */
-  private queryText(e: { query: string; subs?: QuerySub[] }): string {
+  protected queryText(e: { query: string; subs?: QuerySub[] }): string {
     if (!e.subs) return e.query;
     let q = e.query;
     for (const sub of [...e.subs].sort((a, b) => b.at - a.at)) {
@@ -844,7 +893,7 @@ class Compiler {
   }
 
   /** `name.column-unknown`, `name.namespace-unknown` (errors) and `name.namespace-typo` (a warning) for the dotted names of a criteria or a fact. */
-  private checkNamespaceTypos(e: { query: string; cols?: QueryCol[] }, only?: Span, exact = false): void {
+  protected checkNamespaceTypos(e: { query: string; cols?: QueryCol[] }, only?: Span, exact = false): void {
     const bare = e.query.replace(/'(?:[^']|'')*'/g, "''");
     for (const m of bare.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_.]*)/g)) {
       const full = m[0]!;
@@ -862,7 +911,7 @@ class Compiler {
 
   // ---- 4D helpers
 
-  private plan(name: string, at: Span): FourDPlan {
+  protected plan(name: string, at: Span): FourDPlan {
     const found = (this.opts.plans ?? getPlan)(name);
     if (found) return found;
     const known = this.opts.planNames?.();
@@ -871,17 +920,17 @@ class Compiler {
   }
 
   /** Video second (script time) at which the running schedule reaches plan time `ms`. */
-  private timeAtPlan(r: Running, ms: number): number {
+  protected timeAtPlan(r: Running, ms: number): number {
     const span = mapSpan(r.plan);
     return span > 0 ? r.t0 + (secondsAtPlan(r.plan, ms) * r.dur) / span : r.t0;
   }
 
-  private needSchedule(s: Span, what: string): Running {
+  protected needSchedule(s: Span, what: string): Running {
     if (!this.running) throw this.err(`\`${what}\` needs a running schedule: there is no \`schedule\` statement before it.`, s, 'Start the plan first: schedule "Plan name" over 90 seconds.');
     return this.running;
   }
 
-  private colour(c: { v: string } & Span): string {
+  protected colour(c: { v: string } & Span): string {
     const t = c.v.trim().toLowerCase();
     if (/^#[0-9a-f]{6}$/.test(t)) return t;
     const named = COLOUR_NAMES[t];
@@ -891,7 +940,7 @@ class Compiler {
 
   // ---- cues
 
-  private emit(cue: Cue, at: Span): void {
+  protected emit(cue: Cue, at: Span): void {
     if (cue.at + cue.dur > this.lim.maxDuration) {
       this.report(this.err(`The script runs longer than ${this.lim.maxDuration / 3600 === 1 ? '1 hour' : `${this.lim.maxDuration} seconds`}.`, at, 'Shorten the waits and the lengths, or split the script.'));
       throw new Abort();
@@ -912,7 +961,7 @@ class Compiler {
     return t;
   }
 
-  private stmt(s: Stmt, t: number): number {
+  protected stmt(s: Stmt, t: number): number {
     if (++this.steps > this.lim.maxSteps) {
       this.report(this.err(`The script runs more than ${this.lim.maxSteps} statements (loops count each pass).`, s, 'Use smaller loops.'));
       throw new Abort();
@@ -920,9 +969,18 @@ class Compiler {
     this.site = s;
     this.siteKind = s.kind;
     this.curT = t;
+    const outer = this.touchedUnknown;
+    this.touchedUnknown = false;
     try {
-      return this.stmt1(s, t);
+      const r = this.mode === 'check' ? this.checkFlow(s, t) ?? this.stmt1(s, t) : this.stmt1(s, t);
+      if (this.mode === 'check' && this.touchedUnknown) this.taintAssigned(s);
+      return r;
     } catch (e) {
+      if (e instanceof ScriptError && this.mode === 'check' && this.touchedUnknown) {
+        // a value only a run can know (the result of an operator, an answer) made this fail: the editor cannot tell, so it stays quiet
+        this.taintAssigned(s);
+        return t;
+      }
       if (e instanceof ScriptError) {
         this.report(e);
         // a `put` or `add` that failed leaves its name unknown: errors that only follow from that are dropped (R3)
@@ -936,14 +994,99 @@ class Compiler {
         return t;
       }
       throw e;
+    } finally {
+      this.touchedUnknown ||= outer;
     }
   }
 
-  private ease(e: Ease | undefined, fallback: Ease | undefined): Ease | undefined {
+  /** The editor's check of a task: names that come from an operator or an answer are unknown until it runs. */
+  protected touchedUnknown = false;
+  protected readonly taintedNames = new Set<string>();
+  protected taintAssigned(s: Stmt): void {
+    if (s.kind === 'put' || s.kind === 'add' || s.kind === 'putKey') this.taintedNames.add(s.name.toLowerCase());
+    else if (s.kind === 'run' && s.into) this.taintedNames.add(s.into.name.toLowerCase());
+    else if (s.kind === 'forEachChunk') this.taintedNames.add(s.name.toLowerCase());
+  }
+  /** `if`, `repeat while` and the loops over text in the check: when what they look at is unknown, the bodies are checked once, whatever is in them. */
+  protected checkFlow(s: Stmt, t: number): number | undefined {
+    if (s.kind === 'if') {
+      for (const br of s.branches) {
+        this.touchedUnknown = false;
+        let cond = false;
+        try {
+          cond = this.bool(br.cond);
+        } catch (e) {
+          if (!(e instanceof ScriptError) || !this.touchedUnknown) throw e;
+        }
+        if (this.touchedUnknown) {
+          for (const b of s.branches) t = this.seq(b.body, t);
+          if (s.otherwise) t = this.seq(s.otherwise, t);
+          this.touchedUnknown = false;
+          return t;
+        }
+        if (cond) return this.seq(br.body, t);
+      }
+      return s.otherwise ? this.seq(s.otherwise, t) : t;
+    }
+    if (s.kind === 'while') {
+      this.touchedUnknown = false;
+      let go = false;
+      try {
+        go = this.bool(s.cond) !== s.until;
+      } catch (e) {
+        if (!(e instanceof ScriptError) || !this.touchedUnknown) throw e;
+      }
+      if (this.touchedUnknown) {
+        this.touchedUnknown = false;
+        return this.iterate(s.body, t).t;
+      }
+      return go ? undefined : t;
+    }
+    if (s.kind === 'forEachChunk') {
+      this.touchedUnknown = false;
+      try {
+        this.evaluate(s.list);
+      } catch (e) {
+        if (!(e instanceof ScriptError) || !this.touchedUnknown) throw e;
+      }
+      if (this.touchedUnknown) {
+        const key = s.name.toLowerCase();
+        const saved = this.own(key);
+        this.assign(key, '');
+        this.taintedNames.add(key);
+        try {
+          return this.iterate(s.body, t).t;
+        } finally {
+          this.restore(key, saved);
+          this.touchedUnknown = false;
+        }
+      }
+      return undefined;
+    }
+    if (s.kind === 'repeat') {
+      this.touchedUnknown = false;
+      try {
+        this.evaluate(s.times);
+      } catch (e) {
+        if (!(e instanceof ScriptError) || !this.touchedUnknown) throw e;
+      }
+      if (this.touchedUnknown) {
+        this.touchedUnknown = false;
+        return this.iterate(s.body, t).t;
+      }
+    }
+    return undefined;
+  }
+
+  protected ease(e: Ease | undefined, fallback: Ease | undefined): Ease | undefined {
     return e ?? fallback;
   }
 
-  private stmt1(s: Stmt, t: number): number {
+  protected stmt1(s: Stmt, t: number): number {
+    if (this.mode !== 'film' && (s.kind === 'together' || s.kind === 'schedule' || s.kind === 'at' || s.kind === 'speed' || s.kind === 'cutLevels')) {
+      const word = s.kind === 'cutLevels' ? 'cut levels' : s.kind === 'at' ? `at ${s.what}` : s.kind;
+      throw this.err(`\`${word}\` is part of a film's timeline, and a task runs one statement after another.`, s, s.kind === 'together' ? 'Write the statements one under the other, or make the script a film (leave out `script task`).' : 'Put it in a film (a script without `script task`).');
+    }
     const refused = refusalTarget(s);
     if (refused) this.checkRefused(refused.target, refused.key, refused.stmt);
     switch (s.kind) {
@@ -1122,6 +1265,8 @@ class Compiler {
         this.emit({ kind: 'focus', at: t, dur: 0, elements: s.target ? this.ref(s.target) : null }, s);
         return t;
       case 'run': {
+        if (this.mode === 'check') return this.runCheck(s, t);
+        if (s.into) throw this.err('`into` keeps the result of an operator, and a film is worked out before any operator runs.', s.into.span, 'Make the script a task (`script task` as its first line) to use the result of an operator.');
         const params: OpParams = {};
         const seen = new Set<string>();
         for (const a of s.args) {
@@ -1153,6 +1298,31 @@ class Compiler {
         } else this.emit({ kind: 'op', at: t, dur: 0, op: s.op, params, ...(s.export ? { export: true as const } : {}) }, s);
         return t;
       }
+      case 'putKey': {
+        const key = s.name.toLowerCase();
+        if (RESERVED.has(key)) throw this.err(`\`${s.name}\` is a word of the language and cannot be a name.`, s.nameSpan, 'Choose another name, like row or settings.');
+        const cur = this.lookup(key);
+        if (cur !== undefined && typeof cur !== 'string') throw this.err(`\`${s.name}\` is ${typeName(cur)}, not text with \`key: value\` lines.`, s.nameSpan, `Start it with put "" into ${s.name}.`);
+        this.assign(key, kvSet(cur ?? '', fmtVal(this.evaluate(s.key)), fmtVal(this.evaluate(s.value))));
+        return t;
+      }
+      case 'global': {
+        const frame = this.frames[this.frames.length - 1]!;
+        if (this.frames.length === 1) throw this.err('`global` is outside a handler or a function.', s, 'The names of the script itself need no `global` at the top level.');
+        for (const n of s.names) {
+          const key = n.name.toLowerCase();
+          if (RESERVED.has(key)) throw this.err(`\`${n.name}\` is a word of the language and cannot be a name.`, n.span);
+          if (frame.has(key)) throw this.err(`\`${n.name}\` is already a name of this ${this.callStack.length ? 'handler' : 'call'} (a parameter, or put above), so it cannot be global too.`, n.span, 'Write `global` before the first use of the name, and use another name for the parameter.');
+          this.globalSets[this.globalSets.length - 1]!.add(key);
+        }
+        return t;
+      }
+      case 'ask':
+      case 'answer':
+      case 'confirm':
+      case 'stopTask':
+      case 'onError':
+        return this.taskOnly(s, t);
       case 'add': {
         const key = s.name.toLowerCase();
         const cur = this.lookup(key);
@@ -1208,15 +1378,7 @@ class Compiler {
         if (!Number.isInteger(n) || n < 0) throw this.err(`The repeat count must be a whole number of 0 or more (it is ${fmt(n)}).`, s.times);
         if (n > this.lim.maxIterations) throw this.err(`A loop can run at most ${this.lim.maxIterations} times (this one asks for ${n}).`, s.times, 'Use fewer repeats.');
         if (s.body.length === 0) this.warn('This `repeat` block is empty.', s);
-        const saved = this.own('index');
-        for (let i = 1; i <= n; i++) {
-          this.assign('index', i);
-          const r = this.iterate(s.body, t);
-          t = r.t;
-          if (r.stop) break;
-        }
-        this.restore('index', saved);
-        return t;
+        return this.runLoop(this.prepareRepeat(n), s.body, t);
       }
       case 'forEach':
         return this.forEach(s, t);
@@ -1287,15 +1449,78 @@ class Compiler {
     }
   }
 
+  /** `ask`, `answer`, `confirm`, `stop task`, `stop on error`, `on error continue`: a task statement. A film refuses it; the editor's check passes it. */
+  protected taskOnly(s: Extract<Stmt, { kind: 'ask' | 'answer' | 'confirm' | 'stopTask' | 'onError' }>, t: number): number {
+    const word = s.kind === 'stopTask' ? 'stop task' : s.kind === 'onError' ? (s.stop ? 'stop on error' : 'on error continue') : s.kind;
+    if (this.mode !== 'check') throw this.err(`\`${word}\` works only in a task.`, s, 'A film plays from start to end with nobody to ask. Make the script a task with `script task` as its first line.');
+    if (s.kind === 'ask') {
+      this.text(s.question);
+      if (s.default) this.text(s.default);
+      this.ctx = { kind: 'value', v: '' };
+    } else if (s.kind === 'answer') {
+      this.text(s.text);
+      for (const b of s.buttons) this.text(b);
+      this.ctx = { kind: 'value', v: '' };
+    } else if (s.kind === 'confirm') {
+      this.text(s.text);
+      this.ctx = { kind: 'value', v: false };
+    } else if (s.kind === 'stopTask' && s.message) this.text(s.message);
+    return t;
+  }
+
+  /** The editor's check of a `run` in a task: the operator exists and a task may run it, the parameter names and the literal values are right. Nothing runs. */
+  protected runCheck(s: Extract<Stmt, { kind: 'run' }>, t: number): number {
+    const seen = new Set<string>();
+    for (const a of s.args) {
+      if (seen.has(a.name)) throw this.err(`The parameter \`${a.name}\` is given twice.`, a.nameSpan, 'Give each parameter once.');
+      seen.add(a.name);
+      this.evaluate(a.value);
+    }
+    if (s.into) {
+      const key = s.into.name.toLowerCase();
+      if (RESERVED.has(key) || key === 'it') throw this.err(`\`${s.into.name}\` is a word of the language and cannot be a name.`, s.into.span, 'Choose another name, like counts or found.');
+      this.assign(key, '');
+      this.taintedNames.add(key);
+    }
+    const cat = this.opts.ops;
+    if (!cat) return t;
+    const opId = !cat.get(s.op) ? (opAlias(s.op) ?? s.op) : s.op;
+    const op = cat.get(opId);
+    if (!op) {
+      const near = didYouMean(s.op, cat.list().map((o) => o.id));
+      throw this.err(`There is no operator "${s.op}".`, s.opSpan, near || 'Operators are listed in the command palette and by the op_list tool.');
+    }
+    const rule = taskAllows({ id: opId, effect: op.effect as never, surfaces: op.surfaces as never }, !!s.export);
+    if (!rule.ok) throw this.err(rule.why!, s.opSpan, op.effect === 'export' ? 'An export hands out a file, so it has its own statement.' : undefined);
+    const literal: OpParams = {};
+    const props = op.params.properties ?? {};
+    for (const a of s.args) {
+      if (!props[a.name] && op.params.additionalProperties !== true) {
+        const near = nearest(a.name, Object.keys(props));
+        throw this.codeErr('op.param-unknown', a.nameSpan, { name: a.name, op: s.op, list: Object.keys(props).length ? `The parameters are ${listText(Object.keys(props))}.` : 'It takes no parameters.', best: near[0] ?? '' }, { suggestions: near });
+      }
+      if (a.value.k === 'num' || a.value.k === 'str' || a.value.k === 'bool') literal[a.name] = a.value.v;
+    }
+    for (const k of op.params.required ?? []) {
+      if (!seen.has(k)) throw this.codeErr('op.param-missing', s.opSpan, { name: k, op: s.op, others: '' });
+    }
+    if (Object.keys(literal).length) {
+      const { required: _r, ...loose } = op.params as OpSchema & { required?: string[] };
+      void _r;
+      this.checkRunParams({ ...s, args: s.args.filter((a) => a.name in literal) }, loose as OpSchema, literal);
+    }
+    return t;
+  }
+
   /** The compiler of a tree node the kernel parses for the look extension; an error when it is not installed. */
-  private handler<K extends 'look' | 'legend' | 'tintBy'>(k: K, word: string, at: Span): NonNullable<NonNullable<ScriptExtension['handles']>[K]> {
+  protected handler<K extends 'look' | 'legend' | 'tintBy'>(k: K, word: string, at: Span): NonNullable<NonNullable<ScriptExtension['handles']>[K]> {
     const ext = extensions().find((x) => x.handles?.[k]);
     if (!ext) throw this.codeErr('ext.not-built', at, { word, ns: 'look' });
     return ext.handles![k]! as never;
   }
 
   /** A statement that an extension's set refuses (`hide deleted`): the message comes from the extension. */
-  private checkRefused(e: Elements, key: string, stmt: string): void {
+  protected checkRefused(e: Elements, key: string, stmt: string): void {
     const walk = (x: Elements): void => {
       if (x.k === 'ext') {
         const code = this.extSet(x).def.refuse?.[key];
@@ -1309,8 +1534,8 @@ class Compiler {
   // ---- collections, rows
 
   /** The narrow facade an extension compiles with (script-extensions.md A.9). */
-  private fac: CompileCtx | null = null;
-  private facade(): CompileCtx {
+  protected fac: CompileCtx | null = null;
+  protected facade(): CompileCtx {
     if (this.fac) return this.fac;
     const self = this;
     this.fac = {
@@ -1365,7 +1590,7 @@ class Compiler {
   }
 
   /** `the <field> of it` inside a loop over a collection: a field of the row. */
-  private rowField(c: Extract<NonNullable<Ctx>, { kind: 'row' }>, field: string, at: Span): Val {
+  protected rowField(c: Extract<NonNullable<Ctx>, { kind: 'row' }>, field: string, at: Span): Val {
     const f = c.def.fields.find((x) => x.name.toLowerCase() === field.trim().toLowerCase());
     if (f) return f.get(c.row) ?? '';
     const names = c.def.fields.map((x) => x.name);
@@ -1373,7 +1598,7 @@ class Compiler {
   }
 
   /** Elements whose meaning does not change while the script is compiled: no `it`, no variable, no fact of the row of a loop. */
-  private isStatic(e: Elements): boolean {
+  protected isStatic(e: Elements): boolean {
     switch (e.k) {
       case 'query':
         return !(e.subs ?? []).some((x) => x.fact || this.lookup(x.name.toLowerCase()) !== undefined);
@@ -1427,7 +1652,7 @@ class Compiler {
   }
 
   /** The parameters of a `run` against the schema of the operator: an unknown name first, then a missing one, then a value of the wrong kind. */
-  private checkRunParams(s: Extract<Stmt, { kind: 'run' }>, schema: OpSchema, params: OpParams): { ok: true; params: OpParams } {
+  protected checkRunParams(s: Extract<Stmt, { kind: 'run' }>, schema: OpSchema, params: OpParams): { ok: true; params: OpParams } {
     const props = schema.properties ?? {};
     const names = Object.keys(props);
     const list = names.length ? `The parameters are ${listText(names)}.` : 'It takes no parameters.';
@@ -1465,7 +1690,7 @@ class Compiler {
   }
 
   /** The rows whose fields pass the criteria of a `where` (the criteria language over the fields of the collection). */
-  private filterRows<T>(def: CollectionDef, rows: T[], where: Extract<Elements, { k: 'query' }>): T[] {
+  protected filterRows<T>(def: CollectionDef, rows: T[], where: Extract<Elements, { k: 'query' }>): T[] {
     const field = (name: string): CollectionDef['fields'][number] | undefined => def.fields.find((f) => f.name.toLowerCase() === name.toLowerCase());
     const fieldNames = def.fields.map((f) => f.name);
     const text = this.queryText(where);
@@ -1487,14 +1712,17 @@ class Compiler {
   }
 
   /** The generic loop over a collection (A.7). */
-  private forEachIn(s: Extract<Stmt, { kind: 'forEachIn' }>, t: number): number {
+  protected forEachIn(s: Extract<Stmt, { kind: 'forEachIn' }>, t: number): number {
+    return this.runLoop(this.prepareForEachIn(s, t), s.body, t);
+  }
+  protected prepareForEachIn(s: Extract<Stmt, { kind: 'forEachIn' }>, t: number): LoopPlan {
     const found = findCollection(s.collection);
     if (!found) throw this.err(`I do not know the collection \`${s.collection}\`.`, s);
     const def = found.hit.def;
     const ext = found.hit.ext;
     this.what = `repeat for each ${def.item}`;
     if (def.item === 'issue') {
-      return this.forEachIssue({ kind: 'forEachIssue', ...(s.where && 'parts' in s.where ? { where: s.where } : {}), ...(s.where && 'k' in s.where && s.where.k === 'query' ? { criteria: s.where } : {}), ...(s.order ? { order: s.order.by as 'nearest' } : {}), body: s.body, line: s.line, col: s.col, end: s.end }, t);
+      return this.prepareForEachIssue({ kind: 'forEachIssue', ...(s.where && 'parts' in s.where ? { where: s.where } : {}), ...(s.where && 'k' in s.where && s.where.k === 'query' ? { criteria: s.where } : {}), ...(s.order ? { order: s.order.by as 'nearest' } : {}), body: s.body, line: s.line, col: s.col, end: s.end }, t);
     }
     const field = (name: string): CollectionDef['fields'][number] | undefined => def.fields.find((f) => f.name.toLowerCase() === name.toLowerCase());
     const fieldNames = def.fields.map((f) => f.name);
@@ -1509,7 +1737,7 @@ class Compiler {
       if (isPending(r) || this.pendingHit) {
         this.pendingHit = false;
         this.pendingInfo(ext.ns, def.plural);
-        return t;
+        return { count: 0, bind: () => undefined, finish: () => undefined };
       }
       rows = [...r];
     }
@@ -1542,26 +1770,24 @@ class Compiler {
     const savedCtx = this.ctx;
     const savedIndex = this.own('index');
     const savedName = nameKey ? this.own(nameKey) : undefined;
-    try {
-      for (let i = 0; i < rows.length; i++) {
+    return {
+      count: rows.length,
+      bind: (i) => {
         const row = rows[i]!;
         this.ctx = def.source === 'elements' ? { kind: 'element', gid: row as string } : { kind: 'row', def, row, ids: null };
         this.assign('index', i + 1);
         if (nameKey) this.assign(nameKey, def.label(row));
-        const r = this.iterate(s.body, t);
-        t = r.t;
-        if (r.stop) break;
-      }
-    } finally {
-      this.ctx = savedCtx;
-      this.restore('index', savedIndex);
-      if (nameKey) this.restore(nameKey, savedName);
-    }
-    return t;
+      },
+      finish: () => {
+        this.ctx = savedCtx;
+        this.restore('index', savedIndex);
+        if (nameKey) this.restore(nameKey, savedName);
+      },
+    };
   }
 
   /** Stable sort by a value; text in natural order, NULL last. */
-  private sortBy(rows: unknown[], get: (row: unknown) => string | number | boolean | null): unknown[] {
+  protected sortBy(rows: unknown[], get: (row: unknown) => string | number | boolean | null): unknown[] {
     return rows
       .map((r, i) => ({ r, i, v: get(r) }))
       .sort((a, b) => {
@@ -1573,7 +1799,27 @@ class Compiler {
   }
 
   /** One round of a loop body; `exit repeat` stops the loop, `next repeat` goes on with the next round (the time reached is kept). */
-  private iterate(body: readonly Stmt[], t: number): { t: number; stop: boolean } {
+  protected prepareRepeat(n: number): LoopPlan {
+    const saved = this.own('index');
+    return { count: n, bind: (i) => this.assign('index', i + 1), finish: () => this.restore('index', saved) };
+  }
+
+  /** A loop worked out, ready to run its body `count` times: `bind(i)` sets the loop's names for pass `i`, `finish` puts them back. The film compiler (`runLoop`) and the task runner (async) share it. */
+  protected runLoop(plan: LoopPlan, body: readonly Stmt[], t: number): number {
+    try {
+      for (let i = 0; i < plan.count; i++) {
+        plan.bind(i);
+        const r = this.iterate(body, t);
+        t = r.t;
+        if (r.stop) break;
+      }
+    } finally {
+      plan.finish();
+    }
+    return t;
+  }
+
+  protected iterate(body: readonly Stmt[], t: number): { t: number; stop: boolean } {
     try {
       return { t: this.seq(body, t), stop: false };
     } catch (e) {
@@ -1582,30 +1828,34 @@ class Compiler {
     }
   }
 
-  private forEachChunk(s: Extract<Stmt, { kind: 'forEachChunk' }>, t: number): number {
+  protected forEachChunk(s: Extract<Stmt, { kind: 'forEachChunk' }>, t: number): number {
+    return this.runLoop(this.prepareChunk(s), s.body, t);
+  }
+  protected prepareChunk(s: Extract<Stmt, { kind: 'forEachChunk' }>): LoopPlan {
     const key = s.name.toLowerCase();
     if (RESERVED.has(key)) throw this.err(`\`${s.name}\` is a word of the language and cannot be a name.`, s.nameSpan, 'Choose another name, like v or floor.');
     const items = chunksOf(fmtVal(this.evaluate(s.list)), s.unit);
     if (items.length > this.lim.maxIterations) throw this.err(`The text has ${items.length} ${CHUNK_NAME[s.unit]}s; a loop can run at most ${this.lim.maxIterations} times.`, s.list, 'Use a shorter list.');
-    if (items.length === 0) this.warn(`The text has no ${CHUNK_NAME[s.unit]}s, so the loop does not run.`, s.list);
+    if (items.length === 0 && this.mode !== 'check') this.warn(`The text has no ${CHUNK_NAME[s.unit]}s, so the loop does not run.`, s.list);
     const savedName = this.own(key);
     const savedIndex = this.own('index');
-    try {
-      for (let i = 0; i < items.length; i++) {
+    return {
+      count: items.length,
+      bind: (i) => {
         this.assign(key, items[i]!);
         this.assign('index', i + 1);
-        const r = this.iterate(s.body, t);
-        t = r.t;
-        if (r.stop) break;
-      }
-    } finally {
-      this.restore(key, savedName);
-      this.restore('index', savedIndex);
-    }
-    return t;
+      },
+      finish: () => {
+        this.restore(key, savedName);
+        this.restore('index', savedIndex);
+      },
+    };
   }
 
-  private repeatWith(s: Extract<Stmt, { kind: 'repeatWith' }>, t: number): number {
+  protected repeatWith(s: Extract<Stmt, { kind: 'repeatWith' }>, t: number): number {
+    return this.runLoop(this.prepareRepeatWith(s), s.body, t);
+  }
+  protected prepareRepeatWith(s: Extract<Stmt, { kind: 'repeatWith' }>): LoopPlan {
     const key = s.name.toLowerCase();
     if (RESERVED.has(key)) throw this.err(`\`${s.name}\` is a word of the language and cannot be a name.`, s.nameSpan, 'Choose another name, like i or floor.');
     const a = this.num(s.from);
@@ -1616,17 +1866,7 @@ class Compiler {
     if (count > this.lim.maxIterations) throw this.err(`A loop can run at most ${this.lim.maxIterations} times (this one would run ${count}).`, s.to, 'Count a smaller range, or use a bigger `by`.');
     if (count === 0) this.warn(`This loop counts ${s.down ? 'down' : 'up'} from ${fmt(a)} to ${fmt(b)}, so it does not run.`, s.to, s.down ? 'Counting down needs the first value to be the larger one.' : 'To count down, write `down to`.');
     const saved = this.own(key);
-    try {
-      for (let k = 0; k < count; k++) {
-        this.assign(key, s.down ? a - k * step : a + k * step);
-        const r = this.iterate(s.body, t);
-        t = r.t;
-        if (r.stop) break;
-      }
-    } finally {
-      this.restore(key, saved);
-    }
-    return t;
+    return { count, bind: (k) => this.assign(key, s.down ? a - k * step : a + k * step), finish: () => this.restore(key, saved) };
   }
 
   // ---- handlers and functions
@@ -1676,12 +1916,12 @@ class Compiler {
 
   // ---- parameters
 
-  private given(): Map<string, ParamValue> {
+  protected given(): Map<string, ParamValue> {
     return new Map(Object.entries(this.opts.params ?? {}).map(([k, v]) => [k.trim().toLowerCase(), v]));
   }
-  private readonly declared = new Set<string>();
+  protected readonly declared = new Set<string>();
 
-  private declareParam(s: Extract<Stmt, { kind: 'param' }>): void {
+  protected declareParam(s: Extract<Stmt, { kind: 'param' }>): void {
     const key = s.name.toLowerCase();
     if (RESERVED.has(key) || key === 'it' || key === 'index') {
       this.report(this.err(`\`${s.name}\` is a word of the language and cannot be a parameter name.`, s.nameSpan, 'Choose another name, like floor or pause.'));
@@ -1707,7 +1947,7 @@ class Compiler {
     this.paramInfos.push({ name: s.name, kind, default: s.default.v, value, line: s.line, col: s.col, end: s.end });
   }
 
-  private coerceParam(s: Extract<Stmt, { kind: 'param' }>, kind: 'text' | 'number' | 'yesno', g: ParamValue): Val {
+  protected coerceParam(s: Extract<Stmt, { kind: 'param' }>, kind: 'text' | 'number' | 'yesno', g: ParamValue): Val {
     const shown = typeof g === 'string' ? `"${g}"` : String(g);
     if (kind === 'text') return typeof g === 'string' ? g : fmtVal(g);
     if (kind === 'number') {
@@ -1722,7 +1962,7 @@ class Compiler {
     throw this.err(`The parameter \`${s.name}\` is a yes/no value, but the value given is ${shown}.`, s, `Give yes or no, like ${s.name}=yes.`);
   }
 
-  private checkGivenParams(): void {
+  protected checkGivenParams(): void {
     for (const [k, v] of this.opts.params ? Object.entries(this.opts.params) : []) {
       if (this.declared.has(k.trim().toLowerCase())) continue;
       void v;
@@ -1734,7 +1974,7 @@ class Compiler {
 
   // ---- libraries (`use "Name"`)
 
-  private useLibrary(nameText: Text, site: Span, chain: string[]): void {
+  protected useLibrary(nameText: Text, site: Span, chain: string[]): void {
     const name = nameText.v;
     const key = name.trim().toLowerCase();
     if (chain.includes(key)) {
@@ -1789,7 +2029,30 @@ class Compiler {
   }
 
   /** Run a handler (its statements from time `t`) or a function (a value). The arguments are worked out in the caller's frame. */
-  private call(name: string, argNodes: Num[], at: Span, want: 'on' | 'function', t: number): { t: number; value: Val | undefined } {
+  protected call(name: string, argNodes: Num[], at: Span, want: 'on' | 'function', t: number): { t: number; value: Val | undefined } {
+    const { def, errorsBefore } = this.beginCall(name, argNodes, at, want);
+    let value: Val | undefined;
+    let returned = false;
+    try {
+      t = this.seq(def.body, t);
+    } catch (e) {
+      if (!(e instanceof ReturnSignal)) throw e;
+      value = e.value;
+      returned = true;
+      if (e.t !== undefined) t = e.t;
+    } finally {
+      this.endCall();
+    }
+    if (want === 'function' && value === undefined) {
+      // an error inside already says why there is no value; otherwise the function ran off its end
+      if (this.diags.length === errorsBefore && !returned) throw this.err(`The function \`${def.name}\` ended without giving a value back.`, at, `Finish every path of it with \`return <value>\` (line ${def.line} is where it starts).`);
+      value = 0;
+    }
+    return { t, value };
+  }
+
+  /** Check a call, work its arguments out in the caller's frame and enter the frame of the handler or function; `endCall` leaves it. */
+  protected beginCall(name: string, argNodes: Num[], at: Span, want: 'on' | 'function'): { def: DefStmt; errorsBefore: number } {
     const key = name.toLowerCase();
     const def = this.defs.get(key);
     const word = want === 'on' ? 'handler' : 'function';
@@ -1819,39 +2082,26 @@ class Compiler {
     const errorsBefore = this.diags.length;
     const lib = this.defLib.get(def);
     const caller = this.libStack[this.libStack.length - 1];
-    this.frames.push(frame);
+    this.pushFrame(frame);
     this.callStack.push({ name: def.name, line: at.line });
     this.libStack.push(lib ? { name: lib.name, at: caller ? caller.at : at } : null);
-    let value: Val | undefined;
-    let returned = false;
-    try {
-      t = this.seq(def.body, t);
-    } catch (e) {
-      if (!(e instanceof ReturnSignal)) throw e;
-      value = e.value;
-      returned = true;
-      if (e.t !== undefined) t = e.t;
-    } finally {
-      this.frames.pop();
-      this.callStack.pop();
-      this.libStack.pop();
-    }
-    if (want === 'function' && value === undefined) {
-      // an error inside already says why there is no value; otherwise the function ran off its end
-      if (this.diags.length === errorsBefore && !returned) throw this.err(`The function \`${def.name}\` ended without giving a value back.`, at, `Finish every path of it with \`return <value>\` (line ${def.line} is where it starts).`);
-      value = 0;
-    }
-    return { t, value };
+    return { def, errorsBefore };
+  }
+  protected endCall(): void {
+    this.popFrame();
+    this.callStack.pop();
+    this.libStack.pop();
   }
 
-  private callFunction(n: Extract<Num, { k: 'call' }>): Val {
+  protected callFunction(n: Extract<Num, { k: 'call' }>): Val {
     const key = n.name.toLowerCase();
-    if (!this.defs.has(key) && (BUILTIN_FUNCTIONS as readonly string[]).includes(key)) return this.builtin(key, n);
+    const canon = BUILTIN_LOOKUP.get(key);
+    if (!this.defs.has(key) && canon) return this.builtin(canon, n);
     return this.call(n.name, n.args, n, 'function', 0).value!;
   }
 
   /** The built-in maths functions: they work on numbers and give a number. */
-  private builtin(name: string, n: Extract<Num, { k: 'call' }>): number {
+  protected builtin(name: string, n: Extract<Num, { k: 'call' }>): Val {
     const argc = (min: number, max: number, usage: string): void => {
       if (n.args.length < min || n.args.length > max) throw this.err(`\`${name}\` is written ${usage}, but this call gives ${n.args.length} value${n.args.length === 1 ? '' : 's'}.`, n);
     };
@@ -1860,6 +2110,17 @@ class Compiler {
       return v;
     };
     const arg = (i: number): number => this.num(n.args[i]!);
+    const extra = (EXTRA_FUNCTIONS as Record<string, readonly [number, number, string]>)[name];
+    if (extra) {
+      argc(extra[0], extra[1], extra[2]);
+      const args = n.args.map((a) => this.evaluate(a));
+      try {
+        return callExtra(name, args, () => this.todayValue(n));
+      } catch (e) {
+        if (e instanceof FnError) throw this.err(e.message, n, e.hint);
+        throw e;
+      }
+    }
     switch (name) {
       case 'round': {
         argc(1, 2, 'round(x) or round(x, digits)');
@@ -1911,8 +2172,44 @@ class Compiler {
     }
   }
 
+  // ---- tasks: what a film refuses and a task answers
+
+  /** `today()`: films must be reproducible, so only a task (and its check) may read the clock. */
+  protected todayValue(at: Span): string {
+    if (this.mode === 'film') throw this.err('`today()` is not allowed in a film: a film must play the same every time.', at, 'Pass the date in as a parameter (param day default "2027-03-01"), or use a task (script task), which may read the date.');
+    return todayText();
+  }
+  /** How the script is being run: `film` compiles it to a timeline, `check` is the editor's pass over a task, `live` runs it. */
+  protected mode: 'film' | 'check' | 'live' = 'film';
+  setMode(m: 'film' | 'check' | 'live'): void {
+    this.mode = m;
+  }
+  /** `the result` and `the error`. A film has neither; the check reads empty text; the task runner gives the real ones. */
+  protected taskName(key: string, at: Span): Val {
+    if (this.mode === 'check') {
+      this.touchedUnknown = true;
+      return '';
+    }
+    throw this.err(`\`${key}\` exists only in a task.`, at, 'Make the script a task with `script task` as its first line; a film is worked out before it plays, so an operator has not run yet.');
+  }
+  /** `the <field> of the result`. */
+  protected resultField(n: Extract<Num, { k: 'prop' }>): Val {
+    return this.taskName((n.of as Extract<Num, { k: 'var' }>).name, n);
+  }
+  /** `the <field> of it` after `ask`, `answer` or `confirm`: a JSON text or `key: value` lines. */
+  protected valueField(v: Val, field: string, at: Span): Val {
+    void at;
+    if (this.mode === 'check') this.touchedUnknown = true;
+    return kvGet(fmtVal(v), field);
+  }
+  /** The result of an operator as the name `the result` reads it (set by the task runner). */
+  protected jsonField(root: unknown, field: string): Val {
+    const v = jsonPath(root, field);
+    return typeof v === 'number' || typeof v === 'boolean' ? v : renderJson(v);
+  }
+
   /** The next number of the seeded generator (mulberry32), 0 up to 1. The same script text gives the same numbers every time. */
-  private nextRandom(): number {
+  protected nextRandom(): number {
     this.rngState = (this.rngState + 0x6d2b79f5) >>> 0;
     let t = this.rngState;
     t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -1922,15 +2219,15 @@ class Compiler {
 
   // ---- issue rounds
 
-  private issuesNow = false;
+  protected issuesNow = false;
   get usesIssues(): boolean {
     return this.issuesNow;
   }
-  private issueUse: Span | null = null;
-  private issueIdx: { byGuid: Map<string, IssueRef>; byNumber: Map<number, IssueRef> } | null = null;
-  private walker: [number, number] | null = null;
+  protected issueUse: Span | null = null;
+  protected issueIdx: { byGuid: Map<string, IssueRef>; byNumber: Map<number, IssueRef> } | null = null;
+  protected walker: [number, number] | null = null;
   /** The level of the issue the walker stands at (null: not known yet). */
-  private walkerLevel: string | null = null;
+  protected walkerLevel: string | null = null;
   /** The simulated clock, seconds: real walking time at pace, examining and waiting; and the metres walked. The film itself may be sped up. */
   simClock = 0;
   walkedTotal = 0;
@@ -1938,17 +2235,17 @@ class Compiler {
   speed: number | null = null;
   /** `cut levels on|off|auto`: the 3D section box follows the level walked. */
   cut3d: 'on' | 'off' | 'auto' = 'auto';
-  private stairCache: Array<{ x: number; y: number; name?: string }> | null = null;
-  private simValue(key: string): Val | undefined {
+  protected stairCache: Array<{ x: number; y: number; name?: string }> | null = null;
+  protected simValue(key: string): Val | undefined {
     if (key === 'elapsed') return Math.round(this.simClock * 100) / 100;
     if (key === 'walked') return Math.round(this.walkedTotal * 100) / 100;
     return undefined;
   }
-  private stairs(): Array<{ x: number; y: number; name?: string }> {
+  protected stairs(): Array<{ x: number; y: number; name?: string }> {
     return (this.stairCache ??= this.opts.issues?.stairs?.() ?? []);
   }
   /** The stair, ramp or ladder passed between two points, the one that makes the way shortest; undefined without any. */
-  private viaStair(from: readonly [number, number], to: readonly [number, number]): [number, number] | undefined {
+  protected viaStair(from: readonly [number, number], to: readonly [number, number]): [number, number] | undefined {
     let best: [number, number] | undefined;
     let bd = Infinity;
     for (const s of this.stairs()) {
@@ -1958,10 +2255,10 @@ class Compiler {
     return best;
   }
   /** The statuses the script has set so far, so that `the status of it` reads what the round has made of it. */
-  private readonly statusNow = new Map<string, string>();
+  protected readonly statusNow = new Map<string, string>();
 
   /** The issue source, or an error that says how to get one. Marks the script as one that shows the issue pins. */
-  private needIssues(at: Span): IssueSource {
+  protected needIssues(at: Span): IssueSource {
     const src = this.opts.issues;
     if (!src) throw this.err('Issue statements need the issues of the open model, and there are none here.', at, 'Open a model with issues (the Issues tab), then run the script again.');
     this.issuesNow = true;
@@ -1969,7 +2266,7 @@ class Compiler {
     return src;
   }
 
-  private issueIndex(at: Span): NonNullable<Compiler['issueIdx']> {
+  protected issueIndex(at: Span): NonNullable<Compiler['issueIdx']> {
     if (!this.issueIdx) {
       const list = this.needIssues(at).list();
       this.issueIdx = { byGuid: new Map(list.map((i) => [i.guid, i])), byNumber: new Map(list.map((i) => [i.number, i])) };
@@ -1977,14 +2274,14 @@ class Compiler {
     return this.issueIdx;
   }
 
-  private issueByGuid(guid: string, at: Span): IssueRef {
+  protected issueByGuid(guid: string, at: Span): IssueRef {
     const r = this.issueIndex(at).byGuid.get(guid);
     if (!r) throw this.err(`I do not know the issue ${guid}.`, at, 'Use `it` in `repeat for each issue`, or the number of a pin.');
     return r;
   }
 
   /** The issue an expression names: `it` in an issue loop, a pin number, or the guid as text. */
-  private issueOf(n: Num): IssueRef {
+  protected issueOf(n: Num): IssueRef {
     if (n.k === 'var' && n.name.toLowerCase() === 'it') {
       if (this.ctx?.kind !== 'issue') throw this.err('`it` is not an issue here.', n, 'Use it inside `repeat for each issue`, or name the pin number: walk to issue 12.');
       return this.issueByGuid(this.ctx.guid, n);
@@ -2005,7 +2302,7 @@ class Compiler {
   }
 
   /** One fact of an issue; what the script set for the status wins over the real status. */
-  private issueFact(r: IssueRef, field: string): Val {
+  protected issueFact(r: IssueRef, field: string): Val {
     const f = field.trim().toLowerCase();
     switch (f) {
       case 'title':
@@ -2031,7 +2328,10 @@ class Compiler {
     return typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
   }
 
-  private forEachIssue(s: Extract<Stmt, { kind: 'forEachIssue' }>, t: number): number {
+  protected forEachIssue(s: Extract<Stmt, { kind: 'forEachIssue' }>, t: number): number {
+    return this.runLoop(this.prepareForEachIssue(s, t), s.body, t);
+  }
+  protected prepareForEachIssue(s: Extract<Stmt, { kind: 'forEachIssue' }>, t: number): LoopPlan {
     const src = this.needIssues(s);
     let items = src.list();
     if (s.criteria && s.criteria.k === 'query') items = this.filterRows(findCollection('issues')!.hit.def, items, s.criteria);
@@ -2063,22 +2363,20 @@ class Compiler {
     if (ordered.length === 0) this.warn('No issue with a pin matches, so the loop does not run.', s);
     const savedCtx = this.ctx;
     const savedIndex = this.own('index');
-    try {
-      for (let i = 0; i < ordered.length; i++) {
+    return {
+      count: ordered.length,
+      bind: (i) => {
         this.ctx = { kind: 'issue', guid: ordered[i]!.guid };
         this.assign('index', i + 1);
-        const r = this.iterate(s.body, t);
-        t = r.t;
-        if (r.stop) break;
-      }
-    } finally {
-      this.ctx = savedCtx;
-      this.restore('index', savedIndex);
-    }
-    return t;
+      },
+      finish: () => {
+        this.ctx = savedCtx;
+        this.restore('index', savedIndex);
+      },
+    };
   }
 
-  private pinOf(r: IssueRef, s: Span, what: string): [number, number] | null {
+  protected pinOf(r: IssueRef, s: Span, what: string): [number, number] | null {
     if (r.x === null || r.y === null) {
       this.warn(`Issue ${r.number} has no pin, so it cannot ${what}.`, s, 'Place the pin of the issue first.');
       return null;
@@ -2086,11 +2384,11 @@ class Compiler {
     return [r.x, r.y];
   }
 
-  private tagOf(r: IssueRef): string {
+  protected tagOf(r: IssueRef): string {
     return `#${r.number} ${r.type}${r.type ? ' ' : ''}"${r.title}"`;
   }
 
-  private issueWalk(s: Extract<Stmt, { kind: 'issueWalk' }>, t: number): number {
+  protected issueWalk(s: Extract<Stmt, { kind: 'issueWalk' }>, t: number): number {
     const r = this.issueOf(s.issue);
     const to = this.pinOf(r, s, 'be walked to');
     if (!to) return t;
@@ -2117,7 +2415,7 @@ class Compiler {
     return t + w.seconds;
   }
 
-  private issueFly(s: Extract<Stmt, { kind: 'issueFly' }>, t: number): number {
+  protected issueFly(s: Extract<Stmt, { kind: 'issueFly' }>, t: number): number {
     const r = this.issueOf(s.issue);
     if (!this.pinOf(r, s, 'be flown to')) return t;
     const dur = this.secs(s.over, DEFAULT_SECONDS.fly, 'The time');
@@ -2125,7 +2423,7 @@ class Compiler {
     return t + dur;
   }
 
-  private issueExamine(s: Extract<Stmt, { kind: 'issueExamine' }>, t: number): number {
+  protected issueExamine(s: Extract<Stmt, { kind: 'issueExamine' }>, t: number): number {
     const r = this.issueOf(s.issue);
     if (!this.pinOf(r, s, 'be examined')) return t;
     const dur = this.secs(s.for, DEFAULT_SECONDS.caption, 'The time');
@@ -2135,7 +2433,7 @@ class Compiler {
     return t + dur;
   }
 
-  private issueStatus(s: Extract<Stmt, { kind: 'issueStatus' }>, t: number): number {
+  protected issueStatus(s: Extract<Stmt, { kind: 'issueStatus' }>, t: number): number {
     const r = this.issueOf(s.issue);
     const status = (s.complete ? 'Closed' : this.text(s.status!)).trim();
     if (status === '') throw this.err('The status is empty.', s, 'Write it like set status of issue it to "In progress".');
@@ -2144,7 +2442,10 @@ class Compiler {
     return t;
   }
 
-  private forEach(s: Extract<Stmt, { kind: 'forEach' }>, t: number): number {
+  protected forEach(s: Extract<Stmt, { kind: 'forEach' }>, t: number): number {
+    return this.runLoop(this.prepareForEach(s), s.body, t);
+  }
+  protected prepareForEach(s: Extract<Stmt, { kind: 'forEach' }>): LoopPlan {
     let items: Ctx[];
     if (s.each === 'set') {
       const names = this.opts.setNames?.();
@@ -2165,22 +2466,20 @@ class Compiler {
     if (items.length === 0) this.warn(s.each === 'set' ? 'There are no selection sets, so the loop does not run.' : 'No element matches, so the loop does not run.', s.target ?? s);
     const savedCtx = this.ctx;
     const savedIndex = this.own('index');
-    try {
-      for (let i = 0; i < items.length; i++) {
+    return {
+      count: items.length,
+      bind: (i) => {
         this.ctx = items[i]!;
         this.assign('index', i + 1);
-        const r = this.iterate(s.body, t);
-        t = r.t;
-        if (r.stop) break;
-      }
-    } finally {
-      this.ctx = savedCtx;
-      this.restore('index', savedIndex);
-    }
-    return t;
+      },
+      finish: () => {
+        this.ctx = savedCtx;
+        this.restore('index', savedIndex);
+      },
+    };
   }
 
-  private value(v: Value): number | boolean | string | number[] {
+  protected value(v: Value): number | boolean | string | number[] {
     switch (v.k) {
       case 'bool':
         return v.v;
@@ -2198,7 +2497,7 @@ class Compiler {
   }
 
   /** `set <path>` against the settings registry: the path the player gets (the params path of the setting), and the definition to check the value with. */
-  private settingPath(reg: FieldRegistry<SettingDef>, path: string, at: Span): { path: string; def?: SettingDef } {
+  protected settingPath(reg: FieldRegistry<SettingDef>, path: string, at: Span): { path: string; def?: SettingDef } {
     const lower = path.toLowerCase();
     const def = reg.get(path) ?? reg.list().find((d) => d.path.toLowerCase() === lower || (d.aliases ?? []).some((a) => a.toLowerCase() === lower));
     if (def) {
@@ -2219,7 +2518,7 @@ class Compiler {
     throw this.err(`I do not know the setting \`${path}\`.`, at, near.length ? `Did you mean ${near.map((n) => `\`${n}\``).join(' or ')}?` : 'Settings are named like view.sightlines.alphaMax. The page settings.md lists them.');
   }
 
-  private checkPath(path: string, at: Span): string {
+  protected checkPath(path: string, at: Span): string {
     const known = this.opts.paramPaths;
     if (!known || known.length === 0) {
       if (!this.warnedParams) {
@@ -2247,8 +2546,8 @@ class Compiler {
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 
 /** What `it` reads as: the name of a set, the guid of an element or of an issue. */
-function itText(c: NonNullable<Ctx>): string {
-  return c.kind === 'set' ? c.name : c.kind === 'issue' ? c.guid : c.kind === 'row' ? c.def.label(c.row) : c.gid;
+export function itText(c: NonNullable<Ctx>): string {
+  return c.kind === 'set' ? c.name : c.kind === 'issue' ? c.guid : c.kind === 'row' ? c.def.label(c.row) : c.kind === 'value' ? fmtVal(c.v) : c.gid;
 }
 
 /** The JSON-schema keyword a fault message of `validate` (src/ops/schema.ts) is about. */
@@ -2281,6 +2580,7 @@ export function compileProgram(program: Program, parseErrors: ScriptDiagnostic[]
   // R2: syntax errors do not stop the compile; the lines that failed are left out (or poison the names they would define) and the
   // compiler runs as a check, so the name and model errors of the other lines show in the same pass.
   const c = new Compiler(opts, text);
+  if (program.task) c.setMode('check');
   const syntax = parseErrors.some((e) => e.severity === 'error');
   let end = 0;
   try {
@@ -2295,7 +2595,8 @@ export function compileProgram(program: Program, parseErrors: ScriptDiagnostic[]
   const params = c.paramInfos;
   const pending = c.pendingNs.size ? [...c.pendingNs].sort() : undefined;
   const extra = pending ? { pending } : {};
-  if (syntax || errors.some((e) => e.severity === 'error')) return { params, score: null, errors, program, ...extra };
+  if (syntax || errors.some((e) => e.severity === 'error')) return { params, score: null, errors, program, ...(program.task ? { task: true as const } : {}), ...extra };
+  if (program.task) return { params, score: null, errors, program, task: true, ...extra };
   const cues = c.cues.map((q, i) => ({ q, i })).sort((a, b) => a.q.at - b.q.at || a.i - b.i).map((x) => x.q);
   // `speed up N times`, or (without it) a long issue round fitted to about 100 seconds: the whole film is scaled, the simulated clock is not
   const long = Math.max(end, scoreEnd(cues));

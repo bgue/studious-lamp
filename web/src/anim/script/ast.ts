@@ -40,6 +40,8 @@ export type Num = Span &
     | { k: 'not'; a: Num }
     /** `name(arg, arg)`: a call of a `function`. */
     | { k: 'call'; name: string; args: Num[] }
+    /** `value "k" of x`: the value of the line `k: v` of x (or the key of a JSON object text). `keys`: `the keys of x`, one per line. Films and tasks. */
+    | { k: 'kv'; op: 'get' | 'keys'; key?: Num; of: Num }
     /** `the count of <elements>`: how many elements match, in the model as it is when the script compiles. */
     | { k: 'count'; target: Elements }
     /** `the count of clashes` (also changes, activities, systems, issues, sets, storeys): how many rows the collection has. `collection` is `<ns>.<plural>`. */
@@ -124,6 +126,21 @@ export type Stmt =
   | (Base & { kind: 'repeat'; times: Num; body: Stmt[] })
   | (Base & { kind: 'forEach'; each: 'element' | 'set'; target?: Elements; body: Stmt[] })
   | (Base & { kind: 'put'; value: Num; name: string; nameSpan: Span })
+  /** `put <value> into value "k" of <name>`: sets (or adds) the line `k: v` of the text in the name. */
+  | (Base & { kind: 'putKey'; value: Num; key: Num; name: string; nameSpan: Span })
+  /** `global a, b` inside a handler or function: these names are the script-level variables. */
+  | (Base & { kind: 'global'; names: Array<{ name: string; span: Span }> })
+  // ---- tasks (script task): run against the live viewer, statement by statement
+  /** `ask "Question" [default "x"]`: the answer is in `it`. */
+  | (Base & { kind: 'ask'; question: Str; default?: Str })
+  /** `answer "Text" [with "A", "B"]`: the button chosen is in `it`. */
+  | (Base & { kind: 'answer'; text: Str; buttons: Str[] })
+  /** `confirm "Text"`: yes or no in `it`. */
+  | (Base & { kind: 'confirm'; text: Str })
+  /** `stop task ["message"]`. */
+  | (Base & { kind: 'stopTask'; message?: Str })
+  /** `stop on error` / `on error continue`. */
+  | (Base & { kind: 'onError'; stop: boolean })
   // ---- decisions, loops and your own commands
   /** `if c then` ... `else if c then` ... `else` ... `end if`, or the one-line `if c then <statement>`. */
   | (Base & { kind: 'if'; branches: Array<{ cond: Num; body: Stmt[] } & Span>; otherwise?: Stmt[] })
@@ -188,7 +205,7 @@ export type Stmt =
   // ---- operators
   /** `run <operator id> [( name = value, ... )]`: runs a read or view operator of the registry (src/ops) at this moment. Instant.
    *  `export <operator id>(...)` is the same statement with `export` set: it runs an export operator, which hands out a file and changes nothing stored. */
-  | (Base & { kind: 'run'; op: string; opSpan: Span; args: Array<{ name: string; nameSpan: Span; value: Num }>; export?: true })
+  | (Base & { kind: 'run'; op: string; opSpan: Span; args: Array<{ name: string; nameSpan: Span; value: Num }>; export?: true; /** Tasks: `into <name>` keeps the result in a name. */ into?: { name: string; span: Span } })
   // ---- script extensions (docs/design/script-extensions.md A.9)
   /** A statement of an extension: `node` is what its `parse` returned. */
   | (Base & { kind: 'ext'; ext: string; stmt: string; node: unknown })
@@ -232,6 +249,8 @@ export interface ExtUse {
 
 export interface Program {
   body: Stmt[];
+  /** The first line was `script task`: the script runs against the live viewer (src/anim/script/task.ts), not as a film. */
+  task?: true;
   /** Extensions the script uses (parser output, by namespace). */
   exts?: Record<string, ExtUse>;
 }

@@ -7,11 +7,11 @@ export type Cell = 'run' | 'confirm' | 'refuse';
 
 /** The table. `rerun` is for the replay column of `write`. */
 export const GATE: Record<OpEffect, Record<OpVia, Cell>> = {
-  read: { key: 'run', palette: 'run', ui: 'run', script: 'run', agent: 'run', cli: 'run', replay: 'run' },
-  view: { key: 'run', palette: 'run', ui: 'run', script: 'run', agent: 'run', cli: 'run', replay: 'refuse' },
-  write: { key: 'run', palette: 'run', ui: 'run', script: 'refuse', agent: 'run', cli: 'run', replay: 'run' },
-  export: { key: 'run', palette: 'run', ui: 'run', script: 'refuse', agent: 'confirm', cli: 'run', replay: 'refuse' },
-  destructive: { key: 'run', palette: 'run', ui: 'run', script: 'refuse', agent: 'confirm', cli: 'confirm', replay: 'refuse' },
+  read: { key: 'run', palette: 'run', ui: 'run', script: 'run', task: 'run', agent: 'run', cli: 'run', replay: 'run' },
+  view: { key: 'run', palette: 'run', ui: 'run', script: 'run', task: 'run', agent: 'run', cli: 'run', replay: 'refuse' },
+  write: { key: 'run', palette: 'run', ui: 'run', script: 'refuse', task: 'run', agent: 'run', cli: 'run', replay: 'run' },
+  export: { key: 'run', palette: 'run', ui: 'run', script: 'refuse', task: 'refuse', agent: 'confirm', cli: 'run', replay: 'refuse' },
+  destructive: { key: 'run', palette: 'run', ui: 'run', script: 'refuse', task: 'confirm', agent: 'confirm', cli: 'confirm', replay: 'refuse' },
 };
 
 /** Null when the run may go ahead; else why not. `confirmed` is the dialog, `--yes` or the agent chip. */
@@ -19,11 +19,11 @@ export function gate(effect: OpEffect, via: OpVia, o: { confirmed?: boolean; rep
   const cell = GATE[effect][via];
   if (effect === 'write' && via === 'replay' && o.replay !== 'rerun') return { code: 'not_allowed', message: 'Replay only runs operators marked for rerun.' };
   if (cell === 'run') return null;
-  // a script may hand out a file, but only with the explicit `export` statement: it changes nothing that is stored
-  if (effect === 'export' && via === 'script') return o.scriptExport ? null : { code: 'not_allowed', message: 'A script hands out a file with an export statement: export <operator>(...), not run.' };
+  // a script or a task may hand out a file, but only with the explicit `export` statement: it changes nothing that is stored
+  if (effect === 'export' && (via === 'script' || via === 'task')) return o.scriptExport ? null : { code: 'not_allowed', message: `A ${via} hands out a file with an export statement: export <operator>(...), not run.` };
   if (cell === 'confirm') {
     if (o.confirmed) return null;
-    return { code: 'confirm_required', message: via === 'cli' ? `This operator is ${effect}; pass --yes to run it.` : `This operator is ${effect}; the user has to confirm it.` };
+    return { code: 'confirm_required', message: via === 'cli' ? `This operator is ${effect}; pass --yes to run it.` : via === 'task' ? `This operator is ${effect}; the task asks you to confirm it.` : `This operator is ${effect}; the user has to confirm it.` };
   }
-  return { code: 'not_allowed', message: `A ${effect} operator cannot run from ${via === 'script' ? 'a script' : via === 'replay' ? 'a replay' : via}.` };
+  return { code: 'not_allowed', message: `A ${effect} operator cannot run from ${via === 'script' ? 'a script' : via === 'task' ? 'a task' : via === 'replay' ? 'a replay' : via}.` };
 }

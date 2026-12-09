@@ -57,7 +57,7 @@ import type { OptionKey as ExtOptionKey, ParseCtx, ParsedOptions, ScriptExtensio
 export * from './ast';
 
 /** The statement words, in the order of the reference. */
-export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'end'] as const;
+export const STATEMENT_WORDS = ['fly', 'orbit', 'set', 'mode', 'apply', 'show', 'hide', 'isolate', 'select', 'caption', 'label', 'hover', 'wait', 'together', 'repeat', 'put', 'schedule', 'at', 'tint', 'explode', 'collapse', 'focus', 'section', 'run', 'export', 'if', 'else', 'on', 'function', 'return', 'fade', 'param', 'use', 'exit', 'next', 'walk', 'examine', 'complete', 'add', 'subtract', 'log', 'speed', 'cut', 'global', 'ask', 'answer', 'confirm', 'stop', 'end'] as const;
 /** The colour words of `tint` and their colours (#rrggbb). */
 export const COLOUR_NAMES: Readonly<Record<string, string>> = {
   red: '#e53935', orange: '#fb8c00', yellow: '#fdd835', green: '#43a047', teal: '#00897b', cyan: '#00acc1', blue: '#1e88e5', indigo: '#3949ab',
@@ -70,7 +70,7 @@ export const MAX_NESTING = 8;
 /** Words that end a `where` clause (the start of an option) and cannot be a bare column or value there. */
 export const STOP_WORDS: ReadonlySet<string> = new Set(['over', 'ease', 'margin', 'fading', 'for', 'with', 'about', 'by', 'then', 'into']);
 /** Statements that may stand in a function: it computes, it does not act on the timeline. */
-const FUNCTION_KINDS = new Set(['put', 'add', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return']);
+const FUNCTION_KINDS = new Set(['put', 'putKey', 'global', 'add', 'if', 'while', 'repeat', 'repeatWith', 'forEachChunk', 'exitRepeat', 'nextRepeat', 'seed', 'return']);
 /** Words that cannot follow `then` on the same line: they open or close a block, or are top-level only (`param`, `use`). */
 const BLOCK_WORDS = new Set(['together', 'repeat', 'if', 'on', 'function', 'else', 'end', 'param', 'use']);
 const CMP_OPS = new Map<string, '=' | '<>' | '<' | '>' | '<=' | '>='>([['=', '='], ['==', '='], ['<>', '<>'], ['!=', '<>'], ['≠', '<>'], ['<', '<'], ['>', '>'], ['<=', '<='], ['≤', '<='], ['>=', '>='], ['≥', '>=']]);
@@ -333,12 +333,21 @@ function looksLikeChunk(c: Cursor): boolean {
   return false;
 }
 
+/** `value "key" of x` / `value k of x`: the word `value`, one key (text or a name), then `of`. A bare name `value` is still a name. */
+function kvKeyAhead(c: Cursor): boolean {
+  const k = c.peek(1);
+  return !!k && (k.type === 'string' || k.type === 'word') && c.word(2) === 'of';
+}
+
 /** Does the cursor start one of the text, list and property values (so a caption reads it as a value, not as a name)? */
 function startsValue(c: Cursor): boolean {
   const t = c.peek();
   if (!t || t.type !== 'word') return false;
   const w = lowerWord(t);
   const w1 = c.word(1);
+  if (w === 'the' && (w1 === 'result' || w1 === 'error') && c.word(2) !== 'of') return true;
+  if (w === 'the' && w1 === 'keys' && c.word(2) === 'of') return true;
+  if (w === 'value' && kvKeyAhead(c)) return true;
   if (w === 'the') return w1 === 'count' || (w1 === 'elapsed' && c.word(2) === 'time') || (w1 === 'walked' && c.word(2) === 'distance') || (w1 === 'number' && c.word(2) === 'of') || ((FIELD_WORDS.includes(w1) || LIST_WORDS.has(w1) || (c.peek(1)?.type === 'word' && isFieldWord(w1))) && c.word(2) === 'of');
   if (w === 'property') {
     const n = c.peek(1);
@@ -382,6 +391,24 @@ function parsePrimaryImpl(c: Cursor): Num {
       }
       const target = parseElementsArg(c);
       return { k: 'count', target, ...span(tspan(t), target) };
+    }
+    if (w === 'the' && (c.word(1) === 'result' || c.word(1) === 'error') && c.word(2) !== 'of') {
+      const word = c.peek(1)!;
+      c.i += 2;
+      return { k: 'var', name: `the ${word.text.toLowerCase()}`, ...span(tspan(t), tspan(word)) };
+    }
+    if (w === 'the' && c.word(1) === 'keys' && c.word(2) === 'of') {
+      c.i += 3;
+      const of = parseOperand(c);
+      return { k: 'kv', op: 'keys', of, ...span(tspan(t), of) };
+    }
+    if (w === 'value' && kvKeyAhead(c)) {
+      c.i++;
+      const kt = c.next();
+      const key: Num = kt.type === 'string' ? { k: 'str', v: kt.text, ...tspan(kt) } : { k: 'var', name: kt.text, ...tspan(kt) };
+      c.i++; // of
+      const of = parseOperand(c);
+      return { k: 'kv', op: 'get', key, of, ...span(tspan(t), of) };
     }
     if (w === 'the') {
       const w1 = c.word(1);
@@ -1529,6 +1556,60 @@ class Parser {
         endOfStatement(c, [], first === 'add' ? 'An add statement is `add <number> to <name>`.' : 'A subtract statement is `subtract <number> from <name>`.');
         return { kind: 'add', value, name: n.text, nameSpan: tspan(n), sign: first === 'add' ? 1 : -1, ...lineSpan() };
       }
+      case 'global': {
+        if (!this.defKind) throw new ScriptError('`global` is outside a handler or a function.', t0.line, t0.col, t0.end, 'Write it inside `on name ... end name` or `function name ... end name`, to use the names of the script there.');
+        const names: Array<{ name: string; span: Span }> = [];
+        for (;;) {
+          const n = c.peek();
+          if (!n || n.type !== 'word') throw c.fail(`Expected the name of a script-level name after \`global\`, found ${describe(n)}.`, 'For example: global total, count.');
+          c.i++;
+          names.push({ name: n.text, span: tspan(n) });
+          if (!c.eatPunct(',')) break;
+        }
+        endOfStatement(c, [], 'A global line is `global name` or `global name, name`.');
+        return { kind: 'global', names, ...lineSpan() };
+      }
+      case 'ask': {
+        const question = parseStr(c, 'the question');
+        let def: Str | undefined;
+        if (c.eatWord('default')) def = parseStr(c, 'the default answer');
+        endOfStatement(c, ['default'], 'An ask statement is `ask "Question"` or `ask "Question" default "x"`; the answer is `it`.');
+        return { kind: 'ask', question, ...(def ? { default: def } : {}), ...lineSpan() };
+      }
+      case 'answer': {
+        const text = parseStr(c, 'the text to show');
+        const buttons: Str[] = [];
+        if (c.eatWord('with')) {
+          for (;;) {
+            buttons.push(parseStr(c, 'a button label'));
+            if (!c.eatPunct(',')) break;
+          }
+        }
+        endOfStatement(c, ['with'], 'An answer statement is `answer "Text"` or `answer "Text" with "A", "B"`; the button chosen is `it`.');
+        return { kind: 'answer', text, buttons, ...lineSpan() };
+      }
+      case 'confirm': {
+        const text = parseStr(c, 'the question to confirm');
+        endOfStatement(c, [], 'A confirm statement is `confirm "Text"`; `it` is yes or no.');
+        return { kind: 'confirm', text, ...lineSpan() };
+      }
+      case 'stop': {
+        if (c.word() === 'task') {
+          c.i++;
+          let message: Str | undefined;
+          if (!c.atEnd) message = parseStr(c, 'the message');
+          endOfStatement(c, [], 'A stop statement is `stop task` or `stop task "message"`.');
+          return { kind: 'stopTask', ...(message ? { message } : {}), ...lineSpan() };
+        }
+        if (c.word() === 'on' && c.word(1) === 'error') {
+          c.i += 2;
+          endOfStatement(c, [], 'Write `stop on error`.');
+          return { kind: 'onError', stop: true, ...lineSpan() };
+        }
+        throw c.fail(`Expected \`task\` or \`on error\` after \`stop\`, found ${describe(c.peek())}.`, 'Write `stop task` to end a task, or `stop on error` to stop at the first refused operator.');
+      }
+      case 'script':
+        throw new ScriptError('`script task` is only the first line of a script.', t0.line, t0.col, t0.end, 'Put `script task` on the first line (comments may come before it) to make the script a task.');
       case 'log': {
         const text = parseStr(c, 'the text to log');
         endOfStatement(c, [], 'A log statement is `log "text"`, or `log "text " & the title of it`.');
@@ -1686,6 +1767,17 @@ class Parser {
       case 'put': {
         const value = parseFull(c);
         if (!c.eatWord('into')) throw c.fail(`Expected \`into\` and a name after the value, found ${describe(c.peek())}.`, 'For example: put 2 * 3 into pause, or put "Level " & 2 into name.');
+        if (c.word() === 'value' && kvKeyAhead(c)) {
+          c.i++;
+          const kt = c.next();
+          const key: Num = kt.type === 'string' ? { k: 'str', v: kt.text, ...tspan(kt) } : { k: 'var', name: kt.text, ...tspan(kt) };
+          c.i++; // of
+          const target = c.peek();
+          if (!target || target.type !== 'word') throw c.fail(`Expected the name of the text to change after \`of\`, found ${describe(target)}.`, 'For example: put "Open" into value "status" of row.');
+          c.i++;
+          endOfStatement(c, [], 'A put statement is `put <value> into value "key" of <name>`.');
+          return { kind: 'putKey', value, key, name: target.text, nameSpan: tspan(target), ...lineSpan() };
+        }
         const n = c.peek();
         if (!n || n.type !== 'word') throw c.fail(`Expected a name to put the number into, found ${describe(n)}.`);
         c.i++;
@@ -1820,8 +1912,15 @@ class Parser {
             }
           }
         }
-        endOfStatement(c, [], exporting ? 'An export statement is `export <operator id>(name = value, ...)`.' : 'A run statement is `run <operator id>` or `run <operator id>(name = value, ...)`.');
-        return { kind: 'run', op: id.text, opSpan: tspan(id), args, ...(exporting ? { export: true as const } : {}), ...lineSpan() };
+        let into: { name: string; span: Span } | undefined;
+        if (!exporting && c.eatWord('into')) {
+          const n = c.peek();
+          if (!n || n.type !== 'word') throw c.fail(`Expected a name to keep the result in after \`into\`, found ${describe(n)}.`, 'For example: run issues.summary into counts.');
+          c.i++;
+          into = { name: n.text, span: tspan(n) };
+        }
+        endOfStatement(c, [], exporting ? 'An export statement is `export <operator id>(name = value, ...)`.' : 'A run statement is `run <operator id>` or `run <operator id>(name = value, ...) [into <name>]`.');
+        return { kind: 'run', op: id.text, opSpan: tspan(id), args, ...(exporting ? { export: true as const } : {}), ...(into ? { into } : {}), ...lineSpan() };
       }
       case 'fade': {
         if (!(c.eatWord('new') && c.eatWord('elements'))) throw c.fail(`Expected \`new elements\` after \`fade\`, found ${describe(c.peek())}.`, 'For example: fade new elements over 1.5 seconds, or fade new elements instantly.');
@@ -1910,6 +2009,11 @@ class Parser {
         return this.parseIf(c, sl, t0, depth);
       case 'on':
       case 'function':
+        if (first === 'on' && c.word() === 'error' && c.word(1) === 'continue') {
+          c.i += 2;
+          endOfStatement(c, [], 'Write `on error continue`.');
+          return { kind: 'onError', stop: false, ...lineSpan() };
+        }
         return this.parseDef(c, sl, t0, first, depth);
       case 'together': {
         endOfStatement(c, [], '`together` stands alone on its line; the statements follow below it.');
@@ -2372,10 +2476,17 @@ export function parseScript(source: string): ParseResult {
   ruleStack.length = 0;
   let lex: ReturnType<typeof lexScript> = { lines: [], errors: [] };
   let program: Program = { body: [] };
+  let isTask = false;
   const found: ScriptError[] = [];
   const bugs: ScriptDiagnostic[] = [];
   try {
     lex = lexScript(source);
+    // `script task` as the first line that is not a comment: the script is a task
+    const head = lex.lines[0];
+    if (head && head.tokens.length === 2 && lowerWord(head.tokens[0]) === 'script' && lowerWord(head.tokens[1]) === 'task') {
+      lex = { ...lex, lines: lex.lines.slice(1) };
+      isTask = true;
+    }
     const parser = new Parser(lex.lines);
     parser.sourceLines = lines;
     try {
@@ -2390,6 +2501,7 @@ export function parseScript(source: string): ParseResult {
   } finally {
     ruleStack.length = 0;
   }
+  if (isTask) program = { ...program, task: true };
   // one error per line (R2): the first one found stays
   const seen = new Set<number>();
   const errors = [...lex.errors, ...found]

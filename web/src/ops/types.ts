@@ -67,7 +67,8 @@ export type OpLedger = 'never' | 'run' | 'domain';
 export type OpReplay = 'rerun' | 'note';
 
 export type OpHost = 'viewer' | 'cli';
-export type OpVia = 'key' | 'palette' | 'ui' | 'script' | 'agent' | 'cli' | 'replay';
+/** `task`: a `script task` run (src/anim/script/task.ts): it runs read, view and write operators itself, export ones behind an `export` statement. */
+export type OpVia = 'key' | 'palette' | 'ui' | 'script' | 'task' | 'agent' | 'cli' | 'replay';
 
 // ------------------------------------------------------------------ context
 
@@ -214,7 +215,7 @@ export type AnyOp = OpManifest<any, any>;
 export interface RunOptions {
   /** The user confirmed (dialog, `--yes`, the agent chip). Needed for `export` and `destructive` unless via is key, palette or ui. */
   confirmed?: boolean;
-  /** The script wrote `export <operator>(...)`: the explicit statement lets an `export` operator run from a script (it only reads, and hands out a file). */
+  /** The script or task wrote `export <operator>(...)`: the explicit statement lets an `export` operator run from a script or a task (it hands out a file). */
   scriptExport?: boolean;
   /** Open the dialog first (palette and toolbar do, keys do not). */
   ask?: boolean;
