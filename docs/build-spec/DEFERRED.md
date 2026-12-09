@@ -62,6 +62,16 @@ One line each: what, why it waits, and the phase it belongs to. Newest at the bo
 | `PlanInspection` queued offline from a create form (ADR-0033 decision 7a f), 2026-12-08 | It is not a drafting command in `specs/offline-classes.md`; changing that is an owner decision and a schema gate. Owner 2026-12-08: inspections stay online-only | Only if the owner reopens it |
 | Resumable (chunked) upload of one large photo over a poor connection (ADR-0033 decision 7a), 2026-12-08 | A dropped upload is sent again whole; a repeat by content hash makes that safe, only slow | With SF-CREATE if field use shows the need |
 | Last-known prefill and pick lists ("As of") for create forms filled offline (ADR-0033 decision 7a d), 2026-12-08 | Offline create forms start without prefill; a cached list needs the lowest-class rule of ADR-0031 decision 15 | Phase 3, with SF-CREATE |
+| Fullscreen for the viewer pane (ADR-0033 decision 5), 2026-12-09 | Owner: no fullscreen in v1; frame permissions stay minimal (`allow=""`, no `allowfullscreen`) | When field use asks for it: an owner decision and an S3 re-review |
+| Multi-threaded web-ifc in the pane (cross-origin isolation, `SharedArrayBuffer`), 2026-12-09 | Needs isolation headers on every `/web` page and on the viewer; owner accepted single-threaded for v1 | If large models load too slowly: its own ADR |
+| Interactive sign-in for external model files (a popup from the frame), 2026-12-09 | The sandbox allows no popup; owner accepted that external means public or pre-signed links in v1 | With a company host list for external locators (Q-G), if ever |
+| One viewer frame kept alive across page changes (the model reloads after each navigation today), 2026-12-09 | Pages are full server renders; the viewer loads on demand only (ADR-0033 decision 2) | With a web shell that swaps page content, if one is built |
+| Turning the pane back on from the page itself, and a line that says the pane is off, 2026-12-09 | Off draws no rail at all (ADR-0033 decision 10); the switch is on "My preferences" | If people cannot find the switch |
+| Open or collapsed, and the pane width, following a person across browsers, 2026-12-09 | Kept in browser storage by the owner's choice; not a setting | Not planned |
+| MCP read tools for Models and the Models workflow, cut from MOD-1 (P2-VP2), 2026-12-09 | Wave 2 re-cut: MOD-1 keeps records, commands, CLI and the web list page | Wave 3, MOD-2 (same tranche) |
+| `POST /web/p/{project}/viewer/open`, cut from WEB-V1 (P2-VP2), 2026-12-09 | It needs the resolver and Models records; WEB-V1 proves the pane with the fake viewer and a canned packet | Wave 3, MOD-2 (same tranche) |
+| The web inspection create form with a photo, if W2b slips (it is the droppable tail); an inspection planned offline stays deferred (row above), 2026-12-09 | `PlanInspection` is planning, not a field raise: the weakest fit of the four | Wave 4 as a ticket, only if dropped |
+| A run against the owner's real viewer as a release gate, 2026-12-09 | The release proof is the fake viewer and the conformance test; the real viewer is the owner's own sign-off | Owner, when the viewer build is ready |
 
 ## Platform features (owner, 2026-11-07, parts B to E)
 | Item | Why deferred | Phase |
