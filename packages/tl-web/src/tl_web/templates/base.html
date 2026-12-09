@@ -23,6 +23,14 @@
 </main>
 {% if tl_pane_project %}<aside id="tl-viewer" class="tl-viewer" aria-label="Model viewer">
 <button type="button" id="tl-viewer-rail" class="tl-viewer-rail" aria-expanded="false" aria-controls="tl-viewer-slot" hx-get="/web/p/{{ tl_pane_project }}/pane" hx-target="#tl-viewer-slot" hx-swap="innerHTML">Show the model</button>
+<details class="tl-viewer-menu"><summary>Menu</summary>
+{% if csrf %}<form method="post" action="/web/me/preferences">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="viewer_pane" value="off">
+<button type="submit">Turn off for me</button>
+</form>
+{% endif %}<a href="/web/me/preferences">My preferences</a>
+</details>
 <div id="tl-viewer-records" class="tl-viewer-records" aria-live="polite"></div>
 <div id="tl-viewer-slot" class="tl-viewer-slot"></div>
 </aside>
