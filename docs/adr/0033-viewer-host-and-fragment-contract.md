@@ -7,6 +7,11 @@ Amended 2026-12-09, owner-directed: the bridge of decision 5 is two-way (navigat
 default**, decision 5a and the keys of decision 10); the viewer may ask for a fresh packet (`need-packet`, supervisor
 question Q10: yes); the six drafted message shapes (P2-VP2 decision D19) are approved as drafted and merged into one
 version 1 table of twelve types; "What a packet is" added to decision 5
+Amended 2026-12-09 (P2-VP2 Q14, accepted by the orchestrator): the origin rules and the pinned public suffix list live
+in core, `packages/tl-core/src/tl_core/viewer/` (`origin.py`, `data/public_suffix_list.dat`, `PSL.md`), not in `tl-web`;
+the settings write check runs in core and shares one function with the mount check. Shared path-style hosts (object
+storage and static-hosting domains where every tenant is a path or subdomain of one host) are refused as a viewer origin
+(`SHARED_PATH_HOSTS`, found by the S2 security review)
 Date: 2026-12-08
 Deciders: repository owner (decides; approver of every gate); design lead (draft); orchestrator (plan of record
 `build-spec/tranche-2026-12-08.md`, check F1 to F15). New CSP, bearer route, core interface, schema package and
@@ -147,8 +152,9 @@ a new way to name hidden things, so hidden, missing and unknown must answer alik
    optional port; `http://localhost` allowed in dev and test only). It is refused when it equals the product's own
    origin or shares its registrable domain. `viewer.entry_path` (default `/`) is the path loaded.
    **Registrable domain (WEB-V1).** "Same registrable domain" needs the public suffix list. WEB-V1 vendors one
-   pinned copy as a data file in `tl-web` (unmodified, with its notice, date and hash; MPL-2.0 data, not code), read
-   once at mount: no new dependency and no network read. A newer list arrives by a ticket. An unknown suffix
+   pinned copy as a data file in `tl_core/viewer/` (amended 2026-12-09: core, so the settings write check and the
+   mount share one function; unmodified, with its notice, date and hash; MPL-2.0 data, not code), read
+   once at first use: no new dependency and no network read. A newer list arrives by a ticket. An unknown suffix
    follows the list's default rule; an IP address is refused as a viewer origin outside dev and test.
    **Deployment:** the viewer is a static app, so the owner may host its files on any separate domain (object storage
    or a CDN) and name it in the setting; same-site hosting stays refused. **CSP:** `CSP`

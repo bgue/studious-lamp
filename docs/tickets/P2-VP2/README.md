@@ -1,6 +1,6 @@
 # P2-VP2 — the viewer pane, the Models module and photo upload (tranche 2026-12-08, wave 2)
 
-Status: plan checked (r2); b1 merged (S1, S6, S4); b2 merged (S5, S8, T01a); b3 merged (S9, T01c, T20, T21; r5); r5 staged T10, T10b, T19, T14 and released S2 from waiting for T01b (Q13); nothing dispatched by the supervisor; r7 (2026-12-09): S3 and T10b merged; T14c dropped (Q17); r7 split T07 into T07 T07b T07c, T06 into T06a T06b, T18 into T18a T18b by the section 6 check (STATE D50), and staged T11 T07 T07b T07c T08 T06a T06b T18a T18b
+Status: all items merged r7 but T14b (Q16); r8 staged the wave review fixes T22 T23 T24; plan checked (r2); b1 merged (S1, S6, S4); b2 merged (S5, S8, T01a); b3 merged (S9, T01c, T20, T21; r5); r5 staged T10, T10b, T19, T14 and released S2 from waiting for T01b (Q13); nothing dispatched by the supervisor; r7 (2026-12-09): S3 and T10b merged; T14c dropped (Q17); r7 split T07 into T07 T07b T07c, T06 into T06a T06b, T18 into T18a T18b by the section 6 check (STATE D50), and staged T11 T07 T07b T07c T08 T06a T06b T18a T18b
 Supervisor sessions: r1 2026-12-09 (plan), r2 2026-12-09 (rewrite after the plan check, batch 1 specs), r3 2026-12-09 (b1 merged; b2 staged), r4 2026-12-09 (b2 merged; ADR amendment 08736a61 absorbed; b3 staged), r5 2026-12-09 (b3 merged; b4 dispatch, tickets T10 T10b T19 T14 staged)
 Brief sections: §10 (`xref` fields), §10.6, §16, §20.1 (file slots), §23 (models), §25.5 (human gates); ADR-0033 (accepted in full 2026-12-09)
 Branch: `p2/vp2` (from main `482abb68`, main `611f9fbf` merged; P2-VP1 is merged). Plan of record: `docs/build-spec/tranche-2026-12-08.md` (wave 2 note, 2026-12-09). Contract kit stub: `docs/build-spec/viewer-contract-kit.md`.
@@ -53,6 +53,7 @@ The 12 tickets the plan check counted became 9 (T04 and T05 into S2, T13 into S9
 | T18 | Demo script and the late-delivery driver | t | f | C | 0.25 | all merged | none |
 | T21 | Pin the five Models commands in the `tl-api` command-table tests (the two failures S9 found on base; merged r5) | t | l | C | 0 (reserve) | S4 | none |
 | T20 | Mount the upload route: the one `PAGE_MODULES` line for `tl_web.uploads`, the twin list and the two test patches removed (the supervisor may not edit `routers.py`; reserve 0.05) | t | l | C | 0.05 | S8 | none |
+| T22, T23, T24 | Wave review fixes (r8, no points: from reserve): `tl file sweep-held` and the runbook (Sec11 F1; review f), the external notice in `tl model` and `tl scope` output (Sec10 F2), the pin of `PendingUploads.open` readers (Sec9 F5) | t, t, t | f, l, l | C | 0 (reserve) | S8, S4, S5, T19 merged | none |
 
 Totals: A 5.0 (S1 0.5, T01a 0.15, T01c 0.1, T01b 0.25, T01d 0.2, S2 2.4, S3 0.6, T07 0.25, T08 0.2, T06 share 0.35), B 3.0 (S4 1.35, S5 0.75, T10 0.35, T11 0.3, T06 share 0.25), C 3.75 (S6 0.7, S8 0.7, S9 1.05, T14 0.9, T06 share 0.15, T18 0.25). Pieces: 7 counting S4 and S5 as one Models piece in two specs (S2 and S3 are specs of r4, S9 final); S8 and S9 are two branches of one spec pack. Ticket checklist (`01-tiers.md` §6) runs for each ticket when it is staged, after its interface is in the tree.
 

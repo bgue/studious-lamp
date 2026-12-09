@@ -1,5 +1,5 @@
-# P2-VP2 STATE  r=7 base=570ad3aa head=e7661962 C=2 ck=0 gate=n/a wt=/home/user/wt/p2-vp2
-## BOARD   (branch p2/vp2 e7661962; main 570ad3aa merged in; merge each item on pass by dependencies)
+# P2-VP2 STATE  r=8 base=570ad3aa head=e87d17e5 C=3 ck=0 gate=n/a wt=/home/user/wt/p2-vp2
+## BOARD   (branch p2/vp2 e87d17e5; main 570ad3aa merged in; merge each item on pass by dependencies)
 S1 p mrg f b3964cd5 FRAG-0 parser; grammar frozen at tlf:1
 S6 p mrg f 3399da86 slot, max_count, 5 settings rows, pending row
 S4 p mrg f 2ec3ccae Models module; gate 3 line on main
@@ -18,17 +18,20 @@ T10 t mrg f 406b5b13 two GETs; RetireModel/Scope in AGENT_MAY_NOT
 T19 t mrg f 25ff114e outbound pin, S6 F1 tests
 T14 t mrg f 112ddcdb punch create form with photos; F1 F2 LO carry
 T10b t mrg f 32710c82 WebReadClient mirrors, tl-web dependency line
-T11 t stg f - web Models list, plain page; own routers.py line and twin line
-T07 t stg f - preferences page + Sec8 F1 F2 F3 (D50); pane.py preference_view
-T07b t stg f - rail menu "Turn off for me"; base.html + test only
-T07c t stg f - storage keys, width, sign-out clear; after T07b (base.html)
-T08 t stg f - off-tests a b e f g, nav byte pin; after T07 T07b T07c
-T06a t stg l - docs web side (runbook, README, settings rows); at C3
-T06b t stg l - docs Models, uploads runbook, api-compat; at C3
-T18a t stg f - demo clauses 1 to 5; last
-T18b t stg f - demo clauses 6 to 8, late-delivery driver; after T18a
+T11 t mrg f 9e45af31 web Models list, plain page
+T07 t mrg f a18e90f7 preferences page + Sec8 F1 F2 F3 fixed; pane.py preference_view
+T07b t mrg f 18dab60a rail menu "Turn off for me"
+T07c t mrg f 784ecb3b storage keys, width, sign-out clear
+T08 t mrg f 65452a0d off-tests a b e f g, nav byte pin
+T06a t mrg l d6b1e982 docs web side
+T06b t mrg l 4474b16f docs Models, uploads runbook
+T18a t mrg f 821d201d demo clauses 1 to 5
+T18b t mrg f e87d17e5 demo clauses 6 to 8, late driver
 T14b t todo f - RFI form with photos; Q16 with owner
 T14c t abn - inspection form dropped (Q17 a); 0.2 pts to reserve
+T22 t stg f - tl file sweep-held + runbook (Sec11 F1); wave F1 MD
+T23 t stg l - tl model/scope print the external notice (Sec10 F2); wave F2 MD
+T24 t stg l - pin PendingUploads.open readers (Sec9 F5); wave F5 LO
 ## DEC
 D1 2026-12-09 r1 plan over 10 items: plan check asked (rule 8); answered r2 in README Plan check
 D2 2026-12-09 r2 7 pieces, 9 tickets (not 12: 12 was after F10 alone; T04 T05 into S2, T13 into S9, T09 into S4, T19 added); README
@@ -84,35 +87,41 @@ D51 2026-12-09 r7 T11 is a plain page, not a WebLog (no record page, no panel); 
 D52 2026-12-09 r7 S3 as built: person is `user:<name>`; set_preferences lives in tl_core/viewer/pane.py; not-signed-in POST is the middleware 401. T07 adds preference_view; "offer navigation" on a page with no project = valid origin, company allows, own pane on (my choice: owner to see in T07's report)
 D53 2026-12-09 r7 D38 applied in T07c: remembered "open" is a mark on the rail only, never a restore; width needs a control S2 did not ship, so Narrower and Wider in the T07b menu (24 to 48 rem, step 4)
 D54 2026-12-09 r7 batch: T11 + T07 + T07b as one workflow (disjoint paths); T07c after T07b; T08 after T07 T07b T07c; T06a b at C3; T18a then T18b last; T14b waits on Q16
+D55 2026-12-09 r8 wave review fixes: F1 sweep is a CLI ticket T22 (no job kind: the repo's precedent is a cron-run CLI, `tl thread reminders`; no schema, one existing core method; review f because it deletes bytes), F2 T23, F5 T24; disjoint paths, one workflow of three
+D56 2026-12-09 r8 F4 not cheap: a no-op-UPDATE claim in `before` is a core interface change with a two-connection Postgres test, so F3 F4 S9-L1 go to one hardening row in DEFERRED.md, not a ticket
+D57 2026-12-09 r8 DONE docs written by me (prose, no code): ADR-0033 header and decision 5 amended for Q14 (PSL and origin rules in tl_core/viewer/, SHARED_PATH_HOSTS), tranche close notes (Sec8 c d, Q11 class writer, MOD-3 items), docs/reports/P2-VP2/RELEASE-NOTE.md (a to d), 7 DEFERRED rows
 ## SEC
 Sec8 (S3 merge) done, no HI MD: F1 LO pane.py set_preferences lacks require_layer_writer (set_setting does not check: callers do); F2 LO preferences.py unreachable no-person branch answers the company-lock text; F3 LO lock/write race: SettingLockedError would answer 409 JSON not the fixed 403. All three folded into T07 (D50), fix with +t; open until T07 merges
 S3 carry for T08/MOD-2: the CSP header names the viewer origin on every answer, so a "no viewer text" check reads the body only; S3 mutants 5/5 killed
 S2 Sec3 F1 MD fixed@43516e6f (D43); F2 LO 64 KiB json cap counts UTF-16 units not bytes: DONE list; F3 LO dev mode gap when api.public_base_url is empty: DONE list
 T14 F1 F2 LO test-strength notes (text with the orchestrator): carry to DONE list. T14 O1 LO: tl_web.create answers 200 to a well-formed project id that does not exist (create.py outside T14 paths): DONE list, or a Haiku ticket if a slot is free
-S9 L1 LO open: PendingUploads.release deletes object rows at once, not at commit; a failure after the attach hook leaves rows with no staged bytes; wave reviewer checks, fix only if it matters
-S6 F1 LO open: test that `photo` is refused on a correspondence and a commercial item through the generic attach (UnknownSlotError); owner T19 (r5), tests under packages/tl-modules/correspondence/tests
-S6 F3 LO open: quarantined files do not count toward max_count with scan_inline off; S8 pinned it (test_pending_uploads), S9 part 5 fixes the count rule and flips the pin; wave reviewer checks
+S9 L1 LO open -> DEFERRED.md upload hardening row (with F3 F4)
+S6 F1 LO CLOSED by T19 (test_photo_slot_scope.py)
+S6 F3 LO CLOSED by S9 (count rule includes quarantined; pin flipped)
 S6 review had 5 LO in all; three not in my input (orchestrator holds the text); none block
 S4 F1 LO CLOSED: S5 `test_views.py` asserts hidden equals never-existing (repr twins) for every view incl. get_viewpoint (S5 report, tests added)
 S4 F4 LO open: `snapshot` file slot fixture is MOD-3's (schema/fixtures/files/); noted for the tranche
 S4 review fixes F1 to F4 fixed@31b728e9 and 0d7b1213 (D18); full and delta re-review passed
 S5 review full: no findings. S8 review full: F1 F2 F3 LO (F1 gate-pg now verified by the orchestrator: 56 passed); none block; F2 F3 text with the orchestrator
+Wave review f083d275..e87d17e5 (orch r7): 9 findings. F1 MD sweep not called -> T22; F2 MD CLI notice -> T23; F5 LO -> T24; F3 LO F4 LO -> DEFERRED hardening row (D56)
+Sec8 (c)(d) off-tests MOD-2; CSP header names the viewer origin on every answer (a no-viewer-text check reads the body only): MOD-2 tests
+Carried LOs in DEFERRED.md (r8): S2 F2 F3, T14 O1 (create.py 200 for unknown project), S8 F2 F3 + T14 F1 F2 + 3 of S6 five (text with orch: needs orch to paste)
 Sec carry: S2 side closed at r6 (Sec3 done); S3 side closed at r7 (Sec8 done, F1 to F3 LO into T07)
 ## OPEN
-Q9 Sec8 (c) viewer/open refusal and (d) View in model absent: MOD-2 adds the route test; tranche note at DONE needs orch raised r2
-Q11 no class writer for Models records: S5 gives check_model_class and xref_allowed; MOD-2 or any class command must call them; tranche note needs orch raised r3
+Q9 Sec8 (c)(d): MOD-2 adds the route test; tranche note WRITTEN r8 (close notes section)
+Q11 no class writer for Models records: tranche note WRITTEN r8; MOD-2 or any class command must call check_model_class and xref_allowed
 Q16 (with owner r6, orch asked) T14b: the RFI create row needs a view_word (the 404-hides rule in create.py calls normalise_word on it); correspondence has no fine read word in access-words.yaml (its reads use guard("correspondence.read")), so any value would raise AccessWordError. Options: (a) add `correspondence.view: read` to schema/settings/access-words.yaml (data, table word read, no agent holds it; I recommend this), (b) let create.py skip the hide rule for an empty view_word (command's own access check still applies; web code change) needs orch (owner if (a) counts as a permissions line) raised r5
 Q17 CLOSED r7 (a): T14c dropped (D49). The inspection photo form is a later wave (RecordInspectionResult needs its own route)
+Q18 texts of S8 F2 F3, T14 F1 F2 and the 3 unseen S6 LOs: orch holds them; paste into the DONE report or a note for the DEFERRED row needs orch raised r8
 ## NEXT
-1. orch dispatches r7 as one workflow: T11 (p2/vp2-t11-models-list-page), T07 (p2/vp2-t07-preferences-page), T07b (p2/vp2-t07b-rail-menu); all full; disjoint paths; T11 and T07 edit no base.html
-2. then T07c (needs T07b merged: base.html); then T08 (needs T07 T07b T07c merged; its first step re-checks its Interfaces against their reports)
-3. T06a (after T07 T07b T07c T11) and T06b (after T11) at C3; T18a then T18b last; every other item merged first
-4. Q16 answered: write and dispatch T14b; T11 and T07 do not touch create_ui.py. If T14b merges before T18b, add the RFI line to T18b
-5. each merge: update the board; openapi.json regenerated only by a ticket that adds a JSON route (none left: T11 adds a web page, out of the schema)
-6. free slots: two heavy slots free after the workflow; nothing else is ready (S3 and T10b are merged)
-7. DONE round: whole gate, gate-pg on touched dirs, wave security review (Sec4 7 9 10 11 over f083d275..head), report, learnings (S3 and T10b proposals), AGENTS.md and README rows, tranche note for Sec8 (c)(d), Q11, the ADR decision 5 amendment (D36), the DONE list of LO carries (SEC)
+1. orch dispatches one workflow T22 (full) T23 (lite) T24 (lite): disjoint paths; branches p2/vp2-t22-sweep-held, p2/vp2-t23-cli-notice, p2/vp2-t24-pin-pending; merge on pass
+2. then orch: whole gate (just gate), gate-pg on touched dirs (tl-core files, tl-cli, models, tl-web), openapi baseline, demo P2-VP2.sh; small re-check of the three fixes by diff (LO/MD rule), not a new review
+3. DONE round (final): docs/reports/P2-VP2.md (<= 80 lines, from this STATE), learnings, README/AGENTS.md rows (tl file sweep-held; web client table: Models, uploads, pane), README status, then 88 with REPORT
+4. learnings to write then: (S3) a write below a company lock is refused by the service, so a lock test sets the personal value first; settings history is cumulative: count writes from a baseline; (T10b) test_declared_dependencies reads installed metadata: uv sync first, `uv lock --offline` rewrites only the tl-web entry; (T07) the tl_web import allowlist rejects tl_core.services.errors: re-export SettingLockedError from tl_core.viewer.pane (import-as form); (T08) a "no viewer text" check reads the body only, the CSP header names the viewer origin on every answer
+5. T14b stays blocked on Q16 (owner); not part of DONE; plan table row says so in the report
+6. owner to see: D52 (navigation offer on a project-less page), D53 (Narrower and Wider menu items), D25 shapes, fake-host tick box in a browser; all in the report and RELEASE-NOTE
 ## REFS
-Plan docs/tickets/P2-VP2/README.md. Specs: S1 to S6, S8, S9 all merged (S3-pane-preferences.md too). Tickets merged: T01a T01b T01c T01d T10 T10b T14 T19 T20 T21. Staged r7 in docs/tickets/P2-VP2/: T11-models-list-page, T07-preferences-page, T07b-rail-menu, T07c-rail-storage, T08-off-tests, T06a-docs-web-pane, T06b-docs-models-uploads, T18a-demo-clauses-1-5, T18b-demo-clauses-6-8. Reports under docs/reports/P2-VP2/ (S2.md names the interfaces S3 builds on).
+Plan docs/tickets/P2-VP2/README.md. Specs: S1 to S6, S8, S9 all merged (S3-pane-preferences.md too). Tickets merged: all but T14b, T22 to T24. Staged r8: T22-sweep-held-uploads, T23-models-cli-notice, T24-pin-pending-reads. Release note docs/reports/P2-VP2/RELEASE-NOTE.md; wave close notes at the end of docs/build-spec/tranche-2026-12-08.md. Reports under docs/reports/P2-VP2/ (S2.md names the interfaces S3 builds on).
 Provided (held; copied byte for byte; all under docs/tickets/P2-VP2/provided/): bridge-messages.schema.json, samples/*.json, samples/bodies/*.json, test_viewer_kit_schema.py -> T01c; test_viewer_kit_docs.py -> T01b; test_viewer_kit_host.py -> T01d (packages/tl-core/tests/locators/). Merged earlier: test_fragment_vectors.py, test_photo_slots.py, test_upload_settings.py, test_imagesig.py, test_models_rules.py.
 Contract: docs/adr/0033-viewer-host-and-fragment-contract.md (decisions 2, 5, 5a, 10 amended); kit plan docs/build-spec/viewer-contract-kit.md (the text "What a packet is" that bridge.md carries); vectors docs/reference/viewer-contract/fragment-vectors.json; tranche docs/build-spec/tranche-2026-12-08.md.
 Seams: CREATE_UI packages/tl-tui/src/tl_tui/create_ui.py (FormField in action_ui.py), create routes packages/tl-web/src/tl_web/create.py, shell packages/tl-web/src/tl_web/{app.py,routers.py,templates/base.html}, run_command packages/tl-api/src/tl_api/commands.py, slots and uploads packages/tl-core/src/tl_core/files/, viewer core (new) packages/tl-core/src/tl_core/viewer/.
@@ -124,4 +133,3 @@ The permission system refuses: edits to routers.py by the supervisor; overwritin
 ObjectStore Protocol has no delete (S8 added it to fs and s3). csrf.verify reads the multipart form when X-CSRF-Token is missing. The web test world is sqlite only. tl_web may import only a short list of core modules (test_web_imports.py pin): wrap a core read in a core function. htmx does not run script tags: a script loads by dynamic import from tl.js. jsonschema is importable in tl-core tests; node 22 is on PATH.
 Tests of S8 no longer patch PAGE_MODULES (T20 removed it). S9 saw 2 test_commands failures that were base pins from S4 (T21 fixed them). A ticket that adds a route sees test_openapi, route_order.txt and test_auth_review fail until it updates them (T10 names all three).
 Node glob: node --test needs a glob on node 22 (just test-js). A pane test that writes a bad origin now fails at write (WRITE_CHECKS); S2 tests empty WRITE_CHECKS for the read-side defence case. Worktrees for finished branches may linger under /home/user/wt: orchestrator removes.
-S3 learnings (proposed, DONE round): a write below a company lock is refused by the service (SettingLockedError), so a lock test sets the personal value first; settings `history` is cumulative: a test that counts writes takes a baseline. T10b: test_declared_dependencies reads installed metadata, so a pyproject edit needs `uv sync` first; `uv lock --offline` rewrites only the tl-web entry. tl_web.preferences GET is the 404 page until T07 merges.
