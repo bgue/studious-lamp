@@ -61,7 +61,27 @@ export interface SettingEntry extends UndoEntry {
 
 /** Planes that start changing this soon after a settings entry are that entry's doing (the section tool pushes them a frame later). */
 const CLIP_FOLLOWS_SETTINGS_MS = 600;
-export type Entry = ViewEntry | SectionEntry | SelectionEntry | SettingEntry;
+/** The view side of a task run: camera, clip planes, selection and the controls of the panel, as they were at one moment. */
+export interface TaskSnap {
+  pose: ViewPose;
+  clip: ClipState;
+  selection: number[];
+  settings: Map<Controller, unknown>;
+}
+/** A whole task run as one step. `custom` puts back what the stores of the task changed (issues, saved shots, stored settings). */
+export interface TaskEntry extends UndoEntry {
+  kind: 'task';
+  before: TaskSnap;
+  after: TaskSnap;
+  custom?: { undo(): void | Promise<void>; redo?(): void | Promise<void> };
+}
+export type Entry = ViewEntry | SectionEntry | SelectionEntry | SettingEntry | TaskEntry;
+
+/** While a task runs the watches stop: what it changes is recorded once, as one entry, when it ends. */
+export interface UndoGroup {
+  /** Record the run as one step labelled `label` (nothing is recorded when nothing changed and there is no `custom`). */
+  end(label: string, custom?: TaskEntry['custom']): boolean;
+}
 
 export interface UndoApi {
   undo(): boolean;
@@ -75,6 +95,8 @@ export interface UndoApi {
   clear(): void;
   /** True while a camera or clip plane move is still waiting to be recorded (smokes wait for false before they act). */
   readonly settling: boolean;
+  /** Start a group (a task run). Null without a model. */
+  group(): UndoGroup | null;
 }
 
 declare global {
@@ -127,6 +149,7 @@ let lastMoveAt = 0;
 let moving = false;
 /** Frames left in which the clip planes are only re-read (after an undo the section tool pushes its planes on the next frame). */
 let clipHold = 0;
+let held = false;
 let ease: { from: ViewPose; to: ViewPose; start: number; lastPos: [number, number, number] } | null = null;
 // Selection watch.
 let selRef: Set<number> | null = null;
@@ -387,6 +410,57 @@ function easeFrame(app: ViewerApp, t: number): boolean {
   return true;
 }
 
+function takeSnap(app: ViewerApp): TaskSnap {
+  const settings = new Map<Controller, unknown>();
+  for (const c of controllers(app)) if (watched(c)) settings.set(c, c.getValue());
+  return { pose: readPose(app), clip: readClip(app), selection: [...app.controller.selection], settings };
+}
+
+function sameSnap(a: TaskSnap, b: TaskSnap): boolean {
+  if (!viewPoseEqual(a.pose, b.pose) || a.selection.length !== b.selection.length || a.selection.some((x, i) => x !== b.selection[i])) return false;
+  for (const [c, v] of b.settings) if (a.settings.has(c) && !Object.is(a.settings.get(c), v)) return false;
+  return JSON.stringify(a.clip) === JSON.stringify(b.clip);
+}
+
+function beginGroup(app: ViewerApp): UndoGroup {
+  flush(app);
+  endEase(app);
+  const before = takeSnap(app);
+  held = true;
+  let done = false;
+  return {
+    end(label, custom) {
+      if (done) return false;
+      done = true;
+      held = false;
+      const after = takeSnap(app);
+      let pushed = false;
+      if (custom || !sameSnap(before, after)) pushed = stack.push({ kind: 'task', label, at: now(), before, after, ...(custom ? { custom } : {}) });
+      baseline(app);
+      quietUntil = Math.max(quietUntil, now() + 250);
+      return pushed;
+    },
+  };
+}
+
+function applyTask(app: ViewerApp, e: TaskEntry, dir: 'before' | 'after'): void {
+  const snap = dir === 'before' ? e.before : e.after;
+  startEase(app, snap.pose);
+  setSelection(app, snap.selection);
+  putClip(app, snap.clip);
+  for (const [c, v] of snap.settings) {
+    if (!c.domElement.isConnected || Object.is(c.getValue(), v)) continue;
+    try {
+      c.setValue(v);
+    } catch (err) {
+      console.error('[undo] could not apply', err);
+    }
+  }
+  baselineSettings(app);
+  const run = dir === 'before' ? e.custom?.undo : e.custom?.redo;
+  if (run) void Promise.resolve().then(run).catch((err) => console.error('[undo] a store of the task could not be put back', err));
+}
+
 function setSelection(app: ViewerApp, ids: number[]): void {
   app.selectIds(ids);
   selRef = app.controller.selection;
@@ -434,6 +508,7 @@ function apply(app: ViewerApp, e: Entry, dir: 'before' | 'after'): void {
     if (e.clip) putClip(app, dir === 'before' ? e.clip.before : e.clip.after);
   } else if (e.kind === 'section') putClip(app, dir === 'before' ? e.before : e.after);
   else if (e.kind === 'selection') setSelection(app, dir === 'before' ? e.before : e.after);
+  else if (e.kind === 'task') applyTask(app, e, dir);
   else applySetting(app, e, dir);
 }
 
@@ -515,6 +590,7 @@ export const undoPlugin: AppPlugin = {
       get settling() {
         return moving || clipWatch.changing || ease !== null;
       },
+      group: () => (app.controller ? beginGroup(app) : null),
     };
     window.__xrayUndo = api;
     registerAction({
@@ -563,6 +639,7 @@ export const undoPlugin: AppPlugin = {
     if (!app.controller) return;
     const moved = easeFrame(app, t);
     const clock = now();
+    if (held) return moved;
     if (clock < quietUntil) {
       baseline(app); // loading: what changes now is the starting state
       return moved;
