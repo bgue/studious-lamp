@@ -1,7 +1,7 @@
 # P2-VP2 — the viewer pane, the Models module and photo upload (tranche 2026-12-08, wave 2)
 
-Status: plan checked (r2); batch 1 staged (S1, S6, S4), nothing dispatched by the supervisor
-Supervisor sessions: r1 2026-12-09 (plan), r2 2026-12-09 (rewrite after the plan check, batch 1 specs)
+Status: plan checked (r2); b1 merged (S1, S6, S4; r3); b2 staged (T01a, T01b, S5, S8; S9 drafted), nothing dispatched by the supervisor
+Supervisor sessions: r1 2026-12-09 (plan), r2 2026-12-09 (rewrite after the plan check, batch 1 specs), r3 2026-12-09 (b1 merged; b2 staged)
 Brief sections: §10 (`xref` fields), §10.6, §16, §20.1 (file slots), §23 (models), §25.5 (human gates); ADR-0033 (accepted in full 2026-12-09)
 Branch: `p2/vp2` (from main `482abb68`, main `611f9fbf` merged; P2-VP1 is merged). Plan of record: `docs/build-spec/tranche-2026-12-08.md` (wave 2 note, 2026-12-09). Contract kit stub: `docs/build-spec/viewer-contract-kit.md`.
 
@@ -36,7 +36,7 @@ The 12 tickets the plan check counted become 9: T04 and T05 went into S2, T13 in
 | Id | What (plain English) | Kind | Rev | Stream | Pts | Depends on (merged) | Approver |
 |---|---|---|---|---|---|---|---|
 | S1 | FRAG-0: fragment parser `tl_core/locators/fragment.py`, vector file; STRICT numbers (one spelling only); grammar freezes at merge | p | f | A | 0.5 | none | none (ADR) |
-| T01 | Kit, one ticket (was T01 to T03): bridge message schema, `bridge.md`, constraints sheet, grammar page, four sample packets, fake host page `dev/viewer-kit/fake-host.html` (owner's tool) | t | f | A | 0.5 | S1 | none |
+| T01a + T01b | Kit in two tickets (r3: the section 6 check split it, files and lines): T01a bridge message schema and four sample packets (provided reference files, review l); T01b grammar page, `bridge.md`, constraints sheet, fake host page `dev/viewer-kit/fake-host.html` (owner's tool, review f). S2 needs T01a only for the schema | t | l, f | A | 0.5 | S1 | none |
 | S2 | WEB-V1: pane slot and rail in `base.html`, `GET /pane`, `viewerbridge.js`, `viewer.origin/entry_path/pane.*` rows, CSP as a function of the origin, origin refusal rules, pinned public suffix list as data plus the registrable-domain check (was T04), the fake viewer and the conformance test run by `node --test` through `just test-js` (was T05; node 22 at /opt/node22 is present), no `viewer.bytes_*` rows (MOD-2) | p | f | A | 1.5 | S1, T01 (message schema); S6 yaml order by rebase | owner gate 2: line on main 611f9fbf |
 | S3 | A2: key `ui.web.viewer_pane`, layer and lock rules, the one `pane_visible` gate, the preference write route | p | f | A | 0.25 | S2 | owner gate 2 (A2): line present |
 | T07 | "My preferences" page, "Turn off for me" in the rail menu, the two browser storage keys | t | f | A | 0.15 | S3 | none |
@@ -59,8 +59,8 @@ Totals: A 3.25 (S1 0.5, T01 0.5, S2 1.5, S3 0.25, T07 0.15, T08 0.1, T06 share 0
 | Dispatch | Items | Needs merged first |
 |---|---|---|
 | b1 (staged, r2) | S1, S6, S4 builders (three heavy slots) | nothing; S4 may build, it merges only after its `95` |
-| b2 | T01 + T19 workflow; S5 builder; S8 builder | S1 (T01); S6 (T19, S8); S4 (S5) |
-| b3 | S2 builder; S9 builder; T10 workflow | S1 and T01 (S2); S8 (S9); S4 and S5 (T10) |
+| b2 (staged, r3) | T01a + T01b workflow (T19 joins it when its ticket is written); S5 builder; S8 builder (the owner's `95` "S8 upload route" is needed before ITS merge, not before dispatch) | S1 (T01); S6 (S8); S4 (S5): all merged |
+| b3 | S2 builder; S9 builder (spec `S9-photo-create.md` is a draft until S8 merges); T10 workflow | S1 and T01a (S2); S8 (S9); S4 and S5 (T10) |
 | b4 | S3 builder; workflow T11 + T14 | S2 (S3, T11); S9 (T14); T10 (T11) |
 | b5 | workflow T07 + T08; T06 docs; then T18 | S3 (T07, T08); S2 S4 S5 S8 S9 (T06); all (T18) |
 | DONE | whole gate, parity on touched directories, the wave security review, report, learnings, README and `AGENTS.md` rows | C4 |
@@ -70,11 +70,13 @@ Stream A is a dependency chain S1, T01, S2, S3, T07 and T08 (five dispatches, th
 | File | Owner | Rule |
 |---|---|---|
 | `schema/settings/platform.yaml` | S6, then S2, then S3 | Serial by dependency; S6 rows first, S2 and S3 append; a conflict is resolved by rebase at merge |
-| `packages/tl-web/src/tl_web/routers.py` (`PAGE_MODULES`) | the supervisor, at merge | No builder or ticket edits it. One line each: S8 upload route, S3 and T07 preferences, T11 Models list |
+| `packages/tl-web/src/tl_web/routers.py` (`PAGE_MODULES`) | the supervisor, at merge | No builder or ticket edits it. One line each: S8 upload route (`tl_web.uploads`), S3 and T07 preferences, T11 Models list; S8's tests patch `PAGE_MODULES` until the line exists |
 | `pyproject.toml`, `uv.lock` | S4 only | S2's public suffix data and every other item add no dependency |
 | `docs/reference/openapi.json` | orchestrator, at each merge | Baseline at DONE |
 | `base.html`, `app.py`, `static/viewerbridge.js`, the `just test-js` recipe | S2 | |
-| `tl_api/auth.py` | S8 | |
+| `tl_api/auth.py` | S8 | the one `BODY_LIMITS` row |
+| `tl_core/files/{imagesig,uploads}.py`, `tl_web/{uploads,upload_limit}.py`, objectstore `delete` on fs and s3 | S8 | S9 reads, never edits |
+| `packages/tl-web/tests/js/*.test.mjs` | S9 writes its own; S2's `just test-js` runs every file of that directory | |
 | `confidentiality.py` | S4 | S5 is blocked rather than editing it |
 | `create_ui.py`, `tl_web/create.py` | S9, then T14 | |
 | `schema/core/uploads.yaml`, `core.yaml` import | S6 | |
@@ -100,7 +102,7 @@ Three reviews, at most 450 k tokens in all: Sec3 at the S2 merge, Sec8 at the S3
 | 2 `ui.web.viewer_pane` and its page | S3, T07 | present (2026-12-09, A2) |
 | 3 Models schema | S4 | missing: `95` raised in the r2 relay; the line must name the model, scope (storage and external locator), viewpoint as `tl:offline: draft_only` and `CreateFromFragment`; before S4 MERGES, not before it is dispatched; the schema diff summary is in S4's report |
 | 4 `photo` slot | S6 | present (2026-12-08) |
-| 6 web upload route and settings | S6, S8, S9 | present (W2a, 2026-12-09) |
+| 6 web upload route and settings | S6, S8, S9 | S6 and the settings rows: present (W2a, 2026-12-09). S8 route: the owner's own line "S8 upload route" is needed before S8 MERGES (`95` raised r3); S9 rides the same gate |
 
 ## Deferred and decided in the plan
 - Snapshot kind and re-encode (ADR 7a(f,g)): the pending-upload row carries `kind` now (S6); the re-encode in the bounded worker is MOD-3's. Tranche note and the S8 spec say so.

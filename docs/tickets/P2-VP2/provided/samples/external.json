@@ -1,0 +1,10 @@
+{
+ "fragment": "tlf:1/m/01ARZ3NDEKTSV4RRFFQ69G5FAV@~",
+ "label": "Tower A, services (external)",
+ "sources": [
+  {
+   "url": "https://owner-storage.example/models/tower-a-services.ifc",
+   "mode": "external"
+  }
+ ]
+}
