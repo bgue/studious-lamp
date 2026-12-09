@@ -52,6 +52,7 @@ from tl_api.routes import settings as settings_routes
 from tl_api.routes import threads as threads_routes
 from tl_core.auth.types import Principal
 from tl_mod_forms import routes as forms_routes
+from tl_mod_models import routes as models_routes
 from tl_schema.forms import ConformanceReport, FormMetadata
 
 if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as dependencies
@@ -66,6 +67,7 @@ if TYPE_CHECKING:  # annotations only: tl-web does not declare these packages as
     from tl_mod_correspondence import views as correspondence_views
     from tl_mod_correspondence import views_domain as correspondence_domain_views
     from tl_mod_documents import views as document_views
+    from tl_mod_models.routes import ModelBody, ModelDetail
 
 #: Link counts are asked in chunks, as ``ApiClient`` does (the route takes at most 500 ids).
 COUNTS_CHUNK = 200
@@ -131,6 +133,8 @@ MIRRORS: dict[str, str] = {
     "get_requisition": "get_requisition",
     "list_work_orders": "list_work_orders",
     "get_work_order": "get_work_order",
+    "list_models": "models_list",
+    "get_model": "models_get",
 }
 
 
@@ -689,5 +693,51 @@ class WebReadClient:
         """One work order with the key of its requisition."""
         found: WorkOrderDetailBody = self._call_requisitions(
             requisitions_routes.get_work_order, project=project, key=key
+        )
+        return found
+
+    # --- models (P2-VP2) ---
+
+    def _call_models(self, route: Callable[..., Any], **params: Any) -> Any:
+        """A models route: its ``guard(models.view)`` runs first, in the request's context. The
+        route's ``Reader`` nests that guard, so this runs the same authorizer checks and then the
+        route's own access-word check (``_view_reader``: ``models.view`` on the project)."""
+        word = models_routes.VIEW_WORD
+        principal = self._principal
+
+        def run() -> Any:
+            self._ctx.authorizer.authorize(principal, word, self._path)
+            self._ctx.authorize(principal.actor, word, self._path)
+            actor = models_routes._view_reader(  # pyright: ignore[reportPrivateUsage]
+                params["project"], self._ctx, principal.actor, principal
+            )
+            return route(ctx=self._ctx, actor=actor, **params)
+
+        return self._request_context.copy().run(run)
+
+    def list_models(
+        self,
+        project: str,
+        *,
+        status: Literal["active", "retired"] | None = None,
+        storage: Literal["stored", "external"] | None = None,
+        limit: int = 50,
+        after: str | None = None,
+    ) -> list[ModelBody]:
+        """The models a viewer may read, oldest first, one page (no total)."""
+        found: list[ModelBody] = self._call_models(
+            models_routes.list_models,
+            project=project,
+            status=status,
+            storage=storage,
+            limit=limit,
+            after=after,
+        )
+        return found
+
+    def get_model(self, project: str, model_id: str) -> ModelDetail:
+        """One model with its revisions and scopes, as the viewer may read them."""
+        found: ModelDetail = self._call_models(
+            models_routes.get_model, project=project, model_id=model_id
         )
         return found

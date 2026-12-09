@@ -36,6 +36,7 @@ ABSENT = frozenset(
         "get_constraint",
         "get_requisition",
         "get_work_order",
+        "get_model",
         "get_wbs_node",
         "get_path",
         "get_materials_lot",
@@ -70,7 +71,7 @@ def as_json(value: Any) -> Any:
 
 
 def test_the_mirror_count_is_pinned(k: Any) -> None:
-    assert len(MIRRORS) == 59, (
+    assert len(MIRRORS) == 61, (
         "MIRRORS in tl_web/reads.py changed size: twin tickets raise this number in their own "
         "ticket (and add the read to this test's CASES)"
     )
@@ -95,10 +96,9 @@ def test_every_value_is_a_route_function_of_tl_api_routes(world: Any, k: Any) ->
     for method, operation in MIRRORS.items():
         route = by_operation.get(operation)
         assert route is not None, f"{method}: no route with operation_id {operation}"
-        assert route.endpoint.__module__.startswith(("tl_api.routes.", "tl_mod_forms.routes")), (
-            method,
-            route.endpoint,
-        )
+        assert route.endpoint.__module__.startswith(
+            ("tl_api.routes.", "tl_mod_forms.routes", "tl_mod_models.routes")
+        ), (method, route.endpoint)
 
 
 # --- the reads equal the JSON routes ------------------------------------------------------------
@@ -206,6 +206,8 @@ def cases(w: Any) -> dict[str, tuple[tuple[Any, ...], dict[str, Any], dict[str, 
         ),
         "list_work_orders": ((P,), {}, {"project": P}),
         "get_work_order": ((P, "P123-WO-9999"), {}, {"project": P, "key": "P123-WO-9999"}),
+        "list_models": ((P,), {}, {"project": P}),
+        "get_model": ((P, "MOD-NOT-A-MODEL"), {}, {"project": P, "model_id": "MOD-NOT-A-MODEL"}),
     }
 
 
