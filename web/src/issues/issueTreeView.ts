@@ -68,6 +68,7 @@ const CSS = `
 .it-tree .tr.dim { opacity: .5; }
 .it-tree .tr.dim .lbl { text-decoration: line-through; }
 .it-num { flex: 0 0 auto; min-width: 20px; text-align: right; color: var(--sb-dim, #8d99a8); font-size: 11px; font-variant-numeric: tabular-nums; }
+.it-chk { flex: 0 0 auto; margin: 0 2px 0 0; width: 16px; height: 16px; cursor: pointer; accent-color: #3a7bd5; }
 .it-dot { flex: 0 0 9px; width: 9px; height: 9px; border-radius: 50%; background: #7f7f7f; box-shadow: inset 0 0 0 1px rgba(0,0,0,.45); }
 .it-st { flex: 0 0 auto; min-width: 18px; padding: 0 3px; text-align: center; font-size: 10px; line-height: 14px; border-radius: 7px; background: #2a303c; color: #c3ccd8; }
 .it-st.open { background: #4a3a12; color: #ffd37a; } .it-st.progress { background: #14365c; color: #8cc4ff; } .it-st.done { background: #16401f; color: #8fe0a0; }
@@ -391,7 +392,7 @@ export class IssueTreeView {
     const cls = `tr k-issue${isSel ? ' sel' : ''}${isPicked ? ' pk' : ''}${rel?.reference ? ' ref' : ''}${this.host.hiddenIssue(n.guid) ? ' dim' : ''}${active ? ' act' : ''}`;
     return (
       `<div class="${cls}" ${common} data-issue="${esc(n.guid)}" aria-selected="${isSel || isPicked}"${rel?.reference ? ' data-fi-reference=""' : ''} title="${esc(issueTitleTip(t, rel?.distance))}">` +
-      `<span class="caret none"></span><span class="it-num">${t.pinNumber ?? ''}</span><span class="it-dot" style="background:${esc(col ?? '#7f7f7f')}"></span>` +
+      `<span class="caret none"></span>${picked.size > 1 ? `<input type="checkbox" class="it-chk" data-act="chk" tabindex="-1" aria-label="${esc(`Select issue ${t.pinNumber ?? ''} ${t.title}`.replace(/\s+/g, ' ').trim())}"${isPicked ? ' checked' : ''}>` : ''}<span class="it-num">${t.pinNumber ?? ''}</span><span class="it-dot" style="background:${esc(col ?? '#7f7f7f')}"></span>` +
       `<span class="lbl">${esc(t.title)}</span>` +
       (rel?.distance ? `<span class="it-dist" data-fi-distance="${esc(rel.distance)}">${esc(rel.distance)}</span>` : '') +
       (st ? `<span class="it-st ${stCls}" title="${esc(t.topicStatus)}">${esc(st)}</span>` : '') +
@@ -427,7 +428,7 @@ export class IssueTreeView {
       else this.toggleKey(n.key);
       return;
     }
-    if (e.ctrlKey || e.metaKey) {
+    if (hit.act === 'chk' || e.ctrlKey || e.metaKey) {
       this.anchorKey = n.key;
       this.host.pick([n.guid], 'toggle');
     } else if (e.shiftKey) {

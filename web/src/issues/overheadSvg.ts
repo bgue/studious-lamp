@@ -15,7 +15,7 @@ import type { Look, Theme } from './overheadLook';
 import { contentSecurityPolicy } from './overheadGps';
 import type { HtmlOptions } from './overheadGps';
 import { buildLiveHtml } from './overheadGpsPage';
-import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotsJson, shotsMarkup } from './overheadShotsPage';
+import { SHOTS_CSS, SHOTS_SCRIPT, hasShots, shotCaptionScript, shotsJson, shotsMarkup } from './overheadShotsPage';
 import { DEFAULT_LAYOUT } from './overheadDetail';
 import { layoutWanted, pageLayout, planPaneHtml } from './overheadPanel';
 import { progressPart } from './overheadProgress';
@@ -408,6 +408,6 @@ ${progressPart(d.progress, 'block')}<h2>${d.pins.length} issue${d.pins.length ==
 ${rows}
 </tbody></table></div>
 <p class="note">Hover a row to mark its pin; ${lay?.data ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${shots ? `<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}</body></html>
+</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}</body></html>
 `;
 }

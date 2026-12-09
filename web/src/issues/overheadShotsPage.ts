@@ -8,6 +8,12 @@
 
 import type { OverheadData } from './overheadModel';
 import { xml } from './overheadSvg';
+import { CAPTION_JS } from './issueCaption';
+
+/** Some pin has a caption (the export was made with captions on): the 3D picture shows them as the plan does. */
+export const hasCaptions = (d: OverheadData): boolean => d.pins.some((p) => !!p.caption);
+/** The caption layout the picture needs, for a page that does not load it itself (the live map page does). */
+export const shotCaptionScript = (d: OverheadData): string => (hasCaptions(d) ? `<script>${CAPTION_JS}</script>` : '');
 
 /** One picture: the image, its size in pixels, and where each pin falls on it (n, x and y as fractions of the width and height). */
 export interface ShotImage {
@@ -39,6 +45,8 @@ export const SHOTS_CSS = `.xo-shot{background:#fff;border:1px solid #d3d8df;bord
 .xo-3d{position:relative;flex:1 1 0;min-height:200px;background:#e9edf2;border-radius:4px;overflow:hidden;line-height:0}
 .xo-3d img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .xo-3d svg{position:absolute;inset:0;width:100%;height:100%}
+.xo-3dcaps{position:absolute;inset:0;overflow:hidden;pointer-events:none;line-height:1.3}
+.xo-3dcaps .xg-cap{position:absolute;z-index:1;font:600 11px system-ui,sans-serif;line-height:1.3;color:#1c2430;white-space:nowrap;padding:0 3px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
 .xo-3d .xo-k{transform:scale(var(--k,1))}
 .xo-q{cursor:pointer}
 .xo-q circle{stroke:#10151c;stroke-width:1.2}
@@ -56,7 +64,7 @@ export function shotsMarkup(s: ShotsData, d: OverheadData): string {
   const per = !!s.shots && Object.keys(s.shots).length > 0;
   const first = s.area ?? Object.values(s.shots ?? {})[0]!;
   return `<figure class="xo-shot" id="xo-shot" style="margin:0"><h3><span id="xo-shot-title">${s.area ? '3D view of the area' : 'Pick an issue'}</span><button type="button" id="xo-prev" title="The previous issue in the table">Previous</button><button type="button" id="xo-next" title="The next issue in the table">Next</button>${per && s.area ? '<button type="button" id="xo-back" title="Show the whole area again" hidden>Back to the area</button>' : ''}</h3>`
-    + `<div class="xo-3d" id="xo-3d" data-w="${first.w}" data-h="${first.h}"><img id="xo-img" alt="${xml(`3D view of the ${d.regionLabel.toLowerCase()} with the issue pins numbered`)}" ${s.area ? `src="${s.area.src}"` : ''} width="${first.w}" height="${first.h}"><svg id="xo-3dsvg" viewBox="0 0 ${first.w} ${first.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg></div>`
+    + `<div class="xo-3d" id="xo-3d" data-w="${first.w}" data-h="${first.h}"><img id="xo-img" alt="${xml(`3D view of the ${d.regionLabel.toLowerCase()} with the issue pins numbered`)}" ${s.area ? `src="${s.area.src}"` : ''} width="${first.w}" height="${first.h}"><svg id="xo-3dsvg" viewBox="0 0 ${first.w} ${first.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>${hasCaptions(d) ? '<div class="xo-3dcaps" id="xo-3dcaps" aria-hidden="true"></div>' : ''}</div>`
     + `<p id="xo-shot-note">${xml(s.areaNote ?? '')}${per ? ' Select an issue to see its own 3D picture.' : ' Hover or select a pin on the plan or a row of the table to find it here.'}</p></figure>`;
 }
 
@@ -66,6 +74,7 @@ export function shotsJson(s: ShotsData, d: OverheadData): string {
     area: s.area ?? null,
     shots: s.shots ?? {},
     pc: Object.fromEntries(d.pins.map((p) => [p.n, [p.colour, p.title]])),
+    cap: Object.fromEntries(d.pins.filter((p) => p.caption).map((p) => [p.n, [p.caption, p.capRank ?? 0]])),
   };
   return JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
@@ -79,8 +88,14 @@ if(!img||!svg||!tb)return;
 var cur=null,wantArea=false,selN=null,W=Number(box.getAttribute('data-w')),H=Number(box.getAttribute('data-h'));
 function inkOn(hex){var m=/^#?([0-9a-f]{6})$/i.exec(hex);if(!m)return'#fff';var n=parseInt(m[1],16),f=function(c){var v=c/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f((n>>16)&255)+0.7152*f((n>>8)&255)+0.0722*f(n&255)>0.4?'#10151c':'#fff'}
 function scale(){var w=svg.clientWidth||W,h=svg.clientHeight||H;svg.style.setProperty('--k',String(1/Math.min(w/W,h/H)))}
+var cb=$('xo-3dcaps'),drawn=null;
+function caps(){if(!cb||typeof XCAP==='undefined'||!drawn)return;cb.textContent='';var w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;var s=Math.min(w/W,h/H),ox=(w-W*s)/2,oy=(h-H*s)/2,items=[],all=[],i,p,c,x,y,r,e;
+for(i=0;i<drawn.pins.length;i++){p=drawn.pins[i];c=D.cap&&D.cap[p[0]];x=ox+p[1]*W*s;y=oy+p[2]*H*s;all.push({x:x,y:y});if(c)items.push({id:p[0],x:x,y:y,w:XCAP.width(c[0].length),h:XCAP.height(),priority:(p[0]===selN?1e6:0)+c[1]})}
+r=XCAP.layout(items,{pinR:11,width:w,height:h,obstacles:all});
+for(i=0;i<r.placed.length;i++){e=document.createElement('span');e.className='xg-cap';e.setAttribute('data-n',String(r.placed[i].id));e.textContent=D.cap[r.placed[i].id][0];e.style.left=Math.round(r.placed[i].x)+'px';e.style.top=Math.round(r.placed[i].y)+'px';cb.appendChild(e)}
+cb.setAttribute('data-shown',String(r.placed.length));cb.setAttribute('data-hidden',String(r.hidden.length))}
 function draw(im){
-svg.textContent='';W=im.w;H=im.h;svg.setAttribute('viewBox','0 0 '+W+' '+H);box.setAttribute('data-w',W);box.setAttribute('data-h',H);img.setAttribute('width',W);img.setAttribute('height',H);
+svg.textContent='';drawn=im;W=im.w;H=im.h;svg.setAttribute('viewBox','0 0 '+W+' '+H);box.setAttribute('data-w',W);box.setAttribute('data-h',H);img.setAttribute('width',W);img.setAttribute('height',H);
 im.pins.forEach(function(p){var c=D.pc[p[0]]||['#9aa3af',''],g=document.createElementNS(NS,'g'),k=document.createElementNS(NS,'g'),ci=document.createElementNS(NS,'circle'),t=document.createElementNS(NS,'text'),tt=document.createElementNS(NS,'title'),s=String(p[0]);
 g.setAttribute('class','xo-q');g.setAttribute('id','xo-q'+p[0]);g.setAttribute('data-n',p[0]);g.setAttribute('transform','translate('+(p[1]*W).toFixed(1)+' '+(p[2]*H).toFixed(1)+')');
 k.setAttribute('class','xo-k');ci.setAttribute('r',s.length>2?12:10);ci.setAttribute('fill',c[0]);t.setAttribute('dy','.35em');t.setAttribute('fill',inkOn(c[0]));t.setAttribute('font-size',s.length>2?7.5:s.length>1?9:10);t.textContent=s;tt.textContent='#'+p[0]+' '+c[1];
@@ -88,7 +103,7 @@ k.appendChild(ci);k.appendChild(t);k.appendChild(tt);g.appendChild(k);svg.append
 scale();mark()}
 function mark(){var i,q=svg.querySelectorAll('.xo-q'),n=selN,h=document.querySelector('.xo-pin.hl'),hn=h?Number(h.getAttribute('data-n')):null;
 var an=window.XO_NBA;for(i=0;i<q.length;i++){var k=Number(q[i].getAttribute('data-n'));q[i].classList[k===an&&k!==n?'add':'remove']('nba');q[i].classList[k===n?'add':'remove']('sel');q[i].classList[k===hn&&k!==n?'add':'remove']('hl')}
-var s=svg.querySelector('.xo-q.sel');if(s)s.parentNode.appendChild(s)}
+var s=svg.querySelector('.xo-q.sel');if(s)s.parentNode.appendChild(s);caps()}
 function show(im,src,t){if(cur===im&&img.getAttribute('src')===src){mark();return}cur=im;img.src=src;title.textContent=t;draw(im)}
 function sync(){var p=document.querySelector('.xo-pin.sel'),n=p?Number(p.getAttribute('data-n')):null,changed=n!==selN;selN=n;if(changed)wantArea=false;
 var pc=n===null?null:D.pc[n],shot=n===null?null:D.shots[n];
@@ -109,7 +124,8 @@ p.addEventListener('mouseover',function(){p.classList.add('hl')});p.addEventList
 if(!window.XO_GPS)p.addEventListener('click',function(){var n=Number(p.getAttribute('data-n'));if(n!==selN)clickRow(n)})});
 var mo=new MutationObserver(function(ms){var s=false,i;for(i=0;i<ms.length;i++){var t=ms[i].target;if(t.classList&&t.classList.contains('xo-pin')){if(ms[i].attributeName==='class')s=true}}if(s)sync()});
 Array.prototype.forEach.call(document.querySelectorAll('.xo-pin'),function(p){mo.observe(p,{attributes:true,attributeFilter:['class']})});
-if(window.ResizeObserver)new ResizeObserver(scale).observe(box);else window.addEventListener('resize',scale);
+function rs(){scale();caps()}
+if(window.ResizeObserver)new ResizeObserver(rs).observe(box);else window.addEventListener('resize',rs);
 if(D.area){cur=null;draw(D.area)}
 window.XO_SHOTMARK=mark;
 sync();

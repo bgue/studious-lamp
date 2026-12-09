@@ -203,7 +203,7 @@ export const rightSidebarPlugin: AppPlugin = {
           const sel = selNow(app);
           const d = shown === 'element' && sel.length ? propsData(app) : null;
           const h = propsHeader({
-            shown, hasIssue: !!cur, hasElements: sel.length > 0, issueNumber: cur?.number ?? null,
+            shown, hasIssue: !!cur, hasElements: sel.length > 0, issueNumber: cur?.number ?? null, ...(cur?.count ? { issueCount: cur.count } : {}),
             elementName: d ? (d.name ? `${d.name} (${d.ifcClass})` : d.ifcClass) : '', more: Math.max(0, sel.length - 1),
           });
           head.hidden = !h;

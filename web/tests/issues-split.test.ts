@@ -324,6 +324,19 @@ describe('the page with 3D pictures', () => {
     expect(html).toContain('window.XO_GPS=1');
     expect(html.indexOf('xo-pane')).toBeLessThan(html.indexOf('id="xo-map"'));
   });
+  it('puts the captions of the pins on the picture, as the plan has them, and none when the export has none', () => {
+    const cap = { ...data, pins: data.pins.map((p) => ({ ...p, caption: `#${p.n} ${p.title}`, capRank: p.n })) };
+    const html = buildOverheadHtml(cap, { shots });
+    expect(html).toContain('id="xo-3dcaps"');
+    const json = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)![1]!);
+    expect(json.cap['2']).toEqual(['#2 Issue 2', 2]);
+    expect(html).toContain('var XCAP=');
+    expect(html.indexOf('var XCAP=')).toBeLessThan(html.indexOf("getElementById('xo-shots')"));
+    for (const sc of [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!)) expect(() => new Function(sc)).not.toThrow();
+    const plain = buildOverheadHtml(data, { shots });
+    expect(plain).not.toContain('id="xo-3dcaps"');
+    expect(JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(plain)![1]!).cap).toEqual({});
+  });
   it('the picture script is plain JavaScript that parses', () => {
     const html = buildOverheadHtml(data, { shots });
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);

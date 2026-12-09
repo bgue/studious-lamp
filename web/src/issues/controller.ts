@@ -104,6 +104,8 @@ export class IssuesController {
   detailInProps = false;
   /** src/plugins/issues.ts sets this: bring the Properties tab of the right sidebar to the front, showing the issue (an issue was opened on purpose). */
   showInProps: () => void = () => undefined;
+  /** src/plugins/issues.ts sets this: the issues picked as a group (more than one, and no single issue picked since). Empty: the Properties tab shows one issue. */
+  multi: () => string[] = () => [];
   statusFilter: StatusFilter = 'all';
   /** src/plugins/photos.ts sets this: the photo strip of an issue (thumbnails, Photo button, storage line). Absent: no photos block in the detail. */
   photos: { strip(t: BcfTopic): HTMLElement } | null = null;

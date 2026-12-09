@@ -1,5 +1,5 @@
 // Overhead view, the viewer part: a panel over the 3D stage that shows the plan of the issues' pins (overheadModel.ts draws it, overheadSvg.ts
-// writes the files). Pan with a drag, zoom with the wheel or a pinch; "Select area" turns a drag into a rectangle (Shift-drag does too).
+// writes the files). Pan with a drag, zoom with the wheel or a pinch; "Draw export area" in the gear menu turns a drag into the export rectangle; Shift-drag selects the pins in a box.
 // The region (whole model, a level, a partition cell, the section box), the filter checkbox and the layers are in the bar; the two export
 // buttons write the SVG and the HTML of exactly what the view says. DOM only; no three.js. Docs: docs-features/issues.md.
 
@@ -45,6 +45,10 @@ export interface OverheadHost {
   /** The split screen with the 3D view (issues/splitUi.ts): the plan reports what the user does here and takes what happens there. */
   /** The 3D renderer for the pictures of the HTML export. Absent where there is none (the command line): the page is written without pictures. */
   shots?: ShotEnv;
+  /** The issues picked in the list (the multi-selection), by guid. Absent: the plan draws no picked pins and has no box-select. */
+  picked?(): string[];
+  /** Change the picked set: the pins of a Shift-drag box replace it, or join it. */
+  pick?(guids: readonly string[], mode: 'replace' | 'add' | 'toggle'): void;
   link?: {
     /** The split is on (the plan is docked beside the 3D view). */
     active(): boolean;
@@ -226,6 +230,7 @@ const CSS = `
 .xo-map.dk .xo-f{mix-blend-mode:screen}
 .xo-map .xo-pin text{font-family:system-ui,sans-serif;font-weight:700;text-anchor:middle;pointer-events:none}
 .xo-map .xo-pin.sel circle,.xo-map .xo-pin.hl circle{stroke:#e5322d;stroke-width:3.2}
+.xo-map .xo-pin.pk:not(.sel) circle{stroke:#1f7ae0;stroke-width:3}
 .xo-map .xo-pin.sel circle:nth-of-type(2){animation:xo-pulse 1.3s ease-in-out infinite}
 .xo-map .xo-pin.hl:not(.sel) circle:nth-of-type(2){stroke:#f0a500}
 @keyframes xo-pulse{0%,100%{stroke-opacity:1;stroke-width:3.2}50%{stroke-opacity:.35;stroke-width:6}}
@@ -327,7 +332,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   let fitted = false;
   let ui: {
     region: HTMLSelectElement; lookSel: HTMLSelectElement; filter: HTMLInputElement; grid: HTMLInputElement; units: HTMLInputElement; cells: HTMLInputElement; area: HTMLButtonElement; clear: HTMLButtonElement;
-    cols: HTMLElement; status: HTMLElement; map: HTMLElement; svg: SVGSVGElement; world: SVGGElement; rectEl: SVGRectElement; legend: HTMLElement; sb: HTMLElement; nr: HTMLElement; empty: HTMLElement;
+    cols: HTMLElement; status: HTMLElement; map: HTMLElement; svg: SVGSVGElement; world: SVGGElement; rectEl: SVGRectElement; boxEl: SVGRectElement; legend: HTMLElement; sb: HTMLElement; nr: HTMLElement; empty: HTMLElement;
     svgBtn: HTMLButtonElement; htmlBtn: HTMLButtonElement;
     gpsBox: HTMLElement; gps: HTMLInputElement; geoNote: HTMLElement; estimate: HTMLElement; areaChk: HTMLInputElement; areaCam: HTMLSelectElement; shotsChk: HTMLInputElement;
     cam: SVGGElement; walk: SVGGElement; clusters: SVGGElement; clist: HTMLElement; split: HTMLButtonElement; look: HTMLButtonElement;
@@ -384,7 +389,9 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   /** The selected and hovered pins carry their classes; the selected one is on top of every other. */
   function applyMarks(): void {
     if (!ui) return;
-    for (const x of Array.from(ui.world.querySelectorAll('.xo-pin.sel, .xo-pin.hl'))) x.classList.remove('sel', 'hl');
+    for (const x of Array.from(ui.world.querySelectorAll('.xo-pin.sel, .xo-pin.hl, .xo-pin.pk'))) x.classList.remove('sel', 'hl', 'pk');
+    const picked = host.picked?.() ?? [];
+    if (picked.length > 1) for (const g of picked) { const n = pinOfGuid(g); if (n !== null) pinEl(n)?.classList.add('pk'); }
     if (hoverN !== null) pinEl(hoverN)?.classList.add('hl');
     const e = selN !== null ? pinEl(selN) : null;
     if (e) { e.classList.add('sel'); e.parentNode?.appendChild(e); }
@@ -810,7 +817,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
   function wire(map: HTMLElement): void {
     const ptrs = new Map<number, { x: number; y: number }>();
     let lastHover: number | null = null;
-    let drag: { kind: 'pan' | 'rect'; sx: number; sy: number; cx: number; cy: number; moved: boolean; start: { x: number; y: number }; target: Element | null } | null = null;
+    let drag: { kind: 'pan' | 'rect' | 'box'; sx: number; sy: number; cx: number; cy: number; moved: boolean; start: { x: number; y: number }; target: Element | null } | null = null;
     let pinch: { d: number; s: number } | null = null;
     map.addEventListener('pointerdown', (e) => {
       try { map.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
@@ -823,8 +830,8 @@ export function createOverheadView(host: OverheadHost): OverheadView {
         return;
       }
       if (ptrs.size > 2) return;
-      const rect = (areaMode || e.shiftKey) && e.button === 0;
-      drag = { kind: rect ? 'rect' : 'pan', sx: e.clientX, sy: e.clientY, cx: vp.cx, cy: vp.cy, moved: false, start: toPlan(e.clientX, e.clientY), target: e.target as Element };
+      const kind = e.button !== 0 ? 'pan' : areaMode ? 'rect' : e.shiftKey && host.pick ? 'box' : 'pan';
+      drag = { kind, sx: e.clientX, sy: e.clientY, cx: vp.cx, cy: vp.cy, moved: false, start: toPlan(e.clientX, e.clientY), target: e.target as Element };
     });
     map.addEventListener('pointermove', (e) => {
       if (!ptrs.has(e.pointerId)) return;
@@ -853,10 +860,11 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       } else {
         const p = toPlan(e.clientX, e.clientY);
         const r: Rect = [Math.min(drag.start.x, p.x), Math.min(drag.start.y, p.y), Math.max(drag.start.x, p.x), Math.max(drag.start.y, p.y)];
-        ui!.rectEl.setAttribute('x', String(r[0]));
-        ui!.rectEl.setAttribute('y', String(-r[3]));
-        ui!.rectEl.setAttribute('width', String(r[2] - r[0]));
-        ui!.rectEl.setAttribute('height', String(r[3] - r[1]));
+        const el = drag.kind === 'box' ? ui!.boxEl : ui!.rectEl;
+        el.setAttribute('x', String(r[0]));
+        el.setAttribute('y', String(-r[3]));
+        el.setAttribute('width', String(r[2] - r[0]));
+        el.setAttribute('height', String(r[3] - r[1]));
       }
     });
     const end = (e: PointerEvent): void => {
@@ -865,7 +873,9 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       const d = drag;
       if (!d || ptrs.size) return;
       drag = null;
-      if (d.kind === 'rect' && d.moved) {
+      if (d.kind === 'box' && d.moved) {
+        boxSelect(d.start, toPlan(e.clientX, e.clientY), e.ctrlKey || e.metaKey);
+      } else if (d.kind === 'rect' && d.moved) {
         const p = toPlan(e.clientX, e.clientY);
         if (Math.abs(p.x - d.start.x) * 1 > vp.s * 6 && Math.abs(p.y - d.start.y) > vp.s * 6) setRect([d.start.x, d.start.y, p.x, p.y]);
         else updateRectEl();
@@ -918,6 +928,17 @@ export function createOverheadView(host: OverheadHost): OverheadView {
       applyView();
     }, { passive: false });
     map.addEventListener('dblclick', () => fit());
+  }
+
+  /** Shift-drag: the pins inside the box are the picked set (Ctrl or Cmd with it: they join the set). Pins in a merged count bubble count too. */
+  function boxSelect(a: { x: number; y: number }, b: { x: number; y: number }, add: boolean): void {
+    if (ui) { for (const k of ['width', 'height'] as const) ui.boxEl.setAttribute(k, '0'); }
+    if (!data || !host.pick) return;
+    const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+    const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+    const hit = data.pins.filter((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1).map((p) => p.guid);
+    host.pick(hit, add ? 'add' : 'replace');
+    host.say(`${hit.length} issue${hit.length === 1 ? "" : "s"} selected in the box.`);
   }
 
   /** The size of the HTML with the options now, for the dialog. */
@@ -990,7 +1011,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     const grid = chk('Grid', 'grid', 'Grid axes of the model');
     const units = chk('Units', 'units', 'Outline and name the units of the partitions');
     const cells = chk('Cells', 'cells', 'Outline and name the cells (bays, spaces) of the partitions');
-    const areaBtn = el('button', undefined, { type: 'button', 'data-act': 'overhead-area', 'aria-pressed': 'false', title: 'Drag a rectangle on the plan (or hold Shift and drag): only its issues are exported' }, 'Select area');
+    const areaBtn = el('button', undefined, { type: 'button', 'data-act': 'overhead-area', 'aria-pressed': 'false', title: 'Then drag a rectangle on the plan: only its issues are exported. Shift-drag selects the pins in a box instead.' }, 'Draw export area');
     areaBtn.addEventListener('click', () => { areaMode = !areaMode; areaBtn.setAttribute('aria-pressed', String(areaMode)); ui!.map.classList.toggle('area', areaMode); if (areaMode) popClose(); });
     const clear = el('button', undefined, { type: 'button', 'data-act': 'overhead-clear', title: 'Back to the whole region' }, 'Clear area');
     clear.addEventListener('click', () => setRect(null));
@@ -1154,6 +1175,13 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     rectEl.setAttribute('vector-effect', 'non-scaling-stroke');
     rectEl.setAttribute('pointer-events', 'none');
     rectEl.setAttribute('data-overhead-rect', '');
+    const boxEl = document.createElementNS(ns, 'rect') as SVGRectElement;
+    boxEl.setAttribute('fill', 'rgba(31,122,224,.14)');
+    boxEl.setAttribute('stroke', '#1f7ae0');
+    boxEl.setAttribute('stroke-width', '1.6');
+    boxEl.setAttribute('vector-effect', 'non-scaling-stroke');
+    boxEl.setAttribute('pointer-events', 'none');
+    boxEl.setAttribute('data-overhead-box', '');
     const clusters = document.createElementNS(ns, 'g') as SVGGElement;
     clusters.setAttribute('class', 'xo-clusters');
     const cam = document.createElementNS(ns, 'g') as SVGGElement;
@@ -1165,7 +1193,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     nbG = document.createElementNS(ns, 'g') as SVGGElement;
     nbG.setAttribute('class', 'xo-nbg');
     nbG.setAttribute('pointer-events', 'none');
-    svg.append(world, nbG, clusters, walk, cam, rectEl);
+    svg.append(world, nbG, clusters, walk, cam, rectEl, boxEl);
     const legend = el('div', 'xo-legend', { 'data-overhead-legend': '' });
     const sb = el('div', 'xo-ov sb');
     const nr = el('div', 'xo-ov nr');
@@ -1272,7 +1300,7 @@ export function createOverheadView(host: OverheadHost): OverheadView {
     nbUi = { chip: nbChip, box: nbBox, btn: nbBtn, this_: nbThis, anchor: nbAn, same: nbSame, count: nbCount, sel: nbSel, pos: nbPos, dir: nbDirEl, prev: nbPrev, next: nbNext, chips: nbChips };
     root.append(bar, status, nbBox, map);
     host.stage.appendChild(root);
-    ui = { region, lookSel, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, walk, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
+    ui = { region, lookSel, filter, grid, units, cells, area: areaBtn, clear, cols, status, map, svg, world, rectEl, boxEl, legend, sb, nr, empty, svgBtn, htmlBtn, gpsBox, gps, geoNote, cam, walk, clusters, clist, split, look, estimate, areaCam, areaChk: area, shotsChk: shots };
     refreshGps();
     wire(map);
     onCaptionPrefs(() => { if (ui && root && !root.hidden && data) render(false); });

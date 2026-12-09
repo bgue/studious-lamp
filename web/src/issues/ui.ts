@@ -25,6 +25,8 @@ import { captionPrefs, setCaptionPrefs } from './captionPrefs';
 import { captionOn } from './issueCaption';
 import { topicTargets } from './reportModel';
 import { propRowsOf } from '../ui/propsView';
+import { buildMultiSummary, FIELD_NAME } from './multiSummary';
+import type { SummaryKey } from './multiSummary';
 
 const STYLE_ID = 'issues-styles';
 const CSS = `
@@ -72,6 +74,10 @@ textarea.is-in { resize: vertical; }
 .is-prop-act { display: flex; gap: 6px; flex-wrap: wrap; }
 .is-prop-act button { min-height: 26px; }
 .is-prop-snap { width: 100%; max-height: 90px; object-fit: cover; border-radius: 3px; border: 1px solid var(--is-line); background: #0e1218; display: block; }
+.is-multi-row { display: flex; flex-direction: column; gap: 3px; padding: 6px 0; border-bottom: 1px solid var(--is-line); }
+.is-multi-row .is-h { margin-top: 0; }
+.is-multi-val { font-weight: 700; }
+.is-multi-val.mixed { color: #ffd37a; font-style: italic; }
 .is-empty { color: var(--is-dim); padding: 10px; text-align: center; }
 .is-banner { border: 1px solid #8a6a1c; background: #3a2e10; color: #ffe2a0; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .is-head { display: flex; align-items: center; gap: 6px; }
@@ -484,6 +490,24 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
   }
 
   // ---------------------------------------------------------------- issue detail
+
+  /** Several issues picked: the shared values, and one control per field to set it on all of them. */
+  function multiSummary(topics: BcfTopic[]): HTMLElement[] {
+    const ext = bcf.project.extensions;
+    const uniq = (...l: Array<Array<string | undefined>>): string[] => [...new Set(l.flat().filter((x): x is string => !!x))];
+    const options: Record<SummaryKey, string[]> = {
+      status: uniq(DEFAULT_STATUSES, ext.topicStatuses, bcf.currentTopics.map((x) => x.topicStatus)),
+      priority: uniq(DEFAULT_PRIORITIES, ext.priorities, bcf.currentTopics.map((x) => x.priority)),
+      type: uniq(DEFAULT_TYPES, ext.topicTypes, bcf.currentTopics.map((x) => x.topicType)),
+      assignee: uniq(ext.users, bcf.currentTopics.map((x) => x.assignedTo)),
+    };
+    const guids = topics.map((t) => t.guid);
+    return buildMultiSummary(topics, {
+      options: (k) => options[k],
+      set: (k, v) => { void window.__xrayField?.setFields(guids, { [FIELD_NAME[k]]: v }); },
+      clear: () => { window.__xrayField?.pick([], 'replace'); },
+    });
+  }
 
   function issueDetail(t: BcfTopic): HTMLElement[] {
     const out: HTMLElement[] = [];
@@ -898,7 +922,9 @@ export function buildIssuesPanel(host: HTMLElement, c: IssuesController, mode: '
       // The Properties tab of the right sidebar: the selected issue (a click in the tree, the plan or a pin), else the open detail.
       const sel = bcf.selectedTopic ? bcf.topic(bcf.selectedTopic) : undefined;
       const topic = sel ?? (d?.kind === 'issue' ? bcf.topic(d.id) : undefined);
-      if (topic) kids.push(...issueDetail(topic));
+      const many = c.multi().map((g) => bcf.topic(g)).filter((t): t is BcfTopic => !!t);
+      if (many.length > 1) kids.push(...multiSummary(many));
+      else if (topic) kids.push(...issueDetail(topic));
       else kids.push(el('div', 'is-meta', { 'data-issue-hint': '' }, 'Select an issue in the Issues list, on the plan or in the 3D view: its details show here.'));
     } else if (mode === 'issues') {
       const topic = d?.kind === 'issue' && !c.detailInProps ? bcf.topic(d.id) : undefined;
