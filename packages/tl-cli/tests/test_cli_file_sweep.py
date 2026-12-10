@@ -90,9 +90,16 @@ def test_a_second_run_sweeps_nothing(env: dict[str, str]) -> None:
     assert result.stdout.splitlines() == ["swept 0"]
 
 
-def test_an_unconfigured_store_is_an_error_and_deletes_nothing(env: dict[str, str]) -> None:
+def test_an_unconfigured_store_is_an_error_and_deletes_nothing(
+    env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     expired = receive(env, jpeg(6), "user:a", NOW - timedelta(hours=48))
-    result = run(env | {"TL_OBJECT_ROOT": None, "TL_ENV": None}, "file", "sweep-held")
+    # Remove the two settings rather than setting them to None: the Postgres sign-in helper in
+    # conftest.py patches os.environ with the env it is given, and None is not a valid value there.
+    monkeypatch.delenv("TL_OBJECT_ROOT", raising=False)
+    monkeypatch.delenv("TL_ENV", raising=False)
+    unset = {k: v for k, v in env.items() if k not in ("TL_OBJECT_ROOT", "TL_ENV")}
+    result = run(unset, "file", "sweep-held")
     assert result.exit_code == 1
     assert "error:" in result.stderr
     assert set(held(env)) == {expired}
