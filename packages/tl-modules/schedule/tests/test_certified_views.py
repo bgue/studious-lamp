@@ -145,8 +145,10 @@ def test_every_activity_column_comes_from_the_typed_rows(world: ScheduleWorld) -
     world.certify(two)
     table = read(world, certified.certified_activities, "MAIN", 1, limit=1000)
     activities = {a.activity_id: a for a in typed(world, registry.activities, two)}
+    day_hours = typed(world, registry.day_hours, two)
     assert table.total == len(activities) == len(table.rows)
     assert table.header.schedule == "MAIN" and table.next_offset is None
+    assert any(a.remaining_duration_hr is not None for a in activities.values())
     for out in table.rows:
         a = activities[out.activity_id]
         assert (out.name, out.wbs_id, out.wbs_path, out.calendar_id, out.status) == (
@@ -156,13 +158,25 @@ def test_every_activity_column_comes_from_the_typed_rows(world: ScheduleWorld) -
             a.calendar_id,
             a.status,
         )
-        assert (out.target_start, out.early_finish, out.actual_start, out.critical) == (
+        assert (out.target_start, out.target_finish, out.early_start) == (
             a.target_start,
+            a.target_finish,
+            a.early_start,
+        )
+        assert (out.early_finish, out.actual_start, out.actual_finish, out.critical) == (
             a.early_finish,
             a.actual_start,
+            a.actual_finish,
             a.critical,
         )
         assert out.percent_complete == a.percent_complete
+        # The days rule: the calendar's hours per day, 8 when the calendar is unknown.
+        day_hr = day_hours.get(a.calendar_id) or 8.0
+        expected_remaining = (
+            None if a.remaining_duration_hr is None else round(a.remaining_duration_hr / day_hr, 2)
+        )
+        assert out.remaining_duration_days == expected_remaining
+    assert any(out.remaining_duration_days is not None for out in table.rows)
     assert any(out.calendar_name is not None for out in table.rows)
 
 
