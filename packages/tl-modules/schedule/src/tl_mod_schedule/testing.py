@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+from contextlib import nullcontext
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +22,15 @@ from tl_adapters.objectstore.fs import FsObjectStore
 from tl_core.files.service import CompleteUpload, FileResult, FileService, RegisterUpload
 from tl_core.services.commands import CommandResult, CreateRecord
 from tl_core.services.records import handle_create_record
+from tl_core.util import effective_time
 from tl_xer.synth import Scenario, make_xer, week_pair
 
 from tl_mod_schedule import registry
 from tl_mod_schedule.handlers.activity import LinkActivity, handle_link_activity
+from tl_mod_schedule.handlers.certify import (
+    CertifyScheduleSnapshot,
+    handle_certify_schedule_snapshot,
+)
 from tl_mod_schedule.handlers.publish import (
     PublishScheduleSnapshot,
     handle_publish_schedule_snapshot,
@@ -43,6 +50,8 @@ from tl_mod_schedule.worker import build_worker
 PROJECT = "project:P123"
 BASE: dict[str, Any] = {"actor": "user:u", "source": "test", "scope": PROJECT}
 XER_TYPE = "application/octet-stream"
+#: The document controller account ``ScheduleWorld.certify`` acts as (created on first use).
+CONTROLLER = "user:ctl"
 
 
 class ScheduleWorld:
@@ -178,6 +187,46 @@ class ScheduleWorld:
         if check:
             self.work()
         return made
+
+    def ensure_controller(self) -> str:
+        """An account that holds the document controller role; its actor. A no-op when it exists."""
+        from tl_core.auth import accounts
+        from tl_core.auth.queries import find_account
+
+        name = CONTROLLER.partition(":")[2]
+        with open_uow(self.db) as uow:
+            if find_account(uow.conn(), username=name) is None:
+                accounts.create_account(
+                    uow, username=name, display_name="Controller", kind="person",
+                    roles=["document_controller"], password=None, by="system:test",
+                )  # fmt: skip
+        return CONTROLLER
+
+    def certify(
+        self,
+        snapshot_id: str,
+        kind: str = "update",
+        note: str | None = None,
+        *,
+        at: datetime | None = None,
+        who: str | None = None,
+        check: bool = True,
+    ) -> CommandResult:
+        """Certify a snapshot as the document controller (or as ``who``, an actor such as
+        ``user:u``, for the case of a person without the word). ``at`` sets the effective time, so
+        the certification is stamped on that day. ``check`` runs the access check the entry point
+        runs (``require_command_access``), so a person without ``schedule.certify`` is refused;
+        ``check=False`` runs the handler alone."""
+        from tl_core.auth.module_roles import require_command_access
+
+        actor = who or self.ensure_controller()
+        cmd = CertifyScheduleSnapshot(
+            **{**BASE, "actor": actor}, snapshot_id=snapshot_id, kind=kind, note=note
+        )
+        with effective_time(at) if at is not None else nullcontext(), open_uow(self.db) as uow:
+            if check:
+                require_command_access(uow.conn(), cmd)
+            return handle_certify_schedule_snapshot(uow, cmd)
 
     def void(self, snapshot_id: str, reason: str = "wrong file") -> CommandResult:
         with open_uow(self.db) as uow:

@@ -24,6 +24,9 @@ MAX_LINKS_PER_ACTIVITY = 100
 MAX_OPEN_SNAPSHOTS = 20
 #: Activity references of one schedule: at most the activities a snapshot can hold.
 MAX_REFS_PER_SCHEDULE = 60_000
+#: Certifications of one schedule (every kind together). Certifying is a controller's act, and the
+#: certified-schedule reads scan a schedule's certifications, so their number is bounded.
+MAX_CERTIFICATIONS_PER_SCHEDULE = 500
 #: Operations (a reference changed, a link flagged or restored) one run of the flagging job does;
 #: more is left to the next run, which the run queues.
 FLAG_BATCH = 500

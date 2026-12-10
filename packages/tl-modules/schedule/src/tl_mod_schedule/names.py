@@ -63,6 +63,8 @@ CERTIFY_WORD: Final = "schedule.certify"
 #: Longest note and kind word of a certification.
 NOTE_MAX: Final = 500
 KIND_MAX: Final = 32
+#: The setting cannot bound a list's length, so the certify command counts only this many words.
+KINDS_MAX_WORDS: Final = 12
 
 # Workflow states of a snapshot (schema/fixtures/workflows/schedule-schedule-snapshot.yaml).
 UPLOADED: Final = "Uploaded"

@@ -72,6 +72,7 @@ OLD_GROUPS = [
     "form",  # V3-F1a (tl form, the forms module's group by hook)
     "intake",  # V3-F4 (tl intake, the forms module's second group by hook)
     "model",  # P2-VP2 S4 (tl model, the models module's group by hook)
+    "certified",  # P2-SCH2 S2 (tl certified, the schedule module's group by hook; no verb yet)
 ]
 
 OLD_SUBGROUPS = {

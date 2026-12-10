@@ -161,6 +161,8 @@ def test_the_controlling_set_is_the_twelve_and_the_actions_follow() -> None:
             | forms
             | qr
             | permits
+            | {"CertifyScheduleSnapshot"}  # P2-SCH2 S2: the fine word schedule.certify
+            | {"RetireModel", "RetireScope"}  # P2-VP2: the models module's reserved retire word
         )
     }
 
