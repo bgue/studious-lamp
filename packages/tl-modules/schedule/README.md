@@ -7,7 +7,7 @@ The schedule module (M11): P6 schedules as immutable XER snapshots, built by a j
 |---|---|---|
 | `tl_mod_schedule.module.spec` | function | The entry point `throughline.modules` / `schedule` (record types, projectors, guards) |
 | `tl_mod_schedule.names` | module | Record types, events, states, slots, the job kinds, `ORPHAN_REASON` and `SERVICE` |
-| `tl_mod_schedule.handlers` | package | `DefineSchedule`, `OpenScheduleSnapshot`, `StartScheduleSnapshot`, `PublishScheduleSnapshot`, `VoidScheduleSnapshot`, `LinkActivity` |
+| `tl_mod_schedule.handlers` | package | `DefineSchedule`, `OpenScheduleSnapshot`, `StartScheduleSnapshot`, `PublishScheduleSnapshot`, `VoidScheduleSnapshot`, `LinkActivity`, `CertifyScheduleSnapshot` (`handlers/certify.py`) |
 | `tl_mod_schedule.build` | module | The job kinds `schedule.build` (read the file in the envelope, settle the typed rows) and `schedule.flag_orphans` |
 | `tl_mod_schedule.worker` | module | `build_worker`: the runner over a ledger and a file service (lease `BUILD_LEASE_S`) |
 | `tl_mod_schedule.orphans` | module | `run_once` (one bounded run of the flagging job), `outstanding`, `queue_check` |
@@ -21,10 +21,16 @@ The schedule module (M11): P6 schedules as immutable XER snapshots, built by a j
 | `tl_mod_schedule.commands` | module | `API_COMMANDS` with their access (`user` or `controller`) |
 | `tl_mod_schedule.limits` | module | Command bounds, the link and reference caps, `FLAG_BATCH`, `MAX_DATA_DATE_AHEAD_DAYS`, `BUILD_LEASE_S` |
 | `tl_mod_schedule.testing` | module | `ScheduleWorld`: a ledger, an object store and the commands, for tests of other packages |
+| `tl_mod_schedule.certified` | module | The certified read API: `certified_list`, `certified_header`, `certified_activities`, `certified_relationships` (view models, paging, `NOT_FOUND`) |
+| `tl_mod_schedule.certified_rules` | module | Pure: which certification is current, past, or in force on a day |
+| `tl_mod_schedule.certified_csv` | module | The CSV column tuples and the CSV writer with the text guard |
+| `tl_mod_schedule.routes_certified`, `routes_certified_tables` | module | The read routes: list, header, activities and relationships (JSON or CSV) |
+| `tl_mod_schedule.certified_tools` | module | The four MCP read tools (`CERTIFIED_MCP_ACTIONS`); registered, closed to agents |
+| `tl_mod_schedule.certified_cli` | module | The `tl certified` group: `ls`, `show`, `activities`, `relationships`, `certify` |
 
 ## Depends on / used by
-- Depends on: `tl_core` (ledger, services, links, job queue, envelope, `tl_core.text`), `tl_xer`, `tl_schema`, `tl_adapters`, `pydantic`, `sqlalchemy`.
-- Used by: the platform through its entry point; `tl_cli` (`tl xer`), `tl_api`, `tl_tui`, `tl_mcp`, `tl_sim`.
+- Depends on: `tl_core` (ledger, services, links, job queue, envelope, `tl_core.text`), `tl_xer`, `tl_schema`, `tl_adapters`, `pydantic`, `sqlalchemy`, `fastapi`, `mcp`, `typer` (the route, tool and CLI hooks). It does not declare `tl_api`, `tl_mcp` or `tl_cli`; those import this package.
+- Used by: the platform through its entry point; `tl_cli` (`tl xer`, `tl certified`), `tl_api`, `tl_tui`, `tl_mcp`, `tl_sim`.
 
 ## Commands
 ```
@@ -32,6 +38,8 @@ just test -- packages/tl-modules/schedule
 uv run pytest packages/tl-modules/schedule -q --adapters sqlite,postgres   # needs TL_PG_URL
 uv run tl xer upload week1.xer --project P123 --schedule MAIN
 uv run tl xer worker --once
+uv run tl certified ls --project P123 --schedule MAIN
+just demo P2-SCH2
 ```
 
 ## Configuration
@@ -46,4 +54,4 @@ uv run tl xer worker --once
 See `AGENTS.md` in this directory.
 
 ## Status
-Introduced in P1-I4. Last interface change: P1-I4 (ADR-0015; `Schedule.OrphansChecked`).
+Introduced in P1-I4. Last interface change: P2-SCH2 (certified schedules: `schedule.Certification`, the read routes, the four MCP tools, `tl certified`; reference `docs/reference/certified-schedules.md`).

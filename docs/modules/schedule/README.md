@@ -11,6 +11,7 @@ The schedule module keeps the series of Primavera P6 schedules a project receive
 | `schedule.Schedule` | its code (`MAIN`) | `cur_schedule_schedule` | none (it points at the current snapshot) |
 | `schedule.ScheduleSnapshot` | `<schedule>#<n>` (`MAIN#2`) | `cur_schedule_schedule_snapshot` | `schedule.schedule-snapshot`: Uploaded, Processing, Invalid or Valid, Published, Superseded, Void |
 | `schedule.ActivityRef` | `<schedule>/<activity id>` (`MAIN/A1230`) | `cur_schedule_activity_ref` | none (a presence flag) |
+| `schedule.Certification` | `<schedule>#C<n>` (`MAIN#C2`) | `cur_schedule_certification` | none (insert-only; a later certification of the same kind makes it past) |
 
 The typed rows of a snapshot are **operational tables**, not projections: `sched_activity`, `sched_relationship`, `sched_wbs`, `sched_calendar`, `sched_activity_code`, `sched_udf_value`. The build job writes them, a projection rebuild never clears them, the archive and the webhooks never read them, and `tl xer reconcile` writes them again from the source files after a restore (ADR-0015 §4).
 
@@ -27,6 +28,7 @@ The typed rows of a snapshot are **operational tables**, not projections: `sched
 | `Schedule.SnapshotPublished` | The schedule now points at the snapshot |
 | `Schedule.OrphansChecked` | One run of the flagging job: references changed, links flagged, links restored, complete or not |
 | `ActivityRef.Defined` / `PresenceChanged` | A reference was made by the first link; its activity left or came back |
+| `Certification.Made` | A published snapshot was certified as one kind: who, when, the note, and copies of the snapshot's data date and hashes. Never changed |
 
 The catalog is `schema/modules/schedule/events.yaml` (generated: `packages/tl-schema/src/tl_schema/generated/docs/event-catalog.md`).
 
@@ -54,7 +56,19 @@ When a published snapshot lacks an activity that links point at, those links are
 | `DefineSchedule`, `PublishScheduleSnapshot`, `VoidScheduleSnapshot` | document controller or admin (`control.command.<Name>`) |
 | `tl xer worker`, `tl xer reconcile` | admin |
 | Reads: schedules, snapshots, activities, comparison, resolution, look-ahead | `document.read` (agents may read) |
+| `CertifyScheduleSnapshot` (`schedule.certify`, table word `controller`) | document controller or admin; never an agent |
+| Read certified schedules (`schedule.view`, table word `read`) | any account holding it on the project (every shipped account role derives it; an admin holds every module word); agents refused |
 | Agents | propose only (`PublishScheduleSnapshot` is proposable) |
+
+## Certified schedules
+A document controller certifies a Published or Superseded snapshot as one kind: a word of `schedule.certification_kinds`
+(baseline, update and recovery by default). A certification is insert-only. A later certification of the same kind makes the
+older one **past**; the highest number of each (schedule, kind) is **current**. Nothing stores either: `certified_rules`
+derives them. "In force on a day" is the day the certification was made (UTC, through its end), not the data date.
+Reads: four routes under `/projects/{project}/certified-schedules` (list, header, activities, relationships; JSON, or CSV with
+paging headers), four MCP tools (registered, closed to agents), and `tl certified`. Agents are refused. Limits: 500
+certifications per schedule; at most 12 kind words per certify; a note of at most 500 characters.
+Reference: `docs/reference/certified-schedules.md`. Runbook: `docs/runbooks/certified-schedules.md`. Demo: `just demo P2-SCH2`.
 
 ## Reading a comparison
 Between any two snapshots (default: the built snapshot with the latest earlier data date): activities added and removed by id; date shifts of the eight dates in calendar days (positive is later); total-float change in days of the activity's own calendar (negative is erosion); relationships added, removed or changed (type, lag); percent complete, status, remaining and original duration; activities that entered or left the critical set; the shift of the latest early finish as a stand-in for the project finish. Lists are sorted; a view cuts them at a limit and says how many there were.
@@ -68,6 +82,9 @@ Between any two snapshots (default: the built snapshot with the latest earlier d
 | MCP | thirteen read tools (schedules, activities, comparison, look-ahead, resolution, float trend, orphans, a record's activity links, cost codes and snapshots) and the proposal `propose_publish_schedule_snapshot` | `tl_mcp.schedule_read_tools`, `schedule_tools` |
 | Lake | silver `schedule_snapshot`, `schedule_activity`; bronze `xer_<table>` (tables P6 defines) and `xer_other` (long format, the rest); mart `mart_float_trend` | `tl_lake.xer` (second pass of `tl lake sync`) |
 | Report | records of a type with no activity (`unscheduled_records`) | `tl_mod_schedule.reports` |
+| Certified API | `GET /projects/{project}/certified-schedules`, `.../{schedule}/{number}`, `.../activities`, `.../relationships` | `tl_mod_schedule.routes_certified`, `routes_certified_tables` |
+| Certified CLI | `tl certified ls`, `show`, `activities`, `relationships`, `certify` | `tl_mod_schedule.certified_cli` |
+| Certified MCP | `list_certified_schedules`, `get_certified_schedule`, `list_certified_activities`, `list_certified_relationships` (closed to agents) | `tl_mod_schedule.certified_tools` |
 
 Every surface calls the module's views (`tl_mod_schedule.views`); none decides what moved or eroded.
 

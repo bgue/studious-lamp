@@ -10,6 +10,12 @@ Read the root `AGENTS.md` first. These rules add to it.
 - Caps (`MAX_LINKS_PER_ACTIVITY`, `MAX_REFS_PER_SCHEDULE`) and the data-date allowance exist because anyone signed in can link or upload; each has a test that fails when it is removed.
 - Dates are compared as dates (`common.stamp`), never as text. A number in a pin or an as-of date is ASCII digits and at most 9 of them.
 - Every read takes the project scope and finds a schedule only within it; a code in another project finds nothing.
+- P2-SCH2 rule S1: a certification (`schedule.Certification`) is insert-only. `Certification.Made` is its only event; no
+  projector, command or view updates or deletes it, and no column stores a status. A later certification of the same kind
+  makes the older one past; nothing rewrites it.
+- P2-SCH2 rule S2: "current", "past" and "in force on a day" are derived, never stored. `certified_rules.py` is the one
+  place that decides them. Read routes and tools never clamp a `limit` or `offset`: an out-of-range value is refused (422, or
+  a usage error in the CLI).
 - Text of a command goes through `tl_core.text.clean_text`. Messages are fixed text and do not echo a file's content.
 - A projector test replays the events and compares the rows; tests use the shared `world` fixture so they run on both databases. Postgres is the slow one: test the settle with the real `typed_store`, not a stub.
 - Never name a module `types.py` (L-P0-I5-B1).
