@@ -262,6 +262,15 @@
       "version": 1
     },
     {
+      "ce_type": "tl.core.Certification.Made.v1",
+      "event_type": "Certification.Made",
+      "payload_class": "CertificationMadePayload",
+      "sample": "samples/Certification.Made.v1.json",
+      "schema": "schemas/Certification.Made.v1.json",
+      "title": "A person certified a published snapshot as a schedule of record.",
+      "version": 1
+    },
+    {
       "ce_type": "tl.core.Checklist.Created.v1",
       "event_type": "Checklist.Created",
       "payload_class": "ChecklistCreatedPayload",

@@ -83,6 +83,7 @@ SPEC_RECORDS: dict[str, str] = {
     "scaffold.Scaffold": "none",
     "scaffold.ScaffoldInspection": "none",
     "schedule.ActivityRef": "none",
+    "schedule.Certification": "none",
     "schedule.Schedule": "none",
     "schedule.ScheduleSnapshot": "none",
     "schemareg.Adoption": "none",
@@ -110,7 +111,7 @@ SPEC_STREAMS: dict[str, str] = {
 
 def test_every_labelled_record_type_has_a_class_and_nothing_else() -> None:
     assert set(OFFLINE_CLASSES) == set(TYPE_LABELS)
-    assert len(OFFLINE_CLASSES) == 72
+    assert len(OFFLINE_CLASSES) == 73
 
 
 def test_the_record_table_is_the_spec_table_cell_for_cell() -> None:

@@ -20,6 +20,7 @@ from tl_mod_schedule.names import (
     ACTIVITY_TABLE,
     BUILT_STATES,
     CALENDAR_TABLE,
+    CERTIFICATION_TABLE,
     PROCESSING,
     PUBLISHED,
     RELATIONSHIP_TABLE,
@@ -114,6 +115,25 @@ class ActivityRefRow:
 
 
 @dataclass(frozen=True)
+class CertificationRow:
+    id: str
+    scope: str
+    key: str  # ``<schedule code>#C<n>``
+    schedule_id: str
+    schedule_code: str
+    number: int
+    snapshot_id: str
+    snapshot_number: int
+    kind: str
+    note: str | None
+    certified_by: str
+    certified_at: str  # ISO-8601 UTC text
+    data_date: str | None
+    source_sha256: str | None
+    typed_sha256: str | None
+
+
+@dataclass(frozen=True)
 class ActivityRow:
     """One activity of a snapshot (``sched_activity``). Durations and floats are hours."""
 
@@ -177,6 +197,16 @@ _REF_SQL = (
     "SELECT t.id, t.scope, t.schedule_id, t.schedule_code, t.activity_id, t.first_snapshot_id, "
     "t.first_snapshot_number, t.present, t.last_seen_snapshot_id, t.last_seen_number, r.key "
     f"FROM {ACTIVITY_REF_TABLE} t JOIN cur_core_record r ON r.id = t.id"
+)
+
+_CERTIFICATION_COLUMNS = (
+    "id scope schedule_id schedule_code number snapshot_id snapshot_number kind note "
+    "certified_by certified_at data_date source_sha256 typed_sha256"
+).split()
+_CERTIFICATION_SQL = (
+    "SELECT "
+    + ", ".join(f"t.{c}" for c in _CERTIFICATION_COLUMNS)
+    + f", r.key FROM {CERTIFICATION_TABLE} t JOIN cur_core_record r ON r.id = t.id"
 )
 
 
@@ -245,6 +275,26 @@ def _ref(r: Any) -> ActivityRefRow:
         present=bool(r.present),
         last_seen_snapshot_id=_opt(r.last_seen_snapshot_id),
         last_seen_number=_opt_int(r.last_seen_number),
+    )
+
+
+def _certification(r: Any) -> CertificationRow:
+    return CertificationRow(
+        id=str(r.id),
+        scope=str(r.scope),
+        key=str(r.key),
+        schedule_id=str(r.schedule_id),
+        schedule_code=str(r.schedule_code),
+        number=int(r.number),
+        snapshot_id=str(r.snapshot_id),
+        snapshot_number=int(r.snapshot_number),
+        kind=str(r.kind),
+        note=_opt(r.note),
+        certified_by=str(r.certified_by),
+        certified_at=str(r.certified_at),
+        data_date=_opt(r.data_date),
+        source_sha256=_opt(r.source_sha256),
+        typed_sha256=_opt(r.typed_sha256),
     )
 
 
@@ -368,6 +418,85 @@ def previous_of(conn: Connection, snapshot: SnapshotRow) -> SnapshotRow | None:
         },
     ).first()
     return None if found is None else _snapshot(found)
+
+
+# --- certifications ---------------------------------------------------------------------------
+# A certification is written once and never changed; which of a kind is the latest is read from the
+# numbers (the highest), never stored. Every read takes the project scope, or a schedule id the
+# caller has already found within it.
+
+
+def get_certification(conn: Connection, schedule_id: str, number: int) -> CertificationRow | None:
+    found = conn.execute(
+        text(_CERTIFICATION_SQL + " WHERE t.schedule_id = :schedule AND t.number = :number"),
+        {"schedule": schedule_id, "number": number},
+    ).first()
+    return None if found is None else _certification(found)
+
+
+def certifications_of(conn: Connection, schedule_id: str) -> list[CertificationRow]:
+    """Every certification of the schedule, of every kind, number ascending."""
+    found = conn.execute(
+        text(_CERTIFICATION_SQL + " WHERE t.schedule_id = :schedule ORDER BY t.number"),
+        {"schedule": schedule_id},
+    )
+    return [_certification(r) for r in found]
+
+
+def _certification_filter(
+    scope: str, schedule_id: str | None, kind: str | None
+) -> tuple[str, dict[str, Any]]:
+    where = " WHERE t.scope = :scope"
+    params: dict[str, Any] = {"scope": scope}
+    if schedule_id is not None:
+        where += " AND t.schedule_id = :schedule"
+        params["schedule"] = schedule_id
+    if kind is not None:
+        where += " AND t.kind = :kind"
+        params["kind"] = kind
+    return where, params
+
+
+def list_certifications(
+    conn: Connection,
+    scope: str,
+    *,
+    schedule_id: str | None = None,
+    kind: str | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[CertificationRow]:
+    """Certifications of the scope by schedule code, kind, then number newest first.
+
+    The order is total (a schedule's number is unique and a code is unique in its scope), so a page
+    never repeats or skips a row.
+    """
+    where, params = _certification_filter(scope, schedule_id, kind)
+    sql = _CERTIFICATION_SQL + where + " ORDER BY t.schedule_code, t.kind, t.number DESC"
+    if limit is not None:
+        sql += " LIMIT :limit OFFSET :offset"
+        params |= {"limit": limit, "offset": offset}
+    return [_certification(r) for r in conn.execute(text(sql), params)]
+
+
+def count_certifications(
+    conn: Connection, scope: str, *, schedule_id: str | None = None, kind: str | None = None
+) -> int:
+    """How many ``list_certifications`` would return with no page."""
+    where, params = _certification_filter(scope, schedule_id, kind)
+    return int(
+        conn.execute(
+            text(f"SELECT COUNT(*) FROM {CERTIFICATION_TABLE} t" + where), params
+        ).scalar_one()
+    )
+
+
+def next_certification_number(conn: Connection, schedule_id: str) -> int:
+    found = conn.execute(
+        text(f"SELECT MAX(number) FROM {CERTIFICATION_TABLE} WHERE schedule_id = :schedule"),
+        {"schedule": schedule_id},
+    ).scalar_one()
+    return (int(found) if found is not None else 0) + 1
 
 
 # --- activity references ---------------------------------------------------------------------

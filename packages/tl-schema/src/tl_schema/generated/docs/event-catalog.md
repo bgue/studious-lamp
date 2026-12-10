@@ -35,6 +35,7 @@ Every ledger event type that can reach a webhook subscriber, generated from the 
 | [`CWP.Defined`](#cwpdefined) | `tl.core.CWP.Defined.v1` | A construction work package was created. |
 | [`CWP.Released`](#cwpreleased) | `tl.core.CWP.Released.v1` | A package was released for IWP development. |
 | [`CWP.Revised`](#cwprevised) | `tl.core.CWP.Revised.v1` | Fields of a construction work package changed. |
+| [`Certification.Made`](#certificationmade) | `tl.core.Certification.Made.v1` | A person certified a published snapshot as a schedule of record. |
 | [`Checklist.Created`](#checklistcreated) | `tl.core.Checklist.Created.v1` | A checklist was created. |
 | [`Checklist.Edited`](#checklistedited) | `tl.core.Checklist.Edited.v1` | A draft checklist was edited; only fields that changed are present. |
 | [`Checklist.Published`](#checklistpublished) | `tl.core.Checklist.Published.v1` | A checklist was published. |
@@ -1976,6 +1977,75 @@ Fields of a construction work package changed.
   "tlseq": 48211933,
   "tlstreamversion": 7,
   "type": "tl.core.CWP.Revised.v1"
+}
+```
+
+## Certification.Made
+
+A person certified a published snapshot as a schedule of record. Written on the new record's stream (stream type `schedule.Certification`) with `Record.Created`. The only event of the record: a certification is never updated, withdrawn or superseded; the latest of a kind is read from the numbers. The certifier is the event's actor and the time is its recorded time.
+
+- CloudEvents type: `tl.core.Certification.Made.v1`
+- Ledger payload class: `CertificationMadePayload`
+- Version: 1
+
+### Payload fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `at` | string or null | no | When it happened outside the system; absent means the recorded time (D19). |
+| `data_date` | string or null | no | The snapshot's data date, or null. |
+| `feed_policy` | string | yes | Always `none`: a certification makes no feed card. |
+| `kind` | string | yes | One word of the setting schedule.certification_kinds, at most 32 characters. |
+| `note` | string or null | no | Why or what, at most 500 characters, or null. |
+| `number` | integer | yes | The certification's number in the schedule, 1 or more. |
+| `record_id` | string | yes | The certification. |
+| `schedule_id` | string | yes | The schedule. |
+| `snapshot_id` | string | yes | The published snapshot that was certified. |
+| `snapshot_number` | integer | yes | Its number. |
+| `source_sha256` | string or null | no | SHA-256 of the snapshot's XER file, or null. |
+| `typed_sha256` | string or null | no | SHA-256 of the snapshot's canonical typed rows, or null. |
+
+### Sample delivered event
+
+```json
+{
+  "data": {
+    "changes": {},
+    "detail": {
+      "data_date": "2026-10-12T08:00",
+      "feed_policy": "none",
+      "kind": "update",
+      "note": null,
+      "number": 2,
+      "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+      "schedule_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P6",
+      "snapshot_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P6",
+      "snapshot_number": 3,
+      "source_sha256": null,
+      "typed_sha256": null
+    },
+    "links": [],
+    "origin": {
+      "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+      "key": "47-1234-W012",
+      "type": "core.Record",
+      "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+      "version": 7
+    }
+  },
+  "datacontenttype": "application/json",
+  "dataschema": "https://tl.example.com/schema/events/Certification.Made/1",
+  "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+  "source": "https://tl.example.com/c/acme/p/P123",
+  "specversion": "1.0",
+  "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+  "time": "2026-10-09T03:14:07.000000Z",
+  "tlactor": "user:jsmith",
+  "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+  "tlseq": 48211933,
+  "tlstreamversion": 7,
+  "type": "tl.core.Certification.Made.v1"
 }
 ```
 

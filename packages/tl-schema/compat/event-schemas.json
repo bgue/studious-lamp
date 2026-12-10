@@ -771,6 +771,76 @@
    "type": "object"
   }
  },
+ "Certification.Made": {
+  "1": {
+   "additionalProperties": true,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "data_date": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "feed_policy": {
+     "const": "none",
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "note": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "number": {
+     "type": "integer"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "schedule_id": {
+     "type": "string"
+    },
+    "snapshot_id": {
+     "type": "string"
+    },
+    "snapshot_number": {
+     "type": "integer"
+    },
+    "source_sha256": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "typed_sha256": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "record_id",
+    "schedule_id",
+    "snapshot_id",
+    "snapshot_number",
+    "number",
+    "kind",
+    "feed_policy"
+   ],
+   "type": "object"
+  }
+ },
  "Checklist.Created": {
   "1": {
    "additionalProperties": true,

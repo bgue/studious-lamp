@@ -72,6 +72,7 @@ TYPE_LABELS: Final[dict[str, str]] = {
     "scaffold.Scaffold": "Scaffold",
     "scaffold.ScaffoldInspection": "Scaffold inspection",
     "schedule.ActivityRef": "Activity reference",
+    "schedule.Certification": "Schedule certification",
     "schedule.Schedule": "Schedule",
     "schedule.ScheduleSnapshot": "Schedule snapshot",
     "schemareg.Adoption": "Adoption",

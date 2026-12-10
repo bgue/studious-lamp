@@ -16,9 +16,16 @@ from tl_mod_schedule.handlers.publish import (
     PublishScheduleSnapshot,
     handle_publish_schedule_snapshot,
 )
-from tl_mod_schedule.names import ACTIVITY_REF, RECORD_TYPES, SCHEDULE, SCHEDULE_SNAPSHOT
+from tl_mod_schedule.names import (
+    ACTIVITY_REF,
+    CERTIFICATION,
+    RECORD_TYPES,
+    SCHEDULE,
+    SCHEDULE_SNAPSHOT,
+)
 from tl_mod_schedule.projectors import (
     ActivityRefProjector,
+    CertificationProjector,
     ScheduleProjector,
     ScheduleTables,
     SnapshotProjector,
@@ -49,7 +56,13 @@ PROPOSABLE = (
 
 def projectors() -> list[Projector]:
     """Fresh projectors in the order they are registered."""
-    return [ScheduleProjector(), SnapshotProjector(), ActivityRefProjector(), ScheduleTables()]
+    return [
+        ScheduleProjector(),
+        SnapshotProjector(),
+        ActivityRefProjector(),
+        CertificationProjector(),
+        ScheduleTables(),
+    ]
 
 
 def spec() -> ModuleSpec:
@@ -61,6 +74,8 @@ def spec() -> ModuleSpec:
             SCHEDULE: SCHEDULE_GENERIC_COMMANDS,
             SCHEDULE_SNAPSHOT: SNAPSHOT_GENERIC_COMMANDS,
             ACTIVITY_REF: frozenset(),
+            # a certification is made by its own command and never touched again: no generic one
+            CERTIFICATION: frozenset(),
         },
         generic_guards={(SCHEDULE_SNAPSHOT, "AttachFile"): snapshot_upload},
         proposable=PROPOSABLE,

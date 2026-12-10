@@ -79,6 +79,7 @@ Classes:
 | `scaffold.Scaffold` | Scaffold | `none` | Online only. |
 | `scaffold.ScaffoldInspection` | Scaffold inspection | `none` | Online only. |
 | `schedule.ActivityRef` | Activity reference | `none` | Online only. |
+| `schedule.Certification` | Schedule certification | `none` | Online only. |
 | `schedule.Schedule` | Schedule | `none` | Online only. |
 | `schedule.ScheduleSnapshot` | Schedule snapshot | `none` | Online only. |
 | `schemareg.Adoption` | Adoption | `none` | Online only. |

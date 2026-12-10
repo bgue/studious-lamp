@@ -121,3 +121,7 @@ words:
   scaffold.modify: user
   scaffold.dismantle: user
   scaffold.remove: user
+  # schedule: reading certified schedules and certifying a published snapshot (P2-SCH2; the six existing commands
+  # keep their coarse words in `tl_mod_schedule.commands`)
+  schedule.view: read
+  schedule.certify: controller

@@ -1,0 +1,98 @@
+id: https://example.org/throughline/modules/schedule/certification
+name: tl_mod_schedule_certification
+title: Schedule certifications
+description: >-
+  A `Certification` records that a person certified one published snapshot of a schedule as a
+  schedule of record, under a kind word (baseline, update, recovery by default). It is written once
+  and never changed: there is no update, withdraw or supersede. Which certification of a kind is the
+  latest is read from the numbers, never stored. The snapshot's hashes are copied so the record shows
+  which file was certified. Spec: docs/modules/schedule/README.md.
+prefixes:
+  linkml: https://w3id.org/linkml/
+  throughline: https://example.org/throughline/
+default_prefix: throughline
+imports:
+  - linkml:types
+  - ../../core/annotations
+  - ../../core/record
+default_range: string
+annotations:
+  tl:module: schedule
+
+classes:
+  Certification:
+    title: Schedule certification
+    description: >-
+      One certification. Record type `schedule.Certification`; its key is `<schedule code>#C<n>`
+      (`MAIN#C2`). It has no workflow: it is made, and that is all.
+    annotations:
+      tl:current_state: true
+      tl:record_types: "schedule.Certification"
+      tl:offline: none
+      tl:ix_schedule_kind: "schedule_id, kind, number"
+    unique_keys:
+      schedule_number:
+        description: A certification number is used once per schedule.
+        unique_key_slots:
+          - schedule_id
+          - number
+    attributes:
+      id:
+        identifier: true
+        range: Ulid
+        required: true
+        description: Record id; equals the ledger stream id and the `cur_core_record` id.
+      scope:
+        range: ScopeId
+        required: true
+        description: The project scope, `project:<id>`.
+      schedule_id:
+        range: Ulid
+        required: true
+        description: The schedule.
+        annotations:
+          tl:indexed: true
+      schedule_code:
+        required: true
+        description: Its code, copied so a register needs no join.
+      number:
+        range: integer
+        required: true
+        minimum_value: 1
+        description: 1 for the first certification of the schedule, then 2, 3.
+      snapshot_id:
+        range: Ulid
+        required: true
+        description: The published snapshot that was certified.
+        annotations:
+          tl:indexed: true
+      snapshot_number:
+        range: integer
+        required: true
+        description: Its number, copied.
+      kind:
+        required: true
+        pattern: "^[a-z][a-z0-9_-]{0,31}$"
+        description: >-
+          One word of the setting `schedule.certification_kinds` at the time; at most 32 characters.
+          The word stays as written if the setting changes later.
+      note:
+        pattern: "^[\\s\\S]{1,500}$"
+        description: Why or what, at most 500 characters; null when none.
+      certified_by:
+        required: true
+        pattern: "^.{1,64}$"
+        description: Actor text of the person who certified, at most 64 characters.
+      certified_at:
+        required: true
+        description: ISO-8601 UTC of the certification, stored as text as `published_at` is.
+      data_date:
+        description: The snapshot's data date, copied; null when unknown.
+      source_sha256:
+        description: Hex SHA-256 of the snapshot's XER file, copied; null when unknown.
+      typed_sha256:
+        description: SHA-256 of the snapshot's canonical typed rows, copied; null when unknown.
+      last_seq:
+        range: integer
+        required: true
+        description: Ledger `seq` of the last event applied to this row.

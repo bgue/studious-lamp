@@ -74,6 +74,7 @@ OFFLINE_CLASSES: Final[dict[str, OfflineClass]] = {
     "scaffold.Scaffold": "none",
     "scaffold.ScaffoldInspection": "none",
     "schedule.ActivityRef": "none",
+    "schedule.Certification": "none",
     "schedule.Schedule": "none",
     "schedule.ScheduleSnapshot": "none",
     "schemareg.Adoption": "none",
