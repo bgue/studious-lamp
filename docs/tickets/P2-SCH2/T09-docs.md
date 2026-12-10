@@ -1,6 +1,6 @@
 # P2-SCH2-T09 — Docs: reference page, runbook, module README and AGENTS, spec page, root row
 
-Status: staged r6 (needs T08 and T06b merged; r6 notes: agents closed, ls paging; the dispatching round re-reads it)
+Status: staged r7 (T06b, T07, T08 merged; notes: agents closed, ls paging, admin reads)
 Tier: haiku
 Kind: ticket
 Review: lite
@@ -71,6 +71,9 @@ Standard report; list each doc claim you could not verify.
 - `tl certified ls` takes `--limit` and `--offset` and prints the footer `rows a-b of n, next --offset k` on a partial page (T06b);
   `--all --out` exists for `activities` and `relationships` only. Facts from `docs/reports/P2-SCH2/T06.md` and `T06b.md`.
 - Four MCP tool names and bounds: `docs/reports/P2-SCH2/T05.md`. Error table: 409 `typed_rows_missing` besides 403, 404, 422.
+- r7 (D25, orchestrator): a company admin account reads certified schedules by the platform rule (an admin holds every module word); say so in
+  the reference page's access line. The CLI group path is whatever `certified_cli` declares (`tl schedule certified ...`); copy command lines
+  from `docs/reports/P2-SCH2/T06.md`, not from this ticket's older `tl certified` wording. Paths, tests and demo: the demo is `just demo P2-SCH2`.
 
 ## Blocked
 (implementer writes here)
