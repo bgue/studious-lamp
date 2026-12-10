@@ -1,11 +1,11 @@
 # P2-SCH2-T03 — Read routes: the list of certified schedules and one header
 
-Status: staged r2 (needs T01 merged; the dispatching round re-reads it against the merged code)
+Status: staged r4 (re-read against merged T01; waits T04 merged: it imports `Ctx` and `Reader`; D16 added)
 Tier: haiku
 Kind: ticket
 Review: full
 Labels: api, confidentiality
-Depends on: T01 merged (`certified.py`; the hook `tl_mod_schedule.routes_certified:router` and its stub exist from S2)
+Depends on: T01 merged (`certified.py`), T04 merged (`routes_certified_tables.py` defines `Ctx`, `Reader`; the `schedule.certified.read` pin is already in `test_auth_review.py`); the hook `tl_mod_schedule.routes_certified:router` and its stub exist from S2
 Branch: `p2/sch-t03-routes-list-header`
 Worktree: `/home/user/wt/sch/t03` (from `p2/sch`)
 
@@ -20,13 +20,16 @@ Worktree: `/home/user/wt/sch/t03` (from `p2/sch`)
     1000), `offset` (0 to 10**9) -> `certified.CertifiedList`.
   - `GET /certified-schedules/{schedule}/{number}`, `operation_id="get_certified_schedule"`, `number` 1 to 10**9 ->
     `certified.CertifiedScheduleView`.
-- Order inside a route: dependency `_view_reader` first (the pattern of `tl_api/routes/punch.py:_view_reader` with the action of
-  `tl_mod_qr/routes.py`: `guard("schedule.certified.read")`, an action no agent holds, then `require_word` for `schedule.view` on `project:<project>` through `holder_for_principal`),
-  before any read; then `ctx.backend(True)` and one call into `certified.py` with scope `project:<project>`.
-- A `limit` over 5000 or a malformed `as_of` is the framework's 422 (query validation), never clamped; a `ValueError`
-  from the view is mapped to the same 422 shape the API already uses.
+- Entry: import `Ctx` and `Reader` from `tl_mod_schedule.routes_certified_tables` (T04 owns them: `guard("schedule.certified.read")`, an
+  action no agent holds, then the word `schedule.view` on `project:<project>`, before any read). Do not copy the dependency. Then
+  `ctx.backend(True)` and one call into `certified.py` with scope `project:<project>`.
+- A `limit` over 5000 or an `as_of` that does not match `^\d{4}-\d{2}-\d{2}$` is the framework's 422 (query constraints), never
+  clamped. `certified_list` also raises `ValueError` for a pattern-valid impossible day (`2026-02-30`): the route catches it and
+  raises `fastapi.exceptions.RequestValidationError([{"type": "value_error", "loc": ("query", "as_of"), "msg": str(exc), "input": as_of}])`,
+  which `tl_api/app.py` already renders as the 422.
 - The not-found of a schedule, a number or another project is the one 404 `schedule_not_found` with the text
-  `no such certified schedule`; no key or code is echoed.
+  `no such certified schedule`; no key or code is echoed. D16: the list's `schedule` filter naming an unknown or other-project code
+  is that same 404 (`certified_list` raises it), never an empty list; the route lets it through.
 - Reads only. No command, no write, no new dependency; `tl_api` is imported as `tl_mod_qr/routes.py` does.
 - Regenerate `docs/reference/openapi.json` and `packages/tl-api/tests/expected/route_order.txt` with the repo commands
   (`uv run python -m tl_api.openapi --check` names the command); the compatibility gate must pass (additive). Do not run
@@ -34,16 +37,16 @@ Worktree: `/home/user/wt/sch/t03` (from `p2/sch`)
 
 ## Context (read these, nothing else)
 - `packages/tl-modules/schedule/src/tl_mod_schedule/routes_certified.py` (the S2 stub), `certified.py`
-- `packages/tl-modules/qr/src/tl_mod_qr/routes.py` lines 1-80 (module-package router, imports)
-- `packages/tl-api/src/tl_api/routes/punch.py` lines 1-60 (`_view_reader`, `Reader`)
-- `packages/tl-api/tests/test_api_punch.py` lines 1-130 (Harness, readers, sign-in), `test_module_hooks_api.py` lines 1-60
-may explore: `packages/tl-api/tests/harness.py`
+- `packages/tl-modules/schedule/src/tl_mod_schedule/routes_certified_tables.py` (merged T04: `Ctx`, `Reader`, constants)
+- `packages/tl-modules/qr/src/tl_mod_qr/routes.py` lines 1-100 (module-package router, imports)
+- `packages/tl-api/tests/test_api_schedule.py` lines 1-90 (`Cast`: boss, dora the controller, bob, an agent token; `world` on `ScheduleWorld`; `Harness` is `tl_testkit.api.harness`), `test_module_hooks_api.py` lines 1-60
+may explore: `packages/tl-testkit/src/tl_testkit/api/harness.py`, `packages/tl-modules/schedule/tests/test_certified_views.py` (`three_published`; `world.certify(id, kind, at=...)`)
 
 ## Allowed paths
 - `packages/tl-modules/schedule/src/tl_mod_schedule/routes_certified.py` (edit)
 - `packages/tl-api/tests/test_api_certified.py` (create)
 - `packages/tl-api/tests/expected/route_order.txt`, `docs/reference/openapi.json`, `packages/tl-api/tests/test_module_hooks_api.py`,
-  `packages/tl-api/tests/test_auth_review.py` only as the two new routes and the new action require (list it in the report)
+  `packages/tl-api/tests/test_auth_review.py` only as the two new routes require (the action line is T04's; list any edit in the report)
 - `docs/reports/P2-SCH2/T03.md` (create)
 
 ## Acceptance
@@ -57,9 +60,9 @@ just gate packages/tl-api/tests/test_api_certified.py packages/tl-api/tests/test
 
 ## Tests to add (`test_api_certified.py`; world from `ScheduleWorld`, three certifications as in T01)
 1. The list: defaults to current; `status`, `schedule`, `kind`, `as_of` as in T01; `limit` 5001 and `as_of=2026-02-30` are 422.
-2. The header equals `certified_header`; its two paths answer 200 once T04 is merged (check the strings only here).
+2. The header equals `certified_header`; its two paths (bare project key, no `project:` prefix) answer 200 (T04 is merged).
 3. A person without `schedule.view` gets the 403 `forbidden` on both routes; an agent token gets 403 before any read
-   (assert no query ran); another project's reader, an unknown schedule and an unknown number get byte-identical 404 bodies.
+   (assert no query ran); another project's reader (a reader holding `schedule.view` on a different project; `ScheduleWorld.certify` always uses `BASE`'s scope), an unknown schedule, an unknown number and the list with `?schedule=NOPE` get byte-identical 404 bodies (D16).
 4. Both routes are GET only: POST, PUT, PATCH, DELETE on the paths are 405.
 5. The two routes appear in the route-order pin and in OpenAPI with their operation ids; nothing else moved.
 

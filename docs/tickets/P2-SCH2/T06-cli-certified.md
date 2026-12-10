@@ -1,11 +1,11 @@
 # P2-SCH2-T06 — `tl certified`: read the certified schedules and certify a snapshot
 
-Status: staged r2 (needs T01 merged; the dispatching round re-reads it against the merged code)
+Status: dispatched r4 (T01 merged @4d308d7b; re-read r4: imports, row dicts, number lookup)
 Tier: haiku
 Kind: ticket
 Review: full
 Labels: cli, access
-Depends on: T01 merged (the hook `tl_mod_schedule.certified_cli:certified_app` and its stub exist from S2)
+Depends on: T01 merged (the hook `tl_mod_schedule.certified_cli:certified_app` and its stub exist from S2). Runs beside T04 (no shared file)
 Branch: `p2/sch-t06-cli-certified`
 Worktree: `/home/user/wt/sch/t06` (from `p2/sch`)
 
@@ -28,14 +28,23 @@ Worktree: `/home/user/wt/sch/t06` (from `p2/sch`)
 - Refusals use `service_errors()` as the other `tl xer` commands; a not-found prints the one text
   `no such certified schedule`. Never print a database URL, only `display_target`; no secret, no token.
 - `limit` above 5000 is a usage error, never clamped.
-- `--format csv` output is `certified_csv.csv_text` unchanged, so CLI and API rows are byte-equal for the same page.
+- `--format csv` output is `certified_csv.csv_text(ACTIVITY_COLUMNS, [r.model_dump() for r in table.rows], ACTIVITY_TEXT_COLUMNS)`
+  (relationships: `RELATIONSHIP_*`) unchanged, so CLI and API rows are byte-equal for the same page.
+- Imports as `tl_mod_qr/cli.py` does (the module does not declare `tl-cli`): `Actor`, `Project`, `SOURCE`, `acting`, `cell`,
+  `service_errors` from `tl_cli.derive_support`, `DEV_ACTOR`-style default and `require_command` from `tl_cli.session`.
+- Reads catch nothing: `certified.py` raises `ScheduleNotFoundError("no such certified schedule")` (also for `ls --schedule` naming an unknown
+  code, D16: not an empty list) and `service_errors()` prints it. Page and `--as-of` `ValueError`s are usage errors. `certify` resolves the
+  number as `tl_cli/xer.py:_snapshot` does (private there: copy the four lines with `views.find_schedule`, `views.find_snapshot`), so a missing
+  schedule or snapshot gives the module's usual text, not the read text.
+- The paths in `show` are the headers' `activities_path` and `relationships_path` as they are (bare project key).
 
 ## Context (read these, nothing else)
 - `packages/tl-modules/schedule/src/tl_mod_schedule/certified_cli.py` (the S2 stub), `certified.py`, `certified_csv.py`
-- `packages/tl-cli/src/tl_cli/xer.py` lines 1-60 and the `publish` command (lines 213-245)
+- `packages/tl-cli/src/tl_cli/xer.py` lines 1-77 (imports, `_snapshot`) and the `publish` command (lines 213-245)
+- `packages/tl-modules/qr/src/tl_mod_qr/cli.py` lines 1-60 (a module-package CLI importing `tl_cli`)
 - `packages/tl-cli/src/tl_cli/xer_read.py` lines 1-90 (reads, table printing, `register`)
 - `packages/tl-cli/tests/test_cli_xer_read.py` and `xercli_support.py` (how a CLI test builds a ledger)
-may explore: `packages/tl-cli/src/tl_cli/derive_support.py`
+may explore: `packages/tl-cli/src/tl_cli/derive_support.py` (`Project`, `Actor`, `acting`, `cell`, `service_errors`)
 
 ## Allowed paths
 - `packages/tl-modules/schedule/src/tl_mod_schedule/certified_cli.py` (edit)
