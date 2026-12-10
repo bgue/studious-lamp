@@ -1,9 +1,9 @@
-# P2-SCH2 STATE  r=2 base=f5972e8c C=1 ck=1 gate=n/a wt=/home/user/wt/p2-sch
-## BOARD   (r2; merged heads: S1 ac2e98d via 4cd6d691, T02 3f56a96 via f5972e8c; S2 branches from the p2/sch head = the st@ commit)
+# P2-SCH2 STATE  r=3 base=dedd65ee C=2 ck=1 gate=n/a wt=/home/user/wt/p2-sch
+## BOARD   (r3; merged heads: S1 ac2e98d, T02 3f56a96, S2 711bfa3 via 11f97272; p2/sch head dedd65ee)
 S1 p mrg f ac2e98d schema, setting, words, projector, reads; APPROVALS 572d1029
 T02 t mrg f 3f56a96 CSV column lists + writer, 17 tests
-S2 p disp f - command, rules, certify helper, hook stubs, deps+lock; D14 D15 applied
-T01 t stg f - certified.py views; waits S2 (T02 mrg)
+S2 p mrg f 711bfa3 command, rules, helper, hook stubs, deps+lock; g0 937 sq 458 pg; APPROVALS written
+T01 t disp f - certified.py views + registry.calendar_names; re-read r3 (D16); alone, 1 slot
 T03 t stg f - routes: list + header; waits T01
 T04 t stg f - routes: activities + relationships, JSON+CSV; waits T01
 T06 t stg f - CLI group tl certified; waits T01
@@ -27,6 +27,8 @@ D12 2026-12-10 display tail (text Gantt, comments; roadmap-2026-11-07 row 5, 3 p
 D13 2026-12-10 9 tickets + 2 pieces: under the 10-ticket line, no PLANCHK
 D14 2026-12-10 `certified_at` = `iso_utc(event.effective_at)` not recorded_at (equal in production; tests and demo place days with effective_time; replay unchanged); one projector line in S2; no schema change
 D15 2026-12-10 S1 open Qs answered: record_id stays required in the schema, payload omits it as punch does (if append refuses it, S2 stops: optional is a schema change, 95); kinds list bound 12 enforced in the handler (first 12 words count)
+D16 2026-12-10 list `schedule` filter: unknown or other-project code = the one ScheduleNotFoundError("no such certified schedule"), not an empty list (hides like the header); status derived in Python per schedule group over an unpaged list_certifications (cap 500 a schedule); T01, T03 to inherit at r4
+D17 2026-12-10 S2 deviations accepted: FineCommand row (text word + meta; six coarse rows unchanged); in_force_on compares UTC dates of certified_at; ScheduleWorld.certify(at=, who=, check=); extra pinned lists fixed in S2 (RetireModel/RetireScope in controller test); S2 report
 ## SEC
 (none yet; rows named in README "Security rows")
 ## OPEN
@@ -36,16 +38,14 @@ Q3 how the reporting tool signs in (default service account with viewer role; ag
 Q4 is the 17-column activity list enough (default yes; no late dates, free float, constraints, codes, UDFs) needs owner raised r1
 Q5 display tail next after C3 (default yes, P2-SCH3 with plan check) needs owner raised r1
 Q6 orchestrator: add the one line listing CERTIFIED_MCP_ACTIONS to tl_mcp/identity.py after T05 merges (agents stay closed until then) needs orch raised T05
-Q8 orchestrator: S2 carries deps fastapi, mcp, typer, uv.lock and the new controller command; APPROVALS line before it merges needs orch raised S2
-Q7 orchestrator: layering or import-cycle test failing on tl_mod_schedule importing tl_api is an escalation, not a workaround needs orch raised S2
+Q7 closed r3: no layering failure in S2. Q8 closed r3: APPROVALS line written.
 ## NEXT
-1. Orchestrator: APPROVALS line for S2 (deps + uv.lock + command CertifyScheduleSnapshot) before merge; dispatch S2 alone (builder, 1 slot).
-2. r3 after S2 merges: re-read T01 against merged code (rules, `ScheduleWorld.certify(at=)`, stubs); dispatch T01 alone.
-3. r4: T03, T04, T06 as one workflow, or two if slots allow (route tickets both regenerate route_order.txt and openapi.json; second to merge regenerates, code 131).
-4. r5: T05, T07, T08 workflow. r6: T09. Then 88: whole-suite gate, gate-pg on schedule, tl-api, tl-mcp, tl-cli dirs touched, demo both adapters, security review on the Sec rows.
-5. Pins to union after each merge: settings count, access words, offline classes, DDL/generate, route order, openapi, test_auth_review; `just gen` last.
-6. After DONE: plan P2-SCH3 (display tail) in its own round.
+1. Orchestrator: merge T01 when P (gate: ruff, pyright, `just gate` + `gate-pg` on test_certified_views.py).
+2. r4 after T01 merges: re-read T03, T04, T06 against merged certified.py (add D16 to T03 list rules; stub hooks exist from S2); dispatch as one workflow of 3, or 2 if slots stay tight (route tickets share route_order.txt and openapi.json; second to merge regenerates, 131).
+3. r5: T05, T07, T08 workflow. r6: T09. Then 88: whole-suite gate, gate-pg on schedule, tl-api, tl-mcp, tl-cli dirs touched, demo both adapters, security review on the Sec rows.
+4. Pins to union after each merge: settings count, access words, offline classes, DDL/generate, route order, openapi, test_auth_review; `just gen` last.
+5. After DONE: plan P2-SCH3 (display tail) in its own round.
 ## REFS
 Plan `docs/tickets/P2-SCH2/README.md`; pieces `S1-certification-schema.md`, `S2-certify-command.md`; tickets `T01`..`T09`. Roadmap `docs/build-spec/roadmap-2026-12-10.md` row 1, Open S1-S3. Patterns: tl-mod-qr (`module.py` row type, `routes.py`), `tl_api/routes/punch.py:_view_reader`, `tl_cli/xer.py` publish, `dev/demos/P2-PUNCH.sh`, `docs/tickets/P2-QR/` plan shape. Module code (read r1): `packages/tl-modules/schedule/src/tl_mod_schedule/{registry,views,resolver,compare,module}.py`. Worktrees `/home/user/wt/sch/<id-lowercase>`.
 ## TRAPS
-Postgres runs the slow adapter: test settle with the real typed_store. `uv.lock` only in S2. Two route tickets share generated pins. A frozen valid-time baseline never grows (see P2-PUNCH D19). Do not widen the six existing commands' access. The schema pin run is about 11 minutes (S1). `just gate <path>` runs a single file. Tickets state worktree `/home/user/wt/sch/<id>`, the harness may use `/home/user/wt/<id>` (T02).
+Postgres runs the slow adapter: test settle with the real typed_store. `uv.lock` only in S2. Two route tickets share generated pins. A frozen valid-time baseline never grows (see P2-PUNCH D19). Do not widen the six existing commands' access. The schema pin run is about 11 minutes (S1). `just gate <path>` runs a single file. Tickets state worktree `/home/user/wt/sch/<id>`, the harness may use `/home/user/wt/<id>` (T02). `just gate` over many paths took about 27 minutes (S2): use the longest background timeout. A new command or hook ref moves pinned lists in tl-api, tl-mcp, tl-cli tests (S2 fixed them; T03 to T06 add routes, tools, CLI: run those files first).
