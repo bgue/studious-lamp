@@ -1,6 +1,6 @@
 # P2-SCH2-T03 — Read routes: the list of certified schedules and one header
 
-Status: draft (re-read against the merged T01 by the dispatching round)
+Status: staged r2 (needs T01 merged; the dispatching round re-reads it against the merged code)
 Tier: haiku
 Kind: ticket
 Review: full

@@ -1,5 +1,6 @@
 # P2-SCH2 S2 — `CertifyScheduleSnapshot`, the certification rules, test helper, hook declarations
 
+Status: ready (r2: re-read against merged S1 @ac2e98d; D14, D15 applied)
 kind: piece
 review: full
 branch: p2/sch-s2-certify-command
@@ -22,18 +23,27 @@ own files only.
    each a fixed text that echoes no file content:
    a. `load_snapshot(uow, cmd, snapshot_id)`: a snapshot of another project is the same not-found as an unknown id.
    b. State is Published or Superseded, else `SnapshotStateError` (a Valid snapshot's text says "publish it first").
-   c. `kind` goes through `clean_text`, is lower-cased, and must be in the effective value of `schedule.certification_kinds`
-      for the snapshot's scope (project, then company, then platform), else `InvalidScheduleError` with the allowed words.
+   c. `kind` goes through `clean_text`, is lower-cased, at most `KIND_MAX`, and must be in the effective value of
+      `schedule.certification_kinds` for the snapshot's scope (project, then company, then platform), else
+      `InvalidScheduleError` with the allowed words. Only the first 12 words of the effective value count (the setting
+      cannot bound a list; S1 report; D14); a longer list never blocks certifying, its extra words are not accepted.
    d. `note` through `clean_text`, at most `NOTE_MAX`; empty becomes null.
    e. If the current certification of this (schedule, kind) is already for this snapshot: `SnapshotStateError`
       ("already the current <kind> certification"). Another kind on the same snapshot is allowed.
    f. At most `limits.MAX_CERTIFICATIONS_PER_SCHEDULE = 500` per schedule (test fails when the cap is removed).
    Then: number = `next_certification_number`; key `<code>#C<n>`; `certified_by` is the command's actor, never an input;
-   `certified_at` the handler clock (`current_effective_time() or utcnow()`, as publish does); data date and both hashes
-   copied from the snapshot row; record created through `create_module_record`, event `Certification.Made`. Nothing is
+   no time field is written: the projector stamps `certified_at` (D14, item 2b); data date and both hashes
+   copied from the snapshot row; record created through `create_module_record`, event `Certification.Made`. The payload
+   omits `record_id` (the stream id is made inside `create_module_record`; punch has the same gap, S1 report). If the append
+   refuses the payload for it, stop and write *Blocked*: making it optional is a schema change that goes to the orchestrator (95). Nothing is
    appended to the snapshot or schedule streams. Two certifiers racing for one number: the unique index refuses the
    second; it surfaces as the existing conflict error and retries cleanly (follow how `OpenScheduleSnapshot` takes
    `next_number`). `CommandResult(stream_id=<record id>, key=<key>, ...)`.
+2b. **Projector, one line.** `projectors/certification.py` stamps `certified_at = iso_utc(event.effective_at)` instead of
+   `recorded_at` (D14). They are equal in production; a test or demo that sets `effective_time(...)` (FANOUT D5) can then put
+   certifications on chosen days, which "in force on a day" needs. The ledger stores `effective_at`, so replay is unchanged.
+   `test_certification_projector.py` gains one test (a row made inside `effective_time` carries that stamp). No schema,
+   word or event-shape change.
 2. **Rules** `certified_rules.py`, pure, no I/O, frozen once merged:
 ```python
 Status = Literal["current", "past"]
@@ -50,8 +60,9 @@ def in_force_on(rows: Sequence[CertificationRow], day: str, *, kind: str | None 
    test pin. The new row carries `meta={"delegation": "excluded:reserved"}`; it is not proposable (add it to
    `tests/tools/proposable_exclusions.toml`). Errors: raise the existing classes only (`SnapshotStateError`,
    `InvalidScheduleError`, `ScheduleNotFoundError`); add no class and no `tl_api/errors.py` row (D9).
-4. **Test helper** `testing.py`: `ScheduleWorld.certify(snapshot_id, kind="update", note=None, *, check=True) -> CommandResult`
-   (runs the command as the document controller the world already has; a `who` argument for the no-word case).
+4. **Test helper** `testing.py`: `ScheduleWorld.certify(snapshot_id, kind="update", note=None, *, at: datetime | None = None,
+   who: str | None = None, check=True) -> CommandResult` (runs the command as the document controller the world already has,
+   inside `effective_time(at)` when `at` is given; `who` for the no-word case). T01 to T08 build their days with `at`.
 5. **Hooks and stubs** in `module.py`, one place, so no later ticket edits it: `read_routers` gains
    `tl_mod_schedule.routes_certified:router` and `tl_mod_schedule.routes_certified_tables:router`; `tools` gains
    `tl_mod_schedule.certified_tools:register_certified_tools`; `cli_groups` gains `tl_mod_schedule.certified_cli:certified_app`
@@ -68,14 +79,15 @@ def in_force_on(rows: Sequence[CertificationRow], day: str, *, kind: str | None 
 
 ## Allowed paths
 - `packages/tl-modules/schedule/src/tl_mod_schedule/{module,commands,names,limits,testing,certified_rules}.py`,
+  `projectors/certification.py` (the one stamp line only),
   `handlers/certify.py`, `routes_certified.py`, `routes_certified_tables.py`, `certified_tools.py`, `certified_cli.py` (create)
 - `packages/tl-modules/schedule/pyproject.toml`, `uv.lock`
-- `packages/tl-modules/schedule/tests/test_certify.py`, `test_certified_rules.py` (create)
+- `packages/tl-modules/schedule/tests/test_certify.py`, `test_certified_rules.py` (create), `test_certification_projector.py` (one test added)
 - `tests/tools/proposable_exclusions.toml` (one entry)
 - Pinned lists, union form: conformance, command-walk and offline tests that fail only because a command exists
 - `docs/reports/P2-SCH2/S2.md` (create)
-Not allowed: `tl_core/modules.py`, `tl-api`, `tl-mcp`, `tl-cli` sources; any file S1 owns except `names.py`/`registry.py`
-reads; web; TUI.
+Not allowed: `tl_core/modules.py`, `tl-api`, `tl-mcp`, `tl-cli` sources; schema, settings and access-word files; any file S1 owns except
+`names.py`/`registry.py` reads and the one projector line; web; TUI.
 
 ## Tests to add
 - `test_certify.py` (both adapters): refused for a person without the word (door test through `ScheduleWorld` as a plain
@@ -85,7 +97,8 @@ reads; web; TUI.
   accepted; a snapshot of another project is the not-found of an unknown id (same text); numbers 1, 2, 3 with keys
   `MAIN#C1`...; `certified_by` is the actor; the snapshot's and schedule's events, row and typed rows are unchanged after
   certifying (hash of `sched_*` and of the snapshot row before and after); a project-level kinds override changes what is
-  accepted; the cap.
+  accepted; a 14-word list accepts only the first 12; `certified_at` follows `at` (three certifications on three days);
+  the cap.
 - `test_certified_rules.py` (pure, table-driven): `current_numbers`, `status_of`, `superseded_by` over a three-kind history;
   `in_force_on` on the day itself, the end of the day (`23:59` in, next day `00:00` out), before the first (`[]`), a bad day
   (`ValueError`), kind filter, a kind whose newer certification is after the day.

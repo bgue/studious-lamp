@@ -1,6 +1,6 @@
 # P2-SCH2-T07 — Walking test: five readers over the certified schedule routes
 
-Status: draft (re-read against the merged T03 and T04 by the dispatching round)
+Status: staged r2 (needs T03 and T04 merged; the dispatching round re-reads it against the merged code)
 Tier: haiku
 Kind: ticket
 Review: full

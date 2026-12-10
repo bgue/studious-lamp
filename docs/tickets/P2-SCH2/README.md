@@ -1,6 +1,6 @@
 # P2-SCH2 — Certified schedules and a simple read API for downstream reporting
 
-Status: planning (round 1 written 2026-12-10; first slice dispatched: S1 and T02). 2 pieces, 9 tickets: under the
+Status: building (r1 2026-12-10 plan; S1 and T02 merged; r2 dispatches S2; T01 to T09 staged). 2 pieces, 9 tickets: under the
 10-ticket line, so no plan check. Live board: `STATE.md`.
 Sources: owner direction 2026-12-10 ("give the XERs a simplified API out with our DB for current (and past) certified
 schedules; useful for downstream reporting"), `docs/build-spec/roadmap-2026-12-10.md` row 1 and Open S1 to S3, ADR-0034

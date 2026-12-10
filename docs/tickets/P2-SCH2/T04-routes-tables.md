@@ -1,6 +1,6 @@
 # P2-SCH2-T04 — Read routes: activities and relationships, JSON and CSV
 
-Status: draft (re-read against the merged T01 by the dispatching round)
+Status: staged r2 (needs T01 merged; the dispatching round re-reads it against the merged code)
 Tier: haiku
 Kind: ticket
 Review: full

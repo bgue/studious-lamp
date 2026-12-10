@@ -1,6 +1,6 @@
 # P2-SCH2-T06 — `tl certified`: read the certified schedules and certify a snapshot
 
-Status: draft (re-read against the merged T01 by the dispatching round)
+Status: staged r2 (needs T01 merged; the dispatching round re-reads it against the merged code)
 Tier: haiku
 Kind: ticket
 Review: full

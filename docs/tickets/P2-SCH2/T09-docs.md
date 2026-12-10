@@ -1,6 +1,6 @@
 # P2-SCH2-T09 — Docs: reference page, runbook, module README and AGENTS, spec page, root row
 
-Status: draft (re-read against the merged increment by the dispatching round)
+Status: staged r2 (needs T08 merged; the dispatching round re-reads it against the merged code)
 Tier: haiku
 Kind: ticket
 Review: lite

@@ -1,16 +1,16 @@
-# P2-SCH2 STATE  r=1 base=1a62d0ee C=0 ck=0 gate=n/a wt=/home/user/wt/p2-sch
-## BOARD   (r1: plan, S1, S2, T01-T09 written at fb3e405d; S1 and T02 dispatched; branches below start from the p2/sch head = the st@ commit)
-S1 p disp f - schema, setting, words, projector, registry reads; needs APPROVALS (95)
-T02 t disp f - certified_csv.py column lists + CSV guard; no dependency
-S2 p todo f - command, rules, ScheduleWorld.certify, hook stubs, deps+lock; waits S1
-T01 t todo f - certified.py views; waits S2, T02
-T03 t todo f - routes: list + header; waits T01
-T04 t todo f - routes: activities + relationships, JSON+CSV; waits T01
-T06 t todo f - CLI group tl certified (reads + certify); waits T01
-T05 t todo f - MCP four read tools; waits T01; closed until orchestrator lists
-T07 t todo f - walking test five readers (routes); waits T03 T04
-T08 t todo f - demo script and driver; waits T04 T06
-T09 t todo l - docs, reference, runbook, README, AGENTS row; waits T08
+# P2-SCH2 STATE  r=2 base=f5972e8c C=1 ck=1 gate=n/a wt=/home/user/wt/p2-sch
+## BOARD   (r2; merged heads: S1 ac2e98d via 4cd6d691, T02 3f56a96 via f5972e8c; S2 branches from the p2/sch head = the st@ commit)
+S1 p mrg f ac2e98d schema, setting, words, projector, reads; APPROVALS 572d1029
+T02 t mrg f 3f56a96 CSV column lists + writer, 17 tests
+S2 p disp f - command, rules, certify helper, hook stubs, deps+lock; D14 D15 applied
+T01 t stg f - certified.py views; waits S2 (T02 mrg)
+T03 t stg f - routes: list + header; waits T01
+T04 t stg f - routes: activities + relationships, JSON+CSV; waits T01
+T06 t stg f - CLI group tl certified; waits T01
+T05 t stg f - MCP four read tools; waits T01; closed until orchestrator lists
+T07 t stg f - walking test five readers; waits T03 T04
+T08 t stg f - demo script and driver; waits T04 T06
+T09 t stg l - docs; waits T08
 ## DEC
 D1 2026-12-10 certification = new record `schedule.Certification`, key MAIN#C<n>, insert-only, no state; "current" derived (highest number per schedule+kind), "past" = the rest; no supersede event; S1 S2
 D2 2026-12-10 certifiable snapshot states: Published and Superseded only (not Valid, Void, Invalid); one snapshot may hold several kinds; same snapshot+kind while current refused; S2
@@ -25,6 +25,8 @@ D10 2026-12-10 CSV text cells starting = + - @ tab CR get a leading apostrophe (
 D11 2026-12-10 days = hours / own calendar day (8 if unknown), 2 dp, as compare does; relationship lag stays in hours (P6 lag calendar not in the file); T01
 D12 2026-12-10 display tail (text Gantt, comments; roadmap-2026-11-07 row 5, 3 pieces + 8 tickets) not in this slice: planned as P2-SCH3 after C3 with its own plan check
 D13 2026-12-10 9 tickets + 2 pieces: under the 10-ticket line, no PLANCHK
+D14 2026-12-10 `certified_at` = `iso_utc(event.effective_at)` not recorded_at (equal in production; tests and demo place days with effective_time; replay unchanged); one projector line in S2; no schema change
+D15 2026-12-10 S1 open Qs answered: record_id stays required in the schema, payload omits it as punch does (if append refuses it, S2 stops: optional is a schema change, 95); kinds list bound 12 enforced in the handler (first 12 words count)
 ## SEC
 (none yet; rows named in README "Security rows")
 ## OPEN
@@ -34,16 +36,16 @@ Q3 how the reporting tool signs in (default service account with viewer role; ag
 Q4 is the 17-column activity list enough (default yes; no late dates, free float, constraints, codes, UDFs) needs owner raised r1
 Q5 display tail next after C3 (default yes, P2-SCH3 with plan check) needs owner raised r1
 Q6 orchestrator: add the one line listing CERTIFIED_MCP_ACTIONS to tl_mcp/identity.py after T05 merges (agents stay closed until then) needs orch raised T05
+Q8 orchestrator: S2 carries deps fastapi, mcp, typer, uv.lock and the new controller command; APPROVALS line before it merges needs orch raised S2
 Q7 orchestrator: layering or import-cycle test failing on tl_mod_schedule importing tl_api is an escalation, not a workaround needs orch raised S2
 ## NEXT
-1. Orchestrator: signed APPROVALS for S1 (schema/setting/words) before it merges; dispatch S1 (piece) and T02 (one-ticket workflow) now; both disjoint.
-2. r2 after S1 and T02 merge: re-read S2 against merged S1 names; dispatch S2 alone (builder; touches pyproject and uv.lock once).
-3. r3 after S2 merges: re-read T01 against merged code; dispatch T01.
-4. r4: T03, T04, T06 as one workflow (route tickets both regenerate route_order.txt and openapi.json; second to merge regenerates, code 131).
-5. r5: T05, T07, T08 workflow. r6: T09. Then 88: whole-suite gate, gate-pg on schedule, tl-api, tl-mcp, tl-cli dirs touched, demo both adapters, security review on the Sec rows.
-6. Pins to union after each merge: settings count, access words, offline classes, DDL/generate, route order, openapi, test_auth_review; `just gen` last.
-7. After DONE: plan P2-SCH3 (display tail) in its own round.
+1. Orchestrator: APPROVALS line for S2 (deps + uv.lock + command CertifyScheduleSnapshot) before merge; dispatch S2 alone (builder, 1 slot).
+2. r3 after S2 merges: re-read T01 against merged code (rules, `ScheduleWorld.certify(at=)`, stubs); dispatch T01 alone.
+3. r4: T03, T04, T06 as one workflow, or two if slots allow (route tickets both regenerate route_order.txt and openapi.json; second to merge regenerates, code 131).
+4. r5: T05, T07, T08 workflow. r6: T09. Then 88: whole-suite gate, gate-pg on schedule, tl-api, tl-mcp, tl-cli dirs touched, demo both adapters, security review on the Sec rows.
+5. Pins to union after each merge: settings count, access words, offline classes, DDL/generate, route order, openapi, test_auth_review; `just gen` last.
+6. After DONE: plan P2-SCH3 (display tail) in its own round.
 ## REFS
-Plan `docs/tickets/P2-SCH2/README.md`; pieces `S1-certification-schema.md`, `S2-certify-command.md`; tickets `T01`..`T09`. Roadmap `docs/build-spec/roadmap-2026-12-10.md` row 1, Open S1-S3. Patterns: tl-mod-qr (`module.py` row type, `routes.py`), `tl_api/routes/punch.py:_view_reader`, `tl_cli/xer.py` publish, `dev/demos/P2-PUNCH.sh`, `docs/tickets/P2-QR/` plan shape. Module code read-only in r1: `packages/tl-modules/schedule/src/tl_mod_schedule/{registry,views,resolver,compare,module}.py`. Worktrees `/home/user/wt/sch/<id-lowercase>`.
+Plan `docs/tickets/P2-SCH2/README.md`; pieces `S1-certification-schema.md`, `S2-certify-command.md`; tickets `T01`..`T09`. Roadmap `docs/build-spec/roadmap-2026-12-10.md` row 1, Open S1-S3. Patterns: tl-mod-qr (`module.py` row type, `routes.py`), `tl_api/routes/punch.py:_view_reader`, `tl_cli/xer.py` publish, `dev/demos/P2-PUNCH.sh`, `docs/tickets/P2-QR/` plan shape. Module code (read r1): `packages/tl-modules/schedule/src/tl_mod_schedule/{registry,views,resolver,compare,module}.py`. Worktrees `/home/user/wt/sch/<id-lowercase>`.
 ## TRAPS
-Postgres runs the slow adapter: test settle with the real typed_store. `uv.lock` only in S2. Two route tickets share generated pins. A frozen valid-time baseline never grows (see P2-PUNCH D19). Do not widen the six existing commands' access.
+Postgres runs the slow adapter: test settle with the real typed_store. `uv.lock` only in S2. Two route tickets share generated pins. A frozen valid-time baseline never grows (see P2-PUNCH D19). Do not widen the six existing commands' access. The schema pin run is about 11 minutes (S1). `just gate <path>` runs a single file. Tickets state worktree `/home/user/wt/sch/<id>`, the harness may use `/home/user/wt/<id>` (T02).

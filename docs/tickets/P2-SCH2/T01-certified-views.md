@@ -1,6 +1,6 @@
 # P2-SCH2-T01 — Certified schedule views (the reads every surface returns)
 
-Status: draft (written r1 against the S1 and S2 specs; the round that dispatches it re-reads it against the merged code)
+Status: staged r2 (needs S2 merged; the dispatching round re-reads it against the merged code, Haiku checklist item 2)
 Tier: haiku
 Kind: ticket
 Review: full
@@ -89,7 +89,7 @@ just gate-pg packages/tl-modules/schedule/tests/test_certified_views.py
 ## Tests to add (`test_certified_views.py`, shared `world` fixture, both adapters)
 1. Three snapshots, certifications C1 baseline, C2 update, C3 update: `status=current` gives C1 and C3, `all` gives three with
    C2 `past` and `superseded_by_number` 3, `past` gives C2; filters by schedule and kind; `total` before the page.
-2. `as_of`: the day of C2, the day before C3, the end of C3's day, a day before C1 (empty list, no error); a bad day is a `ValueError`.
+2. `as_of` (days made with `world.certify(..., at=<aware datetime>)`; `certified_at` is `+00:00` ISO text): the day of C2, the day before C3, the end of C3's day, a day before C1 (empty list, no error); a bad day is a `ValueError`.
 3. Header facts equal the snapshot's (data date, hashes, counts) and the paths are right.
 4. Activities: every column filled from the typed rows; days equal `float_trend`'s days for the same activity; a calendar-less
    activity uses 8; paging by `next_offset` visits every row once; last page `next_offset` is `None`; `limit=5001` and `offset=-1` raise.
