@@ -9,7 +9,7 @@ Purpose: the routes, parameters, field dictionary, paging, status rules and erro
 | Word `schedule.view` (table word `read`) | Every read below needs this word on the project in the path. Every shipped account role derives it. |
 | Company admin | Reads by the platform rule: an admin account holds every module word. |
 | Agent tokens | Refused with 403 on every route, before any lookup. The four MCP tools are registered, but no agent can call them. |
-| Downstream reporting | Signs in through an ordinary account that holds `schedule.view` on the project. The default is a service account with a viewer role on the project. |
+| Downstream reporting | Signs in through an ordinary account that holds `schedule.view` on the project. Proposed: a service account with a viewer role on the project, pending owner question Q9. Agent tokens stay refused. The owner has not confirmed this default. |
 
 A person without `schedule.view` on the project gets 403 `forbidden` on every route, including for an unknown schedule.
 
@@ -23,8 +23,6 @@ All routes are under `/projects/{project}`. `{project}` is the project id, for e
 | `GET /projects/{project}/certified-schedules/{schedule}/{number}` | The header of one certification. |
 | `GET /projects/{project}/certified-schedules/{schedule}/{number}/activities` | The activities of one certification, a page at a time. |
 | `GET /projects/{project}/certified-schedules/{schedule}/{number}/relationships` | The relationships of one certification, a page at a time. |
-
-Other methods on these paths answer 405.
 
 ### Parameters
 
@@ -126,7 +124,7 @@ A text column (marked `text` above) whose value starts with `=`, `+`, `-`, `@`, 
 
 | Status | Code | When |
 |---|---|---|
-| 401 | (sign-in required) | No valid sign-in. |
+| 401 | (sign-in required) | No valid sign-in. Anonymous reads answer 401 on every route (`test_anonymous_gets_401_on_every_call` in `packages/tl-api/tests/test_certified_walk.py`). |
 | 403 | `forbidden` | No `schedule.view` on the project, or an agent token. Refused before any lookup. |
 | 404 | `schedule_not_found`, text `no such certified schedule` | A missing, other-project or unknown certification, or a list `schedule` filter that names no schedule of the project. Every one of these gives the same bytes, so a caller cannot tell them apart. |
 | 409 | `typed_rows_missing` | Activities or relationships only: the snapshot's rows are not in the database (after a restore). The runbook says what to do. The header still answers. |

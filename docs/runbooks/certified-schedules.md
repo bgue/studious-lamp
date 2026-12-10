@@ -41,7 +41,7 @@ uv run tl certified ls --project P123 --schedule MAIN
 uv run tl certified ls --project P123 --schedule MAIN --status all
 uv run tl certified show MAIN 3 --project P123
 ```
-Expected: `ls` prints one line per certification (`MAIN#C3  update  current  snapshot 3 ...`) and `none` when nothing matches. `show` prints one `name: value` line per field, both hashes and both table paths. A past certification shows `superseded_by_number`.
+Expected: `ls` prints one line per certification and `none` when nothing matches. The line layout below is illustrative; no report captures the exact text: `MAIN#C3  update  current  snapshot 3 ...`. `show` prints one `name: value` line per field, both hashes and both table paths. A past certification shows `superseded_by_number`.
 
 ### 4. Read as of a day
 ```
