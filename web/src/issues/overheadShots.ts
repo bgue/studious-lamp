@@ -6,6 +6,8 @@
 
 export const AREA_BUDGET = 1.5 * 1024 * 1024;
 export const SHOTS_BUDGET = 4 * 1024 * 1024;
+/** A page with the interactive 3D model (the model, the viewer code and the pictures) stays under this: the pictures step down the ladder to fit. */
+export const PAGE_BUDGET_3D = 2.5 * 1024 * 1024;
 /** Per-issue pictures are on by default up to this many issues (when the option is offered at all). */
 export const SHOTS_DEFAULT_MAX = 60;
 
@@ -145,4 +147,30 @@ export function secondsText(s: number): string {
   if (s < 10) return `${Math.round(s)} s`;
   if (s < 100) return `${Math.round(s / 5) * 5} s`;
   return `${Math.round(s / 30) / 2} min`;
+}
+
+// ---------------------------------------------------------------- the interactive 3D model (docs/design/field-export-review.md section 5)
+
+/** The viewer code of the interactive 3D (three.js renderer and OrbitControls, gzip, base64): measured on the build, tests/field-model3d.test.ts keeps it honest. */
+export const MODEL3D_PAGE_BYTES = 188_000;
+/** What the estimate of the dialog knows of the model: the triangles of the whole model, the plan area it covers (m2) and its storeys. */
+export interface Model3dFacts { triangles?: number; area?: number; storeys?: number; elements?: number }
+/** Bytes of text per triangle of the packed model (measured on the process plant and the house; the best case is about 5 bytes of gzip, base64 adds a third). */
+export const MODEL3D_BYTES_PER_TRIANGLE = 7;
+/** The most the model takes in a file (the budget of overheadModel3d.ts). */
+export const MODEL3D_MAX_BYTES = 1024 * 1024;
+
+/** The triangles the model will have: the share of the model within `radius` of `issues` pins, on one level of its storeys, under the budget of 150,000. */
+export function model3dTriangles(f: Model3dFacts, issues: number, radius: number): number {
+  const total = f.triangles ?? 0;
+  if (!total) return 0;
+  const area = Math.max(f.area ?? 0, 1);
+  const share = Math.min(1, (issues * Math.PI * radius * radius) / area);
+  const level = 1 / Math.max(1, f.storeys ?? 1);
+  return Math.min(150_000, Math.round(total * Math.min(1, share * Math.max(level, 0.5) * 1.5)));
+}
+
+/** What the interactive 3D adds to the page: the viewer code and the packed model. */
+export function model3dBytes(f: Model3dFacts, issues: number, radius: number): number {
+  return MODEL3D_PAGE_BYTES + Math.min(MODEL3D_MAX_BYTES, Math.round(model3dTriangles(f, issues, radius) * MODEL3D_BYTES_PER_TRIANGLE) + 2_000);
 }

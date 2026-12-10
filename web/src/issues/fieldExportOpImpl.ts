@@ -137,6 +137,8 @@ export type ExportFieldParams = {
   pictures?: Pictures;
   /** html: the look of the plan and the 3D pictures (default cutaway). */
   look?: FieldLook;
+  /** html: the interactive 3D model (default none). */
+  model3d?: 'none' | 'near'; model3dRadius?: number;
   summary?: boolean; page?: PageSize; pdfPhotos?: boolean; sitePlan?: boolean; modelViews?: boolean;
   captions?: string[]; perLevel?: boolean;
 };
@@ -186,6 +188,7 @@ export function choiceOfParams(p: ExportFieldParams): FieldChoice {
       panes: p.panes ?? d.html.panes, panel: p.panel ?? d.html.panel, gps, compass: p.compass ?? d.html.compass, marks: p.marks ?? d.html.marks, headingUp: p.headingUp ?? false,
       nearby: p.nearbyMode ?? true, nearbyRadius: p.nearby ?? d.html.nearbyRadius, photos: p.photos ?? false, progress: p.progress ?? false,
       area: pics === 'area' || pics === 'both', perIssue: pics === 'issues' || pics === 'both', look,
+      model3d: p.model3d === 'near', model3dRadius: p.model3dRadius ?? d.html.model3dRadius,
     },
     pdf: { summary: p.summary ?? true, page: p.page ?? 'A4', photos: p.pdfPhotos ?? true, sitePlan: p.sitePlan ?? true, modelViews: p.modelViews ?? true },
     captions: { on: words.length > 0, words: words.length ? words : d.captions.words },

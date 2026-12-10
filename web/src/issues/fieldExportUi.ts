@@ -8,7 +8,8 @@ import { readStored, writeStored } from '../settings/stored';
 import type { ViewerApp } from '../app';
 import { el } from '../ui/dom';
 import { runOp } from '../ops/actionBridge';
-import { CHOICE_PATH, NO_LOCATION_NOTE, WHICH_LABELS, applyReasons, buildPlan, defaultTitle, estimate, exportParams, planSummary, preconditions, projectChoicePath, projectStorable, restoreChoice, storable } from './fieldExport';
+import { sizeText, model3dBytes } from './overheadShots';
+import { CHOICE_PATH, MODEL3D_RADII, NO_LOCATION_NOTE, WHICH_LABELS, applyReasons, buildPlan, defaultTitle, estimate, exportParams, planSummary, preconditions, projectChoicePath, projectStorable, restoreChoice, storable } from './fieldExport';
 import type { FieldChoice, FieldIssue, FieldLook, Format, Gated, Which } from './fieldExport';
 import { chooseIssues, fieldIssueOf } from './fieldExportOpImpl';
 import { nearIssueError, subsetTopicsMessage } from './fieldExportMsg';
@@ -122,6 +123,13 @@ export function openFieldExport(o: FieldExportOpen): void {
   const has4d = !!src.progressPlan?.();
   const located = !!src.georef;
   const elements = src.scene.elements.length;
+  // what the estimate of the interactive 3D needs: the triangles of the model, the plan area it covers and its storeys
+  const m3facts = ((): { triangles: number; area: number; storeys: number } => {
+    const g = src.geometry?.() ?? null;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const e of src.scene.elements) { const b = e.bounds; if (b[0] < x0) x0 = b[0]; if (b[3] > x1) x1 = b[3]; if (b[2] < z0) z0 = b[2]; if (b[5] > z1) z1 = b[5]; }
+    return { triangles: g ? g.ranges.reduce((a, r) => a + r.count / 3, 0) : 0, area: Number.isFinite(x0) ? Math.max(1, (x1 - x0) * (z1 - z0)) : 1, storeys: Math.max(1, src.scene.storeys.length) };
+  })();
   let capMode: CapMode = capModeOf(choice);
   let running: AbortController | null = null;
 
@@ -158,6 +166,8 @@ export function openFieldExport(o: FieldExportOpen): void {
   const thumb = el('img', 'fx-thumb', { 'data-fx': 'thumb', alt: 'The plan of the chosen issues', width: '280', height: '200' });
   thumb.hidden = true;
   const thumbNote = el('div', 'fx-thumbnote', { 'data-fx': 'thumb-note' });
+
+  const m3Text = document.createTextNode('Interactive 3D');
 
   /** The controls that can be switched off, with the line that says why. */
   const gates: Array<{ keys: Gated[]; input: HTMLInputElement; label: HTMLElement; why: HTMLElement; get(): boolean }> = [];
@@ -197,7 +207,9 @@ export function openFieldExport(o: FieldExportOpen): void {
     }
     const eff = effective();
     const plan = buildPlan(eff, r.list, { located });
-    const est = estimate(plan, { elements, photos: photoCount });
+    const est = estimate(plan, { elements, photos: photoCount, ...m3facts });
+    const m3add = model3dBytes(m3facts, plan.pinned, choice.html.model3dRadius);
+    if (m3Text.data !== `Interactive 3D (adds about ${sizeText(m3add)})`) m3Text.data = `Interactive 3D (adds about ${sizeText(m3add)})`;
     const lead = r.list.length ? `${r.list.length} issue${r.list.length === 1 ? '' : 's'} - ${planSummary(plan, eff).replace(/^\d+ issues?: /, '')}` : '';
     countEl.textContent = r.error ? r.error : lead ? `${lead}, ${est.text}` : '0 issues';
     countEl.setAttribute('data-fx-count', String(r.list.length));
@@ -345,6 +357,17 @@ export function openFieldExport(o: FieldExportOpen): void {
   const more = el('details', undefined, { 'data-fx': 'more' });
   more.append(el('summary', undefined, undefined, 'More options'));
   const lookSel = select<FieldLook>([['cutaway', 'Cutaway: roofs and upper floors off'], ['current', 'As on screen'], ['solid', 'Solid'], ['ghost', 'Ghost'], ['xray', 'X-ray'], ['glow', 'Glow']], choice.html.look, (v) => { choice.html.look = v; }, 'html-look', 'Look of the plan and pictures');
+  // Interactive 3D: the parts near each issue, packed into the page (off by default); the label says what it adds
+  const m3Row = el('div');
+  {
+    const w = gate(['model3d'], '', () => choice.html.model3d, (v) => { choice.html.model3d = v; }, 'html-model3d');
+    const lab = w.querySelector('label')!;
+    const inp = w.querySelector('input')!;
+    lab.textContent = '';
+    lab.append(inp, m3Text);
+    const rad = select<string>(MODEL3D_RADII.map((r) => [String(r), `${r} m`] as const), String(choice.html.model3dRadius), (v) => { choice.html.model3dRadius = Number(v); }, 'html-model3d-radius', 'Metres round each issue');
+    m3Row.append(w, labelled('Radius round each issue', rad, 'fx-ind'), el('div', 'fx-why fx-why0', undefined, 'Turn, cut and look round the parts near each issue. It opens from the 3D picture and works offline.'));
+  }
   phoneBox.append(
     el('div', 'fx-h', undefined, 'Page for the phone'),
     labelled('Starts with', select([['both', 'Plan and 3D'], ['plan', 'Plan only'], ['3d', '3D only']] as const, choice.html.panes, (v) => { choice.html.panes = v; }, 'html-panes', 'The panes the page starts with')),
@@ -353,6 +376,7 @@ export function openFieldExport(o: FieldExportOpen): void {
     gate([], 'People on site can mark and send back', () => choice.html.marks, (v) => { choice.html.marks = v; }, 'html-marks'),
     gate(['headingUp'], 'Turn the map the way I face', () => choice.html.headingUp, (v) => { choice.html.headingUp = v; }, 'html-headingup'),
     gate(['nearby'], 'Next / Previous issue bar', () => choice.html.nearby, (v) => { choice.html.nearby = v; }, 'html-nearby'),
+    m3Row,
     gate(['progress'], 'Site progress marks', () => choice.html.progress, (v) => { choice.html.progress = v; }, 'html-progress'),
     gate(['perLevel'], 'One page per level (a zip with an index)', () => choice.perLevel, (v) => { choice.perLevel = v; }, 'per-level'),
   );

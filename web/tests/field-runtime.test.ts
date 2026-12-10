@@ -3,9 +3,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { FIELD_RUNTIME_HASH, FIELD_RUNTIME_JS, FIELD_RUNTIME_SOURCES } from '../src/field/runtime.gen';
 import { dayOf, plural, safeName } from '../src/field/text';
+import { FIELD3D_GZ_B64, FIELD3D_HASH, FIELD3D_RAW_BYTES, FIELD3D_SOURCES } from '../src/field/field3d.gen';
+import { MODEL3D_PAGE_BYTES } from '../src/issues/overheadShots';
+import { fromBase64, gunzipBytes } from '../src/field/modelPack';
 
 const root = resolve(__dirname, '..');
 
@@ -26,6 +29,39 @@ describe('field runtime build', () => {
 
   it('is under 60 KB minified', () => {
     expect(FIELD_RUNTIME_JS.length).toBeLessThan(60 * 1024);
+  });
+});
+
+describe('field3d build (the interactive 3D viewer, a second entry)', () => {
+  let code = '';
+  beforeAll(async () => { code = new TextDecoder().decode(await gunzipBytes(fromBase64(FIELD3D_GZ_B64))); });
+
+  it('src/field/field3d.gen.ts is up to date: run `npm run field` after changing a source of the viewer', () => {
+    const h = createHash('sha256');
+    for (const s of FIELD3D_SOURCES) { h.update(s); h.update('\0'); h.update(readFileSync(resolve(root, s))); h.update('\0'); }
+    expect(h.digest('hex').slice(0, 16)).toBe(FIELD3D_HASH);
+    expect(FIELD3D_SOURCES).toContain('src/field/view3d.ts');
+    expect(FIELD3D_SOURCES).toContain('src/field/modelPack.ts');
+  });
+
+  it('is one plain script that cannot end its text block, reads no network and evaluates nothing', () => {
+    expect(code.length).toBe(FIELD3D_RAW_BYTES);
+    expect(code).not.toMatch(/<\/script|<!--/i);
+    expect(code).not.toMatch(/^\s*(import|export)\s/m);
+    expect(code).not.toMatch(/\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts|postMessage)\b|document\.cookie|\beval\(|new Function|new Worker/);
+    expect(code).toContain('XF3D');
+  });
+
+  it('is about 0.55 MB minified, 0.14 MB gzip, and the estimate of the dialog knows what it weighs in a page', () => {
+    expect(code.length).toBeGreaterThan(400 * 1024);
+    expect(code.length).toBeLessThan(700 * 1024);
+    expect(FIELD3D_GZ_B64.length).toBeLessThan(260 * 1024);
+    expect(Math.abs(FIELD3D_GZ_B64.length - MODEL3D_PAGE_BYTES) / FIELD3D_GZ_B64.length).toBeLessThan(0.05);
+  });
+
+  it('the base runtime stays small: the viewer is not in it', () => {
+    expect(FIELD_RUNTIME_JS).not.toContain('WebGLRenderer');
+    expect(FIELD_RUNTIME_JS).toContain('xo-f3d');
   });
 });
 

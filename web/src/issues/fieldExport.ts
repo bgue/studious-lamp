@@ -9,8 +9,12 @@
 // Output:        one file, or one file per level
 
 import { captionWords, parseCaptionSpec } from './issueCaption';
-import { LARGE_FILE_BYTES, LARGE_SHOTS_MAX, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTURES_SCRIPT_BYTES, ISSUE_PAGE_BYTES, SHOTS_BUDGET, areaPageBytes, pdfSheetBytes, pictureSeconds, planSvgBytes, secondsText, shotPageBytes, sizeText } from './overheadShots';
+import { LARGE_FILE_BYTES, LARGE_SHOTS_MAX, model3dBytes, PAGE_BUDGET_3D, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTURES_SCRIPT_BYTES, ISSUE_PAGE_BYTES, SHOTS_BUDGET, areaPageBytes, pdfSheetBytes, pictureSeconds, planSvgBytes, secondsText, shotPageBytes, sizeText } from './overheadShots';
 import type { PageSize } from './reportPdf';
+
+/** The radii of the interactive 3D (metres round each pin) and the one it starts with. */
+export const MODEL3D_RADII: readonly number[] = [3, 5, 10];
+export const MODEL3D_RADIUS_DEFAULT = 5;
 
 export type Which = 'selection' | 'filter' | 'open' | 'all' | 'near';
 export type Format = 'html' | 'pdf' | 'both';
@@ -60,6 +64,10 @@ export interface FieldChoice {
     perIssue: boolean;
     /** The look of the plan and the 3D pictures. */
     look: FieldLook;
+    /** Interactive 3D: the parts near each pin packed into the page, turned and cut on the phone (off by default; needs the live page). */
+    model3d: boolean;
+    /** Interactive 3D: metres round each pin (3, 5 or 10). */
+    model3dRadius: number;
   };
   /** `modelViews`: an issue without a stored snapshot gets a 3D picture drawn from the model (the viewpoint, else its element, else the pin). */
   pdf: { summary: boolean; page: PageSize; photos: boolean; sitePlan: boolean; modelViews: boolean };
@@ -70,7 +78,7 @@ export interface FieldChoice {
 
 export const defaultChoice = (): FieldChoice => ({
   which: 'selection', nearIssue: null, radius: 10, sameLevel: true, format: 'html', name: 'Field issues',
-  html: { panes: 'both', panel: 'closed', gps: true, compass: true, marks: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: true, progress: false, area: true, perIssue: true, look: 'cutaway' },
+  html: { panes: 'both', panel: 'closed', gps: true, compass: true, marks: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: true, progress: false, area: true, perIssue: true, look: 'cutaway', model3d: false, model3dRadius: MODEL3D_RADIUS_DEFAULT },
   pdf: { summary: true, page: 'A4', photos: true, sitePlan: true, modelViews: true },
   captions: { on: true, words: ['number'] },
   perLevel: false,
@@ -120,10 +128,14 @@ export interface FieldFacts {
   /** For the estimate: the elements of the model and the photos of the chosen issues (at most 12 each). */
   elements?: number;
   photos?: number;
+  /** For the 3D estimate: the triangles of the model, the plan area it covers (m2) and its storeys. */
+  triangles?: number;
+  area?: number;
+  storeys?: number;
 }
 
 /** The controls that can be unavailable, by name. */
-export type Gated = 'gps' | 'compass' | 'headingUp' | 'nearby' | 'progress' | 'photos' | 'pdfPhotos' | 'perLevel';
+export type Gated = 'gps' | 'compass' | 'headingUp' | 'nearby' | 'progress' | 'photos' | 'pdfPhotos' | 'perLevel' | 'model3d';
 export type Reasons = Partial<Record<Gated, string>>;
 
 export const REASON = {
@@ -145,9 +157,9 @@ export function preconditions(c: FieldChoice, issues: readonly FieldIssue[], f: 
   const pinned = issues.filter((i) => i.pin);
   const anyPhoto = issues.some((i) => (i.photos ?? 0) > 0);
   if (html) {
-    if (!f.located) r.gps = REASON.noLocation;
+    if (!f.located) { r.gps = REASON.noLocation; r.model3d = REASON.noLocation; }
     const gps = c.html.gps && f.located;
-    if (!gps) { r.compass = REASON.noGps; r.headingUp = REASON.noGps; r.nearby = REASON.noGps; }
+    if (!gps) { r.compass = REASON.noGps; r.headingUp = REASON.noGps; r.nearby = REASON.noGps; r.model3d = r.model3d ?? REASON.noGps; }
     if (!f.has4d) r.progress = REASON.no4d;
     if (!anyPhoto) r.photos = REASON.noPhoto;
     if (byLevel(pinned).length <= 1) r.perLevel = REASON.oneLevel;
@@ -168,6 +180,7 @@ export function applyReasons(c: FieldChoice, r: Reasons): FieldChoice {
   if (r.nearby) h.nearby = false;
   if (r.progress) h.progress = false;
   if (r.photos) h.photos = false;
+  if (r.model3d) h.model3d = false;
   return { ...c, html: h, pdf: r.pdfPhotos ? { ...c.pdf, photos: false } : c.pdf, perLevel: r.perLevel ? false : c.perLevel };
 }
 
@@ -181,11 +194,15 @@ export function exportParams(c: FieldChoice, issues: readonly FieldIssue[]): Rec
     panes: c.html.panes, panel: c.html.panel, gps: c.html.gps, compass: c.html.compass, marks: c.html.marks, headingUp: c.html.headingUp, nearbyMode: c.html.nearby, nearby: c.html.nearbyRadius,
     photos: c.html.photos, progress: c.html.progress,
     pictures: picturesOf(c), look: c.html.look,
+    ...model3dParams(c),
     summary: c.pdf.summary, page: c.pdf.page, pdfPhotos: c.pdf.photos, sitePlan: c.pdf.sitePlan, modelViews: c.pdf.modelViews,
     perLevel: c.perLevel,
     ...cap,
   };
 }
+
+/** The parameters of the interactive 3D model: none when it is off, so an export without it is the export it always was. */
+export const model3dParams = (c: FieldChoice): Record<string, unknown> => (c.format !== 'pdf' && c.html.model3d ? { model3d: 'near', model3dRadius: c.html.model3dRadius } : {});
 
 /** The default choice for what is on screen: the selection when there is one, else what the list shows. */
 export function defaultWhich(selected: number): Which {
@@ -249,15 +266,18 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
   const base = fileBase(name);
   const cap = captionParam(c);
   // the 3D pictures: the viewer draws them (render); with none the page has no 3D pane, so it starts with the plan
-  const pics = c.html.area || c.html.perIssue;
-  const render = pics ? { render: true, area: c.html.area, shots: c.html.perIssue, shotLimit: SHOT_LIMIT, png: false } : {};
+  // the interactive 3D opens from a picture (its poster), so it always brings the overview with it
+  const m3 = c.html.model3d && gps;
+  const pics = c.html.area || c.html.perIssue || m3;
+  const render = pics ? { render: true, area: c.html.area || (m3 && !c.html.perIssue), shots: c.html.perIssue, shotLimit: SHOT_LIMIT, png: false } : {};
+  const model = m3 ? { model3d: 'near', model3dRadius: c.html.model3dRadius } : {};
   const panes = pics ? c.html.panes : 'plan';
 
   let html: OpCall | null = null;
   if (wantHtml && pinned.length) {
     const page = {
       format: 'html', filter: false, title: name, fileName: base,
-      panes, panel: c.html.panel, ...render, look: c.html.look,
+      panes, panel: c.html.panel, ...render, ...model, look: c.html.look,
       ...(c.html.photos ? { photos: true } : {}),
       ...(c.html.progress ? { progress: true } : {}),
       ...cap,
@@ -272,7 +292,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
             filter: false,
             jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), title: `${name}: ${g.level || 'no level'}`, fileName: `${base}-${slugLevel(g.level)}`, format: 'html', look: c.html.look, ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
             zipName: wantPdf ? `${base}-pages.zip` : `${base}.zip`,
-            panes, panel: c.html.panel, ...render,
+            panes, panel: c.html.panel, ...render, ...model,
             ...(c.html.photos ? { photos: true } : {}), ...(c.html.progress ? { progress: true } : {}),
             ...(gps ? { nearby: c.html.nearbyRadius } : {}),
           },
@@ -320,7 +340,7 @@ export interface Estimate {
 }
 
 /** The size and time of the export the plan makes, from the model's element count and the photos of the chosen issues. Fitted to measured exports (overheadShots.ts). */
-export function estimate(plan: FieldPlan, facts: Pick<FieldFacts, 'elements' | 'photos'>): Estimate {
+export function estimate(plan: FieldPlan, facts: Pick<FieldFacts, 'elements' | 'photos' | 'triangles' | 'area' | 'storeys'>): Estimate {
   const el = facts.elements ?? 0;
   let html = 0;
   let pdf = 0;
@@ -334,9 +354,10 @@ export function estimate(plan: FieldPlan, facts: Pick<FieldFacts, 'elements' | '
       const shots = render && h.params['shots'] === true ? Math.min(n, SHOT_LIMIT) : 0;
       const area = render && h.params['area'] === true ? 1 : 0;
       const pics = (shots * shotPageBytes(el, shots <= LARGE_SHOTS_MAX)) + (area ? areaPageBytes(el) : 0);
-      const base = PAGE_BASE_BYTES + planSvgBytes(el) + n * ISSUE_PAGE_BYTES + (render ? PICTURES_SCRIPT_BYTES : 0);
-      // the exporter steps the pictures down a ladder to keep the page inside its budget
-      html += base + (render ? Math.min(pics, Math.max(0, SHOTS_BUDGET - base)) : 0);
+      const m3 = h.params['model3d'] === 'near' ? model3dBytes(facts, n, Number(h.params['model3dRadius']) || MODEL3D_RADIUS_DEFAULT) : 0;
+      const base = PAGE_BASE_BYTES + planSvgBytes(el) + n * ISSUE_PAGE_BYTES + (render ? PICTURES_SCRIPT_BYTES : 0) + m3;
+      // the exporter steps the pictures down a ladder to keep the page inside its budget (a page with the 3D model has 2.5 MB)
+      html += base + (render ? Math.min(pics, Math.max(0, (m3 ? PAGE_BUDGET_3D : SHOTS_BUDGET) - base)) : 0);
       seconds += (shots + area) * pictureSeconds(el);
     }
     if (h.params['photos'] === true) html += (facts.photos ?? 0) * PHOTO_PAGE_BYTES;
@@ -415,6 +436,7 @@ export function restoreChoice(raw: unknown): FieldChoice {
       nearby: bool(h['nearby'], d.html.nearby), nearbyRadius: numIn(h['nearbyRadius'], 5, 500, d.html.nearbyRadius),
       photos: bool(h['photos'], d.html.photos), progress: bool(h['progress'], d.html.progress),
       area: bool(h['area'], d.html.area), perIssue: bool(h['perIssue'], d.html.perIssue), look: oneOf(h['look'], FIELD_LOOKS, d.html.look),
+      model3d: bool(h['model3d'], d.html.model3d), model3dRadius: MODEL3D_RADII.includes(Number(h['model3dRadius'])) ? Number(h['model3dRadius']) : d.html.model3dRadius,
     },
     pdf: { summary: bool(p['summary'], d.pdf.summary), page: oneOf(p['page'], ['A4', 'Letter'] as const, d.pdf.page), photos: bool(p['photos'], d.pdf.photos), sitePlan: bool(p['sitePlan'], d.pdf.sitePlan), modelViews: bool(p['modelViews'], d.pdf.modelViews) },
     captions: { on: bool(k['on'], d.captions.on), words: words.length ? words : d.captions.words },

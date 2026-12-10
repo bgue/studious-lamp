@@ -56,6 +56,8 @@ export interface HtmlOptions {
   headingUp?: boolean;
   /** With gps: the Nearby mode (default true). */
   nearbyMode?: boolean;
+  /** With gps: the interactive 3D model: the packed model (gzip, base64) and the viewer code that opens it (gzip, base64). Both are plain text blocks that nothing reads until "Open 3D" is tapped. */
+  model3d?: { text: string; runtime: string };
   /** The starting layout of the page: which of the 2D plan and the 3D picture show, and the properties panel (default both, closed). The panel needs `details` in the data. */
   layout?: import('./overheadDetail').LayoutOptions;
 }

@@ -775,6 +775,11 @@ export const fieldIssuesPlugin: AppPlugin = {
         georef: window.__xrayMap?.georef() ?? null,
         geoStatus: window.__xrayMap?.state().status ?? 'Location of the model',
         hulls: () => (app.loaded ? hullsOfMesh(app.loaded.geometry as unknown as MeshLike) : null),
+        geometry: () => {
+          const g = app.loaded?.geometry;
+          const ix = g?.geometry.getIndex();
+          return g && ix ? { position: g.geometry.getAttribute('position').array as Float32Array, normal: new Float32Array(0), index: ix.array as Uint32Array, ranges: g.ranges, vertexRanges: g.vertexRanges } : null;
+        },
         // the plan the 4D tab built (field progress capture)
         progressPlan: () => getPlan(`4d:${app.modelName}`),
         // the photos of the issues as 1024 px flattened JPEGs: read only when an export asks for them

@@ -5,6 +5,7 @@
 // Privacy: no network API is used here (the page CSP is default-src none); the device position is never read here.
 
 import { mountMarks } from './marksUi';
+import { mountModel3d } from './model3d';
 import { mountShell } from './shell';
 import './xo';
 
@@ -20,4 +21,7 @@ const xo = window.XO;
 if (xo) {
   const shell = mountShell(xo);
   if (shell && xo.page.marks) mountMarks(xo, shell);
+  // the interactive 3D model (when the file has one): its blocks come after this script, so the button waits for the page to be parsed
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => mountModel3d(xo));
+  else mountModel3d(xo);
 }

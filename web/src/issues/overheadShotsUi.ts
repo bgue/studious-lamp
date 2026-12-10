@@ -74,6 +74,8 @@ export interface ShotOptions {
   pictures?: ReadonlyArray<{ key: string; w: number; h: number }>;
   /** Per-issue pictures: also as PNG at this size, pins burned in. The WebP of the page is made from the same render. */
   shotPng?: { w: number; h: number };
+  /** The most the whole file may weigh (default `SHOTS_BUDGET`; a page that carries the 3D model has less room). */
+  budget?: number;
 }
 
 export interface ShotReport {
@@ -312,7 +314,8 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
     const t = snapshot(env, cam, top.w, top.h, !!session);
     if (!t) throw new Error('The 3D view could not be drawn.');
     if (camUsed) report.areaCam = camUsed;
-    const budget = Math.max(250 * 1024, AREA_BUDGET - base);
+    // a page with less room than the default (o.budget) gives the overview a quarter of what is left
+    const budget = o.budget ? Math.min(AREA_BUDGET, Math.max(200 * 1024, Math.round((o.budget - base) * 0.25))) : Math.max(250 * 1024, AREA_BUDGET - base);
     let done: { src: string; bytes: number } | null = null;
     for (const s of AREA_LADDER) {
       done = await encode(scaled(t.canvas, s.w, s.h), s.mime, s.quality);
@@ -341,7 +344,7 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
   if (o.perIssue) {
     const out: Record<number, ShotImage> = {};
     const list = d.pins.slice(0, Math.max(0, o.shotLimit ?? d.pins.length));
-    const bud = new ShotBudget(list.length, base + report.areaBytes, SHOTS_BUDGET, list.length <= LARGE_SHOTS_MAX);
+    const bud = new ShotBudget(list.length, base + report.areaBytes, o.budget ?? SHOTS_BUDGET, list.length <= LARGE_SHOTS_MAX);
     if (o.shotPng) report.shotPngs = {};
     const colour = new Map(d.pins.map((p) => [p.n, p.colour] as const));
     let i = 0;

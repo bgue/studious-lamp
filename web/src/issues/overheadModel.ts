@@ -62,6 +62,8 @@ export interface OverheadSource {
   geoStatus?: string;
   /** The outlines of the elements seen from above (overheadHull.ts), or null when the source keeps no mesh: the plan then draws bounds rectangles. */
   hulls?(): PlanHulls | null;
+  /** The triangles of the loaded model (viewer frame), for the interactive 3D model of a field page (overheadModel3d.ts); absent where the source keeps none. */
+  geometry?(): import('../cleanup/simplify/types').GeometrySource | null;
   /** The flattened photos of issues as small JPEGs (the `photos` export). Called only when the export asks for photos. */
   photoShots?(guids: readonly string[]): Promise<import('./overheadPhotos').PhotoShots>;
   /** The 4D plan of the 4D tab (the `progress` export without a plan file), or null when none is built. */

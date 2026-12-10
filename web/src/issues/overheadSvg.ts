@@ -405,7 +405,7 @@ export function lookPageCss(look: Look): string {
 }
 
 export function buildOverheadHtml(d: OverheadData, o: HtmlOptions = {}): string {
-  if (o.gps) return buildLiveHtml(d, o.shots, o.layout, o.nearby, o.nearPin, { ...(o.compass !== undefined ? { compass: o.compass } : {}), ...(o.headingUp ? { headingUp: true } : {}), ...(o.nearbyMode !== undefined ? { nearbyMode: o.nearbyMode } : {}), ...(o.marks === false ? { marks: false } : {}) });
+  if (o.gps) return buildLiveHtml(d, o.shots, o.layout, o.nearby, o.nearPin, { ...(o.compass !== undefined ? { compass: o.compass } : {}), ...(o.headingUp ? { headingUp: true } : {}), ...(o.nearbyMode !== undefined ? { nearbyMode: o.nearbyMode } : {}), ...(o.marks === false ? { marks: false } : {}), ...(o.model3d ? { model3d: o.model3d } : {}) });
   const { head, rows } = tableParts(d);
   const title = d.title ?? `${d.modelName}: issues, ${d.regionLabel}`;
   const shots = hasShots(o.shots) ? o.shots : null;

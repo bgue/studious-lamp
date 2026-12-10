@@ -25,6 +25,7 @@ import { bytesOfDataUrl, buildSplitHtml, pngNames, renderJobOf, renderSettings }
 import type { RenderResult } from './overheadRender';
 import { hasShots } from './overheadShotsPage';
 import { parseLayout } from './overheadDetail';
+import { PAGE_BUDGET_3D } from './overheadShots';
 import { NEARBY_MAX, NEARBY_MIN, parseNearPin, parseNearby } from './overheadNearby';
 import type { LayoutOptions } from './overheadDetail';
 import { hullsOfScene } from './overheadHull';
@@ -115,8 +116,10 @@ export type IssuesOverheadParams = {
   compass?: boolean; headingUp?: boolean; nearbyMode?: boolean;
   /** HTML with gps: people on site can mark and send back (default true). */
   marks?: boolean;
+  /** HTML with gps: the interactive 3D model (`near`: the parts within `model3dRadius` metres of each pin, on its level, packed into the page; the viewer only). Default none. */
+  model3d?: 'none' | 'near'; model3dRadius?: number;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; zipName?: string };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; zipName?: string; model3d?: 'none' | 'near'; model3dRadius?: number };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -146,6 +149,9 @@ interface Run {
   /** `nearby` and `nearPin` of the run when a job does not say (batch). */
   nearby?: number;
   nearPin?: number;
+  /** `model3d` and `model3dRadius` of the run when a job does not say (batch). */
+  model3d?: 'none' | 'near';
+  model3dRadius?: number;
 }
 
 const asError = (e: unknown): OpOutcome => fail('bad_params', e instanceof Error ? e.message : String(e));
@@ -155,6 +161,30 @@ function privateWords(src: OverheadSource, topics: readonly FieldTopic[]): strin
   const out = new Set<string>();
   for (const t of topics) for (const s in t.field?.psets ?? {}) for (const p in t.field!.psets![s]!) if (src.isPrivate(s, p)) { out.add(`${s}.${p}`.toLowerCase()); out.add(p.toLowerCase()); }
   return [...out];
+}
+
+/** What a page carries of the interactive 3D model: the packed text (gzip, base64) and what it holds. */
+export interface Model3dPart { text: string; runtime: string; triangles: number; bytes: number; elements: number }
+
+/**
+ * The model of one output file for `model3d = near`: the parts near the pins of the page. Says why there is none (the page has no live map, the source
+ * keeps no triangles, nothing fits the limit). `view`: the source of the file's own issues.
+ */
+export async function modelPart(ctx: OpContext, src: OverheadSource, view: OverheadSource, data: OverheadData, filter: boolean, live: boolean, radiusIn: number | undefined, signal: AbortSignal): Promise<{ part: Model3dPart | null; notes: string[] }> {
+  if (!live) return { part: null, notes: ['model3d: the interactive 3D model is for the live page (a model with a location and gps = true), so this file has none.'] };
+  const geometry = src.geometry?.() ?? null;
+  if (!geometry) return { part: null, notes: ['model3d: this source keeps no triangles (the viewer does), so the file has no interactive 3D model.'] };
+  const { makeModel3d, MODEL3D_RADIUS_DEFAULT } = await import('./overheadModel3d');
+  const elementOf = new Map<string, string>();
+  for (const t of view.issues(filter).topics) { const e = t.pin?.elementGuid; if (e) elementOf.set(t.guid, e); }
+  const pins = data.pins.map((q) => ({ n: q.n, x: q.x, y: q.y, z: data.pinZ[q.n] ?? 0, ...(data.pinLevelZ[q.n] !== undefined ? { levelZ: data.pinLevelZ[q.n]! } : {}), ...(elementOf.get(q.guid) ? { element: elementOf.get(q.guid)! } : {}) }));
+  ctx.progress(0, 0, 'Making the interactive 3D model...');
+  const out = await makeModel3d({ elements: src.scene.elements, geometry, shift: src.scene.originShift ?? [0, 0, 0], pins }, radiusIn ?? MODEL3D_RADIUS_DEFAULT, signal);
+  const m = out.model;
+  const notes = [...out.notes];
+  if (m) notes.push(`model3d: ${m.elements} parts (${m.anchored} anchored), ${m.triangles.toLocaleString('en')} triangles, ${(m.bytes / 1024).toFixed(0)} KB in the file, radius ${m.step.radius} m.`);
+  const runtime = m ? (await import('../field/field3d.gen')).FIELD3D_GZ_B64 : '';
+  return { part: m ? { text: m.text, runtime, triangles: m.triangles, bytes: m.bytes, elements: m.elements } : null, notes };
 }
 
 /** Render one job (one operator call, or one entry of a job file) into `run.files`. Returns an outcome only on failure. */
@@ -271,13 +301,21 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
     let name;
     try { name = fileNameOf({ model: src.modelName, region: data.regionSlug, ...(g ? { group: g.slug } : {}), look, ...(p.name ? { job: p.name } : {}), ...(g ? { split: splitBy } : {}), n: run.files.length + 1 }, format, p.fileName); } catch (e) { return asError(e); }
     name = uniqueName(name, run.taken);
+    // the interactive 3D model (viewer, live page only): built before the pictures, so that their budget knows what is left of the page's
+    let m3d: Model3dPart | undefined;
+    const want3d = (p.model3d ?? run.model3d ?? 'none') === 'near';
+    if (want3d) {
+      const r3 = await modelPart(ctx, src, view, data, run.filter, format === 'html' && gps, p.model3dRadius ?? run.model3dRadius, ctx.signal);
+      if (r3.part) m3d = r3.part;
+      for (const n of r3.notes) ctx.log?.(`[overhead] ${n}`);
+    }
     // the pictures of this file, drawn by the browser: the same renderShots as the viewer's HTML export
     let rr: RenderResult | null = null;
     const t0 = Date.now();
     if (wantRender && ctx.render) {
       const pinElements = new Map<string, string>();
       for (const t of view.issues(run.filter).topics) { const e = t.pin?.elementGuid; if (e) pinElements.set(t.guid, e); }
-      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}) }).length : 0, pinElements });
+      const job = renderJobOf(data, { settings: rs, html: format === 'html', base: format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}) }).length : 0, pinElements, ...(m3d ? { budget: PAGE_BUDGET_3D } : {}) });
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
         const say = (text: string): void => { const m = /(\d+) of (\d+)/.exec(text); ctx.progress(m ? Number(m[1]) : 0, m ? Number(m[2]) : 0, m ? `Drawing 3D pictures ${m[1]}/${m[2]}...` : 'Drawing the 3D overview...'); };
@@ -286,7 +324,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       }
     }
     const tPack = Date.now() - t0;
-    const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
+    const out = format === 'html' ? buildOverheadHtml(data, { gps, layout, ...(nearby ? { nearby } : {}), ...(nearPin ? { nearPin } : {}), ...(p.compass !== undefined ? { compass: p.compass } : {}), ...(p.headingUp ? { headingUp: true } : {}), ...(p.nearbyMode !== undefined ? { nearbyMode: p.nearbyMode } : {}), ...(p.marks === false ? { marks: false } : {}), ...(m3d ? { model3d: m3d } : {}), ...(rr && hasShots(rr.shots) ? { shots: rr.shots } : {}) }) : buildOverheadSvg(data);
     if (format === 'html' && layout.panes === '3d' && !(rr && hasShots(rr.shots))) ctx.log?.(`[overhead] ${name}: panes=3d but this file has no 3D picture (render = true draws it), so the page starts with the plan`);
     const extras: Extra[] = [];
     let thumb: string | undefined;
@@ -317,11 +355,11 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
 }
 
 /** Start a run: the source of the viewer or the command line, and the plan of the elements prepared once. */
-async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number } = {}): Promise<Run | OpOutcome> {
+async function startRun(ctx: OpContext, filter: boolean, render = false, layout: { area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; model3d?: 'none' | 'near'; model3dRadius?: number } = {}): Promise<Run | OpOutcome> {
   if (!ctx.model) return fail('no_model', 'No model is loaded.');
   const src = overheadSourceOf(ctx);
   if (!src) return fail('failed', 'The field issues are not installed.');
-  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.area !== undefined || layout.shots !== undefined || layout.shotLimit !== undefined ? { pictures: { ...(layout.area !== undefined ? { area: layout.area } : {}), ...(layout.shots !== undefined ? { shots: layout.shots } : {}), ...(layout.shotLimit !== undefined ? { shotLimit: layout.shotLimit } : {}) } } : {}), ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}) };
+  return { ctx, src, plan: prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]), taken: new Set(['index.html']), files: [], date: new Date(), filter, render, ...(layout.area !== undefined || layout.shots !== undefined || layout.shotLimit !== undefined ? { pictures: { ...(layout.area !== undefined ? { area: layout.area } : {}), ...(layout.shots !== undefined ? { shots: layout.shots } : {}), ...(layout.shotLimit !== undefined ? { shotLimit: layout.shotLimit } : {}) } } : {}), ...(layout.panes !== undefined ? { panes: layout.panes } : {}), ...(layout.panel !== undefined ? { panel: layout.panel } : {}), ...(layout.nearby !== undefined ? { nearby: layout.nearby } : {}), ...(layout.nearPin !== undefined ? { nearPin: layout.nearPin } : {}), ...(layout.photos !== undefined ? { photos: layout.photos } : {}), ...(layout.progress !== undefined ? { progress: layout.progress } : {}), ...(layout.progressPlan !== undefined ? { progressPlan: layout.progressPlan } : {}), ...(layout.model3d !== undefined ? { model3d: layout.model3d } : {}), ...(layout.model3dRadius !== undefined ? { model3dRadius: layout.model3dRadius } : {}) };
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */

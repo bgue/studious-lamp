@@ -44,6 +44,7 @@ export async function renderPack(
     perIssue: job.shots,
     shotLimit: job.shotLimit,
     pictures: job.pictures,
+    ...(job.budget ? { budget: job.budget } : {}),
     ...(job.shotPng ? { shotPng: job.shotPng } : {}),
   }, job.base, progress, signal);
   return {

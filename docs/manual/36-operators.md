@@ -885,6 +885,8 @@ Needs: model.
 - `progress` (boolean, default `false`): html: site progress capture (needs a 4D plan).
 - `pictures` (string, `none` / `area` / `issues` / `both`, default `"both"`): html: the 3D pictures the viewer draws into the page. area: one 3D overview of the region. issues: a picture per issue, shown when its pin is clicked and in the properties panel (the first 60 of a page). both: the two. none: a page with the plan only.
 - `look` (string, `cutaway` / `current` / `solid` / `ghost` / `xray` / `glow`, default `"cutaway"`): html: how the plan and the 3D pictures are drawn. cutaway: only what starts below a cut just above the highest issue, so roofs and upper decks do not hide the rooms. current: as the viewer shows it.
+- `model3d` (string, `none` / `near`, default `"none"`): html: none (default) or near. near packs the parts within model3dRadius metres of each issue into the page as an interactive 3D model. It needs the live page (gps) and adds about 1 MB.
+- `model3dRadius` (number, 1..30, default `5`): html with model3d near: the metres round each issue, 1 to 30 (default 5).
 - `summary` (boolean, default `true`): pdf: a summary page first.
 - `page` (string, `A4` / `Letter`, default `"A4"`): pdf: page size.
 - `pdfPhotos` (boolean, default `true`): pdf: the photos.
@@ -923,6 +925,8 @@ Needs: viewer.
 - `headingUp` (boolean, default `false`): html with gps: start with the map turned the way the device faces.
 - `nearbyMode` (boolean, default `true`): html with gps: the Nearby mode (a single compact row: previous, "3 of 7 - 18 m NE", next, radius).
 - `marks` (boolean, default `true`): html with gps: people on site can mark issues, add a note or a photo and send the file back.
+- `model3d` (string, `none` / `near`, default `"none"`): html with gps, in the viewer: near packs the parts within model3dRadius metres of each issue, on its level, into the page as a 3D model that opens from the picture and can be turned and cut. It adds the viewer code, about 0.2 MB, and the model, up to 1 MB. none: no model.
+- `model3dRadius` (number, 1..30, default `5`): With model3d near: the metres round each issue, 1 to 30. The dialog offers 3, 5 and 10. A model over the budget is made smaller in steps, and the log says how.
 - `look` (string, `current` / `solid` / `ghost` / `xray` / `glow` / `cutaway`, default `"current"`): How the plan is drawn, after the display modes of the viewer: solid (the plan as it is), ghost (pale translucent fills with thin outlines, the elements the issues are anchored to solid), xray (dark ground, outlines only that build up where elements overlap, anchored elements brighter), glow (dark ground, everything dim, anchored elements and pins glow), cutaway (only elements that start below a cut height, so roofs and upper decks do not hide the grade). current: the display mode of the viewer, solid without one.
 - `cut` (number, optional): look cutaway: the cut elevation in metres (IFC z). Default: the highest issue plus 1.5 m.
 - `render` (boolean, default `false`): Draw the 3D pictures into the HTML, with the same code as the viewer's HTML export. The viewer draws them with its own renderer (the on-screen view is put back afterwards); the command line needs Playwright with Chromium (xray run issues.overhead --render) and also writes the PNG files <name>-3d.png (the area picture, pins burned in) and <name>-split.png (plan and 3D side by side). The HTML gets the 3D area picture (3/4 view framed on the region, in the look, with the pins over it) and, with shots, a picture per issue. The index of a splitBy gets a thumbnail of each split picture on the command line.
@@ -957,6 +961,8 @@ Needs: model.
 - `progressPlan` (object, a file, optional): A 4D plan file for the progress of every job. See issues.overhead.
 - `nearPin` (integer, 1.., optional): The default of nearPin (the pin number a GPS page starts in Nearby on) for the jobs that do not set it. See issues.overhead.
 - `nearby` (number, 5..500, optional): The default of nearby (the radius in metres of the Nearby mode of a GPS page, 25) for the jobs that do not set it. See issues.overhead.
+- `model3d` (string, `none` / `near`, default `"none"`): The default of model3d for the jobs that do not set it (none). See issues.overhead.
+- `model3dRadius` (number, 1..30, default `5`): The default of model3dRadius for the jobs that do not set it (5). See issues.overhead.
 - `zipName` (string, optional): In the viewer: the file name of the zip (default the model name and batch).
 
 Needs: model.

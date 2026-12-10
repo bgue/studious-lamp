@@ -139,6 +139,9 @@ try {
   });
   check('with More options closed the dialog does not scroll at 1400x900', first.scrollH <= first.clientH && !first.moreOpen, JSON.stringify({ s: first.scrollH, c: first.clientH }));
   check('the first screen has at most 8 controls (a radio group counts once)', first.controls <= 8, `${first.controls}: ${first.names.join(', ')}`);
+  // WP9: the Interactive 3D option is in More options, off by default, and its label carries the estimate; the sizes with and without are in smoke-field-3d.mjs
+  const m3 = await page.evaluate(() => { const i = document.querySelector('[data-fx=html-model3d]'); return i ? { on: i.checked, label: i.closest('label').textContent.trim(), inMore: !!i.closest('[data-fx=more]') } : null; });
+  check('the dialog offers "Interactive 3D (adds about N)" in More options, off by default', !!m3 && !m3.on && m3.inMore && /^Interactive 3D \(adds about [\d.,]+ (KB|MB)\)$/.test(m3.label), JSON.stringify(m3));
   const order = await page.evaluate(() => ['name', 'for', 'which', 'pictures', 'html-gps', 'photos', 'captions'].map((k) => { const e = document.querySelector(`[data-fx=${k}]`); return e ? Math.round(e.getBoundingClientRect().top) : -1; }));
   check('the title comes first, then For, Which issues and What it shows, top to bottom', order.every((y, i) => y >= 0 && (i === 0 || y >= order[i - 1])), order.join());
   const cards = await page.evaluate(() => [...document.querySelectorAll('[data-fx=for] [role=radio]')].map((b) => b.querySelector('b').textContent));
