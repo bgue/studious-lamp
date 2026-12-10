@@ -1,17 +1,23 @@
 sha,date,subject
-fc0e26c23,2026-12-10,Merge P2-VP2 T32 (two lagging tui snapshots)
-b94425bcc,2026-12-10,Merge P2-VP2 T31b (gate triage fix)
-5a690faef,2026-12-10,Merge P2-VP2 T30 (gate triage fix)
-248a6f409,2026-12-10,Merge P2-VP2 T31a (gate triage fix)
-e28d64c76,2026-12-10,Merge P2-VP2 T29 (gate triage fix)
-ef6bc158d,2026-12-10,Merge P2-VP2 T26 (gate triage fix)
-45c6690bb,2026-12-10,Merge P2-VP2 T28 (gate triage pin fix)
-aeae9699e,2026-12-10,Merge P2-VP2 T27 (gate triage pin fix)
-aba7689fc,2026-12-10,Merge P2-VP2 T25 (gate triage pin fix)
-ae9448bc2,2026-12-10,Merge P2-VP2 T14b (RFI create form with photos)
-29443e757,2026-12-10,Merge T24: pin the pending upload readers
-2c7c75ba1,2026-12-10,Merge T23: external notice in the Models CLI
-1ed79d125,2026-12-10,Merge T22: sweep of held uploads
+0b606ab7d,2026-12-10,"Merge P2-SCH2 FXMETA (certify row follows the in-tree empty-meta rule, ruling D27)"
+41d8a9a41,2026-12-10,"Merge P2-SCH2 FXHOOK (webhook scenario covers the Models and certification events; Certification.Made carries record_id, ruling D26)"
+0ce2c39d2,2026-12-10,Merge P2-SCH2 FXTWIN (twin walk call counts for the Models and certified routes and tools)
+67fe8573f,2026-12-10,Merge P2-SCH2 FXSNAP (two settings snapshots for the new setting row)
+2fe9ccdc5,2026-12-10,Merge P2-SCH2 FXAPI (agent-refusal count; certified path candidates in the walks)
+4cf20bc90,2026-12-10,Merge P2-SCH2 FXMCP (certified tools decided closed; string bounds)
+125e62f9b,2026-12-10,"Merge P2-SCH2 T09 (reference page, runbook, module docs)"
+3dac73f5b,2026-12-10,Merge p2/vp2 into p2/sch (P2-VP2 fixes T25-T32 and close-out)
+6d4cd9d5e,2026-12-10,Merge P2-SCH2 T08 (certified schedule demo)
+03bc6b337,2026-12-10,Merge P2-SCH2 T07 (five-readers walk over certified schedules)
+c2663c6f5,2026-12-10,Merge P2-SCH2 T06b (certified ls paging and footer)
+0713afe6e,2026-12-10,Merge P2-SCH2 T05
+8b165c1f2,2026-12-10,Merge P2-SCH2 T03
+d01dc9411,2026-12-10,Merge P2-SCH2 T04 (certified activity and relationship table routes)
+d3dc74abe,2026-12-10,Merge P2-SCH2 T06 (tl schedule certified CLI)
+4d308d7b4,2026-12-10,"Merge P2-SCH2 T01 (certified views: list, activities, relationships, as-of)"
+11f972721,2026-12-10,"Merge P2-SCH2 S2 (certify command, rules, hook stubs)"
+f5972e8c4,2026-12-10,Merge P2-SCH2 T02 (certified CSV rows)
+4cd6d691e,2026-12-10,"Merge P2-SCH2 S1 (certification schema, settings, words)"
 e87d17e56,2026-12-09,Merge T18b: demo script clauses 6 to 8
 821d201db,2026-12-09,Merge T18a: demo script clauses 1 to 5
 4474b16f4,2026-12-09,Merge T06b: Models and uploads docs

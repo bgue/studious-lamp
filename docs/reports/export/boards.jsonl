@@ -301,6 +301,18 @@
 {"increment": "P2-REL", "id": "T05", "kind": "t", "state": "stg", "review": "f", "sha": "-", "note": "smoke.sh clean install, both paths; needs S2 T03 T04; WAVE2"}
 {"increment": "P2-REL", "id": "T06", "kind": "t", "state": "stg", "review": "l", "sha": "-", "note": "runbook terminal-release; needs T05; WAVE2"}
 {"increment": "P2-REL", "id": "T07", "kind": "t", "state": "stg", "review": "l", "sha": "-", "note": "CI release-smoke job; owner may cut; needs T05"}
+{"increment": "P2-SCH2", "id": "S1", "kind": "p", "state": "mrg", "review": "f", "sha": "ac2e98d", "note": "schema, setting, words, projector, reads; APPROVALS 572d1029"}
+{"increment": "P2-SCH2", "id": "T02", "kind": "t", "state": "mrg", "review": "f", "sha": "3f56a96", "note": "CSV column lists + writer, 17 tests"}
+{"increment": "P2-SCH2", "id": "S2", "kind": "p", "state": "mrg", "review": "f", "sha": "711bfa3", "note": "command, rules, helper, hook stubs, deps+lock; APPROVALS written"}
+{"increment": "P2-SCH2", "id": "T01", "kind": "t", "state": "mrg", "review": "f", "sha": "c681aa0", "note": "certified.py views; 12 sq, 23 pg (author)"}
+{"increment": "P2-SCH2", "id": "T06", "kind": "t", "state": "mrg", "review": "f", "sha": "b936a93", "note": "tl certified ls show activities relationships certify"}
+{"increment": "P2-SCH2", "id": "T04", "kind": "t", "state": "mrg", "review": "f", "sha": "010f933", "note": "tables JSON+CSV; 409 typed_rows_missing"}
+{"increment": "P2-SCH2", "id": "T03", "kind": "t", "state": "mrg", "review": "f", "sha": "e774968", "note": "routes list+header; 9 tests; no deviations"}
+{"increment": "P2-SCH2", "id": "T05", "kind": "t", "state": "mrg", "review": "f", "sha": "bfef430", "note": "four MCP read tools; registered, agents closed (D23)"}
+{"increment": "P2-SCH2", "id": "T06b", "kind": "t", "state": "mrg", "review": "f", "sha": "c2663c6", "note": "ls --limit/--offset + footer (D22)"}
+{"increment": "P2-SCH2", "id": "T07", "kind": "t", "state": "mrg", "review": "f", "sha": "03bc6b3", "note": "five readers walk; admin reads by platform rule (D25)"}
+{"increment": "P2-SCH2", "id": "T08", "kind": "t", "state": "mrg", "review": "f", "sha": "6d4cd9d", "note": "demo script+driver; demo PASS both adapters"}
+{"increment": "P2-SCH2", "id": "T09", "kind": "t", "state": "mrg", "review": "l", "sha": "125e62f", "note": "docs; BLOCKED label corrected to done (VP2 fixes merged)"}
 {"increment": "P2-SEED", "id": "S1", "kind": "p", "state": "mrg", "review": "f", "sha": "-", "note": "generator framework, core/eng/docs/corr sections"}
 {"increment": "P2-SEED", "id": "T01", "kind": "t", "state": "mrg", "review": "f", "sha": "-", "note": "awp section (report exists)"}
 {"increment": "P2-SEED", "id": "T02", "kind": "t", "state": "mrg", "review": "f", "sha": "-", "note": "materials section"}
