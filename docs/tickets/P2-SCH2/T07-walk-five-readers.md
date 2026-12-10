@@ -1,6 +1,6 @@
 # P2-SCH2-T07 — Walking test: five readers over the certified schedule routes
 
-Status: staged r2 (needs T03 and T04 merged; the dispatching round re-reads it against the merged code)
+Status: staged r2 (notes r5) (needs T03 and T04 merged; the dispatching round re-reads it against the merged code)
 Tier: haiku
 Kind: ticket
 Review: full
@@ -55,6 +55,14 @@ Standard report with the reader-by-route table of statuses (at most 12 lines).
 
 ## Escalation triggers
 - Stop and write *Blocked* on any difference between a hidden and a missing answer; do not weaken a test to get green.
+
+## Staged r5 notes (D20, from merged T04; the dispatch round re-reads again)
+- The shipped table derives `schedule.view` from account role `user` and `document_controller`, not per project, so reader 3
+  (the word on another project only) cannot be built: use reader 2 asking under `/projects/OTHER`, which must equal the unknown
+  schedule 404 (the twin). A reader with no word: first check what an admin-only account gets (`derive` has no `admin` row);
+  if it is the 403, it is readers 1 and 4; else use T04's `nina` fixture (test-only patch of `module_roles._derived`).
+- Public names to reuse: `READ_ACTION`, `Reader`, `Ctx` in `routes_certified_tables.py`. `TypedRowsMissingError` is 409
+  `typed_rows_missing`, not a hidden case. Copy the harness helpers from `test_api_certified_tables.py` lines 1-135.
 
 ## Blocked
 (implementer writes here)

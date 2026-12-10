@@ -1,6 +1,6 @@
 # P2-SCH2-T08 — Demo script and driver
 
-Status: staged r2 (needs T04 and T06 merged; the dispatching round re-reads it against the merged code)
+Status: staged r2 (notes r5) (needs T04 and T06 merged; the dispatching round re-reads it against the merged code)
 Tier: haiku
 Kind: ticket
 Review: full
@@ -57,6 +57,13 @@ Standard report; the last lines of the demo for each backend.
 
 ## Escalation triggers
 - Stop and write *Blocked* if a clause cannot be made to pass: name the clause and the surface. Do not edit a production file.
+
+## Staged r5 notes (D20, from merged T04 and T06)
+- Clause 6 "no word": no shipped role lacks the word (`user`, `document_controller` derive it); build the no-word case from an
+  admin-only account if it gets the 403, else cut it from the demo and name it in the report (T04 and T07 cover it in tests).
+  "Other project" = a reader asking under another project key.
+- `tl certified` verbs are `ls show activities relationships certify`; `--out` refuses to overwrite without `--force`; the table
+  format ends with a footer line `rows a-b of n, next --offset k`, JSON and CSV carry none (T06 report).
 
 ## Blocked
 (implementer writes here)
