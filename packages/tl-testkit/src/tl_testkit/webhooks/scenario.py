@@ -4,8 +4,11 @@ and parity tests)."""
 from __future__ import annotations
 
 import json
+import tempfile
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from tl_adapters.queue import job_queue_for
 from tl_core.auth import accounts
@@ -18,7 +21,7 @@ from tl_core.services.agent_stop import (
     handle_resume_agent,
     handle_stop_agent,
 )
-from tl_core.services.commands import CreateRecord, VoidRecord
+from tl_core.services.commands import Command, CreateRecord, VoidRecord
 from tl_core.services.proposals import submit
 from tl_core.services.records import handle_void_record
 from tl_core.threads.contract import THREAD_EVENT_TYPES
@@ -32,14 +35,20 @@ from tl_core.webhooks.subscriptions import (
     rotate_secret,
     update_subscription,
 )
+from tl_mod_models import commands as md
+from tl_mod_models.module import COMMANDS as MODELS_COMMANDS
+from tl_mod_models.service import ViewpointDraft, record_viewpoint
 from tl_mod_requisitions.commands import ApproveRequisition, RaiseRequisition
 from tl_mod_requisitions.module import REQUISITIONS_COMMANDS
 from tl_mod_scaffold import commands as sc
 from tl_mod_scaffold.inspections_due import InspectionsDueKind
 from tl_mod_scaffold.inspections_due import request as request_inspections_due
 from tl_mod_scaffold.module import SCAFFOLD_COMMANDS
+from tl_mod_schedule import testing as schedule_testing
 from tl_schema import catalog
+from tl_xer.synth import make_xer, week_pair
 
+from tl_testkit.models.world import viewpoint_body
 from tl_testkit.webhooks.world import SCOPE, World
 
 COMMON: dict[str, Any] = {"actor": "user:alice", "source": "test", "scope": SCOPE}
@@ -621,6 +630,68 @@ def run_a_scaffold_life(world: World) -> None:
     call(sc.RemoveScaffold, scaffold=scaffold)
 
 
+def run_a_models_life(world: World) -> None:
+    """Every Models event type, through the real commands and the viewpoint writer (P2-VP2).
+
+    An external model is registered (its address is revision 1), gets a second revision and a
+    scope, has a viewpoint recorded, loses the scope, and is retired. ``Viewpoint`` has no command
+    (the later piece is its caller), so the writer ``record_viewpoint`` runs in a unit of work."""
+    handlers = {c.model.__name__: c.handler for c in MODELS_COMMANDS}
+
+    def call(model: Any, **fields: Any) -> Any:
+        cmd = model(actor="user:alice", source="test", scope=SCOPE, **fields)
+        with world.factory() as uow:
+            return handlers[model.__name__](uow, cmd)
+
+    place = "https://files.example.com/plant/unit-1.ifc"
+    model = str(call(md.RegisterModel, title="Unit 1", storage="external", locator=place).stream_id)
+    call(
+        md.AddModelRevision,
+        model_id=model,
+        locator="https://files.example.com/plant/unit-1-v2.ifc",
+    )
+    scope = str(
+        call(
+            md.AddScope,
+            model_id=model,
+            title="North wing",
+            storage="external",
+            locator="https://files.example.com/plant/north.ifc",
+        ).stream_id
+    )
+    draft = ViewpointDraft.model_validate(
+        {
+            "model_id": model,
+            "title": "North face",
+            "viewpoint": viewpoint_body(),
+            "model_scope_id": scope,
+        }
+    )
+    with world.factory() as uow:
+        record_viewpoint(uow, Command(actor="user:alice", source="test", scope=SCOPE), draft)
+    call(md.RetireScope, scope_id=scope, reason="Superseded by the revised wing")
+    call(md.RetireModel, model_id=model, reason="Replaced by unit 2")
+
+
+def certify_a_schedule_snapshot(world: World) -> None:
+    """``Certification.Made``, through the real commands (P2-SCH2).
+
+    A schedule is defined, a file uploaded and built, the snapshot published and certified by the
+    document controller (``ScheduleWorld.certify`` runs the access check of ``schedule.certify``).
+    The schedule helper acts in its own project, so it is pointed at the scenario's for the call."""
+    with (
+        tempfile.TemporaryDirectory() as objects,
+        mock.patch.dict(schedule_testing.BASE, scope=SCOPE),
+        mock.patch.object(schedule_testing, "PROJECT", SCOPE),
+    ):
+        sw = schedule_testing.ScheduleWorld(world.path, Path(objects))
+        sw.define()
+        first, _ = week_pair()
+        snapshot = sw.upload(make_xer(first))
+        sw.publish(snapshot)
+        sw.certify(snapshot, "update", "Baseline of the week")
+
+
 def run_scenario(world: World) -> dict[str, list[dict[str, Any]]]:
     """Subscribe in all three modes, produce every catalog event type, deliver everything.
 
@@ -711,6 +782,8 @@ def run_scenario(world: World) -> dict[str, list[dict[str, Any]]]:
     append_integration_events(world)  # P1-I7 WS-A
     stop_and_resume_an_agent(world)  # P2-X2 S3
     run_a_scaffold_life(world)  # P2-I4B
+    run_a_models_life(world)  # P2-VP2
+    certify_a_schedule_snapshot(world)  # P2-SCH2
     sid = modes["delta"].subscription_id
     with world.factory() as uow:
         update_subscription(
