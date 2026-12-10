@@ -24,6 +24,13 @@ PINNED: dict[tuple[str, str], str] = {
     ("packages/tl-modules/schedule/src/tl_mod_schedule/store.py", "open_file"): "job",
 }
 
+PENDING_PINNED: dict[tuple[str, str], str] = {
+    ("packages/tl-core/src/tl_core/files/photo_attach.py", "open"): "person",
+}
+
+PENDING_OWNER = "packages/tl-core/src/tl_core/files/uploads.py"
+PENDING_WEB_ROUTE = "packages/tl-web/src/tl_web/uploads.py"
+
 OUTBOUND_NO_FILES = (
     "packages/tl-core/src/tl_core/integration/executors/webhook.py",
     "packages/tl-modules/qr/src/tl_mod_qr/routes.py",
@@ -88,3 +95,70 @@ def test_outbound_paths_do_not_import_the_file_layer() -> None:
             f"{rel} imports the file layer {hits}: a path that sends files out needs the "
             "metadata-free copy first (ADR-0033 decision 7)"
         )
+
+
+def _imports_pending(path: Path) -> bool:
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+        if isinstance(node, ast.ImportFrom) and node.module == "tl_core.files.uploads":
+            if any(alias.name == "PendingUploads" for alias in node.names):
+                return True
+    return False
+
+
+def _pending_openers() -> set[tuple[str, str]]:
+    seen: set[tuple[str, str]] = set()
+    for path in _source_files():
+        rel = path.relative_to(REPO).as_posix()
+        if rel == PENDING_OWNER or not _imports_pending(path):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "open"
+            ):
+                seen.add((rel, "open"))
+    return seen
+
+
+def test_only_pinned_callers_open_held_uploads() -> None:
+    found = _pending_openers()
+    assert found == set(PENDING_PINNED), (
+        "a new reader of held uploads: classify it, or keep the bytes out of the route "
+        "(P2-VP2-T24, ADR-0033 decision 7)\n"
+        f"unpinned: {sorted(found - set(PENDING_PINNED))}\n"
+        f"pinned but gone: {sorted(set(PENDING_PINNED) - found)}"
+    )
+    assert set(PENDING_PINNED.values()) <= {"person", "job"}
+
+
+def test_the_upload_route_never_opens_held_bytes() -> None:
+    path = REPO / PENDING_WEB_ROUTE
+    assert _imports_pending(path), (
+        f"{PENDING_WEB_ROUTE} no longer imports PendingUploads: update the audit"
+    )
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    stores = {
+        ast.unparse(node.args[0])
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "PendingUploads"
+        and node.args
+    }
+    opens: list[int] = []
+    store_gets: list[int] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr == "open":
+            opens.append(node.lineno)
+        elif node.func.attr == "get":
+            receiver = ast.unparse(node.func.value)
+            if receiver in stores or "store" in receiver:
+                store_gets.append(node.lineno)
+    assert not opens and not store_gets, (
+        f"{PENDING_WEB_ROUTE} reads held bytes: .open() at lines {opens}, store .get() at "
+        f"lines {store_gets}; the upload route only receives and finds (P2-VP2-T24)"
+    )

@@ -40,6 +40,7 @@ from tl_mod_engineering import errors as eng
 from tl_mod_forms import errors as forms
 from tl_mod_legacy import errors as legacy
 from tl_mod_materials import errors as mat
+from tl_mod_models import errors as mdl
 from tl_mod_permits import errors as permits
 from tl_mod_qr import errors as qr
 from tl_mod_quality import errors as qual
@@ -416,6 +417,9 @@ def _rows() -> tuple[ErrorSpec, ...]:
         s(scf.ScaffoldStateError, "scaffold_state", 409),
         s(scf.DismantleRefused, "scaffold_dismantle_refused", 409),
         s(scf.StaleVersionError, "scaffold_stale_version", 409),
+        # --- models module (P2-VP2): the registered 3D models ---
+        s(mdl.ModelsRuleError, "models_rule", 422),
+        s(mdl.ModelsStateError, "models_state", 409),
         # --- forms (P2-FORMS) ---
         s(forms.FormsError, "forms_error", 422),
         s(forms.FormsScopeError, "forms_scope", 422),

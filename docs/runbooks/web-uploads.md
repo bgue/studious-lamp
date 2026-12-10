@@ -61,7 +61,8 @@ A refused create writes nothing. A `too_late` refusal frees the photos it named.
 
 ### 5. Held photos
 - An upload that no record has claimed is held. It leaves the hold when a create attaches it, or after 24 hours.
-  After 24 hours its bytes are removed.
+  After 24 hours the hold ends. The row and its bytes are removed when `tl file sweep-held` runs (a person's own next upload also removes up to 50 of their own expired rows).
+- Sweep: run `uv run tl file sweep-held` every hour from cron or a timer; the server has no scheduler for it. It prints `swept <n>`.
 - Settings (platform admin; each row is live, read on each request):
 
 | Key | Default | Allowed | Meaning |
@@ -80,7 +81,7 @@ A refused create writes nothing. A `too_late` refusal frees the photos it named.
 3. Send a text file as `file`; the answer is `422 not_an_image`.
 
 ## Roll back
-- Held bytes leave after 24 hours without any action; there is nothing to restore.
+- Held bytes leave when the sweep runs after the 24 hours; run `tl file sweep-held` by hand to clear them now.
 - To stop new uploads for one person, lower `web.upload.rate_per_10min`; to stop holding more, lower
   `web.upload.held_max_count` or `web.upload.held_max_bytes`.
 - To return a setting, set it back to its default in the table above.

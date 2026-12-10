@@ -1,21 +1,17 @@
 """The Models read routes (P2-VP2-T10): the list of a project's models and one model with its
 revisions and scopes.
 
-The ledger is built by the Models module's world
-(``packages/tl-modules/models/tests/models_world.py``, loaded by path as ``test_api_qr.py`` loads
-its world). Readers: a person with no clearance (``uma``), a document controller (``dora``), a
-company admin (``ada``) and the agent token ``bot``. The agent is refused before any read. A hidden,
-unknown, other-project or malformed model answers the same 404; no body carries a total, a count or
-a next page.
+The ledger is built by the Models test world (``tl_testkit.models.world``, imported the way
+``test_api_qr.py`` imports its world). Readers: a person with no clearance (``uma``), a document
+controller (``dora``), a company admin (``ada``) and the agent token ``bot``. The agent is refused
+before any read. A hidden, unknown, other-project or malformed model answers the same 404; no body
+carries a total, a count or a next page.
 """
 
 from __future__ import annotations
 
-import importlib.util
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
@@ -24,27 +20,14 @@ from tl_core.auth import accounts, sessions
 from tl_mod_models import views
 from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_testkit.api.harness import Harness
+from tl_testkit.models import world as mw
 
-ROOT = Path(__file__).resolve().parents[3]
-WORLD_FILE = ROOT / "packages" / "tl-modules" / "models" / "tests" / "models_world.py"
 PASSWORD = "correct horse battery"
 PROJECT = "P123"
 SCOPE = f"project:{PROJECT}"
 LIST = "/models"
 NOT_FOUND_CODE = "record_not_found"
 FORBIDDEN_STATUS = 403
-
-
-def load_world() -> ModuleType:
-    """The Models module's ``models_world`` helper, loaded by path (it is not a package)."""
-    spec = importlib.util.spec_from_file_location("models_world", WORLD_FILE)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-mw = load_world()
 
 
 class Seeded:

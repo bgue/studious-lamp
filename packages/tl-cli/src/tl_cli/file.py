@@ -24,9 +24,9 @@ from tl_core.ledger import ConcurrencyError
 from tl_core.services.errors import ServiceError
 from tl_core.services.queries import get_record
 
-from tl_cli import file_reconcile
+from tl_cli import file_reconcile, file_sweep
 
-app = typer.Typer(help="Attach, fetch, list and reconcile files.", no_args_is_help=True)
+app = typer.Typer(help="Attach, fetch, list, reconcile and sweep held files.", no_args_is_help=True)
 
 _DEFAULT_ACTOR = "user:dev"
 _CHUNK = 1024 * 1024
@@ -57,6 +57,7 @@ def _service() -> FileService:
 
 
 app.command("reconcile")(file_reconcile.reconcile)
+app.command("sweep-held")(file_sweep.sweep_held)
 
 
 @app.command("put")

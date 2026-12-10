@@ -22,6 +22,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from tl_core.services.commands import Command
+from tl_mod_correspondence.handlers.technical import RaiseTechnical
 from tl_mod_quality.commands import RaisePunchItem
 from tl_mod_requisitions.commands import RaiseRequisition
 
@@ -118,6 +119,23 @@ def build_punch(answers: dict[str, str]) -> RaisePunchItem:
     )
 
 
+# --- build functions: T14b rfi (marker)
+def build_rfi(answers: dict[str, str]) -> RaiseTechnical:
+    return RaiseTechnical.model_validate(
+        {
+            **ENVELOPE,
+            "subtype": "rfi",
+            "subject": answers["subject"],
+            "question": answers["question"],
+            "proposed_solution": answers["proposed_solution"] or None,
+            "discipline": answers["discipline"] or None,
+            "required_by": answers["required_by"] or None,
+            "potential_cost_impact": answers["potential_cost_impact"],
+            "potential_schedule_impact": answers["potential_schedule_impact"],
+        }
+    )
+
+
 #: ``(command, variant)`` -> the form. Literal entries, one per form ticket.
 CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
     # --- rows: T01a labour (marker)
@@ -193,5 +211,36 @@ CREATE_UI: Mapping[tuple[str, str], CreateUi] = {
             FormField("photo", "Photos", kind="photo", required=False),
         ),
         build=build_punch,
+    ),
+    # --- rows: T14b rfi (marker)
+    ("RaiseTechnical", "rfi"): CreateUi(
+        command="RaiseTechnical",
+        variant="rfi",
+        label="Raise an RFI",
+        page="rfi",
+        view_word="correspondence.view",
+        fields=(
+            FormField("subject", "Subject"),
+            FormField("question", "Question", kind="text"),
+            FormField("proposed_solution", "Proposed solution", kind="text", required=False),
+            FormField("discipline", "Discipline", required=False),
+            FormField("required_by", "Answer needed by", kind="date", required=False),
+            FormField(
+                "potential_cost_impact",
+                "Cost impact",
+                kind="choice",
+                choices=("yes", "no", "unknown"),
+                default="unknown",
+            ),
+            FormField(
+                "potential_schedule_impact",
+                "Schedule impact",
+                kind="choice",
+                choices=("yes", "no", "unknown"),
+                default="unknown",
+            ),
+            FormField("photo", "Photos", kind="photo", required=False),
+        ),
+        build=build_rfi,
     ),
 }

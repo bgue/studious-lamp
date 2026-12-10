@@ -28,6 +28,8 @@ EXPECTED_ROWS: frozenset[tuple[str, str]] = frozenset(
         # --- T01c general (marker)
         ("RaiseRequisition", "general"),
         ("RaisePunchItem", ""),  # --- T14 punch (marker)
+        # --- T14b rfi (marker)
+        ("RaiseTechnical", "rfi"),
     ]
 )
 #: Valid answers of each row (what a form posts, a ``record`` answer being the record's id).
@@ -67,6 +69,16 @@ VALID_ANSWERS: dict[tuple[str, str], dict[str, str]] = {
         "due_on": "2026-12-20",
         "category": "B",
     },
+    # --- T14b rfi (marker)
+    ("RaiseTechnical", "rfi"): {
+        "subject": "Beam B4 clash with duct",
+        "question": "Can the duct drop below the beam at grid B4?",
+        "proposed_solution": "",
+        "discipline": "",
+        "required_by": "2026-12-20",
+        "potential_cost_impact": "unknown",
+        "potential_schedule_impact": "no",
+    },
 }
 
 
@@ -99,6 +111,14 @@ def test_every_row_builds_a_command_of_its_own_name_from_valid_answers() -> None
         assert type(built).__name__ == row.command
         assert (built.actor, built.source, built.scope) == tuple(ENVELOPE.values()), key
         type(built).model_validate(built.model_dump())  # it validates again as a whole
+
+
+def test_the_rfi_row_builds_a_raise_technical_of_subtype_rfi() -> None:
+    from tl_mod_correspondence.handlers.technical import RaiseTechnical
+
+    built = CREATE_UI[("RaiseTechnical", "rfi")].build(VALID_ANSWERS[("RaiseTechnical", "rfi")])
+    assert isinstance(built, RaiseTechnical) and built.subtype == "rfi"
+    assert (built.to, built.cc, built.references) == ([], [], [])
 
 
 def test_a_row_never_asks_for_the_requester_or_any_person() -> None:

@@ -1,20 +1,64 @@
 sha,date,subject
-b2658b02,2026-12-04,"Release: P2-UX2 (project admins and their screen, authors by name, viewer-aware actions, faster confidentiality walk, shared test helpers, CI and gate keys) to trunk"
-ee4cce86,2026-12-02,"Release: P2-TOOLS (CI and gate tooling, confidentiality planning, webhook and stream fixes) and P2-UX1 (screens wave, settings and people) to trunk"
-b921115b,2026-11-30,"Release: P2-IP (inspections, permits, QR) and P2-FORMS (process v3 pilot) to trunk"
-4c20ce53,2026-11-16,Merge P2-I4B: scaffold module on the P2-X4 hooks (DONE)
-bc69800a,2026-11-16,"Merge P2-X4: modules supply their own commands, read routes, MCP tools and CLI groups (DONE)"
-11621381,2026-11-15,"Merge P2-X2: agent filing scope (explicit grants only), queue cap, per-agent stop switch (C4)"
-c7fa8dc3,2026-11-14,"P2-TOUR2: merge S2, the four missing tour shots (cause: bare actor names)"
-fe3d7b43,2026-11-14,"P2-TOUR2: merge T01, the Phase 2 screenshot tour (8 screens on P200)"
-4b811fdd,2026-11-14,"P2-WHR: merge S1, webhook bodies redact payload references to hidden records (SR-X1 F3)"
-c4b872ca,2026-11-14,"P2-I6: merge wave-1 prep (marts sync S1, gold marts T02, T03)"
-1ae95869,2026-11-14,P2-X1: merge idempotency keys (DONE)
-56093ce4,2026-11-14,P2-SEED: demo-project seed sections for the Phase 2 modules
-237a1a6b,2026-11-13,P2-PUNCH DONE: quality module and punch list (roadmap 4a)
-8e7134b1,2026-11-13,"P2-I5 DONE: weekly work planning (cycle, look-ahead, readiness, progress, pack, closeout)"
-f76a8a6a,2026-11-13,"Merge p2/x3-adr: ADR-0029 delegation by policy, accepted"
-4624fcfe,2026-11-13,Merge p2/ext-plan: extension plan X1-X5 with plan check answered
-1177e48b,2026-11-12,"P2-I4A DONE: requisitions and work orders (whole suite green, gate-pg green, demo both adapters, SR3 clean)"
-72e8253b,2026-11-09,Merge p2/twin-walker (P2-TWIN: hidden-vs-absent twin-world walk; five known leaks as strict xfail)
-cb208517,2026-11-09,"Merge p2/schema-guard (P2-GUARD: event schema compatibility gate, payload validation in collect mode)"
+fc0e26c23,2026-12-10,Merge P2-VP2 T32 (two lagging tui snapshots)
+b94425bcc,2026-12-10,Merge P2-VP2 T31b (gate triage fix)
+5a690faef,2026-12-10,Merge P2-VP2 T30 (gate triage fix)
+248a6f409,2026-12-10,Merge P2-VP2 T31a (gate triage fix)
+e28d64c76,2026-12-10,Merge P2-VP2 T29 (gate triage fix)
+ef6bc158d,2026-12-10,Merge P2-VP2 T26 (gate triage fix)
+45c6690bb,2026-12-10,Merge P2-VP2 T28 (gate triage pin fix)
+aeae9699e,2026-12-10,Merge P2-VP2 T27 (gate triage pin fix)
+aba7689fc,2026-12-10,Merge P2-VP2 T25 (gate triage pin fix)
+ae9448bc2,2026-12-10,Merge P2-VP2 T14b (RFI create form with photos)
+29443e757,2026-12-10,Merge T24: pin the pending upload readers
+2c7c75ba1,2026-12-10,Merge T23: external notice in the Models CLI
+1ed79d125,2026-12-10,Merge T22: sweep of held uploads
+e87d17e56,2026-12-09,Merge T18b: demo script clauses 6 to 8
+821d201db,2026-12-09,Merge T18a: demo script clauses 1 to 5
+4474b16f4,2026-12-09,Merge T06b: Models and uploads docs
+d6b1e9829,2026-12-09,Merge T06a: web pane docs
+65452a0dd,2026-12-09,Merge T08: pane off-tests
+784ecb3b4,2026-12-09,Merge T07c: rail storage keys
+9e45af318,2026-12-09,Merge T11: Models list page
+a18e90f71,2026-12-09,Merge T07: My preferences page and Sec8 fixes
+18dab60ab,2026-12-09,Merge T07b: rail menu with Turn off for me
+e7661962c,2026-12-09,Merge S3: pane and navigation preferences
+e551981af,2026-12-09,Merge T10b: Models web reads and mirrors
+10fcb7eaa,2026-12-09,"P2-VP2: merge s2-pane-bridge (full review, security review Sec3 F1 fixed)"
+406b5b134,2026-12-09,P2-VP2: merge t10-models-routes (reviewed pass)
+85a69eaaf,2026-12-09,P2-VP2: merge t01d-fake-host (reviewed pass)
+73d74f092,2026-12-09,P2-VP2: merge t01b-kit-pages (reviewed pass)
+112ddcdb0,2026-12-09,P2-VP2: merge t14-punch-form (reviewed pass)
+25ff114e7,2026-12-09,P2-VP2: merge t19-photo-outbound-audit (reviewed pass)
+55811749c,2026-12-09,P2-VP2: merge t20-uploads-mount (reviewed pass)
+78d5d0c80,2026-12-09,P2-VP2: merge t21-command-pins (reviewed pass)
+e3a9007d6,2026-12-09,P2-VP2: merge s9-photo-create (full review; gate evidence completed by orchestrator)
+80951b0bd,2026-12-09,P2-VP2: merge t01c-kit-schema-12 (reviewed pass)
+e5f31c368,2026-12-09,P2-VP2: merge t01a-kit-schema (reviewed pass)
+debfb5239,2026-12-09,P2-VP2: merge s8-upload-route (reviewed pass)
+748100852,2026-12-09,P2-VP2: merge s5-models-rules (reviewed pass)
+e1780b7d6,2026-12-09,P2-VP2: merge main (approvals lines)
+2ec3ccaea,2026-12-09,"P2-VP2: merge S4 Models module (reviewed pass, gate 3 approved)"
+7c8576964,2026-12-09,P2-VP2: merge main (approvals lines)
+3399da86a,2026-12-09,"P2-VP2: merge S6 photo slot, upload settings, pending-upload row (reviewed pass)"
+b3964cd5f,2026-12-09,P2-VP2: merge S1 fragment parser (reviewed pass)
+c594a9872,2026-12-09,Merge branch 'main' into p2/vp2
+f083d2755,2026-12-09,"Merge P2-VP1: web create forms for requisitions, logs, dependencies (increment done, reviewed, gated on both databases)"
+b2658b021,2026-12-04,"Release: P2-UX2 (project admins and their screen, authors by name, viewer-aware actions, faster confidentiality walk, shared test helpers, CI and gate keys) to trunk"
+ee4cce869,2026-12-02,"Release: P2-TOOLS (CI and gate tooling, confidentiality planning, webhook and stream fixes) and P2-UX1 (screens wave, settings and people) to trunk"
+b921115be,2026-11-30,"Release: P2-IP (inspections, permits, QR) and P2-FORMS (process v3 pilot) to trunk"
+4c20ce532,2026-11-16,Merge P2-I4B: scaffold module on the P2-X4 hooks (DONE)
+bc69800a6,2026-11-16,"Merge P2-X4: modules supply their own commands, read routes, MCP tools and CLI groups (DONE)"
+11621381a,2026-11-15,"Merge P2-X2: agent filing scope (explicit grants only), queue cap, per-agent stop switch (C4)"
+c7fa8dc3a,2026-11-14,"P2-TOUR2: merge S2, the four missing tour shots (cause: bare actor names)"
+fe3d7b439,2026-11-14,"P2-TOUR2: merge T01, the Phase 2 screenshot tour (8 screens on P200)"
+4b811fddd,2026-11-14,"P2-WHR: merge S1, webhook bodies redact payload references to hidden records (SR-X1 F3)"
+c4b872cac,2026-11-14,"P2-I6: merge wave-1 prep (marts sync S1, gold marts T02, T03)"
+1ae95869c,2026-11-14,P2-X1: merge idempotency keys (DONE)
+56093ce44,2026-11-14,P2-SEED: demo-project seed sections for the Phase 2 modules
+237a1a6b1,2026-11-13,P2-PUNCH DONE: quality module and punch list (roadmap 4a)
+8e7134b16,2026-11-13,"P2-I5 DONE: weekly work planning (cycle, look-ahead, readiness, progress, pack, closeout)"
+f76a8a6ab,2026-11-13,"Merge p2/x3-adr: ADR-0029 delegation by policy, accepted"
+4624fcfee,2026-11-13,Merge p2/ext-plan: extension plan X1-X5 with plan check answered
+1177e48b8,2026-11-12,"P2-I4A DONE: requisitions and work orders (whole suite green, gate-pg green, demo both adapters, SR3 clean)"
+72e8253b5,2026-11-09,Merge p2/twin-walker (P2-TWIN: hidden-vs-absent twin-world walk; five known leaks as strict xfail)
+cb2085174,2026-11-09,"Merge p2/schema-guard (P2-GUARD: event schema compatibility gate, payload validation in collect mode)"

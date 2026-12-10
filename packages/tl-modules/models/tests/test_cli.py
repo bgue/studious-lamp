@@ -10,12 +10,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from models_world import ELSEWHERE, LOCATOR, PASSWORD, World
 from tl_adapters.db import as_target, create_schema
 from tl_cli.main import app
+from tl_testkit.models.world import ELSEWHERE, LOCATOR, PASSWORD, World
 from typer.testing import CliRunner, Result
 
 PROJECT = "P123"
+NOTICE = "external, access not enforced by the platform"
 
 
 class Cli:
@@ -74,7 +75,7 @@ def test_register_an_external_model_then_list_and_show_it(cli: Cli) -> None:
     assert result.output == f"registered {model}\n"
     listing = cli.read("list").output.splitlines()
     assert listing[0] == "models: 1"
-    assert listing[1] == f"{model}  active  external  1  0  Unit 1"
+    assert listing[1] == f"{model}  active  external  1  0  Unit 1  [{NOTICE}]"
     shown = cli.read("show", model).output.splitlines()
     assert f"id: {model}" in shown and "title: Unit 1" in shown and "storage: external" in shown
     assert "document_id: -" in shown and "lifecycle: active" in shown
@@ -126,7 +127,7 @@ def test_scope_add_list_show_and_retire(cli: Cli) -> None:
     stored = made(cli.write("scope", "add", model, "CWA 2", "--document", cli.doc_key))
     listing = cli.read("scope", "list", "--model", model).output.splitlines()
     assert listing[0] == "scopes: 2"
-    assert f"{scope}  active  external  {model}  CWA 1" in listing
+    assert f"{scope}  active  external  {model}  CWA 1  [{NOTICE}]" in listing
     assert f"{stored}  active  stored  {model}  CWA 2" in listing
     shown = cli.read("scope", "show", scope).output.splitlines()
     assert f"locator: {ELSEWHERE}" in shown and "document_id: -" in shown
@@ -159,6 +160,38 @@ def test_a_stored_registration_of_a_hidden_document_is_an_unknown_document(cli: 
     assert (hidden.exit_code, missing.exit_code) == (1, 1)
     assert hidden.output.replace(cli.secret_key, "K") == missing.output.replace("NO-SUCH-KEY", "K")
     assert cli.world.count("cur_models_model") == 0
+
+
+def test_an_external_model_and_scope_carry_the_notice_on_every_surface(cli: Cli) -> None:
+    model = made(cli.write("register", "Unit 1", "--locator", LOCATOR))
+    scope = made(cli.write("scope", "add", model, "CWA 1", "--locator", ELSEWHERE))
+    listing = cli.read("list").output.splitlines()
+    assert listing[1] == f"{model}  active  external  1  1  Unit 1  [{NOTICE}]"
+    shown = cli.read("show", model).output.splitlines()
+    notice = shown.index(f"notice: {NOTICE}")  # after the property lines, before the revisions
+    assert notice > shown.index("lifecycle: active")
+    assert notice < next(i for i, line in enumerate(shown) if line.startswith("revision"))
+    scoped = cli.read("scope", "list").output.splitlines()
+    assert f"{scope}  active  external  {model}  CWA 1  [{NOTICE}]" in scoped
+    scope_shown = cli.read("scope", "show", scope).output.splitlines()
+    assert scope_shown[-1] == f"notice: {NOTICE}"
+
+
+def test_a_stored_model_and_scope_print_no_notice(cli: Cli) -> None:
+    model = made(cli.write("register", "Stored", "--document", cli.doc_key))
+    scope = made(cli.write("scope", "add", model, "CWA 2", "--document", cli.doc_key))
+    listing = cli.read("list").output.splitlines()
+    assert listing[1] == f"{model}  active  stored  0  1  Stored"
+    scoped = cli.read("scope", "list").output.splitlines()
+    assert scoped[1] == f"{scope}  active  stored  {model}  CWA 2"
+    for out in (cli.read("show", model).output, cli.read("scope", "show", scope).output):
+        assert NOTICE not in out and "external" not in out and "notice" not in out
+
+
+def test_a_hidden_model_answers_with_no_notice_text(cli: Cli) -> None:
+    secret = made(cli.write("register", "Secret", "--document", cli.secret_key))
+    hidden = cli.read("show", secret).output
+    assert hidden.startswith("error: no model") and "notice" not in hidden
 
 
 def test_no_verb_prints_a_database_address(cli: Cli) -> None:

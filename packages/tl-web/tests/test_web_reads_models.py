@@ -1,18 +1,15 @@
 """The web's Models reads (P2-VP2-T10b): ``WebReadClient.list_models`` and ``get_model`` give what
 the JSON routes of T10 give the same reader, and a hidden model answers as a missing one.
 
-The ledger is the Models module's world (``packages/tl-modules/models/tests/models_world.py``,
-loaded by path as ``packages/tl-api/tests/test_api_models.py`` loads it). The web client is built
+The ledger is the Models test world (``tl_testkit.models.world``, imported as
+``packages/tl-api/tests/test_api_models.py`` imports it). The web client is built
 the way a request builds it: inside the reader's viewer, over the app's ``ApiContext``.
 """
 
 from __future__ import annotations
 
-import importlib.util
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
@@ -22,25 +19,12 @@ from tl_core import confidentiality as cf
 from tl_core.auth import accounts, sessions
 from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_testkit.api.harness import Harness
+from tl_testkit.models import world as mw
 from tl_web.reads import UnsupportedRead, WebReadClient
 
-ROOT = Path(__file__).resolve().parents[3]
-WORLD_FILE = ROOT / "packages" / "tl-modules" / "models" / "tests" / "models_world.py"
 PROJECT = "P123"
 NOT_FOUND = 404
 FORBIDDEN = 403
-
-
-def load_world() -> ModuleType:
-    """The Models module's ``models_world`` helper, loaded by path (it is not a package)."""
-    spec = importlib.util.spec_from_file_location("models_world_web", WORLD_FILE)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-mw = load_world()
 
 
 class Seeded:

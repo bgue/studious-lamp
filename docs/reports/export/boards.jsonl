@@ -332,6 +332,55 @@
 {"increment": "P2-UX1", "id": "U7b", "kind": "s4", "state": "todo", "review": "f", "sha": "-", "note": "per-builder lint rows; after U7a"}
 {"increment": "P2-UX1", "id": "U5", "kind": "s5", "state": "todo", "review": "f", "sha": "-", "note": "last; alone in log_screen.py"}
 {"increment": "P2-UX1", "id": "U1c", "kind": "later", "state": "-", "review": "authors", "sha": "of", "note": "readable records; only if U1b says small"}
+{"increment": "P2-VP1", "id": "S1", "kind": "p", "state": "mrg", "review": "f", "sha": "cf56be7c", "note": "create UI; 811/811 web+tui, api 65, demo cl1-3, mut 5/5"}
+{"increment": "P2-VP1", "id": "T02", "kind": "t", "state": "mrg", "review": "l", "sha": "a5a59aa9", "note": "tl-api declares tl-mod-requisitions"}
+{"increment": "P2-VP1", "id": "T01a", "kind": "t", "state": "mrg", "review": "f", "sha": "0d9b4cbe", "note": "labour row promoted, demo clause 4; review full pass"}
+{"increment": "P2-VP1", "id": "T01b", "kind": "t", "state": "mrg", "review": "f", "sha": "432a6373", "note": "material, one line; item is a plain text id; pass"}
+{"increment": "P2-VP1", "id": "T01c", "kind": "t", "state": "mrg", "review": "f", "sha": "b7c5a04b", "note": "general; type a choice of three codes; pass"}
+{"increment": "P2-VP1", "id": "T03", "kind": "t", "state": "mrg", "review": "l", "sha": "83ec7492", "note": "tl-tui, tl-web declare tl-mod-requisitions; full review pass; mrg b4b9b4d5"}
+{"increment": "P2-VP1", "id": "T04", "kind": "t", "state": "mrg", "review": "l", "sha": "49ef5898", "note": "demo variant=labor, T01c docstring, report line; merged cadb3e0f"}
+{"increment": "P2-VP1", "id": "PHOTO-1a", "kind": "p", "state": "blk", "review": "f", "sha": "-", "note": "held: owner APPROVALS line, ADR-0033 decision 7"}
+{"increment": "P2-VP2", "id": "S1", "kind": "p", "state": "mrg", "review": "f", "sha": "b3964cd5", "note": "FRAG-0 parser; grammar frozen at tlf:1"}
+{"increment": "P2-VP2", "id": "S6", "kind": "p", "state": "mrg", "review": "f", "sha": "3399da86", "note": "slot, max_count, 5 settings rows, pending row"}
+{"increment": "P2-VP2", "id": "S4", "kind": "p", "state": "mrg", "review": "f", "sha": "2ec3ccae", "note": "Models module; gate 3 line on main"}
+{"increment": "P2-VP2", "id": "S5", "kind": "p", "state": "mrg", "review": "f", "sha": "62299dbd", "note": "rules, notice, views; review full, no findings"}
+{"increment": "P2-VP2", "id": "S8", "kind": "p", "state": "mrg", "review": "f", "sha": "16a341b1", "note": "upload route, imagesig, held store"}
+{"increment": "P2-VP2", "id": "S9", "kind": "p", "state": "mrg", "review": "f", "sha": "e3a9007d", "note": "photo create path; gate evidence by orchestrator"}
+{"increment": "P2-VP2", "id": "T01a", "kind": "t", "state": "mrg", "review": "l", "sha": "3f7ffaa5", "note": "first six-type schema and samples"}
+{"increment": "P2-VP2", "id": "T01c", "kind": "t", "state": "mrg", "review": "l", "sha": "80951b0b", "note": "schema and samples at 12 types"}
+{"increment": "P2-VP2", "id": "T20", "kind": "t", "state": "mrg", "review": "l", "sha": "55811749", "note": "upload route mounted in PAGE_MODULES"}
+{"increment": "P2-VP2", "id": "T21", "kind": "t", "state": "mrg", "review": "l", "sha": "78d5d0c8", "note": "command-table pins for the Models commands"}
+{"increment": "P2-VP2", "id": "T01b", "kind": "t", "state": "mrg", "review": "f", "sha": "73d74f09", "note": "kit pages (grammar, bridge.md 12 rows, constraints)"}
+{"increment": "P2-VP2", "id": "T01d", "kind": "t", "state": "mrg", "review": "f", "sha": "85a69eaa", "note": "fake host page; tick box editable after hello (owner check)"}
+{"increment": "P2-VP2", "id": "S2", "kind": "p", "state": "mrg", "review": "f", "sha": "10fcb7ea", "note": "WEB-V1; full review + Sec3; F1 MD fixed@43516e6f"}
+{"increment": "P2-VP2", "id": "S3", "kind": "p", "state": "mrg", "review": "f", "sha": "d237acb8", "note": "two keys, one gate, write route; mutants 5/5; Sec8 no HI MD"}
+{"increment": "P2-VP2", "id": "T10", "kind": "t", "state": "mrg", "review": "f", "sha": "406b5b13", "note": "two GETs; RetireModel/Scope in AGENT_MAY_NOT"}
+{"increment": "P2-VP2", "id": "T19", "kind": "t", "state": "mrg", "review": "f", "sha": "25ff114e", "note": "outbound pin, S6 F1 tests"}
+{"increment": "P2-VP2", "id": "T14", "kind": "t", "state": "mrg", "review": "f", "sha": "112ddcdb", "note": "punch create form with photos; F1 F2 LO carry"}
+{"increment": "P2-VP2", "id": "T10b", "kind": "t", "state": "mrg", "review": "f", "sha": "32710c82", "note": "WebReadClient mirrors, tl-web dependency line"}
+{"increment": "P2-VP2", "id": "T11", "kind": "t", "state": "mrg", "review": "f", "sha": "9e45af31", "note": "web Models list, plain page"}
+{"increment": "P2-VP2", "id": "T07", "kind": "t", "state": "mrg", "review": "f", "sha": "a18e90f7", "note": "preferences page + Sec8 F1 F2 F3 fixed; pane.py preference_view"}
+{"increment": "P2-VP2", "id": "T07b", "kind": "t", "state": "mrg", "review": "f", "sha": "18dab60a", "note": "rail menu \"Turn off for me\""}
+{"increment": "P2-VP2", "id": "T07c", "kind": "t", "state": "mrg", "review": "f", "sha": "784ecb3b", "note": "storage keys, width, sign-out clear"}
+{"increment": "P2-VP2", "id": "T08", "kind": "t", "state": "mrg", "review": "f", "sha": "65452a0d", "note": "off-tests a b e f g, nav byte pin"}
+{"increment": "P2-VP2", "id": "T06a", "kind": "t", "state": "mrg", "review": "l", "sha": "d6b1e982", "note": "docs web side"}
+{"increment": "P2-VP2", "id": "T06b", "kind": "t", "state": "mrg", "review": "l", "sha": "4474b16f", "note": "docs Models, uploads runbook"}
+{"increment": "P2-VP2", "id": "T18a", "kind": "t", "state": "mrg", "review": "f", "sha": "821d201d", "note": "demo clauses 1 to 5"}
+{"increment": "P2-VP2", "id": "T18b", "kind": "t", "state": "mrg", "review": "f", "sha": "e87d17e5", "note": "demo clauses 6 to 8, late driver"}
+{"increment": "P2-VP2", "id": "T14b", "kind": "t", "state": "mrg", "review": "f", "sha": "-", "note": "RFI form (RaiseTechnical rfi), photos, correspondence.view read; RFI window 168 h"}
+{"increment": "P2-VP2", "id": "T14c", "kind": "t", "state": "abn", "review": "-", "sha": "inspection", "note": "form dropped (Q17 a); 0.2 pts to reserve"}
+{"increment": "P2-VP2", "id": "T22", "kind": "t", "state": "mrg", "review": "f", "sha": "-", "note": "tl file sweep-held + runbook (Sec11 F1); wave F1 MD"}
+{"increment": "P2-VP2", "id": "T23", "kind": "t", "state": "mrg", "review": "l", "sha": "-", "note": "tl model/scope print the external notice (Sec10 F2); wave F2 MD"}
+{"increment": "P2-VP2", "id": "T24", "kind": "t", "state": "mrg", "review": "l", "sha": "-", "note": "pin PendingUploads.open readers (Sec9 F5); wave F5 LO"}
+{"increment": "P2-VP2", "id": "T25", "kind": "t", "state": "mrg", "review": "l", "sha": "-", "note": "pins: 5 Models commands in api_proposals, document_controller (B)"}
+{"increment": "P2-VP2", "id": "T26", "kind": "t", "state": "mrg", "review": "f", "sha": "-", "note": "ModelsRule/StateError rows in api error table, tl-api dep (C)"}
+{"increment": "P2-VP2", "id": "T27", "kind": "t", "state": "mrg", "review": "l", "sha": "-", "note": "viewer rows pin names ui.web.viewer_pane, _navigation (D)"}
+{"increment": "P2-VP2", "id": "T28", "kind": "t", "state": "mrg", "review": "l", "sha": "-", "note": "durations baseline gets mod-models 96.54 (A: 3 ci_shards tests)"}
+{"increment": "P2-VP2", "id": "T29", "kind": "t", "state": "mrg", "review": "f", "sha": "-", "note": "walk candidates model_id (E: 5 conf walk + conformance walk)"}
+{"increment": "P2-VP2", "id": "T30", "kind": "t", "state": "mrg", "review": "f", "sha": "-", "note": "intent walk: serve app once before recording (F: 8 cases)"}
+{"increment": "P2-VP2", "id": "T31a", "kind": "t", "state": "mrg", "review": "l", "sha": "-", "note": "move models_world to tl_testkit.models.world + module tests (G)"}
+{"increment": "P2-VP2", "id": "T31b", "kind": "t", "state": "mrg", "review": "l", "sha": "-", "note": "3 cross-dir loaders import it; needs T31a merged (G)"}
+{"increment": "P2-VP2", "id": "T32", "kind": "t", "state": "mrg", "review": "l", "sha": "e56d57d2", "note": "regenerate 2 TUI snapshots (settings list scrollbar; roles log 16 modules)"}
 {"increment": "P2-W0", "id": "RM-S1", "kind": "p", "state": "mrg", "review": "f", "sha": "55931f7", "note": "module roles table, grants, resolver, company grants; C1"}
 {"increment": "P2-W0", "id": "W0-B1", "kind": "p", "state": "mrg", "review": "f", "sha": "4824bf6", "note": "readiness, reserved, 11 keys, access words; C1"}
 {"increment": "P2-W0", "id": "A1", "kind": "t", "state": "mrg", "review": "l", "sha": "8dbe138", "note": "dev/state.sh; justfile recipe added r3"}

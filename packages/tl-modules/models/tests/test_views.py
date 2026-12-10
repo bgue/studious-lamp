@@ -13,12 +13,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from models_world import ELSEWHERE, LOCATOR, OTHER_SCOPE, SCOPE, World, write_viewpoint
 from sqlalchemy import Connection, text
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
 from tl_mod_models import notice, views
 from tl_mod_models.notice import EXTERNAL_NOTICE
+from tl_testkit.models.world import ELSEWHERE, LOCATOR, OTHER_SCOPE, SCOPE, World, write_viewpoint
 
 USER = cf.Viewer(actor="user:uma", level=0, account="user:uma")
 CONTROLLER = cf.Viewer(actor="user:dora", level=1, account="user:dora")

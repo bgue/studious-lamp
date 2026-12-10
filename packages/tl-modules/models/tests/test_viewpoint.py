@@ -6,7 +6,6 @@ import json
 from typing import Any
 
 import pytest
-from models_world import LOCATOR, World, viewpoint_body, write_viewpoint
 from pydantic import ValidationError
 from tl_adapters.db import open_uow
 from tl_core import confidentiality as cf
@@ -14,6 +13,7 @@ from tl_core.services.errors import RecordNotFoundError
 from tl_mod_models import service
 from tl_mod_models.errors import ModelsRuleError
 from tl_mod_models.service import ViewpointBody, ViewpointDraft
+from tl_testkit.models.world import LOCATOR, World, viewpoint_body, write_viewpoint
 
 VEC = {"x": 0.0, "y": 1.0, "z": 2.0}
 PLANE = {"location": VEC, "direction": VEC}

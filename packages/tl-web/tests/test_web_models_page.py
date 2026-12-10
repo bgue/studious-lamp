@@ -1,18 +1,16 @@
 """The web's Models list page (P2-VP2-T11): ``GET /web/p/{project}/models``.
 
-The ledger is the Models module's world (``tl-modules/models/tests/models_world.py``, loaded by
-path as ``test_web_reads_models.py`` loads it). The page is checked through the Harness app, which
+The ledger is the Models test world (``tl_testkit.models.world``, imported as
+``test_web_reads_models.py`` imports it). The page is checked through the Harness app, which
 serves ``/web``; a reader is signed in with ``POST /web/sign-in`` (``Origin`` is the test origin).
 """
 
 from __future__ import annotations
 
 import importlib
-import importlib.util
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 
@@ -21,27 +19,14 @@ from fastapi.testclient import TestClient
 from tl_core.auth import accounts, sessions
 from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_testkit.api.harness import Harness
+from tl_testkit.models import world as mw
 from tl_web import routers
 
-ROOT = Path(__file__).resolve().parents[3]
-WORLD_FILE = ROOT / "packages" / "tl-modules" / "models" / "tests" / "models_world.py"
 OWN = "http://127.0.0.1"  # the test origin (conftest.OWN)
 PROJECT = "P123"
 PAGE = f"/web/p/{PROJECT}/models"
 NOT_FOUND = 404
 UNAUTHORIZED = 401
-
-
-def load_world() -> ModuleType:
-    """The Models module's ``models_world`` helper, loaded by path (it is not a package)."""
-    spec = importlib.util.spec_from_file_location("models_world_web_page", WORLD_FILE)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-mw = load_world()
 
 
 @dataclass

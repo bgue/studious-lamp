@@ -25,7 +25,7 @@ from tl_mod_models.module import COMMANDS
 SCOPE = "project:P123"
 OTHER_SCOPE = "project:P999"
 PASSWORD = "correct horse battery"
-FIXTURES = Path(__file__).resolve().parents[4] / "schema" / "fixtures"
+FIXTURES = Path(__file__).resolve().parents[5] / "schema" / "fixtures"
 SPEC = {c.model.__name__: c for c in COMMANDS}
 LOCATOR = "https://files.example.com/plant/unit-1.ifc"
 ELSEWHERE = "https://files.example.com/plant/unit-1-v2.ifc"

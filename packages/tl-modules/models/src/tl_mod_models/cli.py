@@ -177,7 +177,13 @@ def model_list(ctx: typer.Context, project: Project, actor: Actor = DEV_ACTOR) -
     rows = _read(ctx.obj, actor, project, views.list_models)
     typer.echo(f"models: {len(rows)}")
     for r in rows:
-        typer.echo(f"{r.id}  {r.lifecycle}  {r.storage}  {r.revisions}  {r.scopes}  {r.title}")
+        line = f"{r.id}  {r.lifecycle}  {r.storage}  {r.revisions}  {r.scopes}  {r.title}"
+        typer.echo(_noticed(line, r))
+
+
+def _noticed(line: str, row: Any) -> str:
+    """A list line, with the row's notice at its end when the row has one."""
+    return line if row.notice is None else f"{line}  [{row.notice}]"
 
 
 def _show(fields: tuple[str, ...], row: Any) -> None:
@@ -208,6 +214,8 @@ def model_show(
     typer.echo(f"registered_at: {row.registered_at}")
     if row.retire_reason:
         typer.echo(f"retire_reason: {row.retire_reason}")
+    if row.notice is not None:
+        typer.echo(f"notice: {row.notice}")
     for rev in revisions:
         typer.echo(f"revision {rev.seq}: {rev.locator}  {rev.note or '-'}")
 
@@ -258,7 +266,8 @@ def scope_list(
     rows = _read(ctx.obj, actor, project, read)
     typer.echo(f"scopes: {len(rows)}")
     for r in rows:
-        typer.echo(f"{r.id}  {r.lifecycle}  {r.storage}  {r.model_id}  {r.title}")
+        line = f"{r.id}  {r.lifecycle}  {r.storage}  {r.model_id}  {r.title}"
+        typer.echo(_noticed(line, r))
 
 
 @scope_app.command("show")
@@ -281,3 +290,5 @@ def scope_show(
         fail(f"no scope {scope_id}")
     _show(("id", "title", "model_id", "storage", "document_id", "locator", "link_id"), row)
     typer.echo(f"lifecycle: {row.lifecycle}")
+    if row.notice is not None:
+        typer.echo(f"notice: {row.notice}")

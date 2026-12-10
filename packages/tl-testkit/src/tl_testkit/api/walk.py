@@ -185,6 +185,7 @@ def candidates(seed_data: Seed) -> dict[str, list[str]]:
         "project": ["P123"],
         "number": [*seed_data.numbers.values(), "P123-THR-0001", "P123-THR-0002"],
         "record_id": all_ids,
+        "model_id": all_ids,
         "clock_id": [v for k, v in seed_data.extra_ids.items() if k.endswith("_clock")],
         "post_id": [v for k, v in seed_data.extra_ids.items() if k.endswith("_post")],
         "file_id": [v for k, v in seed_data.extra_ids.items() if k.endswith("_file")],

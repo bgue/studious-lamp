@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from models_world import ELSEWHERE, LOCATOR, World, write_viewpoint
 from tl_adapters.db import rebuild_projections
 from tl_mod_models.names import TABLES
+from tl_testkit.models.world import ELSEWHERE, LOCATOR, World, write_viewpoint
 
 ORDER = {
     "cur_models_model": "id",
