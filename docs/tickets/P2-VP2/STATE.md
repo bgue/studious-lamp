@@ -1,4 +1,4 @@
-# P2-VP2 STATE  r=8 base=570ad3aa head=e87d17e5 C=3 ck=0 gate=n/a wt=/home/user/wt/p2-vp2
+# P2-VP2 STATE  r=9 base=570ad3aa head=07fc1c53 C=3 ck=0 gate=n/a wt=/home/user/wt/p2-vp2
 ## BOARD   (branch p2/vp2 e87d17e5; main 570ad3aa merged in; merge each item on pass by dependencies)
 S1 p mrg f b3964cd5 FRAG-0 parser; grammar frozen at tlf:1
 S6 p mrg f 3399da86 slot, max_count, 5 settings rows, pending row
@@ -27,7 +27,7 @@ T06a t mrg l d6b1e982 docs web side
 T06b t mrg l 4474b16f docs Models, uploads runbook
 T18a t mrg f 821d201d demo clauses 1 to 5
 T18b t mrg f e87d17e5 demo clauses 6 to 8, late driver
-T14b t todo f - RFI form with photos; Q16 with owner
+T14b t stg f - RFI form (RaiseTechnical rfi), photos, correspondence.view word
 T14c t abn - inspection form dropped (Q17 a); 0.2 pts to reserve
 T22 t stg f - tl file sweep-held + runbook (Sec11 F1); wave F1 MD
 T23 t stg l - tl model/scope print the external notice (Sec10 F2); wave F2 MD
@@ -90,6 +90,7 @@ D54 2026-12-09 r7 batch: T11 + T07 + T07b as one workflow (disjoint paths); T07c
 D55 2026-12-09 r8 wave review fixes: F1 sweep is a CLI ticket T22 (no job kind: the repo's precedent is a cron-run CLI, `tl thread reminders`; no schema, one existing core method; review f because it deletes bytes), F2 T23, F5 T24; disjoint paths, one workflow of three
 D56 2026-12-09 r8 F4 not cheap: a no-op-UPDATE claim in `before` is a core interface change with a two-connection Postgres test, so F3 F4 S9-L1 go to one hardening row in DEFERRED.md, not a ticket
 D57 2026-12-09 r8 DONE docs written by me (prose, no code): ADR-0033 header and decision 5 amended for Q14 (PSL and origin rules in tl_core/viewer/, SHARED_PATH_HOSTS), tranche close notes (Sec8 c d, Q11 class writer, MOD-3 items), docs/reports/P2-VP2/RELEASE-NOTE.md (a to d), 7 DEFERRED rows
+D58 2026-12-09 r9 T14b staged: Q16 (a) answered; command is RaiseTechnical subtype rfi (no RaiseRFI), so it is already in photo_window.WINDOWED and gets 168 h, not 72 (question to orch); schema line + pins (test_access_words 99 to 100, access-words.md row) in the ticket under the owner approval; tier haiku
 ## SEC
 Sec8 (S3 merge) done, no HI MD: F1 LO pane.py set_preferences lacks require_layer_writer (set_setting does not check: callers do); F2 LO preferences.py unreachable no-person branch answers the company-lock text; F3 LO lock/write race: SettingLockedError would answer 409 JSON not the fixed 403. All three folded into T07 (D50), fix with +t; open until T07 merges
 S3 carry for T08/MOD-2: the CSP header names the viewer origin on every answer, so a "no viewer text" check reads the body only; S3 mutants 5/5 killed
@@ -110,7 +111,7 @@ Sec carry: S2 side closed at r6 (Sec3 done); S3 side closed at r7 (Sec8 done, F1
 ## OPEN
 Q9 Sec8 (c)(d): MOD-2 adds the route test; tranche note WRITTEN r8 (close notes section)
 Q11 no class writer for Models records: tranche note WRITTEN r8; MOD-2 or any class command must call check_model_class and xref_allowed
-Q16 (with owner r6, orch asked) T14b: the RFI create row needs a view_word (the 404-hides rule in create.py calls normalise_word on it); correspondence has no fine read word in access-words.yaml (its reads use guard("correspondence.read")), so any value would raise AccessWordError. Options: (a) add `correspondence.view: read` to schema/settings/access-words.yaml (data, table word read, no agent holds it; I recommend this), (b) let create.py skip the hide rule for an empty view_word (command's own access check still applies; web code change) needs orch (owner if (a) counts as a permissions line) raised r5
+Q16 CLOSED r9 (a) (owner 2026-12-10, APPROVALS 07fc1c53): word added by T14b. Was: T14b: the RFI create row needs a view_word (the 404-hides rule in create.py calls normalise_word on it); correspondence has no fine read word in access-words.yaml (its reads use guard("correspondence.read")), so any value would raise AccessWordError. Options: (a) add `correspondence.view: read` to schema/settings/access-words.yaml (data, table word read, no agent holds it; I recommend this), (b) let create.py skip the hide rule for an empty view_word (command's own access check still applies; web code change) needs orch (owner if (a) counts as a permissions line) raised r5
 Q17 CLOSED r7 (a): T14c dropped (D49). The inspection photo form is a later wave (RecordInspectionResult needs its own route)
 Q18 texts of S8 F2 F3, T14 F1 F2 and the 3 unseen S6 LOs: orch holds them; paste into the DONE report or a note for the DEFERRED row needs orch raised r8
 ## NEXT
@@ -118,7 +119,7 @@ Q18 texts of S8 F2 F3, T14 F1 F2 and the 3 unseen S6 LOs: orch holds them; paste
 2. then orch: whole gate (just gate), gate-pg on touched dirs (tl-core files, tl-cli, models, tl-web), openapi baseline, demo P2-VP2.sh; small re-check of the three fixes by diff (LO/MD rule), not a new review
 3. DONE round (final): docs/reports/P2-VP2.md (<= 80 lines, from this STATE), learnings, README/AGENTS.md rows (tl file sweep-held; web client table: Models, uploads, pane), README status, then 88 with REPORT
 4. learnings to write then: (S3) a write below a company lock is refused by the service, so a lock test sets the personal value first; settings history is cumulative: count writes from a baseline; (T10b) test_declared_dependencies reads installed metadata: uv sync first, `uv lock --offline` rewrites only the tl-web entry; (T07) the tl_web import allowlist rejects tl_core.services.errors: re-export SettingLockedError from tl_core.viewer.pane (import-as form); (T08) a "no viewer text" check reads the body only, the CSP header names the viewer origin on every answer
-5. T14b stays blocked on Q16 (owner); not part of DONE; plan table row says so in the report
+5. T14b staged r9 (docs/tickets/P2-VP2/T14b-rfi-form.md, branch p2/vp2-t14b-rfi-form, full review): orch dispatches it with T22 T23 T24 or after; it is not blocking DONE
 6. owner to see: D52 (navigation offer on a project-less page), D53 (Narrower and Wider menu items), D25 shapes, fake-host tick box in a browser; all in the report and RELEASE-NOTE
 ## REFS
 Plan docs/tickets/P2-VP2/README.md. Specs: S1 to S6, S8, S9 all merged (S3-pane-preferences.md too). Tickets merged: all but T14b, T22 to T24. Staged r8: T22-sweep-held-uploads, T23-models-cli-notice, T24-pin-pending-reads. Release note docs/reports/P2-VP2/RELEASE-NOTE.md; wave close notes at the end of docs/build-spec/tranche-2026-12-08.md. Reports under docs/reports/P2-VP2/ (S2.md names the interfaces S3 builds on).
