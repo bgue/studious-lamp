@@ -3,7 +3,7 @@
  * for reading a phone screen in direct sunlight. The choice is remembered on the device (localStorage, when allowed).
  * Plain inline style and script, so it fits the page CSP (no network, no external file).
  */
-export const SUN_CSS = `#xo-sun{position:absolute;right:8px;top:6px;z-index:50;min-width:56px;min-height:48px;padding:0 14px;border:2px solid #000;border-radius:24px;background:#fff;color:#000;font:700 15px system-ui,sans-serif}
+export const SUN_CSS = `#xo-sun{position:fixed;left:8px;bottom:calc(var(--bar,0px) + var(--sb,0px) + 64px);z-index:29;min-width:56px;min-height:48px;padding:0 14px;border:2px solid #000;border-radius:24px;background:#fff;color:#000;font:700 15px system-ui,sans-serif}
 #xo-sun[aria-pressed=true]{background:#000;color:#fff}
 @media (prefers-color-scheme:dark){html:not(.xo-sun) body{background:#14171c;color:#e8ecf1}html:not(.xo-sun) table{border-color:#3a4350}}
 html.xo-sun body,html.xo-sun main,html.xo-sun table,html.xo-sun td,html.xo-sun th,html.xo-sun details,html.xo-sun .xo-cap{background:#fff!important;color:#000!important}
