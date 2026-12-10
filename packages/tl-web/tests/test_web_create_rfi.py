@@ -203,6 +203,7 @@ def test_a_post_with_no_photo_raises_one_draft_rfi(env: Env, htmlkit: Any) -> No
     assert json.loads(defined["payload"])["subtype"] == "rfi"
     number = env.w.corr.rows("SELECT key FROM cur_core_record WHERE id = :i", i=made["stream_id"])
     assert len(number) == 1 and str(number[0]["key"]).startswith("P123-RFI-")
+    assert env.w.corr.technical(str(number[0]["key"])).item.state == "Draft"
     assert env.files() == []
 
 
@@ -252,7 +253,7 @@ def test_a_refused_answer_shows_its_text_and_writes_nothing(
 
 
 def test_a_posted_recipient_reference_subtype_or_actor_is_ignored(env: Env) -> None:
-    env.send(
+    answer = env.send(
         env.w.web("uma"),
         env.form(
             subtype="tq",
@@ -263,10 +264,23 @@ def test_a_posted_recipient_reference_subtype_or_actor_is_ignored(env: Env) -> N
             requester="user:rob",
         ),
     )
+    assert answer.status_code == 200
     (made,) = env.raised()
     assert made["actor"] == "user:uma"
-    assert "user:rob" not in made["payload"]
-    assert "tq" not in made["payload"]
+    (defined,) = env.w.corr.rows(
+        "SELECT * FROM events WHERE event_type = :t AND seq > :s",
+        t="Correspondence.Defined",
+        s=env.seq,
+    )
+    payload = json.loads(defined["payload"])
+    assert payload["subtype"] == "rfi"
+    assert not payload.get("to") and not payload.get("cc")
+    assert "user:rob" not in defined["payload"]
+    assert "tq" not in defined["payload"]
+    links = env.w.corr.rows(
+        "SELECT * FROM events WHERE event_type LIKE 'Link.%' AND seq > :s", s=env.seq
+    )
+    assert links == []  # no reference was posted, so no link was raised
 
 
 def test_an_eleventh_photo_is_refused_and_writes_nothing(env: Env, htmlkit: Any) -> None:
