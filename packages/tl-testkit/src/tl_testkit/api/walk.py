@@ -183,7 +183,7 @@ def candidates(seed_data: Seed) -> dict[str, list[str]]:
     all_ids = [*seed_data.ids.values(), *seed_data.extra_ids.values()]
     return {
         "project": ["P123"],
-        "number": [*seed_data.numbers.values(), "P123-THR-0001", "P123-THR-0002"],
+        "number": [*seed_data.numbers.values(), "P123-THR-0001", "P123-THR-0002", "1"],
         "record_id": all_ids,
         "model_id": all_ids,
         "clock_id": [v for k, v in seed_data.extra_ids.items() if k.endswith("_clock")],
@@ -196,6 +196,7 @@ def candidates(seed_data: Seed) -> dict[str, list[str]]:
         "account_id": all_ids[:1],
         "name": ["x", "cwp_status"],
         "key": ["x"],
+        "schedule": ["x"],  # a schedule code (P2-SCH2 certified routes: {schedule}/{number}, "1")
         "item_id": ["x"],  # an intake item (the forms intake routes)
         "version": ["1", "9"],  # a template version (the forms read routes)
         "kind": ["x"],
