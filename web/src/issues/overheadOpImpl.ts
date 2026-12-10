@@ -114,7 +114,7 @@ export type IssuesOverheadParams = {
   /** HTML with gps: the compass (default true), start heading-up (false), the Nearby mode (true). */
   compass?: boolean; headingUp?: boolean; nearbyMode?: boolean;
 };
-export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number };
+export type IssuesOverheadBatchParams = { jobs?: OpValue[]; jobsFile?: { $file: string }; filter?: boolean; render?: boolean; area?: boolean; shots?: boolean; shotLimit?: number; panes?: string; panel?: string; photos?: boolean; progress?: boolean; progressPlan?: { $file: string }; nearby?: number; nearPin?: number; zipName?: string };
 
 /** A file written next to an output file: a PNG. */
 type Extra = { name: string; data: Uint8Array };
@@ -323,7 +323,7 @@ async function startRun(ctx: OpContext, filter: boolean, render = false, layout:
 }
 
 /** Write the files of a run: one by one (command line: into --out), or as one zip when the viewer has several. Returns the result. */
-async function finishRun(run: Run, label: string, multi: boolean): Promise<OpOutcome> {
+async function finishRun(run: Run, label: string, multi: boolean, zipName?: string): Promise<OpOutcome> {
   const { ctx, src, files } = run;
   if (!files.length) return { ok: true, value: { files: [], count: 0, issues: 0, bytes: 0 }, summary: 'Nothing to write: no issue passes the subset', facts: { files: 0, issues: 0, bytes: 0 } };
   const total = files.reduce((a, f) => a + f.text.length, 0);
@@ -353,7 +353,7 @@ async function finishRun(run: Run, label: string, multi: boolean): Promise<OpOut
     // several files in the viewer: one zip, one download
     const { writeZip } = await import('../bcf/zip');
     const zip = await writeZip([...files.map((f) => ({ name: f.name, data: enc.encode(f.text) })), { name: 'index.html', data: enc.encode(index) }]);
-    where = `${slugBase(src.modelName)}-issues-${slugBase(label)}.zip`;
+    where = zipName ? `${slugBase(zipName)}.zip` : `${slugBase(src.modelName)}-issues-${slugBase(label)}.zip`;
     await ctx.io.write(where, zip, 'application/zip');
   } else {
     for (const f of files) await writeFile(f);
@@ -398,7 +398,7 @@ export const issuesOverheadBatch: OpImpl<IssuesOverheadBatchParams> = {
       const bad = await renderJob(run, { ...job, name: job.name ?? `job${i + 1}` });
       if (bad) return bad.ok ? bad : { ok: false, error: { ...bad.error, message: `jobs[${i}]${job.name ? ` (${job.name})` : ''}: ${bad.error.message}` } };
     }
-    return finishRun(run, 'batch', true);
+    return finishRun(run, 'batch', true, p.zipName);
   },
 };
 

@@ -6,7 +6,7 @@ import type { OpContext, OpImpl, OpOutcome } from '../ops/types';
 import type { FieldTopic } from './fieldTypes';
 import { captionText, parseCaptionSpec } from './issueCaption';
 import { SubsetError, subsetTopics } from './issueSubset';
-import { buildPlan, defaultChoice, planSummary } from './fieldExport';
+import { buildPlan, defaultChoice, fileBase, planSummary } from './fieldExport';
 import { FIELD_LOOKS, PICTURES } from './fieldExport';
 import type { FieldChoice, FieldIssue, FieldPlan, Format, PanelMode, Panes, Pictures, FieldLook } from './fieldExport';
 import { isOpenIssue } from './overheadGps';
@@ -26,7 +26,7 @@ const levelOf = (t: FieldTopic): string => t.field?.level?.name?.trim() ?? '';
 /** What the dialog and the planner know of an issue. */
 export function fieldIssueOf(t: FieldTopic, src: OverheadSource): FieldIssue {
   const n = src.numberOf(t);
-  return { guid: t.guid, ...(n > 0 ? { n } : {}), title: t.title, level: levelOf(t), open: isOpenIssue(t.topicStatus), pin: !!t.pin };
+  return { guid: t.guid, ...(n > 0 ? { n } : {}), title: t.title, level: levelOf(t), open: isOpenIssue(t.topicStatus), pin: !!t.pin, ...(t.photos?.length ? { photos: t.photos.length } : {}) };
 }
 
 // ---------------------------------------------------------------- issues.select
@@ -89,7 +89,7 @@ export const issuesSelection: OpImpl<Record<string, never>> = {
 
 // ---------------------------------------------------------------- issues.report
 
-export type ReportParams = { ids?: string[]; summary?: boolean; page?: PageSize; photos?: boolean; sitePlan?: boolean; modelViews?: boolean; planSection?: boolean; title?: string; captions?: string[] };
+export type ReportParams = { ids?: string[]; summary?: boolean; page?: PageSize; photos?: boolean; sitePlan?: boolean; modelViews?: boolean; planSection?: boolean; title?: string; fileName?: string; captions?: string[] };
 
 export const issuesReport: OpImpl<ReportParams> = {
   async execute(ctx, p): Promise<OpOutcome> {
@@ -109,7 +109,7 @@ export const issuesReport: OpImpl<ReportParams> = {
     const { makeIssueReport } = await import('./reportRender');
     const r = await makeIssueReport(ctl, {
       page: p.page ?? 'A4', planSection: p.planSection ?? false,
-      ...(guids ? { guids } : {}), ...(p.summary !== undefined ? { summary: p.summary } : {}), ...(p.title ? { title: p.title } : {}),
+      ...(guids ? { guids } : {}), ...(p.summary !== undefined ? { summary: p.summary } : {}), ...(p.title ? { title: p.title } : {}), ...(p.fileName ? { fileName: p.fileName } : {}),
       ...(p.photos !== undefined ? { photos: p.photos } : {}), ...(p.sitePlan ? { sitePlan: true } : {}), ...(p.modelViews !== undefined ? { modelViews: p.modelViews } : {}), ...(captions ? { captions } : {}),
       onProgress: (text, done, total) => ctx.progress(done, total, text),
     });
@@ -240,8 +240,7 @@ export const issuesExportField: OpImpl<ExportFieldParams> = {
     const plan = buildPlan(choice, chosen.topics.map((t) => fieldIssueOf(t, src)), { located: !!src.georef });
     ctx.log?.(`[exportField] ${planSummary(plan, choice)}`);
     for (const n of plan.notes) ctx.log?.(`[exportField] ${n}`);
-    const base = (choice.name || 'field-issues').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'field-issues';
-    return runPlan(ctx, plan, `${base}.zip`);
+    return runPlan(ctx, plan, `${fileBase(choice.name)}.zip`);
   },
 };
 

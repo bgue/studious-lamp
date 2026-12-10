@@ -120,8 +120,30 @@ try {
   await page.fill('[data-fx=near-radius]', '500');
   const near500 = await count();
   check('"near issue 1" changes the count with the radius (1 m: the issue itself; 500 m: all six)', near1 === 1 && near500 === 6, `${near1}, ${near500}`);
+  // a near issue that does not exist: plain words
+  await page.fill('[data-fx=near-issue]', '999');
+  const nearMsg = await page.textContent('[data-fx=count]');
+  check('near #999 says in plain words what the list has', /^There is no issue #999 \(the list has #1 to #6\)\.$/.test(nearMsg ?? ''), nearMsg ?? '');
+  check('the near row has its checkbox first and its fields are enabled', await page.evaluate(() => { const l = document.querySelector('[data-fx=near-same]').closest('label'); return l.firstElementChild.getAttribute('data-fx') === 'near-same' && !document.querySelector('[data-fx=near-issue]').disabled && !document.querySelector('[data-fx=near-radius]').disabled; }));
+  await page.fill('[data-fx=near-issue]', '1');
   await page.check('[data-fx=which-selection]');
   check('back to the selection: 3 again', (await count()) === 3);
+  const rowTexts = await page.evaluate(() => [...document.querySelectorAll('[data-fx=which] label')].map((l) => l.textContent.trim()));
+  check('every row has a count and there is an "All issues" row', ['selected issues (3)', 'filtered list (6)', 'open issues (6)', 'All issues (6)'].every((t) => rowTexts.some((r) => r.includes(t))), JSON.stringify(rowTexts));
+  // controls that cannot work are switched off, with the reason on its own line
+  const off = (k) => page.evaluate((key) => { const i = document.querySelector(`[data-fx=${key}]`); const w = document.querySelector(`[data-fx-why=${key}]`); return { disabled: i.disabled, checked: i.checked, why: w && !w.hidden ? w.textContent : '' }; }, k);
+  const prog = await off('html-progress');
+  check('no 4D plan: Site progress marks is off, with its reason', prog.disabled && !prog.checked && /4D plan/.test(prog.why), JSON.stringify(prog));
+  const ph = await off('html-photos');
+  check('no chosen issue has a photo: Photos is off, with its reason', ph.disabled && /photo/.test(ph.why), JSON.stringify(ph));
+  const gpsOn = await off('html-gps');
+  check('the model has a location: GPS is on and the follow-ups are enabled', !gpsOn.disabled && gpsOn.checked && !(await off('html-compass')).disabled && !(await off('html-nearby')).disabled);
+  await page.uncheck('[data-fx=html-gps]');
+  const c3 = [await off('html-compass'), await off('html-headingup'), await off('html-nearby')];
+  check('GPS off: Compass, Heading-up and Nearby are off, with the reason', c3.every((x) => x.disabled && !x.checked && /GPS/.test(x.why)), JSON.stringify(c3));
+  await page.check('[data-fx=html-gps]');
+  check('GPS on again: they are enabled again', !(await off('html-compass')).disabled);
+  await page.fill('[data-fx=name]', 'L2 walk');
   await page.check('[data-fx=captions-on]');
   await page.check('[data-fx=caption-number]');
   await page.check('[data-fx=caption-title]');
@@ -137,6 +159,7 @@ try {
   await d1.saveAs(htmlFile);
   const html = readFileSync(htmlFile, 'utf8');
   const g = JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}');
+  check('the title "L2 walk" is the file name: L2-walk.html', d1.suggestedFilename() === 'L2-walk.html', d1.suggestedFilename());
   check('the page is an HTML file with the GPS script, the compass and the Nearby row', /\.html$/.test(d1.suggestedFilename()) && /id="xo-geo"/.test(html) && /id="xo-compass"/.test(html) && /id="xo-nb"/.test(html), d1.suggestedFilename());
   check('only the three chosen issues are on the page', Array.isArray(g.pins) && g.pins.length === 3 && g.pins.every((p) => pickedTitles.includes(p.t)), JSON.stringify((g.pins ?? []).map((p) => p.t)));
   check('captions are in the page data (number and title)', g.pins.every((p) => /^#\d+ · Check/.test(p.cap ?? '')), JSON.stringify(g.pins.map((p) => p.cap)));
@@ -188,7 +211,8 @@ try {
   await page.click('[data-act=fi-export-field-btn]');
   await page.waitForSelector('[data-fx=dialog]');
   await page.check('[data-fx=format-pdf]');
-  await page.uncheck('[data-fx=pdf-photos]');
+  await page.fill('[data-fx=name]', 'L2 walk');
+  check('PDF photos are off too, with the reason, when no chosen issue has a photo', (await off('pdf-photos')).disabled);
   await page.uncheck('[data-fx=pdf-siteplan]');
   const dl2 = page.waitForEvent('download');
   await page.click('[data-fx=export]');
@@ -199,12 +223,29 @@ try {
   writeFileSync(join(shots, 'field-export.pdf'), pdf); // for pdftoppm -r 144: field-export-pdf-page.png
   const pages = Number(/\/Type \/Pages \/Count (\d+)/.exec(pdf.subarray(0, 4096).toString('latin1'))?.[1] ?? 0);
   const imgs = (pdf.toString('latin1').match(/\/Subtype \/Image/g) ?? []).length;
+  check('the PDF is named by the title: L2-walk.pdf', d2.suggestedFilename() === 'L2-walk.pdf', d2.suggestedFilename());
   check('the PDF pages of issues without a snapshot have a picture (a model view each)', imgs >= 3, `${imgs} images`);
   check('the PDF is not empty and has 4 pages (a summary and 3 sheets)', /\.pdf$/.test(d2.suggestedFilename()) && pdf.length > 3000 && pages === 4, `${d2.suggestedFilename()} ${pdf.length} bytes, ${pages} pages`);
 
+  // ---- Both: one zip named by the title, holding L2-walk.html and L2-walk.pdf
+  await page.click('[data-act=fi-export-field-btn]');
+  await page.waitForSelector('[data-fx=dialog]');
+  await page.check('[data-fx=format-both]');
+  await page.fill('[data-fx=name]', 'L2 walk');
+  await page.uncheck('[data-fx=html-area]');
+  await page.uncheck('[data-fx=html-perissue]');
+  await page.uncheck('[data-fx=pdf-siteplan]');
+  const dl3 = page.waitForEvent('download');
+  await page.click('[data-fx=export]');
+  const d3 = await dl3;
+  const zipFile = join(tmp, d3.suggestedFilename());
+  await d3.saveAs(zipFile);
+  const zipText = readFileSync(zipFile).toString('latin1');
+  check('Both: the zip is L2-walk.zip and holds L2-walk.html and L2-walk.pdf', d3.suggestedFilename() === 'L2-walk.zip' && zipText.includes('L2-walk.html') && zipText.includes('L2-walk.pdf'), d3.suggestedFilename());
+
   // ---- the choices are remembered (options only)
   const kept = await page.evaluate(() => localStorage.getItem('xray.s.issues.fieldExport.choice'));
-  check('the last choices are kept in localStorage without names or issue references', !!kept && !/Check|fzk|guid/i.test(kept) && /"format":"pdf"/.test(kept), (kept ?? '').slice(0, 120));
+  check('the last choices are kept in localStorage without names or issue references', !!kept && !/Check|fzk|guid/i.test(kept) && /"format":"both"/.test(kept), (kept ?? '').slice(0, 120));
 
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

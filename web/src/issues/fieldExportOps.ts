@@ -51,6 +51,7 @@ export const FIELD_EXPORT_OPS: AnyOp[] = [
         modelViews: { type: 'boolean', default: true, description: 'An issue with no stored snapshot gets a 3D picture of the model, drawn by the viewer: its saved view, else its element, else its pin.' },
         planSection: { type: 'boolean', default: false, description: 'A plan and a section of the model at each issue (slower).' },
         title: { type: 'string', maxLength: 200, description: 'The title of the cover.' },
+        fileName: { type: 'string', maxLength: 120, description: 'The file name without .pdf (default xray-issues, the model and the time).' },
         captions: CAPTIONS,
       },
       additionalProperties: false,

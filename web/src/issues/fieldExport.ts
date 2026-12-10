@@ -11,7 +11,7 @@
 import { captionWords, parseCaptionSpec } from './issueCaption';
 import type { PageSize } from './reportPdf';
 
-export type Which = 'selection' | 'filter' | 'open' | 'near';
+export type Which = 'selection' | 'filter' | 'open' | 'all' | 'near';
 export type Format = 'html' | 'pdf' | 'both';
 export type Panes = 'both' | 'plan' | '3d';
 export type PanelMode = 'open' | 'closed' | 'none';
@@ -27,7 +27,10 @@ export type Pictures = 'none' | 'area' | 'issues' | 'both';
 export const PICTURES: readonly Pictures[] = ['none', 'area', 'issues', 'both'];
 export const picturesOf = (c: FieldChoice): Pictures => (c.html.area && c.html.perIssue ? 'both' : c.html.area ? 'area' : c.html.perIssue ? 'issues' : 'none');
 
-export const WHICH_LABELS: Record<Which, string> = { selection: 'The selected issues', filter: 'What the list shows (the filter)', open: 'All open issues', near: 'Near an issue' };
+export const WHICH_LABELS: Record<Which, string> = { selection: 'The selected issues', filter: 'The filtered list', open: 'All open issues', all: 'All issues', near: 'Near an issue' };
+
+/** One base name for every file of an export: the title with anything but letters, digits, dot and dash turned into a dash ("L2 walk" gives "L2-walk"). */
+export const fileBase = (name: string): string => (name || '').trim().replace(/[^\w.-]+/g, '-').replace(/^[-.]+|-+$/g, '') || 'field-issues';
 
 export interface FieldChoice {
   which: Which;
@@ -80,6 +83,8 @@ export interface FieldIssue {
   open: boolean;
   /** It has a pin: only those are on a plan. */
   pin: boolean;
+  /** How many photos it has (absent: not known, taken as none). */
+  photos?: number;
 }
 
 export interface Pools {
@@ -89,13 +94,75 @@ export interface Pools {
   filter: readonly string[];
   /** Every open issue of the model. */
   open: readonly string[];
+  /** Every issue of the model, open or not. */
+  all?: readonly string[];
   /** The result of `near`, when it could be worked out. */
   near: readonly string[];
 }
 
 /** The guids the choice names. */
 export function chosenGuids(c: FieldChoice, p: Pools): string[] {
-  return [...(c.which === 'selection' ? p.selection : c.which === 'filter' ? p.filter : c.which === 'open' ? p.open : p.near)];
+  return [...(c.which === 'selection' ? p.selection : c.which === 'filter' ? p.filter : c.which === 'open' ? p.open : c.which === 'all' ? (p.all ?? p.open) : p.near)];
+}
+
+
+// ---------------------------------------------------------------- what can work
+
+/** What the dialog knows of the model and the chosen issues, to say which controls can work. */
+export interface FieldFacts {
+  /** The model has a place on Earth (GPS is possible). */
+  located: boolean;
+  /** A 4D plan is built (the 4D tab), so site progress marks have activities. */
+  has4d: boolean;
+}
+
+/** The controls that can be unavailable, by name. */
+export type Gated = 'gps' | 'compass' | 'headingUp' | 'nearby' | 'progress' | 'photos' | 'pdfPhotos' | 'perLevel';
+export type Reasons = Partial<Record<Gated, string>>;
+
+export const REASON = {
+  noLocation: 'Needs a location: Settings > Map > Align manually.',
+  noGps: 'Needs GPS.',
+  no4d: 'Needs a 4D plan: open the 4D tab.',
+  noPhoto: 'No chosen issue has a photo.',
+  oneLevel: 'All chosen issues are on one level.',
+} as const;
+
+/**
+ * Why a control cannot work for this choice, so the dialog can switch it off and say so beside it, and no export ends in a precondition error.
+ * Only controls of a format that is chosen get a reason. Pure.
+ */
+export function preconditions(c: FieldChoice, issues: readonly FieldIssue[], f: FieldFacts): Reasons {
+  const r: Reasons = {};
+  const html = c.format === 'html' || c.format === 'both';
+  const pdf = c.format === 'pdf' || c.format === 'both';
+  const pinned = issues.filter((i) => i.pin);
+  const anyPhoto = issues.some((i) => (i.photos ?? 0) > 0);
+  if (html) {
+    if (!f.located) r.gps = REASON.noLocation;
+    const gps = c.html.gps && f.located;
+    if (!gps) { r.compass = REASON.noGps; r.headingUp = REASON.noGps; r.nearby = REASON.noGps; }
+    if (!f.has4d) r.progress = REASON.no4d;
+    if (!anyPhoto) r.photos = REASON.noPhoto;
+    if (byLevel(pinned).length <= 1) r.perLevel = REASON.oneLevel;
+  }
+  if (pdf) {
+    if (!anyPhoto) r.pdfPhotos = REASON.noPhoto;
+    if (!html && byLevel(issues).length <= 1) r.perLevel = REASON.oneLevel;
+  }
+  return r;
+}
+
+/** The choice with every control that cannot work switched off: what is run (the stored choice keeps what the person ticked). */
+export function applyReasons(c: FieldChoice, r: Reasons): FieldChoice {
+  const h = { ...c.html };
+  if (r.gps) h.gps = false;
+  if (r.compass) h.compass = false;
+  if (r.headingUp) h.headingUp = false;
+  if (r.nearby) h.nearby = false;
+  if (r.progress) h.progress = false;
+  if (r.photos) h.photos = false;
+  return { ...c, html: h, pdf: r.pdfPhotos ? { ...c.pdf, photos: false } : c.pdf, perLevel: r.perLevel ? false : c.perLevel };
 }
 
 /** The parameters of `issues.exportField` for a choice and the chosen issues: what the dialog runs, so a script and the dialog give the same files. */
@@ -136,6 +203,18 @@ export interface FieldPlan {
   notes: string[];
 }
 
+/** The note of the operator log (and a script) when the page asks for GPS and the model has no place; the dialog says it beside the GPS control instead. */
+export const NO_LOCATION_NOTE = 'The model has no location, so the page has no GPS (Settings > Map > Align manually sets one).';
+
+/** "#4, #9 have no pin and are left out of the page (the PDF has them)". */
+export function noPinNote(list: readonly FieldIssue[], pdfHasThem: boolean): string {
+  const names = list.map((i) => (i.n !== undefined ? `#${i.n}` : i.title || 'an issue'));
+  const shown = names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
+  return `${shown} ${list.length === 1 ? 'has' : 'have'} no pin and ${list.length === 1 ? 'is' : 'are'} left out of the page${pdfHasThem ? ' (the PDF has them)' : ''}.`;
+}
+
+const slugLevel = (l: string): string => l.replace(/[^\w.-]+/g, '-').replace(/^[-.]+|-+$/g, '').slice(0, 40) || 'no-level';
+
 const captionParam = (c: FieldChoice): { captions?: string[] } => {
   if (!c.captions.on) return {};
   let words: string[] = [];
@@ -157,10 +236,11 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
   const pinned = issues.filter((i) => i.pin);
   const wantHtml = c.format === 'html' || c.format === 'both';
   const wantPdf = c.format === 'pdf' || c.format === 'both';
-  if (wantHtml && pinned.length < issues.length) notes.push(`${issues.length - pinned.length} issue${issues.length - pinned.length === 1 ? ' has' : 's have'} no pin and ${issues.length - pinned.length === 1 ? 'is' : 'are'} left out of the page (the PDF has them).`);
+  if (wantHtml && pinned.length < issues.length) notes.push(noPinNote(issues.filter((i) => !i.pin), wantPdf));
   const gps = c.html.gps && o.located;
-  if (wantHtml && c.html.gps && !o.located) notes.push('The model has no location, so the page has no GPS (Settings > Map > Align manually sets one).');
+  if (wantHtml && c.html.gps && !o.located) notes.push(NO_LOCATION_NOTE);
   const name = c.name.trim() || 'Field issues';
+  const base = fileBase(name);
   const cap = captionParam(c);
   // the 3D pictures: the viewer draws them (render); with none the page has no 3D pane, so it starts with the plan
   const pics = c.html.area || c.html.perIssue;
@@ -170,7 +250,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
   let html: OpCall | null = null;
   if (wantHtml && pinned.length) {
     const page = {
-      format: 'html', filter: false, title: name,
+      format: 'html', filter: false, title: name, fileName: base,
       panes, panel: c.html.panel, ...render, look: c.html.look,
       ...(c.html.photos ? { photos: true } : {}),
       ...(c.html.progress ? { progress: true } : {}),
@@ -184,7 +264,8 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
           op: 'issues.overheadBatch',
           params: {
             filter: false,
-            jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), title: `${name}: ${g.level || 'no level'}`, format: 'html', look: c.html.look, ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
+            jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), title: `${name}: ${g.level || 'no level'}`, fileName: `${base}-${slugLevel(g.level)}`, format: 'html', look: c.html.look, ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
+            zipName: wantPdf ? `${base}-pages.zip` : `${base}.zip`,
             panes, panel: c.html.panel, ...render,
             ...(c.html.photos ? { photos: true } : {}), ...(c.html.progress ? { progress: true } : {}),
             ...(gps ? { nearby: c.html.nearbyRadius } : {}),
@@ -204,7 +285,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
     pdf = {
       op: 'issues.report',
       params: {
-        ids: issues.map(refOf), summary: c.pdf.summary, page: c.pdf.page, photos: c.pdf.photos, sitePlan: c.pdf.sitePlan, title: name, ...(c.pdf.modelViews ? {} : { modelViews: false }), ...cap,
+        ids: issues.map(refOf), summary: c.pdf.summary, page: c.pdf.page, photos: c.pdf.photos, sitePlan: c.pdf.sitePlan, title: name, fileName: base, ...(c.pdf.modelViews ? {} : { modelViews: false }), ...cap,
       },
     };
   }

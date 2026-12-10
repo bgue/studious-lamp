@@ -6,10 +6,12 @@ import { readStored, writeStored } from '../settings/stored';
 import type { ViewerApp } from '../app';
 import { el } from '../ui/dom';
 import { runOp } from '../ops/actionBridge';
-import { CHOICE_PATH, SHOT_LIMIT, buildPlan, exportParams, planSummary, restoreChoice, storable, WHICH_LABELS } from './fieldExport';
+import { CHOICE_PATH, SHOT_LIMIT, NO_LOCATION_NOTE, applyReasons, buildPlan, exportParams, planSummary, preconditions, restoreChoice, storable, WHICH_LABELS } from './fieldExport';
+import type { Gated } from './fieldExport';
 import type { FieldChoice, FieldIssue, Which } from './fieldExport';
 import { chooseIssues, fieldIssueOf } from './fieldExportOpImpl';
-import { subsetTopicsMessage } from './fieldExportMsg';
+import { nearIssueError, subsetTopicsMessage } from './fieldExportMsg';
+import { isOpenIssue } from './overheadGps';
 
 type Field = NonNullable<Window['__xrayField']>;
 
@@ -32,6 +34,9 @@ const CSS = `
 .fx legend + *{clear:both}
 .fx label{display:flex;gap:8px;align-items:center;padding:3px 0;min-height:28px}
 .fx label.fx-ind{padding-left:22px}
+.fx label.fx-ind2{padding-left:44px}
+.fx .fx-why{padding:0 0 2px 46px;font-size:12px;opacity:.75}
+.fx label.fx-off{opacity:.55}
 .fx input[type=radio],.fx input[type=checkbox]{flex:none;width:16px;height:16px;margin:0;padding:0}
 .fx input[type=number]{width:70px;flex:none}
 .fx select{flex:none;width:auto}
@@ -79,10 +84,15 @@ export function openFieldExport(o: FieldExportOpen): void {
   back.append(box);
   open = back;
 
+  const allTopics = src.issues(false).topics;
+  const numbers = allTopics.map((t) => src.numberOf(t as never)).filter((n) => n > 0);
+  const has4d = !!src.progressPlan?.();
+  const located = !!src.georef;
   const issuesNow = (): { list: FieldIssue[]; text: string; error: string } => {
     const near = (sameLevel: boolean): ReturnType<typeof chooseIssues> => chooseIssues(src, o.field, { near: `#${choice.nearIssue}`, radius: choice.radius, sameLevel });
     try {
       if (choice.which === 'near' && choice.nearIssue === null) return { list: [], text: '', error: 'Give the number of the issue to start from.' };
+      if (choice.which === 'near' && !numbers.includes(choice.nearIssue!)) return { list: [], text: '', error: nearIssueError(choice.nearIssue!, numbers) };
       let ctr;
       if (choice.which === 'near') {
         // an issue without a level cannot say "same level": then every level counts
@@ -95,18 +105,39 @@ export function openFieldExport(o: FieldExportOpen): void {
   const countEl = el('div', 'fx-count', { 'data-fx': 'count', 'aria-live': 'polite' });
   const prevEl = el('div', 'fx-prev', { 'data-fx': 'preview' });
   const noteEl = el('div', 'fx-note', { 'data-fx': 'notes' });
+  const noPinBtn = el('button', undefined, { type: 'button', 'data-fx': 'select-nopin' }, 'Select them');
+  noPinBtn.hidden = true;
+  let noPinGuids: string[] = [];
+  noPinBtn.addEventListener('click', () => { o.field.pick(noPinGuids, 'replace'); choice.which = 'selection'; syncSel(); syncRadios(); refresh(); });
   const msgEl = el('div', 'fx-msg', { 'data-fx': 'message', role: 'status', 'aria-live': 'polite' });
   const goBtn = el('button', 'fx-go', { type: 'submit', 'data-fx': 'export' }, 'Export');
   const cancel = el('button', undefined, { type: 'button', 'data-fx': 'cancel' }, 'Cancel');
 
+  /** The controls that can be switched off, with the line that says why. */
+  const gates: Array<{ key: Gated; input: HTMLInputElement; label: HTMLElement; why: HTMLElement; get(): boolean }> = [];
+  let reasons: ReturnType<typeof preconditions> = {};
+  const effective = (): FieldChoice => applyReasons(choice, reasons);
+
   const refresh = (): void => {
     const r = issuesNow();
-    const plan = buildPlan(choice, r.list, { located: !!src.georef });
-    countEl.textContent = r.error ? r.error : `${r.list.length} issue${r.list.length === 1 ? '' : 's'}${r.list.length ? ` - ${planSummary(plan, choice).replace(/^\d+ issues?: /, '')}` : ''}`;
+    reasons = preconditions(choice, r.list, { located, has4d });
+    for (const g of gates) {
+      const why = reasons[g.key] ?? '';
+      g.input.disabled = !!why;
+      g.input.checked = g.get() && !why;
+      g.why.textContent = why;
+      g.why.hidden = !why;
+      g.label.classList.toggle('fx-off', !!why);
+    }
+    const eff = effective();
+    const plan = buildPlan(eff, r.list, { located });
+    countEl.textContent = r.error ? r.error : `${r.list.length} issue${r.list.length === 1 ? '' : 's'}${r.list.length ? ` - ${planSummary(plan, eff).replace(/^\d+ issues?: /, '')}` : ''}`;
     countEl.setAttribute('data-fx-count', String(r.list.length));
     prevEl.textContent = r.list.length ? `${r.list.slice(0, 6).map((i) => `#${i.n ?? '-'} ${i.title.length > 28 ? `${i.title.slice(0, 27)}...` : i.title}`).join('; ')}${r.list.length > 6 ? `; and ${r.list.length - 6} more` : ''}` : '';
-    noteEl.textContent = plan.notes.join(' ');
-    goBtn.disabled = r.list.length === 0 || (choice.format === 'html' && plan.pinned === 0);
+    noteEl.textContent = plan.notes.filter((n) => n !== NO_LOCATION_NOTE).join(' ');
+    noPinGuids = eff.format !== 'pdf' ? r.list.filter((i) => !i.pin).map((i) => i.guid) : [];
+    noPinBtn.hidden = noPinGuids.length === 0;
+    goBtn.disabled = r.list.length === 0 || (eff.format === 'html' && plan.pinned === 0);
     writeChoice(choice);
   };
 
@@ -116,6 +147,15 @@ export function openFieldExport(o: FieldExportOpen): void {
   };
   const check = (checked: boolean, on: (v: boolean) => void, data: string): HTMLInputElement => {
     const i = el('input', undefined, { type: 'checkbox', 'data-fx': data }); i.checked = checked; i.addEventListener('change', () => { on(i.checked); refresh(); }); return i;
+  };
+  /** A checkbox that a precondition can switch off: the reason shows on its own line under it. */
+  const gate = (key: Gated, label: string, get: () => boolean, set: (v: boolean) => void, data: string, cls = 'fx-ind'): HTMLElement => {
+    const input = check(get(), set, data);
+    const l = opt(label, input, cls);
+    const why = el('div', 'fx-why', { 'data-fx-why': data });
+    why.hidden = true;
+    gates.push({ key, input, label: l, why, get });
+    const w = el('div'); w.append(l, why); return w;
   };
   const select = <T extends string>(values: readonly (readonly [T, string])[], cur: T, on: (v: T) => void, data: string): HTMLSelectElement => {
     const s = el('select', undefined, { 'data-fx': data });
@@ -129,12 +169,19 @@ export function openFieldExport(o: FieldExportOpen): void {
   const which = el('fieldset', undefined, { 'data-fx': 'which' });
   which.append(el('legend', undefined, undefined, 'Which issues'));
   const sel = o.field.picked().length;
-  const nums: Record<Which, number> = { selection: sel, filter: o.field.visible().length, open: 0, near: 0 };
-  const row = (w: Which, text: string): HTMLLabelElement => opt(text, radio('fx-which', w, choice.which === w, () => { choice.which = w; syncNear(); }, `which-${w}`));
-  which.append(
-    row('selection', `${WHICH_LABELS.selection} (${nums.selection})`),
-    row('filter', `${WHICH_LABELS.filter} (${nums.filter})`),
-  );
+  const nums: Record<Which, number> = { selection: sel, filter: o.field.visible().length, open: allTopics.filter((t) => isOpenIssue(t.topicStatus)).length, all: allTopics.length, near: 0 };
+  const row = (w: Which, text: string): HTMLLabelElement => opt(text, radio('fx-which', w, choice.which === w, () => { choice.which = w; }, `which-${w}`));
+  const selRow = row('selection', `${WHICH_LABELS.selection} (${nums.selection})`);
+  const selWhy = el('div', 'fx-why', { 'data-fx-why': 'which-selection' }, 'Select issues in the list first.');
+  const selIn = selRow.querySelector('input')!;
+  const syncSel = (): void => {
+    const n = o.field.picked().length;
+    selRow.lastChild!.textContent = `${WHICH_LABELS.selection} (${n})`;
+    selIn.disabled = n === 0; selRow.classList.toggle('fx-off', n === 0); selWhy.hidden = n > 0;
+    if (n === 0 && choice.which === 'selection') { choice.which = 'filter'; syncRadios(); }
+  };
+  syncSel();
+  which.append(selRow, selWhy, row('filter', `${WHICH_LABELS.filter} (${nums.filter})`), row('open', `${WHICH_LABELS.open} (${nums.open})`), row('all', `${WHICH_LABELS.all} (${nums.all})`));
   const nearRow = el('label', 'fx-ind');
   const nearIn = el('input', undefined, { type: 'number', min: '1', step: '1', 'aria-label': 'Issue number', 'data-fx': 'near-issue' });
   nearIn.value = choice.nearIssue === null ? '' : String(choice.nearIssue);
@@ -143,15 +190,12 @@ export function openFieldExport(o: FieldExportOpen): void {
   radIn.value = String(choice.radius);
   radIn.addEventListener('input', () => { const r = Number(radIn.value); if (r >= 1 && r <= 1000) { choice.radius = r; choice.which = 'near'; syncRadios(); refresh(); } });
   const same = check(choice.sameLevel, (v) => { choice.sameLevel = v; choice.which = 'near'; syncRadios(); }, 'near-same');
-  nearRow.append(document.createTextNode('Within '), radIn, document.createTextNode(' m of issue #'), nearIn, document.createTextNode(', same level '), same);
-  const nearRadio = radio('fx-which', 'near', choice.which === 'near', () => { choice.which = 'near'; syncNear(); }, 'which-near');
+  nearRow.append(same, document.createTextNode('Same level, within '), radIn, document.createTextNode(' m of issue #'), nearIn);
+  const nearRadio = radio('fx-which', 'near', choice.which === 'near', () => { choice.which = 'near'; }, 'which-near');
   const nearHead = el('label'); nearHead.append(nearRadio, document.createTextNode(WHICH_LABELS.near));
   which.append(nearHead, nearRow);
-  const openRow = row('open', `${WHICH_LABELS.open}`);
-  which.append(openRow);
   const syncRadios = (): void => { for (const i of Array.from(which.querySelectorAll<HTMLInputElement>('input[type=radio]'))) i.checked = i.value === choice.which; };
-  const syncNear = (): void => { nearIn.disabled = radIn.disabled = same.disabled = choice.which !== 'near'; };
-  box.append(which, countEl, prevEl, noteEl);
+  box.append(which, countEl, prevEl, noteEl, noPinBtn);
 
   // ---- format
   const fmt = el('fieldset', undefined, { 'data-fx': 'format' });
@@ -163,12 +207,12 @@ export function openFieldExport(o: FieldExportOpen): void {
     opt('3D picture of the whole area', check(choice.html.area, (v) => { choice.html.area = v; }, 'html-area'), 'fx-ind'),
     opt(`3D picture of each issue (shown on its pin; the first ${SHOT_LIMIT} of a page)`, check(choice.html.perIssue, (v) => { choice.html.perIssue = v; }, 'html-perissue'), 'fx-ind'),
     opt('Look of the plan and pictures', select([['cutaway', 'Cutaway (roofs and upper floors off)'], ['current', 'As on screen'], ['solid', 'Solid'], ['ghost', 'Ghost'], ['xray', 'X-ray'], ['glow', 'Glow']] as const, choice.html.look, (v) => { choice.html.look = v; }, 'html-look'), 'fx-ind'),
-    opt('GPS: You are here and walking directions', check(choice.html.gps, (v) => { choice.html.gps = v; }, 'html-gps'), 'fx-ind'),
-    opt('Compass rose', check(choice.html.compass, (v) => { choice.html.compass = v; }, 'html-compass'), 'fx-ind'),
-    opt('Start heading-up (map turns the way you face)', check(choice.html.headingUp, (v) => { choice.html.headingUp = v; }, 'html-headingup'), 'fx-ind'),
-    opt('Nearby row (previous, next, radius)', check(choice.html.nearby, (v) => { choice.html.nearby = v; }, 'html-nearby'), 'fx-ind'),
-    opt('Photos', check(choice.html.photos, (v) => { choice.html.photos = v; }, 'html-photos'), 'fx-ind'),
-    opt('Site progress marks', check(choice.html.progress, (v) => { choice.html.progress = v; }, 'html-progress'), 'fx-ind'),
+    gate('gps', 'GPS: You are here and walking directions', () => choice.html.gps, (v) => { choice.html.gps = v; }, 'html-gps'),
+    gate('compass', 'Compass rose', () => choice.html.compass, (v) => { choice.html.compass = v; }, 'html-compass', 'fx-ind2'),
+    gate('headingUp', 'Start heading-up (map turns the way you face)', () => choice.html.headingUp, (v) => { choice.html.headingUp = v; }, 'html-headingup', 'fx-ind2'),
+    gate('nearby', 'Nearby row (previous, next, radius)', () => choice.html.nearby, (v) => { choice.html.nearby = v; }, 'html-nearby', 'fx-ind2'),
+    gate('photos', 'Photos', () => choice.html.photos, (v) => { choice.html.photos = v; }, 'html-photos'),
+    gate('progress', 'Site progress marks', () => choice.html.progress, (v) => { choice.html.progress = v; }, 'html-progress'),
   );
   const lay = el('label', 'fx-ind'); lay.append(document.createTextNode('Layout '), select([['both', 'Plan and 3D'], ['plan', 'Plan only'], ['3d', '3D only']] as const, choice.html.panes, (v) => { choice.html.panes = v; }, 'html-panes'), select([['closed', 'panel closed'], ['open', 'panel open'], ['none', 'no panel']] as const, choice.html.panel, (v) => { choice.html.panel = v; }, 'html-panel'));
   htmlBox.append(lay);
@@ -176,7 +220,7 @@ export function openFieldExport(o: FieldExportOpen): void {
   pdfBox.append(
     opt('3D picture of the model where an issue has no snapshot', check(choice.pdf.modelViews, (v) => { choice.pdf.modelViews = v; }, 'pdf-modelviews'), 'fx-ind'),
     opt('Summary page first', check(choice.pdf.summary, (v) => { choice.pdf.summary = v; }, 'pdf-summary'), 'fx-ind'),
-    opt('Photos', check(choice.pdf.photos, (v) => { choice.pdf.photos = v; }, 'pdf-photos'), 'fx-ind'),
+    gate('pdfPhotos', 'Photos', () => choice.pdf.photos, (v) => { choice.pdf.photos = v; }, 'pdf-photos'),
     opt('Plan of the pins around each issue', check(choice.pdf.sitePlan, (v) => { choice.pdf.sitePlan = v; }, 'pdf-siteplan'), 'fx-ind'),
   );
   const pg = el('label', 'fx-ind'); pg.append(document.createTextNode('Page '), select([['A4', 'A4'], ['Letter', 'Letter']] as const, choice.pdf.page, (v) => { choice.pdf.page = v; }, 'pdf-page')); pdfBox.append(pg);
@@ -215,7 +259,7 @@ export function openFieldExport(o: FieldExportOpen): void {
   nm.value = choice.name;
   nm.addEventListener('input', () => { choice.name = nm.value; });
   const nl = el('label'); nl.append(document.createTextNode('Title '), nm);
-  out.append(nl, opt('One page per level (a zip with an index)', check(choice.perLevel, (v) => { choice.perLevel = v; }, 'per-level')));
+  out.append(nl, gate('perLevel', 'One page per level (a zip with an index)', () => choice.perLevel, (v) => { choice.perLevel = v; }, 'per-level', ''));
   box.append(out, msgEl);
 
   const bar = el('div', 'fx-bar');
@@ -234,13 +278,13 @@ export function openFieldExport(o: FieldExportOpen): void {
     goBtn.disabled = true;
     msgEl.textContent = 'Making the files...';
     writeChoice(choice);
-    void runOp(o.app, 'issues.exportField', exportParams(choice, r.list) as never, 'ui', { progress: (_done, _total, what) => { if (what) msgEl.textContent = what; } }).then((res) => {
+    void runOp(o.app, 'issues.exportField', exportParams(effective(), r.list) as never, 'ui', { progress: (_done, _total, what) => { if (what) msgEl.textContent = what; } }).then((res) => {
       if (res.ok) { o.say(res.summary ?? 'Exported'); close(); }
       else { msgEl.textContent = res.error.message; goBtn.disabled = false; }
     });
   });
 
-  showFmt(); syncNear(); refresh();
+  showFmt(); refresh();
   document.body.append(back);
   (box.querySelector<HTMLInputElement>('input[type=radio]:checked') ?? box.querySelector('input'))?.focus({ preventScroll: true });
   box.scrollTop = 0;

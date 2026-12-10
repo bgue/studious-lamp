@@ -26,6 +26,8 @@ export interface ReportOptions {
   summary?: boolean;
   /** The title of the cover. */
   title?: string;
+  /** The file name without .pdf (default: xray-issues, the model and the time). */
+  fileName?: string;
   /** Embed the photos of the issues (default true). */
   photos?: boolean;
   /** A small plan of the pins around each issue with a pin (the overhead view). */
@@ -369,7 +371,7 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
   }
   say('Writing the PDF', topics.length, topics.length);
   const bytes = buildIssueReport(model, images, { page: o.page, author: c.markup.author.trim(), ...(o.summary === false ? { summary: false } : {}), ...(o.title ? { title: o.title } : {}), ...(o.captions ? { captions: o.captions } : {}) });
-  return { name: reportFileName(model.modelName, model.date, 'pdf'), bytes, issues: topics.length, pages: pageCountOf(bytes), images: count, ms: Math.round(performance.now() - t0) };
+  return { name: o.fileName ? `${o.fileName}.pdf` : reportFileName(model.modelName, model.date, 'pdf'), bytes, issues: topics.length, pages: pageCountOf(bytes), images: count, ms: Math.round(performance.now() - t0) };
 }
 
 /** The page count written in the file's page tree. */

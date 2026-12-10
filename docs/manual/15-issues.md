@@ -432,9 +432,15 @@ and `issues.selection` do the same.
 
 **The dialog** has four parts:
 
-- **Which issues:** the selected issues (the start when there are some), what the list shows now, all open issues, or **within N m of
-  issue #** with **same level**. A line under it says how many issues that is and what will be written, and previews the first six.
-  The number changes as you type. An issue without a level cannot be "same level": then every level counts.
+- **Which issues:** the selected issues (the start when there are some; with none the row is off and says to select issues in the list
+  first), the filtered list, all open issues, all issues, or **same level, within N m of issue #**. Every row shows its count. A line under
+  them says how many issues are chosen and what will be written, and previews the first six. The number changes as you type. An issue
+  without a level cannot be "same level": then every level counts. A number that no issue has says so ("There is no issue #999 (the list has #1
+  to #20)"). When chosen issues have no pin ("#4, #9 have no pin and are left out of the page"), **Select them** picks just those.
+- **Choices that cannot work are switched off, with the reason under them:** **Site progress marks** needs a 4D plan (open the 4D tab),
+  **GPS** needs a model with a location (Settings > Map > Align manually), **Compass**, **Heading-up** and **Nearby** need GPS, **Photos**
+  needs a chosen issue with a photo, and **One page per level** needs issues on more than one level. So **Export** never ends in an error
+  about one of them.
 - **Format:** an interactive **HTML page** (one file that works offline on a phone: the plan and the 3D picture, **GPS** "You are here",
   the **compass** rose, **heading-up**, **Nearby**, **photos**, **site progress marks**, the layout and whether the properties panel starts
   open); **PDF sheets** (a summary page, then one sheet per issue with the 3D view, the plan, a small plan of the pins around the issue,
@@ -452,7 +458,8 @@ and `issues.selection` do the same.
   serial or the tag of the element it sits on), tags, one property such as `Field.Area`, and the title cut at 24 characters.
   Captions that would cover each other are left out, the lowest priority first (selected, open and urgent issues stay); hovering a pin shows its caption.
   People are never named unless you pick a person property on purpose; secrets, e-mail addresses and private properties are never printed.
-- **Output:** the title (also the start of the file names) and **One page per level** (a zip with an index page).
+- **Output:** the title, which is also the file name ("L2 walk" gives `L2-walk.html`, `L2-walk.pdf` and, for both or one page per level, `L2-walk.zip`),
+  and **One page per level** (a zip with an index page).
 
 The last choices are remembered in this browser (the options only, never a title, a name or an issue). **Export** downloads the file; with
 several files you get one zip.

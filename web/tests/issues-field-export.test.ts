@@ -1,7 +1,8 @@
 // "Export for the field": the choice, the operator calls it builds (the dialog and a script give the same ones), the remembered options, the
 // page counts and the issue choice of the operator (selection, near an issue, same level).
 import { describe, expect, it } from 'vitest';
-import { CHOICE_PATH, buildPlan, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, pdfPages, planSummary, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
+import { CHOICE_PATH, REASON, applyReasons, buildPlan, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, fileBase, noPinNote, pdfPages, planSummary, preconditions, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
+import { nearIssueError, subsetTopicsMessage } from '../src/issues/fieldExportMsg';
 import type { FieldChoice, FieldIssue } from '../src/issues/fieldExport';
 import { choiceOfParams, chooseIssues } from '../src/issues/fieldExportOpImpl';
 import { FIELD_EXPORT_OPS } from '../src/issues/fieldExportOps';
@@ -26,7 +27,7 @@ describe('buildPlan', () => {
     expect(p.html!.params['compass']).toBeUndefined();
     expect(p.count).toBe(4);
     expect(p.pinned).toBe(3);
-    expect(p.notes.join(' ')).toMatch(/no pin/);
+    expect(p.notes.join(' ')).toMatch(/#4 has no pin/);
   });
   it('compass off, heading-up and Nearby off are sent only when they differ from the defaults', () => {
     const c = defaultChoice();
@@ -52,7 +53,7 @@ describe('buildPlan', () => {
     c.format = 'pdf'; c.pdf = { summary: false, page: 'Letter', photos: false, sitePlan: true, modelViews: true };
     const p = buildPlan(c, list, { located: true });
     expect(p.html).toBeNull();
-    expect(p.pdf).toEqual({ op: 'issues.report', params: { ids: ['1', '2', '3', '4'], summary: false, page: 'Letter', photos: false, sitePlan: true, title: 'Field issues' } });
+    expect(p.pdf).toEqual({ op: 'issues.report', params: { ids: ['1', '2', '3', '4'], summary: false, page: 'Letter', photos: false, sitePlan: true, title: 'Field issues', fileName: 'Field-issues' } });
   });
   it('one file per level: the batch operator with one job per level', () => {
     const c = defaultChoice();
@@ -80,6 +81,66 @@ describe('buildPlan', () => {
     expect(pdfPages(60, true)).toBe(63);
     const c = defaultChoice(); c.format = 'both';
     expect(planSummary(buildPlan(c, list, { located: true }), c)).toBe('4 issues: one HTML page and a PDF of 5 pages');
+  });
+});
+
+describe('preconditions: no control is offered that cannot work', () => {
+  const ok = { located: true, has4d: true };
+  const withPhoto = [{ ...issue(1, 'Level 1'), photos: 2 }, issue(3, 'Level 2')];
+  it('a full model with a 4D plan, a photo and two levels has no reason', () => {
+    expect(preconditions(defaultChoice(), withPhoto, ok)).toEqual({});
+  });
+  it('no 4D plan: progress is off with its reason, and the export carries no progress', () => {
+    const c = defaultChoice(); c.html.progress = true;
+    const r = preconditions(c, withPhoto, { ...ok, has4d: false });
+    expect(r.progress).toBe(REASON.no4d);
+    expect(buildPlan(applyReasons(c, r), withPhoto, { located: true }).html!.params['progress']).toBeUndefined();
+  });
+  it('GPS off, or no location: compass, heading-up and Nearby are off', () => {
+    const c = defaultChoice(); c.html.gps = false;
+    expect(preconditions(c, withPhoto, ok)).toMatchObject({ compass: REASON.noGps, headingUp: REASON.noGps, nearby: REASON.noGps });
+    expect(preconditions(defaultChoice(), withPhoto, { ...ok, located: false })).toMatchObject({ gps: REASON.noLocation, compass: REASON.noGps, nearby: REASON.noGps });
+  });
+  it('no photo among the chosen issues, or one level only', () => {
+    const r = preconditions(defaultChoice(), [issue(1, 'L'), issue(2, 'L')], ok);
+    expect(r.photos).toBe(REASON.noPhoto);
+    expect(r.perLevel).toBe(REASON.oneLevel);
+    expect(preconditions({ ...defaultChoice(), format: 'pdf' }, [issue(1, 'L')], ok).pdfPhotos).toBe(REASON.noPhoto);
+    expect(preconditions({ ...defaultChoice(), format: 'pdf' }, withPhoto, ok).gps).toBeUndefined();
+  });
+  it('the stored choice keeps what was ticked; only the run choice is switched off', () => {
+    const c = defaultChoice(); c.html.progress = true; c.html.photos = true; c.perLevel = true;
+    const eff = applyReasons(c, preconditions(c, [issue(1, 'L')], { located: false, has4d: false }));
+    expect(eff.html).toMatchObject({ progress: false, photos: false, gps: false, compass: false, nearby: false });
+    expect(eff.perLevel).toBe(false);
+    expect(c.html.progress).toBe(true);
+  });
+});
+
+describe('the title is the file name', () => {
+  it('"L2 walk" gives L2-walk for the page, the sheets and the zip', () => {
+    expect(fileBase('L2 walk')).toBe('L2-walk');
+    expect(fileBase('  ')).toBe('field-issues');
+    expect(fileBase('Ana: walk/1')).toBe('Ana-walk-1');
+    const c = defaultChoice(); c.name = 'L2 walk'; c.format = 'both';
+    const p = buildPlan(c, list, { located: true });
+    expect(p.html!.params['fileName']).toBe('L2-walk');
+    expect(p.pdf!.params['fileName']).toBe('L2-walk');
+    c.perLevel = true; c.format = 'html';
+    const b = buildPlan(c, list, { located: true }).html!;
+    expect(b.params['zipName']).toBe('L2-walk.zip');
+    expect((b.params['jobs'] as Array<Record<string, unknown>>).map((j) => j['fileName'])).toEqual(['L2-walk-Level-1', 'L2-walk-Level-2']);
+  });
+});
+
+describe('plain sentences', () => {
+  it('a near issue that does not exist says what the list has', () => {
+    expect(nearIssueError(999, [1, 2, 20])).toBe('There is no issue #999 (the list has #1 to #20).');
+    expect(subsetTopicsMessage(new Error('near: No issue or element matches "#999". Use an external id (ABC-123), a pin number (#12)'))).toBe('There is no issue or element "#999".');
+  });
+  it('issues without a pin are named', () => {
+    expect(noPinNote([issue(4, 'L', false), issue(9, 'L', false)], true)).toBe('#4, #9 have no pin and are left out of the page (the PDF has them).');
+    expect(noPinNote([issue(4, 'L', false)], false)).toBe('#4 has no pin and is left out of the page.');
   });
 });
 

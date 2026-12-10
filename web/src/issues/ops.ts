@@ -160,6 +160,7 @@ export const ISSUE_OPS: AnyOp[] = [
         progressPlan: { type: 'object', format: 'file', description: 'A 4D plan file for the progress of every job. See issues.overhead.' },
         nearPin: { type: 'integer', minimum: 1, description: 'The default of nearPin (the pin number a GPS page starts in Nearby on) for the jobs that do not set it. See issues.overhead.' },
         nearby: { type: 'number', minimum: 5, maximum: 500, description: 'The default of nearby (the radius in metres of the Nearby mode of a GPS page, 25) for the jobs that do not set it. See issues.overhead.' },
+        zipName: { type: 'string', maxLength: 120, description: 'In the viewer: the file name of the zip (default the model name and batch).' },
       },
       additionalProperties: false,
     },
