@@ -245,7 +245,7 @@ describe('overhead data, SVG and HTML', () => {
     expect(checkXml(svgOf(html))).toEqual([]);
     noExternal(html);
     expect(html.startsWith('<!doctype html>')).toBe(true);
-    expect((html.match(/<script/g) ?? []).length).toBe(1);
+    expect((html.match(/<script/g) ?? []).length).toBe(2); // the table script and the Sun button's
     expect((html.match(/<tr id="xo-r/g) ?? []).length).toBe(3);
     expect(html).toContain('id="xo-p1"');
     expect(html).toContain('<button type="button">Field.Specialty</button>');

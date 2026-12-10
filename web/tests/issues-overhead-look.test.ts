@@ -11,7 +11,7 @@ import { createRegistry } from '../src/ops/registry';
 import { buildOverhead, plainIssueSet } from '../src/issues/overheadModel';
 import type { OverheadData, OverheadSource } from '../src/issues/overheadModel';
 import { buildOverheadHtml, buildOverheadSvg, mapContent } from '../src/issues/overheadSvg';
-import { CUT_ABOVE, LOOKS, cutHeight, isDark, lookNote, lookOfMode, modeOfLook, paintOf, parseLook, resolveLook, themeOf, tone } from '../src/issues/overheadLook';
+import { CUT_ABOVE, LEVEL_CUT, LOOKS, cutHeight, isDark, issueCutZ, lookNote, lookOfMode, modeOfLook, paintOf, parseLook, resolveLook, themeOf, tone } from '../src/issues/overheadLook';
 import type { Look } from '../src/issues/overheadLook';
 import { renderShots, tightFrame } from '../src/issues/overheadShotsUi';
 import type { LookSession, ShotEnv } from '../src/issues/overheadShotsUi';
@@ -56,6 +56,61 @@ const noExternal = (s: string): void => {
   expect(s.replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, '').replace(/url\(#xo-gl[ps]\)/g, '')).not.toMatch(/https?:|\/\/[a-z]|href=|src=|url\(|@import|<link|<script[^>]*src|<img|<use\b|<image\b|<iframe/i);
 };
 const lum = (hex: string): number => { const n = parseInt(hex.slice(1), 16); return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+
+// a two-storey building: a slab and two walls on each level, an issue on each, and a roof
+const STOREYS = [{ id: 0, name: 'Ground', elevation: 0 }, { id: 1, name: 'First', elevation: 3 }];
+const FLOORS = [
+  el(0, 'IfcSlab', vb(0, 0, -0.3, 20, 10, 0)), el(1, 'IfcWall', vb(0, 0, 0, 20, 0.3, 3)), el(2, 'IfcWall', vb(0, 9.7, 0, 20, 10, 3)),
+  el(3, 'IfcSlab', vb(0, 0, 2.8, 20, 10, 3)), el(4, 'IfcWall', vb(0, 0, 3, 20, 0.3, 6)), el(5, 'IfcWall', vb(0, 9.7, 3, 20, 10, 6)),
+  el(6, 'IfcRoof', vb(0, 0, 6, 20, 10, 6.5)),
+];
+const SC2 = { ...SC, storeys: STOREYS, elements: FLOORS, byGlobalId: new Map(FLOORS.map((e) => [e.globalId, e.id])) } as unknown as SceneModel;
+const TOP2 = [pinTopic(1, 5, 5, 0.5), pinTopic(2, 15, 5, 3.6)];
+const twoLevels = (look: Look = 'cutaway'): OverheadData => buildOverhead({ ...source(), scene: SC2, issues: () => plainIssueSet(TOP2, SC2) }, { region: { kind: 'model' }, filter: false, grid: false, look, date: new Date('2026-01-02T00:00:00Z') });
+
+describe('the cut of each issue and the plan of each level', () => {
+  it('cuts an issue LEVEL_CUT above its own floor, never under its pin, and CUT_ABOVE over the pin without a level', () => {
+    expect(issueCutZ(0.5, 0)).toBe(LEVEL_CUT);
+    expect(issueCutZ(3.6, 3)).toBe(3 + LEVEL_CUT);
+    expect(issueCutZ(5, 3)).toBe(5.3);
+    expect(issueCutZ(2, undefined)).toBe(2 + CUT_ABOVE);
+  });
+  it('gives each pin its level floor, and a plan per level with only that level (floor slab, walls; no roof, no other level)', () => {
+    const d = twoLevels();
+    expect(d.pinLevelZ).toEqual({ 1: 0, 2: 3 });
+    expect(d.levels?.map((l) => [l.level, l.z, l.pins])).toEqual([['Ground', 0, [1]], ['First', 3, [2]]]);
+    expect(d.levels![0]!.cutZ).toBe(LEVEL_CUT);
+    expect(d.levels![1]!.cutZ).toBe(3 + LEVEL_CUT);
+    const count = (i: number): number => d.levels![i]!.shapes.groups.reduce((a, g) => a + g.count, 0);
+    expect(count(0)).toBe(3); // slab + two walls: not the first floor, not the roof
+    expect(count(1)).toBe(3);
+    expect(d.shapes).toBe(d.levels![0]!.shapes);
+  });
+  it('draws the levels as groups, the first shown, and switches to the level of the selected pin by the page style alone', () => {
+    const svg = buildOverheadSvg(twoLevels());
+    expect(svg).toContain('class="xo-lv" data-lv="0"');
+    expect(svg).toMatch(/class="xo-lv" data-lv="1"[^>]* display="none"/);
+    expect(svg).toContain(':root:has(.xo-pin.sel[data-lv="1"]) .xo-lv[data-lv="1"]{display:inline}');
+    expect(svg).toMatch(/id="xo-p2"[^>]*data-lv="1"|data-lv="1"[^>]*id="xo-p2"/);
+  });
+  it('paints walls dark and slabs pale in the cutaway, the elements of the issues outlined', () => {
+    const d = twoLevels();
+    const wall = d.levels![0]!.shapes.groups.find((g) => g.kind === 1)!;
+    const slab = d.levels![0]!.shapes.groups.find((g) => g.kind === 0)!;
+    expect(lum(paintOf(wall, 'cutaway').fill)).toBeLessThan(0.3);
+    expect(lum(paintOf(slab, 'cutaway').fill)).toBeGreaterThan(0.85);
+    expect(paintOf({ ...wall, anchor: true }, 'cutaway').stroke).toBe('#d4261f');
+    // slabs are painted before walls, whatever their height
+    const order = d.levels![1]!.shapes.groups.map((g) => g.kind);
+    expect(order.indexOf(0)).toBeLessThan(order.indexOf(1));
+  });
+  it('without storeys, or with an explicit cut height, the plan is the one cut for the whole page', () => {
+    expect(build('cutaway').levels).toBeUndefined();
+    const explicit = buildOverhead({ ...source(), scene: SC2, issues: () => plainIssueSet(TOP2, SC2) }, { region: { kind: 'model' }, filter: false, grid: false, look: 'cutaway', cut: 100, date: new Date('2026-01-02T00:00:00Z') });
+    expect(explicit.levels).toBeUndefined();
+    expect(twoLevels('solid').levels).toBeUndefined();
+  });
+});
 
 describe('look words', () => {
   it('parses the choice, with radiograph as x-ray, and says what is wrong', () => {
@@ -160,7 +215,7 @@ describe('SVG of each look', () => {
   });
   it('cutaway draws fewer shapes than the solid plan and says where it cuts', () => {
     const cut = buildOverheadSvg(build('cutaway'));
-    expect(cut).toContain('Cutaway: only what starts below z = 3.5 m');
+    expect(cut).toContain('Cutaway: cut just above the level of each issue (the highest at z = 3.5 m)');
     expect((cut.match(/<path class="xo-f/g) ?? []).length).toBeLessThanOrEqual((buildOverheadSvg(build('solid')).match(/<path class="xo-f/g) ?? []).length);
   });
   it('the dark looks keep pins, labels, legend, scale and north readable (light on dark)', () => {
@@ -283,7 +338,7 @@ describe('xray run issues.overhead --param look=...', () => {
       sizes[look] = svg.length;
       if (look === 'xray' || look === 'glow') expect(svg).toContain('.xo-bg{fill:#0b1118}');
       if (look === 'glow') expect(svg).toContain('feGaussianBlur');
-      if (look === 'cutaway') expect(svg).toContain('Cutaway: only what starts below z =');
+      if (look === 'cutaway') expect(svg).toContain('Cutaway: cut just above the level of each issue');
     }
     expect(sizes['xray']!).toBeLessThan(sizes['solid']! * 1.3);
     expect(sizes['glow']!).toBeLessThan(sizes['solid']! * 1.3);

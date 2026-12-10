@@ -101,6 +101,9 @@ function statusColour(i: Pick<ReportIssue, 'open' | 'status'>): Rgb {
   return i.open ? OPEN : DONE;
 }
 
+/** An author as printed: nothing when nobody is recorded (the placeholder "unknown" is not a name). */
+const who = (a: string): string => (/^\s*(unknown|anonymous|)\s*$/i.test(a) ? '' : a);
+
 export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string, IssueImages>, o: ReportPdfOptions): Uint8Array {
   const doc = new PdfDocument();
   const { w: W, h: H } = REPORT_PAGES[o.page];
@@ -135,10 +138,11 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
   const cols = [
     { title: '#', x: 0, w: 26 },
     { title: 'Title', x: 26, w: 0 }, // fills
-    { title: 'Status', x: 0, w: 70 },
-    { title: 'Priority', x: 0, w: 52 },
-    { title: 'Assignee', x: 0, w: 78 },
-    { title: 'Due', x: 0, w: 56 },
+    { title: 'Level', x: 0, w: 54 },
+    { title: 'Status', x: 0, w: 66 },
+    { title: 'Priority', x: 0, w: 48 },
+    { title: 'Assignee', x: 0, w: 70 },
+    { title: 'Due', x: 0, w: 54 },
     { title: 'Page', x: 0, w: 30 },
   ];
   const tableW = W - 2 * MARGIN;
@@ -189,10 +193,11 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
       const cell = (k: number, text: string, color: Rgb = INK, bold = false): void => p.text(MARGIN + cols[k]!.x + 3, ry + 5, ellipsize(text, cols[k]!.w - 6, 9, bold), { size: 9, bold, color });
       cell(0, String(i.number), DIM);
       cell(1, i.title, LINK);
-      cell(2, i.status || '-', statusColour(i), true);
-      cell(3, i.priority || '-', /high|critical|urgent|major/i.test(i.priority) ? HIGH : INK);
-      cell(4, i.assignee || '-');
-      cell(5, i.due || '-');
+      cell(2, i.level || '-');
+      cell(3, i.status || '-', statusColour(i), true);
+      cell(4, i.priority || '-', /high|critical|urgent|major/i.test(i.priority) ? HIGH : INK);
+      cell(5, i.assignee || '-');
+      cell(6, i.due || '-');
       p.line(MARGIN, ry, MARGIN + tableW, ry, { color: LINE, width: 0.4 });
       y = ry;
     }
@@ -211,7 +216,7 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
         const lines = wrapPdfText(issue.title || 'Untitled', W - 2 * MARGIN - 40, 15, true).slice(0, 3);
         const bh = 20 + lines.length * 19;
         p.rect(MARGIN - 8, y - bh, W - 2 * MARGIN + 16, bh, { fill: BAND });
-        p.text(MARGIN, y - 15, `Issue ${issue.number}`, { size: 8.5, bold: true, color: DIM });
+        p.text(MARGIN, y - 15, `Issue ${issue.number}${issue.level ? `  |  Level ${issue.level.replace(/^level\s+/i, '')}` : ''}`, { size: 8.5, bold: true, color: DIM });
         const back = 'Back to the list';
         if (coverPages[0]) {
           p.text(W - MARGIN - textWidth(back, 8.5), y - 15, back, { size: 8.5, color: LINK });
@@ -248,11 +253,12 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
       ['Status', issue.status || '-', statusColour(issue)],
       ['Priority', issue.priority || '-', /high|critical|urgent|major/i.test(issue.priority) ? HIGH : INK],
       ['Type', issue.type || '-'],
+      ['Level', issue.level || '-'],
       ['Assigned to', issue.assignee || '-'],
       ['Due date', issue.due || '-'],
       ['Labels', issue.labels.join(', ') || '-'],
-      ['Created', [issue.createdBy, issue.created ? formatDate(new Date(issue.created)) : ''].filter(Boolean).join(', ') || '-'],
-      ['Last changed', issue.modified ? [issue.modifiedBy, formatDate(new Date(issue.modified))].filter(Boolean).join(', ') : '-'],
+      ['Created', [who(issue.createdBy), issue.created ? formatDate(new Date(issue.created)) : ''].filter(Boolean).join(', ') || '-'],
+      ['Last changed', issue.modified ? [who(issue.modifiedBy), formatDate(new Date(issue.modified))].filter(Boolean).join(', ') : '-'],
     ];
     const colW = width / 3;
     for (let k = 0; k < fields.length; k += 3) {
@@ -289,32 +295,55 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
       flow.y -= 2;
     }
     if (imgs.snapshot || imgs.plan || imgs.section || imgs.site) {
-      const side = !!(imgs.plan || imgs.section || imgs.site);
-      heading(issue.sheet ? 'Region of the sheet' : side ? 'Views' : imgs.snapshotKind === 'model' ? 'Model view' : 'View');
-      const rowH = ROW_H;
-      const leftW = side ? Math.round(width * 0.58) : width;
-      flow.need(rowH + 18);
-      const top = flow.y;
-      if (imgs.snapshot) {
-        const f = fitImage(imgs.snapshot.width, imgs.snapshot.height, { x: 0, y: 0, w: leftW, h: rowH });
-        place(imgs.snapshot, { x: left, y: top - f.h, w: f.w, h: f.h });
-        if (imgs.snapshotKind === 'model') flow.page.text(left, top - f.h - 9, 'Model view, drawn from the model', { size: 8, color: DIM });
+      const model = imgs.snapshotKind === 'model';
+      const side = !!(imgs.plan || imgs.section);
+      heading(issue.sheet ? 'Region of the sheet' : imgs.site ? (model ? 'Close-up and site plan' : 'View and site plan') : side ? 'Views' : model ? 'Close-up' : 'View');
+      const note = model ? 'Close-up, cut just above the level of the issue; the ring marks it' : '';
+      if (imgs.site) {
+        // the close-up (or the view) and the site plan, half of the width each; the Plan and the Section, when the issue has them, in a row of halves under
+        const gap = 14;
+        const w = (width - gap) / 2;
+        const row = (items: Array<[string, ReportImage | undefined, string?]>, h: number): void => {
+          const list = items.filter((x) => !!x[1]);
+          if (!list.length) return;
+          flow.need(h + 18);
+          const top = flow.y;
+          list.forEach(([label, im, text], k) => {
+            const f = fitImage(im!.width, im!.height, { x: 0, y: 0, w, h });
+            const x = left + k * (w + gap);
+            place(im!, { x, y: top - f.h, w: f.w, h: f.h });
+            flow.page.text(x, top - f.h - 9, text || label, { size: 8, color: DIM });
+          });
+          flow.y -= h + 16;
+        };
+        row([[issue.sheet ? 'Region of the sheet' : model ? 'Close-up' : 'View', imgs.snapshot, note], ['Site plan', imgs.site, 'Site plan, as on the page']], ROW_H + 10);
+        row([['Plan', imgs.plan], ['Section', imgs.section]], 100);
+      } else {
+        const rowH = ROW_H;
+        const leftW = side ? Math.round(width * 0.58) : width;
+        flow.need(rowH + 18);
+        const top = flow.y;
+        if (imgs.snapshot) {
+          const f = fitImage(imgs.snapshot.width, imgs.snapshot.height, { x: 0, y: 0, w: leftW, h: rowH });
+          place(imgs.snapshot, { x: left, y: top - f.h, w: f.w, h: f.h });
+          if (model) flow.page.text(left, top - f.h - 9, note, { size: 8, color: DIM });
+        }
+        if (side) {
+          // Plan above Section in the column right of the snapshot, each with its name under it.
+          const x0 = left + leftW + 14;
+          const bw = width - leftW - 14;
+          const items = ([['Plan', imgs.plan], ['Section', imgs.section]] as Array<[string, ReportImage | undefined]>).filter((x) => !!x[1]);
+          const bh = (rowH - items.length * 11 - (items.length - 1) * 8) / items.length;
+          items.forEach(([label, im], k) => {
+            const oy = top - k * (bh + 11 + 8);
+            if (!im) return;
+            const f = fitImage(im.width, im.height, { x: 0, y: 0, w: bw, h: bh });
+            place(im, { x: x0, y: oy - f.h, w: f.w, h: f.h });
+            flow.page.text(x0, oy - f.h - 9, label, { size: 8, color: DIM });
+          });
+        }
+        flow.y -= rowH + 12;
       }
-      if (side) {
-        // Plan above Section (and the site plan) in the column right of the snapshot, each with its name under it.
-        const x0 = left + leftW + 14;
-        const bw = width - leftW - 14;
-        const items = ([['Site plan', imgs.site], ['Plan', imgs.plan], ['Section', imgs.section]] as Array<[string, ReportImage | undefined]>).filter((x) => !!x[1]);
-        const bh = (rowH - items.length * 11 - (items.length - 1) * 8) / items.length;
-        items.forEach(([label, im], k) => {
-          const oy = top - k * (bh + 11 + 8);
-          if (!im) return;
-          const f = fitImage(im.width, im.height, { x: 0, y: 0, w: bw, h: bh });
-          place(im, { x: x0, y: oy - f.h, w: f.w, h: f.h });
-          flow.page.text(x0, oy - f.h - 9, label, { size: 8, color: DIM });
-        });
-      }
-      flow.y -= rowH + 12;
     }
 
     // photos: two to a row, the caption under each
@@ -402,7 +431,7 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
     r.page.linkToPage(MARGIN, r.y, tableW, 17, target);
     const n = doc.pages.indexOf(target) + 1;
     const lbl = String(n);
-    r.page.text(MARGIN + cols[6]!.x + 3, r.y + 5, lbl, { size: 9, color: DIM });
+    r.page.text(MARGIN + cols[7]!.x + 3, r.y + 5, lbl, { size: 9, color: DIM });
   }
   if (coverPages[0]) doc.outline.push({ title: 'Cover', page: coverPages[0] });
   for (const i of model.issues) {

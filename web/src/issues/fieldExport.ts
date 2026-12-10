@@ -9,7 +9,7 @@
 // Output:        one file, or one file per level
 
 import { captionWords, parseCaptionSpec } from './issueCaption';
-import { LARGE_FILE_BYTES, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTURES_SCRIPT_BYTES, ISSUE_PAGE_BYTES, SHOTS_BUDGET, areaPageBytes, pdfSheetBytes, pictureSeconds, planSvgBytes, secondsText, shotPageBytes, sizeText } from './overheadShots';
+import { LARGE_FILE_BYTES, LARGE_SHOTS_MAX, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTURES_SCRIPT_BYTES, ISSUE_PAGE_BYTES, SHOTS_BUDGET, areaPageBytes, pdfSheetBytes, pictureSeconds, planSvgBytes, secondsText, shotPageBytes, sizeText } from './overheadShots';
 import type { PageSize } from './reportPdf';
 
 export type Which = 'selection' | 'filter' | 'open' | 'all' | 'near';
@@ -331,7 +331,7 @@ export function estimate(plan: FieldPlan, facts: Pick<FieldFacts, 'elements' | '
       const n = (j.ids ?? []).length;
       const shots = render && h.params['shots'] === true ? Math.min(n, SHOT_LIMIT) : 0;
       const area = render && h.params['area'] === true ? 1 : 0;
-      const pics = (shots * shotPageBytes(el)) + (area ? areaPageBytes(el) : 0);
+      const pics = (shots * shotPageBytes(el, shots <= LARGE_SHOTS_MAX)) + (area ? areaPageBytes(el) : 0);
       const base = PAGE_BASE_BYTES + planSvgBytes(el) + n * ISSUE_PAGE_BYTES + (render ? PICTURES_SCRIPT_BYTES : 0);
       // the exporter steps the pictures down a ladder to keep the page inside its budget
       html += base + (render ? Math.min(pics, Math.max(0, SHOTS_BUDGET - base)) : 0);

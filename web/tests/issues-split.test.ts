@@ -8,7 +8,7 @@ import type { OverheadSource } from '../src/issues/overheadModel';
 import { buildOverheadHtml } from '../src/issues/overheadSvg';
 import { bubbleRadius, groupPins, pieSvg } from '../src/issues/pinCluster';
 import {
-  AREA_BUDGET, SHOTS_BUDGET, SHOT_LADDER, ShotBudget, estimateShot, planShots, sizeText,
+  AREA_BUDGET, SHOTS_BUDGET, SHOT_LADDER, ShotBudget, estimateShot, firstStep, planShots, sizeText,
 } from '../src/issues/overheadShots';
 import { hasShots } from '../src/issues/overheadShotsPage';
 import {
@@ -224,7 +224,7 @@ describe('pin groups', () => {
 describe('3D picture budget', () => {
   it('estimates a picture from its size and quality, in the base64 the page carries', () => {
     expect(estimateShot(SHOT_LADDER[0]!)).toBeGreaterThan(estimateShot(SHOT_LADDER[2]!));
-    expect(estimateShot(SHOT_LADDER[0]!, 0.2)).toBe(Math.ceil((640 * 400 * 0.2) / 3) * 4);
+    expect(estimateShot(SHOT_LADDER[0]!, 0.2)).toBe(Math.ceil((960 * 600 * 0.2) / 3) * 4);
     expect(sizeText(512)).toBe('1 KB');
     expect(sizeText(2.5 * 1048576)).toBe('2.5 MB');
   });
@@ -242,6 +242,16 @@ describe('3D picture budget', () => {
     expect(never.fits).toBe(false);
     expect(never.settings).toEqual(SHOT_LADDER[SHOT_LADDER.length - 1]);
   });
+  it('draws 960 x 600 pictures for 20 issues or fewer and 640 x 400 above', () => {
+    expect(planShots(20, 300_000).settings).toMatchObject({ w: 960, h: 600 });
+    expect(planShots(21, 300_000).settings).toMatchObject({ w: 640, h: 400 });
+    expect(new ShotBudget(20, 300_000, SHOTS_BUDGET, true).settings).toMatchObject({ w: 960, h: 600 });
+    expect(firstStep(20)).toBe(0);
+    expect(SHOT_LADDER[firstStep(21)]).toMatchObject({ w: 640, h: 400, quality: 0.78 });
+    const big = new ShotBudget(20, 300_000, SHOTS_BUDGET, true);
+    for (let i = 0; i < 6; i++) big.record(400_000); // 20 pictures of that size would be 8 MB
+    expect(big.reduced).toBe(true);
+  });
   it('scales the estimate by a measured size', () => {
     const light = planShots(60, 400_000, SHOTS_BUDGET, 0.05);
     const heavy = planShots(60, 400_000, SHOTS_BUDGET, 1.5);
@@ -249,7 +259,7 @@ describe('3D picture budget', () => {
   });
   it('steps down while rendering when the real pictures are bigger than the estimate', () => {
     const b = new ShotBudget(60, 400_000, SHOTS_BUDGET);
-    expect(b.settings).toEqual(SHOT_LADDER[0]);
+    expect(b.settings).toMatchObject({ w: 640, h: 400 });
     for (let i = 0; i < 6; i++) b.record(150_000); // far above 3.6 MB / 60
     expect(b.reduced).toBe(true);
     expect(b.settings.w).toBeLessThan(640);
@@ -303,6 +313,16 @@ describe('the page with 3D pictures', () => {
     expect(html).toContain('id="xo-c-plan"');
     expect(html).toContain('id="xo-c-3d"');
     expect(html).toContain('.xo-pane{flex-direction:column');
+  });
+  it('keeps the pixels out of the JSON: one block per picture, read when the picture is shown', () => {
+    const html = buildOverheadHtml(data, { shots: { ...shots, shots: { 2: { ...shots.shots[2], src: IMG + 'AAAA', own: 2 } } } });
+    const json = /<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)![1]!;
+    expect(json).not.toContain('data:image');
+    expect(JSON.parse(json).shots['2'].own).toBe(2);
+    expect(html).toContain(`<script type="text/plain" id="xo-im-a">${IMG}</script>`);
+    expect(html).toContain(`<script type="text/plain" id="xo-im-2">${IMG}AAAA</script>`);
+    expect(html).not.toMatch(/<img[^>]+src="data:/); // the page sets the picture; none is decoded before
+    expect(html).toContain('window.XO_IMG=IMG');
   });
   it('has no Back button when there is no area picture to go back to, and none when there are no per-issue shots', () => {
     expect(buildOverheadHtml(data, { shots: { shots: shots.shots } })).not.toContain('id="xo-back"');

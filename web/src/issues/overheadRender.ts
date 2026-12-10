@@ -29,6 +29,8 @@ export interface RenderJob {
   zRange: [number, number] | null;
   /** The pin point height of each pin (IFC metres) by pin number. */
   pinZ: Record<number, number>;
+  /** The floor elevation (IFC metres) of the level of each pin that has one, by pin number: where the cutaway pictures cut. */
+  pinLevelZ?: Record<number, number>;
   pins: RenderPin[];
   /** Bytes of the HTML without pictures: the size budget of the pictures in the file. */
   base: number;
@@ -117,6 +119,7 @@ export function renderJobOf(d: OverheadData, o: { settings: RenderSettings; html
     bounds: d.bounds,
     zRange: d.zRange,
     pinZ: d.pinZ,
+    ...(d.pinLevelZ && Object.keys(d.pinLevelZ).length ? { pinLevelZ: d.pinLevelZ } : {}),
     pins: d.pins.map((p) => ({ n: p.n, guid: p.guid, x: p.x, y: p.y, colour: p.colour, ...(o.pinElements.get(p.guid) ? { element: o.pinElements.get(p.guid)! } : {}) })),
     base: o.base,
     area: o.html && s.area,

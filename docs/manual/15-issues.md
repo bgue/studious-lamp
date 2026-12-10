@@ -447,7 +447,7 @@ and `issues.selection` do the same.
    a chosen issue has one) and **Captions next to the pins**: None, Number (the start), Number and title, or Custom (identifier, serial or element tag,
    tags, one property such as `Field.Area`). Captions that would cover each other are left out, the lowest priority first. People are never named unless
    you pick a person property on purpose; secrets, e-mail addresses and private properties are never printed.
-4. **More options**, closed until you open it: the **Look of the plan and pictures** (Cutaway: only what starts below a cut just above the highest issue,
+4. **More options**, closed until you open it: the **Look of the plan and pictures** (Cutaway: each issue is cut just above its own level,
    so roofs and upper floors do not hide the rooms; As on screen; Solid; Ghost; X-ray; Glow); under **Page for the phone** what the page starts with, the
    details panel, **Compass rose**, **Turn the map the way I face**, **Next / Previous issue bar**, **Site progress marks** and **One page per level**; under
    **Sheets to print** the page size, the summary page and the plan of the pins around each issue.
@@ -487,7 +487,21 @@ plain), then **Add to issue** asks where it goes: a list with the selected issue
 (type a title or leave it; the issue is made with the photo attached). The photos stay in the issue's detail (**Properties**, or the Issues sheet on a phone),
 and travel into the BCF, the exported page and the PDF sheets as before.
 
-On the phone page the **Sun** button (bottom right) switches to black on white with heavy outlines, for bright light; it is remembered on that phone. Each PDF sheet ends with an **On site** box to fill in by hand: tick boxes Done, Not done, Cannot reach and Question, three note lines, date and initials.
+On the phone page the **Sun** button (top right) switches to black on white with heavy outlines, for bright light; it is remembered on that phone. Every
+piece of text then has a contrast of at least 7 to 1, the pins are black with a white ring and number, and captions sit on a white label. Each PDF sheet ends
+with an **On site** box to fill in by hand: tick boxes Done, Not done, Cannot reach and Question, three note lines, date and initials.
+
+**Pictures and plan that show the issue.** With the Cutaway look each issue's 3D picture is cut 1.5 m above the floor of its own level (never under the pin;
+a pin with no level is cut 1.5 m above itself), framed on the element or the pin with at least 7 m round it, and has a red ring at the pin. One issue on the
+roof and one on the ground floor therefore each see their own level, and a high issue no longer switches the cut off for the others. The **plan** is cut at the
+level too: the floor slab pale and the walls dark, with the elements of the issues outlined in red. When the issues are on two or more levels the page holds a
+plan for each and shows the one of the selected issue (the lowest when nothing is selected). With 20 issues or fewer the pictures are 960 x 600 pixels, above
+that 640 x 400. Each picture is stored in a block of its own in the file and is put in the page only when it is shown, so a page of 20 pictures opens with one
+decoded. The size and time in the dialog are within 30% of the real file (measured: 17 pictures of a house 339 KB, 20 pictures of the plant 1.8 MB).
+
+On the PDF the sheet header and the cover table carry the **Level** (the cover is sorted by level, then by the order of the list); the picture of an issue with
+no stored snapshot is the same close-up with the ring, and the site plan is drawn in the page's look, cut at the issue's level, beside it at half the width of the
+sheet. Marking an issue by shape (a tick for done, a cross for cannot do) comes with the field marks and is not in this version.
 
 ## 15.5 Older files
 

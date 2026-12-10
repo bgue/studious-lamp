@@ -93,3 +93,30 @@ export function beginViewerLook(app: ViewerApp, look: Look, elementsOf: (guid: s
     },
   };
 }
+
+/** The classes whose whole element goes when it rises above the cut (a roof slope or an upper floor is not shown as a sliver of itself). */
+const WHOLE_ABOVE = /^ifc(roof|slab|covering|plate)/i;
+
+/**
+ * Cut the model at the height `y` (viewer frame, y up): everything above is off, for the picture that follows: a section plane for walls and the
+ * like, and the roofs, slabs and coverings that reach above it hidden whole (the slope of a roof would otherwise leave a strip along the eaves).
+ * Returns the function that puts the renderer's planes and the hides back as they were.
+ */
+export function cutBelow(app: ViewerApp, y: number): () => void {
+  const r = app.renderer;
+  const before = r.getClipPlanes();
+  r.setClipPlanes([{ normal: [0, -1, 0], point: [0, y, 0] }], { cap: true });
+  const ov = app.controller.settings.overrides;
+  const added: number[] = [];
+  const els = app.loaded?.model.elements ?? [];
+  for (let id = 0; id < els.length; id++) {
+    const e = els[id]!;
+    if (e.bounds && WHOLE_ABOVE.test(e.ifcClass) && e.bounds[4]! > y && !ov.userHides.has(id)) { ov.userHides.add(id); added.push(id); }
+  }
+  if (added.length) app.controller.refreshOverrides();
+  return () => {
+    r.setClipPlanes(before, { cap: true });
+    if (added.length) { for (const id of added) ov.userHides.delete(id); app.controller.refreshOverrides(); }
+    r.markDirty();
+  };
+}

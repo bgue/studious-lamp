@@ -13,6 +13,8 @@ export interface ShotSettings { w: number; h: number; quality: number; mime: 'im
 
 /** From best to smallest. The first entry that fits is used. */
 export const SHOT_LADDER: readonly ShotSettings[] = [
+  { w: 960, h: 600, quality: 0.74, mime: 'image/webp' },
+  { w: 960, h: 600, quality: 0.62, mime: 'image/webp' },
   { w: 640, h: 400, quality: 0.78, mime: 'image/webp' },
   { w: 640, h: 400, quality: 0.66, mime: 'image/webp' },
   { w: 560, h: 350, quality: 0.6, mime: 'image/webp' },
@@ -20,6 +22,11 @@ export const SHOT_LADDER: readonly ShotSettings[] = [
   { w: 400, h: 250, quality: 0.5, mime: 'image/webp' },
   { w: 320, h: 200, quality: 0.45, mime: 'image/webp' },
 ];
+
+/** Pictures are drawn at 960 x 600 up to this many issues; above it the ladder starts at 640 x 400. */
+export const LARGE_SHOTS_MAX = 20;
+/** The first step of the ladder for `count` pictures. */
+export const firstStep = (count: number): number => (count <= LARGE_SHOTS_MAX ? 0 : SHOT_LADDER.findIndex((s) => s.w <= 640));
 
 /** The picture of the whole region: the first that fits is used (the picture is rendered once at the largest size and scaled down to the others). */
 export const AREA_LADDER: readonly ShotSettings[] = [
@@ -57,10 +64,11 @@ export interface ShotPlan {
 export function planShots(count: number, base: number, budget = SHOTS_BUDGET, bpp: number | null = null): ShotPlan {
   const scale = bpp === null ? 1 : bpp / bytesPerPixel(SHOT_LADDER[0]!.quality);
   let last: ShotPlan | null = null;
-  for (let i = 0; i < SHOT_LADDER.length; i++) {
+  const from = firstStep(count);
+  for (let i = from; i < SHOT_LADDER.length; i++) {
     const s = SHOT_LADDER[i]!;
     const total = Math.round(count * estimateShot(s) * scale);
-    last = { settings: s, total, fits: base + total <= budget, reduced: i > 0 };
+    last = { settings: s, total, fits: base + total <= budget, reduced: i > from };
     if (last.fits) return last;
   }
   return last!;
@@ -77,14 +85,19 @@ export function sizeText(bytes: number): string {
  * while the projected file would be over the budget.
  */
 export class ShotBudget {
-  private step = 0;
+  private step: number;
+  private first: number;
   private actual = 0;
   private estimated = 0;
   private made = 0;
-  constructor(private readonly count: number, private readonly base: number, private readonly budget = SHOTS_BUDGET) {}
+  /** `large`: start at the 960 x 600 steps (20 pictures or fewer); else at 640 x 400. */
+  constructor(private readonly count: number, private readonly base: number, private readonly budget = SHOTS_BUDGET, large = false) {
+    this.first = large ? 0 : firstStep(LARGE_SHOTS_MAX + 1);
+    this.step = this.first;
+  }
   get settings(): ShotSettings { return SHOT_LADDER[this.step]!; }
   get total(): number { return this.actual; }
-  get reduced(): boolean { return this.step > 0; }
+  get reduced(): boolean { return this.step > this.first; }
   record(bytes: number): void {
     this.actual += bytes;
     this.estimated += estimateShot(this.settings);
@@ -112,8 +125,10 @@ export const ISSUE_PAGE_BYTES = 650;
 export const PHOTO_PAGE_BYTES = 90_000;
 /** The plan as SVG, from the elements the model has. */
 export const planSvgBytes = (elements: number): number => Math.round(2000 + 71 * elements);
-/** One per-issue picture (640 x 400 WebP as base64). A plain model compresses better than a busy plant. */
-export const shotPageBytes = (elements: number): number => Math.round(6300 + 13.85 * elements);
+/** A 960 x 600 picture (20 issues or fewer) against a 640 x 400 one: 2.25 times the pixels at a lower quality (the ladder): 1.38 to 1.49 times the bytes, measured on a house and on the plant. */
+export const SHOT_LARGE_K = 1.45;
+/** One per-issue picture (640 x 400 WebP as base64; `large`: 960 x 600). A plain model compresses better than a busy plant. */
+export const shotPageBytes = (elements: number, large = false): number => Math.round((6300 + 13.85 * elements) * (large ? SHOT_LARGE_K : 1));
 /** The overview picture of the area (1280 x 800). */
 export const areaPageBytes = (elements: number): number => Math.round(20_200 + 23 * elements);
 /** Seconds to draw one picture, and the fixed time of one export. */

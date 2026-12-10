@@ -90,6 +90,12 @@ function pinOffsets(pins: readonly OverheadPin[]): Array<[number, number]> {
   });
 }
 
+/** `data-lv` of a pin when the plan has a plan per level: the index of the level the pin stands on. */
+function levelAttr(d: OverheadData, n: number): string {
+  const i = d.levels ? d.levels.findIndex((l) => l.pins.includes(n)) : -1;
+  return i >= 0 ? ` data-lv="${i}"` : '';
+}
+
 /** The shapes of the plan: one <path> per group (colour and height band), in paint order. Coordinates are rounded to what the region can show. */
 export function shapePaths(d: OverheadData, o: { halo?: boolean } = {}): string[] {
   const look = d.look ?? 'solid';
@@ -110,6 +116,12 @@ export function shapePaths(d: OverheadData, o: { halo?: boolean } = {}): string[
     const halo = g.anchor && o.halo && look === 'glow' ? `<path class="xo-halo" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="9" stroke-linejoin="round" vector-effect="non-scaling-stroke" d="${s}"/>` : '';
     return `${halo}<path class="${cls}" fill="${pt.fill}"${alpha}${line} d="${s}"/>`;
   };
+  if (d.levels && d.levels.length > 1) {
+    // a plan per level: the first shows until an issue on another level is selected (the rule is in the page's own style, no script)
+    const css = d.levels.map((_, i) => `:root:has(.xo-pin.sel[data-lv="${i}"]) .xo-lv[data-lv="${i}"]{display:inline}`).join('')
+      + ':root:has(.xo-pin.sel[data-lv]:not([data-lv="0"])) .xo-lv[data-lv="0"]{display:none}';
+    return [`<style>${css}</style>`, ...d.levels.map((l, i) => `<g class="xo-lv" data-lv="${i}" data-level="${xml(l.level)}"${i ? ' display="none"' : ''}>${l.shapes.groups.map(draw).join('')}</g>`)];
+  }
   const gs = d.shapes.groups;
   // the elements of the issues are painted last in the looks that stress them; in a glow they sit in a group with the blur
   if (look === 'solid' || look === 'cutaway') return gs.map(draw);
@@ -169,7 +181,7 @@ export function mapContent(d: OverheadData, upx: number, dynamic: boolean): stri
   if (labels.length) out.push(`<g class="xo-labels">${labels.join('')}</g>`);
   const off = pinOffsets(d.pins);
   const caps = !dynamic && upx > 0 ? staticCaptions(d, upx, off) : '';
-  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow'), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}" data-g="${xml(p.guid)}"${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
+  out.push(`<g class="xo-pins">${d.pins.map((p, i) => fixed(p.x, p.y, upx, dynamic, pinShape(p, off[i]![0], off[i]![1], th, look === 'glow'), ` class="xo-pin" id="xo-p${p.n}" data-n="${p.n}"${levelAttr(d, p.n)} data-g="${xml(p.guid)}"${dynamic && p.caption ? ` data-cap="${xml(p.caption)}" data-cr="${p.capRank ?? 0}" data-x="${f2(p.x)}" data-y="${f2(p.y)}"` : ''}`)).join('')}</g>${caps}`);
   return out.join('');
 }
 

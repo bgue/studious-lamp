@@ -74,6 +74,23 @@ try {
     return { n: i, span: [x1 - x0, z1 - z0] };
   });
   check('six pinned issues on the house', made.n === 6);
+  // the roof of the house: the highest element, and its colour (the pictures are tested for it: an issue's picture is cut below the roof)
+  const roofInfo = await page.evaluate(() => { const m = window.__xray.app.controller.model; const els = m.elements.filter((e) => e.bounds && /IfcWall|IfcSlab|IfcRoof|IfcCovering/.test(e.ifcClass)); const top = els.reduce((a, e) => (e.bounds[4] > a.bounds[4] ? e : a), els[0]); return { cls: top.ifcClass, colour: (top.color ?? [0.5, 0.5, 0.5]).slice(0, 3).map((v) => Math.round(v * 255)) }; });
+  const roofColour = roofInfo.colour;
+  const roofShare = (src) => page.evaluate(async ({ src, roof }) => {
+    const im = new Image(); im.src = src; await im.decode();
+    const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    const g = cv.getContext('2d'); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height).data;
+    const nr = Math.hypot(...roof) || 1;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = Math.hypot(d[i], d[i + 1], d[i + 2]) || 1;
+      // the roof's colour in any light: the same direction in colour space, in a light that is not black or white
+      if (Math.hypot(d[i] / l - roof[0] / nr, d[i + 1] / l - roof[1] / nr, d[i + 2] / l - roof[2] / nr) < 0.05 && l > 80 && l < 420) n++;
+    }
+    return n / (cv.width * cv.height);
+  }, { src, roof: roofColour });
   await page.evaluate(() => window.__xrayIssues.open('issues'));
   await page.waitForSelector('.tr.k-issue');
 
@@ -185,9 +202,20 @@ try {
   check('captions are in the page data (number and title)', g.pins.every((p) => /^#\d+ · Check/.test(p.cap ?? '')), JSON.stringify(g.pins.map((p) => p.cap)));
   // ---- the 3D pictures in the page
   const sj = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}');
-  check('the page has an area picture', /^data:image\//.test(sj.area?.src ?? '') && sj.area.src.length > 2000 && sj.area.pins.length >= 1, `${(sj.area?.src ?? '').length} chars`);
+  const block = (k) => new RegExp(`<script type="text/plain" id="xo-im-${k}">([\\s\\S]*?)</script>`).exec(html)?.[1] ?? '';
+  const areaSrc = block('a');
+  check('the pictures are not in the xo-shots JSON: each is a block of its own', !/data:image/.test(JSON.stringify(sj)) && /^data:image\//.test(areaSrc), JSON.stringify(sj).length + ' chars of JSON');
+  const rs1 = await roofShare(areaSrc);
+  const rs2 = await roofShare(block(Object.keys(sj.shots)[0]));
+  check(`fzk-haus #1: its picture differs from the area picture and the roof (${roofInfo.cls}, rgb ${roofColour.join(',')}) is not in it`, block(Object.keys(sj.shots)[0]) !== areaSrc && rs1 > 0.01 && rs2 < rs1 * 0.05, `roof share: area ${rs1.toFixed(4)}, #1 ${rs2.toFixed(4)}`);
+  check('the page has an area picture', areaSrc.length > 2000 && sj.area.pins.length >= 1, `${areaSrc.length} chars`);
   const shotNs = Object.keys(sj.shots ?? {});
-  check('the page has a picture for each of the three issues', shotNs.length === 3 && shotNs.every((n) => /^data:image\//.test(sj.shots[n].src) && sj.shots[n].src.length > 1000), shotNs.join());
+  check('the page has a picture for each of the three issues', shotNs.length === 3 && shotNs.every((n) => /^data:image\//.test(block(n)) && block(n).length > 1000), shotNs.join());
+  check('with 20 issues or fewer the pictures are 960 x 600', shotNs.every((n) => sj.shots[n].w === 960 && sj.shots[n].h === 600), shotNs.map((n) => `${sj.shots[n].w}x${sj.shots[n].h}`).join());
+  check('each picture knows its own pin (the page draws a ring there)', shotNs.every((n) => sj.shots[n].own === Number(n) && sj.shots[n].pins.some((p) => p[0] === Number(n))));
+  const dump = (name, src) => writeFileSync(join(shots, name), Buffer.from(src.split(',')[1] ?? '', 'base64'));
+  dump('field-export-area.webp', areaSrc);
+  for (const n of shotNs) dump(`field-export-shot-${n}.webp`, block(n));
   const after = await viewState();
   check('the on-screen camera, selection and display mode are the same after the export', before === after, `${before} -> ${after}`);
   check('the dialog closed and the export took the 3D pictures (no PNG files in the download)', /\.html$/.test(d1.suggestedFilename()));
@@ -203,13 +231,13 @@ try {
   await dp.screenshot({ path: join(shots, 'field-export-page-3d.png') });
   const firstN = shotNs[0];
   await dp.click('#xo-r' + firstN);
-  await dp.waitForFunction((n) => document.getElementById('xo-img').getAttribute('src') === JSON.parse(document.getElementById('xo-shots').textContent).shots[n].src, firstN);
+  await dp.waitForFunction((n) => document.getElementById('xo-img').getAttribute('src') === document.getElementById('xo-im-' + n).textContent, firstN);
   const sel = await dp.evaluate(() => ({ title: document.getElementById('xo-shot-title').textContent, w: document.getElementById('xo-img').naturalWidth }));
   check('selecting an issue shows its own 3D picture', /^#\d+/.test(sel.title) && sel.w > 100, JSON.stringify(sel));
   await dp.screenshot({ path: join(shots, 'field-export-page-issue.png') });
   await dctx.close();
   // ---- the page on a phone
-  const pctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, geolocation: { latitude: 49.10043, longitude: 8.43654, accuracy: 5 }, permissions: ['geolocation'] });
+  const pctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, geolocation: { latitude: 49.10043, longitude: 8.43654, accuracy: 5 }, permissions: ['geolocation'] });
   const pp = await pctx.newPage();
   watch(pp, 'page');
   await pp.goto('file://' + htmlFile);
@@ -225,6 +253,34 @@ try {
   const nb = await pp.evaluate(() => { const n = document.getElementById('xo-nb'); const m = document.getElementById('xo-map'); return { nb: n ? n.getBoundingClientRect().height : -1, hidden: n ? n.hidden : true, map: m.getBoundingClientRect().height }; });
   check('phone: the Nearby strip is one compact row (at most 15% of the plan height)', nb.hidden || nb.nb <= nb.map * 0.15 + 1, JSON.stringify(nb));
   await pp.screenshot({ path: join(shots, 'field-export-page-phone.png') });
+  // ---- Sun mode: black on white, every piece of text at a contrast of at least 7:1
+  await pp.click('#xo-sun');
+  check('the Sun button is pressed and the page is in Sun mode', await pp.evaluate(() => document.documentElement.classList.contains('xo-sun') && document.getElementById('xo-sun').getAttribute('aria-pressed') === 'true'));
+  const sun = await pp.evaluate(() => {
+    const lum = (c) => { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c); if (!m) return null; const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return { l: 0.2126 * f(+m[1]) + 0.7152 * f(+m[2]) + 0.0722 * f(+m[3]), a: m[4] === undefined ? 1 : +m[4] }; };
+    const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); const c = lum(cs.backgroundColor); if (c && c.a > 0.5) return c.l; } return 1; };
+    const out = []; let n = 0;
+    const els = [...document.body.querySelectorAll('*')].filter((e) => !e.closest('script,style,template,defs,title') && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()));
+    for (const e of els) {
+      const r = e.getBoundingClientRect();
+      const cs = getComputedStyle(e);
+      if (!(r.width || r.height) || cs.visibility === 'hidden' || cs.display === 'none') continue;
+      const svg = e instanceof SVGElement;
+      const fg = lum(svg ? cs.fill : cs.color);
+      if (!fg) continue;
+      // text on a pin: the pin's own disc; else the first opaque background up the tree
+      const pin = svg ? e.closest('.xo-pin,.xo-q') : null;
+      const disc = pin ? pin.querySelector('circle:not(.xo-ring):not(.xo-ring0)') : null;
+      const bg = disc ? (lum(getComputedStyle(disc).fill)?.l ?? 1) : bgOf(e);
+      const a = Math.max(fg.l, bg), b = Math.min(fg.l, bg);
+      const ratio = (a + 0.05) / (b + 0.05);
+      n++;
+      if (ratio < 7) out.push({ tag: e.tagName + (e.id ? '#' + e.id : '') + (e.className && e.className.baseVal === undefined ? '.' + String(e.className).split(' ')[0] : ''), ratio: Math.round(ratio * 10) / 10, text: e.textContent.trim().slice(0, 24) });
+    }
+    return { n, low: out.slice(0, 8), nLow: out.length };
+  });
+  check('Sun mode: all text has a contrast of at least 7:1', sun.n > 15 && sun.nLow === 0, JSON.stringify(sun));
+  await pp.screenshot({ path: join(shots, 'field-export-page-sun.png') });
   await pctx.close();
 
   // ---- Export PDF (summary + sheets)
@@ -270,25 +326,31 @@ try {
   await page.waitForSelector('[data-fx=dialog]');
   await page.selectOption('[data-fx=which]', 'all');
   await page.click('[data-fx=for-both]');
+  // the earlier steps switched the pictures off (the choice is remembered): Stop needs a run that takes seconds, six 3D pictures and the sheets
+  await page.check('[data-fx=pictures]');
   const viewBeforeStop = await viewState();
   let stopDownload = false;
   const onDl = () => { stopDownload = true; };
   page.on('download', onDl);
   await page.click('[data-fx=export]');
-  // click Stop in the page itself the moment the first picture line shows, and time the way to "Stopped"
+  // click Stop in the page itself while one of the first four of six pictures is being drawn, and time the way to "Stopped"
+  const stopAt = { msg: '' };
   const stopMs = await page.evaluate(() => new Promise((res) => {
     const iv = setInterval(() => {
       const m = document.querySelector('[data-fx=message]');
       if (!m) { clearInterval(iv); res(-1); return; }
       const sb = document.querySelector('[data-fx=stop]');
-      if (sb && !sb.hidden && m.textContent.trim()) {
+      if (sb && !sb.hidden && /Drawing 3D pictures [1-4]\//.test(m.textContent)) {
         clearInterval(iv);
         const t0 = performance.now();
+        window.__stopAt = m.textContent.trim();
         document.querySelector('[data-fx=stop]').click();
         const iv2 = setInterval(() => { if (/^Stopped/.test(m.textContent) || performance.now() - t0 > 9000) { clearInterval(iv2); res(Math.round(performance.now() - t0)); } }, 20);
       }
     }, 20);
   }));
+  stopAt.msg = await page.evaluate(() => window.__stopAt ?? '');
+  check('Stop was clicked while a picture was being drawn (not after the export ended)', /^Drawing 3D pictures [1-4]\//.test(stopAt.msg), stopAt.msg);
   const stopMsg = await page.evaluate(() => document.querySelector('[data-fx=message]')?.textContent ?? 'GONE: the dialog closed');
   check('Stop ends the export within 2 s', /^Stopped/.test(stopMsg ?? '') && stopMs <= 2000, `${stopMs} ms, "${stopMsg}"`);
   await page.waitForTimeout(600);
@@ -326,6 +388,90 @@ try {
   const again = await page.evaluate(() => ({ title: document.querySelector('[data-fx=name]').value, forBoth: document.querySelector('[data-fx=for-both]').getAttribute('aria-checked') }));
   check('the first model keeps its title and its options after the second one changed its own', again.title === 'L2 walk' && again.forBoth === 'true', JSON.stringify(again));
   await page.click('[data-fx=cancel]');
+
+  // ---- each issue's picture is cut just above its own level: one issue on the roof and one on the ground floor
+  const ends = await page.evaluate(() => {
+    const m = window.__xray.app.controller.model;
+    const shift = window.__xray.app.loaded?.model?.originShift ?? [0, 0, 0];
+    const els = m.elements.filter((e) => e.bounds && /IfcWall|IfcSlab|IfcRoof|IfcCovering/.test(e.ifcClass));
+    const top = els.reduce((a, e) => (e.bounds[4] > a.bounds[4] ? e : a), els[0]);
+    const x0 = Math.min(...els.map((e) => e.bounds[0])), x1 = Math.max(...els.map((e) => e.bounds[3])), z0 = Math.min(...els.map((e) => e.bounds[2])), z1 = Math.max(...els.map((e) => e.bounds[5]));
+    const floorY = Math.min(...els.map((e) => e.bounds[1]));
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const roof = window.__xrayBcf.createTopic({ title: 'Roof check', type: 'Punch', status: 'Open', snapshot: false, viewpoint: false, pin: [cx, top.bounds[4] - 0.05, cz] });
+    const ground = window.__xrayBcf.createTopic({ title: 'Ground check', type: 'Punch', status: 'Open', snapshot: false, viewpoint: false, pin: [x0 + 0.1 * (x1 - x0), floorY + 0.5, z0 + 0.1 * (z1 - z0)] });
+    const guids = window.__xrayBcf.currentTopics.filter((t) => /^(Roof|Ground) check$/.test(t.title)).map((t) => [t.title, t.guid]);
+    return { top: { cls: top.ifcClass, y: top.bounds[4] }, guids, shift };
+  });
+  const guidOf = (t) => ends.guids.find((x) => x[0] === t)?.[1];
+  check('two extra issues: one on the roof, one on the ground floor', !!guidOf('Roof check') && !!guidOf('Ground check'), JSON.stringify(ends.top));
+  await page.evaluate(() => window.__xrayIssues.open('issues'));
+  await page.click('[data-act=fi-pick-clear]').catch(() => undefined);
+  await page.evaluate((gs) => { for (const g of gs) document.dispatchEvent(new CustomEvent('xray:pin-pick', { detail: { guid: g, mode: 'toggle' } })); }, [guidOf('Roof check'), guidOf('Ground check')]);
+  check('the two are the picked issues', (await page.evaluate(() => window.__xrayField.picked().length)) === 2);
+  await page.click('[data-act=fi-export-field-btn]');
+  await page.waitForSelector('[data-fx=dialog]');
+  await page.click('[data-fx=for-phone]');
+  await page.selectOption('[data-fx=which]', 'selection');
+  await page.check('[data-fx=pictures]');
+  const dl4 = page.waitForEvent('download');
+  await page.click('[data-fx=export]');
+  const d4 = await dl4;
+  const f4 = join(tmp, 'levels-' + d4.suggestedFilename());
+  await d4.saveAs(f4);
+  const h4 = readFileSync(f4, 'utf8');
+  const j4 = JSON.parse(/<script type="application\/json" id="xo-shots">([\s\S]*?)<\/script>/.exec(h4)[1]);
+  const g4 = JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(h4)[1]);
+  const nOf = (title) => g4.pins.find((p) => p.t === title)?.n;
+  const b4 = (k) => new RegExp(`<script type="text/plain" id="xo-im-${k}">([\\s\\S]*?)</script>`).exec(h4)?.[1] ?? '';
+  const rn = nOf('Roof check'), gn = nOf('Ground check');
+  check('both new issues have a picture of their own', !!j4.shots?.[rn] && !!j4.shots?.[gn], `${rn}, ${gn}`);
+  const share = { area: await roofShare(b4('a')), roof: await roofShare(b4(rn)), ground: await roofShare(b4(gn)) };
+  check(`the roof (${ends.top.cls}, rgb ${roofColour.join(',')}) is in the area picture`, share.area > 0.01, JSON.stringify(share));
+  check('the picture of the roof issue shows the roof (cut above the roof level)', share.roof > 0.01, JSON.stringify(share));
+  check('the picture of the ground-floor issue does not show the roof, and differs from the area picture and from the roof picture', share.ground < share.area * 0.05 && b4(gn) !== b4('a') && b4(gn) !== b4(rn), JSON.stringify(share));
+  // ---- the plan per level: the page draws a plan for each level the issues are on; the one of the selected issue shows
+  const lctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2, geolocation: { latitude: 49.10043, longitude: 8.43654, accuracy: 5 }, permissions: ['geolocation'] });
+  const lp = await lctx.newPage();
+  watch(lp, 'levels');
+  await lp.goto('file://' + f4);
+  await lp.waitForSelector('#xo-3d');
+  const lv = () => lp.evaluate(() => [...document.querySelectorAll('.xo-lv')].map((g) => [g.getAttribute('data-level'), getComputedStyle(g).display !== 'none']));
+  const lv0 = await lv();
+  check('the plan has a group per level, the lowest shown when nothing is selected', lv0.length === 2 && lv0[0][1] && !lv0[1][1], JSON.stringify(lv0));
+  await lp.screenshot({ path: join(shots, 'field-export-plan-level-a.png') });
+  await lp.click('#xo-r' + rn);
+  const lv1 = await lv();
+  check('selecting an issue shows the plan of its level', lv1.length === 2 && !lv1[0][1] && lv1[1][1], JSON.stringify(lv1));
+  await lp.screenshot({ path: join(shots, 'field-export-plan-level-b.png') });
+  await lp.click('#xo-r' + gn);
+  const lv2 = await lv();
+  check('and back to the ground level for the ground issue', lv2[0][1] && !lv2[1][1], JSON.stringify(lv2));
+  await lp.screenshot({ path: join(shots, 'field-export-plan-level-c.png') });
+  const wallsDark = await lp.evaluate(() => { const g = document.querySelector('.xo-lv:not([display=none]) .xo-f'); return [...document.querySelectorAll('.xo-lv .xo-f')].map((p) => p.getAttribute('fill')).slice(0, 8); });
+  check('the plan is not one grey slab: pale slabs and dark walls (more than one fill)', new Set(wallsDark).size >= 2, JSON.stringify([...new Set(wallsDark)]));
+  await lctx.close();
+  // ---- the PDF sheet of the same two issues: Level, close-up with its ring, site plan, On site box
+  await page.click('[data-act=fi-export-field-btn]');
+  await page.waitForSelector('[data-fx=dialog]');
+  await page.click('[data-fx=for-print]');
+  await page.selectOption('[data-fx=which]', 'selection');
+  await page.click('[data-fx=more] summary').catch(() => undefined);
+  await page.check('[data-fx=pdf-siteplan]');
+  const dl5 = page.waitForEvent('download');
+  await page.click('[data-fx=export]');
+  const d5 = await dl5;
+  const f5 = join(tmp, 'levels-' + d5.suggestedFilename());
+  await d5.saveAs(f5);
+  const pdf5 = readFileSync(f5);
+  writeFileSync(join(shots, 'field-export-levels.pdf'), pdf5);
+  const t5 = pdf5.toString('latin1');
+  check('PDF sheets: Level in the header and the summary, the On site box, no "unknown,"', /Level (Erdgeschoss|Dachgeschoss)/.test(t5) && /\(Level\) Tj/.test(t5) && /On site/.test(t5) && !/unknown,/.test(t5), 'level text ' + /Level (Erdgeschoss|Dachgeschoss)/.test(t5));
+  check('PDF sheets: close-up and site plan on each sheet (two pictures per issue)', (t5.match(/\/Subtype \/Image/g) ?? []).length >= 4, String((t5.match(/\/Subtype \/Image/g) ?? []).length));
+  const dump4 = (name, src) => writeFileSync(join(shots, name), Buffer.from(src.split(',')[1] ?? '', 'base64'));
+  dump4('field-export-pin-ground.webp', b4(gn));
+  dump4('field-export-pin-roof.webp', b4(rn));
+  dump4('field-export-pin-area.webp', b4('a'));
 
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

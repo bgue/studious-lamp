@@ -269,6 +269,27 @@ describe('issue report PDF', () => {
     for (let k = 1; k <= 3; k++) expect(s).toContain(`(Page ${k} of 3) Tj`);
   });
 
+  it('shows the level in the header of the sheet, in the summary and in the fields, and sorts by level then as listed', () => {
+    const levels = [['Level 2', 6], ['Ground', 0], ['Level 2', 6]] as const;
+    const { bytes, m } = build(3, { mut: (t, i) => { t.field = { level: { name: levels[i]![0], elevation: levels[i]![1], source: 'import' } } as never; } });
+    expect(m.issues.map((i) => i.level)).toEqual(['Ground', 'Level 2', 'Level 2']);
+    expect(m.issues.map((i) => i.number)).toEqual([1, 2, 3]);
+    const s = text(bytes);
+    expect(s).toContain('Issue 1  |  Level Ground');
+    expect(s).toContain('Issue 2  |  Level 2');
+    expect(s).toContain('(Level) Tj'); // the summary column and the field
+    expect(s).toContain('(Ground) Tj');
+  });
+  it('lays a site plan beside the close-up, in halves of the width, with the note that the ring marks the issue', () => {
+    const jp = jpeg(960, 600);
+    const { m } = build(1);
+    const imgs = new Map([[m.issues[0]!.guid, { snapshot: jp, snapshotKind: 'model' as const, site: jpeg(800, 600) }]]);
+    const s = text(buildIssueReport(m, imgs, { page: 'A4' }));
+    expect(s).toContain('Close-up and site plan');
+    expect(s).toContain('the ring marks it');
+    expect(s).toContain('Site plan, as on the page');
+  });
+
   it('counts the elements beyond the list limit', () => {
     const many = Array.from({ length: MAX_TARGETS + 5 }, (_, i) => ({ guid: `g${String(i).padStart(3, '0')}`.padEnd(22, 'x') }));
     const s = text(build(1, { mut: (t) => { t.viewpoints = [{ guid: 'v1', data: { guid: 'v1', camera: null, selection: many.map((m) => ({ ifcGuid: m.guid })), visibility: null, coloring: [], clipping: [], lines: [] } }]; } }).bytes);

@@ -3,15 +3,21 @@
  * for reading a phone screen in direct sunlight. The choice is remembered on the device (localStorage, when allowed).
  * Plain inline style and script, so it fits the page CSP (no network, no external file).
  */
-export const SUN_CSS = `#xo-sun{position:fixed;right:12px;bottom:12px;z-index:50;min-width:56px;min-height:48px;padding:0 14px;border:2px solid #000;border-radius:24px;background:#fff;color:#000;font:700 15px system-ui,sans-serif}
+export const SUN_CSS = `#xo-sun{position:absolute;right:8px;top:6px;z-index:50;min-width:56px;min-height:48px;padding:0 14px;border:2px solid #000;border-radius:24px;background:#fff;color:#000;font:700 15px system-ui,sans-serif}
 #xo-sun[aria-pressed=true]{background:#000;color:#fff}
 @media (prefers-color-scheme:dark){html:not(.xo-sun) body{background:#14171c;color:#e8ecf1}html:not(.xo-sun) table{border-color:#3a4350}}
 html.xo-sun body,html.xo-sun main,html.xo-sun table,html.xo-sun td,html.xo-sun th,html.xo-sun details,html.xo-sun .xo-cap{background:#fff!important;color:#000!important}
+html.xo-sun body *:not(svg):not(svg *):not(#xo-sun):not(#xo-sun *){background-color:#fff!important;color:#000!important;text-shadow:none!important;opacity:1!important}
+html.xo-sun svg text{fill:#000!important;stroke:none!important}
 html.xo-sun a{color:#000!important;text-decoration:underline}
 html.xo-sun table,html.xo-sun td,html.xo-sun th,html.xo-sun button,html.xo-sun select,html.xo-sun input{border:2px solid #000!important}
 html.xo-sun circle[data-pin],html.xo-sun .xo-pin circle{fill:#000!important;stroke:#fff!important;stroke-width:2!important}
 html.xo-sun .xo-pin text,html.xo-sun text.xo-num{fill:#fff!important;font-weight:800!important}
 html.xo-sun svg text{font-weight:700}
+html.xo-sun .xo-q circle:not(.xo-ring):not(.xo-ring0){fill:#000!important;stroke:#fff!important;stroke-width:2!important}
+html.xo-sun .xo-q text{fill:#fff!important;font-weight:800!important}
+html.xo-sun .xo-3d,html.xo-sun .xo-3d *{background-color:transparent!important}
+html.xo-sun .xo-3dcaps .xg-cap{background-color:#fff!important;border:1px solid #000}
 @media (prefers-contrast:more){body,main,table,td,th{background:#fff;color:#000}a{color:#000}table,td,th{border:2px solid #000}}`;
 
 export const SUN_JS = `(function(){var h=document.documentElement,b=document.getElementById('xo-sun');if(!b)return;

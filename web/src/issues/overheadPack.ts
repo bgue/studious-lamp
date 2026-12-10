@@ -36,7 +36,7 @@ export async function renderPack(
       return { camera: cameraOf?.(g) ?? null, element: b ? [b[0]!, b[1]!, b[2]!, b[3]!, b[4]!, b[5]!] : null, pin: null };
     },
   };
-  const subject: ShotSubject = { bounds: job.bounds, zRange: job.zRange, pinZ: job.pinZ, pins: job.pins };
+  const subject: ShotSubject = { bounds: job.bounds, zRange: job.zRange, pinZ: job.pinZ, ...(job.pinLevelZ ? { pinLevelZ: job.pinLevelZ } : {}), pins: job.pins };
   const r = await renderShots(env, subject, {
     look: job.look,
     area: job.area,

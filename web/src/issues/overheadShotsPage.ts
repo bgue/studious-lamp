@@ -21,6 +21,8 @@ export interface ShotImage {
   w: number;
   h: number;
   pins: Array<[number, number, number]>;
+  /** The pin the picture is of: the page draws a ring at it. */
+  own?: number;
 }
 
 export interface ShotsData {
@@ -51,6 +53,8 @@ export const SHOTS_CSS = `.xo-shot{background:#fff;border:1px solid #d3d8df;bord
 .xo-q{cursor:pointer}
 .xo-q circle{stroke:#10151c;stroke-width:1.2}
 .xo-q text{font:700 10px system-ui,sans-serif;text-anchor:middle;pointer-events:none}
+.xo-q .xo-ring{fill:none;stroke:#e5322d;stroke-width:3;paint-order:stroke}
+.xo-q .xo-ring0{fill:none;stroke:#fff;stroke-width:6}
 .xo-q.hl circle{stroke:#f0a500;stroke-width:3}
 .xo-q.nba circle{stroke:#1a73e8;stroke-width:3.4;stroke-dasharray:4 2}
 .xo-q.sel circle{stroke:#e5322d;stroke-width:3.4;animation:xo-q 1.3s ease-in-out infinite}
@@ -64,15 +68,25 @@ export function shotsMarkup(s: ShotsData, d: OverheadData): string {
   const per = !!s.shots && Object.keys(s.shots).length > 0;
   const first = s.area ?? Object.values(s.shots ?? {})[0]!;
   return `<figure class="xo-shot" id="xo-shot" style="margin:0"><h3><span id="xo-shot-title">${s.area ? '3D view of the area' : 'Pick an issue'}</span><button type="button" id="xo-prev" title="The previous issue in the table">Previous</button><button type="button" id="xo-next" title="The next issue in the table">Next</button>${per && s.area ? '<button type="button" id="xo-back" title="Show the whole area again" hidden>Back to the area</button>' : ''}</h3>`
-    + `<div class="xo-3d" id="xo-3d" data-w="${first.w}" data-h="${first.h}"><img id="xo-img" alt="${xml(`3D view of the ${d.regionLabel.toLowerCase()} with the issue pins numbered`)}" ${s.area ? `src="${s.area.src}"` : ''} width="${first.w}" height="${first.h}"><svg id="xo-3dsvg" viewBox="0 0 ${first.w} ${first.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>${hasCaptions(d) ? '<div class="xo-3dcaps" id="xo-3dcaps" aria-hidden="true"></div>' : ''}</div>`
-    + `<p id="xo-shot-note">${xml(s.areaNote ?? '')}${per ? ' Select an issue to see its own 3D picture.' : ' Hover or select a pin on the plan or a row of the table to find it here.'}</p></figure>`;
+    + `<div class="xo-3d" id="xo-3d" data-w="${first.w}" data-h="${first.h}"><img id="xo-img" alt="${xml(`3D view of the ${d.regionLabel.toLowerCase()} with the issue pins numbered`)}" width="${first.w}" height="${first.h}"><svg id="xo-3dsvg" viewBox="0 0 ${first.w} ${first.h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>${hasCaptions(d) ? '<div class="xo-3dcaps" id="xo-3dcaps" aria-hidden="true"></div>' : ''}</div>`
+    + `<p id="xo-shot-note">${xml(s.areaNote ?? '')}${per ? ' Select an issue to see its own 3D picture.' : ' Hover or select a pin on the plan or a row of the table to find it here.'}</p>${shotsBlocks(s)}</figure>`;
 }
 
-/** The data the script reads: the pictures, and the colour and title of each pin. */
+/**
+ * The pictures, each in a block of its own (`xo-im-a` for the area, `xo-im-<n>` for the issue n): plain text the browser does not parse as
+ * JSON and does not decode as an image until the page puts it in the picture, so a page of 20 pictures opens with one decoded.
+ */
+export function shotsBlocks(s: ShotsData): string {
+  const one = (key: string, im: ShotImage): string => `<script type="text/plain" id="xo-im-${key}">${im.src}</script>`;
+  return (s.area ? one('a', s.area) : '') + Object.entries(s.shots ?? {}).map(([n, im]) => one(n, im)).join('');
+}
+
+/** The data the script reads: the size and pins of each picture (the pixels are in `shotsBlocks`), and the colour and title of each pin. */
 export function shotsJson(s: ShotsData, d: OverheadData): string {
+  const meta = ({ w, h, pins, own }: ShotImage): Omit<ShotImage, 'src'> => ({ w, h, pins, ...(own !== undefined ? { own } : {}) });
   const data = {
-    area: s.area ?? null,
-    shots: s.shots ?? {},
+    area: s.area ? meta(s.area) : null,
+    shots: Object.fromEntries(Object.entries(s.shots ?? {}).map(([n, im]) => [n, meta(im)])),
     pc: Object.fromEntries(d.pins.map((p) => [p.n, [p.colour, p.title]])),
     cap: Object.fromEntries(d.pins.filter((p) => p.caption).map((p) => [p.n, [p.caption, p.capRank ?? 0]])),
   };
@@ -85,6 +99,8 @@ var D=JSON.parse(document.getElementById('xo-shots').textContent),NS='http://www
 function $(id){return document.getElementById(id)}
 var img=$('xo-img'),svg=$('xo-3dsvg'),box=$('xo-3d'),title=$('xo-shot-title'),back=$('xo-back'),prev=$('xo-prev'),next=$('xo-next'),tb=document.querySelector('#xo-table tbody');
 if(!img||!svg||!tb)return;
+function IMG(k){var e=$('xo-im-'+k);return e?e.textContent:''}
+window.XO_IMG=IMG;
 var cur=null,wantArea=false,selN=null,W=Number(box.getAttribute('data-w')),H=Number(box.getAttribute('data-h'));
 function inkOn(hex){var m=/^#?([0-9a-f]{6})$/i.exec(hex);if(!m)return'#fff';var n=parseInt(m[1],16),f=function(c){var v=c/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f((n>>16)&255)+0.7152*f((n>>8)&255)+0.0722*f(n&255)>0.4?'#10151c':'#fff'}
 function scale(){var w=svg.clientWidth||W,h=svg.clientHeight||H;svg.style.setProperty('--k',String(1/Math.min(w/W,h/H)))}
@@ -97,6 +113,7 @@ cb.setAttribute('data-shown',String(r.placed.length));cb.setAttribute('data-hidd
 function draw(im){
 svg.textContent='';drawn=im;W=im.w;H=im.h;svg.setAttribute('viewBox','0 0 '+W+' '+H);box.setAttribute('data-w',W);box.setAttribute('data-h',H);img.setAttribute('width',W);img.setAttribute('height',H);
 im.pins.forEach(function(p){var c=D.pc[p[0]]||['#9aa3af',''],g=document.createElementNS(NS,'g'),k=document.createElementNS(NS,'g'),ci=document.createElementNS(NS,'circle'),t=document.createElementNS(NS,'text'),tt=document.createElementNS(NS,'title'),s=String(p[0]);
+if(im.own===p[0]){var r0=document.createElementNS(NS,'circle'),r1=document.createElementNS(NS,'circle');r0.setAttribute('class','xo-ring0');r1.setAttribute('class','xo-ring');r0.setAttribute('r',20);r1.setAttribute('r',20);k.appendChild(r0);k.appendChild(r1)}
 g.setAttribute('class','xo-q');g.setAttribute('id','xo-q'+p[0]);g.setAttribute('data-n',p[0]);g.setAttribute('transform','translate('+(p[1]*W).toFixed(1)+' '+(p[2]*H).toFixed(1)+')');
 k.setAttribute('class','xo-k');ci.setAttribute('r',s.length>2?12:10);ci.setAttribute('fill',c[0]);t.setAttribute('dy','.35em');t.setAttribute('fill',inkOn(c[0]));t.setAttribute('font-size',s.length>2?7.5:s.length>1?9:10);t.textContent=s;tt.textContent='#'+p[0]+' '+c[1];
 k.appendChild(ci);k.appendChild(t);k.appendChild(tt);g.appendChild(k);svg.appendChild(g)});
@@ -104,11 +121,11 @@ scale();mark()}
 function mark(){var i,q=svg.querySelectorAll('.xo-q'),n=selN,h=document.querySelector('.xo-pin.hl'),hn=h?Number(h.getAttribute('data-n')):null;
 var an=window.XO_NBA;for(i=0;i<q.length;i++){var k=Number(q[i].getAttribute('data-n'));q[i].classList[k===an&&k!==n?'add':'remove']('nba');q[i].classList[k===n?'add':'remove']('sel');q[i].classList[k===hn&&k!==n?'add':'remove']('hl')}
 var s=svg.querySelector('.xo-q.sel');if(s)s.parentNode.appendChild(s);caps()}
-function show(im,src,t){if(cur===im&&img.getAttribute('src')===src){mark();return}cur=im;img.src=src;title.textContent=t;draw(im)}
+function show(im,key,t){if(cur===im){mark();return}cur=im;img.src=IMG(key);title.textContent=t;draw(im)}
 function sync(){var p=document.querySelector('.xo-pin.sel'),n=p?Number(p.getAttribute('data-n')):null,changed=n!==selN;selN=n;if(changed)wantArea=false;
 var pc=n===null?null:D.pc[n],shot=n===null?null:D.shots[n];
-if(shot&&!wantArea){show(shot,shot.src,'#'+n+' '+(pc?pc[1]:''));if(back)back.hidden=!D.area}
-else if(D.area){show(D.area,D.area.src,'3D view of the area'+(n!==null&&!shot?' (no picture of #'+n+')':''));if(back)back.hidden=true}
+if(shot&&!wantArea){show(shot,String(n),'#'+n+' '+(pc?pc[1]:''));if(back)back.hidden=!D.area}
+else if(D.area){show(D.area,'a','3D view of the area'+(n!==null&&!shot?' (no picture of #'+n+')':''));if(back)back.hidden=true}
 else{title.textContent=n===null?'Pick an issue':'No picture of #'+n}
 mark();var rows=tb.rows,i;for(i=0;i<rows.length;i++)rows[i].setAttribute('aria-selected',String(Number(rows[i].getAttribute('data-n'))===n))}
 function clickRow(n){var r=$('xo-r'+n);if(r)r.click()}

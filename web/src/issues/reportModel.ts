@@ -33,6 +33,8 @@ export interface ReportIssue {
   priority: string;
   type: string;
   assignee: string;
+  /** The level of the issue (its storey name, or what the import gave), '' when it has none. */
+  level: string;
   due: string;
   labels: string[];
   description: string;
@@ -74,6 +76,8 @@ export interface ReportSource {
   isOpen(status: string): boolean;
   /** The sketch of the issue is tied to the model. */
   tied(topic: BcfTopic): boolean;
+  /** The level of an issue that has none of its own (from the height of its pin), for the sheet and the sort. */
+  levelOf?(topic: BcfTopic): { name: string; elevation: number } | null;
 }
 
 /** The elements an issue points at: its check pair, the selection of its viewpoints, what its drawings are attached to, its pin. Each once. */
@@ -88,8 +92,16 @@ export function topicTargets(t: BcfTopic): string[] {
   return [...out];
 }
 
+/** The topics in the order of the report: by level (lowest floor first, no level last), then as given. Without any level the order is the given one. */
+export function byLevel<T extends Pick<BcfTopic, 'field'>>(topics: readonly T[], levelOf?: (t: T) => { name: string; elevation: number } | null): T[] {
+  const lv = (t: T): { name: string; elevation?: number } | null => t.field?.level ?? levelOf?.(t) ?? null;
+  if (!topics.some((t) => lv(t))) return [...topics];
+  const at = (t: T): number => lv(t)?.elevation ?? (lv(t) ? 1e6 : 2e6);
+  return topics.map((t, i) => [t, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map((e) => e[0]);
+}
+
 export function buildReportModel(src: ReportSource): ReportModel {
-  const issues: ReportIssue[] = src.topics.map((t, i) => {
+  const issues: ReportIssue[] = byLevel(src.topics, src.levelOf).map((t, i) => {
     const sheetVp = t.viewpoints.find((v) => v.sheet);
     return {
       guid: t.guid,
@@ -100,6 +112,7 @@ export function buildReportModel(src: ReportSource): ReportModel {
       priority: t.priority ?? '',
       type: t.topicType,
       assignee: t.assignedTo ?? '',
+      level: (t.field?.level?.name ?? src.levelOf?.(t)?.name ?? '').trim(),
       due: (t.dueDate ?? '').slice(0, 10),
       labels: [...t.labels],
       description: t.description ?? '',

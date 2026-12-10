@@ -12,6 +12,7 @@ import type { ReportModel } from './reportModel';
 import { buildIssueReport } from './reportPdf';
 import type { IssueImages, PageSize } from './reportPdf';
 import type { ReportImage } from '../markup/report';
+import { levelOfZ } from './fieldLevel';
 import { isSheetSet } from '../markup/model';
 import type { BcfTopic, BcfViewpointRef } from '../bcf/model';
 
@@ -72,6 +73,7 @@ export function reportModelOf(c: IssuesController, topics: readonly BcfTopic[] =
       return e ? { name: e.name?.trim() || '', ifcClass: e.ifcClass } : null;
     },
     isOpen: isOpenStatus,
+    levelOf: (t) => { const z = t.pin?.position[2]; const l = typeof z === 'number' && model ? levelOfZ(model.storeys, z) : null; return l && l.elevation !== undefined ? { name: l.name, elevation: l.elevation } : null; },
     tied: (t) => c.sketchesOf(t).some((s) => !isSheetSet(s) && c.views.tied(s)),
   });
 }
@@ -255,14 +257,18 @@ export async function sitePlans(c: IssuesController, topics: readonly BcfTopic[]
     const [x, y] = t.pin!.position;
     const r = SITE_PLAN_RADIUS;
     try {
-      const d = buildOverhead(src, { region: { kind: 'bbox', rect: [x - r, y - r, x + r, y + r] }, filter: false, grid: true, props: [] }, plan);
-      const svg = buildPlanPaneSvg(d, 640, 480);
+      // the page's look: the plan cut at the level of this issue, walls dark and slabs pale
+      const d0 = buildOverhead(src, { region: { kind: 'bbox', rect: [x - r, y - r, x + r, y + r] }, filter: false, grid: true, props: [], look: 'cutaway' }, plan);
+      const own = d0.pins.find((p) => p.guid === t.guid)?.n;
+      const lv = d0.levels?.find((l) => own !== undefined && l.pins.includes(own));
+      const d = lv ? { ...d0, shapes: lv.shapes, cutZ: lv.cutZ } : d0;
+      const svg = buildPlanPaneSvg({ ...d, levels: undefined, pins: d.pins.filter((p) => p.guid === t.guid || !lv || lv.pins.includes(p.n)) }, 800, 600);
       const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
       try {
         const img = new Image();
         img.decoding = 'async';
         await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('svg')); img.src = url; });
-        const im = await canvasJpeg(img, 640, 480, 640);
+        const im = await canvasJpeg(img, 800, 600, 800);
         if (im) out.set(t.guid, im);
       } finally {
         URL.revokeObjectURL(url);
@@ -287,21 +293,22 @@ export async function modelViews(c: IssuesController, topics: readonly BcfTopic[
   const [{ buildOverhead }, { prepareFootprints }, { renderJobOf, renderSettings }] = await Promise.all([import('./overheadModel'), import('./overheadFootprints'), import('./overheadRender')]);
   const keep = new Set(list.map((t) => t.guid));
   const view = { ...src, issues: (f: boolean) => { const s = src.issues(f); return { ...s, topics: s.topics.filter((t) => keep.has(t.guid)) }; } };
-  const d = buildOverhead(view, { region: { kind: 'model' }, filter: false, grid: false, props: [], look: 'solid' }, prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]));
+  const d = buildOverhead(view, { region: { kind: 'model' }, filter: false, grid: false, props: [], look: 'cutaway' }, prepareFootprints(src.scene.elements, src.scene.originShift ?? [0, 0, 0]));
   const pinElements = new Map(list.map((t) => [t.guid, t.pin?.elementGuid ?? ''] as const).filter(([, e]) => !!e));
-  const job = renderJobOf(d, { settings: renderSettings({ area: false, png: false, shots: true, shotLimit: Math.min(500, Math.max(1, d.pins.length)) }), html: false, base: 0, pinElements });
+  // a close-up of 960 x 600 with the pin numbers and the ring at the issue's own pin burned in (a PNG; the sheet takes it as a JPEG)
+  const job = { ...renderJobOf(d, { settings: renderSettings({ area: false, png: false, shots: true, shotLimit: Math.min(500, Math.max(1, d.pins.length)) }), html: false, base: 0, pinElements }), shotPng: { w: 960, h: 600 } };
   if (!job.pins.length) return out;
   const r = await field.overhead.renderPack(job, (text) => { const m = /(\d+) of (\d+)/.exec(text); if (m) onProgress?.(Number(m[1]), Number(m[2])); }, signal);
   const byN = new Map<number, string>();
   for (const p of d.pins) if (p.n > 0 && !byN.has(p.n)) byN.set(p.n, p.guid);
-  for (const [n, shot] of Object.entries(r.shots.shots ?? {})) {
+  for (const [n, png] of Object.entries(r.shotPngs ?? {})) {
     const guid = byN.get(Number(n));
-    const m = /^data:([^;,]+);base64,(.*)$/.exec(shot.src);
+    const m = /^data:([^;,]+);base64,(.*)$/.exec(png);
     if (!guid || !m) continue;
     const bin = atob(m[2]!);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const im = await toJpeg(bytes, m[1]!);
+    const im = await toJpeg(bytes, m[1]!, 1000);
     if (im) out.set(guid, im);
   }
   onProgress?.(list.length, list.length);

@@ -12,14 +12,17 @@ import type { PerspectiveCamera } from 'three';
 import type { OverheadData } from './overheadModel';
 import { inkFor } from './overheadSvg';
 import type { ShotImage, ShotsData } from './overheadShotsPage';
-import { AREA_BUDGET, AREA_LADDER, SHOT_LADDER, SHOTS_BUDGET, ShotBudget, base64Size } from './overheadShots';
+import { AREA_BUDGET, AREA_LADDER, LARGE_SHOTS_MAX, SHOT_LADDER, SHOTS_BUDGET, ShotBudget, base64Size } from './overheadShots';
 import type { ShotSettings } from './overheadShots';
 import { frameCamera } from '../bcf/plan';
 import { framingBox, frameDistance, planToViewer } from './splitMath';
 import type { Box6, Vec3 } from './splitMath';
 import { projectToScreen } from '../ui/overlay';
 import type { Look } from './overheadLook';
-import { LOOK_LABELS } from './overheadLook';
+import { LOOK_LABELS, issueCutZ } from './overheadLook';
+
+/** The smallest half-width, metres, of the box a per-issue picture frames. */
+const MIN_SHOT_RADIUS = 3.5;
 
 export interface ShotCam { position: Vec3; target: Vec3; up?: Vec3; fov?: number }
 
@@ -43,6 +46,11 @@ export interface ShotEnv {
   /** With a look on: run the x-ray sightlines for the camera of the picture and let the fades finish, so the picture shows the mode, not the way to it. */
   settle?(): void;
   issueView(guid: string): { camera: ShotCam | null; element: Box6 | null; pin: Vec3 | null };
+  /**
+   * Cut the model at a height (viewer frame, y up) for the picture that follows: everything above is off. The returned function puts the view's
+   * own section back. Absent where the viewer has no section (then the pictures are not cut).
+   */
+  cut?(y: number): () => void;
 }
 
 /** A display mode put on for the pictures: `focus` says which issues' elements are in focus (glow, solid in a ghost), `end` puts everything back as it was. */
@@ -52,7 +60,7 @@ export interface LookSession {
 }
 
 /** What the pictures need of the overhead data: the plan rectangle and heights, and the pins. The command line sends exactly this to the page. */
-export type ShotSubject = Pick<OverheadData, 'bounds' | 'zRange' | 'pinZ'> & { pins: ReadonlyArray<{ n: number; guid: string; x: number; y: number; colour: string }> };
+export type ShotSubject = Pick<OverheadData, 'bounds' | 'zRange' | 'pinZ'> & { pinLevelZ?: Record<number, number> } & { pins: ReadonlyArray<{ n: number; guid: string; x: number; y: number; colour: string }> };
 
 export interface ShotOptions {
   /** The display mode of the pictures; null: the one the viewer is in (nothing is changed). */
@@ -182,13 +190,23 @@ function scaled(src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement
  * Draw the numbered pins into the pixels of a picture: the discs and numbers of the page's SVG overlay (overheadShotsPage.ts), at `r` pixels.
  * `pins`: pin number and position as fractions of the width and height.
  */
-export function burnPins(canvas: HTMLCanvasElement, pins: ReadonlyArray<[number, number, number]>, colourOf: (n: number) => string, r: number): void {
+export function burnPins(canvas: HTMLCanvasElement, pins: ReadonlyArray<[number, number, number]>, colourOf: (n: number) => string, r: number, ringN?: number): void {
   const g = canvas.getContext('2d');
   if (!g) return;
   for (const [n, fx, fy] of pins) {
     const c = colourOf(n);
     const x = fx * canvas.width;
     const y = fy * canvas.height;
+    if (n === ringN) {
+      // the ring at the issue's own pin: white under red, so it shows on a dark or a pale picture
+      for (const [w, col] of [[Math.max(3, r * 0.5), '#ffffff'], [Math.max(2, r * 0.28), '#e5322d']] as const) {
+        g.beginPath();
+        g.arc(x, y, r * 1.9, 0, Math.PI * 2);
+        g.lineWidth = w;
+        g.strokeStyle = col;
+        g.stroke();
+      }
+    }
     const label = String(n);
     const rad = label.length > 2 ? r * 1.2 : r;
     g.beginPath();
@@ -323,7 +341,7 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
   if (o.perIssue) {
     const out: Record<number, ShotImage> = {};
     const list = d.pins.slice(0, Math.max(0, o.shotLimit ?? d.pins.length));
-    const bud = new ShotBudget(list.length, base + report.areaBytes, SHOTS_BUDGET);
+    const bud = new ShotBudget(list.length, base + report.areaBytes, SHOTS_BUDGET, list.length <= LARGE_SHOTS_MAX);
     if (o.shotPng) report.shotPngs = {};
     const colour = new Map(d.pins.map((p) => [p.n, p.colour] as const));
     let i = 0;
@@ -338,13 +356,20 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
       let cam: ShotCam;
       if (v.camera) cam = v.camera;
       else {
-        const f = frameCamera(framingBox(pin, v.element).box, cam0.fov, s.w / s.h, [0.62, 0.5, 0.78], 1.15);
+        // framed on the element or the pin, a box of at least 7 m so the walls round it show
+        const fb = framingBox(pin, v.element).box;
+        const c: Vec3 = [(fb[0] + fb[3]) / 2, (fb[1] + fb[4]) / 2, (fb[2] + fb[5]) / 2];
+        const r = Math.max(MIN_SHOT_RADIUS, (fb[3] - fb[0]) / 2);
+        const f = frameCamera([c[0] - r, c[1] - r, c[2] - r, c[0] + r, c[1] + r, c[2] + r], cam0.fov, s.w / s.h, [0.62, 0.5, 0.78], 1.15);
         cam = { position: f.position, target: f.target, fov: cam0.fov, up: [0, 1, 0] };
       }
       void frameDistance;
+      // the cutaway cuts each picture just above the issue's own level, so a roof or an upper floor never hides it
+      const putBack = o.look === 'cutaway' && env.cut ? env.cut(planToViewer(0, 0, issueCutZ(d.pinZ[p.n] ?? 0, d.pinLevelZ?.[p.n]), shift)[1]) : null;
       // for a PNG the picture is drawn once at the PNG's size and the page's WebP is made from it
       const big = o.shotPng ?? null;
-      const t = snapshot(env, cam, big ? big.w : s.w, big ? big.h : s.h, !!session);
+      let t: Taken | null;
+      try { t = snapshot(env, cam, big ? big.w : s.w, big ? big.h : s.h, !!session || !!putBack); } finally { putBack?.(); }
       if (!t) continue;
       // the issue's own pin and the ones near it
       const near = (n: number): boolean => n === p.n || Math.hypot(pinViewer.get(n)![0] - pin[0], pinViewer.get(n)![1] - pin[1], pinViewer.get(n)![2] - pin[2]) <= 40;
@@ -352,9 +377,9 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
       const e = await encode(scaled(t.canvas, s.w, sh), s.mime, s.quality);
       bud.record(e.src.length);
       const nearPins = pinsOn(t, near).slice(0, 14);
-      out[p.n] = { src: e.src, w: s.w, h: sh, pins: nearPins };
+      out[p.n] = { src: e.src, w: s.w, h: sh, pins: nearPins, own: p.n };
       if (big) {
-        burnPins(t.canvas, nearPins, (n) => colour.get(n) ?? '#9aa3af', Math.max(8, Math.round(big.w / 110)));
+        burnPins(t.canvas, nearPins, (n) => colour.get(n) ?? '#9aa3af', Math.max(8, Math.round(big.w / 110)), p.n);
         report.shotPngs![p.n] = t.canvas.toDataURL('image/png');
       }
       report.shotBytes += e.src.length;

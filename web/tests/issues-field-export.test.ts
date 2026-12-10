@@ -136,8 +136,8 @@ describe('the title is the file name', () => {
 describe('the estimate of size and time', () => {
   const many = (n: number): FieldIssue[] => Array.from({ length: n }, (_, i) => issue(i + 1, 'L'));
   const page = (n: number, el: number, photos = 0) => estimate(buildPlan({ ...defaultChoice(), html: { ...defaultChoice().html, photos: photos > 0 } }, many(n), { located: true }), { elements: el, photos });
-  // the real exports of docs/design/field-export-review.md section 0: [issues, elements, bytes]
-  it.each([['fzk-haus, 3 issues', 3, 82, 192_153], ['building, 20 issues', 20, 26, 318_306], ['process-plant, 20 issues', 20, 2957, 1_465_195], ['process-plant, 60 issues', 60, 2957, 3_468_015]])('%s is within 30% of the real page', (_n, n, el, real) => {
+  // real exports: [issues, elements, bytes]. 3, 17 and 20 issues are at 960 x 600 (measured with the per-issue cutaway pictures, pictures in blocks of their own); 60 at 640 x 400 (docs/design/field-export-review.md section 0)
+  it.each([['fzk-haus, 3 issues', 3, 82, 197_766], ['building, 17 issues', 17, 26, 339_098], ['process-plant, 20 issues', 20, 2957, 1_836_646], ['process-plant, 60 issues', 60, 2957, 3_468_015]])('%s is within 30% of the real page', (_n, n, el, real) => {
     const e = page(n, el);
     expect(Math.abs(e.bytes - real) / real).toBeLessThan(0.3);
   });

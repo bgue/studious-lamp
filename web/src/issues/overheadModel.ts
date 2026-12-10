@@ -23,7 +23,9 @@ import { pinStyle } from './fieldStyle';
 import { geoOf, planToLatLon } from './overheadGps';
 import type { OverheadGeo } from './overheadGps';
 import type { Georef } from '../map/geo';
-import { cutHeight } from './overheadLook';
+import { LEVEL_CUT, cutHeight } from './overheadLook';
+import { cutPass } from './walkCut';
+import { levelOfZ } from './fieldLevel';
 import type { Look } from './overheadLook';
 import { pinDetail } from './overheadDetail';
 import type { PinDetail } from './overheadDetail';
@@ -123,6 +125,9 @@ export interface OverheadPin {
 export interface OverheadOutline { kind: 'unit' | 'cell'; label: string; rect: Rect }
 export interface OverheadAxis { tag: string; a: [number, number]; b: [number, number] }
 
+/** The plan of one level: cut `cutZ` (IFC z, metres), floor at `z`. `pins`: the pin numbers that stand on it. */
+export interface OverheadLevelPlan { level: string; z: number; cutZ: number; pins: number[]; shapes: ShapeSet }
+
 export interface OverheadData {
   modelName: string;
   regionLabel: string;
@@ -158,10 +163,14 @@ export interface OverheadData {
   zRange: [number, number] | null;
   /** The pin point of each pin, IFC frame, metres (x, y, z) by pin number: where the 3D pictures put their numbers. */
   pinZ: Record<number, number>;
+  /** The floor elevation (IFC metres) of the level of each pin that has one, by pin number (the cutaway cuts each issue's picture just above it). */
+  pinLevelZ: Record<number, number>;
   /** The look the plan is drawn in. */
   look: Look;
   /** Cutaway: the elevation of the cut (IFC z, metres), else null. */
   cutZ: number | null;
+  /** Cutaway with the levels of the issues known (two or more): the plan of each level, cut just above its floor, lowest first. `shapes` is the first. */
+  levels?: OverheadLevelPlan[];
   /** How many drawn shapes are elements an issue is anchored to. */
   anchored: number;
   /** A title that replaces the default one of the title block and the page. */
@@ -301,7 +310,35 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     if (want.size) src.scene.elements.forEach((e, i) => { if (e.globalId && want.has(e.globalId)) byGuid.set(e.globalId, i); });
     for (const g of want) { const i = byGuid.get(g); if (i !== undefined) anchoredSet.add(i); }
   }
-  const built = buildShapes(prep, hulls, shift, bounds, region.element, { ...maxOpt, anchored: anchoredSet, cut: cutZ });
+  let built = buildShapes(prep, hulls, shift, bounds, region.element, { ...maxOpt, anchored: anchoredSet, cut: cutZ, layered: look === 'cutaway' });
+  // the level of each pin: its floor elevation (the issue's own level, else the storey its height falls in)
+  const pinLevelZ: Record<number, number> = {};
+  const levelGroups = new Map<number, { level: string; z: number; pinZ: number[]; pins: number[] }>();
+  for (const t of placed) {
+    const z = t.pin?.position[2];
+    const l = t.field?.level?.elevation !== undefined ? { name: t.field.level.name?.trim() ?? '', elevation: t.field.level.elevation } : typeof z === 'number' ? levelOfZ(src.scene.storeys ?? [], z) : null;
+    if (!l || l.elevation === undefined || typeof z !== 'number') continue;
+    const n = src.numberOf(t);
+    pinLevelZ[n] = l.elevation;
+    const k = Math.round(l.elevation * 100);
+    const g = levelGroups.get(k) ?? { level: l.name, z: l.elevation, pinZ: [], pins: [] };
+    g.pinZ.push(z);
+    g.pins.push(n);
+    levelGroups.set(k, g);
+  }
+  // cutaway (no explicit cut height): the plan of each level the issues are on, cut LEVEL_CUT above its floor (or just above its highest pin), the floor slab and the
+  // walls of that level only
+  let levels: OverheadLevelPlan[] | undefined;
+  if (look === 'cutaway' && levelGroups.size && (o.cut === undefined || o.cut === null)) {
+    const plans = [...levelGroups.values()].sort((a, b) => a.z - b.z).map((g) => {
+      const cut = Math.max(g.z + LEVEL_CUT, ...g.pinZ.map((z) => z + 0.3));
+      const slice = cutPass(prep, g.z, cut - g.z);
+      const b = buildShapes(prep, hulls, shift, bounds, (i) => region.element(i) && slice(i), { ...maxOpt, anchored: anchoredSet, layered: true });
+      return { level: g.level, z: g.z, cutZ: cut, pins: g.pins.sort((a, b2) => a - b2), shapes: b.shapes, stats: b.stats };
+    });
+    built = { shapes: plans[0]!.shapes, stats: plans[0]!.stats };
+    if (plans.length > 1) levels = plans.map(({ stats: _s, ...rest }) => rest);
+  }
 
   // grid axes inside the rectangle
   const grid: OverheadAxis[] = [];
@@ -369,6 +406,8 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     cutZ,
     anchored: built.shapes.groups.reduce((a, g) => a + (g.anchor ? g.count : 0), 0),
     pinZ: Object.fromEntries(pins.map((p) => [p.n, placed.find((x) => x.guid === p.guid)?.pin?.position[2] ?? 0])),
+    pinLevelZ,
+    ...(levels ? { levels } : {}),
     northDeg: src.georef ? src.georef.rotation : northOf(src.scene),
     ...(geo ? { geo } : {}),
     ...(o.title ? { title: o.title } : {}),

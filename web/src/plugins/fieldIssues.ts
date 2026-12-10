@@ -48,7 +48,7 @@ import type { IssueRef, IssueSource } from '../issues/walkMath';
 import type { Box6, Vec3 } from '../issues/splitMath';
 import { getOverlay } from '../ui/overlay';
 import type { OverheadSource } from '../issues/overheadModel';
-import { beginViewerLook } from '../issues/overheadLookEnv';
+import { beginViewerLook, cutBelow } from '../issues/overheadLookEnv';
 import { hullsOfMesh } from '../issues/overheadHull';
 import type { MeshLike } from '../issues/overheadHull';
 import { FieldState, issuesCsv } from '../issues/fieldState';
@@ -1110,6 +1110,7 @@ export const fieldIssuesPlugin: AppPlugin = {
                     return id === undefined ? [] : [id];
                   }) : null;
                 },
+                cut: (y) => cutBelow(app, y),
                 issueView: (g) => {
                   const t = bcf.topic(g);
                   const c = bcf.viewpointCamera(g);
@@ -1142,6 +1143,7 @@ export const fieldIssuesPlugin: AppPlugin = {
               hideLayers: (on) => layer.setVisible(on ? false : layerOn),
               settle: () => { app.runSightlinesNow(); app.controller.settle(); const t = performance.now(); app.stepFrame(t); app.stepFrame(t + 16); },
               cameraOf: (g) => { const c = bcf.viewpointCamera(g); return c ? { position: c.position, target: c.target, up: c.up, fov: c.fov } : null; },
+              cut: (y) => cutBelow(app, y),
             },
             (look, elementsOf) => beginViewerLook(app, look, elementsOf),
             { elementIdOf: (g) => model.byGlobalId.get(g), boundsOf: (id) => model.elements[id]?.bounds },
