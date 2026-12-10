@@ -78,11 +78,7 @@ API_COMMANDS: tuple[ApiCommand | FineCommand, ...] = (
     ApiCommand(VoidScheduleSnapshot, handle_void_schedule_snapshot, "controller"),
     ApiCommand(LinkActivity, handle_link_activity, "user"),
     # certifying is a controlling act, held as the fine word ``schedule.certify`` (ADR-0021); a
-    # person's decision, so it is never delegated to an agent
-    FineCommand(
-        CertifyScheduleSnapshot,
-        handle_certify_schedule_snapshot,
-        CERTIFY_WORD,
-        {"delegation": "excluded:reserved"},
-    ),
+    # missing ``delegation`` mark means excluded (the mark is in tests/tools/delegation_marks.toml
+    # as for every in-tree module), because certifying is a person's decision
+    FineCommand(CertifyScheduleSnapshot, handle_certify_schedule_snapshot, CERTIFY_WORD),
 )
