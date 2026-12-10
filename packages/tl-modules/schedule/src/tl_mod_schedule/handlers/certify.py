@@ -122,17 +122,26 @@ def handle_certify_schedule_snapshot(
             "certifications"
         )
     number = registry.next_certification_number(conn, schedule.id)
-    return create_module_record(
+    made = create_module_record(
         uow,
         cmd,
         record_type=CERTIFICATION,
         title=f"{schedule.title} certification {number}",
         key=f"{schedule.code}#C{number}",
         composed_key=True,
-        extra_events=[
+    )
+    # The event names its record (the catalog requires ``record_id``); the record's id is made
+    # inside ``create_module_record``, so the event is a second append on the same stream.
+    done = uow.append(
+        stream_id=made.stream_id,
+        stream_type=CERTIFICATION,
+        scope=cmd.scope,
+        expected_version=made.version,
+        events=[
             NewEvent(
                 event_type=CERTIFICATION_MADE,
                 payload={
+                    "record_id": made.stream_id,
                     "schedule_id": schedule.id,
                     "snapshot_id": snapshot.id,
                     "snapshot_number": snapshot.number,
@@ -146,4 +155,14 @@ def handle_certify_schedule_snapshot(
                 },
             )
         ],
+        actor=cmd.actor,
+        source=cmd.source,
+        correlation_id=cmd.correlation_id,
+        causation_id=cmd.causation_id,
+    )
+    return CommandResult(
+        stream_id=made.stream_id,
+        key=made.key,
+        version=done.new_version,
+        events=[*made.events, *done.events],
     )
