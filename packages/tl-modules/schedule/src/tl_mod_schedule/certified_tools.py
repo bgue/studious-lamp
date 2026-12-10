@@ -14,7 +14,7 @@ from typing import Annotated, Final, Literal
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 from tl_mcp.context import McpContext
-from tl_mcp.errors import guarded, resource_name
+from tl_mcp.errors import MAX_PART, guarded, resource_name
 from tl_mcp.schedule_read_tools import READ_ONLY, Project, Schedule
 
 from tl_mod_schedule import certified
@@ -107,14 +107,19 @@ def register_certified_tools(server: MCPServer, ctx: McpContext) -> None:
         schedule: Annotated[
             Schedule | None, Field(description="Only this schedule's certifications.")
         ] = None,
-        kind: Annotated[str | None, Field(description="Only this kind of certification.")] = None,
+        kind: Annotated[
+            str | None, Field(max_length=MAX_PART, description="Only this kind of certification.")
+        ] = None,
         status: Annotated[
             Literal["current", "past", "all"],
             Field(description="Current (default), past or all of them."),
         ] = "current",
         as_of: Annotated[
             str | None,
-            Field(description="A day, `YYYY-MM-DD`: what was in force that day (ignores status)."),
+            Field(
+                max_length=10,
+                description="A day, `YYYY-MM-DD`: what was in force that day (ignores status).",
+            ),
         ] = None,
         limit: Limit = certified.DEFAULT_ROWS,
         offset: Offset = 0,

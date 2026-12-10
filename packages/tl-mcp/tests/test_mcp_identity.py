@@ -25,6 +25,7 @@ from tl_mcp.identity import (
 from tl_mcp.main import main, parse_args
 from tl_mcp.people_tools import CLOSED_MCP_ACTIONS
 from tl_mcp.server import build_server
+from tl_mod_schedule.certified_tools import CERTIFIED_MCP_ACTIONS
 from tl_testkit.mcp.mcp_harness import McpHarness
 
 try:
@@ -190,14 +191,18 @@ def test_every_registered_tool_and_resource_is_decided_and_nothing_stale_is_list
         harness.close()
     resources = set(seen)
     assert resources and all(a.startswith("mcp.resource.") for a in resources)
-    everything = MCP_ACTIONS | CLOSED_MCP_ACTIONS
+    # D23: the four certified-schedule tools are registered but closed to agents, so they are
+    # decided here as closed, not listed in MCP_ACTIONS.
+    everything = MCP_ACTIONS | CLOSED_MCP_ACTIONS | CERTIFIED_MCP_ACTIONS
     assert tools | resources == everything, sorted((tools | resources) ^ everything)
     assert not CLOSED_MCP_ACTIONS & MCP_ACTIONS
+    assert not CERTIFIED_MCP_ACTIONS & MCP_ACTIONS
 
 
 def test_a_new_tool_is_closed_to_agents_until_it_is_listed(world: Setup) -> None:
     hook = token_authorizer(world.factory, world.token)
-    for action in ("mcp.brand_new", "mcp.resource.brand_new", "mcp.", *sorted(CLOSED_MCP_ACTIONS)):
+    closed = sorted(CLOSED_MCP_ACTIONS | CERTIFIED_MCP_ACTIONS)  # D23: certified tools stay closed
+    for action in ("mcp.brand_new", "mcp.resource.brand_new", "mcp.", *closed):
         with pytest.raises(ForbiddenError, match="not open to agents"):
             hook("agent:triage", action, "x")
     hook("agent:triage", "mcp.search_records", "x")
