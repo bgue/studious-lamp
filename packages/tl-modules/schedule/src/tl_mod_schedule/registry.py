@@ -642,6 +642,15 @@ def day_hours(conn: Connection, snapshot_id: str) -> dict[str, float]:
     return {str(r.calendar_id): float(r.day_hr) for r in found}
 
 
+def calendar_names(conn: Connection, snapshot_id: str) -> dict[str, str]:
+    """The name of each calendar of a snapshot, by calendar id (one query for the snapshot)."""
+    found = conn.execute(
+        text(f"SELECT calendar_id, name FROM {CALENDAR_TABLE} WHERE snapshot_id = :id"),
+        {"id": snapshot_id},
+    )
+    return {str(r.calendar_id): str(r.name) for r in found if r.name is not None}
+
+
 def _like(term: str) -> str:
     """A LIKE pattern that finds ``term`` anywhere, with its own ``%``, ``_`` and ``\\`` literal."""
     escaped = term.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
