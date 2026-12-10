@@ -4,7 +4,9 @@ The ledger is built by ``ScheduleWorld`` (two published weeks of the demo networ
 person holding ``schedule.view`` through the ``user`` role, a document controller and an agent
 token. The twin check is another project's reader, who holds the word on a project where the
 certification does not exist. A person with no ``schedule.view`` cannot be built from the shipped
-role table (see the report), so the word refusal is covered by the agent's 403 only.
+role table (see the report), so ``nina`` is a ``user`` whose derived roles are emptied by a
+test-only patch of ``module_roles._derived``; the word refusal (``require_word`` in
+``_view_reader``) is then asserted on both routes, with a spy proving that no read ran.
 """
 
 from __future__ import annotations
@@ -16,10 +18,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from tl_adapters.db import open_uow
 from tl_api.tokens import add_token
-from tl_core.auth import accounts, sessions
+from tl_core.auth import accounts, module_roles, sessions
 from tl_core.auth.password import prepare_password
-from tl_mod_schedule import certified_csv
+from tl_mod_schedule import certified, certified_csv
 from tl_mod_schedule.certified import ActivityRowOut
 from tl_mod_schedule.certified_csv import (
     ACTIVITY_COLUMNS,
@@ -27,6 +31,7 @@ from tl_mod_schedule.certified_csv import (
     RELATIONSHIP_COLUMNS,
     RELATIONSHIP_TEXT_COLUMNS,
 )
+from tl_mod_schedule.names import ACTIVITY_TABLE, RELATIONSHIP_TABLE
 from tl_mod_schedule.testing import ScheduleWorld
 from tl_testkit.api.harness import Harness
 from tl_xer.synth import Scenario, make_xer, week_pair
@@ -67,6 +72,33 @@ class Cast:
 @pytest.fixture
 def cast(harness: Harness) -> Cast:
     return Cast(harness)
+
+
+@pytest.fixture
+def nina(harness: Harness, cast: Cast, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test-only: a person (role ``user``) who holds no word of the schedule module.
+
+    The shipped role table derives ``schedule.view`` for every account role, so the derived roles
+    of this one holder are emptied (the role-to-roles step of ``effective_roles``); everyone else
+    is untouched. ``cast.clients["nina"]`` is her client.
+    """
+    with harness.backend() as uow:
+        accounts.create_account(
+            uow, username="nina", display_name="nina", kind="person", roles=["user"],
+            password=prepare_password(PASSWORD), by="svc:test",
+        )  # fmt: skip
+    _, token = sessions.sign_in(harness.backend, username="nina", password=PASSWORD)
+    client = harness.client_for(None)
+    client.headers.update({"Authorization": f"Bearer {token}"})
+    cast.clients["nina"] = client
+    real = module_roles._derived  # pyright: ignore[reportPrivateUsage]
+
+    def derived(table: Any, holder: Any, module: str) -> frozenset[str]:
+        if holder.actor == "user:nina":
+            return frozenset()
+        return real(table, holder, module)
+
+    monkeypatch.setattr(module_roles, "_derived", derived)
 
 
 @pytest.fixture
@@ -235,6 +267,37 @@ def test_a_formula_name_is_guarded_in_csv_and_untouched_in_json(
 # --- the entry and the twin checks --------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("nina")
+@pytest.mark.parametrize("leaf", ["activities", "relationships"])
+def test_a_person_without_schedule_view_is_403_before_any_read(
+    cast: Cast, world: ScheduleWorld, monkeypatch: pytest.MonkeyPatch, leaf: str
+) -> None:
+    _, two = pair(world)
+    world.certify(two)
+    assert get(cast, "bob", leaf).status_code == 200  # the world is readable by a holder
+    calls: list[str] = []
+    for name in ("certified_activities", "certified_relationships"):
+        real = getattr(certified, name)
+
+        def spy(*args: Any, _real: Any = real, _name: str = name, **kwargs: Any) -> Any:
+            calls.append(_name)
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(certified, name, spy)
+    refused = [
+        get(cast, "nina", leaf),
+        get(cast, "nina", leaf, format="csv"),
+        get_at(cast, "nina", path=leaf_path(leaf, "NOPE")),  # not a 404: refused first
+    ]
+    for answer in refused:
+        assert answer.status_code == 403
+        assert answer.json()["error"] == "forbidden"
+    assert refused[0].content == refused[1].content == refused[2].content
+    assert get(cast, "agent", leaf).json()["error"] == "forbidden"
+    assert calls == []  # no read ran
+    assert get(cast, "bob", leaf).status_code == 200 and calls  # the spy does see a read
+
+
 @pytest.mark.parametrize("leaf", ["activities", "relationships"])
 def test_bad_paging_and_format_are_422(cast: Cast, world: ScheduleWorld, leaf: str) -> None:
     pair(world)
@@ -243,9 +306,7 @@ def test_bad_paging_and_format_are_422(cast: Cast, world: ScheduleWorld, leaf: s
 
 
 @pytest.mark.parametrize("leaf", ["activities", "relationships"])
-def test_no_word_and_agent_are_403_before_any_read(
-    cast: Cast, world: ScheduleWorld, leaf: str
-) -> None:
+def test_an_agent_is_403_before_any_read(cast: Cast, world: ScheduleWorld, leaf: str) -> None:
     _, two = pair(world)
     world.certify(two)
     for who in ("agent",):
@@ -273,6 +334,24 @@ def test_unknown_and_other_project_answer_one_404(
     assert misses[0].content == misses[1].content == misses[2].content
     csv_miss = get_at(cast, "bob", path=leaf_path(leaf, "NOPE"), format="csv")
     assert csv_miss.status_code == 404 and csv_miss.content == misses[0].content
+
+
+# --- rows missing after a restore -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("leaf", ["activities", "relationships"])
+def test_rows_missing_after_a_restore_answer_409_typed_rows_missing(
+    cast: Cast, world: ScheduleWorld, leaf: str
+) -> None:
+    _, two = pair(world)
+    world.certify(two)
+    with open_uow(world.db) as uow:
+        for table in (ACTIVITY_TABLE, RELATIONSHIP_TABLE):
+            uow.conn().execute(text(f"DELETE FROM {table} WHERE snapshot_id = :id"), {"id": two})
+    for params in ({}, {"format": "csv"}):
+        answer = get(cast, "bob", leaf, **params)
+        assert answer.status_code == 409, params
+        assert answer.json()["error"] == "typed_rows_missing"
 
 
 # --- immutability -----------------------------------------------------------------------------
