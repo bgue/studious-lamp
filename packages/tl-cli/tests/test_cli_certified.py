@@ -137,6 +137,70 @@ def test_ls_current_past_all_and_as_of_match_the_module(cast: Cast, tmp_path: Pa
     assert "no such certified schedule" in refused(cast.ursula, "ls", *P, "--schedule", "NOPE")
 
 
+def _certify_three(cast: Cast, tmp_path: Path) -> None:
+    """Three certifications of MAIN, so ``--status all`` lists three."""
+    published_pair(cast, tmp_path)
+    certify(cast, 1, "baseline")
+    certify(cast, 2, "update")
+    certify(cast, 2, "baseline")
+
+
+def test_ls_pages_and_ends_a_partial_page_with_the_footer(cast: Cast, tmp_path: Path) -> None:
+    _certify_three(cast, tmp_path)
+    first = run(cast.ursula, "ls", *P, "--status", "all", "--limit", "1", ok=True)
+    assert len(first) == 2  # one certification and the footer
+    assert first[-1] == "rows 1-1 of 3, next --offset 1"
+    last = run(cast.ursula, "ls", *P, "--status", "all", "--limit", "1", "--offset", "2", ok=True)
+    assert last[-1] == "rows 3-3 of 3"
+    assert len(last) == 2
+    walked: list[str] = []
+    offset = 0
+    while True:
+        lines = run(
+            cast.ursula,
+            "ls",
+            *P,
+            "--status",
+            "all",
+            "--limit",
+            "1",
+            "--offset",
+            str(offset),
+            ok=True,
+        )
+        walked += [x.split()[0] for x in lines if not x.startswith("rows ")]
+        if "next --offset" not in lines[-1]:
+            break
+        offset = int(lines[-1].rsplit(" ", 1)[1])
+    assert walked == listing_keys(cast, status="all")
+    assert len(walked) == len(set(walked)) == 3
+
+
+def test_ls_past_the_end_says_rows_zero_and_the_whole_list_has_no_footer(
+    cast: Cast, tmp_path: Path
+) -> None:
+    _certify_three(cast, tmp_path)
+    past_end = run(cast.ursula, "ls", *P, "--status", "all", "--offset", "9", ok=True)
+    assert past_end == ["rows 0 of 3"]
+    whole = run(cast.ursula, "ls", *P, "--status", "all", ok=True)
+    assert len(whole) == 3
+    assert not any(line.startswith("rows ") for line in whole)
+
+
+def test_ls_with_nothing_certified_says_none_also_with_an_offset(
+    cast: Cast, tmp_path: Path
+) -> None:
+    published_pair(cast, tmp_path)
+    assert run(cast.ursula, "ls", *P, "--offset", "1", ok=True) == ["none"]
+
+
+def test_ls_refuses_a_limit_outside_the_range_as_a_usage_error(cast: Cast, tmp_path: Path) -> None:
+    _certify_three(cast, tmp_path)
+    for limit in ("5001", "0"):
+        result = tl(cast.ursula, *CERT, "ls", *P, "--limit", limit, ok=False)
+        assert result.exit_code == 2
+
+
 # --- show ---------------------------------------------------------------------------------------
 
 
