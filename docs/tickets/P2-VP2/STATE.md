@@ -1,4 +1,4 @@
-# P2-VP2 STATE  r=9 base=570ad3aa head=07fc1c53 C=3 ck=0 gate=n/a wt=/home/user/wt/p2-vp2
+# P2-VP2 STATE  r=9 base=570ad3aa head=7e845f71 C=3 ck=0 gate=fail(done-gate ac17b39c, 22 red in 6 parts; triaged r9) wt=/home/user/wt/p2-vp2
 ## BOARD   (branch p2/vp2 e87d17e5; main 570ad3aa merged in; merge each item on pass by dependencies)
 S1 p mrg f b3964cd5 FRAG-0 parser; grammar frozen at tlf:1
 S6 p mrg f 3399da86 slot, max_count, 5 settings rows, pending row
@@ -32,6 +32,14 @@ T14c t abn - inspection form dropped (Q17 a); 0.2 pts to reserve
 T22 t stg f - tl file sweep-held + runbook (Sec11 F1); wave F1 MD
 T23 t stg l - tl model/scope print the external notice (Sec10 F2); wave F2 MD
 T24 t stg l - pin PendingUploads.open readers (Sec9 F5); wave F5 LO
+T25 t stg l - pins: 5 Models commands in api_proposals, document_controller (B)
+T26 t stg f - ModelsRule/StateError rows in api error table, tl-api dep (C)
+T27 t stg l - viewer rows pin names ui.web.viewer_pane, _navigation (D)
+T28 t stg l - durations baseline gets mod-models 96.54 (A: 3 ci_shards tests)
+T29 t stg f - walk candidates model_id (E: 5 conf walk + conformance walk)
+T30 t stg f - intent walk: serve app once before recording (F: 8 cases)
+T31a t stg l - move models_world to tl_testkit.models.world + module tests (G)
+T31b t stg l - 3 cross-dir loaders import it; needs T31a merged (G)
 ## DEC
 D1 2026-12-09 r1 plan over 10 items: plan check asked (rule 8); answered r2 in README Plan check
 D2 2026-12-09 r2 7 pieces, 9 tickets (not 12: 12 was after F10 alone; T04 T05 into S2, T13 into S9, T09 into S4, T19 added); README
@@ -91,7 +99,11 @@ D55 2026-12-09 r8 wave review fixes: F1 sweep is a CLI ticket T22 (no job kind: 
 D56 2026-12-09 r8 F4 not cheap: a no-op-UPDATE claim in `before` is a core interface change with a two-connection Postgres test, so F3 F4 S9-L1 go to one hardening row in DEFERRED.md, not a ticket
 D57 2026-12-09 r8 DONE docs written by me (prose, no code): ADR-0033 header and decision 5 amended for Q14 (PSL and origin rules in tl_core/viewer/, SHARED_PATH_HOSTS), tranche close notes (Sec8 c d, Q11 class writer, MOD-3 items), docs/reports/P2-VP2/RELEASE-NOTE.md (a to d), 7 DEFERRED rows
 D58 2026-12-09 r9 T14b staged: Q16 (a) answered; command is RaiseTechnical subtype rfi (no RaiseRFI), so it is already in photo_window.WINDOWED and gets 168 h, not 72 (question to orch); schema line + pins (test_access_words 99 to 100, access-words.md row) in the ticket under the owner approval; tier haiku
+D59 2026-12-10 r9 done-gate triage (ac17b39c, 22 red): no real regression in confidentiality; 4 pins moved by merged changes (A B D G), 1 error-table row (C), 1 walk row (E), 1 test warm-up (F); none red on trunk 570ad3aa except by the P2-VP2 change (F checked there: passes alone on trunk, fails alone on p2/vp2). Groups in the ticket headers
+D60 2026-12-10 r9 C: S4 errors.py assumed a subclass answers by its parent row; test_error_table says every ServiceError has its own row. Rows models_rule 422 and models_state 409 keep the parent statuses; tl-mod-models goes into tl-api dependencies (precedent T10b)
+D61 2026-12-10 r9 G: the rule is the test's own message (helper into packages/tl-testkit), not a new pinned loader; split by the section 6 check (12 files) into T31a (move, 8 files) then T31b (3 loaders)
 ## SEC
+r9 triage readings (for 9): E conf walk: T10 added GET /models/{model_id}; the walk asserts a path-parameter value list and had none; no marker came back (the failure is the guard, before any request). Models hidden-equals-missing is held by test_api_models (T10) and tl-mcp walk passed; the generic walk seed holds no Models record (Q19). F intent walk: not a leak: tl_web reads viewer.origin once per app at the first request (viewer_of), so the first recorded call has 6 more statements; same for any reader or reference; fixed by serving the app first (T30). D viewer origin: S3's two ui.web rows (D30) moved S2's pin; defaults true/false as designed; no origin rule changed
 Sec8 (S3 merge) done, no HI MD: F1 LO pane.py set_preferences lacks require_layer_writer (set_setting does not check: callers do); F2 LO preferences.py unreachable no-person branch answers the company-lock text; F3 LO lock/write race: SettingLockedError would answer 409 JSON not the fixed 403. All three folded into T07 (D50), fix with +t; open until T07 merges
 S3 carry for T08/MOD-2: the CSP header names the viewer origin on every answer, so a "no viewer text" check reads the body only; S3 mutants 5/5 killed
 S2 Sec3 F1 MD fixed@43516e6f (D43); F2 LO 64 KiB json cap counts UTF-16 units not bytes: DONE list; F3 LO dev mode gap when api.public_base_url is empty: DONE list
@@ -114,7 +126,9 @@ Q11 no class writer for Models records: tranche note WRITTEN r8; MOD-2 or any cl
 Q16 CLOSED r9 (a) (owner 2026-12-10, APPROVALS 07fc1c53): word added by T14b. Was: T14b: the RFI create row needs a view_word (the 404-hides rule in create.py calls normalise_word on it); correspondence has no fine read word in access-words.yaml (its reads use guard("correspondence.read")), so any value would raise AccessWordError. Options: (a) add `correspondence.view: read` to schema/settings/access-words.yaml (data, table word read, no agent holds it; I recommend this), (b) let create.py skip the hide rule for an empty view_word (command's own access check still applies; web code change) needs orch (owner if (a) counts as a permissions line) raised r5
 Q17 CLOSED r7 (a): T14c dropped (D49). The inspection photo form is a later wave (RecordInspectionResult needs its own route)
 Q18 texts of S8 F2 F3, T14 F1 F2 and the 3 unseen S6 LOs: orch holds them; paste into the DONE report or a note for the DEFERRED row needs orch raised r8
+Q19 the generic confidentiality walk seeds no Models record (T29 only fills the path parameter); a seeded restricted model in the walk is MOD-2 or a later row; orch to say if it must land before DONE needs orch raised r9
 ## NEXT
+0. r9 (gate triage): orch dispatches T25 to T30 and T31a (disjoint paths; T31b after T31a), reruns tl-sim rest, tl-web, tl-tui, tl-testkit, tl-xer parts (not run); then step 2 below on the fixed head
 1. orch dispatches one workflow T22 (full) T23 (lite) T24 (lite): disjoint paths; branches p2/vp2-t22-sweep-held, p2/vp2-t23-cli-notice, p2/vp2-t24-pin-pending; merge on pass
 2. then orch: whole gate (just gate), gate-pg on touched dirs (tl-core files, tl-cli, models, tl-web), openapi baseline, demo P2-VP2.sh; small re-check of the three fixes by diff (LO/MD rule), not a new review
 3. DONE round (final): docs/reports/P2-VP2.md (<= 80 lines, from this STATE), learnings, README/AGENTS.md rows (tl file sweep-held; web client table: Models, uploads, pane), README status, then 88 with REPORT
