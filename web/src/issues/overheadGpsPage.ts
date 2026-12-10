@@ -23,6 +23,7 @@ import { pageLayout } from './overheadPanel';
 import { progressPart } from './overheadProgress';
 import { CAPTION_JS } from './issueCaption';
 import { FIELD_RUNTIME_JS } from '../field/runtime.gen';
+import { FIELD_CSS } from '../field/css';
 
 const CSS = `
 main.xg{max-width:1280px;margin:0 auto;padding:12px}
@@ -134,7 +135,7 @@ var map=$('xo-map'),svg=$('xo-live'),ov=$('xo-ov'),rotG=$('xo-rot'),clG=$('xo-cl
 pinsG.parentNode.insertBefore(clG,pinsG);
 var pins={},pinEl={};G.pins.forEach(function(p){pins[p.n]=p;pinEl[p.n]=$('xo-p'+p.n)});
 var framed=false,vp={cx:0,cy:0,s:1},cal=CAL0,calPts=[],sel=null,me=null,follow=false,heading=null,watchId=null,oriOn=false,course=null,trail=[],rot=0,hup=false,sig='';
-var KEY='xo-cal:'+G.id,MOVING_MS=8000,TRAIL_MAX=30;
+var hooks=[],KEY='xo-cal:'+G.id,MOVING_MS=8000,TRAIL_MAX=30;
 var narrow=window.matchMedia?window.matchMedia('(max-width:700px)'):{matches:false};
 var lp={t:0,fired:false,x:0,y:0};
 var nb={peek:true,on:false,r:G.nb||25,same:false,touched:false,pref:null,anchor:null,mode:null,list:[],prev:null};
@@ -159,28 +160,31 @@ map.setAttribute('data-rot',String(Math.round(rot*10)/10));map.setAttribute('dat
 function applyView(){var z=size();svg.setAttribute('viewBox',(vp.cx-vp.s*z.w/2)+' '+(vp.cy-vp.s*z.h/2)+' '+(vp.s*z.w)+' '+(vp.s*z.h));svg.style.setProperty('--u',String(vp.s));svg.style.setProperty('--ur',(-rot)+'deg');
 rotG.setAttribute('transform','rotate('+rot+' '+vp.cx+' '+vp.cy+')');drawRose();scaleBar();clusters();caps()}
 // ---- captions: a short text beside each pin that shows, laid out in pixels so that none covers another (the same algorithm as the viewer's); a hidden one shows on hover
-function capEl(n,x,y,hov){var s=document.createElement('span');s.className='xg-cap'+(hov?' hov':'');s.setAttribute('data-n',String(n));s.textContent=pins[n].cap;s.style.left=Math.round(x)+'px';s.style.top=Math.round(y)+'px';return s}
+var fitS=1;function phoneUi(){return document.body.classList.contains('xf-phone')}
+function capText(n){return phoneUi()&&vp.s>fitS*0.5?'#'+n:pins[n].cap}
+function capEl(n,x,y,hov){var s=document.createElement('span');s.className='xg-cap'+(hov?' hov':'');s.setAttribute('data-n',String(n));s.textContent=capText(n);s.style.left=Math.round(x)+'px';s.style.top=Math.round(y)+'px';return s}
 var capHidden={};
 function caps(){var box=$('xo-caps');if(!box||!G.cap)return;var z=size(),items=[],all=[],n,p,q,x,y,res,i;
 for(n in pins){p=pins[n];if(pinEl[n]&&pinEl[n].classList.contains('cl'))continue;q=toScreen(p.x,p.y);x=q[0]+z.w/2;y=q[1]+z.h/2;if(x<-12||y<-12||x>z.w+12||y>z.h+12)continue;all.push({x:x,y:y});
-if(p.cap)items.push({id:p.n,x:x,y:y,w:XCAP.width(p.cap.length),h:XCAP.height(),priority:(p.n===sel?1e6:0)+(p.cr||0)})}
+if(p.cap)items.push({id:p.n,x:x,y:y,w:XCAP.width(capText(p.n).length,phoneUi()?13:11),h:XCAP.height(phoneUi()?13:11),priority:(p.n===sel?1e6:0)+(p.cr||0)})}
 res=XCAP.layout(items,{pinR:11,width:z.w,height:z.h,obstacles:all});
 box.textContent='';capHidden={};
 for(i=0;i<res.placed.length;i++)box.appendChild(capEl(res.placed[i].id,res.placed[i].x,res.placed[i].y,false));
 for(i=0;i<res.hidden.length;i++){q=toScreen(pins[res.hidden[i]].x,pins[res.hidden[i]].y);capHidden[res.hidden[i]]=[q[0]+z.w/2+13,q[1]+z.h/2-8]}
 box.setAttribute('data-shown',String(res.placed.length));box.setAttribute('data-hidden',String(res.hidden.length))}
 map.addEventListener('pointerover',function(e){var box=$('xo-caps');if(!box)return;var old=box.querySelector('.hov');if(old)old.remove();var pin=e.target.closest&&e.target.closest('.xo-pin');if(!pin)return;var n=Number(pin.getAttribute('data-n'));if(capHidden[n])box.appendChild(capEl(n,capHidden[n][0],capHidden[n][1],true))});
-function fit(){var z=size(),b=G.bounds;vp.s=Math.max((b[2]-b[0])/z.w,(b[3]-b[1])/z.h)*1.04;vp.cx=(b[0]+b[2])/2;vp.cy=-(b[1]+b[3])/2;applyView()}
+function fit(){var z=size(),b=G.bounds;vp.s=Math.max((b[2]-b[0])/z.w,(b[3]-b[1])/z.h)*1.04;fitS=vp.s;vp.cx=(b[0]+b[2])/2;vp.cy=-(b[1]+b[3])/2;applyView()}
 // the first fix after You are here frames the plan and the dot together (nearby positions only)
 function fitWith(p,acc){var z=size(),b=G.bounds,r=Math.min(Math.max(acc||0,3),60),x0=Math.min(b[0],p[0]-r),x1=Math.max(b[2],p[0]+r),y0=Math.min(b[1],p[1]-r),y1=Math.max(b[3],p[1]+r);vp.s=Math.max((x1-x0)/z.w,(y1-y0)/z.h)*1.1;vp.cx=(x0+x1)/2;vp.cy=-(y0+y1)/2;applyView()}
 function visible(n){var z=size(),m=20,p=pins[n],q=toScreen(p.x,p.y);return Math.abs(q[0])<z.w/2-m&&Math.abs(q[1])<z.h/2-m}
-function setFollow(on){follow=on;var b=$('xo-follow');if(b)b.setAttribute('aria-pressed',String(on))}
+function tell(){for(var hk=0;hk<hooks.length;hk++)hooks[hk]()}
+function setFollow(on){follow=on;var b=$('xo-follow');if(b)b.setAttribute('aria-pressed',String(on));tell()}
 // ---- pointer: pan, pinch, wheel, tap a pin or a cluster
 var ptrs={},nPtr=0,drag=null,pinch=null;
-map.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('.xg-cl,.xg-nr,.xg-menu'))return;lpStart(e);try{map.setPointerCapture(e.pointerId)}catch(x){}
+map.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('.xg-cl,.xg-nr,.xg-menu,.xf-fab'))return;lpStart(e);try{map.setPointerCapture(e.pointerId)}catch(x){}
 if(!ptrs[e.pointerId])nPtr++;ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
 if(nPtr===2){var k=Object.keys(ptrs),a=ptrs[k[0]],b=ptrs[k[1]];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:vp.s};drag=null;return}
-if(nPtr>2)return;drag={sx:e.clientX,sy:e.clientY,cx:vp.cx,cy:vp.cy,moved:false,target:e.target}});
+if(nPtr>2)return;drag={sx:e.clientX,sy:e.clientY,cx:vp.cx,cy:vp.cy,moved:false,target:e.target,touch:e.pointerType!=='mouse'}});
 map.addEventListener('pointermove',function(e){if(!ptrs[e.pointerId])return;ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
 if(pinch&&nPtr>=2){var k=Object.keys(ptrs),a=ptrs[k[0]],b=ptrs[k[1]],d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,p0=toPlan(mx,my);
 vp.s=Math.min(1e5,Math.max(1e-3,pinch.s*(pinch.d/Math.max(d,1))));var p1=toPlan(mx,my);vp.cx+=p0.x-p1.x;vp.cy-=p0.y-p1.y;applyView();return}
@@ -188,7 +192,10 @@ if(!drag)return;var dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Ma
 function end(e){lpStop();if(ptrs[e.pointerId]){delete ptrs[e.pointerId];nPtr--}if(nPtr<2)pinch=null;var d=drag;if(!d||nPtr)return;drag=null;
 if(lp.fired){lp.fired=false;return}
 if(!d.moved){var t=d.target&&d.target.closest?d.target:null,cl=t?t.closest('.xo-cluster'):null,pin=t?t.closest('.xo-pin'):null;
+if(!cl&&!pin&&d.touch){var h=nearestMark(d.sx,d.sy);if(h){cl=h.closest('.xo-cluster');pin=h.closest('.xo-pin')}}
 if(cl){tapCluster(cl);return}hideList();select(pin?(sel===Number(pin.getAttribute('data-n'))?null:Number(pin.getAttribute('data-n'))):null,true)}}
+// a thumb is wider than a pin: a tap within 22 px of a pin or a bubble (a 44 px target) takes the nearest one
+function nearestMark(x,y){var els=map.querySelectorAll('.xo-pin:not(.cl),.xo-cluster'),best=null,bd=22,i,r,d;for(i=0;i<els.length;i++){r=els[i].getBoundingClientRect();if(!r.width)continue;d=Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y);if(d<bd){bd=d;best=els[i]}}return best}
 map.addEventListener('pointerup',end);map.addEventListener('pointercancel',end);
 map.addEventListener('wheel',function(e){e.preventDefault();var p0=toPlan(e.clientX,e.clientY);vp.s=Math.min(1e5,Math.max(1e-3,vp.s*Math.exp(e.deltaY*0.0015)));var p1=toPlan(e.clientX,e.clientY);vp.cx+=p0.x-p1.x;vp.cy-=p0.y-p1.y;applyView()},{passive:false});
 map.addEventListener('dblclick',function(e){if(e.target.closest&&e.target.closest('.xg-cl,.xg-nr'))return;fit()});
@@ -217,7 +224,7 @@ function select(n,fromMap,noPan){
 sel=n;var i,ps=document.querySelectorAll('.xo-pin'),rs=document.querySelectorAll('#xo-table tbody tr');
 for(i=0;i<ps.length;i++)ps[i].classList[Number(ps[i].getAttribute('data-n'))===n?'add':'remove']('sel');
 for(i=0;i<rs.length;i++)rs[i].classList[Number(rs[i].getAttribute('data-n'))===n?'add':'remove']('sel');
-if(n!==null&&!noPan){if(!visible(n)){setFollow(false);vp.cx=pins[n].x;vp.cy=-pins[n].y;applyView()}if(!fromMap&&map.scrollIntoView)map.scrollIntoView({block:'nearest',behavior:'smooth'});}
+if(n!==null&&!noPan){if(!visible(n)){setFollow(false);vp.cx=pins[n].x;vp.cy=-pins[n].y;applyView()}if(!fromMap&&map.scrollIntoView&&!document.body.classList.contains('xf'))map.scrollIntoView({block:'nearest',behavior:'smooth'});}
 nbUpdate(true);clusters();draw();nav()}
 var tb=document.querySelector('#xo-table tbody');
 tb.addEventListener('click',function(e){if(e.target.closest('a'))return;var r=e.target.closest('tr');if(!r)return;var n=Number(r.getAttribute('data-n'));hideList();select(sel===n?null:n,false)});
@@ -252,7 +259,7 @@ else if(i){tr.textContent='Walk a few steps, or turn the compass on, for a turn 
 if(nx)nx.disabled=!me;if(at)at.disabled=!(me&&sel!==null&&!me.far);if(cr)cr.disabled=calPts.length===0;
 var cc=$('xo-cal');if(cc)cc.textContent=calText();
 var ds=document.querySelectorAll('td.xg-d'),k,r,n,v;for(k=0;k<ds.length;k++){r=ds[k].parentNode;n=Number(r.getAttribute('data-n'));v=me?info(n):null;ds[k].textContent=v?say(v):'';ds[k].setAttribute('data-v',v?String(v.d):'1000000000')}
-nbRender()}
+nbRender();tell()}
 function calText(){if(!calPts.length)return 'Calibration: none. Stand at a pin, select it and press I\\u2019m at this pin if the dot is not where you are.';
 var q=XG.vecToEnu(T,cal.ox,cal.oy),e=q[0],n=q[1],t='Calibrated with '+calPts.length+' pin'+(calPts.length>1?'s':'')+': shifted '+Math.abs(e).toFixed(1)+' m '+(e>=0?'east':'west')+' and '+Math.abs(n).toFixed(1)+' m '+(n>=0?'north':'south');
 if(cal.rot)t+=', turned '+(cal.rot*180/Math.PI).toFixed(1)+'\\u00B0';return t+'. For this session in this browser only.'}
@@ -295,7 +302,7 @@ if(DOE&&typeof DOE.requestPermission==='function'){try{DOE.requestPermission().t
 // The dot, its arrow and its cone sit in an upright (counter-rotated) group, so their angles add the map's turn. ---- Heading up: the way you face is up. The compass when there is one, else the walking direction; pins and labels stay upright.
 function upHeading(){return oriOn&&heading!==null?heading:(course&&course.brg!==null?course.brg:null)}
 function turnMap(){if(!hup)return;var h=upHeading();if(h===null)return;rot=XG.easeAngle(rot,XG.upRotation(h,northDeg()),0.35);applyView();draw()}
-function setHup(on){hup=on;var b=$('xo-hup');if(b)b.setAttribute('aria-pressed',String(on));
+function setHup(on){hup=on;var b=$('xo-hup');if(b)b.setAttribute('aria-pressed',String(on));tell();
 if(!on){rot=0;msg('hup','');applyView();draw();return}
 var h=upHeading();
 if(h===null)msg('hup','Heading up turns the map the way you face. It needs the compass or a few steps of walking to know that, so the map stays north up until then.','');
@@ -371,7 +378,7 @@ c=document.createElementNS(NS,'circle');c.setAttribute('id','xo-nbr');c.setAttri
 if(nb.mode==='this'){g=document.createElementNS(NS,'g');g.setAttribute('id','xo-nba');g.setAttribute('transform','translate('+x+' '+y+')');g.innerHTML='<g class="xo-u"><circle r="19" fill="none" stroke="#1a73e8" stroke-width="2.4" stroke-dasharray="4 3"/><circle r="26" fill="none" stroke="#1a73e8" stroke-width="1.4"/><path d="M-5 -34h10l-5 7z" fill="#1a73e8"/></g>';ov.appendChild(g)}
 if(sel!==null&&pins[sel]&&!(nb.mode==='this'&&sel===nb.anchor)){g=document.createElementNS(NS,'g');g.setAttribute('id','xo-ring');g.setAttribute('data-n',String(sel));g.setAttribute('transform','translate('+pins[sel].x+' '+(-pins[sel].y)+')');g.innerHTML='<g class="xo-u"><circle class="xo-ring" r="23" fill="none" stroke="#e5322d" stroke-width="3.4"/></g>';ov.appendChild(g)}}
 // on a phone the sheet (a peek) and the bottom bar cover the lower part of the map: the shown issue goes in the middle of the part that is still visible
-function nbScroll(){if(!narrow.matches)return;var b=$('xo-nb'),r=map.getBoundingClientRect(),h=b?b.getBoundingClientRect().height:0;window.scrollTo(0,Math.max(0,window.pageYOffset+r.top-h-4))}
+function nbScroll(){if(!narrow.matches||document.body.classList.contains('xf'))return;var b=$('xo-nb'),r=map.getBoundingClientRect(),h=b?b.getBoundingClientRect().height:0;window.scrollTo(0,Math.max(0,window.pageYOffset+r.top-h-4))}
 function visRect(){var r=map.getBoundingClientRect(),t=Math.max(r.top,0),b=Math.min(r.bottom,window.innerHeight),x=$('xo-nb');
 if(x&&getComputedStyle(x).position==='sticky'){var q=x.getBoundingClientRect();if(q.bottom>t&&q.top<=2)t=q.bottom}
 [$('xo-pp'),document.querySelector('.xg-nbflip')].forEach(function(e){if(!e||!e.offsetHeight||getComputedStyle(e).position!=='fixed')return;var k=e.getBoundingClientRect();if(k.top>t&&k.top<b)b=k.top});
@@ -450,6 +457,13 @@ if(G.hu&&G.cmp!==0)setHup(true);
 if(G.np&&pins[G.np]&&G.nbm!==0){nbStart();nb.pref='this';nb.anchor=G.np;nb.same=XG.nbSameDefault('this',nbLv(G.np));nbUpdate(false);
 var z0=size(),a0=pins[G.np];vp.s=Math.max(0.01,2*nb.r/T.sc/0.7/Math.min(z0.w,z0.h));vp.cx=a0.x;vp.cy=-a0.y;applyView();draw()}
 nav();
+// what the field runtime (src/field) may ask of this script: it never gets a position, only a distance and a bearing to an issue
+window.XO={pins:G.pins,page:{id:G.id,ex:G.ex||'',title:G.ti||'',marks:G.mk===1},sel:function(){return sel},select:function(n){hideList();select(n,false,true)},
+info:function(n){var i=me&&pins[n]?info(n):null;return i?{d:i.d,b:i.b}:null},fix:function(){return me?{acc:me.acc,far:me.far}:null},
+locating:function(){return watchId!==null},following:function(){return follow},headingUp:function(){return hup},hasCompass:function(){return G.cmp!==0},
+reveal:function(n,top,bot){var p=pins[n];if(!p)return;var z=size(),q=toScreen(p.x,p.y),cy=q[1]+z.h/2,m=28;
+if(Math.abs(q[0])>z.w/2-m||cy<top+m||cy>z.h-bot-m){var u=unrot(0,(top+(z.h-bot))/2-z.h/2);setFollow(false);vp.cx=p.x-u[0]*vp.s;vp.cy=-p.y-u[1]*vp.s;applyView();draw()}},
+on:function(f){hooks.push(f)},refit:function(){applyView()}};
 })();`;
 
 /** The compass rose, in a 64 x 64 box (-32 .. 32): a dial turned to true north, and a wedge for the way the device faces (shown once a compass reads). */
@@ -467,6 +481,8 @@ export interface LiveExt {
   headingUp?: boolean;
   /** The Nearby mode (default true). */
   nearbyMode?: boolean;
+  /** People on site can mark issues and send the marks back (default true). */
+  marks?: boolean;
 }
 
 export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: LayoutOptions = DEFAULT_LAYOUT, nearby?: number, nearPin?: number, ext: LiveExt = {}): string {
@@ -484,6 +500,9 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   for (const ch of `${d.modelName}|${d.date.toISOString()}|${d.pins.length}|${geo.lat}|${geo.lon}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   const data = {
     id: h.toString(16),
+    ex: d.date.toISOString(),
+    ti: d.title ?? d.modelName,
+    ...(ext.marks === false ? {} : { mk: 1 }),
     gps: true,
     nb: parseNearby(nearby) ?? NEARBY_DEFAULT,
     ...(nearPin !== undefined && wantNb && d.pins.some((p) => p.n === nearPin) ? { np: nearPin } : {}),
@@ -492,7 +511,7 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
     source: geo.source,
     bounds: d.bounds.map((v) => Math.round(v * 100) / 100),
     north: d.northDeg,
-    pins: d.pins.map((p) => ({ n: p.n, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, p: priorityRank(p.priority), ...(p.level ? { lv: p.level } : {}), t: p.title, c: p.colour, ...(p.caption ? { cap: p.caption, cr: p.capRank ?? 0 } : {}) })),
+    pins: d.pins.map((p) => ({ n: p.n, g: p.guid, s: p.status, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, lat: p.lat, lon: p.lon, o: isOpenIssue(p.status) ? 1 : 0, p: priorityRank(p.priority), ...(p.level ? { lv: p.level } : {}), t: p.title, c: p.colour, ...(p.caption ? { cap: p.caption, cr: p.capRank ?? 0 } : {}) })),
   };
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const { head, rows } = tableParts(d, true);
@@ -511,7 +530,7 @@ export function buildLiveHtml(d: OverheadData, shotsIn?: ShotsData, layout: Layo
   const dark = th.dark ? `\n.xg-map{background:${th.bg};border-color:${th.frameStroke}}` : '';
   const mapHtml = `<div class="xg-map" id="xo-map">${live}<div class="xg-sb" id="xo-sb" style="width:${Math.ceil(sb0.px) + 56}px"></div><div class="xg-nr" id="xo-nr" title="Compass rose: tap to turn the compass on">${roseSvg()}</div><div class="xg-cl" id="xo-cl-list" hidden></div>${hasCap ? '<div id="xo-caps" aria-hidden="true"></div>' : ''}</div><div class="xg-menu" id="xo-nb-menu" role="menu" hidden><button type="button" role="menuitem" id="xo-nb-menu-go"></button></div>`;
   const lay = pageLayout(d, layout, mapHtml, shots ? shotsMarkup(shots, d) : null, false);
-  const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}`;
+  const css = `${HTML_CSS}\n${lookPageCss(d.look ?? 'solid')}\n${styleFor(d.look ?? 'solid')}\n${CSS}${dark}${shots ? `\n${SHOTS_CSS}` : ''}${lay ? `\n${lay.css}` : ''}${progressPart(d.progress, 'css')}\n${FIELD_CSS}`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy()}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(title)}</title>
 <style>${css}</style></head><body><main class="xg${wantCmp ? '' : ' xg-nocmp'}${wantNb ? '' : ' xg-nonb'}">

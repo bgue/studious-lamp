@@ -223,8 +223,14 @@ describe('the HTML builder', () => {
 
   it('the script of the page sends nothing: no network API, no position in any URL it builds', () => {
     const html = buildOverheadHtml(dataOf(true).d, { gps: true });
-    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
-    expect(scripts).not.toMatch(/\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts|postMessage|indexedDB|document\.cookie|new Image)\b/);
+    const scripts = [...html.matchAll(/<script(?: id="xf-runtime")?>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
+    expect(scripts).not.toMatch(/\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts|postMessage|document\.cookie)\b/);
+    // `new Image` stays out of the page's own script; the field runtime draws photos on a canvas and may decode one (src/field/photo.ts)
+    const own = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
+    expect(own).not.toMatch(/\b(indexedDB|new Image)\b/);
+    // IndexedDB (the photos of the field marks) is the runtime's only: the position is never put there (nothing in src/field reads it)
+    const rt = /<script id="xf-runtime">([\s\S]*?)<\/script>/.exec(html)![1]!;
+    expect(rt).not.toMatch(/geolocation|watchPosition|getCurrentPosition|latitude|longitude/);
     // the only URLs the script builds: the maps-app links (the issue's place)
     const urls = [...scripts.matchAll(/['"](geo:|https?:\/\/)[^'"]*['"]/g)].map((m) => m[0]);
     expect(urls.length).toBeGreaterThan(2);

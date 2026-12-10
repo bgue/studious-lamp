@@ -55,6 +55,14 @@ async function waitForServer() {
 }
 
 let failed = false;
+/** In the field shell the calibration and the old Next button sit behind "About this file": open it, click, close it again. */
+async function inAbout(pg, sel) {
+  const btn = pg.locator('#xf-about-btn');
+  const opened = (await btn.count()) > 0 && !(await pg.locator(sel).isVisible());
+  if (opened) await btn.click();
+  await pg.click(sel);
+  if (opened && (await pg.locator(sel).isVisible())) await btn.click();
+}
 /** The exported page keeps the Nearby options (chips, Near this/me, the Near # field) in a collapsed group: open it, act, close it. */
 async function npo(np, how, sel, val) {
   const was = await np.evaluate(() => document.getElementById('xo-nb').classList.contains('open'));
@@ -306,6 +314,9 @@ try {
   await pg.waitForFunction(() => document.querySelectorAll('#xp-near button').length > 0, null, { timeout: 5000 });
   const nearBtns = await pg.locator('#xp-near button').count();
   check('selecting a pin lists the nearest activities to mark (up to 6)', nearBtns >= 1 && nearBtns <= 6, String(nearBtns));
+  // the progress block lives behind "About this file" in the field shell
+  const openAbout = async () => { if ((await pg.locator('#xf-about-btn').count()) && !(await pg.locator('#xp-save').isVisible())) await pg.click('#xf-about-btn'); };
+  await openAbout();
   const code0 = await pg.locator('#xp-near button').first().getAttribute('data-c');
   await pg.locator('#xp-near button').first().click();
   await pg.fill('#xp-note', 'rebar done');
@@ -314,6 +325,7 @@ try {
   check('Installed adds a mark to the list and enables saving', listed === 1 && !(await pg.locator('#xp-save').isDisabled()) && (await pg.textContent('#xp-list')).includes(code0), (await pg.textContent('#xp-list')).slice(0, 80));
   await pg.reload();
   check('the mark is kept by the page after a reload (localStorage)', (await pg.locator('#xp-list li').count()) === 1);
+  await openAbout();
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#xp-save')]);
   const dlPath = join(tmp, 'dl.progress.json');
   await dl.saveAs(dlPath);
@@ -337,7 +349,7 @@ try {
   // ------------------------------------------------------------ the exported file, with a mocked position
   const requests = [];
   const open = async (opts = {}) => {
-    const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1100, height: 900 }, ...(opts.mobile ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}), geolocation: opts.geo ?? at(1, 4, 3), permissions: opts.deny ? [] : ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer'] });
+    const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1100, height: 900 }, ...(opts.mobile ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : opts.dsf ? { deviceScaleFactor: opts.dsf } : {}), geolocation: opts.geo ?? at(1, 4, 3), permissions: opts.deny ? [] : ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer'] });
     const page = await ctx.newPage();
     watch(page, opts.tag ?? 'file');
     page.on('request', (r) => { if (!r.url().startsWith('data:')) requests.push(r.url()); });
@@ -394,9 +406,9 @@ try {
   const rank = pinsOpen.map((p) => ({ n: p.n, d: hav(here.latitude, here.longitude, p.lat, p.lon) })).sort((a, b) => a.d - b.d).map((x) => x.n);
   await page.click('#xo-r2'); // deselect pin 2: the nearest is then the nearest to the position
   check('a second tap on the row deselects', (await page.locator('.xo-pin.sel').count()) === 0);
-  await page.click('#xo-next');
+  await page.click('#xf-next');
   const sel1 = await page.evaluate(() => Number(document.querySelector('.xo-pin.sel')?.dataset.n));
-  await page.click('#xo-next');
+  await page.click('#xf-next');
   const sel2 = await page.evaluate(() => Number(document.querySelector('.xo-pin.sel')?.dataset.n));
   check('Next nearest open issue: the nearest open one first, then the next', sel1 === rank[0] && sel2 === rank[1] && !pinsOpen.every((p) => p.n !== sel1) && ![3, 6].includes(sel1) && ![3, 6].includes(sel2), `${rank.join(',')} got ${sel1}, ${sel2}`);
 
@@ -424,7 +436,7 @@ try {
   await tapPin(page, 1);
   const before = await me(page);
   check('before calibrating the dot is off the pin by about 20 m', Math.hypot(before.x - P(1).x, before.y - P(1).y) > 15, JSON.stringify(before));
-  await page.click('#xo-here');
+  await inAbout(page, '#xo-here');
   const after = await me(page);
   check('"I\'m at this pin" puts the dot on the pin', Math.hypot(after.x - P(1).x, after.y - P(1).y) < 0.05, JSON.stringify(after));
   const calTxt = await page.textContent('#xo-cal');
@@ -439,7 +451,7 @@ try {
   await ctx.setGeolocation({ latitude: ll4[0], longitude: ll4[1], accuracy: 5 });
   await page.waitForFunction((x) => Math.abs(Number(document.getElementById('xo-me').dataset.x) - x) > 1, prevX);
   await tapPin(page, 4);
-  await page.click('#xo-here');
+  await inAbout(page, '#xo-here');
   const cal2 = await page.textContent('#xo-cal');
   const m4 = await me(page);
   check('two pins also fix the rotation', /Calibrated with 2 pins.*turned -?\d+\.\d°/.test(cal2) && Math.hypot(m4.x - P(4).x, m4.y - P(4).y) < 0.05, cal2);
@@ -449,7 +461,7 @@ try {
   await page.reload();
   await page.waitForSelector('#xo-gps-btn');
   check('the calibration is kept in the page for the session (localStorage)', /Calibrated with 2 pins/.test(await page.textContent('#xo-cal')));
-  await page.click('#xo-calreset');
+  await inAbout(page, '#xo-calreset');
   check('Reset calibration clears it', /Calibration: none/.test(await page.textContent('#xo-cal')) && (await page.locator('#xo-calreset').isDisabled()));
   const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('xo-cal:')).length);
   check('and removes what was stored', stored === 0, String(stored));
@@ -701,6 +713,7 @@ try {
     const want = fromPin(4);
     check('nearPin: flipping walks the list from the anchor and the anchor stays "Near #4"', /^Near #4 /.test(i2.anchor) && i2.pos.startsWith('2 of') && i2.sel === want[1]?.n, JSON.stringify([i2, want.slice(0, 3)]));
     const press = async (n, hold, button) => {
+      await np.evaluate(() => document.getElementById('xo-fit').click()); // the list column narrows the plan: fit it so the pin is in view
       await np.locator(`#xo-p${n}`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
       const b = await np.locator(`#xo-p${n}`).boundingBox();
       await np.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
@@ -742,84 +755,135 @@ try {
     await w.ctx.close();
   }
 
-  // the phone, 360 px: everything within reach of one thumb, and the map stays in view while flipping
+  // ------------------------------------------------------------ the phone (WP4 shell, WP5 one Next bar): iPhone 13 portrait and landscape
+  const fxAfter = process.env.FX_AFTER || shots;
+  const farAway = { latitude: P(1).lat - 72, longitude: P(1).lon, accuracy: 8 }; // about 8,000 km south of the pins
+  const audit = (pg) => pg.evaluate(() => {
+    const vis = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none' && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth; };
+    const tap = [...document.querySelectorAll('button, a[href], input:not([type=hidden]), select, summary, textarea, [role=button], [role=menuitem], #xo-table tbody tr')].filter(vis)
+      .map((e) => { const r = e.getBoundingClientRect(); return { id: e.id || e.className || e.tagName, w: Math.round(r.width), h: Math.round(r.height) }; }).filter((x) => x.w < 44 || x.h < 44);
+    const txt = [];
+    for (const e of document.body.querySelectorAll('*')) {
+      if (e.closest('svg, script, style, template') || !vis(e)) continue;
+      if (![...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) continue;
+      const f = parseFloat(getComputedStyle(e).fontSize);
+      if (f < 12) txt.push({ id: e.id || e.className || e.tagName, f, t: e.textContent.trim().slice(0, 20) });
+    }
+    return { tap, txt, sh: document.documentElement.scrollHeight, ih: innerHeight, sw: document.documentElement.scrollWidth, iw: innerWidth };
+  });
+  const pairs = (pg) => pg.evaluate(() => {
+    const vis = (e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none'; };
+    const bs = [...document.querySelectorAll('button')].filter(vis).map((b) => b.textContent.replace(/[^A-Za-z]/g, ''));
+    return { prev: bs.filter((t) => /^Prev(ious)?$/.test(t)).length, next: bs.filter((t) => /^Next(nearest.*)?$/.test(t)).length };
+  });
+  const rect = (pg, sel) => pg.evaluate((q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, b: r.bottom }; }, sel);
+  const selNow = (pg) => pg.evaluate(() => { const e = document.querySelector('.xo-pin.sel'); return e ? Number(e.dataset.n) : null; });
   {
-    const ph = await open({ mobile: true, viewport: { width: 360, height: 740 }, tag: 'nearby-phone', geo: at(1, 3.7, 2.3) });
+    // portrait, GPS on, a warning showing (the fix is 60 m wide)
+    const ph = await open({ mobile: true, viewport: { width: 390, height: 844 }, tag: 'phone', geo: { ...at(1, 3.7, 2.3), accuracy: 60 } });
     const pp = ph.page;
-    await pp.click('#xo-gps-btn');
+    await pp.waitForSelector('#xf-next');
+    // no fix yet: Next walks every issue in level and number order
+    const walk = [];
+    for (let k = 0; k < G.pins.length + 1; k++) { await pp.click('#xf-next'); walk.push(await selNow(pp)); }
+    const wantOrder = await pp.evaluate(() => [...window.XO.pins].sort((a, b) => (a.lv || '￿').localeCompare(b.lv || '￿', undefined, { numeric: true }) || a.n - b.n).map((p) => p.n));
+    check('phone, no position: Next walks all issues in level and number order, then wraps', JSON.stringify(walk.slice(0, -1)) === JSON.stringify(wantOrder) && walk.at(-1) === wantOrder[0], `${walk.join(',')} want ${wantOrder.join(',')}`);
+    await pp.click('#xf-loc');
     await pp.waitForSelector('#xo-dot');
-    await pp.click('#xo-nb-btn');
-    const sum0 = await pp.evaluate(() => ({ text: document.getElementById('xo-nb-opts').textContent, optsShown: document.getElementById('xo-nb-optbox').offsetHeight > 0, boxH: Math.round(document.getElementById('xo-nb').getBoundingClientRect().height) }));
-    check('phone: the Nearby controls are one compact row ("Near me · 25 m · N within 25 m"), the options folded away', /^Near me · 25 m · \d+ within 25 m$/.test(sum0.text) && !sum0.optsShown && sum0.boxH <= 60, JSON.stringify(sum0));
-    await pp.click('#xo-nb-opts');
-    check('phone: the row opens to the anchor, radius and same level', await pp.evaluate(() => document.getElementById('xo-nb-optbox').offsetHeight > 100));
-    await pp.click('.xg-chip[data-r="100"]');
-    await pp.click('#xo-nb-opts');
-    await pp.click('#xo-nb-next');
-    await pp.waitForTimeout(300);
-    const state = () => pp.evaluate(() => {
-      const r = (e) => e.getBoundingClientRect();
-      const m = r(document.getElementById('map') || document.getElementById('xo-map'));
-      let t = Math.max(m.top, 0), b = Math.min(m.bottom, innerHeight);
-      const nbx = document.getElementById('xo-nb'), q = r(nbx);
-      if (getComputedStyle(nbx).position === 'sticky' && q.bottom > t && q.top <= 2) t = q.bottom;
-      for (const e of [document.getElementById('xo-pp'), document.querySelector('.xg-nbflip')]) if (e && e.offsetHeight && getComputedStyle(e).position === 'fixed') { const k = r(e); if (k.top > t && k.top < b) b = k.top; }
-      const sel = document.querySelector('.xo-pin.sel'), pr = sel ? r(sel) : null, cx = pr ? pr.left + pr.width / 2 : -1, cy = pr ? pr.top + pr.height / 2 : -1;
-      const pc = document.getElementById('xo-pp-c');
-      return {
-        frac: (b - t) / innerHeight, mapFrac: (Math.min(m.bottom, innerHeight) - Math.max(m.top, 0)) / innerHeight, inside: cx >= m.left && cx <= m.right && cy >= t && cy <= b, cy: Math.round(cy), t: Math.round(t), b: Math.round(b),
-        peek: document.getElementById('xo-pp').classList.contains('peek'), content: pc.offsetHeight > 0, pos: document.getElementById('xo-nb-pos').textContent, sel: Number(sel?.dataset.n),
-        line: document.getElementById('xo-pp-nb').textContent, title: document.getElementById('xo-pp-h').textContent, sx: document.documentElement.scrollWidth > innerWidth + 1,
-      };
-    });
-    const flipShots = [];
-    for (let k = 0; k < 3; k++) { await pp.click('#xo-nb-next'); await pp.waitForTimeout(150); flipShots.push(await state()); }
-    check('phone 360x740: the map keeps at least 55% of the screen while flipping', flipShots.every((x) => x.frac >= 0.55), JSON.stringify(flipShots.map((x) => [x.frac.toFixed(2), x.mapFrac.toFixed(2)])));
-    check('phone: the shown issue is in the visible part of the map, above the peek, at every step', flipShots.every((x) => x.inside), JSON.stringify(flipShots.map((x) => [x.cy, x.t, x.b])));
-    const f0 = flipShots[2];
-    check('phone: the sheet is a compact peek: number and title, type and status chip, "18 m NE · 3 of 7"', f0.peek && !f0.content && /^#\d+ /.test(f0.title) && /^\w+ · \w+\d* ?.*\d+ of \d+ · \d+ m [NESW]{1,2}/.test(f0.line) && f0.pos === '4 of 6', JSON.stringify([f0.peek, f0.content, f0.title, f0.line, f0.pos]));
-    // expand by a tap on the peek; Prev and Next in both states
-    const before = flipShots[2].pos;
-    await pp.click('#xo-nb-prev');
-    const peekPrev = await state();
-    check('phone: Prev and Next step within the peek', peekPrev.peek && peekPrev.pos !== before && peekPrev.inside, `${before} -> ${peekPrev.pos}`);
-    const box = await pp.locator('#xo-pp-nb').boundingBox();
-    await pp.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-    const exp = await state();
-    check('phone: a tap on the peek expands it to the full properties', !exp.peek && exp.content, JSON.stringify([exp.peek, exp.content]));
-    await pp.screenshot({ path: join(shots, 'gps-nearby-phone-expanded.png') });
-    await pp.click('#xo-nb-next');
-    const e1 = await state();
-    await pp.click('#xo-pp-next');
-    const e2 = await state();
-    await pp.click('#xo-pp-prev');
-    const e3 = await state();
-    check('phone: Prev and Next (the bar and the sheet) step within the expanded sheet, which stays expanded', !e1.peek && !e2.peek && !e3.peek && new Set([peekPrev.pos, e1.pos, e2.pos]).size === 3 && e3.pos === e1.pos, [peekPrev.pos, e1.pos, e2.pos, e3.pos].join('|'));
-    const drag = (dy) => pp.evaluate((d) => { const b = document.getElementById('xo-pp-nb'), r = b.getBoundingClientRect(); const ev = (t, y) => new PointerEvent(t, { pointerType: 'touch', pointerId: 11, clientX: r.left + 100, clientY: y, bubbles: true }); b.dispatchEvent(ev('pointerdown', r.top + 10)); b.dispatchEvent(ev('pointerup', r.top + 10 + d)); }, dy);
-    await drag(70);
-    const down = await state();
-    await drag(-70);
-    const up = await state();
-    check('phone: dragging the sheet down makes it a peek again, up expands it', down.peek && !down.content && !up.peek && up.content, JSON.stringify([down.peek, up.peek]));
-    await drag(70);
-    await pp.click('#xo-nb-next');
-    const back = await state();
-    check('phone: no sideways scroll, and the pin is still in the visible map after expanding and collapsing', !back.sx && back.peek && back.inside, JSON.stringify([back.sx, back.peek, back.inside]));
-    const lay = await pp.evaluate(() => {
-      const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-      const bs = [...document.querySelectorAll('#xo-nb button, .xo-pp.open button, #xo-nb-btn, #xo-gps-btn')].filter(vis).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id || b.className, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right) }; });
-      const fl = document.querySelector('.xg-nbflip').getBoundingClientRect();
-      return { small: bs.filter((b) => b.w < 44 || b.h < 44), over: bs.filter((b) => b.right > innerWidth), n: bs.length, flipBottom: Math.round(fl.bottom), flipH: Math.round(fl.height), vh: innerHeight };
-    });
-    check('phone 360 px: every visible Nearby and sheet button at least 44 px, nothing past the right edge', lay.small.length === 0 && lay.over.length === 0 && lay.n >= 6, JSON.stringify(lay));
-    check('phone: Prev and Next sit in a bar at the bottom of the screen (thumb reach)', lay.flipBottom >= lay.vh - 2 && lay.flipH >= 56, `${lay.flipBottom} of ${lay.vh}`);
-    await pp.screenshot({ path: join(shots, 'gps-nearby-phone.png') });
+    await pp.waitForFunction(() => document.querySelectorAll('#xo-gps-msg li').length > 0);
+    if (await pp.locator('#xf-sh-x').isVisible()) await pp.click('#xf-sh-x');
+    const warn = await pp.evaluate(() => { const li = document.querySelector('#xo-gps-msg li'); if (!li) return null; const r = li.getBoundingClientRect(); return { t: li.textContent.slice(0, 60), shown: r.height > 0 && r.bottom > 0 }; });
+    const mp = await rect(pp, '#xo-map');
+    const a0 = await audit(pp);
+    check('phone portrait, GPS on and a warning showing: the plan top is at 48 px or less and fills 70% of the screen', !!warn?.shown && mp.y <= 48 && mp.h >= 0.7 * 844, JSON.stringify([warn, mp.y, Math.round(mp.h)]));
+    check('phone portrait: the page does not scroll (scrollHeight equals innerHeight, no sideways scroll)', a0.sh === a0.ih && a0.sw <= a0.iw, JSON.stringify([a0.sh, a0.ih, a0.sw, a0.iw]));
+    check('phone portrait: no tappable element under 44 px and no text under 12 px', a0.tap.length === 0 && a0.txt.length === 0, JSON.stringify([a0.tap.slice(0, 4), a0.txt.slice(0, 4)]));
+    check('phone portrait: exactly one pair of Prev and Next', JSON.stringify(await pairs(pp)) === '{"prev":1,"next":1}', JSON.stringify(await pairs(pp)));
+    await pp.screenshot({ path: join(fxAfter, 'phone-portrait.png') });
+    // select one: the sheet opens, the plan keeps its place, the same audit holds
+    await pp.evaluate(() => window.XO.select(2));
+    await pp.waitForTimeout(400);
+    const a1 = await audit(pp);
+    const mp1 = await rect(pp, '#xo-map');
+    check('phone portrait with an issue selected: no page scroll, no small target, no small text, one Prev and Next', a1.sh === a1.ih && a1.tap.length === 0 && a1.txt.length === 0 && JSON.stringify(await pairs(pp)) === '{"prev":1,"next":1}' && mp1.y <= 48, JSON.stringify([a1.sh, a1.ih, a1.tap.slice(0, 4), a1.txt.slice(0, 4), mp1.y]));
+    await pp.screenshot({ path: join(fxAfter, 'phone-portrait-selected.png') });
+    // the list overlay and About
+    await pp.click('#xf-menu-btn');
+    await pp.click('#xf-menu-list');
+    const a2 = await audit(pp);
+    check('phone portrait, the list open: no small target, no small text, no page scroll', a2.tap.length === 0 && a2.txt.length === 0 && a2.sh === a2.ih, JSON.stringify([a2.tap.slice(0, 4), a2.txt.slice(0, 4), a2.sh, a2.ih]));
+    await pp.screenshot({ path: join(fxAfter, 'phone-portrait-list.png') });
+    await pp.keyboard.press('Escape');
+    await pp.click('#xf-menu-btn');
+    await pp.click('#xf-menu-about');
+    const a3 = await audit(pp);
+    check('phone portrait, About open: no small target, no small text, no page scroll', a3.tap.length === 0 && a3.txt.length === 0 && a3.sh === a3.ih, JSON.stringify([a3.tap.slice(0, 4), a3.txt.slice(0, 4), a3.sh, a3.ih]));
+    await pp.screenshot({ path: join(fxAfter, 'phone-portrait-about.png') });
     await ph.ctx.close();
+  }
+  {
+    // with a position: Next goes to the nearest open issue first, then the next nearest
+    const ph = await open({ mobile: true, viewport: { width: 390, height: 844 }, tag: 'phone-near', geo: at(1, 3.7, 2.3) });
+    const pp = ph.page;
+    await pp.click('#xf-loc');
+    await pp.waitForSelector('#xo-dot');
+    const here = at(1, 3.7, 2.3);
+    const rankNear = pinsOpen.map((p) => ({ n: p.n, d: hav(here.latitude, here.longitude, p.lat, p.lon) })).sort((x, y) => x.d - y.d).map((x) => x.n);
+    await pp.waitForFunction(() => /Nearest: #\d+/.test(document.getElementById('xf-nav-main').textContent));
+    await pp.click('#xf-next');
+    const s1 = await selNow(pp);
+    await pp.click('#xf-next');
+    const s2 = await selNow(pp);
+    check('phone with a position: Next selects the nearest open issue, then the next nearest', s1 === rankNear[0] && s2 === rankNear[1], `${rankNear.join(',')} got ${s1}, ${s2}`);
+    await ph.ctx.close();
+  }
+  {
+    // 8,000 km away: the bar never dead-ends; it names the nearest issue and how far, and Next selects it
+    const ph = await open({ mobile: true, viewport: { width: 390, height: 844 }, tag: 'phone-far', geo: farAway });
+    const pp = ph.page;
+    await pp.click('#xf-loc');
+    await pp.waitForSelector('#xo-dot', { state: 'attached' }).catch(() => undefined);
+    await pp.waitForFunction(() => /Nearest: #\d+/.test(document.getElementById('xf-nav-main')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => undefined);
+    const bar = await pp.evaluate(() => ({ main: document.getElementById('xf-nav-main').textContent, sub: document.getElementById('xf-nav-sub').textContent }));
+    const rankFar = pinsOpen.map((p) => ({ n: p.n, d: hav(farAway.latitude, farAway.longitude, p.lat, p.lon) })).sort((x, y) => x.d - y.d);
+    const m = /^Nearest: #(\d+)$/.exec(bar.main), km = /^(\d[\d,]*) km$/.exec(bar.sub);
+    check('phone, a fix 8,000 km away: the bar reads "Nearest: #n" with the distance in km', !!m && Number(m[1]) === rankFar[0].n && !!km && Math.abs(Number(km[1].replace(/,/g, '')) - rankFar[0].d / 1000) < 60 && Number(km[1].replace(/,/g, '')) > 7000, JSON.stringify([bar, rankFar[0].n, Math.round(rankFar[0].d / 1000)]));
+    await pp.click('#xf-next');
+    check('phone, a fix 8,000 km away: Next selects the nearest issue', (await selNow(pp)) === rankFar[0].n, String(await selNow(pp)));
+    await ph.ctx.close();
+  }
+  {
+    // landscape: the plan keeps at least 45% of the width, with no scroll
+    const ph = await open({ mobile: true, viewport: { width: 844, height: 390 }, tag: 'phone-land', geo: { ...at(1, 3.7, 2.3), accuracy: 60 } });
+    const pp = ph.page;
+    await pp.click('#xf-loc');
+    await pp.waitForSelector('#xo-dot');
+    const al = await audit(pp);
+    const ml = await rect(pp, '#xo-map');
+    check('phone landscape: the plan is at least 45% of the width, no page scroll', ml.w >= 0.45 * 844 && ml.x >= 0 && ml.x + ml.w <= 844 && al.sh === al.ih && al.sw <= al.iw, JSON.stringify([Math.round(ml.x), Math.round(ml.w), al.sh, al.ih]));
+    check('phone landscape: no small target, no small text, one Prev and Next', al.tap.length === 0 && al.txt.length === 0 && JSON.stringify(await pairs(pp)) === '{"prev":1,"next":1}', JSON.stringify([al.tap.slice(0, 4), al.txt.slice(0, 4), await pairs(pp)]));
+    await pp.screenshot({ path: join(fxAfter, 'phone-landscape.png') });
+    await pp.evaluate(() => window.XO.select(2));
+    await pp.waitForTimeout(400);
+    const ml2 = await rect(pp, '#xo-map');
+    const al2 = await audit(pp);
+    check('phone landscape with an issue selected: the plan stays at least 45% of the width, no page scroll, no small target', ml2.w >= 0.45 * 844 && al2.sh === al2.ih && al2.tap.length === 0 && al2.txt.length === 0, JSON.stringify([Math.round(ml2.w), al2.sh, al2.ih, al2.tap.slice(0, 3), al2.txt.slice(0, 3)]));
+    await pp.screenshot({ path: join(fxAfter, 'phone-landscape-selected.png') });
+    await ph.ctx.close();
+  }
+  {
+    // desktop: the same shell with the old toolbar and the properties column
+    const dk = await open({ viewport: { width: 1400, height: 900 }, dsf: 2, tag: 'desktop-shell' });
+    await dk.page.waitForSelector('#xf-next');
+    await dk.page.evaluate(() => window.XO.select(2));
+    await dk.page.waitForTimeout(400);
+    await dk.page.screenshot({ path: join(fxAfter, 'desktop.png') });
+    await dk.ctx.close();
   }
 
   // ------------------------------------------------------------ denied, not secure, privacy
   const den = await open({ deny: true, tag: 'denied' });
-  await den.page.click('#xo-gps-btn');
+  await den.page.evaluate(() => document.getElementById('xo-gps-btn').click());
   await den.page.waitForFunction(() => /permission was denied/.test(document.getElementById('xo-gps-msg').textContent));
   check('permission denied gives a clear message and the button is back', (await den.page.textContent('#xo-gps-btn')) === 'You are here' && /Allow location for this page/.test((await msgs(den.page)).join(' ')), (await msgs(den.page)).join(' | ').slice(0, 140));
   await den.ctx.close();
@@ -829,19 +893,6 @@ try {
   const insMsg = (await msgs(ins.page)).join(' | ');
   check('a page that is not a secure context says so', /plain http.*https/.test(insMsg) && (await me(ins.page)) === null, insMsg.slice(0, 140));
   await ins.ctx.close();
-
-  // the phone
-  const ph = await open({ mobile: true, viewport: { width: 390, height: 844 }, tag: 'phone' });
-  await ph.page.click('#xo-gps-btn');
-  await ph.page.waitForSelector('#xo-dot');
-  await ph.page.evaluate(() => document.querySelector('#xo-r2 td').click());
-  const lay = await ph.page.evaluate(() => ({ scrollX: document.documentElement.scrollWidth > innerWidth + 1, btn: [...document.querySelectorAll('.xg-bar button,.xg-nav button')].every((b) => b.getBoundingClientRect().width > 40 && b.getBoundingClientRect().height >= 36), map: document.getElementById('xo-map').getBoundingClientRect().height }));
-  check('phone: no sideways scroll, big buttons, a tall map', !lay.scrollX && lay.btn && lay.map > 300, JSON.stringify(lay));
-  await ph.page.evaluate(() => window.scrollTo(0, 0));
-  await ph.page.screenshot({ path: join(shots, 'gps-phone.png') });
-  await ph.page.evaluate(() => document.getElementById('xo-nav').scrollIntoView());
-  await ph.page.screenshot({ path: join(shots, 'gps-phone-nav.png') });
-  await ph.ctx.close();
 
   // the privacy ledger: every request of every page above
   const urls = requests.filter((u) => !u.startsWith('file:'));

@@ -20,7 +20,7 @@ describe('field runtime build', () => {
   it('is one plain script: nothing that ends a script element, no import, no network API', () => {
     expect(FIELD_RUNTIME_JS).not.toMatch(/<\/script|<!--/i);
     expect(FIELD_RUNTIME_JS).not.toMatch(/^\s*(import|export)\s/m);
-    expect(FIELD_RUNTIME_JS).not.toMatch(/\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts|postMessage|document\.cookie|new Image)\b/);
+    expect(FIELD_RUNTIME_JS).not.toMatch(/\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts|postMessage|document\.cookie)\b/);
     expect(() => new Function(FIELD_RUNTIME_JS)).not.toThrow();
   });
 
