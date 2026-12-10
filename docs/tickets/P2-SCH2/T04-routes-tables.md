@@ -31,7 +31,7 @@ CSV, paged so that no page ever cuts rows silently.
   Entry: `_view_reader` (`guard("schedule.certified.read")`, then the word `schedule.view` on the project) before any read;
   one 404 `no such certified schedule`; `limit` over 5000 is 422, never clamped; a page past the end is 200 with no rows and
   the true `total` (not an error).
-- `certified.py` raises `ScheduleNotFoundError` (404 row exists) and `TypedRowsMissingError` (503 `schedule_unavailable`, rows not yet
+- `certified.py` raises `ScheduleNotFoundError` (404 row exists) and `TypedRowsMissingError` (409 `typed_rows_missing` per `tl_api/errors.py`, rows not yet
   restored: never an empty page); the routes catch neither. The route's `project` path value is the bare project key; scope is
   `project:<project>` and the headers' `activities_path` already use the bare key, so the links are followable.
 - Reads only. No dependency. Regenerate `docs/reference/openapi.json` and `route_order.txt` with the repo commands; if T03

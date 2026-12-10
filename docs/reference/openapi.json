@@ -626,6 +626,209 @@
         "title": "ActivityLink",
         "type": "object"
       },
+      "ActivityRowOut": {
+        "properties": {
+          "activity_id": {
+            "title": "Activity Id",
+            "type": "string"
+          },
+          "actual_finish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Finish"
+          },
+          "actual_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Start"
+          },
+          "calendar_id": {
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "calendar_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Name"
+          },
+          "critical": {
+            "title": "Critical",
+            "type": "boolean"
+          },
+          "early_finish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Early Finish"
+          },
+          "early_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Early Start"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "percent_complete": {
+            "title": "Percent Complete",
+            "type": "number"
+          },
+          "remaining_duration_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Duration Days"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_finish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Finish"
+          },
+          "target_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Start"
+          },
+          "total_float_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Float Days"
+          },
+          "wbs_id": {
+            "title": "Wbs Id",
+            "type": "string"
+          },
+          "wbs_path": {
+            "title": "Wbs Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activity_id",
+          "name",
+          "wbs_id",
+          "wbs_path",
+          "calendar_id",
+          "calendar_name",
+          "status",
+          "target_start",
+          "target_finish",
+          "early_start",
+          "early_finish",
+          "actual_start",
+          "actual_finish",
+          "percent_complete",
+          "remaining_duration_days",
+          "total_float_days",
+          "critical"
+        ],
+        "title": "ActivityRowOut",
+        "type": "object"
+      },
+      "ActivityTable": {
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/CertifiedScheduleView"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "header",
+          "total",
+          "offset",
+          "limit",
+          "next_offset",
+          "rows"
+        ],
+        "title": "ActivityTable",
+        "type": "object"
+      },
       "AddCodeValueBody": {
         "additionalProperties": false,
         "properties": {
@@ -4394,6 +4597,188 @@
           "reason"
         ],
         "title": "CancelRequisitionBody",
+        "type": "object"
+      },
+      "CertifiedScheduleView": {
+        "properties": {
+          "activities_path": {
+            "title": "Activities Path",
+            "type": "string"
+          },
+          "activity_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Count"
+          },
+          "certified_at": {
+            "title": "Certified At",
+            "type": "string"
+          },
+          "certified_by": {
+            "title": "Certified By",
+            "type": "string"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Date"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "p6_project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P6 Project"
+          },
+          "p6_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P6 Version"
+          },
+          "relationship_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship Count"
+          },
+          "relationships_path": {
+            "title": "Relationships Path",
+            "type": "string"
+          },
+          "schedule": {
+            "title": "Schedule",
+            "type": "string"
+          },
+          "snapshot_number": {
+            "title": "Snapshot Number",
+            "type": "integer"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sha256"
+          },
+          "status": {
+            "enum": [
+              "current",
+              "past"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "superseded_by_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded By Number"
+          },
+          "typed_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typed Sha256"
+          }
+        },
+        "required": [
+          "schedule",
+          "number",
+          "key",
+          "kind",
+          "status",
+          "superseded_by_number",
+          "certified_by",
+          "certified_at",
+          "note",
+          "snapshot_number",
+          "data_date",
+          "source_name",
+          "source_sha256",
+          "typed_sha256",
+          "activity_count",
+          "relationship_count",
+          "p6_version",
+          "p6_project",
+          "activities_path",
+          "relationships_path"
+        ],
+        "title": "CertifiedScheduleView",
         "type": "object"
       },
       "CertifyScheduleSnapshotBody": {
@@ -35138,6 +35523,81 @@
           "seq"
         ],
         "title": "RelationshipRow",
+        "type": "object"
+      },
+      "RelationshipRowOut": {
+        "properties": {
+          "lag_hours": {
+            "title": "Lag Hours",
+            "type": "number"
+          },
+          "pred_activity_id": {
+            "title": "Pred Activity Id",
+            "type": "string"
+          },
+          "relationship_type": {
+            "title": "Relationship Type",
+            "type": "string"
+          },
+          "succ_activity_id": {
+            "title": "Succ Activity Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pred_activity_id",
+          "succ_activity_id",
+          "relationship_type",
+          "lag_hours"
+        ],
+        "title": "RelationshipRowOut",
+        "type": "object"
+      },
+      "RelationshipTable": {
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/CertifiedScheduleView"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RelationshipRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "header",
+          "total",
+          "offset",
+          "limit",
+          "next_offset",
+          "rows"
+        ],
+        "title": "RelationshipTable",
         "type": "object"
       },
       "ReleaseArgs": {
@@ -104095,6 +104555,306 @@
         "summary": "Get Weekly Plan",
         "tags": [
           "awp"
+        ]
+      }
+    },
+    "/projects/{project}/certified-schedules/{schedule}/{number}/activities": {
+      "get": {
+        "description": "The activities of one certification, a page at a time (JSON, or CSV with paging headers).\n\n404 ``schedule_not_found`` for a missing, other-project or unknown certification.",
+        "operationId": "list_certified_activities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule",
+            "required": true,
+            "schema": {
+              "title": "Schedule",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "json (default) or csv.",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "description": "json (default) or csv.",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many rows (1 to 5000).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "description": "At most this many rows (1 to 5000).",
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The first row of the page.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "The first row of the page.",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityTable"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Certified Activities",
+        "tags": [
+          "schedule"
+        ]
+      }
+    },
+    "/projects/{project}/certified-schedules/{schedule}/{number}/relationships": {
+      "get": {
+        "description": "The relationships of one certification, in file order, a page at a time (JSON, or CSV with\npaging headers).\n\n404 ``schedule_not_found`` for a missing, other-project or unknown certification.",
+        "operationId": "list_certified_relationships",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "schedule",
+            "required": true,
+            "schema": {
+              "title": "Schedule",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "json (default) or csv.",
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "description": "json (default) or csv.",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many rows (1 to 5000).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "description": "At most this many rows (1 to 5000).",
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The first row of the page.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "The first row of the page.",
+              "maximum": 1000000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipTable"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing or unknown bearer token."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Refused by the authorizer, the agent propose-only rule or a quarantine rule."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such resource."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Version conflict, state conflict or failed workflow guard."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "The request is well formed but cannot be applied."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Certified Relationships",
+        "tags": [
+          "schedule"
         ]
       }
     },

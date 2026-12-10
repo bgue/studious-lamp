@@ -395,6 +395,7 @@ AGENT_MAY_NOT = {
     "admin.agents.list",
     "people.read",  # P2-UX1-U1b: the names of the people on a project, closed to agents
     "qr.read",  # P2-QR-T06: the QR register, export and resolve reads are closed to agents
+    "schedule.certified.read",  # P2-SCH2-T04: the certified schedule reads are closed to agents
     "models.view",  # P2-VP2-T10: the Models reads are closed to agents
     "forms.read",  # V3-F1a, V3-F2: the routes stay closed; agents read through the five mcp.* tools
     # P2-QR-T06 ruling 13: controller acts of the IP modules, closed to agents (they propose)
@@ -425,6 +426,8 @@ AGENT_MAY_NOT = {
     "control.command.RetireChecklist",
     # qr: revoking a scan code is the controller's decision
     "control.command.RevokeScanCode",
+    # schedule: certifying a snapshot is a person's signature, never delegated (schedule.certify)
+    "control.command.CertifyScheduleSnapshot",
     # requisitions (P2-I4A): approval, rejection and work order scheduling and close
     "control.command.ApproveRequisition",
     "control.command.RejectRequisition",
