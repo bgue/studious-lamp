@@ -39,8 +39,13 @@ D23 2026-12-10 r6 orchestrator ruling (supersedes the "until listed" half of D7,
 D24 2026-12-10 r6 T03 and T05 carried, no deviations: T03 list+header 9 tests (pin lines in route_order, openapi regenerated, nina patch as T04); T05 default harness is open so closed-ness tested with an authorizer; reads return `certified.py` models; refusal text has the SDK prefix `Error executing tool <name>:`; two-ticket fit: T06b+T08 now (T08 is the T09 gate), T07 with T09 r7
 D25 2026-12-10 orch T07 finding: a company admin reads certified schedules by the platform rule (`effective_roles` step 2, an admin holds every module word); the ticket line 'admin is not clearance' withdrawn; test flipped to 200, no production change. T08 accepted: only report tail (both backends) and F2 (clause 8 checks the denial record, not the text `not allowed`).
 ## SEC
-(none yet; rows named in README "Security rows")
+F1 MD open Agents can read certification headers (kind, note, hashes, data date) through `GET /events` and `/stream` (platform rule: events are open to agents unless a type is confidential; schedule declares none). Not P2-SCH2 code. Orchestrator: accepted as a platform finding; owner to decide with Q9 (fix = hide `Certification.Made` via the `confidential` hook, a core change).
+F2 LO accepted generic reads give key and title only; `lake_query` already exposes silver activity tables (old); `tl certified` CLI reads the DB with no word check as `tl xer` does (shell needed).
+F3 LO accepted agent 403 text differs from the person 403 text; nothing sensitive.
+F4 LO accepted `number: int` unbounded on the table routes (404 anyway); header route bounds it.
+F5-F7 LO accepted bounded slicing in Python; `sim-*` back-dating is the platform rule; concurrent certify number clash is caught by the unique index (response mapping not checked).
 ## OPEN
+Q9b the events feed shows certification headers to agent tokens (SEC F1); owner decides with Q9 whether to hide `Certification.Made` from agents needs owner raised r7
 Q1 "certified on 2026-03-01" = day certified (default) or latest data date on or before; default applied needs owner raised r1
 Q2 may a mistaken certification be withdrawn (default no; certify again) needs owner raised r1
 Q3 how the reporting tool signs in (default service account with viewer role; agents closed) needs owner raised r1
