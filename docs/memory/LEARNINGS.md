@@ -341,3 +341,19 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-VP2-5** · 2026-12-10 · tags: process, tests
   A whole-suite part that runs close to an hour shows load flakes (5 s waits around a real server restart). Triage by running the file alone on the head and on trunk: passes alone is a flake, fails alone on the head only is a regression. A loosened wait is not a fix.
   Evidence: D62 (live_remote banner test passes alone 4/4). Status: active
+
+- **L-P2-SCH2-1** · 2026-12-10 · tags: process, tooling
+  `just gate | tee .gate/summary.txt` fails when `.gate/` is missing, because `gate.sh` creates it only after `tee` opens the file: run `mkdir -p .gate` first. A long-lived branch must take its base branch's fixes before its DONE gate; P2-SCH2 ran red parts that the merged P2-VP2 triage fixes (T25 to T32) cleared.
+  Evidence: T09 report (deviation 3, gate note); merge 3dac73f5b. Status: active
+
+- **L-P2-SCH2-2** · 2026-12-10 · tags: tests, api
+  An `admin` account holds every module word (`effective_roles` step 2), and every shipped non-admin role derives `schedule.view`. A ticket rule that an admin is refused must say so explicitly, and a "no word" reader needs a one-holder patch of the derived words (or a per-project `viewer` module grant).
+  Evidence: T07 report, D25; T04 report (deviation 2). Status: active
+
+- **L-P2-SCH2-3** · 2026-12-10 · tags: tests
+  Default `status=current` returns the baseline plus the latest update, so `total` does not grow when a new update is certified: use `status=all` for counts. The same XER bytes cannot make two snapshots of one schedule (`DuplicateSnapshotError`): change the file for each snapshot.
+  Evidence: T07 report (learnings). Status: active
+
+- **L-P2-SCH2-4** · 2026-12-10 · tags: tooling, process
+  A CLI group's name comes from its attribute (`certified_app` gives `certified`, `tl_cli.main._group_name`): copy it from `tl <group> --help`, never from a staged note. Trace each docs claim to a report or test before writing it.
+  Evidence: T09 report (deviation 1, review fixes). Status: active

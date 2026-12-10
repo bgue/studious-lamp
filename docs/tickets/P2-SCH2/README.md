@@ -1,7 +1,7 @@
 # P2-SCH2 — Certified schedules and a simple read API for downstream reporting
 
-Status: building (r1 2026-12-10 plan; S1 and T02 merged; r2 dispatches S2; T01 to T09 staged). 2 pieces, 9 tickets: under the
-10-ticket line, so no plan check. Live board: `STATE.md`.
+Status: review (C3 reached: every item merged; C4 whole-suite gate, gate-pg and the merge to `p2/vp2` are the orchestrator's). 2 pieces,
+10 tickets (T06b added in r6): under the 10-ticket line at planning, so no plan check. Board: `STATE.md`. Report: `docs/reports/P2-SCH2.md`.
 Sources: owner direction 2026-12-10 ("give the XERs a simplified API out with our DB for current (and past) certified
 schedules; useful for downstream reporting"), `docs/build-spec/roadmap-2026-12-10.md` row 1 and Open S1 to S3, ADR-0034
 (no legacy, no migration: every shape below is final), ADR-0015 (the schedule module), ADR-0029 (module hooks).
@@ -72,19 +72,20 @@ abandoned. C4 whole-suite gate, `gate-pg` on the touched directories, demo on bo
 
 ## Items
 Tier B = builder piece; H = implementer ticket. Sec = a row for the security review. Rev = review tier.
-| ID | Title | Tier | Depends | Sec | Rev | Wave |
-|---|---|---|---|---|---|---|
-| S1 | Certification schema, event, projector, setting `schedule.certification_kinds`, words `schedule.view` and `schedule.certify`, registry reads | B | `p2/sch` | yes | full | 1 |
-| T02 | `certified_csv.py`: column tuples and the CSV writer with the injection guard | H | - | yes | full | 1 |
-| S2 | `CertifyScheduleSnapshot` and its rules, `certified_rules.py` (current, past, in force on a day), `ScheduleWorld.certify`, hook refs with stub routers, tool registrar and CLI group, dependencies and lock | B | S1 | yes | full | 2 |
-| T01 | `certified.py`: view models and the four reads (list, header, activities page, relationships page) | H | S2, T02 | yes | full | 3 |
-| T03 | Routes `routes_certified.py`: list and header | H | T01 | yes | full | 4 |
-| T04 | Routes `routes_certified_tables.py`: activities and relationships, JSON and CSV with the paging headers | H | T01 | yes | full | 4 |
-| T06 | CLI group `tl certified` (reads and `certify`) | H | T01 | - | full | 4 |
-| T05 | MCP tools (four reads), registered; agents stay closed (D23) | H | T01 | yes | full | 5 |
-| T07 | Walking test as five readers over the routes | H | T03, T04 | yes | full | 5 |
-| T08 | Demo script and driver | H | T04, T06 | - | full | 5 |
-| T09 | Docs: reference page, runbook, module README and AGENTS, spec page, root `AGENTS.md` row | H | T08 | - | lite | 6 |
+| ID | Title | Tier | Depends | Sec | Rev | Wave | Status |
+|---|---|---|---|---|---|---|---|
+| S1 | Certification schema, event, projector, setting `schedule.certification_kinds`, words `schedule.view` and `schedule.certify`, registry reads | B | `p2/sch` | yes | full | 1 | mrg |
+| T02 | `certified_csv.py`: column tuples and the CSV writer with the injection guard | H | - | yes | full | 1 | mrg |
+| S2 | `CertifyScheduleSnapshot` and its rules, `certified_rules.py` (current, past, in force on a day), `ScheduleWorld.certify`, hook refs with stub routers, tool registrar and CLI group, dependencies and lock | B | S1 | yes | full | 2 | mrg |
+| T01 | `certified.py`: view models and the four reads (list, header, activities page, relationships page) | H | S2, T02 | yes | full | 3 | mrg |
+| T03 | Routes `routes_certified.py`: list and header | H | T01 | yes | full | 4 | mrg |
+| T04 | Routes `routes_certified_tables.py`: activities and relationships, JSON and CSV with the paging headers | H | T01 | yes | full | 4 | mrg |
+| T06 | CLI group `tl certified` (reads and `certify`) | H | T01 | - | full | 4 | mrg |
+| T05 | MCP tools (four reads), registered; agents stay closed (D23) | H | T01 | yes | full | 5 | mrg |
+| T06b | `tl certified ls` takes `--limit` and `--offset` and ends a partial page with a footer (D22) | H | T06 | - | full | 5 | mrg |
+| T07 | Walking test as five readers over the routes | H | T03, T04 | yes | full | 5 | mrg |
+| T08 | Demo script and driver | H | T04, T06 | - | full | 5 | mrg |
+| T09 | Docs: reference page, runbook, module README and AGENTS, spec page, root `AGENTS.md` row | H | T08 | - | lite | 6 | mrg |
 
 ### Follow-up slice (not scheduled; needs its own plan round and plan check)
 The display tail, `roadmap-2026-11-07.md` row 5 (P2-SCHED, wave 4: 3 pieces and 8 tickets): a text Gantt in the terminal
@@ -94,7 +95,7 @@ so it is planned after C3 as P2-SCH3. The graphical Gantt waits for the web incr
 ## Waves (workflows of at most 3 items; two heavy runs at once)
 W1 S1 + workflow {T02} (disjoint: schema and registry, one new file). W2 S2. W3 T01. W4 workflow {T03, T04, T06}: the
 route tickets both regenerate `route_order.txt` and `openapi.json`; the second to merge regenerates them (code 131).
-W5 workflow {T05, T07, T08}. W6 T09. Then DONE.
+W5 workflow {T05, T07, T08} and T06b. W6 T09. Then DONE.
 
 ## Approvals (APPROVALS lines before merge; the orchestrator never self-approves)
 - S1: schema `schema/modules/schedule/{certification,events,module}.yaml` (additive), setting `schedule.certification_kinds`,

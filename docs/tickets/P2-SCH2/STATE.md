@@ -1,17 +1,17 @@
-# P2-SCH2 STATE  r=6 base=0713afe6 C=2 ck=1 gate=n/a wt=/home/user/wt/p2-sch
-## BOARD   (r6; merged: S1 ac2e98d, T02 3f56a96, S2 711bfa3, T01 c681aa0, T06 b936a93, T04 010f933, T03 e774968, T05 bfef430; p2/sch head 0713afe6)
+# P2-SCH2 STATE  r=8 base=0713afe6 head=125e62f9b C=4 DONE ck=1 gate=pending wt=/home/user/wt/p2-sch
+## BOARD   (r8 final: every item merged; p2/sch head 125e62f9b, p2/vp2 merged in at 3dac73f5b)
 S1 p mrg f ac2e98d schema, setting, words, projector, reads; APPROVALS 572d1029
 T02 t mrg f 3f56a96 CSV column lists + writer, 17 tests
 S2 p mrg f 711bfa3 command, rules, helper, hook stubs, deps+lock; APPROVALS written
-T01 t mrg f c681aa0 certified.py views; g0 12 sq, 23 pg (author); orch runs pg leg at DONE
-T04 t mrg f 010f933 tables JSON+CSV; owns Ctx Reader Limit Offset READ_ACTION; 409 typed_rows_missing
-T06 t mrg f b936a93 tl certified ls show activities relationships certify; g0 f 1
-T03 t mrg f e774968 routes list+header; 9 tests; g0 f 1; no deviations
-T05 t mrg f bfef430 four MCP read tools; CERTIFIED_MCP_ACTIONS exported, NOT listed (D23); g0 f 1
-T06b t disp f - ls --limit/--offset + footer (D22); `T06b-ls-paging.md`
-T08 t disp f - demo script+driver; clause 8 = agents refused (D23)
-T07 t stg f - walk five readers + MCP agent-closed test; dispatch r7
-T09 t stg l - docs; waits T08 and T06b
+T01 t mrg f c681aa0 certified.py views; 12 sq, 23 pg (author)
+T06 t mrg f b936a93 tl certified ls show activities relationships certify
+T04 t mrg f 010f933 tables JSON+CSV; 409 typed_rows_missing
+T03 t mrg f e774968 routes list+header; 9 tests; no deviations
+T05 t mrg f bfef430 four MCP read tools; registered, agents closed (D23)
+T06b t mrg f c2663c6 ls --limit/--offset + footer (D22)
+T07 t mrg f 03bc6b3 five readers walk; admin reads by platform rule (D25)
+T08 t mrg f 6d4cd9d demo script+driver; demo PASS both adapters
+T09 t mrg l 125e62f docs; BLOCKED label corrected to done (VP2 fixes merged)
 ## DEC
 D1 2026-12-10 certification = new record `schedule.Certification`, key MAIN#C<n>, insert-only, no state; "current" derived (highest number per schedule+kind), "past" = the rest; no supersede event; S1 S2
 D2 2026-12-10 certifiable snapshot states: Published and Superseded only (not Valid, Void, Invalid); one snapshot may hold several kinds; same snapshot+kind while current refused; S2
@@ -38,6 +38,7 @@ D22 2026-12-10 r5 T06 answers: footer line on table format only: accepted; certi
 D23 2026-12-10 r6 orchestrator ruling (supersedes the "until listed" half of D7, D21, Q6): `CERTIFIED_MCP_ACTIONS` is NOT added to identity.py; agent tokens stay closed to certified schedules (owner default Q3, Q9); T05 tools registered but unreachable by agents; reporting reads through an ordinary account holding schedule.view (service account, viewer role). T07 proves refusal (routes 403 before lookup; MCP real authorizer refuses, set disjoint from MCP_ACTIONS); T08 clause 8 and README demo 8 rewritten; T09 told. README Approvals line removed
 D24 2026-12-10 r6 T03 and T05 carried, no deviations: T03 list+header 9 tests (pin lines in route_order, openapi regenerated, nina patch as T04); T05 default harness is open so closed-ness tested with an authorizer; reads return `certified.py` models; refusal text has the SDK prefix `Error executing tool <name>:`; two-ticket fit: T06b+T08 now (T08 is the T09 gate), T07 with T09 r7
 D25 2026-12-10 orch T07 finding: a company admin reads certified schedules by the platform rule (`effective_roles` step 2, an admin holds every module word); the ticket line 'admin is not clearance' withdrawn; test flipped to 200, no production change. T08 accepted: only report tail (both backends) and F2 (clause 8 checks the denial record, not the text `not allowed`).
+D26 2026-12-10 r8 close-out: report `docs/reports/P2-SCH2.md`, learnings L-P2-SCH2-1..4, README table final (T06b added); gate lines in the report left for the orchestrator
 ## SEC
 F1 MD open Agents can read certification headers (kind, note, hashes, data date) through `GET /events` and `/stream` (platform rule: events are open to agents unless a type is confidential; schedule declares none). Not P2-SCH2 code. Orchestrator: accepted as a platform finding; owner to decide with Q9 (fix = hide `Certification.Made` via the `confidential` hook, a core change).
 F2 LO accepted generic reads give key and title only; `lake_query` already exposes silver activity tables (old); `tl certified` CLI reads the DB with no word check as `tl xer` does (shell needed).
@@ -55,11 +56,10 @@ Q6 closed r6: ruling D23 = agents stay closed, tools not listed (was: list after
 Q9 should agent tokens ever read certified schedules (default no: closed; the four MCP tools exist, no agent reaches them; reporting signs in as a service account with a viewer role; adding CERTIFIED_MCP_ACTIONS to identity.py is a one-line owner-approved change) needs owner raised r6
 Q7 closed r3: no layering failure in S2. Q8 closed r3: APPROVALS line written.
 ## NEXT
-1. Orchestrator: run T06b and T08 (heavy cap 2); merge when P. T06b gate: test_cli_certified.py + test_module_cli_groups.py. T08: `just demo P2-SCH2` both adapters once.
-2. r7: T07 (walk + MCP agent-closed test) and T09 (docs; needs T08 and T06b merged). Notes in both tickets.
-3. Then 88: whole-suite gate, gate-pg on schedule, tl-api, tl-mcp, tl-cli dirs touched, demo both adapters, security review on the Sec rows (agents refused is a Sec row).
-4. Pins to union after each merge: route order, openapi, settings, access words, test_auth_review; `just gen` last. No identity.py edit.
-5. After DONE: plan P2-SCH3 (display tail) in its own round; owner Qs Q1-Q5, Q9 go in the report.
+1. Orchestrator: whole-suite gate and gate-pg on the touched directories (schedule, tl-api, tl-mcp, tl-cli); fill the two gate lines in the report.
+2. Orchestrator: STATUS line in `docs/reports/STATUS.md`.
+3. Orchestrator: merge p2/sch to p2/vp2.
+4. Supervisor: plan P2-SCH3 (display tail) in its own round, with a plan check; owner Qs Q1 to Q5, Q9, Q9b, S3 go to the owner from the report.
 ## REFS
 Plan `docs/tickets/P2-SCH2/README.md`; pieces `S1-certification-schema.md`, `S2-certify-command.md`; tickets `T01`..`T09`. Roadmap `docs/build-spec/roadmap-2026-12-10.md` row 1, Open S1-S3. Patterns: tl-mod-qr (`module.py` row type, `routes.py`), `tl_api/routes/punch.py:_view_reader`, `tl_cli/xer.py` publish, `dev/demos/P2-PUNCH.sh`, `docs/tickets/P2-QR/` plan shape. Module code (read r1): `packages/tl-modules/schedule/src/tl_mod_schedule/{registry,views,resolver,compare,module}.py`. Worktrees `/home/user/wt/sch/<id-lowercase>`. T01 report `docs/reports/P2-SCH2/T01.md`.
 ## TRAPS
