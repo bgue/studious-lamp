@@ -395,6 +395,7 @@ AGENT_MAY_NOT = {
     "admin.agents.list",
     "people.read",  # P2-UX1-U1b: the names of the people on a project, closed to agents
     "qr.read",  # P2-QR-T06: the QR register, export and resolve reads are closed to agents
+    "schedule.certified.read",  # P2-SCH2-T04: the certified schedule reads are closed to agents
     "models.view",  # P2-VP2-T10: the Models reads are closed to agents
     "forms.read",  # V3-F1a, V3-F2: the routes stay closed; agents read through the five mcp.* tools
     # P2-QR-T06 ruling 13: controller acts of the IP modules, closed to agents (they propose)
