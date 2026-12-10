@@ -137,6 +137,8 @@ GET /projects/{project}/schedules/{code}/orphans
 GET /projects/{project}/schedules/{code}/activity-details/{activity_id:path}
 GET /projects/{project}/schedules/{code}/activity-trends/{activity_id:path}
 GET /projects/{project}/schedules/{code}/activity-resolutions/{activity_id:path}
+GET /projects/{project}/certified-schedules
+GET /projects/{project}/certified-schedules/{schedule}/{number}
 GET /projects/{project}/certified-schedules/{schedule}/{number}/activities
 GET /projects/{project}/certified-schedules/{schedule}/{number}/relationships
 GET /projects/{project}/records/{record_id}/activity-links
