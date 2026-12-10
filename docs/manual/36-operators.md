@@ -877,6 +877,7 @@ Needs: model.
 - `panel` (string, `open` / `closed` / `none`, default `"closed"`): html: the properties panel.
 - `gps` (boolean, default `true`): html: the live map (needs a model with a location; the page has none without).
 - `compass` (boolean, default `true`): html: the compass rose and button.
+- `marks` (boolean, default `true`): html: people on site can mark issues, add a note or a photo and send the file back (needs gps).
 - `headingUp` (boolean, default `false`): html: start with the map turned the way the device faces.
 - `nearbyMode` (boolean, default `true`): html: the Nearby row.
 - `nearby` (number, 5..500, default `25`): html: the radius Nearby starts with.
@@ -921,6 +922,7 @@ Needs: viewer.
 - `compass` (boolean, default `true`): html with gps: the compass rose and button (default true).
 - `headingUp` (boolean, default `false`): html with gps: start with the map turned the way the device faces.
 - `nearbyMode` (boolean, default `true`): html with gps: the Nearby mode (a single compact row: previous, "3 of 7 - 18 m NE", next, radius).
+- `marks` (boolean, default `true`): html with gps: people on site can mark issues, add a note or a photo and send the file back.
 - `look` (string, `current` / `solid` / `ghost` / `xray` / `glow` / `cutaway`, default `"current"`): How the plan is drawn, after the display modes of the viewer: solid (the plan as it is), ghost (pale translucent fills with thin outlines, the elements the issues are anchored to solid), xray (dark ground, outlines only that build up where elements overlap, anchored elements brighter), glow (dark ground, everything dim, anchored elements and pins glow), cutaway (only elements that start below a cut height, so roofs and upper decks do not hide the grade). current: the display mode of the viewer, solid without one.
 - `cut` (number, optional): look cutaway: the cut elevation in metres (IFC z). Default: the highest issue plus 1.5 m.
 - `render` (boolean, default `false`): Draw the 3D pictures into the HTML, with the same code as the viewer's HTML export. The viewer draws them with its own renderer (the on-screen view is put back afterwards); the command line needs Playwright with Chromium (xray run issues.overhead --render) and also writes the PNG files <name>-3d.png (the area picture, pins burned in) and <name>-split.png (plan and 3D side by side). The HTML gets the 3D area picture (3/4 view framed on the region, in the look, with the pins over it) and, with shots, a picture per issue. The index of a splitBy gets a thumbnail of each split picture on the command line.
