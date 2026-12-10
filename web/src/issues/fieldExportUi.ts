@@ -165,6 +165,7 @@ export function openFieldExport(o: FieldExportOpen): void {
     opt('Look of the plan and pictures', select([['cutaway', 'Cutaway (roofs and upper floors off)'], ['current', 'As on screen'], ['solid', 'Solid'], ['ghost', 'Ghost'], ['xray', 'X-ray'], ['glow', 'Glow']] as const, choice.html.look, (v) => { choice.html.look = v; }, 'html-look'), 'fx-ind'),
     opt('GPS: You are here and walking directions', check(choice.html.gps, (v) => { choice.html.gps = v; }, 'html-gps'), 'fx-ind'),
     opt('Compass rose', check(choice.html.compass, (v) => { choice.html.compass = v; }, 'html-compass'), 'fx-ind'),
+    opt('People on site can mark and send back', check(choice.html.marks, (v) => { choice.html.marks = v; }, 'html-marks'), 'fx-ind'),
     opt('Start heading-up (map turns the way you face)', check(choice.html.headingUp, (v) => { choice.html.headingUp = v; }, 'html-headingup'), 'fx-ind'),
     opt('Nearby row (previous, next, radius)', check(choice.html.nearby, (v) => { choice.html.nearby = v; }, 'html-nearby'), 'fx-ind'),
     opt('Photos', check(choice.html.photos, (v) => { choice.html.photos = v; }, 'html-photos'), 'fx-ind'),

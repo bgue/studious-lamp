@@ -221,6 +221,12 @@ describe('the HTML builder', () => {
     expect(() => buildOverheadHtml(dataOf(false).d, { gps: true })).toThrow(/no location.*Align manually/);
   });
 
+  it('marks on site are on by default and off with marks:false (the page data says so)', () => {
+    const d = dataOf(true).d;
+    expect(buildOverheadHtml(d, { gps: true })).toMatch(/"mk":1/);
+    expect(buildOverheadHtml(d, { gps: true, marks: false })).not.toMatch(/"mk":1/);
+  });
+
   it('the script of the page sends nothing: no network API, no position in any URL it builds', () => {
     const html = buildOverheadHtml(dataOf(true).d, { gps: true });
     const scripts = [...html.matchAll(/<script(?: id="xf-runtime")?>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
