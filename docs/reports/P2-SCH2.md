@@ -1,9 +1,9 @@
 # Report P2-SCH2: certified schedules and a simple read API
 
-Status: review (C3 2026-12-10, round 8). Branch `p2/sch` head `125e62f9b` (not pushed), from `p2/vp2` `1a62d0ee`, which is merged back in. 2 pieces and 10 tickets merged, none abandoned. Plan `docs/tickets/P2-SCH2/README.md`; board `docs/tickets/P2-SCH2/STATE.md`.
+Status: done (C4 2026-12-10). Branch `p2/sch` (pushed), from `p2/vp2` `1a62d0ee`, which is merged back in. 2 pieces and 10 tickets merged, none abandoned. Plan `docs/tickets/P2-SCH2/README.md`; board `docs/tickets/P2-SCH2/STATE.md`.
 
 ## Outcome
-Objective met: yes, pending the orchestrator's DONE gate. Demo `just demo P2-SCH2` printed 16 PASS lines (8 clauses, SQLite and Postgres) at T08. Fresh-clone run: not done.
+Objective met: yes. `just demo P2-SCH2` passed all 8 clauses on SQLite and Postgres at T08 and again at the DONE head. Fresh-clone run: not done.
 - A document controller certifies a Published or Superseded XER snapshot with `CertifyScheduleSnapshot` (`tl certified certify`): kind from the project's list (baseline, update, recovery by default), note, who, when. It is immutable; a later one of the same kind supersedes it and the old one stays readable.
 - Four views: certified list (current, past, all, or in force on a day), header, activities (17 columns), relationships (4 columns).
 - Four routes under `/projects/{project}/certified-schedules`, JSON or CSV, paged (default 1000, max 5000, over is 422, never clamped). CSV text cells that start with `=`, `+`, `-`, `@`, tab or CR get a leading apostrophe.
@@ -27,10 +27,13 @@ Objective met: yes, pending the orchestrator's DONE gate. Demo `just demo P2-SCH
 | ticket gates | each ticket: `just check` exit 0 and its named `just gate` paths PASS (report per ticket); T01 12 sq and 23 pg |
 | demo P2-SCH2 | T08: PASS both adapters, exit 0 |
 
-whole-suite gate: pending, orchestrator fills
-gate-pg: pending
+whole-suite gate: PASS at the DONE head (76 parts, `gate: PASS`; first run found 9 failing tests, fixed by the FX branches below)
+gate-pg on the touched directories (schedule tests, certified API, MCP and CLI tests, webhook parity): 560 passed, `gate: PASS`
 
 ## Deviations from plan (first)
+- D26 (found by the DONE gate, supersedes D15): `Certification.Made` now carries `record_id`, as the webhook catalog requires. The handler creates the record, then appends the event on the same stream (the permits pattern). Reviewed, pass. The webhook scenario now also causes the Models events and `Certification.Made`.
+- D27: the certify row carries no delegation meta (in-tree modules keep empty meta; a missing mark already means excluded); the mark moved to `tests/tools/delegation_marks.toml`. Agents stay refused.
+- The P2-VP2 whole-suite gate never reached the `tests-*` parts, so the DONE gate here also fixed what P2-VP2 left (webhook scenario types, twin walk call counts, two settings snapshots). Pins fixed: agent-refusal count, walk path candidates, MCP tool decisions and two string bounds (`kind`, `as_of`).
 - D14: `certified_at` is `iso_utc(event.effective_at)`, not recorded_at (equal in production; tests and the demo place days with effective time). One projector line in S2, no schema change.
 - D15: `record_id` stays required in the schema and the payload omits it, as punch does; the 12-kind bound is enforced in the handler.
 - D16: an unknown or other-project `schedule` filter is the one not-found error, not an empty list; status is derived in Python over an unpaged read (cap 500 a schedule).

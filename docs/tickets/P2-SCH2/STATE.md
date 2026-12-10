@@ -1,4 +1,4 @@
-# P2-SCH2 STATE  r=8 base=0713afe6 head=125e62f9b C=4 DONE ck=1 gate=pending wt=/home/user/wt/p2-sch
+# P2-SCH2 STATE  r=8 base=0713afe6 head=0b606ab7d C=4 DONE ck=1 gate=pass wt=/home/user/wt/p2-sch
 ## BOARD   (r8 final: every item merged; p2/sch head 125e62f9b, p2/vp2 merged in at 3dac73f5b)
 S1 p mrg f ac2e98d schema, setting, words, projector, reads; APPROVALS 572d1029
 T02 t mrg f 3f56a96 CSV column lists + writer, 17 tests
@@ -38,7 +38,9 @@ D22 2026-12-10 r5 T06 answers: footer line on table format only: accepted; certi
 D23 2026-12-10 r6 orchestrator ruling (supersedes the "until listed" half of D7, D21, Q6): `CERTIFIED_MCP_ACTIONS` is NOT added to identity.py; agent tokens stay closed to certified schedules (owner default Q3, Q9); T05 tools registered but unreachable by agents; reporting reads through an ordinary account holding schedule.view (service account, viewer role). T07 proves refusal (routes 403 before lookup; MCP real authorizer refuses, set disjoint from MCP_ACTIONS); T08 clause 8 and README demo 8 rewritten; T09 told. README Approvals line removed
 D24 2026-12-10 r6 T03 and T05 carried, no deviations: T03 list+header 9 tests (pin lines in route_order, openapi regenerated, nina patch as T04); T05 default harness is open so closed-ness tested with an authorizer; reads return `certified.py` models; refusal text has the SDK prefix `Error executing tool <name>:`; two-ticket fit: T06b+T08 now (T08 is the T09 gate), T07 with T09 r7
 D25 2026-12-10 orch T07 finding: a company admin reads certified schedules by the platform rule (`effective_roles` step 2, an admin holds every module word); the ticket line 'admin is not clearance' withdrawn; test flipped to 200, no production change. T08 accepted: only report tail (both backends) and F2 (clause 8 checks the denial record, not the text `not allowed`).
-D26 2026-12-10 r8 close-out: report `docs/reports/P2-SCH2.md`, learnings L-P2-SCH2-1..4, README table final (T06b added); gate lines in the report left for the orchestrator
+D28 2026-12-10 r8 close-out: report `docs/reports/P2-SCH2.md`, learnings L-P2-SCH2-1..4, README table final (T06b added); gate lines in the report left for the orchestrator
+D26 2026-12-10 orch DONE gate: `Certification.Made` carries `record_id` (handler two-step append, permits pattern); supersedes D15 and the S2 ticket line that says the payload omits it.
+D27 2026-12-10 orch DONE gate: certify row has no delegation meta (in-tree rule), mark in tests/tools/delegation_marks.toml; agents stay refused. Whole-suite gate PASS, gate-pg 560 PASS, demo both adapters PASS at head.
 ## SEC
 F1 MD open Agents can read certification headers (kind, note, hashes, data date) through `GET /events` and `/stream` (platform rule: events are open to agents unless a type is confidential; schedule declares none). Not P2-SCH2 code. Orchestrator: accepted as a platform finding; owner to decide with Q9 (fix = hide `Certification.Made` via the `confidential` hook, a core change).
 F2 LO accepted generic reads give key and title only; `lake_query` already exposes silver activity tables (old); `tl certified` CLI reads the DB with no word check as `tl xer` does (shell needed).
