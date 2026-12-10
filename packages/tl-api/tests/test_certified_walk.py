@@ -5,8 +5,8 @@ relationships as JSON, the two tables as CSV, a page past the end and a bad ``li
 (1) a plain person with no ``schedule.view`` (``nina``, a test-only patch of the derived roles, as
 in T04), (2) a person holding ``schedule.view`` on this project (``bob``, the ``user`` role), (3) a
 person holding it on another project only (``carl``, a ``viewer`` module grant on
-``project:OTHER``), (4) a company admin (``boss``: an admin is not clearance), (5) an agent token,
-plus anonymous (401).
+``project:OTHER``), (4) a company admin (``boss``: reads by the platform rule, ``effective_roles``
+step 2, per the orchestrator ruling D25), (5) an agent token, plus anonymous (401).
 
 A hidden answer must look exactly like a missing one: the not-found text echoes nothing, and the
 refusal is one body for every route. ``ScheduleWorld`` reads the project from module globals, so
@@ -37,7 +37,7 @@ OTHER = "/projects/OTHER"
 OTHER_SCOPE = "project:OTHER"
 NOT_FOUND = "no such certified schedule"
 SPIED = ("certified_list", "certified_header", "certified_activities", "certified_relationships")
-REFUSED_READERS = ("nina", "carl")  # the company admin (boss) is walked on its own, see below
+REFUSED_READERS = ("nina", "carl")  # the company admin (boss) reads, see its test below
 Params = dict[str, Any]
 Walk = tuple[str, str, Params]  # (name, path, query)
 
@@ -59,7 +59,8 @@ class Cast:
     """Five readers and an anonymous client, each signed in as its own account. Every non-admin
     role derives ``schedule.view`` (``derive`` in the role table), so ``nina`` and ``carl`` have
     their derived word removed by a test-only patch, as T04 does; ``carl`` then holds one viewer
-    grant on ``project:OTHER`` (an explicit grant, not a patch). ``boss`` is an admin."""
+    grant on ``project:OTHER`` (an explicit grant, not a patch). ``boss`` is an admin, and an
+    admin holds every module word (``effective_roles`` step 2)."""
 
     def __init__(self, harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
         with harness.backend() as uow:
@@ -322,19 +323,21 @@ def test_nothing_walked_writes(cast: Cast, estate: Estate) -> None:
     assert estate.world.scalar("SELECT MAX(seq) FROM events") == before
 
 
-# --- reader 4: a company admin is not clearance (the ticket's rule) ------------------------------
+# --- reader 4: a company admin reads by the platform rule ---------------------------------------
 
 
-def test_a_company_admin_reads_as_a_plain_person_unless_granted(
+def test_a_company_admin_reads_every_call_by_the_platform_rule(
     cast: Cast, estate: Estate, reads: list[str]
 ) -> None:
-    """The ticket's rule: the admin role is not the schedule word, so ``boss`` is refused like
-    ``nina``. The merged ``effective_roles`` gives an admin account every word (its step 2), so
-    this test fails on purpose until the owner decides; see the report's Blocked section."""
-    bodies: set[bytes] = set()
+    """Orchestrator ruling D25 (2026-12-10): a company admin reads certified schedules by the
+    platform rule like every other module. ``effective_roles`` step 2 gives an admin account
+    every module word, so ``boss`` walks the same calls as ``bob``: 200 on the reading calls,
+    422 on the bad-limit call."""
     for name, path, params in walk(P):
         answer = cast.get("boss", path, params)
-        assert answer.status_code == 403, name
-        bodies.add(answer.content)
-    assert len(bodies) == 1
-    assert reads == []
+        if name == "bad limit":
+            assert answer.status_code == 422, name
+        else:
+            assert answer.status_code == 200, name
+    assert reads, "the admin's reads ran"
+    assert cast.get("boss", f"{P}/certified-schedules").json()["total"] == 2
