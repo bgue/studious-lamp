@@ -31,6 +31,7 @@ OLD_TOOL_NAMES = frozenset(
         "get_commercial_item",
         "get_correspondence",
         "get_cost_code",
+        "get_certified_schedule",  # P2-SCH2-T05: the four certified-schedule reads
         "get_cwp",
         "get_derived_document",
         "get_document",
@@ -64,6 +65,9 @@ OLD_TOOL_NAMES = frozenset(
         "get_work_order",
         "lake_query",
         "link_records",
+        "list_certified_activities",  # P2-SCH2-T05: the four certified-schedule reads
+        "list_certified_relationships",
+        "list_certified_schedules",
         "list_checklists",
         "list_code_values",
         "list_commercial_items",
