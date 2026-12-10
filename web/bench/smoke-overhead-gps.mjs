@@ -16,7 +16,7 @@
 //     "Near this" re-anchors on the shown issue (sorted by distance from it) and "Near me" goes back; the shown issue stays selected while the
 //     fix moves; the device position is nowhere in storage or in an attribute of the DOM; a 360 px phone: no sideways scroll, every button
 //     at least 44 px, the Prev and Next bar at the bottom of the screen;
-//   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png, gps-nearby-phone.png, gps-nearby-desktop.png, gps-nearby-phone-expanded.png, gps-nearby-anchor.png, viewer-nearby.png in $GPS_SHOTS.
+//   - screenshots: gps-desktop.png, gps-phone.png, gps-calibrated.png, gps-nearby-phone.png, gps-nearby-desktop.png, gps-nearby-phone-expanded.png, gps-nearby-anchor.png, viewer-nearby.png in $GPS_SHOTS (default: the temp folder, xray-gps-shots).
 // Usage: SMOKE_PORT=5935 node bench/smoke-overhead-gps.mjs
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -29,7 +29,9 @@ import { gear, nbOption } from './overheadGear.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const port = Number(process.env.SMOKE_PORT ?? 5935);
-const shots = process.env.GPS_SHOTS ?? here;
+// screenshots go to the temp folder unless GPS_SHOTS names one, so a run adds no file to bench/
+const shots = process.env.GPS_SHOTS ?? join(tmpdir(), 'xray-gps-shots');
+mkdirSync(shots, { recursive: true });
 mkdirSync(shots, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'xray-gps-smoke-'));
 
