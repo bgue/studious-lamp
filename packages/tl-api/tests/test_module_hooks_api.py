@@ -409,7 +409,9 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
     requisitions = [r for r in added if r[2] == "requisitions"]
     scaffold = [r for r in added if r[2] == "scaffold"]
     models = [r for r in added if r[2] == "models"]
-    assert len(requisitions) + len(scaffold) + len(models) == len(added)
+    schedule = [r for r in added if r[2] == "schedule"]  # P2-SCH2 S2: the certify command
+    assert len(requisitions) + len(scaffold) + len(models) + len(schedule) == len(added)
+    assert schedule == [("CertifyScheduleSnapshot", "schedule.certify", "schedule", False, False)]
     assert sorted(r[0] for r in requisitions) == sorted(REQUISITION_NAMES)
     assert {(r[0], r[1]) for r in requisitions} == {
         (c.model.__name__, c.access) for c in REQUISITIONS_COMMANDS
@@ -418,7 +420,9 @@ def test_the_command_rows_are_the_old_rows_plus_the_requisitions_commands() -> N
         (c.model.__name__, c.access) for c in SCAFFOLD_COMMANDS
     }
     assert {(r[0], r[1]) for r in models} == {(c.model.__name__, c.access) for c in MODELS_COMMANDS}
-    assert len(new) == len(OLD_COMMANDS) + 10 + len(SCAFFOLD_COMMANDS) + len(MODELS_COMMANDS)
+    assert len(new) == (
+        len(OLD_COMMANDS) + 10 + len(SCAFFOLD_COMMANDS) + len(MODELS_COMMANDS) + len(schedule)
+    )
 
 
 #: P2-UX1-U1b: the names of the people on a project (closed to agents).
@@ -435,6 +439,7 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
         {f"POST /commands/{n}" for n in REQUISITION_NAMES}
         | {f"POST /commands/{n}" for n in SCAFFOLD_NAMES}
         | {f"POST /commands/{n}" for n in MODELS_NAMES}
+        | {"POST /commands/CertifyScheduleSnapshot"}  # P2-SCH2 S2
         | SCAFFOLD_ROUTES
         | FORMS_ROUTES
         | PEOPLE_ROUTES
@@ -443,9 +448,9 @@ def test_the_route_set_is_the_old_set_plus_the_requisitions_command_routes(
     )
     assert len(route_lines(harness.app)) == len(old_lines()) + 10 + len(SCAFFOLD_NAMES) + len(
         MODELS_NAMES
-    ) + len(SCAFFOLD_ROUTES) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(SETTINGS_ROUTES) + len(
-        PROJECT_ADMIN_ROUTES
-    )
+    ) + 1 + len(SCAFFOLD_ROUTES) + len(FORMS_ROUTES) + len(PEOPLE_ROUTES) + len(
+        SETTINGS_ROUTES
+    ) + len(PROJECT_ADMIN_ROUTES)
 
 
 # --- 3: the requisitions commands are served ---

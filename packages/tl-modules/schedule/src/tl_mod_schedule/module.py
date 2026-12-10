@@ -82,12 +82,17 @@ def spec() -> ModuleSpec:
         # command name -> access word, from the module's own table (ADR-0021)
         command_words={c.model.__name__: c.access for c in API_COMMANDS},
         commands="tl_mod_schedule.commands:API_COMMANDS",
-        read_routers=("tl_api.routes.schedule:router",),
+        read_routers=(
+            "tl_api.routes.schedule:router",
+            "tl_mod_schedule.routes_certified:router",
+            "tl_mod_schedule.routes_certified_tables:router",
+        ),
         tools=(
             "tl_mcp.schedule_tools:register_schedule_tools",
             "tl_mcp.schedule_read_tools:register_schedule_read_tools",
+            "tl_mod_schedule.certified_tools:register_certified_tools",
         ),
-        cli_groups=("tl_cli.xer:app",),
+        cli_groups=("tl_cli.xer:app", "tl_mod_schedule.certified_cli:certified_app"),
         reports=("tl_mod_schedule.report_rows:REPORTS",),
         offline_drafts={},  # no drafting commands (offline-classes spec, section 4)
     )

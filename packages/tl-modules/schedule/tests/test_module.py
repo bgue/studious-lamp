@@ -62,6 +62,7 @@ def test_the_access_of_each_command_is_pinned() -> None:
         "PublishScheduleSnapshot": "controller",
         "VoidScheduleSnapshot": "controller",
         "LinkActivity": "user",
+        "CertifyScheduleSnapshot": "schedule.certify",  # a fine word; reads as controller
     }
 
 

@@ -127,3 +127,19 @@ def test_the_same_number_in_another_schedule_is_allowed(world: ScheduleWorld) ->
     certify(world, "MAIN", 1)
     certify(world, "OTHER", 1)
     assert world.scalar(f"SELECT COUNT(*) FROM {CERTIFICATION_TABLE}") == 2
+
+
+def test_certified_at_is_the_effective_time_and_replay_keeps_it(world: ScheduleWorld) -> None:
+    from datetime import UTC, datetime
+
+    from tl_core.util import effective_time
+
+    world.define()
+    when = datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
+    with effective_time(when):
+        made = certify(world, number=1)
+    [row] = world.rows(_SELECT)
+    assert row["certified_at"] == "2026-03-01T09:30:00.000000+00:00"
+    assert row["certified_at"] != made.events[-1].recorded_at.isoformat()
+    rebuild_projections(world.db)
+    assert world.rows(_SELECT) == [row]

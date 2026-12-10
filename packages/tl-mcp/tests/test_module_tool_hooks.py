@@ -193,7 +193,8 @@ def test_every_installed_tools_ref_resolves_to_a_callable() -> None:
             count += 1
     # P2-QR S2 and P2-PTW S2 each added a registrar (neither registers a tool yet)
     # P2-INSP-T07 added a registrar (the inspection tools)
-    assert count == 16
+    # P2-SCH2 S2 added a registrar (the certified-schedule tools; none registered yet)
+    assert count == 17
 
 
 def test_a_module_tool_is_closed_until_its_action_is_allowed(

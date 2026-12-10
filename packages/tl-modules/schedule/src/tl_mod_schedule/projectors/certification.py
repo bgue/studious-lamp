@@ -1,7 +1,8 @@
 """CertificationProjector: ``Certification.Made`` into ``cur_schedule_certification``.
 
 The event inserts the row and nothing else touches it: a certification is never updated. The
-certifier is the event's actor and the time is its recorded time. A second event for a
+certifier is the event's actor and the time is its effective time (equal to the recorded time
+unless a test or a simulation sets ``effective_time``). A second event for a
 ``(schedule_id, number)`` already held is refused by the unique index, never written over.
 Deterministic: the row depends only on the events of the stream. Register it after
 ``RecordProjector``.
@@ -61,7 +62,7 @@ class CertificationProjector:
                 "kind": payload["kind"],
                 "note": payload.get("note"),
                 "certified_by": event.actor,
-                "certified_at": iso_utc(event.recorded_at),
+                "certified_at": iso_utc(event.effective_at),
                 "data_date": payload.get("data_date"),
                 "source_sha256": payload.get("source_sha256"),
                 "typed_sha256": payload.get("typed_sha256"),

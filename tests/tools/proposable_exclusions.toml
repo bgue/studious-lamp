@@ -128,3 +128,5 @@ AddModelRevision = "a model address is recorded by a person; authorization is cl
 AddScope = "a scope is added by a person; authorization is closed for agents"
 RetireModel = "act: retiring is the controller's decision"
 RetireScope = "act: retiring is the controller's decision"
+# P2-SCH2 S2 schedule
+CertifyScheduleSnapshot = "act: certifying is the controller's decision"

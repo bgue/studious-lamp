@@ -9,6 +9,9 @@ dependencies = [
   "tl-schema",
   "tl-adapters",
   "tl-xer",
+  "fastapi",
+  "mcp",
+  "typer",
 ]
 
 [project.entry-points."throughline.modules"]
