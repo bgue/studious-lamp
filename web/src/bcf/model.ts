@@ -358,6 +358,8 @@ export interface BcfProject {
   warnings: string[];
   /** The project side file `xray-project.json` of the archive (templates, issue sets, partitions), when it had one. See projectFile.ts. */
   projectFile?: import('./projectFile').ProjectFile;
+  /** Set when the archive is a field return (src/bcf/writeField.ts, `xray-field.json`): when the page was exported and sent. Opening it merges; see fieldReturn.ts. */
+  fieldReturn?: { exported: string; sent: string; page: string; title: string };
 }
 
 export function emptyExtensions(): BcfExtensions {

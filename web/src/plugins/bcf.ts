@@ -19,6 +19,8 @@ declare global {
     __xrayBcf?: {
       /** Open a .bcf / .bcfzip. Replaces the loaded topics unless `merge` is true. */
       load(src: File | Blob | ArrayBuffer | Uint8Array, opts?: { merge?: boolean }): Promise<BcfProject>;
+      /** What the last opened field return changed (src/bcf/fieldReturn.ts): counts and the status line, or null. */
+      readonly lastFieldReturn: { updated: number; added: number; photos: number; comments: number; both: number; text: string } | null;
       /** Open the file picker of the Issues drawer (the same as the Open BCF button); the files it takes are combined. */
       pick(): void;
       /** Every topic of the session, whatever model it belongs to (the live array). */
@@ -140,6 +142,7 @@ export const bcfPlugin: AppPlugin = {
 
     app.services.provide('bcf', {
       load: (src, opts) => c.load(src, opts),
+      get lastFieldReturn() { return c.lastFieldReturn; },
       pick: () => pickBcfFile(c),
       get topics() {
         return c.topics;

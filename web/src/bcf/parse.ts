@@ -3,6 +3,7 @@
 // wraps them (Comments, Labels, Viewpoints/ViewPoint), and both are accepted whatever bcf.version says.
 
 import { readZip } from './zip';
+import { FIELD_RETURN_FILE, FIELD_RETURN_FORMAT } from './writeField';
 import type { ZipEntry } from './zip';
 import { child, childNum, childText, childrenOf, decodeXmlBytes, parseXml, textOf } from './xml';
 import type { XNode } from './xml';
@@ -339,6 +340,18 @@ export async function parseBcf(data: Uint8Array | ArrayBuffer, opts: ParseOption
       }
     } catch (e) {
       warn(`${PROJECT_FILE}: ${(e as Error).message}`);
+    }
+  }
+
+  const fre = get(FIELD_RETURN_FILE);
+  if (fre && fre.size < 4096) {
+    try {
+      const o = JSON.parse(new TextDecoder().decode(await fre.read())) as Record<string, unknown>;
+      if (o['format'] === FIELD_RETURN_FORMAT && typeof o['exported'] === 'string' && typeof o['sent'] === 'string') {
+        project.fieldReturn = { exported: o['exported'], sent: o['sent'], page: typeof o['page'] === 'string' ? o['page'] : '', title: typeof o['title'] === 'string' ? o['title'] : '' };
+      }
+    } catch (e) {
+      warn(`${FIELD_RETURN_FILE}: ${(e as Error).message}`);
     }
   }
 
