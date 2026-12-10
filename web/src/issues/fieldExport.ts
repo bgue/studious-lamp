@@ -9,6 +9,7 @@
 // Output:        one file, or one file per level
 
 import { captionWords, parseCaptionSpec } from './issueCaption';
+import { LARGE_FILE_BYTES, PAGE_BASE_BYTES, PDF_BASE_BYTES, PHOTO_PAGE_BYTES, PICTURES_SCRIPT_BYTES, ISSUE_PAGE_BYTES, SHOTS_BUDGET, areaPageBytes, pdfSheetBytes, pictureSeconds, planSvgBytes, secondsText, shotPageBytes, sizeText } from './overheadShots';
 import type { PageSize } from './reportPdf';
 
 export type Which = 'selection' | 'filter' | 'open' | 'all' | 'near';
@@ -67,9 +68,9 @@ export interface FieldChoice {
 
 export const defaultChoice = (): FieldChoice => ({
   which: 'selection', nearIssue: null, radius: 10, sameLevel: true, format: 'html', name: 'Field issues',
-  html: { panes: 'both', panel: 'closed', gps: true, compass: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: false, progress: false, area: true, perIssue: true, look: 'cutaway' },
+  html: { panes: 'both', panel: 'closed', gps: true, compass: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: true, progress: false, area: true, perIssue: true, look: 'cutaway' },
   pdf: { summary: true, page: 'A4', photos: true, sitePlan: true, modelViews: true },
-  captions: { on: false, words: ['number', 'title'] },
+  captions: { on: true, words: ['number'] },
   perLevel: false,
 });
 
@@ -114,6 +115,9 @@ export interface FieldFacts {
   located: boolean;
   /** A 4D plan is built (the 4D tab), so site progress marks have activities. */
   has4d: boolean;
+  /** For the estimate: the elements of the model and the photos of the chosen issues (at most 12 each). */
+  elements?: number;
+  photos?: number;
 }
 
 /** The controls that can be unavailable, by name. */
@@ -147,7 +151,7 @@ export function preconditions(c: FieldChoice, issues: readonly FieldIssue[], f: 
     if (byLevel(pinned).length <= 1) r.perLevel = REASON.oneLevel;
   }
   if (pdf) {
-    if (!anyPhoto) r.pdfPhotos = REASON.noPhoto;
+    if (!anyPhoto) { r.pdfPhotos = REASON.noPhoto; r.photos = REASON.noPhoto; }
     if (!html && byLevel(issues).length <= 1) r.perLevel = REASON.oneLevel;
   }
   return r;
@@ -298,6 +302,54 @@ function pickJob(p: Record<string, unknown>): Record<string, unknown> {
   return { ...(compass !== undefined ? { compass } : {}), ...(headingUp !== undefined ? { headingUp } : {}), ...(nearbyMode !== undefined ? { nearbyMode } : {}), ...(captions !== undefined ? { captions } : {}) };
 }
 
+
+// ---------------------------------------------------------------- how big and how long
+
+export interface Estimate {
+  /** Bytes of what is downloaded (one file, or the zip of them). */
+  bytes: number;
+  seconds: number;
+  html: number;
+  pdf: number;
+  /** More than e-mail takes: the dialog warns. */
+  large: boolean;
+  /** "about 1.5 MB, about 30 s". */
+  text: string;
+}
+
+/** The size and time of the export the plan makes, from the model's element count and the photos of the chosen issues. Fitted to measured exports (overheadShots.ts). */
+export function estimate(plan: FieldPlan, facts: Pick<FieldFacts, 'elements' | 'photos'>): Estimate {
+  const el = facts.elements ?? 0;
+  let html = 0;
+  let pdf = 0;
+  let seconds = 0.1;
+  const h = plan.html;
+  if (h) {
+    const jobs = h.op === 'issues.overheadBatch' ? ((h.params['jobs'] as Array<{ ids?: unknown[] }>) ?? []) : [{ ids: (h.params['ids'] as unknown[]) ?? [] }];
+    const render = h.params['render'] === true;
+    for (const j of jobs) {
+      const n = (j.ids ?? []).length;
+      const shots = render && h.params['shots'] === true ? Math.min(n, SHOT_LIMIT) : 0;
+      const area = render && h.params['area'] === true ? 1 : 0;
+      const pics = (shots * shotPageBytes(el)) + (area ? areaPageBytes(el) : 0);
+      const base = PAGE_BASE_BYTES + planSvgBytes(el) + n * ISSUE_PAGE_BYTES + (render ? PICTURES_SCRIPT_BYTES : 0);
+      // the exporter steps the pictures down a ladder to keep the page inside its budget
+      html += base + (render ? Math.min(pics, Math.max(0, SHOTS_BUDGET - base)) : 0);
+      seconds += (shots + area) * pictureSeconds(el);
+    }
+    if (h.params['photos'] === true) html += (facts.photos ?? 0) * PHOTO_PAGE_BYTES;
+  }
+  const p = plan.pdf;
+  if (p) {
+    const n = ((p.params['ids'] as unknown[]) ?? []).length;
+    pdf = PDF_BASE_BYTES + n * pdfSheetBytes(el) + (p.params['photos'] !== false ? (facts.photos ?? 0) * PHOTO_PAGE_BYTES * 0.8 : 0);
+    seconds += n * (p.params['modelViews'] === false ? 0.1 : pictureSeconds(el) + 0.1);
+  }
+  const bytes = Math.round(html + pdf);
+  const lead = plan.count ? `about ${sizeText(bytes)}, about ${secondsText(seconds)}` : '';
+  return { bytes, seconds, html: Math.round(html), pdf: Math.round(pdf), large: bytes > LARGE_FILE_BYTES, text: lead.replace('about under', 'under') };
+}
+
 // ---------------------------------------------------------------- remembered choices
 
 export const CHOICE_PATH = 'issues.fieldExport.choice';
@@ -313,6 +365,26 @@ export function storable(c: FieldChoice): Record<string, unknown> {
   };
 }
 
+/** The key of the remembered choices of one project: the model name goes in as a hash, never as text. */
+export const projectChoicePath = (modelName: string): string => {
+  let h = 0x811c9dc5;
+  for (const ch of modelName) { h ^= ch.codePointAt(0)!; h = Math.imul(h, 0x01000193) >>> 0; }
+  return `${CHOICE_PATH}.${h.toString(16).padStart(8, '0')}`;
+};
+
+/** The title a new export starts with: the model and the day ("fzk-haus walk 2026-12-10"). Letters, digits, space, dot and dash only. */
+export function defaultTitle(modelName: string, date: Date): string {
+  const m = modelName.split(',')[0]!.trim().replace(/\.[a-z0-9]+$/i, '').replace(/[^\w .-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const d = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return `${m || 'Field'} walk ${d}`;
+}
+
+/** What is kept for one project: the options, and the title typed there when it is plain words (letters, digits, space, dot and dash). Never an issue. */
+export function projectStorable(c: FieldChoice): Record<string, unknown> {
+  const name = c.name.trim();
+  return { ...storable(c), ...(/^[\w .-]{1,80}$/.test(name) ? { name } : {}) };
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : d);
@@ -326,8 +398,10 @@ export function restoreChoice(raw: unknown): FieldChoice {
   const p = isObj(raw['pdf']) ? raw['pdf'] : {};
   const k = isObj(raw['captions']) ? raw['captions'] : {};
   const words = Array.isArray(k['words']) ? k['words'].filter((w): w is string => typeof w === 'string' && /^[\w .-]{1,80}$/.test(w)).slice(0, 6) : d.captions.words;
+  const name = typeof raw['name'] === 'string' && /^[\w .-]{1,80}$/.test(raw['name'].trim()) ? raw['name'].trim() : d.name;
   return {
     ...d,
+    name,
     format: oneOf(raw['format'], ['html', 'pdf', 'both'] as const, d.format),
     radius: numIn(raw['radius'], 1, 1000, d.radius),
     sameLevel: bool(raw['sameLevel'], d.sameLevel),

@@ -955,6 +955,7 @@ Needs: model.
 - `progressPlan` (object, a file, optional): A 4D plan file for the progress of every job. See issues.overhead.
 - `nearPin` (integer, 1.., optional): The default of nearPin (the pin number a GPS page starts in Nearby on) for the jobs that do not set it. See issues.overhead.
 - `nearby` (number, 5..500, optional): The default of nearby (the radius in metres of the Nearby mode of a GPS page, 25) for the jobs that do not set it. See issues.overhead.
+- `zipName` (string, optional): In the viewer: the file name of the zip (default the model name and batch).
 
 Needs: model.
 
@@ -1031,6 +1032,7 @@ Needs: model, issues.
 - `modelViews` (boolean, default `true`): An issue with no stored snapshot gets a 3D picture of the model, drawn by the viewer: its saved view, else its element, else its pin.
 - `planSection` (boolean, default `false`): A plan and a section of the model at each issue (slower).
 - `title` (string, optional): The title of the cover.
+- `fileName` (string, optional): The file name without .pdf (default xray-issues, the model and the time).
 - `captions` (array, optional): Short text beside each pin: number, id (external id, serial or element tag), tags, title (cut at 24 characters) and at most one property such as Field.Area. Never a person unless a person property is named; private properties and e-mail addresses are never printed.
 
 Needs: model, viewer.

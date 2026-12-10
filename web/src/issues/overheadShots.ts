@@ -96,3 +96,38 @@ export class ShotBudget {
   /** Whether the file stayed inside the budget. */
   fits(): boolean { return this.base + this.actual <= this.budget; }
 }
+
+// ---------------------------------------------------------------- the estimates of the export dialog
+// Fitted to the measured exports of docs/design/field-export-review.md section 0 (fzk-haus 3 issues, a building with 20, process-plant with 20 and 60)
+// and meant to be within 30% of the real file: the dialog says "about 1.5 MB, about 30 s" before anything is drawn. Sizes are bytes in the file
+// (pictures as base64 text), `elements` is the element count of the model, and the times are for a desktop browser.
+
+/** The page's script and style, the title block and the legend. */
+export const PAGE_BASE_BYTES = 95_000;
+/** The extra script of a page that carries 3D pictures. */
+export const PICTURES_SCRIPT_BYTES = 35_000;
+/** The data of one issue on a page (its row and its panel). */
+export const ISSUE_PAGE_BYTES = 650;
+/** One photo on a page: a flattened JPEG of at most 1024 px, as base64. */
+export const PHOTO_PAGE_BYTES = 90_000;
+/** The plan as SVG, from the elements the model has. */
+export const planSvgBytes = (elements: number): number => Math.round(2000 + 71 * elements);
+/** One per-issue picture (640 x 400 WebP as base64). A plain model compresses better than a busy plant. */
+export const shotPageBytes = (elements: number): number => Math.round(6300 + 13.85 * elements);
+/** The overview picture of the area (1280 x 800). */
+export const areaPageBytes = (elements: number): number => Math.round(20_200 + 23 * elements);
+/** Seconds to draw one picture, and the fixed time of one export. */
+export const pictureSeconds = (elements: number): number => 0.3 + 0.00035 * elements;
+/** One sheet of the PDF, with its model view. */
+export const pdfSheetBytes = (elements: number): number => Math.round(20_000 + 24 * elements);
+export const PDF_BASE_BYTES = 15_000;
+/** E-mail often refuses more than this. */
+export const LARGE_FILE_BYTES = 5 * 1024 * 1024;
+
+/** "30 s", "about 2 min" in the words of the dialog: rounded so that it does not claim more than it knows. */
+export function secondsText(s: number): string {
+  if (s < 1) return 'under 1 s';
+  if (s < 10) return `${Math.round(s)} s`;
+  if (s < 100) return `${Math.round(s / 5) * 5} s`;
+  return `${Math.round(s / 30) / 2} min`;
+}

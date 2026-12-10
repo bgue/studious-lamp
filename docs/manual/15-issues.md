@@ -430,39 +430,37 @@ click, **Select all shown** picks everything the filter shows and **Clear** empt
 the 3D view or on the plan adds it to the selection too. The script statements `select issues ...` and the operators `issues.select`
 and `issues.selection` do the same.
 
-**The dialog** has four parts:
+**The dialog** follows the order in which you decide. The first screen fits a laptop without scrolling and has at most eight choices:
 
-- **Which issues:** the selected issues (the start when there are some; with none the row is off and says to select issues in the list
-  first), the filtered list, all open issues, all issues, or **same level, within N m of issue #**. Every row shows its count. A line under
-  them says how many issues are chosen and what will be written, and previews the first six. The number changes as you type. An issue
-  without a level cannot be "same level": then every level counts. A number that no issue has says so ("There is no issue #999 (the list has #1
-  to #20)"). When chosen issues have no pin ("#4, #9 have no pin and are left out of the page"), **Select them** picks just those.
-- **Choices that cannot work are switched off, with the reason under them:** **Site progress marks** needs a 4D plan (open the 4D tab),
-  **GPS** needs a model with a location (Settings > Map > Align manually), **Compass**, **Heading-up** and **Nearby** need GPS, **Photos**
-  needs a chosen issue with a photo, and **One page per level** needs issues on more than one level. So **Export** never ends in an error
-  about one of them.
-- **Format:** an interactive **HTML page** (one file that works offline on a phone: the plan and the 3D picture, **GPS** "You are here",
-  the **compass** rose, **heading-up**, **Nearby**, **photos**, **site progress marks**, the layout and whether the properties panel starts
-  open); **PDF sheets** (a summary page, then one sheet per issue with the 3D view, the plan, a small plan of the pins around the issue,
-  the photos and the fields); or **both** in one zip. GPS needs a model with a location; without one the dialog says so and the page has none.
-  **3D pictures:** the viewer draws them from the loaded model while it exports, with its own renderer, and puts your view back afterwards
-  (the camera, the selection and the display mode). For the page there are two choices, both on by default: **3D picture of the whole area**
-  (one overview of the region, pins over it) and **3D picture of each issue** (shown when its pin is clicked and in the properties panel;
-  the first 60 issues of a page get one, the others show the overview, and the dialog says so). With both off the page has no 3D pane and
-  starts with the plan. For the PDF, **3D picture of the model where an issue has no snapshot** draws one for each issue made in the field
-  (a photo, a quick create or a pin): the issue's saved view, else its element, else its pin; the sheet calls it "Model view". The dialog shows
-  "Drawing 3D pictures 12/40..." while it works. The size limits of the HTML export apply, so the pictures are lowered to fit.
-  **Look of the plan and pictures** starts at **Cutaway**: only what starts below a cut just above the highest issue is drawn, so roofs and
-  upper floors do not hide the rooms. **As on screen** uses the viewer's display mode; Solid, Ghost, X-ray and Glow are there too.
-- **Captions:** a short text next to each pin on the plan, on the page and on the sheets: the number (#12), an identifier (external id,
-  serial or the tag of the element it sits on), tags, one property such as `Field.Area`, and the title cut at 24 characters.
-  Captions that would cover each other are left out, the lowest priority first (selected, open and urgent issues stay); hovering a pin shows its caption.
-  People are never named unless you pick a person property on purpose; secrets, e-mail addresses and private properties are never printed.
-- **Output:** the title, which is also the file name ("L2 walk" gives `L2-walk.html`, `L2-walk.pdf` and, for both or one page per level, `L2-walk.zip`),
-  and **One page per level** (a zip with an index page).
+1. **Title** and **For**. The title is also the file name: "L2 walk" gives `L2-walk.html`, `L2-walk.pdf` and, for both or one page per level,
+   `L2-walk.zip`. It starts as the model's name and the day. **For** has three cards: **Phone walk** (one HTML page that works offline), **Print pack**
+   (PDF sheets, one per issue, with a summary) and **Both** (one zip).
+2. **Which issues:** the selected issues (the start when there are some; with none the choice is off and says to select issues in the list first),
+   the filtered list, all open issues, all issues, or **Near an issue** (same level, within N m of issue #). Every choice shows its count. A line under it
+   says how many issues, what will be written, **about how big and how long** ("3 issues - one HTML page, about 180 KB, about 1 s"; the estimate is from
+   the model's size and is within about 30% of the real file), and previews the first six. Above 5 MB it warns that the file is large for e-mail. A
+   number that no issue has says so ("There is no issue #999 (the list has #1 to #20)"). When chosen issues have no pin ("#4, #9 have no pin and are
+   left out of the page"), **Select them** picks just those. An issue without a level cannot be "same level": then every level counts.
+3. **What it shows:** **3D pictures** (the viewer draws them from the loaded model while it exports, with its own renderer, and puts your view back
+   afterwards; the page gets an overview of the area and a picture for each issue, the first 60; for the sheets, an issue with no stored snapshot gets a
+   "Model view"), **GPS** (You are here and walking directions; needs a model with a location), **Photos** (one choice for the page and the sheets; on when
+   a chosen issue has one) and **Captions next to the pins**: None, Number (the start), Number and title, or Custom (identifier, serial or element tag,
+   tags, one property such as `Field.Area`). Captions that would cover each other are left out, the lowest priority first. People are never named unless
+   you pick a person property on purpose; secrets, e-mail addresses and private properties are never printed.
+4. **More options**, closed until you open it: the **Look of the plan and pictures** (Cutaway: only what starts below a cut just above the highest issue,
+   so roofs and upper floors do not hide the rooms; As on screen; Solid; Ghost; X-ray; Glow); under **Page for the phone** what the page starts with, the
+   details panel, **Compass rose**, **Turn the map the way I face**, **Next / Previous issue bar**, **Site progress marks** and **One page per level**; under
+   **Sheets to print** the page size, the summary page and the plan of the pins around each issue.
 
-The last choices are remembered in this browser (the options only, never a title, a name or an issue). **Export** downloads the file; with
-several files you get one zip.
+A small **Preview** shows the plan of the chosen issues in the chosen look, as the page starts. **Choices that cannot work are switched off, with the reason
+under them:** **Site progress marks** needs a 4D plan (open the 4D tab), **GPS** needs a model with a location (Settings > Map > Align manually), **Compass**,
+**Turn the map** and the **Next / Previous issue bar** need GPS, **Photos** needs a chosen issue with a photo, and **One page per level** needs issues on more
+than one level. So **Export** never ends in an error about one of them.
+
+The choices are remembered in this browser **for each project**: the options, and the title when it is plain words (letters, digits, space, dot and dash);
+never an issue or a name. A project you have not exported before starts with the last options of another one and its own title. **Export** downloads the
+file; with several files you get one zip. While it works the dialog shows a progress bar and **Stop**: Stop ends the export within a second or two, saves
+nothing and leaves the view, the selection and the display mode as they were.
 
 **In a script:** `select issues within 10 m of issue 12 on the same level`, then
 `export field "Level 2 walk" as html with gps, compass, nearby`. Scripts may run this export: it only reads and downloads. The 3D pictures are on

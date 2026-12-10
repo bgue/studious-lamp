@@ -112,8 +112,25 @@ try {
   await page.click('[data-act=fi-export-field-btn]');
   await page.waitForSelector('[data-fx=dialog]');
   const count = () => page.evaluate(() => Number(document.querySelector('[data-fx=count]').getAttribute('data-fx-count')));
-  check('the dialog starts on the selection with a live count of 3', (await count()) === 3 && (await page.isChecked('[data-fx=which-selection]')), String(await count()));
-  await page.check('[data-fx=which-near]');
+  check('the dialog starts on the selection with a live count of 3', (await count()) === 3 && (await page.inputValue('[data-fx=which]')) === 'selection', String(await count()));
+  // ---- the first screen: no scroll at 1400x900, at most eight controls, the order of the decisions
+  const first = await page.evaluate(() => {
+    const box = document.querySelector('[data-fx=dialog]');
+    const vis = (e) => !e.closest('details:not([open])') && !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const ctl = [...box.querySelectorAll('input,select,textarea,[role=radiogroup]')].filter(vis);
+    return { scrollH: box.scrollHeight, clientH: box.clientHeight, controls: ctl.length, names: ctl.map((c) => c.getAttribute('data-fx') || c.getAttribute('aria-label')), moreOpen: document.querySelector('[data-fx=more]').open, bodyH: box.getBoundingClientRect().height };
+  });
+  check('with More options closed the dialog does not scroll at 1400x900', first.scrollH <= first.clientH && !first.moreOpen, JSON.stringify({ s: first.scrollH, c: first.clientH }));
+  check('the first screen has at most 8 controls (a radio group counts once)', first.controls <= 8, `${first.controls}: ${first.names.join(', ')}`);
+  const order = await page.evaluate(() => ['name', 'for', 'which', 'pictures', 'html-gps', 'photos', 'captions'].map((k) => { const e = document.querySelector(`[data-fx=${k}]`); return e ? Math.round(e.getBoundingClientRect().top) : -1; }));
+  check('the title comes first, then For, Which issues and What it shows, top to bottom', order.every((y, i) => y >= 0 && (i === 0 || y >= order[i - 1])), order.join());
+  const cards = await page.evaluate(() => [...document.querySelectorAll('[data-fx=for] [role=radio]')].map((b) => b.querySelector('b').textContent));
+  check('For has three cards: Phone walk, Print pack, Both', cards.join() === 'Phone walk,Print pack,Both', cards.join());
+  await page.waitForFunction(() => { const t = document.querySelector('[data-fx=thumb]'); return t && !t.hidden && t.complete && t.naturalWidth > 0; }, null, { timeout: 8000 }).catch(() => {});
+  const thumb = await page.evaluate(() => { const t = document.querySelector('[data-fx=thumb]'); return { shown: !t.hidden, w: t.getBoundingClientRect().width, nat: t.naturalWidth }; });
+  check('a 280 px plan thumbnail is drawn for the chosen issues', thumb.shown && Math.round(thumb.w) === 280 && thumb.nat > 0, JSON.stringify(thumb));
+  await page.screenshot({ path: join(shots, 'field-export-dialog.png') });
+  await page.selectOption('[data-fx=which]', 'near');
   await page.fill('[data-fx=near-issue]', '1');
   await page.fill('[data-fx=near-radius]', '1');
   const near1 = await count();
@@ -126,15 +143,16 @@ try {
   check('near #999 says in plain words what the list has', /^There is no issue #999 \(the list has #1 to #6\)\.$/.test(nearMsg ?? ''), nearMsg ?? '');
   check('the near row has its checkbox first and its fields are enabled', await page.evaluate(() => { const l = document.querySelector('[data-fx=near-same]').closest('label'); return l.firstElementChild.getAttribute('data-fx') === 'near-same' && !document.querySelector('[data-fx=near-issue]').disabled && !document.querySelector('[data-fx=near-radius]').disabled; }));
   await page.fill('[data-fx=near-issue]', '1');
-  await page.check('[data-fx=which-selection]');
+  await page.selectOption('[data-fx=which]', 'selection');
   check('back to the selection: 3 again', (await count()) === 3);
-  const rowTexts = await page.evaluate(() => [...document.querySelectorAll('[data-fx=which] label')].map((l) => l.textContent.trim()));
+  const rowTexts = await page.evaluate(() => [...document.querySelectorAll('[data-fx=which] option')].map((l) => l.textContent.trim()));
   check('every row has a count and there is an "All issues" row', ['selected issues (3)', 'filtered list (6)', 'open issues (6)', 'All issues (6)'].every((t) => rowTexts.some((r) => r.includes(t))), JSON.stringify(rowTexts));
   // controls that cannot work are switched off, with the reason on its own line
+  await page.click('[data-fx=more] summary');
   const off = (k) => page.evaluate((key) => { const i = document.querySelector(`[data-fx=${key}]`); const w = document.querySelector(`[data-fx-why=${key}]`); return { disabled: i.disabled, checked: i.checked, why: w && !w.hidden ? w.textContent : '' }; }, k);
   const prog = await off('html-progress');
   check('no 4D plan: Site progress marks is off, with its reason', prog.disabled && !prog.checked && /4D plan/.test(prog.why), JSON.stringify(prog));
-  const ph = await off('html-photos');
+  const ph = await off('photos');
   check('no chosen issue has a photo: Photos is off, with its reason', ph.disabled && /photo/.test(ph.why), JSON.stringify(ph));
   const gpsOn = await off('html-gps');
   check('the model has a location: GPS is on and the follow-ups are enabled', !gpsOn.disabled && gpsOn.checked && !(await off('html-compass')).disabled && !(await off('html-nearby')).disabled);
@@ -144,21 +162,23 @@ try {
   await page.check('[data-fx=html-gps]');
   check('GPS on again: they are enabled again', !(await off('html-compass')).disabled);
   await page.fill('[data-fx=name]', 'L2 walk');
-  await page.check('[data-fx=captions-on]');
-  await page.check('[data-fx=caption-number]');
-  await page.check('[data-fx=caption-title]');
-  await page.screenshot({ path: join(shots, 'field-export-dialog.png') });
+  check('captions start on Number', (await page.inputValue('[data-fx=captions]')) === 'number');
+  await page.selectOption('[data-fx=captions]', 'numtitle');
+  const est0 = await page.evaluate(() => ({ text: document.querySelector('[data-fx=count]').textContent, bytes: Number(document.querySelector('[data-fx=count]').getAttribute('data-fx-bytes')) }));
+  check('the summary line says size and time ("about 190 KB, about 5 s")', /, about \d+(\.\d)? (KB|MB), (about \d+ s|under 1 s)$/.test(est0.text), est0.text);
 
   // ---- Export HTML
   const viewState = () => page.evaluate(() => { const c = window.__xray.app.renderer.camera; const t = window.__xray.app.renderer.controls.target; return JSON.stringify({ p: c.position.toArray().map((v) => Math.round(v * 1e4)), t: t.toArray().map((v) => Math.round(v * 1e4)), fov: c.fov, sel: [...window.__xray.app.controller.selection].sort(), mode: window.__xrayTopBar?.active?.() ?? null }); });
   const before = await viewState();
   const dl = page.waitForEvent('download');
   await page.click('[data-fx=export]');
+  check('while it runs there is a Stop button and a progress bar', await page.waitForSelector('[data-fx=stop]:not([hidden])', { timeout: 5000 }).then(() => true).catch(() => false));
   const d1 = await dl;
   const htmlFile = join(tmp, d1.suggestedFilename());
   await d1.saveAs(htmlFile);
   const html = readFileSync(htmlFile, 'utf8');
   const g = JSON.parse(/<script type="application\/json" id="xo-geo">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{}');
+  check('the estimate is within 30% of the size of the page (3 issues)', Math.abs(est0.bytes - html.length) / html.length < 0.3, `${est0.bytes} against ${html.length}`);
   check('the title "L2 walk" is the file name: L2-walk.html', d1.suggestedFilename() === 'L2-walk.html', d1.suggestedFilename());
   check('the page is an HTML file with the GPS script, the compass and the Nearby row', /\.html$/.test(d1.suggestedFilename()) && /id="xo-geo"/.test(html) && /id="xo-compass"/.test(html) && /id="xo-nb"/.test(html), d1.suggestedFilename());
   check('only the three chosen issues are on the page', Array.isArray(g.pins) && g.pins.length === 3 && g.pins.every((p) => pickedTitles.includes(p.t)), JSON.stringify((g.pins ?? []).map((p) => p.t)));
@@ -210,9 +230,11 @@ try {
   // ---- Export PDF (summary + sheets)
   await page.click('[data-act=fi-export-field-btn]');
   await page.waitForSelector('[data-fx=dialog]');
-  await page.check('[data-fx=format-pdf]');
+  await page.click('[data-fx=for-print]');
   await page.fill('[data-fx=name]', 'L2 walk');
-  check('PDF photos are off too, with the reason, when no chosen issue has a photo', (await off('pdf-photos')).disabled);
+  check('Photos is off, with the reason, for the sheets too, when no chosen issue has a photo', (await off('photos')).disabled);
+  check('For print only: the GPS choice is gone', await page.evaluate(() => document.querySelector('[data-fx=html-gps]').offsetParent === null));
+  await page.click('[data-fx=more] summary');
   await page.uncheck('[data-fx=pdf-siteplan]');
   const dl2 = page.waitForEvent('download');
   await page.click('[data-fx=export]');
@@ -230,10 +252,10 @@ try {
   // ---- Both: one zip named by the title, holding L2-walk.html and L2-walk.pdf
   await page.click('[data-act=fi-export-field-btn]');
   await page.waitForSelector('[data-fx=dialog]');
-  await page.check('[data-fx=format-both]');
+  await page.click('[data-fx=for-both]');
   await page.fill('[data-fx=name]', 'L2 walk');
-  await page.uncheck('[data-fx=html-area]');
-  await page.uncheck('[data-fx=html-perissue]');
+  await page.uncheck('[data-fx=pictures]');
+  await page.click('[data-fx=more] summary');
   await page.uncheck('[data-fx=pdf-siteplan]');
   const dl3 = page.waitForEvent('download');
   await page.click('[data-fx=export]');
@@ -243,9 +265,66 @@ try {
   const zipText = readFileSync(zipFile).toString('latin1');
   check('Both: the zip is L2-walk.zip and holds L2-walk.html and L2-walk.pdf', d3.suggestedFilename() === 'L2-walk.zip' && zipText.includes('L2-walk.html') && zipText.includes('L2-walk.pdf'), d3.suggestedFilename());
 
-  // ---- the choices are remembered (options only)
+  // ---- Stop: ends a running export within 2 s and leaves the view as it was
+  await page.click('[data-act=fi-export-field-btn]');
+  await page.waitForSelector('[data-fx=dialog]');
+  await page.selectOption('[data-fx=which]', 'all');
+  await page.click('[data-fx=for-both]');
+  const viewBeforeStop = await viewState();
+  let stopDownload = false;
+  const onDl = () => { stopDownload = true; };
+  page.on('download', onDl);
+  await page.click('[data-fx=export]');
+  // click Stop in the page itself the moment the first picture line shows, and time the way to "Stopped"
+  const stopMs = await page.evaluate(() => new Promise((res) => {
+    const iv = setInterval(() => {
+      const m = document.querySelector('[data-fx=message]');
+      if (!m) { clearInterval(iv); res(-1); return; }
+      if (/3D|Drawing|Pictures/.test(m.textContent)) {
+        clearInterval(iv);
+        const t0 = performance.now();
+        document.querySelector('[data-fx=stop]').click();
+        const iv2 = setInterval(() => { if (/^Stopped/.test(m.textContent) || performance.now() - t0 > 9000) { clearInterval(iv2); res(Math.round(performance.now() - t0)); } }, 20);
+      }
+    }, 20);
+  }));
+  const stopMsg = await page.evaluate(() => document.querySelector('[data-fx=message]')?.textContent ?? 'GONE: the dialog closed');
+  check('Stop ends the export within 2 s', /^Stopped/.test(stopMsg ?? '') && stopMs <= 2000, `${stopMs} ms, "${stopMsg}"`);
+  await page.waitForTimeout(600);
+  check('Stop: nothing was downloaded and Export is back', !stopDownload && !(await page.evaluate(() => document.querySelector('[data-fx=export]').hidden)));
+  page.off('download', onDl);
+  check('Stop leaves the view as it was (camera, selection, display mode)', (await viewState()) === viewBeforeStop);
+  await page.click('[data-fx=cancel]');
+
+  // ---- the choices are remembered per project (options, and the title only under the project's own key)
+  const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('xray.s.issues.fieldExport.choice')));
   const kept = await page.evaluate(() => localStorage.getItem('xray.s.issues.fieldExport.choice'));
-  check('the last choices are kept in localStorage without names or issue references', !!kept && !/Check|fzk|guid/i.test(kept) && /"format":"both"/.test(kept), (kept ?? '').slice(0, 120));
+  const projKey = keys.find((k) => /choice\.[0-9a-f]{8}$/.test(k));
+  const proj = projKey ? await page.evaluate((k) => localStorage.getItem(k), projKey) : '';
+  check('the last choices are kept in localStorage without names or issue references', !!kept && !/Check|fzk|guid|L2/i.test(kept) && /"format":"both"/.test(kept), (kept ?? '').slice(0, 120));
+  check('this project has its own record (key with a hash, not the model name) with its title', !!projKey && !/fzk/i.test(projKey) && /L2 walk/.test(proj ?? '') && !/Check|guid/.test(proj ?? ''), `${keys.join()} ${proj}`);
+  // a second model gets its own options and its own default title, not this project's
+  const p2 = await ctx.newPage();
+  watch(p2, 'second');
+  p2.setDefaultTimeout(Number(process.env.SMOKE_TIMEOUT ?? 120000));
+  await p2.goto(`http://127.0.0.1:${port}/?model=building`);
+  await p2.waitForFunction('window.__xrayReady === true || window.__xrayError', null, { timeout: 240000 });
+  await p2.evaluate(async () => { for (let i = 0; i < 120; i++) { await window.__xrayMap.setManual({ lat: 49.1, lon: 8.4, rotation: 0 }, true); if (window.__xrayMap.georef()) return; await new Promise((r) => setTimeout(r, 250)); } });
+  await p2.evaluate(() => { const m = window.__xray.app.controller.model; const e = m.elements.find((x) => /IfcWall|IfcSlab/.test(x.ifcClass)) ?? m.elements[0]; const b = e.bounds; window.__xrayBcf.createTopic({ title: 'Second model issue', type: 'Punch', status: 'Open', snapshot: false, viewpoint: false, pin: [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2] }); });
+  await p2.evaluate(() => window.__xrayIssues.open('issues'));
+  await p2.waitForSelector('[data-act=fi-export-field-btn]');
+  await p2.click('[data-act=fi-export-field-btn]');
+  await p2.waitForSelector('[data-fx=dialog]');
+  const second = await p2.evaluate(() => ({ title: document.querySelector('[data-fx=name]').value, forBoth: document.querySelector('[data-fx=for-both]').getAttribute('aria-checked') }));
+  check('a second model starts with its own title (its name and the day), not the title of the first', /^building walk \d{4}-\d{2}-\d{2}$/.test(second.title) && !/L2/.test(second.title), JSON.stringify(second));
+  await p2.click('[data-fx=for-print]');
+  await p2.click('[data-fx=cancel]');
+  await p2.close();
+  await page.click('[data-act=fi-export-field-btn]');
+  await page.waitForSelector('[data-fx=dialog]');
+  const again = await page.evaluate(() => ({ title: document.querySelector('[data-fx=name]').value, forBoth: document.querySelector('[data-fx=for-both]').getAttribute('aria-checked') }));
+  check('the first model keeps its title and its options after the second one changed its own', again.title === 'L2 walk' && again.forBoth === 'true', JSON.stringify(again));
+  await page.click('[data-fx=cancel]');
 
   check('no console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

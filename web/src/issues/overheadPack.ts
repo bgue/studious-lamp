@@ -22,6 +22,7 @@ export async function renderPack(
   model: PackModel,
   job: RenderJob,
   progress: (text: string) => void = () => undefined,
+  signal?: AbortSignal,
 ): Promise<RenderResult> {
   const element = new Map(job.pins.map((p) => [p.guid, p.element ?? ''] as const));
   const idOf = (guid: string): number | undefined => { const e = element.get(guid); return e ? model.elementIdOf(e.replace(/~\d+$/, '')) : undefined; };
@@ -44,7 +45,7 @@ export async function renderPack(
     shotLimit: job.shotLimit,
     pictures: job.pictures,
     ...(job.shotPng ? { shotPng: job.shotPng } : {}),
-  }, job.base, progress);
+  }, job.base, progress, signal);
   return {
     shots: r.shots,
     pictures: r.report.pictures ?? {},

@@ -26,6 +26,8 @@ export interface ReportOptions {
   summary?: boolean;
   /** The title of the cover. */
   title?: string;
+  /** Stops the work between pictures: the report ends with an AbortError and the view is as it was. */
+  signal?: AbortSignal;
   /** The file name without .pdf (default: xray-issues, the model and the time). */
   fileName?: string;
   /** Embed the photos of the issues (default true). */
@@ -276,7 +278,7 @@ export async function sitePlans(c: IssuesController, topics: readonly BcfTopic[]
  * uses): the issue's viewpoint camera when it has one, else framed on the element it is anchored to, else on the pin. The on-screen view,
  * selection and look are put back. Nothing when the field issues are not installed or the browser cannot draw. By issue guid.
  */
-export async function modelViews(c: IssuesController, topics: readonly BcfTopic[], onProgress?: (done: number, total: number) => void): Promise<Map<string, ReportImage>> {
+export async function modelViews(c: IssuesController, topics: readonly BcfTopic[], onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<Map<string, ReportImage>> {
   const out = new Map<string, ReportImage>();
   const field = c.app.services.get('field');
   const src = field?.overhead?.source();
@@ -289,7 +291,7 @@ export async function modelViews(c: IssuesController, topics: readonly BcfTopic[
   const pinElements = new Map(list.map((t) => [t.guid, t.pin?.elementGuid ?? ''] as const).filter(([, e]) => !!e));
   const job = renderJobOf(d, { settings: renderSettings({ area: false, png: false, shots: true, shotLimit: Math.min(500, Math.max(1, d.pins.length)) }), html: false, base: 0, pinElements });
   if (!job.pins.length) return out;
-  const r = await field.overhead.renderPack(job, (text) => { const m = /(\d+) of (\d+)/.exec(text); if (m) onProgress?.(Number(m[1]), Number(m[2])); });
+  const r = await field.overhead.renderPack(job, (text) => { const m = /(\d+) of (\d+)/.exec(text); if (m) onProgress?.(Number(m[1]), Number(m[2])); }, signal);
   const byN = new Map<number, string>();
   for (const p of d.pins) if (p.n > 0 && !byN.has(p.n)) byN.set(p.n, p.guid);
   for (const [n, shot] of Object.entries(r.shots.shots ?? {})) {
@@ -320,6 +322,7 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
   const count = { snapshot: 0, plan: 0, section: 0, photos: 0, site: 0, model: 0 };
   const say = o.onProgress ?? (() => undefined);
   for (let i = 0; i < topics.length; i++) {
+    if (o.signal?.aborted) throw new DOMException('Stopped.', 'AbortError');
     say(`Pictures ${i + 1} / ${topics.length}`, i, topics.length);
     const im = await snapshotOf(c, topics[i]!);
     if (im) { images.set(topics[i]!.guid, { snapshot: im }); count.snapshot++; }
@@ -328,7 +331,7 @@ export async function makeIssueReport(c: IssuesController, o: ReportOptions): Pr
   // an issue made in the field (a photo, a quick create, a pin) has no snapshot: draw the model for it
   if (o.modelViews !== false && c.app.loaded) {
     try {
-      const made = await modelViews(c, topics.filter((t) => !images.get(t.guid)?.snapshot), (d, n) => say(`Drawing 3D pictures ${d}/${n}...`, d, n));
+      const made = await modelViews(c, topics.filter((t) => !images.get(t.guid)?.snapshot), (d, n) => say(`Drawing 3D pictures ${d}/${n}...`, d, n), o.signal);
       for (const [guid, im] of made) {
         const e = images.get(guid) ?? {};
         e.snapshot = im;

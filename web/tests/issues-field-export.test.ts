@@ -1,7 +1,7 @@
 // "Export for the field": the choice, the operator calls it builds (the dialog and a script give the same ones), the remembered options, the
 // page counts and the issue choice of the operator (selection, near an issue, same level).
 import { describe, expect, it } from 'vitest';
-import { CHOICE_PATH, REASON, applyReasons, buildPlan, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, fileBase, noPinNote, pdfPages, planSummary, preconditions, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
+import { CHOICE_PATH, REASON, applyReasons, buildPlan, estimate, byLevel, chosenGuids, defaultChoice, defaultWhich, exportParams, defaultTitle, fileBase, noPinNote, projectChoicePath, projectStorable, pdfPages, planSummary, preconditions, refOf, restoreChoice, storable } from '../src/issues/fieldExport';
 import { nearIssueError, subsetTopicsMessage } from '../src/issues/fieldExportMsg';
 import type { FieldChoice, FieldIssue } from '../src/issues/fieldExport';
 import { choiceOfParams, chooseIssues } from '../src/issues/fieldExportOpImpl';
@@ -50,7 +50,7 @@ describe('buildPlan', () => {
   });
   it('PDF sheets: the report operator with all the issues (also those without a pin)', () => {
     const c = defaultChoice();
-    c.format = 'pdf'; c.pdf = { summary: false, page: 'Letter', photos: false, sitePlan: true, modelViews: true };
+    c.format = 'pdf'; c.captions.on = false; c.pdf = { summary: false, page: 'Letter', photos: false, sitePlan: true, modelViews: true };
     const p = buildPlan(c, list, { located: true });
     expect(p.html).toBeNull();
     expect(p.pdf).toEqual({ op: 'issues.report', params: { ids: ['1', '2', '3', '4'], summary: false, page: 'Letter', photos: false, sitePlan: true, title: 'Field issues', fileName: 'Field-issues' } });
@@ -133,6 +133,36 @@ describe('the title is the file name', () => {
   });
 });
 
+describe('the estimate of size and time', () => {
+  const many = (n: number): FieldIssue[] => Array.from({ length: n }, (_, i) => issue(i + 1, 'L'));
+  const page = (n: number, el: number, photos = 0) => estimate(buildPlan({ ...defaultChoice(), html: { ...defaultChoice().html, photos: photos > 0 } }, many(n), { located: true }), { elements: el, photos });
+  // the real exports of docs/design/field-export-review.md section 0: [issues, elements, bytes]
+  it.each([['fzk-haus, 3 issues', 3, 82, 192_153], ['building, 20 issues', 20, 26, 318_306], ['process-plant, 20 issues', 20, 2957, 1_465_195], ['process-plant, 60 issues', 60, 2957, 3_468_015]])('%s is within 30% of the real page', (_n, n, el, real) => {
+    const e = page(n, el);
+    expect(Math.abs(e.bytes - real) / real).toBeLessThan(0.3);
+  });
+  it('the PDF of the plant and of the house are within 30%', () => {
+    const pdf = (n: number, el: number) => { const c = { ...defaultChoice(), format: 'pdf' as const }; return estimate(buildPlan(c, many(n), { located: true }), { elements: el, photos: 0 }).bytes; };
+    expect(Math.abs(pdf(20, 2957) - 1_846_952) / 1_846_952).toBeLessThan(0.3);
+    expect(Math.abs(pdf(3, 82) - 92_872) / 92_872).toBeLessThan(0.3);
+  });
+  it('takes time for the pictures, warns above 5 MB, and says nothing for no issues', () => {
+    expect(page(60, 2957).seconds).toBeGreaterThan(60);
+    expect(page(60, 2957).seconds).toBeLessThan(100);
+    expect(page(20, 2957, 80).large).toBe(true);
+    expect(page(3, 82).large).toBe(false);
+    expect(page(3, 82).text).toMatch(/^about \d+ KB, about \d+ s$/);
+    expect(estimate(buildPlan(defaultChoice(), [], { located: true }), { elements: 82 }).text).toBe('');
+  });
+  it('a page without pictures is the base, the plan and the issues', () => {
+    const c = defaultChoice(); c.html.area = false; c.html.perIssue = false;
+    const e = estimate(buildPlan(c, many(3), { located: true }), { elements: 82 });
+    expect(e.bytes).toBeGreaterThan(95_000);
+    expect(e.bytes).toBeLessThan(130_000);
+    expect(e.seconds).toBeLessThan(1);
+  });
+});
+
 describe('plain sentences', () => {
   it('a near issue that does not exist says what the list has', () => {
     expect(nearIssueError(999, [1, 2, 20])).toBe('There is no issue #999 (the list has #1 to #20).');
@@ -181,6 +211,28 @@ describe('remembered choices', () => {
     expect(s).not.toContain('12"');
     expect(s).not.toContain('<b>');
     expect(CHOICE_PATH).toBe('issues.fieldExport.choice');
+  });
+  it('a project keeps its own options and its own title, under a key with a hash of the model name', () => {
+    const a = projectChoicePath('fzk-haus.ifc');
+    const b = projectChoicePath('process-plant.ifc');
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^issues\.fieldExport\.choice\.[0-9a-f]{8}$/);
+    expect(a).not.toContain('fzk');
+    const c = defaultChoice(); c.name = 'L2 walk'; c.nearIssue = 12;
+    expect(projectStorable(c)['name']).toBe('L2 walk');
+    expect(JSON.stringify(projectStorable(c))).not.toMatch(/12"|nearIssue/);
+    expect(storable(c)['name']).toBeUndefined();
+    expect(restoreChoice(projectStorable(c)).name).toBe('L2 walk');
+    expect(restoreChoice(storable(c)).name).toBe('Field issues');
+    c.name = 'Ana <b>x</b>';
+    expect(projectStorable(c)['name']).toBeUndefined();
+    expect(restoreChoice({ name: '<script>' }).name).toBe('Field issues');
+  });
+  it('the title of a new export is the model and the day, in plain characters', () => {
+    expect(defaultTitle('fzk-haus.ifc', new Date(2026, 11, 10))).toBe('fzk-haus walk 2026-12-10');
+    expect(defaultTitle('a.ifc, b.ifc', new Date(2026, 0, 2))).toBe('a walk 2026-01-02');
+    expect(defaultTitle('', new Date(2026, 0, 2))).toBe('Field walk 2026-01-02');
+    expect(fileBase(defaultTitle('fzk-haus.ifc', new Date(2026, 11, 10)))).toBe('fzk-haus-walk-2026-12-10');
   });
   it('restore over the defaults, and bad parts fall back', () => {
     const c = restoreChoice({ format: 'pdf', radius: 25, html: { panes: 'nonsense', nearbyRadius: 9999, gps: false }, pdf: { page: 'Letter' }, captions: { on: true, words: ['id'] } });

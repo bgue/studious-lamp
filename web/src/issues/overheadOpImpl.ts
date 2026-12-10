@@ -31,7 +31,7 @@ import { hullsOfScene } from './overheadHull';
 import { resolveGeoref } from '../map/geo';
 import type { MapConversion, SiteGeo } from '../types';
 
-const fail = (code: 'bad_params' | 'failed' | 'no_model', message: string): OpOutcome => ({ ok: false, error: { code, message } });
+const fail = (code: 'bad_params' | 'failed' | 'no_model' | 'cancelled', message: string): OpOutcome => ({ ok: false, error: { code, message } });
 
 /** The source of the issues for an operator: the live one in the viewer (filter, colours, section box), the file's own on the command line. */
 export function overheadSourceOf(ctx: OpContext): OverheadSource | null {
@@ -279,7 +279,7 @@ async function renderJob(run: Run, p: IssuesOverheadParams & { name?: string }):
       if (job.area || job.shots || job.pictures.length) {
         ctx.log?.(`[render] ${name}: drawing ${[job.area ? 'the area picture' : '', job.pictures.length ? 'PNG pictures' : '', job.shots ? `up to ${Math.min(job.shotLimit, job.pins.length)} shots` : ''].filter(Boolean).join(', ')}...`);
         const say = (text: string): void => { const m = /(\d+) of (\d+)/.exec(text); ctx.progress(m ? Number(m[1]) : 0, m ? Number(m[2]) : 0, m ? `Drawing 3D pictures ${m[1]}/${m[2]}...` : 'Drawing the 3D overview...'); };
-        try { rr = await ctx.render.pack(job, say); } catch (e) { return fail('failed', `${name}: the 3D pictures could not be drawn: ${e instanceof Error ? e.message : String(e)}`); }
+        try { rr = await ctx.render.pack(job, say, ctx.signal); } catch (e) { if (ctx.signal.aborted) return fail('cancelled', 'Stopped.'); return fail('failed', `${name}: the 3D pictures could not be drawn: ${e instanceof Error ? e.message : String(e)}`); }
         if (rs.shots && job.pins.length > job.shotLimit) ctx.log?.(`[render] ${name}: ${job.pins.length} issues, pictures of the first ${job.shotLimit} (shotLimit)`);
       }
     }

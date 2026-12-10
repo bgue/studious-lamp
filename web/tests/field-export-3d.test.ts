@@ -120,7 +120,7 @@ describe('the renderer of the viewer', () => {
     const port = renderPortOf(appWith({ overhead: { renderPack: pack } }))!;
     const say = (): void => undefined;
     await port.pack({ pins: [] } as never, say);
-    expect(pack).toHaveBeenCalledWith({ pins: [] }, say);
+    expect(pack).toHaveBeenCalledWith({ pins: [] }, say, undefined);
     await expect(port.screenshot('<p>', { width: 10, height: 10, scale: 1 })).rejects.toThrow(/PNG/);
   });
   it('the progress callback reaches the context', () => {

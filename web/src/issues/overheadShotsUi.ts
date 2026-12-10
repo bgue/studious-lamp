@@ -248,16 +248,17 @@ export function regionBox(d: Pick<OverheadData, 'bounds' | 'zRange'>, shift: rea
 }
 
 /** Render the pictures the options ask for. `base`: bytes of the page without them. `progress` reports "n of m". */
-export async function renderShots(env: ShotEnv, d: ShotSubject, o: ShotOptions, base: number, progress: (text: string) => void): Promise<{ shots: ShotsData; report: ShotReport }> {
+export async function renderShots(env: ShotEnv, d: ShotSubject, o: ShotOptions, base: number, progress: (text: string) => void, signal?: AbortSignal): Promise<{ shots: ShotsData; report: ShotReport }> {
   const session = o.look && env.beginLook ? env.beginLook(o.look) : null;
   try {
-    return await renderShotsIn(env, d, o, base, progress, session);
+    return await renderShotsIn(env, d, o, base, progress, session, signal);
   } finally {
     session?.end();
   }
 }
 
-async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base: number, progress: (text: string) => void, session: LookSession | null): Promise<{ shots: ShotsData; report: ShotReport }> {
+async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base: number, progress: (text: string) => void, session: LookSession | null, signal?: AbortSignal): Promise<{ shots: ShotsData; report: ShotReport }> {
+  const stopped = (): void => { if (signal?.aborted) throw new DOMException('Stopped.', 'AbortError'); };
   const shift = env.shift();
   const cam0 = env.renderer.camera;
   const pinViewer = new Map(d.pins.map((p) => [p.n, planToViewer(p.x, p.y, d.pinZ[p.n] ?? 0, shift)] as const));
@@ -273,6 +274,7 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
   const report: ShotReport = { areaBytes: 0, shotBytes: 0, shots: 0, total: 0, reduced: false, settings: null, areaSettings: null, fits: true };
   const shots: ShotsData = {};
 
+  stopped();
   if (o.area) {
     progress('3D picture of the area...');
     session?.focus(d.pins.map((p) => p.guid));
@@ -326,6 +328,7 @@ async function renderShotsIn(env: ShotEnv, d: ShotSubject, o: ShotOptions, base:
     const colour = new Map(d.pins.map((p) => [p.n, p.colour] as const));
     let i = 0;
     for (const p of list) {
+      stopped();
       i++;
       progress(`3D shot ${i} of ${list.length}...`);
       const s = bud.settings;

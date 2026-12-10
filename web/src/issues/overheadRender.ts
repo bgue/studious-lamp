@@ -53,7 +53,7 @@ export interface RenderResult {
 /** The renderer of `ctx.render`: on the command line a headless browser around the viewer, in the viewer its own renderer (pack and thumbnail only). */
 export interface RenderPort {
   /** Draw the pictures of one output file. */
-  pack(job: RenderJob, progress?: (text: string) => void): Promise<RenderResult>;
+  pack(job: RenderJob, progress?: (text: string) => void, signal?: AbortSignal): Promise<RenderResult>;
   /** Screenshot an HTML page of `width` x `height` CSS pixels at `scale` device pixels per CSS pixel; PNG bytes. The viewer cannot: it throws. */
   screenshot(html: string, o: { width: number; height: number; scale: number }): Promise<Uint8Array>;
   /** A small JPEG data URL of a PNG, `width` pixels wide (the thumbnails of the index). */

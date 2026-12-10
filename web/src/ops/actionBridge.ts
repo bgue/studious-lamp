@@ -25,10 +25,10 @@ export function installOpHooks(): void {
 }
 
 /** Run an operator from the viewer. Shows the summary (or the refusal) the way the old actions toasted. */
-export async function runOp(app: ViewerApp, id: string, params: OpParams = {}, via: OpVia = 'key', o: RunOptions & { /** Progress lines of the run (the export dialog shows them). */ progress?: OpContext['progress'] } = {}): Promise<OpOutcome> {
+export async function runOp(app: ViewerApp, id: string, params: OpParams = {}, via: OpVia = 'key', o: RunOptions & { /** Progress lines of the run (the export dialog shows them). */ progress?: OpContext['progress']; /** Stops the run between steps (the export dialog's Stop). */ signal?: AbortSignal } = {}): Promise<OpOutcome> {
   installOpHooks();
-  const { progress, ...ro } = o;
-  const r = await opRegistry.run(id, params, viewerContext(app, via, undefined, progress), ro);
+  const { progress, signal, ...ro } = o;
+  const r = await opRegistry.run(id, params, viewerContext(app, via, signal, progress), ro);
   if (r.ok) { if (r.summary) showToast(r.summary); }
   else if (r.error.code !== 'cancelled') showToast(r.error.message, 3000);
   return r;

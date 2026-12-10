@@ -97,7 +97,7 @@ export function renderPortOf(app: ViewerApp): RenderPort | undefined {
   const pack = field?.overhead?.renderPack;
   if (!field || typeof pack !== 'function') return undefined;
   return {
-    pack: (job, progress) => field.overhead.renderPack(job, progress),
+    pack: (job, progress, signal) => field.overhead.renderPack(job, progress, signal),
     screenshot: () => Promise.reject(new Error('The viewer does not write PNG screenshots of pages (xray run issues.overhead --render does).')),
     async thumbnail(png, width) {
       const bmp = await createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));

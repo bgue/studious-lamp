@@ -14,7 +14,7 @@ import { issuesOverhead, issuesOverheadBatch, overheadSourceOf } from './overhea
 import type { OverheadSource } from './overheadModel';
 import type { PageSize } from './reportPdf';
 
-const fail = (code: 'bad_params' | 'failed' | 'no_model' | 'needs_viewer', message: string): OpOutcome => ({ ok: false, error: { code, message } });
+const fail = (code: 'bad_params' | 'failed' | 'no_model' | 'needs_viewer' | 'cancelled', message: string): OpOutcome => ({ ok: false, error: { code, message } });
 const asError = (e: unknown): OpOutcome => fail('bad_params', e instanceof Error ? e.message : String(e));
 
 type Field = NonNullable<Window['__xrayField']>;
@@ -111,8 +111,9 @@ export const issuesReport: OpImpl<ReportParams> = {
       page: p.page ?? 'A4', planSection: p.planSection ?? false,
       ...(guids ? { guids } : {}), ...(p.summary !== undefined ? { summary: p.summary } : {}), ...(p.title ? { title: p.title } : {}), ...(p.fileName ? { fileName: p.fileName } : {}),
       ...(p.photos !== undefined ? { photos: p.photos } : {}), ...(p.sitePlan ? { sitePlan: true } : {}), ...(p.modelViews !== undefined ? { modelViews: p.modelViews } : {}), ...(captions ? { captions } : {}),
-      onProgress: (text, done, total) => ctx.progress(done, total, text),
-    });
+      onProgress: (text, done, total) => ctx.progress(done, total, text), signal: ctx.signal,
+    }).catch((e: unknown) => { if (ctx.signal.aborted) return null; throw e; });
+    if (!r) return fail('cancelled', 'Stopped.');
     await ctx.io.write(r.name, r.bytes, 'application/pdf');
     return {
       ok: true,
@@ -204,6 +205,7 @@ export async function runPlan(ctx: OpContext, plan: FieldPlan, zipName: string):
     if (!r.ok) return r;
     if (r.summary) lines.push(r.summary);
   }
+  if (ctx.signal.aborted) return fail('cancelled', 'Stopped.');
   if (plan.pdf) {
     const r = await issuesReport.execute(sub, plan.pdf.params as never);
     if (!r.ok) return r;
