@@ -214,6 +214,7 @@ OpenScheduleSnapshot = "reserved"
 StartScheduleSnapshot = "reserved"
 PublishScheduleSnapshot = "reserved"
 VoidScheduleSnapshot = "reserved"
+CertifyScheduleSnapshot = "reserved"
 LinkActivity = "reserved"
 # schemareg
 DraftSchemaPackage = "schema"

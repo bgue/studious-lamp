@@ -86,13 +86,15 @@ def test_a_person_without_the_word_is_refused_and_the_controller_is_not(
 
 
 def test_the_command_is_a_row_of_the_module_with_the_fine_word_and_never_delegated() -> None:
+    from tl_api.auth import AGENT_DIRECT_COMMANDS
     from tl_core.auth.module_roles import normalise_word
     from tl_mod_schedule.commands import API_COMMANDS
     from tl_mod_schedule.module import spec
 
     [row] = [c for c in API_COMMANDS if c.model is CertifyScheduleSnapshot]
     assert row.access == "schedule.certify" and normalise_word(row.access) == "controller"
-    assert row.meta == {"delegation": "excluded:reserved"}
+    assert row.meta == {}  # an in-tree module's rows carry no mark; a missing mark means excluded
+    assert "CertifyScheduleSnapshot" not in AGENT_DIRECT_COMMANDS  # the runner refuses an agent
     assert spec().command_words["CertifyScheduleSnapshot"] == "schedule.certify"
     assert all(p.model is not CertifyScheduleSnapshot for p in spec().proposable)
 
