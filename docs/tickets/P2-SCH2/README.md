@@ -63,7 +63,8 @@ lag calendar the file does not name, so it is not converted).
    no word is the one 403; an agent token is refused before any lookup.
 7. `tl certified ls|show|activities|relationships --format csv` rows equal the routes' rows; `tl certified certify` is the
    command.
-8. MCP tools list and read the same rows for an allowed agent. Prints `deferred` until the orchestrator lists the tools.
+8. The four MCP tools are registered; an agent is refused on each (closed, not opened: Q9, D23); the reporting reader (an ordinary
+   account holding `schedule.view`) reads the same rows through the routes.
 
 ## Checkpoints
 C1 S1 merged (schema, setting, words; APPROVALS). C2 S2 merged (command, rules, hooks, stubs). C3 every ticket merged or
@@ -80,7 +81,7 @@ Tier B = builder piece; H = implementer ticket. Sec = a row for the security rev
 | T03 | Routes `routes_certified.py`: list and header | H | T01 | yes | full | 4 |
 | T04 | Routes `routes_certified_tables.py`: activities and relationships, JSON and CSV with the paging headers | H | T01 | yes | full | 4 |
 | T06 | CLI group `tl certified` (reads and `certify`) | H | T01 | - | full | 4 |
-| T05 | MCP tools (four reads), closed until the orchestrator lists them | H | T01 | yes | full | 5 |
+| T05 | MCP tools (four reads), registered; agents stay closed (D23) | H | T01 | yes | full | 5 |
 | T07 | Walking test as five readers over the routes | H | T03, T04 | yes | full | 5 |
 | T08 | Demo script and driver | H | T04, T06 | - | full | 5 |
 | T09 | Docs: reference page, runbook, module README and AGENTS, spec page, root `AGENTS.md` row | H | T08 | - | lite | 6 |
@@ -100,8 +101,8 @@ W5 workflow {T05, T07, T08}. W6 T09. Then DONE.
   words `schedule.view` and `schedule.certify`, the event compatibility baseline (additive, `just compat-update`).
 - S2: dependency lines `fastapi`, `mcp`, `typer` in `tl-mod-schedule` (as `tl-mod-qr` does) and `uv.lock`; a new
   controller-gated command.
-- Orchestrator, after T05: one line in `packages/tl-mcp/src/tl_mcp/identity.py` listing `CERTIFIED_MCP_ACTIONS` (agents stay
-  closed until then).
+- None for the MCP tools: `CERTIFIED_MCP_ACTIONS` is NOT added to `packages/tl-mcp/src/tl_mcp/identity.py` (orchestrator ruling r6,
+  D23; the owner's default of Q3 and Q9). Adding it later is an owner decision and a one-line orchestrator edit.
 
 ## Security rows (for the wave review)
 S1 insert-only projector, no update path, unique (schedule, number); S2 access word at the door, kind only from the
@@ -129,6 +130,8 @@ T07 five readers.
 4. Is the activity field list enough (default: the 17 columns above; no late dates, free float, constraints, codes or user
    fields)?
 5. Is the display tail (text Gantt, comments) wanted next, after C3 (default: yes, as P2-SCH3 with its own plan check)?
+6. Should agent tokens ever read the certified schedules (default: no; agents stay closed, the four MCP tools exist but no agent
+   can reach them, and downstream reporting signs in through a service account with a viewer role; STATE Q9)?
 
 ## Blocked / Decision
 (none yet)

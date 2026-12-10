@@ -1,17 +1,17 @@
-# P2-SCH2 STATE  r=5 base=d01dc941 C=2 ck=1 gate=n/a wt=/home/user/wt/p2-sch
-## BOARD   (r5; merged: S1 ac2e98d, T02 3f56a96, S2 711bfa3, T01 c681aa0, T06 b936a93, T04 010f933; p2/sch head d01dc941)
+# P2-SCH2 STATE  r=6 base=0713afe6 C=2 ck=1 gate=n/a wt=/home/user/wt/p2-sch
+## BOARD   (r6; merged: S1 ac2e98d, T02 3f56a96, S2 711bfa3, T01 c681aa0, T06 b936a93, T04 010f933, T03 e774968, T05 bfef430; p2/sch head 0713afe6)
 S1 p mrg f ac2e98d schema, setting, words, projector, reads; APPROVALS 572d1029
 T02 t mrg f 3f56a96 CSV column lists + writer, 17 tests
 S2 p mrg f 711bfa3 command, rules, helper, hook stubs, deps+lock; APPROVALS written
-T01 t mrg f c681aa0 certified.py views, calendar_names; g0 12 sq, 23 pg (author); orch runs pg leg at DONE
-T04 t mrg f 010f933 tables JSON+CSV; owns Ctx Reader Limit Offset READ_ACTION; g0 f 2; 409 typed_rows_missing
+T01 t mrg f c681aa0 certified.py views; g0 12 sq, 23 pg (author); orch runs pg leg at DONE
+T04 t mrg f 010f933 tables JSON+CSV; owns Ctx Reader Limit Offset READ_ACTION; 409 typed_rows_missing
 T06 t mrg f b936a93 tl certified ls show activities relationships certify; g0 f 1
-T03 t disp f - routes list+header; re-read r5 (Ctx Reader Limit Offset, nina patch, D16 D20)
-T05 t disp f - MCP four read tools; Q6 default applied; re-read r5 (no word check, pins listed, D21)
-T07 t stg f - walking test five readers; waits T03; r5 notes (no per-project word, D20)
-T08 t stg f - demo script and driver; ready (T04 T06 mrg), held by the 2-item cap; r5 notes
-T09 t stg l - docs; waits T08
-T06b t todo l - `ls` footer or paging (D22); spec at r6
+T03 t mrg f e774968 routes list+header; 9 tests; g0 f 1; no deviations
+T05 t mrg f bfef430 four MCP read tools; CERTIFIED_MCP_ACTIONS exported, NOT listed (D23); g0 f 1
+T06b t disp f - ls --limit/--offset + footer (D22); `T06b-ls-paging.md`
+T08 t disp f - demo script+driver; clause 8 = agents refused (D23)
+T07 t stg f - walk five readers + MCP agent-closed test; dispatch r7
+T09 t stg l - docs; waits T08 and T06b
 ## DEC
 D1 2026-12-10 certification = new record `schedule.Certification`, key MAIN#C<n>, insert-only, no state; "current" derived (highest number per schedule+kind), "past" = the rest; no supersede event; S1 S2
 D2 2026-12-10 certifiable snapshot states: Published and Superseded only (not Valid, Void, Invalid); one snapshot may hold several kinds; same snapshot+kind while current refused; S2
@@ -35,6 +35,8 @@ D19 2026-12-10 r4 pair T04+T06 (T03 shares route_order, openapi, test_module_hoo
 D20 2026-12-10 r5 T04 facts carried: Ctx Reader Limit Offset Format READ_ACTION are public in routes_certified_tables.py; TypedRowsMissingError = 409 typed_rows_missing; agents refused certify (AGENT_MAY_NOT, D7 pin accepted); no shipped role lacks schedule.view for user and document_controller, so a no-word test patches module_roles._derived for one holder (nina); no table change; T03 T07 T08 re-read
 D21 2026-12-10 r5 MCP tools: agents hold no module word; the closed `mcp.<tool>` authorizer plus guarded() is the only entry check (T05 ticket line on schedule.view removed); CERTIFIED_MCP_ACTIONS a frozenset like FORMS_MCP_ACTIONS; T05 may add the four names to the pinned sets in test_mcp_server.py and test_module_tool_hooks.py (rule 12)
 D22 2026-12-10 r5 T06 answers: footer line on table format only: accepted; certify prints the stored (lower-cased) kind: accepted; `ls` has no paging and cuts at 1000 silently: not accepted, a small ticket T06b makes `ls` print a footer or take --limit/--offset (r6, with T08)
+D23 2026-12-10 r6 orchestrator ruling (supersedes the "until listed" half of D7, D21, Q6): `CERTIFIED_MCP_ACTIONS` is NOT added to identity.py; agent tokens stay closed to certified schedules (owner default Q3, Q9); T05 tools registered but unreachable by agents; reporting reads through an ordinary account holding schedule.view (service account, viewer role). T07 proves refusal (routes 403 before lookup; MCP real authorizer refuses, set disjoint from MCP_ACTIONS); T08 clause 8 and README demo 8 rewritten; T09 told. README Approvals line removed
+D24 2026-12-10 r6 T03 and T05 carried, no deviations: T03 list+header 9 tests (pin lines in route_order, openapi regenerated, nina patch as T04); T05 default harness is open so closed-ness tested with an authorizer; reads return `certified.py` models; refusal text has the SDK prefix `Error executing tool <name>:`; two-ticket fit: T06b+T08 now (T08 is the T09 gate), T07 with T09 r7
 ## SEC
 (none yet; rows named in README "Security rows")
 ## OPEN
@@ -43,16 +45,16 @@ Q2 may a mistaken certification be withdrawn (default no; certify again) needs o
 Q3 how the reporting tool signs in (default service account with viewer role; agents closed) needs owner raised r1
 Q4 is the 17-column activity list enough (default yes; no late dates, free float, constraints, codes, UDFs) needs owner raised r1
 Q5 display tail next after C3 (default yes, P2-SCH3 with plan check) needs owner raised r1
-Q6 closed r5: orchestrator rule = default (build the read tools now). After T05 merges the orchestrator adds `| CERTIFIED_MCP_ACTIONS` in tl_mcp/identity.py (agents closed until then) needs orch raised T05
+Q6 closed r6: ruling D23 = agents stay closed, tools not listed (was: list after T05)
+Q9 should agent tokens ever read certified schedules (default no: closed; the four MCP tools exist, no agent reaches them; reporting signs in as a service account with a viewer role; adding CERTIFIED_MCP_ACTIONS to identity.py is a one-line owner-approved change) needs owner raised r6
 Q7 closed r3: no layering failure in S2. Q8 closed r3: APPROVALS line written.
 ## NEXT
-1. Orchestrator: merge T03 and T05 when P (T03 gate: ruff, pyright, `--compat`, `just gate` on test_api_certified.py + test_module_hooks_api.py; T05: test_certified_mcp.py + test_mcp_server.py + test_module_tool_hooks.py), then Q6 line in identity.py.
-2. r6: T08 (demo) + T06b (ls footer); T07 once T03 is merged. T07 and T08 carry r5 notes. Then r7 T09.
-3. Then 88: whole-suite gate, gate-pg on schedule, tl-api, tl-mcp, tl-cli dirs touched, demo both adapters, security review on the Sec rows.
-4. T03 and T05 both inherit D16 (unknown schedule filter = the one not-found text); T05 rows from certified.py models; limit above 5000 refused, never clamped.
-5. Pins to union after each merge: settings count, access words, offline classes, DDL/generate, route order, openapi, test_auth_review; `just gen` last.
-6. After DONE: plan P2-SCH3 (display tail) in its own round.
+1. Orchestrator: run T06b and T08 (heavy cap 2); merge when P. T06b gate: test_cli_certified.py + test_module_cli_groups.py. T08: `just demo P2-SCH2` both adapters once.
+2. r7: T07 (walk + MCP agent-closed test) and T09 (docs; needs T08 and T06b merged). Notes in both tickets.
+3. Then 88: whole-suite gate, gate-pg on schedule, tl-api, tl-mcp, tl-cli dirs touched, demo both adapters, security review on the Sec rows (agents refused is a Sec row).
+4. Pins to union after each merge: route order, openapi, settings, access words, test_auth_review; `just gen` last. No identity.py edit.
+5. After DONE: plan P2-SCH3 (display tail) in its own round; owner Qs Q1-Q5, Q9 go in the report.
 ## REFS
 Plan `docs/tickets/P2-SCH2/README.md`; pieces `S1-certification-schema.md`, `S2-certify-command.md`; tickets `T01`..`T09`. Roadmap `docs/build-spec/roadmap-2026-12-10.md` row 1, Open S1-S3. Patterns: tl-mod-qr (`module.py` row type, `routes.py`), `tl_api/routes/punch.py:_view_reader`, `tl_cli/xer.py` publish, `dev/demos/P2-PUNCH.sh`, `docs/tickets/P2-QR/` plan shape. Module code (read r1): `packages/tl-modules/schedule/src/tl_mod_schedule/{registry,views,resolver,compare,module}.py`. Worktrees `/home/user/wt/sch/<id-lowercase>`. T01 report `docs/reports/P2-SCH2/T01.md`.
 ## TRAPS
-Postgres runs the slow adapter: test settle with the real typed_store. `uv.lock` only in S2. Two route tickets share generated pins. A frozen valid-time baseline never grows (see P2-PUNCH D19). Do not widen the six existing commands' access. The schema pin run is about 11 minutes (S1). `just gate <path>` runs a single file. Tickets state worktree `/home/user/wt/sch/<id>`, the harness may use `/home/user/wt/<id>` (T02). `just gate` over many paths took about 27 minutes (S2): use the longest background timeout. A new command or hook ref moves pinned lists in tl-api, tl-mcp, tl-cli tests (S2 fixed them; T03 to T06 add routes, tools, CLI: run those files first). A ticket's harness path may differ from the ticket text (T01 ran in /home/user/wt/t01). One other Postgres gate runs on the box: author runs `just gate-pg` only on the new test file. A fresh worktree needs `uv sync --all-packages` before pyright resolves fastapi (T04). T03 and T05 touch no shared generated pin except T03's route_order and openapi.
+Postgres runs the slow adapter: test settle with the real typed_store. `uv.lock` only in S2. Two route tickets share generated pins. A frozen valid-time baseline never grows (see P2-PUNCH D19). Do not widen the six existing commands' access. The schema pin run is about 11 minutes (S1). `just gate <path>` runs a single file. Tickets state worktree `/home/user/wt/sch/<id>`, the harness may use `/home/user/wt/<id>` (T02). `just gate` over many paths took about 27 minutes (S2): use the longest background timeout. A new command or hook ref moves pinned lists in tl-api, tl-mcp, tl-cli tests (S2 fixed them; T03 to T06 add routes, tools, CLI: run those files first). A ticket's harness path may differ from the ticket text (T01 ran in /home/user/wt/t01). One other Postgres gate runs on the box: author runs `just gate-pg` only on the new test file. A fresh worktree needs `uv sync --all-packages` before pyright resolves fastapi (T04). T03 and T05 touch no shared generated pin except T03's route_order and openapi. The default MCP test harness allows every action: a closed-ness test needs the real authorizer (T05, T07). Two `Cast` helpers exist (test_api_certified.py, test_api_certified_tables.py): copy, do not import.

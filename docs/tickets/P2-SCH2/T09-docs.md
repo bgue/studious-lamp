@@ -1,11 +1,11 @@
 # P2-SCH2-T09 — Docs: reference page, runbook, module README and AGENTS, spec page, root row
 
-Status: staged r2 (needs T08 merged; the dispatching round re-reads it against the merged code)
+Status: staged r6 (needs T08 and T06b merged; r6 notes: agents closed, ls paging; the dispatching round re-reads it)
 Tier: haiku
 Kind: ticket
 Review: lite
 Labels: docs
-Depends on: T08 merged (all code merged)
+Depends on: T08, T06b merged (all code merged; T07 may still be open)
 Branch: `p2/sch-t09-docs`
 Worktree: `/home/user/wt/sch/t09` (from `p2/sch`)
 
@@ -62,6 +62,15 @@ Standard report; list each doc claim you could not verify.
 
 ## Escalation triggers
 - Stop and write *Blocked* if a merged report contradicts this ticket's rules.
+
+## Staged r6 notes (D23, T06b)
+- Agents: the reference page and runbook say agent tokens are refused (403 on the routes; the four MCP tools are registered but no
+  agent can call them; `CERTIFIED_MCP_ACTIONS` is not in the agent identity set). Downstream reporting signs in through an
+  ordinary account holding `schedule.view` (a service account with a viewer role; owner question Q9 default). Do not write that tools
+  "will be listed" or "deferred".
+- `tl certified ls` takes `--limit` and `--offset` and prints the footer `rows a-b of n, next --offset k` on a partial page (T06b);
+  `--all --out` exists for `activities` and `relationships` only. Facts from `docs/reports/P2-SCH2/T06.md` and `T06b.md`.
+- Four MCP tool names and bounds: `docs/reports/P2-SCH2/T05.md`. Error table: 409 `typed_rows_missing` besides 403, 404, 422.
 
 ## Blocked
 (implementer writes here)

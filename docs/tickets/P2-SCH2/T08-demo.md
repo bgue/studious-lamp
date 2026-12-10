@@ -1,11 +1,11 @@
 # P2-SCH2-T08 — Demo script and driver
 
-Status: staged r2 (notes r5) (needs T04 and T06 merged; the dispatching round re-reads it against the merged code)
+Status: dispatched r6 (re-read against merged T03 T04 T05 T06; clause 8 rewritten: agents refused, D23; D20)
 Tier: haiku
 Kind: ticket
 Review: full
 Labels: demo, tests
-Depends on: T04, T06 merged (T05 is not required: clause 8 prints `deferred` until the tools are listed)
+Depends on: T03, T04, T05, T06 merged (T06b is not required: the demo lists never exceed one page)
 Branch: `p2/sch-t08-demo`
 Worktree: `/home/user/wt/sch/t08` (from `p2/sch`)
 
@@ -14,9 +14,14 @@ Worktree: `/home/user/wt/sch/t08` (from `p2/sch`)
 printed only after its check succeeded; any unmet clause exits non-zero and prints `DEMO FAILED`.
 
 ## Rules
-- Clauses: exactly those of `docs/tickets/P2-SCH2/README.md`, "Demo". Clause 8 prints `deferred: the MCP tools are not yet
-  listed for agents` when `mcp.list_certified_schedules` is not in `tl_mcp.identity.MCP_ACTIONS`, else runs the read as an
-  allowed agent and compares rows.
+- Clauses: exactly those of `docs/tickets/P2-SCH2/README.md`, "Demo" (clause 8 as rewritten there, D23). Clause 8: the four
+  `mcp.*certified*` tools are registered by `build_server` (listed) and agents cannot reach them. Build the server as
+  `mcp_server` of `dev/demos/p2_punch_demo.py` lines 98-110 does (hook allows only `MCP_ACTIONS` of `tl_mcp.identity`); as the
+  agent each of the four tools is refused (`not allowed`) and no row is returned; `CERTIFIED_MCP_ACTIONS` (from
+  `tl_mod_schedule.certified_tools`) is disjoint from `MCP_ACTIONS`; the real agent token on the four routes is the 403 (clause 6).
+  Then the reporting path: the reporting reader (a non-agent account holding `schedule.view`, as a service account with a viewer
+  role would be, Q3 and Q9) reads the rows through the routes. Print `PASS clause 8: agents refused, reporting reader reads`. It
+  never prints `deferred` and never opens the tools to an agent.
 - Shape: copy `dev/demos/P2-PUNCH.sh` (backends list, throw-away Postgres on `TL_PG_URL`, `tl serve` on a free loopback port
   over a temporary ledger, cleanup, nothing left behind) with the driver `dev/demos/p2_sch2_demo.py` doing the checks that
   are awkward in bash (walking pages, byte-comparing bodies, CSV against JSON). The XER inputs are built by the generator
@@ -25,6 +30,8 @@ printed only after its check succeeded; any unmet clause exits non-zero and prin
 - People: a document controller (certifies), a plain user (refused), a reader holding `schedule.view` on the project, a reader
   on another project, an agent token. Tokens come from the demo helpers, never printed.
 - Clause 6 compares response bodies byte for byte (`cmp`), not by status alone.
+- Clause 6 agent: the real agent token (as `p2_punch_demo.py` makes one) on all four routes is 403 before any lookup, byte-identical
+  between an existing and an unknown schedule.
 - No new setting, no new word: the demo only uses what S1 and S2 added.
 
 ## Context (read these, nothing else)
@@ -46,7 +53,7 @@ uv run ruff check dev/demos/p2_sch2_demo.py
 uv run pyright dev/demos/p2_sch2_demo.py
 just demo P2-SCH2
 ```
-Expected: eight `PASS clause N` lines per backend (clause 8 may read `deferred`), exit 0, on SQLite and on Postgres.
+Expected: eight `PASS clause N` lines per backend, exit 0, on SQLite and on Postgres.
 The demo is run once, by the implementer, and its last 12 lines go into the report.
 
 ## Tests to add

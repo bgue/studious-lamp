@@ -1,6 +1,6 @@
 # P2-SCH2-T05 — MCP read tools for certified schedules
 
-Status: dispatched r5 (re-read against merged T01 and T04; Q6 default applied by the orchestrator: build now; D20, D21)
+Status: merged r6 (0713afe; orchestrator ruling r6 D23: the actions are NOT listed in identity.py, agents stay closed). Was: dispatched r5 (re-read against merged T01 and T04; Q6 default applied by the orchestrator: build now; D20, D21)
 Tier: haiku
 Kind: ticket
 Review: full
