@@ -232,7 +232,14 @@ def test_the_five_viewer_rows_and_no_other() -> None:
         "viewer.pane.enabled",
         "viewer.navigation.enabled",
     }
-    assert not [k for k in rows if k.startswith(("viewer.bytes_", "ui.web."))]
+    assert not [k for k in rows if k.startswith("viewer.bytes_")]
+    assert {k for k in rows if k.startswith("ui.web.")} == {
+        "ui.web.viewer_pane",
+        "ui.web.viewer_navigation",
+    }  # the two personal switches (P2-VP2 S3)
+    pane, nav = rows["ui.web.viewer_pane"], rows["ui.web.viewer_navigation"]
+    assert (pane.type, pane.default, pane.effect) == ("bool", True, "live")
+    assert (nav.type, nav.default, nav.effect) == ("bool", False, "live")
     origin = rows["viewer.origin"]
     assert (origin.type, origin.default, origin.effect, origin.risk) == (
         "string",
