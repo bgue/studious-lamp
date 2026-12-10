@@ -53,14 +53,24 @@ Access = Literal["admin", "controller", "user"]  # a typo is a type error, not a
 class ApiCommand:
     model: type[Command]
     handler: Callable[[UnitOfWork, Any], CommandResult]
-    #: A table word (``Access``) or a fine word of ``schema/settings/access-words.yaml`` (ADR-0021);
-    #: the platform refuses an unknown one at start-up.
+    access: Access
+
+
+@dataclass(frozen=True)
+class FineCommand:
+    """A row held by a fine word of ``schema/settings/access-words.yaml`` (ADR-0021).
+
+    As ``QrCommand``: the platform refuses an unknown word at start-up; ``meta`` marks the
+    platform reads (``delegation``).
+    """
+
+    model: type[Command]
+    handler: Callable[[UnitOfWork, Any], CommandResult]
     access: str
-    #: Marks the platform reads (``delegation``); a mark here wins over ``delegation_marks.toml``.
     meta: dict[str, str] = field(default_factory=dict[str, str])
 
 
-API_COMMANDS: tuple[ApiCommand, ...] = (
+API_COMMANDS: tuple[ApiCommand | FineCommand, ...] = (
     ApiCommand(DefineSchedule, handle_define_schedule, "controller"),
     ApiCommand(OpenScheduleSnapshot, handle_open_schedule_snapshot, "user"),
     ApiCommand(StartScheduleSnapshot, handle_start_schedule_snapshot, "user"),
@@ -69,7 +79,7 @@ API_COMMANDS: tuple[ApiCommand, ...] = (
     ApiCommand(LinkActivity, handle_link_activity, "user"),
     # certifying is a controlling act, held as the fine word ``schedule.certify`` (ADR-0021); a
     # person's decision, so it is never delegated to an agent
-    ApiCommand(
+    FineCommand(
         CertifyScheduleSnapshot,
         handle_certify_schedule_snapshot,
         CERTIFY_WORD,
