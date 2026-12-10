@@ -6,6 +6,7 @@ mod-documents 527.22
 mod-engineering 34.42
 mod-forms 86.80
 mod-legacy 58.25
+mod-models 96.54
 mod-materials 70.67
 mod-permits 101.93
 mod-qr 13.55
