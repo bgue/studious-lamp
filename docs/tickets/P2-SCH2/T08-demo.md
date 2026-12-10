@@ -77,3 +77,14 @@ Standard report; the last lines of the demo for each backend.
 
 ## Decision
 (supervisor or orchestrator writes here)
+
+## Decision on the first attempt's block (orchestrator, 2026-12-10)
+- Clause 3 (as-of between C2 and C3): option (b). The driver `dev/demos/p2_sch2_demo.py` certifies C1, C2 and C3 in process,
+  through the real `CertifyScheduleSnapshot` command (the same handler `tl` calls, with the same access check) and an explicit
+  effective time on three different days, as the S2 test helper does. No ledger clock seam, no production file. The live parts
+  of the demo (clauses 1, 2, 4 to 8: reads over routes, CSV, CLI, refusals) run against the same `tl serve` ledger as before.
+  Say in the report that clause 3 and the day placement are driven in process, and why.
+- Clause 6 "no word" person: cut it. No account can lack `schedule.view` on a project with the shipped role table (T04 proved the
+  path with a test-only patch). Keep the agent 403 and the other-project reader. Name the cut in the report's first line.
+- Clause 2 "byte-identical before and after": compare the header without `status` and `superseded_by` (they change when C3 lands)
+  and the activities body in full.
