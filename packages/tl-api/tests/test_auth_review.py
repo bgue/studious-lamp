@@ -426,6 +426,8 @@ AGENT_MAY_NOT = {
     "control.command.RetireChecklist",
     # qr: revoking a scan code is the controller's decision
     "control.command.RevokeScanCode",
+    # schedule: certifying a snapshot is a person's signature, never delegated (schedule.certify)
+    "control.command.CertifyScheduleSnapshot",
     # requisitions (P2-I4A): approval, rejection and work order scheduling and close
     "control.command.ApproveRequisition",
     "control.command.RejectRequisition",
