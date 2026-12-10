@@ -264,10 +264,23 @@ def test_the_event_is_one_made_event_with_no_time_and_no_certifier_in_it(
     assert [t for t, _ in found] == ["Record.Created", "Certification.Made"]
     payload = found[1][1]
     assert set(payload) == {
-        "schedule_id", "snapshot_id", "snapshot_number", "number", "kind", "note", "data_date",
-        "source_sha256", "typed_sha256", "feed_policy",
+        "record_id", "schedule_id", "snapshot_id", "snapshot_number", "number", "kind", "note",
+        "data_date", "source_sha256", "typed_sha256", "feed_policy",
     }  # fmt: skip
     assert payload["feed_policy"] == "none"
+
+
+def test_the_made_event_carries_the_record_id_of_its_own_stream_and_nothing_else_is_added(
+    world: ScheduleWorld,
+) -> None:
+    snapshot_id = published(world)
+    made = world.certify(snapshot_id, "update")
+    found = events(world, made.stream_id)
+    assert found[1][1]["record_id"] == made.stream_id  # the catalog requires it (ruling D26)
+    assert [e.event_type for e in made.events] == ["Record.Created", "Certification.Made"]
+    assert {e.stream_id for e in made.events} == {made.stream_id}
+    [row] = world.rows(f"SELECT id FROM {CERTIFICATION_TABLE}")
+    assert row["id"] == made.stream_id  # the projector still keys the row on the stream id
 
 
 def test_certifying_changes_nothing_of_the_snapshot_or_the_schedule(world: ScheduleWorld) -> None:
