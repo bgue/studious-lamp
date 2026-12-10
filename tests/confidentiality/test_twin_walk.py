@@ -192,7 +192,14 @@ def _worlds(group: str, adapter: Any, cache: TwinCache) -> tuple[World, World, A
 #: parameter value, a tool or a command dropped or capped would shrink the walk). Pinned from the
 #: walk as it was before P2-UX2-TW2 (the sums per group are the numbers it printed then), plus the
 #: two GETs P2-UX2-PA1 added after that pin (/admin/module-roles/can, /admin/people/find).
-_FULL = {"api": 1155, "sse": 1, "mcp": 708, "lake": 4, "cli": 85, "webhook": 3}
+#: Since then, per reader: api 1155 -> 1251 (+96) and mcp 708 -> 788 (+80).
+#: P2-VP2 (Models): GET /models (1) and GET /models/{model_id} (30, every seeded id) = +31 api.
+#: P2-SCH2 (certified schedules): the list route (1) and three {schedule}/{number} routes (14 each,
+#: 14 values of ``number``) = +43 api; the candidate "1" it added to ``number`` is one more value
+#: for each of the 18 older routes with a {number} (document-diffs and snapshots take it more than
+#: once) = +22 api. Its four read tools: get_certified_schedule, list_certified_activities and
+#: list_certified_relationships (26 each) and list_certified_schedules (2) = +80 mcp.
+_FULL = {"api": 1251, "sse": 1, "mcp": 788, "lake": 4, "cli": 85, "webhook": 3}
 WALKED: dict[str, dict[str, int]] = {
     "bob": _FULL,
     "bot": {**_FULL, "cli": 0},  # agents have no CLI session
