@@ -82,6 +82,8 @@ def test_hidden_and_unknown_references_answer_alike(
             return {"toward": {"target": ref, "condition": "x"}}
         return {"next": [{"command": "UpdateRecord", "target": ref}]}
 
+    # serve the app once: the web mount reads the viewer origin at the first request (P2-VP2 S2)
+    harness.client.get("/records/lookup", params={"scope": SCOPE, "key": "R-A"})
     seen = statements(harness)
     try:
         a = make(harness, seeded, reader, "R-A", intent(hidden_ref))
