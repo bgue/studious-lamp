@@ -83,6 +83,7 @@ export const FIELD_EXPORT_OPS: AnyOp[] = [
         photos: { type: 'boolean', default: false, description: 'html: embed the photos.' },
         progress: { type: 'boolean', default: false, description: 'html: site progress capture (needs a 4D plan).' },
         pictures: { type: 'string', enum: ['none', 'area', 'issues', 'both'], default: 'both', description: 'html: the 3D pictures the viewer draws into the page. area: one 3D overview of the region. issues: a picture per issue, shown when its pin is clicked and in the properties panel (the first 60 of a page). both: the two. none: a page with the plan only.' },
+        look: { type: 'string', enum: ['cutaway', 'current', 'solid', 'ghost', 'xray', 'glow'], default: 'cutaway', description: 'html: how the plan and the 3D pictures are drawn. cutaway: only what starts below a cut just above the highest issue, so roofs and upper decks do not hide the rooms. current: as the viewer shows it.' },
         summary: { type: 'boolean', default: true, description: 'pdf: a summary page first.' },
         page: { type: 'string', enum: ['A4', 'Letter'], default: 'A4', description: 'pdf: page size.' },
         pdfPhotos: { type: 'boolean', default: true, description: 'pdf: the photos.' },

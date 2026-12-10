@@ -883,6 +883,7 @@ Needs: model.
 - `photos` (boolean, default `false`): html: embed the photos.
 - `progress` (boolean, default `false`): html: site progress capture (needs a 4D plan).
 - `pictures` (string, `none` / `area` / `issues` / `both`, default `"both"`): html: the 3D pictures the viewer draws into the page. area: one 3D overview of the region. issues: a picture per issue, shown when its pin is clicked and in the properties panel (the first 60 of a page). both: the two. none: a page with the plan only.
+- `look` (string, `cutaway` / `current` / `solid` / `ghost` / `xray` / `glow`, default `"cutaway"`): html: how the plan and the 3D pictures are drawn. cutaway: only what starts below a cut just above the highest issue, so roofs and upper decks do not hide the rooms. current: as the viewer shows it.
 - `summary` (boolean, default `true`): pdf: a summary page first.
 - `page` (string, `A4` / `Letter`, default `"A4"`): pdf: page size.
 - `pdfPhotos` (boolean, default `true`): pdf: the photos.

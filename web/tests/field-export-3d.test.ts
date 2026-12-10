@@ -142,3 +142,22 @@ describe('which issues of a PDF get a model view', () => {
     expect(modelViewTopics(list as never).map((t) => (t as unknown as { id: string }).id)).toEqual(['none', 'derivedOnly']);
   });
 });
+
+describe('the look of the field export', () => {
+  it('defaults to cutaway, so roofs and upper floors do not hide the issues', () => {
+    expect(defaultChoice().html.look).toBe('cutaway');
+    expect(buildPlan(defaultChoice(), [issue(1)], { located: true }).html!.params).toMatchObject({ look: 'cutaway' });
+    const c = defaultChoice(); c.perLevel = true;
+    const b = buildPlan(c, [issue(1, 'L1'), issue(2, 'L2')], { located: true }).html!;
+    expect(b.op).toBe('issues.overheadBatch');
+    expect((b.params['jobs'] as Array<Record<string, unknown>>).every((j) => j['look'] === 'cutaway')).toBe(true);
+  });
+  it('keeps a chosen look through the operator and the stored choice', () => {
+    const c = defaultChoice(); c.html.look = 'ghost';
+    expect(exportParams(c, [issue(1)])).toMatchObject({ look: 'ghost' });
+    expect(choiceOfParams({ look: 'xray' }).html.look).toBe('xray');
+    expect(restoreChoice(storable(c)).html.look).toBe('ghost');
+    expect(restoreChoice({ html: { look: 'nonsense' } }).html.look).toBe('cutaway');
+    expect(() => choiceOfParams({ look: 'nonsense' as never })).toThrow(/look/);
+  });
+});

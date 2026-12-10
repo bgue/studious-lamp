@@ -7,8 +7,8 @@ import type { FieldTopic } from './fieldTypes';
 import { captionText, parseCaptionSpec } from './issueCaption';
 import { SubsetError, subsetTopics } from './issueSubset';
 import { buildPlan, defaultChoice, planSummary } from './fieldExport';
-import { PICTURES } from './fieldExport';
-import type { FieldChoice, FieldIssue, FieldPlan, Format, PanelMode, Panes, Pictures } from './fieldExport';
+import { FIELD_LOOKS, PICTURES } from './fieldExport';
+import type { FieldChoice, FieldIssue, FieldPlan, Format, PanelMode, Panes, Pictures, FieldLook } from './fieldExport';
 import { isOpenIssue } from './overheadGps';
 import { issuesOverhead, issuesOverheadBatch, overheadSourceOf } from './overheadOpImpl';
 import type { OverheadSource } from './overheadModel';
@@ -134,6 +134,8 @@ export type ExportFieldParams = {
   photos?: boolean; progress?: boolean;
   /** html: which 3D pictures the page carries (default both). */
   pictures?: Pictures;
+  /** html: the look of the plan and the 3D pictures (default cutaway). */
+  look?: FieldLook;
   summary?: boolean; page?: PageSize; pdfPhotos?: boolean; sitePlan?: boolean; modelViews?: boolean;
   captions?: string[]; perLevel?: boolean;
 };
@@ -170,6 +172,8 @@ export function choiceOfParams(p: ExportFieldParams): FieldChoice {
   const gps = p.gps ?? d.html.gps;
   const pics = p.pictures ?? 'both';
   if (!PICTURES.includes(pics)) throw new Error('pictures: none, area, issues or both');
+  const look = p.look ?? d.html.look;
+  if (!FIELD_LOOKS.includes(look)) throw new Error(`look: ${FIELD_LOOKS.join(', ')}`);
   let words: string[] = [];
   try { const sp = parseCaptionSpec(p.captions); words = sp ? ['number'].filter(() => sp.number).concat(sp.id ? ['id'] : [], sp.tags ? ['tags'] : [], sp.title ? ['title'] : [], sp.field ? [sp.field] : []) : []; } catch { words = []; }
   return {
@@ -180,7 +184,7 @@ export function choiceOfParams(p: ExportFieldParams): FieldChoice {
     html: {
       panes: p.panes ?? d.html.panes, panel: p.panel ?? d.html.panel, gps, compass: p.compass ?? d.html.compass, headingUp: p.headingUp ?? false,
       nearby: p.nearbyMode ?? true, nearbyRadius: p.nearby ?? d.html.nearbyRadius, photos: p.photos ?? false, progress: p.progress ?? false,
-      area: pics === 'area' || pics === 'both', perIssue: pics === 'issues' || pics === 'both',
+      area: pics === 'area' || pics === 'both', perIssue: pics === 'issues' || pics === 'both', look,
     },
     pdf: { summary: p.summary ?? true, page: p.page ?? 'A4', photos: p.pdfPhotos ?? true, sitePlan: p.sitePlan ?? true, modelViews: p.modelViews ?? true },
     captions: { on: words.length > 0, words: words.length ? words : d.captions.words },

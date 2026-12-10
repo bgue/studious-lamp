@@ -15,6 +15,9 @@ export type Which = 'selection' | 'filter' | 'open' | 'near';
 export type Format = 'html' | 'pdf' | 'both';
 export type Panes = 'both' | 'plan' | '3d';
 export type PanelMode = 'open' | 'closed' | 'none';
+/** How the plan and the 3D pictures are drawn (issues.overhead `look`). cutaway: only what starts below a cut just above the highest issue, so roofs and upper decks do not hide the rooms. */
+export type FieldLook = 'cutaway' | 'current' | 'solid' | 'ghost' | 'xray' | 'glow';
+export const FIELD_LOOKS: readonly FieldLook[] = ['cutaway', 'current', 'solid', 'ghost', 'xray', 'glow'];
 
 /** The most issues that get a 3D picture of their own in one page (the page grows with each picture). */
 export const SHOT_LIMIT = 60;
@@ -49,6 +52,8 @@ export interface FieldChoice {
     area: boolean;
     /** 3D pictures: one per issue, shown when its pin is clicked and in the properties panel (the first `SHOT_LIMIT`). */
     perIssue: boolean;
+    /** The look of the plan and the 3D pictures. */
+    look: FieldLook;
   };
   /** `modelViews`: an issue without a stored snapshot gets a 3D picture drawn from the model (the viewpoint, else its element, else the pin). */
   pdf: { summary: boolean; page: PageSize; photos: boolean; sitePlan: boolean; modelViews: boolean };
@@ -59,7 +64,7 @@ export interface FieldChoice {
 
 export const defaultChoice = (): FieldChoice => ({
   which: 'selection', nearIssue: null, radius: 10, sameLevel: true, format: 'html', name: 'Field issues',
-  html: { panes: 'both', panel: 'closed', gps: true, compass: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: false, progress: false, area: true, perIssue: true },
+  html: { panes: 'both', panel: 'closed', gps: true, compass: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: false, progress: false, area: true, perIssue: true, look: 'cutaway' },
   pdf: { summary: true, page: 'A4', photos: true, sitePlan: true, modelViews: true },
   captions: { on: false, words: ['number', 'title'] },
   perLevel: false,
@@ -102,7 +107,7 @@ export function exportParams(c: FieldChoice, issues: readonly FieldIssue[]): Rec
     format: c.format,
     panes: c.html.panes, panel: c.html.panel, gps: c.html.gps, compass: c.html.compass, headingUp: c.html.headingUp, nearbyMode: c.html.nearby, nearby: c.html.nearbyRadius,
     photos: c.html.photos, progress: c.html.progress,
-    pictures: picturesOf(c),
+    pictures: picturesOf(c), look: c.html.look,
     summary: c.pdf.summary, page: c.pdf.page, pdfPhotos: c.pdf.photos, sitePlan: c.pdf.sitePlan, modelViews: c.pdf.modelViews,
     perLevel: c.perLevel,
     ...cap,
@@ -166,7 +171,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
   if (wantHtml && pinned.length) {
     const page = {
       format: 'html', filter: false, title: name,
-      panes, panel: c.html.panel, ...render,
+      panes, panel: c.html.panel, ...render, look: c.html.look,
       ...(c.html.photos ? { photos: true } : {}),
       ...(c.html.progress ? { progress: true } : {}),
       ...cap,
@@ -179,7 +184,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
           op: 'issues.overheadBatch',
           params: {
             filter: false,
-            jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), title: `${name}: ${g.level || 'no level'}`, format: 'html', ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
+            jobs: groups.map((g) => ({ name: `${name} ${g.level || 'no level'}`.trim(), ids: g.issues.map(refOf), title: `${name}: ${g.level || 'no level'}`, format: 'html', look: c.html.look, ...(gps ? { gps: true } : {}), ...pickJob(gpsParams), ...pickJob(cap) })),
             panes, panel: c.html.panel, ...render,
             ...(c.html.photos ? { photos: true } : {}), ...(c.html.progress ? { progress: true } : {}),
             ...(gps ? { nearby: c.html.nearbyRadius } : {}),
@@ -252,7 +257,7 @@ export function restoreChoice(raw: unknown): FieldChoice {
       gps: bool(h['gps'], d.html.gps), compass: bool(h['compass'], d.html.compass), headingUp: bool(h['headingUp'], d.html.headingUp),
       nearby: bool(h['nearby'], d.html.nearby), nearbyRadius: numIn(h['nearbyRadius'], 5, 500, d.html.nearbyRadius),
       photos: bool(h['photos'], d.html.photos), progress: bool(h['progress'], d.html.progress),
-      area: bool(h['area'], d.html.area), perIssue: bool(h['perIssue'], d.html.perIssue),
+      area: bool(h['area'], d.html.area), perIssue: bool(h['perIssue'], d.html.perIssue), look: oneOf(h['look'], FIELD_LOOKS, d.html.look),
     },
     pdf: { summary: bool(p['summary'], d.pdf.summary), page: oneOf(p['page'], ['A4', 'Letter'] as const, d.pdf.page), photos: bool(p['photos'], d.pdf.photos), sitePlan: bool(p['sitePlan'], d.pdf.sitePlan), modelViews: bool(p['modelViews'], d.pdf.modelViews) },
     captions: { on: bool(k['on'], d.captions.on), words: words.length ? words : d.captions.words },
