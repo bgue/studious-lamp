@@ -119,6 +119,12 @@ READING = (
     | {"list_isolations", "list_gas_tests"}  # PTW-T08b: isolation and gas test reads
     | {"list_inspections", "get_inspection", "list_checklists", "get_checklist"}  # P2-INSP-T07
     | {"list_form_templates", "get_form", "list_form_submissions", "get_form_submission"}  # V3-F2
+    | {
+        "list_certified_schedules",
+        "get_certified_schedule",
+        "list_certified_activities",
+        "list_certified_relationships",
+    }  # P2-SCH2-T05: four certified-schedule reads
 )
 TOOLS = (
     READING
