@@ -280,7 +280,8 @@ try {
     const iv = setInterval(() => {
       const m = document.querySelector('[data-fx=message]');
       if (!m) { clearInterval(iv); res(-1); return; }
-      if (/3D|Drawing|Pictures/.test(m.textContent)) {
+      const sb = document.querySelector('[data-fx=stop]');
+      if (sb && !sb.hidden && m.textContent.trim()) {
         clearInterval(iv);
         const t0 = performance.now();
         document.querySelector('[data-fx=stop]').click();
@@ -294,7 +295,7 @@ try {
   check('Stop: nothing was downloaded and Export is back', !stopDownload && !(await page.evaluate(() => document.querySelector('[data-fx=export]').hidden)));
   page.off('download', onDl);
   check('Stop leaves the view as it was (camera, selection, display mode)', (await viewState()) === viewBeforeStop);
-  await page.click('[data-fx=cancel]');
+  if (await page.$('[data-fx=cancel]')) await page.click('[data-fx=cancel]');
 
   // ---- the choices are remembered per project (options, and the title only under the project's own key)
   const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('xray.s.issues.fieldExport.choice')));

@@ -39,6 +39,8 @@ export interface ReportPdfOptions {
   title?: string;
   /** The pin caption of each issue by guid (issueCaption.ts), printed under the title of its sheet. */
   captions?: ReadonlyMap<string, string>;
+  /** Print the "On site" box (tick boxes, notes, date, initials) on each sheet. Default true. */
+  onSite?: boolean;
 }
 
 const INK: Rgb = [0.1, 0.1, 0.12];
@@ -249,8 +251,8 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
       ['Assigned to', issue.assignee || '-'],
       ['Due date', issue.due || '-'],
       ['Labels', issue.labels.join(', ') || '-'],
-      ['Created', `${issue.createdBy || 'unknown'}, ${issue.created ? formatDate(new Date(issue.created)) : '-'}`],
-      ['Last changed', issue.modified ? `${issue.modifiedBy || 'unknown'}, ${formatDate(new Date(issue.modified))}` : '-'],
+      ['Created', [issue.createdBy, issue.created ? formatDate(new Date(issue.created)) : ''].filter(Boolean).join(', ') || '-'],
+      ['Last changed', issue.modified ? [issue.modifiedBy, formatDate(new Date(issue.modified))].filter(Boolean).join(', ') : '-'],
     ];
     const colW = width / 3;
     for (let k = 0; k < fields.length; k += 3) {
@@ -369,6 +371,27 @@ export function buildIssueReport(model: ReportModel, images: ReadonlyMap<string,
         paragraph(c.text || '(empty)', 10, INK, 6);
         flow.y -= 5;
       }
+    }
+
+    // The "On site" box: tick boxes, ruled notes, date and initials, to fill in by hand on a printed sheet.
+    if (o.onSite !== false) {
+      const bh = 118;
+      flow.need(bh + 10);
+      const top = flow.y;
+      flow.page.rect(left, top - bh, width, bh, { stroke: LINE, lineWidth: 0.8 });
+      flow.page.text(left + 8, top - 14, 'On site', { size: 10, bold: true, color: INK });
+      ['Done', 'Not done', 'Cannot reach', 'Question'].forEach((t, k) => {
+        const x = left + 8 + k * (width / 4);
+        flow.page.rect(x, top - 34, 11, 11, { stroke: INK, lineWidth: 1 });
+        flow.page.text(x + 16, top - 32, t, { size: 10, color: INK });
+      });
+      flow.page.text(left + 8, top - 48, 'Notes', { size: 8, color: DIM });
+      for (let k = 0; k < 3; k++) flow.page.line(left + 8, top - 62 - k * 14, left + width - 8, top - 62 - k * 14, { color: LINE, width: 0.5 });
+      flow.page.text(left + 8, top - bh + 10, 'Date', { size: 8, color: DIM });
+      flow.page.line(left + 32, top - bh + 9, left + 150, top - bh + 9, { color: LINE, width: 0.5 });
+      flow.page.text(left + 170, top - bh + 10, 'Initials', { size: 8, color: DIM });
+      flow.page.line(left + 204, top - bh + 9, left + 290, top - bh + 9, { color: LINE, width: 0.5 });
+      flow.y -= bh + 10;
     }
   }
 

@@ -9,6 +9,7 @@
 // The plan group is flipped (`scale(1 -1)`) so that plan coordinates (y north) can be written as they are; everything with text or a fixed
 // pixel size (pins, labels) sits at the flipped position inside a group that is scaled by the metres per pixel, so it keeps its size.
 
+import { sunTags } from './overheadSun';
 import type { OverheadData, OverheadPin } from './overheadModel';
 import { lookNote, paintOf, themeOf } from './overheadLook';
 import type { Look, Theme } from './overheadLook';
@@ -408,6 +409,6 @@ ${progressPart(d.progress, 'block')}<h2>${d.pins.length} issue${d.pins.length ==
 ${rows}
 </tbody></table></div>
 <p class="note">Hover a row to mark its pin; ${lay?.data ? 'click a pin or a row to select the issue and see its properties' : 'click a pin to jump to its row'}; click a heading to sort.${shots ? ' The 3D picture shows the same pin numbers.' : ''} ${xml(d.footNote)} Made by X-ray on ${d.date.toISOString().slice(0, 10)}.</p>
-</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}</body></html>
+</main>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script>` : ''}${lay?.data ?? ''}<script>${TABLE_SCRIPT}</script>${shots ? `${shotCaptionScript(d)}<script>${SHOTS_SCRIPT}</script>` : ''}${lay ? lay.script : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }

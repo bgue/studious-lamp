@@ -487,6 +487,8 @@ plain), then **Add to issue** asks where it goes: a list with the selected issue
 (type a title or leave it; the issue is made with the photo attached). The photos stay in the issue's detail (**Properties**, or the Issues sheet on a phone),
 and travel into the BCF, the exported page and the PDF sheets as before.
 
+On the phone page the **Sun** button (bottom right) switches to black on white with heavy outlines, for bright light; it is remembered on that phone. Each PDF sheet ends with an **On site** box to fill in by hand: tick boxes Done, Not done, Cannot reach and Question, three note lines, date and initials.
+
 ## 15.5 Older files
 
 Drawing sets from before the two-noun change could carry comments, a resolved flag, an assignee and a due date. A view has none

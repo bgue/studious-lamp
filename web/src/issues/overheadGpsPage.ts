@@ -10,6 +10,7 @@
 // other images, fonts or scripts from outside, and the CSP of the file (default-src 'none') would stop one. The Directions links carry the
 // issue's place, never yours, and only go anywhere when tapped.
 
+import { sunTags } from './overheadSun';
 import { niceScale, mapContent, tableParts, xml, HTML_CSS, TABLE_SCRIPT, styleFor, lookPageCss } from './overheadSvg';
 import { themeOf } from './overheadLook';
 import { GPS_MATH_JS, contentSecurityPolicy, isOpenIssue } from './overheadGps';
@@ -528,6 +529,6 @@ ${rows}
 </tbody></table></div>
 <p class="xg-priv">${xml(privacy)}</p>
 <p class="note">Tap a pin or a row to select it; drag and pinch to move the plan; tap a bubble to zoom in to its issues. Nearby flips through the issues around you or around an issue: swipe, the arrow keys or [ and ]. ${xml(d.footNote)} Made by X-ray on ${date}.</p>
-</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script><script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}</body></html>
+</main><script type="application/json" id="xo-geo">${json}</script><script>window.XO_GPS=1;${TABLE_SCRIPT}</script><script>${GPS_MATH_JS}${CAPTION_JS}${UI_JS}</script>${shots ? `<script type="application/json" id="xo-shots">${shotsJson(shots, d)}</script><script>${SHOTS_SCRIPT}</script>` : ''}${lay ? `${lay.data}${lay.script}` : ''}${progressPart(d.progress, 'script')}${sunTags()}</body></html>
 `;
 }
