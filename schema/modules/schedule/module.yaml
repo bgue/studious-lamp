@@ -24,6 +24,7 @@ imports:
   - ../../core/record
   - schedule
   - schedule_snapshot
+  - certification
   - activity_ref
   - snapshot_tables
   - events

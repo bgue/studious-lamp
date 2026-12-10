@@ -179,6 +179,7 @@ def test_every_record_class_of_the_committed_modules_has_a_view() -> None:
         "v_scaffold_scaffold",
         "v_scaffold_scaffold_inspection",
         "v_schedule_activity_ref",
+        "v_schedule_certification",
         "v_schedule_schedule",
         "v_schedule_schedule_snapshot",
         "v_schemareg_adoption",

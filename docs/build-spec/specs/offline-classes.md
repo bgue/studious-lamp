@@ -79,7 +79,7 @@ OFFLINE_STREAMS: Final[dict[str, OfflineClass]] = {"core.ActivityPost": "full", 
 | `engineering.Tag` | full | — | Field tagging; duplicates merge by natural key (`natural_key` policy, Phase 3) |
 | `engineering.CodeList`, `Mnemonic`, `NumberingPattern`, `CodeValue`, `TagClass` | none | — | Registry: admin data, company scope |
 | `schemareg.SchemaPackage`, `Adoption`, `Waiver` | none | — | Design §5.3: schema packages are online only |
-| `cost.CostCode`, `CostSnapshot`; `schedule.Schedule`, `ScheduleSnapshot`, `ActivityRef` | none | — | Mirrors imported on the authority |
+| `cost.CostCode`, `CostSnapshot`; `schedule.Schedule`, `ScheduleSnapshot`, `ActivityRef`, `Certification` | none | — | Mirrors imported on the authority |
 | `legacy.LoadRun` | none | — | Loads run on the authority |
 | `requisitions.LaborRequisition` | draft_only | `RaiseRequisition` | Crew requests are raised on site and approved on the authority; approve, reject, schedule, assign and close are central acts |
 | `requisitions.MaterialRequisition` | draft_only | `RaiseRequisition` | As labour: raised anywhere, approved on the authority (P2-I4A S1, as built) |

@@ -27,6 +27,20 @@ settings:
       pattern: "^[a-z][a-z0-9_-]{0,31}$"
     since: "0.1.0"
 
+  - key: schedule.certification_kinds
+    type: list
+    default: [baseline, update, recovery]
+    description: The words a person may pick as the kind of a schedule certification.
+    docs: >-
+      Lower-case words, each at most 32 characters, at most 12 of them. The definition cannot bound the length of a
+      list, so the certify command refuses a longer one (the check is the handler's, not this definition's).
+      Removing a word later does not change certifications already made: they keep the word they were made with.
+    scopes: [platform, company, project]
+    lockable: true
+    validation:
+      pattern: "^[a-z][a-z0-9_-]{0,31}$"
+    since: "0.1.0"
+
   - key: webhooks.retry.max_hours
     type: decimal
     default: 24

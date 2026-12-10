@@ -262,6 +262,15 @@
       },
       "title": "Fields of a construction work package changed."
     },
+    "Certification.Made": {
+      "address": "Certification.Made",
+      "messages": {
+        "Certification.Made": {
+          "$ref": "#/components/messages/Certification.Made"
+        }
+      },
+      "title": "A person certified a published snapshot as a schedule of record."
+    },
     "Checklist.Created": {
       "address": "Checklist.Created",
       "messages": {
@@ -10830,6 +10839,330 @@
         },
         "summary": "Fields of a construction work package changed.",
         "title": "Fields of a construction work package changed."
+      },
+      "Certification.Made": {
+        "contentType": "application/json",
+        "description": "A person certified a published snapshot as a schedule of record. Written on the new record's stream (stream type `schedule.Certification`) with `Record.Created`. The only event of the record: a certification is never updated, withdrawn or superseded; the latest of a kind is read from the numbers. The certifier is the event's actor and the time is its recorded time.",
+        "examples": [
+          {
+            "headers": {
+              "webhook-id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "webhook-signature": "v1,ZXhhbXBsZS1zaWduYXR1cmU=",
+              "webhook-timestamp": "1760000047"
+            },
+            "name": "sample",
+            "payload": {
+              "data": {
+                "changes": {},
+                "detail": {
+                  "data_date": "2026-10-12T08:00",
+                  "feed_policy": "none",
+                  "kind": "update",
+                  "note": null,
+                  "number": 2,
+                  "record_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P2",
+                  "schedule_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P6",
+                  "snapshot_id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P6",
+                  "snapshot_number": 3,
+                  "source_sha256": null,
+                  "typed_sha256": null
+                },
+                "links": [],
+                "origin": {
+                  "api": "https://tl.example.com/api/v1/p/P123/records/01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "id": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+                  "key": "47-1234-W012",
+                  "type": "core.Record",
+                  "uri": "https://tl.example.com/c/acme/p/P123/r/core.Record/47-1234-W012@v7",
+                  "version": 7
+                }
+              },
+              "datacontenttype": "application/json",
+              "dataschema": "https://tl.example.com/schema/events/Certification.Made/1",
+              "id": "01J9Z6Q4W3X2Y1V0T9S8R7Q6P9",
+              "source": "https://tl.example.com/c/acme/p/P123",
+              "specversion": "1.0",
+              "subject": "urn:tl:01J9Z6Q4W3X2Y1V0T9S8R7Q6P5",
+              "time": "2026-10-09T03:14:07.000000Z",
+              "tlactor": "user:jsmith",
+              "tlcorrelationid": "01J9Z6Q4W3X2Y1V0T9S8R7Q6PX",
+              "tlseq": 48211933,
+              "tlstreamversion": 7,
+              "type": "tl.core.Certification.Made.v1"
+            }
+          }
+        ],
+        "headers": {
+          "$ref": "#/components/schemas/WebhookHeaders"
+        },
+        "name": "tl.core.Certification.Made.v1",
+        "payload": {
+          "additionalProperties": false,
+          "description": "The CloudEvents 1.0 envelope (brief 18.3) used for webhooks, streams, the events API and exports. Extension attributes are lower-case as CloudEvents requires: `tlseq`, `tlstreamversion`, `tlcorrelationid`, `tlactor`.",
+          "properties": {
+            "data": {
+              "additionalProperties": true,
+              "description": "The `data` member of a webhook CloudEvent.",
+              "properties": {
+                "changes": {
+                  "description": "Delta and full modes. Object of field path to `[old, new]`; `old` is null when the event does not carry it."
+                },
+                "detail": {
+                  "additionalProperties": true,
+                  "description": "Delta and full modes. The ledger event payload, described per event type in the catalog.",
+                  "properties": {
+                    "at": {
+                      "description": "When it happened outside the system; absent means the recorded time (D19).",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data_date": {
+                      "description": "The snapshot's data date, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "feed_policy": {
+                      "const": "none",
+                      "description": "Always `none`: a certification makes no feed card.",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "One word of the setting schedule.certification_kinds, at most 32 characters.",
+                      "type": "string"
+                    },
+                    "note": {
+                      "description": "Why or what, at most 500 characters, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "number": {
+                      "description": "The certification's number in the schedule, 1 or more.",
+                      "type": "integer"
+                    },
+                    "record_id": {
+                      "description": "The certification.",
+                      "type": "string"
+                    },
+                    "schedule_id": {
+                      "description": "The schedule.",
+                      "type": "string"
+                    },
+                    "snapshot_id": {
+                      "description": "The published snapshot that was certified.",
+                      "type": "string"
+                    },
+                    "snapshot_number": {
+                      "description": "Its number.",
+                      "type": "integer"
+                    },
+                    "source_sha256": {
+                      "description": "SHA-256 of the snapshot's XER file, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "typed_sha256": {
+                      "description": "SHA-256 of the snapshot's canonical typed rows, or null.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "record_id",
+                    "schedule_id",
+                    "snapshot_id",
+                    "snapshot_number",
+                    "number",
+                    "kind",
+                    "feed_policy"
+                  ],
+                  "title": "CertificationMadePayload",
+                  "type": "object"
+                },
+                "links": {
+                  "description": "Delta and full modes. Immediate links.",
+                  "items": {
+                    "additionalProperties": false,
+                    "description": "One immediate link of the origin record (delta mode).",
+                    "properties": {
+                      "id": {
+                        "description": "`urn:tl:<ulid>` of the record at the other end.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "key": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "rel": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "uri": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "rel"
+                    ],
+                    "title": "EventLinkRef",
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "origin": {
+                  "additionalProperties": false,
+                  "description": "Pointer to the originating record at the version of the event (brief 18.3, `RecordRef`).",
+                  "properties": {
+                    "api": {
+                      "description": "API URL of the record.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "`urn:tl:<ulid>` of the record.",
+                      "type": "string"
+                    },
+                    "key": {
+                      "description": "Human-readable key.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "description": "Record type.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "uri": {
+                      "description": "Resolvable URI of the record at this version (`...@v7`).",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "Version of the record after the event.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "uri",
+                    "version"
+                  ],
+                  "title": "EventOrigin",
+                  "type": "object"
+                },
+                "record": {
+                  "description": "Full mode only. The record projection as of delivery preparation, with its `version`."
+                }
+              },
+              "required": [
+                "origin"
+              ],
+              "title": "CloudEventData",
+              "type": "object"
+            },
+            "datacontenttype": {
+              "const": "application/json",
+              "type": "string"
+            },
+            "dataschema": {
+              "const": "https://tl.example.com/schema/events/Certification.Made/1",
+              "description": "URI of the catalog schema of this event type.",
+              "type": "string"
+            },
+            "id": {
+              "description": "The ledger event id. Receivers dedupe on it.",
+              "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            },
+            "source": {
+              "description": "URI of the company and project the event came from.",
+              "type": "string"
+            },
+            "specversion": {
+              "const": "1.0",
+              "type": "string"
+            },
+            "subject": {
+              "description": "`urn:tl:<ulid>` of the subject record, the ordering key.",
+              "type": "string"
+            },
+            "time": {
+              "description": "When the ledger committed the event (UTC).",
+              "format": "date-time",
+              "type": "string"
+            },
+            "tlactor": {
+              "type": "string"
+            },
+            "tlcorrelationid": {
+              "type": "string"
+            },
+            "tlseq": {
+              "description": "Ledger `seq`.",
+              "type": "integer"
+            },
+            "tlstreamversion": {
+              "description": "Version within the event's stream.",
+              "type": "integer"
+            },
+            "type": {
+              "const": "tl.core.Certification.Made.v1",
+              "description": "`tl.<module>.<Class>.<Verb>.v<schema version>`, for example `tl.core.Record.Created.v1`.",
+              "pattern": "^tl\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.[A-Za-z0-9_]+\\.v[0-9]+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "specversion",
+            "id",
+            "source",
+            "type",
+            "time",
+            "subject",
+            "dataschema",
+            "datacontenttype",
+            "tlseq",
+            "tlstreamversion",
+            "tlcorrelationid",
+            "tlactor",
+            "data"
+          ],
+          "title": "CloudEvent",
+          "type": "object"
+        },
+        "summary": "A person certified a published snapshot as a schedule of record.",
+        "title": "A person certified a published snapshot as a schedule of record."
       },
       "Checklist.Created": {
         "contentType": "application/json",
@@ -96942,6 +97275,18 @@
         }
       ],
       "summary": "Fields of a construction work package changed."
+    },
+    "receiveCertificationMade": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/Certification.Made"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/Certification.Made/messages/Certification.Made"
+        }
+      ],
+      "summary": "A person certified a published snapshot as a schedule of record."
     },
     "receiveChecklistCreated": {
       "action": "receive",

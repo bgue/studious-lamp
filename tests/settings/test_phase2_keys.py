@@ -120,6 +120,8 @@ P2_VP2 = {
     "ui.web.viewer_pane",  # S3: the two personal switches
     "ui.web.viewer_navigation",
 }
+#: P2-SCH2 S1: the words a certifier may pick.
+P2_SCH2 = {"schedule.certification_kinds"}
 
 
 def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_ptw_and_p2_forms(
@@ -132,11 +134,11 @@ def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_
     assert len(definitions) == pin("settings_keys")
     assert pin("settings_keys") == OLD_KEYS + len(PHASE2) + 3 + len(P2_I5) + len(P2_QR) + len(
         P2_PTW
-    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2)
+    ) + len(P2_FORMS) + len(P2_UX1) + len(P2_VP2) + len(P2_SCH2)
     assert set(PHASE2) <= set(definitions) and P2_I5 <= set(definitions)
     assert P2_QR <= set(definitions) and P2_PTW <= set(definitions)
     assert P2_FORMS <= set(definitions) and P2_UX1 <= set(definitions)
-    assert P2_VP2 <= set(definitions)
+    assert P2_VP2 <= set(definitions) and P2_SCH2 <= set(definitions)
     assert len(set(definitions) - set(PHASE2)) == (
         OLD_KEYS
         + 3
@@ -146,6 +148,7 @@ def test_the_platform_file_defines_54_keys_with_those_of_p2_x2_p2_qr_p2_insp_p2_
         + len(P2_FORMS)
         + len(P2_UX1)
         + len(P2_VP2)
+        + len(P2_SCH2)
     )
 
 

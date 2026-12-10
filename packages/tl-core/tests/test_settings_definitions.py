@@ -123,6 +123,7 @@ def test_the_platform_file_defines_the_keys_of_decision_d2() -> None:
         "viewer.navigation.enabled",
         "ui.web.viewer_pane",  # P2-VP2 S3
         "ui.web.viewer_navigation",
+        "schedule.certification_kinds",  # P2-SCH2 S1
     }
 
 

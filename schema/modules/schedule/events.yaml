@@ -284,6 +284,56 @@ classes:
         required: true
     examples:
       - value: "{\"orphan_check_queued\": true, \"previous_snapshot_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P6\"}"
+  CertificationMadePayload:
+    is_a: EventPayload
+    description: >-
+      A person certified a published snapshot as a schedule of record. Written on the new record's stream
+      (stream type `schedule.Certification`) with `Record.Created`. The only event of the record: a
+      certification is never updated, withdrawn or superseded; the latest of a kind is read from the numbers.
+      The certifier is the event's actor and the time is its recorded time.
+    annotations:
+      tl:event_type: Certification.Made
+      tl:event_version: "1"
+    attributes:
+      record_id:
+        description: "The certification."
+        required: true
+      schedule_id:
+        description: "The schedule."
+        required: true
+      snapshot_id:
+        description: "The published snapshot that was certified."
+        required: true
+      snapshot_number:
+        description: "Its number."
+        range: integer
+        required: true
+      number:
+        description: "The certification's number in the schedule, 1 or more."
+        range: integer
+        required: true
+      kind:
+        description: "One word of the setting schedule.certification_kinds, at most 32 characters."
+        required: true
+      note:
+        description: "Why or what, at most 500 characters, or null."
+      data_date:
+        description: "The snapshot's data date, or null."
+      source_sha256:
+        description: "SHA-256 of the snapshot's XER file, or null."
+      typed_sha256:
+        description: "SHA-256 of the snapshot's canonical typed rows, or null."
+      at:
+        range: datetime
+        description: "When it happened outside the system; absent means the recorded time (D19)."
+        annotations:
+          tl:valid_time: at
+      feed_policy:
+        equals_string: none
+        description: "Always `none`: a certification makes no feed card."
+        required: true
+    examples:
+      - value: "{\"data_date\": \"2026-10-12T08:00\", \"feed_policy\": \"none\", \"kind\": \"update\", \"note\": null, \"number\": 2, \"record_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P2\", \"schedule_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P6\", \"snapshot_id\": \"01J9Z6Q4W3X2Y1V0T9S8R7Q6P6\", \"snapshot_number\": 3, \"source_sha256\": null, \"typed_sha256\": null}"
   ActivityRefDefinedPayload:
     is_a: EventPayload
     description: >-

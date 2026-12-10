@@ -10,15 +10,18 @@ from typing import Final
 SCHEDULE: Final = "schedule.Schedule"
 SCHEDULE_SNAPSHOT: Final = "schedule.ScheduleSnapshot"
 ACTIVITY_REF: Final = "schedule.ActivityRef"
-RECORD_TYPES: Final = frozenset({SCHEDULE, SCHEDULE_SNAPSHOT, ACTIVITY_REF})
+CERTIFICATION: Final = "schedule.Certification"
+RECORD_TYPES: Final = frozenset({SCHEDULE, SCHEDULE_SNAPSHOT, ACTIVITY_REF, CERTIFICATION})
 
 # Tables of the records (generated from schema/modules/schedule/*.yaml) and their flat views.
 SCHEDULE_TABLE: Final = "cur_schedule_schedule"
 SNAPSHOT_TABLE: Final = "cur_schedule_schedule_snapshot"
 ACTIVITY_REF_TABLE: Final = "cur_schedule_activity_ref"
+CERTIFICATION_TABLE: Final = "cur_schedule_certification"
 SCHEDULE_VIEW: Final = "v_schedule_schedule"
 SNAPSHOT_VIEW: Final = "v_schedule_schedule_snapshot"
 ACTIVITY_REF_VIEW: Final = "v_schedule_activity_ref"
+CERTIFICATION_VIEW: Final = "v_schedule_certification"
 
 # The operational typed tables of a snapshot (ADR-0015), by the name of the typed table in tl_xer.
 CALENDAR_TABLE: Final = "sched_calendar"
@@ -49,6 +52,17 @@ SNAPSHOT_REJECTED: Final = "ScheduleSnapshot.Rejected"
 SNAPSHOT_MADE_CURRENT: Final = "ScheduleSnapshot.MadeCurrent"
 REF_DEFINED: Final = "ActivityRef.Defined"
 REF_PRESENCE: Final = "ActivityRef.PresenceChanged"
+#: The only event of a certification; it follows Record.Created in the same append.
+CERTIFICATION_MADE: Final = "Certification.Made"
+
+#: The setting that lists the words a certifier may pick as the kind of a certification.
+KINDS_SETTING: Final = "schedule.certification_kinds"
+#: Access words (schema/settings/access-words.yaml): reading certified schedules, certifying.
+VIEW_WORD: Final = "schedule.view"
+CERTIFY_WORD: Final = "schedule.certify"
+#: Longest note and kind word of a certification.
+NOTE_MAX: Final = 500
+KIND_MAX: Final = 32
 
 # Workflow states of a snapshot (schema/fixtures/workflows/schedule-schedule-snapshot.yaml).
 UPLOADED: Final = "Uploaded"

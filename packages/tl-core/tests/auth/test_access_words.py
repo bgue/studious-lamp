@@ -137,6 +137,8 @@ FORMS = {
     "forms.intake.issue": "controller",
     "forms.intake.review": "controller",
 }
+#: The two words of certified schedules (P2-SCH2 S1); the six commands keep their coarse words.
+SCHEDULE = {"schedule.view": "read", "schedule.certify": "controller"}
 GOOD = "version: 1\nwords:\n  awp.view: read\n  awp.cwp.edit: user\n"
 
 #: The ten words of the scaffold module (P2-I4B S1): the green tag is the one controller word.
@@ -154,7 +156,7 @@ SCAFFOLD = {
 }
 
 
-def test_the_shipped_table_loads_99_words() -> None:
+def test_the_shipped_table_loads_101_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -169,8 +171,9 @@ def test_the_shipped_table_loads_99_words() -> None:
         + len(FORMS)
         + len(SCAFFOLD)
         + len(MODELS)
+        + len(SCHEDULE)
     )
-    assert len(words) == 99 == expected
+    assert len(words) == 101 == expected
     assert "awp.constraint.edit" not in words
 
 
@@ -189,6 +192,7 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **FORMS,
         **SCAFFOLD,
         **MODELS,
+        **SCHEDULE,
     }.items():
         assert words.get(word) == table, word
 
