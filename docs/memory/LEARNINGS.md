@@ -321,3 +321,23 @@ The impact report of a package is stored in an event the whole company can read,
 - **L-P2-VP1-5** · 2026-12-08 · tags: tooling, env
   `ruff format` puts two blank lines before a comment that sits directly above a top-level `def`, which shows as a whitespace-only difference in a shared marker region. Also `just check` takes longer than the 120 s foreground limit: run it in the background from the start. Ticket headers should not hardcode a worktree path; the harness gives its own.
   Evidence: T01a, T01b, T03 reports. Status: active
+
+- **L-P2-VP2-1** · 2026-12-10 · tags: process, tests
+  A change that adds a module, route, error class, access word, setting row or screen row also updates every pin and snapshot that counts or lists them (command table, error table, access-word count, openapi, route order, viewer rows, TUI snapshots), in the same ticket. Tickets that skipped this left 22 tests red at the DONE gate (7 groups, A to G) plus 2 snapshots, each fixed by a late ticket (T25 to T32). Name the pin directories in the ticket's gate.
+  Evidence: STATE D59 to D62; T25 to T32 reports. Status: active
+
+- **L-P2-VP2-2** · 2026-12-10 · tags: tests, tooling
+  A write below a company lock is refused by the service, so a lock test sets the personal value first. Settings history is cumulative: count writes from a baseline, not from zero.
+  Evidence: S3 report, T07 report. Status: active
+
+- **L-P2-VP2-3** · 2026-12-10 · tags: tooling, env
+  `test_declared_dependencies` reads installed metadata: run `uv sync` first, then `uv lock --offline` rewrites only the one package entry. The `tl_web` import allowlist rejects `tl_core.services.errors`: re-export the class from the allowed core module with the import-as form.
+  Evidence: T10b report; T07 report (`SettingLockedError` from `tl_core.viewer.pane`). Status: active
+
+- **L-P2-VP2-4** · 2026-12-10 · tags: tests, api
+  The CSP header names the viewer origin on every web answer, so a "no viewer text on this page" check reads the body only. A reader or setting read once per app (viewer origin) adds statements to the first recorded call: serve the app once before a statement-count walk.
+  Evidence: T08 report; T30 (intent walk, 8 cases). Status: active
+
+- **L-P2-VP2-5** · 2026-12-10 · tags: process, tests
+  A whole-suite part that runs close to an hour shows load flakes (5 s waits around a real server restart). Triage by running the file alone on the head and on trunk: passes alone is a flake, fails alone on the head only is a regression. A loosened wait is not a fix.
+  Evidence: D62 (live_remote banner test passes alone 4/4). Status: active
