@@ -126,20 +126,27 @@ def _relationship_line(r: dict[str, Any]) -> str:
     )
 
 
+def _footer(total: int, offset: int, shown: int, next_offset: int | None) -> str | None:
+    """The line that ends a page which is not the whole list; ``None`` for the whole list."""
+    if offset == 0 and next_offset is None:
+        return None
+    if shown:
+        footer = f"rows {offset + 1}-{offset + shown} of {total}"
+    else:
+        footer = f"rows 0 of {total}"
+    if next_offset is not None:
+        footer += f", next --offset {next_offset}"
+    return footer
+
+
 def _table_text(page: _Page, kind: str) -> str:
     """The table: one line a row; a page that is not the whole ends with a footer line."""
     if page.total == 0:
         return "none\n"
     line = _activity_line if kind == "activities" else _relationship_line
     lines = [line(r) for r in page.rows]
-    whole = page.offset == 0 and page.next_offset is None
-    if not whole:
-        if page.rows:
-            footer = f"rows {page.offset + 1}-{page.offset + len(page.rows)} of {page.total}"
-        else:
-            footer = f"rows 0 of {page.total}"
-        if page.next_offset is not None:
-            footer += f", next --offset {page.next_offset}"
+    footer = _footer(page.total, page.offset, len(page.rows), page.next_offset)
+    if footer is not None:
         lines.append(footer)
     return "\n".join(lines) + "\n"
 
@@ -229,6 +236,8 @@ def ls(
         str | None,
         typer.Option("--as-of", help="A day, YYYY-MM-DD: what was in force on that day."),
     ] = None,
+    limit: _Limit = certified.DEFAULT_ROWS,
+    offset: _Offset = 0,
 ) -> None:
     """List certifications, one line each. With none: `none`."""
     db: DbTarget = ctx.obj
@@ -241,8 +250,10 @@ def ls(
             kind=kind,
             status=word,
             as_of=as_of,
+            limit=limit,
+            offset=offset,
         )
-    if not listing.rows:
+    if listing.total == 0:
         typer.echo("none")
         return
     for r in listing.rows:
@@ -251,6 +262,9 @@ def ls(
             f"data {cell(r.data_date)}  by {cell(r.certified_by)}  {cell(r.certified_at)}  "
             f"{cell(r.note, 40)}"
         )
+    footer = _footer(listing.total, listing.offset, len(listing.rows), listing.next_offset)
+    if footer is not None:
+        typer.echo(footer)
 
 
 @certified_app.command("show")
