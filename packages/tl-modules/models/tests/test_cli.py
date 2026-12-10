@@ -10,9 +10,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from models_world import ELSEWHERE, LOCATOR, PASSWORD, World
 from tl_adapters.db import as_target, create_schema
 from tl_cli.main import app
+from tl_testkit.models.world import ELSEWHERE, LOCATOR, PASSWORD, World
 from typer.testing import CliRunner, Result
 
 PROJECT = "P123"

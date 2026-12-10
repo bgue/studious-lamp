@@ -2,16 +2,11 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable, Iterator
-from pathlib import Path
 
 import pytest
 from tl_adapters.db import DbTarget, create_schema
-
-sys.path.insert(0, str(Path(__file__).parent))
-
-from models_world import World  # noqa: E402
+from tl_testkit.models.world import World
 
 
 @pytest.fixture

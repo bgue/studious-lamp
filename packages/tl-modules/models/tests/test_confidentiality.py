@@ -13,13 +13,13 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from models_world import ELSEWHERE, LOCATOR, SCOPE, World, write_viewpoint
 from pydantic import ValidationError
 from sqlalchemy import text
 from tl_adapters.db import DbTarget, create_schema, open_uow
 from tl_core import confidentiality as cf
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_models import views
+from tl_testkit.models.world import ELSEWHERE, LOCATOR, SCOPE, World, write_viewpoint
 
 USER = cf.Viewer(actor="user:uma", level=0, account="user:uma")
 CONTROLLER = cf.Viewer(actor="user:dora", level=1, account="user:dora")

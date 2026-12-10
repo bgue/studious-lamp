@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import pytest
-from models_world import ELSEWHERE, LOCATOR, OTHER_SCOPE, World
 from pydantic import ValidationError
 from tl_core.auth.errors import ForbiddenError
 from tl_core.services.errors import RecordNotFoundError
 from tl_mod_models import views
 from tl_mod_models.errors import MSG_LOCATOR, MSG_NOT_EXTERNAL, MSG_RETIRED, ModelsStateError
+from tl_testkit.models.world import ELSEWHERE, LOCATOR, OTHER_SCOPE, World
 
 DORA = "user:dora"
 
