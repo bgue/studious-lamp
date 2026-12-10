@@ -56,6 +56,7 @@ A module role does not filter reads: a `superuser` grant gives no restricted rea
 | `models.view` | `read` | models |
 | `models.register` | `user` | models |
 | `models.retire` | `controller` | models |
+| `correspondence.view` | `read` | correspondence |
 | `quality.view` | `read` | quality |
 | `quality.punch.raise` | `user` | quality |
 | `quality.punch.edit` | `user` | quality |

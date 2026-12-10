@@ -79,6 +79,9 @@ MODELS = {
     "models.retire": "controller",
 }
 
+#: The one word of the correspondence module the RFI create form asks (P2-VP2 T14b).
+CORRESPONDENCE = {"correspondence.view": "read"}
+
 #: The seven words of the punch list (P2-PUNCH S1; an assignment is an edit, no assign word) and the
 #: six of checklists and inspections (P2-INSP S1).
 QUALITY = {
@@ -154,7 +157,7 @@ SCAFFOLD = {
 }
 
 
-def test_the_shipped_table_loads_99_words() -> None:
+def test_the_shipped_table_loads_100_words() -> None:
     words = load_access_words()
     expected = (
         len(AWP)
@@ -169,8 +172,11 @@ def test_the_shipped_table_loads_99_words() -> None:
         + len(FORMS)
         + len(SCAFFOLD)
         + len(MODELS)
+        + len(CORRESPONDENCE)
     )
-    assert len(words) == 99 == expected
+    assert len(words) == 100 == expected
+    assert words["correspondence.view"] == "read"
+    assert table_word("correspondence.view") == "read"
     assert "awp.constraint.edit" not in words
 
 
@@ -189,6 +195,7 @@ def test_every_word_of_the_two_module_specs_is_present_with_its_table_word() -> 
         **FORMS,
         **SCAFFOLD,
         **MODELS,
+        **CORRESPONDENCE,
     }.items():
         assert words.get(word) == table, word
 
