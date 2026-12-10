@@ -47,6 +47,8 @@ export interface FieldChoice {
     panel: PanelMode;
     gps: boolean;
     compass: boolean;
+    /** People on site can mark issues, add a note or a photo and send the file back. */
+    marks: boolean;
     headingUp: boolean;
     nearby: boolean;
     nearbyRadius: number;
@@ -68,7 +70,7 @@ export interface FieldChoice {
 
 export const defaultChoice = (): FieldChoice => ({
   which: 'selection', nearIssue: null, radius: 10, sameLevel: true, format: 'html', name: 'Field issues',
-  html: { panes: 'both', panel: 'closed', gps: true, compass: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: true, progress: false, area: true, perIssue: true, look: 'cutaway' },
+  html: { panes: 'both', panel: 'closed', gps: true, compass: true, marks: true, headingUp: false, nearby: true, nearbyRadius: 25, photos: true, progress: false, area: true, perIssue: true, look: 'cutaway' },
   pdf: { summary: true, page: 'A4', photos: true, sitePlan: true, modelViews: true },
   captions: { on: true, words: ['number'] },
   perLevel: false,
@@ -176,7 +178,7 @@ export function exportParams(c: FieldChoice, issues: readonly FieldIssue[]): Rec
     name: c.name.trim() || 'Field issues',
     ids: issues.map(refOf),
     format: c.format,
-    panes: c.html.panes, panel: c.html.panel, gps: c.html.gps, compass: c.html.compass, headingUp: c.html.headingUp, nearbyMode: c.html.nearby, nearby: c.html.nearbyRadius,
+    panes: c.html.panes, panel: c.html.panel, gps: c.html.gps, compass: c.html.compass, marks: c.html.marks, headingUp: c.html.headingUp, nearbyMode: c.html.nearby, nearby: c.html.nearbyRadius,
     photos: c.html.photos, progress: c.html.progress,
     pictures: picturesOf(c), look: c.html.look,
     summary: c.pdf.summary, page: c.pdf.page, pdfPhotos: c.pdf.photos, sitePlan: c.pdf.sitePlan, modelViews: c.pdf.modelViews,
@@ -260,7 +262,7 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
       ...(c.html.progress ? { progress: true } : {}),
       ...cap,
     };
-    const gpsParams = gps ? { gps: true, nearby: c.html.nearbyRadius, ...(c.html.compass ? {} : { compass: false }), ...(c.html.headingUp ? { headingUp: true } : {}), ...(c.html.nearby ? {} : { nearbyMode: false }) } : {};
+    const gpsParams = gps ? { gps: true, nearby: c.html.nearbyRadius, ...(c.html.compass ? {} : { compass: false }), ...(c.html.marks ? {} : { marks: false }), ...(c.html.headingUp ? { headingUp: true } : {}), ...(c.html.nearby ? {} : { nearbyMode: false }) } : {};
     if (c.perLevel) {
       const groups = byLevel(pinned);
       if (groups.length > 1) {
@@ -298,8 +300,8 @@ export function buildPlan(c: FieldChoice, issues: readonly FieldIssue[], o: { lo
 
 /** The per-job keys of a parameter set (a batch job takes what a job takes). */
 function pickJob(p: Record<string, unknown>): Record<string, unknown> {
-  const { compass, headingUp, nearbyMode, captions } = p as Record<string, unknown>;
-  return { ...(compass !== undefined ? { compass } : {}), ...(headingUp !== undefined ? { headingUp } : {}), ...(nearbyMode !== undefined ? { nearbyMode } : {}), ...(captions !== undefined ? { captions } : {}) };
+  const { compass, marks, headingUp, nearbyMode, captions } = p as Record<string, unknown>;
+  return { ...(compass !== undefined ? { compass } : {}), ...(marks !== undefined ? { marks } : {}), ...(headingUp !== undefined ? { headingUp } : {}), ...(nearbyMode !== undefined ? { nearbyMode } : {}), ...(captions !== undefined ? { captions } : {}) };
 }
 
 
@@ -409,7 +411,7 @@ export function restoreChoice(raw: unknown): FieldChoice {
     html: {
       panes: oneOf(h['panes'], ['both', 'plan', '3d'] as const, d.html.panes),
       panel: oneOf(h['panel'], ['open', 'closed', 'none'] as const, d.html.panel),
-      gps: bool(h['gps'], d.html.gps), compass: bool(h['compass'], d.html.compass), headingUp: bool(h['headingUp'], d.html.headingUp),
+      gps: bool(h['gps'], d.html.gps), compass: bool(h['compass'], d.html.compass), marks: bool(h['marks'], d.html.marks), headingUp: bool(h['headingUp'], d.html.headingUp),
       nearby: bool(h['nearby'], d.html.nearby), nearbyRadius: numIn(h['nearbyRadius'], 5, 500, d.html.nearbyRadius),
       photos: bool(h['photos'], d.html.photos), progress: bool(h['progress'], d.html.progress),
       area: bool(h['area'], d.html.area), perIssue: bool(h['perIssue'], d.html.perIssue), look: oneOf(h['look'], FIELD_LOOKS, d.html.look),

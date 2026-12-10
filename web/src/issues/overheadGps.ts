@@ -48,6 +48,8 @@ export interface HtmlOptions {
   nearby?: number;
   /** With gps: the number of the issue the page starts in Nearby on (anchored on it). Ignored when the page has no pin with that number. */
   nearPin?: number;
+  /** With gps: people on site can mark issues, add a note or a photo and send them back (default true). */
+  marks?: boolean;
   /** With gps: show the compass rose and button (default true). */
   compass?: boolean;
   /** With gps: start with the map turned the way the device faces (default false). */

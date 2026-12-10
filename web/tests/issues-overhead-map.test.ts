@@ -297,7 +297,8 @@ describe('a page that makes no network request', () => {
     const urls = new Set((html.match(/https?:\/\/[^\s"'<>)]+/g) ?? []).map((u) => new URL(u).host));
     expect([...urls].sort()).toEqual(['maps.apple.com', 'www.google.com', 'www.w3.org']);
     // none of them is loaded: no src, no url(), no import, no fetch
-    const bare = html.replace(/<a [^>]*>/g, '<a>');
+    // the field runtime decodes the user's own photo from a data: URL (n.src); its network ban is in field-runtime.test.ts
+    const bare = html.replace(/<script id="xf-runtime">[\s\S]*?<\/script>/, '').replace(/<a [^>]*>/g, '<a>');
     expect(bare).not.toMatch(/(?<![\w-])src\s*=|(?<![A-Za-z])url\(|@import|<link|<img|<iframe|<image\b|\bfetch\(|XMLHttpRequest|sendBeacon/);
     const standalone = buildOverheadSvg(d);
     expect(standalone.replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/, '')).not.toMatch(/https?:/);

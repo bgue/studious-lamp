@@ -131,7 +131,7 @@ export type ExportFieldParams = {
   which?: 'selection' | 'filter' | 'open' | 'all';
   ids?: string[]; near?: string; radius?: number; sameLevel?: boolean; where?: string;
   format?: Format;
-  panes?: Panes; panel?: PanelMode; gps?: boolean; compass?: boolean; headingUp?: boolean; nearbyMode?: boolean; nearby?: number;
+  panes?: Panes; panel?: PanelMode; gps?: boolean; compass?: boolean; marks?: boolean; headingUp?: boolean; nearbyMode?: boolean; nearby?: number;
   photos?: boolean; progress?: boolean;
   /** html: which 3D pictures the page carries (default both). */
   pictures?: Pictures;
@@ -183,7 +183,7 @@ export function choiceOfParams(p: ExportFieldParams): FieldChoice {
     name: p.name?.trim() || d.name,
     perLevel: p.perLevel ?? false,
     html: {
-      panes: p.panes ?? d.html.panes, panel: p.panel ?? d.html.panel, gps, compass: p.compass ?? d.html.compass, headingUp: p.headingUp ?? false,
+      panes: p.panes ?? d.html.panes, panel: p.panel ?? d.html.panel, gps, compass: p.compass ?? d.html.compass, marks: p.marks ?? d.html.marks, headingUp: p.headingUp ?? false,
       nearby: p.nearbyMode ?? true, nearbyRadius: p.nearby ?? d.html.nearbyRadius, photos: p.photos ?? false, progress: p.progress ?? false,
       area: pics === 'area' || pics === 'both', perIssue: pics === 'issues' || pics === 'both', look,
     },

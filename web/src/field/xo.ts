@@ -1,0 +1,46 @@
+// The part of the page script (UI_JS of src/issues/overheadGpsPage.ts) that the field runtime may use: `window.XO`.
+// Privacy: the device position is not part of it. The runtime gets, for an issue, a distance and a bearing, in memory, and nothing else.
+
+export interface XoPin {
+  n: number;
+  /** The topic GUID (BCF). */
+  g?: string;
+  /** The status text at export. */
+  s?: string;
+  x: number;
+  y: number;
+  /** 1 when the issue is open. */
+  o: number;
+  p: number;
+  lv?: string;
+  t: string;
+  c: string;
+  cap?: string;
+}
+
+export interface XoApi {
+  pins: XoPin[];
+  /** The page: its id, when it was exported (ISO), its title, and whether marks and Send are on. */
+  page: { id: string; ex: string; title: string; marks: boolean };
+  sel(): number | null;
+  select(n: number): void;
+  /** Distance (m) and bearing (degrees) from the device to the issue, or null without a fix. */
+  info(n: number): { d: number; b: number } | null;
+  /** Accuracy (m) and whether the fix is far outside the plan, or null without a fix. */
+  fix(): { acc: number; far: boolean } | null;
+  locating(): boolean;
+  following(): boolean;
+  headingUp(): boolean;
+  hasCompass(): boolean;
+  /** Pan the plan so that the issue is inside the band between `top` and `bot` pixels of the map that nothing covers. */
+  reveal(n: number, top: number, bot: number): void;
+  /** Called after every change of the selection or of the position. */
+  on(f: () => void): void;
+  refit(): void;
+}
+
+declare global {
+  interface Window {
+    XO?: XoApi;
+  }
+}

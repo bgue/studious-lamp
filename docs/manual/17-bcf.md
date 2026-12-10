@@ -94,6 +94,24 @@ reference to the PDF. In 3.0 the PDF is a document of the file. In 2.1 it sits i
 file opens the PDF from the zip, if it is not already open, and makes a view of the drawings on the right page, found by a
 checksum of the PDF.
 
+## 17.4a A file that comes back from the field
+
+A person on site who used the exported page (15.4b) sends back a `.bcfzip`. It is an ordinary BCF 2.1 file with one extra file,
+`xray-field.json`. Open it with **Import BCF** like any other file: the viewer sees the extra file and merges instead of replacing. The
+status line says what happened, for example **Field return: 3 issues updated, 1 photo, 0 new.**
+
+The rules, in this order:
+
+1. **The issues are matched by GUID.** An issue that is not in the open model is added as a new issue (counted as "new").
+2. **The status of the field wins**, unless you changed that issue in the office after the page was exported. Then your status stays, the issue gets the label
+   **Changed on both sides**, and a comment says what the field set and what you have. Look for that label after an import.
+3. **Comments and photos are added once.** Every comment and photo has a fixed id, so importing the same file again changes nothing:
+   the summary reads 0 updated, 0 photos. A later file from the same page, with more marks, adds only what is new.
+4. **Photos come as the picture of an issue** (marked "camera"), with the position of the issue and nothing from the device.
+
+The author of a field comment is "Field" unless the sender typed a name in the Send sheet. The return file never holds the device position.
+Other programs open it as any BCF file; they show the comments and the pictures and ignore `xray-field.json`.
+
 ## 17.5 Choices and settings
 
 - **Export BCF 2.1 or 3.0.** Choose 3.0 when the other side asks for it. 2.1 limits the field of view to 45 to 60 degrees and has

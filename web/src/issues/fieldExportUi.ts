@@ -350,6 +350,7 @@ export function openFieldExport(o: FieldExportOpen): void {
     labelled('Starts with', select([['both', 'Plan and 3D'], ['plan', 'Plan only'], ['3d', '3D only']] as const, choice.html.panes, (v) => { choice.html.panes = v; }, 'html-panes', 'The panes the page starts with')),
     labelled('Details panel', select([['closed', 'Closed'], ['open', 'Open'], ['none', 'None']] as const, choice.html.panel, (v) => { choice.html.panel = v; }, 'html-panel', 'The details panel')),
     gate(['compass'], 'Compass rose', () => choice.html.compass, (v) => { choice.html.compass = v; }, 'html-compass'),
+    gate([], 'People on site can mark and send back', () => choice.html.marks, (v) => { choice.html.marks = v; }, 'html-marks'),
     gate(['headingUp'], 'Turn the map the way I face', () => choice.html.headingUp, (v) => { choice.html.headingUp = v; }, 'html-headingup'),
     gate(['nearby'], 'Next / Previous issue bar', () => choice.html.nearby, (v) => { choice.html.nearby = v; }, 'html-nearby'),
     gate(['progress'], 'Site progress marks', () => choice.html.progress, (v) => { choice.html.progress = v; }, 'html-progress'),

@@ -60,6 +60,9 @@ const fmtMB = (n) => (n / 1048576).toFixed(2) + ' MB';
 const die = (m) => { console.error('build-single-file: ' + m); process.exit(1); };
 
 if (!skipVite) {
+  // the field runtime (src/field) is embedded by the page exporter as a generated module: build it before the app chunk reads it
+  const fr = spawnSync(process.execPath, [join(root, 'tools', 'build-field-runtime.mjs')], { cwd: root, stdio: 'inherit' });
+  if (fr.status !== 0) die('field runtime build failed');
   const viteBin = join(root, 'node_modules', 'vite', 'bin', 'vite.js');
   const r = spawnSync(process.execPath, [viteBin, 'build', '--config', 'vite.single.config.ts'], {
     cwd: root, stdio: 'inherit', env: { ...process.env, XRAY_NO_IFC: noIfc ? '1' : '', XRAY_SINGLE_OUT: template ? buildDir : '' },

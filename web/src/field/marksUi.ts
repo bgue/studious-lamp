@@ -1,0 +1,211 @@
+// The marks on the page: four big buttons, a note, a photo, "7 of 20 done", the To do / All filter, and Send. State in marks.ts, storage in store.ts,
+// the file in send.ts. Everything the person types goes in with textContent / value; nothing leaves the page until Send hands over a file.
+
+import { $, button, el } from './dom';
+import { MARKS, addEvent, counts, doneText, markOf, newGuid, noteOf, offerSend, photosOf, sendSummary, unsentText } from './marks';
+import type { MarkKind, Store } from './marks';
+import { reencode, thumb } from './photo';
+import { buildReturn, canShareFile, downloadFile, shareFile } from './send';
+import { getPhoto, loadStore, putPhoto, saveStore } from './store';
+import type { Shell } from './shell';
+import type { XoApi } from './xo';
+
+export function mountMarks(xo: XoApi, shell: Shell): void {
+  const page = xo.page;
+  let store: Store = loadStore(page.id);
+  let todoOnly = false;
+  const bytes = new Map<string, Uint8Array>();
+  const thumbs = new Map<string, string>();
+  const info = { id: page.id, exported: page.ex, title: page.title || document.title, pins: xo.pins.map((p) => ({ g: p.g ?? '', t: p.t, s: p.s ?? '' })) };
+  const pinOf = (n: number | null) => (n === null ? undefined : xo.pins.find((p) => p.n === n));
+
+  // ---- the block in the sheet / panel
+  const btns = MARKS.map((m) => button(`xf-m-${m.k}`, m.label, `Mark this issue: ${m.label}`, () => mark(m.k), `xf-mk xf-mk-${m.k}`));
+  const row = el('div', { cls: 'xf-mrow', attrs: { role: 'group', 'aria-label': 'Mark this issue' } }, btns);
+  const stat = el('p', { id: 'xf-mstat', attrs: { 'aria-live': 'polite' } });
+  const note = el('textarea', { id: 'xf-note', attrs: { rows: '2', maxlength: '500', 'aria-label': 'Note on this issue', placeholder: 'Note (type, or use the microphone on the keyboard)' } });
+  const noteSave = button('xf-note-save', 'Save note', null, () => saveNote());
+  const file = el('input', { id: 'xf-photo', attrs: { type: 'file', accept: 'image/*', capture: 'environment', 'aria-label': 'Add photo' } });
+  const addPhoto = el('label', { cls: 'xf-photo-btn', attrs: { for: 'xf-photo' } }, ['Add photo', file]);
+  const thumbsEl = el('div', { id: 'xf-thumbs' });
+  const more = el('div', { id: 'xf-more' }, [note, el('div', { cls: 'xf-nrow' }, [noteSave, addPhoto]), thumbsEl]);
+  const root = el('div', { id: 'xf-marks' }, [row, stat, more]);
+  shell.placeMarks(root);
+
+  function persist(): void {
+    if (!saveStore(page.id, store)) stat.setAttribute('data-nostore', '1');
+  }
+  function apply(e: { id: string; g: string; k: 'mark' | 'note' | 'photo'; v: string }): void {
+    const next = addEvent(store, { ...e, t: new Date().toISOString() });
+    if (next === store) return;
+    store = next;
+    persist();
+    refresh();
+    if (offerSend(counts(store).unsent)) sendBtn.classList.add('xf-attn');
+  }
+  function mark(k: MarkKind): void {
+    const p = pinOf(xo.sel());
+    if (p?.g) apply({ id: newGuid(), g: p.g, k: 'mark', v: k });
+  }
+  function saveNote(): void {
+    const p = pinOf(xo.sel());
+    if (p?.g) apply({ id: newGuid(), g: p.g, k: 'note', v: note.value.trim() });
+  }
+  note.addEventListener('blur', saveNote);
+  note.addEventListener('keydown', (e) => e.stopPropagation());
+  file.addEventListener('change', async () => {
+    const p = pinOf(xo.sel());
+    const f = file.files && file.files[0];
+    file.value = '';
+    if (!p?.g || !f) return;
+    stat.textContent = 'Saving the photo...';
+    try {
+      const r = await reencode(f);
+      const id = newGuid();
+      bytes.set(id, new Uint8Array(r.bytes));
+      await putPhoto(page.id, id, r.bytes);
+      apply({ id, g: p.g, k: 'photo', v: '' });
+    } catch (e) { stat.textContent = e instanceof Error ? e.message : 'This picture could not be added.'; }
+  });
+
+  // ---- the bar, the list, the plan
+  const sendBtn = button('xf-send-btn', 'Send', 'Send the marks back as a file', () => openSend(), 'xf-send');
+  const filter = button('xf-filter', 'To do', 'Show only the issues still to do', () => { todoOnly = !todoOnly; refresh(); }, 'xf-filter');
+  filter.setAttribute('aria-pressed', 'false');
+  shell.addTop(sendBtn);
+  shell.addList(el('div', { id: 'xf-lf' }, [filter]));
+  const hidden = (n: number): boolean => { const p = pinOf(n); return todoOnly && !!p?.g && markOf(store.ev, p.g) === 'done'; };
+  shell.nav.setFilter((n) => !hidden(n));
+
+  function refresh(): void {
+    const c = counts(store);
+    shell.setCount(doneText(c.done, xo.pins.length), unsentText(c.unsent));
+    sendBtn.textContent = c.unsent > 0 ? `Send ${c.unsent}` : 'Send';
+    sendBtn.setAttribute('aria-label', c.unsent > 0 ? `Send the marks back as a file (${unsentText(c.unsent)})` : 'Send the marks back as a file');
+    filter.setAttribute('aria-pressed', String(todoOnly));
+    filter.textContent = todoOnly ? 'To do only' : 'All issues';
+    for (const p of xo.pins) {
+      const k = p.g ? markOf(store.ev, p.g) : null;
+      const pe = $(`xo-p${p.n}`), re = $(`xo-r${p.n}`);
+      for (const e of [pe as Element | null, re]) {
+        if (!e) continue;
+        for (const m of MARKS) e.classList.remove(`xf-m-${m.k}`);
+        if (k) e.classList.add(`xf-m-${k}`);
+        e.classList.toggle('xf-dim', hidden(p.n));
+      }
+      if (pe && !pe.querySelector('.xf-badge')) {
+        const host = pe.querySelector('.xo-u') || pe;
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'xf-badge');
+        g.setAttribute('transform', 'translate(11 -11)');
+        const c0 = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c0.setAttribute('r', '8');
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        t.setAttribute('dy', '.35em');
+        g.append(c0, t);
+        host.append(g);
+      }
+      const t = pe?.querySelector('.xf-badge text');
+      if (t) t.textContent = k === 'done' ? '✓' : k === 'cannot' ? '×' : k === 'question' ? '?' : k === 'notdone' ? '○' : '';
+    }
+    shell.nav.update();
+    paintSel();
+  }
+  async function paintSel(): Promise<void> {
+    const p = pinOf(xo.sel());
+    root.hidden = !p?.g;
+    if (!p?.g) return;
+    const k = markOf(store.ev, p.g);
+    for (const m of MARKS) $(`xf-m-${m.k}`)?.setAttribute('aria-pressed', String(k === m.k));
+    const last = [...store.ev].reverse().find((e) => e.g === p.g && e.k === 'mark');
+    stat.textContent = last ? `${MARKS.find((m) => m.k === k)!.label} · ${last.t.slice(11, 16)}` : 'Not marked yet';
+    if (document.activeElement !== note) note.value = noteOf(store.ev, p.g);
+    const ph = photosOf(store.ev, p.g);
+    thumbsEl.textContent = '';
+    for (const e of ph) {
+      let u = thumbs.get(e.id);
+      if (!u) {
+        const b = await getPhoto(page.id, e.id);
+        if (b) { bytes.set(e.id, new Uint8Array(b)); try { u = await thumb(b); thumbs.set(e.id, u); } catch { /* unreadable */ } }
+      }
+      if (u) thumbsEl.append(el('img', { cls: 'xf-thumb', attrs: { src: u, alt: 'Photo of this issue', width: '56', height: '56' } }));
+    }
+  }
+  xo.on(() => { void paintSel(); });
+
+  // ---- the Send sheet
+  const sum = el('p', { id: 'xf-send-sum' });
+  const nameBox = el('input', { id: 'xf-name', attrs: { type: 'checkbox' } });
+  const nameIn = el('input', { id: 'xf-name-in', attrs: { type: 'text', maxlength: '60', 'aria-label': 'Your name', placeholder: 'Your name' } });
+  const msg = el('p', { id: 'xf-send-msg', attrs: { 'aria-live': 'polite' } });
+  const share = button('xf-send-share', 'Share...', 'Share the file by mail or chat', () => { void doShare(); });
+  const dl = button('xf-send-dl', 'Download', 'Save the file on this phone', () => { void doDownload(); });
+  const close = button('xf-send-x', 'Close', 'Close', () => { dlg.hidden = true; });
+  let built: Awaited<ReturnType<typeof buildReturn>> | null = null;
+  const dlg = el('section', { id: 'xf-send', attrs: { role: 'dialog', 'aria-label': 'Send the marks back', hidden: '' } }, [
+    el('h2', { text: 'Send the marks back' }), sum,
+    el('p', { cls: 'xf-fine', text: 'The file holds your marks, notes and photos. It holds no position and, unless you add one below, no name. Nothing leaves this phone until you share or save the file.' }),
+    el('label', { cls: 'xf-nm' }, [nameBox, ' Add my name (kept only in this page on this device)']), nameIn, msg,
+    el('div', { cls: 'xf-srow' }, [share, dl, close]),
+  ]);
+  document.body.append(dlg);
+  let seq = 0;
+  let busy = false;
+  let pending: Promise<void> = Promise.resolve();
+  async function rebuild(): Promise<void> {
+    const mine = ++seq;
+    busy = true;
+    for (const e of store.ev) if (e.k === 'photo' && !bytes.has(e.id)) { const b = await getPhoto(page.id, e.id); if (b) bytes.set(e.id, new Uint8Array(b)); }
+    const b = await buildReturn(store, info, (id) => bytes.get(id) ?? null);
+    if (mine !== seq) return;
+    built = b;
+    busy = false;
+    share.hidden = !canShareFile(b.file);
+    share.disabled = dl.disabled = false;
+    const c = counts(store);
+    sum.textContent = `${sendSummary(c)}. ${built.file.name}`;
+  }
+  function openSend(): void {
+    dlg.hidden = false;
+    sendBtn.classList.remove('xf-attn');
+    nameBox.checked = !!store.name;
+    nameIn.value = store.name ?? '';
+    nameIn.hidden = !nameBox.checked;
+    msg.textContent = counts(store).topics ? '' : 'Nothing to send yet: mark an issue first.';
+    share.disabled = dl.disabled = true;
+    built = null;
+    pending = rebuild();
+    dl.focus();
+  }
+  function setName(): void {
+    const v = nameBox.checked ? nameIn.value.trim() : '';
+    store = { ...store };
+    if (v) store.name = v.slice(0, 60); else delete store.name;
+    nameIn.hidden = !nameBox.checked;
+    persist();
+    pending = rebuild();
+  }
+  nameBox.addEventListener('change', setName);
+  nameIn.addEventListener('input', setName);
+  nameIn.addEventListener('keydown', (e) => e.stopPropagation());
+  function sent(): void {
+    store = { ...store, sent: store.ev.length, sentAt: new Date().toISOString() };
+    persist();
+    refresh();
+    msg.textContent = 'Done. Send the file to the office; it can be opened there with Issues > Open BCF.';
+  }
+  async function doShare(): Promise<void> {
+    if (busy) await pending;
+    if (!built) return;
+    if (await shareFile(built.file, page.title)) sent(); else msg.textContent = 'Not shared. You can still download the file.';
+  }
+  async function doDownload(): Promise<void> {
+    if (busy) await pending;
+    if (!built) return;
+    downloadFile(built.file);
+    sent();
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dlg.hidden) dlg.hidden = true; });
+  window.addEventListener('beforeunload', (e) => { if (counts(store).unsent > 0) { e.preventDefault(); e.returnValue = ''; } });
+  refresh();
+}

@@ -78,6 +78,7 @@ export const FIELD_EXPORT_OPS: AnyOp[] = [
         panel: { type: 'string', enum: ['open', 'closed', 'none'], default: 'closed', description: 'html: the properties panel.' },
         gps: { type: 'boolean', default: true, description: 'html: the live map (needs a model with a location; the page has none without).' },
         compass: { type: 'boolean', default: true, description: 'html: the compass rose and button.' },
+        marks: { type: 'boolean', default: true, description: 'html: people on site can mark issues, add a note or a photo and send the file back (needs gps).' },
         headingUp: { type: 'boolean', default: false, description: 'html: start with the map turned the way the device faces.' },
         nearbyMode: { type: 'boolean', default: true, description: 'html: the Nearby row.' },
         nearby: { type: 'number', minimum: 5, maximum: 500, default: 25, description: 'html: the radius Nearby starts with.' },

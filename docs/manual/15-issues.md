@@ -467,6 +467,35 @@ nothing and leaves the view, the selection and the display mode as they were.
 unless the `with` list says `no 3d` (the operator takes `pictures`: `none`, `area`, `issues` or `both`, and `modelViews` for the PDF). Another
 form names the issues itself: `export field "Walk" for issues within 15 m of issue 12 on the same level as pdf`.
 
+**The page on a phone.** The exported page has one shape on a phone and another on a desktop. On a phone (a narrow screen, or a short
+touch screen turned sideways) the top bar is 48 px: the file title, how many issues are done, **Send** and **Menu**. The plan fills the rest of
+the screen, so the page itself never scrolls. A bottom sheet shows the selected issue: a strip with its number, title and distance, pulled up to
+half height or full height for the properties, the 3D picture and **Open in Maps (online)**. **Menu** has **List of issues** (the table as a
+full-screen list) and **About this file** (the legend, site progress, privacy and the calibration). On the plan the **Fit** and **Locate**
+buttons float over the corner; **Locate** goes through Show me, Follow me and Heading up. Turned sideways, the plan keeps the left part
+of the screen and the sheet is a column on the right. On a desktop the old toolbar, the layout row and the properties column stay, with the
+list as a column on the left. Every target is at least 44 px and no text is under 12 px.
+
+**One Next bar.** The bar at the bottom has **Prev** and **Next** and one line between them. With a position fix and nothing selected it reads
+**Nearest: #5** with **18 m** under it, and Next selects that issue; the next press goes to the next nearest open issue, and closed issues come last. If you
+are far away it says so: **Nearest: #4** with **8006 km**, so the bar is never empty. Without a position Next walks every issue in level order and then
+by number. Prev walks back, and both wrap around. The phone has this one pair only; the older Nearby row is still on the desktop.
+
+**Marks on site, and Send.** With the option **People on site can mark and send back** (on by default, under the HTML options) the page lets a
+person do four things to the selected issue: mark it **Done**, **Not done**, **Cannot reach** or **Question**, add a **note** (typed or dictated),
+and add a **photo** (the camera on a phone). The top bar counts "3 of 20 done" and "N changes not sent", and the **To do** filter above the list
+hides what is marked. Marks, notes and photos are kept in the page on that device (browser storage and IndexedDB, keyed by the file) and are
+still there after a reload or a closed tab. **Send** makes one file in the page, `<title>-field-<date>.bcfzip`, with Web Share (the share sheet:
+mail, messages, files) where the phone offers it for files, and a download everywhere. The download is always there. Nothing is sent by the
+page itself: it makes no request, and its security policy still allows none. After five unsent changes the page offers to send.
+
+What the return file holds: for each issue you touched, the new status, one comment per mark and per note, and each photo as a picture of that
+issue; one extra file, `xray-field.json`, says which page it came from and when it was exported. It never holds the device position or
+coordinates. It holds no name unless the sender ticks **Add my name** in the Send sheet and types one (then it is kept in the page on that device; otherwise the author is "Field").
+Photos are drawn again on a canvas at most 1,600 px wide and saved as JPEG, so no EXIF stays in them: the camera model, the time and any GPS
+stamp of the photo are gone. (Photos that were attached in the office keep the metadata they came with; they are in the page already and
+are not sent back.) Turn the option off and the page has no marks and no Send.
+
 **The Nearby row.** On the exported page and in the viewer's plan, Nearby is one row: **Near #12 - 25 m - 7**, **Prev**, **3 of 7 - 18 m NE**,
 **Next**. The first button opens the options (Near me, Near this, the radius chips, Same level) as a popover over the plan, so the strip never
 takes more than a few percent of the plan's height and the plan and the 3D picture keep their share; the divider between them still drags.

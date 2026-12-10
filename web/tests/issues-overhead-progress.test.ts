@@ -78,7 +78,7 @@ describe('the pages', () => {
       expect(html).toMatch(/\.xp button\{[^}]*min-height:44px|\.xp button,\.xp input,\.xp select\{[^}]*min-height:44px/);
       expect(html).toContain("default-src 'none'");
     }
-    for (const html of [buildOverheadHtml(data()), buildOverheadHtml(data(), { gps: true })]) { expect(html).not.toContain('xo-prog'); expect(html).not.toContain('xp-save'); }
+    for (const html of [buildOverheadHtml(data()), buildOverheadHtml(data(), { gps: true })]) { expect(html).not.toContain('id="xo-prog"'); expect(html).not.toContain('xp-save'); }
   });
   it('the progress script makes no network request and reads no position', () => {
     for (const bad of ['fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'geolocation', 'watchPosition', 'EventSource', 'import(']) expect(PROGRESS_SCRIPT).not.toContain(bad);

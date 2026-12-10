@@ -10,6 +10,8 @@ import type { ViewerApp } from '../app';
 import { CleanupHides } from '../cleanup/hides';
 import { parseBcf } from './parse';
 import { writeBcf } from './write';
+import { fieldReturnSummary, mergeFieldReturn } from './fieldReturn';
+import type { FieldMergeResult } from './fieldReturn';
 import type { ProjectFile, ProjectFileData } from './projectFile';
 import type { FieldTemplate } from '../issues/fieldTypes';
 import { boxAround, captureViewpoint, frameCamera, planViewpoint, topicGlobalIds, unionBox, visibilityHides } from './plan';
@@ -459,6 +461,7 @@ export class BcfController {
       this.setStatus(`Could not read BCF: ${msg}`);
       throw e;
     }
+    if (p.fieldReturn) return this.loadFieldReturn(p);
     const merge = opts.merge === true;
     this.lastImport = this.importScope(p.topics);
     if (merge) {
@@ -491,6 +494,23 @@ export class BcfController {
     this.setStatus(`BCF ${p.versionId}: ${n} issue${n === 1 ? '' : 's'}, ${vps} viewpoint${vps === 1 ? '' : 's'}${p.warnings.length ? `, ${p.warnings.length} warning${p.warnings.length === 1 ? '' : 's'}` : ''}${warn}`);
     const first = p.topics.find((t) => this.inScope(t));
     if (first && !this.selectedTopic) this.selectedTopic = first.guid;
+    this.emit();
+    return p;
+  }
+
+  /** What the last opened field return did (src/bcf/fieldReturn.ts), or null. */
+  lastFieldReturn: (FieldMergeResult & { text: string }) | null = null;
+
+  /** A field return merges into the issues that are open; it never replaces them (comments once, photos once, status rules). */
+  private async loadFieldReturn(p: BcfProject): Promise<BcfProject> {
+    const r = mergeFieldReturn(this.project.topics, p.topics, p.fieldReturn!, nowIso);
+    this.project.warnings.push(...p.warnings);
+    this.assignPinNumbers();
+    try { await this.photoHooks?.ingest(r.withPhotos); } catch (e) { this.project.warnings.push(`photos: ${e instanceof Error ? e.message : 'not kept'}`); }
+    const text = `Field return: ${fieldReturnSummary(r)}`;
+    this.lastFieldReturn = { ...r, text };
+    if (r.updated || r.added) this.dirty = true;
+    this.setStatus(text);
     this.emit();
     return p;
   }
