@@ -62,7 +62,9 @@ export function mountShell(xo: XoApi): Shell | null {
       button('xf-view-3d', '3D', null, () => setSurface('3d'), 'xf-seg'),
     ])
     : null;
-  const top = el('header', { id: 'xf-top' }, [el('strong', { id: 'xf-title', text: title }), countEl, ...(viewSw ? [viewSw] : []), dotsBtn]);
+  // the ⋯ button sits in the top bar; on a phone on its side (no top bar in Read mode) it moves into the header of the list or of the card
+  const dotsAnchor = document.createComment('xf-dots');
+  const top = el('header', { id: 'xf-top' }, [el('strong', { id: 'xf-title', text: title }), countEl, ...(viewSw ? [viewSw] : []), dotsAnchor, dotsBtn]);
   main.before(top);
 
   // ---- the tools (⋯): the one place for everything secondary. The page's own nodes are moved in, so their ids and listeners stay.
@@ -173,7 +175,8 @@ export function mountShell(xo: XoApi): Shell | null {
   const links = el('div', { id: 'xf-sh-links' });
   const hereBtn = button('xf-here', 'I’m at this pin', 'The dot is off: I am standing at this pin', () => click('xo-here'), 'xf-tb');
   hereBtn.hidden = true;
-  sheet.append(el('div', { cls: 'xf-shead' }, [grab, el('div', { cls: 'xf-sh' }, [shT, shClose])]), shSub, shSub2, links, shHint, shDesc, details, shUpd);
+  const shRow = el('div', { cls: 'xf-sh' }, [shT, shClose]);
+  sheet.append(el('div', { cls: 'xf-shead' }, [grab, shRow]), shSub, shSub2, links, shHint, shDesc, details, shUpd);
   xfBody.append(sheet);
   // the card (an issue selected) or the list (none) is what the stage of a portrait phone gives its bottom to
   function setSheetH(): void {
@@ -224,6 +227,12 @@ export function mountShell(xo: XoApi): Shell | null {
   }
   const ppc = $('xo-pp-c');
   if (ppc && typeof MutationObserver !== 'undefined') new MutationObserver(() => paintReader()).observe(ppc, { childList: true });
+  function placeDots(): void {
+    const side = body.classList.contains('xf-land') && !body.classList.contains('xf-upd');
+    if (!side) { if (dotsBtn.parentElement !== top) dotsAnchor.after(dotsBtn); }
+    else if (xo.sel() === null) { if (dotsBtn.parentElement !== lHead) lHead.append(dotsBtn); }
+    else if (dotsBtn.parentElement !== shRow) shRow.insertBefore(dotsBtn, shClose);
+  }
   // the card shows with an issue selected (a phone shows the list at rest); a desktop shows it as a column, with a hint at rest
   function paintSheet(): void {
     const n = xo.sel();
@@ -235,6 +244,7 @@ export function mountShell(xo: XoApi): Shell | null {
     body.classList.toggle('xf-sheet-on', show);
     grab.setAttribute('aria-expanded', String(cardState !== 'strip'));
     paintReader();
+    placeDots();
     const f = xo.fix();
     hereBtn.hidden = !(n !== null && f && !f.far && f.acc > 15);
   }
@@ -293,6 +303,7 @@ export function mountShell(xo: XoApi): Shell | null {
   if (!canUpd) upd = false;
   function paintUpd(): void {
     body.classList.toggle('xf-upd', upd);
+    placeDots();
     updSw.setAttribute('aria-checked', String(upd));
     (updSw.lastChild as HTMLElement).textContent = upd ? 'on' : 'off';
     (updSw.firstChild as HTMLElement).textContent = unsent && !upd ? `Update this walk · ${unsent}` : 'Update this walk';
@@ -306,6 +317,12 @@ export function mountShell(xo: XoApi): Shell | null {
     for (const f of layoutCbs) f();
   }
   updSw.addEventListener('click', () => setUpd(!upd));
+  // a desktop keeps at least one of the plan and the 3D picture (the properties toggle is gone, so the page's own rule no longer holds)
+  $('xo-hd')?.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    const other = b?.id === 'xo-t-plan' ? 'xo-t-3d' : b?.id === 'xo-t-3d' ? 'xo-t-plan' : '';
+    if (other && !body.classList.contains('xf-phone') && $(other) && $(other)!.getAttribute('aria-pressed') !== 'true') e.stopPropagation();
+  }, true);
   window.addEventListener('hashchange', () => { if (canUpd && /#update$/.test(location.hash)) { upd = true; paintUpd(); for (const f of layoutCbs) f(); } });
 
   // ---- the sun switch: the page's own #xo-sun (it comes after this script) stays in the DOM, hidden; this row clicks it
@@ -384,7 +401,7 @@ export function mountShell(xo: XoApi): Shell | null {
   return {
     nav,
     setCount: (t, sub) => { countEl.textContent = ''; countEl.append(el('span', { text: t }), el('span', { id: 'xf-unsent', text: sub ?? '' })); unsent = sub ?? ''; paintUpd(); },
-    addTop: (n) => { top.insertBefore(n, dotsBtn); },
+    addTop: (n) => { top.insertBefore(n, dotsAnchor); },
     addList: (n) => { lHead.append(n); },
     placeMarks,
     reveal,

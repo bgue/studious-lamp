@@ -467,26 +467,36 @@ nothing and leaves the view, the selection and the display mode as they were.
 unless the `with` list says `no 3d` (the operator takes `pictures`: `none`, `area`, `issues` or `both`, and `modelViews` for the PDF). Another
 form names the issues itself: `export field "Walk" for issues within 15 m of issue 12 on the same level as pdf`.
 
-**The page on a phone.** The exported page has one shape on a phone and another on a desktop. On a phone (a narrow screen, or a short
-touch screen turned sideways) the top bar is 48 px: the file title, how many issues are done, **Send** and **Menu**. The plan fills the rest of
-the screen, so the page itself never scrolls. A bottom sheet shows the selected issue, reading first: the title, one line (type, status, priority and due date,
-whatever the issue has) and the description. The closed sheet shows the first three lines of the description and the four marks; **More ▲**
-(or a tap on the description, or the grip) opens it to half height, with the full description, the marks, the note and the photo, and to full
-height for the picture, the properties and **Open in Maps (online)**; **Less ▼** closes it. An issue without a description shows no
-description line. With a 3D picture in the file, **Plan** and **3D** in the top bar switch between the plan and the picture, each across the
-full width of a portrait phone. **Menu** has **List of issues** (the table as a
-full-screen list) and **About this file** (the legend, site progress, privacy and the calibration). On the plan the **Fit** and **Locate**
-buttons float over the corner; **Locate** goes through Show me, Follow me and Heading up. Turned sideways, the plan keeps the left part
-of the screen and the sheet is a column on the right. On a desktop the old toolbar, the layout row and the properties column stay, with the
-list as a column on the left. Every target is at least 44 px and no text is under 12 px.
+**The page: reading first.** The exported page is for seeing an issue in 2D and in 3D and reading it. Navigation and updating are behind one **⋯** button.
+It opens in **Read** mode. On a phone the top bar is 40 px: the file title, **Plan** / **3D** (when the file has a 3D picture) and **⋯**. The plan fills the
+rest of the screen above a card, so the page never scrolls and nothing of the plan is under the card. With nothing selected the card is the **list**: the
+head ("5 issues") and a few rows (a dot with the number, the title, the status); drag the grip up for more rows. Tap a pin or a row and the card shows
+the issue as prose: the title (up to three lines), one line of type, status, priority and due date, a second line of level, place and (only when the
+file was exported with names) the person it is assigned to, and the description in full. The property groups are behind **Details**. The card is as
+tall as its text, at most half the screen, and scrolls inside itself; the grip makes it a one-line strip or opens it to full height; **×** goes back to the list
+at the same place (it clears the selection). The plan refits to the room above the card until you pan or zoom it. Turned sideways, the plan keeps the left
+part of the screen and the card (or the list) is the right column, with **⋯** in its header and no top bar. On a desktop the list is a column on the left,
+the plan and the 3D picture sit side by side (the divider still drags), and the card is a 360 px column on the right that says "Select an issue: click a pin or a row"
+at rest. The old toolbar rows, the Previous / Next buttons of the properties panel, and the floating **Sun**, **Fit** and **Locate** buttons are gone from view.
+The compass rose is a small north arrow. Every target is at least 44 px and no text is under 12 px.
 
-**One Next bar.** The bar at the bottom has **Prev** and **Next** and one line between them. With a position fix and nothing selected it reads
+**The ⋯ menu** (a sheet on a portrait phone, a popover elsewhere) holds the rest: **Update this walk** (a switch), **Where am I** (Locate: show me, follow me, heading up;
+You are here; Nearby), **Fit the plan**, **High contrast (sun)**, the layout buttons (2D plan, 3D picture, Reset; desktop only), **Open in Maps (online)** (with an issue
+selected) and **About this file** (the legend, site progress, privacy and the calibration). When marks are not yet sent and Update is off, **⋯** carries a red dot and
+the first row says how many changes are not sent.
+
+**Update mode.** The marking workflow is there when you turn on **Update this walk**, or open the file with `#update` at the end of its address (the office can
+send the link that way). The choice is kept for that file on that device. In Update mode the card ends with **Your update** (the four marks, the note and
+**Add photo**), and the Next bar, the "3 of 20 done" count, **Send** and the **To do** filter come back, as described below. A mark made in Update mode
+stays when you switch back to Read; Read mode shows the mark badges but none of the buttons.
+
+**One Next bar (Update mode).** The bar at the bottom has **Prev** and **Next** and one line between them. With a position fix and nothing selected it reads
 **Nearest: #5** with **18 m** under it, and Next selects that issue; the next press goes to the next nearest open issue, and closed issues come last. If you
 are far away it says so: **Nearest: #4** with **8006 km**, so the bar is never empty. Without a position Next walks every issue in level order and then
-by number. Prev walks back, and both wrap around. The phone has this one pair only; the older Nearby row is still on the desktop.
+by number. Prev walks back, and both wrap around. The bar is part of Update mode; the older Nearby row is inside **⋯**.
 
 **Marks on site, and Send.** With the option **People on site can mark and send back** (on by default, under the HTML options) the page lets a
-person do four things to the selected issue: mark it **Done**, **Not done**, **Cannot reach** or **Question**, add a **note** (typed or dictated),
+person do four things to the selected issue (in Update mode): mark it **Done**, **Not done**, **Cannot reach** or **Question**, add a **note** (typed or dictated),
 and add a **photo** (the camera on a phone). The top bar counts "3 of 20 done" and "N changes not sent", and the **To do** filter above the list
 hides what is marked. Marks, notes and photos are kept in the page on that device (browser storage and IndexedDB, keyed by the file) and are
 still there after a reload or a closed tab. **Send** makes one file in the page, `<title>-field-<date>.bcfzip`, with Web Share (the share sheet:
@@ -520,7 +530,7 @@ plain), then **Add to issue** asks where it goes: a list with the selected issue
 (type a title or leave it; the issue is made with the photo attached). The photos stay in the issue's detail (**Properties**, or the Issues sheet on a phone),
 and travel into the BCF, the exported page and the PDF sheets as before.
 
-On the phone page the **Sun** button (top right) switches to black on white with heavy outlines, for bright light; it is remembered on that phone. Every
+On the page, **High contrast (sun)** in the **⋯** menu (the floating Sun button is hidden) switches to black on white with heavy outlines, for bright light; it is remembered on that phone. Every
 piece of text then has a contrast of at least 7 to 1, the pins are black with a white ring and number, and captions sit on a white label. Each PDF sheet ends
 with an **On site** box to fill in by hand: tick boxes Done, Not done, Cannot reach and Question, three note lines, date and initials.
 

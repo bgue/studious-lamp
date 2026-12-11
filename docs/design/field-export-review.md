@@ -1,5 +1,7 @@
 # Export for the field: design review and plan
 
+> The field page now puts reading first: see `field-page-reading-first.md`. Where the two differ, that one is current.
+
 Reviewed at `main a18211f` (worktree `wt-review`). Everything below was looked at in real outputs: the dialog in the viewer, and pages/PDFs
 exported from fzk-haus (3 issues), building (20) and process-plant (20 and 60), opened at desktop 1400x900 and iPhone 13 emulation
 (portrait 390x664, landscape 750x342), deviceScaleFactor 1. Scripts, exports and screenshots are in this folder (list at the end).

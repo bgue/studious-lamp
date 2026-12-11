@@ -3,12 +3,14 @@
 // so a page whose runtime did not start keeps the plain document layout. Touch targets are 44 px or more and no text is under 12 px on a phone.
 
 export const FIELD_CSS = `
-body.xf{padding:0!important;margin:0;box-sizing:border-box;--top:48px;--bar:0px;--sb:env(safe-area-inset-bottom,0px);--lw:clamp(220px,22vw,300px);--rw:42vw;--cw:360px;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;font-size:16px}
-body.xf-land{--top:44px}
+body.xf{padding:0!important;margin:0;box-sizing:border-box;--top:40px;--bar:0px;--sb:env(safe-area-inset-bottom,0px);--lw:clamp(220px,22vw,300px);--rw:42vw;--cw:360px;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;font-size:16px}
+body.xf-land{--top:0px}
+body.xf-land.xf-upd{--top:40px}
+body.xf-land:not(.xf-upd) #xf-top{display:none}
 body.xf.xf-upd{--bar:64px}
-#xf-top{flex:none;display:flex;align-items:center;gap:8px;height:var(--top);box-sizing:border-box;padding:0 8px 0 12px;background:#fff;border-bottom:1px solid #d3d8df;position:relative;z-index:40}
-#xf-title{flex:1 1 0;min-width:0;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#xf-count{flex:none;font-size:14px;font-weight:600;color:#0b57d0;font-variant-numeric:tabular-nums}
+#xf-top{flex:none;display:flex;align-items:flex-start;gap:8px;height:var(--top);box-sizing:border-box;padding:0 8px 0 12px;background:#fff;border-bottom:1px solid #d3d8df;position:relative;z-index:40}
+#xf-title{flex:1 1 0;min-width:0;font-size:16px;line-height:38px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#xf-count{flex:none;align-self:center;font-size:14px;font-weight:600;color:#0b57d0;font-variant-numeric:tabular-nums}
 #xf-top button,#xf-tools button,#xf-about button,#xf-list button,#xf-sheet button,#xf-nav button,.xf-fab button{font:inherit;color:#1c2430;background:#fff;border:1px solid #aeb6c2;border-radius:8px;min-height:44px;padding:6px 12px;cursor:pointer;box-sizing:border-box}
 #xf-top button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
 #xf-top button:focus-visible,#xf-tools button:focus-visible,#xf-about button:focus-visible,#xf-list button:focus-visible,#xf-sheet button:focus-visible,#xf-nav button:focus-visible,.xf-fab button:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}
@@ -163,8 +165,11 @@ body.xf-phone #xf-nav .xf-nb{flex:0 0 26%}
 body.xf-phone #xf-sheet{left:0;right:0;bottom:calc(var(--bar) + var(--sb));width:auto;border-radius:14px 14px 0 0;border-width:1px 0 0}
 body.xf-phone #xf-sheet.xf-full{top:var(--top);max-height:none}
 #xf-loc[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
-body.xf-phone .xg-nr{width:56px;height:56px}
-body.xf-phone .xg-nr svg{width:54px;height:54px}
+/* the north arrow: 32 px, only the N; not a button on a phone (compass mode is in the tools) */
+body.xf .xg-nr{width:32px;height:32px;right:8px;top:8px}
+body.xf .xg-nr svg{width:30px;height:30px}
+body.xf #xo-rose>g:nth-of-type(n+2){display:none}
+body.xf-phone .xg-nr{pointer-events:none}
 body.xf-phone .xg-cap{font-size:13px}
 body.xf-phone .xo-lbl,body.xf-phone .xo-pin text,body.xf-phone .xo-cluster text,body.xf-phone #xo-sb text{font-size:12px}
 body.xf-phone .xg-nr text{font-size:12px}
