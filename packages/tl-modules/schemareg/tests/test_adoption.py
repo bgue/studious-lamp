@@ -56,7 +56,8 @@ def test_another_project_keeps_its_own_version(world: RegistryWorld) -> None:
     publish_version(world, "3.3.0")
     adopt(world, "P999", "3.3.0")
     assert versions(world, "P998") == ["3.2.0"]
-    assert [p.version for p in world.provider.effective("company").packages] == ["3.3.0"]
+    company = world.provider.effective("company").packages
+    assert [p.version for p in company if p.name == PKG] == ["3.3.0"]
 
 
 def test_a_project_whose_package_depends_on_another_version_cannot_pin(

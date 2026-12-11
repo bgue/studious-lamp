@@ -37,6 +37,7 @@ def test_effective_schema_for_a_project(directory: Path) -> None:
         "provenance",
         "rfi_data",
         "valve_data",
+        "xref",
     ]
     assert provider.effective("project:P123") is schema  # cached
     assert provider.scopes() == ["company", "project:P123"]
@@ -48,6 +49,7 @@ def test_effective_schema_for_a_project(directory: Path) -> None:
         "rfi_data",
         "safety_data",
         "valve_data",
+        "xref",
     ]
 
 
@@ -182,6 +184,7 @@ def test_a_project_without_packages_gets_the_company_set_rescoped(directory: Pat
         "provenance",
         "rfi_data",
         "valve_data",
+        "xref",
     ]  # mandatory psets only
     assert other.psets["valve_data"].extension is None
     assert other.hash != provider.effective("company").hash

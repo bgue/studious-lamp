@@ -21,6 +21,7 @@ def test_project_scope_composes_all_layers(build_docs: Build) -> None:
     assert [(p.name, p.version) for p in schema.packages] == [
         ("co.acme.engineering", "3.2.0"),
         ("prj.P123", "1.0.0"),
+        ("tl.spatial", "1.0.0"),
         ("x.P123", "1.4.0"),
     ]
     # safety_data has adoption "optional" and is not extended, so P123 does not get it;
@@ -32,6 +33,7 @@ def test_project_scope_composes_all_layers(build_docs: Build) -> None:
         "provenance",
         "rfi_data",
         "valve_data",
+        "xref",
     ]
     assert len(schema.hash) == 64
     assert schema.hash == compute_hash(schema)
@@ -49,6 +51,7 @@ def test_company_scope_keeps_every_company_pset(build_docs: Build) -> None:
         "rfi_data",
         "safety_data",
         "valve_data",
+        "xref",
     ]
     assert schema.psets["valve_data"].extension is None
     assert schema.psets["valve_data"].custom == {}

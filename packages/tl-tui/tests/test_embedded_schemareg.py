@@ -77,6 +77,6 @@ def test_the_reads_with_nothing_adopted_are_empty_or_the_company_default(
     client: EmbeddedClient,
 ) -> None:
     assert client.list_schema_adoptions() == [] and client.list_schema_waivers() == []
-    assert [d.package for d in client.get_schema_drift("P999")] == [PKG]
+    assert [d.package for d in client.get_schema_drift("P999")] == [PKG, "tl.spatial"]
     fake = FakeClient()
     assert fake.list_schema_adoptions() == client.list_schema_adoptions()

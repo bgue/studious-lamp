@@ -106,6 +106,13 @@ def test_hash_reports_a_rule_violation(packages: Path) -> None:
 # --- lint --------------------------------------------------------------------------------------
 
 
+XREF_WARNINGS = [
+    f"warning L004 tl.spatial@1.0.0 psets.xref.properties.{name} "
+    "promoted property has no exact_mappings"
+    for name in ("document_id", "kind", "page", "revision_id", "scope_id", "viewpoint_id")
+]
+
+
 def test_lint_prints_the_fixture_warning() -> None:
     result = run("schema", "lint")
     assert result.exit_code == 0, result.output
@@ -113,7 +120,8 @@ def test_lint_prints_the_fixture_warning() -> None:
     assert lines == [
         "warning L004 co.acme.engineering@3.2.0 psets.valve_data.properties.body_material "
         "promoted property has no exact_mappings",
-        "0 errors, 1 warnings",
+        *XREF_WARNINGS,
+        "0 errors, 7 warnings",
     ]
 
 
@@ -125,7 +133,7 @@ def test_lint_fails_on_an_error(packages: Path) -> None:
     result = run("schema", "lint", "--dir", str(packages))
     assert result.exit_code == 1
     assert any(line.startswith("error L007 prj.P123@1.0.0 ") for line in result.stdout.splitlines())
-    assert result.stdout.splitlines()[-1] == "1 errors, 1 warnings"
+    assert result.stdout.splitlines()[-1] == "1 errors, 7 warnings"
 
 
 def test_lint_reports_a_missing_directory(tmp_path: Path) -> None:

@@ -43,6 +43,7 @@ def test_fixtures_compile_into_three_layers(build_docs: Build) -> None:
         "rfi_data",
         "safety_data",
         "valve_data",
+        "xref",
     ]
     valve = psets["valve_data"]
     assert valve.layer == "standard"
