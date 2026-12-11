@@ -20,8 +20,10 @@ import type { ClassStyles, SightlineSettings } from '../types';
 import { touchedSections } from '../presets/engine';
 import { defaultTiers } from '../controller';
 import type { Preset } from '../presets/model';
+import { SEE_THROUGH_DEFAULTS } from '../model/seeThrough';
+import type { SeeThroughConfig } from '../model/seeThrough';
 
-export type Look = 'solid' | 'ghost' | 'radiograph' | 'mri' | 'glow' | 'cutaway';
+export type Look = 'solid' | 'ghost' | 'radiograph' | 'mri' | 'glow' | 'cutaway' | 'seethrough';
 
 /** Everything of a look that the Blender script maps. */
 export interface StyleDoc {
@@ -41,6 +43,8 @@ export interface StyleDoc {
   classStyles: ClassStyles;
   focusClasses: string[];
   ctxClasses: string[];
+  /** The See-through mode (model/seeThrough.ts): which elements it ghosts, and how far. */
+  seeThrough: SeeThroughConfig;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -65,6 +69,7 @@ export function defaultStyleDoc(): StyleDoc {
     classStyles: {},
     focusClasses: [...DEFAULT_CLASSIFICATION.focusClasses],
     ctxClasses: [...DEFAULT_CLASSIFICATION.ctxClasses],
+    seeThrough: { ...SEE_THROUGH_DEFAULTS },
   };
 }
 
@@ -126,10 +131,11 @@ export function resolveStyle(opts: { preset?: Preset | null; current?: Record<st
 export function lookOf(d: StyleDoc): Look {
   if (d.imaging.style === 'mri') return 'mri';
   if (d.imaging.style === 'radiograph') return 'radiograph';
-  if (!d.xray) return 'solid';
+  // See-through ghosts whether x-ray is on or off; glow and cutaway keep their name when they are on as well
+  if (!d.xray) return d.seeThrough.enabled ? 'seethrough' : 'solid';
   if (d.cinematic.bloom || d.cinematic.edgeGlow) return 'glow';
   if (d.viewModes.behind.enabled || d.viewModes.peel.enabled || d.section.box.enabled || d.section.plane.enabled) return 'cutaway';
-  return 'ghost';
+  return d.seeThrough.enabled ? 'seethrough' : 'ghost';
 }
 
-export const LOOK_LABEL: Record<Look, string> = { solid: 'Solid', ghost: 'Ghost', radiograph: 'Radiograph', mri: 'MRI slice', glow: 'Glow', cutaway: 'Cutaway' };
+export const LOOK_LABEL: Record<Look, string> = { solid: 'Solid', ghost: 'Ghost', radiograph: 'Radiograph', mri: 'MRI slice', glow: 'Glow', cutaway: 'Cutaway', seethrough: 'See-through' };

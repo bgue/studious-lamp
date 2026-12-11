@@ -122,6 +122,124 @@ try {
   await page.waitForTimeout(200);
   check('Escape closes the dialog', (await page.locator('[data-xray-dialog="blender-export"]').count()) === 0);
 
+  // ---- settings groups: a rule group (occluded = true) and a list group from the selection, counts, warnings, and the downloaded script
+  const shotDir = process.env.BLGROUPS_SHOTS ?? resolve(tmpdir(), 'xray-blender-groups');
+  mkdirSync(shotDir, { recursive: true });
+  const info = await page.evaluate(() => {
+    const app = window.__xray.app;
+    const els = app.loaded.model.elements;
+    // the focus: a roof member inside the house; the camera outside, so the outer walls stand in the way
+    const pick = els.findIndex((e) => e.ifcClass === 'IfcMember') >= 0 ? els.findIndex((e) => e.ifcClass === 'IfcMember') : 0;
+    app.selectIds([pick]);
+    const b = els[pick].bounds;
+    const cam = app.renderer.camera;
+    const ctl = app.renderer.controls;
+    ctl.target.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+    cam.position.set(ctl.target.x + 14, ctl.target.y + 5, ctl.target.z + 14);
+    cam.updateMatrixWorld();
+    ctl.update();
+    app.runSightlinesNow();
+    app.controller.settle();
+    app.renderer.markDirty();
+    const st = app.renderer.state;
+    const ghost = [];
+    for (let i = 0; i < els.length; i++) if (i !== pick && (st.flags[i] & 1) === 0 && st.alpha[i] >= 0 && st.alpha[i] < 0.995) ghost.push(els[i].globalId);
+    return { sel: els[pick].globalId, ghost };
+  });
+  await page.evaluate(() => window.__xrayToolbar.open('presets'));
+  await page.waitForTimeout(400);
+  await page.locator('.xt-drawer button', { hasText: 'Export to Blender…' }).first().click();
+  await dlg.waitFor({ timeout: 30000 });
+  check('the dialog has a Groups section with the built-in groups', (await dlg.locator('[data-field="groups"]').count()) === 1 && (await dlg.locator('.xbe-g').count()) === 4, String(await dlg.locator('.xbe-g').count()));
+  let gtext = await script();
+  const dataOf = (t) => JSON.parse(execSync(`python3 -I -c '${["import ast, json, sys", "tree = ast.parse(open(sys.argv[1]).read())", "out = {}", "for n in tree.body:", "    if isinstance(n, ast.Assign) and n.targets[0].id in (\"STYLE\", \"GROUPS\"):", "        out[n.targets[0].id] = ast.literal_eval(n.value)", "print(json.dumps(out))"].join('\n')}' ${(() => { const f = resolve(tmpdir(), `xray-groups-smoke-${process.pid}.py`); writeFileSync(f, t); return f; })()}`, { maxBuffer: 1 << 28 }).toString());
+  let gd = dataOf(gtext);
+  check('the script carries the four built-in groups with their rule text', gd.GROUPS.map((g) => g.name).join() === 'Focus,Occluders,Context,Hidden' && gd.GROUPS[1].match === 'occluded = true');
+  const occ0 = gd.GROUPS[1].ids;
+  check('the built-in Occluders group holds the elements the viewer ghosts', occ0.length === info.ghost.length && info.ghost.every((g) => occ0.includes(g)), `${occ0.length} / ${info.ghost.length}`);
+  // start the list again: remove the built-ins, add a rule group by hand
+  while ((await dlg.locator('.xbe-g').count()) > 0) await dlg.locator('.xbe-g [data-act="remove"]').first().click();
+  check('all groups can be removed (the script then has none)', /^GROUPS = \[\]$/m.test(await script()));
+  await dlg.locator('[data-act="add-rule"]').click();
+  const row1 = dlg.locator('.xbe-g').nth(0);
+  await row1.locator('[data-set="name"]').fill('Occluders');
+  await row1.locator('[data-set="match"]').fill('occluded = true');
+  await row1.locator('[data-set="match"]').dispatchEvent('change');
+  await row1.locator('[data-set="opacity"]').fill('0.15');
+  await row1.locator('[data-set="opacity"]').dispatchEvent('change');
+  await row1.locator('[data-set="desaturate"]').fill('0.8');
+  await row1.locator('[data-set="desaturate"]').dispatchEvent('change');
+  await page.waitForTimeout(400);
+  const stat1 = await row1.locator('[data-field="group-status"]').innerText();
+  check('the rule group shows its live count', stat1.startsWith(`${info.ghost.length} element`), stat1);
+  await dlg.locator('[data-act="add-selection"]').click();
+  const row2 = dlg.locator('.xbe-g').nth(1);
+  check('Add from selection makes a list group of the selected element', /list: 1 element/.test(await row2.locator('[data-set="match"]').innerText()) && /1 element/.test(await row2.locator('[data-field="group-status"]').innerText()));
+  await dlg.locator('[data-act="add-rule"]').click();
+  const row3 = dlg.locator('.xbe-g').nth(2);
+  await row3.locator('[data-set="match"]').fill('ifcClass = IfcBoat*');
+  await row3.locator('[data-set="match"]').dispatchEvent('change');
+  await dlg.locator('[data-act="add-rule"]').click();
+  const row4 = dlg.locator('.xbe-g').nth(3);
+  await row4.locator('[data-set="match"]').fill('focus = maybe');
+  await row4.locator('[data-set="match"]').dispatchEvent('change');
+  await page.waitForTimeout(400);
+  check('a rule that matches nothing shows a warning', /matches no element/.test(await row3.locator('[data-field="group-status"]').innerText()));
+  check('a rule that does not parse shows what to write', /true or false/.test(await row4.locator('[data-field="group-status"]').innerText()));
+  await page.screenshot({ path: resolve(shotDir, 'dialog-groups.png') });
+  await dlg.screenshot({ path: resolve(shotDir, 'dialog-groups-box.png') });
+  await dlg.locator('.xbe-g').nth(3).locator('[data-act="remove"]').click();
+  await dlg.locator('.xbe-g').nth(2).locator('[data-act="remove"]').click();
+  await dlg.locator('.xbe-g').nth(1).locator('[data-act="up"]').click();
+  check('a group moves up', (await dlg.locator('.xbe-g').nth(0).locator('[data-set="match"]').innerText()).startsWith('list:'));
+  await page.waitForTimeout(300);
+  const [dl3] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), dlg.locator('[data-act="download"]').click()]);
+  const gfile = readFileSync(await dl3.path(), 'utf8');
+  writeFileSync(resolve(shotDir, 'example-groups.py'), gfile);
+  gd = dataOf(gfile);
+  const sel = gd.GROUPS.find((g) => g.match.startsWith('list'));
+  const occ = gd.GROUPS.find((g) => g.match === 'occluded = true');
+  check('the downloaded script has both groups, the list group first', gd.GROUPS.length === 2 && gd.GROUPS[0] === sel, gd.GROUPS.map((g) => g.name).join());
+  check('the list group holds the GlobalId of the selection', sel && sel.ids.join() === info.sel, sel?.ids.join());
+  check('the rule group holds the ghosted elements with its settings', occ && occ.ids.length === info.ghost.length && info.ghost.every((g) => occ.ids.includes(g)) && occ.settings.opacity === 0.15 && occ.settings.desaturate === 0.8, JSON.stringify(occ?.settings));
+  check('the groups were saved: the dialog opens with them again', await (async () => {
+    await page.evaluate(() => window.__xrayToolbar.open('presets'));
+    await page.waitForTimeout(300);
+    await page.locator('.xt-drawer button', { hasText: 'Export to Blender…' }).first().click();
+    await dlg.waitFor({ timeout: 30000 });
+    const n = await dlg.locator('.xbe-g').count();
+    // back to the built-in groups for the rest of the smoke
+    await dlg.locator('[data-act="reset-groups"]').click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    return n === 2;
+  })());
+
+  // ---- See-through: the export is faithful to the mode (its look, the colour loss in the colours, a See-through group in front)
+  const see = await page.evaluate(() => {
+    const app = window.__xray.app;
+    app.selectIds([]);
+    window.__xraySeeThrough.set({ enabled: true, target: 'outer-walls', opacity: 0.25, desaturate: 0.7 });
+    app.controller.settle();
+    const els = app.loaded.model.elements;
+    const st = app.renderer.state;
+    return { ids: window.__xraySeeThrough.ghostedIds().map((i) => els[i].globalId), alphas: window.__xraySeeThrough.ghostedIds().map((i) => st.alpha[i]) };
+  });
+  check('See-through ghosts some walls in the viewer', see.ids.length > 0, String(see.ids.length));
+  await page.evaluate(() => window.__xrayToolbar.open('presets'));
+  await page.waitForTimeout(300);
+  await page.locator('.xt-drawer button', { hasText: 'Export to Blender…' }).first().click();
+  await dlg.waitFor({ timeout: 30000 });
+  await page.waitForTimeout(500);
+  const sd = dataOf(await script());
+  check('the look is See-through', sd.STYLE.look === 'seethrough', sd.STYLE.look);
+  check('the ghost shader adds no colour loss of its own (the viewer locks it too)', sd.STYLE.roles.context.shader === 'ghost' && sd.STYLE.roles.context.desaturate === 0);
+  check('a See-through group is first and holds exactly the ghosted elements', sd.GROUPS[0]?.name === 'See-through' && sd.GROUPS[0].ids.length === see.ids.length && see.ids.every((g) => sd.GROUPS[0].ids.includes(g)), `${sd.GROUPS[0]?.ids.length} / ${see.ids.length}`);
+  check('the ghosted elements carry the mode\'s opacity in the script', (await script()).includes('"a": 0.25,'));
+  await page.screenshot({ path: resolve(shotDir, 'dialog-see-through.png') });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__xraySeeThrough.set({ enabled: false }));
+
   // ---- the occluder case on the plant: the script's opacities and colours are the renderer's
   const outDir = process.env.BLENDER_OCC_OUT ?? resolve(tmpdir(), 'xray-blender-occluder');
   mkdirSync(outDir, { recursive: true });

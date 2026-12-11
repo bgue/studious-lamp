@@ -12,6 +12,8 @@ import bpy
 from mathutils import Vector
 
 PREFIX = "XRAY_"
+if "GROUPS" not in globals():
+    GROUPS = []   # the settings groups (set above by the exporter)
 RUN_NOTES = []      # what this run could not do (printed at the end)
 RUN_STATS = {}      # counts printed at the end (and read by the test harness)
 
@@ -205,7 +207,7 @@ def clear_previous(scene):
                     pass
                 fs.linesets.remove(lset)
     for coll in list(bpy.data.collections):
-        if coll.name.startswith(PREFIX):
+        if coll.name.startswith(PREFIX) or coll.get("xray_group"):
             bpy.data.collections.remove(coll)
     for mat in list(bpy.data.materials):
         if mat.name.startswith(PREFIX):
@@ -257,6 +259,12 @@ def restore_object(obj, orig):
             pass
     if "shadow" in orig and hasattr(obj, "visible_shadow"):
         obj.visible_shadow = bool(orig["shadow"])
+    for key, attr in (("in_front", "show_in_front"), ("display", "display_type"), ("holdout", "is_holdout"), ("pass_index", "pass_index"), ("wire", "show_wire")):
+        if key in orig and hasattr(obj, attr):
+            try:
+                setattr(obj, attr, orig[key])
+            except Exception:
+                pass
     if "color" in orig:
         obj.color = tuple(orig["color"])
 
@@ -767,6 +775,9 @@ def remember_object(obj, added):
             "hide_render": obj.hide_render, "hide_viewport": obj.hide_viewport, "hide": obj.hide_get() if obj.name in bpy.context.view_layer.objects else False}
     if hasattr(obj, "visible_shadow"):
         orig["shadow"] = obj.visible_shadow
+    for key, attr in (("in_front", "show_in_front"), ("display", "display_type"), ("holdout", "is_holdout"), ("pass_index", "pass_index"), ("wire", "show_wire")):
+        if hasattr(obj, attr):
+            orig[key] = getattr(obj, attr)
     obj["xray_orig"] = orig
 
 
@@ -1067,6 +1078,7 @@ def variant_material(cache, orig, spec, role, density, clip, hl=None):
 def apply_plan(scene, items):
     roles = STYLE["roles"]
     clip = clip_group()
+    _GROUPS["clip"] = clip
     RUN_STATS["clip_group"] = clip.name if clip else None
     cache = {}
     counts = {"focus": 0, "context": 0, "other": 0}
@@ -1127,6 +1139,169 @@ def apply_plan(scene, items):
     RUN_STATS["materials"] = len([m for m in bpy.data.materials if m.name.startswith(PREFIX)])
     RUN_STATS["variants"] = variants
     return colls
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 5b. settings groups: GROUPS (above) is edited by hand; each group is a collection, and one that changes the material has one shared node group
+# ---------------------------------------------------------------------------------------------------------------
+GROUP_MATERIAL_KEYS = ("colour", "opacity", "desaturate", "emission_colour", "emission_strength", "roughness", "metallic")
+
+
+def hex_rgb(text, fallback=(0.8, 0.8, 0.8)):
+    """'#rrggbb' to sRGB numbers 0..1."""
+    try:
+        t = str(text).lstrip("#")
+        return [int(t[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    except Exception:
+        return list(fallback)
+
+
+def group_node_group(name, st):
+    """Node group XRAY_GROUP_<name>. Inputs: Base Color (sRGB, the element's colour), Object Alpha, Colour (override) and Colour mix, Opacity and Own opacity
+    (1 keeps each element's own opacity), Desaturate, Emission strength, Emission colour and Emission colour mix, Roughness, Metallic. Output: Shader."""
+    ng = bpy.data.node_groups.new(PREFIX + "GROUP_" + name, "ShaderNodeTree")
+    iface = ng.interface
+    for label, kind in (("Base Color", "Color"), ("Object Alpha", "Float"), ("Colour", "Color"), ("Colour mix", "Float"), ("Opacity", "Float"), ("Own opacity", "Float"),
+                        ("Desaturate", "Float"), ("Emission strength", "Float"), ("Emission colour", "Color"), ("Emission colour mix", "Float"), ("Roughness", "Float"), ("Metallic", "Float")):
+        item = iface.new_socket(name=label, in_out="INPUT", socket_type="NodeSocket" + kind)
+        if kind == "Float" and label not in ("Emission strength",):
+            for attr, val in (("min_value", 0.0), ("max_value", 1.0)):
+                try:
+                    setattr(item, attr, val)
+                except Exception:
+                    pass
+    iface.new_socket(name="Shader", in_out="OUTPUT", socket_type="NodeSocketShader")
+    gi = nd(ng, "NodeGroupInput", -1400, 0)
+    go = nd(ng, "NodeGroupOutput", 900, 0)
+    col1 = mix_rgb(ng, gi.outputs["Colour mix"], gi.outputs["Base Color"], gi.outputs["Colour"], -1150, 200)
+    lum = nd(ng, "ShaderNodeVectorMath", -1150, -100)
+    lum.operation = "DOT_PRODUCT"
+    link(ng, col1, lum.inputs[0])
+    lum.inputs[1].default_value = (0.299, 0.587, 0.114)
+    grey = nd(ng, "ShaderNodeCombineColor", -950, -100)
+    for ch in ("Red", "Green", "Blue"):
+        link(ng, lum.outputs["Value"], grey.inputs[ch])
+    col2 = mix_rgb(ng, gi.outputs["Desaturate"], col1, grey.outputs[0], -750, 100)
+    lin_c = to_linear(ng, col2, -550, 100)
+    e_lin = to_linear(ng, gi.outputs["Emission colour"], -550, -250)
+    emis = mix_rgb(ng, gi.outputs["Emission colour mix"], lin_c, e_lin, -350, -150)
+    # alpha = Opacity + (Object Alpha - Opacity) * Own opacity
+    d = math_node(ng, "SUBTRACT", gi.outputs["Object Alpha"], gi.outputs["Opacity"], -1150, -450)
+    m = math_node(ng, "MULTIPLY", d.outputs[0], gi.outputs["Own opacity"], -950, -450)
+    a = math_node(ng, "ADD", gi.outputs["Opacity"], m.outputs[0], -750, -450, clamp=True)
+    bsdf = principled_node(ng, lin_c, 0.55, 0.0, alpha=a.outputs[0], emission=emis, emission_strength=0.0, x=-100)
+    link(ng, gi.outputs["Roughness"], sock(bsdf, "Roughness"))
+    link(ng, gi.outputs["Metallic"], sock(bsdf, "Metallic"))
+    link(ng, gi.outputs["Emission strength"], sock(bsdf, "Emission Strength"))
+    link(ng, bsdf.outputs[0], go.inputs["Shader"])
+    return ng
+
+
+def group_material(name, st, translucent, clip):
+    """One material per group: the element colour and opacity come from the object (Object Info), the settings from the group's node group."""
+    ng = group_node_group(name, st)
+    mat, nt = new_tree_material((PREFIX + "Group_" + name)[:60])
+    oi = nd(nt, "ShaderNodeObjectInfo", -700, 0)
+    grp = nd(nt, "ShaderNodeGroup", -300, 0)
+    grp.node_tree = ng
+    link(nt, oi.outputs["Color"], grp.inputs["Base Color"])
+    link(nt, oi.outputs["Alpha"], grp.inputs["Object Alpha"])
+    col = st.get("colour")
+    grp.inputs["Colour"].default_value = tuple(hex_rgb(col or "#ffffff")) + (1.0,)
+    grp.inputs["Colour mix"].default_value = 1.0 if col else 0.0
+    op = st.get("opacity")
+    grp.inputs["Opacity"].default_value = float(op) if op is not None else 1.0
+    grp.inputs["Own opacity"].default_value = 0.0 if op is not None else 1.0
+    grp.inputs["Desaturate"].default_value = float(st.get("desaturate") or 0.0)
+    grp.inputs["Emission strength"].default_value = float(st.get("emission_strength") or 0.0)
+    ec = st.get("emission_colour")
+    grp.inputs["Emission colour"].default_value = tuple(hex_rgb(ec or "#ffffff")) + (1.0,)
+    grp.inputs["Emission colour mix"].default_value = 1.0 if ec else 0.0
+    grp.inputs["Roughness"].default_value = float(st["roughness"]) if st.get("roughness") is not None else 0.55
+    grp.inputs["Metallic"].default_value = float(st.get("metallic") or 0.0)
+    finish_material(mat, nt, grp.outputs["Shader"], translucent, clip, (0.8, 0.8, 0.8))
+    return mat
+
+
+def apply_groups(scene, items):
+    """Apply GROUPS after the look is applied. The first group that lists an element takes it. Returns {collection key: Blender collection}."""
+    out = {}
+    stats = []
+    taken = set()
+    by_gid = {}
+    for it in items:
+        if it["el"]["gid"]:
+            by_gid.setdefault(it["el"]["gid"], []).append(it)
+    clip = _GROUPS.get("clip")
+    pass_index_used = False
+    for g in GROUPS:
+        if not g.get("enabled", True):
+            continue
+        st = g.get("settings") or {}
+        mine = []
+        for gid in g.get("ids", []):
+            if gid in taken:
+                continue
+            if gid in by_gid:
+                taken.add(gid)
+                mine.extend(by_gid[gid])
+        name = str(g.get("name") or "Group")
+        stats.append({"name": name, "objects": len(mine), "listed": len(g.get("ids", []))})
+        cname = g.get("collection") or (PREFIX + name)
+        coll = bpy.data.collections.new(cname)
+        coll["xray_group"] = 1
+        scene.collection.children.link(coll)
+        out["group:" + name] = coll
+        mat = None
+        if mine and any(st.get(k) is not None for k in GROUP_MATERIAL_KEYS):
+            translucent = (st.get("opacity") is not None and float(st["opacity"]) < 0.999) or (st.get("opacity") is None and any(it["alpha"] < 0.999 for it in mine))
+            try:
+                mat = group_material(name, st, translucent, clip)
+            except Exception as exc:
+                note("group %s: material not made: %s" % (name, exc))
+        for it in mine:
+            obj = it["el"]["obj"]
+            try:
+                coll.objects.link(obj)
+            except Exception:
+                pass
+            if mat is not None and obj.data is not None:
+                if len(obj.material_slots) == 0:
+                    obj.data.materials.append(mat)
+                else:
+                    for slot in obj.material_slots:
+                        slot.link = "OBJECT"
+                        slot.material = mat
+            if st.get("cast_shadows") is not None and hasattr(obj, "visible_shadow"):
+                obj.visible_shadow = bool(st["cast_shadows"])
+            if st.get("visible_in_render") is not None:
+                obj.hide_render = not st["visible_in_render"]
+            if st.get("visible_in_viewport") is not None:
+                obj.hide_viewport = not st["visible_in_viewport"]
+            if st.get("show_in_front") is not None:
+                set_attr(obj, "show_in_front", bool(st["show_in_front"]), "show in front")
+            if st.get("holdout") is not None:
+                set_attr(obj, "is_holdout", bool(st["holdout"]), "holdout")
+            if st.get("pass_index") is not None:
+                obj.pass_index = int(st["pass_index"])
+                pass_index_used = True
+            if st.get("wireframe") is not None:
+                set_attr(obj, "display_type", "WIRE" if st["wireframe"] else "TEXTURED", "wireframe display")
+                set_attr(obj, "show_wire", bool(st["wireframe"]))
+    if pass_index_used:
+        for vl in scene.view_layers:
+            set_attr(vl, "use_pass_object_index", True, "object index pass")
+    RUN_STATS["groups"] = stats
+    return out
+
+
+def group_lines():
+    """Freestyle line sets for the groups that ask for a wireframe (an outline in the render)."""
+    lines = []
+    for g in GROUPS:
+        if g.get("enabled", True) and (g.get("settings") or {}).get("wireframe"):
+            lines.append({"name": "Outline_" + str(g.get("name")), "scope": "group:" + str(g.get("name")), "color": [0.07, 0.09, 0.12], "alpha": 1.0, "thickness": 1.5, "crease": False})
+    return lines
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1631,11 +1806,13 @@ def main():
     if STYLE.get("occluders") == "recompute" and STYLE["roles"]["context"]["shader"] == "ghost" and not is_imaging():
         RUN_STATS["recomputed"] = recompute_occluders(scene, items, look)
     colls = apply_plan(scene, items)
+    gcolls = apply_groups(scene, items) if GROUPS else {}
     setup_world(scene)
     setup_light(scene)
     setup_render(scene)
     fscene = setup_focus_front(scene, colls)
-    setup_edges(scene, colls)
+    glines = group_lines()
+    setup_edges(scene, dict(colls, **gcolls), (STYLE["edges"]["lines"] + glines) if glines else None)
     setup_compositor(scene, fscene)
     RUN_STATS["elements"] = len(elements)
     RUN_STATS["focus_front"] = fscene is not None
@@ -1659,6 +1836,8 @@ def report(elements, missing, cam):
         len(elements), RUN_STATS["resolved_by"]["bonsai"], RUN_STATS["resolved_by"]["property"], RUN_STATS["resolved_by"]["name"]))
     print("roles: %s; materials made: %d (variants of the objects' own: %d); ghosted: %d; hidden: %d" % (
         RUN_STATS["by_role"], RUN_STATS["materials"], RUN_STATS["variants"], RUN_STATS["ghosted"], RUN_STATS["hidden"]))
+    if RUN_STATS.get("groups"):
+        print("groups: %s" % ", ".join("%s %d" % (g["name"], g["objects"]) for g in RUN_STATS["groups"]))
     rays = RUN_STATS.get("rays")
     print("opacities: %s%s; focus in front: %s" % (RUN_STATS["occluders"], (" (%d rays from %d sample points)" % (rays, RUN_STATS.get("samples", 0))) if rays else "",
                                                   "yes" if RUN_STATS.get("focus_front") else "no"))

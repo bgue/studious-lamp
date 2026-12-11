@@ -7,6 +7,9 @@ import { copyText, el } from '../ui/dom';
 import { CURRENT_VIEW, buildBlenderExport, presetsOf } from './blenderExport';
 import type { BlenderExport, BlenderRequest } from './blenderExport';
 import { DEFAULT_EXPORT_OPTIONS } from './blenderScript';
+import { defaultGroups, readGroups } from './blenderGroups';
+import type { BlenderGroup, GroupSettings } from './blenderGroups';
+import { savedGroups, saveGroups } from './blenderGroupsStore';
 
 const CSS = `
 .xbe-back{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.5);display:grid;place-items:center}
@@ -25,6 +28,24 @@ const CSS = `
 .xbe button{background:#2a3140;color:inherit;border:1px solid #455066;border-radius:4px;padding:5px 12px;font:inherit;cursor:pointer}
 .xbe button.primary{background:#1f4a7a;border-color:#2d6aa8}
 @media (max-width:480px){.xbe .xbe-checks{grid-template-columns:1fr}.xbe label.xbe-row{grid-template-columns:1fr}}
+
+.xbe .xbe-groups{border:1px solid #3a4150;border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:6px}
+.xbe .xbe-ghead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.xbe .xbe-ghead b{font-size:12px}
+.xbe .xbe-ghead .xbe-gnote{opacity:.7;font-size:11px;margin-right:auto}
+.xbe .xbe-g{display:grid;grid-template-columns:auto 8.5em 1fr auto;gap:4px 6px;align-items:center;padding:4px 0;border-top:1px solid #2a3140}
+.xbe .xbe-g.off{opacity:.55}
+.xbe .xbe-g input[type=text]{background:#0e1218;color:inherit;border:1px solid #3a4150;border-radius:4px;height:24px;padding:0 6px;font:inherit;min-width:0;width:100%;box-sizing:border-box}
+.xbe .xbe-g input.xbe-rule{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.xbe .xbe-g .xbe-fixed{font-size:12px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xbe .xbe-g .xbe-gset{grid-column:2 / 5;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:11px;opacity:.95}
+.xbe .xbe-g .xbe-gset label{display:flex;gap:3px;align-items:center}
+.xbe .xbe-g .xbe-gset input[type=number]{width:3.8em;height:22px}
+.xbe .xbe-g .xbe-gset input[type=color]{width:26px;height:22px;padding:0;border:1px solid #3a4150;background:none}
+.xbe .xbe-g .xbe-gstat{grid-column:2 / 5;font-size:11px}
+.xbe .xbe-g .xbe-gbtns{display:flex;gap:2px}
+.xbe .xbe-g button,.xbe .xbe-ghead button{padding:1px 7px;font-size:12px}
+.xbe .xbe-bad{color:#e08a7a}
 `;
 
 function ensureStyle(): void {
@@ -86,6 +107,141 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
     capRow.append(el('span', undefined, undefined, 'Longest list'), cap);
     box.appendChild(capRow);
 
+    // ---- settings groups: an ordered list; the first group that matches an element takes it (blenderGroups.ts)
+    const readInitial = (): BlenderGroup[] => {
+      if (initial.groups === undefined || initial.groups === null) return savedGroups();
+      const r = readGroups(initial.groups);
+      return r.problems.length ? savedGroups() : r.groups;
+    };
+    let groups: BlenderGroup[] = readInitial();
+    const gbox = el('div', 'xbe-groups', { 'data-field': 'groups' });
+    const gbody = el('div', undefined, { 'data-field': 'group-rows' });
+    const bAddRule = el('button', undefined, { type: 'button', 'data-act': 'add-rule', title: 'A group that matches by a rule such as occluded = true' }, 'Add rule') as HTMLButtonElement;
+    const bAddSel = el('button', undefined, { type: 'button', 'data-act': 'add-selection', title: 'A group of the elements selected now' }, 'Add from selection') as HTMLButtonElement;
+    const setSel = el('select', undefined, { 'data-act': 'add-set', 'aria-label': 'Add from set', title: 'A group of a saved selection set (Sets tab)' }) as HTMLSelectElement;
+    const bReset = el('button', undefined, { type: 'button', 'data-act': 'reset-groups', title: 'Back to the built-in groups' }, 'Built-in') as HTMLButtonElement;
+    const ghead = el('div', 'xbe-ghead');
+    ghead.append(el('b', undefined, undefined, 'Groups'), el('span', 'xbe-gnote', undefined, 'Settings for elements by a rule, a list or a set. The first group that matches an element takes it.'), bAddRule, bAddSel, setSel, bReset);
+    gbox.append(ghead, gbody);
+    box.appendChild(gbox);
+    const fillSets = (): void => {
+      setSel.textContent = '';
+      setSel.appendChild(el('option', undefined, { value: '' }, 'Add from set...'));
+      try { for (const s of app.services.get('sets')?.list() ?? []) setSel.appendChild(el('option', undefined, { value: s.name }, `${s.name} (${s.members})`)); } catch { /* no sets */ }
+    };
+    fillSets();
+    const selectedIds = (): string[] => [...app.controller.selection].map((id) => scene.elements[id]?.globalId).filter((g): g is string => !!g);
+    const rowStat: Array<{ stat: HTMLElement; row: HTMLElement }> = [];
+    const persist = (): void => { saveGroups(groups); };
+
+    const num = (g: BlenderGroup, key: 'opacity' | 'desaturate' | 'emissionStrength', label: string, title: string, max: number, step: string): HTMLElement => {
+      const l = el('label', undefined, { title });
+      const inp = el('input', undefined, { type: 'number', min: '0', max: String(max), step, placeholder: 'keep', 'aria-label': label, 'data-set': key }) as HTMLInputElement;
+      const cur = g.settings[key];
+      inp.value = cur === undefined ? '' : String(cur);
+      inp.addEventListener('change', () => {
+        const v = inp.value.trim() === '' ? undefined : Math.min(max, Math.max(0, Number(inp.value)));
+        if (v === undefined || !Number.isFinite(v)) delete g.settings[key]; else g.settings[key] = v;
+        persist();
+        refresh();
+      });
+      l.append(label, inp);
+      return l;
+    };
+
+    const renderRows = (): void => {
+      gbody.textContent = '';
+      rowStat.length = 0;
+      groups.forEach((g, i) => {
+        const row = el('div', `xbe-g${g.enabled ? '' : ' off'}`, { 'data-group': g.name });
+        const en = el('input', undefined, { type: 'checkbox', 'aria-label': `Use ${g.name}`, title: 'Use this group' }) as HTMLInputElement;
+        en.checked = g.enabled;
+        en.addEventListener('change', () => { g.enabled = en.checked; row.classList.toggle('off', !g.enabled); persist(); refresh(); });
+        const nm = el('input', undefined, { type: 'text', 'aria-label': 'Group name', 'data-set': 'name', maxlength: '60' }) as HTMLInputElement;
+        nm.value = g.name;
+        nm.addEventListener('change', () => { g.name = nm.value.trim() || g.name; nm.value = g.name; persist(); refresh(); });
+        let matchEl: HTMLElement;
+        if (g.match.kind === 'rule') {
+          const mi = el('input', 'xbe-rule', { type: 'text', 'aria-label': 'Match rule', 'data-set': 'match', spellcheck: 'false', placeholder: 'for example occluded = true' }) as HTMLInputElement;
+          mi.value = g.match.text;
+          mi.addEventListener('change', () => { g.match = { kind: 'rule', text: mi.value }; persist(); refresh(); });
+          matchEl = mi;
+        } else {
+          const label = g.match.kind === 'list' ? `list: ${g.match.ids.length} element${g.match.ids.length === 1 ? '' : 's'}` : g.match.kind === 'set' ? `set: ${g.match.name}` : 'the selection at export';
+          matchEl = el('span', 'xbe-fixed', { 'data-set': 'match', title: g.match.kind === 'list' ? 'The GlobalIds of the elements, fixed when the group was made' : '' }, label);
+        }
+        const btns = el('span', 'xbe-gbtns');
+        const mk = (text: string, title: string, act: string, fn: () => void, disabled = false): void => {
+          const b = el('button', undefined, { type: 'button', title, 'aria-label': title, 'data-act': act }, text) as HTMLButtonElement;
+          b.disabled = disabled;
+          b.addEventListener('click', fn);
+          btns.appendChild(b);
+        };
+        mk('\u2191', 'Move up', 'up', () => { [groups[i - 1], groups[i]] = [groups[i]!, groups[i - 1]!]; persist(); renderRows(); refresh(); }, i === 0);
+        mk('\u2193', 'Move down', 'down', () => { [groups[i + 1], groups[i]] = [groups[i]!, groups[i + 1]!]; persist(); renderRows(); refresh(); }, i === groups.length - 1);
+        mk('\u00d7', 'Remove this group', 'remove', () => { groups.splice(i, 1); persist(); renderRows(); refresh(); });
+        row.append(en, nm, matchEl, btns);
+
+        const sets = el('div', 'xbe-gset');
+        const colourL = el('label', undefined, { title: 'Replace the colour of its elements; the cross keeps their own' });
+        const ci = el('input', undefined, { type: 'color', 'aria-label': 'Colour', 'data-set': 'colour' }) as HTMLInputElement;
+        ci.value = g.settings.colour ?? '#888888';
+        ci.style.opacity = g.settings.colour ? '1' : '0.35';
+        ci.addEventListener('input', () => { g.settings.colour = ci.value; ci.style.opacity = '1'; });
+        ci.addEventListener('change', () => { g.settings.colour = ci.value; ci.style.opacity = '1'; persist(); refresh(); });
+        const cx = el('button', undefined, { type: 'button', title: 'Keep the element colour', 'aria-label': 'Keep the element colour', 'data-act': 'colour-keep' }, '\u00d7') as HTMLButtonElement;
+        cx.addEventListener('click', () => { delete g.settings.colour; ci.style.opacity = '0.35'; persist(); refresh(); });
+        colourL.append('Colour', ci, cx);
+        sets.append(colourL,
+          num(g, 'opacity', 'Opacity', 'Replace the opacity (1 solid); empty keeps the element\'s own', 1, '0.05'),
+          num(g, 'desaturate', 'Desaturate', 'How far the colour goes toward grey (0 to 1)', 1, '0.05'),
+          num(g, 'emissionStrength', 'Emission', 'Emission strength; 0 or empty is none', 100, '0.5'));
+        row.appendChild(sets);
+        const stat = el('div', 'xbe-gstat', { 'data-field': 'group-status', role: 'status' });
+        row.appendChild(stat);
+        gbody.appendChild(row);
+        rowStat.push({ stat, row });
+      });
+      if (groups.length === 0) gbody.appendChild(el('div', 'xbe-sub', undefined, 'No groups: the elements keep the look of the export.'));
+    };
+
+    const updateRows = (): void => {
+      if (!current) return;
+      const results = current.groupResults;
+      const offset = results.length - groups.length;
+      rowStat.forEach((rs, i) => {
+        const r = results[offset + i];
+        rs.stat.textContent = '';
+        rs.stat.className = 'xbe-gstat';
+        if (!r) return;
+        if (r.error) {
+          rs.stat.classList.add('xbe-bad');
+          rs.stat.textContent = r.error.message;
+          rs.stat.title = r.error.detail;
+        } else {
+          const base = !r.group.enabled ? 'off' : `${r.ids.length} element${r.ids.length === 1 ? '' : 's'}`;
+          rs.stat.textContent = r.warning ? `${base}. ${r.warning}` : base;
+          rs.stat.title = '';
+          if (r.warning) rs.stat.classList.add('xbe-warn');
+        }
+      });
+    };
+
+    const addGroup = (g: BlenderGroup): void => { groups.push(g); persist(); renderRows(); refresh(); };
+    const uniqueName = (base: string): string => { let n = base; for (let k = 2; groups.some((x) => x.name === n); k++) n = `${base} ${k}`; return n; };
+    bAddRule.addEventListener('click', () => addGroup({ name: uniqueName('Group'), match: { kind: 'rule', text: 'focus = true' }, settings: {} as GroupSettings, enabled: true }));
+    bAddSel.addEventListener('click', () => {
+      const ids = selectedIds();
+      if (ids.length === 0) { status.textContent = 'Select some elements first, then add them as a group.'; return; }
+      addGroup({ name: uniqueName('Selection'), match: { kind: 'list', ids }, settings: {}, enabled: true });
+    });
+    setSel.addEventListener('change', () => {
+      const name = setSel.value;
+      setSel.value = '';
+      if (name) addGroup({ name: uniqueName(name), match: { kind: 'set', name }, settings: {}, enabled: true });
+    });
+    bReset.addEventListener('click', () => { groups = defaultGroups(); persist(); renderRows(); refresh(); });
+
     const sum = el('div', 'xbe-sum');
     const ta = el('textarea', undefined, { readonly: 'true', 'aria-label': 'The script', 'data-field': 'script', spellcheck: 'false' }) as HTMLTextAreaElement;
     const status = el('div', 'xbe-status', { 'data-field': 'status', role: 'status' });
@@ -108,6 +264,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       elements: elements.cb.checked ? 'ids' : 'classes',
       occluders: occluders.sel.value as 'auto' | 'exported' | 'recompute',
       maxIds: Math.max(0, Math.min(20000, Math.floor(Number(cap.value) || 0))),
+      groups: JSON.parse(JSON.stringify(groups)) as BlenderGroup[],
     });
 
     let current: BlenderExport | null = null;
@@ -130,6 +287,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
       );
       if (current.notMapped.length > 0) sum.append(el('div', 'xbe-warn', undefined, `Not mapped (${current.notMapped.length}): ${current.notMapped.slice(0, 3).map((s) => s.replace(/\.$/, '')).join('; ')}${current.notMapped.length > 3 ? '; ...' : ''}. The script lists all of them.`));
       ta.value = current.text;
+      updateRows();
     };
 
     const onKey = (e: KeyboardEvent): void => {
@@ -157,6 +315,7 @@ export function askBlenderExport(app: ViewerApp, initial: Partial<BlenderRequest
     back.addEventListener('pointerdown', (e) => { if (e.target === back) finish(null); });
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(back);
+    renderRows();
     refresh();
     bDown.focus();
   });

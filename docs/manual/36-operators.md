@@ -562,6 +562,8 @@ Needs: viewer, model.
 - `elements` (string, `ids` / `classes`, default `"ids"`): ids: lists of GlobalIds (focus, context, hidden, tinted) as well as the classes. classes: by IFC class only.
 - `tints` (boolean, default `true`): Per-element colours (with elements = ids).
 - `highlight` (boolean, default `true`): Mix the viewer's selection highlight (orange, 35 %) into the selected elements, as the viewer draws them.
+- `groups` (any, optional): Settings groups (JSON list or text): each has a name, a match (a rule such as `occluded = true`, a list of GlobalIds, a saved set or the selection) and the Blender settings its elements get (colour, opacity, desaturate, emission, roughness, metallic, wireframe, shadows, holdout, visibility, collection, pass index). The first group that matches an element takes it. Text form, one group per line: `Name: occluded = true -> opacity 0.2, desaturate 0.8`. Absent: the groups saved in the project (the built-in Focus, Occluders, Context and Hidden by default; plus See-through while that mode is on). An empty list: none.
+- `groupsFile` (object, a file, optional): A .json or text file with the groups, as above (on the command line: a path). Used when groups is not given.
 - `maxIds` (integer, 0..20000, default `500`): The longest GlobalId list written; longer lists are cut and the script says so.
 
 Needs: model.

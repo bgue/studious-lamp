@@ -177,6 +177,7 @@ the engine (EEVEE or Cycles) and the **Opacities** (see "Export what you see"). 
 | Opacity of each element | `obj.color` alpha and the custom property `xray_opacity`; solid when it is 1, the ghost material (no shadow) below |
 | Focus in front | A second scene `XRAY_FocusScene` with only the focus, film transparent, composited over the picture |
 | Focus, context and hidden elements | Collections `XRAY_Focus`, `XRAY_Context`, `XRAY_Other` and hidden flags |
+| Settings groups (rule, list or set) | `GROUPS`: a collection per group, `XRAY_GROUP_<name>` node group, object settings (see below) |
 
 **Export what you see.** From the viewer, **Current view** writes, for every element, the colour the renderer draws now (its own IFC or style colour, a
 tint, colour by discipline; not the mean of its class) and the opacity of its ghost for the camera as it is, after the easing has settled, with its role
@@ -210,6 +211,42 @@ Radiograph strength is an estimate, so expect a similar look and not the same pi
 `ifc_globalid` or `globalId`), then by object name (a GLB made with `tools/ifc2glb.py` names each node by its GlobalId). Classes match by IFC class.
 The run prints how many were matched and how many of the listed ids were not found. A GLB is placed by the viewer's origin shift, a Bonsai model by IFC
 coordinates: pick the matching **Blender side** or the camera and cuts sit in the wrong place.
+
+**Settings groups.** The **Groups** section of the dialog (and the setting `export.blender.groups`, the operator parameter `groups`) lets you give elements
+their own Blender settings, by a rule or by a list. A group has a name, a **match**, and the **settings** its elements get; the list is ordered and **the
+first group that matches an element takes it**. An element no group matches keeps the look of the export. The built-in list mirrors today's look and changes
+nothing in Blender, it only sorts the elements into collections you can switch on and off: **Focus** (`focus = true`), **Occluders** (`occluded = true`),
+**Context** (`context = true`) and **Hidden** (`hidden = true`), plus **See-through** (`seeThrough = true`) in front while that mode is on.
+
+*Match by a rule.* A rule is a few conditions joined with `and` (or all with `or`): `occluded = true`, `focus = true and ifcClass = IfcWall*`,
+`Pset_WallCommon.IsExternal = true`. The facts are `focus`, `occluded` (a ghosted occluder for the camera), `context`, `normal`, `hidden`, `selected`,
+`tinted`, `exterior` (the outside of the building, chapter 4.4), `seeThrough` (ghosted by the See-through mode) and `issueAnchored` (named by an issue);
+each is `= true` or `= false`, or just the bare name. `ifcClass = IfcWall*, IfcSlab` takes a list with `*` and `?` wildcards (`!=` leaves them out);
+`storey = "Level 1"` (or `contains`); a property is `Pset.Prop` or just `Prop` with `=`, `!=`, `contains`, `exists` or `missing`. A rule that cannot be read
+is shown in red in the dialog with what to write instead, and takes nothing. *Match by a list.* **Add from selection** makes a group of the elements
+selected now (their GlobalIds are kept in the group); **Add from set** makes one of a saved set (the Sets tab; the set is read again at every export);
+a group can also hold pasted GlobalIds or use `selection` (the selection at export time).
+
+*Settings.* Colour (keep or replace), opacity, desaturate, emission (colour, strength), roughness, metallic, wireframe (viewport wire and a Freestyle
+outline), cast shadows, holdout, visible in render, visible in viewport, show in front, the **collection** name (default `XRAY_<group name>`) and an object
+**pass index** for compositing masks. Empty means keep. Each row of the dialog shows the match, a few key settings, and a live count of the elements the
+group takes, with a warning when a rule matches nothing, when earlier groups took everything, or when it does not parse.
+
+*In Blender.* The script has a readable `GROUPS = [...]` list under `SCENE`, with the rule text as the label of each group, its settings, its collection
+and the GlobalIds it takes (the match is resolved in the viewer, so Blender needs no IFC properties). Edit it and run the script again; it replaces its
+own groups. Each group is a collection; a group that changes the material has one material and **one shared node group `XRAY_GROUP_<name>`** with the
+inputs Opacity, Desaturate, Emission strength and Colour mix (and Colour, Emission colour, Roughness, Metallic), so changing that node group restyles every
+object of the group. The groups sit on top of the look: a group's colour, opacity and emission replace what the role gave; an element in a group with no
+material settings keeps its material.
+
+*Text form.* One group per line, for scripts and files: `[off] Name: <match> -> setting value, setting value`, where the match is a rule, `list GID, GID`,
+`set "Name"` or `selection`. For example `Occluders: occluded = true -> opacity 0.2, desaturate 0.8, passIndex 2`. The operator takes it as
+`groups` (a JSON list or this text) or `groupsFile` (a path), and scripts as `export view.exportBlender(groups = "Occluders: occluded = true -> opacity 0.2")`
+(separate groups with `;` or a new line). The list is the setting `export.blender.groups` (settings documents, `set` in scripts, the settings API) and is kept in this browser.
+
+**See-through.** With the See-through mode on, the export is faithful to it: the ghosted elements have the mode's opacity and colour loss (the loss is in
+the colours, so the ghost shader adds none, as the viewer locks it), the look is called See-through, and the `seeThrough = true` group collects them.
+Without a viewer, or for a preset, the same elements are worked out from the mode's settings.
 
 **Run it twice.** The script is idempotent: a second run replaces its own `XRAY_` materials, node groups, collections and world, and puts back the
 materials and visibility it changed. Your own objects are not touched. Edit the settings at the top of the file and run again to adjust.

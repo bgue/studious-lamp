@@ -1,6 +1,8 @@
 // map.*, measure.*, clearance.*, penetrations.*, markup.*, pointcloud.* and xr.*: the settings of the tools.
 
 import { S } from '../define';
+import { defaultGroups } from '../../export/blenderGroups';
+import { savedGroups, saveGroups } from '../../export/blenderGroupsStore';
 import { MAP_ENABLED, mapField } from '../live';
 import type { SettingDef } from '../types';
 
@@ -46,4 +48,6 @@ export const TOOL_DEFS: SettingDef[] = [
   S('xr.fieldView', 'enum', 'p:xr.fieldView', 'ghosted', 'Field look', 'How the model looks in field AR.', { values: ['x-ray', 'ghosted', 'full'] }),
   S('xr.cutRadius', 'number', 'p:xr.cutRadius', 6, 'Cut radius', 'How far around you the model is shown in field AR.', { min: 0.1, max: 200, unit: 'm' }),
   S('xr.storeyCut', 'boolean', 'p:xr.storeyCut', true, 'Storey cut', 'Cuts the model to your storey in field AR.'),
+
+  S('export.blender.groups', 'json', { kind: 'live', get: () => savedGroups(), set: (_app, v) => { const p = saveGroups(v); return p.length ? `${p[0]!.path}: ${p[0]!.message}` : undefined; } }, defaultGroups(), 'Blender export groups', 'The Blender export groups: a list of name, match, settings and enabled. The first group that matches an element takes it.', { scope: 'project', film: false }),
 ];

@@ -12,19 +12,27 @@ import { densityForMaterial } from '../imaging/maths';
 import type { SceneModel } from '../types';
 import { DEFAULT_EXPORT_OPTIONS, generateBlenderScript, threeQuarterCamera } from './blenderScript';
 import type { BlenderLookInput } from './blenderLook';
-import type { BlenderExportOptions, BlenderSceneInput, BlenderScriptResult, Box6, ClassInfo, Rgb, Vec3 } from './blenderScript';
+import type { BlenderExportOptions, BlenderSceneInput, BlenderScriptResult, Box6, ClassInfo, ResolvedGroup, Rgb, Vec3 } from './blenderScript';
 import { LOOK_LABEL, lookOf, resolveStyle } from './blenderStyle';
 import { captureLook, modelLook, quantColor } from './blenderLook';
 import type { StyleDoc } from './blenderStyle';
+import { collectionNames, effectiveGroups, factsUsed, matchGroups, readGroups } from './blenderGroups';
+import type { BlenderGroup, GroupResult, MatchContext } from './blenderGroups';
+import { savedGroups } from './blenderGroupsStore';
+import { applySeeThroughToLook, collectFacts, seeThroughMask, issueAnchoredIds, liveMatchContext } from './blenderFacts';
 
 export const CURRENT_VIEW = 'current';
 
 export interface BlenderRequest extends Partial<BlenderExportOptions> {
   /** Preset id or name, or `current`. */
   preset?: string;
+  /** Settings groups: a list of groups or their text form (blenderGroups.ts). Absent: the saved list of the project. An empty list: none. */
+  groups?: unknown;
 }
 
 export interface BlenderExport extends BlenderScriptResult {
+  /** How each group fared (matched, taken, warnings); the dialog shows it. */
+  groupResults: GroupResult[];
   name: string;
   id: string;
   fileName: string;
@@ -150,7 +158,24 @@ function buildLook(scene: SceneModel, live: Live | null, otherPreset: boolean, o
     }
   }
   if (live && otherPreset) look.opacity = false;
+  // See-through: the viewer's own look carries it; a preset or a run with no viewer gets it computed from the mode's settings
+  if (style.seeThrough.enabled && (!live || otherPreset)) {
+    applySeeThroughToLook(look, scene, style.seeThrough);
+    look.opacity = true;
+  }
   return look;
+}
+
+/** The groups of a request: its own, else the saved list; with the See-through group in front while that mode is on. Throws a plain message for a bad list. */
+export function groupsOf(request: BlenderRequest, seeThroughOn: boolean): BlenderGroup[] {
+  let list: BlenderGroup[];
+  if (request.groups === undefined || request.groups === null) list = savedGroups();
+  else {
+    const r = readGroups(request.groups);
+    if (r.problems.length) throw new Error(`groups: ${r.problems.slice(0, 3).join(' ')}`);
+    list = r.groups;
+  }
+  return effectiveGroups(list, seeThroughOn);
 }
 
 export interface BuildInput {
@@ -203,13 +228,34 @@ export function buildBlenderExport(inp: BuildInput): BlenderExport {
   if (live) liveScene(live, scene, base);
   if (options.elements === 'ids') base.look = buildLook(scene, live, preset !== null, options, style, base.classes);
   if (!base.camera && bounds) base.camera = threeQuarterCamera(bounds);
+  // settings groups: matched here (the script carries the GlobalIds of each), first match wins
+  const groups = groupsOf(request, style.seeThrough.enabled);
+  let groupResults: GroupResult[] = [];
+  if (groups.length) {
+    const lookForFacts = base.look ?? (live ? captureLook(live.app, scene) : modelLook(scene, focusSet, style.xray && scene.elements.some((e) => focusSet.has(e.ifcClass))));
+    if (!base.look && style.seeThrough.enabled && (!live || preset !== null)) applySeeThroughToLook(lookForFacts, scene, style.seeThrough);
+    const stApi = typeof window !== 'undefined' ? window.__xraySeeThrough : undefined;
+    let seeIds: number[] | null = null;
+    if (style.seeThrough.enabled) {
+      if (live && preset === null && stApi) seeIds = [...stApi.ghostedIds()];
+      else seeIds = Array.from(seeThroughMask(scene, style.seeThrough).entries()).filter(([, v]) => v).map(([i]) => i);
+    }
+    const facts = collectFacts({
+      scene, look: lookForFacts, contextIds: base.roleIds?.context ?? null, focusIds: base.roleIds?.focus ?? null, hiddenIds: base.hiddenIds, tintedIds: Object.keys(base.tints),
+      seeThroughIds: seeIds, issueIds: live ? issueAnchoredIds(live.app) : new Set(), needs: factsUsed(groups), focusClasses: focusSet, ctxClasses: new Set(style.ctxClasses),
+    });
+    const ctx: MatchContext = live ? liveMatchContext(live.app) : { sets: null, selection: null };
+    groupResults = matchGroups(groups, facts, ctx);
+    const cols = collectionNames(groups);
+    base.groups = groupResults.map((r, i): ResolvedGroup => ({ name: r.group.name, match: r.label, enabled: r.group.enabled && !r.error, collection: cols[i]!, settings: r.group.settings, ids: [...r.ids].sort(), matched: r.matched }));
+  }
   // A preset that is not the one in force: its cuts and view modes are not live, so the live planes would be wrong.
   if (preset) base.planes = null;
   const name = preset ? preset.name : 'Current view';
   const id = preset ? preset.id : CURRENT_VIEW;
   const date = (inp.now ?? new Date()).toISOString().slice(0, 10);
   const res = generateBlenderScript({ name, id, style, scene: base, options, viewerVersion: VIEWER_VERSION, date });
-  return { ...res, name, id, presetId: id, fileName: `xray-${slug(id)}-${res.look}-blender.py` };
+  return { ...res, groupResults, name, id, presetId: id, fileName: `xray-${slug(id)}-${res.look}-blender.py` };
 }
 
 export { LOOK_LABEL, lookOf };

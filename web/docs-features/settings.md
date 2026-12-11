@@ -4,7 +4,7 @@ Generated from the settings registry (`src/settings`). Do not edit by hand: `tes
 
 Every user-facing setting has one canonical path in lower camelCase, whichever store it lives in: the parameters document (`xray-params/1`), the configuration file, this browser, or a plugin. Read and change them with the operators `settings.get`, `settings.list`, `settings.describe`, `settings.set` and `settings.reset`, share them with `settings.export` and `settings.import` (a file `xray-settings/1`), or in a film with `set <path> to <value>`. The old names (aliases) still work everywhere; a film that uses one gets a warning with the new path.
 
-There are 291 settings, 185 of them can be changed by a film.
+There are 292 settings, 185 of them can be changed by a film.
 
 ## Tree
 
@@ -23,6 +23,8 @@ There are 291 settings, 185 of them can be changed by a film.
 - `clearance` (2)
   - `max`
   - `tight`
+- `export` (1)
+  - `blender` (1)
 - `film` (57)
   - `cinematic` (44)
   - `flythrough` (1)
@@ -186,6 +188,12 @@ The clearance tool.
 | --- | --- | --- | --- | --- | --- | --- |
 | `clearance.max` | number 0.05..5 m | 0.5 | session | yes, blends |  | Context farther than this is not colored. |
 | `clearance.tight` | number 0.005..0.5 m | 0.05 | session | yes, blends |  | Closer than this is tight. |
+
+## export.blender
+
+| path | type | default | scope | film | aliases | help |
+| --- | --- | --- | --- | --- | --- | --- |
+| `export.blender.groups` | json | [{"name":"Focus","match":{"kind":"rul... | project |  |  | The Blender export groups: a list of name, match, settings and enabled. The first group that matches an element takes it. |
 
 ## film.cinematic
 

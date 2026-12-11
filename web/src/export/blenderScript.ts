@@ -16,6 +16,8 @@ import { LOOK_LABEL, lookOf } from './blenderStyle';
 import { encodeLook, encodeOcc, GHOST_BELOW } from './blenderLook';
 import type { BlenderLookInput } from './blenderLook';
 import type { Look, StyleDoc } from './blenderStyle';
+import { hasMaterialSettings } from './blenderGroups';
+import type { GroupSettings } from './blenderGroups';
 
 export type Vec3 = [number, number, number];
 export type Box6 = [number, number, number, number, number, number];
@@ -51,6 +53,22 @@ export interface BlenderSceneInput {
   tints: Record<string, Rgb>;
   /** What each element looks like (colour, opacity, role); null: by IFC class only. */
   look?: BlenderLookInput | null;
+  /** The settings groups, matched to GlobalIds (blenderGroups.ts, blenderExport.ts); null or empty: none. */
+  groups?: ResolvedGroup[] | null;
+}
+
+/** A settings group as the script carries it: the match is already resolved to the elements it takes. */
+export interface ResolvedGroup {
+  name: string;
+  /** The match as one line of text: shown in the script so the person sees why; Blender does not evaluate it. */
+  match: string;
+  enabled: boolean;
+  collection: string;
+  settings: GroupSettings;
+  /** GlobalIds the group takes (first match wins), sorted. */
+  ids: string[];
+  /** Elements the match gives before earlier groups took theirs. */
+  matched: number;
 }
 
 export interface BlenderExportOptions {
@@ -93,7 +111,7 @@ export interface BlenderScriptResult {
   mapped: string[];
   approximated: string[];
   notMapped: string[];
-  counts: { classes: number; focusIds: number; contextIds: number; hiddenIds: number; tints: number; planes: number; truncated: boolean; lookIds: number; palette: number; ghosted: number; occluders: 'exported' | 'recompute'; focusFront: boolean };
+  counts: { classes: number; focusIds: number; contextIds: number; hiddenIds: number; tints: number; planes: number; truncated: boolean; lookIds: number; palette: number; ghosted: number; occluders: 'exported' | 'recompute'; focusFront: boolean; groups: Array<{ name: string; taken: number; matched: number; enabled: boolean }> };
 }
 
 // ---------------------------------------------------------------- python literals
@@ -348,15 +366,22 @@ function buildStyle(inp: BlenderScriptInput): Built {
   const imaging = look === 'radiograph' || look === 'mri';
   const roles: Record<RoleName, RoleSpec> = { focus: role({}), context: role({}), other: role({}) };
   const ghost = ghostOpacity(st);
+  const see = st.seeThrough.enabled && !imaging;
 
   const lk = scene.look ?? null;
-  const ghostable = st.xray && !imaging;
-  const occMode: 'exported' | 'recompute' = !ghostable || o.occluders === 'exported' ? 'exported' : o.occluders === 'recompute' ? 'recompute' : lk?.opacity ? 'exported' : 'recompute';
+  const ghostable = (st.xray || see) && !imaging;
+  const occMode: 'exported' | 'recompute' = !ghostable || !st.xray || see || o.occluders === 'exported' ? 'exported' : o.occluders === 'recompute' ? 'recompute' : lk?.opacity ? 'exported' : 'recompute';
   const nGhost = lk ? lk.elements.filter((e) => e.role === 'g').length : 0;
-  if (st.xray && !imaging) {
-    roles.context = role({ shader: 'ghost', opacity: ghost, desaturate: st.display.ghostDesaturate, shadows: false, hide: ghost <= 0.01 && !lk });
-    if (st.farMode === 'hidden') roles.other = role({ shader: 'ghost', opacity: 0, shadows: false, hide: true });
-    if (lk && occMode === 'exported' && lk.opacity) {
+  if (see) {
+    const sc = st.seeThrough;
+    mapped.push(`see-through: ${lk ? nGhost : 0} element${nGhost === 1 ? '' : 's'} ghosted by the mode (target "${sc.target}", opacity ${sc.opacity}, colour loss ${sc.desaturate}${sc.includeOpenings ? ', windows and doors with their wall' : ''}); the colour loss is already in the exported colours, so the ghost shader adds none (the viewer locks it the same way)`);
+    if (st.xray) approx.push('While See-through is on the opacities of the export are used as they are (the viewer\'s, or the mode\'s alone when there is no viewer); Blender does not recompute the sightline ghosting');
+    if (!lk) none.push('See-through: the ghosted elements are given by GlobalId, and this export has no element lists (elements = classes), so nothing is ghosted.');
+  }
+  if ((st.xray || see) && !imaging) {
+    roles.context = role({ shader: 'ghost', opacity: ghost, desaturate: see ? 0 : st.display.ghostDesaturate, shadows: false, hide: ghost <= 0.01 && !lk });
+    if (st.farMode === 'hidden' && st.xray) roles.other = role({ shader: 'ghost', opacity: 0, shadows: false, hide: true });
+    if (!st.xray) { /* only See-through ghosts: described above */ } else if (lk && occMode === 'exported' && lk.opacity) {
       mapped.push(`x-ray ghosting: every element has the opacity the viewer showed for the camera at export time (${nGhost} ghosted; the sightline result after the easing settled), read from the object colour alpha by one ghost material (desaturated by ${st.display.ghostDesaturate}, with the viewer's rim); the ghosted elements cast no shadow${st.farMode === 'hidden' ? '; far mode "hidden": the far elements are hidden' : ''}`);
     } else if (occMode === 'recompute') {
       mapped.push(`x-ray ghosting: worked out in Blender for the scene camera: rays from sample points of the focus toward the camera (scene.ray_cast), the viewer's formula (alphaMin ${st.sightlines.alphaMin}, alphaMax ${st.sightlines.alphaMax}, gamma ${st.sightlines.gamma}, occluder scope ${st.sightlines.occluderScope ?? 'all'}, far weight ${st.sightlines.farWeight}${st.tiersMode ? ', tiers by IFC class' : ''}); move the camera in Blender and run the script again to ghost for the new view`);
@@ -581,7 +606,7 @@ function buildElements(inp: BlenderScriptInput, look: Look, none: string[], appr
     };
   }
   if (truncated && !lookSpec) none.push(`GlobalId lists are capped at ${cap}: the longer ones were cut (focus ${scene.roleIds?.focus.length ?? 0}, context ${scene.roleIds?.context.length ?? 0}, hidden ${scene.hiddenIds.length}, tinted ${tintsAll.length}). Raise the cap in the export dialog or the operator parameter maxIds.`);
-  return { elements: { classes, role_ids: roleIds, hidden_ids: hidden, tints, look: lookSpec }, counts: { classes: scene.classes.length, focusIds, contextIds, hiddenIds: hidden.length, tints: tintKeys.length, planes: 0, truncated, lookIds, palette, ghosted, occluders: 'exported', focusFront: false } };
+  return { elements: { classes, role_ids: roleIds, hidden_ids: hidden, tints, look: lookSpec }, counts: { classes: scene.classes.length, focusIds, contextIds, hiddenIds: hidden.length, tints: tintKeys.length, planes: 0, truncated, lookIds, palette, ghosted, occluders: 'exported', focusFront: false, groups: [] } };
 }
 
 // ---------------------------------------------------------------- header
@@ -623,6 +648,18 @@ export function generateBlenderScript(inp: BlenderScriptInput): BlenderScriptRes
     }
     modelBounds = vr([...lo, ...hi]);
   }
+  const groups = sc.groups ?? [];
+  counts.groups = groups.map((g) => ({ name: g.name, taken: g.ids.length, matched: g.matched, enabled: g.enabled }));
+  const snake = (k: string): string => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+  const groupsSpec = groups.map((g) => ({
+    name: g.name,
+    match: g.match,
+    enabled: g.enabled,
+    collection: g.collection,
+    settings: Object.fromEntries(Object.entries(g.settings).filter(([k]) => k !== 'collection').map(([k, v]) => [snake(k), v])),
+    ids: g.ids,
+  }));
+  if (groups.length) built.mapped.push(`settings groups: ${groups.length} group${groups.length === 1 ? '' : 's'} (${groups.map((g) => `${g.name} ${g.ids.length}`).join(', ')}); each is a collection${groups.some((g) => hasMaterialSettings(g.settings)) ? ' and, when it changes the material, one shared node group XRAY_GROUP_<name> with the inputs Opacity, Desaturate, Emission strength and Colour mix' : ''}; the first group that lists an element wins`);
   const sceneSpec: Record<string, unknown> = { camera: built.camera, keep_camera: false, units: 'metres', origin_shift_ifc: vr(sc.originShift), model_bounds: modelBounds };
   const L: string[] = [];
   L.push('# =====================================================================================================================');
@@ -667,6 +704,16 @@ export function generateBlenderScript(inp: BlenderScriptInput): BlenderScriptRes
   L.push(`ELEMENTS = ${pyLiteral(elements)}`);
   L.push('');
   L.push(`SCENE = ${pyLiteral(sceneSpec)}`);
+  L.push('');
+  L.push('# ---- SETTINGS GROUPS: edit and run again ---------------------------------------------------------------------------');
+  L.push('# A group is a name, the elements it takes ("ids": GlobalIds, resolved when the script was made, so Blender needs no IFC properties) and the');
+  L.push('# settings its elements get. The first group that lists an element wins; an element in no group keeps the look above. "match" is only a');
+  L.push('# label that says why the elements are here. To restyle: change "settings" (colour as "#rrggbb", opacity, desaturate, emission_colour,');
+  L.push('# emission_strength, roughness, metallic, wireframe, cast_shadows, holdout, visible_in_render, visible_in_viewport, show_in_front, pass_index)');
+  L.push('# or "collection", add or remove GlobalIds in "ids", set "enabled" to False to switch a group off, and run the script again: it replaces its');
+  L.push('# own groups. Each group is a collection; a group that changes the material has ONE node group, XRAY_GROUP_<name>, whose inputs (Opacity,');
+  L.push('# Desaturate, Emission strength, Colour mix) you can also change in Blender (Shader Editor) to restyle all its objects at once.');
+  L.push(`GROUPS = ${groups.length ? pyLiteral(groupsSpec) : '[]'}`);
   L.push('');
   L.push('RENDER_OUTPUT = None   # for example "//xray-look.png" to render a still next to the .blend file');
   L.push('');

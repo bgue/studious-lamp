@@ -8,17 +8,24 @@ import type { OpContext, OpImpl, ViewerOpContext } from './types';
 
 type P = { [key: string]: string | number | boolean };
 
-function build(ctx: OpContext, p: P) {
+async function build(ctx: OpContext, p: P) {
   const model = ctx.model!;
   const name = ctx.viewer?.app?.modelName || (model.files[0]?.name ?? '');
-  return buildBlenderExport({ scene: model.scene, app: ctx.viewer?.app ?? null, request: p as unknown as BlenderRequest, modelName: name });
+  const { groupsFile, ...rest } = p as unknown as BlenderRequest & { groupsFile?: { $file: string } };
+  const request: BlenderRequest = { ...rest };
+  if (request.groups === undefined && groupsFile) {
+    let text: string;
+    try { text = new TextDecoder().decode((await ctx.io.read(groupsFile)).bytes); } catch (e) { throw new Error(`groupsFile: ${e instanceof Error ? e.message : 'could not be read'}`); }
+    request.groups = text;
+  }
+  return buildBlenderExport({ scene: model.scene, app: ctx.viewer?.app ?? null, request, modelName: name });
 }
 
 export const viewExportBlender: OpImpl<P> = {
   async execute(ctx, p) {
     let r;
     try {
-      r = build(ctx, p);
+      r = await build(ctx, p);
     } catch (e) {
       return { ok: false, error: { code: 'bad_params', message: e instanceof Error ? e.message : String(e) } };
     }
@@ -27,8 +34,8 @@ export const viewExportBlender: OpImpl<P> = {
     const c = r.counts;
     return {
       ok: true,
-      value: { file: r.fileName, bytes, look: r.look, style: r.name, notMapped: r.notMapped, approximated: r.approximated, ids: c.focusIds + c.contextIds + c.hiddenIds, truncated: c.truncated },
-      summary: `Wrote ${r.fileName} (${r.look} look of "${r.name}", ${r.notMapped.length} thing${r.notMapped.length === 1 ? '' : 's'} not mapped)`,
+      value: { file: r.fileName, bytes, look: r.look, style: r.name, notMapped: r.notMapped, approximated: r.approximated, ids: c.focusIds + c.contextIds + c.hiddenIds, truncated: c.truncated, groups: c.groups },
+      summary: `Wrote ${r.fileName} (${r.look} look of "${r.name}", ${r.notMapped.length} thing${r.notMapped.length === 1 ? '' : 's'} not mapped${c.groups.length ? `, ${c.groups.length} group${c.groups.length === 1 ? '' : 's'}` : ''})`,
       facts: { look: r.look, classes: c.classes, planes: c.planes, ids: c.focusIds + c.contextIds + c.hiddenIds, tints: c.tints, truncated: c.truncated },
     };
   },

@@ -27,6 +27,8 @@ export interface SeeThroughApi {
   state(): { enabled: boolean; ghosted: number; protectedIds: number[] };
   /** The exterior analysis of the loaded model (null without one). */
   exterior(): ExteriorAnalysis | null;
+  /** The element ids the mode ghosts now (empty while it is off). */
+  ghostedIds(): readonly number[];
   /** The strip under the top bar. */
   strip: HTMLElement | null;
 }
@@ -42,6 +44,7 @@ let appRef: ViewerApp | null = null;
 let sig = '';
 let ghosted = 0;
 let protectedIds: number[] = [];
+let ghostedList: number[] = [];
 let strip: HTMLDivElement | null = null;
 let syncUi: (() => void) | null = null;
 
@@ -86,6 +89,7 @@ function update(app: ViewerApp, force = false): void {
     app.renderer.lockGhostDesaturate(false);
     ghosted = 0;
     protectedIds = [];
+    ghostedList = [];
   } else {
     const protect = protectSet(app);
     const a = exteriorOf(c.model);
@@ -93,6 +97,7 @@ function update(app: ViewerApp, force = false): void {
     const look = seeThroughLook(mask, config);
     ghosted = look ? mask.reduce((n, v) => n + v, 0) : 0;
     protectedIds = [...protect];
+    ghostedList = look ? Array.from(mask.keys()).filter((i) => mask[i]) : [];
     c.setSeeThrough(look);
     app.renderer.lockGhostDesaturate(true);
   }
@@ -108,6 +113,7 @@ const api: SeeThroughApi = {
     return bad;
   },
   state: () => ({ enabled: config.enabled, ghosted, protectedIds }),
+  ghostedIds: () => ghostedList,
   exterior: () => (appRef?.controller && appRef.loaded ? exteriorOf(appRef.controller.model) : null),
   get strip() {
     return strip;
