@@ -65,8 +65,8 @@ const CSS = `
 .xf3d-pin:focus-visible i{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-layer .xg-cap{position:absolute;font:600 11px system-ui,sans-serif;line-height:1.3;color:#1c2430;white-space:nowrap;padding:0 3px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
 .xf3d-bar{position:absolute;left:6px;right:6px;bottom:6px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;pointer-events:none;line-height:1}
-.xf3d-bar button{pointer-events:auto;font:inherit;font-size:15px;line-height:1;color:#1c2430;background:rgba(255,255,255,.94);border:1px solid #aeb6c2;border-radius:8px;min-width:48px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation}
-.xf3d-bar button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.xf3d-bar button{pointer-events:auto;font:inherit;font-size:15px;line-height:1;color:#1c2430;background:#fff;border:1px solid #8793a2;border-radius:8px;min-width:48px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.xf3d-bar button[aria-pressed=true]{background:#1558c8;border-color:#1558c8;color:#fff}
 .xf3d-bar button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-bar button:disabled{opacity:.5}
 @media (prefers-reduced-motion:reduce){.xf3d-pin{transition:none}}

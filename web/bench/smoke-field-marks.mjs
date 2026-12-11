@@ -8,6 +8,8 @@
 //   - the viewer's own parser reads the zip (3 topics, the same GUIDs, the new statuses, 1 snapshot);
 //   - WP7 (office import): the viewer opens the zip with Issues > Open BCF: 3 issues updated, 1 photo, 0 new; again: nothing changes; a status changed in the
 //     office after the export keeps the office status, gets the "Changed on both sides" label and a comment.
+//   - contrast (bench/lib-contrast.mjs): the page, in light and dark colour scheme and in Sun mode, on a phone, a phone on its side and a desktop, at rest, with an
+//     issue selected, with the tools panel open: body text 7:1 and every other text 4.5:1 against its effective background;
 //   - screenshots in $FM_SHOTS (marks sheet, Send sheet, phone portrait and landscape, desktop).
 // Usage: SMOKE_PORT=5811 FM_SHOTS=/tmp/fx-after node bench/smoke-field-marks.mjs
 import { spawn } from 'node:child_process';
@@ -16,6 +18,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { auditContrast, formatAudit } from './lib-contrast.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -318,6 +321,28 @@ try {
     await p.screenshot({ path: join(shots, `marks-${name}.png`) });
     await c.close();
   }
+  // ------------------------------------------------------------ contrast: light, dark and Sun, three sizes, three states
+  const cvs = [['phone', devices['iPhone 13']], ['landscape', devices['iPhone 13 landscape']], ['desktop', { viewport: { width: 1280, height: 800 } }]];
+  let nAudited = 0;
+  const bad = [];
+  for (const scheme of ['dark', 'light']) for (const [vn, vopts] of cvs) for (const sun of [false, true]) {
+    const c = await mkCtx({ ...vopts, colorScheme: scheme });
+    const p = await c.newPage();
+    watch(p, `contrast-${vn}-${scheme}`);
+    await p.goto('file://' + fileA + '#update');
+    await p.waitForSelector('#xf-nav');
+    if (sun) await p.evaluate(() => document.documentElement.classList.add('xo-sun'));
+    for (const state of ['rest', 'issue', 'tools']) {
+      if (state === 'issue') { await p.evaluate(() => window.XO.select(1)); await p.waitForTimeout(500); }
+      if (state === 'tools') { await p.locator('#xf-dots').click(); await p.waitForTimeout(300); }
+      const a = await auditContrast(p);
+      nAudited += a.rows.length;
+      if (a.failures.length) bad.push(formatAudit(`${vn}/${scheme}${sun ? '/sun' : ''}/${state}`, { rows: a.failures, failures: a.failures }, 3));
+      if (!sun && state === 'issue' && vn === 'phone') console.log(formatAudit(`worst, ${vn}/${scheme}/${state}`, a, 2));
+    }
+    await c.close();
+  }
+  check('text contrast: body text 7:1, other text 4.5:1, light and dark and Sun, phone, landscape and desktop', bad.length === 0 && nAudited > 500, `${nAudited} texts audited` + (bad.length ? '\n' + bad.slice(0, 4).join('\n') : ''));
   check('no console error anywhere (a CSP violation would be one)', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {
   failed = true;

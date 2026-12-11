@@ -14,12 +14,12 @@ declare global {
   }
 }
 
-const CSS = `.xo-3d .xf3d-open{position:absolute;right:12px;bottom:12px;z-index:3;min-height:44px;padding:0 18px;border:0;border-radius:24px;background:#1a73e8;color:#fff;font:600 16px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35);max-width:calc(100% - 24px);touch-action:manipulation}
-.xo-3d .xf3d-open:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 5px #1a73e8}
+const CSS = `.xo-3d .xf3d-open{position:absolute;right:12px;bottom:12px;z-index:3;min-height:44px;padding:0 18px;border:0;border-radius:24px;background:#1558c8;color:#fff;font:600 16px/1 system-ui,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.45);cursor:pointer;box-shadow:0 0 0 2px #fff,0 2px 8px rgba(0,0,0,.45);max-width:calc(100% - 24px);touch-action:manipulation}
+.xo-3d .xf3d-open:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 5px #1558c8}
 .xo-3d.xf3d-host{min-height:280px}
 body.xf-phone #xf-stage .xo-3d.xf3d-host{min-height:280px;flex:1 1 auto}
 body.xf-phone #xf-stage .xo-shot.xf3d-fig{flex:1 1 auto;min-height:0}
-.xo-3d .xf3d-open:disabled{background:#fff;color:#4a5667;border:1px solid #aeb6c2;box-shadow:none;cursor:default}`;
+.xo-3d .xf3d-open:disabled{background:#fff;color:#455163;border:1px solid #8793a2;box-shadow:none;cursor:default}`;
 
 /** The words on the button, by what happened. */
 export const OPEN_TEXT = { idle: 'Rotate 3D', busy: 'Opening 3D...', none: '3D is not available on this phone', lost: 'Tap to try again', failed: '3D did not open. Tap to try again' } as const;
