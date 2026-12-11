@@ -459,7 +459,7 @@ if(G.np&&pins[G.np]&&G.nbm!==0){nbStart();nb.pref='this';nb.anchor=G.np;nb.same=
 var z0=size(),a0=pins[G.np];vp.s=Math.max(0.01,2*nb.r/T.sc/0.7/Math.min(z0.w,z0.h));vp.cx=a0.x;vp.cy=-a0.y;applyView();draw()}
 nav();
 // what the field runtime (src/field) may ask of this script: it never gets a position, only a distance and a bearing to an issue
-window.XO={pins:G.pins,page:{id:G.id,ex:G.ex||'',title:G.ti||'',marks:G.mk===1},sel:function(){return sel},select:function(n){hideList();select(n,false,true)},
+window.XO={pins:G.pins,page:{id:G.id,ex:G.ex||'',title:G.ti||'',marks:G.mk===1},sel:function(){return sel},select:function(n){hideList();select(n,false,true)},clear:function(){hideList();select(null,false,true)},
 info:function(n){var i=me&&pins[n]?info(n):null;return i?{d:i.d,b:i.b}:null},fix:function(){return me?{acc:me.acc,far:me.far}:null},
 locating:function(){return watchId!==null},following:function(){return follow},headingUp:function(){return hup},hasCompass:function(){return G.cmp!==0},
 reveal:function(n,top,bot){var p=pins[n];if(!p)return;var z=size(),q=toScreen(p.x,p.y),cy=q[1]+z.h/2,m=28;

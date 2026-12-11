@@ -3,7 +3,7 @@
 // so a page whose runtime did not start keeps the plain document layout. Touch targets are 44 px or more and no text is under 12 px on a phone.
 
 export const FIELD_CSS = `
-body.xf{padding:0!important;margin:0;box-sizing:border-box;--top:48px;--bar:0px;--sb:env(safe-area-inset-bottom,0px);--lw:clamp(220px,22vw,300px);--rw:340px;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;font-size:16px}
+body.xf{padding:0!important;margin:0;box-sizing:border-box;--top:48px;--bar:0px;--sb:env(safe-area-inset-bottom,0px);--lw:clamp(220px,22vw,300px);--rw:42vw;--cw:360px;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;font-size:16px}
 body.xf-land{--top:44px}
 body.xf.xf-upd{--bar:64px}
 #xf-top{flex:none;display:flex;align-items:center;gap:8px;height:var(--top);box-sizing:border-box;padding:0 8px 0 12px;background:#fff;border-bottom:1px solid #d3d8df;position:relative;z-index:40}
@@ -68,34 +68,45 @@ body.xf-ov-about #xf-about{display:block}
 #xf-about .xg-nav button{min-height:44px}
 #xf-about .xg-meta b{font-size:12px}
 /* the sheet: the selected issue */
-#xf-sheet{position:fixed;z-index:30;left:auto;right:12px;bottom:12px;width:min(380px,92vw);max-height:60vh;max-height:60dvh;background:#fff;border:1px solid #d3d8df;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.3);display:flex;flex-direction:column;box-sizing:border-box;padding:0 12px 8px;overflow:auto;overscroll-behavior:contain}
+#xf-sheet{position:fixed;z-index:30;left:auto;right:12px;bottom:12px;width:min(380px,92vw);max-height:50vh;max-height:50dvh;background:#fff;border:1px solid #d3d8df;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.3);display:flex;flex-direction:column;box-sizing:border-box;padding:0 14px 10px;overflow:auto;overscroll-behavior:contain}
 #xf-sheet[hidden]{display:none}
 #xf-sheet>*{flex:none}
 #xf-sheet .xf-shead{position:sticky;top:0;z-index:2;background:#fff;flex:none;display:flex;flex-direction:column}
 #xf-sheet #xf-grab{align-self:center;width:96px;min-height:44px;height:44px;margin-bottom:-18px;border:0;background:none;position:relative;z-index:1;padding:0}
 #xf-grab::after{content:"";position:absolute;left:30px;right:30px;top:12px;height:5px;border-radius:3px;background:#b9c1cc}
-#xf-sheet .xf-sh{display:flex;align-items:center;gap:8px}
-#xf-sh-t{flex:1 1 0;min-width:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#xf-sheet:not(.xf-peek) #xf-sh-t{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
-#xf-sh-sub{font-size:14px;color:#4a5667;margin:0 0 6px}
-#xf-sh-sub:empty{display:none}
-#xf-sh-desc{font-size:16px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px;color:#1c2430}
+#xf-sheet .xf-sh{display:flex;align-items:flex-start;gap:8px;padding-top:2px}
+#xf-sh-t{flex:1 1 0;min-width:0;align-self:center;font-size:18px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow-wrap:anywhere}
+#xf-sheet #xf-sh-x{flex:none;min-width:44px;padding:0;font-size:24px;line-height:1;border-radius:22px}
+#xf-sh-sub,#xf-sh-sub2{font-size:14px;color:#4a5667;margin:0 0 2px}
+#xf-sh-sub:empty,#xf-sh-sub2:empty{display:none}
+#xf-sh-desc{font-size:16px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;color:#1c2430}
 #xf-sh-desc[hidden]{display:none}
-#xf-sheet.xf-peek #xf-sh-desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;cursor:pointer}
-#xf-sheet #xf-sh-more{flex:none;font-weight:700;color:#0b57d0;min-width:76px;padding:6px 8px}
+#xf-sh-hint{margin:12px 0;font-size:16px;color:#4a5667}
+#xf-sheet:not(.xf-none) #xf-sh-hint{display:none}
+#xf-sheet.xf-none :is(#xf-sh-t,#xf-sh-x,#xf-details,#xf-update){display:none}
+#xf-details>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:14px;font-weight:600;color:#0b57d0}
+#xf-details>summary::marker{content:""}
+#xf-details>summary::-webkit-details-marker{display:none}
+#xf-details>summary::after{content:"\\25B8";margin-left:6px}
+#xf-details[open]>summary::after{content:"\\25BE"}
+#xf-update{border-top:1px solid #e6e9ee;margin-top:6px;padding-top:6px}
+#xf-upd-h{margin:4px 0 6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#4a5667}
+body.xf:not(.xf-upd) #xf-update{display:none}
+#xf-sheet.xf-strip{max-height:56px;overflow:hidden;padding-bottom:0}
+#xf-sheet.xf-strip #xf-sh-t{-webkit-line-clamp:1;line-clamp:1}
+#xf-sheet.xf-strip :is(#xf-sh-sub,#xf-sh-sub2,#xf-sh-desc,#xf-sh-links,#xf-details,#xf-update,#xf-sh-hint){display:none}
 #xf-sh-body .xo-pc{display:flex;flex-direction:column}
 #xf-sh-body .xf-dup{display:none}
 #xf-sh-body .xf-pic{order:-1}
 #xf-sh-body .xo-g>summary{font-size:12px}
 #xf-sh-body{flex:none}
 #xf-sh-body .xo-pc{padding:0}
-#xf-sh-links{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 6px}
-#xf-sh-links:empty{display:none}
-#xf-sh-links .xg-turn{flex:1 1 100%;font-size:20px;font-weight:700;color:#0b57d0}
+#xf-sh-links{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 2px}
+body.xf:not(.xf-locating) #xf-sh-links,#xf-sh-links:empty{display:none}
+#xf-sh-links .xg-turn{flex:1 1 100%;font-size:16px;font-weight:700;color:#0b57d0}
 #xf-sh-links .xg-turn small{font-size:13px;font-weight:500;color:#4a5667;margin-left:6px}
 #xf-sh-links .xg-turn:empty{display:none}
 #xf-sh-links a{color:#1a56c4;font-weight:600;display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font-size:15px}
-#xf-sheet.xf-peek #xf-sh-body{display:none}
 .xo-g>summary{min-height:44px;box-sizing:border-box}
 /* the Next bar */
 #xf-nav{display:flex;gap:8px;align-items:stretch;background:#fff;border:1px solid #d3d8df;border-radius:8px;padding:6px}
@@ -106,7 +117,7 @@ body.xf-ov-about #xf-about{display:block}
 @media (prefers-contrast:more){#xf-top,#xf-nav,#xf-sheet,#xf-tools{border-color:#000}#xf-nav-sub,#xf-count{color:#000}}
 /* Read mode (the default): the plan, the 3D picture and the text. Update mode (body.xf-upd) brings back the marking workflow. */
 body.xf:not(.xf-upd) :is(#xf-marks,#xf-nav,#xf-send-btn,#xf-count,#xf-lf){display:none!important}
-body.xf #xo-sun,.xf-fab,body.xf #xo-pp-prev,body.xf #xo-pp-next,body.xf #xo-shot>h3,body.xf #xo-shot-note,#xf-sh-more{display:none!important}
+body.xf #xo-sun,.xf-fab,body.xf #xo-pp-prev,body.xf #xo-pp-next,body.xf #xo-shot>h3,body.xf #xo-shot-note{display:none!important}
 body.xf:not(.xf-locating) #xf-list :is(th,td):nth-last-child(2){display:none}
 body.xf ul.xg-msg{position:fixed;z-index:34;left:8px;right:8px;top:calc(var(--top) + 8px);margin:0;pointer-events:none;font-size:14px}
 body.xf ul.xg-msg li{box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none}
@@ -115,7 +126,7 @@ body.xf-phone #xf-view{display:flex}
 body.xf-phone main.xg{padding:0;display:block}
 body.xf-phone main.xg>.xg-bar,body.xf-phone main.xg>.xo-hd,body.xf-phone main.xg>.xg-nb,body.xf-phone #xo-pp,body.xf-phone #xo-nb-btn,body.xf-phone #xo-nb,body.xf-phone #xo-next,body.xf-phone #xo-prev{display:none!important}
 body.xf-phone #xf-body{display:block}
-body.xf-phone #xf-stage{position:fixed;left:0;right:0;top:var(--top);bottom:calc(var(--bar) + var(--sb));z-index:1;display:block}
+body.xf-phone #xf-stage{position:fixed;left:0;right:0;top:var(--top);bottom:calc(var(--bar) + var(--sb) + var(--sheet-h,0px));z-index:1;display:block}
 body.xf-phone #xf-stage>.xo-pane,body.xf-phone #xf-stage>.xg-map{height:100%;display:flex;flex-direction:row;gap:0}
 body.xf-phone #xf-stage .xo-c-plan,body.xf-phone #xf-stage .xo-c-3d{flex:1 1 0;width:auto;margin:0}
 body.xf-phone:not(.xf-land) #xf-stage .xo-c-3d,body.xf-phone:not(.xf-land).xf-s3d #xf-stage .xo-c-plan{display:none}
@@ -136,9 +147,7 @@ body.xf-phone #xo-nav .xg-nav button,body.xf-phone #xf-about #xo-next{display:no
 body.xf-phone #xo-nav #xo-here,body.xf-phone #xo-nav #xo-calreset{display:inline-block}
 body.xf-phone #xf-nav{position:fixed;z-index:35;left:0;right:0;bottom:0;height:calc(var(--bar) + var(--sb));padding:8px 8px calc(8px + var(--sb));border-radius:0;border-width:1px 0 0;box-sizing:border-box}
 body.xf-phone #xf-nav .xf-nb{flex:0 0 26%}
-body.xf-phone #xf-sheet{left:0;right:0;bottom:calc(var(--bar) + var(--sb));width:auto;border-radius:14px 14px 0 0;border-width:1px 0 0;max-height:calc(100vh - var(--top) - var(--bar) - var(--sb) - 6px);max-height:calc(100dvh - var(--top) - var(--bar) - var(--sb) - 6px)}
-body.xf-phone:not(.xf-land) #xf-sheet.xf-peek{max-height:40vh;max-height:40dvh}
-body.xf-phone #xf-sheet.xf-half{max-height:62vh;max-height:62dvh}
+body.xf-phone #xf-sheet{left:0;right:0;bottom:calc(var(--bar) + var(--sb));width:auto;border-radius:14px 14px 0 0;border-width:1px 0 0}
 body.xf-phone #xf-sheet.xf-full{top:var(--top);max-height:none}
 #xf-loc[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
 body.xf-phone .xg-nr{width:56px;height:56px}
@@ -155,14 +164,17 @@ body.xf-phone .xg-cl h3{font-size:13px}
 body.xf-phone .xg-menu button{min-height:48px}
 body.xf-phone .xo-big button{min-height:48px}
 /* a phone on its side: the plan on the left, the issue on the right */
-body.xf-land #xf-stage{right:var(--rw);bottom:0}
+body.xf-land #xf-stage{right:var(--rw);bottom:calc(var(--bar) + var(--sb))}
 body.xf-land #xf-nav{left:auto;width:var(--rw)}
 body.xf-land #xf-sheet{left:auto;right:0;width:var(--rw);top:var(--top);bottom:calc(var(--bar) + var(--sb));max-height:none;border-radius:0;border-width:0 0 0 1px}
-body.xf-land #xf-sheet.xf-peek #xf-sh-body{display:block}
-body.xf-land #xf-grab,body.xf-land #xf-sh-more{display:none}
-body.xf-land #xf-sheet #xf-sh-desc{display:block;-webkit-line-clamp:unset;line-clamp:unset;cursor:auto}
+body.xf-land #xf-grab{display:none}
+body.xf-land #xf-sheet .xf-sh{padding-top:8px}
 body.xf-land ul.xg-msg{right:calc(var(--rw) + 8px)}
-body.xf-land #xf-sheet{padding-top:8px}
+/* a desktop: the list, the plan and the picture, and the card as the right column */
+body.xf:not(.xf-phone) #xf-body{grid-template-columns:var(--lw) minmax(0,1fr) var(--cw)}
+body.xf:not(.xf-phone) #xf-sheet{position:static;grid-column:3;grid-row:1/3;width:auto;max-height:none;border-radius:6px;box-shadow:none;border-color:#d3d8df;padding-top:12px}
+body.xf:not(.xf-phone) #xf-grab{display:none}
+body.xf:not(.xf-phone) #xo-pp,body.xf:not(.xf-phone) #xo-dv2{display:none!important}
 /* field marks and Send */
 #xf-marks{margin:0 0 8px}
 #xf-marks[hidden]{display:none}
@@ -177,11 +189,10 @@ body.xf-land #xf-sheet{padding-top:8px}
 #xf-more textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border:1px solid #aeb6c2;border-radius:8px;resize:vertical}
 .xf-nrow{display:flex;gap:8px;align-items:center;margin:6px 0}
 .xf-photo-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 14px;border:1px solid #aeb6c2;border-radius:8px;background:#fff;cursor:pointer;font-size:16px;box-sizing:border-box}
-.xf-photo-btn input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
+.xf-photo-btn input{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);opacity:0;cursor:pointer;font-size:0}
 .xf-photo-btn:focus-within{outline:3px solid #1a73e8;outline-offset:2px}
 #xf-thumbs{display:flex;flex-wrap:wrap;gap:6px}
 .xf-thumb{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid #d3d8df}
-#xf-sheet.xf-peek #xf-more{display:none}
 #xf-unsent{display:block;font-size:12px;font-weight:500;color:#8a5a00}
 #xf-unsent:empty{display:none}
 #xf-count{display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;text-align:right}

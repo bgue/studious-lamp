@@ -118,6 +118,13 @@ try {
     const vis = (sel) => pr.locator(sel).isVisible();
     check('Read mode: marks, Next bar, Send, the count, the filter and the Sun button are not shown', !(await vis('#xf-marks')) && !(await vis('#xf-nav')) && !(await vis('#xf-send-btn')) && !(await vis('#xf-count')) && !(await vis('#xo-sun')), '');
     check('Read mode: the page title is whole (no count beside it)', await pr.evaluate(() => { const t = document.getElementById('xf-title'); return t.scrollWidth <= t.clientWidth + 1; }), '');
+    const card = await pr.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect();
+      const st = r('xf-stage'), sh = r('xf-sheet'), pin = r('xo-p1'), t = document.getElementById('xf-sh-t'), sheet = document.getElementById('xf-sheet');
+      return { stageH: Math.round(st.height), stageBottom: Math.round(st.bottom), cardTop: Math.round(sh.top), noScroll: sheet.scrollHeight <= sheet.clientHeight + 1, titleWhole: t.scrollHeight <= t.clientHeight + 1, pinIn: pin.top >= st.top && pin.bottom <= st.bottom && pin.left >= st.left && pin.right <= st.right, cardMax: sh.height <= innerHeight / 2 + 1 };
+    });
+    check('card: the stage is 290 px or more and ends where the card begins, the selected pin is in the stage', card.stageH >= 290 && Math.abs(card.stageBottom - card.cardTop) <= 1 && card.pinIn, JSON.stringify(card));
+    check('card: the whole title and description show without a scroll, and the card is at most half the screen', card.noScroll && card.titleWhole && card.cardMax, JSON.stringify(card));
     await pr.click('#xf-dots');
     check('the tools hold the Update switch (off) and the Sun switch', (await pr.getAttribute('#xf-upd-sw', 'aria-checked')) === 'false' && (await vis('#xf-sun-sw')), '');
     await pr.click('#xf-upd-sw');
@@ -133,6 +140,9 @@ try {
     await pr.click('#xf-sun-sw');
     check('the Sun switch turns the page into Sun mode through the hidden button', await pr.evaluate(() => document.documentElement.classList.contains('xo-sun') && document.getElementById('xf-sun-sw').getAttribute('aria-checked') === 'true'), '');
     await pr.click('#xf-sun-sw');
+    await pr.click('#xf-dots');
+    await pr.click('#xf-sh-x');
+    check('× clears the selection and the card goes', await pr.evaluate(() => window.XO.sel() === null && document.getElementById('xf-sheet').hidden), '');
     await cR.close();
   }
   await open(pg);
@@ -147,7 +157,6 @@ try {
   // issue 1: Done + note + photo
   await sel(1);
   await pg.click('#xf-m-done');
-  await pg.click('#xf-grab'); // half: the note and photo show
   await pg.fill('#xf-note', 'Patched and painted');
   await pg.click('#xf-note-save');
   const photo = await jpegWithExif(pg);
@@ -167,7 +176,6 @@ try {
   await pg.waitForSelector('#xf-nav');
   await pg.waitForTimeout(300);
   await sel(1);
-  await pg.click('#xf-grab');
   const re = await pg.evaluate(() => ({ count: document.getElementById('xf-count').innerText.replace(/\s+/g, ' '), done: document.getElementById('xf-m-done').getAttribute('aria-pressed'), note: document.getElementById('xf-note').value, thumbs: document.querySelectorAll('#xf-thumbs img').length, p2: document.getElementById('xo-p2').getAttribute('class') }));
   await pg.waitForFunction(() => document.querySelectorAll('#xf-thumbs img').length === 1, null, { timeout: 8000 }).catch(() => {});
   const thumbs = await pg.evaluate(() => document.querySelectorAll('#xf-thumbs img').length);

@@ -24,6 +24,8 @@ export interface XoApi {
   page: { id: string; ex: string; title: string; marks: boolean };
   sel(): number | null;
   select(n: number): void;
+  /** Clear the selection (back to the list). */
+  clear(): void;
   /** Distance (m) and bearing (degrees) from the device to the issue, or null without a fix. */
   info(n: number): { d: number; b: number } | null;
   /** Accuracy (m) and whether the fix is far outside the plan, or null without a fix. */

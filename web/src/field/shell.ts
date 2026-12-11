@@ -7,11 +7,11 @@
 //   - one Next bar (nav.ts).
 // It moves the existing nodes (keeping their ids and listeners) and adds classes; CSS is in src/field/css.ts. No node is created from text.
 
-import { $, Movable, button, el, media } from './dom';
+import { $, button, el, media } from './dom';
 import { mountNav } from './nav';
 import type { NavBar } from './nav';
-import { metaLine, moreControl, readGroups } from './reader';
-import type { PropGroup } from './reader';
+import { factsLines, gripDrag, gripTap, movedFar, readGroups } from './reader';
+import type { CardState, PropGroup } from './reader';
 import { plural } from './text';
 import type { XoApi } from './xo';
 
@@ -28,7 +28,7 @@ export interface Shell {
   addList(node: HTMLElement): void;
   /** Put the marks block where the selected issue's details are: the sheet, or the panel on a desktop. */
   placeMarks(root: HTMLElement): void;
-  /** Pan the plan so that the issue is not under the sheet. */
+  /** Pan the plan so that the issue is inside the stage. */
   reveal(n: number): void;
   phone(): boolean;
   /** Called when the sheet or the layout changes (marks re-read the selection). */
@@ -36,7 +36,6 @@ export interface Shell {
 }
 
 type Ov = 'list' | 'about' | null;
-type SheetState = 'peek' | 'half' | 'full';
 
 export function mountShell(xo: XoApi): Shell | null {
   const main = document.querySelector('main.xg') as HTMLElement | null;
@@ -145,36 +144,34 @@ export function mountShell(xo: XoApi): Shell | null {
     body.classList.toggle('xf-locating', s !== 'off');
   }
 
-  // ---- the sheet: the selected issue
-  let sheetState: SheetState = 'peek';
-  let dismissed = false;
+  // ---- the card: the selected issue. Title, two lines of facts, the description in full, then Details (the old property groups, closed) and,
+  // in Update mode, "Your update" (marks, note, photo). A grip toggles it to a strip; × clears the selection.
+  let cardState: CardState = 'card';
   let lastSel: number | null = null;
   let dragged = false;
-  const grab = button('xf-grab', '', 'Expand or collapse the issue sheet', () => { if (dragged) { dragged = false; return; } setSheet(sheetState === 'peek' ? 'half' : sheetState === 'half' ? 'full' : 'peek'); }, 'xf-grab');
+  const grab = button('xf-grab', '', 'Show or hide the text of the issue', () => { if (dragged) { dragged = false; return; } setCard(gripTap(cardState)); }, 'xf-grab');
   const shT = el('strong', { id: 'xf-sh-t' });
-  const shClose = button('xf-sh-x', 'Close', 'Close the issue sheet', () => { dismissed = true; paintSheet(); });
-  const moreBtn = button('xf-sh-more', 'More ▲', null, () => setSheet(moreControl(sheetState).next), 'xf-more-btn');
-  moreBtn.setAttribute('aria-expanded', 'false');
+  const shClose = button('xf-sh-x', '×', 'Back to the list of issues', () => xo.clear());
   const shSub = el('div', { id: 'xf-sh-sub' });
-  // the description is read first: a tap on its excerpt in the peek opens the half sheet
+  const shSub2 = el('div', { id: 'xf-sh-sub2' });
+  const shHint = el('p', { id: 'xf-sh-hint', text: 'Select an issue: click a pin or a row.' });
   const shDesc = el('div', { id: 'xf-sh-desc', attrs: { hidden: '' } });
-  shDesc.addEventListener('click', () => { if (sheetState === 'peek' && !body.classList.contains('xf-land')) setSheet('half'); });
   const shHost = el('div', { id: 'xf-marks-host' });
   const shBody = el('div', { id: 'xf-sh-body' });
-  const hereBtn = button('xf-here', 'I’m at this pin', 'The dot is off: I am standing at this pin', () => click('xo-here'), 'xf-here');
-  hereBtn.hidden = true;
+  const details = el('details', { id: 'xf-details' }, [el('summary', { text: 'Details' }), shBody]);
+  const shUpd = el('div', { id: 'xf-update' }, [el('h3', { id: 'xf-upd-h', text: 'Your update' }), shHost]);
   const links = el('div', { id: 'xf-sh-links' });
-  shBody.append(links);
-  sheet.append(el('div', { cls: 'xf-shead' }, [grab, el('div', { cls: 'xf-sh' }, [shT, moreBtn, shClose])]), shSub, shDesc, shHost, shBody);
-  document.body.append(sheet);
+  const hereBtn = button('xf-here', 'I’m at this pin', 'The dot is off: I am standing at this pin', () => click('xo-here'), 'xf-tb');
+  hereBtn.hidden = true;
+  sheet.append(el('div', { cls: 'xf-shead' }, [grab, el('div', { cls: 'xf-sh' }, [shT, shClose])]), shSub, shSub2, links, shHint, shDesc, details, shUpd);
+  xfBody.append(sheet);
   const setSheetH = (): void => { const portrait = body.classList.contains('xf-phone') && !body.classList.contains('xf-land'); body.style.setProperty('--sheet-h', !sheet.hidden && portrait ? `${sheet.offsetHeight}px` : '0px'); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setSheetH).observe(sheet);
-  const movables: Movable[] = [];
-  const mv = (id: string): Movable | null => { const n = $(id); if (!n) return null; const m = new Movable(n); movables.push(m); return m; };
-  const mvContent = mv('xo-pp-c');
-  const mvTurn = mv('xo-nav-turn');
-  function setSheet(s: SheetState): void {
-    sheetState = s;
+  const ppBlock = $('xo-pp-c'), turn = $('xo-nav-turn');
+  if (ppBlock) shBody.append(ppBlock);
+  if (turn) links.append(turn);
+  function setCard(s: CardState): void {
+    cardState = s;
     paintSheet();
   }
   function rowText(n: number): string {
@@ -182,8 +179,8 @@ export function mountShell(xo: XoApi): Shell | null {
     if (!row || row.cells.length < 3) return '';
     return [row.cells[1]!.textContent, row.cells[2]!.textContent].filter((x) => x).join(' · ');
   }
-  // what the page script put in the properties block, read as text: the meta line and the description (the block itself stays below, as the details)
-  function readProps(): { meta: string; desc: string } {
+  // what the page script put in the properties block, read as text; the block itself stays below, behind Details
+  function readProps(n: number): { lines: [string, string]; desc: string } {
     const c = $('xo-pp-c');
     const groups: PropGroup[] = [];
     if (c) {
@@ -197,39 +194,34 @@ export function mountShell(xo: XoApi): Shell | null {
       }
     }
     const r = readGroups(groups);
-    const n = xo.sel();
-    return { meta: metaLine(r, n === null ? '' : rowText(n)), desc: r.desc };
+    return { lines: factsLines(r, rowText(n)), desc: r.desc };
   }
   function paintReader(): void {
     const n = xo.sel();
-    if (n === null) { shSub.textContent = 'Tap a pin on the plan, or use Next.'; shDesc.textContent = ''; shDesc.hidden = true; return; }
-    const r = readProps();
-    shSub.textContent = r.meta;
+    if (n === null) { shT.textContent = ''; shSub.textContent = ''; shSub2.textContent = ''; shDesc.textContent = ''; shDesc.hidden = true; return; }
+    const pin = xo.pins.find((p) => p.n === n);
+    shT.textContent = `#${n} ${pin ? pin.t : ''}`;
+    const r = readProps(n);
+    shSub.textContent = r.lines[0];
+    shSub2.textContent = r.lines[1];
     shDesc.textContent = r.desc;
     shDesc.hidden = !r.desc;
-    shDesc.classList.toggle('xf-tap', sheetState === 'peek');
   }
   const ppc = $('xo-pp-c');
   if (ppc && typeof MutationObserver !== 'undefined') new MutationObserver(() => paintReader()).observe(ppc, { childList: true });
+  // portrait phone: the card shows with an issue selected; a landscape phone and a desktop show it as a column, with a hint at rest
   function paintSheet(): void {
     const n = xo.sel();
-    const land = body.classList.contains('xf-land');
-    const show = body.classList.contains('xf-sheet') && ((n !== null && !dismissed) || land);
+    const column = !body.classList.contains('xf-phone') || body.classList.contains('xf-land');
+    const show = n !== null || column;
     sheet.hidden = !show;
-    sheet.className = `xf-${sheetState}`;
+    sheet.className = `xf-${cardState}${n === null ? ' xf-none' : ''}`;
     setSheetH();
     body.classList.toggle('xf-sheet-on', show);
-    grab.setAttribute('aria-expanded', String(sheetState !== 'peek'));
-    const mc = moreControl(sheetState);
-    moreBtn.textContent = mc.label;
-    moreBtn.setAttribute('aria-expanded', String(sheetState !== 'peek'));
-    moreBtn.setAttribute('aria-label', sheetState === 'peek' ? 'More: open the issue sheet' : sheetState === 'half' ? 'More: open the sheet to full height' : 'Less: close the sheet to a strip');
+    grab.setAttribute('aria-expanded', String(cardState !== 'strip'));
     paintReader();
-    if (n === null) { shT.textContent = 'No issue selected'; hereBtn.hidden = true; return; }
-    const pin = xo.pins.find((p) => p.n === n);
-    shT.textContent = `#${n} ${pin ? pin.t : ''}`;
     const f = xo.fix();
-    hereBtn.hidden = !(f && !f.far && f.acc > 15);
+    hereBtn.hidden = !(n !== null && f && !f.far && f.acc > 15);
   }
 
   // ---- the Next bar
@@ -238,14 +230,9 @@ export function mountShell(xo: XoApi): Shell | null {
   xfBody.append(nav.root);
 
   // ---- where things are, for this width
-  let sheetMode = false;
-  let marks: HTMLElement | null = null;
+  // the stage ends where the card begins, so nothing of the plan is under it: a pin only has to be inside the stage
   function reveal(n: number): void {
-    requestAnimationFrame(() => {
-      const portrait = body.classList.contains('xf-phone') && !body.classList.contains('xf-land');
-      const covered = portrait && !sheet.hidden ? sheet.offsetHeight : 0;
-      xo.reveal(n, 0, covered);
-    });
+    requestAnimationFrame(() => xo.reveal(n, 0, 0));
   }
   function setSurface(which: 'plan' | '3d'): void {
     const want3 = which === '3d';
@@ -263,29 +250,16 @@ export function mountShell(xo: XoApi): Shell | null {
   }
   // portrait phone: one picture at a time, by this class (the CSS hides the other); the page's own toggles are kept in step by clicks
   function surfaceClass(which: 'plan' | '3d'): void { body.classList.toggle('xf-s3d', which === '3d'); }
-  const panel = $('xo-pp');
   const mq = media(PHONE_Q, () => applyMode());
   const ml = media(LAND_Q, () => applyMode());
   function placeMarks(root: HTMLElement | null): void {
-    if (!root) return;
-    marks = root;
-    if (sheetMode) shHost.append(root);
-    else {
-      const pb = panel?.querySelector('.xo-pb');
-      const after = pb?.querySelector('.xo-ph');
-      if (pb && after) after.after(root);
-    }
+    if (root) shHost.append(root);
   }
   function applyMode(): void {
     const phone = mq.matches();
     const land = phone && ml.matches();
     body.classList.toggle('xf-phone', phone);
     body.classList.toggle('xf-land', land);
-    sheetMode = phone || !panel;
-    body.classList.toggle('xf-sheet', sheetMode);
-    if (sheetMode) { mvContent?.to(shBody); mvTurn?.to(links, links.firstChild); }
-    else for (const m of movables) m.home();
-    if (marks) placeMarks(marks);
     if (phone && has3d) { setSurface('plan'); if (document.readyState !== 'complete') window.addEventListener('load', () => { if (!body.classList.contains('xf-s3d')) setSurface('plan'); }, { once: true }); }
     else surfaceClass('plan');
     paintSheet();
@@ -340,7 +314,7 @@ export function mountShell(xo: XoApi): Shell | null {
   xo.on(() => {
     paintLoc();
     const n = xo.sel();
-    if (n !== lastSel) { lastSel = n; dismissed = false; sheetState = sheetState === 'full' ? 'half' : sheetState; if (n !== null) reveal(n); }
+    if (n !== lastSel) { lastSel = n; if (cardState !== 'card') cardState = 'card'; if (n !== null) { details.open = false; reveal(n); } }
     paintSheet();
     paintView();
   });
@@ -352,28 +326,34 @@ export function mountShell(xo: XoApi): Shell | null {
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!tools.hidden) { toggleTools(false); dotsBtn.focus(); } else if (ovOpen()) openOv(null); } });
   document.addEventListener('pointerdown', (e) => { if (!tools.hidden && !(e.target as HTMLElement).closest('#xf-tools,#xf-dots')) toggleTools(false); }, true);
-  // a drag on the grip: up opens the sheet, down closes it
+  // a drag on the grip: up opens the card, down makes it a strip
   let g: { y: number } | null = null;
   grab.addEventListener('pointerdown', (e) => { g = { y: e.clientY }; });
   grab.addEventListener('pointerup', (e) => {
     if (!g) return;
-    const dy = e.clientY - g.y;
+    const to = gripDrag(cardState, e.clientY - g.y);
     g = null;
-    if (dy < -24) { dragged = true; setSheet(sheetState === 'peek' ? 'half' : 'full'); }
-    else if (dy > 24) { dragged = true; setSheet(sheetState === 'full' ? 'half' : 'peek'); }
+    if (to) { dragged = true; setCard(to); }
   });
   applyMode();
   requestAnimationFrame(() => click('xo-fit'));
-  // the plan keeps filling its stage when the properties column opens or closes, until the person has zoomed or panned it
+  // the plan keeps filling its stage when the card or the window changes it, until the person has zoomed or panned it; the selected pin stays inside
   const mapEl = document.getElementById('xo-map');
   if (mapEl && typeof ResizeObserver !== 'undefined') {
-    let touched = false, w0 = mapEl.clientWidth, h0 = mapEl.clientHeight;
+    let touched = false, w0 = mapEl.clientWidth, h0 = mapEl.clientHeight, down: [number, number] | null = null, timer = 0;
     mapEl.addEventListener('wheel', () => { touched = true; }, { passive: true });
-    mapEl.addEventListener('pointermove', (e) => { if (e.buttons) touched = true; }, { passive: true });
+    mapEl.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; }, { passive: true });
+    mapEl.addEventListener('pointermove', (e) => { if (e.buttons && down && movedFar(down[0], down[1], e.clientX, e.clientY)) touched = true; }, { passive: true });
     new ResizeObserver(() => {
       const w = mapEl.clientWidth, h = mapEl.clientHeight;
-      if (!touched && (Math.abs(w - w0) > 20 || Math.abs(h - h0) > 20)) requestAnimationFrame(() => click('xo-fit'));
+      if (w < 40 || h < 40 || (Math.abs(w - w0) <= 20 && Math.abs(h - h0) <= 20)) return;
       w0 = w; h0 = h;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!touched) click('xo-fit');
+        const n = xo.sel();
+        if (n !== null) xo.reveal(n, 0, 0);
+      }, 100);
     }).observe(mapEl);
   }
   paintLoc();
