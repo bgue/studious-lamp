@@ -118,7 +118,7 @@ export class ShotBudget {
 // (pictures as base64 text), `elements` is the element count of the model, and the times are for a desktop browser.
 
 /** The page's script and style, the title block and the legend. */
-export const PAGE_BASE_BYTES = 95_000;
+export const PAGE_BASE_BYTES = 101_000;
 /** The extra script of a page that carries 3D pictures. */
 export const PICTURES_SCRIPT_BYTES = 35_000;
 /** The data of one issue on a page (its row and its panel). */

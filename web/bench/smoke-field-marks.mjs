@@ -182,13 +182,19 @@ try {
   check('reload: the mark, the note, the photo and the count are still there', /1 of 6 done/.test(re.count) && re.done === 'true' && re.note === 'Patched and painted' && thumbs === 1 && /xf-m-cannot/.test(re.p2), JSON.stringify({ ...re, thumbs }));
 
   // To do filter and the Next bar
-  await pg.click('#xf-dots');
-  await pg.click('#xf-menu-list');
+  await pg.click('#xf-sh-x'); // back to the list (the at-rest card of a phone)
+  check('the list is the at-rest card: the head and at least 3 rows show, and the filter is in its head in Update mode', await pg.evaluate(() => { const l = document.getElementById('xf-list').getBoundingClientRect(); const rows = [...document.querySelectorAll('#xo-table tbody tr')].filter((r) => { const b = r.getBoundingClientRect(); return b.height > 0 && b.top >= l.top && b.bottom <= l.bottom + 1; }).length; return l.height > 0 && rows >= 3 && document.getElementById('xf-filter').getBoundingClientRect().height > 0; }), '');
+  const sc0 = await pg.evaluate(() => { const t = document.querySelector('#xf-list .tw'); t.scrollTop = 96; return t.scrollTop; });
+  await pg.click('#xo-r5');
+  const picked = await pg.evaluate(() => ({ sel: window.XO.sel(), card: !document.getElementById('xf-sheet').hidden, list: getComputedStyle(document.getElementById('xf-list')).display }));
+  await pg.click('#xf-sh-x');
+  const sc1 = await pg.evaluate(() => document.querySelector('#xf-list .tw').scrollTop);
+  check('a row tap selects and shows the card; × returns to the list at the same scroll position', picked.sel === 5 && picked.card && picked.list === 'none' && sc0 > 0 && sc1 === sc0, JSON.stringify([picked, sc0, sc1]));
   await pg.click('#xf-filter');
   const todo = await pg.evaluate(() => ({ rows: [...document.querySelectorAll('#xo-table tbody tr')].filter((r) => r.offsetParent !== null).length, next: document.getElementById('xf-nav').getAttribute('data-count') }));
   check('To do filter: the done issue leaves the list and the Next bar', todo.rows === 5 && todo.next === '5', JSON.stringify(todo));
   await pg.click('#xf-filter');
-  await pg.click('#xf-close-list');
+  await sel(1);
 
   // geolocation on: still never in storage or in the DOM
   await pg.click('#xf-dots');

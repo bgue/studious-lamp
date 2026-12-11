@@ -35,7 +35,7 @@ export interface Shell {
   onLayout(f: () => void): void;
 }
 
-type Ov = 'list' | 'about' | null;
+type Ov = 'about' | null;
 
 export function mountShell(xo: XoApi): Shell | null {
   const main = document.querySelector('main.xg') as HTMLElement | null;
@@ -68,7 +68,6 @@ export function mountShell(xo: XoApi): Shell | null {
   // ---- the tools (⋯): the one place for everything secondary. The page's own nodes are moved in, so their ids and listeners stay.
   const updSw = el('button', { id: 'xf-upd-sw', cls: 'xf-sw', attrs: { type: 'button', role: 'switch', 'aria-checked': 'false' } }, [el('span', { id: 'xf-upd-t', text: 'Update this walk' }), el('span', { cls: 'xf-swv', text: 'off' })]);
   const sunSw = el('button', { id: 'xf-sun-sw', cls: 'xf-sw', attrs: { type: 'button', role: 'switch', 'aria-checked': 'false' } }, [el('span', { text: 'High contrast (sun)' }), el('span', { cls: 'xf-swv', text: 'off' })]);
-  const listItem = button('xf-menu-list', 'List of issues', null, () => { toggleTools(false); openOv('list'); }, 'xf-tb xf-phone-only');
   const tools = el('div', { id: 'xf-tools', attrs: { role: 'dialog', 'aria-label': 'More', hidden: '' } });
   document.body.append(tools);
   function sectionHead(t: string): HTMLElement { return el('h3', { cls: 'xf-th', text: t }); }
@@ -79,26 +78,36 @@ export function mountShell(xo: XoApi): Shell | null {
     if (o) (tools.querySelector('button:not([hidden])') as HTMLElement | null)?.focus();
   }
 
-  // ---- the list (the table) and "About this file"
+  // ---- the list (the table) and "About this file". The list is the at-rest card of a phone (3 rows, drag up for all) and the left column of a desktop.
   const ovHead = (name: string, label: string): HTMLElement => el('div', { cls: 'xf-ovh' }, [el('strong', { text: label }), button(`xf-close-${name}`, 'Close', `Close ${label.toLowerCase()}`, () => openOv(null))]);
-  const listBox = el('section', { id: 'xf-list', attrs: { 'aria-label': 'List of issues' } }, [ovHead('list', 'List')]);
+  let listFull = false;
+  const lgrab = button('xf-lgrab', '', 'Show more or fewer issues', () => { if (lDragged) { lDragged = false; return; } setListFull(!listFull); }, 'xf-grab');
+  let lDragged = false;
+  const lHead = el('div', { id: 'xf-lhead' });
+  const listBox = el('section', { id: 'xf-list', attrs: { 'aria-label': 'List of issues' } }, [lgrab, lHead]);
   const aboutBox = el('section', { id: 'xf-about', attrs: { 'aria-label': 'About this file' } }, [ovHead('about', 'About this file')]);
   const h2 = main.querySelector(':scope > h2');
-  const tw = main.querySelector(':scope > .tw');
-  if (h2) listBox.append(h2);
+  const tw = main.querySelector(':scope > .tw') as HTMLElement | null;
+  if (h2) lHead.append(h2);
   if (tw) listBox.append(tw);
   for (const sel of [':scope > .xg-meta', ':scope > .xg-legend', ':scope > #xo-nav', ':scope > #xo-prog', ':scope > .xg-priv', ':scope > p.note']) {
     const n = main.querySelector(sel);
     if (n) aboutBox.append(n);
   }
+  function setListFull(on: boolean): void {
+    listFull = on;
+    listBox.classList.toggle('xf-lfull', on);
+    lgrab.setAttribute('aria-expanded', String(on));
+    setSheetH();
+  }
   function openOv(name: Ov): void {
-    body.classList.remove('xf-ov-list', 'xf-ov-about');
+    body.classList.remove('xf-ov-about');
     if (name) body.classList.add(`xf-ov-${name}`);
     toggleTools(false);
     if (name) ($(`xf-close-${name}`) as HTMLElement | null)?.focus();
     for (const f of layoutCbs) f();
   }
-  const ovOpen = (): boolean => body.classList.contains('xf-ov-list') || body.classList.contains('xf-ov-about');
+  const ovOpen = (): boolean => body.classList.contains('xf-ov-about');
 
   // ---- the stage: the layout block (plan, 3D, panel) or the bare map; the Next bar
   const lay = $('xo-lay');
@@ -149,6 +158,7 @@ export function mountShell(xo: XoApi): Shell | null {
   let cardState: CardState = 'card';
   let lastSel: number | null = null;
   let dragged = false;
+  let listScroll = 0;
   const grab = button('xf-grab', '', 'Show or hide the text of the issue', () => { if (dragged) { dragged = false; return; } setCard(gripTap(cardState)); }, 'xf-grab');
   const shT = el('strong', { id: 'xf-sh-t' });
   const shClose = button('xf-sh-x', '×', 'Back to the list of issues', () => xo.clear());
@@ -165,8 +175,13 @@ export function mountShell(xo: XoApi): Shell | null {
   hereBtn.hidden = true;
   sheet.append(el('div', { cls: 'xf-shead' }, [grab, el('div', { cls: 'xf-sh' }, [shT, shClose])]), shSub, shSub2, links, shHint, shDesc, details, shUpd);
   xfBody.append(sheet);
-  const setSheetH = (): void => { const portrait = body.classList.contains('xf-phone') && !body.classList.contains('xf-land'); body.style.setProperty('--sheet-h', !sheet.hidden && portrait ? `${sheet.offsetHeight}px` : '0px'); };
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setSheetH).observe(sheet);
+  // the card (an issue selected) or the list (none) is what the stage of a portrait phone gives its bottom to
+  function setSheetH(): void {
+    const portrait = body.classList.contains('xf-phone') && !body.classList.contains('xf-land');
+    const box = !sheet.hidden ? sheet : body.classList.contains('xf-sel') ? null : listBox;
+    body.style.setProperty('--sheet-h', portrait && box ? `${box.offsetHeight}px` : '0px');
+  }
+  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(setSheetH); ro.observe(sheet); ro.observe(listBox); }
   const ppBlock = $('xo-pp-c'), turn = $('xo-nav-turn');
   if (ppBlock) shBody.append(ppBlock);
   if (turn) links.append(turn);
@@ -209,12 +224,12 @@ export function mountShell(xo: XoApi): Shell | null {
   }
   const ppc = $('xo-pp-c');
   if (ppc && typeof MutationObserver !== 'undefined') new MutationObserver(() => paintReader()).observe(ppc, { childList: true });
-  // portrait phone: the card shows with an issue selected; a landscape phone and a desktop show it as a column, with a hint at rest
+  // the card shows with an issue selected (a phone shows the list at rest); a desktop shows it as a column, with a hint at rest
   function paintSheet(): void {
     const n = xo.sel();
-    const column = !body.classList.contains('xf-phone') || body.classList.contains('xf-land');
-    const show = n !== null || column;
+    const show = n !== null || !body.classList.contains('xf-phone');
     sheet.hidden = !show;
+    body.classList.toggle('xf-sel', n !== null);
     sheet.className = `xf-${cardState}${n === null ? ' xf-none' : ''}`;
     setSheetH();
     body.classList.toggle('xf-sheet-on', show);
@@ -305,7 +320,7 @@ export function mountShell(xo: XoApi): Shell | null {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchSun); else watchSun();
 
   // ---- fill the tools
-  for (const n of [updSw, sectionHead('Where am I'), locBtn, main.querySelector(':scope > .xg-bar'), main.querySelector(':scope > #xo-nb'), hereBtn, sunSw, $('xo-hd'), $('xo-nav-dir'), listItem, aboutBtn]) if (n) tools.append(n);
+  for (const n of [updSw, sectionHead('Where am I'), locBtn, main.querySelector(':scope > .xg-bar'), main.querySelector(':scope > #xo-nb'), hereBtn, sunSw, $('xo-hd'), $('xo-nav-dir'), aboutBtn]) if (n) tools.append(n);
   const dirLink = $('xo-nav-dir');
   if (dirLink) dirLink.textContent = 'Open in Maps (online)';
   paintUpd();
@@ -314,15 +329,15 @@ export function mountShell(xo: XoApi): Shell | null {
   xo.on(() => {
     paintLoc();
     const n = xo.sel();
-    if (n !== lastSel) { lastSel = n; if (cardState !== 'card') cardState = 'card'; if (n !== null) { details.open = false; reveal(n); } }
+    if (n !== lastSel) {
+      if (lastSel === null && tw) listScroll = tw.scrollTop;
+      lastSel = n;
+      if (cardState !== 'card') cardState = 'card';
+      if (n !== null) { details.open = false; reveal(n); }
+    }
     paintSheet();
+    if (n === null && tw && tw.scrollTop !== listScroll) tw.scrollTop = listScroll;
     paintView();
-  });
-  const tbody = document.querySelector('#xo-table tbody');
-  tbody?.addEventListener('click', (e) => {
-    const r = (e.target as HTMLElement).closest('tr');
-    if (!r || (e.target as HTMLElement).closest('a')) return;
-    if (body.classList.contains('xf-phone') && ovOpen()) { openOv(null); const n = Number(r.getAttribute('data-n')); if (xo.sel() === n) reveal(n); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!tools.hidden) { toggleTools(false); dotsBtn.focus(); } else if (ovOpen()) openOv(null); } });
   document.addEventListener('pointerdown', (e) => { if (!tools.hidden && !(e.target as HTMLElement).closest('#xf-tools,#xf-dots')) toggleTools(false); }, true);
@@ -334,6 +349,14 @@ export function mountShell(xo: XoApi): Shell | null {
     const to = gripDrag(cardState, e.clientY - g.y);
     g = null;
     if (to) { dragged = true; setCard(to); }
+  });
+  let lg: { y: number } | null = null;
+  lgrab.addEventListener('pointerdown', (e) => { lg = { y: e.clientY }; });
+  lgrab.addEventListener('pointerup', (e) => {
+    if (!lg) return;
+    const dy = e.clientY - lg.y;
+    lg = null;
+    if (Math.abs(dy) >= 24) { lDragged = true; setListFull(dy < 0); }
   });
   applyMode();
   requestAnimationFrame(() => click('xo-fit'));
@@ -362,7 +385,7 @@ export function mountShell(xo: XoApi): Shell | null {
     nav,
     setCount: (t, sub) => { countEl.textContent = ''; countEl.append(el('span', { text: t }), el('span', { id: 'xf-unsent', text: sub ?? '' })); unsent = sub ?? ''; paintUpd(); },
     addTop: (n) => { top.insertBefore(n, dotsBtn); },
-    addList: (n) => { listBox.insertBefore(n, listBox.children[1] ?? null); },
+    addList: (n) => { lHead.append(n); },
     placeMarks,
     reveal,
     phone: () => body.classList.contains('xf-phone'),

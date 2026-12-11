@@ -38,8 +38,6 @@ body.xf.xf-upd{--bar:64px}
 #xf-tools .xo-hd button{width:auto;min-height:44px;font-size:14px}
 #xf-tools #xo-t-pp{display:none}
 #xf-tools a#xo-nav-dir{display:flex;align-items:center;min-height:44px;padding:0 12px;color:#1a56c4;font-weight:600;font-size:16px;border:1px solid #aeb6c2;border-radius:8px;box-sizing:border-box}
-#xf-tools .xf-phone-only{display:none}
-body.xf-phone #xf-tools .xf-phone-only{display:block}
 body.xf-phone #xf-tools .xo-hd{display:none}
 body.xf-phone:not(.xf-land) #xf-tools{left:0;right:0;top:auto;bottom:0;width:auto;max-height:78vh;max-height:78dvh;border-radius:14px 14px 0 0;border-width:1px 0 0;padding-bottom:calc(8px + var(--sb))}
 body.xf main.xg{flex:1 1 0;min-height:0;display:flex;flex-direction:column;max-width:none;width:100%;box-sizing:border-box;padding:8px 12px}
@@ -51,14 +49,26 @@ body.xf #xf-stage{grid-row:1;grid-column:2;min-width:0;min-height:0;display:flex
 body.xf #xf-nav{grid-row:2;grid-column:2}
 body.xf #xf-stage>.xo-pane{flex:1 1 0;height:auto;min-height:0}
 body.xf #xf-stage>.xg-map{flex:1 1 0;height:auto;min-height:0}
-body.xf #xf-list h2{margin:10px 12px 4px;font-size:14px}
-body.xf #xf-list .tw{border:0;border-radius:0;overflow:visible}
-body.xf #xf-list table{min-width:0;width:100%}
+body.xf #xf-list{display:flex;flex-direction:column}
+body.xf #xf-list #xf-lgrab{display:none}
+body.xf #xf-lhead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;min-height:40px}
+body.xf #xf-lhead h2{margin:0;font-size:14px;font-weight:600;color:#4a5667}
+body.xf #xf-list .tw{flex:1 1 0;min-height:0;border:0;border-radius:0;overflow:auto;overscroll-behavior:contain}
+body.xf #xf-list table,body.xf #xf-list thead,body.xf #xf-list tbody{display:block;width:100%;min-width:0}
+body.xf #xf-list :is(thead,tbody) tr{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;min-height:48px;box-sizing:border-box}
+body.xf.xf-locating #xf-list :is(thead,tbody) tr{grid-template-columns:52px minmax(0,1fr) auto auto}
 body.xf #xf-list :is(th,td):not(:nth-child(1)):not(:nth-child(3)):not(:nth-child(5)):not(:nth-last-child(2)){display:none}
-body.xf #xf-list th,body.xf #xf-list td{padding:10px 8px;font-size:14px}
-body.xf #xf-list th{position:static;font-size:12px}
-body.xf #xf-list th button{min-height:44px;min-width:44px;display:flex;align-items:center;border:0;background:none;padding:0 4px;border-radius:0}
-body.xf #xf-list tbody tr{min-height:48px}
+body.xf #xf-list :is(th,td){grid-row:1;padding:0 8px;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0}
+body.xf #xf-list :is(th,td):nth-child(1){grid-column:1;padding-left:12px}
+body.xf #xf-list :is(th,td):nth-child(5){grid-column:2}
+body.xf #xf-list :is(th,td):nth-child(3){grid-column:3;color:#4a5667;font-size:14px}
+body.xf #xf-list :is(th,td):nth-last-child(2){grid-column:4;font-variant-numeric:tabular-nums;color:#0b57d0}
+body.xf #xf-list tbody tr{border-bottom:1px solid #eef0f3}
+body.xf #xf-list tbody tr.xf-dim{display:none}
+body.xf #xf-list thead{border-bottom:1px solid #e6e9ee}
+body.xf #xf-list thead tr{min-height:32px}
+body.xf #xf-list th{position:static;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#667283;background:none}
+body.xf #xf-list th button{min-height:32px;display:flex;align-items:center;border:0;background:none;padding:0;border-radius:0;font-size:11px;font-weight:600;color:#667283;text-transform:uppercase}
 body.xf .xf-ovh{display:none}
 #xf-about{display:none;position:fixed;z-index:50;top:calc(var(--top) + 8px);right:12px;width:min(560px,92vw);max-height:calc(100vh - var(--top) - 24px);max-height:calc(100dvh - var(--top) - 24px);overflow:auto;background:#fff;border:1px solid #aeb6c2;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:12px 14px;box-sizing:border-box}
 body.xf-ov-about #xf-about{display:block}
@@ -73,7 +83,7 @@ body.xf-ov-about #xf-about{display:block}
 #xf-sheet>*{flex:none}
 #xf-sheet .xf-shead{position:sticky;top:0;z-index:2;background:#fff;flex:none;display:flex;flex-direction:column}
 #xf-sheet #xf-grab{align-self:center;width:96px;min-height:44px;height:44px;margin-bottom:-18px;border:0;background:none;position:relative;z-index:1;padding:0}
-#xf-grab::after{content:"";position:absolute;left:30px;right:30px;top:12px;height:5px;border-radius:3px;background:#b9c1cc}
+#xf-grab::after,#xf-lgrab::after{content:"";position:absolute;left:30px;right:30px;top:12px;height:5px;border-radius:3px;background:#b9c1cc}
 #xf-sheet .xf-sh{display:flex;align-items:flex-start;gap:8px;padding-top:2px}
 #xf-sh-t{flex:1 1 0;min-width:0;align-self:center;font-size:18px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow-wrap:anywhere}
 #xf-sheet #xf-sh-x{flex:none;min-width:44px;padding:0;font-size:24px;line-height:1;border-radius:22px}
@@ -138,10 +148,13 @@ body.xf-phone #xf-stage .xo-shot{border-radius:0;border-width:0}
 body.xf-phone #xf-stage .xo-shot h3{font-size:14px}
 body.xf-phone #xf-stage .xo-shot button{min-height:44px;font-size:14px}
 body.xf-phone #xf-stage .xo-shot p{font-size:13px}
-body.xf-phone #xf-list{display:none;grid-row:auto}
-body.xf-phone.xf-ov-list #xf-list{display:block;position:fixed;inset:var(--top) 0 0 0;z-index:50;border:0;border-radius:0;background:#eef0f3}
-body.xf-phone #xf-list .xf-ovh{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;position:sticky;top:0;background:#eef0f3;z-index:2}
-body.xf-phone #xf-list th,body.xf-phone #xf-list td{font-size:16px;padding:12px 8px}
+body.xf-phone #xf-list{position:fixed;z-index:30;left:0;right:0;bottom:calc(var(--bar) + var(--sb));grid-row:auto;border-width:1px 0 0;border-radius:14px 14px 0 0;box-shadow:0 -3px 14px rgba(0,0,0,.2);padding-bottom:0}
+body.xf-phone.xf-sel #xf-list{display:none}
+body.xf-phone #xf-list #xf-lgrab{display:block;align-self:center;width:96px;min-height:44px;height:44px;margin-bottom:-18px;border:0;background:none;position:relative;z-index:1;padding:0;flex:none}
+body.xf-phone #xf-list .tw{flex:none;max-height:144px}
+body.xf-phone #xf-list.xf-lfull .tw{max-height:calc(70vh - 110px);max-height:calc(70dvh - 110px)}
+body.xf-phone #xf-list thead{display:none}
+body.xf-phone #xf-list #xf-lhead{padding-top:0}
 body.xf-phone #xf-about{inset:var(--top) 0 0 0;width:auto;max-height:none;border-radius:0;border:0}
 body.xf-phone #xo-nav .xg-nav button,body.xf-phone #xf-about #xo-next{display:none}
 body.xf-phone #xo-nav #xo-here,body.xf-phone #xo-nav #xo-calreset{display:inline-block}
@@ -167,7 +180,9 @@ body.xf-phone .xo-big button{min-height:48px}
 body.xf-land #xf-stage{right:var(--rw);bottom:calc(var(--bar) + var(--sb))}
 body.xf-land #xf-nav{left:auto;width:var(--rw)}
 body.xf-land #xf-sheet{left:auto;right:0;width:var(--rw);top:var(--top);bottom:calc(var(--bar) + var(--sb));max-height:none;border-radius:0;border-width:0 0 0 1px}
-body.xf-land #xf-grab{display:none}
+body.xf-land #xf-grab,body.xf-land #xf-list #xf-lgrab{display:none}
+body.xf-land #xf-list{left:auto;right:0;width:var(--rw);top:var(--top);bottom:calc(var(--bar) + var(--sb));border-radius:0;border-width:0 0 0 1px;box-shadow:none}
+body.xf-land #xf-list .tw,body.xf-land #xf-list.xf-lfull .tw{max-height:none;flex:1 1 0}
 body.xf-land #xf-sheet .xf-sh{padding-top:8px}
 body.xf-land ul.xg-msg{right:calc(var(--rw) + 8px)}
 /* a desktop: the list, the plan and the picture, and the card as the right column */

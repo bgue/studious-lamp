@@ -821,7 +821,7 @@ try {
     const warn = await pp.evaluate(() => { const li = document.querySelector('#xo-gps-msg li'); if (!li) return null; const r = li.getBoundingClientRect(); return { t: li.textContent.slice(0, 60), shown: r.height > 0 && r.bottom > 0 }; });
     const mp = await rect(pp, '#xo-map');
     const a0 = await audit(pp);
-    check('phone portrait, GPS on and a warning showing: the plan top is at 48 px or less and fills 70% of the screen', !!warn?.shown && mp.y <= 48 && mp.h >= 0.7 * 844, JSON.stringify([warn, mp.y, Math.round(mp.h)]));
+    check('phone portrait, GPS on and a warning showing: the plan top is at 48 px or less and fills 60% of the screen (the list card and the Next bar of Update mode have the rest)', !!warn?.shown && mp.y <= 48 && mp.h >= 0.6 * 844, JSON.stringify([warn, mp.y, Math.round(mp.h)]));
     check('phone portrait: the page does not scroll (scrollHeight equals innerHeight, no sideways scroll)', a0.sh === a0.ih && a0.sw <= a0.iw, JSON.stringify([a0.sh, a0.ih, a0.sw, a0.iw]));
     check('phone portrait: no tappable element under 44 px and no text under 12 px', a0.tap.length === 0 && a0.txt.length === 0, JSON.stringify([a0.tap.slice(0, 4), a0.txt.slice(0, 4)]));
     check('phone portrait: exactly one pair of Prev and Next', JSON.stringify(await pairs(pp)) === '{"prev":1,"next":1}', JSON.stringify(await pairs(pp)));
@@ -833,13 +833,12 @@ try {
     const mp1 = await rect(pp, '#xo-map');
     check('phone portrait with an issue selected: no page scroll, no small target, no small text, one Prev and Next', a1.sh === a1.ih && a1.tap.length === 0 && a1.txt.length === 0 && JSON.stringify(await pairs(pp)) === '{"prev":1,"next":1}' && mp1.y <= 48, JSON.stringify([a1.sh, a1.ih, a1.tap.slice(0, 4), a1.txt.slice(0, 4), mp1.y]));
     await pp.screenshot({ path: join(fxAfter, 'phone-portrait-selected.png') });
-    // the list overlay and About
-    await pp.click('#xf-dots');
-    await pp.click('#xf-menu-list');
+    // the list (the at-rest card) and About
+    await pp.evaluate(() => window.XO.clear());
+    await pp.waitForTimeout(300);
     const a2 = await audit(pp);
     check('phone portrait, the list open: no small target, no small text, no page scroll', a2.tap.length === 0 && a2.txt.length === 0 && a2.sh === a2.ih, JSON.stringify([a2.tap.slice(0, 4), a2.txt.slice(0, 4), a2.sh, a2.ih]));
     await pp.screenshot({ path: join(fxAfter, 'phone-portrait-list.png') });
-    await pp.keyboard.press('Escape');
     await pp.click('#xf-dots');
     await pp.click('#xf-about-btn');
     const a3 = await audit(pp);
