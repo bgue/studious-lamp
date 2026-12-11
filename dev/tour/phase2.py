@@ -6,8 +6,8 @@
 Same method as `wave1.py` (see `tourkit.py`): a fresh SQLite ledger in a temporary directory, the
 real TUI driven headless, the frozen clock, and the leak check on every plain screenshot. The
 project is built once by the demo project generator (`seed_demo_project` from `wave1`); no
-network, no Postgres. It writes nineteen SVGs. Every actor is written ``user:<name>``: a bare name
-resolves to no account, so a screen that checks a read word (constraints, requisitions, work
+network, no Postgres. It writes twenty-seven SVGs. Every actor is written ``user:<name>``: a bare
+name resolves to no account, so a screen that checks a read word (constraints, requisitions, work
 orders, punch, scaffolds, the toolcrib) refuses it:
 
     01-iwps          the IWP register                          user:lhartmann
@@ -34,8 +34,18 @@ orders, punch, scaffolds, the toolcrib) refuses it:
     22-form-runner  the runner, mid-fill (question 3 of 7)     user:cbrooks (toolbox talk)
     23-intake-log   the Intake log (not made: no intake item exists yet, see the report)
     24-report-form-submissions  tl report form-submissions, CLI  user:cbrooks
+    25-certified-certify  tl certified certify, ls  user:ipetrov (controller), user:lhartmann
+    26-certified-read  tl certified show, activities, relationships  user:lhartmann
+    27-models-cli    tl model register, add-revision, scope, list, show  user:lhartmann
+    28-fragment-grammar  the tlf:1 parser on accepted and refused vectors (a library call)
 
 The forms shots (20 to 22, 24) are P200's own generator section (`dev/seed/demo_project/forms.py`).
+The shots 25 to 28 are transcripts, not screens: 25 and 26 run `tl certified` on the four published
+snapshots the generator already built for MAIN (shot 11), as the document controller, who holds the
+word `schedule.certify`; 27 runs `tl model` as the project engineer; 28 calls the fragment parser
+of `tl_core.locators` on vectors read from `docs/reference/viewer-contract/fragment-vectors.json`.
+The viewer pane, the preferences page, the web photo upload and the RFI create form are web
+pages and have no shot yet.
 """
 
 from __future__ import annotations
@@ -72,6 +82,10 @@ PERMIT = "P200-PTW-0001"  # an Active permit with three gas tests (the generator
 FILLER = "cbrooks"  # a foreman who fills forms: the forms log, the runner, the report
 FORM_SUBMISSION = "P200-FRM-0006"  # an Accepted pre-use check (the generator's fixed position 5)
 TOOLBOX_TALK = "TPL-0001"  # the published toolbox talk template
+CERTIFIER = "ipetrov"  # the document controller: holds schedule.certify through the role
+SCHEDULE = "MAIN"  # the schedule of P200 (four published snapshots, shot 11)
+MODELLER = AWP  # a plain `user` holds models.register; retiring a model needs the controller word
+FRAGMENT_VECTORS = REPO / "docs/reference/viewer-contract/fragment-vectors.json"
 
 
 async def _open(pilot: Pilot[Any], app: Any, make: Callable[[Any], Any], what: str) -> None:
@@ -259,6 +273,134 @@ def report_cli(ws: Workspace) -> None:
         "tl report form-submissions: one row per submission the signed-in person may read",
         [(f"tl report form-submissions --project {PROJECT}", out)],
     )
+
+
+def sign_in(ws: Workspace, name: str) -> None:
+    """Sign ``name`` in with the demo password; the session file is per person (``who``)."""
+    from dev.seed.demo_project.core import PASSWORD
+
+    ws.tl("login", name, "--password-stdin", stdin=PASSWORD + "\n", who=name)
+
+
+def certified_certify(ws: Workspace) -> None:
+    """25: certify published snapshots of MAIN (a refusal for a user, the controller's acts)."""
+    sign_in(ws, CERTIFIER)
+    sign_in(ws, AWP)
+    sh = tk.Shell(ws, "Certify a published schedule snapshot: the controller's act", 118)
+    sh.note(f"{SCHEDULE} has four published snapshots (shot 11). The number is the snapshot's.")
+    base = ("certified", "certify")
+    where = ("--project", PROJECT, "--schedule", SCHEDULE)
+    sh.note("lhartmann, a project engineer, may read schedules but not certify one")
+    sh.run(*base, "1", *where, "--kind", "baseline", who=AWP, ok=False)
+    sh.note("ipetrov, the document controller, certifies the week 1 file as the baseline")
+    sh.run(
+        *base, "1", *where, "--kind", "baseline", "--note", "Baseline: week 1 file", who=CERTIFIER
+    )
+    sh.run(*base, "3", *where, "--kind", "update", "--note", "Week 3 update", who=CERTIFIER)
+    sh.note("a newer snapshot certified as the same kind takes over; the week 3 one becomes past")
+    sh.run(*base, "4", *where, "--kind", "update", "--note", "Week 4 update", who=CERTIFIER)
+    sh.note("the same snapshot twice, and a kind that is not on the project's list, are refused")
+    sh.run(*base, "4", *where, "--kind", "update", who=CERTIFIER, ok=False)
+    sh.run(*base, "2", *where, "--kind", "handover", who=CERTIFIER, ok=False)
+    sh.run(
+        "certified", "ls", "--project", PROJECT, "--schedule", SCHEDULE, "--status", "all", who=AWP
+    )
+    sh.save("25-certified-certify")
+
+
+def certified_read(ws: Workspace) -> None:
+    """26: read what was certified: a past certification, a day before the first, the tables."""
+    sh = tk.Shell(
+        ws, "Read the schedule of record: a header, the activities, the relationships", 118
+    )
+    project = ("--project", PROJECT)
+    sh.note("as of a day before the first certification the answer is none, not an error")
+    sh.run("certified", "ls", *project, "--as-of", "2026-11-05", who=AWP)
+    sh.note("the week 3 update is past now: its header says which number replaced it")
+    sh.run("certified", "show", SCHEDULE, "2", *project, who=AWP)
+    sh.note("the rows of the current update, a page at a time (use --all for every page)")
+    sh.run("certified", "activities", SCHEDULE, "3", *project, "--limit", "4", who=AWP)
+    sh.run("certified", "relationships", SCHEDULE, "3", *project, "--limit", "3", who=AWP)
+    sh.save("26-certified-read")
+
+
+def models_cli(ws: Workspace) -> None:
+    """27: register an external and a stored model, add a revision and a scope, list, show."""
+    sh = tk.Shell(ws, "Models: register, add a revision and a scope, list and show", 118)
+    project = ("--project", PROJECT)
+    external = "https://files.example.com/pipe-rack-l2.ifc"
+    sh.note("an external model: the platform keeps the address and nothing else")
+    out = sh.run(
+        "model", "register", "Pipe rack, level 2 (vendor model)", *project,
+        "--locator", external, "--note", "First issue", who=MODELLER,
+    )  # fmt: skip
+    model = out.split()[-1]
+    sh.note("a stored model names a document of the project")
+    sh.run(
+        "model", "register", "Pipe rack general arrangement", *project,
+        "--document", "P200-100-GA-0001", who=MODELLER,
+    )  # fmt: skip
+    sh.note("an address that is not https is refused before anything is written")
+    sh.run(
+        "model", "register", "Plain http", *project,
+        "--locator", external.replace("https", "http"), who=MODELLER, ok=False,
+    )  # fmt: skip
+    sh.note("a new address of an external model is a new revision; a scope is a named part")
+    sh.run(
+        "model", "add-revision", model, *project,
+        "--locator", external.replace(".ifc", "-v2.ifc"), "--note", "After the clash review",
+        who=MODELLER,
+    )  # fmt: skip
+    sh.run(
+        "model", "scope", "add", model, "Level 2 slice", *project,
+        "--locator", external.replace(".ifc", "-slice.ifc"), "--link", IWP, who=MODELLER,
+    )  # fmt: skip
+    sh.run("model", "list", *project, who=MODELLER)
+    sh.run("model", "show", model, *project, who=MODELLER)
+    sh.note("retiring a model is a controller act")
+    sh.run("model", "retire", model, *project, "--reason", "superseded", who=MODELLER, ok=False)
+    sh.save("27-models-cli")
+
+
+def fragment_grammar(ws: Workspace) -> None:
+    """28: the tlf:1 parser on vectors of the kit: accepted ones print canonical, refused ones
+    carry a reason class inside and the one text outside."""
+    import json
+
+    from tl_core.locators.fragment import (
+        REFUSAL_TEXT,
+        FragmentError,
+        parse_fragment,
+        print_fragment,
+    )
+
+    vectors = json.loads(FRAGMENT_VECTORS.read_text(encoding="utf-8"))
+    accept = {v["id"]: v for v in vectors["accept"]}
+    refuse = {v["id"]: v for v in vectors["refuse"]}
+    sh = tk.Shell(ws, "The fragment grammar tlf:1: the parser on vectors of the kit", 130)
+    sh.note("no tl command exists for this: the pure function of tl_core.locators.fragment")
+    sh.note("vectors come from docs/reference/viewer-contract/fragment-vectors.json")
+    for name in ("ex4", "ex8"):
+        text = accept[name]["input"]
+        parsed = parse_fragment(text)
+        sh.line(f'parse_fragment("{text}")', repr(parsed))
+        sh.line("print_fragment(_)", print_fragment(parsed))
+        sh.blank()
+    for name in ("r-key-order-e-before-s", "r-percent", "r-bad-camera-fov-0"):
+        text = refuse[name]["input"]
+        try:
+            parse_fragment(text)
+        except FragmentError as exc:
+            reason = exc.reason
+            shown = str(exc)
+        else:
+            raise tk.TourFailed(f"vector {name} was accepted")
+        tk.expect(reason == refuse[name]["reason"], f"{name}: reason {reason}")
+        tk.expect(shown == REFUSAL_TEXT, f"{name}: the text was {shown!r}")
+        sh.line(
+            f'parse_fragment("{text}")', f"FragmentError: {shown}  (class {reason}, kept inside)"
+        )
+    sh.save("28-fragment-grammar")
 
 
 def shots(ws: Workspace) -> None:
@@ -456,6 +598,10 @@ def shots(ws: Workspace) -> None:
     form_submission(ws)
     form_runner(ws)
     report_cli(ws)
+    certified_certify(ws)
+    certified_read(ws)
+    models_cli(ws)
+    fragment_grammar(ws)
 
 
 def main(argv: list[str] | None = None) -> int:
