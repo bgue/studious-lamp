@@ -3,6 +3,8 @@
 What changed in the X-ray viewer, newest first. One section per release; the number is the viewer download number
 (`tools/viewer-release.txt`). The viewer shows the newest section once, the first time you open a new version.
 
+## Unreleased
+
 ## v50 - 2026-12-11
 
 - **Field page: an optional 3D mini-model.** Export for the field has **Interactive 3D (adds about N)** under More options (off by default, and off gives the same file as before). It packs the parts round each issue (3, 5 or 10 m, from 0.5 m under the floor to 1.5 m above the pin) in a small format of its own, within 150,000 triangles and 1 MB for 20 issues, and the page opens it from an **Open 3D** button: turn, pan and zoom by touch, tap a pin to select the issue, cut up and down, level chips, no frames drawn when idle. A phone without WebGL keeps the picture and says so; the page still asks the network for nothing. New operator parameters `model3d` and `model3dRadius`.
