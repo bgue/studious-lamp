@@ -3,7 +3,8 @@
 The entry point ``throughline.modules`` / ``models`` names ``spec``. Five commands, each marked
 excluded from delegation in its row (authorization is closed for agents: no access word of this
 module is an agent word), a CLI group, the confidential source of an external model, and the read
-router of the models list and detail (``read_routers``, P2-VP2-T10). There is no tool yet.
+router of the models list and detail (``read_routers``, P2-VP2-T10), and the three read-only
+tools (``tools``, P2-MOD2 S5).
 """
 
 from __future__ import annotations
@@ -77,4 +78,5 @@ def spec() -> ModuleSpec:
         commands="tl_mod_models.module:COMMANDS",
         read_routers=("tl_mod_models.routes:router",),
         cli_groups=("tl_mod_models.cli:model_app",),
+        tools=("tl_mod_models.tools:register_models_tools",),
     )

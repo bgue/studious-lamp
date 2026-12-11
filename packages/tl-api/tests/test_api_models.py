@@ -3,9 +3,9 @@ revisions and scopes.
 
 The ledger is built by the Models test world (``tl_testkit.models.world``, imported the way
 ``test_api_qr.py`` imports its world). Readers: a person with no clearance (``uma``), a document
-controller (``dora``), a company admin (``ada``) and the agent token ``bot``. The agent is refused
-before any read. A hidden, unknown, other-project or malformed model answers the same 404; no body
-carries a total, a count or a next page.
+controller (``dora``), a company admin (``ada``) and the agent token ``bot``. The agent is decided
+by the word ``models.view`` before any read (P2-MOD2 S5). A hidden, unknown, other-project or
+malformed model answers the same 404; no body carries a total, a count or a next page.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from tl_core import confidentiality as cf
-from tl_core.auth import accounts, sessions
+from tl_core.auth import accounts, module_roles, sessions
 from tl_mod_models import views
 from tl_mod_models.notice import EXTERNAL_NOTICE
 from tl_testkit.api.harness import Harness
@@ -159,14 +159,36 @@ def test_the_two_routes_are_registered_once(rig: Rig) -> None:
     assert ops.count("models_list") == 1 and ops.count("models_get") == 1
 
 
-def test_an_agent_is_refused_before_any_read(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("a view ran for an agent")
+def test_an_agent_holding_the_word_reads_as_the_lowest_clearance(rig: Rig) -> None:
+    """P2-MOD2 S5 (owner principle 2026-12-11): the route action is an agent action and the word
+    ``models.view`` decides; an agent reads what a person with no clearance reads."""
+    ids = rig.s.ids
+    listed = rig.ids_of("bot")
+    assert set(listed) == set(rig.ids_of("uma")) and ids["secret"] not in listed
+    assert rig.detail("bot", ids["open"]).status_code == 200
+    hidden, missing = rig.detail("bot", ids["secret"]), rig.detail("bot", "NO-SUCH-ID")
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.json() == missing.json() and hidden.json()["error"] == NOT_FOUND_CODE
 
+
+def test_an_agent_without_the_word_is_refused_before_any_read(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("a view ran for an agent without the word")
+
+    real = module_roles._derived  # pyright: ignore[reportPrivateUsage]
+
+    def derived(table: Any, holder: Any, module: str) -> frozenset[str]:
+        return frozenset() if holder.actor == "agent:bot" else real(table, holder, module)
+
+    monkeypatch.setattr(module_roles, "_derived", derived)
     monkeypatch.setattr(views, "list_models", refuse)
     monkeypatch.setattr(views, "get_model", refuse)
     assert rig.list("bot").status_code == FORBIDDEN_STATUS
     assert rig.detail("bot", rig.s.ids["open"]).status_code == FORBIDDEN_STATUS
+    monkeypatch.undo()
+    assert rig.list("bot").status_code == 200
 
 
 @pytest.mark.parametrize("who", ["uma", "dora", "ada"])

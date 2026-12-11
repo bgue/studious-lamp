@@ -58,14 +58,27 @@ def test_five_commands_with_their_words_and_no_viewpoint_command() -> None:
     assert not spec().generic_commands
 
 
-def test_the_words_are_in_the_table_and_no_agent_may_use_them() -> None:
+def test_the_words_are_in_the_table_and_only_the_read_word_is_an_agent_action() -> None:
+    """P2-MOD2 S5 (owner principle 2026-12-11): an agent reads the Models like a person holding
+    the same word; the three command words stay closed."""
     table = load_access_words()
     assert {w: table[w] for w in WORDS} == WORDS
     from tl_core.auth.provider import AGENT_ACTIONS
     from tl_mcp.identity import MCP_ACTIONS
 
-    assert not set(WORDS) & set(AGENT_ACTIONS)
-    assert not [a for a in (*AGENT_ACTIONS, *MCP_ACTIONS) if "model" in a]
+    assert {"models.view", "locations.read"} <= set(AGENT_ACTIONS)
+    assert not {"models.register", "models.retire"} & set(AGENT_ACTIONS)
+    assert not {"models.register", "models.retire"} & set(MCP_ACTIONS)
+    # no command of the module is an agent word, and no command is a tool
+    for command in spec().command_words:
+        assert f"command.{command}" not in {*AGENT_ACTIONS, *MCP_ACTIONS}
+        assert f"control.command.{command}" not in {*AGENT_ACTIONS, *MCP_ACTIONS}
+    assert sorted(a for a in (*AGENT_ACTIONS, *MCP_ACTIONS) if "model" in a) == [
+        "mcp.get_model",
+        "mcp.list_models",
+        "models.view",
+    ]
+    assert "mcp.get_locations" in MCP_ACTIONS
 
 
 def test_every_row_is_marked_excluded_from_delegation() -> None:
@@ -85,9 +98,10 @@ def test_the_hooks_name_the_modules_own_package_and_resolve() -> None:
     built = spec()
     assert str(built.commands).startswith("tl_mod_models")
     assert all(ref.startswith("tl_mod_models") for ref in built.cli_groups)
-    assert built.read_routers == ("tl_mod_models.routes:router",) and not built.tools
+    assert built.read_routers == ("tl_mod_models.routes:router",)
+    assert built.tools == ("tl_mod_models.tools:register_models_tools",)
     assert resolve_hook(built, "commands") and len(resolve_hook(built, "cli_groups")) == 1
-    assert len(resolve_hook(built, "read_routers")) == 1
+    assert len(resolve_hook(built, "read_routers")) == 1 and len(resolve_hook(built, "tools")) == 1
     assert MODULE not in hook_failures()
 
 

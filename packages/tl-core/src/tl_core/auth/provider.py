@@ -52,6 +52,11 @@ AGENT_ACTIONS = frozenset(
         "feed.read",
         "file.read",
         "link.read",
+        # P2-MOD2 S5 (owner principle 2026-12-11, D5): an agent reads where a record sits and the
+        # Models reads like a person holding the same word; the route and the tools still ask the
+        # module word `models.view` and the class filter. No Models command is an agent action.
+        "locations.read",
+        "models.view",
         "openapi.read",
         "proposal.read",
         # An agent may call these two so the service can answer ProposalDeciderError (403
