@@ -33,7 +33,7 @@ def _registry(build_docs: Build, *, depends: bool = False) -> tuple[PackageRegis
 def test_the_company_uses_the_highest_version_whatever_its_origin(build_docs: Build) -> None:
     registry, newer = _registry(build_docs)
     keys = [d.key() for d in registry.adopted("company")]
-    assert keys == [newer.key()]
+    assert keys == [newer.key(), "tl.spatial@1.0.0"]
 
 
 def test_a_project_does_not_get_a_ledger_version_it_has_not_pinned(build_docs: Build) -> None:
@@ -41,7 +41,7 @@ def test_a_project_does_not_get_a_ledger_version_it_has_not_pinned(build_docs: B
     registry = PackageRegistry(docs)
     registry.add(_next_company(docs), origin="ledger")
     keys = [d.key() for d in registry.adopted("project:P123")]
-    assert keys == ["co.acme.engineering@3.2.0"]
+    assert keys == ["co.acme.engineering@3.2.0", "tl.spatial@1.0.0"]
 
 
 def test_a_project_gets_the_version_it_pinned(build_docs: Build) -> None:
@@ -49,7 +49,7 @@ def test_a_project_gets_the_version_it_pinned(build_docs: Build) -> None:
     registry = PackageRegistry(docs)
     registry.add(_next_company(docs), origin="ledger")
     keys = [d.key() for d in registry.adopted("project:P123", {"co.acme.engineering": "3.3.0"})]
-    assert keys == ["co.acme.engineering@3.3.0"]
+    assert keys == ["co.acme.engineering@3.3.0", "tl.spatial@1.0.0"]
 
 
 def test_a_pin_may_name_a_directory_version_below_the_highest(build_docs: Build) -> None:
@@ -57,7 +57,7 @@ def test_a_pin_may_name_a_directory_version_below_the_highest(build_docs: Build)
     registry = PackageRegistry(docs)
     registry.add(_next_company(docs, "3.1.0"), origin="directory")
     keys = [d.key() for d in registry.adopted("project:P999", {"co.acme.engineering": "3.1.0"})]
-    assert keys == ["co.acme.engineering@3.1.0"]
+    assert keys == ["co.acme.engineering@3.1.0", "tl.spatial@1.0.0"]
 
 
 def test_a_pin_that_disagrees_with_a_package_of_the_project_is_an_error(build_docs: Build) -> None:

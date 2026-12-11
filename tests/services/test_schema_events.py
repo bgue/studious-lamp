@@ -73,9 +73,17 @@ def test_the_first_reload_records_every_scope(db: DbTarget, packages: Path) -> N
         "scope": "project:P123",
         "effective_schema_hash": provider.effective("project:P123").hash,
         "previous_hash": None,
-        "packages": ["co.acme.engineering@3.2.0", "prj.P123@1.0.0", "x.P123@1.4.0"],
+        "packages": [
+            "co.acme.engineering@3.2.0",
+            "prj.P123@1.0.0",
+            "tl.spatial@1.0.0",
+            "x.P123@1.4.0",
+        ],
     }
-    assert by_scope["company"].payload["packages"] == ["co.acme.engineering@3.2.0"]
+    assert by_scope["company"].payload["packages"] == [
+        "co.acme.engineering@3.2.0",
+        "tl.spatial@1.0.0",
+    ]
 
 
 def test_recording_is_idempotent(db: DbTarget, packages: Path) -> None:

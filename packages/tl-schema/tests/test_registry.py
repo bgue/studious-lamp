@@ -84,7 +84,7 @@ def test_load_package_requires_the_canonical_file_name(tmp_path: Path, fixture_d
 
 def test_from_directory_loads_the_fixtures(fixture_dir: Path) -> None:
     registry = PackageRegistry.from_directory(fixture_dir)
-    assert registry.names() == ["co.acme.engineering", "prj.P123", "x.P123"]
+    assert registry.names() == ["co.acme.engineering", "prj.P123", "tl.spatial", "x.P123"]
     assert registry.versions("x.P123") == ["1.4.0"]
     assert registry.get("prj.P123", "1.0.0").kind == "project"
     assert registry.latest("co.acme.engineering").version == "3.2.0"
@@ -143,14 +143,19 @@ def test_company_scope_adopts_the_latest_company_packages(build_docs: Build) -> 
         raw["co.acme.engineering@3.3.0"] = newer
 
     adopted = registry_of(build_docs, mutate).adopted("company")
-    assert keys(adopted) == ["co.acme.engineering@3.3.0"]
+    assert keys(adopted) == ["co.acme.engineering@3.3.0", "tl.spatial@1.0.0"]
 
 
 def test_project_scope_adopts_company_extension_then_project_documents(
     build_docs: Build,
 ) -> None:
     adopted = registry_of(build_docs).adopted("project:P123")
-    assert keys(adopted) == ["co.acme.engineering@3.2.0", "x.P123@1.4.0", "prj.P123@1.0.0"]
+    assert keys(adopted) == [
+        "co.acme.engineering@3.2.0",
+        "tl.spatial@1.0.0",
+        "x.P123@1.4.0",
+        "prj.P123@1.0.0",
+    ]
 
 
 def test_a_pin_beats_a_newer_company_version(build_docs: Build) -> None:
@@ -161,7 +166,10 @@ def test_a_pin_beats_a_newer_company_version(build_docs: Build) -> None:
 
     registry = registry_of(build_docs, mutate)
     assert keys(registry.adopted("project:P123"))[0] == "co.acme.engineering@3.2.0"
-    assert keys(registry.adopted("company")) == ["co.acme.engineering@3.3.0"]
+    assert keys(registry.adopted("company")) == [
+        "co.acme.engineering@3.3.0",
+        "tl.spatial@1.0.0",
+    ]
 
 
 def test_unpinned_company_packages_come_in_at_their_latest(build_docs: Build) -> None:
@@ -177,6 +185,7 @@ def test_unpinned_company_packages_come_in_at_their_latest(build_docs: Build) ->
     assert keys(adopted) == [
         "co.acme.engineering@3.2.0",
         "co.acme.piping@1.0.0",
+        "tl.spatial@1.0.0",
         "x.P123@1.4.0",
         "prj.P123@1.0.0",
     ]
@@ -184,7 +193,7 @@ def test_unpinned_company_packages_come_in_at_their_latest(build_docs: Build) ->
 
 def test_a_project_without_packages_adopts_the_company_set(build_docs: Build) -> None:
     adopted = registry_of(build_docs).adopted("project:P999")
-    assert keys(adopted) == ["co.acme.engineering@3.2.0"]
+    assert keys(adopted) == ["co.acme.engineering@3.2.0", "tl.spatial@1.0.0"]
 
 
 def test_the_highest_project_package_version_wins(build_docs: Build) -> None:

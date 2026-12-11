@@ -334,6 +334,12 @@ def test_promoted_column_plan() -> None:
     assert [(c.name, c.linkml_type) for c in columns] == [
         ("pset__valve_data__size_in", "decimal"),
         ("pset__valve_data__body_material", "string"),
+        ("pset__xref__kind", "string"),
+        ("pset__xref__document_id", "string"),
+        ("pset__xref__revision_id", "string"),
+        ("pset__xref__scope_id", "string"),
+        ("pset__xref__viewpoint_id", "string"),
+        ("pset__xref__page", "integer"),
     ]
     assert split_column("pset__valve_data__size_in") == ("valve_data", "size_in")
     assert split_column("psets_json") is None
@@ -356,7 +362,16 @@ def test_ensure_adds_columns_once_and_backfills(engine: Engine) -> None:
     schema = effective_schema()
     with engine.begin() as conn:
         added = ensure_promoted_columns(conn, schema)
-    assert added == ["pset__valve_data__size_in", "pset__valve_data__body_material"]
+    assert added == [
+        "pset__valve_data__size_in",
+        "pset__valve_data__body_material",
+        "pset__xref__kind",
+        "pset__xref__document_id",
+        "pset__xref__revision_id",
+        "pset__xref__scope_id",
+        "pset__xref__viewpoint_id",
+        "pset__xref__page",
+    ]
     row = record(engine)
     assert row["pset__valve_data__size_in"] == 4
     assert row["pset__valve_data__body_material"] == "CS"

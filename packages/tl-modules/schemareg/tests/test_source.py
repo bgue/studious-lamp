@@ -81,7 +81,8 @@ def test_a_package_that_no_longer_parses_is_left_out(world: RegistryWorld) -> No
     assert list(source(world).snapshot().documents) == []
     # and the provider still serves the directory's packages
     world.provider.reload()
-    assert [p.version for p in world.provider.effective("company").packages] == ["3.2.0"]
+    company = world.provider.effective("company").packages
+    assert [p.version for p in company if p.name == "co.acme.engineering"] == ["3.2.0"]
 
 
 def test_a_ledger_without_the_tables_gives_an_empty_state(tmp_path) -> None:  # type: ignore[no-untyped-def]
@@ -96,7 +97,8 @@ def test_a_ledger_without_the_tables_gives_an_empty_state(tmp_path) -> None:  # 
     assert bare.token() == "none" and list(bare.snapshot().documents) == []
     provider = DirectorySchemaProvider()
     provider.attach_registry(bare)
-    assert [p.version for p in provider.effective("company").packages] == ["3.2.0"]
+    company = provider.effective("company").packages
+    assert [p.version for p in company if p.name == "co.acme.engineering"] == ["3.2.0"]
 
 
 def test_a_package_that_does_not_fit_is_left_out_of_the_schema(world: RegistryWorld) -> None:

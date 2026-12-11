@@ -33,7 +33,12 @@ def test_a_pin_to_a_non_company_package_is_skipped_by_adopt_and_reported_by_chec
 
     registry = PackageRegistry(build_docs(mutate))
     adopted = [d.key() for d in registry.adopted("project:P123")]
-    assert adopted == ["co.acme.engineering@3.2.0", "x.P123@1.4.0", "prj.P123@1.0.0"]
+    assert adopted == [
+        "co.acme.engineering@3.2.0",
+        "tl.spatial@1.0.0",
+        "x.P123@1.4.0",
+        "prj.P123@1.0.0",
+    ]
     with pytest.raises(PackageError) as caught:
         registry.check()
     assert "not a company package" in str(caught.value)

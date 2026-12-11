@@ -21,7 +21,11 @@ def valve(raw: Raw) -> dict[str, Any]:
     return props
 
 
-def test_the_fixtures_have_exactly_one_warning(build_docs: Build) -> None:
+XREF_PROMOTED = ["document_id", "kind", "page", "revision_id", "scope_id", "viewpoint_id"]
+
+
+def test_the_fixtures_have_exactly_these_warnings(build_docs: Build) -> None:
+    """One in the engineering fixture, and the six promoted ``xref`` fields of ``tl.spatial``."""
     issues = lint_documents(build_docs())
     assert issues == [
         LintIssue(
@@ -30,7 +34,17 @@ def test_the_fixtures_have_exactly_one_warning(build_docs: Build) -> None:
             package="co.acme.engineering@3.2.0",
             path="psets.valve_data.properties.body_material",
             message="promoted property has no exact_mappings",
-        )
+        ),
+        *[
+            LintIssue(
+                severity="warning",
+                rule="L004",
+                package="tl.spatial@1.0.0",
+                path=f"psets.xref.properties.{name}",
+                message="promoted property has no exact_mappings",
+            )
+            for name in XREF_PROMOTED
+        ],
     ]
 
 
@@ -87,7 +101,8 @@ def test_l004_promoted_without_mappings(build_docs: Build) -> None:
     def mutate(raw: Raw) -> None:
         valve(raw)["body_material"]["exact_mappings"] = ["cfihos:CFIHOS-40000999"]
 
-    assert lint_documents(build_docs(mutate)) == []
+    found = [i for i in lint_documents(build_docs(mutate)) if i.package != "tl.spatial@1.0.0"]
+    assert found == []  # the six promoted xref fields have no standard to map to (pinned above)
 
 
 def test_l005_similar_property_names(build_docs: Build) -> None:

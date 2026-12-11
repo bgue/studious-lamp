@@ -1,0 +1,78 @@
+# Platform spatial package (P2-MOD2 S1, ADR-0033 decision 6). One property set, `xref`: the place in a
+# model or on a drawing that a record refers to. Six id-like fields are promoted columns, so the
+# locations read and the reverse read are indexed reads on cur_core_record. A string has no length bound
+# in the package language, so the two text limits are patterns (conformance, not a refused write); the
+# write guard that refuses a bad xref is a later piece (S6). Lives at the top of this directory so every
+# scope adopts it by default.
+package: tl.spatial
+version: 1.0.0
+kind: company
+title: Throughline spatial references
+description: The xref property set that lets a record say which model or drawing place it refers to.
+
+code_lists:
+  XrefKind:
+    description: Whether a location points into a model or onto a drawing page.
+    value_list_policy: closed
+    values:
+      - {code: model, label: Model}
+      - {code: drawing, label: Drawing}
+
+psets:
+  xref:
+    label: Location
+    description: The model or drawing place a record refers to, as a document, a revision and a position.
+    applies_to:
+      - requisitions.LaborRequisition
+      - requisitions.MaterialRequisition
+      - requisitions.GeneralRequisition
+      - quality.PunchItem
+      - correspondence.TechnicalItem
+      - quality.Inspection
+    enforcement: locked
+    adoption: mandatory
+    custom_section: {allowed: false}
+    properties:
+      kind:
+        label: Kind
+        description: Whether the location is in a model or on a drawing.
+        range: XrefKind
+        value_list_policy: closed
+        materialize: true
+      document_id:
+        label: Document
+        description: The record id of the model or drawing document.
+        range: ref
+        materialize: true
+      revision_id:
+        label: Revision
+        description: The record id of the document revision; empty when the location floats to the current one.
+        range: ref
+        materialize: true
+      scope_id:
+        label: Scope
+        description: The record id of the scope inside the document, when there is one.
+        range: ref
+        materialize: true
+      viewpoint_id:
+        label: Viewpoint
+        description: The record id of a saved viewpoint, when there is one.
+        range: ref
+        materialize: true
+      page:
+        label: Page
+        description: The page of a drawing; drawings only.
+        range: int
+        minimum: 1
+        maximum: 9999
+        materialize: true
+      fragment:
+        label: Fragment
+        description: The canonical fragment string that names the place, at most 6000 characters.
+        range: string
+        pattern: "^[\\s\\S]{0,6000}$"
+      location_text:
+        label: Location text
+        description: A plain-text name for the place, at most 200 characters.
+        range: string
+        pattern: "^[\\s\\S]{0,200}$"
