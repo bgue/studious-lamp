@@ -5,6 +5,7 @@ What changed in the X-ray viewer, newest first. One section per release; the num
 
 ## Unreleased
 
+- Field page on a phone: the issue sheet now reads first. It shows the title, one line of type, status, priority and due date, and the description (three lines when the sheet is closed, all of it at half height), then the marks, note and photo, then the picture and the details. A **More ▲** / **Less ▼** button opens and closes the sheet, and a tap on the description opens it. On a portrait phone the plan fills the width and the 3D picture shows only under the **3D** button.
 ## v50 - 2026-12-11
 
 - **Field page: an optional 3D mini-model.** Export for the field has **Interactive 3D (adds about N)** under More options (off by default, and off gives the same file as before). It packs the parts round each issue (3, 5 or 10 m, from 0.5 m under the floor to 1.5 m above the pin) in a small format of its own, within 150,000 triangles and 1 MB for 20 issues, and the page opens it from an **Open 3D** button: turn, pan and zoom by touch, tap a pin to select the issue, cut up and down, level chips, no frames drawn when idle. A phone without WebGL keeps the picture and says so; the page still asks the network for nothing. New operator parameters `model3d` and `model3dRadius`.

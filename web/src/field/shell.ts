@@ -10,6 +10,8 @@
 import { $, Movable, button, el, media } from './dom';
 import { mountNav } from './nav';
 import type { NavBar } from './nav';
+import { metaLine, moreControl, readGroups } from './reader';
+import type { PropGroup } from './reader';
 import { plural } from './text';
 import type { XoApi } from './xo';
 
@@ -146,14 +148,19 @@ export function mountShell(xo: XoApi): Shell | null {
   const grab = button('xf-grab', '', 'Expand or collapse the issue sheet', () => { if (dragged) { dragged = false; return; } setSheet(sheetState === 'peek' ? 'half' : sheetState === 'half' ? 'full' : 'peek'); }, 'xf-grab');
   const shT = el('strong', { id: 'xf-sh-t' });
   const shClose = button('xf-sh-x', 'Close', 'Close the issue sheet', () => { dismissed = true; paintSheet(); });
+  const moreBtn = button('xf-sh-more', 'More ▲', null, () => setSheet(moreControl(sheetState).next), 'xf-more-btn');
+  moreBtn.setAttribute('aria-expanded', 'false');
   const shSub = el('div', { id: 'xf-sh-sub' });
+  // the description is read first: a tap on its excerpt in the peek opens the half sheet
+  const shDesc = el('div', { id: 'xf-sh-desc', attrs: { hidden: '' } });
+  shDesc.addEventListener('click', () => { if (sheetState === 'peek' && !body.classList.contains('xf-land')) setSheet('half'); });
   const shHost = el('div', { id: 'xf-marks-host' });
   const shBody = el('div', { id: 'xf-sh-body' });
   const hereBtn = button('xf-here', 'I’m at this pin', 'The dot is off: I am standing at this pin', () => click('xo-here'), 'xf-here');
   hereBtn.hidden = true;
   const links = el('div', { id: 'xf-sh-links' }, [hereBtn]);
   shBody.append(links);
-  sheet.append(grab, el('div', { cls: 'xf-sh' }, [shT, shClose]), shSub, shHost, shBody);
+  sheet.append(el('div', { cls: 'xf-shead' }, [grab, el('div', { cls: 'xf-sh' }, [shT, moreBtn, shClose])]), shSub, shDesc, shHost, shBody);
   document.body.append(sheet);
   const setSheetH = (): void => { const portrait = body.classList.contains('xf-phone') && !body.classList.contains('xf-land'); body.style.setProperty('--sheet-h', !sheet.hidden && portrait ? `${sheet.offsetHeight}px` : '0px'); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setSheetH).observe(sheet);
@@ -173,6 +180,35 @@ export function mountShell(xo: XoApi): Shell | null {
     if (!row || row.cells.length < 3) return '';
     return [row.cells[1]!.textContent, row.cells[2]!.textContent].filter((x) => x).join(' · ');
   }
+  // what the page script put in the properties block, read as text: the meta line and the description (the block itself stays below, as the details)
+  function readProps(): { meta: string; desc: string } {
+    const c = $('xo-pp-c');
+    const groups: PropGroup[] = [];
+    if (c) {
+      for (const d of Array.from(c.querySelectorAll(':scope > details.xo-g'))) {
+        const title = (d.querySelector(':scope > summary')?.textContent || '').trim();
+        const rows: Array<[string, string]> = [];
+        d.querySelectorAll(':scope > dl > dt').forEach((dt) => rows.push([(dt.textContent || '').trim(), (dt.nextElementSibling?.textContent || '').trim()]));
+        groups.push({ title, rows, text: d.querySelector(':scope > p')?.textContent || '' });
+        d.classList.toggle('xf-dup', title === 'Description');
+        d.classList.toggle('xf-pic', title === 'Picture');
+      }
+    }
+    const r = readGroups(groups);
+    const n = xo.sel();
+    return { meta: metaLine(r, n === null ? '' : rowText(n)), desc: r.desc };
+  }
+  function paintReader(): void {
+    const n = xo.sel();
+    if (n === null) { shSub.textContent = 'Tap a pin on the plan, or use Next.'; shDesc.textContent = ''; shDesc.hidden = true; return; }
+    const r = readProps();
+    shSub.textContent = r.meta;
+    shDesc.textContent = r.desc;
+    shDesc.hidden = !r.desc;
+    shDesc.classList.toggle('xf-tap', sheetState === 'peek');
+  }
+  const ppc = $('xo-pp-c');
+  if (ppc && typeof MutationObserver !== 'undefined') new MutationObserver(() => paintReader()).observe(ppc, { childList: true });
   function paintSheet(): void {
     const n = xo.sel();
     const land = body.classList.contains('xf-land');
@@ -182,10 +218,14 @@ export function mountShell(xo: XoApi): Shell | null {
     setSheetH();
     body.classList.toggle('xf-sheet-on', show);
     grab.setAttribute('aria-expanded', String(sheetState !== 'peek'));
-    if (n === null) { shT.textContent = 'No issue selected'; shSub.textContent = 'Tap a pin on the plan, or use Next.'; hereBtn.hidden = true; return; }
+    const mc = moreControl(sheetState);
+    moreBtn.textContent = mc.label;
+    moreBtn.setAttribute('aria-expanded', String(sheetState !== 'peek'));
+    moreBtn.setAttribute('aria-label', sheetState === 'peek' ? 'More: open the issue sheet' : sheetState === 'half' ? 'More: open the sheet to full height' : 'Less: close the sheet to a strip');
+    paintReader();
+    if (n === null) { shT.textContent = 'No issue selected'; hereBtn.hidden = true; return; }
     const pin = xo.pins.find((p) => p.n === n);
     shT.textContent = `#${n} ${pin ? pin.t : ''}`;
-    shSub.textContent = rowText(n);
     const f = xo.fix();
     hereBtn.hidden = !(f && !f.far && f.acc > 15);
   }
@@ -207,6 +247,7 @@ export function mountShell(xo: XoApi): Shell | null {
   }
   function setSurface(which: 'plan' | '3d'): void {
     const want3 = which === '3d';
+    surfaceClass(which);
     const pressed = (id: string): boolean => $(id)?.getAttribute('aria-pressed') === 'true';
     if (want3) { if (!pressed('xo-t-3d')) click('xo-t-3d'); if (pressed('xo-t-plan')) click('xo-t-plan'); }
     else { if (!pressed('xo-t-plan')) click('xo-t-plan'); if (pressed('xo-t-3d')) click('xo-t-3d'); }
@@ -218,6 +259,8 @@ export function mountShell(xo: XoApi): Shell | null {
     $('xf-view-plan')?.setAttribute('aria-pressed', String(!three));
     $('xf-view-3d')?.setAttribute('aria-pressed', String(three));
   }
+  // portrait phone: one picture at a time, by this class (the CSS hides the other); the page's own toggles are kept in step by clicks
+  function surfaceClass(which: 'plan' | '3d'): void { body.classList.toggle('xf-s3d', which === '3d'); }
   const panel = $('xo-pp');
   const mq = media(PHONE_Q, () => applyMode());
   const ml = media(LAND_Q, () => applyMode());
@@ -241,7 +284,8 @@ export function mountShell(xo: XoApi): Shell | null {
     if (sheetMode) { mvContent?.to(shBody); mvTurn?.to(links, links.firstChild); mvDir?.to(links, links.firstChild); }
     else for (const m of movables) m.home();
     if (marks) placeMarks(marks);
-    if (phone && has3d) setSurface('plan');
+    if (phone && has3d) { setSurface('plan'); if (document.readyState !== 'complete') window.addEventListener('load', () => { if (!body.classList.contains('xf-s3d')) setSurface('plan'); }, { once: true }); }
+    else surfaceClass('plan');
     paintSheet();
     xo.refit();
     requestAnimationFrame(() => { if (xo.sel() === null) click('xo-fit'); });

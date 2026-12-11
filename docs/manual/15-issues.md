@@ -469,8 +469,12 @@ form names the issues itself: `export field "Walk" for issues within 15 m of iss
 
 **The page on a phone.** The exported page has one shape on a phone and another on a desktop. On a phone (a narrow screen, or a short
 touch screen turned sideways) the top bar is 48 px: the file title, how many issues are done, **Send** and **Menu**. The plan fills the rest of
-the screen, so the page itself never scrolls. A bottom sheet shows the selected issue: a strip with its number, title and distance, pulled up to
-half height or full height for the properties, the 3D picture and **Open in Maps (online)**. **Menu** has **List of issues** (the table as a
+the screen, so the page itself never scrolls. A bottom sheet shows the selected issue, reading first: the title, one line (type, status, priority and due date,
+whatever the issue has) and the description. The closed sheet shows the first three lines of the description and the four marks; **More ▲**
+(or a tap on the description, or the grip) opens it to half height, with the full description, the marks, the note and the photo, and to full
+height for the picture, the properties and **Open in Maps (online)**; **Less ▼** closes it. An issue without a description shows no
+description line. With a 3D picture in the file, **Plan** and **3D** in the top bar switch between the plan and the picture, each across the
+full width of a portrait phone. **Menu** has **List of issues** (the table as a
 full-screen list) and **About this file** (the legend, site progress, privacy and the calibration). On the plan the **Fit** and **Locate**
 buttons float over the corner; **Locate** goes through Show me, Follow me and Heading up. Turned sideways, the plan keeps the left part
 of the screen and the sheet is a column on the right. On a desktop the old toolbar, the layout row and the properties column stay, with the
