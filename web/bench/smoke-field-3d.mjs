@@ -1,8 +1,8 @@
 // Smoke test of the interactive 3D mini-model (WP9, WP10 of docs/design/field-export-review.md), on /?model=fzk-haus:
 //   - the viewer exports the same 3 issues twice (model off, model on); the dialog shows "Interactive 3D (adds about N)" and the sizes are printed;
 //   - the page with the model keeps default-src 'none' and connect-src 'none'; the request log of every run is the file only;
-//   - load time before "Open 3D" is the same with and without the model (median of 5, within 50 ms);
-//   - desktop Chromium (SwiftShader): Open 3D to the first frame, canvas pixels (not blank), 3D pins, tap on a pin selects the issue and the plan and the list
+//   - load time before "Rotate 3D" is the same with and without the model (median of 5, within 50 ms);
+//   - desktop Chromium (SwiftShader): Rotate 3D to the first frame, canvas pixels (not blank), 3D pins, tap on a pin selects the issue and the plan and the list
 //     follow, selecting from the list flies the camera, Cut + and Cut - move the cut, a level chip sets the cut, no frames drawn while idle for 2 s,
 //     webglcontextlost shows the picture with "Tap to try again", a second tap opens it again;
 //   - phone (iPhone 13 context, touch, scale 2): the same page, screenshots of the poster, the 3D view, a selected issue and the cut;
@@ -117,7 +117,7 @@ try {
   };
   const newLog = () => { const l = []; l.errors = []; return l; };
 
-  // load time before Open 3D: median of 5 loads, with and without the model
+  // load time before Rotate 3D: median of 5 loads, with and without the model
   const loadTime = async (url) => {
     const ts = [];
     for (let i = 0; i < 5; i++) {
@@ -132,7 +132,7 @@ try {
     return ts[2];
   };
   const tOff = await loadTime(urlOff), tOn = await loadTime(urlOn);
-  check('load time before Open 3D is within 50 ms of the page without the model', tOn - tOff <= 50, `without ${tOff.toFixed(0)} ms, with ${tOn.toFixed(0)} ms`);
+  check('load time before Rotate 3D is within 50 ms of the page without the model', tOn - tOff <= 50, `without ${tOff.toFixed(0)} ms, with ${tOn.toFixed(0)} ms`);
 
   // ---- desktop: behaviour
   {
@@ -141,12 +141,12 @@ try {
     const log = newLog(); logged(page, log);
     await page.goto(urlOn);
     await page.waitForFunction('window.XO !== undefined');
-    check('the poster shows an "Open 3D" button and no canvas yet', (await page.textContent('#xf3d-open')) === 'Open 3D' && (await page.locator('#xo-3d canvas').count()) === 0);
+    check('the poster shows a "Rotate 3D" pill and no canvas yet', (await page.textContent('#xf3d-open')) === 'Rotate 3D' && (await page.locator('#xo-3d canvas').count()) === 0);
     const t0 = Date.now();
     await page.click('#xf3d-open');
     await page.waitForFunction(() => document.getElementById('xo-3d').dataset.xf3d === 'ready' && Number(document.getElementById('xo-3d').dataset.frames) >= 1, null, { timeout: 20000 });
     const tFirst = Date.now() - t0;
-    check('Open 3D to the first frame is under 1.5 s', tFirst < 1500, `${tFirst} ms (SwiftShader, CPU raster)`);
+    check('Rotate 3D to the first frame is under 1.5 s', tFirst < 1500, `${tFirst} ms (SwiftShader, CPU raster)`);
     const px = async () => page.evaluate(async () => {
       const c = document.querySelector('#xo-3d canvas');
       const probe = document.createElement('canvas'); probe.width = 64; probe.height = 64;
@@ -250,7 +250,7 @@ try {
     check('phone: the top bar has no Plan / 3D switch', (await page.locator('#xf-view').count()) === 0);
     await page.tap('#xf-pip');
     await page.waitForTimeout(400);
-    const pip1 = await page.evaluate(() => ({ s3d: document.body.classList.contains('xf-s3d'), sel: window.XO.sel(), use: !!document.querySelector('#xf-pip-plan use'), label: document.getElementById('xf-pip').getAttribute('aria-label'), planInStage: !!document.getElementById('xo-live') && document.getElementById('xo-map').contains(document.getElementById('xo-live')) }));
+    const pip1 = await page.evaluate(() => ({ s3d: document.body.classList.contains('xf-s3d'), sel: window.XO.sel(), use: !!document.querySelector('#xf-pip-plan .xo-pin'), label: document.getElementById('xf-pip').getAttribute('aria-label'), planInStage: !!document.getElementById('xo-live') && document.getElementById('xo-map').contains(document.getElementById('xo-live')) }));
     check('phone: one tap on the inset puts the 3D picture on the stage, keeps the issue, and shows the plan in the inset', pip1.s3d && pip1.sel === sel0 && pip1.use && pip1.label === 'Show the plan' && pip1.planInStage, JSON.stringify(pip1));
     await page.screenshot({ path: join(shots, '2-page-poster-open3d.png') });
     await page.tap('#xf3d-open');
@@ -259,13 +259,24 @@ try {
     await page.screenshot({ path: join(shots, '3-phone-3d-pins-captions.png') });
     const caps = await page.evaluate(() => document.querySelectorAll('#xo-3d .xf3d-cap, #xo-3d [class*=cap]').length);
     check('phone: only one canvas exists in the page', (await page.locator('canvas').count()) === 1);
-    check('phone: the 3D view shows pins and captions', (await page.locator('.xf3d-pin').count()) === 3 && caps >= 1, `captions ${caps}`);
+    check('phone: the 3D view shows its pins and no caption that is only a number', (await page.locator('.xf3d-pin').count()) === 3 && caps === 0, `captions ${caps}`);
     const n = await page.evaluate(() => window.XO.pins.map((p) => p.n).find((x) => x !== window.XO.sel()));
     await page.locator(`.xf3d-pin[data-n="${n}"]`).tap({ force: true });
     await page.waitForFunction(() => !window.XF3D.view.state().flying, null, { timeout: 5000 });
     await page.waitForTimeout(500);
     await page.screenshot({ path: join(shots, '4-phone-selected-after-flyto.png') });
     check('phone: a touch tap on a 3D pin selects the issue', (await page.evaluate(() => window.XO.sel())) === n);
+    // after the fly-to the issue is framed with its room: the camera is not closer than 8 m, the selected pin is inside the view, the toolbar is one row at the bottom
+    const fr = await page.evaluate(() => {
+      const st = window.XF3D.view.state(), host = document.getElementById('xo-3d').getBoundingClientRect(), bar = document.querySelector('.xf3d-bar').getBoundingClientRect();
+      const pin = document.querySelector('.xf3d-pin.sel'), pr = pin && pin.getBoundingClientRect();
+      const d = Math.hypot(st.cam[0] - st.target[0], st.cam[1] - st.target[1], st.cam[2] - st.target[2]);
+      const btns = [...document.querySelectorAll('.xf3d-bar button')].map((b) => b.textContent);
+      return { d, inside: !!pr && pr.left > host.left && pr.right < host.right && pr.top > host.top && pr.bottom < host.bottom, barBottom: Math.abs(bar.bottom - host.bottom) < 12, btns, pic: !!document.getElementById('xf3d-pic'), home: document.getElementById('xf3d-home').textContent, overlap: !!pr && pr.bottom > bar.top && pr.top < bar.bottom && pr.right > bar.left && pr.left < bar.right };
+    });
+    check('phone: the fly-to keeps the room in view (camera at least 8 m away, the pin inside the pane and not under the toolbar)', fr.d >= 8 - 1e-6 && fr.inside && !fr.overlap, JSON.stringify(fr));
+    check('phone: the toolbar is one row at the bottom (Top, Cut -, Cut +, Reset), with no Picture button', fr.barBottom && fr.home === 'Reset' && !fr.pic && fr.btns.slice(0, 4).join(',') === 'Top,Cut -,Cut +,Reset', JSON.stringify(fr.btns));
+    check('phone: no caption is just the number of its pin', await page.evaluate(() => ![...document.querySelectorAll('.xg-cap')].some((c) => /^#\d+$/.test(c.textContent))));
     // pinch-free zoom check through the controls: a wheel on the canvas changes the camera, and one frame is drawn for it
     const d0 = await page.evaluate(() => window.XF3D.view.state().cam);
     await page.locator('.xf3d-pin').first().evaluate(() => {});

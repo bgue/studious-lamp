@@ -486,6 +486,11 @@ issue ringed. One tap on the inset swaps them, keeping the issue and the card; t
 There is no inset on a desktop (the plan and the picture are side by side) and none when the file has no 3D picture. The inset is a still picture and never a second 3D
 view: only one 3D canvas ever exists, and it pauses while the plan is on the stage.
 
+**Rotate 3D.** On the 3D picture the pill **Rotate 3D** (bottom right) starts the interactive model when the file carries one. The camera frames the selected issue with its
+room: far enough that about 5 m around it fit the pane (never closer than 8 m), so walls and openings stay in view, with a red ring at the issue. One row of buttons at the bottom
+holds **Top** (from above), **Cut -** and **Cut +** (lower or raise the cut by half a metre) and **Reset** (all issues again), and one chip per level when there are several. To go back to
+the plan tap the inset; the camera is kept. A caption that is only the pin's number is not drawn, because the pin shows it; captions with other text are.
+
 **The ⋯ menu** (a sheet on a portrait phone, a popover elsewhere) holds the rest: **Update this walk** (a switch), **Where am I** (Locate: show me, follow me, heading up;
 You are here; Nearby), **Fit the plan**, **High contrast (sun)**, the layout buttons (2D plan, 3D picture, Reset; desktop only), **Open in Maps (online)** (with an issue
 selected) and **About this file** (the legend, site progress, privacy and the calibration). When marks are not yet sent and Update is off, **⋯** carries a red dot and

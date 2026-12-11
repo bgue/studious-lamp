@@ -2,7 +2,7 @@
 // unless a person property is picked on purpose, never a secret, an e-mail address or a private property), the layout (no overlaps, the lowest
 // priority hidden when it is crowded) and that the plain-JavaScript twin that the exported pages run gives the same boxes.
 import { describe, expect, it } from 'vitest';
-import { CAPTION_JS, captionHeight, captionOn, captionPriority, captionText, captionWidth, captionWords, cutTitle, fieldValue, idOf, layoutCaptions, parseCaptionSpec, tagMayShow } from '../src/issues/issueCaption';
+import { CAPTION_JS, captionBeyondNumber, captionHeight, captionOn, captionPriority, captionText, captionWidth, captionWords, cutTitle, fieldValue, idOf, layoutCaptions, parseCaptionSpec, tagMayShow } from '../src/issues/issueCaption';
 import type { CapItem } from '../src/issues/issueCaption';
 import { readPrefs, normalizePrefs } from '../src/issues/captionPrefs';
 import { topic } from './field-helpers-a';
@@ -151,5 +151,18 @@ describe('the remembered words', () => {
   it('reads from storage and survives a broken value', () => {
     expect(readPrefs({ getItem: (k) => (k === 'xray.s.issues.captions.on' ? 'true' : k === 'xray.s.issues.captions.words' ? '["id"]' : null), setItem: () => undefined }).on).toBe(true);
     expect(readPrefs({ getItem: () => '{not json', setItem: () => undefined }).on).toBe(false);
+  });
+});
+
+describe('a caption that only repeats the pin number', () => {
+  it('says nothing more than the pin when it is just the number', () => {
+    expect(captionBeyondNumber('#2', 2)).toBe(false);
+    expect(captionBeyondNumber('#2 · #2', 2)).toBe(false);
+    expect(captionBeyondNumber('', 2)).toBe(false);
+  });
+  it('keeps a caption that carries other text, with or without the number', () => {
+    expect(captionBeyondNumber('#2 · PUMP-01', 2)).toBe(true);
+    expect(captionBeyondNumber('PUMP-01', 2)).toBe(true);
+    expect(captionBeyondNumber('#3', 2)).toBe(true);
   });
 });

@@ -266,16 +266,14 @@ export function mountShell(xo: XoApi): Shell | null {
   function surfaceClass(which: 'plan' | '3d'): void { body.classList.toggle('xf-s3d', which === '3d'); }
 
   // ---- picture in picture: the inset shows what the stage does not. The 3D picture is a second <img> with the same src as the pane's; the plan is
-  // a <use> of the live plan's group in an <svg> of its own (the live svg is never moved or cloned, so its pan, zoom and listeners are untouched).
+  // a copy of the live plan's group (cloneNode: no listeners, no ids) in an <svg> of its own; the live svg itself is never moved, so its pan, zoom and listeners are untouched.
   const SVGNS = 'http://www.w3.org/2000/svg';
   const sv = (tag: string, at: Record<string, string> = {}): SVGElement => { const e = document.createElementNS(SVGNS, tag); for (const k of Object.keys(at)) e.setAttribute(k, at[k]!); return e; };
   const pip = has3d ? button('xf-pip', '', 'Show the 3D picture', () => setSurface(body.classList.contains('xf-s3d') ? 'plan' : '3d')) : null;
   const pipImg = el('img', { id: 'xf-pip-img', attrs: { alt: '', draggable: 'false' } });
   const pipMark = sv('svg', { id: 'xf-pip-mark', 'aria-hidden': 'true', preserveAspectRatio: 'xMidYMid meet' });
   const pipPlan = sv('svg', { id: 'xf-pip-plan', 'aria-hidden': 'true' });
-  const pipUse = sv('use', { href: '#xo-rot' });
   const pipG = sv('g');
-  pipG.append(pipUse);
   pipPlan.append(pipG);
   if (pip) { pip.append(pipImg, pipMark, pipPlan); stage.append(pip); }
   let shotsData: { area?: { pins: Array<[number, number, number]> }; shots?: Record<string, { pins: Array<[number, number, number]> }> } | null = null;
@@ -313,19 +311,31 @@ export function mountShell(xo: XoApi): Shell | null {
       if (x1 > x0 && y1 > y0) planBox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
     } catch { /* not measurable now */ }
   }
+  let pipKey = '';
   function paintPipPlan(): void {
     const g = $('xo-rot') as unknown as SVGGraphicsElement | null;
-    if (!g || typeof g.getBBox !== 'function') return;
-    if (!planBox) return;
+    if (!g || !planBox) return;
     const w = pip?.clientWidth || 104, h = pip?.clientHeight || 78;
-    const m = /rotate\(\s*(-?[\d.eE+-]+)[ ,]+(-?[\d.eE+-]+)[ ,]+(-?[\d.eE+-]+)/.exec(g.getAttribute('transform') || '');
-    const rot = m ? Number(m[1]) : 0, cx = m ? Number(m[2]) : 0, cy = m ? Number(m[3]) : 0;
+    const m = /rotate\(\s*(-?[\d.eE+-]+)/.exec(g.getAttribute('transform') || '');
+    const rot = m ? Number(m[1]) : 0;
     const f = planFrame(planBox, rot, w, h);
     pipPlan.setAttribute('viewBox', f.viewBox.join(' '));
-    // the live group turns about the middle of the view; this copy turns about the middle of the plan, so the plan stays in the inset
-    pipG.setAttribute('transform', `rotate(${rot} ${f.cx} ${f.cy}) rotate(${-rot} ${cx} ${cy})`);
-    const u = f.unit * 0.7;
-    (pipPlan as unknown as HTMLElement).style.setProperty('--u', String(u));
+    // a copy of the plan, made when the selection changes (the level and the selected pin show in it): copying does not take the listeners, and the ids are dropped
+    const key = String(xo.sel());
+    if (key !== pipKey || !pipG.firstChild) {
+      pipKey = key;
+      while (pipG.firstChild) pipG.removeChild(pipG.firstChild);
+      const c = g.cloneNode(true) as SVGElement;
+      // the live plan groups close pins into bubbles for its own zoom; the inset shows every pin
+      c.querySelectorAll('#xo-cl,.xo-cluster,#xo-ov,#xo-nbg').forEach((n) => n.remove());
+      c.querySelectorAll('.xo-pin.cl').forEach((n) => n.classList.remove('cl'));
+      c.removeAttribute('id');
+      c.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+      pipG.append(c);
+    }
+    // the live group turns about the middle of the view; the copy turns about the middle of the plan, so that the plan stays in the inset
+    (pipG.firstChild as SVGElement).setAttribute('transform', `rotate(${rot} ${f.cx} ${f.cy})`);
+    (pipPlan as unknown as HTMLElement).style.setProperty('--u', String(f.unit * 0.7));
     (pipPlan as unknown as HTMLElement).style.setProperty('--ur', `${-rot}deg`);
   }
   function paintPip(): void {
@@ -333,7 +343,8 @@ export function mountShell(xo: XoApi): Shell | null {
     const three = body.classList.contains('xf-s3d');
     pip.setAttribute('aria-label', three ? 'Show the plan' : 'Show the 3D picture');
     pip.classList.toggle('xf-pip-plan', three);
-    if (three) paintPipPlan(); else { measurePlan(); paintPipImg(); }
+    if (three) paintPipPlan();
+    else { measurePlan(); paintPipImg(); if (pipG.firstChild) { pipKey = ''; while (pipG.firstChild) pipG.removeChild(pipG.firstChild); } }
   }
   function initPip(): void {
     const img = $('xo-img');

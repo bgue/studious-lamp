@@ -66,6 +66,11 @@ function toolsAware(pg) {
   const wrap = (name) => {
     const orig = pg[name].bind(pg);
     pg[name] = async (sel, ...rest) => {
+      // "You are here" is not shown in the tools of the field page (its Locate row does the same, with three states): the page's own button is clicked as it is
+      if (sel === '#xo-gps-btn' && (await pg.locator('#xf-loc').count())) {
+        if (name === 'click') { await closeTools(pg); return pg.evaluate(() => document.getElementById('xo-gps-btn').click()); }
+        if (name === 'waitForSelector') return orig(sel, { state: 'attached' });
+      }
       if (typeof sel === 'string' && sel !== '#xf-dots' && (await pg.locator('#xf-dots').count())) {
         const inTools = await pg.evaluate((q) => { const e = document.querySelector(q); return !!(e && e.closest('#xf-tools')); }, sel).catch(() => false);
         if (inTools) await tools(pg);

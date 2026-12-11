@@ -162,7 +162,7 @@ function applyView(){var z=size();svg.setAttribute('viewBox',(vp.cx-vp.s*z.w/2)+
 rotG.setAttribute('transform','rotate('+rot+' '+vp.cx+' '+vp.cy+')');drawRose();scaleBar();clusters();caps()}
 // ---- captions: a short text beside each pin that shows, laid out in pixels so that none covers another (the same algorithm as the viewer's); a hidden one shows on hover
 var fitS=1;function phoneUi(){return document.body.classList.contains('xf-phone')}
-function capText(n){return phoneUi()&&vp.s>fitS*0.5?'#'+n:pins[n].cap}
+function capText(n){var c=pins[n].cap;return phoneUi()&&vp.s>fitS*0.5?(c.replace(/^#\\d+( \\u00b7 )?/,'')||c):c}
 function capEl(n,x,y,hov){var s=document.createElement('span');s.className='xg-cap'+(hov?' hov':'');s.setAttribute('data-n',String(n));s.textContent=capText(n);s.style.left=Math.round(x)+'px';s.style.top=Math.round(y)+'px';return s}
 var capHidden={};
 function caps(){var box=$('xo-caps');if(!box||!G.cap)return;var z=size(),items=[],all=[],n,p,q,x,y,res,i;

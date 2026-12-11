@@ -1,6 +1,6 @@
 // The interactive 3D mini-model inside a field page (docs/design/field-export-review.md section 5), built as the second runtime entry `field3d`
 // (src/field/field3d.ts, vite.field.config.ts). It is not part of the page's own script: the page stores it as gzip + base64 and the runtime
-// (src/field/model3d.ts) inflates and starts it only when the person taps "Open 3D". Until then it costs nothing.
+// (src/field/model3d.ts) inflates and starts it only when the person taps "Rotate 3D". Until then it costs nothing.
 //
 // Renderer: the three.js minimum (WebGLRenderer, Mesh, Lambert, two lights, a clipping plane) and OrbitControls. No loaders: the geometry is the
 // own pack `xm1` (modelPack.ts), flat shaded, one colour per batch. Z is up (the frame of the pack), so nothing is converted.
@@ -21,8 +21,8 @@ export interface View3dOptions {
   text: string;
   /** The WebGL context was lost: the page goes back to the picture. */
   onLost(): void;
-  /** The person closed 3D: back to the picture. */
-  onClose(): void;
+  /** The person closed 3D: back to the picture (no button does this on a field page any more: the inset swaps, the picture stays under the model). */
+  onClose?(): void;
 }
 
 export interface View3dState {
@@ -50,6 +50,9 @@ const FLY_MS = 600;
 const HOME_TILT = 40;
 const ISSUE_DISTANCE = 8;
 const ISSUE_TILT = 35;
+/** The room around an issue that stays in view, metres: the camera never comes closer than this (walls and openings give the pin its place). */
+export const ISSUE_RADIUS = 5;
+const FOV = 45;
 const FADE_DISTANCE = 30;
 
 const CSS = `
@@ -61,13 +64,26 @@ const CSS = `
 .xf3d-pin.sel i{border:3px solid #e5322d;box-shadow:0 0 0 2px #fff}
 .xf3d-pin:focus-visible i{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-layer .xg-cap{position:absolute;font:600 11px system-ui,sans-serif;line-height:1.3;color:#1c2430;white-space:nowrap;padding:0 3px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
-.xf3d-bar{position:absolute;left:6px;right:6px;top:6px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;line-height:1}
-.xf3d-bar button{pointer-events:auto;font:inherit;font-size:15px;line-height:1;color:#1c2430;background:rgba(255,255,255,.94);border:1px solid #aeb6c2;border-radius:8px;min-width:48px;min-height:48px;padding:0 12px;cursor:pointer;touch-action:manipulation}
+.xf3d-bar{position:absolute;left:6px;right:6px;bottom:6px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;pointer-events:none;line-height:1}
+.xf3d-bar button{pointer-events:auto;font:inherit;font-size:15px;line-height:1;color:#1c2430;background:rgba(255,255,255,.94);border:1px solid #aeb6c2;border-radius:8px;min-width:48px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation}
 .xf3d-bar button[aria-pressed=true]{background:#1a73e8;border-color:#1a73e8;color:#fff}
 .xf3d-bar button:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}
 .xf3d-bar button:disabled{opacity:.5}
 @media (prefers-reduced-motion:reduce){.xf3d-pin{transition:none}}
 `;
+
+/**
+ * How far from a point to stand, looking at it, so that a sphere of `radius` metres around it fits a view of `aspect` (width over height) and a vertical
+ * field of view of `fovDeg`: the narrower side decides. Kept between `min` and `max` metres.
+ */
+export function framingDistance(radius: number, aspect: number, fovDeg: number, min: number, max: number): number {
+  const half = (fovDeg * Math.PI) / 360;
+  const narrow = Math.atan(Math.tan(half) * Math.min(1, Math.max(0.05, aspect)));
+  return Math.min(max, Math.max(min, radius / Math.sin(narrow)));
+}
+
+/** The size of the red ring at a distance: it keeps about the same size on the screen, between 1 and 3 times the ring at 16 m. */
+export const ringScale = (dist: number): number => Math.min(3, Math.max(1, dist / 16));
 
 const ease = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
@@ -146,7 +162,7 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
   ring.visible = false;
   scene.add(ring);
 
-  const camera = new PerspectiveCamera(45, 1, 0.1, extent * 6);
+  const camera = new PerspectiveCamera(FOV, 1, 0.1, extent * 6);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = false;
@@ -194,10 +210,9 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
   const topBtn = btn('xf3d-top', 'Top', 'Look from above', () => setTop(!top), false);
   btn('xf3d-cutm', 'Cut -', 'Lower the cut by half a metre', () => moveCut(-CUT_STEP));
   btn('xf3d-cutp', 'Cut +', 'Raise the cut by half a metre', () => moveCut(CUT_STEP));
-  btn('xf3d-home', 'Home', 'Show all issues', () => home());
+  btn('xf3d-home', 'Reset', 'Reset the view: all issues', () => home());
   const chips: Array<{ name: string; b: HTMLButtonElement }> = [];
   if (levels.length > 1) for (const l of levels) chips.push({ name: l.name, b: btn(`xf3d-lv-${chips.length}`, l.name || 'No level', `Show level ${l.name || 'without a name'}`, () => showLevel(l.name), false) });
-  btn('xf3d-pic', 'Picture', 'Back to the picture', () => { o.onClose(); }, undefined);
   host.append(canvas, layer, capLayer, bar);
 
   // ---- state
@@ -315,6 +330,11 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     const h = homePose();
     goTo(h.pos, h.target);
   }
+  // how far to stand from an issue: far enough that the room around it (ISSUE_RADIUS) fits the pane's narrower side, never closer than ISSUE_DISTANCE
+  function issueDistance(): number {
+    const w = host.clientWidth, h = host.clientHeight;
+    return framingDistance(Math.min(ISSUE_RADIUS, extent / 2), w > 0 && h > 0 ? w / h : 1, FOV, ISSUE_DISTANCE, controls.maxDistance);
+  }
   function show(n: number): void {
     const p = pinOf.get(n);
     if (!p) return;
@@ -327,7 +347,9 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     setTop(false, true);
     ring.position.set(p.x, p.y, p.z);
     ring.visible = true;
-    goTo(cameraFor(t, ISSUE_DISTANCE, ISSUE_TILT, sideOf(xo.info(n))), t);
+    const d = issueDistance();
+    ring.scale.setScalar(ringScale(d));
+    goTo(cameraFor(t, d, ISSUE_TILT, sideOf(xo.info(n))), t);
   }
   function showLevel(name: string): void {
     const ps = pins.filter((p) => (xpin.get(p.n)?.lv ?? '') === name);
@@ -397,7 +419,9 @@ export async function open3d(o: View3dOptions): Promise<View3d> {
     selected = p0.n; cutBase = p0.cut;
     ring.position.set(p0.x, p0.y, p0.z); ring.visible = true;
     const t: [number, number, number] = [p0.x, p0.y, p0.z];
-    goTo(cameraFor(t, ISSUE_DISTANCE, ISSUE_TILT, sideOf(xo.info(p0.n))), t, true);
+    const d0 = issueDistance();
+    ring.scale.setScalar(ringScale(d0));
+    goTo(cameraFor(t, d0, ISSUE_TILT, sideOf(xo.info(p0.n))), t, true);
   } else { const h = homePose(); goTo(h.pos, h.target, true); }
   markLevel();
   draw();

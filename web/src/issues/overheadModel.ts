@@ -11,7 +11,7 @@
 import type { LegendEntry, FieldTopic } from './fieldTypes';
 import type { PartitionSet } from '../partition/types';
 import type { SceneModel } from '../types';
-import { captionPriority, captionText } from './issueCaption';
+import { captionBeyondNumber, captionPriority, captionText } from './issueCaption';
 import { prepareFootprints } from './overheadFootprints';
 import type { FootStats, PreparedPlan, Rect } from './overheadFootprints';
 import { buildShapes, shapeNote } from './overheadShapes';
@@ -257,7 +257,7 @@ export function buildOverhead(src: OverheadSource, o: OverheadOptions, plan?: Pr
     priority: t.priority ?? '',
     level: t.field?.level?.name?.trim() ?? '',
     title: t.title,
-    ...(o.captions ? (() => { const n = src.numberOf(t); const c = captionText(t, n, o.captions, { isPrivate: src.isPrivate }); return c ? { caption: c, capRank: captionPriority({ open: !/closed|resolved|done/i.test(t.topicStatus), priority: t.priority ?? '', n }) } : {}; })() : {}),
+    ...(o.captions ? (() => { const n = src.numberOf(t); const c = captionText(t, n, o.captions, { isPrivate: src.isPrivate }); return c && captionBeyondNumber(c, n) ? { caption: c, capRank: captionPriority({ open: !/closed|resolved|done/i.test(t.topicStatus), priority: t.priority ?? '', n }) } : {}; })() : {}),
     place: placeText(t),
     assignee: src.people ? (t.assignedTo ?? '') : '',
     props: propNames.map((k) => {

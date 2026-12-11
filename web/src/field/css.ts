@@ -29,6 +29,8 @@ body.xf.xf-upd{--bar:64px}
 #xf-tools .xf-th{margin:8px 4px 0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#4a5667}
 #xf-tools .xg-bar{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0;padding:0}
 #xf-tools .xg-bar button{padding:4px 10px;font-size:15px}
+/* one way to say where I am: the Locate row (#xf-loc, three states) replaces the page's "You are here" button, which stays in the DOM */
+#xf-tools #xo-gps-btn{display:none!important}
 #xf-tools ul.xg-msg{margin:0}
 #xf-tools .xg-nb{margin:0}
 #xf-tools .xo-hd{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding-top:6px;border-top:1px solid #e6e9ee}
@@ -164,7 +166,7 @@ body.xf-phone #xf-sheet.xf-full{top:var(--top);max-height:none}
 body.xf-phone #xf-pip{display:block;position:absolute;left:8px;bottom:44px;z-index:6;width:104px;height:78px;min-height:0;padding:0;overflow:hidden;background:#e9edf2;border:2px solid #fff;border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.45);cursor:pointer;box-sizing:border-box;touch-action:manipulation}
 body.xf-phone #xf-pip:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}
 #xf-pip>*{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-/* the copy of the plan is a <use>: a selector there cannot see the live map's ancestors, so the pin scale is repeated without them */
+/* the copy of the plan in the inset is outside the live map: the pin scale is repeated without the map as an ancestor */
 .xo-pin>.xo-u{transform:scale(var(--u,1)) rotate(var(--ur,0deg))}
 #xf-pip-img{object-fit:contain;display:block}
 #xf-pip.xf-pip-plan{background:#f3f4f6}

@@ -133,6 +133,12 @@ export function captionText(t: FieldTopic, n: number, spec: CaptionSpec | null, 
   return s.length > CAPTION_MAX ? `${s.slice(0, CAPTION_MAX - 1)}…` : s;
 }
 
+/** Does the caption say more than the pin already does? "#12" next to the pin that shows 12 does not; "#12 · PUMP-01" and "PUMP-01" do. */
+export function captionBeyondNumber(caption: string, n: number): boolean {
+  const rest = caption.split(' · ').filter((x) => x.trim() !== `#${n}`).join('').trim();
+  return rest !== '';
+}
+
 // ---------------------------------------------------------------- layout
 
 export interface CapItem {

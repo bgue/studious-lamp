@@ -246,7 +246,7 @@ try {
   await pp.goto('file://' + htmlFile);
   await pp.waitForSelector('#xo-caps .xg-cap');
   const caps = await pp.evaluate(() => ({ n: document.querySelectorAll('#xo-caps .xg-cap').length, hidden: document.getElementById('xo-caps').getAttribute('data-hidden'), text: [...document.querySelectorAll('#xo-caps .xg-cap')].map((e) => e.textContent) }));
-  check('captions show beside the pins on the plan', caps.n >= 1 && caps.n + Number(caps.hidden) === 3 && caps.text.every((t) => /^#\d+( · |$)/.test(t)), JSON.stringify(caps));
+  check('captions show beside the pins on the plan', caps.n >= 1 && caps.n + Number(caps.hidden) === 3 && caps.text.every((t) => t.length > 0 && !/^#\d+$/.test(t)), JSON.stringify(caps));
   // two captions never overlap
   const boxes = await pp.evaluate(() => [...document.querySelectorAll('#xo-caps .xg-cap')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
   let overlap = false;
