@@ -175,3 +175,30 @@ with its receipt time, an act whose target moved is refused and re-asked, nothin
 | 4 | Cost runaway or messaging fraud | Per-binding and per-project caps, no sends to unbound numbers, country allowlist, kill switch |
 | 5 | Consent and sender-registration rules differ by country and change | Consent events, core `STOP` handling, provider compliance features as an ADR-H5 criterion, legal review before F5 |
 | 6 | Record text or PII leaks through an insecure, logged channel | `internal` only, keys and links not content, bodies in purgeable tables, no money or other parties' names |
+
+## Plan check
+
+Planner-tier check, 2026-12-11. Findings in TL92 with the orchestrator's answer. The memo above is not yet revised; the ADR drafts carry the answers.
+
+| Id | Sev | Finding (short) | Answer |
+|---|---|---|---|
+| F1 | HI | Roadmap row 4 names a workflow-binding slice; the memo has none and H7 depends on it | Accepted: H7 becomes "SMS channel and workflow binding" and is drafted after the pilot ADRs; no waiver |
+| F2 | HI | The 4-digit code derives from the unkeyed plan token, so anyone can compute it | Accepted: HMAC with a server secret and a nonce, plus an attempt cap, in H3 |
+| F3 | HI | Provider signatures need a new verifier; today only Standard Webhooks HMAC and JWT | Accepted: a Sec builder piece with a human gate |
+| F4 | HI | Running a command as a person from a binding with no session is a new auth path | Accepted: a Sec builder piece with a human gate, never a ticket |
+| F5 | MD | Thread planner needs a host record, an enabled type and a dispatch role; new punch or receipt by text has none | Accepted: raises go through `propose_command` rows (H3) |
+| F6 | MD | Reuse ADR-0018 d9 for the YES; decide the filing-check grants and queue-cap counting | Accepted: both decided in H3 |
+| F7 | MD | P2-X1 keys are per actor and command; provider message ids dedupe with the inbound replay row | Accepted: H1 |
+| F8 | MD | Example texts carry titles, places and a second party's name, against "id and link only" | Accepted: fixed templates carry id, kind and link only; the examples are rewritten at H4 |
+| F9 | MD | Punch `assignee` is free text, not an account: how does the responsible person resolve to a binding? | Open: H2 decides the resolver (assignee text to Party to binding); scaffold likewise |
+| F10 | MD | 8 ADRs and 69 points is too big for a pilot | Accepted: pilot on H1 and H5 criteria, H2 (signed-in people only), H3 and H6; H7 after; H8 left to row 9 |
+| F11 | MD | F1 builds notifier caps but F0 drafts no H4 | Accepted: a minimal H4 (caps, safety class, STOP) in F0; digests stay in F4 |
+| F12 | MD | F4 and the sandbox adapter need only F1; run beside F2, with F3 last | Accepted: the owner sees a real text at F2 |
+| F13 | MD | No tier, review level, Sec rows, approver or commit range per slice | Accepted: added at the increment plan, before F1 tickets; fake adapter, demo, CLI reads and docs are tickets, contract, binding, verifier and notifier are pieces |
+| F14 | MD | No hold-point module exists, so the hold-point demo has nothing to act on | Accepted: marked missing; the hold-point exchange moves to the quality increment |
+| F15 | LO | A bare `Y` for stop-work skips the tier-A code | Accepted: the ADR allows it explicitly as a tightening act, in H3 |
+| F16 | LO | F1 and F2 are roadmap defaults, not owner answers | Accepted: reworded in the owner questions |
+| F17 | LO | Intent is built, not "partly" | Accepted |
+| F18 | MD | About 5 increments, 25 pieces, 60 tickets; cut H2, H3 and H5 | Accepted: H2 about 5 (signed-in only), H3 about 6 (grammar first, reuse `propose_*`), H5 with one SMS adapter about 8 |
+
+Checked in code and sound: thread token used once with a 600 s life (ADR-0018 d8, d15), inbound replay row, kill switch, agent stop and queue cap, exclusions list, intake staging (ADR-0032); no delegation-policy code exists. Hidden reads as missing, tiers A, B and C, the never-over-text list, fake adapter first, purgeable bodies and signed-in proof binding hold. F1 slice (notices first) meets the owner's F1; the punch-by-QR loop meets the owner's F2 apart from F9.
