@@ -2,12 +2,12 @@
 relationships of one certification, as JSON or CSV, paged so that no page cuts rows silently.
 
 Thin: one call into ``tl_mod_schedule.certified`` per route, through ``guard`` (authentication and
-the agent rules; no agent holds ``schedule.certified.read``) and then the module word
-``schedule.view`` the caller holds on the project, before any read. ``certified`` raises the
-module's ``ScheduleNotFoundError`` (one 404 text for a missing, other-project or unknown
-certification) and ``TypedRowsMissingError`` (rows not yet restored: never an empty page); the
-routes catch neither. The CSV answer is ``certified_csv.csv_text`` of the same page the JSON answer
-gives, with the paging facts in headers. Nothing here writes.
+the agent rules; ``schedule.certified.read`` is in ``AGENT_ACTIONS``, owner decision Q9) and then
+the module word ``schedule.view`` the caller holds on the project, before any read.
+``certified`` raises the module's ``ScheduleNotFoundError`` (one 404 text for a missing,
+other-project or unknown certification) and ``TypedRowsMissingError`` (rows not yet restored:
+never an empty page); the routes catch neither. The CSV answer is ``certified_csv.csv_text`` of
+the same page the JSON answer gives, with the paging facts in headers. Nothing here writes.
 """
 
 from __future__ import annotations

@@ -57,7 +57,7 @@ When a published snapshot lacks an activity that links point at, those links are
 | `tl xer worker`, `tl xer reconcile` | admin |
 | Reads: schedules, snapshots, activities, comparison, resolution, look-ahead | `document.read` (agents may read) |
 | `CertifyScheduleSnapshot` (`schedule.certify`, table word `controller`) | document controller or admin; never an agent |
-| Read certified schedules (`schedule.view`, table word `read`) | any account holding it on the project (every shipped account role derives it; an admin holds every module word); agents refused |
+| Read certified schedules (`schedule.view`, table word `read`) | any account holding it on the project, an agent included (every shipped account role derives it; an admin holds every module word; owner decision Q9, 2026-12-11) |
 | Agents | propose only (`PublishScheduleSnapshot` is proposable) |
 
 ## Certified schedules
@@ -66,7 +66,7 @@ A document controller certifies a Published or Superseded snapshot as one kind: 
 older one **past**; the highest number of each (schedule, kind) is **current**. Nothing stores either: `certified_rules`
 derives them. "In force on a day" is the day the certification was made (UTC, through its end), not the data date.
 Reads: four routes under `/projects/{project}/certified-schedules` (list, header, activities, relationships; JSON, or CSV with
-paging headers), four MCP tools (registered, closed to agents), and `tl certified`. Agents are refused. Limits: 500
+paging headers), four MCP tools (open to agents that hold `schedule.view` on the project), and `tl certified`. Certifying stays refused to agents. Limits: 500
 certifications per schedule; at most 12 kind words per certify; a note of at most 500 characters.
 Reference: `docs/reference/certified-schedules.md`. Runbook: `docs/runbooks/certified-schedules.md`. Demo: `just demo P2-SCH2`.
 
@@ -84,7 +84,7 @@ Between any two snapshots (default: the built snapshot with the latest earlier d
 | Report | records of a type with no activity (`unscheduled_records`) | `tl_mod_schedule.reports` |
 | Certified API | `GET /projects/{project}/certified-schedules`, `.../{schedule}/{number}`, `.../activities`, `.../relationships` | `tl_mod_schedule.routes_certified`, `routes_certified_tables` |
 | Certified CLI | `tl certified ls`, `show`, `activities`, `relationships`, `certify` | `tl_mod_schedule.certified_cli` |
-| Certified MCP | `list_certified_schedules`, `get_certified_schedule`, `list_certified_activities`, `list_certified_relationships` (closed to agents) | `tl_mod_schedule.certified_tools` |
+| Certified MCP | `list_certified_schedules`, `get_certified_schedule`, `list_certified_activities`, `list_certified_relationships` (open to agents with `schedule.view` on the project) | `tl_mod_schedule.certified_tools` |
 
 Every surface calls the module's views (`tl_mod_schedule.views`); none decides what moved or eroded.
 

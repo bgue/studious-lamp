@@ -1,5 +1,7 @@
 # Report P2-SCH2: certified schedules and a simple read API
 
+> Note 2026-12-11 (P2-AGENTREAD): ruling D23 (agent tokens closed to certified reads), the "closed to agents" lines and the open question Q9 below are history. The owner answered Q9: agents may read certified schedules and headers. `schedule.certified.read` and the four `CERTIFIED_MCP_ACTIONS` are now in the agent allow-lists, and each read still needs `schedule.view` on the project. Certifying stays refused to agents. See `docs/reports/P2-AGENTREAD/P2-AGENTREAD.md`.
+
 Status: done (C4 2026-12-10). Branch `p2/sch` (pushed), from `p2/vp2` `1a62d0ee`, which is merged back in. 2 pieces and 10 tickets merged, none abandoned. Plan `docs/tickets/P2-SCH2/README.md`; board `docs/tickets/P2-SCH2/STATE.md`.
 
 ## Outcome

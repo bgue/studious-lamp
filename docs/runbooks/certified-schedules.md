@@ -8,7 +8,7 @@ Purpose: certify a published schedule snapshot as a baseline, update or recovery
 - After a restore from the archive or a backup: `activities` and `relationships` answer 409 `typed_rows_missing` until the typed rows are written again.
 
 ## Before you start
-- Access: certifying needs the word `schedule.certify` (the document controller, or an admin). Reading needs `schedule.view` on the project. An agent token cannot certify or read: it is refused.
+- Access: certifying needs the word `schedule.certify` (the document controller, or an admin). Reading needs `schedule.view` on the project. An agent token reads on the same terms as a person (it needs `schedule.view` on the project; owner decision Q9, 2026-12-11) but cannot certify: no agent holds `schedule.certify`, the command is not one an agent runs directly, and no agent tool proposes it.
 - The snapshot must be Published (or Superseded). A Valid snapshot is refused with `publish it first`. Publish it with `tl xer publish` (see `docs/runbooks/schedule-snapshots.md`).
 - Safe to run during business hours: yes. Certifying writes one record and one event and changes no snapshot. Reads write nothing.
 - Dev defaults: `TL_DB` as in `docs/runbooks/postgres-local-setup.md`. `--actor` defaults to the signed-in user.
